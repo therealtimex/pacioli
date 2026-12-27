@@ -22,6 +22,7 @@ import { IMPORT_VAT_ON_SUPPLIER } from 'models/baseModels/Tax/importVat';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { FILE_BUSY } from 'utils/sqlError';
 import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
 import { withoutDeliveredOn } from 'models/regionalModels/vn/vatCut';
 import {
@@ -30,6 +31,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { latestAnswers, periodKey } from '../controls/recurringAnswers';
 import { loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
 import { accountsToCopy } from '../lineAccount';
@@ -262,7 +264,7 @@ async function draftThroughTool(
 /** Issue 261: a line on the other side's tax, with a recurring one's way out. */
 const TAX_SIDE = 'VAT_TEMPLATE_WRONG_SIDE';
 /** Issue 403: so does one whose tax puts VAT on imports on the supplier. */
-const isTaxRefusal = (code: unknown): code is string =>
+export const isTaxRefusal = (code: unknown): code is string =>
   code === TAX_SIDE || code === IMPORT_VAT_ON_SUPPLIER;
 const taxSideWords = (e: AgentToolError): string => {
   const line = `line ${String(e.details?.line)}`;
@@ -527,8 +529,8 @@ export function duePeriods(t: Template, asOf: string): string[] {
 }
 
 /** The first scheduled date still to do (overdue or next), or null. */
-export function nextDue(t: Template): string | null {
-  const done = donePeriods(t);
+export function nextDue(t: Template, leftOut: string[] = []): string | null {
+  const done = new Set([...donePeriods(t), ...leftOut]);
   let after: string | null = null;
   for (let i = 0; i < 10_000; i++) {
     const d = nextAfter(t, after);
@@ -566,6 +568,22 @@ async function writeRun(fyo: Fyo, name: string, run: Run): Promise<void> {
   await doc.sync();
 }
 
+/** Those of `periods` that a person said need no draft. */
+export async function periodsLeftOut(
+  fyo: Fyo,
+  template: string,
+  periods: string[]
+): Promise<string[]> {
+  const answers = await latestAnswers(fyo);
+  return periods.filter(
+    (p) => answers.get(periodKey(template, p))?.answer === 'dismissed'
+  );
+}
+
+/** The database failed, or another program has the file: no fault of a period. */
+export const isFilesTrouble = (e: AgentToolError): boolean =>
+  e.details?.coreError === 'DatabaseError' || e.details?.coreCode === FILE_BUSY;
+
 export interface PeriodOutcome {
   template: string;
   period: string;
@@ -602,6 +620,16 @@ export async function draftPeriod(
     if (!fresh) return null;
     const before = lastRuns(fresh).get(period);
     if (!options.again && before && !staysDue(before)) return null;
+    // A person said that nothing is missing: nothing is drafted for it until
+    // they take that back, or the customer may be billed twice.
+    if ((await periodsLeftOut(fyo, t.name, [period])).length) {
+      if (!options.again) return null;
+      throw new AgentToolError(
+        'CONFLICT',
+        `period: a person said that ${period} of ${t.name} needs no document from here, or was entered another way. Only a person can take that back, on Home, Recurring documents that weren’t entered. Nothing was drafted.`,
+        { field: 'period', reason: 'ANSWERED_BY_PERSON' }
+      );
+    }
     // A redraft keeps what the period's run was, in its reason.
     const was =
       options.again && before
@@ -655,6 +683,8 @@ export async function draftPeriod(
       });
     } catch (err) {
       const e = toAgentToolError(err);
+      // The file's trouble, not the period's (finance-architect): it stays due.
+      if (isFilesTrouble(e)) throw err;
       // Lead r43: a disabled account skips with ACCOUNT_DISABLED, whether the
       // draft tool refuses it (its shared message) or core's check does.
       if (isTaxRefusal(e.details?.coreCode))
@@ -765,6 +795,10 @@ export async function templateView(
   const lines = (body.items ?? body.lines) as
     | Record<string, unknown>[]
     | undefined;
+  // What a person answered isn't drafted (issue 308), so it isn't due here.
+  const due = duePeriods(t, asOf);
+  const leftOut = due.length ? await periodsLeftOut(fyo, t.name, due) : [];
+  const next = nextDue(t, leftOut);
   return {
     name: t.name,
     documentType: t.documentType,
@@ -782,9 +816,9 @@ export async function templateView(
       inWords: describeSchedule(t),
     },
     disabled: t.disabled,
-    ended: nextDue(t) === null,
-    nextDue: t.disabled ? null : nextDue(t),
-    dueAsOf: t.disabled ? [] : duePeriods(t, asOf),
+    ended: next === null,
+    nextDue: t.disabled ? null : next,
+    dueAsOf: t.disabled ? [] : due.filter((p) => !leftOut.includes(p)),
     lastDrafted: last
       ? {
           period: last.period,

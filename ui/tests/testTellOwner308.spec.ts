@@ -141,6 +141,7 @@ test('308 row: off; the owner chooses, and reads what was set aside', async (t) 
   await pick(p, 'all');
   t.ok(p.one('tell-owner-language'));
   t.ok(flat(p.root).includes('trừ khi agent đã báo'), 'what is set aside');
+  t.ok(flat(p.root).includes('định kỳ chưa được lập sẽ có trong'), 'and not');
   await save(p);
   t.deepEqual(posts, [{ what: 'all', language: 'vi' }], 'the page’s language');
   t.equal(reads, 2, 'read again');
@@ -174,6 +175,12 @@ test('308 row: on, with its last message; off sends no language', async (t) => {
   p.unmount();
   const unsure = await row({ ...ON, last: { ...LAST, confirmed: false } });
   t.ok(unsure.text('tell-owner-last').includes('didn’t confirm'));
+  for (const confirmed of [true, false]) {
+    const only = await row({ ...ON, last: { ...LAST, confirmed, things: 0 } });
+    const said = only.text('tell-owner-last');
+    t.ok(said.includes('Last message') && !said.includes('findings'), said);
+    t.equal(said.includes('didn’t confirm'), !confirmed);
+  }
   unsure.unmount();
 });
 
@@ -216,8 +223,10 @@ test('308 row: waiting, with the number; what each choice sets aside', async (t)
   await open(p);
   const says = (words: string) => flat(p.root).includes(words);
   t.notOk(says('open now'), 'the same choice sets nothing aside');
+  t.notOk(says('come in the first message'), 'only bills and payments');
   await pick(p, 'all');
   t.ok(says('Price rises, manual entries and unusual accounts'));
+  t.ok(says('weren’t entered come in the first message'));
   p.unmount();
   const all = await row({ ...ON, what: 'all' });
   await open(all);

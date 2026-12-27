@@ -7,6 +7,7 @@
  *
  * Synthetic data only.
  */
+import { ANSWERED, ENDED, SALE } from '../gallery/recurringOpenSample';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -123,6 +124,8 @@ interface Setup {
   hangFrom?: string[];
   /** Issue 365: the people whose sign-in the owner's key hasn't signed. */
   unsigned?: string[];
+  /** Issue 308: recurring documents with periods that weren't entered. */
+  recurring?: unknown[];
   /** Issue 398: cashiers to make a new sign-in. */
   oldCashiers?: string[];
   /** Task ac1: the oldest waiting request, as the inbox answers it. */
@@ -240,6 +243,8 @@ async function home(o: Setup = {}) {
                 },
               },
             }
+          : route === 'recurring-open'
+          ? { recurringOpen: { templates: o.recurring ?? [] } }
           : route === 'agent-actions'
           ? { actions: [] }
           : {}
@@ -708,6 +713,37 @@ test('365: sign-ins that don’t count: under Needs you, never beside "Nothing n
   t.notOk(named.reads.credentials, 'and nobody else asks');
   named.page.unmount();
   t.end();
+});
+
+test('308: recurring periods nobody entered: under Needs you, never beside "Nothing needs you"', async (t) => {
+  const nothing: Setup = {
+    lockDate: dayBefore(monthsBefore(TODAY, 0)),
+    refuse: ['overdue'],
+  };
+  const NOTICE = 'recurring-open-notice';
+  const h = await home({ ...nothing, recurring: [SALE, ANSWERED, ENDED] });
+  t.ok(h.inside('needs-you', NOTICE), 'in Needs you');
+  t.equal(h.page.byTest('recurring-open-line').length, 2, 'not the answered');
+  t.notOk(h.page.one('needs-you-none'), 'and nothing says all is done');
+  h.page.unmount();
+  const done = await home({ ...nothing, recurring: [ANSWERED] });
+  t.notOk(done.page.one(NOTICE), 'only answered: no notice');
+  t.ok(done.page.one('needs-you-none'));
+  done.page.unmount();
+  const loading = await home({ recurring: [SALE], hangFrom: ['waiting'] });
+  t.ok(loading.page.one(NOTICE), 'said while the rest loads');
+  loading.page.unmount();
+  const failed = await home({ ...nothing, fail: ['recurring-open'] });
+  t.notOk(failed.page.one('needs-you-none'), 'not known: nothing says so');
+  t.ok(
+    failed.page.text('home-unchecked').includes(EN('home.unchecked.recurring')),
+    'the read that failed is named'
+  );
+  failed.fail.delete('recurring-open');
+  await failed.page.click('home-unchecked-retry');
+  await settle(5);
+  t.ok(failed.page.one('needs-you-none'), 'Try again asks for it');
+  failed.page.unmount();
 });
 
 test('310: answers and messages that wait for the owner, a card of theirs only', async (t) => {

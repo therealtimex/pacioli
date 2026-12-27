@@ -60,6 +60,10 @@ import { checkItems, correctedLater, readFirst } from '../lib/periodClose';
 import type { PeriodCloseCheck } from '../lib/periodClose';
 import type { OverdueView } from '../lib/statement';
 import type { PayByBank } from '../lib/view';
+import type {
+  RecurringOpenTemplate,
+  RecurringOpenView,
+} from '../../../agent-tools/viewTypes';
 import {
   bankFact,
   cashInBank,
@@ -85,6 +89,7 @@ import NeedsYou from '../components/ui/NeedsYou.vue';
 import { overAnySector, overByCapitalAlone, type MicroSize } from '../lib/microOwner';
 import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
+import RecurringOpenNotice from '../components/RecurringOpenNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
@@ -170,6 +175,7 @@ const reads = reactive({
   payByBank: blank<PayByBank | null>(),
   asking: blank<{ unsettled: number; answers: number } | null>(),
   signIns: blank<{ people: Credential[]; till: OldCashiers } | null>(),
+  recurring: blank<RecurringOpenTemplate[]>(),
 });
 /** What waits for approval: the count, the changed ones, the oldest. */
 function readWaiting() {
@@ -343,6 +349,16 @@ function readAsking() {
     return Promise.resolve();
   }
   return readInto(reads.asking, () => api.askingSwitch(token()));
+}
+
+/** Issue 308: recurring periods that nobody billed or booked. */
+function readRecurring() {
+  return readInto(reads.recurring, async () => {
+    const { recurringOpen } = await api.view<{
+      recurringOpen: RecurringOpenView;
+    }>(token(), 'recurring-open');
+    return recurringOpen.templates.filter((o) => o.open.length || o.stopped);
+  });
 }
 
 /** Issue 365: people whose sign-in doesn't count any more, for the owner. */
@@ -780,7 +796,8 @@ type NeedRead =
   | 'microSize'
   | 'payByBank'
   | 'asking'
-  | 'signIns';
+  | 'signIns'
+  | 'recurring';
 /**
  * The reads Try again is asking again: still named in the line (with the
  * button loading) until they answer, so Needs you never says "Nothing
@@ -798,6 +815,7 @@ const failed = computed(() =>
       'payByBank',
       'asking',
       'signIns',
+      'recurring',
     ] as const
   ).filter(
     (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
@@ -812,7 +830,7 @@ const failedWords = computed(() =>
 const retrying = ref(false);
 async function retryFailed() {
   const keys = [...failed.value];
-  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank, signIns: readSignIns, asking: readAsking };
+  const go = { close: readClose, overdue: readOverdue, household: readHousehold, microSize: readMicroSize, payByBank: readPayByBank, signIns: readSignIns, asking: readAsking, recurring: readRecurring };
   retryingKeys.value = keys;
   retrying.value = true;
   try {
@@ -872,7 +890,7 @@ const accessSettled = ref(false);
 const needsState = computed<'loading' | 'error' | 'ready'>(() => {
   const waiting = session.role === 'viewer' ? 'ok' : reads.waiting.state;
   if (waiting === 'failed') return 'error';
-  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state, reads.signIns.state, reads.asking.state];
+  const all = [waiting, reads.close.state, reads.overdue.state, reads.household.state, reads.microSize.state, reads.payByBank.state, reads.signIns.state, reads.asking.state, reads.recurring.state];
   if (
     !companySettled.value ||
     !accessSettled.value ||
@@ -963,7 +981,7 @@ const cash = computed(() =>
 
 /** Needs you's reads; Try again on the block's error reads them all again. */
 async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
-  const steps: Promise<unknown>[] = [readOverdue(), readSignIns(), readAsking()];
+  const steps: Promise<unknown>[] = [readOverdue(), readSignIns(), readAsking(), readRecurring()];
   if (session.role !== 'viewer') steps.push(readWaiting());
   await Promise.all([
     ...steps,
@@ -1166,6 +1184,10 @@ onMounted(() => {
         v-bind="reads.signIns.data.till"
         home
       />
+      <RecurringOpenNotice
+        v-if="needsState !== 'ready' && reads.recurring.data?.length"
+        :templates="reads.recurring.data"
+      />
       <StateBlock
         :state="needsState"
         :rows="2"
@@ -1193,6 +1215,11 @@ onMounted(() => {
               v-if="reads.signIns.data?.till.cashiers.length"
               v-bind="reads.signIns.data.till"
               home
+            />
+            <!-- Issue 308: recurring periods nobody billed or booked. -->
+            <RecurringOpenNotice
+              v-if="reads.recurring.data?.length"
+              :templates="reads.recurring.data"
             />
             <!-- Issue 363 (Product/UX): an older company file was put back:
                  the agent key stays needed until the owner decides. -->

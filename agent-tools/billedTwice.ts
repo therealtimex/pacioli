@@ -108,11 +108,11 @@ const RIGHT_RATE: HouseholdWords = {
   vi: 'Hóa đơn đúng là hóa đơn có thuế suất GTGT áp dụng tại thời điểm giao hàng hoặc cung cấp dịch vụ.',
   pl: 'Właściwa jest ta ze stawką VAT z dnia dostawy lub wykonania usługi.',
 };
-/** Why the recurring one can go: discarding it closes its period. */
+/** What the period of the recurring one still needs once it is discarded. */
 const CLOSES: HouseholdWords = {
-  en: 'The recurring sale for {period} then counts as done.',
-  vi: 'Khi đó kỳ {period} của hóa đơn định kỳ được coi là đã xong.',
-  pl: 'Sprzedaż cykliczna za {period} zostanie wtedy uznana za załatwioną.',
+  en: 'Home then lists {period} as not billed: choose “Entered another way” there.',
+  vi: 'Khi đó trang Tổng quan sẽ nêu kỳ {period} là chưa xuất hóa đơn: hãy chọn “Đã lập bằng cách khác”.',
+  pl: 'Strona Start wymieni wtedy {period} jako okres bez faktury: wybierz tam „Wprowadzono inaczej”.',
 };
 
 type Row = Record<string, unknown>;
@@ -277,6 +277,59 @@ async function requestsOf(doc: Doc): Promise<typeof NO_REQUESTS> {
     requests: (pending.length ? pending : all).map((x) => x.id),
     isPending: pending.length > 0,
   };
+}
+
+/**
+ * Sales entered by hand that may be the ones of these periods of a recurring
+ * sale: as in `billedTwice`, by its party and items, for periods without a
+ * draft. It may be another sale, so a person decides.
+ */
+export async function salesByHand(
+  fyo: Fyo,
+  template: { name: string; body: Record<string, unknown> },
+  periods: string[]
+): Promise<Map<string, { name: string; date: string; posted: boolean }[]>> {
+  const out = new Map<
+    string,
+    { name: string; date: string; posted: boolean }[]
+  >();
+  const its = (template.body.items ?? []) as {
+    item?: unknown;
+    tax?: unknown;
+  }[];
+  const of: Period[] = [];
+  for (const period of periods) {
+    const p = await periodOf(fyo, { parent: template.name, period });
+    if (p) of.push(p);
+  }
+  if (!of.length || !its.length) return out;
+  const sales = await salesOf(fyo, {
+    party: String(template.body.party ?? ''),
+    date: [
+      '>=',
+      of.map((p) => p.before).sort()[0],
+      '<=',
+      moved(of.map((p) => p.day).sort()[of.length - 1], REACH.days),
+    ],
+  });
+  if (!sales.length) return out;
+  const runs = await inParts(
+    sales.map((s) => s.name),
+    (part) => runsOf(fyo, { document: ['in', part] })
+  );
+  const recurring = new Set(runs.map((r) => String(r.document)));
+  const run = { items: itemsOf(its) } as Sale;
+  for (const p of of) {
+    const hand = sales.filter(
+      (s) => !recurring.has(s.name) && sharedItems(run, s, p).length
+    );
+    if (hand.length)
+      out.set(
+        p.day,
+        hand.map(({ name, date, posted }) => ({ name, date, posted }))
+      );
+  }
+  return out;
 }
 
 /** `on`: where it is said, as only a request can be rejected. */

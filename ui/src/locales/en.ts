@@ -10505,7 +10505,8 @@ export default language({
     'tellOwner.now': 'Chosen: {what}, in {language}',
     'tellOwner.what.off': 'Off',
     'tellOwner.what.paidTwice': 'Bills and payments that may be entered or paid twice',
-    'tellOwner.what.all': 'All new findings, also price rises and manual entries',
+    'tellOwner.what.all':
+      'All new findings, also price rises, manual entries and recurring documents that weren’t entered',
     'tellOwner.languageLabel': 'Language of the message',
     'tellOwner.language.en': 'English',
     'tellOwner.language.vi': 'Vietnamese',
@@ -10514,6 +10515,11 @@ export default language({
     'tellOwner.noneYet': 'No message yet: nothing was new when your agent last looked.',
     'tellOwner.last': 'Last message: {day}, findings: {count}.',
     'tellOwner.lastUnsure': 'Last message: {day}, findings: {count}. Your agent didn’t confirm that it gave you this one, so its findings come again.',
+    'tellOwner.asideRecurring':
+      'Recurring documents that weren’t entered come in the first message.',
+    'tellOwner.lastNoFindings': 'Last message: {day}.',
+    'tellOwner.lastNoFindingsUnsure':
+      'Last message: {day}. Your agent didn’t confirm that it gave you this one, so it comes again.',
     'tellOwner.unreadable': 'Your earlier choice can’t be read, so nothing is sent. Please choose again.',
     'tellOwner.reason': 'Chosen on Control findings',
     'tellOwner.offUnread': 'Off, because your earlier choice can’t be read',
@@ -11081,6 +11087,7 @@ export default language({
     'home.payByBank.drafted': 'A bank payment is already entered for: {count}.',
     'home.payByBank.action': 'Review bills',
     'home.unchecked.payByBank': 'bills to pay by bank',
+    'home.unchecked.recurring': 'recurring documents',
     'home.unchecked.signIns': 'sign-ins of other people',
     'notByBank.inTime': 'Still in time to pay by bank: {count}. VAT that may come off: {amount}',
     'notByBank.lateNote': 'Past due: if you pay these bills by bank by {last}, no VAT comes off this return for them. If you pay by bank later, their VAT comes off this return and can be deducted in the period you pay. What you pay in cash can’t be deducted.',
@@ -12070,6 +12077,90 @@ export default language({
     'booksCheck.basic.value.Service': 'service',
     'booksCheck.basic.value.MovingAverage': 'moving average',
     'booksCheck.basic.value.FIFO': 'FIFO',
+    'recurringOpen.title': 'Recurring documents that weren’t entered',
+    'recurringOpen.intro':
+      'These periods have no document in your books. Look at each: enter it, or say why it isn’t needed.',
+    'recurringOpen.endedTitle': 'Recurring documents your agent ended',
+    'recurringOpen.none':
+      'Nothing to do here. Periods of the last few days, and drafts that wait for your approval, aren’t listed.',
+    'recurringOpen.open': 'See the periods',
+    'recurringOpen.more': 'and {n} more',
+    'recurringOpen.saleOne': '1 period not billed to {party}, {day}',
+    'recurringOpen.saleMany':
+      '{n} periods not billed to {party}, the oldest {day}',
+    'recurringOpen.purchaseOne': '1 period without a bill from {party}, {day}',
+    'recurringOpen.purchaseMany':
+      '{n} periods without a bill from {party}, the oldest {day}',
+    'recurringOpen.entryOne': '{template}: 1 period without this entry, {day}',
+    'recurringOpen.entryMany':
+      '{template}: {n} periods without this entry, the oldest {day}',
+    'recurringOpen.ended': '{template}: ended by your agent. Is that right?',
+    'recurringOpen.from': 'From the recurring document {template}',
+    'recurringOpen.each': 'about {amount} each, before tax',
+    'recurringOpen.eachEntry': 'about {amount} each',
+    'recurringOpen.owed':
+      'This entry books wages, tax or insurance. Until it is in your books, the tax calendar doesn’t show what is due for it.',
+    'recurringOpen.filed':
+      'If you have filed a tax return for that time already, ask your accountant before you have it drafted.',
+    'recurringOpen.closed':
+      'The books are closed up to {lock}, so nothing can be entered on this day.',
+    'recurringOpen.closedSale':
+      'Was it billed another way? Then say so. If not, have your agent make an invoice with a date in an open period, and ask your accountant which tax return it belongs on. Don’t open the closed period for it on your own.',
+    'recurringOpen.closedPurchase':
+      'Was the bill entered another way? Then say so. If not, have your agent enter it in an open period, with the date printed on it, and ask your accountant which tax return it belongs on.',
+    'recurringOpen.closedEntry':
+      'Ask your accountant whether it is still needed, and in which period.',
+    'recurringOpen.account':
+      'Account {account} is switched off. Ask your accountant which account to use. Then have your agent change the template and draft the period again.',
+    'recurringOpen.party':
+      '{party} isn’t in your books under this name any more. Tell your agent who it is now. It changes the template and drafts the period again.',
+    'recurringOpen.vatCut':
+      'The template has 8% VAT, which ended on {through}. Were the goods or service delivered by then? Then tell your agent the day: it makes an invoice of its own at 8%, and you choose “Entered another way” here. If not, have the template’s tax changed. The period is drafted after that.',
+    'recurringOpen.taxSide':
+      'The template’s tax doesn’t fit this document. Have your agent change it in the template. The period is drafted after that. Look at the earlier documents from this template too: they can have the same tax.',
+    'recurringOpen.exempt':
+      '{party} is marked as exempt from sales tax, and the template doesn’t fit that. Look at the certificate: does it cover these goods, in this state, on this day? Tell your agent, and it corrects the template and drafts the period again.',
+    'recurringOpen.refused':
+      'Pacioli couldn’t draft it: "{reason}". Ask your agent to put that right and draft the period again.',
+    'recurringOpen.again':
+      'The books were closed when it was due, and are open again now. Ask your agent to draft it again.',
+    'recurringOpen.notRun':
+      'It was due, and your agent hasn’t drafted it. Ask it to.',
+    'recurringOpen.discarded':
+      'There was a draft, and it was discarded. If this period is still needed, have your agent draft it again.',
+    'recurringOpen.notAsked':
+      'A draft is ready, but no request to approve it is waiting. Tell your agent to ask, or to discard it.',
+    'recurringOpen.declined':
+      'The draft was rejected, and nothing came after it. Is this period still needed? Tell your agent what to change.',
+    'recurringOpen.notPosted':
+      'The draft is approved, but your agent hasn’t posted it. Ask it to, or to tell you why it can’t.',
+    'recurringOpen.maybe':
+      'Maybe this one: {doc}, {date}, the same customer and item.',
+    'recurringOpen.switchedOff':
+      'Your agent switched this template off on {when}: "{reason}". No documents come from it any more. Is that right?',
+    'recurringOpen.endedEarlier':
+      'Your agent ended this template earlier on {when}: the last period is {last}. Its reason: "{reason}". Is that right?',
+    'recurringOpen.chooseFirst':
+      'Choose the periods that your answer is about.',
+    'recurringOpen.chooseAll': 'Choose all',
+    'recurringOpen.ifNotOff':
+      'If not, ask your agent to switch it on again. The periods missed meanwhile are drafted then.',
+    'recurringOpen.ifNotEnded':
+      'If not, ask your agent to give it the right last day.',
+    'recurringOpen.right': 'That’s right',
+    'recurringOpen.choose': 'Choose {day}',
+    'recurringOpen.elsewhere': 'Entered another way',
+    'recurringOpen.notNeeded': 'Not needed',
+    'recurringOpen.document': 'Document, if there is one',
+    'recurringOpen.why': 'Why it isn’t needed',
+    'recurringOpen.whyShort': 'Say why, in at least {n} characters.',
+    'recurringOpen.chosen': 'Periods chosen: {n}',
+    'recurringOpen.save': 'Save',
+    'recurringOpen.cancel': 'Cancel',
+    'recurringOpen.answered': 'Answered: {n}',
+    'recurringOpen.answeredBy': '{by}, {when}',
+    'recurringOpen.takeBack': 'Take back',
+    'recurringOpen.said': 'Saved. Your books are unchanged.',
     'changedInvoices.title': 'Changed invoices',
     'changedInvoices.intro':
       'Earlier versions of Pacioli (up to 0.4.57) changed the lines of these invoices after they had posted, when their goods were sent or received. Their totals and the books stayed right. But a return for a part of one would give back a wrong amount. Where the lines can be put back, do that first.',
@@ -14792,6 +14883,8 @@ export default language({
     'settings.log.action.put_lines_back':
       'Invoice lines put back to what was approved: {name}',
     'settings.log.action.answer_purchase_payment': 'Purchase payment answered',
+    'settings.log.action.answer_recurring_period':
+      'Recurring period answered',
     'settings.log.action.answer_control_finding': 'Control finding answered',
     'settings.log.action.match_fixed_asset_entry': 'Fixed asset entry matched',
     'settings.log.action.unmatch_fixed_asset_entry': 'Fixed asset match taken back',

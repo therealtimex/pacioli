@@ -22,9 +22,9 @@ const afterHand: BilledTwice = {
     pl: 'Możliwe, że Khách Mẫu zapłaci dwa razy. To sprzedaż cykliczna za 2027-01-01, a SINV-1003 z 2027-01-05 (już zaksięgowana) też zawiera Thuê bàn.',
   },
   todo: {
-    en: 'If both are for the same delivery or service, reject this one and have your agent discard the draft. The recurring sale for 2027-01-01 then counts as done.',
-    vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp. Khi đó kỳ 2027-01-01 của hóa đơn định kỳ được coi là đã xong.',
-    pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, odrzuć tę sprzedaż i poproś agenta o usunięcie szkicu. Sprzedaż cykliczna za 2027-01-01 zostanie wtedy uznana za załatwioną.',
+    en: 'If both are for the same delivery or service, reject this one and have your agent discard the draft. Home then lists 2027-01-01 as not billed: choose “Entered another way” there.',
+    vi: 'Nếu cả hai cùng tính cho một lần giao hàng hoặc cung cấp dịch vụ, hãy từ chối hóa đơn này rồi bảo agent của bạn bỏ bản nháp. Khi đó trang Tổng quan sẽ nêu kỳ 2027-01-01 là chưa xuất hóa đơn: hãy chọn “Đã lập bằng cách khác”.',
+    pl: 'Jeśli obie dotyczą tej samej dostawy lub usługi, odrzuć tę sprzedaż i poproś agenta o usunięcie szkicu. Strona Start wymieni wtedy 2027-01-01 jako okres bez faktury: wybierz tam „Wprowadzono inaczej”.',
   },
 };
 const ofRun: BilledTwice = {

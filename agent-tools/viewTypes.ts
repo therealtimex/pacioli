@@ -5285,3 +5285,89 @@ export interface StockOffValue {
     steps: { en: string; vi: string; pl: string };
   };
 }
+
+/* Issue 308: recurring documents' periods that nobody billed or booked. */
+
+/** `about`: the closed day, account, party or last day of the 8% rate. */
+export interface RecurringCause {
+  is:
+    | 'closed'
+    | 'again'
+    | 'account'
+    | 'party'
+    | 'vatCut'
+    | 'taxSide'
+    | 'exempt'
+    | 'other';
+  about: string | null;
+}
+
+export interface RecurringAnswerView {
+  answer: 'dismissed' | 'undone';
+  /** Null: on the template's end. */
+  how: 'elsewhere' | 'notNeeded' | null;
+  /** The document it was entered as, when the person named one. */
+  document: string | null;
+  /** Null: on the template's end, not on a period. */
+  period: string | null;
+  /** The change that ended the template, when it is on that. */
+  auditRecord: string | null;
+  note: string;
+  by: string;
+  at: string;
+}
+
+/**
+ * - `skipped`: refused, with its `cause`.
+ * - `notRun`: due, and nobody drafted it.
+ * - `discarded`: its draft is gone.
+ * - `notAsked`: its draft waits, and no request for approval does.
+ * - `declined`: as notAsked, after a person said no.
+ * - `notPosted`: approved, and the agent didn't post it.
+ */
+export type RecurringOpenWhy =
+  | 'skipped'
+  | 'notRun'
+  | 'discarded'
+  | 'notAsked'
+  | 'declined'
+  | 'notPosted';
+
+export interface RecurringOpenPeriod {
+  period: string;
+  why: RecurringOpenWhy;
+  /** Of a skipped one: why, as the books are today. */
+  cause: RecurringCause | null;
+  document: string | null;
+  /** Sales entered by hand that may be this period's: the person decides. */
+  maybe: { name: string; date: string; posted: boolean }[];
+}
+
+/** An agent ended it: no more periods come. */
+export interface RecurringStopped {
+  how: 'switchedOff' | 'endedEarlier';
+  day: string;
+  agent: string | null;
+  reason: string | null;
+  auditRecord: string;
+  /** The last date it would now draft; null: none, or switched off. */
+  lastDate: string | null;
+}
+
+export interface RecurringOpenTemplate {
+  template: string;
+  documentType: 'SalesInvoice' | 'PurchaseInvoice' | 'JournalEntry';
+  party: string | null;
+  /** One period's amount before tax, when the body gives it. */
+  each: { amount: string; currency: string } | null;
+  /** An entry with wages, tax or insurance that is owed. */
+  isOwed: boolean;
+  open: RecurringOpenPeriod[];
+  stopped: RecurringStopped | null;
+  /** What a person said, the newest first; `undone` ones aren't here. */
+  answered: RecurringAnswerView[];
+}
+
+export interface RecurringOpenView {
+  templates: RecurringOpenTemplate[];
+}

@@ -4,25 +4,33 @@
  */
 import { companyTodaySync } from 'models/companyTimeZone';
 import { parseCalendarDate } from 'utils/dates';
+import { FILE_BUSY } from 'utils/sqlError';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordConfigAudit } from '../auditLog';
-import { AgentToolError, FieldIssue, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  toAgentToolError,
+  validationError,
+} from '../errors';
 import {
   bodyFromDocument,
   checkBody,
   DOCUMENT_TYPES,
   draftPeriod,
   duePeriods,
+  isFilesTrouble,
   isScheduled,
   lastRuns,
-  staysDue,
   listTemplates,
   loadTemplate,
   lockDateOf,
   MAX_PER_CALL,
   PeriodOutcome,
+  periodsLeftOut,
   RECURRING_TEMPLATE,
   RecurringType,
+  staysDue,
   Template,
   templateView,
 } from '../recurring/recurring';
@@ -306,7 +314,7 @@ export const updateRecurringTemplateTool: WriteTool = {
   name: 'update_recurring_template',
   kind: 'write',
   description:
-    "#41: change a template's body, endDate or count, for the periods not drafted yet (runs made stay). The body is checked again as on create. The schedule itself (frequency, interval, day, start) is not changed: disable this template and create another.",
+    "#41: change a template's body, endDate or count, for the periods not drafted yet (runs made stay). With an earlier endDate or a lower count, Home tells the Human that you ended it earlier, with your `reason`, and still lists its periods that nobody billed or booked. The body is checked again as on create. The schedule itself (frequency, interval, day, start) is not changed: disable this template and create another.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -375,7 +383,7 @@ export const setRecurringTemplateDisabledTool: WriteTool = {
   name: 'set_recurring_template_disabled',
   kind: 'write',
   description:
-    '#41: stop (or resume) drafting from a template. Its runs stay. Resumed, the periods missed while disabled are due (draft_due_recurring drafts them, capped per call).',
+    '#41: stop (or resume) drafting from a template. Its runs stay. Home tells the Human that you stopped it, with your `reason`, and still lists its periods that nobody billed or booked. Resumed, the periods missed while disabled are due (draft_due_recurring drafts them, capped per call).',
   input: disableInput,
   async run(ctx, input: InferShape<typeof disableInput.shape>, call) {
     const t = await mustLoad(ctx, input.name);
@@ -417,7 +425,7 @@ const dueInput = s.object({
 export const draftDueRecurringTool: WriteTool = {
   name: 'draft_due_recurring',
   kind: 'write',
-  description: `#41: draft every recurring document due as at asOf: for each enabled template, each scheduled date on or before asOf with no run yet, through the document type's own draft tool, dated on that date (oldest first, at most ${MAX_PER_CALL} per template per call: \`more\` gives the next date). Each period is drafted at most once: a period with a run (drafted, or skipped) is never drafted again here, even if its draft is discarded or its document cancelled (redraft_recurring_period redoes one). A period the draft tool refuses (a disabled or group account, a disabled item, an unknown party: its code), or in a closed period (PERIOD_LOCKED), is skipped and recorded: tell the Human each one in \`skipped\` with its reason, as no page shows them. Two stay due and are tried again each call until drafted; change the template's tax: a sale skipped with VAT_CUT_ENDED (issue 258: 8% VAT ended before its date), and an invoice skipped with VAT_TEMPLATE_WRONG_SIDE (issue 261: a line on a sales tax in a bill, or the reverse). A period drafted by hand at 8% (deliveredOn) stays due too: discard the second draft made after the change, which closes it (its \`warning\` and \`billedTwice\` name the sale made by hand; tell the Human, and never ask for both). A bill at 8% is drafted, with a \`warning\`. Issue 321, Vietnam: so is a sale with VAT in a company that pays it as a percentage of revenue: the \`warning\` then has its message and its steps (as vatOnDirectSale of create_draft_sales_invoice). Nothing posts: \`documents\` is ready for request_batch_approval.`,
+  description: `#41: draft every recurring document due as at asOf: for each enabled template, each scheduled date on or before asOf with no run yet, through the document type's own draft tool, dated on that date (oldest first, at most ${MAX_PER_CALL} per template per call: \`more\` gives the next date). Each period is drafted at most once: a period with a run (drafted, or skipped) is never drafted again here, even if its draft is discarded or its document cancelled (redraft_recurring_period redoes one), nor is one that a person answered as not needed or entered another way (\`answeredByPerson\`). A period the draft tool refuses (a disabled or group account, a disabled item, an unknown party: its code), or in a closed period (PERIOD_LOCKED), is skipped and recorded: tell the Human each one in \`skipped\` with its reason. Issue 308: Home lists every period that nobody billed or booked, at once if it was skipped or its draft discarded, else after three days, and only the Human can say there that one isn't needed or was entered another way. \`failed\` names a period where the database failed: nothing is recorded, it stays due, and its template's later periods wait; the other templates went on, unless \`stopped\` is ${FILE_BUSY} (another program is using the company file: call again once it is closed). Call again with a new idempotencyKey; if it fails again, tell the Human with its message. Two stay due and are tried again each call until drafted; change the template's tax: a sale skipped with VAT_CUT_ENDED (issue 258: 8% VAT ended before its date), and an invoice skipped with VAT_TEMPLATE_WRONG_SIDE (issue 261: a line on a sales tax in a bill, or the reverse). A period drafted by hand at 8% (deliveredOn) stays due too: before you change the tax, tell the Human to choose "Entered another way" for it on Home, and it isn't drafted again; if a second draft was made, discard it, and the Human still says so on Home (its \`warning\` and \`billedTwice\` name the sale made by hand; tell the Human, and never ask for both). A bill at 8% is drafted, with a \`warning\`. Issue 321, Vietnam: so is a sale with VAT in a company that pays it as a percentage of revenue: the \`warning\` then has its message and its steps (as vatOnDirectSale of create_draft_sales_invoice). Nothing posts: \`documents\` is ready for request_batch_approval.`,
   input: dueInput,
   async run(ctx, input: InferShape<typeof dueInput.shape>, call) {
     const { fyo } = ctx;
@@ -435,13 +443,21 @@ export const draftDueRecurringTool: WriteTool = {
     const drafted: PeriodOutcome[] = [];
     const skipped: PeriodOutcome[] = [];
     const more: { template: string; next: string; due: number }[] = [];
+    const answered: { template: string; period: string }[] = [];
+    const failed: { template: string; period: string; message: string }[] = [];
+    let isBusy = false;
     for (const n of names) {
+      // Another program has the file: each further one would only wait too.
+      if (isBusy) break;
       const t = (await loadTemplate(fyo, n))!;
       if (t.disabled) continue;
       // Issue 258: a sale refused because 8 % VAT ended stays due and is
       // tried again, apart from the limit, so it never holds up the others.
       const runs = lastRuns(t);
-      const all = duePeriods(t, input.asOf);
+      const scheduled = duePeriods(t, input.asOf);
+      const left = new Set(await periodsLeftOut(fyo, n, scheduled));
+      answered.push(...[...left].map((period) => ({ template: n, period })));
+      const all = scheduled.filter((p) => !left.has(p));
       const due = all.filter((p) => !staysDue(runs.get(p)));
       const again = all.filter((p) => staysDue(runs.get(p)));
       const now = [
@@ -450,26 +466,39 @@ export const draftDueRecurringTool: WriteTool = {
       ].sort();
       let retried = 0;
       for (const period of now) {
-        const out = await draftPeriod(
-          ctx,
-          t,
-          period,
-          {
-            agentId: input.agentId,
-            reason: input.reason,
-            key: `${call.key}:${keyPart(n)}:${period}`,
-          },
-          { lockDate }
-        );
+        let out: PeriodOutcome | null;
+        try {
+          out = await draftPeriod(
+            ctx,
+            t,
+            period,
+            {
+              agentId: input.agentId,
+              reason: input.reason,
+              key: `${call.key}:${keyPart(n)}:${period}`,
+            },
+            { lockDate }
+          );
+        } catch (err) {
+          // The database's error: the period stays due, and is said. The other
+          // templates still get their drafts (lead, issue 308).
+          const e = toAgentToolError(err);
+          if (!isFilesTrouble(e)) throw err;
+          isBusy = e.details?.coreCode === FILE_BUSY;
+          if (isBusy && !drafted.length && !skipped.length) throw err;
+          failed.push({ template: n, period, message: e.message });
+          break;
+        }
         if (!out) continue;
         (out.outcome === 'drafted' ? drafted : skipped).push(out);
         if (out.outcome === 'drafted' && staysDue(runs.get(period))) retried++;
       }
+      if (failed.some((f) => f.template === n)) continue;
       if (retried && due.length <= MAX_PER_CALL)
         due.push(...again.slice(MAX_PER_CALL));
-      const left = due.filter((p) => !now.includes(p));
-      if (left.length)
-        more.push({ template: n, next: left[0], due: left.length });
+      const rest = due.filter((p) => !now.includes(p));
+      if (rest.length)
+        more.push({ template: n, next: rest[0], due: rest.length });
     }
     return {
       result: {
@@ -477,6 +506,9 @@ export const draftDueRecurringTool: WriteTool = {
         drafted,
         skipped,
         more,
+        ...(answered.length ? { answeredByPerson: answered } : {}),
+        ...(failed.length ? { failed } : {}),
+        ...(isBusy ? { stopped: FILE_BUSY } : {}),
         documents: drafted.map((d) => ({
           schemaName: d.schemaName,
           name: d.name,
@@ -497,7 +529,7 @@ export const redraftRecurringPeriodTool: WriteTool = {
   name: 'redraft_recurring_period',
   kind: 'write',
   description:
-    "#41: draft one period again: one that was skipped, or whose draft was discarded or document cancelled. Refused while the period's document still exists as a draft or posted (CONFLICT), and for a period never drafted (draft_due_recurring drafts it). The period's one run is updated with who (agentId) and why (reason), its reason keeping what it was.",
+    "#41: draft one period again: one that was skipped, or whose draft was discarded or document cancelled. Refused while the period's document still exists as a draft or posted, or once a person said that the period isn't needed or was entered another way (both CONFLICT; that person can take it back on Home), and for a period never drafted (draft_due_recurring drafts it). The period's one run is updated with who (agentId) and why (reason), its reason keeping what it was.",
   input: redraftInput,
   async run(ctx, input: InferShape<typeof redraftInput.shape>, call) {
     const { fyo } = ctx;

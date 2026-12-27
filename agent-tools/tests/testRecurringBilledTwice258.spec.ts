@@ -178,7 +178,7 @@ test('January billed by hand at 8 %, then drafted again at 10 %', async (t) => {
   );
   t.equal(
     `${String(said.words.en)} ${String(said.todo.en)}`,
-    `This may bill ${CUSTOMER} twice. It is the recurring sale for 2027-01-01, and ${hand} of 2027-01-05 (already posted) has Thuê bàn too. If both are for the same delivery or service, ask your agent to discard this draft. The recurring sale for 2027-01-01 then counts as done.`
+    `This may bill ${CUSTOMER} twice. It is the recurring sale for 2027-01-01, and ${hand} of 2027-01-05 (already posted) has Thuê bàn too. If both are for the same delivery or service, ask your agent to discard this draft. Home then lists 2027-01-01 as not billed: choose “Entered another way” there.`
   );
   for (const lang of ['en', 'vi', 'pl']) {
     t.ok(said.words[lang].includes(hand), `${lang}: names it`);
@@ -198,7 +198,7 @@ test('January billed by hand at 8 %, then drafted again at 10 %', async (t) => {
   );
   t.match(
     req.approval.billedTwice.todo.en,
-    /, reject this one and have your agent discard the draft\. The recurring sale for 2027-01-01 then counts as done\.$/,
+    /, reject this one and have your agent discard the draft\. Home then lists 2027-01-01 as not billed: choose “Entered another way” there\.$/,
     'where it can be rejected'
   );
   const waiting = await note(jan.name);

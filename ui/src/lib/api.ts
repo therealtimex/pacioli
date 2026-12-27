@@ -2260,6 +2260,32 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', 'api/approvals/control-finding-answer', body),
 
     /**
+     * Issue 308: a person's word on a recurring document's periods that
+     * nobody billed or booked, or on a template an agent ended; or taking it
+     * back. The owner or a named approver. It changes nothing in the books.
+     */
+    recurringPeriodAnswer: (
+      token: string,
+      body: {
+        template: string;
+        periods?: string[];
+        stopped?: string;
+        answer: 'dismissed' | 'undone';
+        how?: 'elsewhere' | 'notNeeded';
+        document?: string;
+        note?: string;
+        approverId: string;
+        approverKind: 'human';
+      }
+    ) =>
+      call<{ template: string; answers: string[] }>(
+        token,
+        'POST',
+        'api/approvals/recurring-period-answer',
+        body
+      ),
+
+    /**
      * Task fa2b (issue 246 round 2b): match a posted entry naming no asset
      * to fixed assets, or take a match back; the owner or a named approver,
      * in their sign-in's name, as a person (never a Delegate). Records one
