@@ -89,6 +89,8 @@ function linesOf(row: BasicValues, setting: string | null): (string | null)[] {
           ...Object.keys(is ?? {}),
         ]),
       ];
+  // As it was, where nothing is there now to compare it with.
+  const isWhole = !setting && (row.what !== 'changed' || !is);
   return columns.map((c) => {
     const what = setting
       ? wordOf('set', setting)
@@ -98,7 +100,7 @@ function linesOf(row: BasicValues, setting: string | null): (string | null)[] {
       v === undefined || v === '' ? '' : valueWords(table, setting ?? c, v);
     const [before, now] = [words(was?.[c]), words(is?.[c])];
     if (before === null || now === null) return null;
-    if (row.what !== 'changed' && !setting) {
+    if (isWhole) {
       const only = row.what === 'added' ? now : before;
       return only && t('booksCheck.basic.is', { what, now: only });
     }
@@ -131,6 +133,20 @@ export function valueLines(d: ChangedOutsideMore): string[] {
       continue;
     }
     const all = linesOf(row, setting);
+    // It isn't empty now: it isn't there, or can't be read.
+    if (row.what !== 'missing' && !row.is && !setting) {
+      const was = all.filter((l) => !!l).join(', ');
+      if (!row.gone) otherwise = true;
+      else if (row.table !== d.schemaName)
+        lines.push(t('booksCheck.basic.lineGoneSince'));
+      else
+        lines.push(
+          t('booksCheck.basic.goneSince'),
+          ...(was ? [t('booksCheck.basic.asItWas', { was })] : [])
+        );
+      continue;
+    }
+    if (row.what === 'changed' && !all.length) otherwise = true;
     // Of a whole row nobody misses what has no words.
     if ((setting || row.what === 'changed') && all.includes(null))
       otherwise = true;
@@ -168,7 +184,7 @@ export function valueLines(d: ChangedOutsideMore): string[] {
       ...(otherwise ? [t('booksCheck.basic.otherwise')] : []),
       ...(unknown ? [t('booksCheck.basic.unknown')] : []),
       // Of one that is gone this is said above.
-      ...(!isGone(d) && (d.values ?? []).some((r) => r.notKept?.length)
+      ...(!isGone(d) && (d.values ?? []).some((r) => r.is && r.notKept?.length)
         ? [t('booksCheck.basic.notKept')]
         : []),
       ...(d.name === null ? [t('booksCheck.basic.nameless')] : []),

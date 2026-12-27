@@ -54,6 +54,8 @@ function put(db: Database, table: string, row: Record<string, unknown>) {
   const all: Record<string, unknown> = {};
   for (const c of columnsOf(db, table))
     if (c.name in row) all[c.name] = row[c.name];
+    // Of a kind that there is: of another one no name is kept.
+    else if (c.name === 'parentSchemaName') all[c.name] = 'Account';
     else if (c.name in meta)
       all[c.name] = (meta as Record<string, string>)[c.name];
     else if (c.notnull && c.dflt_value === null)
@@ -168,7 +170,7 @@ for (const country of ['us', 'vn', 'sg', 'in', 'pl', 'ch', 'de'])
       const isLine = columnsOf(c.db(), table).some((x) => x.name === 'parent');
       // Of a line, what it is a line of is named.
       const named = (n: string) =>
-        isLine ? 'a parentSchemaName a parent' : `${table} ${n}`;
+        isLine ? 'Account a parent' : `${table} ${n}`;
       const column = columnsOf(c.db(), table)
         .map((x) => x.name)
         .filter(
@@ -705,6 +707,109 @@ of('who is deleted in Pacioli is gone from the record too', async (t) => {
   await c.dm.call('update', 'Party', { name: 'Jane One', phone: '4' });
   t.ok(c.found().length);
   t.equal(says(), undefined);
+  await c.dm.call('close');
+});
+
+of('changed outside, then renamed or deleted in Pacioli', async (t) => {
+  const c = await company('us', (db) => {
+    for (const name of ['One', 'Two', 'Three'])
+      put(db, 'Account', { name, rootType: 'Expense' });
+    put(db, 'Item', { name: 'F', description: 'for Jane', rate: '1' });
+    put(db, 'Party', { name: 'Jane', role: 'Customer', phone: '1' });
+  });
+  c.outside(`update Account set rootType = 'Asset'`);
+  c.outside(`update Party set phone = '2'`);
+  await c.dm.call('rename', 'Account', 'One', 'Other');
+  await c.dm.call('delete', 'Account', 'Two');
+  await c.dm.call('update', 'Account', { name: 'Three', isGroup: 1 });
+  await c.dm.call('delete', 'Party', 'Jane');
+  const of = () =>
+    checkLedgerNow(c.db()).findings.map((f) => {
+      const { was, is, gone } = valuesOf(c.db(), 'main', f as RowFinding);
+      const { what, table, row } = f as RowFinding;
+      const name = table === 'Party' ? table : row;
+      return [what, name, was?.rootType, is && is.rootType, gone];
+    });
+  t.deepEqual(
+    of(),
+    [
+      ['changed', 'One', 'Expense', null, true],
+      ['changed', 'Two', 'Expense', null, true],
+      ['changed', 'Three', 'Expense', 'Asset', undefined],
+      ['changed', 'Party', undefined, null, true],
+    ],
+    'Pacioli did it, and nothing of them is empty'
+  );
+  // Another program takes one out after the check: that isn't Pacioli's act.
+  const three = checkLedgerNow(c.db()).findings[2] as RowFinding;
+  c.outside(`delete from Account where name = 'Three'`);
+  const { is, gone } = valuesOf(c.db(), 'main', three);
+  t.deepEqual([is, gone], [null, undefined]);
+
+  // Off: without the keys nobody knows which private column differs.
+  c.outside(`update Item set rate = '2' where name = 'F'`);
+  const item = checkLedgerNow(c.db()).findings.find(
+    (f) => 'row' in f && f.table === 'Item'
+  ) as RowFinding;
+  t.deepEqual(valuesOf(c.db(), 'main', item).notKept, []);
+  c.dm.db!.ledgerRecord = LedgerRecord.act(
+    c.db(),
+    c.dm.db!.ledgerRecord,
+    'off',
+    'x'
+  );
+  const off = valuesOf(c.db(), 'main', item);
+  t.deepEqual([off.is?.rate, off.notKept, off.gone], ['2', [], undefined]);
+  t.equal(valuesOf(c.db(), 'main', three).gone, undefined, 'nor who did it');
+  await c.dm.call('close');
+});
+
+of('a line whose parent is gone, or of a kind that nobody knows', async (t) => {
+  const c = await company('us', (db) => {
+    for (const [line, name] of [
+      ['o1', 'Jane flat'],
+      ['o2', 'Jane house'],
+    ]) {
+      put(db, 'PropertyUnit', { name, share: 1 });
+      put(db, 'PropertyUnitOwner', {
+        ...{ name: line, party: 'P', parentFieldname: 'owners' },
+        ...{ parent: name, parentSchemaName: 'PropertyUnit' },
+      });
+    }
+  });
+  const dump = (table: string) =>
+    JSON.stringify(c.db().prepare(`select * from ${table}`).all());
+  const again = () =>
+    (c.dm.db!.ledgerRecord = LedgerRecord.act(
+      c.db(),
+      c.dm.db!.ledgerRecord,
+      'again',
+      'as it is'
+    ));
+  c.outside(`delete from PropertyUnit where name = 'Jane flat'`);
+  again();
+  t.deepEqual(c.found(), []);
+  const parents = () =>
+    c
+      .db()
+      .prepare(`select "row" from ${ROW_KEY} where tbl = 'PropertyUnit'`)
+      .pluck()
+      .all();
+  t.deepEqual(parents(), ['Jane house'], 'accepted: its key is gone');
+  await c.dm.call('delete', 'PropertyUnitOwner', 'o1');
+  t.deepEqual(parents(), ['Jane house'], 'and gets no other by its line');
+  t.deepEqual(c.found(), []);
+
+  c.outside(
+    `update PropertyUnitOwner set parentSchemaName = 'Jane', party = 'Q'`
+  );
+  t.deepEqual(
+    c.found().map((f) => 'row' in f && [f.what, f.table]),
+    [['changed', 'PropertyUnitOwner']]
+  );
+  again();
+  t.deepEqual(c.found(), []);
+  t.notOk(dump(LEDGER_LINK).includes('Jane house'), 'no name of such a one');
   await c.dm.call('close');
 });
 

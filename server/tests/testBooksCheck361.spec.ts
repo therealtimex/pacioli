@@ -1597,6 +1597,41 @@ test('361: accounts, tax rates, parties and settings', async (t) => {
   );
   t.notOk('customerOnly' in (await check()).documents[0]);
 
+  // Pacioli itself renames one while that is open: nothing of it is empty.
+  await doIt('again', { seen: (await check()).seen });
+  const made = await inTurn(async () => {
+    const fyo = companyFyo()!;
+    const beside = await fyo.doc.getDoc('Account', cash);
+    const parentAccount = beside.parentAccount as string;
+    const doc = fyo.doc.getNewDoc('Account', {
+      ...{ name: 'Example Unused', parentAccount, rootType: 'Asset' },
+    });
+    await doc.sync();
+    return doc.name!;
+  });
+  outside((db) =>
+    db
+      .prepare(`update Account set accountType = 'Bank' where name = ?`)
+      .run(made)
+  );
+  await check();
+  const renamed = await write('rename_account', {
+    ...{ account: made, newName: 'Example Renamed' },
+  });
+  t.ok(renamed, 'renamed');
+  const since = (await check()).documents.filter(
+    (d: Any) => d.basic === 'account'
+  );
+  t.deepEqual(
+    since.map((d: Any) => [d.name, d.what, d.values[0].is, d.values[0].gone]),
+    [[made, ['changed'], null, true]]
+  );
+  // A table that is gone by the time it is its turn is no damage.
+  t.equal(
+    await inTurn(() => companyFyo()!.db.quickCheck('LedgerNoSuchTable')),
+    null
+  );
+
   // In a what-if copy there is no record, and so nothing to find.
   const folder = newDir();
   const copy = await buildCopyFile({

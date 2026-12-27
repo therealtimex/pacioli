@@ -4644,6 +4644,8 @@ export interface BasicValues {
    * where a person is, their numbers, and words of their own.
    */
   notKept?: string[];
+  /** Pacioli itself renamed or deleted it since: it isn't empty now. */
+  gone?: true;
 }
 export interface BooksCheckPage extends BooksCheckView {
   /** The oldest Pacioli that opens the company once the record was on. */

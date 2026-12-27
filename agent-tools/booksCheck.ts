@@ -18,7 +18,11 @@ import type {
   LedgerFinding,
   RowFinding,
 } from 'backend/database/ledgerCheck';
-import type { LedgerHistory, LedgerTold } from 'backend/database/ledgerRecord';
+import {
+  LedgerHistory,
+  LedgerTold,
+  RECORD_TABLES,
+} from 'backend/database/ledgerRecord';
 import { hasPrivateName, isBookTable } from 'backend/database/recordTables';
 import type { Fyo } from 'fyo';
 import { getPeriodLock } from 'models/closing/periodLock';
@@ -101,10 +105,13 @@ type RowOfBasic = Pick<RowFinding, 'what' | 'table' | 'row' | 'by'>;
 /** So many of one basic. */
 const ROWS_OF_ONE = 20;
 const asShown = ({ at: _, ...d }: KeptOutside): ChangedOutside => d;
+const isRecorded = (table: string | null) =>
+  (RECORD_TABLES as readonly (string | null)[]).includes(table);
 /** Its name here is an id: what is kept for good doesn't name a person. */
 const isById = (d: ChangedOutside) =>
-  !!d.name?.startsWith('#') && hasPrivateName(d.schemaName ?? '');
-/** With their names; null for one that was deleted in Pacioli since. */
+  !!d.name?.startsWith('#') &&
+  (hasPrivateName(d.schemaName ?? '') || !isRecorded(d.schemaName));
+/** With their names; null for one whose name isn't kept any more. */
 async function withNames(fyo: Fyo, of: ChangedOutside[]): Promise<void> {
   const asked = of.filter(isById);
   if (!asked.length) return;

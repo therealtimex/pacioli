@@ -669,7 +669,9 @@ test('361 basics: every table, column and setting in the record has its words', 
         table === 'SingleValue'
           ? []
           : [...(fieldsOf.get(table) ?? [])]
-              .filter((c) => Object.keys(heldOf(table, [c], ['x'], null)).length)
+              .filter(
+                (c) => Object.keys(heldOf(table, [c], ['x'], null)).length
+              )
               .filter(
                 (c) =>
                   !has(`col.${c}`) &&
@@ -839,6 +841,41 @@ test('361 basics: what was there and what is there now', (t) => {
     { table: 'Account', what: 'missing', was: { rootType: 'Asset' }, is: null },
   ]);
   t.deepEqual([isGone(gone), lines(gone)], [true, ['Kind: asset']]);
+  // Changed outside, and then renamed or deleted in Pacioli itself.
+  const since = basic('account', 'Account', 'A', [
+    {
+      ...{ table: 'Account', what: 'changed', is: null, gone: true },
+      ...{ was: { rootType: 'Expense', isGroup: 0 }, notKept: ['taxId'] },
+    },
+  ]);
+  t.deepEqual(
+    [isGone(since), lines(since)],
+    [
+      false,
+      [
+        'It was renamed or deleted in Pacioli since.',
+        'Before the change: Kind: expense, Is a group: no. If it was renamed, look under its new name whether that is still right.',
+      ],
+    ],
+    'nothing of it is empty now'
+  );
+  const line = { table: 'TaxDetail', what: 'changed' as const, is: null };
+  t.deepEqual(
+    [
+      lines(
+        basic('tax', 'Tax', 'VAT', [{ ...line, was: { rate: 5 }, gone: true }])
+      ),
+      lines(basic('tax', 'Tax', 'VAT', [{ ...line, was: { rate: 5 } }])),
+      lines(basic('party', 'Party', 'P', [changed('Party', {}, {})])),
+    ],
+    [
+      [
+        'One of its lines was changed, and Pacioli has replaced or deleted that line since.',
+      ],
+      ['Something else about it is different now.'],
+      ['Something else about it is different now.'],
+    ]
+  );
   t.end();
 });
 

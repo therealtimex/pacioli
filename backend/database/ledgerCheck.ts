@@ -183,12 +183,15 @@ export function namesOf(
  * What such a row held and holds, for the owner's own page and nothing else:
  * tax numbers and bank accounts are in it. Of a changed row only what differs;
  * null where there is no row, or its link was changed too. `notKept`: what
- * held something else before, which the record doesn't say.
+ * held something else before, which the record doesn't say. `gone`: Pacioli
+ * itself renamed or deleted it since. Only that takes its key out; one that
+ * another program took out keeps it.
  */
 export interface ValuesOfRow {
   was: Held | null;
   is: Held | null;
   notKept: string[];
+  gone?: true;
 }
 export function valuesOf(
   db: Database,
@@ -216,15 +219,19 @@ export function valuesOf(
   const now = readRow(db, table, row, keys);
   const is = now && heldOf(table, now.columns, now.values, null);
   const hashed = now && rowRead(table, now.columns, now.values, keys).held;
+  const label = hasPrivateName(table) ? keys.labelOf(table, row) : row;
+  const hasKey = keys.has(table, label ?? '');
   const differs = held && hashed ? otherIn(held, hashed) : null;
   const only = (of: Held, which: (c: string) => boolean) =>
     Object.fromEntries(Object.entries(of).filter(([c]) => which(c)));
   return {
     was: held && only(held, (c) => isKept(c) && (differs?.includes(c) ?? true)),
     is: is && only(is, (c) => differs?.includes(c) ?? true),
+    // Without the key nobody can tell which of these differ.
     notKept: Object.keys(held ?? {}).filter(
-      (c) => !isKept(c) && (differs?.includes(c) ?? true)
+      (c) => !isKept(c) && (differs ? hasKey && differs.includes(c) : true)
     ),
+    ...(!now && hasKey === false ? { gone: true } : {}),
   };
 }
 

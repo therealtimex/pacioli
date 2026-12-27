@@ -130,6 +130,8 @@ export class BespokeQueries {
     db: DatabaseCore,
     table: string
   ): Promise<string | null> {
+    // Taken out since they were listed, as the record's keys are with it.
+    if (!(await BespokeQueries.tablesOfFile(db)).includes(table)) return null;
     const said = db
       .connection!.prepare('select * from pragma_quick_check(?)')
       .pluck()

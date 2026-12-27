@@ -1,7 +1,7 @@
 /**
  * Issue 361: what a person can be known by never stands in the record of the
  * books, only a hash of it. A link can't be changed afterwards, so what it
- * says stays for good; but who deletes a customer in Pacioli wants them gone.
+ * says stays for good; but who deletes a row in Pacioli wants it gone.
  *
  * Each row of `BOOK_TABLES` has a random key here, that its hashes are made
  * with, and an id, by which the links call it where its name can be a
@@ -129,6 +129,30 @@ export class RowKeys {
     const id = strangeId(table, label);
     this.#strange.set(`${table} ${id}`, label);
     return { id, key: STRANGE };
+  }
+
+  /** Null: it has none, or there are no keys at all. */
+  has(table: BookTable, label: string): boolean | null {
+    return this.#run(({ of }) => !!of.get(table, label), null);
+  }
+
+  /**
+   * The id of a row that a line names as its parent. It gets no key where it
+   * isn't in the file: nothing would take that out again.
+   */
+  idOfParent(table: BookTable, label: string): string | null {
+    if (this.makes && !this.has(table, label)) {
+      try {
+        const there = this.db
+          .prepare(`select 1 from main."${table}" where name is ?`)
+          .get(nameOf(label));
+        if (!there) return null;
+      } catch {
+        // Another program took the whole table out.
+        return null;
+      }
+    }
+    return this.of(table, label).id;
   }
 
   /** The row that has this id; null once it was deleted in Pacioli. */

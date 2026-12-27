@@ -282,6 +282,14 @@ const placeIn = (table: LedgerTable, columns: string[]) =>
     : columns.includes('parentSchemaName')
     ? ['parentSchemaName', 'parent']
     : [null, 'name'];
+/**
+ * Whether a link may name what a line is of. Not where its name can be a
+ * person's, nor of a kind that Pacioli doesn't know: another program wrote it.
+ */
+const isNamed = (table: LedgerTable, schemaName: string | null) =>
+  table === 'SingleValue' ||
+  ((RECORD_TABLES as readonly (string | null)[]).includes(schemaName) &&
+    !hasPrivateName(schemaName!));
 export function rowRead(
   table: LedgerTable,
   columns: string[],
@@ -309,8 +317,11 @@ export function rowRead(
   if (!isOfRecord(read, table)) return { ...read, hash: '' };
   const { id, key } = keys.of(table, read.row);
   if (hasPrivateName(table)) read.row = read.name = id;
-  else if (type && isBookTable(schemaName!) && hasPrivateName(schemaName))
-    read.name = keys.of(schemaName, labelOf(of(name!))).id;
+  else if (type && read.name !== null && !isNamed(table, schemaName))
+    read.name =
+      (isBookTable(schemaName ?? '')
+        ? keys.idOfParent(schemaName as BookTable, labelOf(of(name!)))
+        : null) ?? hashIn(key, name!, read.name);
   return {
     ...read,
     hash: rowHash(columns, values, key),
