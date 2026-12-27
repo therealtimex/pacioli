@@ -119,6 +119,7 @@ import {
 } from './settledSince';
 import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
 import { calendarDateString } from 'models/posting/postingContent';
+import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import type {
   DirectionCorrected,
   DistributionStaleView,
@@ -338,6 +339,7 @@ import {
   StaleCause,
   staleCauseWords,
   StaleDates,
+  StaleExemption,
   StaleWhy,
   whyFields,
   whyStale,
@@ -3419,6 +3421,7 @@ type NotCurrentItem = {
   /** Issue 354: why, in a refused decision, as a batch's `staleCauses`. */
   staleCause?: StaleCause;
   staleDates?: StaleDates;
+  staleExemption?: StaleExemption;
 };
 
 /**
@@ -4166,9 +4169,14 @@ async function refusedOrMoved(
   return { refused, causes, untouched };
 }
 
+/** Issue 407: the documents it no longer covers for a known cause. */
+export const outdatedIn = async (fyo: Fyo, items: BatchItem[]) =>
+  (await refusedOrMoved(fyo, items, new Map())).causes;
+
 /**
  * The invoices with a series or number that the batch's content lacks, or
- * with another date printed on them than it has.
+ * with another date printed on them than it has; issue 407: and US sales that
+ * count otherwise as exempt from sales tax than it has.
  */
 async function numberedSince(
   fyo: Fyo,
@@ -4179,8 +4187,12 @@ async function numberedSince(
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ] as string[]) {
-    // Only Vietnam's invoices have these fields.
-    if (!fyo.getField(schemaName, 'invoiceSeries')) continue;
+    // Only Vietnam's invoices have the first, only US sales the others.
+    const fields = [
+      ...['invoiceSeries', 'invoiceNumber', 'invoiceDate'],
+      ...['customerTaxExempt', 'exemptionCertificate'],
+    ].filter((f) => fyo.getField(schemaName, f));
+    if (!fields.length) continue;
     const signed = new Map(
       items
         .filter((i) => i.schemaName === schemaName)
@@ -4188,7 +4200,7 @@ async function numberedSince(
     );
     if (!signed.size) continue;
     const rows = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'invoiceSeries', 'invoiceNumber', 'invoiceDate'],
+      fields: ['name', ...fields],
       filters: { name: ['in', [...signed.keys()]] },
     })) as Record<string, unknown>[];
     for (const r of rows) {
@@ -4199,7 +4211,9 @@ async function numberedSince(
         (r.invoiceSeries || r.invoiceNumber);
       // Read as the content reads it.
       const day = calendarDateString(r.invoiceDate);
-      if (isNumbered || (its?.invoiceDate ?? null) !== day)
+      const isExemptOther =
+        canonical(exemptionIn(its)) !== canonical(exemptionIn(r));
+      if (isNumbered || (its?.invoiceDate ?? null) !== day || isExemptOther)
         out.add(draftKey({ schemaName, name: r.name }));
     }
   }
@@ -4516,7 +4530,11 @@ async function decideBatchNow(
               (n) =>
                 `${n.schemaName} ${n.name}: ${
                   n.staleCause
-                    ? staleCauseWords(n.staleCause, n.staleDates)
+                    ? staleCauseWords(
+                      n.staleCause,
+                      n.staleDates,
+                      n.staleExemption
+                    )
                     : n.status
                 }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
                   n.einvoiceMoved
@@ -4948,9 +4966,11 @@ export async function findBatchItemFor(
           why: whyStale(item, args.currentContent, true),
         });
       } else {
-        // Saved since: which came first, the request or the date, isn't known.
+        // Saved since: which came first, the request or the date (issue 407:
+        // or the exemption), isn't known.
         const why = whyStale(item, args.currentContent, false);
-        if (why?.dates) redated.push({ batchId: batch.id, why });
+        if (why?.dates || why?.exemption)
+          redated.push({ batchId: batch.id, why });
       }
       continue;
     }

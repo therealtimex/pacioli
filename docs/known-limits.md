@@ -298,6 +298,7 @@ Read the groups that aren't about one country, then your country's.
 
 ## United States
 
+- **Customers exempt from sales tax (#407):** the mark is one for the whole customer. Pacioli doesn't check the state, the goods or the last day of the certificate. It lists every untaxed sale to that customer as exempt, also one that wasn't taxed for another reason. Before you file, compare the exempt sales in the sales tax report with the certificates you hold. Sales made before you marked the customer stand under "not taxed".
 - US nonprofits: how a card company's fee is treated (the gift stays whole) and the donor letter's words are a preview until a US nonprofit tax preparer has checked them. A gift whose written-off part nobody has named holds that donor's letter. A letter already made never changes: if its gift turns out wholly forgiven, correct or withdraw it outside Pacioli (#220).
 - The US Schedule C answers, the 1099 forms received and the Schedule SE preview are previews until a US preparer reviews them, with questions open on cash or accrual (US-Q1), the small-business inventory treatment (US-Q2) and how a 1099-K is matched to line 1 (US-Q6).
 - The Schedule SE preview covers this business alone, for 2026: not wages from a job, other businesses or a spouse's business. It gives no income tax and no amount to pay.

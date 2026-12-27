@@ -9,13 +9,14 @@
  * `contentMatches` alone, and nothing here is stored, hashed or signed.
  */
 import type { Fyo } from 'fyo';
+import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { ModelNameEnum } from 'models/types';
 import type { QueryFilter } from 'utils/db/types';
 import { contentMatches, documentContentOf, onlyCostMoved } from './approvals';
 import { canonical } from './store';
-import type { StaleCause, StaleDates } from './viewTypes';
+import type { StaleCause, StaleDates, StaleExemption } from './viewTypes';
 
-export type { StaleCause, StaleDates };
+export type { StaleCause, StaleDates, StaleExemption };
 
 type Content = Record<string, unknown>;
 
@@ -33,6 +34,12 @@ const WORDS: Record<StaleCause, string> = {
     'The date printed on the invoice was changed after the request, from {signed} to {now}. Nothing else changed',
   DATE_REMOVED:
     'The date printed on the invoice ({signed}) was taken off after the request. Nothing else changed',
+  EXEMPTION_NOT_COVERED:
+    "The approval doesn't cover that the sale counts as exempt from sales tax ({now}): it was asked for before v0.4.71, or the sale came to count so afterwards. Nothing else changed",
+  EXEMPTION_CHANGED:
+    "The certificate of the customer's sales tax exemption changed after the request, from {signed} to {now}. Nothing else changed",
+  EXEMPTION_REMOVED:
+    "At the request the sale counted as exempt from sales tax ({signed}), and it doesn't any more. Nothing else changed",
   ACCOUNT_RATE_MOVED:
     "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
   RETURN_COST_NEW:
@@ -45,23 +52,44 @@ const AND_DATE =
   ". It doesn't cover the date printed on the invoice ({now}) either";
 const isNumberCause = (cause: StaleCause) =>
   cause === 'ASKED_BEFORE_NUMBERS' || cause === 'NUMBERS_NOT_COVERED';
+const certificateWords = (e: StaleExemption['now'] | undefined) =>
+  e?.certificate || 'no certificate recorded';
 /** One to three sentences, without the last full stop. */
-export const staleCauseWords = (cause: StaleCause, dates?: StaleDates) =>
-  `${WORDS[cause]}${isNumberCause(cause) && dates ? AND_DATE : ''}`
-    .replace('{signed}', dates?.signed ?? '')
-    .replace('{now}', dates?.now ?? '');
+export const staleCauseWords = (
+  cause: StaleCause,
+  dates?: StaleDates,
+  exemption?: StaleExemption
+) => {
+  const [signed, now] = exemption
+    ? [certificateWords(exemption.signed), certificateWords(exemption.now)]
+    : [dates?.signed ?? '', dates?.now ?? ''];
+  return `${WORDS[cause]}${isNumberCause(cause) && dates ? AND_DATE : ''}`
+    .replace('{signed}', () => signed)
+    .replace('{now}', () => now);
+};
 
 export interface StaleWhy {
   cause: StaleCause;
   dates?: StaleDates;
+  exemption?: StaleExemption;
 }
+/** As `staleCauseWords`. */
+export const whyWords = (why: StaleWhy) =>
+  staleCauseWords(why.cause, why.dates, why.exemption);
 
 /** For an answer or a page: both only when there is a cause. */
-export const whyFields = (why: StaleWhy | null) =>
+export const whyFields = (
+  why: StaleWhy | null
+): {
+  staleCause?: StaleCause;
+  staleDates?: StaleDates;
+  staleExemption?: StaleExemption;
+} =>
   why
     ? {
         staleCause: why.cause,
         ...(why.dates ? { staleDates: why.dates } : {}),
+        ...(why.exemption ? { staleExemption: why.exemption } : {}),
       }
     : {};
 
@@ -95,6 +123,35 @@ function dateCause(
     ? 'ASKED_BEFORE_DATE'
     : 'DATE_NOT_COVERED';
   return { cause, dates: { signed, now } };
+}
+
+/** Issue 407: only whether the sale counts as tax-exempt differs: how. */
+function exemptionCause(
+  stored: { contentHash: string; snapshot: Content },
+  current: Content
+): StaleWhy | null {
+  const inner = documentContentOf(current);
+  const signed = exemptionIn(documentContentOf(stored.snapshot));
+  const now = exemptionIn(inner);
+  if (canonical(signed) === canonical(now)) return null;
+  const as: Content = { ...inner };
+  delete as.customerTaxExempt;
+  delete as.exemptionCertificate;
+  if (signed) as.customerTaxExempt = true;
+  if (signed?.certificate) as.exemptionCertificate = signed.certificate;
+  if (
+    !contentMatches(
+      stored,
+      inner === current ? as : { ...current, document: as }
+    )
+  )
+    return null;
+  const cause = !signed
+    ? 'EXEMPTION_NOT_COVERED'
+    : now
+    ? 'EXEMPTION_CHANGED'
+    : 'EXEMPTION_REMOVED';
+  return { cause, exemption: { signed, now } };
 }
 
 /** `current` without the VAT invoice's own key; null when it has none. */
@@ -144,7 +201,7 @@ export const staleCause = (
   ...of: Parameters<typeof whyStale>
 ): StaleCause | null => whyStale(...of)?.cause ?? null;
 
-/** As `staleCause`, with the dates when it is the invoice's date. */
+/** As `staleCause`, with the dates or the exemption it is about. */
 export function whyStale(
   stored: { contentHash: string; snapshot: Content },
   current: Content,
@@ -168,6 +225,8 @@ export function whyStale(
   }
   const date = dateCause(stored, current, unedited);
   if (date) return date;
+  const exemption = exemptionCause(stored, current);
+  if (exemption) return exemption;
   if (
     unedited &&
     current.schemaName === ModelNameEnum.JournalEntry &&

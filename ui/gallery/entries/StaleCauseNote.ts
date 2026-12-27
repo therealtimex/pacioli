@@ -72,6 +72,27 @@ export default defineEntry({
       }),
     },
     {
+      id: 'exemption-new',
+      kind: 'other',
+      label: 'The request doesn’t cover the customer’s exemption',
+      render: vn({
+        cause: 'EXEMPTION_NOT_COVERED',
+        exemption: { signed: null, now: { certificate: 'EX-1' } },
+      }),
+    },
+    {
+      id: 'exemption-changed',
+      kind: 'other',
+      label: 'Another certificate',
+      render: vn({
+        cause: 'EXEMPTION_CHANGED',
+        exemption: {
+          signed: { certificate: null },
+          now: { certificate: 'EX-1' },
+        },
+      }),
+    },
+    {
       id: 'batch',
       kind: 'other',
       label: 'A batch: three of its documents',

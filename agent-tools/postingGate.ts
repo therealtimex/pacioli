@@ -76,7 +76,7 @@ import type {
 } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
-import { staleCauseWords, StaleWhy, whyFields } from './staleCause';
+import { StaleWhy, whyFields, whyWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
@@ -745,10 +745,7 @@ function batchRefusal(
               moved
             )}. Request it again for what it prints now.`
           : unedited.why
-          ? `${staleCauseWords(
-              unedited.why.cause,
-              unedited.why.dates
-            )}. Request it again.`
+          ? `${whyWords(unedited.why)}. Request it again.`
           : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
       } Nothing was posted.`,
       {
@@ -764,7 +761,8 @@ function batchRefusal(
     );
   }
   if (batch.stale.length) {
-    // Issue 258: only the date printed on the invoice differs.
+    // Issue 258: only the date printed on the invoice differs; issue 407:
+    // only whether the sale counts as tax-exempt.
     const redated = batch.redated?.[0];
     return new AgentToolError(
       'APPROVAL_STALE',
@@ -775,7 +773,7 @@ function batchRefusal(
         12
       )}…).${
         redated
-          ? ` ${staleCauseWords(redated.why.cause, redated.why.dates)}.`
+          ? ` ${whyWords(redated.why)}.`
           : ''
       } Request approval again for the current content. Nothing was posted.`,
       {

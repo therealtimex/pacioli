@@ -58,13 +58,22 @@ import {
 
 export const PUT_LINES_BACK = 'put_lines_back';
 
-/** Signed since v0.4.49 (issue 340) and v0.4.69 (issue 258), only when set. */
-const SIGNED_LATER = ['invoiceSeries', 'invoiceNumber', 'invoiceDate'];
+/**
+ * Signed since v0.4.49 (issue 340), v0.4.69 (issue 258) and v0.4.71 (issue
+ * 407), only when set.
+ */
+const SIGNED_LATER = [
+  'invoiceSeries',
+  'invoiceNumber',
+  'invoiceDate',
+  'customerTaxExempt',
+  'exemptionCertificate',
+];
 
 /**
- * A posted invoice's content without the VAT invoice's number and date when
- * the version that approved it didn't sign them yet. Putting lines back
- * writes neither, so its proof is about what was signed.
+ * A posted invoice's content without the VAT invoice's number and date and the
+ * customer's exemption when the version that approved it didn't sign them
+ * yet. Putting lines back writes none of them, so its proof is about what was signed.
  */
 function asSignedThen(
   content: Record<string, unknown>,

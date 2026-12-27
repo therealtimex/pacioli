@@ -270,6 +270,20 @@ test('354: the note, for one document and for a batch', async (t) => {
     t.ok(batch.includes(say('staleCause.titleBatch', { count: 21 })), 'counts');
     t.ok(batch.includes('JV-20') && !batch.includes('JV-21'), 'names 20');
     t.ok(batch.endsWith(say('staleCause.askAgainBatch')), 'what next');
+    // Issue 407: approved, so the others keep their approval.
+    const dates = { signed: null, now: '2026-12-29' };
+    const exemption = { signed: null, now: { certificate: 'EX-1' } };
+    for (const [extra, key] of [
+      [{}, 'staleCause.askAloneBatch'],
+      [{ dates }, 'staleCause.askAloneBatchDate'],
+      [{ exemption }, 'staleCause.askAloneBatchExemption'],
+    ] as const) {
+      const go = await said('StaleCauseNote.vue', {
+        items: [{ ...items[0], ...extra }],
+        approved: true,
+      });
+      t.ok(go.endsWith(say(key)) && say(key) !== key, `${lang}: ${key}`);
+    }
   }
   session.lang = was;
   t.end();
