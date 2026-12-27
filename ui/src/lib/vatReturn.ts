@@ -121,6 +121,8 @@ export interface VatReturnIssue {
   now?: string;
   /** Issue 391: whose VAT an entry on 1331 counts as; `on`: it put it there. */
   countedAs?: 'own' | 'contractors';
+  /** Issue 402: the same VAT can be on 1331 by another entry too. */
+  twice?: true;
   on?: true;
   /** Issue 391: withheld and not on 1331, by contractor, and from when on. */
   contractors?: { party: string; amount: string; months: string[] }[];
@@ -480,7 +482,9 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           : i.higher
           ? '.higher'
           : ''
-      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}`
+      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}${
+        i.twice ? '.twice' : ''
+      }`
     : null;
 
 /** Issues 390 and 391: why [22] was another figure, as keys with amounts. */

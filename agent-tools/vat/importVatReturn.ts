@@ -107,9 +107,9 @@ const W: Record<string, Words> = {
     pl: 'W tym okresie wycofano {amount} VAT zapłaconego przy imporcie (33312), a ta deklaracja tego nie uwzględnia. Jeśli dodano go do wcześniejszej deklaracji i od tego czasu go nie odjęto, poproś księgowego o odjęcie go od pól [24], [24a] i [25] tej deklaracji.',
   },
   unpaid: {
-    en: 'Customs isn’t paid by the books for {unpaid} of VAT on imports (33312) booked in this period. It belongs on the return of the month in which it is paid.',
-    vi: 'Theo sổ sách, {unpaid} thuế GTGT hàng nhập khẩu (33312) ghi trong kỳ này chưa được nộp. Số này thuộc tờ khai của tháng nộp thuế.',
-    pl: 'Według ksiąg {unpaid} VAT od importu (33312) zaksięgowanego w tym okresie nie zapłacono jeszcze. Należy do deklaracji za miesiąc zapłaty.',
+    en: 'Customs isn’t paid by the books for {unpaid} of VAT on imports (33312) that counts as booked in this period: a payment counts for the oldest import first. It belongs on the return of the month in which it is paid.',
+    vi: 'Theo sổ sách, còn {unpaid} thuế GTGT hàng nhập khẩu (33312) được tính là ghi trong kỳ này chưa được nộp: tiền nộp được tính cho lô nhập khẩu cũ nhất trước. Số này thuộc tờ khai của tháng nộp thuế.',
+    pl: 'Według ksiąg nie zapłacono jeszcze {unpaid} VAT od importu (33312), który liczy się jako zaksięgowany w tym okresie: wpłata zalicza się najpierw na najstarszy import. Należy do deklaracji za miesiąc zapłaty.',
   },
   allOfTie: {
     en: 'This is the difference between the VAT accounts (1331, 1332) and [24]: don’t look for another.',

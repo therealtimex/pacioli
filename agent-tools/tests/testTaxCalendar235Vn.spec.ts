@@ -526,6 +526,9 @@ test('check 10: no VAT frequency → VAT unknown with the fact', async (t) => {
   const vat = r.unknown.find((x: Any) => x.id === 'vn-vat');
   t.ok(vat, 'VAT is unknown');
   t.match(String(vat?.reason), /has not saved the VAT filing frequency/);
+  const asked = (x: Any) =>
+    x.issues.filter((i: Any) => i.code === 'VAT_FREQUENCY_NOT_SAVED').length;
+  t.deepEqual([asked(r), asked(at12)], [1, 0], 'and the calendar asks for it');
   t.deepEqual(r.choices.vatFrequency, { value: null, from: 'none' });
   t.end();
 });

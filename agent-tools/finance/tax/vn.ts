@@ -654,6 +654,11 @@ export async function vietnam(
     );
 
     if (!vatStretches.length) {
+      ans.issues.push({
+        code: 'VAT_FREQUENCY_NOT_SAVED',
+        message:
+          'The calendar has no VAT in it, neither amounts nor due days: Pacioli doesn’t know whether the company files VAT by the month or by the quarter. Ask the owner, who saves it on the VAT return page.',
+      });
       ans.obligations.push(
         obligation({
           id: 'vn-vat',

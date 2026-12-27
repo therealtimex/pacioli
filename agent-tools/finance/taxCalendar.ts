@@ -241,12 +241,21 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     unknown: all
       .filter((o) => o.basis === 'unknown')
       .map((o) => obligationOut(o, asOf)),
-    overpaid: ans.overpaid.map((x) => ({
-      queue: x.queue,
-      amount: money(x.amount),
-      ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
-      note: 'paid beyond every amount owed: a credit on the account, never cash',
-    })),
+    overpaid: ans.overpaid.map((x) => {
+      // Issue 393: a payment can be for an amount that isn't known yet.
+      const open = all.filter(
+        (o) => o.basis === 'unknown' && o.queue === x.queue
+      );
+      return {
+        queue: x.queue,
+        amount: money(x.amount),
+        ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
+        ...(open.length ? { notKnown: open.map((o) => o.id) } : {}),
+        note: open.length
+          ? 'paid beyond the amounts that are known. It can be for one that isn’t known yet (notKnown): so it isn’t known to be overpaid'
+          : 'paid beyond every amount owed: a credit on the account, never cash',
+      };
+    }),
     // Issue 293: named by VAT period; in none of the amounts here.
     ...(ans.notByBank?.length
       ? {

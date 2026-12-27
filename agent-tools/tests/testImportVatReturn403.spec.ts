@@ -271,7 +271,7 @@ test('403: the return says what it leaves out', async (t) => {
     'booked, and customs not paid: not to be added yet'
   );
   t.ok(
-    /Customs isn’t paid by the books for 33000000.00/.test(
+    /Customs isn’t paid by the books for 33000000.00 .* the oldest import first/.test(
       (await c.vatReturn('2026-08')).issues.map((i: Any) => i.message).join(' ')
     ),
     'and it says so'

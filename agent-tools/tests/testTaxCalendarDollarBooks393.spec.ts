@@ -9,6 +9,7 @@ import { ownerBrief } from '../packs/ownerBrief';
 import { parseUnits } from '../decimal';
 import { cashForecast } from '../finance/forecast';
 import { payPartWith } from '../finance/tax/common';
+import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { Any, closeAll, company, n, Row, view } from './taxCalendar393Kit';
 
@@ -757,6 +758,38 @@ test('393: a month whose return is refused', async (t) => {
     `30 dollars are on 33311, and ${sale} has no rate`
   );
   t.match(r.spendable.sentence.en, /2 tax items in đồng can't be sized yet/);
+  // Its VAT is paid all the same: that isn't known to be too much.
+  const paid = await c.post(
+    '2026-08-05',
+    ['33311', 30],
+    ['1121-09', -30, 750_000]
+  );
+  const [over, ...more] = (await c.calendar('2026-08-10')).overpaid;
+  t.deepEqual(
+    [n(over.amount), over.currency, over.notKnown, more],
+    [750_000, 'VND', ['vn-vat-2026-07'], []]
+  );
+  t.match(over.note, /isn’t known to be overpaid/);
+  await c.rate(paid, '25000');
+  await invokeAgentTool(c.fyo, 'set_vnd_rates', {
+    idempotencyKey: 't393-sale',
+    agentId: 'agent',
+    reason: 'the invoice',
+    rates: [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: sale,
+        rate: '25000',
+        source: 'Sample invoice',
+      },
+    ],
+  });
+  const known = await c.calendar('2026-08-10');
+  t.deepEqual(
+    [view(known.of('vn-vat-2026-07')), known.overpaid],
+    [[750_000, 'VND', 750_000, 0, 'paid'], []],
+    'with the rate it is that month’s payment'
+  );
 });
 
 test('393: the owner’s brief says it, never null', async (t) => {

@@ -52,6 +52,8 @@ export interface UnnamedVatEntry {
   linked?: true;
   /** The bills it can be about, or the contractors (`on`, `withheld`). */
   about: string[];
+  /** It can be VAT that another entry has put on 1331 already (issue 402). */
+  twice?: true;
 }
 
 /**
@@ -520,7 +522,32 @@ export async function contractorVatOff1331(
       ans.asks.push({ ...x, on: true, countedAs: 'own', about: [...about] });
   }
   ans.asks.sort((a, b) => a.date.localeCompare(b.date));
+  for (const x of ans.asks) if (maybeTwice(x, ans.ahead)) x.twice = true;
   return ans;
+}
+
+/**
+ * Issue 402: whether more was on 1331 for the contractor than was withheld, by
+ * at least this entry, at the end of its month or of a later one. The last day
+ * read isn't enough: VAT withheld since hides it there, and that month asks
+ * about its own. Within a month, an entry can come before its withholding.
+ */
+export function maybeTwice(
+  x: UnnamedVatEntry,
+  ahead: VatOff1331['ahead']
+): boolean {
+  if (!x.on || x.countedAs !== 'contractors') return false;
+  const monthOf = (day: string) => day.slice(0, 7);
+  return x.about.some((party) => {
+    const its = ahead.filter((a) => a.party === party);
+    const months = new Set([x.date, ...its.map((a) => a.date)].map(monthOf));
+    return [...months].some(
+      (month) =>
+        month >= monthOf(x.date) &&
+        sum(its.filter((a) => monthOf(a.date) <= month).map((a) => a.amount)) >=
+          x.amount
+    );
+  });
 }
 
 /**
@@ -789,9 +816,9 @@ async function ownBillsVat(fyo: Fyo, inputs: string[], theirs: Set<string>) {
  * Issue 402: an entry on 1331 without a contractor's name or a link that has
  * the amount withheld for one, whichever month it is in. While the deduction
  * seems not to be booked, it may be it; once all is booked, it may be the same
- * VAT again (`twice`): only when more is on 1331 for the contractor than was
- * withheld, since an entry like it can be for another month. Never one that
- * does more than put VAT on 1331: that is a purchase of the company's own.
+ * VAT again (`twice`, by `maybeTwice`), since an entry like it can be for
+ * another month. Never one that does more than put VAT on 1331: that is a
+ * purchase of the company's own.
  */
 export function maybeBooked(
   {
@@ -805,8 +832,6 @@ export function maybeBooked(
   from: string,
   missing: Units
 ): { entry: string; amount: Units; twice?: true; linked?: true }[] {
-  const beyond = (party: string) =>
-    sum(ahead.filter((x) => x.party === party).map((x) => x.amount));
   return asks
     .filter(
       (x) =>
@@ -817,7 +842,7 @@ export function maybeBooked(
         x.about.some((p) => parties.has(p)) &&
         (missing > ZERO
           ? x.amount <= missing
-          : missing === ZERO && x.about.some((p) => beyond(p) >= x.amount))
+          : missing === ZERO && maybeTwice(x, ahead))
     )
     .map((x) => ({
       entry: x.name,
@@ -847,8 +872,14 @@ export function unnamedVatIssues(
     } by it`;
   const next =
     'The next such entry should name the contractor on a payable line, or link the entry that withheld the tax or the bill (the journal entry’s links). To correct this one, cancel it and draft it again that way; each step needs approval.';
-  const one = (countedAs: UnnamedVatEntry['countedAs'], on?: true) => {
-    const mine = asks.filter((x) => x.countedAs === countedAs && x.on === on);
+  const one = (
+    countedAs: UnnamedVatEntry['countedAs'],
+    on?: true,
+    twice?: true
+  ) => {
+    const mine = asks.filter(
+      (x) => x.countedAs === countedAs && x.on === on && x.twice === twice
+    );
     if (!mine.length) return [];
     const said = mine.map((x) => {
       const about = x.about.join(', ');
@@ -886,8 +917,13 @@ export function unnamedVatIssues(
         entries: mine.map((x) => x.name),
         countedAs,
         ...(on ? { on } : {}),
+        ...(twice ? { twice } : {}),
         amount: money(mine.reduce((n, x) => n + x.amount, ZERO)),
-        message: `${said.join(' ')} Ask the owner whose VAT it was. If it was ${
+        message: `${said.join(' ')} ${
+          twice
+            ? 'But more was then on 1331 for them than was withheld: it may be the same VAT booked twice. Look for the other entry. If both are for the same VAT, don’t draft this one again: have one of the two cancelled, normally the one without a link. The one that stays must have the amount that was withheld. Have the accountant asked before one is cancelled. Else ask'
+            : 'Ask'
+        } the owner whose VAT it was. If it was ${
           countedAs === 'own'
             ? `${theirs}, ${too(on ? 'low' : 'high')}`
             : `the company’s own, ${too(on ? 'high' : 'low')}`
@@ -899,6 +935,7 @@ export function unnamedVatIssues(
     ...one('contractors'),
     ...one('own'),
     ...one('contractors', true),
+    ...one('contractors', true, true),
     ...one('own', true),
   ];
 }
