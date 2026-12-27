@@ -45,11 +45,12 @@ test('every reason and line has its words, in three languages', (t) => {
       const about = '2026-10-31';
       const open: RecurringOpenPeriod[] = [
         ...CAUSES.map((is) => ({
-          ...{ period: '2026-10-01', why: 'skipped' as const },
+          ...{ period: '2026-10-01', party: o.party },
+          why: 'skipped' as const,
           ...{ cause: { is, about }, document: null, maybe: [] },
         })),
         ...WHYS.map((why) => ({
-          ...{ period: '2026-10-01', why, cause: null },
+          ...{ period: '2026-10-01', party: o.party, why, cause: null },
           ...{ document: null, maybe: [] },
         })),
       ];
