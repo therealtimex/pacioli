@@ -109,7 +109,9 @@ export async function stockBalance(
     item?: string;
     location?: string;
     pendingSession?: string;
-  }
+  },
+  /** stockLedger's to `asOf`, unfiltered, if it was read already. */
+  entries?: StockLedgerRow[]
 ): Promise<{ asOf: string; rows: StockBalanceRow[]; total: Money }> {
   const last = new Map<
     string,
@@ -118,7 +120,7 @@ export async function stockBalance(
       balanceValue: Money;
     }
   >();
-  for (const r of await valuedEntries(fyo, filters.asOf)) {
+  for (const r of entries ?? (await valuedEntries(fyo, filters.asOf))) {
     last.set(`${r.item}\u0000${r.location}\u0000${r.batch}`, r);
   }
   if (filters.pendingSession) {
@@ -204,7 +206,9 @@ async function pendingShipmentQuantities(
  */
 export async function stockValueTie(
   fyo: Fyo,
-  asOf: string
+  asOf: string,
+  /** The stock balance's total as at `asOf`, if it was read already. */
+  total?: Money
 ): Promise<{
   asOf: string;
   stockValue: Money;
@@ -213,7 +217,7 @@ export async function stockValueTie(
   difference: Money;
   ties: boolean;
 }> {
-  const stockValue = (await stockBalance(fyo, { asOf })).total;
+  const stockValue = total ?? (await stockBalance(fyo, { asOf })).total;
   const stockInHand = fyo.singles.InventorySettings?.stockInHand;
   const typed = (
     (await fyo.db.getAllRaw(ModelNameEnum.Account, {

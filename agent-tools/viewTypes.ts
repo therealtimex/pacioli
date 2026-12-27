@@ -5048,3 +5048,60 @@ export interface GoodsAcrossYearEnd {
   shippedLater?: GoodsAcross;
   notShipped?: GoodsAcross;
 }
+
+/** Issues 208, 404: goods in a place, with a value that doesn't fit them. */
+export interface StockOffRow {
+  item: string;
+  location: string;
+  batch?: string;
+  quantity: number;
+  value: string;
+  /** No units here, but some in these other places. */
+  elsewhere?: string[];
+  /** Units that left this place after the day; and what is there `asOf`. */
+  leftSince?: { units: number; asOf: string; quantity: number; value: string };
+}
+export interface StockOffRows {
+  count: number;
+  /** How many of them have units that left since. */
+  leftSinceCount?: number;
+  /** Signed; the words have it without the sign. */
+  amount: string;
+  rows: StockOffRow[];
+  words: { en: string; vi: string; pl: string };
+}
+/** Stock that doesn't fit its value, or the stock accounts. */
+export interface StockOffValue {
+  date: string;
+  currency: string;
+  noGoods?: StockOffRows;
+  noGoodsBelow?: StockOffRows;
+  belowNothing?: StockOffRows;
+  fewerThanNone?: StockOffRows;
+  /** What to do first, in a sentence or two. */
+  ask: { en: string; vi: string; pl: string };
+  /** Some goods left since: nothing is entered for those lines. */
+  leftSinceWords?: { en: string; vi: string; pl: string };
+  /** How a value in the stock is put right, for lines whose goods didn't. */
+  wayOut?: { en: string; vi: string; pl: string };
+  notInAccounts?: {
+    /** The stock's value less the stock accounts'. */
+    difference: string;
+    /** What the movements make of it; with them only. */
+    explained?: string;
+    count?: number;
+    oneWayMovements?: {
+      name: string;
+      date: string;
+      movementType: string;
+      line: number;
+      item: string;
+      quantity: number;
+      fromLocation: string;
+      toLocation: string;
+    }[];
+    words: { en: string; vi: string; pl: string };
+    /** What puts it right. */
+    steps: { en: string; vi: string; pl: string };
+  };
+}
