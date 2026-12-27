@@ -133,7 +133,8 @@ const SIGNATURE = {
 async function panel(
   passkeys: ReturnType<typeof passkey>[],
   onDevice = true,
-  sign: () => Promise<unknown> = () => Promise.resolve(SIGNATURE)
+  sign: () => Promise<unknown> = () => Promise.resolve(SIGNATURE),
+  more: Record<string, unknown> = {}
 ) {
   ses.signIn(
     'synthetic-key',
@@ -162,6 +163,7 @@ async function panel(
         name: 'SINV-1001',
         content: {},
       },
+      ...more,
     },
     mocks: {
       'lib/webauthn': {
@@ -224,6 +226,32 @@ test('360 device: an approval is signed there', async (t) => {
     t.equal(calls[1][2].by, 'PK-1', 'the one that was chosen');
     t.equal(calls[2][1], 'asked', 'what the server asked');
     t.deepEqual(calls[3].slice(1), ['C1', SIGNATURE]);
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('small75 device: the mark of the notes shown goes before and with the signature', async (t) => {
+  const notesShown = { own: '0123456789abcdef', fields: ['maybeTwice'] };
+  const { page, calls, call, click } = await panel(
+    [passkey('PK-1')],
+    true,
+    undefined,
+    { notesShown }
+  );
+  try {
+    await call(page.byTest('quick-reason')[0], 'onClick', {});
+    await click('approve');
+    await waitFor(() => page.byTest('confirm-send').length > 0);
+    await click('confirm-send');
+    const of = (name: string) => calls.find((c) => c[0] === name);
+    t.deepEqual(of('start')?.[2].notesShown, notesShown, 'before it is asked');
+    t.deepEqual(
+      of('approve')?.slice(1),
+      ['C1', { ...SIGNATURE, notesShown }],
+      'and with what it signed'
+    );
   } finally {
     page.unmount();
   }

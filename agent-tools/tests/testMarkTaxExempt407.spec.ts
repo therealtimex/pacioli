@@ -662,6 +662,17 @@ test('an item with a default tax, for an exempt customer: the way to no tax', as
     await c.decide(await c.ask(sale));
     await c.post(sale);
   }
+  // Beside a line that is taxed: only the one at 0% is asked about here.
+  const [zero] = input('Repair', 'FL 0%').items;
+  await item('Paint', 'FL 6%');
+  const [six] = input('Paint', 'FL 6%').items;
+  const mixed = await c.tool('create_draft_sales_invoice', {
+    ...{ party: 'Buyer', date: DAY, items: [six, zero] },
+  });
+  t.deepEqual(
+    [mixed.exemptCustomerAtZero, mixed.exemptCustomerTaxed].map((x) => x.lines),
+    [[{ line: 2, tax: 'FL 0%' }], [{ line: 1, tax: 'FL 6%' }]]
+  );
   const { exempt, jurisdictions, exemptAtZero } = await c.report();
   t.deepEqual(
     [exemptAtZero.amount, exemptAtZero.invoices, exemptAtZero.names.length],

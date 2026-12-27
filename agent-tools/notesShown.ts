@@ -163,6 +163,7 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   billedAgain: 'note',
   billedTwice: 'note',
   maybeTwice: 'note',
+  datedAsInvoice: 'note',
   exemptionMoved: 'note',
   taxLeftOut: 'note',
   goodsBack: 'note',
@@ -291,6 +292,7 @@ export const BATCH_FIELDS: Kinds<BatchView> = {
   billedAgains: 'note',
   billedTwices: 'note',
   maybeTwices: 'note',
+  datedAsInvoices: 'note',
   exemptionsMoved: 'note',
   taxesLeftOut: 'note',
   goodsBacks: 'note',
@@ -484,6 +486,21 @@ const WHO_AGAIN =
 const HOW =
   'A program sends the `notesShown` of the read it decided from: GET /api/approvals/:id (a batch with ?snapshots=1), get_approval, or get_batch_approval with checkCurrent.';
 
+const OPENED_BEFORE: Record<string, string> = {
+  vn: 'Trang này được mở trước khi Pacioli được cập nhật. Hãy tải lại trang trong trình duyệt và đọc lại trước khi duyệt. Chưa có gì được duyệt.',
+  pl: 'Tę stronę otwarto przed aktualizacją Pacioli. Odśwież ją w przeglądarce i przeczytaj ponownie, zanim zatwierdzisz. Niczego nie zatwierdzono.',
+};
+/**
+ * To a person: a page from before the update shows these words as they are, in
+ * no language of its own. So they come in the company's too.
+ */
+function openedBefore(fyo: Fyo): string {
+  const own = OPENED_BEFORE[fyo.singles.SystemSettings?.countryCode ?? ''];
+  const en =
+    'This page was opened before Pacioli was updated. Reload it in your browser and read it again before you approve. Nothing was approved.';
+  return own ? `${en} ${own}` : en;
+}
+
 /**
  * Before an approval is recorded: refused when the notes aren't those that
  * were shown. Called in the same turn of the company's queue as the decision.
@@ -498,11 +515,11 @@ export async function assertNotesShown(
   // Decided already: the decision answers for itself.
   if (!now) return;
   if (!mark)
-    throw new AgentToolError(
-      'CONFLICT',
-      `This page was opened before Pacioli was updated, or a program sent an Origin and no \`notesShown\`. Load it again and read it before you approve. Nothing was approved. ${HOW}`,
-      { reason: 'NOTES_NOT_SHOWN', field: 'notesShown' }
-    );
+    throw new AgentToolError('CONFLICT', openedBefore(fyo), {
+      reason: 'NOTES_NOT_SHOWN',
+      field: 'notesShown',
+      forPrograms: `${HOW} This approval came with an Origin, as from a page, and without it.`,
+    });
   const was = new Map((mark.documents ?? []).map((d) => [keyOf(d), d]));
   const is = new Map((now.documents ?? []).map((d) => [keyOf(d), d]));
   const changed = [...new Map([...was, ...is])]

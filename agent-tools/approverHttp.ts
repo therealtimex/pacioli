@@ -3399,11 +3399,11 @@ function withOwnName(
 }
 
 /**
- * Task small75: a browser puts `Origin` on every POST, a program doesn't. So a
- * person's approval with one comes from a page, which has a mark to send.
+ * Task small75: a browser puts `Origin` on every POST, a program doesn't. So an
+ * approval with one comes from a page, which has a mark to send, also where
+ * somebody decides there for a Delegate.
  */
-const fromPage = (request: ApprovalsRequest, input: { approverKind: string }) =>
-  input.approverKind === 'human' && request.headers.origin !== undefined;
+const fromPage = (request: ApprovalsRequest) => request.headers.origin !== undefined;
 /** Task small75: a read with the mark of its notes, while it waits. */
 async function marked<T extends object>(
   of: { status: string } | null,
@@ -3623,7 +3623,7 @@ export async function handleApprovalsRequest(
             if (input.decision === 'approve')
               await assertNotesShown(fyo, id, {
                 mark: notesShown,
-                page: fromPage(request, input),
+                page: fromPage(request),
               });
             return decideApproval(fyo, id, input, token, credentialOf(who));
           }
@@ -4715,7 +4715,7 @@ async function handleBatch(
           if (input.decision === 'approve')
             await assertNotesShown(fyo, id, {
               mark: notesShown,
-              page: fromPage(request, input),
+              page: fromPage(request),
             });
           return decideBatch(fyo, id, input, token, credential);
         }

@@ -57,6 +57,7 @@ import { staysNote } from '../goodsBackNote';
 import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
+import { dateNoteOf } from '../datedAsInvoice';
 import { chosenIn, withNotes } from '../taxChosen';
 import { countsAsExempt } from '../taxExemption';
 import {
@@ -144,7 +145,9 @@ const fromInvoiceInput = (what: string, invoiceLabel: string) =>
       }".`,
     }),
     date: s.optional(
-      s.date(`The ${what}'s date, YYYY-MM-DD. Default: the invoice's date.`)
+      s.date(`The ${what}'s date, YYYY-MM-DD. Default: the invoice's date; then \`dateNote\` says so. Ask the Human on which day the goods ${
+        what === 'receipt' ? 'came in' : 'leave or left'
+      }.`)
     ),
     location: s.optional(
       s.string({
@@ -171,7 +174,9 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
       receipt ? 'purchase receipt' : 'shipment'
     } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
       receipt ? 'received' : 'shipped'
-    } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
+    } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). Without \`date\` it takes the invoice's, and \`dateNote\` says so: do as it says before request_approval${
+      receipt ? '' : ", and the approval page shows it too (`datedAsInvoice`)"
+    }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
       receipt
         ? ''
         : ' Issue 405: `maybeShipped` ({ count, shipments }) names posted shipments to the same customer with the same item, from 31 days before the invoice on, or of its order, with units that no other invoice has: one may have been these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it was, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_stock_document). The approval shows them too (`maybeTwice`).'
@@ -190,7 +195,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
           'idempotencyKey'
         );
         return {
-          result: await fromInvoiceResult(fyo, doc),
+          result: await fromInvoiceResult(fyo, doc, !raw.date),
           reference: call.reference,
         };
       }
@@ -230,7 +235,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
         return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
       });
       return {
-        result: await fromInvoiceResult(fyo, saved),
+        result: await fromInvoiceResult(fyo, saved, !raw.date),
         reference: { schemaName: transferType, name: saved.name as string },
       };
     },
@@ -238,16 +243,25 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
   return tool;
 }
 
-async function fromInvoiceResult(fyo: Fyo, doc: Doc) {
+async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
   // Issue 405: goods that were shipped on their own already.
   const maybe =
     doc.schemaName === PURCHASE_RECEIPT
       ? null
       : await maybeShipped(doc);
+  const made = await serializeStockDocument(fyo, doc);
+  // Task small75: nobody said that it is this day.
+  const dateNote =
+    noDate && made.date
+      ? dateNoteOf(made.date, doc.schemaName === PURCHASE_RECEIPT)
+      : null;
   return {
-    ...(await serializeStockDocument(fyo, doc)),
+    ...made,
+    ...(dateNote ? { dateNote } : {}),
     ...(maybe ? { maybeShipped: maybe } : {}),
-    next: 'request_approval { schemaName, name }, then submit_document once approved',
+    next: `${
+      dateNote ? 'ask the Human the day (dateNote), then ' : ''
+    }request_approval { schemaName, name }, then submit_document once approved`,
   };
 }
 

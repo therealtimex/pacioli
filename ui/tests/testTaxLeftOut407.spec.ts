@@ -10,7 +10,7 @@ import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { cancelNotApprovable } from '../src/lib/rejectedBefore';
 import { session } from '../src/lib/session';
-import { renderSfc } from './sfc';
+import { mountPage, renderSfc, settle } from './sfc';
 
 const line = (n: number) => ({ line: n, item: 'Bolts', tax: 'FL 6%' });
 const NOTE = { customer: 'Buyer', certificate: 'EX-1', lines: [line(1)] };
@@ -58,8 +58,10 @@ test('the notice, in three languages', async (t) => {
       ),
       'one that came since the request'
     );
+    t.ok(one.includes(say('owed')), `${lang}: what is owed if it doesn’t`);
     const done = await html([NOTE], true);
     t.ok(done.includes('FL 6%') && !done.includes(say('check')), 'the facts');
+    t.notOk(done.includes(say('owed')), 'nothing left to do');
     const two = await html([
       { ...NOTE, name: 'SINV-1021' },
       { ...NOTE, certificate: null, name: 'SINV-1024' },
@@ -82,4 +84,36 @@ test('the notice, in three languages', async (t) => {
     'what a Delegate is told'
   );
   session.lang = was;
+});
+
+test('a Delegate isn’t offered Approve, and is told why', async (t) => {
+  const was = session.lang;
+  session.lang = 'en';
+  const page = await mountPage(
+    path.resolve(__dirname, '../src/components/DecidePanel.vue'),
+    {
+      props: {
+        ...{ id: 'APR-0007', status: 'pending', blockers: [] },
+        taxLeftOut: true,
+        confirm: { kind: 'single', schemaName: 'SalesInvoice', name: 'X-1' },
+        quickReasons: ['decide.quick.checked'],
+      },
+      mocks: {
+        'lib/useApi': { api: {}, token: () => '', handleError: String },
+      },
+    }
+  );
+  t.equal(page.byTest('approve').length, 1, 'a person may');
+  session.decider.kind = 'delegate';
+  await settle(4);
+  t.equal(page.byTest('approve').length, 0);
+  t.equal(page.byTest('reject').length, 1, 'rejecting is always offered');
+  t.equal(
+    page.text('approve-person-only'),
+    translate('en', 'taxLeftOut.personOnly')
+  );
+  page.unmount();
+  session.decider.kind = 'human';
+  session.lang = was;
+  t.end();
 });

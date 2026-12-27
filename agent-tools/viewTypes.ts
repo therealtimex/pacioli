@@ -1029,7 +1029,15 @@ export interface NotesShownView {
   documents?: { schemaName: string; name: string; mark: string }[];
 }
 
+/** Task small75: a shipment with its invoice's date, as nobody gave one. */
+export interface DatedAsInvoiceView {
+  date: string;
+  invoice: string;
+}
+
 export interface ApprovalView extends RulesView {
+  /** Task small75: as the recorded call says (datedAsInvoice.ts); not signed. */
+  datedAsInvoice?: DatedAsInvoiceView;
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;
   /** Task small75: of the notes below, while it waits for a decision. */
@@ -2787,6 +2795,11 @@ export interface SessionSignIn {
 }
 
 export interface BatchView extends RulesView {
+  /** Task small75: as an approval's datedAsInvoice, each with its document. */
+  datedAsInvoices?: (DatedAsInvoiceView & {
+    schemaName: string;
+    name: string;
+  })[];
   /** Issue 310: as on an approval, for its documents. */
   answersBeside?: AnswersBeside;
   /** Task small75: of the notes below, while it waits for a decision. */
@@ -5425,12 +5438,14 @@ export type RecurringOpenWhy =
 
 export interface RecurringOpenPeriod {
   period: string;
+  /** Whom it is for: its draft's, else the template's on that day. */
+  party: string | null;
   why: RecurringOpenWhy;
   /** Of a skipped one: why, as the books are today. */
   cause: RecurringCause | null;
   document: string | null;
   /** Sales entered by hand that may be this period's: the person decides. */
-  maybe: { name: string; date: string; posted: boolean }[];
+  maybe: { name: string; date: string; posted: boolean; party: string }[];
 }
 
 /** An agent ended it: no more periods come. */
@@ -5447,7 +5462,10 @@ export interface RecurringStopped {
 export interface RecurringOpenTemplate {
   template: string;
   documentType: 'SalesInvoice' | 'PurchaseInvoice' | 'JournalEntry';
+  /** Whom it is for now: a period drafted from now on goes to them. */
   party: string | null;
+  /** Whom the open periods are for, each once. */
+  parties: string[];
   /** One period's amount before tax, when the body gives it. */
   each: { amount: string; currency: string } | null;
   /** An entry with wages, tax or insurance that is owed. */

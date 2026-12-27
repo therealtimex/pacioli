@@ -17,12 +17,21 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { decideApproval } from '../approvals';
+import { noteExemptions } from '../exemptionMoved';
 import { invokeAgentTool } from '../invoke';
 import { company, DAY, refusal, rule, TOKEN } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const SI = 'SalesInvoice';
+const saleContent = async (fyo: Any, name: string): Promise<Any> => {
+  const doc = await fyo.doc.getDoc(SI, name);
+  const { customerTaxExempt, exemptionCertificate, items } = doc;
+  return {
+    ...{ schemaName: SI, customerTaxExempt, exemptionCertificate },
+    items: items.map(({ item, tax }: Any) => ({ item, tax })),
+  };
+};
 const NEEDS = 'TAX_LEFT_OUT_NEEDS_PERSON';
 const ITEMS = ['Bolts', 'Grouped'];
 
@@ -147,9 +156,19 @@ test('said for a line of an exempt sale: drafted, approved by a person, posted',
     await c.post(name);
     t.deepEqual(await c.stored(name), [618, [null, 'FL 6%'], true], 'posted');
     if (item === 'Bolts') {
+      const { name: note } = await c.tool('create_draft_credit_note', {
+        ...{ invoiceType: SI, invoice: name, date: DAY },
+        ...{ returnReason: 'sent back', lines: [{ item, quantity: 1 }] },
+      });
+      const back = await c.ask(note);
+      t.notOk('taxLeftOut' in (await c.view(back)), 'its credit note: none');
+      await c.byDelegate(back);
       await c.tool('update_item', { name: item, tax: null });
       t.equal((await c.view(id)).taxLeftOut?.lines[0].tax, tax, 'as it was');
       await c.tool('update_item', { name: item, tax });
+    } else {
+      const cancel = await c.ask(name, SI, { action: 'cancel' });
+      t.notOk('taxLeftOut' in (await c.view(cancel)), 'nor does a cancel');
     }
   }
   // A default at 0% leaves no tax out.
@@ -308,10 +327,26 @@ test('a default set while the request waits: the page names that line too', asyn
       [bolts, { line: 2, item: 'Bare', tax: 'FL 6%', since: true }],
       `${what}: and what came since`
     );
+    const again = isBatch ? await c.batch(name) : await c.ask(name);
+    t.equal(again, id, `${what}: asked again, the same request`);
+    // A batch request that broke off and goes on comes here once more.
+    const snapshot = await saleContent(c.fyo, name);
+    await noteExemptions(c.fyo, id, [{ name, snapshot }]);
+    t.ok((await lines())?.[1]?.since, 'still what came after it was made');
+    const kept = await c.fyo.db.getAllRaw('AgentApprovalEvent', {
+      fields: ['name'],
+      filters: { approval: id, kind: 'taxLeftOut' },
+    });
+    t.equal(kept.length, 1, 'kept once, as it was asked for');
     await (isBatch ? c.decided(id, 'human') : c.decide(id));
     t.deepEqual(await lines(), [bolts], `${what}: decided, as it was kept`);
-    await c.post(name);
+    const { usualTaxSince } = await c.post(name);
     t.deepEqual(await c.stored(name), [600, [null, null], true], 'posted');
+    t.deepEqual(
+      usualTaxSince?.lines.map((l: Any) => l.item),
+      ['Bare'],
+      `${what}: the answer names only what came after the request`
+    );
   }
   await c.fyo.close();
 });
@@ -401,6 +436,19 @@ test('the mark goes from a draft with a coupon: the tax and the price are told a
     [true, '604.20', null],
     [false, '636.00', /coupon TEN no .* before tax .* 570\.00 to 600\.00\./],
   ];
+  // Every line has its tax already: only the mark goes, no price is judged again.
+  await c.mark(true, 'EX-1');
+  const { name: taxed } = await c.tool('create_draft_sales_invoice', {
+    ...{ ...c.input(['Shelf', 'FL 6%']), coupons: ['TEN'] },
+  });
+  await c.mark(false);
+  await c.tool('update_coupon_code', { code: 'TEN', enabled: false });
+  const { totalChanged } = await c.tool('update_draft_invoice', {
+    ...{ schemaName: SI, name: taxed, takeExemption: true },
+  });
+  t.notOk(totalChanged, 'nothing else changes');
+  t.deepEqual(await c.stored(taxed), [286.2, ['FL 6%'], false]);
+  await c.tool('update_coupon_code', { code: 'TEN', enabled: true });
   for (const [enabled, to, words] of cases) {
     await c.mark(true, 'EX-1');
     const { name } = await c.tool('create_draft_sales_invoice', {
@@ -663,6 +711,12 @@ test('from a quote, an order and a shipment: lineTaxes; an import says nothing',
   for (const [tool, source] of sources) {
     await c.mark(false);
     const from = await source();
+    await c.mark(true, 'EX-1');
+    const beyond = await refusal(() =>
+      c.tool(tool, { ...from, lineTaxes: [{ line: 9, tax: null }] })
+    );
+    t.equal(beyond.code, 'VALIDATION_ERROR', `${tool}: no such line`);
+    await c.mark(false);
     const no = await refusal(() => c.tool(tool, { ...from, lineTaxes }));
     t.equal(no.code, 'VALIDATION_ERROR', `${tool}: no mark, ${no.message}`);
     await c.mark(true, 'EX-1');

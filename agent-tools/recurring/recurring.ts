@@ -58,8 +58,9 @@ import {
   Schedule,
   storedSchedule,
 } from './schedule';
+import { RECURRING_TEMPLATE, wasAnothersNote } from './templateThen';
 
-export const RECURRING_TEMPLATE = 'RecurringTemplate';
+export { RECURRING_TEMPLATE };
 export const RECURRING_RUN = 'RecurringRun';
 export const DOCUMENT_TYPES = [
   'SalesInvoice',
@@ -712,6 +713,8 @@ export async function draftPeriod(
     const onSale = await vatOnDirectSaleNote(drafted);
     const twice = await billedTwiceNote(drafted, 'draft');
     const notes = [
+      // First: whose it is comes before what is in it.
+      await wasAnothersNote(fyo, fresh, period),
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
       // Issue 287: VAT on 133, or a bill that leaves something on 3389 or has
       // VAT that the company owes itself (issue 351).

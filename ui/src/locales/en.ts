@@ -11400,8 +11400,14 @@ export default language({
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
+    'maybeTwice.again':
+      'A customer may buy the same again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.',
     'maybeTwice.batch':
-      'If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is.',
+      'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. A customer may buy the same again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
+    'datedAsInvoice.single':
+      'Dated {date}, the day of invoice {name}, because your agent gave no other day. The goods leave your stock on this day, and their cost is booked on it. If they leave or left on another day, reject this and tell your agent the day.',
+    'datedAsInvoice.batch':
+      'Shipments in this batch dated the day of their invoice, because your agent gave no other day: {names}. The goods of each leave your stock on its day, and their cost is booked on it. If the goods of one leave or left on another day, reject the batch and tell your agent which shipment it is, and the day.',
     'maybeTwice.draftSalesInvoice': 'In this batch, invoice {name}:',
     'maybeTwice.draftShipment': 'In this batch, shipment {name}:',
     'maybeTwice.document': '{name} of {date}',
@@ -12142,6 +12148,13 @@ export default language({
       'Pacioli couldn’t draft it: "{reason}". Ask your agent to put that right and draft the period again.',
     'recurringOpen.again':
       'The books were closed when it was due, and are open again now. Ask your agent to draft it again.',
+    'recurringOpen.wasSale':
+      'When this was due, the template was for {was}; now it is for {now}. Is it a sale to {was}? Then don’t have it drafted from the template. Ask your agent for a separate invoice to {was}, with what you agreed with them, and choose “Entered another way” here once it is posted. If it is for {now}:',
+    'recurringOpen.wasPurchase':
+      'When this was due, the template was for {was}; now it is for {now}. Is it a bill from {was}? Then don’t have it drafted from the template. Ask your agent to enter that bill separately, as it is on paper, and choose “Entered another way” here once it is posted. If it is from {now}:',
+    'recurringOpen.wasClosed':
+      'When this was due, the template was for {was}; now it is for {now}. Tell your agent whose it is. If it is {was}’s, it must not come from the template.',
+    'recurringOpen.or': 'or',
     'recurringOpen.notRun':
       'It was due, and your agent hasn’t drafted it. Ask it to.',
     'recurringOpen.discarded':
@@ -12154,6 +12167,8 @@ export default language({
       'The draft is approved, but your agent hasn’t posted it. Ask it to, or to tell you why it can’t.',
     'recurringOpen.maybe':
       'Maybe this one: {doc}, {date}, the same customer and item.',
+    'recurringOpen.maybeTo':
+      'Maybe this one: {doc}, {date}, to {customer}, the same item.',
     'recurringOpen.switchedOff':
       'Your agent switched this template off on {when}: "{reason}". No documents come from it any more. Is that right?',
     'recurringOpen.endedEarlier':

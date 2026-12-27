@@ -93,5 +93,8 @@ const open = ref<Record<number, boolean>>({});
         </ul>
       </template>
     </div>
+    <p v-if="!inBatch" class="mt-2" data-test="maybe-twice-again">
+      {{ t('maybeTwice.again') }}
+    </p>
   </Notice>
 </template>

@@ -11929,8 +11929,14 @@ export default language({
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',
+    'maybeTwice.again':
+      'Klient może kupić to samo ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
     'maybeTwice.batch':
-      'Jeśli towar z tego pakietu był już zafakturowany lub wydany, odrzuć cały pakiet i powiedz agentowi, o który szkic chodzi.',
+      'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Klient może kupić to samo ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'datedAsInvoice.single':
+      'Data {date}, dzień faktury {name}, bo agent nie podał innego dnia. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć to i podaj agentowi ten dzień.',
+    'datedAsInvoice.batch':
+      'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Towar z każdego z nich schodzi ze stanu w dniu tego wydania i wtedy księgowany jest jego koszt. Jeśli towar z któregoś wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi, o które wydanie chodzi i jaki to dzień.',
     'maybeTwice.draftSalesInvoice': 'W tym pakiecie, faktura {name}:',
     'maybeTwice.draftShipment': 'W tym pakiecie, wydanie {name}:',
     'maybeTwice.document': '{name} z {date}',
@@ -12682,6 +12688,13 @@ export default language({
       'Pacioli nie mógł przygotować szkicu: „{reason}”. Poproś agenta o usunięcie przyczyny i ponowny szkic za ten okres.',
     'recurringOpen.again':
       'W dniu terminu księgi były zamknięte, a teraz są znów otwarte. Poproś agenta o ponowny szkic.',
+    'recurringOpen.wasSale':
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to sprzedaż dla {was}? Wtedy nie zlecaj szkicu z szablonu. Poproś agenta o osobną fakturę dla {was}, zgodną z tym, co z nimi ustalono, a po jej zaksięgowaniu wybierz tu „Wprowadzono inaczej”. Jeśli dla {now}:',
+    'recurringOpen.wasPurchase':
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Czy to faktura od {was}? Wtedy nie zlecaj szkicu z szablonu. Poproś agenta o osobne wprowadzenie tej faktury, zgodnie z oryginałem, a po jej zaksięgowaniu wybierz tu „Wprowadzono inaczej”. Jeśli od {now}:',
+    'recurringOpen.wasClosed':
+      'Gdy przypadał ten okres, szablon był dla {was}; teraz jest dla {now}. Powiedz agentowi, kogo dotyczy ten okres. Jeśli {was}, dokument nie może powstać z szablonu.',
+    'recurringOpen.or': 'lub',
     'recurringOpen.notRun':
       'Termin minął, a agent nie przygotował szkicu. Poproś go o to.',
     'recurringOpen.discarded':
@@ -12694,6 +12707,8 @@ export default language({
       'Szkic jest zatwierdzony, ale agent go nie zaksięgował. Poproś go o to albo o wyjaśnienie, dlaczego nie może.',
     'recurringOpen.maybe':
       'Może to ten dokument: {doc}, {date}, ten sam klient i ta sama pozycja.',
+    'recurringOpen.maybeTo':
+      'Może to ten dokument: {doc}, {date}, dla {customer}, ta sama pozycja.',
     'recurringOpen.switchedOff':
       'Agent wyłączył ten szablon {when}: „{reason}”. Nie powstają już z niego dokumenty. Czy to się zgadza?',
     'recurringOpen.endedEarlier':

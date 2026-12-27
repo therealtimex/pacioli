@@ -24,6 +24,7 @@ import { withBeforeItsBill } from './beforeItsBill';
 import { withControlFindings } from './controls/findings';
 import { withCostsNothing } from './costsNothing';
 import { withDateGoes } from './dateGoes';
+import { datedAsInvoice, withDatedAsInvoice } from './datedAsInvoice';
 import {
   batchDepreciationsLeftOut,
   withDepreciationLeftOut,
@@ -66,6 +67,8 @@ export async function approvalRead(
     ...(await withDiscountGoes(fyo, record)),
     // Issue 345: its date is taken once it is cancelled.
     ...(await withDateGoes(fyo, record)),
+    // Task small75: dated as its invoice, as no date was given.
+    ...(await withDatedAsInvoice(fyo, record)),
     // Issue 293: bills it pays in cash; live, not signed.
     ...(await withCashCost(fyo, record)),
     // Issues 245, 250: display only.
@@ -149,6 +152,9 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     await batchWriteOffsOnto(fyo, all, status),
     await batchDepreciationsLeftOut(fyo, all, status)
   );
+  const dated = await datedAsInvoice(fyo, all);
+  if (dated.length)
+    Object.assign(described as unknown as object, { datedAsInvoices: dated });
   const plannedBefore = returnsPlannedIn(fyo, all);
   for (const item of items as {
     schemaName: string;

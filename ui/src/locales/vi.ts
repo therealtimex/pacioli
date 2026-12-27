@@ -11189,8 +11189,14 @@ export default language({
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
+    'maybeTwice.again':
+      'Khách hàng có thể mua lại đúng mặt hàng đó. Nếu không có chứng từ nào nêu ở đây là cho số hàng của chứng từ này thì lưu ý này không phải là lý do để từ chối.',
     'maybeTwice.batch':
-      'Nếu hàng trong lô này đã được lập hóa đơn hoặc xuất kho trước đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào.',
+      'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Khách hàng có thể mua lại đúng mặt hàng đó: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
+    'datedAsInvoice.single':
+      'Ghi ngày {date}, là ngày của hóa đơn {name}, vì agent không cho biết ngày khác. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày này. Nếu hàng rời kho vào ngày khác, hãy từ chối và cho agent biết ngày đó.',
+    'datedAsInvoice.batch':
+      'Các phiếu xuất kho trong lô này ghi theo ngày của hóa đơn, vì agent không cho biết ngày khác: {names}. Hàng của mỗi phiếu được ghi xuất kho và giá vốn được ghi nhận vào ngày của phiếu đó. Nếu hàng của phiếu nào rời kho vào ngày khác, hãy từ chối cả lô và cho agent biết đó là phiếu nào và ngày nào.',
     'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
     'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
     'maybeTwice.document': '{name} ngày {date}',
@@ -11930,6 +11936,13 @@ export default language({
       'Pacioli không lập được chứng từ: "{reason}". Hãy bảo agent của bạn xử lý và lập lại chứng từ của kỳ này.',
     'recurringOpen.again':
       'Khi đến hạn, sổ đang khóa; nay sổ đã mở lại. Hãy bảo agent của bạn lập lại chứng từ của kỳ này.',
+    'recurringOpen.wasSale':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là khoản bán cho {was} không? Nếu phải, đừng cho lập từ mẫu. Hãy yêu cầu agent lập một hóa đơn riêng cho {was}, theo đúng những gì đã thỏa thuận với họ, và khi hóa đơn đã ghi sổ thì chọn “Đã lập bằng cách khác” tại đây. Nếu là cho {now}:',
+    'recurringOpen.wasPurchase':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Đây có phải là hóa đơn của {was} không? Nếu phải, đừng cho lập từ mẫu. Hãy yêu cầu agent nhập riêng hóa đơn đó theo đúng bản gốc, và khi hóa đơn đã ghi sổ thì chọn “Đã lập bằng cách khác” tại đây. Nếu là của {now}:',
+    'recurringOpen.wasClosed':
+      'Khi kỳ này đến hạn, mẫu dành cho {was}; nay mẫu dành cho {now}. Hãy cho agent biết kỳ này là của ai. Nếu là của {was} thì không được lập từ mẫu.',
+    'recurringOpen.or': 'hoặc',
     'recurringOpen.notRun':
       'Chứng từ này đã đến hạn nhưng agent của bạn chưa lập. Hãy bảo agent lập.',
     'recurringOpen.discarded':
@@ -11942,6 +11955,8 @@ export default language({
       'Bản nháp đã được duyệt nhưng agent của bạn chưa ghi sổ. Hãy bảo agent ghi sổ, hoặc cho bạn biết vì sao không ghi được.',
     'recurringOpen.maybe':
       'Có thể là chứng từ này: {doc}, ngày {date}, cùng khách hàng và mặt hàng.',
+    'recurringOpen.maybeTo':
+      'Có thể là chứng từ này: {doc}, ngày {date}, cho {customer}, cùng mặt hàng.',
     'recurringOpen.switchedOff':
       'Agent của bạn đã tắt mẫu này ngày {when}: "{reason}". Mẫu này không còn tạo chứng từ nữa. Như vậy có đúng không?',
     'recurringOpen.endedEarlier':

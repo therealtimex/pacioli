@@ -42,6 +42,8 @@ const TITLE = 'These goods may have been entered already';
 const fact =
   'Invoice SINV-1003 of 24/12/2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment.';
 const words = `${fact} If it is for these goods, don’t approve this one.`;
+const AGAIN =
+  'A customer may buy the same again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.';
 const note: MaybeTwice = {
   of: 'SalesInvoice',
   count: 1,
@@ -59,7 +61,7 @@ const note: MaybeTwice = {
 test('maybe twice: the words whole, the other invoice as a link', async (t) => {
   t.deepEqual(await shown([note]), {
     links: ['SalesInvoice/SINV-1003'],
-    text: `${TITLE} ${words}`,
+    text: `${TITLE} ${words} ${AGAIN}`,
   });
   t.deepEqual(await shown([]), { links: [], text: '' });
   t.end();
@@ -88,7 +90,7 @@ test('maybe twice: in a batch, each draft is named as one; the rest is folded', 
   ]);
   t.equal(
     text,
-    `${TITLE} If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is. In this batch, invoice SINV-1009: ${fact}Show documents (2) In this batch, shipment SHPM-1011: ${fact}`
+    `${TITLE} Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. A customer may buy the same again: if none is for the goods of these drafts, this note is no reason to reject the batch. In this batch, invoice SINV-1009: ${fact}Show documents (2) In this batch, shipment SHPM-1011: ${fact}`
   );
   t.end();
 });

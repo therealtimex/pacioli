@@ -3,7 +3,14 @@ import type { RecurringOpenTemplate } from '../../../agent-tools/viewTypes';
 import RecurringOpenCard from '../../src/components/RecurringOpenCard.vue';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { ANSWERED, BILL, ENDED, SALE, WAGES } from '../recurringOpenSample';
+import {
+  ANSWERED,
+  BILL,
+  ENDED,
+  MOVED,
+  SALE,
+  WAGES,
+} from '../recurringOpenSample';
 import { defineEntry } from '../types';
 
 const card = (
@@ -39,6 +46,12 @@ export default defineEntry({
       kind: 'other',
       label: 'An entry with wages',
       render: () => card(WAGES),
+    },
+    {
+      id: 'moved',
+      kind: 'other',
+      label: 'Its customer was changed since',
+      render: () => card(MOVED),
     },
     {
       id: 'ended',

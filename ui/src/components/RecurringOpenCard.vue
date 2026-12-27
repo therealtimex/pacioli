@@ -13,7 +13,13 @@ import type {
 } from '../../../agent-tools/viewTypes';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, day, num, today, when } from '../lib/format';
-import { byWhy, mayBeFiled, MIN_WHY, templateLine } from '../lib/recurringOpen';
+import {
+  byWhy,
+  maybeWords,
+  mayBeFiled,
+  MIN_WHY,
+  templateLine,
+} from '../lib/recurringOpen';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import Button from './ui/Button.vue';
@@ -94,7 +100,7 @@ function start(as: 'elsewhere' | 'notNeeded') {
 function stop() {
   const was = how.value;
   how.value = null;
-  void focusAfter(`#${props.id}-${was}`);
+  void focusAfter(`#${props.id}-${was ?? ''}`);
 }
 
 type Body = Omit<
@@ -205,9 +211,7 @@ const saidOf = (a: RecurringAnswerView) =>
             class="block text-sm"
             :class="canAnswer && value.open.length > 1 ? 'ml-6' : ''"
             data-test="recurring-open-maybe"
-            >{{
-              t('recurringOpen.maybe', { doc: m.name, date: day(m.date) })
-            }}</span
+            >{{ maybeWords(value, p, m, t, day) }}</span
           >
         </li>
       </ul>
