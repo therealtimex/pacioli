@@ -122,4 +122,4 @@ test('413: the correction of a debit note likewise', async (t) => {
   t.end();
 });
 
-test.onFinish(closeAll);
+test('close', closeAll);

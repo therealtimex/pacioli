@@ -14,7 +14,7 @@ import Notice from './ui/Notice.vue';
 const notes = ref<NoteOnList[]>([]);
 onMounted(async () => {
   try {
-    notes.value = (await api.noteTotals(token())).notes;
+    notes.value = (await api.noteTotals(token())).notes ?? [];
   } catch {
     notes.value = [];
   }

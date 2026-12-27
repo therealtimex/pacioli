@@ -292,7 +292,7 @@ test('413: every note has its words in every language', async (t) => {
   t.end();
 });
 
-test.onFinish(() => {
+test('put back', async () => {
   Object.assign(ses.session, before);
   for (const name of added) delete g[name];
 });

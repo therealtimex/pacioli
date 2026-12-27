@@ -760,7 +760,7 @@ test('v0.37, and a file with nothing wrong', async (t) => {
   t.end();
 });
 
-test.onFinish(async () => {
+test('close', async () => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   fs.removeSync(tmp);
 });

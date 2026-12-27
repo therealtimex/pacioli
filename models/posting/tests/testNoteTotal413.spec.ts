@@ -314,7 +314,7 @@ test('a file that was opened before: nothing posted changes, and the register is
   t.end();
 });
 
-test.onFinish(async () => {
+test('close', async () => {
   for (const fyo of opened) await fyo.close().catch(() => undefined);
   fs.removeSync(tmp);
 });

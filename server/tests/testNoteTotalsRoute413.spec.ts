@@ -7,7 +7,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
+import { companyFyo } from 'server/companies';
 import test from 'tape';
+import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { gunzipSync } from 'zlib';
 import type { NoteOnList } from '../../agent-tools/viewTypes';
 
@@ -92,10 +94,25 @@ test("notes with a wrong total: the owner's routes", async (t) => {
     'the owner still sees the note'
   );
   t.equal(await agents(), 10, 'the agent does not');
+
+  // The file's notes stand in the ledger the wrong way: nothing else is off.
+  const fyo = companyFyo()!;
+  const listed = new Set(json.notes!.map(({ party }) => party));
+  const off = await booksProblems(fyo);
+  t.ok(off.length, 'the notes are still as they were');
+  t.deepEqual(
+    off.filter(({ rule, detail }) => {
+      const party = /\/ party (.+?): ledger/.exec(detail)?.[1];
+      return rule !== 'R4' || !party || !listed.has(party);
+    }),
+    [],
+    "only the balances of the list's customers and suppliers"
+  );
+  exemptBooksRule(fyo, 'R4', 'notes that Frappe Books totalled wrongly');
   t.end();
 });
 
-test.onFinish(async () => {
+test('close', async () => {
   await running?.close();
   for (const [k, v] of saved)
     if (v === undefined) delete process.env[k];
