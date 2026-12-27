@@ -245,8 +245,15 @@ function scrub(db: Db, now: string): Scrubbed {
     tables.has(table) ? db.prepare(`DELETE FROM "${table}"`).run().changes : 0
   );
   // Issue 310: other people's addresses and answers have no use in a trial.
+  // Overwritten: the copy stays when somebody is removed from the books.
+  db.pragma('secure_delete = ON');
   for (const table of ASKING_TABLES)
     if (tables.has(table)) db.prepare(`DELETE FROM "${table}"`).run();
+  if (tables.has('SourceFileLink'))
+    db.prepare(
+      `DELETE FROM "SourceFileLink" WHERE "parentSchemaName" = 'AskReply'`
+    ).run();
+  db.pragma('secure_delete = OFF');
   db.prepare(
     `DELETE FROM "SingleValue" WHERE "parent" = 'AccountingSettings' AND "fieldname" IN (${PASSKEY_SETTINGS.map(
       () => '?'

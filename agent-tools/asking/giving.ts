@@ -18,13 +18,9 @@ import { AgentToolError, validationError } from '../errors';
 import { recordApproverAction } from '../selfApproval';
 import { ensureRedactionKey, storedKey } from '../secretInputs';
 import type { CallHandle } from '../store';
-import {
-  assertOwnerThemselves,
-  forgetTheRemoved,
-  inOneGo,
-  OwnerAct,
-} from './acts';
+import { assertOwnerThemselves, forgetTheRemoved, OwnerAct } from './acts';
 import { mayRemind } from './limits';
+import { inOneGo } from './oneGo';
 import { AboutDocument, AboutLine, messageText } from './message';
 import {
   addressMark,
@@ -573,7 +569,7 @@ export const reportMessage = (
   input: { agentId: string; number: number; outcome: Outcome },
   now = new Date()
 ): Promise<AskMessage> =>
-  withDbTransaction(fyo, () =>
+  inOneGo(fyo, () =>
     settle(
       fyo,
       input.number,

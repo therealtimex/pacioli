@@ -6,12 +6,12 @@
  * no gaps: an answer that says "don't book it" can't be deleted unseen.
  */
 import type { Fyo } from 'fyo';
-import { withDbTransaction } from 'models/dbTransaction';
 import type { DocValueMap } from 'fyo/core/types';
 import { storedKey } from '../secretInputs';
 import { sameSignature } from '../signInRow';
 import { SourceLink, SOURCE_LINK, SOURCE_TABLE } from '../sources/store';
 import { keyed, listOf, Numbered, numbered } from './messages';
+import { goesFrom, inOneGo } from './oneGo';
 import type { NotTied } from './tie';
 import type { AskChannel } from './viewTypes';
 
@@ -177,11 +177,16 @@ export async function writeReply(
   { files, ...r }: AskReply
 ): Promise<void> {
   // In one piece: between the two steps its seal doesn't fit.
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     const values: DocValueMap = { ...r, seenIn: JSON.stringify(r.seenIn) };
     const doc = (await fyo.db.exists(REPLY, r.name))
       ? await fyo.doc.getDoc(REPLY, r.name, { skipDocumentCache: true })
       : fyo.doc.getNewDoc(REPLY, { name: r.name }, false);
+    const had = await filesOf(fyo, r.name);
+    if ((doc.fromAddress && !r.fromAddress) || (doc.replyText && !r.replyText))
+      goesFrom(fyo, REPLY);
+    if ((had.get(r.name)?.length ?? 0) > files.length)
+      goesFrom(fyo, SOURCE_LINK);
     await doc.setMultiple(values);
     // A list that is set is added to the rows there are.
     doc[SOURCE_TABLE] = [];

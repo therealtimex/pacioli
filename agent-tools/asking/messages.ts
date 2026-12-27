@@ -11,14 +11,14 @@
  */
 import { createHmac } from 'crypto';
 import type { Fyo } from 'fyo';
-import { withDbTransaction } from 'models/dbTransaction';
 import type { DocValueMap } from 'fyo/core/types';
 import { storedKey } from '../secretInputs';
 import { sameSignature } from '../signInRow';
 import { sameAddress } from './address';
+import { goesFrom, inOneGo } from './oneGo';
 import type { AskChannel } from './viewTypes';
 
-const MESSAGE = 'AskMessage';
+export const MESSAGE = 'AskMessage';
 export type Outcome = 'sent' | 'failed' | 'unknown';
 
 export interface AskMessage {
@@ -198,7 +198,7 @@ export async function writeMessage(
   m: AskMessage
 ): Promise<void> {
   // In one piece: between the two steps its seal doesn't fit.
-  await withDbTransaction(fyo, async () => {
+  await inOneGo(fyo, async () => {
     const values: DocValueMap = {
       ...m,
       questions: JSON.stringify(m.questions),
@@ -207,6 +207,7 @@ export async function writeMessage(
     const doc = (await fyo.db.exists(MESSAGE, m.name))
       ? await fyo.doc.getDoc(MESSAGE, m.name, { skipDocumentCache: true })
       : fyo.doc.getNewDoc(MESSAGE, { name: m.name }, false);
+    if (doc.addressMark && !m.addressMark) goesFrom(fyo, MESSAGE);
     await doc.setMultiple(values);
     await doc.sync();
     const [row] = (await fyo.db.getAllRaw(MESSAGE, {

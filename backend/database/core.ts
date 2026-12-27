@@ -28,6 +28,7 @@ import {
   OwnerAct,
 } from './ledgerRecord';
 import { emptyLog, ROW_KEY } from './rowKeys';
+import { canAsk } from './tableAnew';
 import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
@@ -77,7 +78,8 @@ let links = 0;
 function recordOf(connection: Database): LedgerRecord | null {
   try {
     const record = LedgerRecord.of(connection);
-    if (hasLinks(connection, 'main')) emptyLog(connection, true);
+    if (hasLinks(connection, 'main') || canAsk(connection))
+      emptyLog(connection, true);
     return record;
   } catch (error) {
     // Not a company file: whatever reads it next says so.

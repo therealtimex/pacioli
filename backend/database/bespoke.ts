@@ -11,6 +11,8 @@ import DatabaseCore from './core';
 import { Asked, lastLinkOf, LedgerEnd, readLedgerEnd } from './ledgerEnd';
 import { namesOf, RowOfValues, valuesOf } from './ledgerCheck';
 import { LedgerHistory, LedgerRecord, OwnerAct } from './ledgerRecord';
+import { emptyLogAtTheEnd } from './rowKeys';
+import { writeAnew } from './tableAnew';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
 import { addDays } from 'models/ownership/dayShares';
@@ -158,20 +160,18 @@ export class BespokeQueries {
   /**
    * Issue 310: whether what a write frees is overwritten with zeros, on this
    * connection. Otherwise a deleted or changed value can still be read in the
-   * file's bytes until SQLite uses that place again.
+   * file's bytes until SQLite uses that place again. Where another program put
+   * the file into WAL mode, its `-wal` is emptied after the transaction.
    */
   static async overwriteFreed(db: DatabaseCore, on: boolean): Promise<void> {
     await db.knex!.raw(`PRAGMA secure_delete = ${on ? 'ON' : 'OFF'}`);
+    if (on) emptyLogAtTheEnd(db.connection!);
   }
 
-  /**
-   * Issue 310: takes what was committed into the file itself, and empties the
-   * `-wal` beside it. Only for a file that another program put into WAL mode,
-   * which the file keeps; in Pacioli's own mode it does nothing. Not inside a
-   * transaction. While another program reads, it does what it can.
-   */
-  static async emptyWriteAheadLog(db: DatabaseCore): Promise<void> {
-    await db.knex!.raw('PRAGMA wal_checkpoint(TRUNCATE)');
+  /** Issue 310: something went from these tables (tableAnew.ts). */
+  static async writeAnew(db: DatabaseCore, tables: string[]): Promise<void> {
+    for (const table of tables) writeAnew(db.connection!, table);
+    return Promise.resolve();
   }
 
   /**

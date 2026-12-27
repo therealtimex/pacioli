@@ -69,8 +69,10 @@ function overwriting<T>(db: Database, where: Where, work: () => T): T {
   }
 }
 
-/** Connections on which a key went that the `-wal` may still have. */
+/** Connections on which something went that the `-wal` may still have. */
 const inLog = new WeakSet<Database>();
+/** Something goes on this connection that its `-wal` may still have then. */
+export const emptyLogAtTheEnd = (db: Database) => void inLog.add(db);
 /**
  * After the transaction, and when the company is opened (`opened`), as Pacioli
  * can have been cut off right between: takes the `-wal` beside the file into

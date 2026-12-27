@@ -17,7 +17,6 @@
  */
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
-import { inDbTransaction, withDbTransaction } from 'models/dbTransaction';
 import {
   companyTimeZoneSync,
   companyTodaySync,
@@ -38,9 +37,11 @@ import { ownerKey } from '../signInSignature';
 import { addressOf, CHANNELS, endOf, sameAddress } from './address';
 import { limitsOf, tightens } from './limits';
 import { exampleMessage, FIELDS_OF } from './message';
-import { forgetMarks } from './messages';
+import { forgetMarks, MESSAGE } from './messages';
 import { isNote, writeNoteWith } from './note';
+import { goesFrom, inOneGo } from './oneGo';
 import { closeQuestionsOf } from './questions';
+import { REPLY } from './replies';
 import { readyFor } from './sentence';
 import { PEOPLE, Row, rowsOf, writeSigned, LIMITS } from './signedRow';
 import {
@@ -163,27 +164,6 @@ async function accountsOf(fyo: Fyo, value: unknown) {
   return out.sort((x, y) => (x.account < y.account ? -1 : 1));
 }
 
-/**
- * Every write here: together or not at all, and nothing it replaces stays in
- * the file's bytes. An address is written again when it is approved, so
- * clearing up only at its removal would leave the earlier place.
- */
-export async function inOneGo<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
-  await fyo.db.overwriteFreed(true);
-  try {
-    return await withDbTransaction(fyo, fn);
-  } finally {
-    await fyo.db.overwriteFreed(false);
-    // The act is done by now, whatever becomes of this. Not where a passkey
-    // confirms it: that has a transaction of its own around this one, still
-    // open here. An address replaced so stays in the `-wal` of a file that
-    // another program put into WAL mode, until the owner's next act without
-    // a passkey, or until Pacioli closes the file.
-    if (!inDbTransaction(fyo))
-      await fyo.db.emptyWriteAheadLog().catch(() => undefined);
-  }
-}
-
 async function clearOldEntries(fyo: Fyo, now: Date): Promise<number> {
   const entered = (await rowsOf(fyo, PEOPLE)).filter(
     (r) => r.state === 'entered'
@@ -196,10 +176,11 @@ async function clearOldEntries(fyo: Fyo, now: Date): Promise<number> {
   }
   return left;
 }
-const deleteEntered = async (fyo: Fyo, id: string) =>
-  (
-    await fyo.doc.getDoc(PEOPLE.table, id, { skipDocumentCache: true })
-  ).delete();
+async function deleteEntered(fyo: Fyo, id: string) {
+  goesFrom(fyo, PEOPLE.table);
+  const of = { skipDocumentCache: true };
+  await (await fyo.doc.getDoc(PEOPLE.table, id, of)).delete();
+}
 
 /** Kept for the owner to read before they approve it. */
 export async function enterPerson(
@@ -572,6 +553,8 @@ async function act(
     // While it stays behind, what the note said stopped stays so.
     stopped: !on || (stays && (note?.stopped ?? true)),
   });
+  // At each act, not only a removal: v0.4.69 could leave something there.
+  for (const table of [PEOPLE.table, MESSAGE, REPLY]) goesFrom(fyo, table);
   await clearOldEntries(fyo, new Date());
   await forgetTheRemoved(fyo, s, new Date());
 }

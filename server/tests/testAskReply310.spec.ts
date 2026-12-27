@@ -18,6 +18,8 @@ import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
 import { ASKING_FILE } from '../askingNote';
 import { storedKey } from '../../agent-tools/secretInputs';
 import { setSourcesDir } from '../../agent-tools/sources/store';
+import { buildCopyFile } from '../../agent-tools/whatif/builder';
+import { writtenAnew } from '../../agent-tools/tests/writtenAnew310';
 import { companyFyo } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -928,9 +930,18 @@ test('310 answers: its text and files are gone for good', async (t) => {
   t.ok(inFile(secret) && fs.existsSync(own), 'there first');
   const early = await ask('remove-answer', { number });
   t.equal(early.json.details?.reason, 'NOT_ASIDE');
-  await ask('answer', { number, act: 'putAside' });
+  const anew = (run: () => Promise<unknown>) => writtenAnew(companyFyo()!, run);
+  t.deepEqual(await anew(() => ask('answer', { number, act: 'onlyMe' })), []);
+  const aside = () => ask('answer', { number, act: 'putAside' });
+  t.deepEqual(await anew(aside), ['AskReply'], 'its address goes');
   t.notOk(inFile('0900 999 777'), 'its address, once put aside');
-  t.equal((await ask('remove-answer', { number })).status, 200);
+  t.deepEqual(
+    await anew(async () =>
+      t.equal((await ask('remove-answer', { number })).status, 200)
+    ),
+    ['AskReply', 'SourceFileLink'],
+    'its text and the names of its files'
+  );
   for (const words of [secret, 'bí-mật', 'ket-sat-nha-toi'])
     t.notOk(inFile(words), `nowhere in the file’s bytes: ${words}`);
   t.notOk(fs.existsSync(own), 'its file is deleted');
@@ -1301,6 +1312,25 @@ test('310 answers: the owner’s page has them all', async (t) => {
     ).length
   );
   t.ok(json.answers > 3, `${json.answers}`);
+  t.end();
+});
+
+test('310 answers: a what-if copy has none, nor what a file was called', async (t) => {
+  const mine = { parentSchemaName: 'AskReply' };
+  const files = (await rows('SourceFileLink', mine)).map((r) => r.fileName);
+  t.ok(files.length);
+  const { file: made } = await buildCopyFile({
+    ...{ booksPath: dbPath, folder: dir, now: new Date() },
+    marker: {
+      ...{ copyId: 'c', companyId: 'main', name: 'Thử', path: dir },
+      ...{ asOf: '', createdAt: '', lastUsedAt: '', createdBy: 'x' },
+      ...{ reason: 'synthetic', callKey: 'k' },
+    },
+  });
+  const bytes = fs.readFileSync(made);
+  for (const words of [...files, SAYS])
+    t.notOk(bytes.includes(words), `not in its bytes: ${words}`);
+  fs.rmSync(made);
   t.end();
 });
 
