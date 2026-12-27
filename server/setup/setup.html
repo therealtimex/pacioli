@@ -70,11 +70,25 @@
         <p>
           If that was you, <a href="/">sign in</a> with the token you saved.
         </p>
-        <p>If it was not you, or you lost it, make a new one:</p>
+        <h3>You lost it: show the same token once more</h3>
+        <ol>
+          <li>
+            On the computer that runs Pacioli, in the folder
+            <code class="dataDir"></code>, move
+            <code>approver.claimed</code> somewhere else. Leave
+            <code>approver.token</code> where it is.
+          </li>
+          <li>
+            Reload this page on that computer, and show the token right away.
+            Until then, whoever opens this page there can see it.
+          </li>
+        </ol>
+        <p>Nothing else changes. Do this yourself, not through an agent.</p>
+        <h3>Somebody else saw it: make a new one</h3>
         <ol>
           <li>Stop Pacioli in RealTimeX (Local Apps).</li>
           <li>
-            In the folder <code id="dataDir"></code>, move
+            In the folder <code class="dataDir"></code>, move
             <code>approver.token</code> and
             <code>approver.claimed</code> somewhere else.
           </li>
@@ -82,7 +96,9 @@
         </ol>
         <p>
           Approvals you gave with the old token for drafts that are not posted
-          yet must be given again. Posted documents are not affected.
+          yet must be given again. Every named approver and viewer needs a new
+          sign-in from you (Settings, Sign-ins). Posted documents are not
+          affected.
         </p>
       </section>
 

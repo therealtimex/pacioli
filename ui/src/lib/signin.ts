@@ -17,6 +17,23 @@ export interface SignInHelp {
   platform: string;
 }
 
+/**
+ * Issue 414: where the sign-in page is open, by the address in the browser.
+ * - `here`: on the computer that runs Pacioli;
+ * - `cloud`: at a RealTimeX cloud address, which only the computer's owner can
+ *   open;
+ * - `elsewhere`: at any other address.
+ * The server can't tell: a web server in front of it, or the cloud address,
+ * asks it as this computer.
+ */
+export type SignInPlace = 'here' | 'cloud' | 'elsewhere';
+
+export function placeOf(hostname: string): SignInPlace {
+  if (/^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(hostname))
+    return 'here';
+  return /.\.cloud\.realtimex\.ai$/i.test(hostname) ? 'cloud' : 'elsewhere';
+}
+
 export type ClipboardOs = 'macos' | 'linux' | 'windows';
 
 /** A path quoted for a POSIX shell: single quotes, ' written as '\''. */

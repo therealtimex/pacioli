@@ -24,10 +24,10 @@
  *     the page say when it was shown. A Human who finds it already shown
  *     knows someone else took it.
  *
- * Reset needs the data folder, which is the point: stop the app, move
- * approver.claimed away to show the same token again, or move approver.token
- * and approver.claimed away for a new token (approved but unposted drafts
- * then need approving again: APPROVALS.md, "Token rotation"), start it.
+ * Reset needs the data folder, which is the point: move approver.claimed away
+ * to show the same token again (read at each request: no restart). Or stop the
+ * app, move approver.token and approver.claimed away for a new token, start it
+ * (what that ends: APPROVALS.md, "Token rotation"). The page says both.
  *
  * What this does not stop: an agent running as the same OS user can forge
  * the browser headers, or read approver.token from the data folder. That is
@@ -198,7 +198,7 @@ function assertSameOriginBrowser(ctx: RouteContext) {
     throw new HttpError(
       403,
       'setup_browser_only',
-      'Open Pacioli in RealTimeX (or at /setup in a browser on this computer) to see the approver token.'
+      'Open Pacioli in RealTimeX (or at /setup in a browser) on the computer that runs Pacioli to see the approver token.'
     );
   }
 }

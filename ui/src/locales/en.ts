@@ -94,7 +94,13 @@ export default language({
     'signin.where.env':
       'This server takes its approver key from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
     'signin.where.plugin':
-      'This Pacioli was installed as a RealTimeX plugin. Its approver key was shown once, at setup. If you don’t have it, reset it on the setup page.',
+      'This Pacioli was installed as a RealTimeX plugin. Its approver key was shown once, at setup. If you don’t have it, the setup page says how to see it again.',
+    'signin.where.elsewhere.others':
+      'Approver, viewer or cashier? Ask the owner for a sign-in of your own. Don’t use the owner’s key.',
+    'signin.where.elsewhere.source':
+      'Owner? Your approver key is on the computer that runs Pacioli. Open Pacioli yourself at that computer’s screen: “Where is it?” names the file there. Keep the key in a password manager. Don’t have an agent read or send it, and don’t send it by chat.',
+    'signin.where.elsewhere.plugin':
+      'Owner? Your approver key was shown once, on the computer that runs Pacioli. If you didn’t keep it, open Pacioli yourself at that computer’s screen: its setup page says how to see the key again. Keep it in a password manager. Don’t have an agent read or send it, and don’t send it by chat.',
     'signin.where.setupLink': 'Open the setup page',
     'signin.where.unknown':
       'The key is in the file approver.token in Pacioli’s data folder, on the computer running Pacioli.',

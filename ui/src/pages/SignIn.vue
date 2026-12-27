@@ -11,6 +11,7 @@ import { session, signIn, t } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { rememberName, rememberedName } from '../lib/signinName';
 import { mainRefusal } from '../lib/setupGate';
+import { placeOf } from '../lib/signin';
 import type { MainRefusal } from '../lib/setupGate';
 import { api } from '../lib/useApi';
 import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
@@ -32,6 +33,8 @@ import Label from '../components/ui/Label.vue';
 import TokenWhere from '../components/TokenWhere.vue';
 
 const router = useRouter();
+// Without a browser (a test) it is this computer.
+const place = placeOf(globalThis.window?.location?.hostname ?? 'localhost');
 const route = useRoute();
 /**
  * Issue 387: main's file was refused and nobody is signed in: this page is
@@ -277,7 +280,7 @@ async function submit() {
         <summary class="link cursor-pointer w-fit">
           {{ t('signin.where.title') }}
         </summary>
-        <div class="pt-2"><TokenWhere /></div>
+        <div class="pt-2"><TokenWhere :place="place" /></div>
       </details>
 
       <!-- Why you were signed out: about the key this form asks for. -->
