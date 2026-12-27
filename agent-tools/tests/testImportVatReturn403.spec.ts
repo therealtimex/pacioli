@@ -271,7 +271,7 @@ test('403: the return says what it leaves out', async (t) => {
     'booked, and customs not paid: not to be added yet'
   );
   t.ok(
-    /Customs isn’t paid by the books for 33000000.00 .* the oldest import first/.test(
+    /By the books, 33000000.00 of this period’s VAT on imports .* hasn’t been paid to customs yet.* the oldest import first/.test(
       (await c.vatReturn('2026-08')).issues.map((i: Any) => i.message).join(' ')
     ),
     'and it says so'
@@ -304,7 +304,15 @@ test('403: the return says what it leaves out', async (t) => {
     [0, 0, 50],
     'and its lines are as before'
   );
-  t.deepEqual(await c.said('2026-09'), [], 'August’s tax took it up');
+  // [22] is 0, and by the books August's return didn't have the 33.
+  const sep = (await c.vatReturn('2026-09')).issues.filter((i: Any) =>
+    /IMPORT/.test(i.code)
+  );
+  t.deepEqual(
+    sep.map((i: Any) => [i.code, i.asks43, i.amount]),
+    [['IMPORT_VAT_IN_22', true, undefined]],
+    'September asks what was filed'
+  );
   await close();
   t.end();
 });

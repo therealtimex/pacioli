@@ -104,7 +104,10 @@ test('issue 381: an answer changed after its return was filed', async (t) => {
   t.equal(less.status, 400);
   t.match(less.payload.error, /40000000(\.00)? of the VAT on .* is taken off/);
   t.match(less.payload.error, /declare the 30000000(\.00)? in the return for/);
-  t.match(less.payload.error, /take \[43\] of the last return filed as \[22\]/);
+  t.match(
+    less.payload.error,
+    /take as \[22\] the \[43\] of the return for the period just before it, as first filed/
+  );
   t.equal(await c.line25(), 210);
 });
 

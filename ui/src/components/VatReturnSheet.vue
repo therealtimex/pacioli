@@ -716,7 +716,13 @@ onBeforeUnmount(() => {
           :key="`${i.code} ${n}`"
           :data-code="i.code"
         >
-          {{ issueWords(i) }}
+          <span
+            v-for="(line, k) in issueWords(i).split('\n')"
+            :key="k"
+            :class="k ? 'mt-1 block' : ''"
+            data-test="vat-return-issue-line"
+            >{{ line }}</span
+          >
           <span
             v-if="documentsOf(i).length"
             class="mt-1 flex flex-wrap gap-x-3 gap-y-1"

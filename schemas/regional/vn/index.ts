@@ -18,6 +18,7 @@ import PurchaseInvoiceItem from './PurchaseInvoiceItem.json';
 import SalesInvoice from './SalesInvoice.json';
 import SalesInvoiceItem from './SalesInvoiceItem.json';
 import VatMethod from './VatMethod.json';
+import VatReturnFiling from './VatReturnFiling.json';
 import VndRate from './VndRate.json';
 import VndStatementRate from './VndStatementRate.json';
 import TaxFilingChoice from './TaxFilingChoice.json';
@@ -54,6 +55,8 @@ import TaxFilingChoice from './TaxFilingChoice.json';
  * #293 (task dm1): how a purchase bill was paid, or when it was due, as the
  * owner, a named approver or a Delegate answered (PurchasePaymentAnswer,
  * append-only; the latest per bill, or per bill and payment, counts).
+ * #403 (task ot1): each VAT return as the owner filed it (VatReturnFiling,
+ * append-only; which row counts: agent-tools/vat/filedReturns.ts).
  */
 export default [
   Invoice,
@@ -78,4 +81,5 @@ export default [
   VndRate,
   VndStatementRate,
   TaxFilingChoice,
+  VatReturnFiling,
 ] as SchemaStub[];

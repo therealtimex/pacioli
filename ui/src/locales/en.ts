@@ -3439,7 +3439,7 @@ export default language({
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
     "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
-    'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
+    'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for [43] of the return for the period just before this one, as first filed, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
     'vatReturn.missingRates.fact.other': "These {count} documents have no VND rates yet. The return cannot be shown.",
@@ -3504,7 +3504,7 @@ export default language({
     'vatReturn.issue.CAR_LIMIT_37_BEFORE':
       '{amount} of VAT on a car belonged in [37] of the return for {period}. [22] here is already without it, so don’t enter it in [37] here. Say on this page in which return you entered it.',
     'vatReturn.issue.CAR_LIMIT_22_UNKNOWN':
-      '[22] is as the books have it, and can be up to {amount} too high: VAT on a car that can’t be deducted. Pacioli can’t tell, because it doesn’t know how often you file VAT, or can’t read an earlier return. Use [43] of the last return you filed as [22].',
+      '[22] is as the books have it, and can be up to {amount} too high: VAT on a car that can’t be deducted. Pacioli can’t tell, because it doesn’t know how often you file VAT, or can’t read an earlier return. Use as [22] [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CAR_LIMIT_IN_22':
       '[22] is {amount} lower than the books. That is VAT on a car that can’t be deducted. It is still on 1331 or 1332 until an entry moves it into the car’s price.',
     'vatReturn.issue.CAR_LIMIT_IN_22.higher':
@@ -3606,7 +3606,7 @@ export default language({
     'carLimit.filed.supplement':
       'Yes, and also a supplementary return with {amount} less in [25]',
     'carLimit.stays':
-      'This answer has to stay, because a return that is filed goes by it. If you can deduct {amount} more, that belongs in the return for the period in which you found it, so ask your accountant. From the next return on, use [43] of the last return you filed as [22]. The tax calendar shows {amount} too much to pay, or too little credit.',
+      'This answer has to stay, because a return that is filed goes by it. If you can deduct {amount} more, that belongs in the return for the period in which you found it, so ask your accountant. In each return from the next one on, use as [22] the [43] of the return for the period just before it, as you first filed it. The tax calendar shows {amount} too much to pay, or too little credit.',
     'carLimit.keep': 'Keep the answer',
     'carLimit.takeBackAsk':
       'Take back the answer about {bill}? Pacioli then counts all of its VAT as deducted, in the return for {period} and in [22] of later returns, until you answer again.',
@@ -3616,6 +3616,87 @@ export default language({
     'carLimit.in37Filed.no': 'No, in none',
     'carLimit.in37Filed.yes': 'Yes',
     'carLimit.markIn37': 'Save that it is there, and keep the answer',
+    'vatFiled.title': 'Filed return',
+    'vatFiled.none': 'No filing recorded in Pacioli.',
+    'vatFiled.record': 'Record filed return',
+    'vatFiled.view': 'View record',
+    'vatFiled.hide': 'Hide record',
+    'vatFiled.on': 'Filed on {date}',
+    'vatFiled.onAgain': 'Filed again on {date}',
+    'vatFiled.first': 'First return, filed on {date}',
+    'vatFiled.by': 'Recorded by {who}.',
+    'vatFiled.line.40': 'To pay [40]',
+    'vatFiled.line.40b': 'Set off for an investment project [40b]',
+    'vatFiled.line.43': 'Carried forward [43]',
+    'vatFiled.line.42': 'Refund requested [42]',
+    'vatFiled.line.24a': 'VAT on imports [24a]',
+    'vatFiled.line.37': 'Added for earlier periods [37]',
+    'vatFiled.line.38': 'Taken off for earlier periods [38]',
+    'vatFiled.day': 'Day it was filed',
+    'vatFiled.dayNeeded': 'Enter the day it was filed.',
+    'vatFiled.dayEarly': 'The return is filed after the period ends on {date}.',
+    'vatFiled.dayLate': 'This day is still to come.',
+    'vatFiled.dayBefore': 'The return recorded before it was filed on {date}.',
+    'vatFiled.asFiled': 'As filed (entered by you)',
+    'vatFiled.now': 'Pacioli shows now',
+    'vatFiled.then': 'Pacioli showed then',
+    'vatFiled.named':
+      'Pacioli named {amount} for this line. Enter 0 if it wasn’t on the return.',
+    'vatFiled.needed': 'Enter the amount as filed, 0 if there was none.',
+    'vatFiled.both': 'A return has either tax to pay or a credit, not both.',
+    'vatFiled.hasRefund': 'I asked for a refund in [42]',
+    'vatFiled.hasProject': 'VAT of an investment project was set off in [40b]',
+    'vatFiled.only43':
+      'For this period only what was carried forward is recorded.',
+    'vatFiled.less':
+      'Your filed {line} is {amount} less than Pacioli shows now.',
+    'vatFiled.more':
+      'Your filed {line} is {amount} more than Pacioli shows now.',
+    'vatFiled.same': 'Your figures match what Pacioli shows now.',
+    'vatFiled.lessThen':
+      'Your filed {line} is {amount} less than Pacioli showed then.',
+    'vatFiled.moreThen':
+      'Your filed {line} is {amount} more than Pacioli showed then.',
+    'vatFiled.sameThen': 'Your figures match what Pacioli showed then.',
+    'vatFiled.why':
+      'Check it against the return you filed. VAT paid at customs or a later entry can explain it.',
+    'vatFiled.lessSaved':
+      '{amount} less VAT was filed than Pacioli showed then.',
+    'vatFiled.moreSaved':
+      '{amount} more VAT was filed than Pacioli showed then.',
+    'vatFiled.byImports':
+      'That is the {amount} of VAT paid at customs in [24a].',
+    'vatFiled.partImports':
+      '[24a] has {amount} of VAT paid at customs. That doesn’t explain all of it: check the figures.',
+    'vatFiled.save': 'Save these filed figures',
+    'vatFiled.changed':
+      'The books changed meanwhile. Look at the difference again, then save.',
+    'vatFiled.saved': 'Saved. Nothing was sent to the tax office.',
+    'vatFiled.further': 'Record another filed return',
+    'vatFiled.correct': 'Correct a typing mistake',
+    'vatFiled.takeBack': 'Take the record back',
+    'vatFiled.undoAsk':
+      'The record for {period} will no longer count, and the next return takes [22] from the books again. What you filed with the tax office stays as it is.',
+    'vatFiled.undoSave': 'Take it back',
+    'vatFiled.keep': 'Keep the record',
+    'vatFiled.kind.resent': 'It takes the place of the first return.',
+    'vatFiled.kind.supplementary':
+      'The last day was {date}, so this is a supplementary return. Enter its figures.',
+    'vatFiled.moved':
+      'The last day had been moved, such as for a public holiday, and it was filed in time',
+    'vatFiled.before':
+      'No filing is recorded in Pacioli for {period}, so its [43] isn’t known here.',
+    'vatFiled.recordBefore': 'Record the return for {period}',
+    'vatFiled.openBefore': 'Open the return for {period}',
+    'vatFiled.overlaps':
+      'A filed return for {period} is recorded, which has a part of this period.',
+    'vatFiled.notAPeriod':
+      'By the filing frequency saved below, the company doesn’t file for this period.',
+    'vatFiled.unread':
+      'Pacioli can’t work out its own return for this period now, so this one can’t be recorded yet.',
+    'vatFiled.leftOut':
+      'The record saved before can’t be used any more. Record the return again.',
+    'vatFiled.reason': 'A filed return, on the VAT return page',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -3671,11 +3752,11 @@ export default language({
     'vatReturn.issue.CONTRACTOR_OWN_VAT.notes':
       'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
-      '[22] comes from your books. It can still hold VAT from bills of foreign contractors from before July 2026, which Pacioli leaves out of [24]: up to {vat}. If you have filed the last return, use its [43] instead.',
+      '[22] comes from your books. It can still hold VAT from bills of foreign contractors from before July 2026, which Pacioli leaves out of [24]: up to {vat}. If you have filed the return for the period just before this one, use its [43], as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
-      'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the last return you filed instead.',
+      'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
-      'You withheld {amount} of VAT for foreign contractors before {from} that wasn’t on 1331 by that day, or was taken off it again. [22] from the books is without it. If one of your returns deducted it, [22] is too low by it: use [43] of the last return you filed instead. If the last return you filed only carried it forward in [43], ask your accountant whether that return needs correcting.',
+      'You withheld {amount} of VAT for foreign contractors before {from} that wasn’t on 1331 by that day, or was taken off it again. [22] from the books is without it. If one of your returns deducted it, [22] is too low by it: use [43] of the return for the period just before this one, as you first filed it. If that return only carried it forward in [43], ask your accountant whether it needs correcting.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22.method':
       'You withheld {amount} of VAT for foreign contractors before {from}, when you changed your VAT method. It wasn’t on 1331 by that day, or was taken off it again, and [22] leaves it out. VAT that you hadn’t deducted before that change belongs in cost, not in [22]: ask your accountant.',
     'vatReturn.issue.contractorPart':
@@ -3683,7 +3764,7 @@ export default language({
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD':
       'These entries took {amount} of input VAT off 1331 in this period, into money, a receivable or another tax, such as a refund.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.own':
-      '{own} of it counts as the refund that this return asks for in [42], so [22] keeps it. If it was an older refund, use [43] of the last return you filed instead.',
+      '{own} of it counts as the refund that this return asks for in [42], so [22] keeps it. If it was an older refund, use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.off':
       'Pacioli takes it that you asked for this refund on an earlier return, so it takes {off} off [22].',
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.ask':
@@ -3691,9 +3772,9 @@ export default language({
     'vatReturn.issue.VAT_OFF_1331_IN_PERIOD.beyond':
       '{beyond} is more than [22] has. An earlier return still carried it forward and may need correcting: ask your accountant.',
     'vatReturn.issue.UNPAID_VAT_IN_22':
-      'Before you file, ask your accountant to check [22] against the credit of the last period and the unpaid VAT: from the books it can be too low by up to {amount}. That much VAT of an earlier period was still unpaid when this period began, though a later period ended in credit. Unpaid VAT doesn’t lower the credit you carry forward. If you have filed the last return, use its [43] instead. You still have to pay the unpaid VAT.',
+      'Before you file, ask your accountant to check [22] against the credit of the last period and the unpaid VAT: from the books it can be too low by up to {amount}. That much VAT of an earlier period was still unpaid when this period began, though a later period ended in credit. Unpaid VAT doesn’t lower the credit you carry forward. If you have filed the return for the period just before this one, use its [43], as you first filed it. You still have to pay the unpaid VAT.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
-      '[22] from the books is {amount}. From 300 million đồng you can ask for a VAT refund. If you did so on an earlier return and the refund isn’t booked on 1331 by the end of this period, it is still in this figure: use [43] of the last return you filed instead.',
+      '[22] from the books is {amount}. From 300 million đồng you can ask for a VAT refund. If you did so on an earlier return and the refund isn’t booked on 1331 by the end of this period, it is still in this figure: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.was22.unpaid':
       'They took off {amount} of VAT you had withheld for foreign contractors and not yet paid.',
     'vatReturn.issue.was22.notBooked':
@@ -3705,27 +3786,27 @@ export default language({
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
-      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
-      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
-      'These entries took {amount} off 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT on a foreign contractor’s bill, [22] from the books is too low by it: use [43] of the last return you filed instead.',
+      'These entries took {amount} off 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT on a foreign contractor’s bill, [22] from the books is too low by it: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.contractors':
-      'These entries took {amount} off 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT on a foreign contractor’s bill. If it was your company’s own, [22] from the books is too high by it: use [43] of the last return you filed instead.',
+      'These entries took {amount} off 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT on a foreign contractor’s bill. If it was your company’s own, [22] from the books is too high by it: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.own':
-      'These entries put {amount} on 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT withheld for a foreign contractor, [22] from the books is too high by it: use [43] of the last return you filed instead.',
+      'These entries put {amount} on 1331 without saying whose VAT it was. Pacioli takes it as your company’s own. If it was VAT withheld for a foreign contractor, [22] from the books is too high by it: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors':
-      'These entries put {amount} on 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT withheld for a foreign contractor. If it was your company’s own, [22] from the books is too low by it: use [43] of the last return you filed instead.',
+      'These entries put {amount} on 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT withheld for a foreign contractor. If it was your company’s own, [22] from the books is too low by it: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.on.contractors.twice':
-      'These entries put {amount} on 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT withheld for a foreign contractor. But 1331 then had more for that contractor than was withheld, so it may be the same VAT booked twice. If it is, one of the two has to be cancelled, normally the one without a link; the one that stays must have the amount withheld. Ask your accountant before you cancel one. If it was your company’s own VAT, [22] from the books is too low by it.',
+      'These entries put {amount} on 1331 without saying whose VAT it was. As the amount is the same, Pacioli takes it as VAT withheld for a foreign contractor. But 1331 then had more for that contractor than had been withheld. Look which of these it is. The same VAT booked twice: one of the two has to be cancelled, normally the one without a link; the one that stays must have the amount withheld. Ask your accountant before you cancel one. VAT that was withheld later, booked in advance: then it isn’t there twice; don’t book it again. Your company’s own VAT: then [22] from the books is too low by it.',
     'vatReturn.issue.CONTRACTOR_NOT_NAMED':
       'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
-      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
-      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use [43] of the last return you filed in [22].',
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
-      'These entries paid VAT without saying that it was for a foreign contractor. Going by what was due, Pacioli counts {amount} of it as VAT withheld for foreign contractors. Check your tax payment slips. If it was your company’s own VAT, [22] from the books is too low by up to {amount}: use [43] of the last return you filed instead.',
+      'These entries paid VAT without saying that it was for a foreign contractor. Going by what was due, Pacioli counts {amount} of it as VAT withheld for foreign contractors. Check your tax payment slips. If it was your company’s own VAT, [22] from the books is too low by up to {amount}: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.contractorEarlier':
       'Earlier versions of Pacioli counted the VAT on all bills and debit notes of the contractors whose VAT you withhold. If you filed this period with that VAT counted, ask your accountant soon whether it needs a supplementary return.',
     'vatReturn.issue.EARLIER_PERIOD_CHANGED':
@@ -13877,6 +13958,7 @@ export default language({
       '8% VAT rate extension recorded',
     'settings.log.action.set_vat_car_limit':
       'Answered about a car over the VAT limit',
+    'settings.log.action.set_vat_filed': 'Recorded a VAT return as filed',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',
@@ -15994,9 +16076,9 @@ export default language({
     "vatReturn.issue.fctDeductionTwice": "Contractor VAT in [24] is {declared} VND, but on 1331 or 1332 there is {booked} VND for it. It may have been booked twice. Ask your accountant to check before anyone books it again.",
     "vatReturn.issue.fctAgainst33311": "{entry} puts a contractor's VAT on 1331 against 33311. 33311 has it already from the withholding, so it is owed twice there. Ask your accountant to cancel this entry before anyone books another.",
     "vatReturn.issue.fctMaybe": "{entry} put {amount} VND on 1331 without naming a contractor. It may be this VAT. Ask your accountant before anyone books another.",
-    "vatReturn.issue.fctMaybeTwice": "Contractor VAT in [24] is booked in full. {entry} also put {amount} VND on 1331 without naming a contractor: it may be the same VAT again. Ask your accountant whether {entry} should be cancelled.",
+    "vatReturn.issue.fctMaybeTwice": "Contractor VAT in [24] is booked in full. {entry} also put {amount} VND on 1331 without naming a contractor: it may be the same VAT again, or VAT withheld later and booked in advance. Ask your accountant whether {entry} should be cancelled.",
     "vatReturn.issue.fctMaybeLinked": "{entry} put {amount} VND on 1331, linked to something else. It may be this VAT. Ask your accountant before anyone books another.",
-    "vatReturn.issue.fctMaybeTwiceLinked": "Contractor VAT in [24] is booked in full. {entry} also put {amount} VND on 1331, linked to something else: it may be the same VAT again. Ask your accountant whether {entry} should be cancelled.",
+    "vatReturn.issue.fctMaybeTwiceLinked": "Contractor VAT in [24] is booked in full. {entry} also put {amount} VND on 1331, linked to something else: it may be the same VAT again, or VAT withheld later and booked in advance. Ask your accountant whether {entry} should be cancelled.",
     "vatReturn.issue.fctMaybeNotAll": "Not all of these can be it.",
     "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until their terms are set on the Foreign contractors page.",
     "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",

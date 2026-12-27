@@ -1,0 +1,818 @@
+/**
+ * Nothing falls off every VAT return (issue 403). With [22] from the filed
+ * [43], a bill entered late for a filed month would reach no return. So for
+ * each period before, what is on no filed return is named on the one being
+ * made, until a filed return has it:
+ *
+ * - `favour`: more input VAT or less output VAT, [38] of a later return;
+ * - `against`: the other way, for which too little was paid;
+ * - `other`: the return reads otherwise, and no such document says why, such as
+ *   after an update of Pacioli. That is nobody's [38].
+ *
+ * What there is to name, by period: documents posted or cancelled since its
+ * record, and what a supplementary return changed in [43], as the next [22]
+ * stays the first one's. For a period without a record, the documents entered
+ * since the next one that has one. Less what later returns took in: their [37]
+ * and [38] as far as they go, the oldest first; and all of it where a later
+ * return took its [22] from the books. If they took more, it is on two returns.
+ *
+ * The two directions are never set off against each other, but for a bill that
+ * was cancelled and entered again.
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { vatPeriod } from '../tools/taxPeriod';
+import { above, least } from '../contractorTaxPaid';
+import { abs, parseUnits, Units, ZERO } from '../decimal';
+import { dongFigures } from '../finance/tax/dong';
+import { addDays, dateToISO, ledgerDateToISO } from '../money';
+import {
+  filedDifference,
+  filedNet,
+  FiledReturn,
+  FiledReturns,
+  FiledRow,
+  lineOr0,
+} from './filedReturns';
+
+export type Way = 'favour' | 'against';
+const WAYS: Way[] = ['favour', 'against'];
+const otherWay = (way: Way): Way => (way === 'favour' ? 'against' : 'favour');
+type Both = Record<Way, Units>;
+
+/** Why an amount is named, each with its own sentence. */
+export interface Cause {
+  /**
+   * - `entered`: documents, or what a supplementary return left out;
+   * - `supplementary`: it changed [43]; with `record`, against what was in the
+   *   books when that later return took its [22] from them;
+   * - `rest`: named for a return before, and only a part was filed there;
+   * - `gone`: a filed return took it in, and the books don't have it any more;
+   * - `twice`: a filed return took it in, and the period's own, recorded after
+   *   that, has at least that much less tax than its first (or more).
+   */
+  kind: 'entered' | 'supplementary' | 'rest' | 'gone' | 'twice';
+  way: Way;
+  amount: Units;
+  /** The later return that was told, or that took it in. */
+  record?: string;
+  /** What it was told, and what it has of that. */
+  all?: Units;
+  had?: Units;
+  /** Of it, VAT withheld for contractors; not there where nobody can tell. */
+  theirs?: Units;
+  /** [43] of `record`: whether its credit was too high, or its tax too low. */
+  credit?: Units;
+}
+
+export interface FiledLater {
+  period: string;
+  favour: Units;
+  against: Units;
+  /** In no document: how much more tax the return has now. */
+  other: Units;
+  documents: string[];
+  /** Lines of the form that read otherwise now. */
+  lines: string[];
+  causes: Cause[];
+  /** [43] as filed first and last, and the credit that goes on from it. */
+  v43: { first: Units; last: Units };
+  /** Something was entered, and the return can't be worked out any more. */
+  unread?: true;
+  /** It has no record: the next period that has one. */
+  unrecorded?: string;
+  /** Their VAT isn't known in đồng, so it is in no amount here. */
+  noDong?: string[];
+}
+
+/** The indicators of a return, by line. */
+export type ReturnLines = Record<string, string>;
+/** Beside the form's lines: the part of [24] that was withheld for contractors. */
+const CONTRACTORS = 'contractors';
+
+/** The parts of get_vat_return's answer that are compared. */
+export interface ReturnRead {
+  indicators: { id: string; value: unknown }[];
+  /** `billVatLeftOut`: contractors whose bills' own VAT isn't in [24]. */
+  fctInput: { vat24: string; billVatLeftOut: string[] } | null;
+}
+export const returnLines = (ret: ReturnRead): ReturnLines => ({
+  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value)])),
+  [CONTRACTORS]: ret.fctInput?.vat24 ?? '0',
+});
+
+export interface VatBooks {
+  output: string[];
+  inputs: string[];
+  /** Its ledger isn't in đồng, so its amounts can't be compared. */
+  foreign: boolean;
+  /** Contractors whose bills' own VAT is on no return, by the one being made. */
+  billVatLeftOut: string[];
+  /** The first day of the filing period that has a day. */
+  periodStart: (day: string) => string;
+  /** Rows taken back since the first record, read once for all periods. */
+  takenBack?: TakenBack;
+}
+/** By the row that was taken back, the number of the one that did it. */
+type TakenBack = Map<string, number>;
+
+const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
+const sum = (all: Units[]) => all.reduce((n, x) => n + x, ZERO);
+const none = (): Both => ({ favour: ZERO, against: ZERO });
+
+/** One document's VAT that came in, or went out, between two moments. */
+interface Entered {
+  type: string;
+  name: string;
+  date: string;
+  /** Input VAT more, and output VAT more. */
+  input: Units;
+  output: Units;
+  /** It was in the books before, and was cancelled. */
+  gone: boolean;
+  parties: Set<string>;
+}
+
+/** At most this many names in one question to the database. */
+const NAMES = 500;
+const LEDGER = ModelNameEnum.AccountingLedgerEntry;
+const INVOICES: string[] = [
+  ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.SalesInvoice,
+];
+/** Ledger numbers are stored as text, `000000007`, and compared as one. */
+const numberText = (x: number) => String(x).padStart(9, '0');
+
+async function takenBackAfter(fyo: Fyo, after: number): Promise<TakenBack> {
+  const rows = (await fyo.db.getAllRaw(LEDGER, {
+    fields: ['name', 'reverts'],
+    filters: {
+      name: ['>', numberText(after)],
+      reverts: ['!=', ''],
+    } as never,
+  })) as { name: unknown; reverts: unknown }[];
+  return new Map(rows.map((r) => [String(r.reverts), Number(r.name)]));
+}
+
+/**
+ * What was posted for a span of days after one moment and up to another, and
+ * what was in it then and was cancelled: by the ledger's own numbers, as a
+ * computer's clock can go back. A cancel dates its rows on its own day, so it
+ * is found by the rows it takes back. Posted and cancelled in between: nothing.
+ */
+async function enteredBetween(
+  fyo: Fyo,
+  span: { from: string; to: string },
+  after: number,
+  upTo: number,
+  books: Pick<VatBooks, 'inputs' | 'output' | 'takenBack'>
+): Promise<Entered[]> {
+  const read = async (filters: Record<string, unknown>) =>
+    (await fyo.db.getAllRaw(LEDGER, {
+      fields: [
+        'name',
+        'date',
+        'referenceType',
+        'referenceName',
+        'account',
+        'debit',
+        'credit',
+        'party',
+        'reverts',
+      ],
+      filters: filters as never,
+    })) as Record<string, unknown>[];
+  const until = ['<=', `${span.to}T23:59:59.999Z`];
+  const days = { date: span.from ? ['>=', span.from, ...until] : until };
+  const posted = await read({ name: ['>', numberText(after)], ...days });
+  const backBy = books.takenBack ?? (await takenBackAfter(fyo, after));
+  // One taken back before that was in the books at neither moment.
+  const older = [...backBy]
+    .filter(([name, by]) => Number(name) <= after && by > after)
+    .map(([name]) => name);
+  const were: Record<string, unknown>[] = [];
+  for (let i = 0; i < older.length; i += NAMES)
+    were.push(
+      ...(await read({ name: ['in', older.slice(i, i + NAMES)], ...days }))
+    );
+  /** Whether a row was in the books at a moment. */
+  const at = (r: Record<string, unknown>, moment: number) => {
+    const back = backBy.get(String(r.name));
+    return Number(r.name) <= moment && (back === undefined || back > moment);
+  };
+  const found = new Map<string, Entered>();
+  for (const r of [...posted, ...were]) {
+    if (r.reverts) continue;
+    const now = at(r, upTo);
+    if (now === at(r, after)) continue;
+    const key = `${String(r.referenceType)}/${String(r.referenceName)}`;
+    const its = found.get(key) ?? {
+      type: String(r.referenceType),
+      name: String(r.referenceName),
+      date: ledgerDateToISO(r.date) ?? '',
+      input: ZERO,
+      output: ZERO,
+      gone: !now,
+      parties: new Set<string>(),
+    };
+    if (r.party) its.parties.add(String(r.party));
+    const debit = now ? u(r.debit) - u(r.credit) : u(r.credit) - u(r.debit);
+    const account = String(r.account);
+    if (books.inputs.includes(account)) its.input += debit;
+    else if (books.output.includes(account)) its.output -= debit;
+    found.set(key, its);
+  }
+  return [...found.values()];
+}
+
+/**
+ * The amounts by document. A bill is corrected by cancelling it and entering
+ * it again: of the same party with the same printed number, or without one on
+ * the same day, the two are one document, and only the difference counts.
+ */
+async function byPaper(
+  fyo: Fyo,
+  entered: Entered[]
+): Promise<{ input: Units[]; output: Units[] }> {
+  const paper = new Map<Entered, string>();
+  if (entered.some((x) => x.gone) && entered.some((x) => !x.gone))
+    for (const type of INVOICES) {
+      const its = new Map(
+        entered.filter((x) => x.type === type).map((x) => [x.name, x])
+      );
+      const names = [...its.keys()];
+      for (let i = 0; i < names.length; i += NAMES)
+        for (const r of (await fyo.db.getAllRaw(type, {
+          fields: [
+            'name',
+            'party',
+            'date',
+            'returnAgainst',
+            'invoiceSeries',
+            'invoiceNumber',
+          ],
+          filters: { name: ['in', names.slice(i, i + NAMES)] },
+        })) as Record<string, unknown>[]) {
+          const one = its.get(String(r.name));
+          if (!one) continue;
+          const no = String(r.invoiceNumber ?? '').trim();
+          paper.set(
+            one,
+            JSON.stringify([
+              type,
+              r.party,
+              !!r.returnAgainst,
+              no
+                ? [String(r.invoiceSeries ?? '').trim(), no]
+                : dateToISO(r.date),
+            ])
+          );
+        }
+    }
+  const groups = new Map<string, Entered[]>();
+  for (const [k, x] of entered.entries()) {
+    const key = paper.get(x) ?? String(k);
+    groups.set(key, [...(groups.get(key) ?? []), x]);
+  }
+  const input: Units[] = [];
+  const output: Units[] = [];
+  for (const its of groups.values()) {
+    const parts =
+      its.some((x) => x.gone) && its.some((x) => !x.gone)
+        ? [its]
+        : its.map((x) => [x]);
+    for (const part of parts) {
+      input.push(sum(part.map((x) => x.input)));
+      output.push(sum(part.map((x) => x.output)));
+    }
+  }
+  return { input, output };
+}
+
+/** A line's change in two parts by document, and what none of them explains. */
+export function explained(
+  change: Units,
+  byDocument: Iterable<Units>
+): { up: Units; down: Units; other: Units } {
+  let up = ZERO;
+  let down = ZERO;
+  for (const x of byDocument)
+    if (x > ZERO) up += x;
+    else down -= x;
+  const net = up - down;
+  if (net === change) return { up, down, other: ZERO };
+  // An entry that isn't on the return is on the ledger all the same.
+  const same = change > ZERO === net > ZERO && net !== ZERO;
+  const part = same ? least(abs(change), abs(net)) : ZERO;
+  return {
+    up: change > ZERO ? part : ZERO,
+    down: change > ZERO ? ZERO : part,
+    other: change > ZERO ? change - part : change + part,
+  };
+}
+
+/** The lines that an accountant fills from the books. */
+const FROM_BOOKS = [
+  '23',
+  '24',
+  '25',
+  '26',
+  '29',
+  '30',
+  '31',
+  '32',
+  '33',
+  '32a',
+  '35',
+];
+
+type ReadNow = (filed: FiledReturn) => Promise<ReturnRead | null>;
+
+interface Since extends Both {
+  /** Of `favour`: VAT withheld for contractors. */
+  theirs?: Units;
+  other: Units;
+  documents: string[];
+  lines: string[];
+  unread?: true;
+  noDong?: string[];
+}
+const NOW = Infinity;
+/** Bills and sales whose own VAT is on a return. */
+const onReturns = (all: Entered[], billVatLeftOut: string[]) =>
+  all.filter(
+    (x) =>
+      INVOICES.includes(x.type) &&
+      !billVatLeftOut.some((party) => x.parties.has(party))
+  );
+const isTaxed = (x: Entered) => x.input !== ZERO || x.output !== ZERO;
+/** Those that say it, or else all there are. */
+const namesOf = (all: Entered[], says = isTaxed) => {
+  const some = all.filter(says);
+  return [...new Set((some.length ? some : all).map((x) => x.name))].sort();
+};
+
+/** Invoices alone, by the VAT on their own ledger rows: no return to go by. */
+async function byRows(
+  fyo: Fyo,
+  span: { from: string; to: string },
+  after: number,
+  upTo: number,
+  books: VatBooks
+): Promise<Since> {
+  const entered = await enteredBetween(fyo, span, after, upTo, books);
+  let all = onReturns(entered, books.billVatLeftOut).filter(isTaxed);
+  const documents = namesOf(all);
+  const noDong: string[] = [];
+  if (books.foreign && all.length) {
+    const docs = all.map((x) => ({ schemaName: x.type, name: x.name }));
+    const figures = await dongFigures(fyo, docs);
+    const inDong: Entered[] = [];
+    for (const [k, x] of all.entries()) {
+      const part = async (accounts: string[], v: Units) => {
+        if (v === ZERO) return ZERO;
+        const dong = x.gone ? null : await figures.part(docs[k], accounts, v);
+        return dong && (v > ZERO ? dong.vnd : -dong.vnd);
+      };
+      const input = await part(books.inputs, x.input);
+      const output = await part(books.output, x.output);
+      if (input === null || output === null) noDong.push(x.name);
+      else inDong.push({ ...x, input, output });
+    }
+    all = inDong;
+  }
+  const { input, output } = await byPaper(fyo, all);
+  const i = explained(sum(input), input);
+  const o = explained(sum(output), output);
+  return {
+    favour: i.up + o.down,
+    against: i.down + o.up,
+    other: ZERO,
+    documents,
+    lines: [],
+    ...(noDong.length ? { noDong: noDong.sort() } : {}),
+  };
+}
+
+/**
+ * One filed period since its last record, by its return as it reads now.
+ * `anyway`: also when nothing was entered, as its return is worked out already.
+ */
+async function sinceFiled(
+  fyo: Fyo,
+  filed: FiledReturn,
+  books: VatBooks,
+  readNow: ReadNow,
+  anyway: boolean
+): Promise<Since | null> {
+  const { snapshot, ledgerUpTo } = filed.last;
+  if (!snapshot) return byRows(fyo, filed, ledgerUpTo, NOW, books);
+  const since = await enteredBetween(fyo, filed, ledgerUpTo, NOW, books);
+  if (!since.length && !anyway) return null;
+  const now = await readNow(filed);
+  if (!now)
+    return {
+      ...none(),
+      other: ZERO,
+      documents: namesOf(since),
+      lines: [],
+      unread: true,
+    };
+  const its = returnLines(now);
+  const change = (line: string) => u(its[line]) - u(snapshot.lines[line]);
+  const lines = FROM_BOOKS.filter((x) => change(x) !== ZERO);
+  if (!lines.length) return null;
+  // Bills and sales are on the return, and VAT withheld for contractors, by
+  // what was paid to them. An entry on the VAT accounts is on no line of it.
+  const bills = onReturns(since, now.fctInput?.billVatLeftOut ?? []);
+  const paper = await byPaper(fyo, bills);
+  const parties = await contractors(fyo);
+  const theirs = since.filter((x) =>
+    [...x.parties].some((p) => parties.has(p))
+  );
+  const withheld = theirs.length ? change(CONTRACTORS) : ZERO;
+  const parts = (line: string, side: 'input' | 'output') => {
+    const x = change(line);
+    if (books.foreign && since.length) return explained(x, [x]);
+    if (side === 'output') return explained(x, paper.output);
+    const rest = explained(x - withheld, paper.input);
+    return {
+      up: rest.up + above(withheld),
+      down: rest.down + above(-withheld),
+      other: rest.other,
+    };
+  };
+  const input = parts('25', 'input');
+  const output = parts('35', 'output');
+  return {
+    favour: input.up + output.down,
+    against: input.down + output.up,
+    theirs: above(withheld),
+    other: output.other - input.other,
+    documents: namesOf(
+      since,
+      (x) =>
+        (bills.includes(x) && isTaxed(x)) ||
+        (withheld !== ZERO && theirs.includes(x))
+    ),
+    lines,
+  };
+}
+
+async function contractors(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['name'],
+    filters: { foreignContractor: true },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+/** What a filed return took in of what it was told, by period and way. */
+interface Taken {
+  record: string;
+  way: Way;
+  all: Units;
+  had: Units;
+  /** The number of its record: what was saved after it came later. */
+  root: number;
+  /** Its [43]. */
+  credit: Units;
+}
+
+/**
+ * [37] and [38] as filed count as far as they go: first a car's part by the
+ * owner's own answer, then what was named by period, the oldest first, and
+ * last VAT on imports.
+ */
+function told(filed: FiledReturn) {
+  const { snapshot } = filed.last;
+  const named = [...(snapshot?.named ?? [])].sort((a, b) =>
+    vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate)
+  );
+  const of = (way: Way) => {
+    let room =
+      way === 'favour'
+        ? lineOr0(filed.last, '38')
+        : above(lineOr0(filed.last, '37') - u(snapshot?.car37));
+    const take = (all: Units) => {
+      const had = least(room, all);
+      room -= had;
+      return { all, had };
+    };
+    return {
+      periods: new Map(named.map((x) => [x.period, take(u(x[way]))])),
+      imports: take(
+        u(way === 'favour' ? snapshot?.imports : snapshot?.importsBack)
+      ),
+    };
+  };
+  return { favour: of('favour'), against: of('against') };
+}
+
+/**
+ * Of VAT on imports, what a filed return has: [24a], what it took into [38] of
+ * what it was told, less what it took back in [37].
+ */
+export function importsFiled(filed: FiledReturn): Units {
+  const { favour, against } = told(filed);
+  return lineOr0(filed.last, '24a') + favour.imports.had - against.imports.had;
+}
+
+/** The last return before a day that filed only a part of what it was told. */
+export function importsPartly(all: FiledReturn[], before: string) {
+  const last = [...all].reverse().find((x) => {
+    const { favour, against } = told(x);
+    return x.to < before && favour.imports.all + against.imports.all > ZERO;
+  });
+  if (!last) return null;
+  const { favour, against } = told(last);
+  const partly = (x: { all: Units; had: Units }) =>
+    x.had < x.all ? { period: last.period, ...x } : null;
+  return { in38: partly(favour.imports), in37: partly(against.imports) };
+}
+
+/**
+ * The last return after a period whose [22] came from the books: it took in all
+ * that was in them then.
+ */
+function resetAfter({ all, own }: FiledReturns, to: string) {
+  const x = [...all, ...(own ? [own] : [])]
+    .filter((r) => r.from > to && r.first.snapshot?.booksAt)
+    .sort((a, b) => a.from.localeCompare(b.from))
+    .pop();
+  return x
+    ? {
+        period: x.period,
+        root: x.first.root,
+        ledgerUpTo: x.first.snapshot?.booksAt ?? 0,
+      }
+    : null;
+}
+
+function takenBy(
+  all: FiledReturn[],
+  of: { period: string; from: string },
+  /** Those saved before this one don't count. */
+  since: number
+): Taken[] {
+  const out: Taken[] = [];
+  for (const later of all) {
+    if (later.from <= of.from || later.last.root <= since) continue;
+    const by = told(later);
+    for (const way of WAYS) {
+      const its = by[way].periods.get(of.period);
+      if (its && its.all > ZERO)
+        out.push({
+          record: later.period,
+          way,
+          root: later.last.root,
+          credit: lineOr0(later.last, '43'),
+          ...its,
+        });
+    }
+  }
+  return out;
+}
+
+/** What there is to name, less what was taken in; each part with its cause. */
+export function leftToName(
+  want: { entered: Both; supplementary: Both },
+  taken: Taken[],
+  /** The period's own last record, and how much less tax it has than its first. */
+  own: { root: number; less: Units }
+): Both & { causes: Cause[] } {
+  const had = (way: Way) =>
+    sum(taken.filter((x) => x.way === way).map((x) => x.had));
+  const over = (way: Way) =>
+    want.entered[way] + want.supplementary[way] - had(way);
+  const causes: Cause[] = [];
+  const put = (way: Way, kind: Cause['kind'], amount: Units, more = {}) => {
+    if (amount > ZERO) causes.push({ kind, way, amount, ...more });
+    return amount;
+  };
+  const left = none();
+  for (const way of WAYS) {
+    // Taken in for more than there is: that much is the other way now.
+    const back = above(-over(otherWay(way)));
+    const by = taken
+      .filter((x) => x.way === otherWay(way) && x.had > ZERO)
+      .pop();
+    const less = way === 'against' ? own.less : -own.less;
+    put(
+      way,
+      by && by.root < own.root && less >= back ? 'twice' : 'gone',
+      back,
+      {
+        record: by?.record,
+        credit: by?.credit,
+      }
+    );
+    let open = above(over(way));
+    left[way] = back + open;
+    const asked = taken.filter((x) => x.way === way).pop();
+    if (asked)
+      open -= put(way, 'rest', least(open, asked.all - asked.had), {
+        record: asked.record,
+        all: asked.all,
+        had: asked.had,
+      });
+    open -= put(way, 'supplementary', least(open, want.supplementary[way]));
+    put(way, 'entered', open);
+  }
+  return { ...left, causes };
+}
+
+const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
+/** By how much a record says more tax than Pacioli's own had, or less. */
+const restOf = (row: FiledRow) => twoWays(filedDifference(row)?.rest ?? ZERO);
+
+/** What one filed period's return lacks, and no filed return has. */
+export async function laterOf(
+  fyo: Fyo,
+  filed: FiledReturns,
+  one: FiledReturn,
+  books: VatBooks,
+  readNow: ReadNow,
+  anyway = false
+): Promise<FiledLater | null> {
+  const { period, first, last } = one;
+  // From a return on whose [22] came from the books, all before is settled.
+  const reset = resetAfter(filed, one.to);
+  const from = reset?.root ?? 0;
+  const since =
+    reset && last.root < from
+      ? await byRows(fyo, one, reset.ledgerUpTo, NOW, books)
+      : await sinceFiled(fyo, one, books, readNow, anyway);
+  const base = {
+    period,
+    other: since?.other ?? ZERO,
+    documents: since?.documents ?? [],
+    lines: since?.lines ?? [],
+    v43: { first: lineOr0(first, '43'), last: lineOr0(last, '43') },
+    ...(since?.noDong ? { noDong: since.noDong } : {}),
+  };
+  if (since?.unread) return { ...base, ...none(), causes: [], unread: true };
+  const entered = none();
+  for (const way of WAYS) entered[way] = since?.[way] ?? ZERO;
+  let changed = ZERO;
+  if (!reset) {
+    // [43] alone: what more is refunded doesn't go on.
+    changed = lineOr0(last, '43') - lineOr0(first, '43');
+    // And what a supplementary return left out of what was entered for it.
+    for (const way of WAYS)
+      entered[way] += above(restOf(last)[way] - restOf(first)[way]);
+  } else if (last.root > from) {
+    // Its [43] goes on nowhere. By as much as its credit is another one by
+    // what the books didn't have yet, that later [22] was too low or too high.
+    const its = await byRows(
+      fyo,
+      one,
+      reset.ledgerUpTo,
+      last.ledgerUpTo,
+      books
+    );
+    const by = told(one);
+    const tookIn = (way: Way) =>
+      sum([...by[way].periods.values()].map((x) => x.had));
+    const late =
+      its.favour - its.against + tookIn('favour') - tookIn('against');
+    const net = filedNet(last);
+    changed = above(-net) - above(-(net + late));
+  }
+  const supplementary = twoWays(changed);
+  // An older return can have taken in what this one has as well: told only
+  // where the record says that it has all that Pacioli's own had.
+  const complete = !!first.snapshot && !filedDifference(first)?.rest;
+  const taken = takenBy(
+    filed.all,
+    one,
+    Math.max(from, complete ? 0 : first.root)
+  );
+  const left = leftToName({ entered, supplementary }, taken, {
+    root: last.root,
+    less: filedNet(first) - filedNet(last),
+  });
+  const theirs = since?.theirs ?? ZERO;
+  for (const c of left.causes)
+    if (c.kind === 'supplementary') c.record = reset?.period;
+    else if (theirs > ZERO && c.way === 'favour') {
+      if (c.kind !== 'entered' && c.kind !== 'rest') continue;
+      // Once a return took a part in, nobody can tell which part that was.
+      const taking = taken.some((x) => x.way === 'favour');
+      if (theirs === entered.favour) c.theirs = c.amount;
+      else if (!taking) c.theirs = least(c.amount, theirs);
+    }
+  const later: FiledLater = { ...base, ...left };
+  const any =
+    left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
+  return any || (later.lines.length && !taken.length) ? later : null;
+}
+
+/**
+ * Bills and sales for periods that have no record, entered after the next one
+ * that has: its [22] was what it was, so no return has them, unless that
+ * period's own was filed with them. The owner knows.
+ */
+async function unrecordedLater(
+  fyo: Fyo,
+  filed: FiledReturns,
+  before: string,
+  books: VatBooks
+): Promise<FiledLater[]> {
+  const { all, own } = filed;
+  const out: FiledLater[] = [];
+  let from = '';
+  for (const next of [...all.filter((x) => x.to < before), own]) {
+    if (!next) continue;
+    const to = addDays(next.from, -1);
+    if (from <= to) {
+      const reset = resetAfter(filed, next.from);
+      const base = reset ?? next.first;
+      const span = { from, to };
+      const found = await enteredBetween(
+        fyo,
+        span,
+        base.ledgerUpTo,
+        NOW,
+        books
+      );
+      const starts = new Set(
+        found
+          .filter((x) => INVOICES.includes(x.type) && x.date)
+          .map((x) => books.periodStart(x.date))
+      );
+      for (const start of [...starts].sort()) {
+        const { key, end } = periodAt(start, books.periodStart);
+        const part = {
+          from: start < from ? from : start,
+          to: end > to ? to : end,
+        };
+        const since = await byRows(fyo, part, base.ledgerUpTo, NOW, books);
+        const left = leftToName(
+          { entered: since, supplementary: none() },
+          takenBy(all, { period: key, from: start }, base.root),
+          { root: 0, less: ZERO }
+        );
+        if (left.causes.length || since.noDong)
+          out.push({
+            period: key,
+            other: ZERO,
+            documents: since.documents,
+            lines: [],
+            v43: { first: ZERO, last: ZERO },
+            unrecorded: next.period,
+            ...(since.noDong ? { noDong: since.noDong } : {}),
+            ...left,
+          });
+      }
+    }
+    from = addDays(next.to, 1);
+  }
+  return out;
+}
+
+/** The filing period that begins on a day: its name and its last day. */
+function periodAt(start: string, periodStart: (day: string) => string) {
+  const month = start.slice(0, 7);
+  const third = addDays(`${month}-28`, 40).slice(0, 7);
+  return periodStart(`${third}-01`) === start
+    ? {
+        key: `${start.slice(0, 4)}-Q${Math.ceil(
+          Number(start.slice(5, 7)) / 3
+        )}`,
+        end: vatPeriod(
+          `${start.slice(0, 4)}-Q${Math.ceil(Number(start.slice(5, 7)) / 3)}`
+        ).toDate,
+      }
+    : { key: month, end: vatPeriod(month).toDate };
+}
+
+/** Every period before a day with something that no filed return has. */
+export async function filedLater(
+  fyo: Fyo,
+  filed: FiledReturns,
+  before: string,
+  vatBooks: VatBooks,
+  readNow: ReadNow
+): Promise<FiledLater[]> {
+  const records = [...filed.all, ...(filed.own ? [filed.own] : [])];
+  if (!records.length) return [];
+  const earliest = records.flatMap(({ first, last }) => [
+    first.ledgerUpTo,
+    last.ledgerUpTo,
+    first.snapshot?.booksAt ?? first.ledgerUpTo,
+  ]);
+  const books = {
+    ...vatBooks,
+    takenBack: await takenBackAfter(fyo, Math.min(...earliest)),
+  };
+  const out = await unrecordedLater(fyo, filed, before, books);
+  for (const one of filed.all) {
+    if (one.to >= before) continue;
+    const left = await laterOf(fyo, filed, one, books, readNow);
+    if (left) out.push(left);
+  }
+  return out.sort((a, b) =>
+    vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate)
+  );
+}

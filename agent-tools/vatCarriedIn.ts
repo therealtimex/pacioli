@@ -1,5 +1,5 @@
 /**
- * [22] of the VAT return from the books. It is the last return's [43], and the
+ * [22] of the VAT return from the books. It is [43] of the return before, and the
  * books are only a way to find it: 1331 less 33311, where foreign contractors'
  * VAT can be that no return deducts, and where some can be missing that one
  * did (contractorVatOff1331.ts, which the tax calendar counts by as well).
@@ -334,7 +334,8 @@ const listed = (all: AddedVat[], money: (v: Units) => string) =>
     .map((x) => `${money(x.amount)} for ${x.party} (${x.months.join(', ')})`)
     .join('; ');
 
-const USE_43 = 'use its [43] instead (carriedForwardIn)';
+const USE_43 =
+  'use [43] of the return for the period just before this one, as first filed (carriedForwardIn)';
 
 /** The notices on [22], each with what it changes. */
 export function carriedInIssues(
@@ -375,7 +376,7 @@ export function carriedInIssues(
       )}. ${
         c.afterMethod
           ? "VAT that wasn't deducted before that change belongs in cost, not in [22] (Decree 181/2025, Article 23.11): ask the accountant."
-          : `If a return deducted it, [22] is too low by it: ${USE_43}. If the last return filed only carried it forward in [43], ask the accountant whether that return needs correcting.`
+          : `If a return deducted it, [22] is too low by it: ${USE_43}. If that return only carried it forward in [43], ask the accountant whether it needs correcting.`
       }`,
     });
   if (r) {
@@ -388,7 +389,7 @@ export function carriedInIssues(
       )} took ${amount} of input VAT off 1331 in this period, into money, a receivable or another tax, such as a refund.`,
       ...(r.own > ZERO
         ? [
-            `${own} of it counts as the refund that this return asks for ([42]), so [22] stays as it is for that. An older refund of the same amount can't be told apart: if it was one, use [43] of the last return filed.`,
+            `${own} of it counts as the refund that this return asks for ([42]), so [22] stays as it is for that. An older refund of the same amount can't be told apart: if it was one, ${USE_43}.`,
           ]
         : []),
       ...(r.off > ZERO
@@ -423,7 +424,7 @@ export function carriedInIssues(
       amount: money(unpaid),
       message: `[22] from the books can be too low by up to ${money(
         unpaid
-      )}: VAT of an earlier period was still unpaid when this one began, and 33311 holds it, though a later period ended in credit. Unpaid VAT doesn't lower the credit carried forward. If the last return is filed, ${USE_43}. The unpaid VAT itself is still to pay.`,
+      )}: VAT of an earlier period was still unpaid when this one began, and 33311 holds it, though a later period ended in credit. Unpaid VAT doesn't lower the credit carried forward. If that return is filed, ${USE_43}. The unpaid VAT itself is still to pay.`,
     });
   if (shown >= REFUND_FROM)
     issues.push({

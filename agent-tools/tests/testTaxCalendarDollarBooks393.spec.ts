@@ -769,7 +769,7 @@ test('393: a month whose return is refused', async (t) => {
     [n(over.amount), over.currency, over.notKnown, more],
     [750_000, 'VND', ['vn-vat-2026-07'], []]
   );
-  t.match(over.note, /isn’t known to be overpaid/);
+  t.match(over.note, /nobody can say yet that too much was paid/);
   await c.rate(paid, '25000');
   await invokeAgentTool(c.fyo, 'set_vnd_rates', {
     idempotencyKey: 't393-sale',

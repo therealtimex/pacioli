@@ -921,7 +921,7 @@ export function unnamedVatIssues(
         amount: money(mine.reduce((n, x) => n + x.amount, ZERO)),
         message: `${said.join(' ')} ${
           twice
-            ? 'But more was then on 1331 for them than was withheld: it may be the same VAT booked twice. Look for the other entry. If both are for the same VAT, don’t draft this one again: have one of the two cancelled, normally the one without a link. The one that stays must have the amount that was withheld. Have the accountant asked before one is cancelled. Else ask'
+            ? 'But more was then on 1331 for them than had been withheld: it may be the same VAT booked twice. Look for the other entry. If both are for the same VAT, don’t draft this one again: have one of the two cancelled, normally the one without a link. The one that stays must have the amount that was withheld. Have the accountant asked before one is cancelled. If it is for VAT withheld later, it isn’t there twice: don’t book another; cancel it and draft it again with a link to the entry that withheld it. Else ask'
             : 'Ask'
         } the owner whose VAT it was. If it was ${
           countedAs === 'own'

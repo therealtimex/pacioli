@@ -319,7 +319,11 @@ test('issue 381 ui: what a filed return has stays', async (t) => {
     /less in \[25\], by the answer/
   );
   await pick(root, 'car-limit-filed-answer', 'declared');
-  t.match(said(root), /has to stay.*use \[43\]/, 'and the way on');
+  t.match(
+    said(root),
+    /has to stay.*use as \[22\] the \[43\] of the return for the period just before it/,
+    'and the way on'
+  );
   t.equal(all(root, 'car-limit-take-back-save').length, 0, 'no button for it');
   await submit(root, 'car-limit-take-back-form');
   t.equal(sent.length, 0);

@@ -54,6 +54,7 @@ import type {
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import type { CarLimitBody } from './carLimit';
+import type { VatFiledBody } from './vatFiled';
 import { dispositionName, sourceState } from './sources';
 import type { TellChoice, TellLanguage, TellOwner } from './tellOwner';
 import type {
@@ -1737,6 +1738,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         vatMethod?: { method: string; effectiveFrom: string };
         /** issue 381: the owner answers about a car over the limit. */
         vatCarLimit?: CarLimitBody;
+        /** issue 403: a VAT return as the owner filed it. */
+        vatFiled?: VatFiledBody;
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];

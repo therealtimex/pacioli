@@ -36,6 +36,12 @@ import { s } from './spec';
 import { AgentCallStore } from './store';
 import { vatPeriod } from './tools/taxPeriod';
 import { getVatReturnTool } from './tools/vatReturn';
+import {
+  filedLine,
+  FiledReturn,
+  filedReturns,
+  lineOr0,
+} from './vat/filedReturns';
 import type { AssetBill } from './vatCarBills';
 
 export const SET_CAR_LIMIT_ACTION = 'set_vat_car_limit';
@@ -311,6 +317,38 @@ function keptOf(
     : entered;
 }
 
+/**
+ * Issue 403: [41] and [42] of the bill's own return as the owner recorded it
+ * filed. An answer that says otherwise is refused with both.
+ */
+function asRecorded(
+  record: FiledReturn | undefined,
+  given: CarLimitInput['filed']
+): { credit: Units; refund: Units } | null {
+  if (!record || filedLine(record.last, '40') === null) return null;
+  const refund = lineOr0(record.last, '42');
+  const credit = lineOr0(record.last, '43') + refund;
+  if (
+    given === undefined ||
+    (given &&
+      parseUnits(given.credit) === credit &&
+      parseUnits(given.refund) === refund)
+  )
+    return { credit, refund };
+  throw fieldError(
+    `${KEY}.filed`,
+    `The return for ${record.period} is recorded as filed on ${
+      record.last.filedOn
+    } with [41] ${formatUnits(credit)} and [42] ${formatUnits(refund)}, and ${
+      given
+        ? `the answer has [41] ${given.credit} and [42] ${given.refund}`
+        : "the answer says that it isn't filed"
+    }. Correct the record on the VAT return page if it is wrong, or answer again. ${NOTHING}`,
+    'CONFLICT',
+    { reason: 'FILED_RECORD_DIFFERS' }
+  );
+}
+
 /** Less than what filed returns have: that isn't put right in them. */
 function checkKept(
   over: Units,
@@ -330,7 +368,7 @@ function checkKept(
       over
     )}. That isn't put right there: ask the accountant to declare the ${formatUnits(
       less
-    )} in the return for ${found}, and leave this answer as it is. From the next return on, take [43] of the last return filed as [22]; the tax calendar shows ${formatUnits(
+    )} in the return for ${found}, and leave this answer as it is. In each return from the next one on, take as [22] the [43] of the return for the period just before it, as first filed; the tax calendar shows ${formatUnits(
       less
     )} too much to pay, or too little credit. ${NOTHING}`
   );
@@ -655,7 +693,11 @@ export async function setCarLimit(
     const found = await periodOf(fyo, today, p.kind);
     const kept = before ? keptOf(before, input, today) : [];
     checkKept(over, kept, bill, found);
-    if (over > sumOf(kept) && ended && input.filed === undefined)
+    const recorded = asRecorded(
+      (await filedReturns(fyo)).all.find((x) => x.period === input.period),
+      input.filed
+    );
+    if (over > sumOf(kept) && ended && input.filed === undefined && !recorded)
       throw fieldError(
         `${KEY}.filed`,
         `${input.period} has ended: say whether its return is filed. ${NOTHING}`
@@ -665,7 +707,9 @@ export async function setCarLimit(
         `${KEY}.filed`,
         `${input.period} hasn't ended, so its return can't be filed yet. ${NOTHING}`
       );
-    const filed = input.filed
+    const filed = recorded
+      ? recorded
+      : input.filed
       ? {
           credit: positive('filed.credit', input.filed.credit, true),
           refund: positive('filed.refund', input.filed.refund, true),
