@@ -604,7 +604,8 @@ test('it got another customer: a period is whose it was when it was due', async 
   const dearer = await template(2, {}, { party: 'First' });
   const alone = await byHand('First', ago(2));
   await write('update_recurring_template', {
-    ...{ name: dearer, body: { items: line('Retainer', '120.00') } },
+    name: dearer,
+    body: { party: 'First', items: line('Retainer', '120.00') },
   });
   await changedThen(dearer, ago(1));
   t.deepEqual(
