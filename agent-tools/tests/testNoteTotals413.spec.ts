@@ -469,6 +469,106 @@ test('after the correction, what is overdue is what is owed', async (t) => {
   t.end();
 });
 
+test('the wrong way round and too high: the entry says what the invoice does not show', async (t) => {
+  const fyo = await open('v031-more-opened');
+  const overdue = async (party: string, side: string) =>
+    (
+      await tool<{ parties: { party: string; total: string }[] }>(
+        fyo,
+        'list_overdue',
+        { asOf: '2026-06-30', side }
+      )
+    ).parties.find((row) => row.party === party)?.total ?? null;
+  // The note is 98.00: goods of 80.00 and 18.00 of tax. Its paper says 120.00.
+  // [party, side, open on the invoice, owed]
+  const cases: [string, 'receivable' | 'payable', string, string][] = [
+    ['wrong way, too high', 'receivable', '272.00', '294.00'],
+    ['supplier, wrong way, too high', 'payable', '272.00', '294.00'],
+    ['wrong way, too high, paid', 'receivable', '0.00', '22.00'],
+  ];
+  for (const [party, side, shown, owed] of cases) {
+    const [its] = await listOf(fyo, party);
+    t.deepEqual([its.paper, its.right], ['120.00', '98.00'], party);
+    const { input, note } = its.entry!;
+    t.ok(
+      input.userRemark.endsWith(
+        ` Its paper gives 120.00 INR, and 98.00 INR is right: tell the ${
+          side === 'receivable' ? 'customer' : 'supplier'
+        }. After this entry the statement is right; invoice ${
+          its.invoice
+        } itself shows 22.00 INR less open than is owed.`
+      ),
+      'the entry says it'
+    );
+    t.ok(
+      note.includes(
+        `Before you draft this, tell the owner: ${party} will expect to owe that much less`
+      ),
+      'and the agent, that they are told first'
+    );
+    t.ok(
+      note.includes(`with \`links\` to ${its.invoice} and not to the note`),
+      'and how to book the rest'
+    );
+    t.equal(
+      note.includes('create_draft_payment'),
+      shown !== '0.00',
+      'and what the invoice shows, if anything'
+    );
+    await post(fyo, (await draft(fyo, { ...input, date: '2026-05-10' })).name);
+    const stored = async () =>
+      ((await fyo.doc.getDoc(its.schemaName, its.invoice)) as Invoice)
+        .outstandingAmount!.abs()
+        .round();
+    t.equal(await stored(), shown, `the invoice shows ${shown}`);
+    t.equal((await statementOf(fyo, party)).closing, owed, `owed: ${owed}`);
+    t.equal(await overdue(party, side), owed, 'and overdue');
+
+    // As advised.
+    if (shown !== '0.00') {
+      const { payment } = await tool<{ payment: { name: string } }>(
+        fyo,
+        'create_draft_payment',
+        {
+          ...{ invoiceType: its.schemaName, invoice: its.invoice },
+          ...{ amount: shown, date: '2026-05-12', cashAccount: 'Cash' },
+          ...{ paymentMethod: 'Cash', reason: 'test', agentId: 'agent' },
+          idempotencyKey: `rest-413-${++calls}`,
+        }
+      );
+      await (await fyo.doc.getDoc('Payment', payment.name)).submit();
+    }
+    const [into, from] =
+      side === 'receivable' ? ['debit', 'credit'] : ['credit', 'debit'];
+    const rest = await draft(fyo, {
+      date: '2026-05-12',
+      links: [{ schemaName: its.schemaName, name: its.invoice }],
+      lines: [
+        { account: 'Cash', [into]: '22.00' },
+        { account: input.lines[0].account, party, [from]: '22.00' },
+      ],
+    });
+    await post(fyo, rest.name);
+    t.equal(await stored(), '0.00', 'then nothing is open');
+    t.equal((await statementOf(fyo, party)).closing, '0.00', 'nor owed');
+    t.equal(await overdue(party, side), null, 'nor overdue');
+  }
+
+  const [dollars] = await listOf(fyo, 'dollars, wrong way, too high');
+  t.ok(
+    dollars.entry!.input.userRemark.includes(
+      'paper gives 120.00 USD, and 98.00 USD is right: tell the customer. After this entry the statement is right; invoice'
+    ),
+    'dollars: in the currency of the invoice'
+  );
+  t.match(
+    dollars.entry!.note,
+    /Ask the accountant how to book the rest/,
+    'and no entry'
+  );
+  t.end();
+});
+
 test('without partial payments: the whole invoice is settled once it is paid', async (t) => {
   for (const paidFirst of [false, true]) {
     const fyo = await open('v031-opened');

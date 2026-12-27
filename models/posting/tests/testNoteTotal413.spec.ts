@@ -189,6 +189,32 @@ test('v0.31: a paper that gave too much stays, and so does what is right or canc
   t.end();
 });
 
+test('v0.31: two discounts of the same cent are not taken for none', async (t) => {
+  const fyo = await open(unpack('v031-more'));
+  // 5% of 100.00 off the line, 5.00 off the whole of 400.00. Note: 100 + 6.8875
+  // - 5 - 5 = 96.8875; it says 106.8875, the total without any discount.
+  const { note } = await noteOf(fyo, 'discounts of the same cent');
+  t.equal(note.grandTotal!.float, -106.8875, 'the paper');
+  const its = await noteTotal(note);
+  t.deepEqual(
+    its?.kind === 'wrong' && [its.right.float, its.gaveTooMuch],
+    [-96.8875, true],
+    'it gave 10.00 too much'
+  );
+  t.equal((await rowsOf(fyo, note)).party, -106.8875, 'and nothing is changed');
+  const plain = await noteOf(fyo, 'none on the invoice');
+  t.deepEqual(await noteTotal(plain.note), { kind: 'right' }, 'no discount');
+
+  // The invoice was posted without its discounts: so was the note.
+  const file = unpack('v031-more');
+  change(file, [
+    `UPDATE SalesInvoice SET grandTotal = '427.55', baseGrandTotal = '427.55' WHERE party = 'discounts of the same cent' AND returnAgainst IS NULL`,
+  ]);
+  const off = await noteOf(await open(file), 'discounts of the same cent');
+  t.deepEqual(await noteTotal(off.note), { kind: 'right' }, 'they were off');
+  t.end();
+});
+
 test('v0.31: a total changed by hand is not proven, and is left as it is', async (t) => {
   const file = unpack('v031');
   change(file, [

@@ -555,13 +555,15 @@ async function overpaid(
 }
 
 /**
- * After the entry the invoice's own open amount still goes by the paper: what
- * the paper is short of is on account then, and a settlement takes it off.
+ * After the entry the invoice's own open amount still goes by the paper. What
+ * the paper is short of is on account then, and a settlement takes it off. What
+ * it gave too much isn't open on the invoice, though the balance has it.
  */
 async function stillOpen(
   fyo: Fyo,
   note: Invoice,
-  short: Money
+  short: Money,
+  gaveTooMuch: boolean
 ): Promise<{ remark: string; advice: string } | null> {
   const open = fyo.pesa(
     String(
@@ -572,10 +574,38 @@ async function stillOpen(
       )) ?? 0
     )
   );
-  if (short.lt(note.minorUnit) || open.lt(short)) return null;
   const its = note.returnAgainst!;
-  const digits = short.round(note.minorUnitDecimals ?? 2);
+  const digits = short.abs().round(note.minorUnitDecimals ?? 2);
   const amount = `${digits} ${note.currency!}`;
+  if (short.neg().gte(note.minorUnit)) {
+    const money = (value: Money) =>
+      `${value.round(note.minorUnitDecimals ?? 2)} ${note.currency!}`;
+    const paper = note.grandTotal!.abs();
+    const them =
+      note.schemaName === ModelNameEnum.SalesInvoice ? 'customer' : 'supplier';
+    const pay = them === 'customer' ? 'they pay' : 'it is paid';
+    const link = `with \`links\` to ${its} and not to the note`;
+    let how = `Tell the owner: a payment of what the invoice shows leaves that much owed. Ask the accountant how to book the rest when it comes in.`;
+    if (note.currency === fyo.singles.SystemSettings!.currency)
+      how = open.lt(note.minorUnit)
+        ? `When ${pay} the ${digits}, book it on account with create_draft_journal_entry, ${link}.`
+        : `When ${pay}, book only what really came in: up to what the invoice shows open with create_draft_payment, and what comes in above that, ${digits} at most, on account with create_draft_journal_entry, ${link}.`;
+    return {
+      remark: `Its paper gives ${money(paper)}, and ${money(
+        paper.add(short)
+      )} is right: tell the ${them}. After this entry the statement is right; invoice ${its} itself shows ${amount} less open than is owed.`,
+      advice: [
+        // Where the note only gave too much, the owner has answered this.
+        !gaveTooMuch &&
+          `The note's paper gives ${amount} too much. Before you draft this, tell the owner: ${note.party!} will expect to owe that much less, so they should be told first. If the owner lets them keep it, ask the accountant how to book the ${amount}, and don't ask ${note.party!} for it.`,
+        `Once it is posted, ${its} itself shows ${amount} less open than is owed, as it went by the paper. The statement has the right balance: go by that.`,
+        how,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    };
+  }
+  if (short.lt(note.minorUnit) || open.lt(short)) return null;
   const says = `Once it is posted, ${its} still shows ${amount} too much open, as it went by the paper, and that much is on account.`;
   return {
     // The owner reads it with the approval, and it is still there afterwards.
@@ -600,7 +630,7 @@ async function entryFor(
   const [debit, credit] = [{ debit: amount }, { credit: amount }];
   const theirs = { account: note.account!, party: note.party! };
   const up = move.isPositive();
-  const rest = await stillOpen(fyo, note, short);
+  const rest = await stillOpen(fyo, note, short, gaveTooMuch);
   return {
     tool: 'create_draft_journal_entry',
     input: {
