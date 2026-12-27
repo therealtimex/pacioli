@@ -7,6 +7,7 @@ const KINDS: Asset['kind'][] = [
   'missing',
   'soldLater',
   'disposalDrafted',
+  'draftedLater',
   'heldLater',
 ];
 
@@ -18,15 +19,24 @@ export function depreciationLeftOutParts(
 ) {
   return months.flatMap((m) => {
     const month = periodText(m.month);
-    const kinds = KINDS.filter((k) => m.assets.some((a) => a.kind === k));
-    return kinds.map((kind, i) => ({
-      words: t(`depreciationLeftOut.${kind}`, { month }),
-      assets: m.assets
-        .filter((a) => a.kind === kind)
-        .map((a) => assetWords(a, currency, t)),
+    const groups = KINDS.flatMap((kind) =>
+      [false, true].map((nextYear) => ({
+        kind,
+        nextYear,
+        assets: m.assets.filter(
+          (a) => a.kind === kind && !!a.nextYear === nextYear
+        ),
+      }))
+    ).filter((g) => g.assets.length);
+    return groups.map(({ kind, nextYear, assets }, i) => ({
+      words: [
+        t(`depreciationLeftOut.${kind}`, { month }),
+        ...(nextYear ? [t('depreciationLeftOut.nextYear', { month })] : []),
+      ].join(' '),
+      assets: assets.map((a) => assetWords(a, currency, t)),
       /** Beyond the 100 that are sent. */
       more:
-        i === kinds.length - 1 && m.count > m.assets.length
+        i === groups.length - 1 && m.count > m.assets.length
           ? t('depreciationLeftOut.beyond', {
               count: String(m.count - m.assets.length),
             })

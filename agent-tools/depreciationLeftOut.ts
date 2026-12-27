@@ -16,6 +16,11 @@ import {
   FixedAssetRow,
   depreciationDue,
 } from 'models/fixedAssets/fixedAssets';
+import {
+  FiscalYear,
+  fiscalYearOf,
+  nextFiscalYearStartOn,
+} from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import {
   WarningScope,
@@ -32,9 +37,11 @@ const NOTES: Record<Left['kind'], (month: string) => string> = {
   missing: (month) =>
     `If the Human says it isn't on purpose, draft ${month} again (create_draft_depreciation): it drafts only what is missing, and this draft can stay.`,
   soldLater: (month) =>
-    `While an asset with a later posted disposal misses it, ${month} can't be drafted again for any asset: an accountant cancels that disposal first.`,
+    `While an asset with a later posted disposal misses it, ${month} can't be drafted again for any asset: an accountant cancels that disposal, the month is drafted again, approved and posted, and then the disposal is entered again.`,
   disposalDrafted: (month) =>
     `If a drafted disposal isn't going ahead, discard it and draft ${month} again.`,
+  draftedLater: (month) =>
+    `A later draft has the depreciation for ${month} of assets with kind draftedLater. To have it in ${month}, discard that draft, draft ${month} again, and then what you discarded.`,
   heldLater: (month) =>
     `If what the entries dated later hold belongs in ${month}, the accountant corrects them.`,
 };
@@ -42,7 +49,8 @@ const NOTES: Record<Left['kind'], (month: string) => string> = {
 function leftOut(
   asset: FixedAssetRow,
   d: DepreciationDue,
-  together: Set<string>
+  together: Set<string>,
+  nextYear: FiscalYear
 ): Left | null {
   const base = { asset: asset.name, name: asset.assetName };
   if (d.skip) {
@@ -56,8 +64,13 @@ function leftOut(
   if (!d.missing.isPositive())
     return {
       ...base,
-      kind: 'heldLater',
+      // A draft can be discarded; what is posted needs an accountant.
+      kind: d.later.some((e) => e.submitted) ? 'heldLater' : 'draftedLater',
       amount: moneyToString(d.due),
+      ...(d.later.length &&
+      d.later.every((e) => e.date >= nextYear.start && e.date <= nextYear.end)
+        ? { nextYear: true }
+        : {}),
       entries: d.later.map((e) => e.entry).slice(0, 5),
     };
   const amount = moneyToString(d.missing);
@@ -74,11 +87,15 @@ async function viewOf(
 ): Promise<DepreciationLeftOutView | null> {
   const draft = await monthlyDraftOf(fyo, name, scope);
   if (!draft) return null;
+  const nextYear = await fiscalYearOf(
+    fyo,
+    await nextFiscalYearStartOn(fyo, draft.date)
+  );
   const found: Left[] = [];
   for (const asset of scope.assets.values()) {
     if (draft.assets.has(asset.name)) continue;
     const d = await depreciationDue(fyo, asset, draft.date, scope.book);
-    const left = leftOut(asset, d, together);
+    const left = leftOut(asset, d, together, nextYear);
     if (left) found.push(left);
   }
   if (!found.length) return null;
@@ -94,6 +111,11 @@ async function viewOf(
         found.length === 1 ? '' : 's'
       } (\`assets\`). Tell the Human before they decide.`,
       ...kinds.map((k) => NOTES[k](month)),
+      ...(found.some((a) => a.nextYear)
+        ? [
+            `Where \`nextYear\` is true, those entries are in the next fiscal year: the cost of the year with ${month} is too low by the amount, and the next year's too high.`,
+          ]
+        : []),
     ].join(' '),
   };
 }

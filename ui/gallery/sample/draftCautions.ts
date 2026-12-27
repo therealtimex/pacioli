@@ -59,8 +59,16 @@ export const LEFT_OUT_KINDS: DepreciationLeftOut = {
       amount: '900000',
       entries: ['JV-1198', 'JV-1199'],
     },
+    {
+      asset: 'TS-013',
+      name: 'Máy chiếu mẫu',
+      kind: 'draftedLater',
+      amount: '10000000',
+      entries: ['JV-1220'],
+      nextYear: true,
+    },
   ],
-  count: 4,
+  count: 5,
 };
 export const LEFT_OUT_MANY: DepreciationLeftOut = {
   ...LEFT_OUT,

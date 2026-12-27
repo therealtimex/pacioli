@@ -1148,10 +1148,16 @@ export interface DepreciationLeftOut {
   assets: {
     asset: string;
     name: string;
-    kind: 'missing' | 'soldLater' | 'disposalDrafted' | 'heldLater';
+    kind:
+      | 'missing'
+      | 'soldLater'
+      | 'disposalDrafted'
+      | 'draftedLater'
+      | 'heldLater';
     amount: string | null;
     disposal?: { entry: string; date: string };
     entries?: string[];
+    nextYear?: boolean;
   }[];
   count: number;
   note: string;

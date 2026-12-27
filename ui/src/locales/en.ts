@@ -10879,25 +10879,29 @@ export default language({
     'writeOffOnto.cash.less':
       '{amount} is written off onto {account}, so your books would show that much less money than you have.',
     'writeOffOnto.receivable.more':
-      '{amount} is written off onto {account}, so customers would seem to owe you that much more than they do.',
+      '{amount} is written off onto {account}, so others would seem to owe you that much more than they do.',
     'writeOffOnto.receivable.less':
-      '{amount} is written off onto {account}, so customers would seem to owe you that much less than they do.',
+      '{amount} is written off onto {account}, so others would seem to owe you that much less than they do.',
     'writeOffOnto.payable.more':
-      '{amount} is written off onto {account}, so you would seem to owe suppliers that much more than you do.',
+      '{amount} is written off onto {account}, so you would seem to owe others that much more than you do.',
     'writeOffOnto.payable.less':
-      '{amount} is written off onto {account}, so you would seem to owe suppliers that much less than you do.',
+      '{amount} is written off onto {account}, so you would seem to owe others that much less than you do.',
     'writeOffOnto.next':
       'Before you approve, ask your accountant which expense or income account to use. Your agent sets it and asks you again.',
     'depreciationLeftOut.title':
       'Some assets are left out of this depreciation',
     'depreciationLeftOut.missing':
-      'These have no depreciation for {month} yet. If that isn’t on purpose, have your agent draft {month} again: it adds only what is missing, and you can still approve this.',
+      'Depreciation up to the end of {month} is missing for these, in the amounts shown. If that isn’t on purpose, have your agent draft {month} again: it adds these amounts, earlier months included, and you can still approve this.',
     'depreciationLeftOut.soldLater':
-      'These have no depreciation for {month}, and their later disposal is already posted. Ask your accountant to cancel the disposal first; until then your agent can’t draft {month} again.',
+      'Depreciation is missing for these, and their later disposal is already posted. Ask your accountant: the disposal is cancelled, {month} is drafted again, approved and posted, and then the disposal is entered again. Until then your agent can’t draft {month} again.',
     'depreciationLeftOut.disposalDrafted':
       'The disposal of these is only a draft, and their depreciation is in it. If they aren’t being disposed of, have your agent discard that draft and draft {month} again.',
+    'depreciationLeftOut.draftedLater':
+      'A later draft already has the depreciation of these for {month}. To have it in {month}, have your agent discard that draft, draft {month} again, and then the later month.',
     'depreciationLeftOut.heldLater':
       'Later entries already hold the depreciation of these for {month}. If it belongs in {month}, ask your accountant to correct those entries.',
+    'depreciationLeftOut.nextYear':
+      'Those entries are in the next year: the cost of the year with {month} is too low by these amounts, and the next year’s too high.',
     'depreciationLeftOut.disposal':
       'disposal {entry} of {day}',
     'depreciationLeftOut.beyond':

@@ -94,24 +94,32 @@ test('245: cents are added exactly', (t) => {
 test('250: each reason has its own words, assets and entries', async (t) => {
   const one = await shown(DepreciationLeftOutNotice, { months: [LEFT_OUT] });
   t.ok(
-    one.text.includes('These have no depreciation for 2026-08 yet.') &&
+    one.text.includes(
+      'Depreciation up to the end of 2026-08 is missing for these'
+    ) &&
       one.text.includes('you can still approve this') &&
       /TS-014 ?, Máy in mẫu: 1,250,000/.test(one.text),
     one.text
   );
-  t.notOk(/disposal|Later entries/.test(one.text), 'only its own reason');
+  t.notOk(
+    /disposal|Later entries|next year/.test(one.text),
+    'only its own reason'
+  );
   const all = await shown(DepreciationLeftOutNotice, {
     months: [LEFT_OUT_KINDS],
   });
   t.ok(
-    all.text.includes('until then your agent can’t draft 2026-08 again') &&
+    all.text.includes('Until then your agent can’t draft 2026-08 again') &&
       all.text.includes('The disposal of these is only a draft') &&
-      all.text.includes('Later entries already hold the depreciation'),
+      all.text.includes('Later entries already hold the depreciation') &&
+      /and then the later month\. Those entries are in the next year: the cost of the year with 2026-08 is too low/.test(
+        all.text
+      ),
     all.text
   );
   t.deepEqual(
     all.links,
-    ['JV-1204', 'JV-1210', 'JV-1198', 'JV-1199'],
+    ['JV-1204', 'JV-1210', 'JV-1220', 'JV-1198', 'JV-1199'],
     'the entries to look at'
   );
   const many = await shown(DepreciationLeftOutNotice, {
@@ -135,7 +143,10 @@ test('245, 250: every sentence in every language, with its values', (t) => {
           `${lang} ${words}`
         );
       }
-    for (const kind of LEFT_OUT_KINDS.assets.map((a) => a.kind)) {
+    for (const kind of [
+      ...LEFT_OUT_KINDS.assets.map((a) => a.kind),
+      'nextYear',
+    ]) {
       const key = `depreciationLeftOut.${kind}`;
       const words = say(key, { month: 'M-1' });
       t.ok(words !== key && words.includes('M-1'), `${lang} ${words}`);

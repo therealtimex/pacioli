@@ -201,6 +201,7 @@ test('a drafted disposal, a later entry and a later posted disposal each say so'
   // Later entries hold March: 2,000,000 on 30 April.
   await c.add('TS-L');
   const later = await c.je('2026-04-30', byHand('2000000', 'TS-L'));
+  const nextYear = await c.draft('2027-01-31', byHand('1000', 'TS-L'));
   // Disposed of in May, posted; its March was then cancelled.
   await c.add('TS-S');
   const hand = await c.je('2026-03-31', byHand('3000000', 'TS-S'));
@@ -212,7 +213,7 @@ test('a drafted disposal, a later entry and a later posted disposal each say so'
     got.map((a) => [a[0], a[1], a[3]]).sort(),
     [
       ['TS-D', 'disposalDrafted', [disposal]],
-      ['TS-L', 'heldLater', [later]],
+      ['TS-L', 'heldLater', [later, nextYear]],
       ['TS-S', 'soldLater', [sold]],
     ],
     'each with the entry to look at'
@@ -232,6 +233,10 @@ test('a drafted disposal, a later entry and a later posted disposal each say so'
     schemaName: JE,
     name: march,
   });
+  t.notOk(
+    depreciationLeftOut?.assets.some((a) => a.nextYear),
+    'one of the entries is in the same year'
+  );
   t.ok(
     /can't be drafted again for any asset: an accountant cancels/.test(
       depreciationLeftOut?.note ?? ''
@@ -244,6 +249,44 @@ test('a drafted disposal, a later entry and a later posted disposal each say so'
       .sort(),
     ['TS-L', 'TS-S'],
     'the disposal is decided in the same batch: TS-D is not left out'
+  );
+});
+
+test('a later draft can be discarded, a posted entry not; in the next year both years are wrong', async (t) => {
+  const c = await company(t, 'left-y');
+  const december = await c.month('2026-12');
+  await c.add('TS-Y');
+  const view = async () =>
+    (await withDepreciationLeftOut(c.fyo, { schemaName: JE, name: december }))
+      .depreciationLeftOut;
+  const january = await c.month('2027-01');
+  const drafted = await view();
+  t.deepEqual(
+    drafted?.assets.map((a) => [a.kind, a.amount, a.entries, a.nextYear]),
+    [['draftedLater', '10000000.00', [january], true]],
+    'ten months of 2026 in a January draft'
+  );
+  t.ok(
+    /discard that draft, draft 2026-12 again.*next fiscal year/.test(
+      drafted?.note ?? ''
+    ),
+    drafted?.note
+  );
+  await c.write('discard_draft', { schemaName: JE, name: january });
+  t.deepEqual(
+    said(await view()),
+    [['TS-Y', 'missing', '10000000.00', []]],
+    'as the words say: discarded, it can be drafted'
+  );
+  const again = await c.month('2026-12');
+  t.equal(await view(), undefined, 'and then nothing is left out');
+  await c.write('discard_draft', { schemaName: JE, name: again });
+  await c.je('2027-01-31', byHand('5000000', 'TS-Y'));
+  await c.draft('2027-02-28', byHand('7000000', 'TS-Y'));
+  t.deepEqual(
+    (await view())?.assets.map((a) => [a.kind, a.nextYear]),
+    [['heldLater', true]],
+    'one is posted: the accountant'
   );
 });
 

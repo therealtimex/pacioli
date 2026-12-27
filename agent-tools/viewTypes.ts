@@ -1781,14 +1781,22 @@ export interface DepreciationLeftOutView {
     /**
      * `missing`: due and in no entry; `soldLater`: that, and its disposal
      * after the month is posted; `disposalDrafted`: its disposal is a draft
-     * dated in the month or before; `heldLater`: entries dated later have it.
+     * dated in the month or before; `heldLater`: entries dated later have it;
+     * `draftedLater`: the same, and all of them are drafts.
      */
-    kind: 'missing' | 'soldLater' | 'disposalDrafted' | 'heldLater';
+    kind:
+      | 'missing'
+      | 'soldLater'
+      | 'disposalDrafted'
+      | 'draftedLater'
+      | 'heldLater';
     /** Due to `date`; null with `disposalDrafted`. */
     amount: string | null;
     disposal?: { entry: string; date: string };
     /** The first five entries dated later. */
     entries?: string[];
+    /** All of those are in the next fiscal year. */
+    nextYear?: boolean;
   }[];
   count: number;
   /** For the agent. */

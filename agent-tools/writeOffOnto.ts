@@ -21,9 +21,9 @@ const KINDS: Record<string, WriteOffOntoView['kind'] | undefined> = {
 const EFFECT: Record<WriteOffOntoView['kind'], (way: string) => string> = {
   cash: (way) => `the books would show that much ${way} money than there is`,
   receivable: (way) =>
-    `customers would seem to owe that much ${way} than they do`,
+    `others would seem to owe the company that much ${way} than they do`,
   payable: (way) =>
-    `the company would seem to owe suppliers that much ${way} than it does`,
+    `the company would seem to owe others that much ${way} than it does`,
 };
 
 const noteOf = (v: Omit<WriteOffOntoView, 'note'>) =>
