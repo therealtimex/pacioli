@@ -618,7 +618,11 @@ export async function getVatInvoiceList(
         why: 'ownTemplate',
         ...(held ? { held } : {}),
       });
+    // Issue 133: without a tax row and without VAT in the books, no line has
+    // any. What the lines would come to was spread over them as x and -x.
+    const isUntaxed = !invoice.taxes?.length && vat.isZero();
     const splitOf = (of: Part[], net: Money, vat: Money) => {
+      if (isUntaxed) for (const part of of) part.tax = zero();
       let apart = zero();
       for (const part of of) {
         if (!part.onInputVat) continue;

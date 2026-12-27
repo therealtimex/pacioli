@@ -1,9 +1,9 @@
 /**
  * Issue 133: a posted invoice whose lines have a VAT rate while the books have
  * no VAT for it, as Frappe Books makes them once a discount is after tax. The
- * VAT lists and the return name it and change no figure. Not named: lines at
- * 0% or exempt, a VAT that rounds to nothing or is on another account, and
- * days on the direct method.
+ * VAT lists and the return name it, and no line of it has any VAT. Not named:
+ * lines at 0% or exempt, a VAT that rounds to nothing or is on another
+ * account, and days on the direct method.
  * Synthetic company; every name and figure is made up (shared rule 9).
  */
 import type { DocValueMap } from 'fyo/core/types';
@@ -40,11 +40,8 @@ const write = (name: string, input: Record<string, unknown>) =>
     reason: 'thử',
     ...input,
   });
-async function post(doc: Invoice): Promise<string> {
-  await doc.runFormulas();
-  await doc.sync();
-  const of = { schemaName: doc.schemaName, name: doc.name! };
-  const { approval } = await write('request_approval', of);
+async function approve(of: { schemaName: string; name: string }, more = {}) {
+  const { approval } = await write('request_approval', { ...of, ...more });
   await decideApproval(
     fyo,
     approval.id,
@@ -56,6 +53,12 @@ async function post(doc: Invoice): Promise<string> {
     },
     TOKEN
   );
+}
+async function post(doc: Invoice): Promise<string> {
+  await doc.runFormulas();
+  await doc.sync();
+  const of = { schemaName: doc.schemaName, name: doc.name! };
+  await approve(of);
   await write('submit_document', of);
   return of.name;
 }
@@ -103,6 +106,16 @@ const list = (kind: 'sales' | 'purchase', month: string, more = {}) =>
     toDate: `${month}-28`,
     ...more,
   });
+/** The return's lines, by their number. */
+const lines = async (period: string) => {
+  const { indicators } = await read('get_vat_return', { period });
+  return (id: string) =>
+    Number(indicators.find((i: Any) => i.id === id)?.value ?? NaN);
+};
+const cancel = async (name: string) => {
+  await approve({ schemaName: SI, name }, { action: 'cancel' });
+  await write('cancel_document', { schemaName: SI, name });
+};
 /** What the return says of it, by code. */
 const told = async (period: string) =>
   ((await read('get_vat_return', { period })).issues as Any[])
@@ -199,6 +212,92 @@ test('a VAT that is somewhere else isn’t missing', async (t) => {
     r.issues.map((i: Any) => i.code).filter((c: string) => /^BILLS_/.test(c)),
     ['BILLS_ON_SALES_VAT']
   );
+  t.end();
+});
+
+test('several rates in one invoice: no line has VAT', async (t) => {
+  // What the lines come to was shared over them as x and -x.
+  const sale = await old(SI, '2026-08-10', [
+    ['VAT-10-OUT', 2_000_000],
+    ['VAT-5-OUT', 1_000_000],
+  ]);
+  const near = await old(SI, '2026-08-11', [
+    ['VAT-10-OUT', 1_000_000],
+    ['VAT-8-OUT', 1_000_000],
+  ]);
+  const bill = await old(PI, '2026-08-12', [
+    ['VAT-10-IN', 3_000_000],
+    ['VAT-5-IN', 1_000_000],
+  ]);
+  // One with its VAT, at the same rates, stays as it is.
+  const taxed = await post(
+    draft(
+      SI,
+      '2026-08-13',
+      [
+        ['VAT-10-OUT', 2_000_000],
+        ['VAT-5-OUT', 1_000_000],
+      ],
+      0
+    )
+  );
+  const rows = (of: Any, name: string) =>
+    of.rows
+      .filter((r: Any) => r.invoice === name)
+      .map((r: Any) => [r.rate, Number(r.net), Number(r.vat)])
+      .sort();
+  const sales = await list('sales', '2026-08');
+  t.deepEqual(sales.noVatPosted.invoices, [sale, near]);
+  t.deepEqual(
+    rows(sales, sale).map(([rate, , vat]: Any) => [rate, vat]),
+    [
+      ['10', 0],
+      ['5', 0],
+    ]
+  );
+  t.deepEqual(
+    rows(sales, taxed).map(([rate, , vat]: Any) => [rate, vat]),
+    [
+      ['10', 200_000],
+      ['5', 50_000],
+    ]
+  );
+  const bills = await list('purchase', '2026-08');
+  t.ok(bills.noVatPosted.invoices.includes(bill));
+  t.ok(rows(bills, bill).every(([, , vat]: Any) => vat === 0));
+  const line = await lines('2026-08');
+  t.deepEqual(
+    ['31', '33', '36', '40'].map(line),
+    [50_000, 200_000, 250_000, 250_000],
+    'on the return: only the one that has VAT'
+  );
+  t.end();
+});
+
+test('one of its lines is on a template that no line has', async (t) => {
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Riêng 7',
+      details: [{ account: accountName('33311'), rate: 7 }],
+    } as DocValueMap)
+    .sync();
+  await post(draft(SI, '2026-09-01', [['VAT-10-OUT', 5_000_000]], 0));
+  const sale = await old(SI, '2026-09-02', [
+    ['VAT-10-OUT', 2_000_000],
+    ['Riêng 7', 1_000_000],
+  ]);
+  const line = await lines('2026-09');
+  t.deepEqual(
+    ['28', '36', '40'].map(line),
+    [500_000, 500_000, 500_000],
+    'as the books have it'
+  );
+  const { issues } = await read('get_vat_return', { period: '2026-09' });
+  const codes = issues.map((i: Any) => i.code);
+  t.ok(codes.includes('SALES_ON_OWN_TEMPLATE'), 'its line is still named');
+  t.notOk(codes.includes('LEDGER_DIFFERS'), 'and the ledger agrees');
+  // So that the next test has the month to itself.
+  await cancel(sale);
   t.end();
 });
 
