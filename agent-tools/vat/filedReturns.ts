@@ -61,6 +61,8 @@ export interface FiledSnapshot {
   importsBackAsked?: string;
   /** Slips of declared imports that it named as left out, for [38]; by paper. */
   importsLeft?: { slip: string; vat: string }[];
+  /** The same, of slips that Pacioli couldn't tell the return of. */
+  slipsAsked?: string;
   /**
    * The slips of its period, by paper: they were on it, or waited for this
    * record. Filed with their VAT in [24a], it had them; with just that, no
@@ -488,10 +490,15 @@ export interface FiledDifference {
 
 /** A filed return beside Pacioli's own of that day; null: they agree. */
 export function filedDifference(row: FiledRow): FiledDifference | null {
+  const x = filedBeside(row);
+  return x && x.net !== ZERO ? x : null;
+}
+
+/** The same, also where [24a] and all else differ by as much, against. */
+export function filedBeside(row: FiledRow): FiledDifference | null {
   const own = pacioliNet(row);
   if (own === null) return null;
   const net = filedNet(row) - own;
-  if (net === ZERO) return null;
   // Pacioli's own has the declared ones, once their slips are on it.
   const own24a = parseUnits(row.snapshot?.lines['24a'] ?? 0) ?? ZERO;
   const imports = own24a - lineOr0(row, '24a');

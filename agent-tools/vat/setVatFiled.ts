@@ -289,6 +289,9 @@ async function snapshotOf(
       s.place.none === 'left' &&
       s.rest > ZERO
   );
+  const asked = (customs?.slips ?? [])
+    .filter((s) => s.day <= g.to && 'asks' in s.place && s.period !== g.period)
+    .reduce((n, s) => n + s.rest, ZERO);
   const its = customs?.slips.filter(
     ({ place, period }) =>
       ('on' in place && place.on === g.period) ||
@@ -330,6 +333,7 @@ async function snapshotOf(
           importsLeft: left.map((s) => ({ slip: s.paper, vat: money(s.rest) })),
         }
       : {}),
+    ...(asked > ZERO ? { slipsAsked: money(asked) } : {}),
     ...(its?.length
       ? { slips: its.map((s) => ({ slip: s.paper, vat: money(s.vat) })) }
       : {}),

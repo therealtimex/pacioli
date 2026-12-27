@@ -27,6 +27,7 @@ import { abs, parseUnits, Units, ZERO } from '../decimal';
 import { dongFigures } from '../finance/tax/dong';
 import { addDays, dateToISO, ledgerDateToISO } from '../money';
 import {
+  filedBeside,
   filedDifference,
   filedNet,
   FiledReturn,
@@ -331,6 +332,17 @@ const FROM_BOOKS = [
   '35',
 ];
 
+/**
+ * Issue 403: what these lines have of imports with customs papers. Those are
+ * looked after slip by slip (customsRecords.ts), and which return has them can
+ * change by the day alone, so they are left out of what is compared here.
+ */
+const OF_IMPORTS: Record<string, string> = {
+  '23': '23a',
+  '24': '24a',
+  '25': '24a',
+};
+
 type ReadNow = (filed: FiledReturn) => Promise<ReturnRead | null>;
 
 interface Since extends Both {
@@ -424,7 +436,10 @@ async function sinceFiled(
       unread: true,
     };
   const its = returnLines(now);
-  const change = (line: string) => u(its[line]) - u(snapshot.lines[line]);
+  const without = (x: ReturnLines, line: string) =>
+    u(x[line]) - u(x[OF_IMPORTS[line]]);
+  const change = (line: string) =>
+    without(its, line) - without(snapshot.lines, line);
   const lines = FROM_BOOKS.filter((x) => change(x) !== ZERO);
   if (!lines.length) return null;
   // Bills and sales are on the return, and VAT withheld for contractors, by
@@ -489,6 +504,7 @@ interface Taken {
  * owner's own answer, then what was named by period, the oldest first, then
  * declared imports, and last other VAT on imports. But where declared ones were
  * named, a [38] that is exactly the sum of one of the three is of that one.
+ * What is left of [38] then is of the slips that Pacioli asked about.
  */
 function told(filed: Pick<FiledReturn, 'last'>) {
   const { snapshot } = filed.last;
@@ -521,12 +537,18 @@ function told(filed: Pick<FiledReturn, 'last'>) {
       room -= had;
       return { all, had };
     };
+    const periods = new Map(
+      named.map((x) => [x.period, take('periods', u(x[way]))])
+    );
+    const declared = take('declared', sums.declared);
+    const imports = take('imports', sums.imports);
+    // What nothing named explains is of the slips that were asked about.
+    const asked =
+      way === 'favour' ? least(room, u(snapshot?.slipsAsked)) : ZERO;
     return {
-      periods: new Map(
-        named.map((x) => [x.period, take('periods', u(x[way]))])
-      ),
-      declared: take('declared', sums.declared),
-      imports: take('imports', sums.imports),
+      periods,
+      declared,
+      imports: { all: imports.all + asked, had: imports.had + asked },
     };
   };
   return { favour: of('favour'), against: of('against') };
@@ -744,7 +766,7 @@ export function leftToName(
 
 const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
 /** By how much a record says more tax than Pacioli's own had, or less. */
-const restOf = (row: FiledRow) => twoWays(filedDifference(row)?.rest ?? ZERO);
+const restOf = (row: FiledRow) => twoWays(filedBeside(row)?.rest ?? ZERO);
 
 /**
  * Of the VAT on imports in a filed return, what was booked after a moment: a

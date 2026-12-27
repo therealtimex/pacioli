@@ -7,7 +7,8 @@
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { company, MONTHLY } from './carCompany381';
-import { again, book, declare, slip } from './customsPapers403';
+import { again, book, declare, numbered, slip } from './customsPapers403';
+import { paperOf } from '../vat/customsRecords';
 import { Any, closeAll } from './vatCompany287';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { Company, customs, file } from './vatFiled403';
@@ -593,6 +594,86 @@ test('403: a return filed again with the same [24a] has the same slips', async (
     );
     await closeAll();
   }
+  pinClock(CLOCK);
+  t.end();
+});
+
+/** What the return of a period names for [37] or [38], in all. */
+const namedIn = async (c: Company, period: string) => {
+  const { ret } = await c.read(period);
+  return ret.issues
+    .filter((i: Any) => /^(IMPORT_VAT_LEFT_OUT|FILED_LATER)$/.test(i.code))
+    .flatMap((i: Any) =>
+      i.periods
+        ? i.periods.map((x: Any) => [
+            x.period,
+            Number(x.favour) / 1e6,
+            Number(x.against) / 1e6,
+          ])
+        : [[i.code, Number(i.amount) / 1e6]]
+    );
+};
+
+test('403: a [38] filed while Pacioli asked is of the slip it asked about', async (t) => {
+  // [24a] of July fits neither slip nor both: which one it had is asked.
+  // August has the other one in [38], and is made again; then the owner says.
+  for (const again of [false, true]) {
+    pinClock('2026-10-25T03:00:00Z');
+    const c = await company(MONTHLY);
+    await c.sell(50, '2026-07-20');
+    await c.sell(50, '2026-08-20');
+    await imported(c, 1, '2026-07-05', 6);
+    await imported(c, 2, '2026-07-06', 6);
+    const july = { '40': 44, '43': 0, '24a': 6 };
+    saved(t, await file(c, '2026-07', july));
+    t.deepEqual(
+      (await read(c, '2026-08')).says.map((x) => x[0]),
+      ['IMPORT_VAT_WHICH_RETURN'],
+      'it is asked'
+    );
+    const august = { '40': 44, '43': 0, '24a': 0, '38': 6 };
+    saved(t, await file(c, '2026-08', august));
+    if (again) {
+      await c.buy([[70, 1, '6422']], '2026-08-21');
+      const more = { kind: 'supplementary', record: 2, filedOn: '2026-10-25' };
+      saved(t, await file(c, '2026-08', { ...august, '40': 37 }, more));
+    }
+    const slips = [1, 2].map((n) => ({
+      slip: paperOf(numbered(n), `S${n}`),
+      vat: n === 1 ? '6000000' : '0',
+    }));
+    const answer = { kind: 'corrected', record: 1, slips };
+    saved(t, await file(c, '2026-07', july, answer));
+    t.deepEqual(
+      await namedIn(c, '2026-09'),
+      [],
+      `August has the other one${again ? ', also made again' : ''}`
+    );
+    await closeAll();
+  }
+  pinClock(CLOCK);
+  t.end();
+});
+
+test('403: [43] just as Pacioli has it, with an [24a] that is not', async (t) => {
+  // [24a] was typed as 0, and [43] is as if it had the import: 33 too much
+  // credit, the same on the second return. Only its late bill is new.
+  pinClock('2026-08-12T03:00:00Z');
+  const c = await company(MONTHLY);
+  await c.buy([[1000, 1, '6422']], '2026-07-02');
+  await imported(c, 1, '2026-07-10', 33);
+  const first = { '40': 0, '43': 133, '24a': 0 };
+  saved(t, await file(c, '2026-07', first, { filedOn: '2026-08-12' }));
+  pinClock('2026-09-12T03:00:00Z');
+  await c.buy([[70, 1, '6422']], '2026-07-20');
+  const again = { '40': 0, '43': 140, '24a': 0 };
+  const more = { kind: 'supplementary', record: 1, filedOn: '2026-09-12' };
+  saved(t, await file(c, '2026-07', again, more));
+  t.deepEqual(await namedIn(c, '2026-08'), [
+    ['IMPORT_VAT_LEFT_OUT', 33],
+    ['2026-07', 7, 0],
+  ]);
+  await closeAll();
   pinClock(CLOCK);
   t.end();
 });
