@@ -249,6 +249,7 @@ import {
   assertCredentialLive,
   lapseNow,
 } from './signInEnd';
+import { droppedBrowser } from './signInUsers';
 import {
   assertPaymentExactApprovable,
   paymentInexactIssue,
@@ -795,9 +796,22 @@ export const batchCheckOf = async (
   token: string,
   b: BatchRecord
 ): Promise<SignatureCheck | null> =>
-  checkedWithRules(fyo, batchSignatureCheck(token, b), b, (named) =>
+  checkedWithRules(fyo, token, batchSignatureCheck(token, b), b, (named) =>
     batchSignatureValid(token, { ...b, ...named })
   );
+
+/** Issue 414: the browser it was decided in, also where that was dropped. */
+export const batchBrowserOf = async (
+  fyo: Fyo,
+  token: string | null,
+  b: BatchRecord
+): Promise<string | null> =>
+  b.approverDevice ??
+  (token && !batchSignatureValid(token, b)
+    ? await droppedBrowser(fyo, token, b, (approverDevice) =>
+        batchSignatureValid(token, { ...b, approverDevice })
+      )
+    : null);
 
 export const itemSnapshotValid = (i: BatchItem) =>
   contentHashOf(i.snapshot) === i.contentHash;
@@ -2273,6 +2287,9 @@ export async function describeBatch(
   const integrity = await batchProblem(batch, items);
   const token = approverToken();
   const signatureCheck = token ? await batchCheckOf(fyo, token, batch) : null;
+  const browser = batch.decidedAt
+    ? await batchBrowserOf(fyo, token, batch)
+    : null;
   const posted = items.filter((i) => i.consumedAt).length;
 
   let stale: NotCurrentItem[] | null = null;
@@ -2793,6 +2810,7 @@ export async function describeBatch(
           keyId: batch.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          ...(browser ? { browser } : {}),
           approverCredential: batch.approverCredential ?? 'owner',
           approverCredentialName: decider?.fullName ?? null,
           credentialRevokedAt: decider?.revokedAt ?? null,

@@ -36,11 +36,17 @@ import Notice from './ui/Notice.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import StateBlock from './ui/StateBlock.vue';
 
-const emit = defineEmits<{ (e: 'sign-out'): void }>();
+/** `start`: from Home's button, the form is open when there is no password. */
+const props = defineProps<{ start?: boolean }>();
+const emit = defineEmits<{ (e: 'sign-out'): void; (e: 'made'): void }>();
 
 const page = useLoad(() => api.ownerAccount(token()));
 const account = page.data;
-onMounted(() => page.load());
+onMounted(async () => {
+  await page.load();
+  const a = account.value;
+  if (props.start && a && !a.exists && !a.isCopy && isPrivate()) show();
+});
 const blockState = computed(() =>
   page.error.value && !account.value
     ? 'error'
@@ -170,12 +176,18 @@ async function make() {
   });
   madeNow.value = true;
   notice.value = t('ownerAccount.made', { name });
+  // The owner's name may be set with it: the page shows that too.
+  emit('made');
 }
 
 // ------------------------------------------------------------- the browsers
 const others = computed(
   () => account.value?.browsers.filter((b) => !b.isThis) ?? []
 );
+/** A new password lapses none of it: said before, in case it wasn't them. */
+const stillPosts = computed(() => [
+  ...new Set(others.value.flatMap((b) => b.openApprovals)),
+]);
 /** Asked first only where something approved there would lapse. */
 const ending = ref<OwnerBrowserView[] | null>(null);
 const lapsing = computed(() => [
@@ -362,6 +374,20 @@ async function end() {
                         : 'ownerAccount.endsAll'
                     )
                   }}
+                </li>
+                <li
+                  v-if="withPassword && stillPosts.length"
+                  data-test="owner-account-still-posts"
+                >
+                  {{ tn('ownerAccount.stillPosts', stillPosts.length) }}
+                  <template v-for="id in stillPosts" :key="id"
+                    >{{ ' '
+                    }}<router-link
+                      :to="{ name: 'detail', params: { id } }"
+                      class="link id"
+                      >{{ id }}</router-link
+                    ></template
+                  >
                 </li>
                 <li
                   v-if="!withPassword && account.openApprovals.length"

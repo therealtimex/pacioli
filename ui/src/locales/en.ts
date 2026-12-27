@@ -85,7 +85,7 @@ export default language({
     'signin.password.anewWithKey':
       'Forgot the owner’s password? Sign in with the approver key and make a new one on the Sign-ins page.',
     'signin.password.offer':
-      'Owner? You need this key only once: after signing in, make your own name and password under Settings, Sign-ins.',
+      'Owner? Sign in with this key now to make your own name and password. Keep the key safe afterwards: it is still needed for a forgotten password, to add a company or a person, for passkeys, and for copies and older files.',
     'signin.password.notPrivate':
       'Names and passwords work only at an address that starts with https, or on the computer that runs Pacioli: here somebody on the network could read them.',
     'password.show': 'Show',
@@ -114,10 +114,14 @@ export default language({
     'password.refused.ended':
       'This sign-in has ended: it was ended by the owner, the password was changed, or it wasn’t used for a day. Sign in again.',
     'ownerAccount.title': 'Your name and password',
+    'signin.password.offerAway':
+      'Don’t have the key on this device? Make your password on the computer that runs Pacioli, then come back here and sign in with it. Never send the key through an agent or a chat.',
+    'ownerAccount.home':
+      'You signed in with the approver key. Make your own password: from then on you sign in with your name, also on your phone.',
     'ownerAccount.none':
       'Sign in with your name and a password instead of the approver key, on this computer and at its cloud address. You approve, post and set things up as before, and what you decide is recorded under your name.',
     'ownerAccount.keyStill':
-      'Keep the approver key put away. You need it only for a forgotten password, to replace the key, to add a company or a person, for a copy or an older company file, and for passkeys.',
+      'Keep the approver key somewhere safe. You still need it for a forgotten password, to replace the key, to add a company or a person, for a copy or an older company file, for passkeys, and at the phone’s approval address, which doesn’t take the password yet.',
     'ownerAccount.copy':
       'This company file is a copy. Nobody signs in to a copy with a password: use the copy’s own approver key.',
     'ownerAccount.is': 'You sign in as {name}. This password is from {at}.',
@@ -136,7 +140,7 @@ export default language({
     'ownerAccount.save': 'Save the password',
     'ownerAccount.cancel': 'Cancel',
     'ownerAccount.made':
-      'Your password is saved, {name}. Sign out, then sign in with your name and password, and put the approver key away.',
+      'Your password is saved, {name}. Sign out, then sign in with your name and password. Keep the approver key somewhere safe: some things still need it.',
     'ownerAccount.signOutNow': 'Sign out and use my password',
     'ownerAccount.changed': 'Your password was changed.',
     'ownerAccount.reason.make': 'The owner’s own name and password',
@@ -169,6 +173,10 @@ export default language({
       'Somebody also tried {count} name that nobody has here.',
     'ownerAccount.unknownNames.other':
       'Somebody also tried {count} names that nobody has here.',
+    'ownerAccount.stillPosts.one':
+      '{count} approval that you made in another browser hasn’t posted yet, and it still posts. Look at it. If it wasn’t you, end that browser below first: then it lapses.',
+    'ownerAccount.stillPosts.other':
+      '{count} approvals that you made in other browsers haven’t posted yet, and they still post. Look at them. If it wasn’t you, end those browsers below first: then they lapse.',
     'ownerAccount.lapses.one':
       '{count} approval made there hasn’t posted yet. It lapses and has to be approved again.',
     'ownerAccount.lapses.other':
@@ -188,7 +196,7 @@ export default language({
     'till.session.why.browser':
       'The session’s batch can’t post as it is: the owner ended the browser it was approved in.',
     'agentAccess.reason.owner_key':
-      'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Sign-ins page end every browser and change your password. Take the key out of your agent and give it its agent key.',
+      'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Sign-ins page end every browser. Change your password too: whoever got the key from your browser may have seen it typed. Take the key out of your agent and give it its agent key.',
     'agentAccess.short.owner_key':
       'The key of your signed-in browser, sent by the agent',
     'settings.log.action.owner_account_set':
@@ -1982,6 +1990,8 @@ export default language({
       "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
     'decision.signatureRulesDropped':
       "This decision was made under approval rules, but no longer says which: an older Pacioli has opened this company file and dropped that. Pacioli can't check the signature.",
+    'decision.signatureBrowserDropped':
+      'It was decided in a browser signed in with the owner’s password. An older Pacioli has opened this company file and dropped which one. The decision isn’t forged.',
     'decision.approveAgain':
       "It doesn't post as it stands: request approval again, and approve the new request.",
     'decision.approveAgainAgent':
@@ -6787,6 +6797,8 @@ export default language({
     'own.earlierKey': '{id} was approved with an earlier approver key.',
     'own.earlierRulesDropped':
       '{id} was approved under approval rules, but an older Pacioli dropped their version.',
+    'own.earlierBrowserDropped':
+      '{id} was approved in a browser signed in with a password, but an older Pacioli dropped which one.',
     'own.earlierInvalid':
       '{id} was approved, but its signature doesn’t verify under today’s key.',
     'own.requestedAgain': 'Asked for approval again:',

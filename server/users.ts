@@ -18,7 +18,10 @@ import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { recordApprovalEvent } from '../agent-tools/approvalEvents';
 import { AgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
-import { LapsedApproval, openApprovalsIn } from '../agent-tools/openApprovals';
+import {
+  LapsedApproval,
+  openApprovalsByBrowser,
+} from '../agent-tools/openApprovals';
 import {
   hashPassword,
   PASSWORD_MAX,
@@ -39,6 +42,7 @@ import {
   countTry,
   keepEndedBrowsers,
   keepEndedPassword,
+  keepLapsing,
   triesFor,
   waitFor,
 } from '../agent-tools/signInsBeside';
@@ -51,6 +55,7 @@ import {
   nameCode,
   noteBrowser,
   noteEnded,
+  noteLapsing,
   notEndedYet,
   noteUser,
   ownerAccount,
@@ -200,8 +205,9 @@ async function lapseWhatTheyApproved(
   who: ApproverAct
 ): Promise<string[]> {
   const lapsed: LapsedApproval[] = [];
+  const byBrowser = await openApprovalsByBrowser(fyo);
   for (const id of idsOf(browsers))
-    for (const open of await openApprovalsIn(fyo, id)) {
+    for (const open of byBrowser.get(id) ?? []) {
       await recordApprovalEvent(fyo, {
         approval: open.id,
         kind: 'lapsed',
@@ -219,16 +225,12 @@ async function lapseWhatTheyApproved(
 
 /** Beforehand: what would lapse, by the browser it was approved in. */
 export async function wouldLapse(fyo: Fyo): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
-  for (const row of (await browserRows(fyo)).filter(isOpen)) {
-    const open = await openApprovalsIn(fyo, String(row.name));
-    if (open.length)
-      out.set(
-        String(row.name),
-        open.map((o) => o.id)
-      );
-  }
-  return out;
+  const byBrowser = await openApprovalsByBrowser(fyo);
+  return new Map(
+    idsOf((await browserRows(fyo)).filter(isOpen))
+      .filter((id) => byBrowser.has(id))
+      .map((id) => [id, byBrowser.get(id)!.map((o) => o.id)])
+  );
 }
 const idsOf = (rows: { name: unknown }[]) => rows.map((r) => String(r.name));
 const digestsOf = (rows: BrowserRow[]) =>
@@ -244,6 +246,8 @@ interface Prepared {
   fyo: Fyo;
   user: string;
   secretHash: string;
+  /** The approver key that sealed it: with another it would fit nothing. */
+  keyId: string;
   until: number;
 }
 /** In memory only; gone with the program, and after a quarter of an hour. */
@@ -269,7 +273,10 @@ export async function prepareOwnerPassword(
   while (prepared.size >= TICKETS)
     prepared.delete(prepared.keys().next().value as string);
   const ticket = randomBytes(16).toString('hex');
-  prepared.set(ticket, { fyo, user, secretHash, until: now + TICKET_LIVES });
+  prepared.set(ticket, {
+    ...{ fyo, user, secretHash, keyId: keyIdFor(key) },
+    until: now + TICKET_LIVES,
+  });
   return { ticket };
 }
 
@@ -293,7 +300,11 @@ export async function setOwnerAccount(
   await loadUsers(fyo);
   refuseInCopy(fyo);
   const ready = prepared.get(String(input.ticket));
-  if (!ready || ready.fyo !== fyo || ready.until < Date.now())
+  if (
+    ready?.fyo !== fyo ||
+    ready.until < Date.now() ||
+    ready.keyId !== keyIdFor(key)
+  )
     throw refusedField('ticket', 'too old: type the password again', 'too_old');
   const { user, secretHash } = ready;
   const before = (await userRows(fyo)).filter(
@@ -341,8 +352,11 @@ export async function setOwnerAccount(
     });
     return { row, name, lapsed };
   });
+  prepared.delete(String(input.ticket));
   noteUser(fyo, row);
+  noteLapsing(fyo, idsOf(browsers));
   keepBeside(() => {
+    keepLapsing(idsOf(browsers));
     for (const r of before) keepEndedPassword(sha256(String(r.secretHash)));
     keepEndedBrowsers(digestsOf(browsers));
   });
@@ -646,10 +660,14 @@ export async function endBrowsers(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { ended, lapsed },
+      detail: { ended, lapsed, ...(isOwnSignOut ? { isOwnSignOut } : {}) },
     });
     return lapsed;
   });
-  keepBeside(() => keepEndedBrowsers(digestsOf(browsers)));
+  if (!isOwnSignOut) noteLapsing(fyo, ended);
+  keepBeside(() => {
+    if (!isOwnSignOut) keepLapsing(ended);
+    keepEndedBrowsers(digestsOf(browsers));
+  });
   return { ended, lapsed };
 }

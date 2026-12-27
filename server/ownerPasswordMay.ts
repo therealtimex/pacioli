@@ -45,6 +45,8 @@ const TILL = 'As with the key: the owner may open a session and sell.';
 const COMPANY = 'A name, a place, or out of use: no key is shown.';
 const AGENT_KEY =
   'The agent’s key drafts and never approves. It stays after the sign-in.';
+/** As main's key: main's password opens every company's, another only its own. */
+const ANY_AGENT_KEY = `${AGENT_KEY} Main’s opens every company’s.`;
 const OWN = 'The owner’s own sign-in.';
 
 export const OWNER_PASSWORD_MAY: Record<string, May> = {
@@ -123,8 +125,8 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/till/cashiers/:id/revoke': may(LESS),
 
   'POST /api/agent-token': recent(AGENT_KEY),
-  'POST /api/companies/:id/agent-token': recent(AGENT_KEY),
-  'POST /api/companies/:id/agent-token/replace': recent(AGENT_KEY),
+  'POST /api/companies/:id/agent-token': recent(ANY_AGENT_KEY),
+  'POST /api/companies/:id/agent-token/replace': recent(ANY_AGENT_KEY),
   'POST /api/agent-access/always': may(RULES),
   'POST /api/agent-access/dismiss': may(LESS),
   'PATCH /api/companies/:id': may(COMPANY),
@@ -225,21 +227,26 @@ export async function admitOwnersPassword(
   admitOwnerBrowser(ctx.req.headers, browser);
 }
 
+/** What a request's body calls who does it. */
+const WHO = ['approverId', 'postedBy', 'draftedBy', 'askedBy', 'putBackBy'];
+
 /** Who acts is the owner in person: no Delegate, and nobody else's name. */
-async function assertAsOwner(
-  fyo: Fyo,
-  body: unknown
-): Promise<void> {
+async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {
   if (!body || typeof body !== 'object') return;
-  const { approverId, approverKind } = body as Record<string, unknown>;
+  const its = body as Record<string, unknown>;
+  const { approverKind } = its;
   if (approverKind !== undefined && approverKind !== 'human')
     throw refuse(
       'FORBIDDEN',
       "The owner's password is a person's sign-in: nobody acts as a Delegate with it. Nothing was changed."
     );
-  if (typeof approverId !== 'string') return;
+  const given = WHO.map((field) => its[field]).filter(
+    (v) => v !== undefined && v !== null && v !== ''
+  );
+  if (!given.length) return;
   const name = await ownerName(fyo);
-  if (samePrincipal(name, approverId)) return;
+  if (given.every((v) => typeof v === 'string' && samePrincipal(name, v)))
+    return;
   const error = new AgentToolError(
     'APPROVER_NAME_MISMATCH',
     `This browser is signed in as ${

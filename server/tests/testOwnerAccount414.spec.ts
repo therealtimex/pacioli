@@ -372,7 +372,7 @@ test('414: making it: what is refused', async (t) => {
   );
   t.equal((await c.knex('SignInUser')).length, 0, 'nothing was made');
   await set(act);
-  t.equal((await refusal(() => set(act))).code, 'CONFLICT', 'once');
+  t.equal(await reason(() => set(act)), 'ticket too_old', 'once');
 });
 
 test('414: rows changed in the file let nobody in', async (t) => {

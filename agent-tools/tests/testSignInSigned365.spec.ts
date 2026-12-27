@@ -140,8 +140,14 @@ withCompany(
     await c.decide(id, lan);
     await row(c, lan).update({ madeBy: 'somebody' });
     const lapsed = async () =>
-      (await lapseNow(fyo, { id, status: 'approved', approverCredential: lan }))
-        ?.code;
+      (
+        await lapseNow(fyo, {
+          id,
+          status: 'approved',
+          approverCredential: lan,
+          approverDevice: null,
+        })
+      )?.code;
     t.equal(await lapsed(), UNVERIFIED, 'before');
     const { lapsed: ended } = await revokeCredential(fyo, lan, c.who);
     t.deepEqual(
@@ -342,6 +348,7 @@ withCompany('365: a batch', async (t, c) => {
     id: batch.id,
     status: 'approved',
     approverCredential: null,
+    approverDevice: null,
   });
   t.equal(lapse?.code, UNVERIFIED, 'written down once');
   const events = await fyo.db.getAllRaw('AgentApprovalEvent', {

@@ -423,6 +423,80 @@ test('414 page: a changed password asks for the present one', async (t) => {
   page.unmount();
 });
 
+test('414 page: a new password says first what still posts', async (t) => {
+  for (const lang of LANGS)
+    for (const open of [[], ['AP-0007', 'APB-0002']]) {
+      const { page } = await ownerSection(
+        BROWSER_KEY,
+        {
+          ownerAccount: {
+            ...ACCOUNT,
+            exists: true,
+            setAt: '2026-12-01T02:00:00Z',
+            openApprovals: ['AP-0001', ...open],
+            browsers: [
+              browser('SIB-1', { isThis: true, openApprovals: ['AP-0001'] }),
+              browser('SIB-2', { openApprovals: open }),
+            ],
+          },
+        },
+        lang
+      );
+      await page.click('owner-account-open');
+      if (!open.length)
+        t.equal(page.byTest('owner-account-still-posts').length, 0);
+      else {
+        const said = page.text('owner-account-still-posts');
+        t.ok(
+          said.includes(translateCount(lang, 'ownerAccount.stillPosts', 2)),
+          `${lang}: said before it is changed`
+        );
+        t.ok(open.every((id) => said.includes(id)));
+        t.notOk(said.includes('AP-0001'), 'not what was approved in this one');
+      }
+      page.unmount();
+    }
+});
+
+test('414 page: a decision whose browser an older Pacioli dropped', async (t) => {
+  for (const [effectiveStatus, asksAgain] of [
+    ['posted', 0],
+    ['unverifiable', 1],
+  ] as const) {
+    forgetCompiled();
+    ses().session.lang = 'en';
+    const page = await mountPage(
+      path.join(src, 'components/DecisionRecord.vue'),
+      {
+        props: {
+          effectiveStatus,
+          decision: {
+            decision: 'approve',
+            approverId: 'Sample Owner',
+            approverKind: 'human',
+            reason: 'synthetic',
+            decidedAt: '2026-12-01T02:00:00Z',
+            signatureValid: true,
+            signatureCheck: 'browserDropped',
+          },
+        },
+        mocks: mocks({}, []),
+      }
+    );
+    await settle();
+    const said = page.text('decision');
+    t.ok(said.includes(translate('en', 'decision.signatureValid')));
+    t.ok(said.includes(translate('en', 'decision.signatureBrowserDropped')));
+    t.notOk(said.includes(translate('en', 'decision.signatureUnknown')));
+    t.equal(
+      page.byTest('decision-ask-again').length,
+      asksAgain,
+      effectiveStatus
+    );
+    page.unmount();
+  }
+});
+
 test('414 page: no password for a copy, nor where the way is not private', async (t) => {
   const copy = await ownerSection(KEY, {
     ownerAccount: { ...ACCOUNT, isCopy: true },
@@ -511,6 +585,47 @@ test('414 page: what needs the key itself says so where its form would stand', a
         );
         page.unmount();
       }
+});
+
+test('414 page: the way to it from Home, once the key let the owner in', async (t) => {
+  const made = { ...ACCOUNT, exists: true, setAt: '2026-12-01T02:00:00Z' };
+  for (const [what, key, ownerAccount, secure, shown] of [
+    ['no password yet', KEY, ACCOUNT, true, 1],
+    ['there is one', KEY, made, true, 0],
+    ['a copy', KEY, { ...ACCOUNT, isCopy: true }, true, 0],
+    ['signed in with it', BROWSER_KEY, ACCOUNT, true, 0],
+    ['the way is not private', KEY, ACCOUNT, false, 0],
+    ['it could not be read', KEY, refusal(500, 'X'), true, 0],
+  ] as const) {
+    openAt(secure);
+    forgetCompiled();
+    ses().signIn(key, 'Sample Owner', 'approver', null, 'owner');
+    ses().session.lang = 'en';
+    const page = await mountPage(
+      path.join(src, 'components/OwnerPasswordNotice.vue'),
+      { mocks: mocks({ ownerAccount }, []) }
+    );
+    await settle();
+    t.equal(page.byTest('home-make-password').length, shown, what);
+    page.unmount();
+  }
+  openAt(true);
+  const forms: number[] = [];
+  for (const [start, ownerAccount] of [
+    [true, ACCOUNT],
+    [false, ACCOUNT],
+    [true, made],
+  ] as const) {
+    forgetCompiled();
+    const page = await mountPage(
+      path.join(src, 'components/OwnerAccount.vue'),
+      { props: { start }, mocks: mocks({ ownerAccount }, []) }
+    );
+    await settle();
+    forms.push(page.byTest('owner-account-form').length);
+    page.unmount();
+  }
+  t.deepEqual(forms, [1, 0, 0], 'the form is open only from Home, and once');
 });
 
 test('414 page: closed', (t) => {

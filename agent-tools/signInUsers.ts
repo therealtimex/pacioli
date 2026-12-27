@@ -17,7 +17,12 @@ import { companyCopy } from './companyCopy';
 import { withTheQueue } from './lastRead';
 import { principalKey } from './selfApproval';
 import { rowSignature, sameSignature } from './signInRow';
-import { BROWSER_LIVES, isKeptAsEnded, lastSeen } from './signInsBeside';
+import {
+  BROWSER_LIVES,
+  isKeptAsEnded,
+  isKeptAsLapsing,
+  lastSeen,
+} from './signInsBeside';
 
 /** The owner's own browser, signed in with a password. Never a stored key. */
 export const OWNER_BROWSER_PREFIX = 'pacioli-owner-';
@@ -105,26 +110,40 @@ export const ENDING_ACTS = [
   'browser_end',
 ];
 
-async function recordedEnds(fyo: Fyo): Promise<Set<string>> {
+/** What the acts say ended, and of it what the owner ended (`lapsing`). */
+async function recordedEnds(
+  fyo: Fyo
+): Promise<{ ended: Set<string>; lapsing: Set<string> }> {
   const acts = (await fyo.db.getAllRaw('ApproverAction', {
-    fields: ['detail'],
+    fields: ['action', 'detail'],
     filters: { action: ['in', ENDING_ACTS] },
-  })) as { detail: unknown }[];
+  })) as { action: string; detail: unknown }[];
   const ended = new Set<string>();
-  for (const { detail } of acts)
+  const lapsing = new Set<string>();
+  for (const { action, detail } of acts)
     try {
-      const ids = (JSON.parse(String(detail)) as { ended?: unknown }).ended;
-      if (Array.isArray(ids)) for (const id of ids) ended.add(String(id));
+      const its = JSON.parse(String(detail)) as {
+        ended?: unknown;
+        isOwnSignOut?: unknown;
+      };
+      if (!Array.isArray(its.ended)) continue;
+      for (const id of its.ended) {
+        ended.add(String(id));
+        // Neither the person's own sign-out nor their own new password.
+        if (action !== 'user_password_set' && its.isOwnSignOut !== true)
+          lapsing.add(String(id));
+      }
     } catch {
       // Damaged: the row itself, or the list beside the file, says it.
     }
-  return ended;
+  return { ended, lapsing };
 }
 
 interface Loaded {
   users: Map<string, UserRow>;
   browsers: Map<string, BrowserRow>;
   ended: Set<string>;
+  lapsing: Set<string>;
   isCopy: boolean;
 }
 const loaded = new WeakMap<Fyo, Loaded>();
@@ -143,7 +162,7 @@ export async function loadUsers(fyo: Fyo): Promise<void> {
       loaded.set(fyo, {
         users: byId(await userRows(fyo)),
         browsers: byId(await browserRows(fyo)),
-        ended: await recordedEnds(fyo),
+        ...(await recordedEnds(fyo)),
         isCopy: true,
       });
     });
@@ -168,6 +187,64 @@ export function noteEnded(fyo: Fyo, ids: string[], isEnded = true): void {
 /** Of these, those that hadn't ended yet: what a failed write puts back. */
 export const notEndedYet = (fyo: Fyo, ids: string[]): string[] =>
   ids.filter((id) => !loaded.get(fyo)?.ended.has(id));
+
+/** The owner ended these: what was approved there and hasn't posted lapses. */
+export function noteLapsing(fyo: Fyo, browsers: string[]): void {
+  for (const id of browsers) loaded.get(fyo)?.lapsing.add(id);
+}
+export async function isEndedByOwner(
+  fyo: Fyo,
+  browser: string
+): Promise<boolean> {
+  if (isKeptAsLapsing(browser)) return true;
+  // The first request after a start may be the agent's: not read yet.
+  await loadUsers(fyo);
+  return !!loaded.get(fyo)?.lapsing.has(browser);
+}
+
+/** Of a decision, what tells whether an older Pacioli dropped its browser. */
+export interface MaybeDropped {
+  id: string;
+  approverDevice: string | null;
+  approverCredential: string | null;
+  decidedAt: string | null;
+}
+/** The browser found for a decision: tried first the next time. */
+const foundFor = new WeakMap<Fyo, Map<string, string>>();
+
+/**
+ * Issue 414: a Pacioli from before the passwords drops `approverDevice` from
+ * every decision when it opens the company file. The signature still covers it:
+ * the one browser with which it verifies is where it was decided. Only browsers
+ * whose own row the approver key signed, of the same sign-in, made before the
+ * decision. Asked only where the signature fails without one.
+ */
+export async function droppedBrowser(
+  fyo: Fyo,
+  key: string,
+  a: MaybeDropped,
+  verifiesWith: (browser: string) => boolean
+): Promise<string | null> {
+  if (a.approverDevice || !a.decidedAt) return null;
+  await loadUsers(fyo);
+  const l = loaded.get(fyo);
+  if (!l?.browsers.size) return null;
+  const known = foundFor.get(fyo)?.get(a.id);
+  if (known && verifiesWith(known)) return known;
+  const decidedAt = Date.parse(a.decidedAt);
+  const fits = [...l.browsers.values()].filter(
+    (row) =>
+      row.signIn === (a.approverCredential ?? OWNER_SIGN_IN) &&
+      madeTime(row) <= decidedAt &&
+      verifiesWith(String(row.name)) &&
+      sameSignature(browserSignature(key, row), row.signature)
+  );
+  if (fits.length !== 1) return null;
+  const found = String(fits[0].name);
+  if (!foundFor.has(fyo)) foundFor.set(fyo, new Map());
+  foundFor.get(fyo)!.set(a.id, found);
+  return found;
+}
 
 export const isCopyOfCompany = (fyo: Fyo): boolean =>
   loaded.get(fyo)?.isCopy !== false;

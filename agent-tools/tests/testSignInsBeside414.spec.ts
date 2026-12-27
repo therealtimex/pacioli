@@ -13,7 +13,9 @@ import {
   FREE_TRIES,
   isKeptAsEnded,
   keepEndedBrowsers,
+  isKeptAsLapsing,
   keepEndedPassword,
+  keepLapsing,
   lastSeen,
   LONGEST_WAIT,
   noteSeen,
@@ -146,6 +148,14 @@ test('414: what ended stays ended', (t) => {
     ['pw', 'aa', 'dd'].map(isKeptAsEnded),
     [true, false, true],
     "a password's for good, a browser's while its key could still be young"
+  );
+  keepLapsing(['SIB-1', 'SIB-2']);
+  keepLapsing(['SIB-1']);
+  restart();
+  t.deepEqual(
+    ['SIB-1', 'SIB-2', 'SIB-3'].map(isKeptAsLapsing),
+    [true, true, false],
+    'what the owner ended lapses for good'
   );
   setSignInsMemory(null);
   t.equal(isKeptAsEnded('pw'), false, 'nowhere to keep it: the file counts');

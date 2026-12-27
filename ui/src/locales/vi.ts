@@ -84,7 +84,7 @@ export default language({
     'signin.password.anewWithKey':
       'Quên mật khẩu của chủ sở hữu? Hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở trang Mã đăng nhập.',
     'signin.password.offer':
-      'Bạn là chủ sở hữu? Bạn chỉ cần mã này một lần: sau khi đăng nhập, hãy tạo tên và mật khẩu của mình trong Cài đặt, Mã đăng nhập.',
+      'Bạn là chủ sở hữu? Hãy đăng nhập bằng mã này ngay để tạo tên và mật khẩu của mình. Sau đó hãy giữ mã ở nơi an toàn: vẫn cần đến nó khi quên mật khẩu, khi thêm công ty hoặc thêm người, cho khóa truy cập (passkey), cho bản sao và tệp cũ hơn.',
     'signin.password.notPrivate':
       'Tên và mật khẩu chỉ dùng được tại địa chỉ bắt đầu bằng https, hoặc trên máy tính chạy Pacioli: ở đây người khác trên mạng có thể đọc được chúng.',
     'password.show': 'Hiện',
@@ -113,10 +113,14 @@ export default language({
     'password.refused.ended':
       'Lần đăng nhập này đã kết thúc: chủ sở hữu đã kết thúc nó, mật khẩu đã đổi, hoặc nó không được dùng trong một ngày. Hãy đăng nhập lại.',
     'ownerAccount.title': 'Tên và mật khẩu của bạn',
+    'signin.password.offerAway':
+      'Không có mã trên thiết bị này? Hãy tạo mật khẩu trên máy tính chạy Pacioli, rồi quay lại đây và đăng nhập bằng mật khẩu đó. Đừng bao giờ gửi mã qua agent hay tin nhắn.',
+    'ownerAccount.home':
+      'Bạn đã đăng nhập bằng mã người duyệt. Hãy tạo mật khẩu của riêng bạn: từ đó bạn đăng nhập bằng tên của mình, cả trên điện thoại.',
     'ownerAccount.none':
       'Đăng nhập bằng tên và mật khẩu thay cho mã người duyệt, trên máy tính này và tại địa chỉ đám mây của nó. Bạn phê duyệt, ghi sổ và cài đặt như trước, và mọi quyết định được ghi nhận dưới tên bạn.',
     'ownerAccount.keyStill':
-      'Hãy cất mã người duyệt đi. Bạn chỉ cần nó khi quên mật khẩu, khi thay mã, khi thêm công ty hoặc thêm người, khi dùng bản sao hoặc tệp công ty cũ hơn, và cho khóa truy cập (passkey).',
+      'Hãy giữ mã người duyệt ở nơi an toàn. Bạn vẫn cần nó khi quên mật khẩu, khi thay mã, khi thêm công ty hoặc thêm người, khi dùng bản sao hoặc tệp công ty cũ hơn, cho khóa truy cập (passkey), và tại địa chỉ phê duyệt dành cho điện thoại, nơi chưa nhận mật khẩu.',
     'ownerAccount.copy':
       'Tệp công ty này là bản sao. Không ai đăng nhập vào bản sao bằng mật khẩu: hãy dùng mã người duyệt riêng của bản sao.',
     'ownerAccount.is':
@@ -136,7 +140,7 @@ export default language({
     'ownerAccount.save': 'Lưu mật khẩu',
     'ownerAccount.cancel': 'Hủy',
     'ownerAccount.made':
-      'Đã lưu mật khẩu của bạn, {name}. Hãy đăng xuất, đăng nhập bằng tên và mật khẩu, rồi cất mã người duyệt đi.',
+      'Đã lưu mật khẩu của bạn, {name}. Hãy đăng xuất, rồi đăng nhập bằng tên và mật khẩu. Hãy giữ mã người duyệt ở nơi an toàn: một số việc vẫn cần đến nó.',
     'ownerAccount.signOutNow': 'Đăng xuất và dùng mật khẩu của tôi',
     'ownerAccount.changed': 'Đã đổi mật khẩu của bạn.',
     'ownerAccount.reason.make': 'Tên và mật khẩu riêng của chủ sở hữu',
@@ -163,6 +167,8 @@ export default language({
       'Đã có {count} lần thử sai với tên của bạn trước lần đăng nhập gần nhất hoặc sau đó. Nếu không phải bạn, hãy đổi mật khẩu.',
     'ownerAccount.unknownNames.other':
       'Cũng có người đã thử {count} tên không ai có ở đây.',
+    'ownerAccount.stillPosts.other':
+      '{count} phê duyệt bạn đưa ra trong các trình duyệt khác chưa ghi sổ và vẫn sẽ ghi sổ. Hãy xem lại. Nếu đó không phải bạn, trước hết hãy kết thúc các trình duyệt đó ở bên dưới: khi đó các phê duyệt sẽ mất hiệu lực.',
     'ownerAccount.lapses.other':
       '{count} phê duyệt thực hiện ở đó chưa được ghi sổ. Chúng hết hiệu lực và phải được phê duyệt lại.',
     'ownerAccount.browser.open.other':
@@ -178,7 +184,7 @@ export default language({
     'till.session.why.browser':
       'Lô của ca này không thể ghi sổ như hiện tại: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt lô.',
     'agentAccess.reason.owner_key':
-      'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Mã đăng nhập, hãy kết thúc mọi trình duyệt và đổi mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
+      'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Mã đăng nhập, hãy kết thúc mọi trình duyệt. Hãy đổi cả mật khẩu: ai lấy được khóa từ trình duyệt của bạn có thể đã thấy bạn gõ mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
     'agentAccess.short.owner_key':
       'Agent đã gửi khóa của trình duyệt bạn đang đăng nhập',
     'settings.log.action.owner_account_set':
@@ -1923,6 +1929,8 @@ export default language({
       'Quyết định này không ghi mã người duyệt, và mã hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
     'decision.signatureRulesDropped':
       'Quyết định này được đưa ra theo quy tắc duyệt nhưng không còn ghi phiên bản quy tắc: một bản Pacioli cũ đã mở tệp công ty này và xóa thông tin đó. Pacioli không thể kiểm tra chữ ký.',
+    'decision.signatureBrowserDropped':
+      'Quyết định này được đưa ra trong một trình duyệt đăng nhập bằng mật khẩu của chủ sở hữu. Một bản Pacioli cũ đã mở tệp công ty này và xóa thông tin đó là trình duyệt nào. Quyết định không bị giả mạo.',
     'decision.approveAgain':
       'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
     'decision.approveAgainAgent':
@@ -6647,6 +6655,8 @@ export default language({
     'own.earlierKey': '{id} đã được duyệt bằng mã người duyệt trước đây.',
     'own.earlierRulesDropped':
       '{id} đã được duyệt theo quy tắc duyệt, nhưng một bản Pacioli cũ đã xóa phiên bản quy tắc.',
+    'own.earlierBrowserDropped':
+      '{id} đã được duyệt trong một trình duyệt đăng nhập bằng mật khẩu, nhưng một bản Pacioli cũ đã xóa thông tin đó là trình duyệt nào.',
     'own.earlierInvalid':
       '{id} đã được duyệt, nhưng chữ ký không xác minh được bằng mã hiện tại.',
     'own.requestedAgain': 'Đã xin duyệt lại:',

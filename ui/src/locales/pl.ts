@@ -93,7 +93,7 @@ export default language({
     'signin.password.anewWithKey':
       'Nie pamiętasz hasła właściciela? Zaloguj się kluczem zatwierdzającego i ustaw nowe na stronie Loginy.',
     'signin.password.offer':
-      'Jesteś właścicielem? Tego klucza potrzebujesz tylko raz: po zalogowaniu ustaw własne nazwisko i hasło w Ustawieniach, Loginy.',
+      'Jesteś właścicielem? Zaloguj się teraz tym kluczem, aby ustawić własne nazwisko i hasło. Potem przechowuj klucz bezpiecznie: nadal jest potrzebny, gdy zapomnisz hasła, przy dodaniu firmy lub osoby, do kluczy dostępu (passkey) oraz przy kopiach i starszych plikach.',
     'signin.password.notPrivate':
       'Nazwisko i hasło działają tylko pod adresem zaczynającym się od https albo na komputerze z Pacioli: tutaj ktoś w sieci mógłby je odczytać.',
     'password.show': 'Pokaż',
@@ -122,10 +122,14 @@ export default language({
     'password.refused.ended':
       'To zalogowanie się skończyło: zakończył je właściciel, zmieniono hasło albo nie było używane przez dobę. Zaloguj się ponownie.',
     'ownerAccount.title': 'Twoje nazwisko i hasło',
+    'signin.password.offerAway':
+      'Nie masz klucza na tym urządzeniu? Ustaw hasło na komputerze, na którym działa Pacioli, a potem wróć tutaj i zaloguj się nim. Nigdy nie wysyłaj klucza przez agenta ani czat.',
+    'ownerAccount.home':
+      'Zalogowano kluczem zatwierdzającego. Ustaw własne hasło: odtąd logujesz się swoim nazwiskiem, także w telefonie.',
     'ownerAccount.none':
       'Loguj się nazwiskiem i hasłem zamiast kluczem zatwierdzającego, na tym komputerze i pod jego adresem w chmurze. Zatwierdzasz, księgujesz i ustawiasz wszystko jak dotąd, a decyzje są zapisywane pod Twoim nazwiskiem.',
     'ownerAccount.keyStill':
-      'Klucz zatwierdzającego schowaj. Potrzebujesz go tylko, gdy zapomnisz hasła, przy wymianie klucza, dodaniu firmy lub osoby, przy kopii albo starszym pliku firmy oraz do kluczy dostępu (passkey).',
+      'Przechowuj klucz zatwierdzającego bezpiecznie. Nadal jest potrzebny, gdy zapomnisz hasła, przy wymianie klucza, dodaniu firmy lub osoby, przy kopii albo starszym pliku firmy, do kluczy dostępu (passkey) oraz pod adresem zatwierdzania na telefonie, który nie przyjmuje jeszcze hasła.',
     'ownerAccount.copy':
       'Ten plik firmy to kopia. Do kopii nikt nie loguje się hasłem: użyj jej własnego klucza zatwierdzającego.',
     'ownerAccount.is': 'Logujesz się jako {name}. To hasło ustawiono {at}.',
@@ -144,7 +148,7 @@ export default language({
     'ownerAccount.save': 'Zapisz hasło',
     'ownerAccount.cancel': 'Anuluj',
     'ownerAccount.made':
-      'Hasło zapisane, {name}. Wyloguj się, zaloguj nazwiskiem i hasłem, a klucz zatwierdzającego schowaj.',
+      'Hasło zapisane, {name}. Wyloguj się, a potem zaloguj nazwiskiem i hasłem. Klucz zatwierdzającego przechowuj bezpiecznie: do niektórych czynności nadal jest potrzebny.',
     'ownerAccount.signOutNow': 'Wyloguj się i użyj mojego hasła',
     'ownerAccount.changed': 'Hasło zostało zmienione.',
     'ownerAccount.reason.make': 'Własne nazwisko i hasło właściciela',
@@ -192,6 +196,14 @@ export default language({
       'Ktoś próbował też {count} nazwisk, których nikt tu nie ma.',
     'ownerAccount.unknownNames.other':
       'Ktoś próbował też {count} nazwiska, którego nikt tu nie ma.',
+    'ownerAccount.stillPosts.one':
+      '{count} zatwierdzenie z innej przeglądarki nie zostało jeszcze zaksięgowane i nadal się zaksięguje. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej tę przeglądarkę: wtedy zatwierdzenie wygaśnie.',
+    'ownerAccount.stillPosts.few':
+      'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.stillPosts.many':
+      'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
+    'ownerAccount.stillPosts.other':
+      'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
     'ownerAccount.lapses.one':
       '{count} zatwierdzenie stamtąd nie zostało jeszcze zaksięgowane. Wygaśnie i trzeba je będzie ponowić.',
     'ownerAccount.lapses.few':
@@ -219,7 +231,7 @@ export default language({
     'till.session.why.browser':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
     'agentAccess.reason.owner_key':
-      'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Loginy zakończ wszystkie przeglądarki i zmień hasło. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
+      'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Loginy zakończ wszystkie przeglądarki. Zmień też hasło: kto zdobył klucz z Twojej przeglądarki, mógł widzieć, jak je wpisujesz. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
     'agentAccess.short.owner_key':
       'Agent wysłał klucz Twojej zalogowanej przeglądarki',
     'settings.log.action.owner_account_set':
@@ -2127,6 +2139,8 @@ export default language({
       'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
     'decision.signatureRulesDropped':
       'Tę decyzję podjęto według reguł zatwierdzania, ale nie podaje już ich wersji: starsza wersja Pacioli otworzyła plik tej firmy i ją usunęła. Pacioli nie może sprawdzić podpisu.',
+    'decision.signatureBrowserDropped':
+      'Tę decyzję podjęto w przeglądarce zalogowanej hasłem właściciela. Starsza wersja Pacioli otworzyła plik tej firmy i usunęła informację, w której. Decyzja nie jest sfałszowana.',
     'decision.approveAgain':
       'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
     'decision.approveAgainAgent':
@@ -7143,6 +7157,8 @@ export default language({
       '{id} zatwierdzono wcześniejszym kluczem zatwierdzającego.',
     'own.earlierRulesDropped':
       '{id} zatwierdzono według reguł zatwierdzania, ale starsza wersja Pacioli usunęła numer ich wersji.',
+    'own.earlierBrowserDropped':
+      '{id} zatwierdzono w przeglądarce zalogowanej hasłem, ale starsza wersja Pacioli usunęła informację, w której.',
     'own.earlierInvalid':
       '{id} zatwierdzono, ale jego podpis nie potwierdza się dzisiejszym kluczem.',
     'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',

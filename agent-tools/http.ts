@@ -105,7 +105,7 @@ function authorize(
   if (isOwnerBrowserShaped(bearer)) {
     return new AgentToolError(
       'FORBIDDEN',
-      "The owner's signed-in browser is not accepted on the agent-tools surface: it is a person's. Agents use their own credentials.",
+      "The owner's signed-in browser is not accepted on the agent-tools surface: it is a person's. Pacioli recorded the refusal for the owner. Agents use their own credentials.",
       { reason: 'owner_key' }
     );
   }

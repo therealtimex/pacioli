@@ -592,6 +592,14 @@ const queryText = (q: Record<string, unknown> | null) =>
       </template>
     </Notice>
 
+    <!-- Issue 414: the owner's own name and password, first: what a key
+         sign-in should do next is seen on a phone without scrolling. -->
+    <OwnerAccount
+      :start="route.query.focus === 'password'"
+      @made="settings.load({ keep: true })"
+      @sign-out="outToPassword"
+    />
+
     <!-- Task a5l (Product/UX ask 1, Q2): the owner's name and whom the
          agent drafts for, as Settings rows. The name is a change row: the
          row's reason is the one the save records; a name it can't take is
@@ -683,9 +691,6 @@ const queryText = (q: Record<string, unknown> | null) =>
         </template>
       </SettingsRow>
     </SettingsGroup>
-
-    <!-- Issue 414: the owner's own name and password. -->
-    <OwnerAccount @sign-out="outToPassword" />
 
     <SettingsGroup id-base="credentials-who" :title="t('credentials.list')">
       <div class="p-4 sm:p-6">

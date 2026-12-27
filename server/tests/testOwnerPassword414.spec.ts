@@ -241,6 +241,16 @@ test("414: it is a person's sign-in", async (t) => {
     200,
     'the owner themselves'
   );
+  const posting = (body: object) =>
+    call('POST', '/api/approvals/APR-000000000000/post', token, body);
+  for (const field of ['postedBy', 'draftedBy', 'askedBy', 'putBackBy'])
+    for (const given of ['Somebody Else', 7])
+      t.equal(
+        (await posting({ postedBy: NAME, [field]: given })).told,
+        '403 APPROVER_NAME_MISMATCH',
+        `nor as ${field}: ${given}`
+      );
+  t.equal((await posting({ postedBy: NAME })).status, 404, 'as themselves');
   for (const p of ['/api/agent-tools', '/api/agent-tools/get_trial_balance']) {
     const r = await call(
       p.endsWith('s') ? 'GET' : 'POST',
@@ -406,6 +416,156 @@ test('414: the browser on a decision is signed', async (t) => {
       `${browser} made ${String(change)}: refused`
     );
   }
+});
+
+/** As a Pacioli from before the passwords leaves the company file. */
+const dropBrowsers = (...ids: string[]) => {
+  const file = db();
+  for (const table of ['AgentApproval', 'AgentApprovalBatch'])
+    for (const id of ids)
+      file
+        .prepare(
+          `UPDATE "${table}" SET "approverDevice" = NULL WHERE "name" = ?`
+        )
+        .run(id);
+  file.close();
+};
+
+test('414: an older Pacioli dropped the browser', async (t) => {
+  const [a, b] = [(await signIn()).json, (await signIn()).json];
+  const names = [await entry(), await entry(), await entry()];
+  const [used, open, others] = [
+    await asked(names[0]),
+    await asked(names[1]),
+    await asked(names[2]),
+  ];
+  const inBatch = await entry();
+  const batch = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: inBatch }],
+    })
+  ).json.result.batch.id as string;
+  for (const id of [used, open, batch]) await approve(a.token, id);
+  await approve(b.token, others);
+  t.equal((await submit(names[0])).status, 200, 'one posted before');
+  await stop();
+  dropBrowsers(used, open, others, batch);
+  await start();
+  const shown = async (id: string) => {
+    const { json } = await call('GET', `/api/approvals/${id}`, KEY);
+    const { effectiveStatus, decision } = json.approval ?? json.batch;
+    return [
+      effectiveStatus,
+      decision.signatureCheck,
+      decision.signatureValid,
+      decision.browser,
+    ];
+  };
+  const found = ['browserDropped', true];
+  t.deepEqual(await shown(used), ['posted', ...found, a.browser]);
+  t.deepEqual(await shown(open), ['unverifiable', ...found, a.browser]);
+  t.deepEqual(await shown(batch), ['unverifiable', ...found, a.browser]);
+  t.deepEqual(await shown(others), ['unverifiable', ...found, b.browser]);
+  const no = await submit(names[1]);
+  t.equal(no.code, 'APPROVAL_INVALID', 'it posts nothing');
+  t.match(JSON.stringify(no.json), /isn't forged.*look at it first/);
+  t.match(
+    JSON.stringify((await tool('submit_batch', { batchId: batch })).json),
+    /isn't forged/
+  );
+
+  const file = db();
+  const told = file
+    .prepare('SELECT "decisionReason" AS r FROM "AgentApproval" WHERE name = ?')
+    .get(others) as { r: string };
+  const say = (reason: string) =>
+    file
+      .prepare('UPDATE "AgentApproval" SET "decisionReason" = ? WHERE name = ?')
+      .run(reason, others);
+  say('changed');
+  t.deepEqual(
+    (await shown(others)).slice(0, 3),
+    ['invalid', 'invalid', false],
+    'one that was changed is still invalid'
+  );
+  say(told.r);
+  const row = file
+    .prepare('SELECT * FROM "SignInBrowser" WHERE name = ?')
+    .get(b.browser) as Any;
+  t.ok(row.signature);
+  file.close();
+
+  const view = (await call('GET', '/api/owner-account', KEY)).json;
+  t.deepEqual(
+    view.browsers.find((x: Any) => x.id === a.browser).openApprovals,
+    [open, batch].sort(),
+    'named before the browser ends'
+  );
+  const end = await call('POST', '/api/owner-account/browsers/end', KEY, {
+    ...act,
+    ids: [a.browser],
+  });
+  t.deepEqual(end.json.lapsed.sort(), [open, batch].sort(), 'and they lapse');
+  t.match(
+    JSON.stringify((await submit(names[1])).json),
+    /APPROVER_BROWSER_ENDED/
+  );
+});
+
+test('414: an older company file put back', async (t) => {
+  const [a, b, c] = [
+    (await signIn()).json,
+    (await signIn()).json,
+    (await signIn()).json,
+  ];
+  const [name, own] = [await entry(), await entry()];
+  const [id, ownId] = [await asked(name), await asked(own)];
+  const inBatch = await entry();
+  const batch = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: inBatch }],
+    })
+  ).json.result.batch.id as string;
+  for (const one of [id, batch]) await approve(a.token, one);
+  await approve(b.token, ownId);
+  await stop();
+  const older = `${dbPath}.older`;
+  fs.copyFileSync(dbPath, older);
+  await start();
+  await call('POST', '/api/owner-account/browsers/end', KEY, {
+    ...act,
+    ids: [a.browser],
+  });
+  await call('POST', '/api/owner-account/sign-out', b.token, {});
+  await stop();
+  for (const more of ['-wal', '-shm'])
+    fs.rmSync(`${dbPath}${more}`, { force: true });
+  fs.renameSync(older, dbPath);
+  await start();
+  for (const [what, no] of [
+    ['one', await submit(name)],
+    ['by its batch', await tool('submit_batch', { batchId: batch })],
+    ['by one of the batch', await submit(inBatch)],
+  ] as const) {
+    t.equal(no.json.success, false, `${what}: it posts nothing`);
+    t.match(JSON.stringify(no.json), /APPROVER_BROWSER_ENDED/);
+  }
+  const file = db();
+  const written = file
+    .prepare(
+      `SELECT "approval" AS id FROM "AgentApprovalEvent"
+       WHERE "code" = 'APPROVER_BROWSER_ENDED' AND "approval" IN (?, ?)`
+    )
+    .all(id, batch) as { id: string }[];
+  file.close();
+  t.deepEqual(
+    [...new Set(written.map((w) => w.id))].sort(),
+    [id, batch].sort(),
+    'and that is written down in it'
+  );
+  t.equal((await submit(own)).status, 200, 'their own sign-out lapsed nothing');
+  t.equal((await call('GET', '/api/session', a.token)).status, 401);
+  t.equal((await call('GET', '/api/session', c.token)).status, 200);
 });
 
 test("414: the agent's key asks for the password again", async (t) => {

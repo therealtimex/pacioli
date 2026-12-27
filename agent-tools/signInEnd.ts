@@ -9,7 +9,7 @@ import { approverToken, keyIdFor, requireApproverToken } from './approvals';
 import { openCompanyOf } from './companyContext';
 import { AgentToolError } from './errors';
 import { SIGN_IN_UNVERIFIED_WORDS, loadedSignInOf } from './personCredential';
-import { isBrowserIn } from './signInUsers';
+import { isBrowserIn, isEndedByOwner } from './signInUsers';
 import {
   keyReplacedAt,
   recordedRevokes,
@@ -20,8 +20,9 @@ import {
 export const APPROVER_REVOKED = 'APPROVER_REVOKED';
 export const APPROVER_SIGN_IN_UNVERIFIED = 'APPROVER_SIGN_IN_UNVERIFIED';
 /**
- * Issue 414: the owner ended the browser that it was approved in. Always
- * written down with that end; whoever signs out themselves lapses nothing.
+ * Issue 414: the owner ended the browser that it was approved in. Written down
+ * with that end; an older company file put back may not have it, so the gate asks
+ * for itself. Whoever signs out themselves lapses nothing.
  */
 export const APPROVER_BROWSER_ENDED = 'APPROVER_BROWSER_ENDED';
 export const BROWSER_ENDED_WORDS =
@@ -142,6 +143,7 @@ interface Decided {
   id: string;
   status: string;
   approverCredential: string | null;
+  approverDevice: string | null;
 }
 interface Of {
   schemaName: string;
@@ -160,6 +162,18 @@ export async function lapseNow(
   const recorded = await lapseOf(fyo, a.id);
   const unverified = recorded?.code === APPROVER_SIGN_IN_UNVERIFIED;
   if ((recorded && !unverified) || a.status !== 'approved') return recorded;
+  if (
+    !recorded &&
+    a.approverDevice &&
+    (await isEndedByOwner(fyo, a.approverDevice))
+  )
+    return {
+      ...of,
+      at: null,
+      code: APPROVER_BROWSER_ENDED,
+      agentId: null,
+      message: `approved in the signed-in browser ${a.approverDevice}, which the owner ended before it posted`,
+    };
   const end = await signInEndOf(fyo, a.approverCredential);
   // Written down before Pacioli named the key's replacement: named now.
   if (!end || (recorded && !end.keyReplacedAt)) return recorded;
@@ -219,7 +233,11 @@ export async function keepUnverifiedLapse(
 ): Promise<void> {
   if (await lapseOf(fyo, a.id)) return;
   const lapse = await lapseNow(fyo, a, of);
-  if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return;
+  if (
+    lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED &&
+    lapse?.code !== APPROVER_BROWSER_ENDED
+  )
+    return;
   await recordApprovalEvent(fyo, {
     approval: a.id,
     kind: 'lapsed',

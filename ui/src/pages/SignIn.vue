@@ -439,15 +439,22 @@ async function submit() {
           >{{ t('signin.password.usePassword') }}</Button
         >
       </div>
-      <p
+      <div
         v-else-if="passwords !== undefined"
-        class="text-sm text-text-muted"
+        class="space-y-2 text-sm text-text-muted"
         data-test="signin-offer"
       >
-        {{
-          t(passwords ? 'signin.password.notPrivate' : 'signin.password.offer')
-        }}
-      </p>
+        <p>
+          {{
+            t(
+              passwords ? 'signin.password.notPrivate' : 'signin.password.offer'
+            )
+          }}
+        </p>
+        <p v-if="!passwords && place !== 'here'" data-test="signin-offer-away">
+          {{ t('signin.password.offerAway') }}
+        </p>
+      </div>
     </Card>
   </main>
 </template>

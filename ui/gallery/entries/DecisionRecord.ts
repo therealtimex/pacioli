@@ -25,6 +25,13 @@ const EARLIER: Decision = {
   signatureCheck: 'earlierKey',
 };
 
+/** Issue 414: an older Pacioli dropped the browser it was approved in. */
+const NO_BROWSER: Decision = {
+  ...APPROVED,
+  signatureValid: true,
+  signatureCheck: 'browserDropped',
+};
+
 export default defineEntry({
   id: 'decision-record',
   title: 'Approvals: the decision',
@@ -44,6 +51,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Rejected, with the owner’s reason',
       render: record(REJECTED),
+    },
+    {
+      id: 'browser-dropped',
+      kind: 'other',
+      label: 'Approved by password; an older Pacioli dropped the browser',
+      render: record(NO_BROWSER, { effectiveStatus: 'unverifiable' }),
     },
     {
       id: 'delegate',

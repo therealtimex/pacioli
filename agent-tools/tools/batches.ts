@@ -377,6 +377,10 @@ export async function postApprovedBatch(
       }
     );
   }
+  if (lapse?.code === APPROVER_BROWSER_ENDED) {
+    const [of] = await getBatchItems(fyo, batch.id);
+    if (of) await keepUnverifiedLapse(fyo, batch, of);
+  }
   if (lapse) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
@@ -384,7 +388,7 @@ export async function postApprovedBatch(
       lapse.code === 'APPROVER_REVOKED'
         ? `Approval batch ${batch.id} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new batch: another approver decides it. Nothing was posted.`
         : lapse.code === APPROVER_BROWSER_ENDED
-        ? `Approval batch ${batch.id} lapsed: ${BROWSER_ENDED_WORDS}; it posts nothing. Request a new batch. Nothing was posted.`
+        ? `Approval batch ${batch.id} lapsed: ${BROWSER_ENDED_WORDS}; it posts nothing. Ask the owner to look at its documents first, and request a new batch only when they say it is right. Nothing was posted.`
         : `Approval batch ${batch.id} lapsed when ${lapse.schemaName} ${
             lapse.name
           } was discarded after ${

@@ -11,6 +11,8 @@
  * - **Ended:** the digests of ended browsers and of passwords that don't count
  *   any more. An older company file put back revives none of them. A browser's
  *   is needed only while its key could still be young enough to count.
+ * - **Lapsing:** the browsers that the owner ended, for good: what was approved
+ *   there and hadn't posted posts nothing, in an older company file too.
  *
  * Whoever can write here can write the company file as well. So nothing here
  * lets anybody in, and nothing keeps somebody out for longer than a minute.
@@ -37,6 +39,7 @@ interface Beside {
   seen: Map<string, { at: number; written: number }>;
   /** Until when it is kept; 0: for good. */
   ended: Map<string, number>;
+  lapsing: Set<string>;
 }
 
 const MINUTE = 60_000;
@@ -61,7 +64,12 @@ const entriesOf = (v: unknown): [string, unknown][] =>
 
 /** What the file says; what isn't of its form counts as not there. */
 function parsed(text: string | null | undefined): Beside {
-  const out: Beside = { tries: new Map(), seen: new Map(), ended: new Map() };
+  const out: Beside = {
+    tries: new Map(),
+    seen: new Map(),
+    ended: new Map(),
+    lapsing: new Set(),
+  };
   let file: Record<string, unknown> = {};
   try {
     const json = JSON.parse(text ?? '{}') as unknown;
@@ -82,6 +90,8 @@ function parsed(text: string | null | undefined): Beside {
     out.seen.set(id, { at: numberOr(at, 0), written: numberOr(at, 0) });
   for (const [digest, until] of entriesOf(file.ended))
     out.ended.set(digest, numberOr(until, 0));
+  if (Array.isArray(file.lapsing))
+    for (const id of file.lapsing) out.lapsing.add(String(id));
   return out;
 }
 
@@ -109,6 +119,7 @@ function write(kept: Beside): void {
       tries: Object.fromEntries(kept.tries),
       seen: Object.fromEntries([...kept.seen].map(([id, s]) => [id, s.at])),
       ended: Object.fromEntries(kept.ended),
+      lapsing: [...kept.lapsing],
     })
   );
 }
@@ -196,3 +207,14 @@ function keepEnded(digests: string[], until: number, now = Date.now()): void {
 }
 export const isKeptAsEnded = (digest: string): boolean =>
   beside().ended.has(digest);
+
+/** The owner ended these browsers (SIB-…): what they approved lapses. */
+export function keepLapsing(browsers: string[]): void {
+  const kept = beside();
+  const added = browsers.filter((id) => !kept.lapsing.has(id));
+  if (!added.length) return;
+  for (const id of added) kept.lapsing.add(id);
+  write(kept);
+}
+export const isKeptAsLapsing = (browser: string): boolean =>
+  beside().lapsing.has(browser);
