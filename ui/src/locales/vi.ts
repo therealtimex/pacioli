@@ -5723,8 +5723,8 @@ export default language({
     'householdTax.cut.change': 'Sửa doanh thu có giảm thuế GTGT',
     'householdTax.cut.rowOff': 'Giảm thuế GTGT (Nghị định 174/2025)',
     'householdTax.cut.rowNet': 'Thuế GTGT sau khi giảm',
-    'householdTax.cut.rowStays': 'Không được trừ lại: hàng bán có giảm thuế bị trả lại',
-    'householdTax.cut.rowLeft': 'Thuế GTGT gồm cả phần này',
+    'householdTax.cut.rowStays': 'Cộng lại: phần thuế GTGT đã giảm của hàng bị trả lại',
+    'householdTax.cut.rowLeft': 'Thuế GTGT sau khi cộng lại',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Thuế TNDN theo doanh thu của hợp tác xã',
     'nav.about.cooperativeRevenueTax': 'Xem trước thuế TNDN theo doanh thu chịu thuế của hợp tác xã.',

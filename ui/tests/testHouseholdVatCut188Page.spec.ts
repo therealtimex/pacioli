@@ -674,8 +674,8 @@ test('issue 188: goods sold with the cut that came back', async (t) => {
   const c = await card(TAX_CARD_CUT_RETURNED);
   const x = TAX_CARD_CUT_RETURNED.tax!;
   t.ok(
-    c.text('household-tax-vat-stays').includes(money('200000.00')),
-    'a row for what stays'
+    c.text('household-tax-vat-stays').includes(`+${money('200000.00')}`),
+    'a row for what stays, with its plus sign'
   );
   t.ok(
     c.text('household-tax-vat-cut-net').includes(money(x.totals.vat)),

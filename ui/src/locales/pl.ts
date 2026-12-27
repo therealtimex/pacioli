@@ -6173,8 +6173,8 @@ export default language({
     'householdTax.cut.change': 'Zmień przychód z obniżką VAT',
     'householdTax.cut.rowOff': 'Obniżka VAT (dekret 174/2025)',
     'householdTax.cut.rowNet': 'VAT po obniżce',
-    'householdTax.cut.rowStays': 'Nieodjęte: wróciły towary sprzedane z obniżką VAT',
-    'householdTax.cut.rowLeft': 'VAT razem z tym',
+    'householdTax.cut.rowStays': 'Doliczone: obniżka VAT od towarów, które wróciły',
+    'householdTax.cut.rowLeft': 'VAT po doliczeniu',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Podatek spółdzielni od przychodu',
     'nav.about.cooperativeRevenueTax': 'Podgląd CIT od opodatkowanego przychodu spółdzielni.',

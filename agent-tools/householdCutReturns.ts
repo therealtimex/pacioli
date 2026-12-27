@@ -6,14 +6,14 @@
  * - Sold in 2026, in a period and group with an amount entered that fits the
  *   books' revenue there: only the reduced VAT comes off, so the VAT is higher by the revenue back ×
  *   the rate × 20 % (`added`). At most for what was entered there, less what
- *   came back of it in later periods before.
+ *   came back of it in later periods before. Also when these books show 2026
+ *   at 1 billion or less: they may have begun late in it, and the amount
+ *   entered is the only sign of VAT paid.
  * - In 2026, with an amount entered for the group in the return's own period:
  *   that amount may be less this return already. The figure stays; `mayBeLow`
  *   is what it can be too low by. The same for one that names no sale.
  * - A return that names no sale (`noSale`), or one of July to December 2025
  *   (`sold2025`): only said.
- *   Also when these books show 2026 at 1 billion or less: they may have
- *   begun late in it, and the amount entered is the only sign of VAT paid.
  * - Sold in an earlier year (`earlier`), with that year at 1 billion or less
  *   in these books (`notOver`): what the return lowers is named.
  *

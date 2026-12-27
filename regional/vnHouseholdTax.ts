@@ -523,6 +523,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'returnOfYearWithoutVat'
   | 'cutReturnedColumn'
   | 'lessCut'
+  | 'plusBack'
   | 'andPitDue'
   | 'andPit'
   | 'returnsKeepUnder'
@@ -615,14 +616,14 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   },
   // Task vn12 (#188): once the owner entered revenue invoiced with the cut.
   vatCutEntered: {
-    en: 'This VAT is after the temporary cut, for the revenue the owner entered as invoiced with it: {full} at the full rate, less {amount}. Pacioli hasn’t checked which sales can have the cut, and each of those invoices must show it (Decree 174/2025 Art. 1). Check with your accountant before you file.',
-    vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời, theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm: {full} theo tỷ lệ đầy đủ, trừ {amount}. Pacioli không kiểm tra hàng hóa, dịch vụ nào được giảm, và từng hóa đơn đó phải ghi số được giảm (Nghị định 174/2025 Điều 1). Hãy kiểm tra với kế toán trước khi khai.',
-    pl: 'Ten VAT jest po czasowej obniżce, od przychodu, który właściciel wpisał jako zafakturowany z nią: {full} według pełnej stawki, minus {amount}. Pacioli nie sprawdza, która sprzedaż może mieć obniżkę, a każda z tych faktur musi ją pokazywać (dekret 174/2025 art. 1). Sprawdź z księgowym przed złożeniem.',
+    en: 'This VAT is after the temporary cut, for the revenue the owner entered as invoiced with it: {full} at the full rate, less {amount}{plusBack}. Pacioli hasn’t checked which sales can have the cut, and each of those invoices must show it (Decree 174/2025 Art. 1). Check with your accountant before you file.',
+    vi: 'Số thuế GTGT này đã trừ phần giảm thuế tạm thời, theo doanh thu chủ hộ nhập là đã lập hóa đơn có giảm: {full} theo tỷ lệ đầy đủ, trừ {amount}{plusBack}. Pacioli không kiểm tra hàng hóa, dịch vụ nào được giảm, và từng hóa đơn đó phải ghi số được giảm (Nghị định 174/2025 Điều 1). Hãy kiểm tra với kế toán trước khi khai.',
+    pl: 'Ten VAT jest po czasowej obniżce, od przychodu, który właściciel wpisał jako zafakturowany z nią: {full} według pełnej stawki, minus {amount}{plusBack}. Pacioli nie sprawdza, która sprzedaż może mieć obniżkę, a każda z tych faktur musi ją pokazywać (dekret 174/2025 art. 1). Sprawdź z księgowym przed złożeniem.',
   },
   vatCutEnteredBack: {
-    en: 'The VAT that comes back is after the temporary cut the owner entered: {full} at the full rate, less {amount}. Ask your accountant.',
-    vi: 'Số thuế GTGT được giảm lại đã tính phần giảm thuế tạm thời chủ hộ nhập: {full} theo tỷ lệ đầy đủ, trừ {amount}. Hãy hỏi kế toán.',
-    pl: 'Zwracany VAT jest po czasowej obniżce wpisanej przez właściciela: {full} według pełnej stawki, minus {amount}. Zapytaj księgowego.',
+    en: 'The VAT that comes back is after the temporary cut the owner entered: {full} at the full rate, less {amount}{plusBack}. Ask your accountant.',
+    vi: 'Số thuế GTGT được giảm lại đã tính phần giảm thuế tạm thời chủ hộ nhập: {full} theo tỷ lệ đầy đủ, trừ {amount}{plusBack}. Hãy hỏi kế toán.',
+    pl: 'Zwracany VAT jest po czasowej obniżce wpisanej przez właściciela: {full} według pełnej stawki, minus {amount}{plusBack}. Zapytaj księgowego.',
   },
   vatCutGivenBack: {
     en: 'The VAT is after the temporary cut the owner entered ({amount}).',
@@ -677,14 +678,14 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   },
   // Issue 188: goods back after the period of their sale (finance-architect).
   cutReturned: {
-    en: 'Goods sold in 2026 came back in this period: {documents}. You entered revenue with the temporary VAT cut for the period of their sale, so Pacioli takes off only the reduced VAT, {amount} less than at the full rate. If their invoices didn’t have the cut, {amount} of this VAT may not be owed. We found no text that says this for a household business: ask your accountant before you file.',
-    vi: 'Trong kỳ này có hàng bán năm 2026 bị trả lại: {documents}. Bạn đã nhập doanh thu được giảm thuế GTGT cho kỳ bán các hàng này, nên Pacioli chỉ trừ số thuế theo tỷ lệ đã giảm, ít hơn {amount} so với tỷ lệ đầy đủ. Nếu hóa đơn bán các hàng này không được giảm thuế thì {amount} trong số thuế GTGT này có thể không phải nộp. Chúng tôi chưa tìm thấy văn bản nào quy định rõ cho hộ kinh doanh: hãy hỏi kế toán trước khi nộp tờ khai.',
-    pl: 'W tym okresie wróciły towary sprzedane w 2026: {documents}. Dla okresu ich sprzedaży wpisano przychód z czasową obniżką VAT, więc Pacioli odejmuje tylko obniżony VAT, o {amount} mniej niż przy pełnej stawce. Jeśli ich faktury nie miały obniżki, {amount} tego VAT może nie być należne. Nie znaleźliśmy przepisu, który mówi to o działalności gospodarstwa: zapytaj księgowego przed złożeniem.',
+    en: 'Goods sold in 2026 came back: {documents}. You entered revenue with the temporary VAT cut for the period of their sale, so Pacioli takes off only the reduced VAT, {amount} less than at the full rate. If their invoices didn’t have the cut, {amount} of this VAT may not be owed. We found no text that says this for a household business: ask your accountant before you file.',
+    vi: 'Có hàng bán năm 2026 bị trả lại: {documents}. Bạn đã nhập doanh thu được giảm thuế GTGT cho kỳ bán các hàng này, nên Pacioli chỉ trừ số thuế theo tỷ lệ đã giảm, ít hơn {amount} so với tỷ lệ đầy đủ. Nếu hóa đơn bán các hàng này không được giảm thuế thì {amount} trong số thuế GTGT này có thể không phải nộp. Chúng tôi chưa tìm thấy văn bản nào quy định rõ cho hộ kinh doanh: hãy hỏi kế toán trước khi nộp tờ khai.',
+    pl: 'Wróciły towary sprzedane w 2026: {documents}. Dla okresu ich sprzedaży wpisano przychód z czasową obniżką VAT, więc Pacioli odejmuje tylko obniżony VAT, o {amount} mniej niż przy pełnej stawce. Jeśli ich faktury nie miały obniżki, {amount} tego VAT może nie być należne. Nie znaleźliśmy przepisu, który mówi to o działalności gospodarstwa: zapytaj księgowego przed złożeniem.',
   },
   cutReturnMayBeLow: {
-    en: 'Goods that may have been sold with the cut came back in this period: {documents}. Unless the revenue you entered is already less this return, this VAT can be up to {amount} too low. Ask your accountant before you file.',
-    vi: 'Trong kỳ này có hàng bị trả lại mà khi bán có thể đã được giảm thuế: {documents}. Nếu doanh thu bạn nhập chưa trừ phần trả lại này, số thuế GTGT này có thể thấp hơn tới {amount}. Hãy hỏi kế toán trước khi nộp tờ khai.',
-    pl: 'W tym okresie wróciły towary, które mogły być sprzedane z obniżką: {documents}. Jeśli wpisany przychód nie jest już pomniejszony o ten zwrot, ten VAT może być za niski nawet o {amount}. Zapytaj księgowego przed złożeniem.',
+    en: 'Goods that may have been sold with the cut came back: {documents}. Unless the revenue you entered is already less this return, this VAT can be up to {amount} too low. Ask your accountant before you file.',
+    vi: 'Có hàng bị trả lại mà khi bán có thể đã được giảm thuế: {documents}. Nếu doanh thu bạn nhập chưa trừ phần trả lại này, số thuế GTGT này có thể thấp hơn tới {amount}. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    pl: 'Wróciły towary, które mogły być sprzedane z obniżką: {documents}. Jeśli wpisany przychód nie jest już pomniejszony o ten zwrot, ten VAT może być za niski nawet o {amount}. Zapytaj księgowego przed złożeniem.',
   },
   cutReturnNoSale: {
     en: '{documents} doesn’t say which sale came back. If that sale had the temporary VAT cut, this VAT is too low by a fifth of the full-rate VAT on it. Ask your accountant before you file.',
@@ -697,9 +698,9 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: '{documents} dotyczy zwrotu sprzedaży z okresu od lipca do grudnia 2025. Jeśli miała ona czasową obniżkę VAT, ten VAT jest za niski o jedną piątą VAT według pełnej stawki od zwrotu. Zapytaj księgowego przed złożeniem.',
   },
   returnOfYearWithoutVat: {
-    en: 'Goods sold in {year} came back in this period: {documents}. These books show {year} at 1 billion đồng or less, so no VAT or personal income tax on those sales. The return lowers this period’s VAT by {vat}{andPit}. Whether it may is a question for your accountant, before you file.',
-    vi: 'Trong kỳ này có hàng bán năm {year} bị trả lại: {documents}. Theo sổ này, doanh thu năm {year} từ 1 tỷ đồng trở xuống nên không phải nộp thuế GTGT và thuế TNCN trên các khoản bán đó. Phần trả lại làm giảm {vat} thuế GTGT{andPit} của kỳ này. Có được giảm hay không, hãy hỏi kế toán trước khi nộp tờ khai.',
-    pl: 'W tym okresie wróciły towary sprzedane w {year}: {documents}. Według tych ksiąg przychód {year} wyniósł najwyżej 1 mld đồng, więc od tej sprzedaży nie było VAT ani podatku dochodowego. Zwrot obniża VAT tego okresu o {vat}{andPit}. Czy może, zapytaj księgowego przed złożeniem.',
+    en: 'Goods sold in {year} came back: {documents}. These books show {year} at 1 billion đồng or less, so no VAT or personal income tax on those sales. The return lowers this period’s VAT by {vat}{andPit}. Whether it may is a question for your accountant, before you file.',
+    vi: 'Có hàng bán năm {year} bị trả lại: {documents}. Theo sổ này, doanh thu năm {year} từ 1 tỷ đồng trở xuống nên không phải nộp thuế GTGT và thuế TNCN trên các khoản bán đó. Phần trả lại làm giảm {vat} thuế GTGT{andPit} của kỳ này. Có được giảm hay không, hãy hỏi kế toán trước khi nộp tờ khai.',
+    pl: 'Wróciły towary sprzedane w {year}: {documents}. Według tych ksiąg przychód {year} wyniósł najwyżej 1 mld đồng, więc od tej sprzedaży nie było VAT ani podatku dochodowego. Zwrot obniża VAT tego okresu o {vat}{andPit}. Czy może, zapytaj księgowego przed złożeniem.',
   },
   cutReturnedColumn: {
     en: 'In all, [14] is {full} at the full rate{lessCut}, plus {amount}: for goods sold with the temporary cut that came back, only the reduced VAT comes off.',
@@ -720,6 +721,11 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     en: ' and {pit} personal income tax',
     vi: ' và {pit} thuế TNCN',
     pl: ' i {pit} podatku dochodowego',
+  },
+  plusBack: {
+    en: ', plus {back} for goods that came back',
+    vi: ', cộng {back} cho hàng bị trả lại',
+    pl: ', plus {back} za towary, które wróciły',
   },
   lessCut: {
     en: ', less the cut of {cut}',

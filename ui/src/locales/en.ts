@@ -5851,8 +5851,8 @@ export default language({
     'householdTax.cut.change': 'Change revenue invoiced with the VAT cut',
     'householdTax.cut.rowOff': 'VAT cut (Decree 174/2025)',
     'householdTax.cut.rowNet': 'VAT after the cut',
-    'householdTax.cut.rowStays': 'Not taken off: goods sold with the VAT cut came back',
-    'householdTax.cut.rowLeft': 'VAT with that',
+    'householdTax.cut.rowStays': 'Added back: the VAT cut on goods that came back',
+    'householdTax.cut.rowLeft': 'VAT with that added',
     // issue 112 (task vn12): the income tax by each method, side by side.
     'nav.cooperativeRevenueTax': 'Cooperative tax on revenue',
     'nav.about.cooperativeRevenueTax': 'Preview CIT on taxable revenue for a cooperative.',

@@ -673,7 +673,7 @@ watch(
               <td role="cell">{{ t('householdTax.cut.rowStays') }}</td>
               <td role="cell" class="cell-none"></td>
               <td role="cell" class="num hh-tax-fig">
-                {{ money(vatOff.stays) }}
+                +{{ money(vatOff.stays) }}
               </td>
               <td v-if="pitShown" role="cell" class="cell-none"></td>
             </tr>

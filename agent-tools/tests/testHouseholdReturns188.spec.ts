@@ -287,7 +287,7 @@ test('188: sold with the cut in 2026, back in 2027: only the reduced VAT comes o
   );
   const { en } = words(x, 'cutReturned');
   t.ok(
-    en.includes(`this period: ${note}.`) &&
+    en.includes(`came back: ${note}.`) &&
       (en.match(/200[,.]000/g) ?? []).length === 2,
     en
   );
@@ -392,6 +392,12 @@ test('188: inside 2026', async (t) => {
     [x.totals.vat, x.vatCut.full, x.vatCut.cut, x.cutReturned.amount],
     [M(4.6), M(5), M(0.6), M(0.2)],
     'a cut and a return in two groups: 5 − 0.6 + 0.2'
+  );
+  t.ok(
+    /5,000,000 at the full rate, less 600,000, plus 200,000 for goods/.test(
+      words(x, 'vatCutEntered').en
+    ),
+    words(x, 'vatCutEntered').en
   );
   const form = (await householdReturn(f, { quarter: '2026-Q4' })) as Any;
   t.ok(

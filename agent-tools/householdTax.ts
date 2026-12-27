@@ -1087,6 +1087,14 @@ export async function householdTax(
     note(vatCut.total.isNegative() ? 'vatCutEnteredBack' : 'vatCutEntered', {
       amount: amountText(vatCut.total.abs()),
       full: amountText(fullVat.abs()),
+      // Both given back or both owed: then it is added to what is said.
+      plusBack:
+        !addedBack.isZero() &&
+        addedBack.isNegative() === vatCut.total.isNegative()
+          ? fillReturnWords(HOUSEHOLD_TAX_WORDS.plusBack, {
+              back: amountText(addedBack.abs()),
+            })
+          : '',
     });
   if (vatCut?.dropped.length) {
     const sum = vatCut.dropped.reduce((a, l) => a.add(fyo.pesa(l.cut)), zero);
