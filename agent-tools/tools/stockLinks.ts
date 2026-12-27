@@ -64,7 +64,7 @@ import {
   vatCutShipped,
 } from '../vatCut';
 import { withControlFindings } from '../controls/findings';
-import { maybeInvoiced } from '../maybeInvoiced';
+import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
 import {
@@ -169,7 +169,11 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
       receipt ? 'purchase receipt' : 'shipment'
     } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
       receipt ? 'received' : 'shipped'
-    } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).`,
+    } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
+      receipt
+        ? ''
+        : ' Issue 405: `maybeShipped` ({ count, shipments }) names posted shipments to the same customer with the same item, from 31 days before the invoice on, or of its order, with units that no other invoice has: one may have been these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it was, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_stock_document). The approval shows them too (`maybeTwice`).'
+    }`,
     input,
     async run(ctx, raw: InferShape<typeof input.shape>, call) {
       const { fyo } = ctx;
@@ -233,8 +237,14 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
 }
 
 async function fromInvoiceResult(fyo: Fyo, doc: Doc) {
+  // Issue 405: goods that were shipped on their own already.
+  const maybe =
+    doc.schemaName === PURCHASE_RECEIPT
+      ? null
+      : await maybeShipped(doc);
   return {
     ...(await serializeStockDocument(fyo, doc)),
+    ...(maybe ? { maybeShipped: maybe } : {}),
     next: 'request_approval { schemaName, name }, then submit_document once approved',
   };
 }
@@ -307,7 +317,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
     }, then call again with lineTaxes. The item is never changed.${
       receipt
         ? " Issue 346, Vietnam: when the supplier bills one delivery in parts, call this again for the same receipt with the next bill's own series and number: the draft has the units that no bill is for yet; when the bill is for fewer, correct the quantity with update_draft_invoice. Issue 343, Vietnam: when the supplier bills units again that a posted debit note took off, call this for the same receipt with the new bill's own series and number: the draft has those units, and any never billed, at the receipt's price; correct the quantity when the bill is for fewer; `billedAgain` names the receipt, the units and the notes (tell the Human). `notBilled`: items left out, and why. At another price, the goods keep the old one and the difference stays on goods received, not yet invoiced: tell the Human that the accountant puts it right. Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
-        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 405: `maybeInvoiced` ({ count, invoices }) names posted invoices of the same customer with the same item, from 31 days before the shipment on, that are linked to no shipment: one may be for these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it is, discard_draft.'
+        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 405: `maybeInvoiced` ({ count, invoices }) names posted invoices of the same customer with the same item, from 31 days before the shipment on, or of its order, with units that no other shipment has: one may be for these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it is, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_invoice).'
     }`,
     input,
     async run(ctx, args: Record<string, unknown>, call) {
@@ -437,7 +447,7 @@ async function fromTransferResult(
   const maybe =
     doc.schemaName === PURCHASE_INVOICE
       ? null
-      : await maybeInvoiced(fyo, String(doc.backReference ?? ''));
+      : await maybeInvoiced(doc);
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),

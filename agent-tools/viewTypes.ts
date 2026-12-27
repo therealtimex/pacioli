@@ -1324,6 +1324,8 @@ export interface ApprovalView extends RulesView {
   billedAgain?: BilledAgainView;
   /** Issue 258: a recurring sale's period billed by hand too. Display only. */
   billedTwice?: BilledTwiceView;
+  /** Issue 405: its goods may be invoiced or shipped already. Display only. */
+  maybeTwice?: MaybeTwiceView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -1939,6 +1941,20 @@ export interface BilledAgainView {
   /** Bills after such a note, before this one. */
   before: string[];
   words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 405: agent-tools/maybeTwice.ts, on a draft made from a shipment or
+ * an invoice: `documents` are of the draft's own type, posted. */
+export interface MaybeTwiceView {
+  of: 'SalesInvoice' | 'Shipment';
+  /** All of them; `documents` has at most five. */
+  count: number;
+  documents: {
+    name: string;
+    date: string;
+    items: string[];
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Issue 258: agent-tools/billedTwice.ts, on a draft sale. */
@@ -2774,6 +2790,8 @@ export interface BatchView extends RulesView {
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
   /** Issue 258: as billedTwice, by document. Display only. */
   billedTwices?: ({ schemaName: string; name: string } & BilledTwiceView)[];
+  /** Issue 405: as maybeTwice, by document. Display only. */
+  maybeTwices?: ({ schemaName: string; name: string } & MaybeTwiceView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */

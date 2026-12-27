@@ -314,6 +314,12 @@ export interface BilledAgain {
   schemaName?: string;
   name?: string;
 }
+/** Issue 405; in a batch, with the document it is about. */
+export type MaybeTwice =
+  import('../../../agent-tools/viewTypes').MaybeTwiceView & {
+    schemaName?: string;
+    name?: string;
+  };
 /** Issue 258: agent-tools/viewTypes.ts BilledTwiceView. */
 export interface BilledTwice {
   recurring: boolean;
@@ -897,6 +903,8 @@ export interface Batch extends RulesView {
   billedAgains?: BilledAgain[];
   /** Issue 258: recurring sales billed by hand too; display only. */
   billedTwices?: BilledTwice[];
+  /** Issue 405: as maybeTwice, each with its document. */
+  maybeTwices?: MaybeTwice[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
   /** Issue 382: as fctGoods, each with its journal entry. */
@@ -1473,6 +1481,8 @@ export interface Approval extends RulesView {
   billedAgain?: BilledAgain;
   /** Issue 258: a recurring sale's period billed by hand too. */
   billedTwice?: BilledTwice;
+  /** Issue 405: its goods may be invoiced or shipped already. */
+  maybeTwice?: MaybeTwice;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
   /** Issue 382: agent-tools/fct/fctDraftNote.ts. */

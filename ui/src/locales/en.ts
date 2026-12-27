@@ -11227,6 +11227,10 @@ export default language({
       'The VAT here may not belong in your VAT return. Check it before you decide.',
     'contractorVat.aboveBatch':
       'Bills or debit notes to check: {count}. Their VAT may not belong in your VAT return.',
+    'maybeTwice.title': 'These goods may have been entered already',
+    'maybeTwice.above':
+      'Another posted document may be for the same goods. Compare the two before you decide.',
+    'maybeTwice.more': 'And {count} more.',
     'billedTwice.title': 'A customer may be billed twice',
     'billedTwice.above':
       'Another sale has the same item for the same period. Compare the two before you decide.',
