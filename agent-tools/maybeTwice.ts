@@ -193,18 +193,18 @@ async function sameGoods(
 }
 
 /** An answer to the agent: the words whole, and how many there are. */
-const answered = (its: Same) => its.documents.map(({ fact: _, ...x }) => x);
+const withoutFact = (its: Same) => its.documents.map(({ fact: _, ...x }) => x);
 
 /** For the answer of draft_invoice_from_shipment. */
 export async function maybeInvoiced(draft: Doc) {
   const its = await sameGoods(draft.fyo, SalesInvoice, draft);
-  return its && { count: its.count, invoices: answered(its) };
+  return its && { count: its.count, invoices: withoutFact(its) };
 }
 
 /** For the answer of draft_shipment_from_invoice. */
 export async function maybeShipped(draft: Doc) {
   const its = await sameGoods(draft.fyo, Shipment, draft);
-  return its && { count: its.count, shipments: answered(its) };
+  return its && { count: its.count, shipments: withoutFact(its) };
 }
 
 /** On an approval: a draft made from a shipment, or from an invoice. */
