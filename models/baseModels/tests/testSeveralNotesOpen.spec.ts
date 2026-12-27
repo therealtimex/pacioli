@@ -193,6 +193,16 @@ async function everyRow(fyo: Fyo) {
   return out;
 }
 
+/** The notes whose total the first opening put right (issue 413). */
+function totalsMended(dbPath: string) {
+  const db = new Database(dbPath, { readonly: true });
+  const rows = db
+    .prepare(`select referenceName from AuditRecord where kind = 'NoteTotal'`)
+    .all() as { referenceName: string }[];
+  db.close();
+  return new Set(rows.map((row) => row.referenceName));
+}
+
 /** Each document's total in the file, whatever its sign there; read only. */
 function totalsIn(dbPath: string) {
   const db = new Database(dbPath, { readonly: true });
@@ -263,11 +273,16 @@ for (const file of FILES) {
       'the same documents'
     );
     // To the cent: Frappe Books stored fractions of one.
+    const mended = totalsMended(dbPath);
     t.deepEqual(
-      now.filter(({ total }, i) => Math.abs(total - made[i].total) > 0.00501),
+      now.filter(
+        ({ name, total }, i) =>
+          !mended.has(name) && Math.abs(total - made[i].total) > 0.00501
+      ),
       [],
-      'each total is what the older program stored'
+      'each total is what the older program stored, or was put right'
     );
+    t.equal(mended.size, file === 'books-v0.31.0' ? 3 : 0, 'and those are few');
     await checkDocuments(t, fyo);
   });
 
