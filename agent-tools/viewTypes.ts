@@ -5061,6 +5061,12 @@ export interface GoodsDocument {
   credited?: string;
   /** A draft of the missing side. */
   draft?: string;
+  /**
+   * On the other list, of the same customer and item: these may be the same
+   * goods, without a link. At most five, of `maybeSameCount`.
+   */
+  maybeSame?: string[];
+  maybeSameCount?: number;
 }
 export interface GoodsAcross {
   count: number;

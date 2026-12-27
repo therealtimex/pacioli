@@ -35,6 +35,14 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
     d.cameBack && t('close.goodsBack', { date: day(d.cameBack) }),
     d.credited && t('close.goodsCredited', { date: day(d.credited) }),
     d.draft && t('close.goodsDraft', { name: d.draft }),
+    d.maybeSame &&
+      t('close.goodsMaybeSame', {
+        names:
+          d.maybeSame.join(', ') +
+          ((d.maybeSameCount ?? 0) > d.maybeSame.length
+            ? ` +${(d.maybeSameCount ?? 0) - d.maybeSame.length}`
+            : ''),
+      }),
   ];
   return {
     name: d.name,
@@ -44,6 +52,7 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
       ...[
         ...(d.others ?? []).map((o) => o.name),
         ...(d.draft ? [d.draft] : []),
+        ...(d.maybeSame ?? []),
       ].map((name) => ({ schemaName: other, name })),
     ],
   };

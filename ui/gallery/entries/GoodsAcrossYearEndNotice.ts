@@ -53,6 +53,34 @@ const show = (goods: Omit<GoodsAcrossYearEnd, 'lastDay' | 'currency'>) =>
   });
 const BOTH = { invoicedLater: later(2), notShipped: notShipped(1) };
 
+const maybeSame = (
+  of: GoodsAcross,
+  names: string[],
+  en: string
+): GoodsAcross => ({
+  ...of,
+  words: { ...of.words, en },
+  documents: of.documents.map((d) => ({
+    ...d,
+    maybeSame: names,
+    maybeSameCount: names.length,
+  })),
+});
+const SAME =
+  'has the same customer and the same goods; the list names it beside each. If it is the same sale, make no second invoice and no second shipment.';
+const MAYBE_SAME = {
+  notInvoiced: maybeSame(
+    some(1, 'SHPM', null, { en: '', vi: '', pl: '' }),
+    ['SINV-2008'],
+    `Shipped by 31/12/2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year. For 1 of these, there is an invoice without a shipment that ${SAME} First look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31/12/2026, from the shipment: then the revenue and the cost are in the same year.`
+  ),
+  notShipped: maybeSame(
+    notShipped(1),
+    ['SHPM-2008'],
+    `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost. For 1 of these, there is a shipment without an invoice that ${SAME}`
+  ),
+};
+
 export default defineEntry({
   id: 'goods-across-year-end',
   title: 'Goods on two sides of the year’s end',
@@ -72,6 +100,12 @@ export default defineEntry({
       kind: 'other',
       label: 'The same, in Vietnamese',
       render: () => as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => show(BOTH)),
+    },
+    {
+      id: 'maybe-same',
+      kind: 'other',
+      label: 'The same customer and item on both lists',
+      render: () => show(MAYBE_SAME),
     },
     {
       id: 'focus',

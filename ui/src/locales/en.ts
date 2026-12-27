@@ -8776,6 +8776,7 @@ export default language({
     'close.goodsShipped': 'shipped: {names}',
     'close.goodsBack': 'goods came back on {date}',
     'close.goodsDraft': 'a draft is waiting: {name}',
+    'close.goodsMaybeSame': 'may be the same goods as {names}',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',

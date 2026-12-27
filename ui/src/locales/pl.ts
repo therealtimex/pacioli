@@ -9208,6 +9208,7 @@ export default language({
     'close.goodsShipped': 'wydania: {names}',
     'close.goodsBack': 'towar wrócił {date}',
     'close.goodsDraft': 'czeka szkic: {name}',
+    'close.goodsMaybeSame': 'może to ten sam towar co {names}',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',

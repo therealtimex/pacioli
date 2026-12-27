@@ -72,6 +72,8 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
           date: '2026-12-30',
           revenue: '10000000.00',
           draft: 'SHPM-4',
+          maybeSame: ['SHPM-5', 'SHPM-6'],
+          maybeSameCount: 9,
         },
       ],
     },
@@ -82,6 +84,8 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
     'SalesInvoice/SINV-7',
     'SalesInvoice/SINV-9',
     'Shipment/SHPM-4',
+    'Shipment/SHPM-5',
+    'Shipment/SHPM-6',
   ]);
   for (const part of [
     'Shipped, invoiced later',
@@ -91,6 +95,7 @@ test('issues 405, 409: each kind says its words and its documents', async (t) =>
     'Invoiced, no shipment',
     'Its words, two.',
     'a draft is waiting: SHPM-4',
+    'may be the same goods as SHPM-5, SHPM-6 +7',
   ])
     t.ok(text.includes(part), part);
   t.notOk(text.includes('undefined'), text);

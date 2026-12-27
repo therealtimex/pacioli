@@ -8606,6 +8606,7 @@ export default language({
     'close.goodsShipped': 'phiếu xuất kho: {names}',
     'close.goodsBack': 'có hàng trả lại ngày {date}',
     'close.goodsDraft': 'có bản nháp đang chờ: {name}',
+    'close.goodsMaybeSame': 'có thể là cùng số hàng với {names}',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
