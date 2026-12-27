@@ -208,6 +208,21 @@ test('a country with no rules: its liability tax accounts, undated', async (t) =
     ['1900.00', 'none', true],
     'its balance, with no date'
   );
+  const others = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Liability', accountType: 'Tax', isGroup: false },
+    })) as { name: string }[]
+  ).filter((a) => a.name !== taxAcc);
+  t.ok(
+    others.length,
+    `${others.length} more tax accounts, with nothing on them`
+  );
+  t.deepEqual(
+    [...r.obligations, ...r.credits, ...r.unknown].map((x: Any) => x.label),
+    [taxAcc],
+    'and none of those is named'
+  );
   t.end();
 });
 

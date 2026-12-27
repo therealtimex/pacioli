@@ -349,15 +349,20 @@ test('231b: each file is copied once; a file changed on disk is not kept; a bad 
       ],
       'the period-close check lists them'
     );
-    const outside = await run(opened, 'get_period_close_check', {
-      fromDate: '2026-07-01',
-      toDate: '2026-07-31',
-    });
-    t.deepEqual(
-      [outside.missingSourceFiles, outside.sourceFilesNotKept],
-      [undefined, undefined],
-      'a period without them: neither key'
-    );
+    for (const [fromDate, toDate] of [
+      ['2026-07-01', '2026-07-31'],
+      ['2026-05-01', '2026-05-31'],
+    ]) {
+      const outside = await run(opened, 'get_period_close_check', {
+        fromDate,
+        toDate,
+      });
+      t.deepEqual(
+        [outside.missingSourceFiles, outside.sourceFilesNotKept],
+        [undefined, undefined],
+        `${fromDate}: a period before or after them: neither key`
+      );
+    }
   } finally {
     await opened.close();
   }
