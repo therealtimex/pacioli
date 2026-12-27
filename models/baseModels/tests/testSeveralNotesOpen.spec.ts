@@ -134,10 +134,23 @@ async function figures(doc: Invoice) {
 /**
  * Whether a document's taxable amounts are its own, which the VAT lists show:
  * without tax its total, and nothing where all of each line is taken off.
- * A last note from Frappe Books gave its own lines, not what an earlier one left.
+ * A last note from Frappe Books gave its own lines, not what an earlier one left:
+ * there it is those to the cent, with tax as well (issue 133).
  */
 async function besideItsTotal(doc: Invoice) {
   if (doc.discountPercent || doc.setDiscountAmount) return null;
+  if (path.basename(doc.fyo.db.dbPath!).startsWith('books-')) {
+    const its = (await doc.postedBases()).map((base) =>
+      Number(base.abs().round(2))
+    );
+    const lines = doc.items!.map((item) =>
+      Number(item.amount!.abs().sub(doc.getDiscountAmount(item).abs()).round(2))
+    );
+    checked.push(doc.name!);
+    return String(its) === String(lines)
+      ? null
+      : `${doc.name!}: ${String(lines)}, but taxable ${String(its)}`;
+  }
   const free = doc.items!.every((item) => item.itemDiscountPercent === 100);
   if (doc.taxes?.length && !free) return null;
   const taxable = (await doc.postedBases()).reduce((a, b) => a + b.float, 0);
@@ -251,6 +264,17 @@ async function checkDocuments(t: tape.Test, fyo: Fyo) {
   }
   t.deepEqual(wrong, [], 'taxable amounts are those of its own lines');
   t.ok(checked.length > 10, `taxable amounts looked at: ${checked.length}`);
+  if (path.basename(fyo.db.dbPath!).startsWith('books-')) return;
+  // Pacioli's last note takes the rest: 59.99 less 30.00.
+  for (const { schemaName, name, notes } of all) {
+    const get = async (each: string) =>
+      (await fyo.doc.getDoc(schemaName, each)) as Invoice;
+    const line = (await get(name)).items![0];
+    if (line.itemDiscountPercent !== 10 || notes.length !== 2) continue;
+    if ((await get(name)).setDiscountAmount) continue;
+    const last = (await (await get(notes[1])).postedBases())[0];
+    t.equal(last.round(2), '-29.99', `${notes[1]} takes the rest`);
+  }
 }
 
 for (const file of FILES) {
@@ -282,7 +306,7 @@ for (const file of FILES) {
       [],
       'each total is what the older program stored, or was put right'
     );
-    t.equal(mended.size, file === 'books-v0.31.0' ? 3 : 0, 'and those are few');
+    t.equal(mended.size, file === 'books-v0.31.0' ? 16 : 0, 'and only those');
     await checkDocuments(t, fyo);
   });
 
@@ -296,10 +320,36 @@ for (const file of FILES) {
   });
 }
 
+// Nine of ten came back in Frappe Books. What is left has the note's own rows,
+// and its own lines alone would come to 134.91.
+test('a last note posted here takes the rest, as its draft said', async (t) => {
+  const dbPath = path.join(tmp, 'here.books.db');
+  fs.writeFileSync(
+    dbPath,
+    gunzipSync(fs.readFileSync(path.join(FOLDER, 'books-v0.37.0.db.gz')))
+  );
+  const fyo = await openFile(dbPath);
+  const sale = (await documentsOf(fyo)).find((doc) => doc.notes.length === 9)!;
+  const get = async (name: string) =>
+    (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name)) as Invoice;
+  const bases = async (doc: Invoice) =>
+    (await doc.postedBases()).map((base) => base.round(2));
+  const note = (await (await get(sale.name)).getReturnDoc())!;
+  note.returnReason = 'Goods returned (test)';
+  await note.runFormulas();
+  await note.sync();
+  t.deepEqual(await bases(note), ['-3.06', '-134.95'], 'the draft');
+  await note.submit();
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
+  const posted = await get(note.name!);
+  t.ok(posted.submitted, `${note.name!} is posted`);
+  t.deepEqual(await bases(posted), ['-3.06', '-134.95'], 'and once posted');
+});
+
 // No program is known that leaves a posted note without ledger rows: even one
 // of nothing has its row of 0.00. So they are taken out of the file here.
 test('notes of nothing, without ledger rows', async (t) => {
-  const dbPath = path.join(tmp, 'no-rows.books.db');
+  const dbPath = path.join(tmp, 'books-no-rows.books.db');
   fs.writeFileSync(
     dbPath,
     gunzipSync(fs.readFileSync(path.join(FOLDER, 'books-v0.37.0.db.gz')))
