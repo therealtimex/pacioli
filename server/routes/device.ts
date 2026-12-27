@@ -12,6 +12,7 @@ import {
   ApproverWho,
   authorizeApproverWho,
   credentialOf,
+  deviceOf,
 } from '../../agent-tools/approverHttp';
 import { enteredPerson } from '../../agent-tools/asking/acts';
 import { companyCopy, passkeysInBooks } from '../../agent-tools/companyCopy';
@@ -144,6 +145,7 @@ async function hereOf(ctx: RouteContext): Promise<Omit<Asked, 'body'>> {
       company: { id: currentCompanyId(), name: String(name?.value ?? '') },
       origin,
       rpId,
+      browser: deviceOf(who),
       who: {
         approverCredential: credentialOf(who),
         approverId:

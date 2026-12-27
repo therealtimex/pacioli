@@ -6,7 +6,6 @@
 import test from 'tape';
 import {
   hashPassword,
-  isOutdated,
   makePassphrase,
   passphraseOf,
   passwordFault,
@@ -66,8 +65,6 @@ test('414: a password fits its user, its key and nothing else', async (t) => {
     true,
     'the same letters from another keyboard'
   );
-  t.equal(isOutdated(stored), false, "today's costs");
-  t.equal(isOutdated(stored.replace('$65536$', '$32768$')), true, 'lower ones');
 });
 
 test('414: somebody unknown takes as long as somebody known', async (t) => {

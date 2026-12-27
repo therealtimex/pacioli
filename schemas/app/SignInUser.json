@@ -1,0 +1,113 @@
+{
+  "name": "SignInUser",
+  "label": "User",
+  "naming": "manual",
+  "create": false,
+  "description": "Issue 414: somebody who signs in with a name and a password: the owner, or a person whose sign-in (`signIn`) the rules and the record name. The password itself is nowhere: agent-tools/passwords.ts says what `secretHash` is. Signed with the owner's approver key over the row as stored.",
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "signIn",
+      "label": "Sign-in",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "secretHash",
+      "label": "Secret Hash",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "isTemporary",
+      "label": "Temporary Passphrase",
+      "fieldtype": "Check",
+      "readOnly": true,
+      "default": false
+    },
+    {
+      "fieldname": "setAt",
+      "label": "Set At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "expiresAt",
+      "label": "Expires At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "madeAt",
+      "label": "Made At",
+      "fieldtype": "Datetime",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "madeBy",
+      "label": "Made By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "checkNumber",
+      "label": "Number On Their Screen",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "confirmedAt",
+      "label": "Confirmed At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "confirmedBy",
+      "label": "Confirmed By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "endedAt",
+      "label": "Ended At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "endedBy",
+      "label": "Ended By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "endReason",
+      "label": "End Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Key Id",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
+    }
+  ],
+  "keywordFields": ["name", "signIn"]
+}

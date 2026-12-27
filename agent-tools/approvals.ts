@@ -92,9 +92,11 @@ import {
 } from './selfApproval';
 import { eventsView } from './approvalEvents';
 import {
+  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   assertCredentialLive,
+  BROWSER_ENDED_WORDS,
   lapseNow,
   signInEndOf,
   unverifiedWords,
@@ -1075,6 +1077,8 @@ export interface ApprovalRecord extends PasskeyColumns {
    * before #95, all with the owner key.
    */
   approverCredential: string | null;
+  /** Issue 414: the browser (SIB-…) it was decided in, if any; signed. */
+  approverDevice: string | null;
   /**
    * Issue 359: the version of the approval rules it was judged under, and
    * that version's hash; both signed. Null without rules.
@@ -1125,6 +1129,7 @@ export const APPROVAL_SIGNED_FIELDS = [
   'approverId',
   'approverKind',
   'approverCredential',
+  'approverDevice',
   'decisionReason',
   'decidedAt',
   'draftedBy',
@@ -1169,6 +1174,7 @@ export function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     approverCredential: (row.approverCredential as string) || null,
+    approverDevice: (row.approverDevice as string) || null,
     rulesVersion: (row.rulesVersion as number) || null,
     rulesHash: (row.rulesHash as string) || null,
     ...passkeyColumnsOf(row),
@@ -1286,6 +1292,7 @@ function signaturePayload(a: {
   selfApproved?: boolean;
   posting?: PostingLine[] | null;
   approverCredential?: string | null;
+  approverDevice?: string | null;
   draftedFor?: string | null;
   rulesVersion?: number | null;
   rulesHash?: string | null;
@@ -1300,6 +1307,8 @@ function signaturePayload(a: {
     ...(a.approverCredential
       ? { approverCredential: a.approverCredential }
       : {}),
+    // Issue 414: and the browser it was decided in, only where there is one.
+    ...(a.approverDevice ? { approverDevice: a.approverDevice } : {}),
     // #95 P2: an agent's request drafted for someone signs whom, and its
     // self-approval (a v2/v4 row's flag isn't signed otherwise).
     ...(a.draftedFor && !a.draftedBy
@@ -3401,11 +3410,13 @@ async function decideApprovalNow(
   // every caller before #95) or a named approver's APC id.
   credential = 'owner',
   // Issue 360: what their passkey signed of it (passkeyDecisions.ts).
-  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS
+  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS,
+  // Issue 414: the browser (SIB-…) of whoever signed in with a password.
+  approverDevice: string | null = null
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   // #95 S3-1: the sign-in still live now, at the head of the queue.
-  await assertCredentialLive(fyo, credential);
+  await assertCredentialLive(fyo, credential, approverDevice);
   const approval = await getApproval(fyo, id);
   if (!approval) {
     throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, {
@@ -3676,6 +3687,7 @@ async function decideApprovalNow(
     decisionReason: input.reason,
     decidedAt,
     approverCredential: storedCredential,
+    approverDevice,
     ...under,
     ...given,
   };
@@ -3715,6 +3727,7 @@ async function decideApprovalNow(
       signature: sign(token, signed),
       keyId: keyIdFor(token),
       approverCredential: storedCredential,
+      approverDevice,
       ...under,
       ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
@@ -3743,6 +3756,7 @@ async function decideApprovalNow(
           budget: approval.name,
           superseded,
           ...(storedCredential ? { approverCredential: storedCredential } : {}),
+          ...(approverDevice ? { approverDevice } : {}),
         },
       });
     }
@@ -3759,6 +3773,7 @@ async function decideApprovalNow(
           decision: input.decision,
           replacement: approval.replacement,
           ...(storedCredential ? { approverCredential: storedCredential } : {}),
+          ...(approverDevice ? { approverDevice } : {}),
         },
       });
     // Issue 259: kept only if it posts, tried with this very approval.
@@ -4065,6 +4080,8 @@ export async function findCurrentApproval(
     action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   // #95: which lapses were a named approver's revocation (the words differ).
   const revokedLapses = new Set<string>();
+  // Issue 414: or the end of the browser it was approved in.
+  const browserLapses = new Set<string>();
   let unverified: ApprovalRecord | null = null;
   for (const a of matching) {
     if (a.status !== 'approved') continue;
@@ -4075,6 +4092,7 @@ export async function findCurrentApproval(
     if (lapse) {
       lapsed.add(a.id);
       if (lapse.code === APPROVER_REVOKED) revokedLapses.add(a.id);
+      if (lapse.code === APPROVER_BROWSER_ENDED) browserLapses.add(a.id);
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED) unverified ??= a;
     } else if (
       orderCreated &&
@@ -4118,6 +4136,10 @@ export async function findCurrentApproval(
         ? `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
           )} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new approval: another approver decides it. Nothing was posted.`
+        : browserLapses.size === lapsed.size
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed: ${BROWSER_ENDED_WORDS}; it posts nothing. Request a new approval. Nothing was posted.`
         : `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
           )} lapsed when its draft was discarded after a refused submit${
@@ -4126,12 +4148,17 @@ export async function findCurrentApproval(
                   ...revokedLapses,
                 ].join(', ')})`
               : ''
+          }${
+            browserLapses.size
+              ? `, or ${BROWSER_ENDED_WORDS}: ${[...browserLapses].join(', ')}`
+              : ''
           }; it posts nothing. Request a new approval. Nothing was posted.`,
       {
         ...base,
         approvalIds: [...lapsed],
         lapsed: true,
         ...(revokedLapses.size ? { approverRevoked: [...revokedLapses] } : {}),
+        ...(browserLapses.size ? { browserEnded: [...browserLapses] } : {}),
       }
     );
   }

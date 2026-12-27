@@ -97,6 +97,13 @@ export type AgentToolErrorCode =
   | 'APPROVER_TOKEN_INVALID'
   // Issue 365: a person's sign-in that the owner's key didn't sign.
   | 'SIGN_IN_UNVERIFIED'
+  // Issue 414: a name and a password that don't fit, or too many tries; the
+  // owner's browser that ended; what only the approver key itself does.
+  | 'SIGN_IN_REFUSED'
+  | 'SIGN_IN_WAIT'
+  | 'OWNER_SIGN_IN_ENDED'
+  | 'KEY_ITSELF'
+  | 'PASSWORD_AGAIN'
   | 'OWNER_ONLY'
   | 'APPROVER_NAME_MISMATCH'
   | 'READ_NOT_RECORDED'
@@ -230,11 +237,17 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'VIEWER_TOKEN_INVALID':
     case 'APPROVER_TOKEN_INVALID':
     case 'SIGN_IN_UNVERIFIED':
+    case 'SIGN_IN_REFUSED':
+    case 'OWNER_SIGN_IN_ENDED':
       return 401;
+    case 'SIGN_IN_WAIT':
+      return 429;
     case 'FORBIDDEN':
     case 'CASHIER_NOT_ALLOWED':
     case 'VIEWER_NOT_ALLOWED':
     case 'OWNER_ONLY':
+    case 'KEY_ITSELF':
+    case 'PASSWORD_AGAIN':
     case 'APPROVER_NAME_MISMATCH':
       return 403;
     case 'TOOL_NOT_FOUND':

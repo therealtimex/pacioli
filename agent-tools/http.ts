@@ -37,6 +37,7 @@ import {
   personShapeOf,
 } from './personCredential';
 import { invokeAgentTool, serialized } from './invoke';
+import { isOwnerBrowserShaped } from './signInUsers';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
 import type { BooksChanged, CompanyCopyView } from './viewTypes';
@@ -98,6 +99,14 @@ function authorize(
     return new AgentToolError(
       'CASHIER_NOT_ALLOWED',
       "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential."
+    );
+  }
+  // Issue 414: nor the browser that the owner signed in to with a password.
+  if (isOwnerBrowserShaped(bearer)) {
+    return new AgentToolError(
+      'FORBIDDEN',
+      "The owner's signed-in browser is not accepted on the agent-tools surface: it is a person's. Agents use their own credentials.",
+      { reason: 'owner_key' }
     );
   }
   // #95 (plan-95 §2): nor a named approver's or a viewer's, on loopback or

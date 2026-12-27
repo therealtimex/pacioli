@@ -17,6 +17,10 @@ import { noteApproverKeys } from './approverKeys';
 import { expireWhatIfCopies } from './whatifOnOpen';
 import { keepAgentKeyMemory } from './agentKeyMemory';
 import { keepEndMemory, noteEndsAtStop } from './ledgerEndMemory';
+import {
+  isOwnerBrowserShaped,
+  OWNER_BROWSER_PREFIX,
+} from '../agent-tools/signInUsers';
 import { keepRulesMemory, setAsideKeptRules } from './rulesMemory';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
@@ -41,6 +45,7 @@ import {
 } from './companyCopyPlace';
 import { keepAskingNote } from './askingNote';
 import { refuseInCopy } from './copyGuard';
+import { admitOwnersPassword } from './ownerPasswordMay';
 import {
   lookForDueChecks,
   startBooksChecks,
@@ -108,6 +113,12 @@ export async function startServer(
         `${name} starts with the prefix of a named approver's or a viewer's sign-in (${APPROVER_TOKEN_PREFIX}, ${VIEWER_TOKEN_PREFIX}): make a new token`
       );
   }
+  // Issue 414: nor of a browser that the owner signed in to.
+  for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'])
+    if (isOwnerBrowserShaped(process.env[name]?.trim()))
+      throw new Error(
+        `${name} starts with ${OWNER_BROWSER_PREFIX}, the prefix of the owner's signed-in browser: make a new token`
+      );
   const router = new Router();
   registerRoutes(router);
   watchWrites();
@@ -115,6 +126,8 @@ export async function startServer(
   router.guardWrites(passkeyGuard(router));
   // Issue 376: a copy that is read only refuses before anything is asked.
   router.checkWrites(refuseInCopy);
+  // Issue 414: the owner's password opens only what is listed.
+  router.checkPasswords(admitOwnersPassword);
 
   const server = http.createServer((req, res) => {
     void router.handle(req, res);

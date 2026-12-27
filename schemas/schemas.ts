@@ -128,6 +128,8 @@ import ApproverPasskey from './app/ApproverPasskey.json';
 import ApproverChange from './app/ApproverChange.json';
 import PasskeyChallenge from './app/PasskeyChallenge.json';
 import ApproverCredential from './app/ApproverCredential.json';
+import SignInBrowser from './app/SignInBrowser.json';
+import SignInUser from './app/SignInUser.json';
 import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
@@ -362,6 +364,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   ApproverChange as Schema,
   PasskeyChallenge as Schema,
   ApproverCredential as Schema,
+  SignInUser as Schema,
+  SignInBrowser as Schema,
   CredentialRead as Schema,
   AgentApprovalEvent as Schema,
 

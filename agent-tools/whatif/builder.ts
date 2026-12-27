@@ -15,6 +15,8 @@
  * Any failure removes the temporary file; the books are only read.
  *
  * The scrub: a copy can't act for the company.
+ * - Issue 414: users who sign in with a password, and their browsers
+ *   (SignInUser, SignInBrowser): removed.
  * - Named approvers' and viewers' sign-ins (ApproverCredential) and
  *   cashiers' (TillCashier): digest emptied (no token hashes to '') and
  *   revoked (WHATIF_COPY), the
@@ -248,6 +250,9 @@ function scrub(db: Db, now: string): Scrubbed {
   // Issue 310: other people's addresses and answers have no use in a trial.
   // Overwritten: the copy stays when somebody is removed from the books.
   db.pragma('secure_delete = ON');
+  // Issue 414: nor who signs in with a password, or where.
+  for (const table of ['SignInUser', 'SignInBrowser'])
+    if (tables.has(table)) db.prepare(`DELETE FROM "${table}"`).run();
   for (const table of ASKING_TABLES)
     if (tables.has(table)) db.prepare(`DELETE FROM "${table}"`).run();
   if (tables.has('SourceFileLink')) {

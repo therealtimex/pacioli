@@ -199,6 +199,24 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/view/pit-finalisation': { why: 'A read.' },
   'POST /api/view/pit-return': { why: 'A read.' },
 
+  /* Issue 414. Making the owner's account isn't here: it waits. */
+  'POST /api/sign-in': {
+    why: 'It opens what the person may do, and nothing that waits for a passkey.',
+  },
+  'POST /api/owner-account/prepare': {
+    why: 'A password made ready; the account is made by a request that waits.',
+  },
+  'POST /api/owner-account/confirm': { why: 'It changes nothing.' },
+  'POST /api/owner-account/change-password': {
+    why: 'It asks for the present password, and the new one opens the same.',
+  },
+  'POST /api/owner-account/browsers/end': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+  'POST /api/owner-account/sign-out': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+
   /* The till. */
   'POST /api/till/cashiers': { why: 'A cashier never decides.' },
   'POST /api/till/cashiers/:id/revoke': { why: 'A cashier never decides.' },

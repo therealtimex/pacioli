@@ -309,6 +309,25 @@ test('setup: a Vietnamese company on file, e-invoicing on, sign-ins, open and us
     madeAt: at,
     madeBy: 'owner',
   });
+  // Issue 414: and the owner's account, with the browser they are signed in to.
+  await fyo.db.insert('SignInUser', {
+    ...base,
+    name: 'USR-0001',
+    signIn: 'owner',
+    secretHash: 'c'.repeat(64),
+    isTemporary: false,
+    setAt: at,
+    madeAt: at,
+    madeBy: 'owner',
+  });
+  await fyo.db.insert('SignInBrowser', {
+    ...base,
+    name: 'SIB-0001',
+    user: 'USR-0001',
+    signIn: 'owner',
+    tokenDigest: 'd'.repeat(64),
+    madeAt: at,
+  });
   await fyo.db.insert('CredentialRead', {
     ...base,
     name: 'CRR-0001',
@@ -410,13 +429,19 @@ test('create_whatif: a copy in the company folder, marked, private, scrubbed; th
         'SELECT tokenDigest, revokeReason, revokedAt IS NOT NULL AS revoked FROM TillCashier'
       ),
       query(file, 'SELECT count(*) AS n FROM CredentialRead')[0].n,
+      query(file, 'SELECT count(*) AS n FROM SignInUser')[0].n,
+      query(file, 'SELECT count(*) AS n FROM SignInBrowser')[0].n,
+      ['c', 'd'].filter((x) => fs.readFileSync(file).includes(x.repeat(64))),
     ],
     [
       [{ tokenDigest: '', revokeReason: 'WHATIF_COPY', revoked: 1 }],
       [{ tokenDigest: '', revokeReason: 'WHATIF_COPY', revoked: 1 }],
       0,
+      0,
+      0,
+      [],
     ],
-    'sign-ins: no digest, revoked WHATIF_COPY; credential reads gone'
+    'sign-ins: no digest, revoked WHATIF_COPY; credential reads, users and their browsers gone, with every byte of what they sign in with'
   );
   t.deepEqual(
     [file, dbPath].map((f) => [

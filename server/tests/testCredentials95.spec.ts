@@ -492,6 +492,8 @@ const PUBLIC = new Set([
   'GET /api/health',
   'GET /api',
   'GET /api/sign-in-help',
+  // Issue 414: whoever signs in has no sign-in yet; the name and password say.
+  'POST /api/sign-in',
   'GET /',
   'GET /assets/:file',
   'GET /pdf-frame/:file',

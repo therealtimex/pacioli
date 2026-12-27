@@ -9,6 +9,7 @@ import { approverToken, keyIdFor, requireApproverToken } from './approvals';
 import { openCompanyOf } from './companyContext';
 import { AgentToolError } from './errors';
 import { SIGN_IN_UNVERIFIED_WORDS, loadedSignInOf } from './personCredential';
+import { isBrowserIn } from './signInUsers';
 import {
   keyReplacedAt,
   recordedRevokes,
@@ -18,6 +19,13 @@ import {
 
 export const APPROVER_REVOKED = 'APPROVER_REVOKED';
 export const APPROVER_SIGN_IN_UNVERIFIED = 'APPROVER_SIGN_IN_UNVERIFIED';
+/**
+ * Issue 414: the owner ended the browser that it was approved in. Always
+ * written down with that end; whoever signs out themselves lapses nothing.
+ */
+export const APPROVER_BROWSER_ENDED = 'APPROVER_BROWSER_ENDED';
+export const BROWSER_ENDED_WORDS =
+  'the owner ended the signed-in browser it was approved in before it posted (APPROVER_BROWSER_ENDED)';
 
 export interface SignInEnd {
   code: typeof APPROVER_REVOKED | typeof APPROVER_SIGN_IN_UNVERIFIED;
@@ -91,8 +99,15 @@ export async function signInEndOf(
  */
 export async function assertCredentialLive(
   fyo: Fyo,
-  credential: string | null | undefined
+  credential: string | null | undefined,
+  /** Issue 414: the browser (SIB-…) it is done in, if by password. */
+  device: string | null = null
 ): Promise<void> {
+  if (device && !isBrowserIn(fyo, requireApproverToken(fyo), device))
+    throw new AgentToolError(
+      'OWNER_SIGN_IN_ENDED',
+      'The sign-in in this browser ended while the request waited: nothing was decided or posted. Sign in again.'
+    );
   if (!credential || credential === 'owner') return;
   requireApproverToken(fyo);
   const end = await signInEndOf(fyo, credential);

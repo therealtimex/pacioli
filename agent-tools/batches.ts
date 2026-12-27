@@ -242,6 +242,7 @@ import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, recordPricesPaid } from './approvalEvents';
 import {
+  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   UnverifiedLapse,
@@ -418,6 +419,8 @@ export interface BatchRecord extends PasskeyColumns {
   approverKind: ApproverKind | null;
   /** #95: the credential that decided (`owner` or `APC-…`); signed. */
   approverCredential: string | null;
+  /** Issue 414: the browser (SIB-…) it was decided in, if any; signed. */
+  approverDevice: string | null;
   /**
    * Issue 359: the version of the approval rules it was judged under, and
    * that version's hash; both signed. Null without rules.
@@ -750,6 +753,7 @@ function signedPayload(b: BatchRecord): string {
   const rules = { ...rulesSigned(b), ...passkeySigned(b) };
   if (
     !b.approverCredential &&
+    !b.approverDevice &&
     !Object.keys(forWhom).length &&
     !Object.keys(rules).length
   )
@@ -759,6 +763,8 @@ function signedPayload(b: BatchRecord): string {
     ...(b.approverCredential
       ? { approverCredential: b.approverCredential }
       : {}),
+    // Issue 414: and the browser it was decided in.
+    ...(b.approverDevice ? { approverDevice: b.approverDevice } : {}),
     ...forWhom,
     ...rules,
   });
@@ -815,6 +821,7 @@ export const BATCH_SIGNED_FIELDS = [
   'approverId',
   'approverKind',
   'approverCredential',
+  'approverDevice',
   'decisionReason',
   'decidedAt',
   'draftedBy',
@@ -845,6 +852,7 @@ export function rowToBatch(row: Record<string, unknown>): BatchRecord {
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     approverCredential: (row.approverCredential as string) || null,
+    approverDevice: (row.approverDevice as string) || null,
     rulesVersion: (row.rulesVersion as number) || null,
     rulesHash: (row.rulesHash as string) || null,
     ...passkeyColumnsOf(row),
@@ -4450,11 +4458,13 @@ async function decideBatchNow(
   // #95: `owner` (the company's approver key) or a named approver's APC id.
   credential = 'owner',
   // Issue 360: what their passkey signed of it (passkeyDecisions.ts).
-  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS
+  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS,
+  // Issue 414: the browser (SIB-…) of whoever signed in with a password.
+  approverDevice: string | null = null
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   // #95 S3-1: the sign-in still live now, at the head of the queue.
-  await assertCredentialLive(fyo, credential);
+  await assertCredentialLive(fyo, credential, approverDevice);
   const batch = await getBatch(fyo, id);
   if (!batch)
     throw new AgentToolError(
@@ -4867,6 +4877,7 @@ async function decideBatchNow(
     // #95: stored for a named approver only; the owner key's decision
     // signs byte for byte as before (batch-1/2/3).
     approverCredential: credential === 'owner' ? null : credential,
+    approverDevice,
     ...under,
     ...given,
   };
@@ -4906,6 +4917,7 @@ async function decideBatchNow(
       signature: sign(token, signed),
       keyId: keyIdFor(token),
       approverCredential: signed.approverCredential,
+      approverDevice,
       ...under,
       ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
@@ -5054,6 +5066,8 @@ export async function findBatchItemFor(
   lapsed: string[];
   /** #95: those of `lapsed` whose named approver was revoked before posting. */
   approverRevoked: string[];
+  /** Issue 414: those whose approver's browser the owner ended. */
+  browserEnded: string[];
   /** Issue 365: approved with a sign-in that the owner's key didn't sign. */
   unverified: UnverifiedLapse[];
   /** Task lp1 (#182): those lapsed because the approver key was replaced. */
@@ -5088,6 +5102,7 @@ export async function findBatchItemFor(
   const stale: string[] = [];
   const lapsed: string[] = [];
   const approverRevoked: string[] = [];
+  const browserEnded: string[] = [];
   const unverified: UnverifiedLapse[] = [];
   const keyReplaced: string[] = [];
   const postsDifferently: {
@@ -5118,6 +5133,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      browserEnded,
       unverified,
       keyReplaced,
       postsDifferently,
@@ -5146,6 +5162,7 @@ export async function findBatchItemFor(
     if (lapse) {
       lapsed.push(batch.id);
       if (lapse.code === APPROVER_REVOKED) approverRevoked.push(batch.id);
+      if (lapse.code === APPROVER_BROWSER_ENDED) browserEnded.push(batch.id);
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
         unverified.push({ id: batch.id, words: lapse.message });
       if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
@@ -5279,6 +5296,7 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
+      browserEnded,
       unverified,
       keyReplaced,
       postsDifferently,
@@ -5297,6 +5315,7 @@ export async function findBatchItemFor(
     stale,
     lapsed,
     approverRevoked,
+    browserEnded,
     unverified,
     keyReplaced,
     postsDifferently,

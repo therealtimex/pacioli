@@ -31,6 +31,7 @@ import { overReturnOf, staleReturnOf } from '../overReturn';
 import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 import {
+  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   lapseNow,
@@ -378,6 +379,7 @@ async function ownRefusal(
 /** What ends a batch for its approval's sake, not for a draft's. */
 const NOT_BY_POSTING: readonly string[] = [
   'APPROVER_KEY_REPLACED',
+  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
 ];

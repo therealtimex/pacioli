@@ -111,6 +111,15 @@ export type WriteCheck = (
 ) => Promise<{ status: number; payload: unknown } | null>;
 
 /**
+ * Issue 414: before the handler of every route of a company, reads too: what
+ * the owner's password opens (server/ownerPasswordMay.ts). It throws to refuse.
+ */
+export type PasswordCheck = (
+  route: { method: string; pattern: string },
+  ctx: RouteContext
+) => Promise<void>;
+
+/**
  * Issue 360: who may come in by this router, once the company is known and
  * before anything of the body is read. It throws to refuse.
  */
@@ -177,6 +186,12 @@ export class Router {
   #refuseWrite: WriteCheck | null = null;
   checkWrites(check: WriteCheck) {
     this.#refuseWrite = check;
+  }
+
+  #passwordCheck: PasswordCheck | null = null;
+  /** A router without it takes nobody's password: nothing admits it. */
+  checkPasswords(check: PasswordCheck) {
+    this.#passwordCheck = check;
   }
 
   /** Once, like the guard. */
@@ -352,6 +367,9 @@ export class Router {
           },
         };
 
+        // The agent tools refuse it themselves, and record that for the owner.
+        if (!route.options.noCompany && !route.options.agentSurface)
+          await this.#passwordCheck?.({ method, pattern: route.pattern }, ctx);
         const handle = async () => await route.handler(ctx);
         if (!this.#guard || method === 'GET' || method === 'HEAD')
           return await handle();

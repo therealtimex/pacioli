@@ -105,11 +105,15 @@ function noteForOwner(
       why === 'agent_key_always'
         ? why
         : 'remote_bad_key';
-  else if (p.code === 'FORBIDDEN' && why === 'approver_key')
-    reason = 'approver_key';
+  else if (
+    p.code === 'FORBIDDEN' &&
+    (why === 'approver_key' || why === 'owner_key')
+  )
+    reason = why;
   if (!reason) return;
   if (keylessList) return;
-  if (reason !== 'approver_key') recordCallWithoutKey(company.id, false);
+  if (reason !== 'approver_key' && reason !== 'owner_key')
+    recordCallWithoutKey(company.id, false);
   recordAgentRefusal(company.id, {
     reason,
     // '' is the manifest; 'invoke' names its tool in the body, unread here.

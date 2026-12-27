@@ -152,12 +152,6 @@ export async function passwordFits(
   return same && known !== null && !long;
 }
 
-/** Whether a good sign-in should store its password anew, with today's costs. */
-export function isOutdated(stored: string): boolean {
-  const costs = partsOf(stored)?.costs;
-  return !costs || costs.N !== COSTS.N || costs.p !== COSTS.p;
-}
-
 /* ------------------------------------------------------------------ */
 /* What a person may choose                                             */
 /* ------------------------------------------------------------------ */

@@ -50,6 +50,7 @@ import { companies } from './companies';
 import type { ApprovalListenerConfig } from './config';
 import { HttpError, Router, sendLast } from './http';
 import { refuseInCopy } from './copyGuard';
+import { admitOwnersPassword } from './ownerPasswordMay';
 import { passkeyGuard, refusalOf } from './passkeyGuard';
 import { DEVICE_ROUTES, register } from './routes/device';
 
@@ -187,6 +188,7 @@ export function deviceRouter(main: Router): Router {
   register(router, main);
   router.admitBy(admit);
   router.checkWrites(refuseInCopy);
+  router.checkPasswords(admitOwnersPassword);
   const guard = passkeyGuard(main);
   router.guardWrites((route, ctx, run) =>
     DEVICE_ROUTES.has(`${route.method} ${route.pattern}`)

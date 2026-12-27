@@ -15,14 +15,20 @@ export interface LapsedApproval {
  * single approval approved with their credential, not used, not lapsed;
  * a batch approved with it, with an item not posted, not lapsed.
  */
-export async function openApprovalsOf(
+export const openApprovalsOf = (fyo: Fyo, credential: string) =>
+  openApprovalsBy(fyo, { approverCredential: credential });
+/** Issue 414: the same, of what was approved in one browser (SIB-…). */
+export const openApprovalsIn = (fyo: Fyo, browser: string) =>
+  openApprovalsBy(fyo, { approverDevice: browser });
+
+async function openApprovalsBy(
   fyo: Fyo,
-  credential: string
+  by: { approverCredential: string } | { approverDevice: string }
 ): Promise<LapsedApproval[]> {
   const out: LapsedApproval[] = [];
   const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
     fields: ['name', 'referenceType', 'referenceName', 'consumedAt'],
-    filters: { approverCredential: credential, status: 'approved' },
+    filters: { ...by, status: 'approved' },
   })) as Record<string, unknown>[];
   for (const a of singles) {
     if (a.consumedAt) continue;
@@ -36,7 +42,7 @@ export async function openApprovalsOf(
   }
   const batches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
     fields: ['name'],
-    filters: { approverCredential: credential, status: 'approved' },
+    filters: { ...by, status: 'approved' },
   })) as { name: string }[];
   for (const b of batches) {
     const open = (await getBatchItems(fyo, b.name)).find((i) => !i.consumedAt);

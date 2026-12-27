@@ -36,6 +36,8 @@ const OUT: { [why: string]: string[] } = {
     'ControlSignOff',
     'CredentialRead',
     'PasskeyChallenge',
+    'SignInBrowser',
+    'SignInUser',
     'TillCashier',
   ],
   'a till or an e-invoice: the documents have the figures': [

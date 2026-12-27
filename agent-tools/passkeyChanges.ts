@@ -79,6 +79,8 @@ class Undo extends Error {}
 const UNTRIED = new Set([
   // Gives the new sign-in's token out, and lets it in at once.
   'POST /api/approvals/credentials',
+  // Issue 414: what ended with it is kept beside the company file as well.
+  'POST /api/owner-account',
   // Kept beside the company file as well.
   'POST /api/agent-access/always',
   // Issue 376: the same, and it ends what else is signed.

@@ -51,6 +51,7 @@ import {
 import { lapseOf, recordApprovalEvent } from './approvalEvents';
 import {
   APPROVER_SIGN_IN_UNVERIFIED,
+  BROWSER_ENDED_WORDS,
   UnverifiedLapse,
   forTillSession,
 } from './signInEnd';
@@ -599,6 +600,7 @@ function batchRefusal(
     stale: string[];
     lapsed: string[];
     approverRevoked?: string[];
+    browserEnded?: string[];
     unverified?: UnverifiedLapse[];
     keyReplaced?: string[];
     unedited?: {
@@ -697,6 +699,9 @@ function batchRefusal(
         lapsed: true,
         ...(batch.approverRevoked?.length
           ? { approverRevoked: batch.approverRevoked }
+          : {}),
+        ...(batch.browserEnded?.length
+          ? { browserEnded: batch.browserEnded }
           : {}),
       }
     );
@@ -865,6 +870,7 @@ export function lastRefusalOf(fyo: Fyo, error: unknown): unknown {
 function batchLapseWhy(batch: {
   lapsed: string[];
   approverRevoked?: string[];
+  browserEnded?: string[];
   keyReplaced?: string[];
 }): string {
   // Task lp1 (#182): a till's return of a points sale, discarded.
@@ -874,6 +880,13 @@ function batchLapseWhy(batch: {
   )
     return 'when one of its drafts was discarded after the approver key was replaced (APPROVER_KEY_REPLACED)';
   const revoked = batch.approverRevoked ?? [];
+  const ended = batch.browserEnded ?? [];
+  if (ended.length && ended.length === batch.lapsed.length)
+    return `because ${BROWSER_ENDED_WORDS}`;
+  if (ended.length)
+    return `for more than one reason; for ${ended.join(
+      ', '
+    )}, ${BROWSER_ENDED_WORDS}`;
   if (revoked.length && revoked.length === batch.lapsed.length)
     return 'because the named approver who approved it was revoked before it posted (APPROVER_REVOKED)';
   if (revoked.length)

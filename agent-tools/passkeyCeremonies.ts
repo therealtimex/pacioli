@@ -100,6 +100,8 @@ export interface Here {
   rpId: string;
   /** Who signed in: `owner`, or a named approver's sign-in. */
   who: { approverCredential: string; approverId: string };
+  /** Issue 414: the browser (SIB-…) they are signed in to by password. */
+  browser?: string | null;
   /** For the tests. */
   now?: () => Date;
 }

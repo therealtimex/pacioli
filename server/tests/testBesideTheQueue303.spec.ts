@@ -148,7 +148,9 @@ test('303: nobody sees what an act only tries or has half posted', async (t) => 
     running.router.concurrent
       .filter(({ method }) => method !== 'GET' && method !== 'HEAD')
       .map(({ method, pattern }) => `${method} ${pattern}`),
-    ['POST /api/setup/claim'],
+    // Issue 414: a sign-in checks a password there, which takes a while. It
+    // reads and writes the company's file only with the queue.
+    ['POST /api/sign-in', 'POST /api/setup/claim'],
     'nothing that writes to a company goes beside its queue'
   );
   const said = async (at: string) => {
