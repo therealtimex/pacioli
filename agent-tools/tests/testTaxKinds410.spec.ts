@@ -55,7 +55,18 @@ async function read(c: Books, asOf: string) {
   };
 }
 
-const wages = (c: Books, day: string, tax = 5, insurance = 0, union = 0) =>
+/**
+ * 1 đồng of the insurance is for health: a company that has all of it on 3383
+ * is read otherwise.
+ */
+const wages = (
+  c: Books,
+  day: string,
+  tax = 5,
+  insurance = 0,
+  union = 0,
+  health = insurance && 1 / M
+) =>
   c.entry(
     day,
     (
@@ -63,11 +74,21 @@ const wages = (c: Books, day: string, tax = 5, insurance = 0, union = 0) =>
         ['6421', 100],
         ['3341', -100 + tax + insurance + union],
         ['3335', -tax],
-        ['3383', -insurance],
+        ['3383', health - insurance],
+        ['3384', -health],
         ['3382', -union],
       ] as [string, number][]
     ).filter(([, x]) => x)
   );
+/** An earlier month, paid on each account: benefits are apart then. */
+const paidApart = async (c: Books, day: string) => {
+  await wages(c, day, 0, 10, 0, 1);
+  await c.entry(day, [
+    ['3383', 9],
+    ['3384', 1],
+    ['1121', -10],
+  ]);
+};
 /** Profit shared with an owner, 5% of it withheld. */
 const share = (c: Books, day: string, tax = 5) =>
   c.entry(day, [
@@ -358,8 +379,14 @@ test('410: insurance, and a benefit for the staff', async (t) => {
     [
       'paid out before the money comes',
       (c) => pay(c, '3383', 4, '2026-11-05'),
+      [['insurance-2026-10', 6, '2026-11-30']],
+      /^The payment of 2026-11-05 \(JV-\d+\) is counted as insurance, .*, so much more is left to pay\.$/,
+    ],
+    [
+      'the same, and less than 35 in 100 of a month',
+      (c) => pay(c, '3383', 3, '2026-11-05'),
       [month],
-      /Did the payment of 2026-11-05 \(JV-\d+, 4000000\.00\) go to the insurer, or was it a benefit for staff\? .*went to the insurer, 6000000\.00 is left to pay/,
+      /Did the payment of 2026-11-05 \(JV-\d+, 3000000\.00\) go to the insurer, or was it a benefit for staff\? .*went to the insurer, 7000000\.00 is left to pay/,
     ],
     [
       'and then it comes',
@@ -383,6 +410,7 @@ test('410: insurance, and a benefit for the staff', async (t) => {
   ];
   for (const [what, make, open, asks] of flows) {
     const c = await company(MONTHLY);
+    await paidApart(c, '2026-07-31');
     await wages(c, '2026-10-31', 0, 10);
     await make(c);
     const r = await read(c, '2026-11-20');
@@ -418,7 +446,7 @@ test('410: the union fee in an entry of its own, and support from the union', as
   t.end();
 });
 
-test('410: paid too much: named beside the amount, on whatever day it is read', async (t) => {
+test('410: paid too much: off the next amount, or named beside it', async (t) => {
   // finance-architect: 12 for June 2025 and 8 for July. Nothing is owed.
   const c = await company(MONTHLY);
   for (let i = 0; i < 15; i += 1) {
@@ -434,7 +462,7 @@ test('410: paid too much: named beside the amount, on whatever day it is read', 
   }
   await closeAll();
 
-  // Not used by a later payment: asked, for wage tax too.
+  // On 3383 alone it can have been a benefit: said. Tax can't.
   const d = await company(MONTHLY);
   await wages(d, '2025-06-30', 5, 10);
   await pay(d, '3383', 12, '2025-06-30');
@@ -445,23 +473,22 @@ test('410: paid too much: named beside the amount, on whatever day it is read', 
     t.deepEqual(
       r.open.map((x: Any) => x.slice(0, 2)),
       [
-        ['insurance-2026-10', 10],
-        ['pit-2026-Q4', 5],
+        ['insurance-2026-10', 8],
+        ['pit-2026-Q4', 4],
       ],
-      `${day}: in full`
+      day
     );
     t.match(
       r.asks('vn-insurance-2026-10'),
-      /^JV-\d+ of 2025-06-30 paid 2000000\.00 more than was open then, and it isn’t taken off here\. If that was paid to the insurer and was too much, 8000000\.00 is left to pay\. If it was for staff, or for an amount that was never booked, all of this is left to pay\.$/
+      /^The payment of 2025-06-30 \(JV-\d+\) is counted as insurance, .*, so much more is left to pay\.$/
     );
     t.match(
       r.asks('vn-pit-2026-Q4'),
-      /If that was too much, 4000000\.00 is left to pay\. If it was for an amount/
+      /^JV-\d+ of 2025-07-20 paid more than was open then, and 1000000\.00 of it is taken off here\. If it was for an amount that was never booked, 5000000\.00 is left to pay\.$/
     );
-    t.deepEqual(r.over, [
-      ['vn-pit', 1],
-      ['vn-insurance', 2],
-    ]);
+    t.equal(r.by('vn-pit-2026-Q4').unpaidAtMost, '5000000.00');
+    t.equal(r.by('vn-insurance-2026-10').unpaidAtMost, '10000000.00');
+    t.deepEqual(r.over, []);
     t.ok(r.ties, 'and the account agrees');
   }
   await closeAll();
@@ -571,6 +598,7 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
 
   // A part of October that is just what November came to.
   const part = await company(MONTHLY);
+  await paidApart(part, '2026-07-31');
   await wages(part, '2026-10-25', 0, 10);
   await pay(part, '3383', 4, '2026-11-20');
   await wages(part, '2026-12-05', 0, 4);
@@ -585,29 +613,29 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   );
   t.match(
     r.asks('vn-insurance-2026-10'),
-    /^The payment of 2026-11-20 \(JV-\d+, 4000000\.00\) is counted here, because the oldest amount is paid first\. It is just what was booked later for insurance 2026-12\. If it wasn’t for this, 10000000\.00 is left to pay here\. If it was for insurance 2026-12, it counts there instead\.$/
+    /^The payment of 2026-11-20 \(JV-\d+, 4000000\.00\) is counted here, because the oldest amount is paid first\. It is about what was booked later for insurance 2026-12\. If it wasn’t for this, 10000000\.00 is left to pay here\. If it was for insurance 2026-12, it counts there instead\.$/
   );
   t.equal(r.by('vn-insurance-2026-10').unpaidAtMost, '10000000.00');
   t.equal(r.asks('vn-insurance-2026-12'), '', 'nothing is counted there');
   await closeAll();
 
-  // A quarter paid twice: too long ago for the next one of the same amount.
+  // A quarter paid twice: that is the next one's, and said.
   const d = await company(MONTHLY);
   for (const m of ['01', '02', '03']) await wages(d, `2026-${m}-25`);
   await pay(d, '3335', 15, '2026-04-29');
   await pay(d, '3335', 15, '2026-04-30');
   for (const m of ['05', '06']) await wages(d, `2026-${m}-25`, 7.5);
   r = await read(d, '2026-06-30');
-  t.deepEqual(r.open, [['pit-2026-Q2', 15, null]], 'in full');
-  t.match(r.asks('vn-pit-2026-Q2'), /If that was too much, nothing is left/);
+  t.deepEqual(r.open, []);
+  t.match(
+    r.asks('vn-pit-2026-Q2'),
+    /never booked, 15000000\.00 is left to pay\.$/
+  );
   await pay(d, '3335', 15, '2026-07-20');
   await wages(d, '2026-07-25', 15);
   r = await read(d, '2026-07-31');
-  t.deepEqual(
-    r.open,
-    [['pit-2026-Q3', 15, '2026-11-02']],
-    'a payment that is whole without it leaves it as it is'
-  );
+  t.deepEqual(r.open, [], 'paid again: then it is the third one’s');
+  t.match(r.asks('vn-pit-2026-Q3'), /15000000\.00 is left to pay/);
   await closeAll();
 
   // Insurance and the union fee, paid in their own month: nothing to say.
@@ -627,7 +655,7 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   );
   t.match(
     r.asks('vn-insurance-2026-09'),
-    /^The payment of 2026-08-28 .*10000000\.00 is left to pay\.$/,
+    /^The payment of 2026-08-28 .* because the amount is the same, or nearly\. .*10000000\.00 is left to pay\.$/,
     'in another month: said'
   );
   await closeAll();
@@ -642,6 +670,10 @@ test('410: a linked payment that was too much pays nothing later in silence', as
   let r = await read(c, '2026-12-30');
   t.deepEqual(r.open, [['pit-2026-Q4', 5, '2027-02-01']]);
   t.deepEqual([r.over, r.ties], [[['vn-pit', 5]], true]);
+  t.match(
+    r.asks('vn-pit-2026-Q4'),
+    /^JV-\d+ of 2026-08-05 paid 5000000\.00 more than was open then, and it isn’t taken off here\. If that was too much, nothing is left to pay\./
+  );
   await closeAll();
 
   const d = await company(MONTHLY);
@@ -649,8 +681,545 @@ test('410: a linked payment that was too much pays nothing later in silence', as
   await pay(d, '3383', 20, '2026-08-05', july);
   await wages(d, '2026-12-28', 0, 10);
   r = await read(d, '2026-12-30');
-  t.deepEqual(r.open, [['insurance-2026-12', 10, '2027-01-31']]);
-  t.deepEqual([r.over, r.ties], [[['vn-insurance', 10]], true]);
+  t.deepEqual([r.open, r.over, r.ties], [[], [], true]);
+  t.match(
+    r.asks('vn-insurance-2026-12'),
+    /^JV-\d+ of 2026-08-05 paid more than was open then, and 10000000\.00 of it is taken off here\..* 10000000\.00 is left to pay\.$/,
+    'its link says that it went to the insurer'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('410: an opening balance in one entry, and payments a little off', async (t) => {
+  // One trial balance on the first day, with wages owed: in an ordinary entry.
+  const c = await company(MONTHLY);
+  await c.entry('2026-01-01', [
+    ['1121', 200],
+    ['3341', -80],
+    ['3383', -25],
+    ['3384', -2],
+    ['3385', -1],
+    ['3335', -6],
+    ['3382', -2],
+    ['4111', -84],
+  ]);
+  let r = await read(c, '2026-01-10');
+  t.deepEqual(
+    r.open,
+    [
+      ['insurance-opening', 28, '2026-01-31'],
+      ['pit-opening', 6, null],
+      ['trade-union-opening', 2, null],
+    ],
+    'December’s; no day for tax of 2025 (vnTaxDeadlines.ts)'
+  );
+  t.equal(
+    r.by('vn-insurance-opening').label,
+    'insurance owed before 2026-01-01'
+  );
+
+  // 27.7 of 28, split otherwise, with interest.
+  const insurer = (day: string, parts: number[], interest = 0) =>
+    c.entry(
+      day,
+      (
+        [
+          ['3383', parts[0]],
+          ['3384', parts[1]],
+          ['3385', parts[2]],
+          ['3339', interest],
+          [
+            '1121',
+            -Math.round((parts[0] + parts[1] + parts[2] + interest) * 1000) /
+              1000,
+          ],
+        ] as [string, number][]
+      ).filter(([, x]) => x)
+    );
+  await insurer('2026-01-15', [24.6, 2.1, 1], 0.4);
+  r = await read(c, '2026-01-20');
+  t.deepEqual(r.open[0], ['insurance-opening', 0.3, '2026-01-31']);
+  const payroll = async (day: string) => {
+    await c.entry(day, [
+      ['6421', 30],
+      ['3341', -30],
+    ]);
+    await c.entry(day, [
+      ['6422', 8.7],
+      ['3383', -7],
+      ['3384', -1.2],
+      ['3385', -0.5],
+    ]);
+    await c.entry(day, [
+      ['3341', 4.3],
+      ['3383', -3],
+      ['3384', -0.8],
+      ['3385', -0.5],
+    ]);
+  };
+  // Each a day before its entry, a little less or more.
+  for (const [day, x, last, left] of [
+    ['2026-01-30', 10.2, '2026-01-31', 0.1],
+    ['2026-02-27', 10.1, '2026-02-28', 0],
+    ['2026-03-30', 9.9, '2026-03-31', 0.1],
+    ['2026-04-29', 9.95, '2026-04-30', 0.15],
+  ] as [string, number, string, number][]) {
+    await insurer(day, [x, 2, 1], 0.1);
+    await payroll(last);
+    r = await read(c, last);
+    const its = r.all.filter((o: Any) => o.id.startsWith('vn-insurance-'));
+    t.equal(
+      Math.round(its.reduce((a: number, o: Any) => a + n(o.unpaid), 0) * 1000),
+      left * 1000,
+      `${last}: only the rest`
+    );
+    t.deepEqual(
+      its
+        .flatMap((o: Any) => o.ask ?? [])
+        .filter((x: string) => /Did /.test(x)),
+      [],
+      'and no question'
+    );
+    // Interest on 3339 was never booked as owed.
+    t.deepEqual([r.ties, r.codes], [true, ['TAX_ACCOUNTS_NOT_LISTED']]);
+  }
+  r = await read(c, '2026-06-10');
+  t.notOk(
+    r.all.some(
+      (o: Any) =>
+        o.id.startsWith('vn-insurance-') &&
+        o.status === 'overdue' &&
+        n(o.unpaid) > 0.2
+    ),
+    'no month is overdue'
+  );
+  await closeAll();
+
+  // Marked as an opening entry. In the middle of a quarter: no day for tax.
+  for (const [first, on, insurance, tax] of [
+    ['2026-08-01', '2026-08-10', '2026-08-31', null],
+    ['2026-10-01', '2026-10-10', '2026-10-31', '2026-11-02'],
+    ['2026-10-05', '2026-10-10', null, null],
+  ] as const) {
+    const d = await company(MONTHLY);
+    const doc = d.fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Opening Entry',
+      date: dateFromISO(first),
+      accounts: [
+        { account: d.acc('1121'), debit: d.fyo.pesa(18 * M) },
+        { account: d.acc('3335'), credit: d.fyo.pesa(6 * M) },
+        { account: d.acc('3383'), credit: d.fyo.pesa(12 * M) },
+      ],
+    } as Any) as Any;
+    await doc.sync();
+    await doc.submit();
+    r = await read(d, on);
+    t.deepEqual(
+      [r.by('vn-insurance-opening'), r.by('vn-pit-opening')].map((o) => [
+        n(o.unpaid),
+        o.date.used,
+        o.label.slice(-10),
+      ]),
+      [
+        [12, insurance, first],
+        [6, tax, first],
+      ]
+    );
+    await closeAll();
+  }
+
+  // Wages or profit shared on the first day: no balance that is carried in,
+  // also with capital in the entry of the wages.
+  const e = await company(MONTHLY);
+  await share(e, '2026-08-03');
+  await wages(e, '2026-08-03', 0, 10);
+  r = await read(e, '2026-08-10');
+  t.deepEqual(r.open.map((x: Any) => x[0]).sort(), [
+    'insurance-2026-08',
+    'pit-profit-2026-08',
+  ]);
+  await closeAll();
+  t.end();
+});
+
+test('410: a little less each month isn’t overdue, a larger rest is', async (t) => {
+  const c = await company(MONTHLY);
+  // Listed on the last month together, as the oldest amount is paid first.
+  const states = [];
+  for (const [m, x, day] of [
+    ['02', 9.91, '2026-04-10'],
+    ['03', 9.98, '2026-05-10'],
+    ['04', 9.91, '2026-06-10'],
+    ['05', 9.8, '2026-07-10'],
+  ] as const) {
+    await wages(c, `2026-${m}-25`, 0, 10);
+    await pay(c, '3383', x, `2026-${m}-26`);
+    const r = await read(c, day);
+    const o = r.by(`vn-insurance-2026-${m}`);
+    states.push([n(o.unpaid), o.status, r.open.length]);
+    if (m === '02')
+      t.match(
+        r.asks('vn-insurance-2026-02'),
+        /^Up to now 90000\.00 less was paid than the payroll says/
+      );
+  }
+  t.deepEqual(states, [
+    [0.09, 'partlyPaid', 1],
+    [0.11, 'partlyPaid', 1],
+    [0.2, 'partlyPaid', 1],
+    [0.4, 'overdue', 1],
+  ]);
+  await closeAll();
+  t.end();
+});
+
+test('410: an entry with a cost on the first day is no opening balance', async (t) => {
+  const c = await company(MONTHLY);
+  await c.entry('2026-08-01', [
+    ['6421', 50],
+    ['3341', -30],
+    ['3383', -10],
+    ['4111', -10],
+  ]);
+  const r = await read(c, '2026-08-10');
+  t.deepEqual(r.open, [['insurance-2026-08', 10, '2026-09-30']]);
+  await closeAll();
+  t.end();
+});
+
+test('410: insurance paid with the wages, or to an insurer that is named', async (t) => {
+  // finance-architect: each month 2 in 100 less, the insurer as a new party.
+  for (const role of ['Both', 'Customer', 'Supplier', '']) {
+    const c = await company(MONTHLY);
+    if (role)
+      await (
+        c.fyo.doc.getNewDoc('Party', { name: 'BHXH', role }) as Any
+      ).sync();
+    for (const [m, day] of [
+      ['01', '2026-02-15'],
+      ['02', '2026-03-15'],
+      ['03', '2026-04-15'],
+    ]) {
+      await c.entry(`2026-${m}-25`, [
+        ['6421', 32],
+        ['3383', -25.5],
+        ['3384', -4.5],
+        ['3385', -2],
+      ]);
+      const rows: [string, number][] = [
+        ['3383', 24.86],
+        ['3384', 4.5],
+        ['3385', 2],
+        ['1121', -31.36],
+      ];
+      const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+        entryType: 'Journal Entry',
+        date: dateFromISO(day),
+        accounts: rows.map(([a, x]) => ({
+          account: c.acc(a),
+          [x > 0 ? 'debit' : 'credit']: c.fyo.pesa(Math.abs(x) * M),
+          ...(role && x > 0 ? { party: 'BHXH' } : {}),
+        })),
+      } as Any) as Any;
+      await doc.sync();
+      await doc.submit();
+    }
+    const r = await read(c, '2026-05-10');
+    t.deepEqual(r.open, [['insurance-2026-03', 1.92, '2026-04-30']], role);
+    t.notOk(/Did /.test(r.asks('vn-insurance-2026-03')), 'nothing asked');
+    await closeAll();
+  }
+
+  // One bank entry for wages and insurance.
+  const c = await company(MONTHLY);
+  await wages(c, '2026-07-31', 0, 10);
+  await c.entry('2026-08-05', [
+    ['3341', 20],
+    ['3383', 9],
+    ['3384', 1.05],
+    ['1121', -30.05],
+  ]);
+  await wages(c, '2026-08-31', 0, 10);
+  const r = await read(c, '2026-09-10');
+  t.deepEqual(r.open, [['insurance-2026-08', 9.95, '2026-09-30']]);
+  t.equal(r.asks('vn-insurance-2026-08'), '');
+  await closeAll();
+  t.end();
+});
+
+test('410: several payments wait: one question, and what is left in all', async (t) => {
+  const c = await company(MONTHLY);
+  await paidApart(c, '2025-12-25');
+  for (const m of ['01', '02', '03']) {
+    await wages(c, `2026-${m}-25`, 0, 32);
+    await pay(c, '3383', 30, `2026-0${Number(m) + 1}-15`);
+    // As much came in for the staff, and none of it is known to be paid out.
+    await c.entry(`2026-0${Number(m) + 1}-20`, [
+      ['1121', 30.2],
+      ['3383', -30.2],
+    ]);
+  }
+  let r = await read(c, '2026-05-10');
+  t.deepEqual(
+    r.open.map((x: Any) => x[1]),
+    [32, 32, 32, 90.6]
+  );
+  t.match(
+    r.asks('vn-insurance-2026-01'),
+    /^Did the payments of 2026-02-15 \(JV-\d+, 30000000\.00\), 2026-03-15 \(JV-\d+, 30000000\.00\) and 2026-04-15 \(JV-\d+, 30000000\.00\) go to .*, or were they benefits for staff\? Ask the owner about each\. If all of them went to .*, 6000000\.00 is left to pay in all\.$/
+  );
+  t.deepEqual(
+    ['02', '03'].map((m) => r.asks(`vn-insurance-2026-${m}`)),
+    ['', '']
+  );
+  await closeAll();
+
+  // core-dev: a quarter ahead, in one transfer: said on each month.
+  const d = await company(MONTHLY);
+  await wages(d, '2026-01-25', 0, 10);
+  await d.entry('2026-01-28', [
+    ['3383', 26],
+    ['3384', 4],
+    ['1121', -30],
+  ]);
+  await wages(d, '2026-02-25', 0, 10);
+  await wages(d, '2026-03-25', 0, 10);
+  r = await read(d, '2026-04-10');
+  t.deepEqual(r.open, []);
+  for (const m of ['02', '03']) {
+    t.match(
+      r.asks(`vn-insurance-2026-${m}`),
+      /^JV-\d+ of 2026-01-28 paid more than was open then, and 10000000\.00 of it is taken off here\. If it was for an amount that was never booked, 10000000\.00 is left to pay\.$/
+    );
+    t.equal(r.by(`vn-insurance-2026-${m}`).unpaidAtMost, '10000000.00');
+  }
+  await closeAll();
+  t.end();
+});
+
+test('410: too much for the insurer is no matter of the staff’s money', async (t) => {
+  const c = await company(MONTHLY);
+  await wages(c, '2026-07-31', 0, 10);
+  await c.entry('2026-08-05', [
+    ['3383', 10.5],
+    ['3384', 1],
+    ['1121', -11.5],
+  ]);
+  await c.entry('2026-08-07', [
+    ['1121', 4],
+    ['3383', -4],
+  ]);
+  const r = await read(c, '2026-08-10');
+  t.deepEqual(r.open, [['insurance-received', 4, null]]);
+  t.notOk(/JV-/.test(r.asks('vn-insurance-received')), 'not named there');
+  t.deepEqual(r.over, [['vn-insurance', 1.5]]);
+  await closeAll();
+  t.end();
+});
+
+test('410: all insurance on 3383: oldest first, and said', async (t) => {
+  // The lead, 27 December: each month 10 in 100 less, one of ten people left.
+  const said =
+    /^3 payments from 2026-02-15 \(JV-\d+\) to 2026-04-15 \(JV-\d+\) are counted as insurance, the oldest amount first, though the amounts don’t fit what was open then\. If it was for staff, such as sick pay or money given back to them, so much more is left to pay\.$/;
+  const less = async (more?: (c: Books) => Promise<unknown>) => {
+    const c = await company(MONTHLY);
+    for (const m of ['01', '02', '03']) {
+      await wages(c, `2026-${m}-25`, 0, 32, 0, 0);
+      await pay(c, '3383', 28.8, `2026-0${Number(m) + 1}-15`);
+    }
+    await more?.(c);
+    const r = await read(c, '2026-05-10');
+    await closeAll();
+    return r;
+  };
+  const plain = await less();
+  t.deepEqual(plain.open, [['insurance-2026-03', 9.6, '2026-04-30']]);
+  t.match(plain.asks('vn-insurance-2026-03'), said);
+  t.equal(plain.asks('vn-insurance-2026-01'), '', 'once');
+  t.deepEqual(
+    ['01', '02', '03'].map(
+      (m) => plain.by(`vn-insurance-2026-${m}`).unpaidAtMost
+    ),
+    ['32000000.00', '32000000.00', '32000000.00']
+  );
+  t.ok(plain.ties);
+  // Money for staff, before or since, but less than any of them: the same.
+  for (const [why, more] of [
+    [
+      'from the insurer',
+      (c: Books) =>
+        c.entry('2026-05-05', [
+          ['1121', 3],
+          ['3383', -3],
+        ]),
+    ],
+    [
+      'claimed',
+      (c: Books) =>
+        c.entry('2026-05-05', [
+          ['3383', 3],
+          ['3341', -3],
+        ]),
+    ],
+    ['health insurance paid apart', (c: Books) => paidApart(c, '2026-05-05')],
+  ] as [string, (c: Books) => Promise<unknown>][]) {
+    const r = await less(more);
+    t.deepEqual(
+      ['01', '02', '03'].map((m) => n(r.by(`vn-insurance-2026-${m}`).unpaid)),
+      [0, 0, why === 'health insurance paid apart' ? 0 : 9.6],
+      why
+    );
+    t.notOk(/Did the payment/.test(r.asks('vn-insurance-2026-01')));
+    t.ok(r.ties);
+  }
+
+  // finance-architect: a rest paid by itself, with wages in the entry.
+  const rest = await less((c) =>
+    c.entry('2026-05-05', [
+      ['3383', 5],
+      ['3341', 20],
+      ['1121', -25],
+    ])
+  );
+  t.deepEqual(rest.open, [['insurance-2026-03', 4.6, '2026-04-30']]);
+  t.match(
+    rest.asks('vn-insurance-2026-03'),
+    /^4 payments from 2026-02-15 \(JV-\d+\) to 2026-05-05 /
+  );
+  t.ok(rest.ties);
+
+  // In the month before its entry, and not its amount: said as that.
+  const d = await company(MONTHLY);
+  await pay(d, '3383', 28.8, '2026-01-20');
+  await wages(d, '2026-02-05', 0, 32);
+  const before = await read(d, '2026-02-10');
+  t.deepEqual(before.open, [['insurance-2026-02', 3.2, '2026-03-31']]);
+  t.match(
+    before.asks('vn-insurance-2026-02'),
+    /^The payment of 2026-01-20 \(JV-\d+\) is counted as insurance, the oldest amount first, though the amount doesn’t fit what was open then\. If it was for staff, such as sick pay or money given back to them, so much more is left to pay\.$/
+  );
+  await closeAll();
+
+  // In halves: no word once both are paid.
+  const c = await company(MONTHLY);
+  await wages(c, '2026-07-31', 0, 10, 0, 0);
+  await pay(c, '3383', 4, '2026-08-05');
+  let r = await read(c, '2026-08-10');
+  t.deepEqual(r.open, [['insurance-2026-07', 6, '2026-08-31']]);
+  t.match(
+    r.asks('vn-insurance-2026-07'),
+    /^The payment of 2026-08-05 \(JV-\d+\) is counted as insurance, .*, so much more is left to pay\.$/
+  );
+  t.equal(r.by('vn-insurance-2026-07').unpaidAtMost, '10000000.00');
+  await pay(c, '3383', 6, '2026-08-20');
+  r = await read(c, '2026-08-25');
+  t.deepEqual([r.open, r.asks('vn-insurance-2026-07')], [[], '']);
+  // Too much: off the next month.
+  await wages(c, '2026-08-31', 0, 10, 0, 0);
+  await pay(c, '3383', 15, '2026-09-10');
+  await wages(c, '2026-09-30', 0, 10, 0, 0);
+  r = await read(c, '2026-10-05');
+  t.deepEqual(r.open, [['insurance-2026-09', 5, '2026-10-31']]);
+  t.match(
+    r.asks('vn-insurance-2026-09'),
+    /^The payment of 2026-09-10 \(JV-\d+\) is counted as insurance, /
+  );
+  t.equal(r.by('vn-insurance-2026-09').unpaidAtMost, '10000000.00', 'once');
+  // Paid in the month before its entry: one sentence, not two.
+  await pay(c, '3383', 5, '2026-10-06');
+  await pay(c, '3383', 6, '2026-10-20');
+  await wages(c, '2026-11-05', 0, 10, 0, 0);
+  r = await read(c, '2026-11-10');
+  t.deepEqual(r.open, [['insurance-2026-11', 4, '2026-12-31']]);
+  t.equal(r.by('vn-insurance-2026-11').unpaidAtMost, '10000000.00');
+  t.equal(r.by('vn-insurance-2026-11').ask?.length, 1);
+  await closeAll();
+  t.end();
+});
+
+test('410: whom an insurance payment points to', async (t) => {
+  for (const [why, role, more, left, asks] of [
+    ['3384 with it', '', [['3384', 0.5]], 7.5, false],
+    ['interest with it', '', [['3339', 0.1]], 8, false],
+    ['3383 alone', '', [], 8, true],
+    [
+      'wages with it',
+      '',
+      [
+        ['3341', 5],
+        ['3384', 0.5],
+      ],
+      7.5,
+      true,
+    ],
+    ['the insurer named', 'Supplier', [['3384', 0.5]], 7.5, false],
+    ['somebody named, for a small amount', 'Both', [['3384', 0.5]], 7.5, true],
+    ['somebody named, for more', 'Both', [['3384', 2]], 6, false],
+    ['somebody named on 3383 alone', 'Both', [], 10, true],
+  ] as [string, string, [string, number][], number, boolean][]) {
+    const c = await company(MONTHLY);
+    await c.entry('2026-08-31', [
+      ['6421', 40],
+      ['3341', -30],
+      ['3383', -8],
+      ['3384', -2],
+    ]);
+    if (role)
+      await (
+        c.fyo.doc.getNewDoc('Party', { name: 'Named', role }) as Any
+      ).sync();
+    const rows = [['3383', 2], ...more] as [string, number][];
+    const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: dateFromISO('2026-09-10'),
+      accounts: [
+        ...rows.map(([a, x]) => ({
+          account: c.acc(a),
+          debit: c.fyo.pesa(x * M),
+          ...(role ? { party: 'Named' } : {}),
+        })),
+        {
+          account: c.acc('1121'),
+          credit: c.fyo.pesa(rows.reduce((s, [, x]) => s + x, 0) * M),
+        },
+      ],
+    } as Any) as Any;
+    await doc.sync();
+    await doc.submit();
+    const r = await read(c, '2026-09-20');
+    t.deepEqual(
+      [
+        n(r.by('vn-insurance-2026-08').unpaid),
+        !!r.asks('vn-insurance-2026-08'),
+      ],
+      [left, asks],
+      why
+    );
+    t.ok(r.ties);
+    await closeAll();
+  }
+
+  // One question for a payment, on the oldest month that it can have paid.
+  const c = await company(MONTHLY);
+  await paidApart(c, '2026-05-31');
+  await wages(c, '2026-07-31', 0, 10);
+  await wages(c, '2026-08-31', 0, 10);
+  await c.entry('2026-09-05', [
+    ['1121', 14.3],
+    ['3383', -14.3],
+  ]);
+  await pay(c, '3383', 14, '2026-09-10');
+  const r = await read(c, '2026-09-20');
+  t.match(
+    r.asks('vn-insurance-2026-07'),
+    /^Did the payment of 2026-09-10 .* If it went to the insurer, nothing is left to pay of insurance 2026-07, and 6000000\.00 is left to pay of insurance 2026-08\.$/
+  );
+  t.equal(r.asks('vn-insurance-2026-08'), '');
+  t.deepEqual(
+    ['07', '08'].map((m) => r.by(`vn-insurance-2026-${m}`).unpaidAtLeast),
+    ['0.00', '6000000.00']
+  );
   await closeAll();
   t.end();
 });
@@ -681,7 +1250,8 @@ test('410: insurance paid account by account', async (t) => {
 
 test('410: a benefit paid while no insurance is open', async (t) => {
   const c = await company(MONTHLY);
-  await pay(c, '3383', 4, '2026-05-05');
+  await paidApart(c, '2026-01-31');
+  await pay(c, '3383', 3, '2026-05-05');
   let r = await read(c, '2026-05-10');
   t.deepEqual([r.open, r.over], [[], []], 'not paid too much');
   t.match(
@@ -693,11 +1263,11 @@ test('410: a benefit paid while no insurance is open', async (t) => {
   t.deepEqual(r.open, [['insurance-2026-05', 10, '2026-06-30']]);
   t.match(
     r.asks('vn-insurance-2026-05'),
-    /Did the payment of 2026-05-05 .*went to the insurer, 6000000\.00 is left to pay/
+    /Did the payment of 2026-05-05 .*went to the insurer, 7000000\.00 is left to pay/
   );
   await c.entry('2026-06-10', [
-    ['1121', 4],
-    ['3383', -4],
+    ['1121', 3],
+    ['3383', -3],
   ]);
   r = await read(c, '2026-06-30');
   t.deepEqual(r.open, [['insurance-2026-05', 10, '2026-06-30']]);
@@ -724,7 +1294,7 @@ test('410: insurance rounded otherwise than the payroll', async (t) => {
   );
   await closeAll();
 
-  // Rounded up each month: one sentence, not a question for each payment.
+  // Rounded up each month: off the next one, and no word for so little.
   const d = await company(MONTHLY);
   for (const m of ['05', '06', '07', '08']) {
     await wages(d, `2026-${m}-25`, 0, 10);
@@ -732,11 +1302,8 @@ test('410: insurance rounded otherwise than the payroll', async (t) => {
   }
   await wages(d, '2026-09-25', 0, 10);
   let up = await read(d, '2026-10-15');
-  t.deepEqual(up.open, [['insurance-2026-09', 10, '2026-10-31']]);
-  t.equal(
-    up.asks('vn-insurance-2026-09'),
-    'Up to now 80000.00 more was paid than the payroll says, a little for each month. Have the accountant compare the insurer’s notices with the payroll. It isn’t taken off here.'
-  );
+  t.deepEqual(up.open, [['insurance-2026-09', 9.92, '2026-10-31']]);
+  t.equal(up.asks('vn-insurance-2026-09'), '');
   t.notOk(up.codes.includes('TAX_PAYMENT_NOT_PLACED'));
   // It doesn't hide 12 for 10, and 8 after it.
   await pay(d, '3383', 12, '2026-10-20');
@@ -1045,6 +1612,14 @@ test('410: random companies: never less than is owed, and the balance', async (t
             /^vn-(?:ins.*|trade.*)-(\d{4}-\d\d)$/.exec(o.id) ?? [];
           if (day && its && day >= `${its}-25`) bad = `${String(o.id)}: ${s}`;
         }
+      // What a payment can have been for something else counts once.
+      for (const o of r.all)
+        if (
+          o.unpaidAtMost !== undefined &&
+          (n(o.unpaidAtMost) > n(o.amount) + 0.001 ||
+            n(o.unpaidAtMost) < n(o.unpaid) - 0.001)
+        )
+          bad = `${String(o.id)}: at most ${String(o.unpaidAtMost)}`;
       // Nothing entered since: the next month's first day says the same.
       if (m % 3 === 2) {
         const later = `${month}-28`;
@@ -1088,5 +1663,47 @@ test('410: random companies: never less than is owed, and the balance', async (t
     await closeAll();
   }
   t.ok(days, `${days} days read, ${asked} with a question`);
+  t.end();
+});
+
+test('410: paid back to staff on all accounts, with little open: said once', async (t) => {
+  for (const rest of [0, 0.5]) {
+    const c = await company(MONTHLY);
+    await wages(c, '2026-07-31', 0, 10, 0, 1);
+    await c.entry('2026-07-31', [
+      ['3383', 9 - rest],
+      ['3384', 1],
+      ['1121', rest - 10],
+    ]);
+    await (
+      c.fyo.doc.getNewDoc('Party', { name: 'Named', role: 'Both' }) as Any
+    ).sync();
+    const back = c.fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: dateFromISO('2026-08-05'),
+      accounts: [
+        ...(
+          [
+            ['3383', 0.6],
+            ['3384', 0.2],
+          ] as [string, number][]
+        ).map(([a, x]) => ({
+          account: c.acc(a),
+          debit: c.fyo.pesa(x * M),
+          party: 'Named',
+        })),
+        { account: c.acc('1121'), credit: c.fyo.pesa(0.8 * M) },
+      ],
+    } as Any) as Any;
+    await back.sync();
+    await back.submit();
+    await wages(c, '2026-08-31', 0, 10, 0, 1);
+    const r = await read(c, '2026-09-05');
+    t.deepEqual(r.open, [['insurance-2026-08', 9.2 + rest, '2026-09-30']]);
+    t.equal(r.by('vn-insurance-2026-08').unpaidAtMost, '10000000.00');
+    t.equal(r.by('vn-insurance-2026-08').ask?.length, 1);
+    t.ok(r.ties);
+    await closeAll();
+  }
   t.end();
 });

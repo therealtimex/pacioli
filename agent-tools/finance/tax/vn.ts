@@ -2880,6 +2880,7 @@ export async function vietnam(
       other: 'staff',
       to: 'the insurer',
       paidAhead: true,
+      benefits: insNames.find((x) => x.code === ins.bhxh)?.name,
       dateOf: (to) =>
         to < '2025-07-01'
           ? {
@@ -3002,8 +3003,13 @@ export async function vietnam(
       currency,
       wages,
       profit: under(/^421/),
+      equity: under(/^4/),
+      results: under(/^[5-9]/),
+      firstDay: await firstDayOf(fyo),
       costs: under(/^(6|8|15|241)/),
       bankOrCash: cash.bankOrCash,
+      fines: under(/^3339/),
+      suppliers: await onlySuppliers(fyo),
       payPart,
       earlyPart: payPartWith(cash, []),
     };
@@ -3024,6 +3030,25 @@ export async function vietnam(
 
 function ref(doc: LedgerDoc) {
   return { schemaName: doc.schemaName, name: doc.name, date: doc.date };
+}
+
+async function firstDayOf(fyo: Fyo): Promise<string> {
+  const [first] = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { reverted: false },
+    orderBy: 'date',
+    order: 'asc',
+    limit: 1,
+  })) as { date: unknown }[];
+  return ledgerDateToISO(first?.date) ?? '';
+}
+
+async function onlySuppliers(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw('Party', {
+    fields: ['name'],
+    filters: { role: 'Supplier' },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
 }
 
 /**

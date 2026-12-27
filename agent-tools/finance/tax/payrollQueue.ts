@@ -41,7 +41,10 @@ import {
   Kind,
   PAID_IN,
   Placed,
+  OPENING,
+  Points,
   splitKinds,
+  takenOff,
 } from './kindsOnAccount';
 
 export interface PayrollQueue {
@@ -58,6 +61,8 @@ export interface PayrollQueue {
   to: string;
   /** A benefit can be paid out before its money comes in (insurance). */
   paidAhead?: boolean;
+  /** Of these accounts, the one that benefits are booked on too: 3383. */
+  benefits?: string;
   /** `other` tax: the VAT period of a month, which it is declared with. */
   otherPeriod?: (month: string) => {
     key: string;
@@ -77,9 +82,19 @@ export interface PayrollBooks {
   wages: Set<string>;
   /** 421 and below: profit. */
   profit: Set<string>;
+  /** 411 to 421. */
+  equity: Set<string>;
+  /** Income and costs: an opening balance has none. */
+  results: Set<string>;
+  /** The day of the first entry in the books. */
+  firstDay: string;
   /** Costs: a debit against one is a correction. */
   costs: Set<string>;
   bankOrCash: Set<string>;
+  /** Fines and interest for paying late: 3339. */
+  fines: Set<string>;
+  /** Only suppliers: anybody else that a line names can be staff. */
+  suppliers: Set<string>;
   payPart: ReturnType<typeof payPartWith>;
   /** The same for entries before the list, which nothing is said about. */
   earlyPart: ReturnType<typeof payPartWith>;
@@ -134,7 +149,7 @@ export async function payrollQueue(
   // Which payment was for what is read from the account's first entry on, so
   // that an answer doesn't change as the list moves on.
   const docs = await ledgerDocs(fyo, q.accounts, '0000-01-01', asOf);
-  const openingDocs = await openingEntries(fyo, docs);
+  const openingDocs = await openingEntries(books, docs);
 
   const main = new Map<string, Obligation>();
   const others = new Map<string, Obligation>();
@@ -189,7 +204,11 @@ export async function payrollQueue(
       })
     );
     const other = othersOf(doc, q.accounts);
-    if (net > ZERO) {
+    if (net > ZERO && openingDocs.has(doc.name)) {
+      openingAmount += net;
+      carriedIn += net;
+      owe(doc, 'main', OPENING, net, null, byAccount);
+    } else if (net > ZERO) {
       const w = await wagesOf(books, doc, net, other);
       const debited = [...other.values()].every((x) => x > ZERO);
       const fromMoney = sum(
@@ -228,10 +247,6 @@ export async function payrollQueue(
           date: q.dateOf(span.to),
         }));
         owe(doc, 'main', key, net, o.date.used, byAccount);
-      } else if (openingDocs.has(doc.name)) {
-        openingAmount += net;
-        carriedIn += net;
-        owe(doc, 'main', 'opening', net, null, byAccount);
       } else if (debited && fromMoney > ZERO) {
         // From the bank; what is above it came from other accounts.
         const came = least(net, fromMoney);
@@ -361,17 +376,46 @@ export async function payrollQueue(
       amount: left,
       byAccount,
       ...known,
+      ...(q.paidAhead ? pointsTo(doc, other) : {}),
     };
     events.push(event);
     if (!known.kind) toLink.push(event);
   }
 
+  /** Benefits are on 3383 alone, and interest is only for the insurer. */
+  function pointsTo(doc: LedgerDoc, other: Map<string, Units>) {
+    const paidOn = (of: Set<string>) =>
+      [...other].some(([a, x]) => x > ZERO && of.has(a));
+    const points: Points =
+      paidOn(books.fines) ||
+      q.accounts.some((a) => a !== q.benefits && netCredit(doc, a) < ZERO)
+        ? 'insurer'
+        : 'alone';
+    const names = doc.rows.flatMap((r) =>
+      r.party && q.accounts.includes(r.account) && !books.suppliers.has(r.party)
+        ? [r.party]
+        : []
+    );
+    return { points, names, wages: paidOn(books.wages) };
+  }
+
+  // All of it is one balance, of the day the books began: its last month or
+  // quarter is due as the law says, and what is older was due before.
+  const began =
+    carriedIn > ZERO && carriedIn === openingAmount
+      ? docs.find((d) => openingDocs.has(d.name))!.date
+      : null;
+  const before = began ?? start;
+  const eve = dayBefore(before);
+  const ends =
+    q.group === 'quarter' ? quarterSpan(quarterOf(eve)).to : monthEnd(eve);
+  const due = began && eve === ends ? q.dateOf(eve) : null;
   const opening =
     openingAmount > ZERO
       ? obligation({
           id: `${q.key}-opening`,
           kind: q.kind,
-          label: `${q.kind} owed before ${start}`,
+          label: `${q.kind} owed before ${before}`,
           country: 'VN',
           period: null,
           accounts: q.accounts,
@@ -379,12 +423,14 @@ export async function payrollQueue(
           currency,
           basis: 'owed',
           method: 'ledgerMovement',
-          source: `${q.source}: the balance on ${dayBefore(start)}`,
-          date: {
-            used: null,
-            basis: 'none',
-            reason: 'an earlier period: its due day is not read here',
-          },
+          source: `${q.source}: the balance on ${eve}`,
+          date: due?.used
+            ? due
+            : {
+                used: null,
+                basis: 'none',
+                reason: 'an earlier period: its due day is not read here',
+              },
           layer: q.layer,
           queue: q.key,
         })
@@ -431,7 +477,7 @@ export async function payrollQueue(
     );
   }
   settleMain(opening, list, split.placed, parts, carriedIn > ZERO);
-  sayRounded(list, split);
+  sayRounded(opening ? [opening, ...list] : list, split.rounded);
   settleOther(others, split.placed, parts);
   // What was paid before the list isn't in it: the opening is what was open
   // then, and an item settled by then is gone.
@@ -481,7 +527,7 @@ export async function payrollQueue(
     if (o) lastEntry.set(o, e.date);
   }
   const issues = askWhatFor(q, mine, rest, split);
-  sayEarly(mine, rest, split.placed, lastEntry, itsItem);
+  sayEarly(mine, rest, split.placed, lastEntry, itsItem, q.paidAhead);
   countOnce(all, split.twice);
 
   let balance = ZERO;
@@ -525,25 +571,18 @@ function opensWith(o: Obligation, start: string): boolean {
 }
 
 /** The insurer's notices round otherwise than the payroll: said once. */
-function sayRounded(
-  list: Obligation[],
-  { rounded, over }: ReturnType<typeof splitKinds>
-) {
-  const more = sum(over.filter((x) => x.small).map((x) => x.amount));
-  const open = list.filter((o) => unpaidOf(o) > ZERO);
-  const words = (x: Units, how: string) =>
-    `Up to now ${money(
-      x
-    )} ${how} was paid than the payroll says, a little for each month. Have the accountant compare the insurer’s notices with the payroll.`;
-  const rests = open.filter(
-    (o) => unpaidOf(o) <= rounded && o.payments.length > 0
-  );
+function sayRounded(list: Obligation[], rounded: Units) {
+  const rests = list.filter((o) => {
+    const x = unpaidOf(o);
+    return x > ZERO && x <= rounded && o.payments.length > 0;
+  });
   for (const o of rests) o.overdueAfter = '9999-12-31';
-  if (rests.length) say(rests[rests.length - 1], words(rounded, 'less'));
-  if (more > ZERO && open.length)
+  if (rests.length)
     say(
-      open[open.length - 1],
-      `${words(more, 'more')} It isn’t taken off here.`
+      rests[rests.length - 1],
+      `Up to now ${money(
+        rounded
+      )} less was paid than the payroll says, a little for each month. Have the accountant compare the insurer’s notices with the payroll.`
     );
 }
 
@@ -582,11 +621,26 @@ async function wagesOf(
   return null;
 }
 
-async function openingEntries(fyo: Fyo, docs: LedgerDoc[]) {
-  const names = docs
-    .filter((d) => d.schemaName === 'JournalEntry')
-    .map((d) => d.name);
-  const found = new Set<string>();
+/**
+ * Entries that carry a balance in: marked so, or the trial balance entered as
+ * an ordinary entry on the books' first day: it credits equity, and has no
+ * income or cost.
+ */
+async function openingEntries(
+  { fyo, firstDay, equity, results }: PayrollBooks,
+  docs: LedgerDoc[]
+) {
+  const entries = docs.filter((d) => d.schemaName === 'JournalEntry');
+  const names = entries.map((d) => d.name);
+  const has = (d: LedgerDoc, of: Set<string>, credited = false) =>
+    d.rows.some((r) => of.has(r.account) && (!credited || r.credit > r.debit));
+  const found = new Set(
+    entries
+      .filter(
+        (d) => d.date === firstDay && has(d, equity, true) && !has(d, results)
+      )
+      .map((d) => d.name)
+  );
   for (let i = 0; i < names.length; i += 500)
     for (const h of (await fyo.db.getAllRaw('JournalEntry', {
       fields: ['name', 'entryType'],
@@ -744,32 +798,104 @@ function sayEarly(
   placed: Placed[],
   /** The day of the last entry that booked it. */
   lastEntry: Map<Obligation, string>,
-  itsItem: (kind: Kind, id: string) => Obligation | null | undefined
+  itsItem: (kind: Kind, id: string) => Obligation | null | undefined,
+  /** Insurance can be some hundredths off. */
+  nearly?: boolean
 ) {
-  const most = new Map<Obligation, Units>();
+  /** Of each payment on it, what can have been for something else: once. */
+  const most = new Map<Obligation, Map<string, Units>>();
+  const canBeOther = (o: Obligation, p: Payment, x: Units) => {
+    const its = most.get(o) ?? new Map<string, Units>();
+    const had = its.get(docKey(p)) ?? ZERO;
+    most.set(o, its.set(docKey(p), least(had + x, p.amount)));
+  };
+  // A month or quarter in several entries took it in parts: one sentence.
+  const rows: Placed[] = [];
   for (const e of placed) {
-    if (!e.early) continue;
+    const same = rows.find(
+      (x) => e.carried && x.carried === e.carried && docKey(x) === docKey(e)
+    );
+    if (same) same.amount += e.amount;
+    else rows.push({ ...e });
+  }
+  for (const e of rows) {
+    const id = e.early ?? e.carried;
+    if (!id) continue;
     let left = e.amount;
-    for (const o of [...(e.kind === 'main' ? mine : others)].reverse()) {
+    // What was too much comes off its own item, not the last one it reached.
+    const its = e.carried ? itsItem(e.kind, e.carried) : null;
+    const at = its?.payments.some((x) => docKey(x) === docKey(e))
+      ? [its]
+      : null;
+    for (const o of at ?? [...(e.kind === 'main' ? mine : others)].reverse()) {
       const p = o.payments.find((x) => docKey(x) === docKey(e));
       if (!p || left <= ZERO) continue;
       const x = least(left, p.amount);
       left -= x;
       const what = `The payment of ${p.date} (${p.name}, ${money(x)})`;
-      const later = itsItem(e.kind, e.early);
+      const later = itsItem(e.kind, id);
       const then = `${money(unpaidOf(o) + x)} is left to pay`;
       // finance-architect's words. Of an older month: what it was booked for
       // later has the payment then, so the two never add up.
-      say(
-        o,
-        (lastEntry.get(o) ?? '') > p.date || !later
-          ? `${what} was made before this was booked. It is counted here because the amount is the same. If it was for something else, ${then}.`
-          : `${what} is counted here, because the oldest amount is paid first. It is just what was booked later for ${later.label}. If it wasn’t for this, ${then} here. If it was for ${later.label}, it counts there instead.`
-      );
-      most.set(o, (most.get(o) ?? unpaidOf(o)) + x);
+      if (e.carried)
+        say(
+          o,
+          `${p.name} of ${p.date} paid more than was open then, and ${money(
+            x
+          )} of it is taken off here. If it was for an amount that was never booked, ${then}.`
+        );
+      else
+        say(
+          o,
+          (lastEntry.get(o) ?? '') > p.date || !later
+            ? `${what} was made before this was booked. It is counted here because the amount is the same${
+                nearly ? ', or nearly' : ''
+              }. If it was for something else, ${then}.`
+            : `${what} is counted here, because the oldest amount is paid first. It is ${
+                nearly ? 'about' : 'just'
+              } what was booked later for ${
+                later.label
+              }. If it wasn’t for this, ${then} here. If it was for ${
+                later.label
+              }, it counts there instead.`
+        );
+      canBeOther(o, p, x);
     }
   }
-  for (const [o, x] of most) o.extra = { ...o.extra, unpaidAtMost: money(x) };
+  // All insurance on one account: a benefit can be among these. Said once.
+  const unsure = rows.filter((e) => e.unsure);
+  let last: Obligation | null = null;
+  for (const o of unsure.length ? mine : []) {
+    const its = o.payments.filter(
+      (p) =>
+        unsure.some((e) => docKey(e) === docKey(p)) &&
+        // Said here already, as paid too much or early.
+        !most.get(o)?.has(docKey(p))
+    );
+    if (!its.length) continue;
+    for (const p of its) canBeOther(o, p, p.amount);
+    last = o;
+  }
+  if (last) {
+    const all = new Map(unsure.map((e) => [docKey(e), e]));
+    const [first, ...more] = [...all.values()];
+    const end = more[more.length - 1];
+    say(
+      last,
+      `${
+        end
+          ? `${all.size} payments from ${first.date} (${first.name}) to ${end.date} (${end.name}) are`
+          : `The payment of ${first.date} (${first.name}) is`
+      } counted as insurance, the oldest amount first, though the ${
+        end ? 'amounts don’t' : 'amount doesn’t'
+      } fit what was open then. If it was for staff, such as sick pay or money given back to them, so much more is left to pay.`
+    );
+  }
+  for (const [o, its] of most)
+    o.extra = {
+      ...o.extra,
+      unpaidAtMost: money(unpaidOf(o) + sum([...its.values()])),
+    };
 }
 
 /** The questions, each with what would then be left to pay. */
@@ -807,14 +933,40 @@ function askWhatFor(
     } else {
       for (const s of b)
         say(s.o, `Was ${what} paid to staff? If so, ${left(s)} still theirs.`);
-      for (const s of a)
+      // Once, on the oldest one, also when it would pay several months. Of
+      // several payments below, as each amount depends on the others.
+      if (a.length && split.notPlaced.length === 1)
         say(
-          s.o,
+          a[0].o,
           `Did ${what} go to ${q.to}, or was it ${
             q.paidAhead ? 'a benefit for staff' : 'spent on staff'
-          }? Ask the owner. If it went to ${q.to}, ${left(s)} left to pay.`
+          }? Ask the owner. If it went to ${q.to}, ${a
+            .map(
+              (s) =>
+                `${left(s)} left to pay${
+                  a.length > 1 ? ` of ${s.o.label}` : ''
+                }`
+            )
+            .join(', and ')}.`
         );
     }
+  }
+  const oldest = mine.find((o) => unpaidOf(o) > ZERO);
+  if (q.other === 'staff' && oldest && split.notPlaced.length > 1) {
+    const each = split.notPlaced.map(
+      (p) => `${p.date} (${p.name}, ${money(p.amount)})`
+    );
+    const rest = split.main - sum(split.notPlaced.map((p) => p.amount));
+    say(
+      oldest,
+      `Did the payments of ${each.slice(0, -1).join(', ')} and ${
+        each[each.length - 1]
+      } go to ${q.to}, or were they ${
+        q.paidAhead ? 'benefits for staff' : 'spent on staff'
+      }? Ask the owner about each. If all of them went to ${q.to}, ${
+        rest > ZERO ? money(rest) : 'nothing'
+      } is left to pay in all.`
+    );
   }
   for (const c of split.claims)
     for (const s of slices(mine, room, c.amount))
@@ -828,7 +980,11 @@ function askWhatFor(
           s
         )} left to pay.`
       );
-  for (const b of split.over.filter((x) => !x.small))
+  // What comes off the next amount is said there. On the tax account it can be
+  // for one kind by its link, and the other kind is open.
+  const beside = (x: typeof split.over[number]) =>
+    !takenOff(x) || q.other === 'tax';
+  for (const b of split.over.filter(beside))
     for (const s of slices([...mine, ...others], room, b.amount))
       say(
         s.o,
@@ -841,7 +997,7 @@ function askWhatFor(
         }for an amount that was never booked, all of this is left to pay.`
       );
   for (const [o, x] of room)
-    if (o.extra?.ask) o.extra = { ...o.extra, unpaidAtLeast: x };
+    if (x < unpaidOf(o)) o.extra = { ...(o.extra ?? {}), unpaidAtLeast: x };
 
   if (split.notPlaced.length) {
     const owed = split.main + split.other;
@@ -859,7 +1015,7 @@ function askWhatFor(
               owed - split.twice
             )} is still owed, not ${money(
               owed
-            )}. Ask the owner what the payment slip says before they pay again. The next such payment should name the entry that withheld the tax (\`links\` of create_draft_journal_entry); one already posted can’t get a link.`
+            )}. Ask the owner what the payment slip says before they pay again. This settles by itself when both are paid. The next such payment should name the entry that withheld the tax (\`links\` of create_draft_journal_entry); one already posted can’t get a link.`
           : `The books don’t say whether ${split.notPlaced
               .map((p) => p.name)
               .join(', ')} went to ${q.to} or to staff, ${
