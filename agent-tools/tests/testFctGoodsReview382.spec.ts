@@ -546,6 +546,7 @@ test('382: what the approver of a waiting payment is told', async (t) => {
   const told = async (id: string) => {
     const a = await c.read('get_approval', { id });
     const x = (a.approval ?? a).fctGoods;
+    if (x?.kind === 'unticked') return [x.kind, x.bill, vnd(x.drafted)];
     return x
       ? [x.kind, x.bill, vnd(x.drafted), vnd(x.kind === 'ask' ? x.less : x.now)]
       : null;
@@ -576,8 +577,35 @@ test('382: what the approver of a waiting payment is told', async (t) => {
   );
   const plain = await c.bill([[null, 4_000_000]]);
   const none = await waiting(await pay(plain, '2026-08-22', 4_000_000));
+  t.equal(await told(none), null, 'a no: nothing to tick');
   await c.answer(YES);
-  t.equal(await told(none), null, 'a bill with no goods');
+  t.deepEqual(
+    await told(none),
+    ['unticked', plain.name, 400_000],
+    'a yes, and no line is ticked: all of it is taxed as services'
+  );
+  const before = await c.read('get_approval', { id: none });
+  const [line] = plain.items as Any[];
+  await c.answer({ ...YES, bill: plain.name, goods: [line.name] });
+  t.deepEqual(
+    await told(none),
+    ['changed', plain.name, 400_000, 40_000],
+    'ticked while it waits'
+  );
+  const after = await c.read('get_approval', { id: none });
+  t.deepEqual(
+    [after, before].map((a: Any) => {
+      const x = a.approval ?? a;
+      return [x.contentHash, x.effectiveStatus];
+    }),
+    [before, before].map((a: Any) => {
+      const x = a.approval ?? a;
+      return [x.contentHash, 'pending'];
+    }),
+    'display only: the same content, still waiting'
+  );
+  await c.answer({ ...NO, bill: plain.name });
+  t.equal(await told(none), null, 'a no for this bill alone');
   // Somebody's own entry: what it withholds is theirs to say.
   const mine = await c.add('JournalEntry', {
     entryType: 'Journal Entry',
@@ -602,6 +630,14 @@ test('382: what the approver of a waiting payment is told', async (t) => {
       (await pay(await c.bill(MIXED), '2026-08-24', 4_000_000)).drafts[0],
     ],
   });
+  const alone = await c.bill([[null, 1_000_000]], {});
+  const two = await c.write('request_batch_approval', {
+    documents: [(await pay(alone, '2026-08-25', 1_000_000)).drafts[0]],
+  });
+  const their = await c.read('get_batch_approval', { id: two.batch.id });
+  const [row1] = (their.batch ?? their).fctGoods ?? [];
+  t.deepEqual([row1?.kind, row1?.bill], ['unticked', alone.name], 'a batch');
+  t.ok(/reject the batch/.test(row1?.message), 'and what goes back');
   await c.answer(NO);
   const view = await c.read('get_batch_approval', { id: batch.batch.id });
   t.deepEqual(

@@ -1870,6 +1870,10 @@ export type FctGoodsNoteView = {
       kind: 'ask';
       less: string;
     }
+  | {
+      /** A yes, and no line of the bill is marked as imported goods. */
+      kind: 'unticked';
+    }
 );
 
 /** Issue 364: agent-tools/goodsBackNote.ts. Display only. */

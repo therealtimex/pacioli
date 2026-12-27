@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Issue 382: a drafted payment to a foreign contractor that withholds another
- * tax than one drafted now would, or whose tax would be lower if their goods
- * and services are priced separately (agent-tools/fct/fctDraftNote.ts).
+ * tax than one drafted now would, whose tax would be lower if their goods and
+ * services are priced separately, or whose bill has no line ticked as imported
+ * goods though they are (agent-tools/fct/fctDraftNote.ts).
  * Display only: the person can still approve. In a batch, a rejection sends all
  * of it back; only the owner can answer.
  */
@@ -28,6 +29,12 @@ const text = (n: Note) => {
           }),
           t(batch ? 'fctGoods.draft.rejectBatch' : 'fctGoods.draft.reject'),
         ]
+      : n.kind === 'unticked'
+      ? [
+          t('fctGoods.draft.unticked', of),
+          t(isOwnerSignIn() ? 'fctGoods.draft.tick' : 'fctGoods.draft.askTick'),
+          t(batch ? 'fctGoods.draft.tickedBatch' : 'fctGoods.draft.ticked'),
+        ]
       : [
           t('fctGoods.draft.ask', { ...of, less: amt(n.less, props.currency) }),
           t(
@@ -43,7 +50,7 @@ const documents = (n: Note) => [
   { schemaName: 'PurchaseInvoice', name: n.bill },
   ...(n.name ? [{ schemaName: 'JournalEntry', name: n.name }] : []),
 ];
-const asks = (n: Note) => n.kind === 'ask';
+const asks = (n: Note) => n.kind !== 'changed';
 </script>
 
 <template>
@@ -67,7 +74,7 @@ const asks = (n: Note) => n.kind === 'ask';
           data-test="fct-goods-draft-link"
           >{{
             t(
-              isOwnerSignIn()
+              isOwnerSignIn() && n.kind === 'ask'
                 ? 'fctGoods.draft.answerLink'
                 : 'fctGoods.draft.link',
               { party: n.party }

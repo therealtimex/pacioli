@@ -91,9 +91,10 @@ export interface FctDrafted {
   goodsNote?: string;
   /**
    * Issue 382: the bill has goods, or the owner answered for it. `answer` null:
-   * not yet; `less`: how much less the tax is with a yes.
+   * not yet; `less`: how much less the tax is with a yes;
+   * `unticked`: a yes, and no line of the bill is marked as imported goods.
    */
-  goods?: { answer: boolean | null; less?: Units };
+  goods?: { answer: boolean | null; less?: Units; unticked?: boolean };
   vatAccount: string;
   citAccount: string;
 }
@@ -285,9 +286,10 @@ export async function fctPlanFor(
   const cit = total('cit');
   let goodsNote: string | undefined;
   let goodsLess: Units | undefined;
+  const unticked = its.answer === true && !unsplit && its.goods <= ZERO;
   if (its.answer === true && unsplit)
     goodsNote = `The owner said that ${party}'s goods and services have prices of their own, but the CIT rate chosen is for values that aren't split. The tax is on the whole at that rate, until the owner changes one of the two.`;
-  else if (its.answer === true && its.goods <= ZERO)
+  else if (unticked)
     // Issue 403: import VAT is never on a bill, so only the owner can say.
     goodsNote = `The answer is yes, but no line of this bill is marked as imported goods, so all of it is taxed as services. If it has imported goods, ask the owner to tick them on the Foreign contractors page before this is approved, ${REDO}`;
   else if (its.answer === null && !unsplit && its.goods > ZERO) {
@@ -350,6 +352,7 @@ export async function fctPlanFor(
           goods: {
             answer: its.answer,
             ...(goodsLess ? { less: goodsLess } : {}),
+            ...(unticked ? { unticked } : {}),
           },
         }
       : {}),

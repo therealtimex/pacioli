@@ -5,7 +5,9 @@
  *
  * - `changed`: it withholds another tax than one drafted now would, as after
  *   an answer given while it waits;
- * - `ask`: nobody has answered, and the tax would be `less` with a yes.
+ * - `ask`: nobody has answered, and the tax would be `less` with a yes;
+ * - `unticked`: the answer is yes, and no line of the bill is marked as
+ *   imported goods, so all of it is taxed as services.
  *
  * Read live, for display only: neither hashed nor signed, nothing is refused.
  */
@@ -143,6 +145,12 @@ export async function fctGoodsNote(
       }'s goods and services are priced separately. If they are, the foreign contractor tax is ${figure(
         less
       )} ${unit} less. Tell the Human that the owner answers it on the Foreign contractors page, before anybody approves. After a yes: ${reject}.`,
+    };
+  if (plan.goods.unticked)
+    return {
+      ...of,
+      kind: 'unticked',
+      message: `${plan.party}'s goods and services are priced separately, and no line of ${first.bill} is marked as imported goods, so this whole payment is taxed as services. Ask the Human whether the bill has imported goods. If it has none, nothing is left to do. If it has, only the owner can tick them, on the Foreign contractors page, before anybody approves. After that: ${reject}.`,
     };
   return null;
 }

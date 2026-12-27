@@ -530,18 +530,36 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
       less: '270000.00',
       message: '',
     },
+    {
+      kind: 'unticked',
+      name: 'JV-3',
+      party: ALPHA,
+      bill: 'PINV-3',
+      drafted: '400000.00',
+      message: '',
+    },
   ];
   const n = await mountPage(path.join(src, 'components/FctGoodsNotice.vue'), {
     props: { notes, currency: 'VND' },
     mocks: mocks(),
     route: '/approvals',
   });
-  const [changed, ask] = n
+  const [changed, ask, unticked] = n
     .byTest('fct-goods-draft-row')
     .map((r: Any) => textOf(r));
   t.match(changed, /withholds .*400,000.* it would be .*130,000/, 'changed');
   t.match(ask, /^\s*JV-2\. PINV-2 has imported goods.*270,000/, 'ask');
-  t.equal(n.byTest('fct-goods-draft-link').length, 1, 'only who may be asked');
+  t.match(
+    unticked,
+    /^\s*JV-3\. .* no line of PINV-3 is ticked as imported goods\. So this whole payment is taxed as services, usually more tax than on goods\./,
+    'unticked'
+  );
+  t.match(unticked, /reject this batch: all of it goes back\./, 'the batch');
+  t.deepEqual(
+    n.byTest('fct-goods-draft-link').map((l: Any) => textOf(l).trim()),
+    [`Answer for ${ALPHA}`, `Foreign contractors: ${ALPHA}`],
+    'only who may be asked'
+  );
   t.match(changed, /Reject this batch: all of it goes back\./, 'the batch');
   t.match(ask, /reject this batch: all of it goes back\./, 'the batch');
   n.unmount();
@@ -550,18 +568,20 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
   const s =
     require('../src/lib/session') as typeof import('../src/lib/session');
   const was = { role: s.session.role, credential: s.session.credential };
-  for (const [credential, asked, link] of [
+  for (const [credential, asked, link, tick] of [
     [
       'owner',
       /Answer before you decide\. After a yes, reject this pay/,
       /^Answer for /,
+      /nothing to do\. If it has, tick them before .* reject this payment/,
     ],
     [
       'APC-0002',
       /Ask the owner to answer before you decide\./,
       /^Foreign contr/,
+      /If it has, ask the owner to tick them before you decide\. After/,
     ],
-  ] as [string, RegExp, RegExp][]) {
+  ] as [string, RegExp, RegExp, RegExp][]) {
     Object.assign(s.session, { role: 'approver', credential });
     const one = await mountPage(
       path.join(src, 'components/FctGoodsNotice.vue'),
@@ -571,12 +591,13 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
         route: '/approvals',
       }
     );
-    const [first, second] = one
+    const [first, second, third] = one
       .byTest('fct-goods-draft-row')
       .map((r: Any) => textOf(r));
     t.match(first, /Reject it, then have the payment drafted again/);
-    t.notOk(/batch/.test(first + second), 'no batch');
+    t.notOk(/batch/.test(first + second + third), 'no batch');
     t.match(second, asked, credential);
+    t.match(third, tick, credential);
     t.match(textOf(one.byTest('fct-goods-draft-link')[0]).trim(), link);
     one.unmount();
   }
