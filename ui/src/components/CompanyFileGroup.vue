@@ -214,15 +214,23 @@ const does = computed<string[]>(() => {
           : []),
         ...(l
           ? [
-              l.posted
-                ? t('copy.does.posted', {
-                    count: num(l.posted),
-                    date: l.lastDate ?? '',
-                  })
-                : t('copy.does.nothingPosted'),
+              ...(!mark.value
+                ? []
+                : l.posted
+                ? [
+                    t('copy.does.posted', {
+                      count: num(l.posted),
+                      date: l.lastDate ?? '',
+                    }),
+                  ]
+                : [t('copy.does.nothingPosted')]),
               ...(l.einvoicing ? [t('copy.does.einvoicingOff')] : []),
-              ...(l.einvoicing || l.onTheirWay
-                ? [t('copy.does.held', { count: num(l.onTheirWay) })]
+              ...(mark.value
+                ? l.einvoicing || l.onTheirWay
+                  ? [t('copy.does.held', { count: num(l.onTheirWay) })]
+                  : []
+                : l.onTheirWay
+                ? [t('copy.does.heldHere', { count: num(l.onTheirWay) })]
                 : []),
             ]
           : []),

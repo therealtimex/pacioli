@@ -727,6 +727,29 @@ test('376 Settings: taking the mark off says first what is left', async (t) => {
   g.page.unmount();
 });
 
+test('376 Settings: older books where a copy was: what is on its way is held', async (t) => {
+  const says = async (leaves: CompanyFileView['leaves']) => {
+    const g = await group({ ...BOOKS, companyCopy: UNMARKED, leaves });
+    await g.click('company-file-books');
+    const does = said(g.page, 'company-file-does')!;
+    g.page.unmount();
+    return does;
+  };
+  const none = { posted: 0, lastDate: null, onTheirWay: 0, einvoicing: false };
+  const w = words('en');
+  const held = w['copy.does.heldHere'].replace('{count}', '2');
+  const all = await says({ ...none, onTheirWay: 2, einvoicing: true });
+  t.ok(all.includes(w['copy.does.einvoicingOff']), 'e-invoicing goes off');
+  t.ok(all.includes(held), held);
+  const nothing = await says(none);
+  for (const does of [all, nothing])
+    t.notOk(
+      does.includes(w['copy.does.nothingPosted']),
+      'nothing about a copy that it never was'
+    );
+  t.notOk(/invoic/i.test(nothing), 'nor of e-invoices where there are none');
+});
+
 test('376 Settings: a file that doesn’t fit its place', async (t) => {
   for (const [name, view] of [
     [

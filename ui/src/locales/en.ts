@@ -1937,6 +1937,7 @@ export default language({
     'copy.does.nothingPosted': 'Nothing was posted while it was a copy.',
     'copy.does.einvoicingOff': 'E-invoicing goes off until you turn it on again.',
     'copy.does.held': 'Invoices posted in the copy, and e-invoices that were on their way when it was made ({count}), are held until you release each one.',
+    'copy.does.heldHere': 'E-invoices that are on their way in this file ({count}) are held until you release each one: they may have been issued already.',
     'copy.was.title': 'This file was a copy until {at}',
     'copy.was.text': 'What was posted or cancelled in it meanwhile is in your books now. Documents: {count}. Look through them: what was only tried doesn’t belong in your books.',
     'copy.was.open': 'See the documents',

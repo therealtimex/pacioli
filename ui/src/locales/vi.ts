@@ -1885,6 +1885,7 @@ export default language({
     'copy.does.nothingPosted': 'Không có gì được ghi sổ khi nó còn là bản sao.',
     'copy.does.einvoicingOff': 'Hóa đơn điện tử bị tắt cho đến khi bạn bật lại.',
     'copy.does.held': 'Hóa đơn ghi sổ trong bản sao và hóa đơn điện tử đang được gửi khi tạo bản sao ({count}) được giữ lại cho đến khi bạn cho phép từng hóa đơn.',
+    'copy.does.heldHere': 'Hóa đơn điện tử đang được gửi trong tệp này ({count}) được giữ lại cho đến khi bạn cho phép từng hóa đơn: chúng có thể đã được phát hành.',
     'copy.was.title': 'Tệp này là bản sao cho đến {at}',
     'copy.was.text': 'Những gì đã ghi sổ hoặc hủy trong thời gian đó nay nằm trong sổ kế toán của bạn. Số chứng từ: {count}. Hãy xem lại: chứng từ chỉ để thử không thuộc về sổ kế toán của bạn.',
     'copy.was.open': 'Xem các chứng từ',

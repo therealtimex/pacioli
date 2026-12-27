@@ -418,7 +418,13 @@ test('376: a file where another one was', async (t) => {
     'the page names what was here'
   );
   t.equal(await drafts(), 'COMPANY_COPY_READ_ONLY');
+  t.deepEqual(
+    [(await page()).mark, (await page()).leaves],
+    [null, { posted: 0, lastDate: null, onTheirWay: 0, einvoicing: false }],
+    'what the owner reads before'
+  );
   t.equal((await copyAct('books')).status, 200);
+  t.equal((await page()).leaves, null);
   t.deepEqual(await undecided(), [null, null], 'the books, without a word');
   t.equal(await drafts(), 'drafted');
   await stop();

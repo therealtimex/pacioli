@@ -142,3 +142,78 @@ test('376: a copy’s backups never push out the books’ own', (t) => {
   );
   t.end();
 });
+
+/**
+ * better-sqlite3 calls a copy done, with 0 pages and no file, when its first
+ * step meets another program that holds the file. `run` with that in its way.
+ */
+async function whileHeld(run: () => Promise<unknown>) {
+  const proto = BetterSQLite3.prototype as unknown as {
+    backup(this: { name: string }, to: string): Promise<{ totalPages: number }>;
+  };
+  const { backup } = proto;
+  const pages: number[] = [];
+  proto.backup = async function (to) {
+    const other = new BetterSQLite3(this.name);
+    other.exec('begin exclusive');
+    try {
+      const done = await backup.call(this, to);
+      pages.push(done.totalPages);
+      return done;
+    } finally {
+      other.exec('rollback');
+      other.close();
+    }
+  };
+  try {
+    await run();
+    return { pages, refused: null };
+  } catch (error) {
+    return { pages, refused: String(error) };
+  } finally {
+    proto.backup = backup;
+  }
+}
+
+test('a backup that made no file stops what it was made for', async (t) => {
+  const launcher = await made(null);
+  const appRoot = path.join(launcher.dir, 'app');
+  fs.mkdirSync(appRoot);
+  fs.writeFileSync(
+    path.join(appRoot, '.pacioli-build.json'),
+    JSON.stringify({ version: '0.4.72', sha: 'abcdef12' })
+  );
+  const start = () =>
+    backupBeforeOpen({
+      dataDir: launcher.dir,
+      dbPath: launcher.dbPath,
+      appRoot,
+      Database: BetterSQLite3,
+    });
+  const first = await whileHeld(start);
+  t.deepEqual(first.pages, [0], 'the launcher: done, it was told');
+  t.match(first.refused ?? 'went on', /no such file/, 'and it stops');
+  t.notOk(
+    fs.existsSync(path.join(launcher.dir, 'last-opened.json')),
+    'so the next start makes one'
+  );
+  t.ok((await start()).backup, 'which it does');
+
+  // The core, before it changes a table.
+  const core = await made(null);
+  const db = new BetterSQLite3(core.dbPath);
+  db.exec('alter table PricingRuleDetail add column zz text');
+  db.close();
+  const columns = () => {
+    const x = new BetterSQLite3(core.dbPath, { readonly: true });
+    const all = x.pragma('table_info(PricingRuleDetail)') as { name: string }[];
+    x.close();
+    return all.map((c) => c.name);
+  };
+  const dm = new Backed();
+  const second = await whileHeld(() => dm.connectToDatabase(core.dbPath, 'us'));
+  await dm.call('close');
+  t.deepEqual(second.pages, [0], 'the core: done, it was told');
+  t.match(second.refused ?? 'went on', /no such file/, 'and it stops');
+  t.ok(columns().includes('zz'), 'before it changes the table');
+});

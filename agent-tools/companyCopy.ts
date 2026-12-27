@@ -744,7 +744,8 @@ export async function keepAsCopy(fyo: Fyo, by: CopyAct): Promise<CopyState> {
 
 /**
  * This file is the books: a mark goes. `release` does what has to be done to
- * the company with it, in the same transaction, and says so for the record.
+ * the company with it, in the same transaction, and says so for the record. It
+ * gets no mark where the file had none: other books than were here before.
  *
  * Where a copy knows the keys in use, `replaceKeys` makes both anew first, or
  * throws: then nothing is changed. A stop after it leaves a copy that can only
@@ -755,7 +756,7 @@ export async function keepAsCopy(fyo: Fyo, by: CopyAct): Promise<CopyState> {
 export async function makeTheBooks(
   fyo: Fyo,
   by: CopyAct,
-  release: (mark: CopyMark) => Promise<object>,
+  release: (mark: CopyMark | null) => Promise<object>,
   replaceKeys: () => void
 ): Promise<CopyState> {
   const now = await companyCopy(fyo);
@@ -777,6 +778,6 @@ export async function makeTheBooks(
       ...(mark ? { markedAt: mark.at } : {}),
       ...(newKeys ? { newKeys } : {}),
     },
-    ...(mark ? { write: () => release(mark) } : {}),
+    write: () => release(mark),
   });
 }

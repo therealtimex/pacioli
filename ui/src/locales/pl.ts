@@ -2058,6 +2058,7 @@ export default language({
     'copy.does.nothingPosted': 'Nic nie zaksięgowano, gdy był kopią.',
     'copy.does.einvoicingOff': 'E-fakturowanie wyłącza się, dopóki nie włączysz go ponownie.',
     'copy.does.held': 'Faktury zaksięgowane w kopii oraz e-faktury, które były w drodze, gdy powstała ({count}), są wstrzymane, dopóki nie zwolnisz każdej z nich.',
+    'copy.does.heldHere': 'E-faktury, które są w drodze w tym pliku ({count}), są wstrzymane, dopóki nie zwolnisz każdej z nich: mogły już zostać wystawione.',
     'copy.was.title': 'Ten plik był kopią do {at}',
     'copy.was.text': 'To, co wtedy w nim zaksięgowano lub anulowano, jest teraz w Twoich księgach. Dokumenty: {count}. Przejrzyj je: to, co było tylko próbą, nie należy do Twoich ksiąg.',
     'copy.was.open': 'Zobacz dokumenty',
