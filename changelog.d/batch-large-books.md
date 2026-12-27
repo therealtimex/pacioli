@@ -1,0 +1,2 @@
+### Changed
+- **Posting stays quick as the books grow.** Approving a batch of 600 invoices in books with 100,000 ledger rows took more than three times as long as in new books; now it takes about as long. The first start after the update prepares each company file for it, after the usual backup, and the file grows by about a tenth. If a file can't be prepared, for example because the disk is full, the books open as before, only slower.

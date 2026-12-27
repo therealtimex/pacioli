@@ -5,6 +5,7 @@
   "isSingle": false,
   "isChild": false,
   "naming": "autoincrement",
+  "indexes": [["party"]],
   "fields": [
     {
       "label": "Entry No.",

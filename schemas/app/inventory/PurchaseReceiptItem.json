@@ -2,6 +2,7 @@
   "name": "PurchaseReceiptItem",
   "label": "Purchase Receipt Item",
   "extends": "StockTransferItem",
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "location",

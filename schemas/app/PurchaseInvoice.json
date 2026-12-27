@@ -4,6 +4,7 @@
   "extends": "Invoice",
   "naming": "numberSeries",
   "showTitle": true,
+  "indexes": [["party"]],
   "fields": [
     {
       "fieldname": "numberSeries",

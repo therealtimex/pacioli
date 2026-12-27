@@ -36,7 +36,8 @@ export type UpdateSinglesConfig = {
 };
 
 export type MigrationConfig = {
-  pre?: () => Promise<void> | void;
+  /** `onlyIndexes`: these are missing, and nothing else changes. */
+  pre?: (onlyIndexes: string[] | null) => Promise<void> | void;
   post?: () => Promise<void> | void;
 };
 

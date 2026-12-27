@@ -2,6 +2,7 @@
   "name": "ShipmentItem",
   "label": "Shipment Item",
   "extends": "StockTransferItem",
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "location",

@@ -75,6 +75,16 @@ export function recordInTests(db: DatabaseCore, when: 'opened' | 'closing') {
 /** So that no two have one name. */
 let links = 0;
 
+function withoutIndexes(dbPath: string, tables: string[], error: unknown) {
+  // eslint-disable-next-line no-console
+  console.error(
+    `[pacioli] ${dbPath} has no index on ${tables.join(
+      ', '
+    )}: it could not be made. The books open without it, only slower, and the next start tries again:`,
+    error
+  );
+}
+
 function recordOf(connection: Database): LedgerRecord | null {
   try {
     const record = LedgerRecord.of(connection);
@@ -350,7 +360,7 @@ export default class DatabaseCore extends DatabaseBase {
     const missingIndexes = await this.#getMissingIndexes(create);
     const shouldMigrate = !!(
       create.length ||
-      missingIndexes ||
+      missingIndexes.length ||
       alter.length ||
       singlesConfig.update.length ||
       singlesConfig.updateNonExtant.length
@@ -360,7 +370,22 @@ export default class DatabaseCore extends DatabaseBase {
       return;
     }
 
-    await config.pre?.();
+    const onlyIndexes = !(
+      create.length ||
+      alter.length ||
+      singlesConfig.update.length ||
+      singlesConfig.updateNonExtant.length
+    );
+    try {
+      await config.pre?.(
+        onlyIndexes ? missingIndexes.map(({ name }) => name) : null
+      );
+    } catch (error) {
+      // No room for the backup, say: then the file stays as it is.
+      if (!onlyIndexes) throw error;
+      const tables = missingIndexes.map(({ table }) => table);
+      return withoutIndexes(this.dbPath, [...new Set(tables)], error);
+    }
     for (const schemaName of create) {
       await this.#createTable(schemaName);
     }
@@ -380,6 +405,13 @@ export default class DatabaseCore extends DatabaseBase {
     await config.post?.();
   }
 
+  /** Whether an index finds a document's lines, or a party's rows. */
+  #hasRowIndex(schemaName: string): boolean {
+    return !!this.schemaMap[schemaName]?.indexes?.some(
+      ([column]) => column === 'parent' || column === 'party'
+    );
+  }
+
   #getIndexes() {
     return Object.values(this.schemaMap).flatMap((schema) =>
       schema && !schema.isSingle
@@ -392,8 +424,8 @@ export default class DatabaseCore extends DatabaseBase {
     );
   }
 
-  /** Whether a table that exists already has no index its schema names. */
-  async #getMissingIndexes(create: string[]): Promise<boolean> {
+  /** Those that schemas name, of tables that exist already without them. */
+  async #getMissingIndexes(create: string[]) {
     const existing = new Set(
       (
         (await this.knex!('sqlite_master')
@@ -401,19 +433,31 @@ export default class DatabaseCore extends DatabaseBase {
           .select('name')) as { name: string }[]
       ).map(({ name }) => name)
     );
-    return this.#getIndexes().some(
+    return this.#getIndexes().filter(
       ({ table, name }) => !create.includes(table) && !existing.has(name)
     );
   }
 
+  /**
+   * An index only saves time: where one can't be made (a damaged page, a full
+   * disk) the books open without it, and the next start tries again.
+   */
   async #createIndexes() {
+    const without: string[] = [];
+    let first: unknown;
     for (const { table, columns, name } of this.#getIndexes())
-      await this.knex!.raw(
-        `CREATE INDEX IF NOT EXISTS ?? ON ?? (${columns
-          .map(() => '??')
-          .join(', ')})`,
-        [name, table, ...columns]
-      );
+      try {
+        await this.knex!.raw(
+          `CREATE INDEX IF NOT EXISTS ?? ON ?? (${columns
+            .map(() => '??')
+            .join(', ')})`,
+          [name, table, ...columns]
+        );
+      } catch (error) {
+        if (!without.length) first = error;
+        if (!without.includes(table)) without.push(table);
+      }
+    if (without.length) withoutIndexes(this.dbPath, without, first);
   }
 
   async #getCreateAlterList() {
@@ -780,6 +824,12 @@ export default class DatabaseCore extends DatabaseBase {
     if (typeof orderBy === 'string') {
       builder.orderBy(orderBy, order);
     }
+
+    // As they were read before there was an index: ties, and lines of which
+    // no order is asked, in the order they were written. By name, the key
+    // gives the order.
+    if (!groupBy && !('name' in filters) && this.#hasRowIndex(schemaName))
+      builder.orderBy('rowid', 'asc');
 
     if (Array.isArray(groupBy)) {
       builder.groupBy(...groupBy);

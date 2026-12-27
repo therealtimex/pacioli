@@ -219,6 +219,14 @@ export class BespokeQueries {
     db: DatabaseCore,
     schemaName: string
   ): Promise<number> {
+    // The key's last name, read without the rest of the table. Nine digits
+    // from 0 on: no name of ten digits comes after it, nor another text.
+    const last = (await db.knex!(schemaName).max({ name: 'name' }).first()) as
+      | { name?: unknown }
+      | undefined;
+    const name = String(last?.name ?? '');
+    if (/^0\d{8}$/.test(name)) return Number(name);
+
     const lastInserted = (await db.knex!.raw(
       'select cast(name as int) as num from ?? order by num desc limit 1',
       [schemaName]

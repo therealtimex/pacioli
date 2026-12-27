@@ -2,6 +2,7 @@
   "name": "JournalEntryLink",
   "label": "Linked Record",
   "isChild": true,
+  "indexes": [["parent"]],
   "fields": [
     {
       "fieldname": "linkedType",
