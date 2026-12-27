@@ -67,13 +67,18 @@ const movements: StockOffValue['notInAccounts'] = {
   ],
   words: join(
     fill(W.differ, { date: '31/12/2026', difference: '300.000 đồng' }),
-    fill(W.issues, { names: 'SMOV-1007' }),
-    W.closedFirst
+    fill(W.issues, { names: 'SMOV-1007' })
   ),
+  steps: join(W.issuesSteps, W.closedFirst),
 };
-const show = (stock: Omit<StockOffValue, 'date' | 'currency'>) =>
+const show = (stock: Omit<StockOffValue, 'date' | 'currency' | 'ask'>) =>
   h(StockOffValueNotice, {
-    stock: { date: '2026-12-31', currency: 'VND', ...stock },
+    stock: {
+      date: '2026-12-31',
+      currency: 'VND',
+      ask: stock.wayOut ? join(W.ask, W.notEntryAlone) : W.askMonth,
+      ...stock,
+    },
   });
 const ALL = {
   noGoods: rows('noGoods', 2),

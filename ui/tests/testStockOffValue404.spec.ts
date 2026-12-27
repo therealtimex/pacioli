@@ -15,12 +15,17 @@ const StockNotice = loadSfc(
 ) as DefineComponent;
 const words = (en: string) => ({ en, vi: `${en} (vi)`, pl: `${en} (pl)` });
 
-async function shown(stock: Omit<StockOffValue, 'date' | 'currency'>) {
+async function shown(stock: Omit<StockOffValue, 'date' | 'currency' | 'ask'>) {
   const links: string[] = [];
   const app = createSSRApp({
     render: () =>
       h(StockNotice, {
-        stock: { date: '2026-12-31', currency: 'VND', ...stock },
+        stock: {
+          date: '2026-12-31',
+          currency: 'VND',
+          ask: words('Ask your accountant.'),
+          ...stock,
+        },
       }),
   });
   app.component('RouterLink', {
@@ -62,12 +67,13 @@ test('issues 208, 404: goods, what to ask once, and the movement', async (t) => 
       words: words('Below: 1.'),
       rows: [row('Bàn', 1, '-50000.00')],
     },
-    wayOut: words('Ask your accountant.'),
+    wayOut: words('One unit in, one out.'),
     notInAccounts: {
       difference: '300000.00',
       explained: '300000.00',
       count: 1,
       words: words('They differ.'),
+      steps: words('Did they go there?'),
       oneWayMovements: [
         {
           name: 'SMOV-7',
@@ -94,10 +100,11 @@ test('issues 208, 404: goods, what to ask once, and the movement', async (t) => 
     t.ok(text.includes(part), part);
   t.equal(text.split('Ask your accountant.').length, 2, 'asked once');
   t.ok(
-    text.indexOf('Below: 1.') < text.indexOf('Ask your accountant.') &&
-      text.indexOf('Ask your accountant.') < text.indexOf('They differ.'),
-    'after the goods, before the accounts'
+    text.indexOf('They differ.') < text.indexOf('Ask your accountant.'),
+    'under what was found'
   );
+  t.ok(text.includes('Show details'), 'how it is put right is one press away');
+  t.notOk(/One unit in|Did they go there/.test(text), 'and not in sight');
   t.notOk(text.includes('undefined'), text);
 });
 
@@ -113,8 +120,15 @@ test('issues 208, 404: many rows are folded; no list without rows', async (t) =>
   t.equal(many.items, 0);
   t.ok(many.text.includes('Show the list (9)'), many.text);
   const bare = await shown({
-    notInAccounts: { difference: '70000.00', words: words('Why?') },
+    notInAccounts: {
+      difference: '70000.00',
+      words: words('Why?'),
+      steps: words('How.'),
+    },
   });
   t.equal(bare.items, 0);
-  t.ok(bare.text.includes('Why?') && !bare.text.includes('Show'), bare.text);
+  t.ok(
+    bare.text.includes('Why?') && !bare.text.includes('Show the list'),
+    bare.text
+  );
 });

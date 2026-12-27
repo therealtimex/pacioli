@@ -97,8 +97,13 @@ async function byHand(c: Any, amount: number, date: string) {
   await doc.submit();
 }
 /** As an older version left it: the closing check of the books knows. */
-const setValue = async (c: Any, filters: Any, change: Any) => {
-  exemptBooksRule(c.fyo, 'R5', 'issues 208, 404: a value left off on purpose');
+const setValue = async (c: Any, filters: Any, change: Any, isSound = false) => {
+  if (!isSound)
+    exemptBooksRule(
+      c.fyo,
+      'R5',
+      'issues 208, 404: a value left off on purpose'
+    );
   const knex = await knexOf(c.fyo);
   await knex('StockLedgerEntry').where(filters).update(change);
 };
@@ -106,7 +111,7 @@ const setValue = async (c: Any, filters: Any, change: Any) => {
 test('404: no units left but a value, with more of the goods elsewhere', async (t) => {
   const { c, A } = await sentBack();
   const got = await check(c);
-  const { noGoods, wayOut, ...rest } = got.stockOffValue;
+  const { noGoods, wayOut, ask, ...rest } = got.stockOffValue;
   t.deepEqual(rest, { date: END, currency: 'VND' }, 'only that');
   t.deepEqual(
     { ...noGoods, words: undefined },
@@ -134,7 +139,12 @@ test('404: no units left but a value, with more of the goods elsewhere', async (
   );
   t.match(noGoods.words.vi, /100\.000 đồng/, 'in vi');
   t.match(noGoods.words.pl, /razem 100[ \u00a0\u202f]000 đồng/, 'in pl');
-  t.deepEqual(wayOut, STOCK_OFF_WORDS.wayOut, 'and what to ask');
+  t.deepEqual(wayOut, STOCK_OFF_WORDS.wayOut, 'and the way out');
+  t.equal(
+    ask.en,
+    'Ask your accountant before you close the year. A journal entry alone doesn’t put a value in the stock right.',
+    'what to do first'
+  );
   t.notOk(
     (got.notReady ?? []).some((x: Any) => /stock/i.test(JSON.stringify(x))),
     'it holds nothing up'
@@ -146,11 +156,9 @@ test('404: no units left but a value, with more of the goods elsewhere', async (
     approverKind: 'human',
     reason: 'the year is closed',
   });
-  t.deepEqual(
-    (await off(c)).wayOut,
-    STOCK_OFF_WORDS.wayOutClosed,
-    'a closed year: nothing dated back'
-  );
+  const closed = await off(c);
+  t.deepEqual(closed.wayOut, STOCK_OFF_WORDS.wayOutClosed, 'a closed year');
+  t.match(closed.ask.en, /^This period is closed: nothing is dated back/);
   t.end();
 });
 
@@ -173,27 +181,63 @@ test('404: a value below zero is said apart, with its sign', async (t) => {
   t.end();
 });
 
-test('404: one unit in and one out take the value away, a journal entry doesn’t', async (t) => {
-  const { c, A } = await sentBack();
-  const { costOfGoodsSold: account } = c.fyo.singles.InventorySettings;
-  await byHand(c, -100, END);
-  const after = await off(c);
-  t.equal(after.noGoods?.amount, '100000.00', 'an entry leaves it there');
-  t.equal(after.notInAccounts?.difference, '100000.00', 'and the account off');
-  await byHand(c, 100, END);
-  const move = async (movementType: string, line: Any) => {
-    const w = await c.g.write('create_draft_stock_movement', {
-      movementType,
-      date: END,
-      items: [{ item: A, quantity: 1, account, ...line }],
+/** The description's rate, in thousands: `price` a unit, `now` the value. */
+const rateOf = (method: string, units: number, price: number, now: number) =>
+  !units
+    ? price + Math.max(0, -now)
+    : price * (method === 'FIFO' ? units : units + 1) - now;
+
+for (const method of ['MovingAverage', 'FIFO'])
+  for (const [units, now] of [
+    [0, 100],
+    [0, -100],
+    [3, -250],
+  ])
+    test(`404: one unit in and one out put ${now} for ${units} right, ${method}`, async (t) => {
+      const c = (await shop(method)) as Any;
+      const A = await c.g.item();
+      await c.came([[A, 10, 100]], '2026-11-01');
+      const s = await c.came([[A, 10 - units, 200]], '2026-11-05', S);
+      const change = now - units * 100;
+      const { costOfGoodsSold: account } = c.fyo.singles.InventorySettings;
+      // As an older version left it, in the stock and in its account.
+      await setValue(
+        c,
+        { referenceName: s },
+        { value: String((-(10 - units) * 100 + change) * K) },
+        true
+      );
+      await byHand(c, change, '2026-11-05');
+      const kind = units
+        ? 'belowNothing'
+        : now > 0
+        ? 'noGoods'
+        : 'noGoodsBelow';
+      t.equal((await off(c))[kind]?.amount, `${now * K}.00`, 'named');
+      if (!units) {
+        await byHand(c, -now, END);
+        const after = await off(c);
+        t.ok(after[kind] && after.notInAccounts, 'an entry alone: worse');
+        await byHand(c, now, END);
+      }
+      const move = async (movementType: string, line: Any) => {
+        const w = await c.g.write('create_draft_stock_movement', {
+          movementType,
+          date: END,
+          items: [{ item: A, quantity: 1, account, ...line }],
+        });
+        await c.post(M, w.name ?? w.draft?.name);
+      };
+      await move('MaterialReceipt', {
+        toLocation: c.g.location,
+        rate: String(rateOf(method, units, 60, now) * K),
+      });
+      await move('MaterialIssue', { fromLocation: c.g.location });
+      t.equal(await off(c), null, 'the two documents put it right');
+      const [row] = (await read(c, 'get_stock_balance', { asOf: END })).rows;
+      t.equal(Number(row?.value ?? 0), units * 60 * K, 'at the price named');
+      t.end();
     });
-    await c.post(M, w.name ?? w.draft?.name);
-  };
-  await move('MaterialReceipt', { toLocation: c.g.location, rate: '10000' });
-  await move('MaterialIssue', { fromLocation: c.g.location });
-  t.equal(await off(c), null, 'the two documents do');
-  t.end();
-});
 
 test('404: a month’s end has the movement only, the year’s end both', async (t) => {
   const { c } = await sentBack();
@@ -211,10 +255,10 @@ test('404: a month’s end has the movement only, the year’s end both', async 
   );
   const kinds = async (at: string) =>
     Object.keys(await off(c, at)).filter(
-      (k) => !['date', 'currency'].includes(k)
+      (k) => !['date', 'currency', 'ask'].includes(k)
     );
   t.deepEqual(await kinds('2026-11-30'), ['notInAccounts']);
-  t.deepEqual(await kinds(END), ['noGoods', 'wayOut', 'notInAccounts']);
+  t.deepEqual(await kinds(END), ['noGoods', 'notInAccounts', 'wayOut']);
   t.end();
 });
 
@@ -240,7 +284,7 @@ test('208: units worth less than nothing, and fewer units than none', async (t) 
   await setValue(c, { name: r.name }, { date: '2027-01-03T00:00:00.000Z' });
   const less = await off(c);
   t.equal(less.fewerThanNone?.rows[0].quantity, -9, 'more went out than came');
-  t.match(less.fewerThanNone?.words.en ?? '', /by 31\/12\/2026: 1\./);
+  t.match(less.fewerThanNone?.words.en ?? '', /by 31\/12\/2026 \(lines: 1\)\./);
   t.notOk(less.belowNothing, 'and only there');
   t.notOk(less.wayOut, 'a receipt is missing: no price to ask for');
   t.end();
@@ -262,10 +306,11 @@ test('404: what rounding leaves isn’t named; only so many rows are listed', as
       { name: last.name },
       { value: String(Number(last.value) - 100 * K + n) }
     );
-  await leave(rows.length);
-  t.notOk((await off(c))?.noGoods, 'one đồng for each entry');
-  await leave(rows.length + 1);
-  t.ok((await off(c))?.noGoods, 'one more is named');
+  await leave(1);
+  t.notOk((await off(c))?.noGoods, 'one đồng is rounding');
+  t.ok(rows.length > 3, 'and not one for each entry of a busy place');
+  await leave(2);
+  t.ok((await off(c))?.noGoods, 'two are named');
   // Another batch of it in the same place isn't "in another warehouse".
   const knex = await knexOf(c.fyo);
   await knex.raw('PRAGMA foreign_keys=OFF');
@@ -291,17 +336,31 @@ test('208: an issue with a “To” location, at every month’s end', async (t)
   t.equal(await off(c, '2026-10-31'), null, 'not before its day');
   for (const at of ['2026-11-30', END]) {
     const got = await off(c, at);
-    t.deepEqual(Object.keys(got).sort(), ['currency', 'date', 'notInAccounts']);
-    const { words, oneWayMovements, ...n } = got.notInAccounts;
+    t.deepEqual(Object.keys(got).sort(), [
+      'ask',
+      'currency',
+      'date',
+      'notInAccounts',
+    ]);
+    t.deepEqual(
+      got.ask,
+      at === END ? STOCK_OFF_WORDS.ask : STOCK_OFF_WORDS.askMonth,
+      'whom to ask'
+    );
+    const { words, steps, oneWayMovements, ...n } = got.notInAccounts;
     t.deepEqual(n, {
       difference: '300000.00',
       explained: '300000.00',
       count: 1,
     });
     t.deepEqual([oneWayMovements[0].name, oneWayMovements[0].line], [name, 1]);
-    t.match(words.en, /differ by 300,000 đồng/);
+    t.match(words.en, /stock is worth 300,000 đồng more than/);
     t.ok(words.en.includes(`booked them as used: ${name}.`), 'names it');
-    t.ok(words.en.includes(STOCK_OFF_WORDS.closedFirst.en), 'a closed month');
+    t.equal(
+      steps.en,
+      `${STOCK_OFF_WORDS.issuesSteps.en} ${STOCK_OFF_WORDS.closedFirst.en}`,
+      'what to do, and nothing of a correction'
+    );
     t.notOk(
       /They don’t explain|These movements took goods from/.test(words.en)
     );
@@ -319,6 +378,9 @@ test('208: an issue with a “To” location, at every month’s end', async (t)
   const part = (await off(c)).notInAccounts;
   t.equal(part.difference, '250000.00');
   t.match(part.words.en, /They don’t explain all of it: 50,000 đồng is left/);
+  t.ok(part.steps.en.includes(STOCK_OFF_WORDS.corrected.en), 'it can be done');
+  t.match(part.steps.en, /What is left can be on purpose/);
+  t.equal(await off(c, '2026-11-30'), null, 'and no longer each month');
   await byHand(c, 250, '2026-11-26');
   t.equal(await off(c), null, 'the journal entry puts it right');
   t.end();
@@ -345,7 +407,9 @@ test('208: a receipt with a “From” location, and the two that cancel out', a
   );
   t.notOk(got.words.en.includes('booked them as used'), 'not the other’s');
   const out = await oneWay(c, A, 'MaterialIssue', 3, [here, 'Kho B']);
-  const both = (await off(c, '2026-11-30')).notInAccounts;
+  t.equal(await off(c, '2026-11-30'), null, 'two kinds: not each month');
+  const both = (await off(c)).notInAccounts;
+  t.ok(both.steps.en.endsWith(STOCK_OFF_WORDS.corrected.en), 'it can be done');
   t.deepEqual(
     [both.difference, both.explained, both.count],
     ['0.00', '0.00', 2]
@@ -368,11 +432,15 @@ test('404: a difference nothing explains is a question, at a year’s end', asyn
   t.equal(await off(c, '2026-11-30'), null, 'not at a month’s end');
   const got = await off(c);
   t.deepEqual(
-    { ...got.notInAccounts, words: undefined },
-    { difference: '-70000.00', words: undefined },
+    { ...got.notInAccounts, words: undefined, steps: undefined },
+    { difference: '-70000.00', words: undefined, steps: undefined },
     'no movement to name'
   );
-  t.match(got.notInAccounts.words.en, /It can be on purpose/);
+  t.match(got.notInAccounts.steps.en, /The difference can be on purpose/);
+  t.match(
+    got.notInAccounts.words.en,
+    /70,000 đồng less than the stock account/
+  );
   t.end();
 });
 

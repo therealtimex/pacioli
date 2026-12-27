@@ -4962,7 +4962,9 @@ export interface StockOffValue {
   noGoodsBelow?: StockOffRows;
   belowNothing?: StockOffRows;
   fewerThanNone?: StockOffRows;
-  /** What to ask the accountant, once for the first three. */
+  /** What to do first, in a sentence or two. */
+  ask: { en: string; vi: string; pl: string };
+  /** How a value in the stock is put right, once for the first three. */
   wayOut?: { en: string; vi: string; pl: string };
   notInAccounts?: {
     /** The stock's value less the stock accounts'. */
@@ -4981,5 +4983,7 @@ export interface StockOffValue {
       toLocation: string;
     }[];
     words: { en: string; vi: string; pl: string };
+    /** What puts it right. */
+    steps: { en: string; vi: string; pl: string };
   };
 }

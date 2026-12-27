@@ -2,10 +2,11 @@
 /**
  * Issues 208 and 404: stock that doesn't fit its value, or its accounts
  * (agent-tools/stockOffValue.ts). Month end names it, and it stops nothing.
- * The sentences are the server's, in three languages; more than three rows of
- * a kind are folded.
+ * What was found and whom to ask stay in sight; how it is put right is behind
+ * one button (a phone's screen is short). The sentences are the server's, in
+ * three languages; more than three rows of a kind are folded.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type {
   StockOffRow,
   StockOffValue,
@@ -64,13 +65,21 @@ const groups = computed(() => {
     },
   ];
 });
-/** The first three share what to ask: under the last of them. */
-const asksAfter = computed(
-  () =>
-    groups.value
-      .filter((g) => !['fewerThanNone', 'notInAccounts'].includes(g.key))
-      .slice(-1)[0]?.key
+const steps = computed(() =>
+  (
+    [
+      ['close.stockStepsValue', props.stock.wayOut],
+      ['close.stockStepsAccount', props.stock.notInAccounts?.steps],
+    ] as const
+  ).flatMap(([heading, words]) => (words ? [{ heading, words }] : []))
 );
+const isDetailed = ref(false);
+const details = ref<HTMLElement | null>(null);
+async function toggleDetails() {
+  isDetailed.value = !isDetailed.value;
+  await nextTick();
+  if (isDetailed.value) details.value?.focus();
+}
 const open = ref<Record<string, boolean>>({});
 </script>
 
@@ -112,13 +121,31 @@ const open = ref<Record<string, boolean>>({});
             }}
           </li>
         </ul>
-        <p
-          v-if="g.key === asksAfter && stock.wayOut"
-          class="mt-2"
-          data-test="stock-way-out"
-        >
-          {{ wordsIn(stock.wayOut, session.lang) }}
-        </p>
+      </div>
+      <p class="font-semibold" data-test="stock-ask">
+        {{ wordsIn(stock.ask, session.lang) }}
+      </p>
+      <button
+        v-if="steps.length"
+        type="button"
+        class="link block"
+        :aria-expanded="isDetailed"
+        data-test="stock-details-toggle"
+        @click="toggleDetails"
+      >
+        {{ t(isDetailed ? 'close.stockHideDetails' : 'close.stockDetails') }}
+      </button>
+      <div
+        v-if="isDetailed"
+        ref="details"
+        tabindex="-1"
+        class="space-y-3"
+        data-test="stock-details"
+      >
+        <div v-for="s in steps" :key="s.heading">
+          <h3 class="font-semibold">{{ t(s.heading) }}</h3>
+          <p>{{ wordsIn(s.words, session.lang) }}</p>
+        </div>
       </div>
     </div>
   </Notice>

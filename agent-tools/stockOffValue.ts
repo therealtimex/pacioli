@@ -9,8 +9,10 @@
  *   explains, as a question: it can be on purpose.
  *
  * At every month's end: that difference where an issue has a "to" location,
- * or a receipt a "from" (before v0.4.29). It moved the goods, and the accounts
- * took them out or in. It never goes away by itself.
+ * or a receipt a "from" (before v0.4.29), and they explain all of it. Such a
+ * movement moved the goods, and the accounts took them out or in. With another
+ * difference beside it, or where two kinds cancel out: at the year's end, as
+ * the accountant can have corrected it by then.
  *
  * Read-only: information. It changes no figure and not `ready`. A value in
  * the stock isn't put right by a journal entry: the stock would keep it.
@@ -36,16 +38,13 @@ import { getCurrencyMinorUnit } from 'utils/currency';
 import { companyCurrency } from './helpers';
 import { amountIn, ddmmyyyy, joinWords } from './lateBills';
 import { moneyToString } from './money';
-import { dayOf, inParts } from './salesAcrossPeriods';
-import type { Row } from './salesAcrossPeriods';
+import { inParts } from './salesAcrossPeriods';
 import { STOCK_OFF_WORDS as W } from './stockOffValueWords';
 import type { StockOffRow, StockOffRows, StockOffValue } from './viewTypes';
 
 const { AccountingLedgerEntry, StockLedgerEntry } = ModelNameEnum;
 /** Names in a sentence; the list has them all. */
 const NAMED = 5;
-const keyOf = (r: { item: string; location: string; batch: string }) =>
-  [r.item, r.location, r.batch].join('\n');
 
 export async function stockOffValue(
   fyo: Fyo,
@@ -59,7 +58,7 @@ export async function stockOffValue(
   if (!(await fyo.db.count(StockLedgerEntry, {}))) return null;
   const entries = await stockLedger(fyo, { toDate });
   const { rows, total } = await stockBalance(fyo, { asOf: toDate }, entries);
-  const off = atYearEnd ? await offRows(fyo, toDate, rows, limit) : {};
+  const off = atYearEnd ? offRows(fyo, toDate, rows, limit) : {};
   const apart = await notInAccounts(
     fyo,
     toDate,
@@ -69,41 +68,35 @@ export async function stockOffValue(
     limit
   );
   if (!Object.keys(off).length && !apart) return null;
+  const { lockDate } = await getPeriodLock(fyo);
+  const isClosed = !!lockDate && lockDate >= toDate;
+  const hasValue = !!(off.noGoods || off.noGoodsBelow || off.belowNothing);
+  const ask = isClosed ? W.askClosed : atYearEnd ? W.ask : W.askMonth;
   return {
     date: toDate,
     currency: companyCurrency(fyo),
     ...off,
     ...(apart ? { notInAccounts: apart } : {}),
+    ask: hasValue ? joinWords([ask, W.notEntryAlone]) : ask,
+    ...(hasValue ? { wayOut: isClosed ? W.wayOutClosed : W.wayOut } : {}),
   };
 }
 
 const smallestUnit = (fyo: Fyo) =>
   10 ** -(getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2);
 
-async function offRows(
+function offRows(
   fyo: Fyo,
   toDate: string,
   rows: StockBalanceRow[],
   limit: number
-): Promise<Partial<StockOffValue>> {
+): Partial<StockOffValue> {
   const odd = rows.filter((r) => r.quantity <= 0 || r.value.isNegative());
   if (!odd.length) return {};
-  // Rounding can leave a smallest unit for each entry: that isn't named.
-  const entries = new Map<string, number>();
-  for (const e of await inParts(
-    fyo,
-    StockLedgerEntry,
-    ['item', 'location', 'batch', 'date'],
-    'item',
-    new Set(odd.map((r) => r.item))
-  )) {
-    if (dayOf(e) > toDate) continue;
-    const key = keyOf(place(e));
-    entries.set(key, (entries.get(key) ?? 0) + 1);
-  }
-  const unit = smallestUnit(fyo);
-  const isRounding = (r: StockBalanceRow) =>
-    Math.abs(r.value.float) <= unit * (entries.get(keyOf(r)) ?? 1) + unit / 1e3;
+  // The last goods out of a place take all that is left there, rounded
+  // (Valuer.cost), so rounding leaves no more than one smallest unit.
+  const unit = fyo.pesa(smallestUnit(fyo));
+  const isRounding = (r: StockBalanceRow) => r.value.abs().lte(unit);
   const kinds = {
     noGoods: odd.filter(
       (r) => !r.quantity && !r.value.isNegative() && !isRounding(r)
@@ -114,11 +107,13 @@ async function offRows(
     belowNothing: odd.filter((r) => r.quantity > 0 && !isRounding(r)),
     fewerThanNone: odd.filter((r) => r.quantity < 0),
   };
+  const inStock = new Map<string, StockBalanceRow[]>();
+  for (const r of rows)
+    if (r.quantity > 0)
+      inStock.set(r.item, [...(inStock.get(r.item) ?? []), r]);
   const elsewhere = (r: StockBalanceRow) =>
-    rows
-      .filter(
-        (o) => o.item === r.item && o.location !== r.location && o.quantity > 0
-      )
+    (inStock.get(r.item) ?? [])
+      .filter((o) => o.location !== r.location)
       .map((o) => o.location);
   const out: Partial<StockOffValue> = {};
   for (const kind of [
@@ -151,18 +146,8 @@ async function offRows(
       }),
     } as StockOffRows;
   }
-  if (out.noGoods || out.noGoodsBelow || out.belowNothing) {
-    const { lockDate } = await getPeriodLock(fyo);
-    out.wayOut = lockDate && lockDate >= toDate ? W.wayOutClosed : W.wayOut;
-  }
   return out;
 }
-
-const place = (r: Row) => ({
-  item: String(r.item ?? ''),
-  location: String(r.location ?? ''),
-  batch: String(r.batch ?? ''),
-});
 
 /** What the stock has and its accounts haven't, with what explains it. */
 async function notInAccounts(
@@ -193,8 +178,11 @@ async function notInAccounts(
     !!issues.length &&
     !!receipts.length;
   if (isNone(difference) && !cancelOut) return null;
-  if (!moved.length && !atYearEnd) return null;
   const left = difference.sub(explained);
+  // A correction by journal entry leaves the movements as they are. So every
+  // month only what they explain in full; the rest once a year.
+  const isWhole = !isNone(difference) && isNone(left);
+  if (!atYearEnd && !isWhole) return null;
   const names = (of: OneWayMovement[]) => {
     const all = [...new Set(of.map((m) => m.name))];
     const some = all.slice(0, NAMED).join(', ');
@@ -204,20 +192,31 @@ async function notInAccounts(
   const words: HouseholdWords[] = [
     cancelOut
       ? fillReturnWords(W.differNone, vars)
-      : fillReturnWords(W.differ, {
+      : fillReturnWords(difference.isNegative() ? W.differLess : W.differ, {
           ...vars,
           difference: amountIn(fyo, difference.abs()),
         }),
   ];
-  if (issues.length)
+  const steps: HouseholdWords[] = [];
+  if (issues.length) {
     words.push(fillReturnWords(W.issues, { names: names(issues) }));
-  if (receipts.length)
+    steps.push(W.issuesSteps);
+  }
+  if (receipts.length) {
     words.push(fillReturnWords(W.receipts, { names: names(receipts) }));
-  if (moved.length) {
-    words.push(W.closedFirst);
-    if (!isNone(left))
+    steps.push(W.receiptsSteps);
+  }
+  if (!moved.length) {
+    words.push(W.unexplained);
+    steps.push(W.unexplainedSteps);
+  } else {
+    steps.push(W.closedFirst);
+    if (!isWhole) steps.push(W.corrected);
+    if (!isNone(left)) {
       words.push(fillReturnWords(W.left, { left: amountIn(fyo, left.abs()) }));
-  } else words.push(W.unexplained);
+      steps.push(W.leftSteps);
+    }
+  }
   return {
     difference: moneyToString(difference),
     ...(moved.length
@@ -228,6 +227,7 @@ async function notInAccounts(
         }
       : {}),
     words: joinWords(words),
+    steps: joinWords(steps),
   };
 }
 
