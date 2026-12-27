@@ -40,7 +40,7 @@ Use the URL the status gives (port 7430 unless the Human changed it). Before any
 - If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
 - If the app is stopped, ask the Human whether to start it (`start-local-app`).
 
-- `GET /api/health` → `{ status: "ok", app: "pacioli", version, knownLimits, company, ... }`; `knownLimits` is the page of what this version doesn't do yet or does wrong: give it to a Human who asks about the version, and look there first when something seems wrong: if it is listed, tell the Human what the page says to do; if it isn't, say plainly what you saw. With several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens. `companiesOpening: true` (with `company: null`) while further companies open: calls answer 503 "core_not_ready" until then, so retry shortly.
+- `GET /api/health` → `{ status: "ok", app: "pacioli", version, knownLimits, company, ... }`; `knownLimits` is the address of the page of what this version doesn't do yet or does wrong, for a Human who asks. You read it with `get_known_limits` (see [Known limits](#known-limits)). With several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens. `companiesOpening: true` (with `company: null`) while further companies open: calls answer 503 "core_not_ready" until then, so retry shortly.
 - `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**, with your agent key as on any call; it is the authority on tool names and inputs. In a RealTimeX workspace, read it through the helper (below), so the key stays in the secret:
   ```sh
   rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://pacioli-agent-<company id> -- \
@@ -212,6 +212,16 @@ If it's false, confirm it without asking. The threshold is the Human's setting: 
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`. When a corrected document replaces it, draft that first and name it: `replacement: { schemaName, name }` (same type, same party). The Human then sees the two side by side.
 
 **A cancel that was rejected:** tell the Human who rejected it and why, and leave the document as it is. Never undo it another way: no credit note, return or entry in place of the cancel. If the Human asks for one, a person has to approve it. An entry that takes back or adjusts a document names it in `links`: leaving that out so that a Delegate can approve it is undoing it another way. Ask again only when the reason for the rejection is gone or the Human asks you to, never to get another answer: `request_approval { ..., action: "cancel", rejected: "APR-…", reason }`, with the newest rejection's id, and in `reason` what is different now. After the second rejection it has to wait (`details.askAgainFrom`). That is the earliest time, not a reminder to ask. With `needsPerson: true`, tell the Human that they must decide it themselves; a Delegate can't. If the document was undone another way already (a credit note, or an entry the other way round), never ask for its cancel: it would be undone twice.
+
+## Known limits
+
+`get_known_limits` has this version's own page of what Pacioli doesn't do yet or does wrong. Without input it gives the titles by group; with `group` or `numbers` the full text. If the manifest has no such tool, that Pacioli is older: use the address in `/api/health`'s `knownLimits`.
+
+- **When something looks wrong, look there first:** the titles, then the text of those that fit. Keep the titles: they stay the same while this version runs. If it is listed, tell the Human what the page says to do. If it isn't, say plainly what you saw.
+- **Before this company's first** till session, fixed asset, prepaid expense or deferred income, document in another currency or foreign contractor, before its first goods from abroad in Vietnam (group "Vietnam: VAT and the VAT return"), and before you work on a company file from Frappe Books or an older version: call it with that group, and tell the Human what applies before you start. A group in `leftOut` can be read like any other.
+- **When the Human asks** what this version can't do, or whether it is ready for something, such as their VAT return.
+- The page is in English. Tell it in the Human's language, say what it says to do, and add nothing. Give the group, the first words of the English text and the page's address, so that an accountant can find it.
+- Never say that a limit or a group left out doesn't concern them, and don't give the count as the number of their problems. If another tool's answer says otherwise, that tool is right: the page can be behind.
 
 ## Asking somebody what a transaction was for (issue 310)
 

@@ -432,6 +432,7 @@ import {
   updateLoyaltyProgramTool,
 } from './tools/loyalty';
 import { getBooksCheckTool } from './tools/booksCheck';
+import { getKnownLimitsTool } from './tools/knownLimits';
 import { listChangedInvoicesTool } from './tools/changedInvoices';
 import { AgentTool } from './types';
 
@@ -675,6 +676,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPartyStatementTool,
     listOverdueTool,
     getSetupStatusTool,
+    getKnownLimitsTool,
     getTrialBalance,
     sayingCircular71(getProfitAndLossTool),
     sayingCircular71(getBalanceSheetTool),
