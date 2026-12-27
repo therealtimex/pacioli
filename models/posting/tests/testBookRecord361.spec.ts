@@ -764,6 +764,34 @@ of('changed outside, then renamed or deleted in Pacioli', async (t) => {
   await c.dm.call('close');
 });
 
+of('lines of settings are named by them', async (t) => {
+  const c = await company('in', (db) => {
+    for (const name of ['l1', 'l2'])
+      put(db, 'ExportLut', {
+        ...{
+          name,
+          parent: 'AccountingSettings',
+          parentFieldname: 'exportLuts',
+        },
+        parentSchemaName: 'AccountingSettings',
+      });
+  });
+  c.outside(`update ExportLut set toDate = '2027-03-30'`);
+  const says =
+    'changed ExportLut AccountingSettings AccountingSettings (toDate)';
+  t.deepEqual(c.found().map(inWords), [says, says]);
+  c.outside(`update ExportLut set parent = 'Jane'`);
+  c.dm.db!.ledgerRecord = LedgerRecord.act(
+    c.db(),
+    c.dm.db!.ledgerRecord,
+    'again',
+    'as it is'
+  );
+  const links = c.db().prepare(`select "rows" from ${LEDGER_LINK}`).pluck();
+  t.notOk(links.all().join().includes('Jane'), 'and by no other name');
+  await c.dm.call('close');
+});
+
 of('a line whose parent is gone, or of a kind that nobody knows', async (t) => {
   const c = await company('us', (db) => {
     for (const [line, name] of [

@@ -19,6 +19,7 @@ import type { Database, Statement } from 'better-sqlite3';
 import { RUNNING } from './neededVersion';
 import {
   BookTable,
+  BOOK_SETTINGS,
   BOOK_TABLES,
   hasPrivateName,
   Held,
@@ -282,14 +283,21 @@ const placeIn = (table: LedgerTable, columns: string[]) =>
     : columns.includes('parentSchemaName')
     ? ['parentSchemaName', 'parent']
     : [null, 'name'];
+const isSettings = (kind: string | null) =>
+  Object.prototype.hasOwnProperty.call(BOOK_SETTINGS, String(kind));
 /**
- * Whether a link may name what a line is of. Not where its name can be a
- * person's, nor of a kind that Pacioli doesn't know: another program wrote it.
+ * What a row of the record can be, or be a line of: a table, or settings,
+ * which have lines too (India's `ExportLut`). Any other another program wrote.
  */
-const isNamed = (table: LedgerTable, schemaName: string | null) =>
-  table === 'SingleValue' ||
-  ((RECORD_TABLES as readonly (string | null)[]).includes(schemaName) &&
-    !hasPrivateName(schemaName!));
+export const isKnownKind = (kind: string | null): boolean =>
+  (RECORD_TABLES as readonly (string | null)[]).includes(kind) ||
+  isSettings(kind);
+/** Whether a link may name what a line is of: not where it can be a person. */
+const isNamed = (kind: string | null, name: string) =>
+  // Of settings there is one, which has their name.
+  isSettings(kind)
+    ? name === kind
+    : isKnownKind(kind) && !hasPrivateName(kind!);
 export function rowRead(
   table: LedgerTable,
   columns: string[],
@@ -317,7 +325,12 @@ export function rowRead(
   if (!isOfRecord(read, table)) return { ...read, hash: '' };
   const { id, key } = keys.of(table, read.row);
   if (hasPrivateName(table)) read.row = read.name = id;
-  else if (type && read.name !== null && !isNamed(table, schemaName))
+  else if (
+    type &&
+    table !== 'SingleValue' &&
+    read.name !== null &&
+    !isNamed(schemaName, read.name)
+  )
     read.name =
       (isBookTable(schemaName ?? '')
         ? keys.idOfParent(schemaName as BookTable, labelOf(of(name!)))

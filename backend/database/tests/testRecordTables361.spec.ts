@@ -5,7 +5,7 @@
  * figure, a name or a choice from it? Then it goes into `recordTables.ts`, in
  * the version that makes it. Else into the list here, with the reason.
  */
-import { RECORD_TABLES } from 'backend/database/ledgerRecord';
+import { isKnownKind, RECORD_TABLES } from 'backend/database/ledgerRecord';
 import {
   BOOK_SETTINGS,
   BOOK_TABLES,
@@ -237,6 +237,24 @@ test('361: each table is in the record, or left out for a reason', (t) => {
     [...new Set(lines)],
     ['CollectionRulesItems'],
     'the lines of what is in it are in it too'
+  );
+  t.end();
+});
+
+test('361: what has lines in the record is a kind that it knows', (t) => {
+  const of = every.flatMap((s) =>
+    s.fields.flatMap((f) =>
+      f.fieldtype === 'Table' &&
+      (BOOK_TABLES as readonly string[]).includes(f.target)
+        ? [`${s.name}.${f.target}`]
+        : []
+    )
+  );
+  t.ok(of.includes('AccountingSettings.ExportLut'), 'settings have some too');
+  t.deepEqual(
+    [...new Set(of)].filter((n) => !isKnownKind(n.split('.')[0])),
+    [],
+    'else its lines are said without the name of what they are of'
   );
   t.end();
 });
