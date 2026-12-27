@@ -1249,7 +1249,14 @@ export interface ReturnedMonths {
   schedule: string;
   source: { schemaName: string; name: string };
   returns?: string[];
+  /** The linked entry it spreads (agent-tools/linkedSchedules.ts). */
+  entry?: string;
   words: { en: string; vi: string; pl: string };
+  /** With `entry`: what to do before the return is approved, and by whom. */
+  first?: {
+    by: 'agent' | 'accountant';
+    words: { en: string; vi: string; pl: string };
+  };
 }
 /** Issue 340: a VAT invoice entered in parts (agent-tools/partOfInvoice.ts). */
 export interface PartOfInvoice {

@@ -15,6 +15,10 @@
  * shipment with an invoice made from it, or made from one, counts as invoiced
  * whatever its quantity (as in salesAcrossPeriods.ts).
  *
+ * Without a link, a shipment and an invoice of the same customer and item may
+ * still be for the same goods: both lists say so (`maybeSame`), and match
+ * nothing.
+ *
  * What came back by the last day is off, with its credit note. What came back
  * later is named with its day. The cost is the shipment's own stock entries';
  * the revenue is what the invoice posted as income, less its credit notes: for
@@ -34,7 +38,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { companyCurrency } from './helpers';
-import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { amountIn, ddmmyyyy } from './lateBills';
 import { moneyToString } from './money';
 import { dayOf, inParts, isLive, postedIn } from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
@@ -58,6 +62,8 @@ const DOCUMENT = [
 ];
 const LINE = ['parent', 'item', 'orderItem', 'quantity'];
 const EPS = 1e-6;
+/** How many documents of the other list one document names. */
+const SAME = 5;
 const text = (v: unknown) => String(v ?? '');
 
 /** Shipments or invoices, with what they came from and what undid them. */
@@ -512,6 +518,13 @@ async function revenues(
   };
 }
 
+/** One text: a line break between what was found and what to do. */
+const paragraphs = (xs: HouseholdWords[]): HouseholdWords => ({
+  en: xs.map((x) => x.en).join('\n'),
+  vi: xs.map((x) => x.vi).join('\n'),
+  pl: xs.map((x) => x.pl).join('\n'),
+});
+
 type Kind = 'invoicedLater' | 'notInvoiced' | 'shippedLater' | 'notShipped';
 
 /** What is on two sides of the year's last day; null for nothing. */
@@ -590,6 +603,37 @@ export async function goodsAcrossYearEnd(
   for (const [name, r] of bills.back)
     if (!counts(name)) creditedOn.set(text(r.returnAgainst), dayOf(r));
 
+  // Of one customer and item, on the list of shipments and that of invoices.
+  const goodsOf = (side: Side, u: Unit) =>
+    `${text(side.docs.get(u.doc)!.party)}\n${u.item}`;
+  const lone = {
+    notInvoiced: groupBy(found.get('notInvoiced') ?? [], (m) =>
+      goodsOf(moves, m.move!)
+    ),
+    notShipped: groupBy(found.get('notShipped') ?? [], (m) =>
+      goodsOf(bills, m.bill!)
+    ),
+  };
+  const sameAs = (kind: Kind, ms: Match[]): string[] => {
+    const names =
+      kind === 'notInvoiced'
+        ? ms.flatMap((m) =>
+            (lone.notShipped.get(goodsOf(moves, m.move!)) ?? []).map(
+              (o) => o.bill!.doc
+            )
+          )
+        : kind === 'notShipped'
+        ? ms.flatMap((m) =>
+            (lone.notInvoiced.get(goodsOf(bills, m.bill!)) ?? []).map(
+              (o) => o.move!.doc
+            )
+          )
+        : [];
+    return [...new Set(names)].sort((a, b) =>
+      a.localeCompare(b, 'en', { numeric: true })
+    );
+  };
+
   const listOf = (kind: Kind): GoodsAcross | undefined => {
     const its = found.get(kind);
     if (!its) return undefined;
@@ -599,6 +643,7 @@ export async function goodsAcrossYearEnd(
     let cost = fyo.pesa(0);
     let revenue = fyo.pesa(0);
     const documents: GoodsDocument[] = [];
+    let maybe = 0;
     for (const [name, ms] of groupBy(its, (m) => own(m).doc)) {
       const add = (of: (m: Match) => Money) =>
         round(ms.reduce((n, m) => n.add(of(m)), fyo.pesa(0)));
@@ -619,6 +664,8 @@ export async function goodsAcrossYearEnd(
       const back = isShipment ? cameBack.get(name) : undefined;
       const note = isShipment ? undefined : creditedOn.get(name);
       const draft = others.size ? undefined : draftFor(kind, name);
+      const same = sameAs(kind, ms);
+      if (same.length) maybe++;
       documents.push({
         name,
         party: text((isShipment ? moves : bills).docs.get(name)!.party),
@@ -633,29 +680,45 @@ export async function goodsAcrossYearEnd(
         ...(back ? { cameBack: back } : {}),
         ...(note ? { credited: note } : {}),
         ...(draft ? { draft } : {}),
+        ...(same.length
+          ? { maybeSame: same.slice(0, SAME), maybeSameCount: same.length }
+          : {}),
       });
     }
-    documents.sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.name.localeCompare(b.name, 'en', { numeric: true })
-    );
+    const byDay = (a: GoodsDocument, b: GoodsDocument) =>
+      a.date.localeCompare(b.date) ||
+      a.name.localeCompare(b.name, 'en', { numeric: true });
+    // The words send the reader to those with a name beside them: a cut list
+    // has these first.
+    const isNamed = (d: GoodsDocument) => Number(!!d.maybeSame);
+    const shown = [...documents]
+      .sort((a, b) => isNamed(b) - isNamed(a) || byDay(a, b))
+      .slice(0, limit)
+      .sort(byDay);
     const vars = {
       date: ddmmyyyy(toDate),
       count: String(documents.length),
       cost: amountIn(fyo, cost),
       revenue: amountIn(fyo, revenue),
+      same: String(maybe),
     };
+    // Each part a paragraph on the page: what was found, what to do.
     const say = (parts: HouseholdWords[]) =>
-      joinWords(parts.map((w) => fillReturnWords(w, vars)));
+      paragraphs(parts.map((w) => fillReturnWords(w, vars)));
     return {
       count: documents.length,
       ...(kind === 'notShipped' ? {} : { cost: moneyToString(cost) }),
       ...(kind === 'notInvoiced' ? {} : { revenue: moneyToString(revenue) }),
-      documents: documents.slice(0, limit),
+      documents: shown,
       words: say(
         kind === 'notInvoiced' || kind === 'notShipped'
-          ? [W[kind], W[`${kind}${isOver ? 'Over' : 'Yet'}`]]
+          ? [
+              W[kind],
+              ...(maybe
+                ? [kind === 'notInvoiced' ? W.sameAsInvoiced : W.sameAsShipped]
+                : []),
+              W[`${kind}${isOver ? 'Over' : 'Yet'}`],
+            ]
           : [W[kind]]
       ),
     };

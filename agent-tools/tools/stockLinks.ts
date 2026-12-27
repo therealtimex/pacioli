@@ -64,6 +64,7 @@ import {
   vatCutShipped,
 } from '../vatCut';
 import { withControlFindings } from '../controls/findings';
+import { maybeInvoiced } from '../maybeInvoiced';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
 import {
@@ -306,7 +307,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
     }, then call again with lineTaxes. The item is never changed.${
       receipt
         ? " Issue 346, Vietnam: when the supplier bills one delivery in parts, call this again for the same receipt with the next bill's own series and number: the draft has the units that no bill is for yet; when the bill is for fewer, correct the quantity with update_draft_invoice. Issue 343, Vietnam: when the supplier bills units again that a posted debit note took off, call this for the same receipt with the new bill's own series and number: the draft has those units, and any never billed, at the receipt's price; correct the quantity when the bill is for fewer; `billedAgain` names the receipt, the units and the notes (tell the Human). `notBilled`: items left out, and why. At another price, the goods keep the old one and the difference stays on goods received, not yet invoiced: tell the Human that the accountant puts it right. Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
-        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.'
+        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 405: `maybeInvoiced` ({ count, invoices }) names posted invoices of the same customer with the same item, from 31 days before the shipment on, that are linked to no shipment: one may be for these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it is, discard_draft.'
     }`,
     input,
     async run(ctx, args: Record<string, unknown>, call) {
@@ -432,8 +433,14 @@ async function fromTransferResult(
   lineTaxes: readonly StatedLineTax[],
   deliveredOn?: string
 ) {
+  // Issue 405: an invoice of its own may be for the same goods already.
+  const maybe =
+    doc.schemaName === PURCHASE_INVOICE
+      ? null
+      : await maybeInvoiced(fyo, String(doc.backReference ?? ''));
   return {
     ...(await serializeInvoice(fyo, doc)),
+    ...(maybe ? { maybeInvoiced: maybe } : {}),
     ...(await deliveredOnSaid(doc, deliveredOn)),
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     // Issue 258: goods that left at 8 %, taking the usual rate now.

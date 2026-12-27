@@ -35,6 +35,14 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
     d.cameBack && t('close.goodsBack', { date: day(d.cameBack) }),
     d.credited && t('close.goodsCredited', { date: day(d.credited) }),
     d.draft && t('close.goodsDraft', { name: d.draft }),
+    d.maybeSame &&
+      t('close.goodsMaybeSame', {
+        names:
+          d.maybeSame.join(', ') +
+          ((d.maybeSameCount ?? 0) > d.maybeSame.length
+            ? ` +${(d.maybeSameCount ?? 0) - d.maybeSame.length}`
+            : ''),
+      }),
   ];
   return {
     name: d.name,
@@ -44,6 +52,7 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
       ...[
         ...(d.others ?? []).map((o) => o.name),
         ...(d.draft ? [d.draft] : []),
+        ...(d.maybeSame ?? []),
       ].map((name) => ({ schemaName: other, name })),
     ],
   };
@@ -84,7 +93,14 @@ const open = ref<Record<string, boolean>>({});
     <div class="space-y-3">
       <div v-for="g in groups" :key="g.key" :data-test="`goods-${g.key}`">
         <h3 class="font-semibold">{{ t(g.heading) }}</h3>
-        <p>{{ wordsIn(g.words, session.lang) }}</p>
+        <p
+          v-for="(p, i) in wordsIn(g.words, session.lang).split('\n')"
+          :key="i"
+          class="mt-1"
+          :data-test="`goods-${g.key}-words`"
+        >
+          {{ p }}
+        </p>
         <button
           v-if="g.isFolded"
           type="button"

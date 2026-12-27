@@ -9216,6 +9216,7 @@ export default language({
     'close.goodsShipped': 'wydania: {names}',
     'close.goodsBack': 'towar wrócił {date}',
     'close.goodsDraft': 'czeka szkic: {name}',
+    'close.goodsMaybeSame': 'może to ten sam towar co {names}',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
@@ -11301,6 +11302,12 @@ export default language({
       'Koszt lub przychód rozłożony na miesiące',
     'paidInAdvance.returned':
       'Miesiące zaksięgowane za to, co zwrócono',
+    'paidInAdvance.stillSpread': 'To, co zwrócono, jest nadal rozkładane',
+    'paidInAdvance.first.agent':
+      'Zanim zatwierdzisz {documents}, poproś agenta o anulowanie {entries}.',
+    'paidInAdvance.first.accountant':
+      'Zanim zatwierdzisz {documents}, zapytaj księgowego.',
+    'paidInAdvance.first.andMore': '{names} i jeszcze {count}',
     'paidInAdvance.approved':
       '{document}: zatwierdzenie {person}, {when}.',
     'paidInAdvance.agentReason':

@@ -8614,6 +8614,7 @@ export default language({
     'close.goodsShipped': 'phiếu xuất kho: {names}',
     'close.goodsBack': 'có hàng trả lại ngày {date}',
     'close.goodsDraft': 'có bản nháp đang chờ: {name}',
+    'close.goodsMaybeSame': 'có thể là cùng số hàng với {names}',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
@@ -10606,6 +10607,12 @@ export default language({
       'Chi phí hoặc doanh thu phân bổ theo tháng',
     'paidInAdvance.returned':
       'Phân bổ đã ghi sổ cho phần được trả lại',
+    'paidInAdvance.stillSpread': 'Phần được trả lại vẫn đang được phân bổ',
+    'paidInAdvance.first.agent':
+      'Trước khi duyệt {documents}, hãy nhờ agent của bạn hủy {entries}.',
+    'paidInAdvance.first.accountant':
+      'Trước khi duyệt {documents}, hãy hỏi kế toán.',
+    'paidInAdvance.first.andMore': '{names} và {count} chứng từ khác',
     'paidInAdvance.approved':
       '{document} đã được {person} phê duyệt, {when}.',
     'paidInAdvance.agentReason':

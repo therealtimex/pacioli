@@ -312,6 +312,8 @@ export function yearStartNotes(c: PeriodCloseCheck): {
 export function readFirst(c: PeriodCloseCheck): boolean {
   const { notes, ask } = yearStartNotes(c);
   return (
+    // Issue 405: goods to invoice, or to ship, before the year ends.
+    !!c.goodsAcrossYearEnd ||
     !!c.wrongAmounts?.count ||
     !!c.openAfterReturns?.count ||
     !!c.openAfterBills?.count ||

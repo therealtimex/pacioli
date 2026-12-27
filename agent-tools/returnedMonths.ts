@@ -7,12 +7,16 @@
  * Read live, for display only: not in contentHash, the snapshot or the
  * signature. Month end has the same until it is corrected (`returned` of
  * allocationStates, those with `toCorrect`).
+ *
+ * Also schedules made from a journal entry linked to the invoice or bill
+ * (linkedSchedules.ts), each with its `entry`.
  */
 import type { Doc } from 'fyo/model/doc';
 import { bookedPastReturn } from 'models/allocations/allocations';
 import type { ReturnedSource } from 'models/allocations/allocations';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { linkedSchedulesNote } from './linkedSchedules';
 import { dateToISO } from './money';
 import { postingOf } from './postingPreview';
 import type { PostingLine } from './postingPreview';
@@ -26,6 +30,14 @@ const INVOICES: string[] = [
 export async function returnedMonthsNote(
   doc: Doc
 ): Promise<ReturnedMonthsView[] | null> {
+  const all = [
+    ...((await ownSchedules(doc)) ?? []),
+    ...((await linkedSchedulesNote(doc)) ?? []),
+  ];
+  return all.length ? all : null;
+}
+
+async function ownSchedules(doc: Doc): Promise<ReturnedMonthsView[] | null> {
   const { fyo } = doc;
   const type = doc.schemaName;
   if (!INVOICES.includes(type) || !doc.returnAgainst || doc.cancelled)

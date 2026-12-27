@@ -77,7 +77,7 @@ export const dayOf = (r: Row) => storedCalendarDate(r.date as string) ?? '';
 export const isLive = (r: Row) => !!Number(r.submitted) && !Number(r.cancelled);
 const text = (v: unknown) => String(v ?? '');
 
-const addDays = (day: string, n: number) => {
+export const addDays = (day: string, n: number) => {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);

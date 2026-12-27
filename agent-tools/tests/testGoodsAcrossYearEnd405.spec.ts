@@ -49,6 +49,15 @@ async function post(schemaName: string, name: string): Promise<string> {
   await write('submit_document', { schemaName, name });
   return name;
 }
+const newItem = (name: string) => ({
+  name,
+  for: 'Both',
+  itemType: 'Product',
+  trackItem: true,
+  incomeAccount: accountName('5111'),
+  rate: '1000000',
+  tax: 'VAT-10-OUT',
+});
 const goods = (item: string, quantity: number) => ({
   item,
   quantity,
@@ -74,11 +83,11 @@ async function bill(shipment: string, date: string, quantity?: number) {
   }
   return post('SalesInvoice', draft);
 }
-async function order(date: string, quantity: number) {
+async function order(date: string, quantity: number, item = 'Ghế 10') {
   const so = await write('create_draft_sales_order', {
     party: CUSTOMER,
     date,
-    items: [{ ...goods('Ghế 10', quantity), tax: 'VAT-10-OUT' }],
+    items: [{ ...goods(item, quantity), tax: 'VAT-10-OUT' }],
   });
   await write('confirm_order', { order: so.name, reason: 'đồng ý' });
   const orderItem = so.progress.lines[0].orderItem as string;
@@ -173,15 +182,7 @@ test('setup', async (t) => {
   await write('create_party', { name: SUPPLIER, role: 'Supplier' });
   await write('create_location', { name: LOCATION });
   for (const name of ['Ghế 10', 'Tủ 10'])
-    await write('create_item', {
-      name,
-      for: 'Both',
-      itemType: 'Product',
-      trackItem: true,
-      incomeAccount: accountName('5111'),
-      rate: '1000000',
-      tax: 'VAT-10-OUT',
-    });
+    await write('create_item', newItem(name));
   await write('create_item', {
     name: 'Tư vấn',
     for: 'Both',
@@ -443,13 +444,143 @@ test('part of a shipment, discounts, and a year that isn’t over', async (t) =>
     await at('2026-01-01T03:00:00Z'),
   ];
   const { words } = yet.notInvoiced!;
-  t.ok(words.en.includes('invoice it by 31/12/2025'), words.en);
+  t.ok(words.en.includes('make it by 31/12/2025, from'), words.en);
+  t.ok(words.en.includes('First look whether these goods are invoiced'));
   t.notOk(words.en.includes('today’s date'), 'not yet');
   t.ok(over.notInvoiced!.words.en.includes('today’s date'));
-  t.ok(yet.notShipped!.words.en.includes('Goods that leave by 31/12/2025'));
+  t.ok(yet.notShipped!.words.en.includes('goods that leave by 31/12/2025'));
+  t.ok(yet.notShipped!.words.en.includes('First look whether there is a ship'));
   t.ok(over.notShipped!.words.en.includes('for example because you invoiced'));
   t.equal(over.notShipped!.documents.length, 1, 'a cut list');
   t.ok(over.notShipped!.count > 0, 'with how many there are');
+  t.end();
+});
+
+test('the same customer and item, without a link: may be the same goods', async (t) => {
+  const OTHER = 'Khách Khác';
+  await write('create_party', { name: OTHER, role: 'Customer' });
+  for (const name of ['Đèn 10', 'Kệ 10'])
+    await write('create_item', newItem(name));
+  await write('create_draft_purchase_receipt', {
+    party: SUPPLIER,
+    date: '2025-01-02',
+    items: ['Đèn 10', 'Kệ 10'].map((item) => ({
+      item,
+      quantity: 100,
+      rate: '600000',
+      location: LOCATION,
+    })),
+  }).then((r) => post('PurchaseReceipt', r.name));
+  const list = async (kind: string) =>
+    (await check()).goodsAcrossYearEnd[kind] as Any;
+  const s = await ship('2025-12-24', 5, 'Đèn 10');
+  const lone = await rowOf('notInvoiced', s);
+  t.notOk(lone.maybeSame, 'no invoice of this item');
+  const own = await sell('2025-12-24', [goods('Đèn 10', 5)]);
+  const else_ = await sell('2025-12-24', [goods('Kệ 10', 5)]);
+  const theirs = await write('create_draft_sales_invoice', {
+    party: OTHER,
+    date: '2025-12-24',
+    items: [{ ...goods('Đèn 10', 5), tax: 'VAT-10-OUT' }],
+  });
+  await post('SalesInvoice', theirs.name);
+  t.deepEqual(
+    [
+      (await rowOf('notInvoiced', s)).maybeSame,
+      (await rowOf('notShipped', own)).maybeSame,
+      (await rowOf('notShipped', else_)).maybeSame,
+      (await rowOf('notShipped', theirs.name)).maybeSame,
+    ],
+    [[own], [s], undefined, undefined],
+    'on both lists; not another item, nor another customer'
+  );
+  for (const [kind, a] of [
+    ['notInvoiced', 'an invoice without a shipment that'],
+    ['notShipped', 'a shipment without an invoice that'],
+  ]) {
+    const { words, documents } = await list(kind);
+    const n = documents.filter((d: Any) => d.maybeSame).length;
+    t.ok(
+      words.en.includes(`For ${n} of these, there is ${a} has the same`),
+      words.en
+    );
+    t.notOk(/[{}]/.test(words.en + words.vi + words.pl), 'all filled in');
+    t.deepEqual(
+      [words.en, words.vi, words.pl].map((w) => w.split('\n').length),
+      [3, 3, 3],
+      'found; the same goods; what to do'
+    );
+  }
+
+  const lists = (await goodsAcrossYearEnd(fyo, '2025-12-31'))!;
+  for (const kind of ['notInvoiced', 'notShipped'] as const) {
+    const all = lists[kind]!.documents;
+    const n = all.filter((d) => d.maybeSame).length;
+    const cut = (await goodsAcrossYearEnd(fyo, '2025-12-31', n))![kind]!;
+    t.deepEqual(
+      cut.documents,
+      all.filter((d) => d.maybeSame),
+      `${kind}: a list cut to ${n} of ${all.length} keeps these`
+    );
+  }
+
+  // Drafting the invoice from the shipment names it, and refuses nothing.
+  const from = async (shipment: string) =>
+    write('draft_invoice_from_shipment', { shipment, date: '2025-12-30' });
+  const draft = await from(s);
+  t.deepEqual(
+    [
+      draft.maybeInvoiced.count,
+      draft.maybeInvoiced.invoices.map((i: Any) => [i.name, i.date, i.items]),
+    ],
+    [1, [[own, '2025-12-24', ['Đèn 10']]]]
+  );
+  t.equal(
+    draft.maybeInvoiced.invoices[0].words.en,
+    `Invoice ${own} of 24/12/2025 to the same customer has Đèn 10 too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.`
+  );
+  await post('SalesInvoice', draft.name);
+
+  // Linked now: neither it nor what was shipped, credited or is long past.
+  const next = await ship('2025-12-26', 2, 'Đèn 10');
+  const again = await from(next);
+  t.deepEqual(
+    again.maybeInvoiced.invoices.map((i: Any) => i.name),
+    [own],
+    'an invoice made from a shipment isn’t named'
+  );
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: again.name,
+  });
+  await credit(own, '2025-12-27', 2, 'Đèn 10');
+  const part = await from(next);
+  t.equal(part.maybeInvoiced.count, 1, 'three of five are billed still');
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: part.name });
+  await credit(own, '2025-12-27', 3, 'Đèn 10');
+  const none = await from(next);
+  t.equal(none.maybeInvoiced, undefined, 'all of it was credited');
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: none.name });
+  const shipped = await sell('2025-12-26', [goods('Đèn 10', 1)]);
+  await shipFor(shipped, '2025-12-26');
+  await sell('2025-11-24', [goods('Đèn 10', 1)]);
+  const o = await order('2025-12-26', 3, 'Đèn 10');
+  await o.bill('2025-12-26', 3);
+  await o.ship('2025-12-26', 3);
+  const old = await from(next);
+  t.equal(
+    old.maybeInvoiced,
+    undefined,
+    'shipped from it, or by its order; 32 days before'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: old.name });
+  const edge = await sell('2025-11-25', [goods('Đèn 10', 1)]);
+  const last = await from(next);
+  t.deepEqual(
+    last.maybeInvoiced.invoices.map((i: Any) => i.name),
+    [edge],
+    '31 days before'
+  );
   t.end();
 });
 

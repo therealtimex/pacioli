@@ -8784,6 +8784,7 @@ export default language({
     'close.goodsShipped': 'shipped: {names}',
     'close.goodsBack': 'goods came back on {date}',
     'close.goodsDraft': 'a draft is waiting: {name}',
+    'close.goodsMaybeSame': 'may be the same goods as {names}',
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
@@ -10802,6 +10803,12 @@ export default language({
       'A cost or income spread over months',
     'paidInAdvance.returned':
       'Months booked for what was returned',
+    'paidInAdvance.stillSpread': 'What is returned is still being spread',
+    'paidInAdvance.first.agent':
+      'Before you approve {documents}, have your agent cancel {entries}.',
+    'paidInAdvance.first.accountant':
+      'Before you approve {documents}, ask your accountant.',
+    'paidInAdvance.first.andMore': '{names} and {count} more',
     'paidInAdvance.approved':
       '{document} was approved by {person}, {when}.',
     'paidInAdvance.agentReason':

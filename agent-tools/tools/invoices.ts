@@ -39,6 +39,7 @@ import { severalPrices } from 'models/inventory/billInParts';
 import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
+import { DEFAULT_USER } from 'fyo/utils/consts';
 import { Money } from 'pesa';
 import {
   POSTABLE_SCHEMAS,
@@ -101,6 +102,7 @@ import {
   deliveredOnRemoved,
   deliveredOnSaid,
 } from '../vatCut';
+import type { CallHandle } from '../store';
 import { WriteTool } from '../types';
 import { noDeductionOn } from '../vatNotDeducted';
 import {
@@ -1902,6 +1904,9 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
 export const createDraftSalesInvoice = createDraftTool(SALES_INVOICE);
 export const createDraftPurchaseInvoice = createDraftTool(PURCHASE_INVOICE);
 
+/** Issue 407: what an update needs, but for one of the exemption alone. */
+const UNLESS_MARK = 'Needed, unless takeExemption is given alone.';
+
 const updateInput = s.object({
   ...peppolFields,
   ...billFields,
@@ -1910,9 +1915,14 @@ const updateInput = s.object({
   ...writeFields,
   schemaName: s.enum([SALES_INVOICE, PURCHASE_INVOICE] as const, 'Type of the draft invoice to change.'),
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),
-  party: s.string({ max: 200, description: 'Customer (sales) or supplier (purchase).' }),
-  date: s.date('Invoice date, YYYY-MM-DD.'),
-  items: s.array(
+  party: s.optional(
+    s.string({
+      max: 200,
+      description: `Customer (sales) or supplier (purchase). ${UNLESS_MARK}`,
+    })
+  ),
+  date: s.optional(s.date(`Invoice date, YYYY-MM-DD. ${UNLESS_MARK}`)),
+  items: s.optional(s.array(
     s.object({
       ...lineFields('any'),
       // Issue 381: a purchase line's fixed asset account.
@@ -1931,8 +1941,8 @@ const updateInput = s.object({
         })
       ),
     }),
-    { min: 1, max: 200 }
-  ),
+    { min: 1, max: 200, description: `All its lines. ${UNLESS_MARK}` }
+  )),
   account: s.optional(
     s.string({ max: 200, description: 'Receivable (sales) or payable (purchase) account.' })
   ),
@@ -2001,7 +2011,7 @@ const updateInput = s.object({
   // Issue 407 (United States).
   takeExemption: s.optional(
     s.boolean(
-      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. Give everything else again as get_invoice shows it, also the discount, a line's `account` and dueDate. A changed copy makes an approval of the draft out of date."
+      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. Given alone, with schemaName and name, it changes nothing else in the draft, and the answer shows the whole draft; `changed` is false when the draft had it already. Given with anything else, the call replaces the whole draft as always. A changed copy makes an approval of the draft out of date."
     )
   ),
 });
@@ -2024,11 +2034,81 @@ function pricingRulesRemoved(before: ReturnType<typeof rulesOnLines>, now: Doc) 
   return removed.length ? { pricingRulesRemoved: removed } : {};
 }
 
+/** The requests and approvals that a draft as it is now makes out of date. */
+async function outOfDate(fyo: Fyo, saved: Doc): Promise<string[]> {
+  const { schemaName } = saved;
+  const hash = documentHash(saved);
+  const approvals = await listApprovalRecords(fyo, {
+    schemaName,
+    name: String(saved.name),
+  });
+  // An approval recorded in an earlier content shape still covers the
+  // draft when it matches in that shape (contentMatches; #50/#51).
+  return approvals
+    .filter(
+      (a) =>
+        (a.status === 'approved' || a.status === 'pending') &&
+        a.contentHash !== hash &&
+        !contentMatches(a, approvalContent(saved, a.action))
+    )
+    .map((a) => a.id);
+}
+
+/** What a call may have beside takeExemption and still be about it alone. */
+const BESIDE_MARK = new Set([
+  'schemaName',
+  'name',
+  'takeExemption',
+  ...Object.keys(writeFields),
+]);
+const onlyTheMark = (input: object) =>
+  Object.entries(input).every(
+    ([key, value]) => value === undefined || BESIDE_MARK.has(key)
+  );
+
+/**
+ * Issue 407: a draft takes its customer's sales tax exemption as it is now,
+ * and nothing else in it changes. Only its two fields are written: a save of
+ * the draft would judge its coupons and free goods again.
+ */
+async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
+  const { schemaName } = doc;
+  const name = String(doc.name);
+  const hashBefore = documentHash(doc);
+  const its = await customerExemption(fyo, String(doc.party));
+  const customerTaxExempt = !!its;
+  const exemptionCertificate = its?.certificate ?? null;
+  if (
+    !!doc.customerTaxExempt !== customerTaxExempt ||
+    ((doc.exemptionCertificate as string | null) || null) !==
+      exemptionCertificate
+  )
+    await withDbTransaction(fyo, async () => {
+      await call.attach(schemaName, name);
+      await fyo.db.update(schemaName, {
+        name,
+        customerTaxExempt,
+        exemptionCertificate,
+        modified: new Date(),
+        modifiedBy: fyo.auth.session.user || DEFAULT_USER,
+      });
+    });
+  const saved = await loadDoc(fyo, schemaName, name, 'name');
+  return {
+    result: {
+      ...(await serializeInvoice(fyo, saved)),
+      changed: hashBefore !== documentHash(saved),
+      approvalsInvalidated: await outOfDate(fyo, saved),
+    },
+    reference: { schemaName, name },
+  };
+}
+
 export const updateDraftInvoice: WriteTool = {
   name: 'update_draft_invoice',
   kind: 'write',
   description:
-    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` and `prepaidLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 15: pricingRulesRemoved ({item, pricingRule}, absent with none) names the price rules that no longer apply and were taken off, such as one that was switched off: tell the Human, as the total may be higher.",
+    "Replace the content of a DRAFT sales or purchase invoice (party, date, all lines, and issue 245's discount off the whole invoice: give discountAmount or discountPercent again to keep it; left out, the discount is removed). Posts nothing. Issue 407, United States: takeExemption: true alone, with schemaName and name, changes the draft's sales tax exemption only. Issue 381: a line whose item is on another account on the draft than the item's own says it again in items[].account, or null; left out, it is refused (LINE_ACCOUNT_LEFT_OUT). `fixedAssetLines` and `prepaidLines` as create_draft_purchase_invoice. Any approval for the previous content becomes stale (listed in approvalsInvalidated); request a new approval before submitting. For a purchase invoice the answer has `controlFindings` when it looks like another bill (issue 237), or `controlFindingsUnavailable` when the check could not run, as create_draft_purchase_invoice does. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can't deduct the bill's VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 15: pricingRulesRemoved ({item, pricingRule}, absent with none) names the price rules that no longer apply and were taken off, such as one that was switched off: tell the Human, as the total may be higher.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -2063,6 +2143,22 @@ export const updateDraftInvoice: WriteTool = {
         `${schemaName} ${input.name} has no unit: a unit is billed on a homeowners' association's sales invoice. Leave propertyUnit out.`
       );
     }
+
+    if (input.takeExemption && onlyTheMark(input))
+      return await takeMarkOnly(fyo, doc, call);
+    const { party, date, items } = input;
+    if (!party || !date || !items)
+      throw validationError(
+        Object.entries({ party, date, items })
+          .filter(([, value]) => !value)
+          .map(([field]) => ({
+            field,
+            message: input.takeExemption
+              ? 'is required with anything else than takeExemption; to change the exemption alone, give only schemaName, name and takeExemption'
+              : 'is required',
+            rule: 'required' as const,
+          }))
+      );
 
     const content = contentFrom(schemaName, input as Record<string, unknown>);
     if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
@@ -2121,7 +2217,7 @@ export const updateDraftInvoice: WriteTool = {
           project: dimensionKey(r.project),
         }))
       : [];
-    const lineOrderItems = (input.items as { orderItem?: string }[]).map(
+    const lineOrderItems = (items as { orderItem?: string }[]).map(
       (l) => l.orderItem
     );
     content.items = content.items.map((l) => {
@@ -2304,17 +2400,7 @@ export const updateDraftInvoice: WriteTool = {
     });
 
     const hashAfter = documentHash(saved);
-    const approvals = await listApprovalRecords(fyo, { schemaName, name: input.name });
-    // An approval recorded in an earlier content shape still covers the
-    // draft when it matches in that shape (contentMatches; #50/#51).
-    const approvalsInvalidated = approvals
-      .filter(
-        (a) =>
-          (a.status === 'approved' || a.status === 'pending') &&
-          a.contentHash !== hashAfter &&
-          !contentMatches(a, approvalContent(saved, a.action))
-      )
-      .map((a) => a.id);
+    const approvalsInvalidated = await outOfDate(fyo, saved);
 
     return {
       result: {
