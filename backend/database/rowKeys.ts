@@ -8,6 +8,12 @@
  * person's. **Both go with the row** (`LedgerRecord.settle`): nobody can try
  * out names or numbers on what is left then. A row that another program took
  * out keeps them until the owner accepts that.
+ *
+ * **And they go from the file's bytes too.** SQLite only marks as free what is
+ * deleted; `secure_delete` overwrites it. That alone isn't enough: when the
+ * table grew, its rows were moved, and a page can still have one where it
+ * stood before. So whenever a key goes, the table is made anew and each page
+ * of the old one is overwritten (`inOneGo`).
  */
 import type { Database, Statement } from 'better-sqlite3';
 import { createHash, randomBytes } from 'crypto';
@@ -49,12 +55,59 @@ const STRANGE = random(16);
 const strangeId = (table: string, label: string) =>
   `#?${shaOf(JSON.stringify([STRANGE, table, label]))}`;
 
+/** What SQLite frees in the file meanwhile is overwritten with zeros. */
+function overwriting<T>(db: Database, where: Where, work: () => T): T {
+  // The tests' own is in memory.
+  if (where === 'temp') return work();
+  const was = Number(db.pragma('secure_delete', { simple: true }));
+  if (was === 1) return work();
+  db.pragma('secure_delete = ON');
+  try {
+    return work();
+  } finally {
+    db.pragma(`secure_delete = ${was ? 'FAST' : 'OFF'}`);
+  }
+}
+
+/** Connections on which a key went that the `-wal` may still have. */
+const inLog = new WeakSet<Database>();
+/**
+ * After the transaction, and when the company is opened (`opened`), as Pacioli
+ * can have been cut off right between: takes the `-wal` beside the file into
+ * it, and empties it. Only a file that another program put into WAL mode has
+ * one. It doesn't wait while another program reads: the next transaction's end
+ * tries again.
+ */
+export function emptyLog(db: Database, opened = false): void {
+  if ((!opened && !inLog.has(db)) || db.inTransaction) return;
+  try {
+    if (db.pragma('journal_mode', { simple: true }) !== 'wal') {
+      inLog.delete(db);
+      return;
+    }
+    const wait = Number(db.pragma('busy_timeout', { simple: true }));
+    db.pragma('busy_timeout = 0');
+    try {
+      const busy = db.pragma('wal_checkpoint(TRUNCATE)', { simple: true });
+      if (busy) inLog.add(db);
+      else inLog.delete(db);
+    } finally {
+      db.pragma(`busy_timeout = ${wait}`);
+    }
+  } catch {
+    // It may only be read, or its disk is full: what was done is done.
+  }
+}
+
 type Does = 'of' | 'by' | 'put' | 'drop' | 'all';
 
 export class RowKeys {
   #does: Record<Does, Statement> | null = null;
   /** Rows without a key, by the id that they got here. */
   #strange = new Map<string, string>();
+  /** One went since the table was made. */
+  #went = false;
+  #inOne = false;
 
   /** `makes`: Pacioli writes the row, so one without a key gets it. */
   constructor(
@@ -71,7 +124,46 @@ export class RowKeys {
 
   /** The record is off: nothing would take out the keys of what is deleted. */
   static takeOut(db: Database, where: Where) {
-    db.exec(`drop table if exists ${where}.${ROW_KEY}`);
+    overwriting(db, where, () =>
+      db.exec(`drop table if exists ${where}.${ROW_KEY}`)
+    );
+    inLog.add(db);
+  }
+
+  /**
+   * Around all that writes keys. If one went meanwhile the others are written
+   * into a new table, once at the end.
+   */
+  inOneGo<T>(work: () => T): T {
+    if (this.#inOne) return work();
+    this.#inOne = true;
+    try {
+      return overwriting(this.db, this.where, () => {
+        const done = work();
+        if (this.#went && this.where === 'main') this.#anew();
+        this.#went = false;
+        return done;
+      });
+    } finally {
+      this.#inOne = false;
+    }
+  }
+
+  #anew() {
+    const { db, where } = this;
+    const rest = `temp.${ROW_KEY}Rest`;
+    const columns = 'tbl, "row", id, "key"';
+    db.transaction(() => {
+      // In memory, as the reports are (`LedgerRecord.reportsInMemory`).
+      db.exec(
+        `create table ${rest} as select ${columns} from ${where}.${ROW_KEY}`
+      );
+      RowKeys.takeOut(db, where);
+      this.make();
+      db.exec(
+        `insert into ${where}.${ROW_KEY} (${columns}) select ${columns} from ${rest} order by tbl, "row"; drop table ${rest}`
+      );
+    })();
   }
 
   #statements() {
@@ -123,7 +215,9 @@ export class RowKeys {
     if (kept) return kept;
     if (this.makes) {
       const made = { id: `#${random(9)}`, key: random(16) };
-      this.#run(({ put }) => put.run(table, label, made.id, made.key), null);
+      this.inOneGo(() =>
+        this.#run(({ put }) => put.run(table, label, made.id, made.key), null)
+      );
       return made;
     }
     const id = strangeId(table, label);
@@ -180,8 +274,10 @@ export class RowKeys {
     return this.#strange.get(at) ?? null;
   }
 
+  /** Within `inOneGo`. */
   drop(table: BookTable, label: string) {
-    this.#run(({ drop }) => drop.run(table, label), null);
+    if (this.#run(({ drop }) => drop.run(table, label).changes, 0))
+      this.#went = true;
   }
 
   /** Of rows that aren't there any more, which the owner accepted. */

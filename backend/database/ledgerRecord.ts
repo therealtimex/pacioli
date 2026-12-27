@@ -604,7 +604,7 @@ export class LedgerRecord {
   keysForAll() {
     const { db } = this;
     if (this.#tables === LEDGER_TABLES || db.inTransaction) return;
-    db.transaction(() => {
+    const all = db.transaction(() => {
       this.#keys.make();
       for (const table of this.#tables.filter(isBookTable)) {
         if (!columnsOf(db, table).length) continue;
@@ -617,7 +617,8 @@ export class LedgerRecord {
         for (const name of table === 'SingleValue' ? [] : names)
           this.#keys.of(table, labelOf(name));
       }
-    })();
+    });
+    this.#keys.inOneGo(all);
   }
 
   /** What a check found. Not while anything else is written. */
@@ -730,19 +731,21 @@ export class LedgerRecord {
     reason: string | null
   ) {
     let any = false;
-    for (const table of tables) {
-      for (const rows of piecesOf(this.db, table, this.#keys)) {
-        // Of the settings there may be none that counts.
-        if (!rows.length) continue;
-        any = true;
-        this.#link(
-          kind,
-          rows.map((r) => [table, r, null, r.hash]),
-          reason
-        );
+    this.#keys.inOneGo(() => {
+      for (const table of tables) {
+        for (const rows of piecesOf(this.db, table, this.#keys)) {
+          // Of the settings there may be none that counts.
+          if (!rows.length) continue;
+          any = true;
+          this.#link(
+            kind,
+            rows.map((r) => [table, r, null, r.hash]),
+            reason
+          );
+        }
+        if (isBookTable(table)) this.#dropOthers(table);
       }
-      if (isBookTable(table)) this.#dropOthers(table);
-    }
+    });
     if (!any) this.#link(kind, [], reason);
   }
 
@@ -860,12 +863,15 @@ export class LedgerRecord {
    * that wrote it, right before its end.
    */
   settle(reason: string | null = null): number {
-    const { live, read, clear } = this.#reports!;
+    const { live, read } = this.#reports!;
     if (live.get() !== 3 * Object.keys(this.#columns).length)
       throw new LedgerReportsGoneError();
     const reports = read.all() as [string, number, ...unknown[]][];
     if (!reports.length) return 0;
+    return this.#keys.inOneGo(() => this.#settles(reports, reason));
+  }
 
+  #settles(reports: [string, number, ...unknown[]][], reason: string | null) {
     // Each row as it was before the first change and after the last.
     const net = new Map<string, Change>();
     const labels = new Map<string, [BookTable, string]>();
@@ -891,7 +897,7 @@ export class LedgerRecord {
       this.#link(this.#updating ? 'updating' : 'written', changes, reason);
     for (const [key, of] of labels)
       if (net.get(key)![3] === null) this.#keys.drop(...of);
-    clear.run();
+    this.#reports!.clear.run();
     return changes.length;
   }
 
@@ -995,7 +1001,8 @@ export class LedgerRecord {
       }
     for (const r of before.values())
       changes.push([table, r, r.hash, null, r.draft]);
-    if (before.size && isBookTable(table)) this.#dropOthers(table);
+    if (before.size && isBookTable(table))
+      this.#keys.inOneGo(() => this.#dropOthers(table));
     for (let i = 0; i < changes.length; i += PER_LINK)
       this.#link(
         this.#updating ? 'updating' : 'update',

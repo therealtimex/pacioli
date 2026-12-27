@@ -21,12 +21,13 @@ import { createPrivateDbFile, restrictDbFiles } from './fileMode';
 import { checkLedger, LedgerChecked } from './ledgerCheck';
 import {
   actInSettings,
+  hasLinks,
   LedgerRecord,
   RECORD_TABLES,
   LEDGER_LINK,
   OwnerAct,
 } from './ledgerRecord';
-import { ROW_KEY } from './rowKeys';
+import { emptyLog, ROW_KEY } from './rowKeys';
 import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
@@ -75,7 +76,9 @@ let links = 0;
 
 function recordOf(connection: Database): LedgerRecord | null {
   try {
-    return LedgerRecord.of(connection);
+    const record = LedgerRecord.of(connection);
+    if (hasLinks(connection, 'main')) emptyLog(connection, true);
+    return record;
   } catch (error) {
     // Not a company file: whatever reads it next says so.
     if ((error as { code?: string }).code === 'SQLITE_NOTADB') return null;
@@ -174,7 +177,8 @@ export default class DatabaseCore extends DatabaseBase {
       () => this.connection!,
       // Issue 361: a transaction's own end writes the link of its rows, so
       // that both are there or neither is.
-      () => this.ledgerRecord?.settle()
+      () => this.ledgerRecord?.settle(),
+      () => emptyLog(this.connection!)
     );
     try {
       await this.knex.raw('PRAGMA foreign_keys=ON');
@@ -214,6 +218,7 @@ export default class DatabaseCore extends DatabaseBase {
     try {
       if (this.ledgerRecord && !this.connection!.inTransaction)
         this.ledgerRecord.settle();
+      emptyLog(this.connection!);
     } catch {
       // A company can always be closed: what has no link, the check names.
     }

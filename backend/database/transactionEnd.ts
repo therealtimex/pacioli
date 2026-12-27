@@ -31,7 +31,9 @@ export class TransactionEnd {
     readonly knex: Knex,
     readonly connection: () => Database,
     /** In the first one, right before it is released. */
-    readonly beforeEnd: () => void
+    readonly beforeEnd: () => void,
+    /** After it was released: what it wrote is in the file. */
+    readonly afterEnd: () => void = () => undefined
   ) {
     // Told before whoever asked the query hears of it.
     knex.on('query-error', (error: Error, query: { sql?: string }) =>
@@ -108,9 +110,11 @@ export class TransactionEnd {
 
   async release(name: string) {
     this.#refuseLost();
-    if (this.#open.lastIndexOf(name) === 0) this.beforeEnd();
+    const first = this.#open.lastIndexOf(name) === 0;
+    if (first) this.beforeEnd();
     await this.knex.raw(`RELEASE SAVEPOINT ${name}`);
     this.#ended(name);
+    if (first) this.afterEnd();
   }
 
   /** Undoes everything since the savepoint, then ends it. */

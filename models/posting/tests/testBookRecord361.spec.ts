@@ -841,4 +841,108 @@ of('a line whose parent is gone, or of a kind that nobody knows', async (t) => {
   await c.dm.call('close');
 });
 
+/** The file's own bytes, and those of what SQLite has beside it. */
+const bytesOf = (file: string) =>
+  ['', '-wal', '-journal']
+    .map((x) => file + x)
+    .filter((f) => fs.existsSync(f))
+    .map((f) => fs.readFileSync(f, 'latin1'))
+    .join('');
+for (const mode of ['delete', 'wal'])
+  of(
+    `${mode}: a key that goes can’t be read in the file’s bytes`,
+    async (t) => {
+      const c = await company('us');
+      await c.dm.call('close');
+      outside(c.file, (db) => db.pragma(`journal_mode = ${mode}`));
+      await c.again();
+      // Names of all lengths, not by the alphabet: the table's pages split.
+      const names = Array.from({ length: 700 }, (_, i) => {
+        const at = (i * 7919) % 700;
+        return `Jane ${at} ${'x'.repeat((at * 37) % 400)}`;
+      });
+      await c.dm.db!.transaction!.savepoint('many');
+      for (const name of names)
+        await c.dm.call('insert', 'Party', { ...meta, name, role: 'Customer' });
+      await c.dm.db!.transaction!.release('many');
+      const keys = new Map(
+        c
+          .db()
+          .prepare(`select "row", "key" from ${ROW_KEY} where tbl = 'Party'`)
+          .raw()
+          .all() as [string, string][]
+      );
+      t.equal(keys.size, 700);
+      const left = (of: string[], file = c.file) => {
+        const bytes = bytesOf(file);
+        return of.filter((n) => bytes.includes(keys.get(n)!)).length;
+      };
+      t.equal(left(names), 700, 'they are there while they are needed');
+
+      const [pacioli, other, rest] = [
+        names.slice(0, 40),
+        names.slice(40, 80),
+        names.slice(80),
+      ];
+      for (const name of pacioli) await c.dm.call('delete', 'Party', name);
+      t.equal(left(pacioli), 0, 'deleted in Pacioli');
+      c.outside((db) => {
+        const gone = db.prepare('delete from Party where name = ?');
+        for (const name of other) gone.run(name);
+      });
+      t.equal(c.found().length, other.length);
+      t.equal(left(other), other.length, 'not accepted yet');
+      const act = async (what: 'again' | 'off') => {
+        await c.dm.db!.transaction!.savepoint('act');
+        c.dm.db!.ledgerAct(what, 'as it is');
+        await c.dm.db!.transaction!.release('act');
+      };
+      // Undone: all of it is there still, and is as it was.
+      await c.dm.db!.transaction!.savepoint('act');
+      c.dm.db!.ledgerAct('again', 'as it is');
+      await c.dm.db!.transaction!.rollbackTo('act');
+      c.dm.db!.ledgerUndone();
+      t.equal(c.found().length, other.length, 'undone');
+      t.equal(left(other), other.length);
+      await act('again');
+      t.equal(left(other), 0, 'accepted');
+      t.equal(left(rest), rest.length, 'the others have theirs');
+      t.deepEqual(c.found(), [], 'and are the same ones');
+
+      // Another program reads: what is in the log can't be taken out of it yet.
+      const reader = new BetterSQLite3(c.file);
+      if (mode === 'wal') {
+        reader.exec('begin');
+        reader.prepare('select count(*) from Party').get();
+      }
+      await act('off');
+      if (mode === 'wal') {
+        // Pacioli cut off right here: a copy as the files are now.
+        const cut = `${c.file}.cut.books.db`;
+        for (const x of ['', '-wal']) fs.copyFileSync(c.file + x, cut + x);
+        t.ok(left(rest, cut), 'cut off before the log was emptied');
+        // Another program has it open: else SQLite does it at any closing.
+        const beside = new BetterSQLite3(cut);
+        beside.prepare('select count(*) from Party').get();
+        const dm = new DatabaseManager();
+        await dm.connectToDatabase(cut, 'us');
+        leaveOut(dm.db!);
+        t.equal(left(rest, cut), 0, 'the next start empties it');
+        beside.close();
+        await dm.call('close');
+        reader.exec('commit');
+        await c.dm.db!.transaction!.savepoint('next');
+        await c.dm.db!.transaction!.release('next');
+      }
+      reader.close();
+      t.equal(left(names), 0, 'off: not one of them');
+      t.equal(
+        c.db().pragma('secure_delete', { simple: true }),
+        0,
+        'and SQLite does as before'
+      );
+      await c.dm.call('close');
+    }
+  );
+
 test.onFinish(() => fs.rmSync(dir, { recursive: true, force: true }));
