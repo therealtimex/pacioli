@@ -2250,7 +2250,12 @@ export type StaleCause =
   /** As above, or they were entered after the request: it can't be told. */
   | 'NUMBERS_NOT_COVERED'
   /** A line without a rate goes at its account's rate, which moved. */
-  | 'ACCOUNT_RATE_MOVED';
+  | 'ACCOUNT_RATE_MOVED'
+  /** Issue 404: a goods return that an earlier version posted without a
+   * difference to the goods' cost; no document of the goods since. */
+  | 'RETURN_COST_NEW'
+  /** As above, or with one: there are such documents since. */
+  | 'RETURN_GOODS_MOVED';
 
 /** Issue 215: a draft under review that posting would refuse now. */
 export interface CantPostView {

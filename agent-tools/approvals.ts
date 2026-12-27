@@ -201,12 +201,7 @@ import {
   roundedApart,
 } from './postingPreview';
 import { canonical } from './store';
-import {
-  savedBefore,
-  staleCause,
-  StaleCause,
-  staleCauseWords,
-} from './staleCause';
+import { StaleCause, staleCauseNow, staleCauseWords } from './staleCause';
 import {
   DriftLine,
   pricingDrift,
@@ -2002,11 +1997,7 @@ export async function describeApproval(
       !a.consumedAt &&
       (a.status === 'pending' || a.status === 'approved')
     )
-      because = staleCause(
-        a,
-        content,
-        await savedBefore(fyo, a.schemaName, a.name, a.requestedAt)
-      );
+      because = await staleCauseNow(fyo, a, content);
     // Issue 215: and what the request asks (#63): goods a later outflow took
     // are refused only at posting, not when its cost is read.
     // Goods that are gone also move the cost, so it reads as changed too.
@@ -3510,16 +3501,7 @@ async function decideApprovalNow(
     const cause =
       moved.length || direction || returns
         ? null
-        : staleCause(
-            approval,
-            currentContent,
-            await savedBefore(
-              fyo,
-              approval.schemaName,
-              approval.name,
-              approval.requestedAt
-            )
-          );
+        : await staleCauseNow(fyo, approval, currentContent);
     throw new AgentToolError(
       'APPROVAL_STALE',
       `${approval.schemaName} ${approval.name} ${
@@ -4238,11 +4220,7 @@ export async function findCurrentApproval(
   const cause =
     moved || einvoiceMoved.length
       ? null
-      : staleCause(
-          stale,
-          currentContent,
-          await savedBefore(fyo, schemaName, name, stale.requestedAt)
-        );
+      : await staleCauseNow(fyo, stale, currentContent);
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${

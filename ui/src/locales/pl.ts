@@ -12387,6 +12387,10 @@ export default language({
       'wniosek nie obejmuje serii i numeru faktury VAT. Złożono go przed wersją v0.4.49 albo wpisano je później.',
     'staleCause.accountRateMoved':
       'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
+    'staleCause.returnCostNew':
+      'nikt go nie edytował. Wniosek złożono w starszej wersji Pacioli, a ta wersja księguje ten zwrot inaczej: koszt towaru w księgach różnił się od ceny z przyjęcia, a ta różnica trafia teraz do kosztu towarów sprzedanych lub zużytych. Starsze wersje zostawiały ją na koncie zapasów albo na towarach otrzymanych, a niezafakturowanych (3389).',
+    'staleCause.returnGoodsMoved':
+      'nikt go nie edytował. Po złożeniu wniosku zaksięgowano lub anulowano inne dokumenty dotyczące tych towarów i zmieniło się to, co ten zwrot zaksięguje.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainBatch':

@@ -6,6 +6,6 @@
   - In rare cases an amount can still stay, mostly when the same goods came in at different prices: see Known limits (docs/known-limits.md).
   - Month end no longer says it can't check such a delivery when all of it is in the right place.
   - At average cost, a return dated before a later sale of the same goods is refused with the day it can have, and with how to change the date. It said to ask your accountant.
-  - An approval given before this version no longer covers a return that now posts differently: Pacioli refuses it, and your agent asks again.
+  - An approval given before this version no longer covers a return that now posts differently: Pacioli refuses it and says why, and your agent asks again.
   - Returns you have already posted stay as they are, with what they left on that account.
   - Once such a return is posted, don't open that company with an older version any more: v0.4.55 to v0.4.69 refuse to, and versions before that can show wrong figures.

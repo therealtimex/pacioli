@@ -11790,6 +11790,10 @@ export default language({
       'the request doesn’t cover the VAT invoice’s series and number. It was asked for before v0.4.49, or they were entered afterwards.',
     'staleCause.accountRateMoved':
       'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
+    'staleCause.returnCostNew':
+      'nobody edited it. It was asked for with an earlier version of Pacioli, and this version posts this goods return differently: the goods stood in the books at another cost than the receipt’s price, and that difference now goes to the cost of the goods sold or used. Earlier versions left it in stock or on goods received, not yet invoiced (3389).',
+    'staleCause.returnGoodsMoved':
+      'nobody edited it. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainBatch':
