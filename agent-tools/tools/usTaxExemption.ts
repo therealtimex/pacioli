@@ -85,12 +85,12 @@ function noteOf(
     const names = `${openDrafts.map((d) => d.name).join(', ')}${
       more ? ` and ${more} more` : ''
     }`;
-    const update =
-      'update_draft_invoice with takeExemption: true and everything else as it is (read the draft with get_invoice, and give its party, date, lines with any `account`, discount and dueDate again: what is left out is lost)';
+    const take =
+      'update_draft_invoice with takeExemption: true and nothing else but its schemaName and name; the rest of the draft stays as it is';
     said.push(
       now
-        ? `These drafts have another one, or none: ${names}. A sale keeps the certificate that held on its day. To give a draft this one: ${update}. An approval asked for it has to be asked for again.`
-        : `These drafts still count as exempt, and may have no tax: ${names}. Was the customer still exempt on the day of the sale? Then leave the draft. If not, change it: ${update}, but with the tax each line needs: its item's own, or what the Human says. An approval asked for it has to be asked for again.`
+        ? `These drafts have another one, or none: ${names}. A sale keeps the certificate that held on its day. To give a draft this one: ${take}. An approval asked for it has to be asked for again.`
+        : `These drafts still count as exempt, and may have no tax: ${names}. Was the customer still exempt on the day of the sale? Then leave the draft. If not: ${take}. Its answer shows the whole draft. Do its lines need tax now? Then call update_draft_invoice again with everything as that answer shows it, also each line's \`account\`, a discount and dueDate, as what is left out can be lost, and with the tax each line needs: its item's own, or what the Human says. An approval asked for it has to be asked for again.`
     );
   }
   return said.join(' ');

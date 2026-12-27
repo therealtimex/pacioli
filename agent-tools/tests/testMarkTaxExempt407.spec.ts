@@ -5,8 +5,8 @@
  * - It writes the customer only and is recorded, once a change; a draft and a
  *   posted invoice keep their copy, and the answer names the drafts that
  *   differ, with the request made for them.
- * - update_draft_invoice { takeExemption } gives a draft the mark as it is
- *   now, and the approval asked before is out of date.
+ * - update_draft_invoice { takeExemption } alone gives a draft the mark as it
+ *   is now and changes nothing else in it; and the approval asked before is out of date.
  * - An exempt customer's taxed lines are said at drafting.
  * - The report has the sales without a certificate apart, and those made
  *   before the mark.
@@ -40,6 +40,12 @@ async function us() {
       items: [LINE],
       takeExemption: true,
       ...more,
+    });
+  const takeOnly = (name: string) =>
+    c.tool('update_draft_invoice', {
+      schemaName: SI,
+      name,
+      takeExemption: true,
     });
   const copy = async (name: string) => {
     const [r] = (await c.fyo.db.getAllRaw(SI, {
@@ -75,7 +81,7 @@ async function us() {
     await c.post(name);
     return name;
   };
-  return { ...c, mark, read, take, copy, records, report, make };
+  return { ...c, mark, read, take, takeOnly, copy, records, report, make };
 }
 
 test('mark, change, take away: the customer only, recorded once each', async (t) => {
@@ -234,10 +240,8 @@ test('an open draft takes the mark; its approval is asked again', async (t) => {
   t.ok(said.note.includes(`${name}, ${other}`), said.note);
   t.ok(
     /held on its day/.test(said.note) &&
-      /get_invoice, and give its party, .*`account`, discount and dueDate/.test(
-        said.note
-      ),
-    'which sales it is for, and that nothing else may be left out'
+      /takeExemption: true and nothing else .* stays as it is/.test(said.note),
+    'which sales it is for, and how a draft takes it'
   );
 
   const r = await c.take(name);
@@ -272,7 +276,8 @@ test('an open draft takes the mark; its approval is asked again', async (t) => {
   t.ok(/still count as exempt, and may have no tax/.test(gone.note), gone.note);
   t.ok(/on the day of the sale\? Then leave/.test(gone.note), 'or it stays');
   t.deepEqual(await c.copy(name), [true, PAPER], 'a posted sale keeps its own');
-  await c.take(fresh);
+  t.ok(/Its answer shows the whole draft/.test(gone.note), gone.note);
+  await c.takeOnly(fresh);
   t.deepEqual(
     await c.copy(fresh),
     [false, null],
@@ -291,6 +296,155 @@ test('an open draft takes the mark; its approval is asked again', async (t) => {
     0,
     'no credit note'
   );
+  await c.fyo.close();
+});
+
+test('the mark alone: nothing else in the draft changes', async (t) => {
+  const c = await us();
+  const later = String(
+    (
+      await c.tool('create_account', {
+        name: 'Unearned Income',
+        parentAccount: 'Current Liabilities',
+        isGroup: false,
+      })
+    ).account.name
+  );
+  await c.tool('create_item', {
+    name: 'Visit',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: await c.leaf({ rootType: 'Income' }),
+    expenseAccount: await c.leaf({ rootType: 'Expense' }),
+    rate: '100.00',
+    tax: null,
+  });
+  await c.tool('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: await c.leaf({ rootType: 'Income' }),
+  });
+  await c.fyo.singles.AccountingSettings!.setAndSync('enablePricingRule', true);
+  const { name: rule } = await c.tool('create_pricing_rule', {
+    title: 'Regular',
+    items: [{ item: 'Visit' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  // The two can't be on one draft: a discount would count at once.
+  const drafts = [];
+  for (const more of [
+    { items: [{ ...LINE, account: later }] },
+    {
+      discountPercent: '5',
+      items: [{ item: 'Visit', quantity: 2, rate: '100.00', tax: null }, LINE],
+    },
+  ])
+    drafts.push(
+      await c.tool('create_draft_sales_invoice', {
+        party: 'Buyer',
+        date: DAY,
+        dueDate: '2026-04-20',
+        terms: 'Paid in two parts',
+        ...more,
+      })
+    );
+  t.deepEqual(
+    [drafts[0].items[0].account, drafts[1].discount.percent],
+    [later, '5'],
+    'a line with an account of its own; a discount and a price rule'
+  );
+  const asked = [];
+  for (const { name } of drafts) {
+    asked.push(await c.ask(name));
+    await c.decide(asked[asked.length - 1]);
+  }
+  await c.mark({ exempt: true, certificate: PAPER });
+
+  const stored = async (name: string) => {
+    const of = async (table: string, filters: Any) =>
+      (await c.fyo.db.getAllRaw(table, {
+        fields: c.fyo.db.schemaMap[table]!.fields.filter(
+          (f: Any) => !f.computed && f.fieldtype !== 'Table'
+        ).map((f: Any) => f.fieldname),
+        filters,
+        orderBy: 'name',
+      })) as Any[];
+    const [head] = await of(SI, { name });
+    for (const f of ['modified', 'customerTaxExempt', 'exemptionCertificate'])
+      delete head[f];
+    return {
+      head,
+      items: await of('SalesInvoiceItem', { parent: name }),
+      rules: await of('PricingRuleDetail', { parent: name }),
+    };
+  };
+  t.ok((await stored(drafts[1].name)).rules.length, 'it has the price rule');
+  for (const [i, { name }] of drafts.entries()) {
+    const before = await stored(name);
+    // A save would judge the rule again, and take it off.
+    await c.tool('update_pricing_rule', { name: rule, enabled: false });
+    const r = await c.takeOnly(name);
+    await c.tool('update_pricing_rule', { name: rule, enabled: true });
+    t.deepEqual(await stored(name), before, 'every stored value is as it was');
+    t.deepEqual(await c.copy(name), [true, PAPER], 'and it has the mark');
+    t.deepEqual([r.changed, r.approvalsInvalidated], [true, [asked[i]]]);
+    const e = await refusal(() => c.post(name));
+    t.equal(e.details.staleCause, 'EXEMPTION_NOT_COVERED', e.message);
+    const again = await c.takeOnly(name);
+    t.equal(again.changed, false, 'a second time: nothing to change');
+
+    // Its answer is enough to give the whole draft again.
+    const kept = (d: Any) => [
+      d.party,
+      d.date,
+      d.dueDate,
+      d.discount?.percent,
+      d.items.map((l: Any) => [l.item, l.quantity, l.rate, l.tax, l.account]),
+      d.taxExemption,
+    ];
+    const whole = await c.tool('update_draft_invoice', {
+      schemaName: SI,
+      name,
+      party: again.party,
+      date: again.date,
+      dueDate: again.dueDate,
+      ...(again.discount ? { discountPercent: again.discount.percent } : {}),
+      items: again.items.map((l: Any) => ({
+        item: l.item,
+        quantity: l.quantity,
+        rate: l.rate,
+        tax: l.tax,
+        account: l.account,
+      })),
+    });
+    t.deepEqual(kept(whole), kept(again), 'nothing lost');
+    t.equal((await stored(name)).head.terms, 'Paid in two parts');
+    await c.decide(await c.ask(name));
+    await c.post(name);
+    const posted = await refusal(() => c.takeOnly(name));
+    t.ok(/only drafts can be changed/.test(posted.message), posted.message);
+  }
+
+  // Anything beside it is the whole draft again, as always.
+  const other = await c.sale(300);
+  for (const [more, fields] of [
+    [
+      { takeExemption: true, dueDate: '2026-04-20' },
+      ['party', 'date', 'items'],
+    ],
+    [{ takeExemption: true, party: 'Buyer', date: DAY }, ['items']],
+    [{ takeExemption: false }, ['party', 'date', 'items']],
+    [{}, ['party', 'date', 'items']],
+  ] as [Any, string[]][]) {
+    const no = await refusal(() =>
+      c.tool('update_draft_invoice', { schemaName: SI, name: other, ...more })
+    );
+    t.deepEqual(
+      [no.code, no.details.issues?.map((i: Any) => i.field)],
+      ['VALIDATION_ERROR', fields],
+      no.message
+    );
+  }
+  t.deepEqual(await c.copy(other), [true, PAPER], 'and nothing is written');
   await c.fyo.close();
 });
 
