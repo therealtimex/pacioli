@@ -3719,18 +3719,8 @@ export abstract class Invoice extends Transactional {
    */
   async getSubmittedReturns(except?: string | Invoice): Promise<Invoice[]> {
     const skip = typeof except === 'string' ? except : except?.name;
-    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
-      fields: ['name'],
-      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
-      orderBy: 'name',
-      order: 'asc',
-    })) as { name: string }[];
     const returns: Invoice[] = [];
-    for (const { name } of rows) {
-      if (name === skip) {
-        continue;
-      }
-
+    for (const name of await this.submittedReturnNames(skip)) {
       returns.push(
         (await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice
       );
@@ -3740,6 +3730,17 @@ export abstract class Invoice extends Transactional {
       returns.push(...(await except.pendingTillReturnsBefore(this)));
     }
     return returns;
+  }
+
+  /** The names of its submitted returns; none of them is loaded. */
+  async submittedReturnNames(except?: string): Promise<string[]> {
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    return rows.map(({ name }) => name).filter((name) => name !== except);
   }
 
   /**
@@ -3814,6 +3815,15 @@ export abstract class Invoice extends Transactional {
   async pendingTillReturnsBefore(original: Invoice): Promise<Invoice[]> {
     if (!this.isReturn || this.submitted) return [];
     if (!this.tillSession) return await this.plannedReturnsBefore();
+    const out: Invoice[] = [];
+    for (const name of await this.tillReturnNamesBefore(original)) {
+      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
+    }
+    return out;
+  }
+
+  /** The names of those that a till holds; none of them is loaded. */
+  async tillReturnNamesBefore(original: Invoice): Promise<string[]> {
     const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name', 'tillSession', 'created'],
       filters: {
@@ -3846,11 +3856,7 @@ export abstract class Invoice extends Transactional {
             n.localeCompare(this.name!, undefined, { numeric: true }) < 0)
       )
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const out: Invoice[] = [];
-    for (const name of [...others, ...own]) {
-      out.push((await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice);
-    }
-    return out;
+    return [...others, ...own];
   }
 
   /**
@@ -4405,11 +4411,21 @@ export abstract class Invoice extends Transactional {
       );
   }
 
-  /** What rounding can add up to over an invoice's returns, on one figure. */
+  /**
+   * What rounding can add up to over an invoice's returns, on one figure. They
+   * are counted by name: a posted return asks this while it loads, and loading
+   * the others here would load it again, and so on without an end.
+   */
   async returnRounding(original: Invoice): Promise<Money> {
-    const returns = (await original.getSubmittedReturns(this)).length + 1;
+    const posted = await original.submittedReturnNames(this.name);
+    const waiting =
+      !this.isReturn || this.submitted
+        ? []
+        : this.tillSession
+        ? await this.tillReturnNamesBefore(original)
+        : await this.plannedReturnsBefore();
     const lines = original.items?.length ?? 1;
-    return this.minorUnit.mul(lines * returns);
+    return this.minorUnit.mul(lines * (posted.length + waiting.length + 1));
   }
 
   /**
