@@ -3398,7 +3398,6 @@ function withOwnName(
   return { ...request, body };
 }
 
-/** Issue 310: a Delegate decides with the owner's key; a person saw nothing. */
 /**
  * Task small75: a browser puts `Origin` on every POST, a program doesn't. So a
  * person's approval with one comes from a page, which has a mark to send.
@@ -3414,6 +3413,7 @@ async function marked<T extends object>(
   const read = await reading;
   return of?.status === 'pending' ? { ...read, notesShown: mark(read) } : read;
 }
+/** Issue 310: a Delegate decides with the owner's key; a person saw nothing. */
 const shownToPerson = (input: { approverKind: string }, shown: number[] | null | undefined) =>
   input.approverKind === 'human' ? shown : null;
 
