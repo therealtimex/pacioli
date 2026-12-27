@@ -42,11 +42,18 @@ export interface Kept {
   messages: Map<string, AskMessage>;
   questions: Question[];
 }
-/** Null, nearly always: this company never gave a question out. */
-export async function readKept(fyo: Fyo): Promise<Kept | null> {
+/**
+ * Null, nearly always: this company never gave a question out. For the
+ * owner's own page `orAnswers`: one can be recorded before the first message.
+ */
+export async function readKept(
+  fyo: Fyo,
+  { orAnswers = false } = {}
+): Promise<Kept | null> {
   const messages = await readMessages(fyo, 1);
-  if (!messages.highest) return null;
+  if (!messages.highest && !orAnswers) return null;
   const replies = await readReplies(fyo, 1);
+  if (!messages.highest && !replies.highest) return null;
   // One that was changed in the file still stands there, as shown to nobody.
   const answers: Beside[] = [
     ...replies.all,
