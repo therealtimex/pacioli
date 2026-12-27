@@ -496,9 +496,9 @@ export class DatabaseHandler extends DatabaseBase {
     await this.#askBespoke('overwriteFreed', on);
   }
 
-  /** Issue 310: what is committed, into the file itself; no transaction open. */
-  async emptyWriteAheadLog(): Promise<void> {
-    await this.#askBespoke('emptyWriteAheadLog');
+  /** Issue 310: something went from these tables: also from their bytes. */
+  async writeAnew(tables: string[]): Promise<void> {
+    await this.#askBespoke('writeAnew', tables);
   }
 
   /** Issue 234 round 2: the what-if marker's rows, on this connection. */

@@ -11,7 +11,6 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { withDbTransaction } from 'models/dbTransaction';
 import {
   AGENT_APPROVAL,
   approvalContent,
@@ -24,6 +23,7 @@ import { AgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { ensureRedactionKey } from '../secretInputs';
 import { Question, readQuestions } from './questions';
+import { inOneGo } from './oneGo';
 import { AskReply, readReplies, writeReply } from './replies';
 import { AskMessage, readMessages } from './messages';
 
@@ -198,7 +198,7 @@ async function keepShown(
 ): Promise<void> {
   try {
     const key = await ensureRedactionKey(fyo);
-    await withDbTransaction(fyo, async () => {
+    await inOneGo(fyo, async () => {
       for (const r of read) await writeReply(fyo, key, r);
     });
   } catch (error) {

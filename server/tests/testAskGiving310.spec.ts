@@ -23,7 +23,10 @@ import {
   approvedPerson,
   checkedQuestion,
 } from '../../agent-tools/asking/questions';
+import { readMessages, writeMessage } from '../../agent-tools/asking/messages';
 import { readyFor } from '../../agent-tools/asking/sentence';
+import { ensureRedactionKey } from '../../agent-tools/secretInputs';
+import { writtenAnew } from '../../agent-tools/tests/writtenAnew310';
 import { ASKING_FILE } from '../askingNote';
 import { companyFyo } from '../companies';
 
@@ -36,6 +39,7 @@ const AGENT = 'sample-agent-token-of-giving-0123456789abcd';
 const act = { approverId: 'Sample Owner', reason: 'synthetic test' };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-give-'));
 const noteFile = path.join(dir, ASKING_FILE);
+const dbFile = path.join(dir, 'pacioli.books.db');
 
 let running: RunningServer | null = null;
 async function send(method: string, p: string, token: string, body?: unknown) {
@@ -169,7 +173,7 @@ test('310 giving: a company with documents and bank lines', async (t) => {
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   running = await startServer({
     port: 0,
-    dbPath: path.join(dir, 'pacioli.books.db'),
+    dbPath: dbFile,
     newCompany: {
       companyName: 'Cửa Hàng Mẫu',
       country: 'Vietnam',
@@ -631,6 +635,22 @@ test('310 giving: only the owner settles what nobody knows', async (t) => {
     contact: ids.hung,
     person: 'Hùng Mẫu',
   });
+  t.end();
+});
+
+test('310 giving: a mark that goes is not in the bytes either', async (t) => {
+  const fyo = companyFyo()!;
+  const key = await ensureRedactionKey(fyo);
+  const read = async () =>
+    (await readMessages(fyo, 1)).all.find((m) => m.name === 'message-3')!;
+  const m3 = await read();
+  const write = (addressMark: string) =>
+    writtenAnew(fyo, () => writeMessage(fyo, key, { ...m3, addressMark }));
+  t.deepEqual(await write(m3.addressMark), [], 'nothing goes');
+  t.deepEqual(await write(''), ['AskMessage']);
+  t.notOk(fs.readFileSync(dbFile).includes(m3.addressMark));
+  await write(m3.addressMark);
+  t.deepEqual(await read(), m3, 'back');
   t.end();
 });
 

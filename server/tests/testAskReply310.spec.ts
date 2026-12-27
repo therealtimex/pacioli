@@ -6,6 +6,7 @@
  * Synthetic company, made-up people. Nothing is ever sent or received.
  */
 import { withAnswersBeside } from '../../agent-tools/asking/besideView';
+import Database from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -18,6 +19,8 @@ import { giveOut, reportMessage } from '../../agent-tools/asking/giving';
 import { ASKING_FILE } from '../askingNote';
 import { storedKey } from '../../agent-tools/secretInputs';
 import { setSourcesDir } from '../../agent-tools/sources/store';
+import { buildCopyFile } from '../../agent-tools/whatif/builder';
+import { writtenAnew } from '../../agent-tools/tests/writtenAnew310';
 import { companyFyo } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -928,9 +931,18 @@ test('310 answers: its text and files are gone for good', async (t) => {
   t.ok(inFile(secret) && fs.existsSync(own), 'there first');
   const early = await ask('remove-answer', { number });
   t.equal(early.json.details?.reason, 'NOT_ASIDE');
-  await ask('answer', { number, act: 'putAside' });
+  const anew = (run: () => Promise<unknown>) => writtenAnew(companyFyo()!, run);
+  t.deepEqual(await anew(() => ask('answer', { number, act: 'onlyMe' })), []);
+  const aside = () => ask('answer', { number, act: 'putAside' });
+  t.deepEqual(await anew(aside), ['AskReply'], 'its address goes');
   t.notOk(inFile('0900 999 777'), 'its address, once put aside');
-  t.equal((await ask('remove-answer', { number })).status, 200);
+  t.deepEqual(
+    await anew(async () =>
+      t.equal((await ask('remove-answer', { number })).status, 200)
+    ),
+    ['AskReply', 'SourceFileLink'],
+    'its text and the names of its files'
+  );
   for (const words of [secret, 'bí-mật', 'ket-sat-nha-toi'])
     t.notOk(inFile(words), `nowhere in the file’s bytes: ${words}`);
   t.notOk(fs.existsSync(own), 'its file is deleted');
@@ -1301,6 +1313,57 @@ test('310 answers: the owner’s page has them all', async (t) => {
     ).length
   );
   t.ok(json.answers > 3, `${json.answers}`);
+  t.end();
+});
+
+test('310 answers: a what-if copy has none, nor what a file was called', async (t) => {
+  const mine = { parentSchemaName: 'AskReply' };
+  const files = (await rows('SourceFileLink', mine)).map((r) => r.fileName);
+  t.ok(files.length);
+  const copied = async (booksPath: string) => {
+    const { file: made } = await buildCopyFile({
+      ...{ booksPath, folder: dir, now: new Date() },
+      marker: {
+        ...{ copyId: 'c', companyId: 'main', name: 'Thử', path: dir },
+        ...{ asOf: '', createdAt: '', lastUsedAt: '', createdBy: 'x' },
+        ...{ reason: 'synthetic', callKey: 'k' },
+      },
+    });
+    const bytes = fs.readFileSync(made);
+    fs.rmSync(made);
+    return bytes;
+  };
+  const bytes = await copied(dbPath);
+  for (const words of [...files, SAYS])
+    t.notOk(bytes.includes(words), `not in its bytes: ${words}`);
+
+  // With more of them: rows move when others beside them go.
+  const [link] = await rows('SourceFileLink', mine);
+  for (const n of [24, 76, 160, 272, 412]) {
+    const many = path.join(dir, `many-${n}.db`);
+    const own = new Database(dbPath, { readonly: true });
+    own.prepare('VACUUM INTO ?').run(many);
+    own.close();
+    const db = new Database(many);
+    const put = db.prepare(
+      `insert into SourceFileLink (${Object.keys(
+        link
+      ).join()}) values (${Object.keys(link).map((k) => `@${k}`)})`
+    );
+    const names = Array.from({ length: n }, (_, i) => `mau-${n}-${i}-ten.png`);
+    db.transaction(() => {
+      for (const [i, fileName] of names.entries())
+        put.run({ ...link, name: `${(i * 7919) % n}-${i}`, fileName });
+    })();
+    db.close();
+    const left = await copied(many);
+    t.deepEqual(
+      names.filter((x) => left.includes(x)),
+      [],
+      `none of ${n}`
+    );
+    fs.rmSync(many);
+  }
   t.end();
 });
 

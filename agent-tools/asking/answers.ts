@@ -19,11 +19,11 @@ import {
   storeBytes,
 } from '../sources/store';
 import type { CallHandle } from '../store';
-import { inOneGo } from './acts';
 import { endOf, sameAddress } from './address';
 import { settle } from './giving';
 import { messageName } from './messages';
 import { isNote, writeNoteWith } from './note';
+import { inOneGo } from './oneGo';
 import { AskReply, REPLY, replyName, writeReply } from './replies';
 import { people, readSwitch, unsettled } from './state';
 import { cameFrom, NotTied, whyNotTied } from './tie';

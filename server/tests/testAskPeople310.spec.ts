@@ -19,7 +19,9 @@ import {
   setLimits,
 } from '../../agent-tools/asking/acts';
 import { rowSignature } from '../../agent-tools/signInRow';
+import { writtenAnew } from '../../agent-tools/tests/writtenAnew310';
 import { PEOPLE } from '../../agent-tools/asking/signedRow';
+import { buildCopyFile } from '../../agent-tools/whatif/builder';
 import { ASKING_FILE } from '../askingNote';
 import { companyFyo } from '../companies';
 
@@ -475,8 +477,12 @@ test('310 people: who is removed leaves nothing in the file', async (t) => {
     [],
     'all are there'
   );
+  const all = ['AskContact', 'AskMessage', 'AskReply'];
   for (const n of [2, 3, 5, 4, 1, 6]) {
-    t.equal((await ask('remove', { contact: ids[n - 1] })).status, 200);
+    const anew = await writtenAnew(companyFyo()!, async () =>
+      t.equal((await ask('remove', { contact: ids[n - 1] })).status, 200)
+    );
+    t.deepEqual(anew, n % 2 ? ['AskContact'] : all);
     t.notOk(inBytes(bytes(n)), `${n % 2 ? 'discarded' : 'removed'}: ${n}`);
   }
 });
@@ -730,6 +736,23 @@ test('310 people: another owner’s key', async (t) => {
   );
   t.equal((await ask('start', await limits())).status, 200);
   t.equal((await view()).stopped, null);
+});
+
+test('310 people: a what-if copy has no address in its bytes', async (t) => {
+  t.ok(inBytes(KEPT));
+  const folder = inDir('copy');
+  fs.mkdirSync(folder);
+  const { file } = await buildCopyFile({
+    booksPath: inDir(DB),
+    folder,
+    marker: {
+      ...{ copyId: 'c', companyId: 'main', name: 'Thử', path: folder },
+      ...{ asOf: '', createdAt: '', lastUsedAt: '', createdBy: 'x' },
+      ...{ reason: 'synthetic', callKey: 'k' },
+    },
+    now: new Date(),
+  });
+  t.notOk(fs.readFileSync(file).includes(KEPT));
 });
 
 test('310 people: a copy asks nobody', async (t) => {

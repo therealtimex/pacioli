@@ -6,6 +6,7 @@
  *
  * A synthetic company and made-up people. Nothing is ever sent.
  */
+import Database from 'better-sqlite3';
 import fs from 'fs';
 import type { Fyo } from 'fyo';
 import os from 'os';
@@ -250,6 +251,40 @@ test('310 passkey: discarded while it waits', async (t) => {
     [409, 'CONFLICT', 'NOT_ENTERED'],
     'the page has words for it: enter them again'
   );
+});
+
+test('310 passkey: a new address, in a file in WAL mode', async (t) => {
+  const file = path.join(dir, 'pacioli.books.db');
+  const inBytes = (text: string) =>
+    ['', '-wal', '-journal'].some(
+      (end) =>
+        fs.existsSync(file + end) && fs.readFileSync(file + end).includes(text)
+    );
+  const other = new Database(file);
+  t.equal(other.pragma('journal_mode = WAL', { simple: true }), 'wal');
+  const change = async (address: string) => {
+    const [{ id: replaces }] = (await view()).people;
+    const { json } = await ask('enter', { ...lan, address, replaces });
+    const contact = json.entered.id as string;
+    await confirmed(t, 'approve', { contact, mark: json.mark });
+  };
+  const next = 'lan.moi@client.example';
+  await change(next);
+  t.ok(inBytes(next));
+  t.notOk(
+    inBytes(ADDRESS),
+    'the passkey’s transaction is over: not in the log'
+  );
+  // Another program reads it meanwhile: it goes at Pacioli's next write.
+  other.exec('begin');
+  other.prepare('select count(*) from AskContact').get();
+  await change(ADDRESS);
+  t.ok(inBytes(next), 'as long as it reads');
+  other.exec('commit');
+  t.equal((await ask('stop')).status, 200);
+  t.notOk(inBytes(next), 'then no more');
+  other.close();
+  await confirmed(t, 'start', { limits: (await view()).limits });
 });
 
 test('310 passkey: going on after an older file', async (t) => {
