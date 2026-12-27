@@ -1,6 +1,6 @@
-# Known limits of Pacioli v0.4.68
+# Known limits of Pacioli v0.4.69
 
-This page belongs to Pacioli v0.4.68: it lists every limit we know of that is still open in that version, with what to do. **An older version can have limits that aren't on this page:** from v0.4.66 on, each release links to its page. For an older version, read its release notes.
+This page belongs to Pacioli v0.4.69: it lists every limit we know of that is still open in that version, with what to do. **An older version can have limits that aren't on this page:** from v0.4.66 on, each release links to its page. For an older version, read its release notes.
 
 All of this is a preview. Pacioli never files or submits a return.
 
