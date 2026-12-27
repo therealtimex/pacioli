@@ -26,7 +26,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { ValidationError } from 'fyo/utils/errors';
 import { companyTodaySync } from 'models/companyTimeZone';
-import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { amountIn, dayWords, joinWords } from './lateBills';
 import { moneyToString } from './money';
 import type { BeforeItsBill, BeforeItsBillInBatch } from './viewTypes';
 
@@ -330,8 +330,8 @@ async function noteOf(
   const days = {
     bill,
     count: String(count),
-    date: ddmmyyyy(date),
-    billDate: ddmmyyyy(billDate),
+    date: dayWords(date),
+    billDate: dayWords(billDate),
   };
   const back = parts.filter((x) => x.goesBack);
   if (back.length === parts.length)
@@ -454,8 +454,8 @@ async function passedNoteOf(
     words: joinWords([
       fillReturnWords(PASSED[its], {
         bill,
-        date: ddmmyyyy(date),
-        billDate: ddmmyyyy(billDate),
+        date: dayWords(date),
+        billDate: dayWords(billDate),
         count: String(count),
       }),
       ...(known
@@ -638,8 +638,8 @@ export async function beforeItsBillInBatch(
       documents: named(late),
       words: fillReturnWords(late.length > 1 ? WAITS_MANY : WAITS, {
         bill: b.bill,
-        billDate: ddmmyyyy(b.billDate),
-        date: ddmmyyyy(date),
+        billDate: dayWords(b.billDate),
+        date: dayWords(date),
         count: String(late.length),
       }),
     });
@@ -662,8 +662,8 @@ export async function beforeItsBillInBatch(
       documents: named(so),
       words: fillReturnWords(PASSED_WAITS[so.length > 1 ? 'many' : 'one'], {
         bill: b.bill,
-        billDate: ddmmyyyy(b.billDate),
-        date: ddmmyyyy(date),
+        billDate: dayWords(b.billDate),
+        date: dayWords(date),
         count: String(so.length),
       }),
     });

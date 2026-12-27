@@ -9,6 +9,7 @@ import test from 'tape';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
+import { dayInWords } from '../src/lib/format';
 import type { MaybeTwice } from '../src/lib/view';
 import { loadSfc } from './sfc';
 
@@ -40,7 +41,7 @@ async function shown(notes: MaybeTwice[]) {
 }
 const TITLE = 'These goods may have been entered already';
 const fact =
-  'Invoice SINV-1003 of 24/12/2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment.';
+  'Invoice SINV-1003 of 24 Dec 2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment.';
 const words = `${fact} If it is for these goods, don’t approve this one.`;
 const note: MaybeTwice = {
   of: 'SalesInvoice',
@@ -89,6 +90,15 @@ test('maybe twice: in a batch, each draft is named as one; the rest is folded', 
   t.equal(
     text,
     `${TITLE} If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is. In this batch, invoice SINV-1009: ${fact}Show documents (2) In this batch, shipment SHPM-1011: ${fact}`
+  );
+  t.end();
+});
+
+test('maybe twice: the folded ones have their day as the sentences do', (t) => {
+  const day = (lang: string) => dayInWords('2026-09-05', lang);
+  t.deepEqual(
+    [day('en'), day('vi'), day('pl')],
+    ['5 Sep 2026', '05/09/2026', '05.09.2026']
   );
   t.end();
 });

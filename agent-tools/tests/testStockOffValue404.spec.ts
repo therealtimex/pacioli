@@ -291,7 +291,7 @@ for (const method of ['MovingAverage', 'FIFO'])
       );
       t.ok(is.since.asOf >= '2027-01-08', 'as of a day after they left');
       t.equal(is.got[kind].leftSinceCount, 1);
-      t.match(is.got.leftSinceWords.en, /After 31\/12\/2026, .*Enter nothing/);
+      t.match(is.got.leftSinceWords.en, /After 31 Dec 2026, .*Enter nothing/);
       t.notOk('wayOut' in is.got, 'no way out is offered');
       t.notOk(/0 today/.test(is.got.leftSinceWords.en), 'goods are there');
 
@@ -413,7 +413,9 @@ test('208: units worth less than nothing, and fewer units than none', async (t) 
   await setValue(c, { name: r.name }, { date: '2027-01-03T00:00:00.000Z' });
   const less = await off(c);
   t.equal(less.fewerThanNone?.rows[0].quantity, -9, 'more went out than came');
-  t.match(less.fewerThanNone?.words.en ?? '', /by 31\/12\/2026 \(lines: 1\)\./);
+  t.match(less.fewerThanNone?.words.en ?? '', /by 31 Dec 2026 \(lines: 1\)\./);
+  t.match(less.fewerThanNone?.words.vi ?? '', /31\/12\/2026/);
+  t.match(less.fewerThanNone?.words.pl ?? '', /Do 31\.12\.2026 /);
   t.notOk(less.belowNothing, 'and only there');
   t.notOk(less.wayOut, 'a receipt is missing: no price to ask for');
   t.end();

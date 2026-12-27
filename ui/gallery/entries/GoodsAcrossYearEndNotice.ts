@@ -35,17 +35,17 @@ const later = (count: number, party?: string) =>
     'SHPM',
     'SINV',
     {
-      en: `Shipped by 31/12/2026 and invoiced after it: ${count}. Their cost is in this year. Their revenue is in the next. If the customers had the goods by 31/12/2026, the revenue belongs to this year too, and this year’s profit and the income tax on it are usually too low. Don’t give an invoice an earlier date. Ask your accountant before you close the year.`,
+      en: `Shipped by 31 Dec 2026 and invoiced after it: ${count}. Their cost is in this year. Their revenue is in the next. If the customers had the goods by 31 Dec 2026, the revenue belongs to this year too, and this year’s profit and the income tax on it are usually too low. Don’t give an invoice an earlier date. Ask your accountant before you close the year.`,
       vi: `Đã xuất giao đến ngày 31/12/2026 nhưng lập hóa đơn sau ngày đó: ${count}. Giá vốn nằm trong năm nay, còn doanh thu nằm ở năm sau. Nếu khách đã nhận hàng chậm nhất ngày 31/12/2026 thì doanh thu cũng thuộc năm nay; khi đó lợi nhuận năm nay và thuế thu nhập tính trên đó thường bị thấp. Đừng ghi lùi ngày hóa đơn. Hãy hỏi kế toán trước khi khóa sổ năm.`,
-      pl: `Wydane do 31/12/2026, a zafakturowane później: ${count}. Koszt jest w tym roku, a przychód w następnym. Zapytaj księgowego, zanim zamkniesz rok.`,
+      pl: `Wydane do 31.12.2026, a zafakturowane później: ${count}. Koszt jest w tym roku, a przychód w następnym. Zapytaj księgowego, zanim zamkniesz rok.`,
     },
     party
   );
 const notShipped = (count: number) =>
   some(count, 'SINV', null, {
-    en: `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: ${count}. Their revenue is in this year, without a cost. If the goods left by 31/12/2026, enter the shipment with the day they really left.`,
+    en: `Invoiced by 31 Dec 2026, and Pacioli finds no shipment for some or all of it: ${count}. Their revenue is in this year, without a cost. If the goods left by 31 Dec 2026, enter the shipment with the day they really left.`,
     vi: `Đã lập hóa đơn đến ngày 31/12/2026 nhưng Pacioli không tìm thấy phiếu xuất kho cho một phần hoặc toàn bộ số hàng: ${count}. Doanh thu nằm trong năm nay mà chưa có giá vốn.`,
-    pl: `Zafakturowane do 31/12/2026, a Pacioli nie znajduje wydania na część lub całość: ${count}. Przychód jest w tym roku, bez kosztu.`,
+    pl: `Zafakturowane do 31.12.2026, a Pacioli nie znajduje wydania na część lub całość: ${count}. Przychód jest w tym roku, bez kosztu.`,
   });
 const show = (goods: Omit<GoodsAcrossYearEnd, 'lastDay' | 'currency'>) =>
   h(GoodsAcrossYearEndNotice, {
@@ -72,12 +72,12 @@ const MAYBE_SAME = {
   notInvoiced: maybeSame(
     some(1, 'SHPM', null, { en: '', vi: '', pl: '' }),
     ['SINV-2008'],
-    `Shipped by 31/12/2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nFor 1 of these, there is an invoice without a shipment that ${SAME}\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31/12/2026, from the shipment: then the revenue and the cost are in the same year.`
+    `Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nFor 1 of these, there is an invoice without a shipment that ${SAME}\nFirst look whether these goods are invoiced already, on an invoice that isn’t linked to the shipment. If it has all of them and is dated in this year, there is nothing to do, though they stay on this list: don’t make a second invoice. If it was a sale and there is no invoice, make it by 31 Dec 2026, from the shipment: then the revenue and the cost are in the same year.`
   ),
   notShipped: maybeSame(
     notShipped(1),
     ['SHPM-2008'],
-    `Invoiced by 31/12/2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost.\nFor 1 of these, there is a shipment without an invoice that ${SAME}`
+    `Invoiced by 31 Dec 2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost.\nFor 1 of these, there is a shipment without an invoice that ${SAME}`
   ),
 };
 

@@ -37,7 +37,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { companyCurrency } from './helpers';
-import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { amountIn, dayWords, joinWords } from './lateBills';
 import { moneyToString } from './money';
 import { inParts } from './salesAcrossPeriods';
 import { STOCK_OFF_WORDS as W } from './stockOffValueWords';
@@ -94,7 +94,7 @@ export async function stockOffValue(
     ...(some
       ? {
           leftSinceWords: joinWords([
-            fillReturnWords(W.leftSince, { date: ddmmyyyy(toDate) }),
+            fillReturnWords(W.leftSince, { date: dayWords(toDate) }),
             ...(isNoneNow ? [W.leftNothing] : []),
           ]),
         }
@@ -215,7 +215,7 @@ async function offRows(
       words: fillReturnWords(W[kind], {
         count: String(its.length),
         amount: amountIn(fyo, amount.abs()),
-        date: ddmmyyyy(toDate),
+        date: dayWords(toDate),
       }),
     } as StockOffRows;
   }
@@ -261,7 +261,7 @@ async function notInAccounts(
     const some = all.slice(0, NAMED).join(', ');
     return all.length > NAMED ? `${some}, …` : some;
   };
-  const vars = { date: ddmmyyyy(toDate) };
+  const vars = { date: dayWords(toDate) };
   const words: HouseholdWords[] = [
     cancelOut
       ? fillReturnWords(W.differNone, vars)

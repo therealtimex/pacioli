@@ -23,7 +23,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { leftOver, OF_GOODS } from './goodsAcrossYearEnd';
 import type { LeftOver } from './goodsAcrossYearEnd';
-import { ddmmyyyy } from './lateBills';
+import { dayWords } from './lateBills';
 import { addDays, dayOf, inParts, isLive } from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
 import type { MaybeTwiceView } from './viewTypes';
@@ -179,7 +179,7 @@ async function sameGoods(
     documents: all.slice(0, NAMED).map(({ link, ...x }) => {
       const both = fillReturnWords(words[link], {
         name: x.name,
-        date: ddmmyyyy(x.date),
+        date: dayWords(x.date),
         items: x.items.join(', '),
       });
       return {

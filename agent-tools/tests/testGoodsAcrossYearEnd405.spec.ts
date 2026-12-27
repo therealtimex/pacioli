@@ -244,11 +244,13 @@ test('shipped on 30 December: not invoiced, then invoiced in January', async (t)
   const { words } = after.goodsAcrossYearEnd.invoicedLater;
   t.ok(
     words.en.startsWith(
-      'Shipped by 31/12/2025 and invoiced after it: 1. Their cost, 30,000,000 đồng, is in this year. Their revenue, 50,000,000 đồng before tax, is in the next.'
+      'Shipped by 31 Dec 2025 and invoiced after it: 1. Their cost, 30,000,000 đồng, is in this year. Their revenue, 50,000,000 đồng before tax, is in the next.'
     ),
     words.en
   );
   t.ok(words.vi.includes('Giá vốn 30.000.000 đồng'), words.vi);
+  t.ok(words.vi.includes('31/12/2025'), words.vi);
+  t.ok(words.pl.startsWith('Wydane do 31.12.2025, '), words.pl);
   t.notOk(/[{}]/.test(words.en + words.vi + words.pl), 'all filled in');
   t.equal(
     (await check('2025-11-30', '2025-11-01')).goodsAcrossYearEnd,
@@ -445,11 +447,11 @@ test('part of a shipment, discounts, and a year that isn’t over', async (t) =>
     await at('2026-01-01T03:00:00Z'),
   ];
   const { words } = yet.notInvoiced!;
-  t.ok(words.en.includes('make it by 31/12/2025, from'), words.en);
+  t.ok(words.en.includes('make it by 31 Dec 2025, from'), words.en);
   t.ok(words.en.includes('First look whether these goods are invoiced'));
   t.notOk(words.en.includes('today’s date'), 'not yet');
   t.ok(over.notInvoiced!.words.en.includes('today’s date'));
-  t.ok(yet.notShipped!.words.en.includes('goods that leave by 31/12/2025'));
+  t.ok(yet.notShipped!.words.en.includes('goods that leave by 31 Dec 2025'));
   t.ok(yet.notShipped!.words.en.includes('First look whether there is a ship'));
   t.ok(over.notShipped!.words.en.includes('for example because you invoiced'));
   t.equal(over.notShipped!.documents.length, 1, 'a cut list');
@@ -542,7 +544,7 @@ test('the same customer and item, without a link: may be the same goods', async 
   );
   t.equal(
     draft.maybeInvoiced.invoices[0].words.en,
-    `Invoice ${own} of 24/12/2025 to the same customer has Đèn 10 too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.`
+    `Invoice ${own} of 24 Dec 2025 to the same customer has Đèn 10 too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.`
   );
   await post('SalesInvoice', draft.name);
 

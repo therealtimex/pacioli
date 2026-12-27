@@ -47,7 +47,7 @@ const row = {
   accounts: [],
   noneLeft: false,
   words: {
-    en: 'Dated before bill PINV-1001 of 14/12/2026.',
+    en: 'Dated before bill PINV-1001 of 14 Dec 2026.',
     vi: 'vi',
     pl: 'pl',
   },

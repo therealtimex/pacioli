@@ -19,6 +19,7 @@ import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import type { Money } from 'pesa';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
+import { dateWords } from './packs/lines';
 
 export type LateBillState =
   /** Nobody has drafted the entries. */
@@ -46,9 +47,6 @@ export interface LateBill {
   entries: string[];
   words: HouseholdWords;
 }
-
-export const ddmmyyyy = (d: string) =>
-  `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 const RAISED: HouseholdWords = {
   en: '{bill} of {date} put {amount} on the costs of its own year for goods that left on {left} or later, in another year. It belongs to the year they left.',
@@ -87,6 +85,16 @@ const NOT_MOVED: HouseholdWords = {
   vi: 'Pacioli không chuyển được {amount} trong số đó, vì hàng đã chuyển sang kho khác hoặc đã dùng để làm ra hàng khác trước đó. Hãy đưa hóa đơn cho kế toán.',
   pl: 'Pacioli nie może przenieść z niej {amount}, bo ten towar wcześniej przesunięto do innego magazynu albo zużyto do wytworzenia innego. Przekaż fakturę księgowemu.',
 };
+
+/**
+ * A day (YYYY-MM-DD) as each language writes it: 10 Dec 2026, 10/12/2026,
+ * 10.12.2026. Never 10/12/2026 in English: in the US that is 12 October.
+ */
+export const dayWords = (iso: string): HouseholdWords => ({
+  en: dateWords(iso, 'en'),
+  vi: dateWords(iso, 'vi'),
+  pl: iso.split('-').reverse().join('.'),
+});
 
 export const joinWords = (xs: HouseholdWords[]): HouseholdWords => ({
   en: xs.map((x) => x.en).join(' '),
@@ -148,8 +156,8 @@ async function lateBill(
     words: joinWords([
       fillReturnWords(amount.isNegative() ? LOWERED : RAISED, {
         bill: plan.document,
-        date: ddmmyyyy(plan.date),
-        left: ddmmyyyy(days[0]),
+        date: dayWords(plan.date),
+        left: dayWords(days[0]),
         amount: text(amount),
       }),
       ...(state === 'accountant'

@@ -391,9 +391,13 @@ for (const kind of ['VAT', 'discount'] as const)
     t.equal(
       words.en,
       kind === 'VAT'
-        ? `${bill.name} of 30/12/2026 put 40,000 đồng on the costs of its own year for goods that left on 02/01/2027 or later, in another year. It belongs to the year they left. Ask your AI agent to draft the entries that move it. If a return for the bill's year is filed already, ask your accountant first.`
-        : `${bill.name} of 30/12/2026 took 40,000 đồng off the costs of its own year for goods that left on 02/01/2027 or later, in another year. It belongs to the year they left. Ask your AI agent to draft the entries that move it. If a return for the bill's year is filed already, ask your accountant first.`
+        ? `${bill.name} of 30 Dec 2026 put 40,000 đồng on the costs of its own year for goods that left on 2 Jan 2027 or later, in another year. It belongs to the year they left. Ask your AI agent to draft the entries that move it. If a return for the bill's year is filed already, ask your accountant first.`
+        : `${bill.name} of 30 Dec 2026 took 40,000 đồng off the costs of its own year for goods that left on 2 Jan 2027 or later, in another year. It belongs to the year they left. Ask your AI agent to draft the entries that move it. If a return for the bill's year is filed already, ask your accountant first.`
     );
+    t.ok(words.vi.startsWith(`${bill.name} ngày 30/12/2026 `), words.vi);
+    t.ok(words.vi.includes('từ ngày 02/01/2027,'), words.vi);
+    t.ok(words.pl.startsWith(`${bill.name} z 30.12.2026 `), words.pl);
+    t.ok(words.pl.includes('od 02.01.2027,'), words.pl);
     t.equal(
       await check('2026-11-01', '2026-11-30'),
       undefined,

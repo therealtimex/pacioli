@@ -59,6 +59,19 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/**
+ * Task small75: a calendar date (YYYY-MM-DD) as the server's own sentences
+ * write it (agent-tools/lateBills.ts dayWords), for a list beneath one:
+ * 10 Dec 2026, 10/12/2026, 10.12.2026.
+ */
+export function dayInWords(iso: string, lang: string = session.lang): string {
+  const [y, m, d] = iso.split('-');
+  if (lang === 'vi') return `${d}/${m}/${y}`;
+  if (lang === 'pl') return `${d}.${m}.${y}`;
+  return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
+}
+
 /** A calendar date alone (YYYY-MM-DD): no time, so no zone. */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

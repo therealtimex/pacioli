@@ -11,8 +11,8 @@ import { worthAloneOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
-import { costOf, dayWords } from './enteredAgain';
-import { amountIn } from './lateBills';
+import { costOf } from './enteredAgain';
+import { amountIn, dayWords } from './lateBills';
 import { moneyToString } from './money';
 
 const WORDS: HouseholdWords = {
