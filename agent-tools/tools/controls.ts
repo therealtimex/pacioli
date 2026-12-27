@@ -3,10 +3,14 @@
  * agent-tools/controls/. Read-only: a finding names documents and never
  * changes, holds or blocks one.
  */
-import { DUPLICATE_BILL, DUPLICATE_PAYMENT } from '../controls/duplicates';
-import { UNSUPPORTED_MANUAL_JE, UNUSUAL_PAIR } from '../controls/journal';
-import { PRICE_CREEP } from '../controls/prices';
 import { RULES, Rule, controlLog } from '../controls/findings';
+import {
+  DUPLICATE_BILL,
+  DUPLICATE_PAYMENT,
+  PRICE_CREEP,
+  UNSUPPORTED_MANUAL_JE,
+  UNUSUAL_PAIR,
+} from '../controls/rules';
 import { fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';

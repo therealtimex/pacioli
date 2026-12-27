@@ -37,15 +37,14 @@ import { supplierBillKey } from '../billNumber';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { areParts, vatInvoiceKey } from '../imports/vatInvoices';
 import { partyStatement } from '../tools/partyStatement';
+import {
+  BILL_SETTINGS,
+  DUPLICATE_BILL,
+  DUPLICATE_PAYMENT,
+  PAYMENT_SETTINGS,
+} from './rules';
 
-export const DUPLICATE_BILL = 'DUPLICATE_BILL';
-export const DUPLICATE_PAYMENT = 'DUPLICATE_PAYMENT';
-export type DuplicateRule = typeof DUPLICATE_BILL | typeof DUPLICATE_PAYMENT;
-
-/** Round 1's settings: named constants, echoed in every log (§4.10). */
-export const BILL_SETTINGS = { likelyDays: 7 } as const;
-export const PAYMENT_SETTINGS = { days: 3 } as const;
-export const RULE_VERSION = 1;
+export { DUPLICATE_BILL, DUPLICATE_PAYMENT };
 
 export type KeyKind = 'einvoice' | 'peppol' | 'billNumber';
 export type Strength = 'exact' | 'likely';
