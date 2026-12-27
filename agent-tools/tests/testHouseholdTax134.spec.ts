@@ -1232,6 +1232,20 @@ test('pure: the spread and the year’s tax to a day', async (t) => {
     s(
       spreadAllowance(
         new Map([
+          ['goods', p(900)],
+          ['services', p(500)],
+        ]),
+        B,
+        new Map([['services', p(500)]])
+      )
+    ),
+    { services: 500, goods: 500 },
+    'services covered by the choice take no more: the rest is for goods'
+  );
+  t.deepEqual(
+    s(
+      spreadAllowance(
+        new Map([
           ['goods', p(-50)],
           ['other', p(1200)],
         ]),

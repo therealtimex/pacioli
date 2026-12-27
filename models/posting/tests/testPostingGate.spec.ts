@@ -12,10 +12,14 @@
  *   cancel is asked separately, an invoice's automatic payment is asked with
  *   `derivedFrom`, the gate cannot be replaced, and the setting cannot be
  *   turned off.
+ * - A file without the stored setting requires approval too: posting is
+ *   refused with no gate, by the tool as well, and by the server's own gate.
  * - The core content hash equals agent-tools' `documentHash` for the three
  *   schemas the approval store covers.
  */
 import { documentHash } from 'agent-tools/approvals';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { approvalsPostingGate } from 'agent-tools/postingGate';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
@@ -205,6 +209,32 @@ async function draftStockMovement(fyo: Fyo) {
   return doc;
 }
 
+/** As a file older than the setting has it: no stored row. */
+async function withoutSetting(fyo: Fyo) {
+  const of = {
+    fieldname: 'requirePostingApproval',
+    parent: ModelNameEnum.AccountingSettings,
+  };
+  const rows = await fyo.db.getAllRaw('SingleValue', {
+    fields: ['name'],
+    filters: of,
+  });
+  for (const { name } of rows) await fyo.db.delete('SingleValue', String(name));
+  return (await fyo.db.getSingleValues(of)).length;
+}
+
+/** The agent's tool on a draft that nobody approved. */
+const submitByTool = async (fyo: Fyo, doc: Doc, key: string) =>
+  (await refusal(() =>
+    invokeAgentTool(fyo, 'submit_document', {
+      schemaName: doc.schemaName,
+      name: doc.name,
+      idempotencyKey: `gate-no-setting-${key}`,
+      agentId: 'gate-agent',
+      reason: 'synthetic',
+    })
+  )) as (Error & { code: string; details?: Record<string, unknown> }) | null;
+
 async function refusal(fn: () => Promise<unknown>) {
   try {
     await fn();
@@ -261,16 +291,26 @@ async function refusal(fn: () => Promise<unknown>) {
       t.equal(error?.code, 'POSTING_GATE_MISSING', 'code POSTING_GATE_MISSING');
       t.equal(error?.action, 'submit', 'action submit');
       t.equal(doc.submitted, false, 'instance not submitted');
-      t.equal(await snapshot(fyo), before, 'documents, ledger and counts unchanged');
+      t.equal(
+        await snapshot(fyo),
+        before,
+        'documents, ledger and counts unchanged'
+      );
 
       const raw = await refusal(() => doc.setAndSync('submitted', true));
-      t.equal(raw?.code, 'POSTING_GATE_MISSING', 'setAndSync(submitted) refused');
+      t.equal(
+        raw?.code,
+        'POSTING_GATE_MISSING',
+        'setAndSync(submitted) refused'
+      );
       t.equal(await snapshot(fyo), before, 'still unchanged');
 
-      const post = await refusal(async () =>
-        (await doc.getPosting())!.post()
+      const post = await refusal(async () => (await doc.getPosting())!.post());
+      t.equal(
+        post?.code,
+        'POSTING_NOT_AUTHORISED',
+        'getPosting().post() refused'
       );
-      t.equal(post?.code, 'POSTING_NOT_AUTHORISED', 'getPosting().post() refused');
       t.equal(await snapshot(fyo), before, 'still unchanged');
 
       // The refused instance can still be edited and saved as a draft.
@@ -321,7 +361,42 @@ async function refusal(fn: () => Promise<unknown>) {
     t.equal(await requiresPostingApproval(fyo), true, 'still required');
   });
 
+  test('no gate, no stored setting: approval is required, nothing posts', async (t) => {
+    t.equal(await withoutSetting(fyo), 0, 'the file has no such row');
+    t.equal(await requiresPostingApproval(fyo), true, 'required all the same');
+    const doc = await draftInvoice(fyo, ModelNameEnum.SalesInvoice);
+    const entry = await draftJournalEntry(fyo);
+    const before = await snapshot(fyo);
+    t.equal(
+      (await refusal(() => doc.submit()))?.code,
+      'POSTING_GATE_MISSING',
+      'the document'
+    );
+    t.equal(
+      (await submitByTool(fyo, entry, 'none'))?.details?.postingCode,
+      'POSTING_GATE_MISSING',
+      'the tool'
+    );
+    t.equal(await snapshot(fyo), before, 'nothing written');
+  });
+
   test('no gate: cleanup', async () => fyo.close());
+}
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  test("the server's gate, no stored setting: the tool posts nothing without an approval", async (t) => {
+    await setup(fyo, t);
+    t.equal(await withoutSetting(fyo), 0, 'the file has no such row');
+    const doc = await draftInvoice(fyo, ModelNameEnum.SalesInvoice);
+    const before = await snapshot(fyo);
+    t.equal(
+      (await submitByTool(fyo, doc, 'server'))?.code,
+      'APPROVAL_REQUIRED'
+    );
+    t.equal(await snapshot(fyo), before, 'nothing written');
+    await fyo.close();
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -357,7 +432,10 @@ async function refusal(fn: () => Promise<unknown>) {
       /already registered/,
       'a second gate is refused'
     );
-    t.doesNotThrow(() => registerPostingGate(fyo, gate), 'same gate is a no-op');
+    t.doesNotThrow(
+      () => registerPostingGate(fyo, gate),
+      'same gate is a no-op'
+    );
     t.end();
   });
 
@@ -393,7 +471,11 @@ async function refusal(fn: () => Promise<unknown>) {
     const stored = await fyo.doc.getDoc(doc.schemaName, doc.name!, {
       skipDocumentCache: true,
     });
-    t.equal(req.contentHash, postingContentHash(stored), 'hash == stored document');
+    t.equal(
+      req.contentHash,
+      postingContentHash(stored),
+      'hash == stored document'
+    );
     const ledger = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
       filters: { referenceName: doc.name! },
     });
@@ -442,9 +524,17 @@ async function refusal(fn: () => Promise<unknown>) {
     );
     const [inv, pay] = requests;
     t.equal(inv.derivedFrom, null, 'invoice not derived');
-    t.equal(pay.derivedFrom?.schemaName, 'SalesInvoice', 'payment derived from invoice');
+    t.equal(
+      pay.derivedFrom?.schemaName,
+      'SalesInvoice',
+      'payment derived from invoice'
+    );
     t.equal(pay.derivedFrom?.name, doc.name, 'from this invoice');
-    t.equal(pay.derivedFrom?.contentHash, inv.contentHash, 'with its authorised hash');
+    t.equal(
+      pay.derivedFrom?.contentHash,
+      inv.contentHash,
+      'with its authorised hash'
+    );
     t.equal(pay.derivedFrom?.ref, 'APR-1', 'and its ref');
   });
 

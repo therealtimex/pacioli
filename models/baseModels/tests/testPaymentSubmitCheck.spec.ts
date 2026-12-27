@@ -253,6 +253,66 @@ test('partial payments off at submit: less than the outstanding is refused', asy
   await partyAgrees(t, P, '1000000');
 });
 
+/** As a form does it: the invoice first, and then the amount is typed. */
+async function typedPayment(party: string, amount: number, inv: Doc) {
+  const payment = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party,
+    paymentType: 'Receive',
+    date: parseCalendarDate('2026-04-10'),
+    account: AR,
+    paymentAccount: CASH,
+    paymentMethod: 'Cash',
+    for: [
+      { referenceType: SI, referenceName: inv.name, amount: fyo.pesa(1000000) },
+    ],
+  } as DocValueMap);
+  await payment.set('amount', fyo.pesa(amount));
+  await payment.sync();
+  return payment;
+}
+
+/** What it says; and not even a draft of it is kept. */
+async function refusedAtSave(t: Test, save: () => Promise<unknown>) {
+  const count = async () =>
+    (await fyo.db.getAllRaw(ModelNameEnum.Payment, { fields: ['name'] }))
+      .length;
+  const before = await count();
+  let message = '';
+  try {
+    await save();
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  t.equal(await count(), before, 'no payment is saved');
+  return message;
+}
+
+test('partial payments off when it is saved: a smaller amount is refused', async (t) => {
+  const P = 'Khách hàng S';
+  t.notOk(fyo.singles.AccountingSettings!.enablePartialPayment, 'they are off');
+  const inv = await invoice(P, 1000000);
+  t.match(
+    await refusedAtSave(t, () => typedPayment(P, 600000, inv)),
+    /Enable Partial payment to pay partial amount/
+  );
+  t.ok((await typedPayment(P, 1000000, inv)).name, 'all of it is saved');
+  await setPartial(true);
+  t.ok((await typedPayment(P, 600000, inv)).name, 'and a part once it is on');
+  await setPartial(false);
+});
+
+test("a payment for another party's invoice is refused when it is saved", async (t) => {
+  const inv = await invoice('Khách hàng P', 1000000);
+  t.equal(
+    await refusedAtSave(t, () => draftPayment('Khách hàng Q', 1000000, inv)),
+    `${inv.name!} party Khách hàng P is different from Khách hàng Q`
+  );
+  t.ok(
+    (await draftPayment('Khách hàng P', 1000000, inv)).name,
+    'its own is not'
+  );
+});
+
 test('a refund against a return: the second refund is refused', async (t) => {
   const P = 'Khách hàng T';
   const inv = await invoice(P, 1000000);
