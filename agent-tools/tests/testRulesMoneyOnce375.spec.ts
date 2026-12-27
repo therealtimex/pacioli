@@ -100,7 +100,7 @@ withCompany('375: if it fails, the rules refuse', async (t, c) => {
   await c.knex('AuditRecord').where(MARK).delete();
   await setNeeded(c, '0.4.40');
   await c.knex.raw(
-    "CREATE TRIGGER no_mark BEFORE INSERT ON AuditRecord WHEN NEW.source = 'pacioli:issue-375' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END"
+    "CREATE TEMP TRIGGER no_mark BEFORE INSERT ON AuditRecord WHEN NEW.source = 'pacioli:issue-375' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END"
   );
   try {
     const e = await refusal(() => rulesInForce(c.fyo));

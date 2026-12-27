@@ -36,3 +36,9 @@ export const LEDGER_NEED = '0.4.67';
  * asks the changelog (testEInvoiceOtherSale).
  */
 export const OTHER_EINVOICE_NEED = '0.4.68';
+
+/**
+ * The release whose record has the documents too, for a file whose own has
+ * them: an older one would write a document without it.
+ */
+export const DOCUMENTS_NEED = '0.4.70';

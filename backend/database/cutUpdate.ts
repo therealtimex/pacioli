@@ -204,7 +204,11 @@ function look(file: string, tell?: (words: string) => void): TakenBack[] {
           said.push(
             hasAll
               ? `the leftover table ${leftover} is deleted: all of its ${rows} rows are in ${table}`
-              : `the leftover table ${leftover} stays: ${missing} of its ${rows} rows aren't in ${table} just so, which went on after it`
+              : `the leftover table ${leftover} stays: ${
+                  missing
+                    ? `${missing} of its ${rows} rows aren't in ${table} just so, which went on after it`
+                    : `it has a column that ${table} has not`
+                }`
           );
           return [];
         })

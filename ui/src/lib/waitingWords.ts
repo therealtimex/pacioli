@@ -117,6 +117,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'company-copy/change': 'companyCopy',
   'company-copy/books': 'companyBooks',
   'books-check/on': 'recordOn',
+  'books-check/documents': 'recordDocuments',
   'books-check/off': 'recordOff',
   'books-check/again': 'recordAgain',
   'asking/approve': 'askPerson',

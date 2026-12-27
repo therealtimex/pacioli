@@ -46,9 +46,7 @@ const off = computed(() =>
   <Notice
     v-if="view && open"
     level="attention"
-    :title="
-      onlyEnd ? t('booksCheck.foundEnd') : foundWords(open.count, open.unnamed)
-    "
+    :title="onlyEnd ? t('booksCheck.foundEnd') : foundWords(open)"
     data-test="books-changed"
   >
     <p v-if="!onlyEnd">{{ t('booksCheck.who') }}</p>
@@ -68,7 +66,10 @@ const off = computed(() =>
       }}
     </p>
     <slot />
-    <p v-if="view.undated" data-test="books-changed-undated">
+    <p v-if="view.basics" data-test="books-changed-basics">
+      {{ t('booksCheck.basic.undated') }}
+    </p>
+    <p v-if="view.undated && !view.basics" data-test="books-changed-undated">
       {{ t('booksCheck.undated') }}
     </p>
     <template v-if="!isOwnerSignIn()">

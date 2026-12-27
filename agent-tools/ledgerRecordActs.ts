@@ -1,6 +1,8 @@
 /**
- * Issue 361: the owner turns the record of ledger and stock rows on or off,
- * or starts it again after a change that is explained. Nobody else, and no
+ * Issue 361: the owner turns the record of documents, ledger and stock rows on
+ * or off, or starts it again after a change that is explained. One from before
+ * v0.4.70 has no documents until the owner adds them (`recordDocumentsToo`):
+ * not by itself with the update, as older versions then refuse the file. Nobody else, and no
  * agent tool. Each act is a link in the record, a mark in the settings
  * (another program that ends the record leaves the mark as it was) and an
  * entry in the approver log, in one transaction.
@@ -15,7 +17,7 @@ import { ModelNameEnum } from 'models/types';
 import {
   ActTold,
   booksCheck,
-  booksCheckPage,
+  booksCheckForOwner,
   booksState,
   compareBooks,
   Found,
@@ -25,7 +27,7 @@ import {
 import type { CopyAct } from './companyCopy';
 import { AgentToolError, validationError } from './errors';
 import { acceptEnd, endOf, noteEnd } from './ledgerEnd';
-import { LEDGER_NEED, needVersion } from './needVersion';
+import { DOCUMENTS_NEED, LEDGER_NEED, needVersion } from './needVersion';
 import { recordApproverAction } from './selfApproval';
 import type { BooksCheckPage, EndFinding } from './viewTypes';
 
@@ -39,7 +41,9 @@ async function act(
   action: string,
   { inFile: open, ends }: { inFile: Found | null; ends: EndFinding[] }
 ): Promise<BooksCheckPage> {
-  const end = what === 'off' ? null : endOf(fyo)?.last;
+  // What is open then stays open.
+  const accepts = what !== 'off' && what !== 'documents';
+  const end = accepts ? endOf(fyo)?.last : null;
   const told: ActTold = {
     reason: by.reason,
     by: by.approverId,
@@ -50,10 +54,11 @@ async function act(
   };
   await fyo.db.beforeLedgerAct();
   await withDbTransaction(fyo, async () => {
+    const mark = await fyo.db.ledgerAct(what, JSON.stringify(told));
     // An older Pacioli would post without it, and turn a sound file into one
     // with findings.
-    await needVersion(fyo, LEDGER_NEED);
-    const mark = await fyo.db.ledgerAct(what, JSON.stringify(told));
+    const { documents } = await fyo.db.ledgerHistory();
+    await needVersion(fyo, documents ? DOCUMENTS_NEED : LEDGER_NEED);
     await fyo.db.update(ModelNameEnum.SystemSettings, {
       [LEDGER_RECORD]: mark,
     });
@@ -68,10 +73,9 @@ async function act(
     });
     await fyo.singles.SystemSettings?.set(LEDGER_RECORD, mark);
   });
-  // Turned off, what is open of its end stays open.
-  if (what === 'off') await noteEnd(fyo, { now: true });
-  else await acceptEnd(fyo);
-  return booksCheckPage(fyo);
+  if (accepts) await acceptEnd(fyo);
+  else await noteEnd(fyo, { now: true });
+  return booksCheckForOwner(fyo);
 }
 
 /** What is open is accepted only as the owner was shown it. */
@@ -110,6 +114,30 @@ export async function turnLedgerRecordOff(
   await noteEnd(fyo, { now: true });
   await keep(fyo, (await compareBooks(fyo, false)).found);
   return act(fyo, 'off', by, 'ledger_record_off', await booksState(fyo));
+}
+
+/**
+ * For a record that has only the ledger and stock: the documents as they are
+ * now, from now on. It accepts nothing.
+ */
+export async function recordDocumentsToo(
+  fyo: Fyo,
+  by: CopyAct
+): Promise<BooksCheckPage> {
+  const now = await booksCheck(fyo);
+  if (now.state !== 'on') throw conflict('The record is off.', 'ALREADY_OFF');
+  if (now.documentsSince)
+    throw conflict('The documents are recorded already.', 'ALREADY_ON');
+  await noteEnd(fyo, { now: true });
+  await keep(fyo, (await compareBooks(fyo, false)).found);
+  const { other } = await booksCheck(fyo);
+  if (other.includes('recordGone') || other.includes('tables'))
+    throw conflict(
+      'The record itself was changed outside Pacioli. That is settled first.',
+      'FOUND_MORE'
+    );
+  const none = { inFile: null, ends: [] };
+  return act(fyo, 'documents', by, 'ledger_record_documents', none);
 }
 
 /** `seen`: what the owner was shown, and accepts as it is. */
@@ -157,5 +185,5 @@ export async function acceptLedgerEnd(
     })
   );
   await acceptEnd(fyo);
-  return booksCheckPage(fyo);
+  return booksCheckForOwner(fyo);
 }

@@ -1,4 +1,8 @@
-import type { LedgerChecked } from 'backend/database/ledgerCheck';
+import type {
+  LedgerChecked,
+  RowOfValues,
+  valuesOf,
+} from 'backend/database/ledgerCheck';
 import type { Asked, LedgerEnd } from 'backend/database/ledgerEnd';
 import type { LedgerHistory, OwnerAct } from 'backend/database/ledgerRecord';
 import { SingleValue } from 'backend/database/types';
@@ -442,11 +446,25 @@ export class DatabaseHandler extends DatabaseBase {
   async ledgerAct(act: OwnerAct, reason: string): Promise<string> {
     return (await this.#askBespoke('ledgerAct', act, reason)) as string;
   }
-  async ledgerSteps(wait = true): Promise<Generator<boolean, LedgerChecked>> {
-    return (await this.#askBespoke('ledgerSteps', wait)) as Generator<
+  async ledgerSteps(
+    wait = true,
+    writes = true
+  ): Promise<Generator<boolean, LedgerChecked>> {
+    return (await this.#askBespoke('ledgerSteps', wait, writes)) as Generator<
       boolean,
       LedgerChecked
     >;
+  }
+  /** For the owner's own page alone (ledgerCheck.ts, `valuesOf`). */
+  async ledgerValues(of: RowOfValues): Promise<ReturnType<typeof valuesOf>> {
+    return (await this.#askBespoke('ledgerValues', of)) as ReturnType<
+      typeof valuesOf
+    >;
+  }
+  async ledgerNames(
+    of: { table: string; id: string }[]
+  ): Promise<(string | null)[]> {
+    return (await this.#askBespoke('ledgerNames', of)) as (string | null)[];
   }
   async ledgerHistory(): Promise<LedgerHistory> {
     return (await this.#askBespoke('ledgerHistory')) as LedgerHistory;

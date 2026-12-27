@@ -21,12 +21,23 @@ async function runPatch(
   version: string
 ): Promise<boolean> {
   let failed = false;
+  // Issue 361: with a record of the rows, what a patch changes and the link
+  // that says so are saved together, or neither is.
+  const recorded = dm.db!.ledgerRecord?.where === 'main';
+  const name = 'pacioli_patch';
+  const { transaction, ledgerRecord } = dm.db!;
   try {
+    if (recorded) await transaction!.savepoint(name);
     await patch.patch.execute(dm);
+    if (recorded) {
+      ledgerRecord!.settle(patch.name);
+      await transaction!.release(name);
+    }
     if (await dm.db!.transaction!.undoLeftOpen())
       throw new Error('Its transaction was still open, and is undone.');
   } catch (error) {
     failed = true;
+    if (transaction!.open) await transaction!.rollbackTo(name);
     await dm.db!.transaction!.undoLeftOpen();
     if (patch.patch.refuseOpenOnFailure) {
       throw error;
