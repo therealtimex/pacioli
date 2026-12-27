@@ -84,7 +84,7 @@ const late = computed(
     filedOn.value > props.page.dueOn
 );
 
-/** The lines asked for, in the order an owner reads a return. */
+/** The lines asked for. `rows` has the order on the page. */
 const lines = computed((): FiledLine[] => {
   if (only43.value) return ['43'];
   const a = beside.value!.asks;
@@ -96,6 +96,31 @@ const lines = computed((): FiledLine[] => {
     ...(has['40b'] ? (['40b'] as const) : []),
     '43',
     ...(has['42'] ? (['42'] as const) : []),
+  ];
+});
+/** The lines, with each checkbox right before the ones that it asks for. */
+const BOXES = [
+  { has: 'earlier', test: 'earlier', says: 'vatFiled.hasEarlier' },
+  { has: '42', test: 'refund', says: 'vatFiled.hasRefund' },
+  { has: '40b', test: 'project', says: 'vatFiled.hasProject' },
+] as const;
+type Box = (typeof BOXES)[number];
+const rows = computed((): { key: string; line?: FiledLine; box?: Box }[] => {
+  const row = (l: FiledLine) => ({ key: l, line: l });
+  if (only43.value) return lines.value.map(row);
+  const a = beside.value!.asks;
+  const boxOf = (l: FiledLine): Box['has'] | null => {
+    if (l === '42' || l === '40b') return l;
+    return (l === '37' || l === '38') && !a[l] ? 'earlier' : null;
+  };
+  return [
+    ...lines.value.filter((l) => !boxOf(l)).map(row),
+    ...BOXES.filter((b) => b.has !== 'earlier' || !a['37'] || !a['38']).flatMap(
+      (b) => [
+        { key: `has-${b.has}`, box: b },
+        ...lines.value.filter((l) => boxOf(l) === b.has).map(row),
+      ]
+    ),
   ];
 });
 const label = (l: FiledLine) => t(`vatFiled.line.${l}`);
@@ -205,6 +230,18 @@ async function save() {
   }
 }
 const checkedOf = (e: Event) => (e.target as HTMLInputElement).checked;
+/** What a checkbox asks for stays in view, also at the edge of a phone. */
+async function choose(box: Box, on: boolean) {
+  has[box.has] = on;
+  await nextTick();
+  if (!on || typeof document === 'undefined') return;
+  const at = rows.value.findIndex((r) => r.box === box);
+  const rest = rows.value.slice(at + 1);
+  const next = rest.findIndex((r) => r.box);
+  const last = (next < 0 ? rest : rest.slice(0, next)).pop()?.line;
+  if (last)
+    document.getElementById(id(last))?.scrollIntoView?.({ block: 'nearest' });
+}
 onMounted(async () => {
   await nextTick();
   if (typeof document === 'undefined') return;
@@ -260,73 +297,49 @@ onMounted(async () => {
     <HelpText v-if="only43">{{ t('vatFiled.only43') }}</HelpText>
     <fieldset class="space-y-3">
       <legend class="font-medium">{{ t('vatFiled.asFiled') }}</legend>
-      <div
-        v-for="l in lines"
-        :key="l"
-        class="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2"
-        data-test="vat-filed-line"
-        :data-line="l"
-      >
-        <div class="min-w-0 space-y-1">
-          <Label :for="id(l)">{{ label(l) }}</Label>
-          <Input
-            :id="id(l)"
-            v-model="text[l]"
-            :inputmode="l === '24a' ? 'text' : 'numeric'"
-            autocomplete="off"
-            :aria-invalid="tried && wrong[l] ? 'true' : undefined"
-            :aria-describedby="pacioli(l) ? id(l, 'beside') : undefined"
-            data-test="vat-filed-figure"
-          />
-          <FieldError v-if="tried && wrong[l]" field="vatFiled">{{
-            wrong[l]
-          }}</FieldError>
+      <template v-for="{ key, line: l, box } in rows" :key="key">
+        <div
+          v-if="l"
+          class="grid items-start gap-x-4 gap-y-1 sm:grid-cols-2"
+          data-test="vat-filed-line"
+          :data-line="l"
+        >
+          <div class="min-w-0 space-y-1">
+            <Label :for="id(l)">{{ label(l) }}</Label>
+            <Input
+              :id="id(l)"
+              v-model="text[l]"
+              :inputmode="l === '24a' ? 'text' : 'numeric'"
+              autocomplete="off"
+              :aria-invalid="tried && wrong[l] ? 'true' : undefined"
+              :aria-describedby="pacioli(l) ? id(l, 'beside') : undefined"
+              data-test="vat-filed-figure"
+            />
+            <FieldError v-if="tried && wrong[l]" field="vatFiled">{{
+              wrong[l]
+            }}</FieldError>
+          </div>
+          <p
+            v-if="pacioli(l)"
+            :id="id(l, 'beside')"
+            class="min-w-0 text-sm text-text-muted tabular-nums sm:pt-7"
+            data-test="vat-filed-beside"
+          >
+            <template v-if="l === '40' || l === '43'"
+              >{{ t(mode === 'corrected' ? 'vatFiled.then' : 'vatFiled.now') }}:
+            </template>
+            {{ pacioli(l) }}
+          </p>
         </div>
-        <p
-          v-if="pacioli(l)"
-          :id="id(l, 'beside')"
-          class="min-w-0 text-sm text-text-muted tabular-nums sm:pt-7"
-          data-test="vat-filed-beside"
-        >
-          <template v-if="l === '40' || l === '43'"
-            >{{ t(mode === 'corrected' ? 'vatFiled.then' : 'vatFiled.now') }}:
-          </template>
-          {{ pacioli(l) }}
-        </p>
-      </div>
-      <template v-if="!only43">
-        <label
-          v-if="!beside?.asks['37'] || !beside?.asks['38']"
-          class="flex items-start gap-2 text-sm"
-        >
+        <label v-else-if="box" class="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
             class="mt-1"
-            :checked="has.earlier"
-            data-test="vat-filed-has-earlier"
-            @change="has.earlier = checkedOf($event)"
+            :checked="has[box.has]"
+            :data-test="`vat-filed-has-${box.test}`"
+            @change="choose(box, checkedOf($event))"
           />
-          <span class="min-w-0">{{ t('vatFiled.hasEarlier') }}</span>
-        </label>
-        <label class="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            class="mt-1"
-            :checked="has['42']"
-            data-test="vat-filed-has-refund"
-            @change="has['42'] = checkedOf($event)"
-          />
-          <span class="min-w-0">{{ t('vatFiled.hasRefund') }}</span>
-        </label>
-        <label class="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            class="mt-1"
-            :checked="has['40b']"
-            data-test="vat-filed-has-project"
-            @change="has['40b'] = checkedOf($event)"
-          />
-          <span class="min-w-0">{{ t('vatFiled.hasProject') }}</span>
+          <span class="min-w-0">{{ t(box.says) }}</span>
         </label>
       </template>
     </fieldset>
