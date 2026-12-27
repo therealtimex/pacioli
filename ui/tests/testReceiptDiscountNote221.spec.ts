@@ -366,20 +366,25 @@ test('issue 346: what a return puts on goods sold or used', async (t) => {
       },
     ],
   };
-  const vat = await said({ ...back, vat: true });
-  t.ok(
-    /20,000.* of this goes to the cost of the goods sold or used: it is VAT/.test(
-      vat
-    ),
-    vat
-  );
-  const off = await said({ ...back, posted: true });
-  t.ok(/This took .*20,000.* off the cost of the goods sold/.test(off), off);
+  // One reason that is always right: VAT, a discount, or another price.
+  for (const vat of [{}, { vat: true as const }]) {
+    const on = await said({ ...back, ...vat });
+    t.ok(/This adds .*20,000.* to the cost .* at a higher cost/.test(on), on);
+    // Issue 379: it can go the other way.
+    const its = { ...back, ...vat, carriedOff: true as const };
+    const off = await said({ ...its, posted: true });
+    t.ok(/This took .*20,000.* off the cost .* at a lower cost/.test(off), off);
+    t.notOk(/debit note had/.test(on + off), 'it names no debit note');
+  }
   const without = await said({ ...back, carried: undefined });
   t.notOk(without.includes('sold or used'), without);
   for (const lang of ['vi', 'pl'] as const)
     for (const posted of [false, true])
-      for (const more of [{}, { vat: true as const }]) {
+      for (const more of [
+        {},
+        { vat: true as const },
+        { carriedOff: true as const },
+      ]) {
         const other = await said({ ...back, ...more, posted }, lang);
         t.ok(
           other.includes('20') &&

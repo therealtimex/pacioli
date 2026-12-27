@@ -2559,15 +2559,20 @@ interface StaleWhy {
   }[];
   /** Issue 354: a batch's, by document. */
   staleCauses?: { schemaName: string; name: string; cause: string }[];
-  /** Issue 354: a proven cause; two of them say nobody edited the draft. */
+  /** Issue 354: a proven cause; those in UNEDITED say nobody edited it. */
   staleCause?: string;
 }
 
 /** Issue 354: the causes that say nobody edited the draft. */
+const UNEDITED = [
+  'ASKED_BEFORE_NUMBERS',
+  'ASKED_BEFORE_DATE',
+  'ACCOUNT_RATE_MOVED',
+  'RETURN_COST_NEW',
+  'RETURN_GOODS_MOVED',
+];
 const isUnedited = (cause: string | undefined) =>
-  cause === 'ASKED_BEFORE_NUMBERS' ||
-  cause === 'ASKED_BEFORE_DATE' ||
-  cause === 'ACCOUNT_RATE_MOVED';
+  UNEDITED.includes(String(cause));
 
 /**
  * core r128 (Product/UX S4 on ui r167): stale only through a year-end

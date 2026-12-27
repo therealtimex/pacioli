@@ -10603,14 +10603,14 @@ export default language({
       '{cleared} is in the cost of these goods already: the debit note left it there. For that part, this bill only clears goods received not yet invoiced (3389).',
     'receiptDiscount.cleared':
       '{cleared} of the discount is off the cost of these goods already: the debit note left it so. For that part, this invoice only clears goods received not yet invoiced (3389).',
-    'receiptDiscount.vatCarried':
-      '{amount} of this goes to the cost of the goods sold or used: it is VAT of the units you keep, which the goods sent back carried.',
-    'receiptDiscount.vatCarriedPosted':
-      '{amount} of this went to the cost of the goods sold or used: it is VAT of the units you kept, which the goods sent back carried.',
-    'receiptDiscount.carried':
-      'This takes {amount} off the cost of the goods sold or used: it is discount on the units you keep, which the goods sent back carried.',
-    'receiptDiscount.carriedPosted':
-      'This took {amount} off the cost of the goods sold or used: it is discount on the units you kept, which the goods sent back carried.',
+    'receiptDiscount.carriedOn':
+      'This adds {amount} to the cost of the goods sold or used: the goods sent back stood in the books at a higher cost than the receipt’s price.',
+    'receiptDiscount.carriedOnPosted':
+      'This added {amount} to the cost of the goods sold or used: the goods sent back stood in the books at a higher cost than the receipt’s price.',
+    'receiptDiscount.carriedOff':
+      'This takes {amount} off the cost of the goods sold or used: the goods sent back stood in the books at a lower cost than the receipt’s price.',
+    'receiptDiscount.carriedOffPosted':
+      'This took {amount} off the cost of the goods sold or used: the goods sent back stood in the books at a lower cost than the receipt’s price.',
     'receiptDiscount.vatReturn':
       'This return sends back goods received with {receipt}, whose bill added its VAT to what they cost. Units not yet invoiced go back first, at the receipt’s price; then invoiced ones, at the price with their VAT:',
     'receiptDiscount.vatReturnPosted':
@@ -12425,6 +12425,10 @@ export default language({
       'It doesn’t cover the date printed on the invoice ({now}) either.',
     'staleCause.accountRateMoved':
       'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
+    'staleCause.returnCostNew':
+      'nobody edited it. It was asked for with an earlier version of Pacioli, and this version posts this goods return differently: the goods stood in the books at another cost than the receipt’s price, and that difference now goes to the cost of the goods sold or used. Earlier versions left it in stock or on goods received, not yet invoiced (3389).',
+    'staleCause.returnGoodsMoved':
+      'nobody edited it. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

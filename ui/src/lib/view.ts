@@ -232,6 +232,8 @@ export interface ReceiptDiscount {
   vat?: true;
   /** Issue 346: what a return puts on the cost of goods sold or used. */
   carried?: string;
+  /** Issue 379: off that cost; without it, onto it. */
+  carriedOff?: true;
   /** Issue 337: other goods went back than a note names: what the rest change by. */
   otherLine?: string;
   rows: {
@@ -592,7 +594,12 @@ export type StaleCause =
   | 'DATE_CHANGED'
   | 'DATE_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
-  | 'ACCOUNT_RATE_MOVED';
+  | 'ACCOUNT_RATE_MOVED'
+  /** Issue 404: a goods return that an earlier version posted without a
+   * difference to the goods' cost; no document of the goods since. */
+  | 'RETURN_COST_NEW'
+  /** As above, or with one: there are such documents since. */
+  | 'RETURN_GOODS_MOVED';
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {
@@ -608,13 +615,19 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   DATE_CHANGED: 'staleCause.dateChanged',
   DATE_REMOVED: 'staleCause.dateRemoved',
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
+  RETURN_COST_NEW: 'staleCause.returnCostNew',
+  RETURN_GOODS_MOVED: 'staleCause.returnGoodsMoved',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 /** The causes that say nobody edited the document. */
-const isUnedited = (cause: StaleCause | undefined) =>
-  cause === 'ASKED_BEFORE_NUMBERS' ||
-  cause === 'ASKED_BEFORE_DATE' ||
-  cause === 'ACCOUNT_RATE_MOVED';
+const UNEDITED: (StaleCause | undefined)[] = [
+  'ASKED_BEFORE_NUMBERS',
+  'ASKED_BEFORE_DATE',
+  'ACCOUNT_RATE_MOVED',
+  'RETURN_COST_NEW',
+  'RETURN_GOODS_MOVED',
+];
+const isUnedited = (cause: StaleCause | undefined) => UNEDITED.includes(cause);
 
 /**
  * r45 (agent-dev r42, master 5dce90ba): an unposted document that posts to

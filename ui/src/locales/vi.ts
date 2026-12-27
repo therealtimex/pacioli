@@ -10404,14 +10404,14 @@ export default language({
       '{cleared} đã nằm trong giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
     'receiptDiscount.cleared':
       '{cleared} của khoản chiết khấu đã được trừ vào giá gốc của số hàng này từ trước: chứng từ trả lại hàng mua đã giữ nguyên khoản đó. Với phần này, hóa đơn chỉ tất toán hàng đã nhận chưa có hóa đơn (3389).',
-    'receiptDiscount.vatCarried':
-      'Trong đó {amount} được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
-    'receiptDiscount.vatCarriedPosted':
-      'Trong đó {amount} đã được ghi vào giá vốn của hàng đã bán hoặc đã dùng: đây là thuế GTGT của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
-    'receiptDiscount.carried':
-      'Phiếu này giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
-    'receiptDiscount.carriedPosted':
-      'Phiếu này đã giảm {amount} giá vốn của hàng đã bán hoặc đã dùng: đây là chiết khấu của số hàng giữ lại, trước đó nằm ở số hàng trả lại.',
+    'receiptDiscount.carriedOn':
+      'Phiếu này làm giá vốn của hàng đã bán hoặc đã dùng tăng thêm {amount}: trong sổ, giá gốc của số hàng trả lại cao hơn giá trên phiếu nhập kho.',
+    'receiptDiscount.carriedOnPosted':
+      'Phiếu này đã làm giá vốn của hàng đã bán hoặc đã dùng tăng thêm {amount}: trong sổ, giá gốc của số hàng trả lại cao hơn giá trên phiếu nhập kho.',
+    'receiptDiscount.carriedOff':
+      'Phiếu này làm giá vốn của hàng đã bán hoặc đã dùng giảm {amount}: trong sổ, giá gốc của số hàng trả lại thấp hơn giá trên phiếu nhập kho.',
+    'receiptDiscount.carriedOffPosted':
+      'Phiếu này đã làm giá vốn của hàng đã bán hoặc đã dùng giảm {amount}: trong sổ, giá gốc của số hàng trả lại thấp hơn giá trên phiếu nhập kho.',
     'receiptDiscount.vatReturn':
       'Phiếu trả hàng này trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã tính thuế GTGT vào giá gốc. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã gồm thuế:',
     'receiptDiscount.vatReturnPosted':
@@ -12182,6 +12182,10 @@ export default language({
       'Yêu cầu cũng chưa bao gồm ngày lập hóa đơn ({now}).',
     'staleCause.accountRateMoved':
       'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ hoặc bị hủy sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
+    'staleCause.returnCostNew':
+      'không ai sửa chứng từ. Yêu cầu được tạo bằng một phiên bản Pacioli cũ hơn, còn phiên bản này ghi sổ phiếu trả hàng khác đi: trong sổ, giá gốc của số hàng này khác giá trên phiếu nhập kho, và phần chênh lệch đó nay được tính vào giá vốn của hàng đã bán hoặc đã dùng. Các phiên bản cũ để phần chênh lệch này lại trên tài khoản hàng tồn kho hoặc hàng đã nhận chưa có hóa đơn (3389).',
+    'staleCause.returnGoodsMoved':
+      'không ai sửa chứng từ. Sau khi có yêu cầu, chứng từ khác của số hàng này đã được ghi sổ hoặc bị hủy, và nội dung phiếu trả hàng này sẽ ghi sổ đã thay đổi.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':
