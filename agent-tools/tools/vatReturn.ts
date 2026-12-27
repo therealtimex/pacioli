@@ -2336,7 +2336,7 @@ export const getVatReturnTool: ReadTool & {
     // [22] from the books has what was entered late already.
     const chained = foreignBooks || st[22] !== null;
     const lastPeriod = periodStart(dayBefore(p.fromDate));
-    if (filed.all.length || filed.leftOut.length)
+    if (filed.all.length || filed.own || filed.leftOut.length)
       issues.push(
         ...leftOutIssues(filed.leftOut),
         ...(ownRecord
