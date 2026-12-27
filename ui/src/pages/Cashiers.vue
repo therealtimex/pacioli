@@ -30,7 +30,7 @@ import { useListPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
-import { session, t, tn } from '../lib/session';
+import { isPasswordSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -236,6 +236,7 @@ async function sendRevoke() {
         <!-- Product/UX ga5 Q3: the page's one task, outline: the form's own
              submit stays the one filled button (S4-3). -->
         <Button
+          v-if="!isPasswordSignIn()"
           variant="outline"
           data-test="cashiers-to-form"
           @click="toForm"
@@ -352,6 +353,7 @@ async function sendRevoke() {
                   <Button
                     v-if="c.makeNew && c.makeNew !== 'changed'"
                     size="sm"
+                    :disabled="isPasswordSignIn()"
                     data-test="cashiers-renew"
                     @click="askRevoke(c, true)"
                     >{{ t('credentials.renew') }}</Button
@@ -369,6 +371,7 @@ async function sendRevoke() {
                     v-if="c.makeNew === 'changed'"
                     variant="outline"
                     size="sm"
+                    :disabled="isPasswordSignIn()"
                     data-test="cashiers-renew"
                     @click="askRevoke(c, true)"
                     >{{ t('credentials.renew') }}</Button
@@ -384,7 +387,13 @@ async function sendRevoke() {
       </Card>
     </StateBlock>
 
+    <!-- Issue 414: said here, not after the form is filled in. -->
+    <Card v-if="isPasswordSignIn()" class="p-4 sm:p-6 space-y-3">
+      <h2 class="font-semibold text-lg">{{ t('cashiers.new.title') }}</h2>
+      <p data-test="key-itself">{{ t('password.keyItself') }}</p>
+    </Card>
     <Card
+      v-else
       as="form"
       class="p-4 sm:p-6 space-y-3"
       novalidate

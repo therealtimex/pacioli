@@ -174,9 +174,8 @@ The approver token is what lets the Human approve. It is also the key that signs
 
 **Reset.** Reset needs the data folder, which is the point:
 
-1. Stop the app.
-2. Move `approver.claimed` away to show the same token again. Or move `approver.token` and `approver.claimed` away for a new token. With a new token, approved but unposted drafts need approving again, and posted documents are not affected.
-3. Start the app.
+- **The same token again:** move `approver.claimed` away and open `/setup`; no restart is needed. Until the token is shown, everybody who opens Pacioli gets that page.
+- **A new token:** stop the app, move `approver.token` and `approver.claimed` away, and start it. Approved but unposted drafts then need approving again, the owner's password and the sign-ins of named approvers and viewers have to be made anew, and posted documents are not affected. A cashier's sign-in made with the old token still opens the till: revoke those you don't know.
 
 **What it does not stop.** These are the cases `agent-tools/APPROVALS.md` says token separation does not defend:
 

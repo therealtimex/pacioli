@@ -13,7 +13,8 @@ import { rememberName, rememberedName } from '../lib/signinName';
 import { mainRefusal } from '../lib/setupGate';
 import { placeOf } from '../lib/signin';
 import type { MainRefusal } from '../lib/setupGate';
-import { api } from '../lib/useApi';
+import { isPrivate, type PasswordSignIn } from '../lib/ownerAccount';
+import { api, handleError } from '../lib/useApi';
 import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
 import {
   credentialRefusalKey,
@@ -30,6 +31,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import PasswordForm from '../components/PasswordSignIn.vue';
 import TokenWhere from '../components/TokenWhere.vue';
 
 const router = useRouter();
@@ -62,9 +64,43 @@ const refusalWords = computed(() =>
     ? t('signin.mainRefused.newerFileNeeds', { needs: refusal.value.needs })
     : t(`signin.mainRefused.${refusalKey.value}`)
 );
+/**
+ * Issue 414: a name and a password first, where somebody has them; else the
+ * key, as ever. Null until the server said so.
+ */
+const way = ref<'password' | 'key' | null>(null);
+/** Undefined: it doesn't say (an older server, or an approval address). */
+const passwords = ref<boolean | undefined>();
+const takesPassword = computed(() => passwords.value === true && isPrivate());
 onMounted(async () => {
-  refusal.value = await mainRefusal();
+  [refusal.value, passwords.value] = await Promise.all([
+    mainRefusal(),
+    api
+      .signInHelp()
+      .then((h) => h.password)
+      .catch(() => undefined),
+  ]);
+  way.value = takesPassword.value && !refusal.value ? 'password' : 'key';
 });
+function use(which: 'password' | 'key') {
+  way.value = which;
+  error.value = '';
+  errorField.value = null;
+  void focusAfter(which === 'key' ? '#signin-token' : '#signin-user');
+}
+const entering = ref('');
+async function enter(who: PasswordSignIn) {
+  entering.value = '';
+  try {
+    const { device } = await api.session(who.token);
+    signIn(who.token, who.name, 'approver', null, 'owner', device);
+    session.wrongTries = who.wrongTries;
+    rememberName(who.name);
+    await router.replace(nextPage());
+  } catch (err) {
+    entering.value = handleError(err);
+  }
+}
 const tokenInput = ref('');
 /**
  * #76 S2-4 (lead: A): the last name used on this device is offered as
@@ -118,6 +154,11 @@ function landing(
   return pageMayOpen(role, named, String(to.name ?? ''), to.path) ? next : null;
 }
 
+const nextPage = () =>
+  typeof route.query.next === 'string' && route.query.next.startsWith('/')
+    ? route.query.next
+    : '/';
+
 async function submit() {
   error.value = '';
   errorField.value = null;
@@ -137,10 +178,7 @@ async function submit() {
   }
   checking.value = true;
   try {
-    const next =
-      typeof route.query.next === 'string' && route.query.next.startsWith('/')
-        ? route.query.next
-        : '/';
+    const next = nextPage();
     // #65: the session says who the token is. A cashier signs in under the
     // name the approver gave and opens the till; an approver as before.
     const who = await api.session(token);
@@ -253,8 +291,30 @@ async function submit() {
   <main class="p-3 sm:p-6 space-y-4">
     <!-- Task a5l (G3 area 5, issue 165; Product/UX Q4): a centred form, its
          title above the Card, as Set up the company. -->
-    <PageHeader :title="t('signin.title')" :intro="t('signin.intro')" />
+    <PageHeader
+      :title="t('signin.title')"
+      :intro="t(way === 'password' ? 'signin.password.intro' : 'signin.intro')"
+    />
     <Card
+      v-if="way === 'password'"
+      class="p-5 sm:p-6 space-y-4"
+      data-test="signin-by-password"
+    >
+      <Notice
+        v-if="session.notice"
+        level="attention"
+        data-test="signin-notice"
+        >{{ session.notice }}</Notice
+      >
+      <Alert v-if="entering" tone="error">{{ entering }}</Alert>
+      <PasswordForm
+        :name="remembered"
+        @signed-in="enter"
+        @use-key="use('key')"
+      />
+    </Card>
+    <Card
+      v-else-if="way === 'key'"
       as="form"
       class="p-5 sm:p-6 space-y-4"
       data-test="signin"
@@ -367,6 +427,27 @@ async function submit() {
         {{ checking ? t('signin.checking') : t('signin.submit') }}
       </Button>
       <p class="text-sm text-text-muted">{{ t('signin.session') }}</p>
+      <!-- Issue 414: the way back to it, or that there is one. -->
+      <div v-if="takesPassword" class="text-sm">
+        <p>{{ t('signin.password.anewWithKey') }}</p>
+        <Button
+          variant="link"
+          size="sm"
+          class="-ml-3"
+          data-test="signin-use-password"
+          @click="use('password')"
+          >{{ t('signin.password.usePassword') }}</Button
+        >
+      </div>
+      <p
+        v-else-if="passwords !== undefined"
+        class="text-sm text-text-muted"
+        data-test="signin-offer"
+      >
+        {{
+          t(passwords ? 'signin.password.notPrivate' : 'signin.password.offer')
+        }}
+      </p>
     </Card>
   </main>
 </template>

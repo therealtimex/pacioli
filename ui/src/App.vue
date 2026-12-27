@@ -9,7 +9,8 @@ import {
   watchEffect,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, signOut, t } from './lib/session';
+import { leave } from './lib/leave';
+import { session, t } from './lib/session';
 import { api } from './lib/useApi';
 import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
@@ -27,6 +28,7 @@ import { waiting, waitingShown } from './lib/waiting';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
 import AppShell from './components/AppShell.vue';
+import PasswordAgain from './components/PasswordAgain.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -161,7 +163,7 @@ function reload() {
 
 function out() {
   drawerOpen.value = false;
-  signOut();
+  leave();
   void router.push({ name: 'signin' });
 }
 
@@ -275,4 +277,5 @@ onBeforeUnmount(() => {
   >
     <router-view />
   </AppShell>
+  <PasswordAgain />
 </template>

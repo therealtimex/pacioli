@@ -34,6 +34,7 @@ const props = defineProps<{
 const signInGone = computed(
   () =>
     props.lapsed?.code === 'APPROVER_REVOKED' ||
+    props.lapsed?.code === 'APPROVER_BROWSER_ENDED' ||
     props.lapsed?.code === 'APPROVER_SIGN_IN_UNVERIFIED'
 );
 
@@ -54,6 +55,10 @@ const doc = (d: { schemaName: string; name: string }) =>
             ? batch
               ? 'lapsed.revokedBatchTitle'
               : 'lapsed.revokedTitle'
+            : lapsed.code === 'APPROVER_BROWSER_ENDED'
+            ? batch
+              ? 'lapsed.browserBatchTitle'
+              : 'lapsed.browserTitle'
             : batch && lapsed.code === 'APPROVER_KEY_REPLACED'
             ? 'lapsed.batchKeyReplacedTitle'
             : batch
@@ -63,15 +68,23 @@ const doc = (d: { schemaName: string; name: string }) =>
       }}
     </p>
     <!-- #95: a named approver's sign-in revoked before it posted: who,
-           by whom and why, in the server's words (APPROVER_REVOKED). -->
-    <template v-if="lapsed.code === 'APPROVER_REVOKED'">
+           by whom and why, in the server's words (APPROVER_REVOKED). Issue
+           414: the same for a browser that the owner ended. -->
+    <template
+      v-if="
+        lapsed.code === 'APPROVER_REVOKED' ||
+        lapsed.code === 'APPROVER_BROWSER_ENDED'
+      "
+    >
       <p data-test="lapsed-revoked">
         <WholeText
           :text="
-            t('lapsed.revoked', {
-              document: doc(lapsed.discarded),
-              at: when(lapsed.at),
-            })
+            t(
+              lapsed.code === 'APPROVER_REVOKED'
+                ? 'lapsed.revoked'
+                : 'lapsed.browser',
+              { document: doc(lapsed.discarded), at: when(lapsed.at) }
+            )
           "
         />
       </p>

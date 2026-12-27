@@ -13,6 +13,7 @@ import { companyCopy } from '../agent-tools/companyCopy';
 import { lastRead } from '../agent-tools/lastRead';
 import { beginEnd } from '../agent-tools/ledgerEnd';
 import { readPasskeys } from '../agent-tools/passkeys';
+import { ownerApproverName } from '../agent-tools/selfApproval';
 
 /** Its name, currency and country, and its zone (`get_company_context`'s). */
 export const companyCard = (fyo: Fyo) =>
@@ -31,6 +32,10 @@ export const companyCard = (fyo: Fyo) =>
     },
     [ModelNameEnum.AccountingSettings, ModelNameEnum.SystemSettings]
   );
+
+/** Issue 414: the owner's name, to sign in with; null: not recorded. */
+export const ownerName = (fyo: Fyo) =>
+  lastRead(fyo, 'ownerName', () => ownerApproverName(fyo));
 
 /** Which passkeys it has; null: none. */
 export const passkeysId = (fyo: Fyo) =>

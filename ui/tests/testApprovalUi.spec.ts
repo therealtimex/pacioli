@@ -1229,6 +1229,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
         fromEnv: true,
         setup: null,
         platform: undefined,
+        password: false,
       },
       'from the environment: no path, fromEnv'
     );
@@ -32096,6 +32097,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           ['person_sign_ins', 'agent-key'],
           ['agent_key_always', 'agent-key'],
           ['approver_key', 'agent-key'],
+          ['owner_key', 'agent-key'],
           ['remote_bad_key', 'agent-key'],
           ['no_key', 'companies'],
           ['unknown_key', 'companies'],

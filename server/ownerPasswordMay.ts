@@ -10,16 +10,16 @@
  *
  * The passkeys' own guard stands after this one, as for the key.
  */
+import type { Fyo } from 'fyo';
 import type http from 'http';
 import { currentCompany } from '../agent-tools/companyContext';
 import { AgentToolError, httpStatusFor } from '../agent-tools/errors';
-import { lastRead } from '../agent-tools/lastRead';
 import {
   admitOwnerBrowser,
   KEY_ITSELF_WORDS,
   OWNER_SIGN_IN_ENDED_WORDS,
 } from '../agent-tools/ownerPassword';
-import { ownerApproverName, samePrincipal } from '../agent-tools/selfApproval';
+import { samePrincipal } from '../agent-tools/selfApproval';
 import { noteSeen } from '../agent-tools/signInsBeside';
 import {
   isOwnerBrowserShaped,
@@ -27,6 +27,7 @@ import {
   ownerBrowserOf,
 } from '../agent-tools/signInUsers';
 import { HttpError, RouteContext } from './http';
+import { ownerName } from './lastRead';
 
 interface May {
   why: string;
@@ -99,6 +100,7 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/approvals/recurring-period-answer': may(BOOKS),
   'POST /api/approvals/old-books-again': may(BOOKS),
   'POST /api/card-clearing/payout': may(BOOKS),
+  'POST /api/note-totals/answer': may(BOOKS),
   'POST /api/ui/drafts/fund-transfer': may(BOOKS),
   'POST /api/ui/drafts/journal-entry': may(BOOKS),
   'POST /api/ui/drafts/journal-entry-links': may(BOOKS),
@@ -156,6 +158,7 @@ export const OWNER_PASSWORD_READS: ReadonlySet<string> = new Set([
   '/api/books-check',
   '/api/companies',
   '/api/company-copy',
+  '/api/note-totals',
   '/api/owner-account',
   '/api/till/cashiers',
 ]);
@@ -224,7 +227,7 @@ export async function admitOwnersPassword(
 
 /** Who acts is the owner in person: no Delegate, and nobody else's name. */
 async function assertAsOwner(
-  fyo: Parameters<typeof ownerApproverName>[0],
+  fyo: Fyo,
   body: unknown
 ): Promise<void> {
   if (!body || typeof body !== 'object') return;
@@ -235,7 +238,7 @@ async function assertAsOwner(
       "The owner's password is a person's sign-in: nobody acts as a Delegate with it. Nothing was changed."
     );
   if (typeof approverId !== 'string') return;
-  const name = await lastRead(fyo, 'ownerName', () => ownerApproverName(fyo));
+  const name = await ownerName(fyo);
   if (samePrincipal(name, approverId)) return;
   const error = new AgentToolError(
     'APPROVER_NAME_MISMATCH',

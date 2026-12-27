@@ -226,7 +226,7 @@ test('issue 387: while main is refused the sign-in page says why, the form under
           mainRefused: async () => Boolean(refusal),
         },
         'lib/useApi': {
-          api: {},
+          api: { signInHelp: async () => ({}) },
           token: () => '',
           handleError: () => undefined,
         },
@@ -339,6 +339,7 @@ test('issue 387: the other companies’ line only when the server counts more th
       mocks: {
         'lib/useApi': {
           api: {
+            signInHelp: async () => ({}),
             health: async () => ({
               mainRefused: { code: 'newer_file', reason: 'newer_file' },
               ...(companies === undefined ? {} : { companies }),

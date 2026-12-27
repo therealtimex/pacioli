@@ -18,6 +18,8 @@ export const REFUSAL_REASONS = [
   // Issue 363: the owner's setting, agents always need their key.
   'agent_key_always',
   'approver_key',
+  // Issue 414: the key of a browser that the owner signed in with a password.
+  'owner_key',
   'remote_bad_key',
   'no_key',
   'unknown_key',
@@ -136,6 +138,7 @@ export function reasonAction(reason: RefusalReason): AccessAction {
     reason === 'person_sign_ins' ||
     reason === 'agent_key_always' ||
     reason === 'approver_key' ||
+    reason === 'owner_key' ||
     reason === 'remote_bad_key'
     ? 'agent-key'
     : 'companies';
@@ -266,7 +269,7 @@ export const keyedSince = (keyInUseAt: string | null, at: string): boolean =>
  * a tier, the latest of its reasons.
  */
 const KEPT_TIERS: readonly (readonly RefusalReason[])[] = [
-  ['approver_key'],
+  ['approver_key', 'owner_key'],
   ['workspace_mismatch', 'workspace_has_company'],
 ];
 

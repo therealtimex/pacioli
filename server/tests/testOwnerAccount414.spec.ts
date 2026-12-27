@@ -491,7 +491,11 @@ test('414: one password that fits two companies: it asks which, and only then', 
   const both = [c.context, d.context];
   const sign = (extra: Any = {}) =>
     signInWithPassword(both, { name: NAME, password: PASSWORD, ...extra });
-  t.deepEqual(await sign(), { chooseFrom: ['main', 'second'] });
+  const which = (await sign()) as Any;
+  t.deepEqual(
+    which.chooseFrom.map((c: Any) => c.id),
+    ['main', 'second']
+  );
   const e = await refusal(() =>
     sign({ password: 'wrong wrong wrong', company: 'second' })
   );

@@ -72,6 +72,160 @@ export default language({
       'Nie można połączyć się z serwerem Pacioli. Czy jest uruchomiony?',
     'app.signedInAs': 'Zalogowano jako {name}',
 
+    // Issue 414: the owner's name and password.
+    'signin.password.intro':
+      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Zaloguj się swoim nazwiskiem i hasłem.',
+    'signin.password.password': 'Hasło',
+    'signin.password.need': 'Wpisz hasło.',
+    'signin.password.refused':
+      'To nazwisko i hasło do siebie nie pasują. Sprawdź jedno i drugie i spróbuj ponownie.',
+    'signin.password.wait':
+      'Zbyt wiele błędnych prób albo zbyt wiele naraz. Spróbuj ponownie za {n} s.',
+    'signin.password.waitButton': 'Spróbuj ponownie za {n} s',
+    'signin.password.which':
+      'Twoje nazwisko i hasło pasują tu do więcej niż jednej firmy. Do której?',
+    'signin.password.another': 'Zaloguj się jako ktoś inny',
+    'signin.password.session':
+      'Pozostajesz zalogowany/a w tej karcie przeglądarki do wylogowania lub zamknięcia karty, najwyżej dobę bez korzystania z niej.',
+    'signin.password.forgotten': 'Nie pamiętasz hasła albo masz klucz?',
+    'signin.password.useKey': 'Użyj klucza',
+    'signin.password.usePassword': 'Użyj nazwiska i hasła',
+    'signin.password.anewWithKey':
+      'Nie pamiętasz hasła właściciela? Zaloguj się kluczem zatwierdzającego i ustaw nowe na stronie Loginy.',
+    'signin.password.offer':
+      'Jesteś właścicielem? Tego klucza potrzebujesz tylko raz: po zalogowaniu ustaw własne nazwisko i hasło w Ustawieniach, Loginy.',
+    'signin.password.notPrivate':
+      'Nazwisko i hasło działają tylko pod adresem zaczynającym się od https albo na komputerze z Pacioli: tutaj ktoś w sieci mógłby je odczytać.',
+    'password.show': 'Pokaż',
+    'password.hide': 'Ukryj',
+    'password.showOf': 'Pokaż: {label}',
+    'password.ownBrowser':
+      'Wpisuj je tylko we własnej przeglądarce, nigdy w takiej, którą steruje agent.',
+    'password.rule':
+      'Co najmniej {n} znaków. Dobre jest kilka słów, które tylko Ty byś ze sobą połączył(a). Nie używaj hasła, którego używasz gdzie indziej.',
+    'password.short': 'Co najmniej {n} znaków.',
+    'password.long': 'Za długie: najwyżej 200 znaków.',
+    'password.guessable':
+      'Łatwe do odgadnięcia: to głównie popularne słowo, Twoje nazwisko albo ciąg sąsiednich klawiszy. Dodaj więcej słów.',
+    'password.wrong': 'To nie jest Twoje obecne hasło.',
+    'password.again.title': 'Wpisz hasło ponownie',
+    'password.again.why':
+      'To, co chcesz zrobić, trwa dłużej niż Twoje zalogowanie, więc Pacioli upewnia się, że to Ty. Niczego jeszcze nie zmieniono.',
+    'password.again.yes': 'Dalej',
+    'password.again.no': 'Nie teraz',
+    'password.keyItself':
+      'To wymaga samego klucza zatwierdzającego, a nie hasła. Wyloguj się, wybierz „Użyj klucza” i zaloguj się kluczem zatwierdzającego do tej jednej czynności.',
+    'password.refused.keyItself':
+      'To wymaga samego klucza zatwierdzającego, a nie hasła. Niczego nie zmieniono. Wyloguj się, wybierz „Użyj klucza” i zaloguj się kluczem zatwierdzającego do tej jednej czynności.',
+    'password.refused.again':
+      'Wpisz do tego hasło ponownie: to trwa dłużej niż Twoje zalogowanie. Niczego nie zmieniono.',
+    'password.refused.ended':
+      'To zalogowanie się skończyło: zakończył je właściciel, zmieniono hasło albo nie było używane przez dobę. Zaloguj się ponownie.',
+    'ownerAccount.title': 'Twoje nazwisko i hasło',
+    'ownerAccount.none':
+      'Loguj się nazwiskiem i hasłem zamiast kluczem zatwierdzającego, na tym komputerze i pod jego adresem w chmurze. Zatwierdzasz, księgujesz i ustawiasz wszystko jak dotąd, a decyzje są zapisywane pod Twoim nazwiskiem.',
+    'ownerAccount.keyStill':
+      'Klucz zatwierdzającego schowaj. Potrzebujesz go tylko, gdy zapomnisz hasła, przy wymianie klucza, dodaniu firmy lub osoby, przy kopii albo starszym pliku firmy oraz do kluczy dostępu (passkey).',
+    'ownerAccount.copy':
+      'Ten plik firmy to kopia. Do kopii nikt nie loguje się hasłem: użyj jej własnego klucza zatwierdzającego.',
+    'ownerAccount.is': 'Logujesz się jako {name}. To hasło ustawiono {at}.',
+    'ownerAccount.signInAs': 'Będziesz się logować jako {name}.',
+    'ownerAccount.nameHelp':
+      'Tym nazwiskiem się logujesz i widnieje ono przy każdej Twojej decyzji.',
+    'ownerAccount.make': 'Ustaw moje hasło',
+    'ownerAccount.change': 'Zmień moje hasło',
+    'ownerAccount.anew': 'Nie pamiętasz? Ustaw nowe hasło',
+    'ownerAccount.present': 'Obecne hasło',
+    'ownerAccount.new': 'Nowe hasło',
+    'ownerAccount.endsOthers':
+      'Tutaj pozostajesz zalogowany/a. Każda inna przeglądarka zalogowana starym hasłem zostanie wylogowana.',
+    'ownerAccount.endsAll':
+      'Każda przeglądarka zalogowana starym hasłem zostanie wylogowana.',
+    'ownerAccount.save': 'Zapisz hasło',
+    'ownerAccount.cancel': 'Anuluj',
+    'ownerAccount.made':
+      'Hasło zapisane, {name}. Wyloguj się, zaloguj nazwiskiem i hasłem, a klucz zatwierdzającego schowaj.',
+    'ownerAccount.signOutNow': 'Wyloguj się i użyj mojego hasła',
+    'ownerAccount.changed': 'Hasło zostało zmienione.',
+    'ownerAccount.reason.make': 'Własne nazwisko i hasło właściciela',
+    'ownerAccount.reason.end': 'Zakończono na stronie Loginy',
+    'ownerAccount.browsers': 'Zalogowane teraz',
+    'ownerAccount.noBrowsers':
+      'Żadna przeglądarka nie jest zalogowana Twoim hasłem.',
+    'ownerAccount.browser.this': 'Ta przeglądarka, od {at}',
+    'ownerAccount.browser.elsewhere': 'Inna przeglądarka, od {at}',
+    'ownerAccount.browser.seen': 'Ostatnio używana {at}',
+    'ownerAccount.browser.end': 'Zakończ',
+    'ownerAccount.browser.endOf': 'Zakończ przeglądarkę zalogowaną od {at}',
+    'ownerAccount.browser.how':
+      'Nie znasz którejś albo nigdy się nie zamyka? Zakończ ją i zmień hasło. Przeglądarka nieużywana przez dobę kończy się sama.',
+    'ownerAccount.endOthers': 'Zakończ wszystkie pozostałe',
+    'ownerAccount.endAll': 'Zakończ wszystkie',
+    'ownerAccount.endTitle': 'Zakończyć to zalogowanie?',
+    'ownerAccount.endYes': 'Zakończ',
+    'ownerAccount.endKeep': 'Zostaw',
+    'ownerAccount.changedEnded.one':
+      'Hasło zostało zmienione, a {count} inna przeglądarka została wylogowana.',
+    'ownerAccount.changedEnded.few':
+      'Hasło zostało zmienione, a {count} inne przeglądarki zostały wylogowane.',
+    'ownerAccount.changedEnded.many':
+      'Hasło zostało zmienione, a {count} innych przeglądarek zostało wylogowanych.',
+    'ownerAccount.changedEnded.other':
+      'Hasło zostało zmienione, a {count} innej przeglądarki zostało wylogowane.',
+    'ownerAccount.ended.one': 'Wylogowano {count} przeglądarkę.',
+    'ownerAccount.ended.few': 'Wylogowano {count} przeglądarki.',
+    'ownerAccount.ended.many': 'Wylogowano {count} przeglądarek.',
+    'ownerAccount.ended.other': 'Wylogowano {count} przeglądarki.',
+    'ownerAccount.tries.one':
+      'Była {count} błędna próba z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
+    'ownerAccount.tries.few':
+      'Były {count} błędne próby z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
+    'ownerAccount.tries.many':
+      'Było {count} błędnych prób z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
+    'ownerAccount.tries.other':
+      'Było {count} błędnej próby z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
+    'ownerAccount.unknownNames.one':
+      'Ktoś próbował też {count} nazwiska, którego nikt tu nie ma.',
+    'ownerAccount.unknownNames.few':
+      'Ktoś próbował też {count} nazwisk, których nikt tu nie ma.',
+    'ownerAccount.unknownNames.many':
+      'Ktoś próbował też {count} nazwisk, których nikt tu nie ma.',
+    'ownerAccount.unknownNames.other':
+      'Ktoś próbował też {count} nazwiska, którego nikt tu nie ma.',
+    'ownerAccount.lapses.one':
+      '{count} zatwierdzenie stamtąd nie zostało jeszcze zaksięgowane. Wygaśnie i trzeba je będzie ponowić.',
+    'ownerAccount.lapses.few':
+      '{count} zatwierdzenia stamtąd nie zostały jeszcze zaksięgowane. Wygasną i trzeba je będzie ponowić.',
+    'ownerAccount.lapses.many':
+      '{count} zatwierdzeń stamtąd nie zostało jeszcze zaksięgowanych. Wygasną i trzeba je będzie ponowić.',
+    'ownerAccount.lapses.other':
+      '{count} zatwierdzenia stamtąd nie zostało jeszcze zaksięgowane. Wygasną i trzeba je będzie ponowić.',
+    'ownerAccount.browser.open.one':
+      '{count} zatwierdzenie stąd nie zostało jeszcze zaksięgowane.',
+    'ownerAccount.browser.open.few':
+      '{count} zatwierdzenia stąd nie zostały jeszcze zaksięgowane.',
+    'ownerAccount.browser.open.many':
+      '{count} zatwierdzeń stąd nie zostało jeszcze zaksięgowanych.',
+    'ownerAccount.browser.open.other':
+      '{count} zatwierdzenia stąd nie zostało jeszcze zaksięgowane.',
+    'lapsed.browserTitle':
+      'To zatwierdzenie nie może już zaksięgować: właściciel zakończył przeglądarkę, w której je wydano.',
+    'lapsed.browserBatchTitle':
+      'Ten pakiet nie może już zaksięgować: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
+    'lapsed.browser':
+      '{document} zatwierdzono w zalogowanej przeglądarce, którą zakończono przed zaksięgowaniem ({at}). Nic nie zaksięguje. Jeśli zatwierdzenie było słuszne, poproś o nie ponownie i rozstrzygnij nową prośbę.',
+    'own.requestAgainBrowser':
+      'Przygotowano tutaj i zatwierdzono, ale właściciel zakończył przeglądarkę, w której to zatwierdzono. Poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
+    'till.session.why.browser':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
+    'agentAccess.reason.owner_key':
+      'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Loginy zakończ wszystkie przeglądarki i zmień hasło. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
+    'agentAccess.short.owner_key':
+      'Agent wysłał klucz Twojej zalogowanej przeglądarki',
+    'settings.log.action.owner_account_set':
+      'Ustawiono nazwisko i hasło właściciela',
+    'settings.log.action.user_password_set': 'Zmieniono hasło właściciela',
+    'settings.log.action.browser_end': 'Zakończono zalogowaną przeglądarkę',
     'signin.title': 'Zaloguj się',
     'signin.mainRefused.whatif_copy':
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy. W pliku nic nie zmieniono. Klucz właściciela nadal loguje, a lista firm podpowie, jak odłożyć własny plik firmy na miejsce.',
@@ -8340,6 +8494,7 @@ export default language({
     'passkeys.act.linesBack':
       '{invoice}: pozycje wracają do tego, co zatwierdzono w {approval}.',
     'passkeys.what.companyCopy': 'Próby dokumentów w tej kopii',
+    'passkeys.what.ownerAccount': 'Nazwa i hasło właściciela',
     'passkeys.what.companyBooks': 'Uznanie tej kopii za księgi',
     'passkeys.what.recordOn': 'Włączenie zapisu kontrolnego księgi',
     'passkeys.what.recordDocuments': 'Dodanie dokumentów do zapisu kontrolnego',

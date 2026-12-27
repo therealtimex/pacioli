@@ -23,7 +23,9 @@
 import fs from 'fs';
 import path from 'path';
 import { RouteContext, Router, sendJson } from '../http';
+import { companies } from '../companies';
 import { companySetupPending } from '../companySetup';
+import { takesPasswords } from '../users';
 import { redirectToSetup } from './setup';
 
 const DEFAULT_UI_DIR = path.resolve(__dirname, '..', '..', 'ui', 'dist');
@@ -233,8 +235,10 @@ function pdfjsFile(ctx: RouteContext) {
  *   of the setup page with its reset steps.
  *
  * `platform` (the server's) picks the clipboard command the page shows.
+ *
+ * `password` (issue 414): the page asks for a name and a password first.
  */
-function signInHelp(ctx: RouteContext) {
+async function signInHelp(ctx: RouteContext) {
   const token = process.env.PACIOLI_APPROVER_TOKEN?.trim() ?? '';
   // A plugin install: the flag, or the setup claim file its launcher sets
   // (whichever lands first; the plugin's /setup is on exactly when it is set).
@@ -251,6 +255,8 @@ function signInHelp(ctx: RouteContext) {
     fromEnv: !plugin && !safeFile && Boolean(token),
     setup: plugin ? 'setup' : null,
     platform: process.platform,
+    // Never a reason for the page not to open: then it asks for the key.
+    password: await takesPasswords(companies()).catch(() => false),
   });
   ctx.res.writeHead(200, {
     'content-type': 'application/json; charset=utf-8',

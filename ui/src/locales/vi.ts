@@ -63,6 +63,129 @@ export default language({
       'Không kết nối được máy chủ Pacioli. Máy chủ có đang chạy không?',
     'app.signedInAs': 'Đăng nhập: {name}',
 
+    // Issue 414: the owner's name and password.
+    'signin.password.intro':
+      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Hãy đăng nhập bằng tên và mật khẩu của chính bạn.',
+    'signin.password.password': 'Mật khẩu',
+    'signin.password.need': 'Hãy nhập mật khẩu.',
+    'signin.password.refused':
+      'Tên và mật khẩu này không khớp. Hãy kiểm tra cả hai rồi thử lại.',
+    'signin.password.wait':
+      'Đã thử sai quá nhiều lần, hoặc quá nhiều lượt cùng lúc. Hãy thử lại sau {n} giây.',
+    'signin.password.waitButton': 'Thử lại sau {n} giây',
+    'signin.password.which':
+      'Tên và mật khẩu của bạn khớp với nhiều công ty ở đây. Bạn muốn vào công ty nào?',
+    'signin.password.another': 'Đăng nhập với tên người khác',
+    'signin.password.session':
+      'Bạn vẫn đăng nhập trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ, và tối đa một ngày nếu không dùng.',
+    'signin.password.forgotten': 'Quên mật khẩu, hoặc bạn có mã đăng nhập?',
+    'signin.password.useKey': 'Dùng mã đăng nhập',
+    'signin.password.usePassword': 'Dùng tên và mật khẩu',
+    'signin.password.anewWithKey':
+      'Quên mật khẩu của chủ sở hữu? Hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở trang Mã đăng nhập.',
+    'signin.password.offer':
+      'Bạn là chủ sở hữu? Bạn chỉ cần mã này một lần: sau khi đăng nhập, hãy tạo tên và mật khẩu của mình trong Cài đặt, Mã đăng nhập.',
+    'signin.password.notPrivate':
+      'Tên và mật khẩu chỉ dùng được tại địa chỉ bắt đầu bằng https, hoặc trên máy tính chạy Pacioli: ở đây người khác trên mạng có thể đọc được chúng.',
+    'password.show': 'Hiện',
+    'password.hide': 'Ẩn',
+    'password.showOf': 'Hiện: {label}',
+    'password.ownBrowser':
+      'Chỉ nhập trong trình duyệt của chính bạn, không bao giờ trong trình duyệt do agent điều khiển.',
+    'password.rule':
+      'Ít nhất {n} ký tự. Vài từ mà chỉ bạn mới ghép với nhau là tốt. Đừng dùng mật khẩu bạn đã dùng ở nơi khác.',
+    'password.short': 'Ít nhất {n} ký tự.',
+    'password.long': 'Quá dài: tối đa 200 ký tự.',
+    'password.guessable':
+      'Dễ đoán: phần lớn là một từ thông dụng, tên của bạn hoặc một dãy phím liền nhau. Hãy thêm vài từ nữa.',
+    'password.wrong': 'Đây không phải mật khẩu hiện tại của bạn.',
+    'password.again.title': 'Nhập lại mật khẩu của bạn',
+    'password.again.why':
+      'Việc bạn muốn làm còn hiệu lực sau khi bạn đăng xuất, nên Pacioli cần chắc chắn đó là bạn. Chưa có gì thay đổi.',
+    'password.again.yes': 'Tiếp tục',
+    'password.again.no': 'Để sau',
+    'password.keyItself':
+      'Việc này cần chính mã người duyệt, không dùng mật khẩu được. Hãy đăng xuất, chọn “Dùng mã đăng nhập” và đăng nhập bằng mã người duyệt cho riêng việc này.',
+    'password.refused.keyItself':
+      'Việc này cần chính mã người duyệt, không dùng mật khẩu được. Chưa có gì thay đổi. Hãy đăng xuất, chọn “Dùng mã đăng nhập” và đăng nhập bằng mã người duyệt cho riêng việc này.',
+    'password.refused.again':
+      'Hãy nhập lại mật khẩu cho việc này: nó còn hiệu lực sau khi bạn đăng xuất. Chưa có gì thay đổi.',
+    'password.refused.ended':
+      'Lần đăng nhập này đã kết thúc: chủ sở hữu đã kết thúc nó, mật khẩu đã đổi, hoặc nó không được dùng trong một ngày. Hãy đăng nhập lại.',
+    'ownerAccount.title': 'Tên và mật khẩu của bạn',
+    'ownerAccount.none':
+      'Đăng nhập bằng tên và mật khẩu thay cho mã người duyệt, trên máy tính này và tại địa chỉ đám mây của nó. Bạn phê duyệt, ghi sổ và cài đặt như trước, và mọi quyết định được ghi nhận dưới tên bạn.',
+    'ownerAccount.keyStill':
+      'Hãy cất mã người duyệt đi. Bạn chỉ cần nó khi quên mật khẩu, khi thay mã, khi thêm công ty hoặc thêm người, khi dùng bản sao hoặc tệp công ty cũ hơn, và cho khóa truy cập (passkey).',
+    'ownerAccount.copy':
+      'Tệp công ty này là bản sao. Không ai đăng nhập vào bản sao bằng mật khẩu: hãy dùng mã người duyệt riêng của bản sao.',
+    'ownerAccount.is':
+      'Bạn đăng nhập với tên {name}. Mật khẩu này được đặt lúc {at}.',
+    'ownerAccount.signInAs': 'Bạn sẽ đăng nhập với tên {name}.',
+    'ownerAccount.nameHelp':
+      'Bạn đăng nhập bằng tên này, và tên này có trên mọi quyết định của bạn.',
+    'ownerAccount.make': 'Tạo mật khẩu của tôi',
+    'ownerAccount.change': 'Đổi mật khẩu của tôi',
+    'ownerAccount.anew': 'Quên mật khẩu? Tạo mật khẩu mới',
+    'ownerAccount.present': 'Mật khẩu hiện tại',
+    'ownerAccount.new': 'Mật khẩu mới',
+    'ownerAccount.endsOthers':
+      'Bạn vẫn đăng nhập ở đây. Mọi trình duyệt khác đang đăng nhập bằng mật khẩu cũ sẽ bị kết thúc.',
+    'ownerAccount.endsAll':
+      'Mọi trình duyệt đang đăng nhập bằng mật khẩu cũ sẽ bị kết thúc.',
+    'ownerAccount.save': 'Lưu mật khẩu',
+    'ownerAccount.cancel': 'Hủy',
+    'ownerAccount.made':
+      'Đã lưu mật khẩu của bạn, {name}. Hãy đăng xuất, đăng nhập bằng tên và mật khẩu, rồi cất mã người duyệt đi.',
+    'ownerAccount.signOutNow': 'Đăng xuất và dùng mật khẩu của tôi',
+    'ownerAccount.changed': 'Đã đổi mật khẩu của bạn.',
+    'ownerAccount.reason.make': 'Tên và mật khẩu riêng của chủ sở hữu',
+    'ownerAccount.reason.end': 'Kết thúc tại trang Mã đăng nhập',
+    'ownerAccount.browsers': 'Đang đăng nhập',
+    'ownerAccount.noBrowsers':
+      'Không có trình duyệt nào đang đăng nhập bằng mật khẩu của bạn.',
+    'ownerAccount.browser.this': 'Trình duyệt này, từ {at}',
+    'ownerAccount.browser.elsewhere': 'Trình duyệt khác, từ {at}',
+    'ownerAccount.browser.seen': 'Dùng lần cuối {at}',
+    'ownerAccount.browser.end': 'Kết thúc',
+    'ownerAccount.browser.endOf': 'Kết thúc trình duyệt đăng nhập từ {at}',
+    'ownerAccount.browser.how':
+      'Có trình duyệt bạn không nhận ra, hoặc không bao giờ đóng? Hãy kết thúc nó và đổi mật khẩu. Trình duyệt không dùng trong một ngày sẽ tự kết thúc.',
+    'ownerAccount.endOthers': 'Kết thúc tất cả trình duyệt khác',
+    'ownerAccount.endAll': 'Kết thúc tất cả',
+    'ownerAccount.endTitle': 'Kết thúc lần đăng nhập này?',
+    'ownerAccount.endYes': 'Kết thúc',
+    'ownerAccount.endKeep': 'Giữ lại',
+    'ownerAccount.changedEnded.other':
+      'Đã đổi mật khẩu của bạn, và {count} trình duyệt khác đã bị đăng xuất.',
+    'ownerAccount.ended.other': 'Đã đăng xuất {count} trình duyệt.',
+    'ownerAccount.tries.other':
+      'Đã có {count} lần thử sai với tên của bạn trước lần đăng nhập gần nhất hoặc sau đó. Nếu không phải bạn, hãy đổi mật khẩu.',
+    'ownerAccount.unknownNames.other':
+      'Cũng có người đã thử {count} tên không ai có ở đây.',
+    'ownerAccount.lapses.other':
+      '{count} phê duyệt thực hiện ở đó chưa được ghi sổ. Chúng hết hiệu lực và phải được phê duyệt lại.',
+    'ownerAccount.browser.open.other':
+      '{count} phê duyệt thực hiện ở đây chưa được ghi sổ.',
+    'lapsed.browserTitle':
+      'Phê duyệt này không thể ghi sổ: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt nó.',
+    'lapsed.browserBatchTitle':
+      'Lô này không thể ghi sổ: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt nó.',
+    'lapsed.browser':
+      '{document} được duyệt trong một trình duyệt đang đăng nhập đã bị kết thúc trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Nếu phê duyệt đó là đúng, hãy yêu cầu duyệt lại và quyết định yêu cầu mới.',
+    'own.requestAgainBrowser':
+      'Được soạn tại đây và đã duyệt, nhưng chủ sở hữu đã kết thúc trình duyệt dùng để duyệt. Hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
+    'till.session.why.browser':
+      'Lô của ca này không thể ghi sổ như hiện tại: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt lô.',
+    'agentAccess.reason.owner_key':
+      'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Mã đăng nhập, hãy kết thúc mọi trình duyệt và đổi mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
+    'agentAccess.short.owner_key':
+      'Agent đã gửi khóa của trình duyệt bạn đang đăng nhập',
+    'settings.log.action.owner_account_set':
+      'Đã tạo tên và mật khẩu của chủ sở hữu',
+    'settings.log.action.user_password_set': 'Đã đổi mật khẩu của chủ sở hữu',
+    'settings.log.action.browser_end':
+      'Đã kết thúc một trình duyệt đang đăng nhập',
     'signin.title': 'Đăng nhập',
     'signin.mainRefused.whatif_copy':
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty.',
@@ -7838,6 +7961,7 @@ export default language({
     'passkeys.act.linesBack':
       '{invoice}: các dòng trở lại như đã duyệt trong {approval}.',
     'passkeys.what.companyCopy': 'Thử chứng từ trong bản sao này',
+    'passkeys.what.ownerAccount': 'Tên và mật khẩu của chủ sở hữu',
     'passkeys.what.companyBooks': 'Đặt bản sao này làm sổ chính thức',
     'passkeys.what.recordOn': 'Bật bản ghi đối chiếu sổ cái',
     'passkeys.what.recordDocuments': 'Thêm chứng từ vào bản ghi đối chiếu',

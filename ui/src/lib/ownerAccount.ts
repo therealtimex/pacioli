@@ -1,0 +1,95 @@
+/**
+ * Issue 414: the owner's own name and password. What the server answers, and
+ * its refusals in words. Pure: no Vue, no DOM, and no password is kept here.
+ */
+import { ApiError } from './apiError';
+
+/** A browser signed in with the owner's password (its key begins so). */
+const OWNER_BROWSER = /^pacioli-owner-/;
+export const isPasswordToken = (token: string | null | undefined): boolean =>
+  OWNER_BROWSER.test(token ?? '');
+
+/**
+ * Whether nobody on the way can read what is typed: this computer, or https.
+ * A password is asked for only there.
+ */
+export const isPrivate = (): boolean =>
+  globalThis.window?.isSecureContext !== false;
+
+/** The shortest password, for everybody (the server asks for it). */
+export const PASSWORD_MIN = 12;
+
+export interface PasswordSignIn {
+  company: string;
+  kind: 'owner';
+  name: string;
+  browser: string;
+  token: string;
+  /** How many wrong tries there were for this name before this one. */
+  wrongTries: number;
+}
+/** The same name and password fit in more than one company here. */
+export interface WhichCompany {
+  chooseFrom: { id: string; name: string | null }[];
+  wrongTries: number;
+}
+
+export interface OwnerBrowserView {
+  id: string;
+  madeAt: string;
+  seenAt: string;
+  isThis: boolean;
+  /** Approved there and not posted yet: these lapse when the owner ends it. */
+  openApprovals: string[];
+}
+export interface OwnerAccountView {
+  exists: boolean;
+  isCopy: boolean;
+  /** The owner's name as recorded, or null. */
+  name: string | null;
+  setAt: string | null;
+  /** For this name, since somebody last got in with it. */
+  wrongTries: number;
+  /** How many names that nobody has were tried. */
+  unknownNamesTried: number;
+  /** All of theirs together: what lapses when the account is made anew. */
+  openApprovals: string[];
+  browsers: OwnerBrowserView[];
+}
+
+export interface Words {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+interface FieldRefusal {
+  field?: string;
+  reason?: string;
+  waitSeconds?: number;
+}
+export const detailsOf = (err: unknown): FieldRefusal =>
+  err instanceof ApiError && err.details && typeof err.details === 'object'
+    ? (err.details as FieldRefusal)
+    : {};
+
+/** How long the server lets nobody try this name; 0: it doesn't say. */
+export function waitOf(err: unknown): number {
+  if (!(err instanceof ApiError) || err.code !== 'SIGN_IN_WAIT') return 0;
+  return Math.min(60, Math.max(1, detailsOf(err).waitSeconds ?? 5));
+}
+
+const FIELD_REASONS: Record<string, string> = {
+  short: 'password.short',
+  long: 'password.long',
+  guessable: 'password.guessable',
+  wrong: 'password.wrong',
+};
+/** A refusal that belongs at a field: which one, and its words. */
+export function fieldRefusal(
+  err: unknown
+): (Words & { field: 'present' | 'password' }) | null {
+  const { field, reason } = detailsOf(err);
+  const key = FIELD_REASONS[reason ?? ''];
+  if (!key || (field !== 'present' && field !== 'password')) return null;
+  return { field, key, params: { n: PASSWORD_MIN } };
+}

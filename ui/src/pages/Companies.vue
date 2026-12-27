@@ -84,7 +84,8 @@ import {
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
-import { session, signOut, t, tn } from '../lib/session';
+import { leave } from '../lib/leave';
+import { isPasswordSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { newCompanyFill } from '../lib/withdrawnCurrency';
 import { focusAfter } from '../lib/focusHeading';
@@ -722,7 +723,7 @@ function forgetRevealed() {
 function switchCompany() {
   forget();
   forgetRevealed();
-  signOut();
+  leave();
   void router.push({ name: 'signin' });
 }
 </script>
@@ -1410,7 +1411,12 @@ function switchCompany() {
             :title="t('companies.new.title')"
             :intro="t('companies.new.intro')"
           >
+            <!-- Issue 414: said here, not after the form is filled in. -->
+            <p v-if="isPasswordSignIn()" class="p-4" data-test="key-itself">
+              {{ t('password.keyItself') }}
+            </p>
             <form
+              v-else
               class="p-4 space-y-3"
               novalidate
               data-test="companies-new"

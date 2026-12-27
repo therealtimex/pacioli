@@ -17,7 +17,6 @@ import { authorizeOwner } from '../../agent-tools/approverHttp';
 import { requireApproverToken } from '../../agent-tools/approvals';
 import { AgentToolError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
-import { lastRead } from '../../agent-tools/lastRead';
 import {
   admittedOwnerBrowser,
   KEY_ITSELF_WORDS,
@@ -31,9 +30,9 @@ import {
   ownerAccount,
 } from '../../agent-tools/signInUsers';
 import { triesFor, unknownNamesTried } from '../../agent-tools/signInsBeside';
-import { ownerApproverName } from '../../agent-tools/selfApproval';
 import { companies, companiesOpening, companyFyo } from '../companies';
 import { HttpError, RouteContext, Router } from '../http';
+import { ownerName } from '../lastRead';
 import { notePasswordGiven } from '../ownerPasswordMay';
 import {
   assertOwnPassword,
@@ -64,7 +63,7 @@ async function here(ctx: RouteContext) {
     body: bodyOf(ctx),
     /** Undefined: it is the approver key itself. */
     browser: admittedOwnerBrowser(ctx.req.headers),
-    name: await lastRead(fyo, 'ownerName', () => ownerApproverName(fyo)),
+    name: await ownerName(fyo),
   };
 }
 

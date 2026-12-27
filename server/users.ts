@@ -18,7 +18,6 @@ import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { recordApprovalEvent } from '../agent-tools/approvalEvents';
 import { AgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
-import { lastRead } from '../agent-tools/lastRead';
 import { LapsedApproval, openApprovalsIn } from '../agent-tools/openApprovals';
 import {
   hashPassword,
@@ -40,6 +39,7 @@ import {
   countTry,
   keepEndedBrowsers,
   keepEndedPassword,
+  triesFor,
   waitFor,
 } from '../agent-tools/signInsBeside';
 import {
@@ -62,6 +62,7 @@ import {
   userSignature,
 } from '../agent-tools/signInUsers';
 import type { ApproverAct } from './cashiers';
+import { companyCard, ownerName } from './lastRead';
 
 const USER = ModelNameEnum.SignInUser;
 const BROWSER = ModelNameEnum.SignInBrowser;
@@ -374,6 +375,26 @@ interface Candidate {
   code: string;
 }
 
+/**
+ * Whether anybody could sign in with a name and a password here: the sign-in
+ * page asks for these first then. It says no more than that.
+ */
+export async function takesPasswords(
+  companies: CompanyContext[]
+): Promise<boolean> {
+  for (const company of companies) {
+    const fyo = company.fyo();
+    const key = company.approverToken()?.trim();
+    if (!fyo || !key) continue;
+    const made = await runInCompany(company, async () => {
+      await loadUsers(fyo);
+      return ownerAccount(fyo, key) !== null;
+    });
+    if (made) return true;
+  }
+  return false;
+}
+
 /** Whom the name stands for in this company; null where nobody signs in. */
 async function candidateIn(
   company: CompanyContext,
@@ -383,7 +404,7 @@ async function candidateIn(
   const key = company.approverToken()?.trim();
   if (!fyo || !key) return null;
   await loadUsers(fyo);
-  const owner = await lastRead(fyo, 'ownerName', () => ownerApproverName(fyo));
+  const owner = await ownerName(fyo);
   const row = samePrincipal(owner, name) ? ownerAccount(fyo, key) : null;
   return { company, fyo, key, row, code: nameCode(key, name) };
 }
@@ -397,6 +418,13 @@ export interface SignedIn {
   name: string;
   browser: string;
   token: string;
+  /** Wrong ones for this name before it: only now does somebody know. */
+  wrongTries: number;
+}
+
+export interface WhichCompany {
+  chooseFrom: { id: string; name: string | null }[];
+  wrongTries: number;
 }
 
 /**
@@ -408,7 +436,7 @@ export async function signInWithPassword(
   companies: CompanyContext[],
   input: { name: unknown; password: unknown; company?: unknown },
   now = Date.now()
-): Promise<SignedIn | { chooseFrom: string[] }> {
+): Promise<SignedIn | WhichCompany> {
   const name = textOf(input.name, 'name').slice(0, 200);
   const password = textOf(input.password, 'password');
   const found = await Promise.all(
@@ -443,23 +471,41 @@ export async function signInWithPassword(
   );
   const fit = answers.filter((a) => a.fits).map((a) => a.c);
   if (!fit.length) throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
+  // Without this one, which was counted before it was checked.
+  const wrongTries = Math.max(
+    0,
+    ...all.map((c) => runInCompany(c.company, () => triesFor(c.code)) - 1)
+  );
   for (const c of all) runInCompany(c.company, () => clearTries(c.code));
 
   const chosen =
     fit.length === 1 && input.company === undefined
       ? fit[0]
       : fit.find((c) => c.company.id === input.company);
-  if (!chosen) return { chooseFrom: fit.map((c) => c.company.id) };
-  return await runInCompany(chosen.company, () =>
+  if (!chosen)
+    return {
+      wrongTries,
+      chooseFrom: await Promise.all(
+        fit.map(async ({ company, fyo }) => ({
+          id: company.id,
+          name: await runInCompany(
+            company,
+            async () => (await companyCard(fyo)).name
+          ),
+        }))
+      ),
+    };
+  const signedIn = await runInCompany(chosen.company, () =>
     serialized(() => openBrowser(chosen, now))
   );
+  return { ...signedIn, wrongTries };
 }
 
 /** A key for this browser, if the user still stands as they were checked. */
 async function openBrowser(
   { company, fyo, key, row }: Candidate,
   now: number
-): Promise<SignedIn> {
+): Promise<Omit<SignedIn, 'wrongTries'>> {
   const id = newId('SIB');
   const token = `${OWNER_BROWSER_PREFIX}${randomBytes(32).toString('hex')}`;
   const stored = await withDbTransaction(fyo, async () => {
@@ -509,7 +555,7 @@ export async function assertOwnPassword(
 ): Promise<UserRow> {
   const typed = textOf(password, field);
   const account = ownerAccount(fyo, key);
-  const name = await lastRead(fyo, 'ownerName', () => ownerApproverName(fyo));
+  const name = await ownerName(fyo);
   const code = nameCode(key, name ?? '');
   refuseWhileWaiting(waitFor(code, now));
   countTry(code, true, now);
