@@ -656,11 +656,24 @@ watch(
           </tr>
           <!-- issue 188: what the owner's amounts take off the VAT. -->
           <template v-if="vatOff">
-            <tr role="row" data-test="household-tax-vat-cut">
+            <tr v-if="vatOff.off" role="row" data-test="household-tax-vat-cut">
               <td role="cell">{{ t('householdTax.cut.rowOff') }}</td>
               <td role="cell" class="cell-none"></td>
               <td role="cell" class="num hh-tax-fig">
                 {{ money(vatOff.off) }}
+              </td>
+              <td v-if="pitShown" role="cell" class="cell-none"></td>
+            </tr>
+            <!-- issue 188: goods sold with the cut that came back later. -->
+            <tr
+              v-if="vatOff.stays"
+              role="row"
+              data-test="household-tax-vat-stays"
+            >
+              <td role="cell">{{ t('householdTax.cut.rowStays') }}</td>
+              <td role="cell" class="cell-none"></td>
+              <td role="cell" class="num hh-tax-fig">
+                {{ money(vatOff.stays) }}
               </td>
               <td v-if="pitShown" role="cell" class="cell-none"></td>
             </tr>
@@ -669,7 +682,15 @@ watch(
               class="font-semibold"
               data-test="household-tax-vat-cut-net"
             >
-              <td role="cell">{{ t('householdTax.cut.rowNet') }}</td>
+              <td role="cell">
+                {{
+                  t(
+                    vatOff.off
+                      ? 'householdTax.cut.rowNet'
+                      : 'householdTax.cut.rowLeft'
+                  )
+                }}
+              </td>
               <td role="cell" class="cell-none"></td>
               <td role="cell" class="num hh-tax-fig">
                 {{ money(vatOff.net) }}

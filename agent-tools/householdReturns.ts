@@ -455,6 +455,12 @@ export async function householdReturn(
       n.key === 'vatCutDropped' ||
       n.key === 'vatCutPartDates' ||
       n.key === 'vatCutOtherKind' ||
+      n.key === 'cutReturned' ||
+      n.key === 'cutReturnMayBeLow' ||
+      n.key === 'cutReturnNoSale' ||
+      n.key === 'cutReturn2025' ||
+      n.key === 'returnOfYearWithoutVat' ||
+      n.key === 'returnsKeepUnder' ||
       n.key === 'mealsExempt' ||
       n.key === 'leftoverDiscounts'
     )
@@ -466,6 +472,20 @@ export async function householdReturn(
   // Task vn12 (#188): [14] is after the cut, nothing of it in [19].
   if (tax.vatCut && Number(tax.vatCut.cut) !== 0)
     notes.push(note('vatCutColumn'));
+  // Issue 188: so [14] isn't the rate times [11].
+  if (tax.cutReturned)
+    notes.push(
+      note('cutReturnedColumn', {
+        full: householdAmountWords(tax.cutReturned.full),
+        amount: householdAmountWords(tax.cutReturned.amount),
+        lessCut:
+          tax.vatCut && Number(tax.vatCut.cut) !== 0
+            ? fillReturnWords(HOUSEHOLD_TAX_WORDS.lessCut, {
+                cut: householdAmountWords(tax.vatCut.cut),
+              })
+            : '',
+      })
+    );
   const section = cnkdSection(fyo, tax, catchUp, notes);
   notes.push(note('notCovered'));
   return {

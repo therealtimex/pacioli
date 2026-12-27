@@ -23,6 +23,7 @@ import {
   TAX_CARD_TAKE_BACK,
   TAX_CARD_REVENUE_CUT,
   TAX_CARD_UNDER,
+  TAX_CARD_CUT_RETURNED,
   TAX_CARD_VAT_CUT,
   TAX_CARD_VAT_CUT_DROPPED,
 } from '../sample/householdTax';
@@ -206,6 +207,13 @@ export default defineEntry({
       label:
         'Issue 188: revenue entered as invoiced with the VAT cut: the full VAT, the cut, what is left',
       render: () => card(TAX_CARD_VAT_CUT),
+    },
+    {
+      id: 'vat-cut-returned',
+      kind: 'other',
+      label:
+        'Issue 188: goods sold with the VAT cut came back in 2027: what stays in the VAT',
+      render: () => card(TAX_CARD_CUT_RETURNED),
     },
     {
       id: 'vat-cut-dropped',

@@ -83,6 +83,12 @@ export const vatCutPeriodsOf = (year: number, kind: VatCutKind) =>
       )
   ).map((key) => vatCutPeriod(key)!);
 
+/** The return period of a kind that a day is in. */
+export const vatCutPeriodOn = (day: string, kind: VatCutKind) =>
+  kind === 'month'
+    ? day.slice(0, 7)
+    : `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
+
 /** How a household files a year, by last year's revenue (filingKind). */
 export const vatCutKindFor = (lastYearRevenue: Money): VatCutKind =>
   lastYearRevenue.float > HOUSEHOLD_MONTHLY_ABOVE ? 'month' : 'quarter';

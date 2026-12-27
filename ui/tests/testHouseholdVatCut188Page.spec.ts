@@ -18,6 +18,7 @@ import {
   TAX_CARD_2027,
   TAX_CARD_CROSSING,
   TAX_CARD_OWN,
+  TAX_CARD_CUT_RETURNED,
   TAX_CARD_VAT_CUT,
   TAX_CARD_VAT_CUT_DROPPED,
   TAX_CARD_VAT_CUT_NONE,
@@ -666,6 +667,44 @@ test('issue 188 7: pure: the cut on an amount; the rows; the words in each langu
         .every((k) => !!words(l)[k]),
       `${l}: every word`
     );
+  t.end();
+});
+
+test('issue 188: goods sold with the cut that came back', async (t) => {
+  const c = await card(TAX_CARD_CUT_RETURNED);
+  const x = TAX_CARD_CUT_RETURNED.tax!;
+  t.ok(
+    c.text('household-tax-vat-stays').includes(money('200000.00')),
+    'a row for what stays'
+  );
+  t.ok(
+    c.text('household-tax-vat-cut-net').includes(money(x.totals.vat)),
+    'and the VAT with it'
+  );
+  t.deepEqual(
+    vatCutRows(x),
+    { full: x.cutReturned!.full, stays: '200000.00', net: x.totals.vat },
+    'no row for a cut in 2027'
+  );
+  const both = vatCutRows({
+    vatCut: {
+      ...TAX_CARD_VAT_CUT.tax!.vatCut!,
+      full: '5000000.00',
+      cut: '600000.00',
+      net: '4600000.00',
+    },
+    cutReturned: { full: '5000000.00', amount: '200000.00', net: '4600000.00' },
+  });
+  t.deepEqual(
+    both,
+    {
+      full: '5000000.00',
+      off: '-600000.00',
+      stays: '200000.00',
+      net: '4600000.00',
+    },
+    'in 2026 both: 5 − 0.6 + 0.2'
+  );
   t.end();
 });
 

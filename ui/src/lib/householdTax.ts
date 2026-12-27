@@ -35,6 +35,8 @@ export interface TaxGroupRow {
   /** issue 188, with a cut: the VAT before it and what it takes off. */
   vatFull?: string;
   vatCut?: string;
+  /** issue 188: in the VAT for goods sold with the cut that came back. */
+  vatCutBack?: string;
   /** issue 136: the provisional PIT under the income method. */
   pit: string | null;
 }
@@ -62,6 +64,13 @@ export type TaxNoteKey =
   | 'vatCutDropped'
   | 'vatCutPartDates'
   | 'vatCutOtherKind'
+  // issue 188: goods back after the period of their sale.
+  | 'cutReturned'
+  | 'cutReturnMayBeLow'
+  | 'cutReturnNoSale'
+  | 'cutReturn2025'
+  | 'returnOfYearWithoutVat'
+  | 'returnsKeepUnder'
   | 'mealsExempt'
   | 'pitOnIncome'
   | 'notSubject'
@@ -174,6 +183,8 @@ export interface HouseholdTax {
   reduction?: TaxReduction | null;
   /** issue 188: null after 2026. */
   vatCut?: VatCut | null;
+  /** issue 188: what stays in the VAT when goods sold with the cut come back. */
+  cutReturned?: { full: string; amount: string; net: string } | null;
   /** issue 136: last year over 3 billion, still PIT on revenue. */
   mustSwitch?: {
     year: number;
@@ -352,6 +363,12 @@ export const CARD_NOTES: readonly TaxNoteKey[] = [
   'vatCutMissing',
   'vatCutPartDates',
   'vatCutOtherKind',
+  'cutReturned',
+  'cutReturnMayBeLow',
+  'cutReturnNoSale',
+  'cutReturn2025',
+  'returnOfYearWithoutVat',
+  'returnsKeepUnder',
   'provisionalOnIncome',
   'reduction398',
   'reductionNone10bn',
@@ -389,15 +406,26 @@ const negated = (v: string) => (v.startsWith('-') ? v.slice(1) : `-${v}`);
 
 /**
  * issue 188: the rows under the table's total for the temporary VAT cut:
- * the full VAT (the total's own), what comes off, and the VAT after it.
- * null: no cut counts here.
+ * the full VAT (the total's own), what comes off, what stays for goods sold
+ * with it that came back, and the VAT after both. null: none counts here.
  */
-export function vatCutRows(
-  tax: Pick<HouseholdTax, 'vatCut'>
-): { full: string; off: string; net: string } | null {
-  const c = tax.vatCut;
-  if (!c || dong(c.cut) === 0n) return null;
-  return { full: c.full, off: negated(c.cut), net: c.net };
+export function vatCutRows(tax: Pick<HouseholdTax, 'vatCut' | 'cutReturned'>): {
+  full: string;
+  off?: string;
+  stays?: string;
+  net: string;
+} | null {
+  const c = tax.vatCut && dong(tax.vatCut.cut) !== 0n ? tax.vatCut : null;
+  const back = tax.cutReturned ?? null;
+  const from = c ?? back;
+  return (
+    from && {
+      full: from.full,
+      ...(c ? { off: negated(c.cut) } : {}),
+      ...(back ? { stays: back.amount } : {}),
+      net: from.net,
+    }
+  );
 }
 
 /** issue 188: what the cut takes off on an amount, 20 % of the rate, whole đồng. */
