@@ -78,7 +78,13 @@ export const whyWords = (why: StaleWhy) =>
   staleCauseWords(why.cause, why.dates, why.exemption);
 
 /** For an answer or a page: both only when there is a cause. */
-export const whyFields = (why: StaleWhy | null) =>
+export const whyFields = (
+  why: StaleWhy | null
+): {
+  staleCause?: StaleCause;
+  staleDates?: StaleDates;
+  staleExemption?: StaleExemption;
+} =>
   why
     ? {
         staleCause: why.cause,

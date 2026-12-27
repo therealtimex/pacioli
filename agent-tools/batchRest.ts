@@ -18,6 +18,7 @@ import { coverOf } from './lapse';
 import type { Decision, TakenBack } from './lastDecision';
 import { overruledView, takenBackIn, unposted } from './lastDecision';
 import type { DraftRef } from './postingTrial';
+import { whyFields } from './staleCause';
 import type { NotPostedView } from './viewTypes';
 
 export interface LeftOut {
@@ -302,10 +303,12 @@ export const leftOutNext = (left: NotPostedView[]): string =>
       : ''
   }`;
 
+type Outdated = DraftRef & Partial<ReturnType<typeof whyFields>>;
+
 /**
  * Issue 407: where an approved batch stops at a document that it no longer
- * covers for a known cause (`staleCause`): all such documents, unless they
- * were approved by themselves since, and the way on. The gate takes a
+ * covers for a known cause (`staleCause`): that one and the others that can be
+ * told now, unless they were approved by themselves since, and the way on. The gate takes a
  * document's own approval in a batch too, so the others keep theirs. Words
  * only: nothing is posted, asked for or decided here. Not for a till
  * session's batch, or one that a person drafted: these are asked for again on
@@ -314,18 +317,32 @@ export const leftOutNext = (left: NotPostedView[]): string =>
 export async function outdatedStop(
   fyo: Fyo,
   batch: BatchRecord,
-  stopped: { code: string; details: unknown }
-): Promise<{ outdated: DraftRef[]; words: string } | null> {
-  const isKnown = !!(stopped.details as { staleCause?: string } | null)
-    ?.staleCause;
-  if (stopped.code !== 'APPROVAL_STALE' || !isKnown) return null;
+  stopped: DraftRef & { code: string; details: unknown }
+): Promise<{ outdated: Outdated[]; words: string } | null> {
+  const { staleCause, staleDates, staleExemption } = (stopped.details ??
+    {}) as Partial<ReturnType<typeof whyFields>>;
+  if (stopped.code !== 'APPROVAL_STALE' || !staleCause) return null;
   if (batch.till || batch.draftedBy) return null;
   const open = await unposted(fyo, await getBatchItems(fyo, batch.id));
-  const outdated: DraftRef[] = [];
-  for (const { schemaName, name } of await outdatedIn(fyo, open))
-    if (!(await coverOf(fyo, schemaName, name)))
-      outdated.push({ schemaName, name });
-  if (!outdated.length) return null;
+  // `outdatedIn` doesn't look for every cause, so the one it stopped at is
+  // put first, whatever its cause is.
+  const outdated: Outdated[] = [
+    {
+      schemaName: stopped.schemaName,
+      name: stopped.name,
+      staleCause,
+      ...(staleDates ? { staleDates } : {}),
+      ...(staleExemption ? { staleExemption } : {}),
+    },
+  ];
+  // Not one with an approval of its own since. `coverOf` can also answer with
+  // this batch, where only what an unedited draft posts has moved.
+  for (const { schemaName, name, ...why } of await outdatedIn(fyo, open))
+    if (
+      keyOf({ schemaName, name }) !== keyOf(stopped) &&
+      (await coverOf(fyo, schemaName, name))?.kind !== 'approval'
+    )
+      outdated.push({ schemaName, name, ...whyFields(why) });
   const more = outdated.length - 5;
   const names = `${outdated
     .slice(0, 5)
@@ -335,10 +352,10 @@ export async function outdatedStop(
     outdated,
     words: ` No longer covered in this batch: ${names}. ${
       open.length > outdated.length
-        ? 'The approval still holds for its other documents. '
+        ? 'Its other documents keep the approval unless they have changed too: submit_batch then stops there and says so. '
         : ''
-    }Ask for approval of ${
+    }Tell the Human why (\`staleCause\`), and ask for approval of ${
       outdated.length > 1 ? 'each of these' : 'this one'
-    } by itself (request_approval), not of the whole batch. Once approved, call submit_batch again with a new idempotencyKey: it posts them in their place, and the others.`,
+    } by itself (request_approval), not of the whole batch. Once approved, call submit_batch again with a new idempotencyKey: it posts them in their place, and goes on with the others.`,
   };
 }

@@ -231,16 +231,21 @@ test('an approved batch goes on once those are approved by themselves', async (t
   await c.take(b, EX1);
   await c.take(d, EX1);
   const go = () => c.tool('submit_batch', { batchId: id });
-  const refs = (...of: string[]) =>
-    of.map((name) => ({ schemaName: SI, name }));
+  const staleCause = 'EXEMPTION_NOT_COVERED';
+  const ref = (name: string) => ({
+    schemaName: SI,
+    name,
+    staleCause,
+    staleExemption: { signed: null, now: EX1 },
+  });
   const first = await go();
   t.deepEqual([first.posted, first.remaining], [1, 3], 'the one before it');
   const { stoppedAt } = first;
   t.equal(stoppedAt.name, b, 'it stops at the first');
-  t.deepEqual(stoppedAt.outdated, refs(b, d), 'and names both');
+  t.deepEqual(stoppedAt.outdated, [ref(b), ref(d)], 'both, with why');
   t.ok(
     stoppedAt.error.includes(`No longer covered in this batch: ${b}, ${d}.`) &&
-      /still holds for its other documents\. Ask for approval of each/.test(
+      /keep the approval unless they have changed too: .* Tell the Human why \(`staleCause`\), and ask for approval of each/.test(
         stoppedAt.error
       ),
     stoppedAt.error
@@ -249,17 +254,35 @@ test('an approved batch goes on once those are approved by themselves', async (t
   const batch = (await getBatch(c.fyo, id))!;
   const stop = (as = batch) => outdatedStop(c.fyo, as, stoppedAt);
   await c.decide(await c.ask(d));
-  t.deepEqual((await stop())?.outdated, refs(b), 'not one approved since');
+  t.deepEqual((await stop())?.outdated, [ref(b)], 'not one approved since');
   for (const as of [{ till: { session: 'T' } }, { draftedBy: 'Owner' }])
     t.equal(
       await stop({ ...batch, ...as } as Any),
       null,
       'asked for elsewhere'
     );
+  // A cause that the look at the others doesn't read (core-dev).
+  const details = { staleCause: 'RETURN_GOODS_MOVED' };
+  const unread = { ...stoppedAt, name: e, details };
+  t.deepEqual(
+    (await outdatedStop(c.fyo, batch, unread))?.outdated,
+    [{ schemaName: SI, name: e, ...details }, ref(b)],
+    'the one it stopped at is always named, and first'
+  );
   await c.take(d, EX2);
   await c.decide(await c.ask(b));
   const second = await go();
-  t.deepEqual(second.stoppedAt?.outdated, refs(d), 'only the one that is left');
+  t.deepEqual(
+    second.stoppedAt?.outdated,
+    [
+      {
+        ...ref(d),
+        staleCause: 'EXEMPTION_CHANGED',
+        staleExemption: { signed: EX1, now: EX2 },
+      },
+    ],
+    'only the one that is left, changed since its own approval'
+  );
   t.ok(/of this one by itself/.test(second.stoppedAt.error), 'in words too');
   t.notOk(await c.posted(e), 'nothing after it posted');
   await c.decide(await c.ask(d));
