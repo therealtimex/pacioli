@@ -1350,7 +1350,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'note-totals': '48',
   // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
   'stock-tie': '48',
-  'till-cashiers': '48',
+  'till-cashiers': '72',
   // ui r157 (issue 74): a summary, a short table and the payout form.
   'card-clearing': '56',
   // #95: the sign-ins list (name, kind, made, state) and its reads.

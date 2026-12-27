@@ -93,6 +93,18 @@ async function enter(who: PasswordSignIn) {
   entering.value = '';
   try {
     const { device } = await api.session(who.token);
+    if (who.kind !== 'owner') {
+      const { signIn: id, name: fullName } = who;
+      const cashier = who.kind === 'cashier' ? { id, fullName } : null;
+      const credential = cashier ? null : id;
+      signIn(who.token, fullName, who.kind, cashier, credential, false, true);
+      // Not kept for the next one: a till's tablet is used by several.
+      await router.replace(
+        landing(nextPage(), who.kind) ??
+          (cashier ? '/till' : { name: VIEWER_HOME })
+      );
+      return;
+    }
     signIn(who.token, who.name, 'approver', null, 'owner', device);
     session.wrongTries = who.wrongTries;
     rememberName(who.name);

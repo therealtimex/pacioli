@@ -87,11 +87,11 @@ export default language({
     'signin.password.another': 'Zaloguj się jako ktoś inny',
     'signin.password.session':
       'Pozostajesz zalogowany/a w tej karcie przeglądarki do wylogowania lub zamknięcia karty, najwyżej dobę bez korzystania z niej.',
-    'signin.password.forgotten': 'Nie pamiętasz hasła albo masz klucz?',
+    'signin.password.forgotten': 'Jesteś właścicielem albo masz klucz?',
     'signin.password.useKey': 'Użyj klucza',
     'signin.password.usePassword': 'Użyj nazwiska i hasła',
     'signin.password.anewWithKey':
-      'Nie pamiętasz hasła właściciela? Zaloguj się kluczem zatwierdzającego i ustaw nowe na stronie Loginy.',
+      'Nie pamiętasz hasła właściciela? Zaloguj się kluczem zatwierdzającego i ustaw nowe na stronie Użytkownicy.',
     'signin.password.offer':
       'Jesteś właścicielem? Zaloguj się teraz tym kluczem, aby ustawić własne nazwisko i hasło. Potem przechowuj klucz bezpiecznie: nadal jest potrzebny, gdy zapomnisz hasła, przy dodaniu firmy lub osoby, do kluczy dostępu (passkey) oraz przy kopiach i starszych plikach.',
     'signin.password.notPrivate':
@@ -121,6 +121,139 @@ export default language({
       'Wpisz do tego hasło ponownie: to trwa dłużej niż Twoje zalogowanie. Niczego nie zmieniono.',
     'password.refused.ended':
       'To zalogowanie się skończyło: zakończył je właściciel, zmieniono hasło albo nie było używane przez dobę. Zaloguj się ponownie.',
+    // Issue 414: viewers and cashiers with a name and a password.
+    'signin.password.askOwner':
+      'Nie pamiętasz hasła? Poproś właściciela o nowe hasło tymczasowe.',
+    'signin.first.title': 'Witaj, {name}',
+    'signin.first.what':
+      'Hasło tymczasowe pasuje. Teraz wybierz własne hasło: będziesz je znać tylko ty, a tymczasowe przestanie działać.',
+    'signin.first.save': 'Zapisz i zaloguj',
+    'password.same':
+      'Wybierz inne niż hasło tymczasowe, które masz od właściciela.',
+    'myPassword.title': 'Twoje hasło',
+    'till.who.is': 'Zalogowano: {name}',
+    'till.who.out':
+      'Wylogowano: {name}. Następny kasjer loguje się własnym nazwiskiem i hasłem.',
+    'till.who.signOutOf': 'Wyloguj: {name}',
+    'device.change.passphrase':
+      'Gotowe. To hasło tymczasowe, pokazane tylko raz: zapisz je i przekaż tej osobie osobiście lub przez telefon. Działa raz, przez 24 godziny. Nigdy nie podawaj go agentowi.',
+    'passkeys.what.user': 'Nowy przeglądający z hasłem',
+    'passkeys.what.passphrase': 'Nowe hasło tymczasowe dla przeglądającego',
+    'users.list': 'Przeglądający i kasjerzy',
+    'users.count.one': '{count} osoba',
+    'users.count.few': '{count} osoby',
+    'users.count.many': '{count} osób',
+    'users.count.other': '{count} osoby',
+    'users.none':
+      'Na razie tylko ty. Dodaj przeglądającego, który czyta księgi, albo kasjera, który używa kasy.',
+    'users.group.viewer': 'Przeglądający',
+    'users.group.cashier': 'Kasjerzy',
+    'users.role.viewer': 'Przeglądający',
+    'users.role.cashier': 'Kasjer',
+    'users.role.approver': 'Zatwierdzający',
+    'users.roleHelp.viewer':
+      'Czyta sprawozdania, księgi, budżety i listę zatwierdzeń, niczego nie zmienia. Loguje się nazwiskiem i hasłem.',
+    'users.roleHelp.cashier':
+      'Używa tylko kasy: bez zatwierdzeń i bez ksiąg. Loguje się nazwiskiem i hasłem.',
+    'users.roleHelp.approver':
+      'Zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem. Na razie loguje się kluczem, nie hasłem.',
+    'users.add.title': 'Dodaj osobę',
+    'users.add.approver':
+      'Zatwierdzający dostaje na razie klucz, a nie hasło. Tworzysz go niżej na tej stronie, po zalogowaniu kluczem właściciela.',
+    'users.add.toApprover': 'Przejdź do klucza zatwierdzającego',
+    'users.add.nameHelp':
+      'Tym nazwiskiem osoba się loguje i pod nim zapisuje się to, co robi. Każde nazwisko jest dla jednej osoby.',
+    'users.add.next':
+      'Potem raz zobaczysz hasło tymczasowe. Przekazujesz je tej osobie, a ona wybiera z nim własne hasło.',
+    'users.add.taken':
+      'Ktoś już się tu loguje tym nazwiskiem. Użyj innego, na przykład z drugim imieniem.',
+    'users.add.send.viewer': 'Dodaj przeglądającego',
+    'users.add.send.cashier': 'Dodaj kasjera',
+    'users.agent.willNeed':
+      'To pierwsza osoba oprócz ciebie: od tej chwili twój agent też potrzebuje własnego klucza na tym komputerze. Podłączysz go w następnym kroku.',
+    'users.agent.keyInUse':
+      'Twój agent już wysyła swój klucz: nic się dla niego nie zmienia.',
+    'users.cloud':
+      'Pod tym adresem przeglądający i kasjerzy nie wejdą: RealTimeX wpuszcza tylko ciebie. Logują się na komputerze, na którym działa Pacioli, albo pod twoim własnym adresem, który do niego prowadzi i zaczyna się od https.',
+    'users.once.title': 'Hasło tymczasowe: {name}',
+    'users.once.give':
+      'Przekaż je osobiście lub przez telefon. Widać je tylko teraz.',
+    'users.once.works':
+      'Działa raz, do {at}. Potem {name} wybiera własne hasło.',
+    'users.once.how':
+      'Na stronie logowania ta osoba wpisuje swoje nazwisko i to hasło. Wielkie litery, spacje i kreski nie mają znaczenia.',
+    'users.once.noAgent':
+      'Nigdy nie podawaj go agentowi ani nie pisz go na czacie z agentem: kto użyje go pierwszy, zaloguje się jako ta osoba.',
+    'users.once.lost':
+      'Zgubione albo zamknięte za wcześnie? Naciśnij „Utwórz nowe” obok tej osoby na tej stronie. To przestanie wtedy działać.',
+    'users.once.done': 'Przekazane lub zapisane',
+    'users.once.after':
+      '{name} może się teraz zalogować raz hasłem tymczasowym. Jeśli zaginęło, naciśnij „Utwórz nowe” obok nazwiska.',
+    'users.state.none': 'Loguje się kluczem, jak dotąd',
+    'users.state.waits': 'Czeka na pierwsze logowanie, do {at}',
+    'users.state.late':
+      'Hasło tymczasowe nie zostało użyte w ciągu 24 godzin i już nie działa',
+    'users.state.own': 'Loguje się własnym hasłem',
+    'users.both': 'Stary klucz też działa, dopóki go nie zakończysz.',
+    'users.first': 'Pierwsze logowanie {at}.',
+    'users.last': ' Ostatnio użyto {at}.',
+    'users.madeBy': 'Dodano {at}, przez {by}',
+    'users.session': 'Zmiana kasowa {session} nie jest jeszcze zaksięgowana.',
+    'users.sessionWaits':
+      'Zmiana kasowa {session} jest zamknięta i czeka na twoje zatwierdzenie i zaksięgowanie.',
+    'users.browser': 'Przeglądarka, od {at}, ostatnio użyta {seen}',
+    'users.browserEndOf': 'Zakończ przeglądarkę: {name}, zalogowana od {at}',
+    'users.do.give': 'Daj hasło',
+    'users.do.again': 'Utwórz nowe',
+    'users.do.make-new': 'Utwórz nowe',
+    'users.do.reset': 'Zapomniane hasło',
+    'users.do.end-old-key': 'Zakończ stary klucz',
+    'users.do.confirm': 'Widziane',
+    'users.do.remove': 'Usuń',
+    'users.ask.passphrase.title': 'Nowe hasło tymczasowe: {name}?',
+    'users.ask.passphrase.what':
+      'Obecne hasło ({name}) przestaje działać, a z nim każda zalogowana nim przeglądarka. Nowe hasło tymczasowe zobaczysz raz.',
+    'users.ask.passphrase.yes': 'Utwórz hasło tymczasowe',
+    'users.ask.make-new.title': 'Utworzyć nowe logowanie: {name}?',
+    'users.ask.make-new.what':
+      'Tylko jeśli znasz tę osobę ({name}). Stary login kończy się od razu. W jego miejsce dostaje hasło: tymczasowe zobaczysz raz.',
+    'users.ask.make-new.yes': 'Utwórz nowe',
+    'users.ask.end-old-key.title': 'Zakończyć stary klucz: {name}?',
+    'users.ask.end-old-key.what':
+      'Klucz od razu przestaje działać wszędzie i nie da się go przywrócić. {name} dalej używa hasła.',
+    'users.ask.end-old-key.yes': 'Zakończ stary klucz',
+    'users.ask.remove.title': 'Usunąć: {name}?',
+    'users.ask.remove.what':
+      '{name} traci dostęp od następnego kroku, w każdej przeglądarce i także ze starym kluczem. To, co zrobiła ta osoba, zostaje zapisane. Aby ją przywrócić, dodaj ją ponownie.',
+    'users.ask.remove.yes': 'Usuń',
+    'users.done.confirm':
+      'Pierwsze logowanie ({name}) oznaczono jako widziane.',
+    'users.done.end': 'Wylogowano tam: {name}. Hasło nadal działa.',
+    'users.done.end-old-key': 'Stary klucz zakończony: {name}.',
+    'users.done.remove': 'Usunięto: {name}. Ta osoba nie może już wejść.',
+    'users.reason.make': 'Dodano na stronie Użytkownicy',
+    'users.reason.passphrase': 'Nowe hasło tymczasowe na stronie Użytkownicy',
+    'users.reason.make-new': 'Utworzono na nowo na stronie Użytkownicy',
+    'users.reason.end-old-key': 'Loguje się teraz hasłem',
+    'users.reason.confirm': 'Widziane przez właściciela',
+    'users.reason.end': 'Zakończone przez właściciela',
+    'users.home.who.viewer': '{name} (przeglądający): pierwsze logowanie {at}.',
+    'users.home.who.cashier': '{name} (kasjer): pierwsze logowanie {at}.',
+    'users.home.notThem': 'To nie {name}: nowe hasło tymczasowe',
+    'users.home.how':
+      'Te osoby już weszły; „Widziane” tylko zdejmuje to ze strony głównej. „Zakończ” wylogowuje tę przeglądarkę, ale hasło nadal działa. Jeśli to nie ta osoba, utwórz nowe hasło tymczasowe: kończy ono hasło i każdą przeglądarkę.',
+    'users.tries.one':
+      '{count} błędna próba z tym nazwiskiem od ostatniego logowania.',
+    'users.tries.few':
+      '{count} błędne próby z tym nazwiskiem od ostatniego logowania.',
+    'users.tries.many':
+      '{count} błędnych prób z tym nazwiskiem od ostatniego logowania.',
+    'users.tries.other':
+      '{count} błędnej próby z tym nazwiskiem od ostatniego logowania.',
+    'users.home.title.one': '{count} pierwsze logowanie do obejrzenia',
+    'users.home.title.few': '{count} pierwsze logowania do obejrzenia',
+    'users.home.title.many': '{count} pierwszych logowań do obejrzenia',
+    'users.home.title.other': '{count} pierwszego logowania do obejrzenia',
     'ownerAccount.title': 'Twoje nazwisko i hasło',
     'signin.password.offerAway':
       'Nie masz klucza na tym urządzeniu? Ustaw hasło na komputerze, na którym działa Pacioli, a potem wróć tutaj i zaloguj się nim. Nigdy nie wysyłaj klucza przez agenta ani czat.',
@@ -152,7 +285,7 @@ export default language({
     'ownerAccount.signOutNow': 'Wyloguj się i użyj mojego hasła',
     'ownerAccount.changed': 'Hasło zostało zmienione.',
     'ownerAccount.reason.make': 'Własne nazwisko i hasło właściciela',
-    'ownerAccount.reason.end': 'Zakończono na stronie Loginy',
+    'ownerAccount.reason.end': 'Zakończone na stronie Użytkownicy',
     'ownerAccount.browsers': 'Zalogowane teraz',
     'ownerAccount.noBrowsers':
       'Żadna przeglądarka nie jest zalogowana Twoim hasłem.',
@@ -247,7 +380,7 @@ export default language({
     'till.session.why.browser':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
     'agentAccess.reason.owner_key':
-      'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Loginy zakończ wszystkie przeglądarki. Zmień też hasło: kto zdobył klucz z Twojej przeglądarki, mógł widzieć, jak je wpisujesz. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
+      'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Użytkownicy zakończ wszystkie przeglądarki. Zmień też hasło: kto zdobył klucz z Twojej przeglądarki, mógł widzieć, jak je wpisujesz. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
     'agentAccess.short.owner_key':
       'Agent wysłał klucz Twojej zalogowanej przeglądarki',
     'settings.log.action.owner_account_set':
@@ -2275,7 +2408,7 @@ export default language({
     'copy.does.oldKeys': 'Dotychczasowe klucze, Twój i agenta, od razu przestają działać w tym pliku. Twoje księgi zachowują swoje.',
     'copy.does.once': 'Nowe klucze zobaczysz raz, na tej stronie. Zapisz je, zanim ją opuścisz.',
     'copy.does.booksKeys': 'Ten plik od razu dostaje nowe klucze, bo kopia zna te, które są teraz w użyciu. Tamte przestają tu działać, Twój i agenta, a zatwierdzenie dane nimi dla czegoś, co nie jest jeszcze zaksięgowane, trzeba dać ponownie.',
-    'copy.does.signIns': 'Jeśli inne osoby zatwierdzają lub przeglądają tu z własnym loginem, te loginy też przestają działać w tym pliku. Utwórz im potem nowe w: Ustawienia, Loginy. Kasjerzy zachowują swoje.',
+    'copy.does.signIns': 'Jeśli inne osoby zatwierdzają lub przeglądają tu z własnym loginem, te loginy też przestają działać w tym pliku. Utwórz im potem nowe w: Ustawienia, Użytkownicy. Kasjerzy zachowują swoje.',
     'copy.does.books': 'Od tej chwili Pacioli traktuje go jako Twoje księgi.',
     'copy.does.posted': 'Dokumenty zaksięgowane, gdy był kopią, zostają w nim: {count}, ostatni z datą {date}.',
     'copy.does.nothingPosted': 'Nic nie zaksięgowano, gdy był kopią.',
@@ -2624,7 +2757,7 @@ export default language({
     'settings.agentSet.people.agentKey': 'Klucz agenta',
     'settings.agentSet.people.agentKeyValue':
       'Jak Twój agent loguje się do tych ksiąg.',
-    'settings.agentSet.people.signIns': 'Loginy',
+    'settings.agentSet.people.signIns': 'Użytkownicy',
     'settings.agentSet.people.signInsValue':
       'Imienni zatwierdzający i osoby z wglądem.',
     'settings.agentSet.people.cashiers': 'Kasjerzy',
@@ -7235,7 +7368,7 @@ export default language({
     'own.note.cashiersWayOut':
       'Jeśli nie ma innego zatwierdzającego, odrzuć ten pakiet. Potem {name} loguje się przy kasie i ponownie prosi o zatwierdzenie na stronie zmiany, a Ty możesz zatwierdzić tamten pakiet.',
     'own.note.countedWayOut':
-      'Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach. Wtedy ten pakiet będzie można zatwierdzić.',
+      'Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Użytkownicy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach. Wtedy ten pakiet będzie można zatwierdzić.',
     'own.note.twoWayOut':
       'Jeśli zatwierdzać możecie tylko Wy dwoje, odrzuć ten pakiet. Potem {name} ponownie prosi o zatwierdzenie na stronie zmiany, a {second} może zatwierdzić nowy pakiet.',
     'own.note.delegate':
@@ -7299,9 +7432,9 @@ export default language({
     'lapsed.keyReplaced':
       'Pacioli odnotowało {at}, że klucz zatwierdzającego wymieniono, a loginy sprzed tej wymiany już się nie liczą.',
     'lapsed.unverified':
-      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
+      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Jeśli nie, właściciel go cofa.',
     'lapsed.unverifiedTill':
-      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
+      'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':
@@ -7311,7 +7444,7 @@ export default language({
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
       '{document} zatwierdzono kluczem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
-    'settings.signIns.title': 'Loginy dla innych osób',
+    'settings.signIns.title': 'Użytkownicy',
     'settings.signIns.intro':
       'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',
     'settings.signIns.open': 'Otwórz loginy',
@@ -7477,9 +7610,9 @@ export default language({
     'rules.signInsAgain.title':
       'Niektóre osoby z reguł nie mogą teraz zatwierdzać',
     'rules.signInsAgain.help':
-      'Dwa kroki dla każdej: na stronie Loginy cofnij stary login, jeśli nie jest jeszcze cofnięty, i utwórz nowy. Potem zmień tutaj regułę, żeby wskazywała nowy.',
+      'Dwa kroki dla każdej: na stronie Użytkownicy cofnij stary login, jeśli nie jest jeszcze cofnięty, i utwórz nowy. Potem zmień tutaj regułę, żeby wskazywała nowy.',
     'rules.signInsAgain.helpNew':
-      'Dwa kroki dla każdej: na stronie Loginy utwórz nowy login. Potem zmień tutaj regułę, żeby wskazywała nowy.',
+      'Dwa kroki dla każdej: na stronie Użytkownicy utwórz nowy login. Potem zmień tutaj regułę, żeby wskazywała nowy.',
     'rules.signInsAgain.before':
       '{names}: najpierw utwórz nowy login, a potem wskaż go w regule.',
     'rules.signIn.same':
@@ -7647,7 +7780,7 @@ export default language({
     'rules.olderFile.endsAgain':
       '{name}: ten login cofnięto {at}, po tej kopii. Praca z tym plikiem cofnie go ponownie.',
     'rules.olderFile.others':
-      'Pacioli nie wie o każdym loginie cofniętym po tej kopii, więc ktoś, komu odebrano dostęp, może znów się zalogować. Przejrzyj potem stronę Loginy.',
+      'Pacioli nie wie o każdym loginie cofniętym po tej kopii, więc ktoś, komu odebrano dostęp, może znów się zalogować. Przejrzyj potem stronę Użytkownicy.',
     'rules.olderFile.cannotBeMet':
       'Reguła {rule}: nikt, kogo wskazuje, nie może zatwierdzać w tym pliku. Tego, co obejmuje, nie można tu już zatwierdzić ani zaksięgować. Jeśli to ważne, przywróć najnowszą dobrą kopię.',
     'rules.noChange.older_file':
@@ -7683,7 +7816,7 @@ export default language({
     'rules.limits.older':
       'Wersja Pacioli zbyt stara dla tych reguł nie otworzy firmy: poda, której wersji potrzebuje. To, co zatwierdzono wcześniej w starszej wersji, jest wymienione na tej stronie.',
     'rules.limits.folder':
-      'Jeśli przywrócisz cały folder firmy z własnej kopii zapasowej, mogą wrócić starsze reguły, a także loginy cofnięte później. Pacioli tego nie rozpozna. Po przywróceniu sprawdź tę stronę i stronę Loginy.',
+      'Jeśli przywrócisz cały folder firmy z własnej kopii zapasowej, mogą wrócić starsze reguły, a także loginy cofnięte później. Pacioli tego nie rozpozna. Po przywróceniu sprawdź tę stronę i stronę Użytkownicy.',
     'rules.limits.customs':
       'Żadna reguła nie obejmuje dokumentów celnych importu: może je zatwierdzić każda osoba zatwierdzająca, bez względu na kwotę. Zapisy, które księgują i płacą VAT, są objęte regułami.',
     'rules.history.title':
@@ -7727,7 +7860,7 @@ export default language({
     'rules.refused.notWritten':
       'Potwierdzenie jest zapisane, ale Pacioli nie może zapisać reguł obok pliku firmy, więc zapyta ponownie. Zwolnij miejsce albo pozwól Pacioli zapisywać w folderze firmy, a potem potwierdź jeszcze raz.',
     'rules.refused.newSignIn':
-      'Ktoś wskazany w tych regułach potrzebuje najpierw nowego loginu. Utwórz go na stronie Loginy i wskaż ten nowy. Nic nie zapisano.',
+      'Ktoś wskazany w tych regułach potrzebuje najpierw nowego loginu. Utwórz go na stronie Użytkownicy i wskaż ten nowy. Nic nie zapisano.',
     'rules.refused.yourSignInRevoked':
       'Twój login został cofnięty. Nie podjęto żadnej decyzji.',
     'rules.refused.yourSignInChanged':
@@ -8765,9 +8898,9 @@ export default language({
     'passkey.refused.notYours':
       'O tę zmianę poprosił ktoś inny, więc tylko ta osoba może ją potwierdzić.',
     'passkey.refused.signInEnded':
-      'Login tej osoby wygasł. Dlatego nie można z nim dodać ani użyć klucza dostępu. Jeśli ta osoba nadal tu pracuje, właściciel tworzy jej nowy login w: Ustawienia, Loginy.',
+      'Login tej osoby wygasł. Dlatego nie można z nim dodać ani użyć klucza dostępu. Jeśli ta osoba nadal tu pracuje, właściciel tworzy jej nowy login w: Ustawienia, Użytkownicy.',
     'passkey.refused.signInUnverified':
-      'Login tej osoby już nie działa, bo klucz właściciela go nie podpisał. Dlatego nie można z nim dodać ani użyć klucza dostępu. Właściciel tworzy jej nowy login w: Ustawienia, Loginy.',
+      'Login tej osoby już nie działa, bo klucz właściciela go nie podpisał. Dlatego nie można z nim dodać ani użyć klucza dostępu. Właściciel tworzy jej nowy login w: Ustawienia, Użytkownicy.',
     'passkey.refused.tooMany':
       'Zbyt wiele zmian już czeka na Twój klucz dostępu. Najpierw potwierdź lub odrzuć część z nich.',
     'passkey.refused.notUsable':
@@ -8898,9 +9031,9 @@ export default language({
       'reguły zatwierdzania wymagają zatwierdzenia przez kogoś innego',
     'block.rulesNobody':
       'według reguł zatwierdzania nikt nie może teraz tego zatwierdzić',
-    'credentials.title': 'Loginy',
+    'credentials.title': 'Użytkownicy',
     'credentials.intro':
-      'Osoby z własnym loginem. Zatwierdzający z nazwiskiem zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem; przeglądający czyta księgi i niczego nie zmienia. Tworzy je i cofa tylko właściciel, czyli ty.',
+      'Kto wchodzi do tych ksiąg i jak. Najpierw ty, potem przeglądający i kasjerzy, którzy logują się nazwiskiem i hasłem, a potem zatwierdzający z własnym kluczem. Osoby dodaje i usuwa tylko właściciel, czyli ty.',
     'credentials.reasonRequired': 'Podaj powód.',
     'credentials.owner.title': 'Twoje nazwisko jako właściciela',
     'credentials.owner.intro':
@@ -8911,7 +9044,7 @@ export default language({
     'credentials.owner.name': 'Imię i nazwisko',
     'credentials.owner.saved':
       'Klucz zatwierdzającego zatwierdza teraz jako {name}.',
-    'credentials.make.title': 'Utwórz login',
+    'credentials.make.title': 'Utwórz klucz zatwierdzającego',
     'credentials.make.kind': 'Co robi ta osoba',
     'credentials.kind.approver': 'Zatwierdzający',
     'credentials.kind.viewer': 'Przeglądający',
@@ -8941,10 +9074,10 @@ export default language({
       '{name} może się teraz logować jako przeglądający.',
     'credentials.agentNow':
       'Od teraz twój agent potrzebuje klucza agenta tej firmy także na tym komputerze: loguje się tu osoba z własnym loginem. Bez klucza jego wywołania są odrzucane.',
-    'credentials.list': 'Kto ma login',
+    'credentials.list': 'Zatwierdzający i osoby, które odeszły',
     'credentials.group.you': 'Ty i twój agent',
     'credentials.none':
-      'Nie ma jeszcze zatwierdzających z nazwiskiem ani przeglądających.',
+      'Nie ma jeszcze innego zatwierdzającego i nikt nie odszedł.',
     'credentials.col.name': 'Imię i nazwisko',
     'credentials.col.kind': 'Rodzaj',
     'credentials.col.made': 'Utworzono',
@@ -13601,7 +13734,7 @@ export default language({
     'till.held.signIn':
       'Nic nie zaksięguje się na podstawie zatwierdzenia tej zmiany: przy sprawdzaniu login osoby zatwierdzającej nie był podpisany kluczem właściciela.',
     'till.held.signInFirst':
-      'Najpierw właściciel cofa login, który ma {name}: Ustawienia, Loginy.',
+      'Najpierw właściciel cofa login, który ma {name}: Ustawienia, Użytkownicy.',
     'till.held.signInCost':
       'Nic innego, co nim zatwierdzono, a co nie jest jeszcze zaksięgowane, potem się nie zaksięguje.',
     'till.held.signInThen':
@@ -13749,7 +13882,7 @@ export default language({
     'till.close.ownerCounts':
       'To zmiana kasjera: {cashier}',
     'till.close.ownerCountsSecond':
-      'Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Ta firma wymaga drugiego zatwierdzającego, więc nie będziesz móc jej zatwierdzić: musi to zrobić inny zatwierdzający. Jeśli {cashier} może się jeszcze zalogować, niech sam(a) zamknie zmianę. Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach, przed zamknięciem lub po nim.',
+      'Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Ta firma wymaga drugiego zatwierdzającego, więc nie będziesz móc jej zatwierdzić: musi to zrobić inny zatwierdzający. Jeśli {cashier} może się jeszcze zalogować, niech sam(a) zamknie zmianę. Jeśli nie ma innego zatwierdzającego, właściciel może go dodać na stronie „Użytkownicy” albo wyłączyć ten wymóg w Ustawieniach, przed zamknięciem lub po nim.',
     'till.close.ownerCountsSelf':
       'To zmiana kasjera: {cashier}. Jeśli policzysz gotówkę i zamkniesz tę zmianę, zostaniesz zapisany(-a) razem z kasjerem ({cashier}) jako autor prośby. Nadal możesz ją zatwierdzić; zostanie to zapisane jako zatwierdzenie własnej pracy.',
     'till.close.ownerCountsUnknown':
@@ -13936,7 +14069,7 @@ export default language({
     'batch.secondNowAlone':
       'Jeśli nie ma innego zatwierdzającego, na razie nie proś ponownie. {rest}',
     'batch.secondNowOff':
-      'Właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
+      'Właściciel może dodać zatwierdzającego na stronie „Użytkownicy” albo wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach: po wyłączeniu ten pakiet można zaksięgować bez zmian. Gdy zastąpi go nowsza prośba, nie da się go już zaksięgować.',
     'batch.secondNowHeld':
       'Pakiet zawiera też zwrot, którego nie można zaksięgować. Właściciel może wyłączyć wymóg drugiego zatwierdzającego w Ustawieniach, zaksięgować ten pakiet do tego zwrotu i odrzucić zwrot.',
     'till.session.secondNow':
@@ -13968,9 +14101,9 @@ export default language({
     'till.session.secondNowAlone':
       'Jeśli nie ma innego zatwierdzającego, a {cashier} nie może się zalogować, na razie nie proś ponownie. {rest}',
     'till.session.wayLast':
-      'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+      'Jeśli to niemożliwe, właściciel może dodać zatwierdzającego na stronie „Użytkownicy” albo wyłączyć ten wymóg w Ustawieniach.',
     'till.session.wayNone':
-      'Jeśli nikogo takiego nie ma, właściciel może go dodać na stronie „Loginy” albo wyłączyć ten wymóg w Ustawieniach.',
+      'Jeśli nikogo takiego nie ma, właściciel może go dodać na stronie „Użytkownicy” albo wyłączyć ten wymóg w Ustawieniach.',
     'till.session.rejectedBy':
       'Tę prośbę odrzucił(a) {name}. Zanim ponownie poprosisz o zatwierdzenie, zapytaj tę osobę o powód. Nowa prośba obejmie szkice tej zmiany w obecnej postaci.',
     'till.session.needsNew':
@@ -15241,25 +15374,9 @@ export default language({
     'nav.tillCashiers': 'Kasjerzy',
     'nav.cardClearing': 'Wpływy z kart w drodze',
     'cashiers.title': 'Kasjerzy',
-    'cashiers.intro':
-      'Każdy kasjer loguje się do kasy własnym loginem. Otwiera on tylko kasę: bez zatwierdzeń, bez ksiąg. Możesz go w każdej chwili cofnąć.',
-    'cashiers.list': 'Kasjerzy tej firmy',
-    'cashiers.none':
-      'Nie ma jeszcze kasjerów. Dopóki go nie dodasz, kasa otwiera się tylko z twoim loginem.',
-    'cashiers.count.one': 'Kasjerzy: {count}',
-    'cashiers.count.few': 'Kasjerzy: {count}',
-    'cashiers.count.many': 'Kasjerzy: {count}',
-    'cashiers.count.other': 'Kasjerzy: {count}',
-    'cashiers.col.name': 'Kasjer',
-    'cashiers.col.made': 'Dodano',
-    'cashiers.col.state': 'Login',
-    'cashiers.madeBy': '{at}, przez {by}',
-    'cashiers.active': 'Aktywny',
     'cashiers.revokedAt': 'Cofnięty {at} przez {by}: {reason}',
     'cashiers.revoke': 'Cofnij',
     'cashiers.revokeTitle': 'Cofnąć login kasjera {name}?',
-    'cashiers.revokeWhat':
-      'Od następnego kroku kasa go odrzuci. Nie da się tego odwrócić: aby przywrócić kasjera, dodaj go ponownie z nowym loginem.',
     'cashiers.refused.replaces':
       'Ten login nie należy już do tego kasjera albo został cofnięty. Nic nie zmieniono. Wczytaj stronę ponownie.',
     'cashiers.old.title':
@@ -15314,20 +15431,10 @@ export default language({
       'Zmieniony w pliku firmy po podpisaniu kluczem właściciela',
     'cashiers.revoked': 'Login kasjera {name} jest cofnięty.',
     'cashiers.added': 'Dodano: {name}.',
-    'cashiers.reasonRequired': 'Podaj powód.',
-    'cashiers.new.title': 'Dodaj kasjera',
-    'cashiers.new.intro':
-      'Login kasjera dostaniesz raz, zaraz potem. Przekaż go osobiście; Pacioli nigdy go już nie pokaże.',
     'cashiers.new.name': 'Imię i nazwisko kasjera',
-    'cashiers.new.nameRequired': 'Wpisz imię i nazwisko kasjera.',
     'cashiers.new.nameBad': 'Od 1 do 140 znaków, w jednym wierszu.',
-    'cashiers.new.send': 'Dodaj kasjera',
-    'cashiers.made.title': 'Login kasjera {name}',
     'cashiers.made.once':
       'Pokazujemy go tylko ten jeden raz. Skopiuj go teraz i przekaż kasjerowi.',
-    'cashiers.made.token': 'Login kasjera',
-    'cashiers.made.tokenHelp':
-      'Każdy, kto go ma, może używać kasy jako ten kasjer. Jeśli zginie, cofnij go i dodaj kasjera ponownie.',
     'cashiers.made.done': 'Gotowe, mam go',
     'till.refusal.SESSION_NOT_YOURS':
       'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',

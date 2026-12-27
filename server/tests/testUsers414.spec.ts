@@ -19,6 +19,7 @@ import { registerRoutes } from '../routes';
 
 type Any = any;
 const KEY = 'users-414-approver-key-0123456789abcdefghijkl';
+const NEXT_KEY = 'users-414-another-approver-key-0123456789abcd';
 const AGENT = 'users-414-agent-key-0123456789abcdefghijklmno';
 const VARS = ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'] as const;
 const saved = VARS.map((k) => [k, process.env[k]] as const);
@@ -42,8 +43,8 @@ const stop = async () => {
   await running?.close();
   running = null;
 };
-async function start() {
-  process.env.PACIOLI_APPROVER_TOKEN = KEY;
+async function start(key = KEY) {
+  process.env.PACIOLI_APPROVER_TOKEN = key;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   running = await startServer({
     port: 0,
@@ -413,6 +414,37 @@ test("414 users: what the owner's key hasn't signed gets no password", async (t)
       200
     );
   }
+});
+
+test('414 users: signed no longer, or by another key: the browser is out too', async (t) => {
+  for (const [kind, table] of [
+    ['viewer', 'ApproverCredential'],
+    ['cashier', 'TillCashier'],
+  ] as const) {
+    const name = `Later unsigned ${kind}`;
+    const { signIn: id, passphrase } = (await make(kind, name)).json;
+    const { token } = (await signIn(name, passphrase, PASSWORD)).json;
+    t.ok(await alive(token));
+    await stop();
+    change(`UPDATE "${table}" SET "madeBy" = 'Else' WHERE "name" = ?`, id);
+    await start();
+    t.equal((await user(id)).makeNew, true, `${kind}: changed in the file`);
+    const { status, code } = await call('GET', '/api/session', token);
+    t.equal(status, 401, `the browser counts no more: ${code}`);
+    t.equal((await signIn(name, PASSWORD)).status, 401, 'nor the password');
+    await does(id, 'remove');
+  }
+
+  const { signIn: id, passphrase } = (await make('viewer', 'Under Key')).json;
+  const { token } = (await signIn('Under Key', passphrase, PASSWORD)).json;
+  await stop();
+  await start(NEXT_KEY);
+  t.notOk(await alive(token), 'the key replaced: every password is out');
+  t.equal((await signIn('Under Key', PASSWORD)).status, 401);
+  await stop();
+  await start();
+  t.ok(await alive(token), 'and back with the key that signed it');
+  await does(id, 'remove');
 });
 
 test('414 users: nothing secret is left anywhere', async (t) => {

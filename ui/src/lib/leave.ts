@@ -9,5 +9,7 @@ import { api } from './useApi';
 export function leave(notice = ''): void {
   const key = session.token;
   if (key && isPasswordSignIn()) void api.signOutOwner(key).catch(() => null);
+  else if (key && session.isPassword)
+    void api.signOutMine(key).catch(() => null);
   signOut(notice);
 }

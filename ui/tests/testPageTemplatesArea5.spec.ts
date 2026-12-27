@@ -306,6 +306,8 @@ const settingsApi = (sent: Any[] = []) => ({
   approvalSettings: () => ({ settings: SETTINGS() }),
   approverActions: () => ({ actions: [] }),
   credentials: () => ({ credentials: [] }),
+  users: () => ({ users: [], isCopy: false }),
+  cashiers: () => ({ cashiers: [], oldUntil: '2027-01-15' }),
   view: (_tk: unknown, route: unknown) =>
     route === 'card-clearing'
       ? { methods: [], method: null, clearing: null }
@@ -448,10 +450,14 @@ test('task a5l (Product/UX Q2): Sign-ins’ owner name is a change row; a name i
       'drafts-for: an open row to Settings; the warning an attention in it'
     );
     // No sign-ins: StateBlock's empty, with the list's words.
-    const empty = allNodes(m.root).find(
-      (n) => n.props['data-state'] === 'empty'
-    );
-    t.ok(flat(empty).includes(en('credentials.none')), 'none yet: empty');
+    const empty = allNodes(m.root)
+      .filter((n) => n.props['data-state'] === 'empty')
+      .map((n) => flat(n));
+    for (const key of ['users.none', 'credentials.none'])
+      t.ok(
+        empty.some((said) => said.includes(en(key))),
+        `none yet: ${key}`
+      );
   } finally {
     m.unmount();
   }

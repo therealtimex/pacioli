@@ -1,14 +1,17 @@
 <script setup lang="ts">
 /**
  * #95 (lead ui r138, core-dev's contract at issue/95-viewers a1f0112d):
- * Settings → Sign-ins, the owner's only (the company's approver key).
+ * Settings → Users, the owner's only. Issue 414: one page for everybody who
+ * comes in: the owner, then viewers and cashiers with a password
+ * (UsersPeople), then approvers, who still get a key, and whoever left.
+ * /till/cashiers is this page too, at its cashiers.
  * - The owner's name: what the owner key decides under as a Human
  *   (`ownerApproverName`, a setting).
  * - The list (GET /api/approvals/credentials), oldest first: name, kind,
  *   when made and by whom, and a revoked one's when, by whom and why.
  *   Never a token.
  * - Make (POST): a named approver (decides, posts and drafts as their own
- *   name) or a viewer (reads the books). The token is shown once, in a
+ *   name). The token is shown once, in a
  *   dialog, with Copy and "This is shown once…"; closing it drops it.
  * - Revoke (POST …/revoke) with a reason; a named approver's approved,
  *   unposted requests lapse, and the page lists them, each linked.
@@ -58,6 +61,7 @@ import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import OwnerAccount from '../components/OwnerAccount.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
+import UsersPeople from '../components/UsersPeople.vue';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
@@ -94,6 +98,15 @@ const credentials = computed<Credential[]>(() =>
       a.id.localeCompare(b.id)
   )
 );
+/** Issue 414: viewers who are here stand above, with the cashiers. */
+const listed = computed(() =>
+  credentials.value.filter((c) => c.kind === 'approver' || c.revokedAt)
+);
+/** Cashiers who left: their own list, read once. */
+const left = useLoad(async () =>
+  (await api.cashiers(token())).cashiers.filter((c) => c.revokedAt)
+);
+onMounted(() => void left.load());
 /** Issue 365: who would need a new sign-in after another owner's key. */
 const counting = computed(
   () => credentials.value.filter((c) => !c.revokedAt && !c.doesNotCount).length
@@ -105,7 +118,7 @@ const listState = computed(() =>
     ? 'error'
     : !list.data.value
     ? 'loading'
-    : credentials.value.length
+    : listed.value.length || left.data.value?.length
     ? 'ready'
     : 'empty'
 );
@@ -121,7 +134,12 @@ const settings = useLoad(async () => (await api.approvalSettings(token())).setti
 /** Issue 365: a link to who has a sign-in, or back to the question left. */
 onMounted(async () => {
   await Promise.all([list.load(), settings.load()]);
-  if (route.query.focus === 'who') await focusAfter('#credentials-who-title');
+  if (route.query.focus === 'who')
+    await focusAfter(
+      unverifiedOf(listed.value).length
+        ? '#credentials-who-title'
+        : '#users-viewer'
+    );
   const asked = unverifiedOf(credentials.value).find(
     (c) => c.id === route.query.renew
   );
@@ -211,7 +229,7 @@ const draftsForText = computed(() => {
 });
 // ------------------------------------------------------------------- make
 const fullName = ref('');
-const kind = ref<'approver' | 'viewer'>('approver');
+const kind = 'approver' as const;
 const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
@@ -248,7 +266,7 @@ async function create() {
   try {
     const r = await api.newCredential(token(), {
       ...ownerAct(session.name, reason.value),
-      kind: kind.value,
+      kind,
       fullName: fullName.value.normalize('NFC').trim(),
     });
     showMade(r);
@@ -389,6 +407,12 @@ const revokeRules = computed(() => {
       : []),
   ];
 });
+/** Issue 414: from the list above, what a viewer read. */
+function readsOf(signIn: string) {
+  const c = credentials.value.find((x) => x.id === signIn);
+  if (c) openReads(c);
+}
+const again = () => void Promise.all([list.load(), left.load()]);
 function askRevoke(c: Credential, renew = false) {
   renews.value = renew;
   revoking.value = c;
@@ -600,6 +624,16 @@ const queryText = (q: Record<string, unknown> | null) =>
       @sign-out="outToPassword"
     />
 
+    <UsersPeople
+      :cashiers="route.name === 'till-cashiers'"
+      :person="
+        typeof route.query.person === 'string' ? route.query.person : undefined
+      "
+      @reads="(u) => readsOf(u.signIn)"
+      @approver="focusAfter('#credentials-make-title, #credentials-name')"
+      @changed="again"
+    />
+
     <!-- Task a5l (Product/UX ask 1, Q2): the owner's name and whom the
          agent drafts for, as Settings rows. The name is a change row: the
          row's reason is the one the save records; a name it can't take is
@@ -719,7 +753,7 @@ const queryText = (q: Record<string, unknown> | null) =>
             </thead>
             <tbody role="rowgroup">
               <tr
-                v-for="c in credentials"
+                v-for="c in listed"
                 :key="c.id"
                 role="row"
                 :data-id="c.id"
@@ -794,6 +828,54 @@ const queryText = (q: Record<string, unknown> | null) =>
                   </div>
                 </td>
               </tr>
+              <!-- Issue 414: the cashiers who left. -->
+              <tr
+                v-for="c in left.data.value ?? []"
+                :key="c.id"
+                role="row"
+                :data-id="c.id"
+                data-kind="cashier"
+                data-test="credentials-row"
+              >
+                <td role="cell" class="break-words">
+                  {{ c.fullName }}
+                  <span class="block text-xs text-text-muted id">{{
+                    c.id
+                  }}</span>
+                </td>
+                <td role="cell" :data-label="t('credentials.col.kind')">
+                  <Badge variant="outline" data-test="credentials-kind">{{
+                    t('users.role.cashier')
+                  }}</Badge>
+                </td>
+                <td role="cell" :data-label="t('credentials.col.made')">
+                  {{
+                    t('credentials.madeBy', {
+                      at: when(c.madeAt),
+                      by: c.madeBy ?? '—',
+                    })
+                  }}
+                </td>
+                <td
+                  role="cell"
+                  class="break-words"
+                  :data-label="t('credentials.col.state')"
+                  data-test="credentials-state"
+                >
+                  {{
+                    t('credentials.revokedAt', {
+                      at: when(c.revokedAt),
+                      by: c.revokedBy ?? '—',
+                      reason: c.revokeReason ?? '',
+                    })
+                  }}
+                </td>
+                <td
+                  role="cell"
+                  class="cell-none"
+                  :data-label="t('companies.col.actions')"
+                ></td>
+              </tr>
             </tbody>
           </table>
         </StateBlock>
@@ -821,37 +903,7 @@ const queryText = (q: Record<string, unknown> | null) =>
         data-test="credentials-new"
         @submit.prevent="create"
       >
-        <fieldset class="space-y-2" data-test="credentials-new-kind">
-          <legend class="text-sm font-medium mb-1">
-            {{ t('credentials.make.kind') }}
-          </legend>
-          <label class="radio">
-            <input
-              v-model="kind"
-              type="radio"
-              value="approver"
-              autocomplete="off"
-              data-test="credentials-kind-approver"
-            />
-            {{ t('credentials.kind.approver') }}
-          </label>
-          <HelpText class="pl-6">{{
-            t('credentials.kindHelp.approver')
-          }}</HelpText>
-          <label class="radio">
-            <input
-              v-model="kind"
-              type="radio"
-              value="viewer"
-              autocomplete="off"
-              data-test="credentials-kind-viewer"
-            />
-            {{ t('credentials.kind.viewer') }}
-          </label>
-          <HelpText class="pl-6">{{
-            t('credentials.kindHelp.viewer')
-          }}</HelpText>
-        </fieldset>
+        <HelpText>{{ t('credentials.kindHelp.approver') }}</HelpText>
         <div class="space-y-1">
           <Label for="credentials-name">{{ t('credentials.make.name') }}</Label>
           <Input

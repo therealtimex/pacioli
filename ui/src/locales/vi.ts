@@ -78,11 +78,11 @@ export default language({
     'signin.password.another': 'Đăng nhập với tên người khác',
     'signin.password.session':
       'Bạn vẫn đăng nhập trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ, và tối đa một ngày nếu không dùng.',
-    'signin.password.forgotten': 'Quên mật khẩu, hoặc bạn có mã đăng nhập?',
+    'signin.password.forgotten': 'Bạn là chủ sở hữu, hoặc có mã đăng nhập?',
     'signin.password.useKey': 'Dùng mã đăng nhập',
     'signin.password.usePassword': 'Dùng tên và mật khẩu',
     'signin.password.anewWithKey':
-      'Quên mật khẩu của chủ sở hữu? Hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở trang Mã đăng nhập.',
+      'Quên mật khẩu của chủ sở hữu? Hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở trang Người dùng.',
     'signin.password.offer':
       'Bạn là chủ sở hữu? Hãy đăng nhập bằng mã này ngay để tạo tên và mật khẩu của mình. Sau đó hãy giữ mã ở nơi an toàn: vẫn cần đến nó khi quên mật khẩu, khi thêm công ty hoặc thêm người, cho khóa truy cập (passkey), cho bản sao và tệp cũ hơn.',
     'signin.password.notPrivate':
@@ -112,6 +112,126 @@ export default language({
       'Hãy nhập lại mật khẩu cho việc này: nó còn hiệu lực sau khi bạn đăng xuất. Chưa có gì thay đổi.',
     'password.refused.ended':
       'Lần đăng nhập này đã kết thúc: chủ sở hữu đã kết thúc nó, mật khẩu đã đổi, hoặc nó không được dùng trong một ngày. Hãy đăng nhập lại.',
+    // Issue 414: viewers and cashiers with a name and a password.
+    'signin.password.askOwner':
+      'Quên mật khẩu? Hãy xin chủ sở hữu một cụm mật khẩu tạm mới.',
+    'signin.first.title': 'Xin chào, {name}',
+    'signin.first.what':
+      'Cụm mật khẩu đúng. Giờ hãy chọn mật khẩu của riêng bạn: chỉ bạn biết, và cụm mật khẩu tạm hết hiệu lực.',
+    'signin.first.save': 'Lưu và đăng nhập',
+    'password.same': 'Hãy chọn mật khẩu khác với cụm mật khẩu bạn được đưa.',
+    'myPassword.title': 'Mật khẩu của bạn',
+    'till.who.is': '{name} đang đăng nhập',
+    'till.who.out':
+      '{name} đã đăng xuất. Thu ngân tiếp theo đăng nhập bằng tên và mật khẩu của mình.',
+    'till.who.signOutOf': 'Đăng xuất {name}',
+    'device.change.passphrase':
+      'Đã xong. Đây là cụm mật khẩu tạm, chỉ hiện một lần: hãy ghi lại và đưa cho người đó, trực tiếp hoặc qua điện thoại. Cụm này dùng được một lần, trong 24 giờ. Đừng bao giờ đưa cho agent.',
+    'passkeys.what.user': 'Người xem mới có mật khẩu',
+    'passkeys.what.passphrase': 'Cụm mật khẩu tạm mới cho người xem',
+    'users.list': 'Người xem và thu ngân',
+    'users.count.other': '{count} người',
+    'users.none':
+      'Chưa có ai ngoài bạn. Hãy thêm người xem để xem sổ sách, hoặc thu ngân để dùng quầy.',
+    'users.group.viewer': 'Người xem',
+    'users.group.cashier': 'Thu ngân',
+    'users.role.viewer': 'Người xem',
+    'users.role.cashier': 'Thu ngân',
+    'users.role.approver': 'Người duyệt',
+    'users.roleHelp.viewer':
+      'Xem báo cáo, sổ cái, ngân sách và danh sách duyệt, không thay đổi gì. Đăng nhập bằng tên và mật khẩu.',
+    'users.roleHelp.cashier':
+      'Chỉ dùng quầy: không duyệt, không xem sổ sách. Đăng nhập bằng tên và mật khẩu.',
+    'users.roleHelp.approver':
+      'Duyệt, ghi sổ và lập nháp dưới tên của mình. Hiện đăng nhập bằng mã, chưa dùng mật khẩu.',
+    'users.add.title': 'Thêm người',
+    'users.add.approver':
+      'Hiện người duyệt nhận mã đăng nhập, chưa phải mật khẩu. Bạn tạo mã ở phía dưới trang này, khi đăng nhập bằng mã người duyệt của chủ sở hữu.',
+    'users.add.toApprover': 'Đến phần mã người duyệt',
+    'users.add.nameHelp':
+      'Người này đăng nhập bằng tên này, và việc họ làm được ghi dưới tên này. Mỗi tên chỉ dành cho một người.',
+    'users.add.next':
+      'Tiếp theo bạn thấy một cụm mật khẩu tạm, chỉ một lần. Bạn đưa cho người đó, và họ dùng nó để chọn mật khẩu riêng.',
+    'users.add.taken':
+      'Đã có người đăng nhập ở đây bằng tên này. Hãy dùng tên khác, chẳng hạn thêm tên đệm.',
+    'users.add.send.viewer': 'Thêm người xem',
+    'users.add.send.cashier': 'Thêm thu ngân',
+    'users.agent.willNeed':
+      'Đây là người đầu tiên ngoài bạn: từ đó agent của bạn cũng cần mã riêng trên máy tính này. Bạn kết nối ở bước tiếp theo.',
+    'users.agent.keyInUse':
+      'Agent của bạn đã gửi mã của nó: không có gì thay đổi.',
+    'users.cloud':
+      'Ở địa chỉ này người xem và thu ngân không vào được: RealTimeX chỉ cho bạn vào. Họ đăng nhập trên máy tính chạy Pacioli, hoặc ở địa chỉ riêng của bạn dẫn đến máy đó và bắt đầu bằng https.',
+    'users.once.title': 'Cụm mật khẩu tạm của {name}',
+    'users.once.give':
+      'Hãy đưa trực tiếp hoặc đọc qua điện thoại. Cụm này chỉ hiện lúc này.',
+    'users.once.works':
+      'Dùng được một lần, đến {at}. Sau đó {name} chọn mật khẩu riêng.',
+    'users.once.how':
+      'Ở trang đăng nhập, người đó nhập tên và cụm mật khẩu này. Chữ hoa, dấu cách và dấu gạch không quan trọng.',
+    'users.once.noAgent':
+      'Đừng bao giờ đưa cho agent hay viết trong cuộc trò chuyện với agent: ai có nó trước sẽ đăng nhập thành người này.',
+    'users.once.lost':
+      'Làm mất hoặc đóng quá sớm? Bấm “Tạo cái mới” cạnh tên người đó trên trang này. Cụm này khi đó hết hiệu lực.',
+    'users.once.done': 'Tôi đã đưa hoặc ghi lại',
+    'users.once.after':
+      '{name} có thể đăng nhập một lần bằng cụm mật khẩu tạm. Nếu bị mất, bấm “Tạo cái mới” cạnh tên.',
+    'users.state.none': 'Đăng nhập bằng mã, như trước',
+    'users.state.waits': 'Chờ lần đăng nhập đầu tiên, đến {at}',
+    'users.state.late':
+      'Cụm mật khẩu tạm không được dùng trong 24 giờ và đã hết hiệu lực',
+    'users.state.own': 'Đăng nhập bằng mật khẩu riêng',
+    'users.both': 'Mã cũ vẫn dùng được, đến khi bạn kết thúc nó.',
+    'users.first': 'Đăng nhập lần đầu {at}.',
+    'users.last': ' Dùng lần cuối {at}.',
+    'users.madeBy': 'Thêm lúc {at}, bởi {by}',
+    'users.session': 'Ca bán hàng {session} chưa được ghi sổ.',
+    'users.sessionWaits':
+      'Ca bán hàng {session} đã đóng và chờ bạn duyệt rồi ghi sổ.',
+    'users.browser': 'Một trình duyệt, từ {at}, dùng lần cuối {seen}',
+    'users.browserEndOf': 'Kết thúc trình duyệt của {name} đăng nhập từ {at}',
+    'users.do.give': 'Cấp mật khẩu',
+    'users.do.again': 'Tạo cái mới',
+    'users.do.make-new': 'Tạo cái mới',
+    'users.do.reset': 'Quên mật khẩu',
+    'users.do.end-old-key': 'Kết thúc mã cũ',
+    'users.do.confirm': 'Đã xem',
+    'users.do.remove': 'Xóa quyền',
+    'users.ask.passphrase.title': 'Cụm mật khẩu tạm mới cho {name}?',
+    'users.ask.passphrase.what':
+      'Mật khẩu hiện tại của {name} kết thúc, và mọi trình duyệt đăng nhập bằng nó cũng vậy. Bạn thấy cụm mới một lần.',
+    'users.ask.passphrase.yes': 'Tạo cụm mật khẩu',
+    'users.ask.make-new.title': 'Tạo cách đăng nhập mới cho {name}?',
+    'users.ask.make-new.what':
+      'Chỉ khi bạn biết {name}. Mã cũ kết thúc ngay. Thay vào đó người này dùng mật khẩu: bạn thấy cụm mật khẩu tạm một lần.',
+    'users.ask.make-new.yes': 'Tạo cái mới',
+    'users.ask.end-old-key.title': 'Kết thúc mã cũ của {name}?',
+    'users.ask.end-old-key.what':
+      'Mã ngừng hoạt động ngay ở mọi nơi và không thể khôi phục. {name} tiếp tục dùng mật khẩu.',
+    'users.ask.end-old-key.yes': 'Kết thúc mã cũ',
+    'users.ask.remove.title': 'Xóa quyền của {name}?',
+    'users.ask.remove.what':
+      '{name} không vào được nữa kể từ bước tiếp theo, ở mọi trình duyệt và cả với mã cũ. Những gì họ đã làm vẫn được lưu. Muốn cho họ vào lại, hãy thêm lại.',
+    'users.ask.remove.yes': 'Xóa quyền',
+    'users.done.confirm': 'Đã đánh dấu là đã xem lần đăng nhập đầu của {name}.',
+    'users.done.end': '{name} đã bị đăng xuất ở đó. Mật khẩu vẫn dùng được.',
+    'users.done.end-old-key': 'Mã cũ của {name} đã kết thúc.',
+    'users.done.remove':
+      'Đã xóa quyền của {name}, người này không vào được nữa.',
+    'users.reason.make': 'Thêm ở trang Người dùng',
+    'users.reason.passphrase': 'Cụm mật khẩu tạm mới ở trang Người dùng',
+    'users.reason.make-new': 'Tạo mới ở trang Người dùng',
+    'users.reason.end-old-key': 'Giờ đăng nhập bằng mật khẩu',
+    'users.reason.confirm': 'Chủ sở hữu đã xem',
+    'users.reason.end': 'Chủ sở hữu đã kết thúc',
+    'users.home.who.viewer': '{name}, người xem, đăng nhập lần đầu {at}.',
+    'users.home.who.cashier': '{name}, thu ngân, đăng nhập lần đầu {at}.',
+    'users.home.notThem': 'Không phải {name}: tạo cụm mật khẩu mới',
+    'users.home.how':
+      'Họ đã vào rồi; “Đã xem” chỉ bỏ mục này khỏi Trang chủ. “Kết thúc” đăng xuất trình duyệt đó, nhưng mật khẩu vẫn dùng được. Nếu không phải họ, hãy tạo cụm mật khẩu tạm mới: việc đó kết thúc mật khẩu và mọi trình duyệt.',
+    'users.tries.other':
+      'Có {count} lần thử sai với tên này kể từ lần đăng nhập trước.',
+    'users.home.title.other': '{count} lần đăng nhập đầu cần xem',
     'ownerAccount.title': 'Tên và mật khẩu của bạn',
     'signin.password.offerAway':
       'Không có mã trên thiết bị này? Hãy tạo mật khẩu trên máy tính chạy Pacioli, rồi quay lại đây và đăng nhập bằng mật khẩu đó. Đừng bao giờ gửi mã qua agent hay tin nhắn.',
@@ -144,7 +264,7 @@ export default language({
     'ownerAccount.signOutNow': 'Đăng xuất và dùng mật khẩu của tôi',
     'ownerAccount.changed': 'Đã đổi mật khẩu của bạn.',
     'ownerAccount.reason.make': 'Tên và mật khẩu riêng của chủ sở hữu',
-    'ownerAccount.reason.end': 'Kết thúc tại trang Mã đăng nhập',
+    'ownerAccount.reason.end': 'Kết thúc ở trang Người dùng',
     'ownerAccount.browsers': 'Đang đăng nhập',
     'ownerAccount.noBrowsers':
       'Không có trình duyệt nào đang đăng nhập bằng mật khẩu của bạn.',
@@ -188,7 +308,7 @@ export default language({
     'till.session.why.browser':
       'Lô của ca này không thể ghi sổ như hiện tại: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt lô.',
     'agentAccess.reason.owner_key':
-      'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Mã đăng nhập, hãy kết thúc mọi trình duyệt. Hãy đổi cả mật khẩu: ai lấy được khóa từ trình duyệt của bạn có thể đã thấy bạn gõ mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
+      'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Người dùng, hãy kết thúc mọi trình duyệt. Hãy đổi cả mật khẩu: ai lấy được khóa từ trình duyệt của bạn có thể đã thấy bạn gõ mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
     'agentAccess.short.owner_key':
       'Agent đã gửi khóa của trình duyệt bạn đang đăng nhập',
     'settings.log.action.owner_account_set':
@@ -2053,7 +2173,7 @@ export default language({
     'copy.does.oldKeys': 'Các khóa dùng đến nay ngừng hoạt động ngay trong tệp này, của bạn và của agent. Sổ kế toán của bạn giữ nguyên khóa.',
     'copy.does.once': 'Bạn thấy các khóa mới một lần, trên trang này. Hãy cất chúng trước khi rời trang.',
     'copy.does.booksKeys': 'Tệp này nhận khóa mới ngay, vì một bản sao biết các khóa đang dùng. Các khóa đó, của bạn và của agent, ngừng hoạt động ở đây, và phê duyệt đã cho bằng chúng cho chứng từ chưa ghi sổ phải được cho lại.',
-    'copy.does.signIns': 'Nếu người khác duyệt hoặc xem ở đây bằng mã đăng nhập riêng, các mã đó cũng ngừng hoạt động trong tệp này. Sau đó hãy tạo mã mới cho họ trong Cài đặt, Mã đăng nhập. Thu ngân vẫn dùng mã của mình.',
+    'copy.does.signIns': 'Nếu người khác duyệt hoặc xem ở đây bằng mã đăng nhập riêng, các mã đó cũng ngừng hoạt động trong tệp này. Sau đó hãy tạo mã mới cho họ trong Cài đặt, Người dùng. Thu ngân vẫn dùng mã của mình.',
     'copy.does.books': 'Từ đó Pacioli dùng nó làm sổ kế toán của bạn.',
     'copy.does.posted': 'Chứng từ đã ghi sổ khi còn là bản sao vẫn ở lại: {count}, chứng từ cuối ngày {date}.',
     'copy.does.nothingPosted': 'Không có gì được ghi sổ khi nó còn là bản sao.',
@@ -2368,7 +2488,7 @@ export default language({
     'settings.agentSet.people.agentKey': 'Kết nối agent',
     'settings.agentSet.people.agentKeyValue':
       'Cách agent của bạn đăng nhập vào sổ sách này.',
-    'settings.agentSet.people.signIns': 'Mã đăng nhập',
+    'settings.agentSet.people.signIns': 'Người dùng',
     'settings.agentSet.people.signInsValue': 'Người duyệt có tên và người xem.',
     'settings.agentSet.people.cashiers': 'Thu ngân',
     'settings.agentSet.terms.days.other': '{count} ngày',
@@ -6785,9 +6905,9 @@ export default language({
     'lapsed.keyReplaced':
       'Vào {at}, Pacioli ghi nhận mã người duyệt đã được thay, và các mã đăng nhập có từ trước đó không còn hiệu lực.',
     'lapsed.unverified':
-      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
+      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.unverifiedTill':
-      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
+      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':
@@ -6797,7 +6917,7 @@ export default language({
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
       '{document} được duyệt bằng khóa của một người duyệt có tên, khóa này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
-    'settings.signIns.title': 'Mã đăng nhập cho người khác',
+    'settings.signIns.title': 'Người dùng',
     'settings.signIns.intro':
       'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',
     'settings.signIns.open': 'Mở mã đăng nhập',
@@ -6952,9 +7072,9 @@ export default language({
     'rules.signInsAgain.title':
       'Một số người có tên trong quy tắc hiện không duyệt được',
     'rules.signInsAgain.help':
-      'Hai bước cho mỗi người: trong Mã đăng nhập, thu hồi mã đăng nhập cũ nếu chưa thu hồi, và tạo mã đăng nhập mới. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
+      'Hai bước cho mỗi người: trong Người dùng, thu hồi mã đăng nhập cũ nếu chưa thu hồi, và tạo mã đăng nhập mới. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
     'rules.signInsAgain.helpNew':
-      'Hai bước cho mỗi người: tạo mã đăng nhập mới trong Mã đăng nhập. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
+      'Hai bước cho mỗi người: tạo mã đăng nhập mới trong Người dùng. Sau đó sửa quy tắc ở đây để ghi tên mã đăng nhập mới.',
     'rules.signInsAgain.before':
       '{names}: hãy tạo mã đăng nhập mới trước khi ghi tên họ vào quy tắc.',
     'rules.signIn.same':
@@ -7110,7 +7230,7 @@ export default language({
     'rules.olderFile.endsAgain':
       '{name}: bạn đã thu hồi mã đăng nhập này lúc {at}, sau bản sao lưu này. Tiếp tục sẽ thu hồi lại.',
     'rules.olderFile.others':
-      'Pacioli không biết hết những mã đăng nhập bạn đã thu hồi sau bản sao lưu này, nên người bạn đã chặn có thể lại đăng nhập được. Sau đó hãy xem lại trang Mã đăng nhập.',
+      'Pacioli không biết hết những mã đăng nhập bạn đã thu hồi sau bản sao lưu này, nên người bạn đã chặn có thể lại đăng nhập được. Sau đó hãy xem lại trang Người dùng.',
     'rules.olderFile.cannotBeMet':
       'Quy tắc {rule}: không ai được nêu trong đó duyệt được trong tệp này. Những gì thuộc quy tắc này không còn duyệt hay ghi sổ được ở đây. Nếu điều đó quan trọng, hãy dùng bản sao tốt mới nhất.',
     'rules.noChange.older_file':
@@ -7184,7 +7304,7 @@ export default language({
     'rules.refused.notWritten':
       'Việc xác nhận đã được ghi lại, nhưng Pacioli không ghi được quy tắc bên cạnh tệp công ty nên sẽ hỏi lại. Hãy giải phóng dung lượng hoặc cho Pacioli quyền ghi vào thư mục công ty, rồi xác nhận lại.',
     'rules.refused.newSignIn':
-      'Có người có tên trong quy tắc cần mã đăng nhập mới trước. Hãy tạo trong Mã đăng nhập rồi ghi tên mã đăng nhập đó. Chưa lưu gì.',
+      'Có người có tên trong quy tắc cần mã đăng nhập mới trước. Hãy tạo trong Người dùng rồi ghi tên mã đăng nhập đó. Chưa lưu gì.',
     'rules.refused.yourSignInRevoked':
       'Mã đăng nhập của bạn đã bị thu hồi. Chưa quyết định gì.',
     'rules.refused.yourSignInChanged':
@@ -8216,9 +8336,9 @@ export default language({
     'passkey.refused.notYours':
       'Người khác đã yêu cầu thay đổi này, nên chỉ họ xác nhận được.',
     'passkey.refused.signInEnded':
-      'Mã đăng nhập của người này đã hết hiệu lực. Vì vậy không thể thêm hay dùng passkey với mã này. Nếu người này vẫn làm việc ở đây, chủ sở hữu tạo mã mới cho họ trong Cài đặt, Mã đăng nhập.',
+      'Mã đăng nhập của người này đã hết hiệu lực. Vì vậy không thể thêm hay dùng passkey với mã này. Nếu người này vẫn làm việc ở đây, chủ sở hữu tạo mã mới cho họ trong Cài đặt, Người dùng.',
     'passkey.refused.signInUnverified':
-      'Mã đăng nhập của người này không còn hiệu lực, vì khóa của chủ sở hữu chưa ký mã đó. Vì vậy không thể thêm hay dùng passkey với mã này. Chủ sở hữu tạo mã mới cho họ trong Cài đặt, Mã đăng nhập.',
+      'Mã đăng nhập của người này không còn hiệu lực, vì khóa của chủ sở hữu chưa ký mã đó. Vì vậy không thể thêm hay dùng passkey với mã này. Chủ sở hữu tạo mã mới cho họ trong Cài đặt, Người dùng.',
     'passkey.refused.tooMany':
       'Đã có quá nhiều thay đổi chờ passkey của bạn. Hãy xác nhận hoặc bỏ bớt trước.',
     'passkey.refused.notUsable':
@@ -8331,9 +8451,9 @@ export default language({
       'quy tắc phê duyệt yêu cầu người khác duyệt',
     'block.rulesNobody':
       'theo quy tắc phê duyệt, hiện không ai duyệt được',
-    'credentials.title': 'Mã đăng nhập',
+    'credentials.title': 'Người dùng',
     'credentials.intro':
-      'Những người có mã đăng nhập riêng. Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách và không thay đổi gì. Chỉ bạn, chủ sở hữu, tạo và thu hồi được.',
+      'Ai vào sổ sách này, và bằng cách nào. Bạn ở đầu, rồi đến người xem và thu ngân, đăng nhập bằng tên và mật khẩu, rồi đến người duyệt có mã riêng. Chỉ bạn, chủ sở hữu, thêm và xóa người.',
     'credentials.reasonRequired': 'Hãy ghi lý do.',
     'credentials.owner.title': 'Tên của bạn với tư cách chủ sở hữu',
     'credentials.owner.intro':
@@ -8343,7 +8463,7 @@ export default language({
       'Chưa đặt: khóa người duyệt duyệt dưới tên nhập khi đăng nhập.',
     'credentials.owner.name': 'Họ và tên',
     'credentials.owner.saved': 'Từ nay khóa người duyệt duyệt dưới tên {name}.',
-    'credentials.make.title': 'Tạo mã đăng nhập',
+    'credentials.make.title': 'Tạo mã cho người duyệt',
     'credentials.make.kind': 'Người này làm gì',
     'credentials.kind.approver': 'Người duyệt',
     'credentials.kind.viewer': 'Người xem',
@@ -8373,9 +8493,9 @@ export default language({
       'Từ nay {name} đăng nhập được với tư cách người xem.',
     'credentials.agentNow':
       'Từ nay agent của bạn cần mã agent của công ty này cả trên máy này: có người đăng nhập ở đây bằng mã riêng. Không có mã, các lệnh gọi của nó bị từ chối.',
-    'credentials.list': 'Ai có mã đăng nhập',
+    'credentials.list': 'Người duyệt, và những người đã rời đi',
     'credentials.group.you': 'Bạn và agent của bạn',
-    'credentials.none': 'Chưa có người duyệt có tên hay người xem nào.',
+    'credentials.none': 'Chưa có người duyệt nào ngoài bạn, và chưa ai rời đi.',
     'credentials.col.name': 'Tên',
     'credentials.col.kind': 'Loại',
     'credentials.col.made': 'Tạo',
@@ -12753,7 +12873,7 @@ export default language({
     'till.held.signIn':
       'Không có gì được ghi sổ theo phê duyệt của ca này: khi kiểm tra, khóa của chủ sở hữu chưa ký mã đăng nhập của người duyệt.',
     'till.held.signInFirst':
-      'Trước hết, chủ sở hữu thu hồi mã đăng nhập của {name} trong Cài đặt, Mã đăng nhập.',
+      'Trước hết, chủ sở hữu thu hồi mã đăng nhập của {name} trong Cài đặt, Người dùng.',
     'till.held.signInCost':
       'Sau đó, những gì khác người này đã duyệt mà chưa ghi sổ cũng không được ghi sổ.',
     'till.held.signInThen':
@@ -14335,22 +14455,9 @@ export default language({
     'nav.tillCashiers': 'Thu ngân',
     'nav.cardClearing': 'Tiền thẻ đang chờ',
     'cashiers.title': 'Thu ngân',
-    'cashiers.intro':
-      'Mỗi thu ngân đăng nhập vào quầy bằng mã riêng. Mã này chỉ mở quầy thu ngân: không phê duyệt, không sổ sách. Bạn có thể thu hồi bất cứ lúc nào.',
-    'cashiers.list': 'Thu ngân của công ty này',
-    'cashiers.none':
-      'Chưa có thu ngân nào. Khi chưa thêm, quầy chỉ mở bằng mã đăng nhập của bạn.',
-    'cashiers.count.other': '{count} thu ngân',
-    'cashiers.col.name': 'Thu ngân',
-    'cashiers.col.made': 'Ngày thêm',
-    'cashiers.col.state': 'Mã đăng nhập',
-    'cashiers.madeBy': '{at}, bởi {by}',
-    'cashiers.active': 'Đang dùng',
     'cashiers.revokedAt': 'Đã thu hồi {at} bởi {by}: {reason}',
     'cashiers.revoke': 'Thu hồi',
     'cashiers.revokeTitle': 'Thu hồi mã đăng nhập của {name}?',
-    'cashiers.revokeWhat':
-      'Từ thao tác tiếp theo, quầy sẽ từ chối mã này. Không thể hoàn tác: muốn cho họ quay lại, hãy thêm lại với mã mới.',
     'cashiers.refused.replaces':
       'Mã đó không còn là của thu ngân này, hoặc đã bị thu hồi. Chưa có gì thay đổi. Hãy tải lại trang.',
     'cashiers.old.title':
@@ -14405,20 +14512,10 @@ export default language({
       'Đã bị thay đổi trong tệp công ty sau khi khóa của chủ sở hữu ký',
     'cashiers.revoked': 'Đã thu hồi mã đăng nhập của {name}.',
     'cashiers.added': 'Đã thêm {name}.',
-    'cashiers.reasonRequired': 'Hãy ghi lý do.',
-    'cashiers.new.title': 'Thêm thu ngân',
-    'cashiers.new.intro':
-      'Bạn nhận mã đăng nhập của họ một lần, ngay sau đó. Hãy tự tay đưa cho họ; Pacioli không bao giờ hiện lại.',
     'cashiers.new.name': 'Họ và tên thu ngân',
-    'cashiers.new.nameRequired': 'Hãy nhập tên thu ngân.',
     'cashiers.new.nameBad': 'Dùng từ 1 đến 140 ký tự, trên một dòng.',
-    'cashiers.new.send': 'Thêm thu ngân',
-    'cashiers.made.title': 'Mã đăng nhập của {name}',
     'cashiers.made.once':
       'Đây là lần duy nhất mã được hiện. Hãy sao chép ngay và đưa cho thu ngân.',
-    'cashiers.made.token': 'Mã đăng nhập của thu ngân',
-    'cashiers.made.tokenHelp':
-      'Ai có mã này đều dùng được quầy với tư cách thu ngân này. Nếu bị mất, hãy thu hồi và thêm lại.',
     'cashiers.made.done': 'Tôi đã lưu',
     'till.refusal.SESSION_NOT_YOURS':
       'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',

@@ -37,6 +37,15 @@ const which = (long = '') => ({
   },
 });
 
+const first = {
+  passwordSignIn: {
+    choosePassword: true as const,
+    company: 'main',
+    companyName: 'Larkspur Coffee Roasters (sample)',
+    name: 'Mai Sample',
+  },
+};
+
 export default defineEntry({
   id: 'password-sign-in',
   title: 'Sign in with a name and a password',
@@ -88,6 +97,35 @@ export default defineEntry({
       kind: 'other',
       label: 'They fit more than one company',
       render: form(which(), SENT),
+      alone: true,
+    },
+    {
+      id: 'first',
+      kind: 'other',
+      label: 'With a temporary passphrase: choose your own password',
+      render: form(first, SENT),
+      alone: true,
+    },
+    {
+      id: 'first-weak',
+      kind: 'other',
+      label: 'The new password is easy to guess',
+      render: form(
+        {
+          passwordSignIn: ({ newPassword }) =>
+            newPassword === undefined
+              ? first.passwordSignIn
+              : refused(400, 'VALIDATION_ERROR', 'no', {
+                  field: 'newPassword',
+                  reason: 'guessable',
+                }),
+        },
+        [
+          ...SENT,
+          ['#signin-own', 'password password'],
+          '[data-test=signin-first-save]',
+        ]
+      ),
       alone: true,
     },
     {

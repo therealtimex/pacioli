@@ -603,6 +603,7 @@ test('414 page: what needs the key itself says so where its form would stand', a
     credentials: { credentials: [] },
     approvalSettings: { settings: { ownerApproverName: 'Sample Owner' } },
     cashiers: { cashiers: [], oldUntil: '2027-01-15' },
+    users: { users: [], isCopy: false },
     agentAccess: { company: { keyInUseAt: null } },
     companies: {
       owner: true,
@@ -614,7 +615,6 @@ test('414 page: what needs the key itself says so where its form would stand', a
   };
   for (const [file, route, form] of [
     ['Credentials', '/settings/sign-ins', 'credentials-new'],
-    ['Cashiers', '/till/cashiers', 'cashiers-new'],
     ['Companies', '/companies', 'companies-new'],
   ])
     for (const lang of LANGS)

@@ -11,7 +11,6 @@ import { nextBlocked } from './lib/credentials';
 import { staysHere } from './lib/device';
 import { guard } from './lib/routeGuard';
 import { settingsEntry } from './lib/nav';
-import Cashiers from './pages/Cashiers.vue';
 import ApprovalRules from './pages/ApprovalRules.vue';
 import BooksCheck from './pages/BooksCheck.vue';
 import Asking from './pages/Asking.vue';
@@ -451,8 +450,8 @@ export const router = createRouter({
       component: () => tillPages().then((m) => m.TillSession),
       props: true,
     },
-    // #65: the company's cashiers (the approver only).
-    { path: '/till/cashiers', name: 'till-cashiers', component: Cashiers },
+    // #65, issue 414: the Users page, at its cashiers (the owner only).
+    { path: '/till/cashiers', name: 'till-cashiers', component: Credentials },
     // #95: named approvers and viewers (the owner only), from Settings.
     {
       path: '/settings/sign-ins',

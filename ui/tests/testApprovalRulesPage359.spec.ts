@@ -826,7 +826,7 @@ test('359 page: revoked with the confirmation: only a new sign-in is left to mak
   try {
     const said = page.text('rules-sign-ins');
     t.ok(said.includes('Mai Sample: the sign-in is revoked'), said);
-    t.ok(said.includes('make a new sign-in under Sign-ins'));
+    t.ok(said.includes('make a new sign-in under Users'));
     t.notOk(said.includes('revoke the old'), 'that is done');
     t.ok(
       flat(page.root).includes('Amounts split over different'),

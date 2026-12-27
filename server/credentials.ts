@@ -258,7 +258,7 @@ export async function makeCredential(
     if (held)
       throw new AgentToolError(
         'VALIDATION_ERROR',
-        `fullName: ${held}, a sign-in of ${fullName} that doesn't count any more, still has this name. Make a new one in its place (Sign-ins, "Make a new one"), or revoke it first.`,
+        `fullName: ${held}, a sign-in of ${fullName} that doesn't count any more, still has this name. Make a new one in its place (Users, "Make a new one"), or revoke it first.`,
         { field: 'fullName', credential: held }
       );
     if (taken)

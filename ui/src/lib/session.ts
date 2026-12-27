@@ -50,6 +50,8 @@ interface Stored {
   credential?: string | null;
   /** Issue 360: signed in at the approval listener's address. */
   device?: boolean;
+  /** Issue 414: this browser came in with a name and a password. */
+  isPassword?: boolean;
 }
 
 function readSession(): Stored | null {
@@ -120,6 +122,8 @@ export const session = reactive({
     ? stored.role
     : 'approver') as Role,
   cashier: null as CashierSelf | null,
+  /** Issue 414: this browser came in with a name and a password. */
+  isPassword: stored?.isPassword === true,
   /**
    * #95: the credential signed in: `owner` (the company's approver key) or
    * a named approver's or viewer's `APC-…` (whose name is the sign-in's:
@@ -198,7 +202,8 @@ export function signIn(
   role: Role = 'approver',
   cashier: CashierSelf | null = null,
   credential: string | null = null,
-  device = false
+  device = false,
+  isPassword = false
 ) {
   // #46: what the last session loaded was for its company: never carried
   // over to this one (switching company is signing in with its token).
@@ -218,6 +223,7 @@ export function signIn(
   session.cashier = role === 'cashier' ? cashier : null;
   session.credential = credential;
   session.device = device;
+  session.isPassword = isPassword;
   session.notice = '';
   const kept: Stored = {
     token,
@@ -226,6 +232,7 @@ export function signIn(
     cashier: session.cashier,
     credential,
     device,
+    isPassword,
   };
   try {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(kept));
@@ -258,6 +265,7 @@ export function signOut(notice = '') {
   session.cashier = null;
   session.credential = null;
   session.device = false;
+  session.isPassword = false;
   session.company = null;
   session.companyCopy = null;
   session.companyView = null;

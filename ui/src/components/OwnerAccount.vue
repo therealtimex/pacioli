@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Issue 414: the owner's own name and password, on the Sign-ins page. Made
+ * Issue 414: the owner's own name and password, on the Users page. Made
  * once with the approver key, then the key stays put away; changed with the
  * password itself; forgotten, made anew with the key. Below it, the browsers
  * that are signed in with it, each with End: what was approved there and hasn't

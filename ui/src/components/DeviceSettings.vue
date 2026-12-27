@@ -35,6 +35,7 @@ import {
 import { appVersion, build } from '../lib/build';
 import { knownLimitsPage } from '../../../utils/knownLimits';
 import { storageWorks } from '../lib/deviceSettings';
+import MyPassword from './MyPassword.vue';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import Select from './ui/Select.vue';
 import Input from './ui/Input.vue';
@@ -157,6 +158,7 @@ onMounted(countNotices);
       <strong class="block">{{ t('settings.device.storage.title') }}</strong>
       {{ t('settings.device.storage.text') }}
     </Alert>
+    <MyPassword v-if="session.isPassword" />
 
     <SettingsGroup
       id-base="dev-look"

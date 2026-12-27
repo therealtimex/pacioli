@@ -1,6 +1,6 @@
 /**
  * Issue 398 on the pages: cashiers whose sign-in the owner's key hasn't
- * signed, on Home and Cashiers; "Make a new one", which ends the old in the
+ * signed, on Home and on the Users page; "Make a new one", which ends the old in the
  * same step; and what the approver of a till session reads about the sign-in
  * it was opened with. The server is mocked, every name and token made up.
  */
@@ -18,7 +18,7 @@ import type { TestNode } from './sfc';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const src = path.resolve(__dirname, '../src');
-const TOKEN = `pacioli-cashier-${'0'.repeat(62)}bc`;
+const PASSPHRASE = 'sampl-epass-phras-eonly-shown';
 const g = globalThis as Any;
 const hadWindow = 'window' in g;
 const hadNavigator = typeof navigator !== 'undefined';
@@ -75,13 +75,38 @@ const mount = (
         api: {
           cashiers: async () => ({ cashiers, oldUntil }),
           agentAccess: async () => ({ company: { keyInUseAt: 'x' } }),
-          newCashier: async (_: string, body: Any) => {
+          users: async () => ({
+            isCopy: false,
+            users: cashiers.map((c) => ({
+              signIn: c.id,
+              kind: 'cashier',
+              name: c.fullName,
+              madeAt: c.madeAt,
+              madeBy: c.madeBy,
+              password: 'none',
+              expiresAt: null,
+              hasOldKey: true,
+              makeNew: !!c.makeNew,
+              firstSignInAt: null,
+              isSeen: false,
+              wrongTries: 0,
+              browsers: [],
+              openSession: c.openSession ?? null,
+            })),
+          }),
+          newUser: async (_: string, body: Any) => {
             calls.push(['make', body]);
-            return { cashier: cashier(9, body.fullName), token: TOKEN };
+            return {
+              signIn: 'CSH-9',
+              kind: body.kind,
+              name: body.fullName,
+              passphrase: PASSPHRASE,
+              expiresAt: '2026-12-29T02:00:00.000Z',
+            };
           },
-          revokeCashier: async (_: string, id: string) => {
-            calls.push(['revoke', id]);
-            return { cashier: ANN };
+          userAct: async (_: string, id: string, act: string, body: Any) => {
+            calls.push([act, [id, body.reason]]);
+            return {};
           },
         },
         token: () => 'made-up-key',
@@ -100,18 +125,15 @@ const type = (n: TestNode | undefined, value: string) => {
 };
 const flat = (n: TestNode) => textOf(n).replace(/\s+/g, ' ').trim();
 
+const PAGE = 'components/UsersPeople.vue';
 for (const lang of ['en', 'vi', 'pl'] as Lang[])
-  test(`398 page: Cashiers, in ${lang}`, async (t) => {
+  test(`398 page: the cashiers on Users, in ${lang}`, async (t) => {
     const m = words(lang);
     const say = (k: string, p: Record<string, string> = {}) =>
       Object.entries(p).reduce((s, [a, b]) => s.split(`{${a}}`).join(b), m[k]);
     asOwner(lang);
     const calls: [string, Any][] = [];
-    const page = await mount(
-      'pages/Cashiers.vue',
-      { route: '/till/cashiers' },
-      calls
-    );
+    const page = await mount(PAGE, {}, calls);
     await settle();
     const notice = page.text('cashiers-old');
     t.ok(notice.includes(say('cashiers.old.text', { names: 'Sample Ann' })));
@@ -125,69 +147,81 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
     t.notOk(/\{\w+\}/.test(notice), 'every gap filled');
     t.equal(page.byTest('cashiers-open').length, 0, 'no button to this page');
     t.deepEqual(
-      page.byTest('cashiers-make-new-why').map(flat),
-      [m['cashiers.old.none'], m['cashiers.old.changedRow']],
+      page.byTest('user-state').map(flat),
+      [
+        m['cashiers.old.none'],
+        m['users.state.none'],
+        m['cashiers.old.changedRow'],
+      ],
       'each row says why'
     );
-    t.deepEqual(page.byTest('cashiers-changed-do').map(flat), [
+    t.deepEqual(page.byTest('user-changed').map(flat), [
       m['cashiers.old.changedDo'],
     ]);
     const buttons = (row: number) =>
-      allNodes(page.byTest('cashiers-row')[row])
+      allNodes(page.byTest('user-row')[row])
         .map((n) => String(n.props['data-test']))
-        .filter((id) => /^cashiers-re(new|voke)$/.test(id));
+        .filter((id) =>
+          /^user-(make-new|passphrase|end-old-key|remove)$/.test(id)
+        );
     t.deepEqual(
       [0, 1, 2].map(buttons),
       [
-        ['cashiers-renew', 'cashiers-revoke'],
-        ['cashiers-revoke'],
-        ['cashiers-revoke', 'cashiers-renew'],
+        ['user-make-new', 'user-remove'],
+        ['user-passphrase', 'user-remove'],
+        ['user-remove', 'user-make-new'],
       ],
-      'a changed one: first Revoke'
+      'no password for one that is not signed; a changed one: first Remove'
     );
 
-    await page.clickWhere('data-test', 'cashiers-renew');
-    const asked = page.text('cashiers-revoke-confirm');
-    t.ok(asked.includes(say('credentials.renewTitle', { name: 'Sample Ann' })));
-    t.ok(asked.includes(say('cashiers.renewWhat', { name: 'Sample Ann' })));
+    await page.clickWhere('data-test', 'user-make-new');
+    const asked = page.text('users-asked');
+    t.ok(
+      asked.includes(say('users.ask.make-new.title', { name: 'Sample Ann' }))
+    );
+    t.ok(
+      asked.includes(say('users.ask.make-new.what', { name: 'Sample Ann' }))
+    );
     t.equal(
-      page.text('cashiers-open-session').trim(),
+      page.text('users-asked-session').trim(),
       say('cashiers.openSession', { session: 'TS-0004' }),
       'the open session is said before'
     );
-    t.equal(page.byTest('cashiers-renew-changed').length, 0);
-    await page.click('cashiers-revoke-send');
-    t.deepEqual(calls, [], 'a reason first');
-    type(page.where('id', 'cashiers-revoke-reason')[0], 'I know them');
-    await settle();
-    await page.click('cashiers-revoke-send');
+    t.equal(page.byTest('users-asked-changed').length, 0);
+    await page.click('users-asked-yes');
     await settle();
     t.deepEqual(
-      calls.map(([what, { fullName, replaces, reason }]) => [
+      calls.map(([what, { kind, fullName, replaces }]) => [
         what,
+        kind,
         fullName,
         replaces,
-        reason,
       ]),
-      [['make', 'Sample Ann', ANN.id, 'I know them']],
+      [['make', 'cashier', 'Sample Ann', ANN.id]],
       'one request that does both'
     );
-    t.equal(page.one('cashiers-token')?.props.value, TOKEN, 'shown once');
-    await page.click('cashiers-made-close');
-    t.equal(page.byTest('cashiers-token').length, 0);
+    t.equal(
+      page.text('passphrase').replace(/[\s-]/g, ''),
+      PASSPHRASE.replace(/-/g, ''),
+      'shown once'
+    );
+    await page.click('passphrase-close');
+    t.equal(page.byTest('passphrase').length, 0);
 
     calls.length = 0;
-    await page.clickWhere('data-test', 'cashiers-revoke');
+    await page.clickWhere('data-test', 'user-remove');
     t.ok(
       page
-        .text('cashiers-revoke-confirm')
-        .includes(say('cashiers.revokeTitle', { name: 'Sample Ann' })),
-      'Revoke is Revoke again'
+        .text('users-asked')
+        .includes(say('users.ask.remove.title', { name: 'Sample Ann' }))
     );
-    type(page.where('id', 'cashiers-revoke-reason')[0], 'unknown');
+    await page.click('users-asked-yes');
+    t.deepEqual(calls, [], 'a reason first');
+    type(page.where('id', 'users-reason')[0], 'unknown');
     await settle();
-    await page.click('cashiers-revoke-send');
-    t.deepEqual(calls, [['revoke', ANN.id]]);
+    await page.click('users-asked-yes');
+    await settle();
+    t.deepEqual(calls, [['remove', [ANN.id, 'unknown']]]);
     page.unmount();
   });
 
@@ -196,16 +230,11 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
     const m = words(lang);
     asOwner(lang);
     for (const waits of [true, undefined] as const) {
-      const page = await mount(
-        'pages/Cashiers.vue',
-        { route: '/till/cashiers' },
-        [],
-        [{ ...ANN, sessionWaits: waits }]
-      );
+      const page = await mount(PAGE, {}, [], [{ ...ANN, sessionWaits: waits }]);
       await settle();
-      await page.clickWhere('data-test', 'cashiers-renew');
+      await page.clickWhere('data-test', 'user-make-new');
       t.equal(
-        page.text('cashiers-open-session').trim(),
+        page.text('users-asked-session').trim(),
         m[waits ? 'cashiers.sessionWaits' : 'cashiers.openSession']
           .split('{session}')
           .join('TS-0004'),
@@ -241,13 +270,13 @@ test('398 page: on Home, short; and the question for a changed one', async (t) =
   t.notOk(said.includes('closing time'), 'the rest is on the Cashiers page');
   home.unmount();
 
-  const page = await mount('pages/Cashiers.vue', { route: '/till/cashiers' });
+  const page = await mount(PAGE);
   await settle();
-  const forChanged = page.byTest('cashiers-renew')[1];
+  const forChanged = page.byTest('user-make-new')[1];
   (forChanged.props.onClick as () => void)();
   await settle();
   t.equal(
-    page.text('cashiers-renew-changed').trim(),
+    page.text('users-asked-changed').trim(),
     m['cashiers.renewChanged'],
     'asked for the changed one: first why'
   );

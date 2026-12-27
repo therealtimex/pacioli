@@ -77,6 +77,8 @@ function mocks(answer: Any, calls: [string, Any][] = []) {
       return answer;
     },
     approvalSettings: async () => ({ settings: { ownerApproverName: 'O' } }),
+    users: async () => ({ users: [], isCopy: false }),
+    cashiers: async () => ({ cashiers: [], oldUntil: '2027-01-15' }),
     newCredential: async (_: string, body: Any) => {
       calls.push(['make', body]);
       return {

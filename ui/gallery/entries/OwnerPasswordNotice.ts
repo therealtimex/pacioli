@@ -31,6 +31,6 @@ export default defineEntry({
   notApplicable: {
     disabled: 'The button can always be pressed.',
     loading: 'Nothing is shown before it is read.',
-    error: 'A read that fails says nothing here; the Sign-ins page says it.',
+    error: 'A read that fails says nothing here; the Users page says it.',
   },
 });

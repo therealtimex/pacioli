@@ -90,7 +90,8 @@ const confirm = () =>
         await signOnDevice(options)
       );
       rememberUsed(props.by);
-      newToken.value = result.token ?? '';
+      isPassphrase.value = !!result.passphrase;
+      newToken.value = result.passphrase ?? result.token ?? '';
     } catch (err) {
       emit('hold', false);
       throw err;
@@ -99,6 +100,8 @@ const confirm = () =>
   });
 /** A new sign-in's token: only this answer has it. */
 const newToken = ref('');
+/** Issue 414: a user's temporary passphrase instead. */
+const isPassphrase = ref(false);
 const discard = () =>
   run(async () => {
     await api.discardChanges(token(), {
@@ -182,7 +185,9 @@ const nameOf = (id: string) => {
       </p>
     </div>
     <template v-if="newToken">
-      <Alert tone="ok">{{ t('device.change.token') }}</Alert>
+      <Alert tone="ok">{{
+        t(isPassphrase ? 'device.change.passphrase' : 'device.change.token')
+      }}</Alert>
       <p class="id break-all" data-test="new-token">{{ newToken }}</p>
       <Button
         size="sm"

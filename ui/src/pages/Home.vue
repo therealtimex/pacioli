@@ -91,6 +91,7 @@ import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import RecurringOpenNotice from '../components/RecurringOpenNotice.vue';
 import NoteTotalsNotice from '../components/NoteTotalsNotice.vue';
+import FirstSignIns from '../components/FirstSignIns.vue';
 import OwnerPasswordNotice from '../components/OwnerPasswordNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
@@ -1165,6 +1166,8 @@ onMounted(() => {
     <!-- Needs you: one StateBlock throughout, so it says "Loaded" once
          it's in; NeedsYou brings its own heading when ready. -->
     <div class="space-y-3" data-test="home-waiting">
+      <!-- Issue 414: who signed in for the first time, until it is seen. -->
+      <FirstSignIns v-if="isOwnerSignIn()" />
       <h2
         v-if="needsState !== 'ready'"
         id="home-needs-wait"

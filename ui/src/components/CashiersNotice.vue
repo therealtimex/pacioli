@@ -3,7 +3,7 @@
  * Issue 398: the cashiers whose sign-in the owner's key hasn't signed. They
  * still open the till in this version; the owner makes them new ones before a
  * version comes that refuses the old. On the owner's Home (under "Needs you")
- * it is short and leads to the Cashiers page; there each row has its button.
+ * it is short and leads to the Users page; there each row has its button.
  */
 import { computed } from 'vue';
 import { toMakeNew } from '../lib/cashiers';

@@ -40,7 +40,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'OwnerAccount.vue',
   about:
-    'On the Sign-ins page, the owner’s only (issue 414). Made once with the approver key, which can then be put away; changed with the password itself; forgotten, made anew with the key. Below, every browser signed in with it, with End.',
+    'On the Users page, the owner’s only (issue 414). Made once with the approver key, which can then be put away; changed with the password itself; forgotten, made anew with the key. Below, every browser signed in with it, with End.',
   states: [
     {
       id: 'default',

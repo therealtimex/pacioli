@@ -79,11 +79,11 @@ export default language({
     'signin.password.another': 'Sign in as somebody else',
     'signin.password.session':
       'You stay signed in in this browser tab until you sign out or close it, and at most a day without using it.',
-    'signin.password.forgotten': 'Forgot your password, or have a key?',
+    'signin.password.forgotten': 'Are you the owner, or do you have a key?',
     'signin.password.useKey': 'Use a key',
     'signin.password.usePassword': 'Use your name and password',
     'signin.password.anewWithKey':
-      'Forgot the owner’s password? Sign in with the approver key and make a new one on the Sign-ins page.',
+      'Forgot the owner’s password? Sign in with the approver key and make a new one on the Users page.',
     'signin.password.offer':
       'Owner? Sign in with this key now to make your own name and password. Keep the key safe afterwards: it is still needed for a forgotten password, to add a company or a person, for passkeys, and for copies and older files.',
     'signin.password.notPrivate':
@@ -113,6 +113,131 @@ export default language({
       'Type your password again for this: it lasts longer than your sign-in. Nothing was changed.',
     'password.refused.ended':
       'This sign-in has ended: it was ended by the owner, the password was changed, or it wasn’t used for a day. Sign in again.',
+    // Issue 414: viewers and cashiers with a name and a password.
+    'signin.password.askOwner':
+      'Forgot your password? Ask the owner for a new temporary passphrase.',
+    'signin.first.title': 'Welcome, {name}',
+    'signin.first.what':
+      'The passphrase fits. Now choose your own password: only you will know it, and the passphrase stops working.',
+    'signin.first.save': 'Save it and sign in',
+    'password.same': 'Choose another than the passphrase that you were given.',
+    'myPassword.title': 'Your password',
+    'till.who.is': '{name} is signed in',
+    'till.who.out':
+      '{name} is signed out. The next cashier signs in with their own name and password.',
+    'till.who.signOutOf': 'Sign out {name}',
+    'device.change.passphrase':
+      'Done. This is the temporary passphrase, shown once: write it down and give it to the person, in person or by phone. It works once, for 24 hours. Never give it to an agent.',
+    'passkeys.what.user': 'A new viewer with a password',
+    'passkeys.what.passphrase': 'A new temporary passphrase for a viewer',
+    'users.list': 'Viewers and cashiers',
+    'users.count.one': '{count} person',
+    'users.count.other': '{count} people',
+    'users.none':
+      'Nobody but you yet. Add a viewer, who reads the books, or a cashier, who uses the till.',
+    'users.group.viewer': 'Viewers',
+    'users.group.cashier': 'Cashiers',
+    'users.role.viewer': 'Viewer',
+    'users.role.cashier': 'Cashier',
+    'users.role.approver': 'Approver',
+    'users.roleHelp.viewer':
+      'Reads the statements, ledgers, budgets and the approvals list, and changes nothing. Signs in with a name and a password.',
+    'users.roleHelp.cashier':
+      'Uses only the till: no approvals, no books. Signs in with a name and a password.',
+    'users.roleHelp.approver':
+      'Decides, posts and drafts under their own name. For now signs in with a key, not with a password.',
+    'users.add.title': 'Add a person',
+    'users.add.approver':
+      'An approver gets a key, not a password, for now. You make it further down on this page, signed in with the approver key.',
+    'users.add.toApprover': 'Go to the approver’s key',
+    'users.add.nameHelp':
+      'They sign in with this name, and what they do is recorded under it. Each name is for one person.',
+    'users.add.next':
+      'Next you see a temporary passphrase, once. You give it to them, and they choose their own password with it.',
+    'users.add.taken':
+      'Somebody signs in here with this name already. Use another one, such as with a second name.',
+    'users.add.send.viewer': 'Add the viewer',
+    'users.add.send.cashier': 'Add the cashier',
+    'users.agent.willNeed':
+      'This is the first person beside you: from then on your agent needs its own key on this computer too. You connect it in the next step.',
+    'users.agent.keyInUse':
+      'Your agent already sends its key: nothing changes for it.',
+    'users.cloud':
+      'At this address viewers and cashiers can’t get in: RealTimeX lets only you through. They sign in on the computer that runs Pacioli, or at an address of your own that leads to it and starts with https.',
+    'users.once.title': '{name}’s temporary passphrase',
+    'users.once.give':
+      'Give it to them in person or by phone. It is shown only now.',
+    'users.once.works':
+      'It works once, until {at}. {name} then chooses their own password.',
+    'users.once.how':
+      'On the sign-in page they type their name and this passphrase. Capitals, spaces and dashes don’t matter.',
+    'users.once.noAgent':
+      'Never give it to an agent or write it in a chat with one: whoever has it first signs in as this person.',
+    'users.once.lost':
+      'Lost, or closed too early? Press “Make a new one” beside the person on this page. This one then stops working.',
+    'users.once.done': 'I’ve passed it on or written it down',
+    'users.once.after':
+      '{name} can sign in now, once, with the passphrase. If it got lost, press “Make a new one” beside the name.',
+    'users.state.none': 'Signs in with a key, as before',
+    'users.state.waits': 'Waits for the first sign-in, until {at}',
+    'users.state.late':
+      'The passphrase wasn’t used in its 24 hours and no longer works',
+    'users.state.own': 'Signs in with their own password',
+    'users.both': 'The old key works too, until you end it.',
+    'users.first': 'First signed in {at}.',
+    'users.last': ' Last used {at}.',
+    'users.madeBy': 'Added {at}, by {by}',
+    'users.session': 'Till session {session} isn’t posted yet.',
+    'users.sessionWaits':
+      'Till session {session} is closed and waits for you to approve and post it.',
+    'users.browser': 'A browser, since {at}, last used {seen}',
+    'users.browserEndOf': 'End {name}’s browser signed in since {at}',
+    'users.do.give': 'Give a password',
+    'users.do.again': 'Make a new one',
+    'users.do.make-new': 'Make a new one',
+    'users.do.reset': 'Forgot the password',
+    'users.do.end-old-key': 'End the old key',
+    'users.do.confirm': 'Seen',
+    'users.do.remove': 'Remove',
+    'users.ask.passphrase.title': 'A new passphrase for {name}?',
+    'users.ask.passphrase.what':
+      'The password that {name} has now ends, and so does every browser signed in with it. You see the new passphrase once.',
+    'users.ask.passphrase.yes': 'Make the passphrase',
+    'users.ask.make-new.title': 'Make {name} a new sign-in?',
+    'users.ask.make-new.what':
+      'Only if you know {name}. The old sign-in ends at once. In its place they get a password: you see the temporary passphrase once.',
+    'users.ask.make-new.yes': 'Make a new one',
+    'users.ask.end-old-key.title': 'End {name}’s old key?',
+    'users.ask.end-old-key.what':
+      'The key stops working at once, everywhere, and can’t come back. {name} goes on with their password.',
+    'users.ask.end-old-key.yes': 'End the old key',
+    'users.ask.remove.title': 'Remove {name}?',
+    'users.ask.remove.what':
+      '{name} is out from the next step on, in every browser and with an old key too. What they did stays recorded. To let them back in, add them again.',
+    'users.ask.remove.yes': 'Remove',
+    'users.done.confirm': '{name}’s first sign-in is marked as seen.',
+    'users.done.end': '{name} is signed out there. The password still works.',
+    'users.done.end-old-key': '{name}’s old key has ended.',
+    'users.done.remove': '{name} is removed and can’t get in any more.',
+    'users.reason.make': 'Added on the Users page',
+    'users.reason.passphrase': 'A new passphrase on the Users page',
+    'users.reason.make-new': 'Made new on the Users page',
+    'users.reason.end-old-key': 'Signs in with a password now',
+    'users.reason.confirm': 'Seen by the owner',
+    'users.reason.end': 'Ended by the owner',
+    'users.home.who.viewer':
+      '{name}, a viewer, signed in for the first time {at}.',
+    'users.home.who.cashier':
+      '{name}, a cashier, signed in for the first time {at}.',
+    'users.home.notThem': 'It wasn’t {name}: new passphrase',
+    'users.home.how':
+      'They are in already; “Seen” only takes this off Home. “End” signs that browser out, but the password still works. If it wasn’t them, make a new passphrase: that ends the password and every browser.',
+    'users.tries.one':
+      'There was {count} wrong try with this name since the last sign-in.',
+    'users.tries.other':
+      'There were {count} wrong tries with this name since the last sign-in.',
+    'users.home.title.one': '{count} first sign-in to look at',
+    'users.home.title.other': '{count} first sign-ins to look at',
     'ownerAccount.title': 'Your name and password',
     'signin.password.offerAway':
       'Don’t have the key on this device? Make your password on the computer that runs Pacioli, then come back here and sign in with it. Never send the key through an agent or a chat.',
@@ -144,7 +269,7 @@ export default language({
     'ownerAccount.signOutNow': 'Sign out and use my password',
     'ownerAccount.changed': 'Your password was changed.',
     'ownerAccount.reason.make': 'The owner’s own name and password',
-    'ownerAccount.reason.end': 'Ended on the Sign-ins page',
+    'ownerAccount.reason.end': 'Ended on the Users page',
     'ownerAccount.browsers': 'Signed in now',
     'ownerAccount.noBrowsers': 'No browser is signed in with your password.',
     'ownerAccount.browser.this': 'This browser, since {at}',
@@ -204,7 +329,7 @@ export default language({
     'till.session.why.browser':
       'The session’s batch can’t post as it is: the owner ended the browser it was approved in.',
     'agentAccess.reason.owner_key':
-      'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Sign-ins page end every browser. Change your password too: whoever got the key from your browser may have seen it typed. Take the key out of your agent and give it its agent key.',
+      'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Users page end every browser. Change your password too: whoever got the key from your browser may have seen it typed. Take the key out of your agent and give it its agent key.',
     'agentAccess.short.owner_key':
       'The key of your signed-in browser, sent by the agent',
     'settings.log.action.owner_account_set':
@@ -2119,7 +2244,7 @@ export default language({
     'copy.does.oldKeys': 'The keys used until now stop working in this file at once, yours and your agent’s. Your books keep theirs.',
     'copy.does.once': 'You see the new keys once, on this page. Keep them before you leave it.',
     'copy.does.booksKeys': 'This file gets new keys at once, because a copy knows the ones in use now. Those stop working here, yours and your agent’s, and an approval given with them for something not posted yet has to be given again.',
-    'copy.does.signIns': 'If other people approve or view here with a sign-in of their own, those sign-ins stop working in this file too. Make them new ones afterwards, under Settings, Sign-ins. Cashiers keep theirs.',
+    'copy.does.signIns': 'If other people approve or view here with a sign-in of their own, those sign-ins stop working in this file too. Make them new ones afterwards, under Settings, Users. Cashiers keep theirs.',
     'copy.does.books': 'Pacioli works with it as your books from then on.',
     'copy.does.posted': 'Documents posted while it was a copy stay in it: {count}, the last dated {date}.',
     'copy.does.nothingPosted': 'Nothing was posted while it was a copy.',
@@ -2443,7 +2568,7 @@ export default language({
     'settings.agentSet.people.agentKey': 'Agent key',
     'settings.agentSet.people.agentKeyValue':
       'How your agent signs in to these books.',
-    'settings.agentSet.people.signIns': 'Sign-ins',
+    'settings.agentSet.people.signIns': 'Users',
     'settings.agentSet.people.signInsValue': 'Named approvers and viewers.',
     'settings.agentSet.people.cashiers': 'Cashiers',
     'settings.agentSet.terms.days.one': '{count} day',
@@ -6867,7 +6992,7 @@ export default language({
     'own.note.cashiersWayOut':
       'If there is no other approver, reject this batch. Then {name} signs in at the till and asks for approval again on the session’s page, and you can approve that one.',
     'own.note.countedWayOut':
-      'If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings. This batch can then be approved.',
+      'If there is no other approver, the owner can add one under Users, or turn “Require a second approver” off in Settings. This batch can then be approved.',
     'own.note.twoWayOut':
       'If only the two of you can approve, reject this batch. Then {name} asks for approval again on the session’s page, and {second} can approve that one.',
     'own.note.delegate':
@@ -6928,9 +7053,9 @@ export default language({
     'lapsed.keyReplaced':
       'Pacioli recorded on {at} that the approver key was replaced, and no sign-in from before that counts any more.',
     'lapsed.unverified':
-      'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
+      'If the owner knows the person, they make them a new sign-in under Settings, Users. If not, the owner revokes it.',
     'lapsed.unverifiedTill':
-      'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. The till session’s page says whether the session can be finished.',
+      'If the owner knows the person, they make them a new sign-in under Settings, Users. The till session’s page says whether the session can be finished.',
     'lookAgain.changed':
       'This request has changed. It is now: {status}',
     'lapsed.againHere':
@@ -6940,7 +7065,7 @@ export default language({
     'lapsed.revokedRecord': 'Recorded:',
     'lapsed.revoked':
       '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing. Ask for it again: another approver decides the new request.',
-    'settings.signIns.title': 'Sign-ins for other people',
+    'settings.signIns.title': 'Users',
     'settings.signIns.intro':
       'Named approvers decide, post and draft under their own name; viewers read the books. Make or revoke a sign-in, and see what each one read.',
     'settings.signIns.open': 'Open sign-ins',
@@ -7098,9 +7223,9 @@ export default language({
     'rules.signInsAgain.title':
       'Some people the rules name can’t approve now',
     'rules.signInsAgain.help':
-      'Two steps for each: under Sign-ins, revoke the old sign-in if it isn’t revoked yet, and make a new one. Then change the rule here so that it names the new one.',
+      'Two steps for each: under Users, revoke the old sign-in if it isn’t revoked yet, and make a new one. Then change the rule here so that it names the new one.',
     'rules.signInsAgain.helpNew':
-      'Two steps for each: make a new sign-in under Sign-ins. Then change the rule here so that it names the new one.',
+      'Two steps for each: make a new sign-in under Users. Then change the rule here so that it names the new one.',
     'rules.signInsAgain.before':
       '{names}: make a new sign-in before you name them in a rule.',
     'rules.signIn.same':
@@ -7260,7 +7385,7 @@ export default language({
     'rules.olderFile.endsAgain':
       '{name}: you revoked this sign-in on {at}, after this backup. Going on revokes it again.',
     'rules.olderFile.others':
-      'Pacioli can’t tell about every sign-in you revoked after this backup, so somebody you shut out may be able to sign in again. Look through Sign-ins afterwards.',
+      'Pacioli can’t tell about every sign-in you revoked after this backup, so somebody you shut out may be able to sign in again. Look through Users afterwards.',
     'rules.olderFile.cannotBeMet':
       'Rule {rule}: nobody it names can approve in this file. What it covers can’t be approved or posted here any more. If that matters, put the newest good copy back instead.',
     'rules.noChange.older_file':
@@ -7296,7 +7421,7 @@ export default language({
     'rules.limits.older':
       'A Pacioli too old for these rules doesn’t open the company: it says which version it needs. Whatever was approved with an older one before is listed on this page.',
     'rules.limits.folder':
-      'If you put back the whole company folder from a backup of your own, older rules can come back with it, and so can sign-ins you revoked since. Pacioli can’t tell. Look at this page and at Sign-ins afterwards.',
+      'If you put back the whole company folder from a backup of your own, older rules can come back with it, and so can sign-ins you revoked since. Pacioli can’t tell. Look at this page and at Users afterwards.',
     'rules.limits.customs':
       'No rule covers customs papers for an import: any person who may approve can approve them, whatever the amount. The entries that book and pay the VAT are covered.',
     'rules.history.title':
@@ -7336,7 +7461,7 @@ export default language({
     'rules.refused.notWritten':
       'Your confirmation is recorded, but Pacioli can’t write the rules beside the company file, so it will ask again. Free some space, or let Pacioli write to the company’s folder, then confirm again.',
     'rules.refused.newSignIn':
-      'Somebody these rules name needs a new sign-in first. Make it under Sign-ins, then name that one. Nothing was saved.',
+      'Somebody these rules name needs a new sign-in first. Make it under Users, then name that one. Nothing was saved.',
     'rules.refused.yourSignInRevoked':
       'Your sign-in was revoked. Nothing was decided.',
     'rules.refused.yourSignInChanged':
@@ -8370,9 +8495,9 @@ export default language({
     'passkey.refused.notYours':
       'Somebody else asked for this change, so only they can confirm it.',
     'passkey.refused.signInEnded':
-      'This person’s sign-in has ended. So no passkey can be added or used with it. If they still work here, the owner makes them a new sign-in under Settings, Sign-ins.',
+      'This person’s sign-in has ended. So no passkey can be added or used with it. If they still work here, the owner makes them a new sign-in under Settings, Users.',
     'passkey.refused.signInUnverified':
-      'This person’s sign-in doesn’t count any more, because the owner’s key hasn’t signed it. So no passkey can be added or used with it. The owner makes them a new sign-in under Settings, Sign-ins.',
+      'This person’s sign-in doesn’t count any more, because the owner’s key hasn’t signed it. So no passkey can be added or used with it. The owner makes them a new sign-in under Settings, Users.',
     'passkey.refused.tooMany':
       'Too many changes wait for your passkey already. Confirm or discard some first.',
     'passkey.refused.notUsable':
@@ -8492,9 +8617,9 @@ export default language({
       'the approval rules ask for somebody else’s approval',
     'block.rulesNobody':
       'under the approval rules nobody can approve this now',
-    'credentials.title': 'Sign-ins',
+    'credentials.title': 'Users',
     'credentials.intro':
-      'People with a sign-in of their own. A named approver decides, posts and drafts under their own name; a viewer reads the books and changes nothing. Only you, the owner, make and revoke them.',
+      'Who comes into these books, and how. You are first, then viewers and cashiers, who sign in with a name and a password, then approvers with a key of their own. Only you, the owner, add and remove people.',
     'credentials.reasonRequired': 'Say why.',
     'credentials.owner.title': 'Your name as the owner',
     'credentials.owner.intro':
@@ -8504,7 +8629,7 @@ export default language({
       'Not set: the approver key decides under the name typed at sign-in.',
     'credentials.owner.name': 'Full name',
     'credentials.owner.saved': 'The approver key now decides as {name}.',
-    'credentials.make.title': 'Make a sign-in',
+    'credentials.make.title': 'Make an approver’s key',
     'credentials.make.kind': 'What the person does',
     'credentials.kind.approver': 'Approver',
     'credentials.kind.viewer': 'Viewer',
@@ -8532,9 +8657,9 @@ export default language({
     'credentials.made.added.viewer': '{name} can now sign in as a viewer.',
     'credentials.agentNow':
       'From now on your agent needs this company’s agent key on this computer too: a person signs in here with their own sign-in. Without the key, its calls are refused.',
-    'credentials.list': 'Who has a sign-in',
+    'credentials.list': 'Approvers, and everybody who left',
     'credentials.group.you': 'You and your agent',
-    'credentials.none': 'No named approvers or viewers yet.',
+    'credentials.none': 'No approver but you yet, and nobody has left.',
     'credentials.col.name': 'Name',
     'credentials.col.kind': 'Kind',
     'credentials.col.made': 'Made',
@@ -12992,7 +13117,7 @@ export default language({
     'till.held.signIn':
       'Nothing posts under this session’s approval: the owner’s key hadn’t signed the approver’s sign-in when it was checked.',
     'till.held.signInFirst':
-      'First, the owner revokes {name}’s sign-in in Settings, Sign-ins.',
+      'First, the owner revokes {name}’s sign-in in Settings, Users.',
     'till.held.signInCost':
       'Nothing else they approved that isn’t posted yet will post after that.',
     'till.held.signInThen':
@@ -13140,7 +13265,7 @@ export default language({
     'till.close.ownerCounts':
       'This is cashier {cashier}’s session',
     'till.close.ownerCountsSecond':
-      'If you count and close it, you are recorded with {cashier} as having made the request. This company requires a second approver, so you won’t be able to approve it: another approver must. If {cashier} can still sign in, let them close it. If there is no other approver, the owner can add one under Sign-ins, or turn “Require a second approver” off in Settings, before or after closing.',
+      'If you count and close it, you are recorded with {cashier} as having made the request. This company requires a second approver, so you won’t be able to approve it: another approver must. If {cashier} can still sign in, let them close it. If there is no other approver, the owner can add one under Users, or turn “Require a second approver” off in Settings, before or after closing.',
     'till.close.ownerCountsSelf':
       'This is cashier {cashier}’s session. If you count and close it, you are recorded with {cashier} as having made the request. You can still approve it; it is then recorded as approving your own work.',
     'till.close.ownerCountsUnknown':
@@ -13317,7 +13442,7 @@ export default language({
     'batch.secondNowAlone':
       'If there is no other approver, don’t ask again yet. {rest}',
     'batch.secondNowOff':
-      'The owner can add an approver under Sign-ins, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
+      'The owner can add an approver under Users, or turn “Require a second approver” off in Settings: this batch can then post as it is. Once a newer request replaces it, it never posts.',
     'batch.secondNowHeld':
       'It also holds a return that can’t post. The owner can turn the requirement off in Settings, post this batch up to that return, and discard the return.',
     'till.session.secondNow':
@@ -13349,9 +13474,9 @@ export default language({
     'till.session.secondNowAlone':
       'If there is no other approver and {cashier} can’t sign in, don’t ask again yet. {rest}',
     'till.session.wayLast':
-      'If that isn’t possible, the owner can add an approver under Sign-ins, or turn the requirement off in Settings.',
+      'If that isn’t possible, the owner can add an approver under Users, or turn the requirement off in Settings.',
     'till.session.wayNone':
-      'If there is none, the owner can add one under Sign-ins, or turn the requirement off in Settings.',
+      'If there is none, the owner can add one under Users, or turn the requirement off in Settings.',
     'till.session.rejectedBy':
       '{name} rejected this request. Ask {name} why before you ask for approval again. The new request takes the session’s drafts as they are now.',
     'till.session.needsNew':
@@ -14597,23 +14722,9 @@ export default language({
     'nav.tillCashiers': 'Cashiers',
     'nav.cardClearing': 'Card takings waiting',
     'cashiers.title': 'Cashiers',
-    'cashiers.intro':
-      'Each cashier signs in to the till with their own sign-in. Only the till opens with it: no approvals, no books. You can revoke one at any time.',
-    'cashiers.list': 'This company’s cashiers',
-    'cashiers.none':
-      'No cashiers yet. Until you add one, the till opens only with your sign-in.',
-    'cashiers.count.one': '{count} cashier',
-    'cashiers.count.other': '{count} cashiers',
-    'cashiers.col.name': 'Cashier',
-    'cashiers.col.made': 'Added',
-    'cashiers.col.state': 'Sign-in',
-    'cashiers.madeBy': '{at}, by {by}',
-    'cashiers.active': 'Active',
     'cashiers.revokedAt': 'Revoked {at} by {by}: {reason}',
     'cashiers.revoke': 'Revoke',
     'cashiers.revokeTitle': 'Revoke {name}’s sign-in?',
-    'cashiers.revokeWhat':
-      'From their next step the till refuses it. This can’t be undone: to let them back, add them again with a new sign-in.',
     'cashiers.refused.replaces':
       'That sign-in isn’t this cashier’s any more, or it was revoked. Nothing was changed. Load the page again.',
     'cashiers.old.title':
@@ -14668,20 +14779,10 @@ export default language({
       'Changed in the company file after the owner’s key signed it',
     'cashiers.revoked': '{name}’s sign-in is revoked.',
     'cashiers.added': '{name} added.',
-    'cashiers.reasonRequired': 'Say why.',
-    'cashiers.new.title': 'Add a cashier',
-    'cashiers.new.intro':
-      'You get their sign-in once, right after. Give it to them yourself; Pacioli never shows it again.',
     'cashiers.new.name': 'Cashier’s full name',
-    'cashiers.new.nameRequired': 'Enter the cashier’s name.',
     'cashiers.new.nameBad': 'Use 1 to 140 characters, on one line.',
-    'cashiers.new.send': 'Add the cashier',
-    'cashiers.made.title': '{name}’s sign-in',
     'cashiers.made.once':
       'This is the only time it’s shown. Copy it now and give it to the cashier.',
-    'cashiers.made.token': 'Cashier’s sign-in',
-    'cashiers.made.tokenHelp':
-      'Anyone with it can use the till as this cashier. If it’s lost, revoke it and add them again.',
     'cashiers.made.done': 'I’ve saved it',
     'till.refusal.SESSION_NOT_YOURS':
       'This session was opened by another cashier: only they can work in it.',
