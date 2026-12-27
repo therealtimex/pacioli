@@ -66,6 +66,7 @@ export async function countLinkedEntries(
     ...(await linkedEntries(original, earlier)),
     ...asIf,
   ]) {
+    if (await mendsTotal(original, entry)) continue;
     const skip = (why: NotCounted) =>
       out.not.push({ name: entry.name, notes: entry.notes, why });
     if (others) {
@@ -104,6 +105,38 @@ export async function countLinkedEntries(
     out.counted.push(entry);
   }
   return out;
+}
+
+/**
+ * Issue 413: an entry that puts a note's wrong total from Frappe Books right,
+ * between the party's account and where the difference stands. It isn't about
+ * VAT, so it isn't named among the entries that don't count for it. Such a note
+ * is one that the first opening here repaired (agent-tools/noteTotals.ts):
+ * linked to any other, the same entry was meant for something else.
+ */
+async function mendsTotal(
+  original: Invoice,
+  { left, notes }: LinkedEntry
+): Promise<boolean> {
+  const { roundOffAccount, discountAccount } =
+    original.fyo.singles.AccountingSettings!;
+  const others = [...left.keys()].filter((name) => name !== original.account);
+  if (
+    others.length !== 1 ||
+    left.size !== 2 ||
+    ![roundOffAccount, discountAccount].includes(others[0])
+  )
+    return false;
+  const repaired = await original.fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name'],
+    filters: {
+      source: 'repairReturnPostings',
+      referenceType: original.schemaName,
+      referenceName: ['in', notes],
+    },
+    limit: 1,
+  });
+  return repaired.length > 0;
 }
 
 /**

@@ -67,6 +67,10 @@
           "label": "Repaired With Round Off Residue"
         },
         {
+          "value": "NoteTotal",
+          "label": "Total Of Credit Or Debit Note"
+        },
+        {
           "value": "BankLineUnreconciled",
           "label": "Bank Line Unreconciled"
         },

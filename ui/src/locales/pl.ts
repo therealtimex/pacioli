@@ -12718,6 +12718,103 @@ export default language({
     'recurringOpen.answeredBy': '{by}, {when}',
     'recurringOpen.takeBack': 'Cofnij',
     'recurringOpen.said': 'Zapisano. Księgi się nie zmieniły.',
+    'noteTotals.mended.SalesInvoice':
+      'Frappe Books źle policzył sumę faktury korygującej sprzedaży {note}: jest na niej {paper}. Towar i podatki po odjęciu rabatu dają {right} i tak jest teraz w księgach.',
+    'noteTotals.mended.PurchaseInvoice':
+      'Frappe Books źle policzył sumę faktury korygującej zakupu {note}: jest na niej {paper}. Towar i podatki po odjęciu rabatu dają {right} i tak jest teraz w księgach.',
+    'noteTotals.mended.same':
+      'Kwota na dokumencie jest właściwa, ale ma odwrotny znak.',
+    'noteTotals.mended.SalesInvoice.more':
+      '{party} dostaje o {diff} więcej, niż podaje dokument: powiadom klienta i pokaż to księgowemu.',
+    'noteTotals.mended.SalesInvoice.less':
+      '{party} dostaje o {diff} mniej, niż podaje dokument: powiadom klienta i pokaż to księgowemu.',
+    'noteTotals.mended.PurchaseInvoice.more':
+      'Dług wobec {party} jest o {diff} niższy, niż podaje dokument: powiadom dostawcę i pokaż to księgowemu.',
+    'noteTotals.mended.PurchaseInvoice.less':
+      'Dług wobec {party} jest o {diff} wyższy, niż podaje dokument: powiadom dostawcę i pokaż to księgowemu.',
+    'noteTotals.toCorrect.SalesInvoice':
+      'Faktura korygująca sprzedaży {note} liczy się źle: saldo {party} jest za wysokie o {off}, zysk tak samo. Nic nie zmieniono. Agent może przygotować księgowanie, które to poprawi, a Ty je zatwierdzasz. Nie anuluj tej faktury i nie wystawiaj drugiej. Jeśli już to poprawiono, zaznacz to tutaj.',
+    'noteTotals.toCorrect.PurchaseInvoice':
+      'Faktura korygująca zakupu {note} liczy się źle: dług wobec {party} jest za wysoki o {off}, a zysk o tyle samo za niski. Nic nie zmieniono. Agent może przygotować księgowanie, które to poprawi, a Ty je zatwierdzasz. Nie anuluj tej faktury i nie wystawiaj drugiej. Jeśli już to poprawiono, zaznacz to tutaj.',
+    'noteTotals.gaveTooMuch.SalesInvoice':
+      'Faktura korygująca sprzedaży {note} oddaje o {diff} za dużo, bo Frappe Books źle policzył rabat. Księgi są zgodne z dokumentem. {party} zatrzymuje tę kwotę? Zaznacz to tutaj. Jeśli nie, najpierw powiadom klienta; potem agent może przygotować księgowanie.',
+    'noteTotals.gaveTooMuch.PurchaseInvoice':
+      'Faktura korygująca zakupu {note} odejmuje o {diff} za dużo, bo Frappe Books źle policzył rabat. Księgi są zgodne z dokumentem. {party} zgadza się na to? Zaznacz to tutaj. Jeśli nie, najpierw powiadom dostawcę; potem agent może przygotować księgowanie.',
+    'noteTotals.unproven.SalesInvoice':
+      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca sprzedaży {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest {where}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
+    'noteTotals.unproven.PurchaseInvoice':
+      'Saldo {party} może się nie zgadzać o {diff}. Faktura korygująca zakupu {note} podaje {paper}, a towar i podatki po odjęciu rabatu dają {right}. Prawdopodobnie zmieniono ją ręcznie w Frappe Books, więc Pacioli nie wie, co jest właściwe. Różnica jest {where}. Porównaj to z dokumentem i z ustaleniami, zanim wyślesz przypomnienie lub wyciąg rozrachunków albo zapłacisz. Suma jest właściwa? Zaznacz to tutaj. Jeśli nie, poproś księgowego o księgowanie korygujące i nie anuluj tej faktury.',
+    'noteTotals.discountsCancel.SalesInvoice':
+      'Faktura korygująca sprzedaży {note} oddała o {diff} więcej, niż wynosi jej część faktury {invoice}. Faktura dała jednak o {less} mniejszy rabat, niż wynika z jej procentów, więc możliwe, że {party} płaci za dużo. Nic nie zmieniono. Obejrzyj obie z księgowym, zanim poprosisz o zwrot pieniędzy.',
+    'noteTotals.discountsCancel.PurchaseInvoice':
+      'Faktura korygująca zakupu {note} odjęła o {diff} więcej, niż wynosi jej część faktury {invoice}. Faktura dała jednak o {less} mniejszy rabat, niż wynika z jej procentów, więc możliwe, że płacisz {party} za dużo. Nic nie zmieniono. Obejrzyj obie z księgowym, zanim zapłacisz lub rozliczysz.',
+    'noteTotals.left.SalesInvoice':
+      'Oddano {given}, a właściwie było {right}. {rest} nadal należy się {party}: wypłać to albo odlicz od następnej faktury. Jeśli ustalono coś innego, zapytaj księgowego.',
+    'noteTotals.left.PurchaseInvoice':
+      '{party}: zwrócono {given}, a właściwa kwota to {right}. {rest} nadal należy się Tobie: poproś o to albo odlicz od następnej faktury zakupu. Jeśli ustalono coś innego, zapytaj księgowego.',
+    'noteTotals.onAccount': 'na koncie {account}',
+    'noteTotals.onOther': 'na innym koncie',
+    'noteTotals.title': 'Korekty z Frappe Books',
+    'noteTotals.intro':
+      'Faktury korygujące, których sumę Frappe Books policzył źle albo których sumy Pacioli nie może ustalić. Wyjaśnij każdą, zanim poprosisz o pieniądze, zapłacisz lub wyślesz wyciąg rozrachunków.',
+    'noteTotals.none': 'Żadna korekta z Frappe Books nie ma złej sumy.',
+    'noteTotals.counts':
+      'Do wyjaśnienia: {open}. Poprawione, do obejrzenia: {mended}.',
+    'noteTotals.allAnswered': 'Na wszystkie korekty jest już odpowiedź.',
+    'noteTotals.group.open': 'Do wyjaśnienia',
+    'noteTotals.group.mended': 'Poprawione przy otwarciu pliku',
+    'noteTotals.tooHigh': 'Saldo za wysokie o {off}',
+    'noteTotals.paper': 'Na dokumencie',
+    'noteTotals.sum': 'Towar i podatki po odjęciu rabatu',
+    'noteTotals.cleared':
+      'Czy któryś z tych zapisów dotyczył tej korekty? Jeśli tak, już ją poprawiono.',
+    'noteTotals.showAll': 'Pokaż wszystkie korekty ({count})',
+    'noteTotals.seenAll': 'Oznacz wszystkie jako obejrzane ({count})',
+    'noteTotals.several': 'Korekty: {count}',
+    'noteTotals.answered': 'Z odpowiedzią: {count}',
+    'noteTotals.takeBack': 'Cofnij',
+    'noteTotals.takeBackOf': 'Cofnij odpowiedź: {note}',
+    'noteTotals.reason': 'Powód (zapisany z odpowiedzią)',
+    'noteTotals.needReason': 'Podaj powód.',
+    'noteTotals.changed':
+      'W międzyczasie coś się tu zmieniło, więc nic nie zapisano. Oto aktualna lista.',
+    'noteTotals.save': 'Zapisz',
+    'noteTotals.settingsValue': 'Korekty ze złą sumą i Twoje odpowiedzi',
+    'noteTotals.answer.seen.SalesInvoice': 'Obejrzane',
+    'noteTotals.answer.seen.PurchaseInvoice': 'Obejrzane',
+    'noteTotals.answer.corrected.SalesInvoice': 'Już poprawiono',
+    'noteTotals.answer.corrected.PurchaseInvoice': 'Już poprawiono',
+    'noteTotals.answer.kept.SalesInvoice': 'Klient zatrzymuje tę kwotę',
+    'noteTotals.answer.kept.PurchaseInvoice': 'Dostawca się zgodził',
+    'noteTotals.answer.right.SalesInvoice': 'Suma jest właściwa',
+    'noteTotals.answer.right.PurchaseInvoice': 'Suma jest właściwa',
+    'noteTotals.means.seen':
+      'To tylko usuwa pozycję z listy. Nie zapisuje, że kogoś powiadomiono.',
+    'noteTotals.means.seenBoth':
+      'Korekta zniknie z listy, a Pacioli przestanie ostrzegać o saldzie. Nie zapisuje to, że kogoś powiadomiono, i nic nie zostanie zaksięgowane.',
+    'noteTotals.means.corrected':
+      'Potwierdzasz, że księgi są już poprawione. Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie, a niczego nie zaksięguje.',
+    'noteTotals.means.kept':
+      'Księgi są już zgodne z dokumentem, więc nic nie zostanie zaksięgowane. Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie.',
+    'noteTotals.means.right':
+      'Pacioli przestanie wymieniać tę korektę i ostrzegać o saldzie. Nic nie zostanie zaksięgowane. Różnica {diff} zostaje {where}: pokaż to księgowemu, bo podatek na korekcie może być wtedy zły.',
+    'noteTotals.means.open':
+      'Korekta wróci na listę, a Pacioli znów będzie ostrzegać. Zaksięgowane zapisy się nie zmienią.',
+    'noteTotals.notice.open': 'Korekty z Frappe Books ze złą sumą: {count}',
+    'noteTotals.notice.openText':
+      'To, ile są winni ci klienci albo ile należy się tym dostawcom, może się nie zgadzać. Obejrzyj korekty, zanim poprosisz o pieniądze, zapłacisz lub wyślesz wyciąg rozrachunków.',
+    'noteTotals.notice.mended': 'Poprawione korekty z Frappe Books: {count}',
+    'noteTotals.notice.mendedText':
+      'Księgi są już właściwe, ale dokumenty u klientów lub dostawców podają co innego. Zobacz, kogo powiadomić.',
+    'noteTotals.notice.look': 'Obejrzyj korekty',
+    'noteTotals.doubt.title': 'To saldo może się nie zgadzać',
+    'noteTotals.doubt.titles': 'Niektóre z tych sald mogą się nie zgadzać',
+    'noteTotals.doubt.text':
+      'Te korekty powstały w Frappe Books, a ich suma jest zła albo nie da się jej ustalić: {notes}. Właściciel wyjaśnia to, zanim ktoś poprosi o pieniądze lub zapłaci.',
+    'noteTotals.doubt.corrected':
+      'To saldo nie obejmuje poprawki z {date} dotyczącej {notes}.',
+    'noteTotals.doubt.print':
+      'Do tego czasu drukowany wyciąg podaje, że saldo jest sprawdzane.',
     'changedInvoices.title': 'Zmienione faktury',
     'changedInvoices.intro':
       'Wcześniejsze wersje Pacioli (do 0.4.57) zmieniły pozycje tych faktur po zaksięgowaniu, przy wydaniu lub przyjęciu towaru. Ich sumy i księgi pozostały prawidłowe. Zwrot części takiej faktury oddałby jednak złą kwotę. Tam, gdzie pozycje da się przywrócić, najpierw je przywróć.',
@@ -15587,6 +15684,7 @@ export default language({
     'settings.log.action.keep_company_copy': 'Zachowano jako kopię: {name}',
     'settings.log.action.unmark_company_copy': 'Uznano za księgi',
     'settings.log.action.tables_taken_back': 'Odzyskano tabele z przerwanej aktualizacji',
+    'settings.log.action.answer_note_total': 'Odpowiedź w sprawie noty z Frappe Books: {name}',
     'settings.log.action.ledger_record_on': 'Włączono zapis kontrolny księgi',
     'settings.log.action.ledger_record_documents': 'Dodano dokumenty do zapisu kontrolnego księgi',
     'settings.log.action.ledger_record_off': 'Wyłączono zapis kontrolny księgi',

@@ -62,6 +62,7 @@ import {
   TAXABLE_AMOUNT_NOTE,
   TAXABLE_AMOUNT_READ,
 } from 'models/baseModels/Invoice/taxableAmountRead';
+import { totalToMend } from 'models/posting/noteTotal';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
@@ -477,9 +478,12 @@ export async function getGstRegister(
       if (head) heads[head] = heads[head].add(signed);
       else if (templateAccounts.has(row.account)) other = other.add(signed);
     }
-    const net = GST_HEADS.reduce((a, h) => a.sub(heads[h]), gross).sub(other);
-
     const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+    // Issue 413: Frappe Books stored a wrong total for some notes, and a file
+    // that was opened before Pacioli knew it still holds it.
+    const right = await totalToMend(invoice);
+    if (right) gross = right.mul(invoice.exchangeRate ?? 1);
+    const net = GST_HEADS.reduce((a, h) => a.sub(heads[h]), gross).sub(other);
     if (await invoice.readsByRounding())
       issues.push({
         invoice: record.name,

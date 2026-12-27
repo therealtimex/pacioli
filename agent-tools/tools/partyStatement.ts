@@ -29,6 +29,7 @@
  * `partyStatement` builds the model; `statementCsv` serialises it. A
  * printed statement (PDF, with the print code) takes the same model.
  */
+import { notesInDoubt } from '../noteTotals';
 import { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
@@ -38,7 +39,7 @@ import { formatUnits, parseUnits } from '../decimal';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { paymentMoneyOf } from '../paymentMoney';
-import type { PaymentMoney } from '../viewTypes';
+import type { NotesInDoubt, PaymentMoney } from '../viewTypes';
 import { csvLine } from './vnReports';
 
 export type Side = 'receivable' | 'payable';
@@ -328,6 +329,36 @@ export async function partyStatement(
     pending.set(key, list);
   };
 
+  /**
+   * Issue 413: a note from Frappe Books that raises the balance. What an entry
+   * linked to it takes back of that, at most twice the note, is the invoice's:
+   * the invoice's own open amount goes by the note's paper already. The rest of
+   * such an entry stays on account, where a settlement can take it from.
+   */
+  const wrongWay = new Map<string, { its: string[]; left: Money }>();
+  const takeBack = async (entry: string, amount: Money): Promise<Money> => {
+    if (!wrongWay.size || !amount.isNegative()) return amount;
+    const links = (await fyo.db.getAllRaw('JournalEntryLink', {
+      fields: ['linkedName'],
+      filters: { parent: entry, linkedType: INVOICE[side] },
+    })) as { linkedName: string }[];
+    let rest = amount;
+    for (const { linkedName } of links) {
+      const wrong = wrongWay.get(linkedName);
+      for (const key of wrong?.its ?? []) {
+        const target = open.get(key);
+        if (!target?.outstanding.isPositive()) continue;
+        const part = [rest.neg(), wrong!.left, target.outstanding].reduce(
+          (least, a) => (a.lt(least) ? a : least)
+        );
+        target.outstanding = target.outstanding.sub(part);
+        wrong!.left = wrong!.left.sub(part);
+        rest = rest.add(part);
+      }
+    }
+    return rest;
+  };
+
   for (const row of rows) {
     const doc = await load(row.schemaName, row.name);
     const inStatement = row.date >= input.fromDate;
@@ -380,6 +411,7 @@ export async function partyStatement(
           unplaced = unplaced.sub(l.amount);
         } else later.push({ key, delta: l.amount });
       }
+      unplaced = await takeBack(row.name, unplaced);
       const held = putOnAccount(row, unplaced);
       for (const w of later) keep(w.key, w.delta, held);
       continue;
@@ -450,6 +482,13 @@ export async function partyStatement(
       // name the note itself.
       const target = open.get(keyOf(row.schemaName, String(doc.returnAgainst)));
       let rest = row.amount;
+      if (rest.isPositive())
+        wrongWay.set(row.name, {
+          its: [String(doc.returnAgainst), row.name].map((name) =>
+            keyOf(row.schemaName, name)
+          ),
+          left: rest.mul(2),
+        });
       if (target && target.outstanding.isPositive()) {
         const applied = rest.abs().lt(target.outstanding)
           ? rest
@@ -622,8 +661,9 @@ export function linesByMoney<
 /**
  * The statement's lines as CSV (opening, documents, closing), then the
  * ageing. #262: a payment with a write-off is two rows (linesByMoney).
+ * Issue 413: below the closing balance, the notes that may change it.
  */
-export function statementCsv(st: PartyStatement): string {
+export function statementCsv(st: PartyStatement, doubt?: NotesInDoubt): string {
   const out = [
     csvLine([
       'date',
@@ -667,6 +707,20 @@ export function statementCsv(st: PartyStatement): string {
       '',
       '',
     ]),
+    ...(doubt?.notes ?? []).map(({ note, correctedOn }) =>
+      csvLine([
+        st.toDate,
+        correctedOn
+          ? `Correction of ${correctedOn} not included`
+          : 'Balance under review',
+        note,
+        '',
+        '',
+        '',
+        '',
+        '',
+      ])
+    ),
     '',
     csvLine(['ageing', ...BUCKETS, 'onAccount', 'total']),
     csvLine([
@@ -696,7 +750,7 @@ const statementInput = s.object({
   format: s.optional(
     s.enum(
       ['json', 'csv'] as const,
-      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows.'
+      '"json" (default), or "csv": the lines and the ageing as CSV text in `csv` instead. There a payment with a write-off is two rows with the same document: the money (Receive or Pay), then "Difference closed"; count documents, not rows. A row "Balance under review" names a note that may change the closing balance, and "Correction of <date> not included" one that was corrected after toDate (`notesInDoubt`).'
     )
   ),
 });
@@ -712,12 +766,14 @@ export const getPartyStatementTool: ReadTool = {
       ctx.fyo,
       input as { party: string; fromDate: string; toDate: string; side?: Side }
     );
+    // Issue 413: a note from Frappe Books that this balance may be wrong by.
+    const doubt = await notesInDoubt(ctx.fyo, st.toDate, st.party, st.side);
     if (input.format === 'csv') {
       const { lines: _lines, ...rest } = statementJson(st);
       void _lines;
-      return { ...rest, csv: statementCsv(st) };
+      return { ...rest, ...doubt, csv: statementCsv(st, doubt.notesInDoubt) };
     }
-    return statementJson(st);
+    return { ...statementJson(st), ...doubt };
   },
 };
 
@@ -807,6 +863,7 @@ export const listOverdueTool: ReadTool = {
       minDaysOverdue: min,
       count: out.length,
       parties: out,
+      ...(await notesInDoubt(fyo, input.asOf, undefined, side)),
     };
   },
 };

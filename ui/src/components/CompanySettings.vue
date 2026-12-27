@@ -279,6 +279,15 @@ async function readRecordIsOff(tk: string): Promise<boolean> {
     return false;
   }
 }
+/** Issue 413: only a company with such notes from Frappe Books has the row. */
+const hasNoteTotals = ref(false);
+async function readNoteTotals(tk: string): Promise<boolean> {
+  try {
+    return (await api.noteTotals(tk)).notes.length > 0;
+  } catch {
+    return false;
+  }
+}
 /** task set3: the drafts-for row's choices (the owner's sign-ins). */
 const credentials = ref<Credential[]>([]);
 const draftsFor = ref<string | null | undefined>(undefined);
@@ -690,7 +699,7 @@ async function load(): Promise<boolean> {
   error.value = '';
   try {
     const tk = token();
-    const [s, a, v, c, r] = await Promise.all([
+    const [s, a, v, c, r, , notes] = await Promise.all([
       api.approvalSettings(tk),
       api.approverActions(tk, shown.value),
       // task set3: the agent's choices, and the owner's sign-ins for the
@@ -700,9 +709,11 @@ async function load(): Promise<boolean> {
       isOwnerSignIn() ? readCredentials(tk) : Promise.resolve([]),
       isOwnerSignIn() ? readRecordIsOff(tk) : Promise.resolve(false),
       isOwnerSignIn() ? readAsking(tk) : undefined,
+      isOwnerSignIn() ? readNoteTotals(tk) : Promise.resolve(false),
     ]);
     view.value = v;
     recordIsOff.value = r;
+    hasNoteTotals.value = notes;
     credentials.value = c;
     draftsFor.value = s.settings.agentDraftsFor;
     ownerName.value = s.settings.ownerApproverName ?? null;
@@ -2377,6 +2388,16 @@ function zoneChange(a: ApproverAction): string {
             "
             :to="{ name: 'books-check' }"
             data-row="books-check"
+          />
+          <!-- Issue 413: notes from Frappe Books with a wrong total. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn() && hasNoteTotals"
+            kind="open"
+            id-base="note-totals"
+            :label="t('noteTotals.title')"
+            :value="t('noteTotals.settingsValue')"
+            :to="{ name: 'note-totals' }"
+            data-row="note-totals"
           />
           <!-- Issue 310: whom the agent may ask about a transaction. -->
           <SettingsRow

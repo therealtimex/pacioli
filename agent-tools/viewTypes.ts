@@ -1387,6 +1387,79 @@ export interface ReturnNoteView {
   words: { en: string; vi: string; pl: string };
 }
 
+/* Issue 413: notes from Frappe Books with a wrong total (noteTotals.ts). */
+export interface NotesInDoubt {
+  notes: Pick<
+    NoteOnList,
+    'schemaName' | 'note' | 'party' | 'state' | 'words' | 'correctedOn'
+  >[];
+  /** For the agent: what not to do before each is settled. */
+  note: string;
+}
+
+export type NoteSchema = 'SalesInvoice' | 'PurchaseInvoice';
+
+export interface NoteOnList {
+  schemaName: NoteSchema;
+  note: string;
+  invoice: string;
+  party: string;
+  date: string;
+  currency: string;
+  /**
+   * mended: put right when the file was opened. toCorrect: its paper is wrong,
+   * and so are the books. gaveTooMuch: the books go by a paper that gave more
+   * than is right. unproven: its total can't be told. discountsCancel: the note
+   * gave too much, and its invoice took too little off.
+   */
+  state:
+    | 'mended'
+    | 'toCorrect'
+    | 'gaveTooMuch'
+    | 'unproven'
+    | 'discountsCancel';
+  /** What the paper says, and its goods and taxes less its discount. */
+  paper: string;
+  right: string | null;
+  difference: string;
+  /** In the company's currency: the balance is off by it, until corrected. */
+  balanceOff: string | null;
+  /** mended: whether the other side gets more or less than the paper says. */
+  change: 'more' | 'less' | 'same' | null;
+  /** discountsCancel: what the invoice took too little off. */
+  invoiceShort: string | null;
+  /** Where the difference stands. */
+  account: string | null;
+  /** It counts the wrong way round: it raises what is owed. */
+  raisesBalance: boolean;
+  words: string;
+  /** What was given back by the wrong total, and what is still theirs. */
+  left: { given: string; right: string; left: string; words: string } | null;
+  /** Entries and write-offs that may have been for it already. */
+  clearedBefore: { schemaName: string; name: string; date: string }[];
+  entry: NoteEntry | null;
+  /** Corrected on this day: only for a balance as at an earlier one. */
+  correctedOn?: string;
+  /** What the owner said of it: only with `answered`. */
+  answer?: { answer: string; by: string; reason: string; on: string };
+}
+
+export interface NoteEntry {
+  tool: 'create_draft_journal_entry';
+  input: {
+    date: string;
+    userRemark: string;
+    links: { schemaName: NoteSchema; name: string }[];
+    lines: {
+      account: string;
+      party?: string;
+      debit?: string;
+      credit?: string;
+    }[];
+  };
+  note: string;
+}
+
 /** Issue 384: list_changed_invoices (tools/changedInvoices.ts). */
 export interface ChangedInvoicesView {
   count: number;
