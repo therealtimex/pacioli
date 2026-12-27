@@ -215,7 +215,11 @@ test('without a mark: a program as before, a page is read again', async (t) => {
     /Reload it in your browser .* Hãy tải lại trang trong trình duyệt/
   );
   t.notOk(/program|notesShown|Origin/.test(said), 'words for a person');
-  t.match(details(old).forPrograms, /notesShown/, 'and a program’s beside');
+  t.match(
+    details(old).forPrograms,
+    /^A program sends the `notesShown`/,
+    'and a program’s beside'
+  );
   t.equal(await statusOf(id), 'pending');
   await g.sellAgain();
   t.equal((await decide(id)).status, 200, 'a program that sends none');

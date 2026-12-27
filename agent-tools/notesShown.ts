@@ -518,7 +518,7 @@ export async function assertNotesShown(
     throw new AgentToolError('CONFLICT', openedBefore(fyo), {
       reason: 'NOTES_NOT_SHOWN',
       field: 'notesShown',
-      forPrograms: `An approval came with an Origin, as from a page, and without \`notesShown\`. ${HOW}`,
+      forPrograms: `${HOW} This approval came with an Origin, as from a page, and without it.`,
     });
   const was = new Map((mark.documents ?? []).map((d) => [keyOf(d), d]));
   const is = new Map((now.documents ?? []).map((d) => [keyOf(d), d]));
