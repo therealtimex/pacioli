@@ -177,6 +177,13 @@ test('a new company: what is left out, and why', async (t) => {
     );
     await company.close();
   }
+  const dollars = await abroad('Vietnam', 'USD');
+  t.deepEqual(
+    (await out(dollars)).sort(),
+    [TILL, 'Singapore', 'United States'].sort(),
+    'books in dollars in Vietnam: the group on other currencies is there'
+  );
+  await dollars.close();
   const household = await make('household');
   t.notOk(
     (await out(household.fyo)).includes(

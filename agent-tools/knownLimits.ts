@@ -114,10 +114,14 @@ const till: LeftOut = async (fyo) =>
     ? null
     : 'No till session has been opened so far.';
 
-/** An invoice keeps its currency when its customer's is changed later. */
+/**
+ * An invoice keeps its currency when its customer's is changed later. In
+ * Vietnam, books in another currency than đồng are what the group is about.
+ */
 const foreign: LeftOut = async (fyo) => {
-  const own = String(fyo.singles.SystemSettings?.currency ?? '');
-  if (!own) return null;
+  const { currency, countryCode } = fyo.singles.SystemSettings ?? {};
+  const own = String(currency ?? '');
+  if (!own || (countryCode === 'vn' && own !== 'VND')) return null;
   for (const schemaName of [
     ModelNameEnum.Account,
     ModelNameEnum.Party,
