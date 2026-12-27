@@ -12153,7 +12153,7 @@ export default language({
     'recurringOpen.wasPurchase':
       'When this was due, the template was for {was}; now it is for {now}. Is it a bill from {was}? Then don’t have it drafted from the template. Ask your agent to enter that bill separately, as it is on paper, and choose “Entered another way” here once it is posted. If it is from {now}:',
     'recurringOpen.wasClosed':
-      'When this was due, the template was for {was}; now it is for {now}. Tell your agent whose it is. If it is {was}, it must not come from the template.',
+      'When this was due, the template was for {was}; now it is for {now}. Tell your agent whose it is. If it is {was}’s, it must not come from the template.',
     'recurringOpen.or': 'or',
     'recurringOpen.notRun':
       'It was due, and your agent hasn’t drafted it. Ask it to.',
