@@ -17,12 +17,21 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { decideBatch, describeBatch, getBatch } from '../batches';
 import { decideApproval } from '../approvals';
+import { noteExemptions } from '../exemptionMoved';
 import { invokeAgentTool } from '../invoke';
 import { company, DAY, refusal, rule, TOKEN } from './rulesCompany359';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const SI = 'SalesInvoice';
+const saleContent = async (fyo: Any, name: string): Promise<Any> => {
+  const doc = await fyo.doc.getDoc(SI, name);
+  const { customerTaxExempt, exemptionCertificate, items } = doc;
+  return {
+    ...{ schemaName: SI, customerTaxExempt, exemptionCertificate },
+    items: items.map(({ item, tax }: Any) => ({ item, tax })),
+  };
+};
 const NEEDS = 'TAX_LEFT_OUT_NEEDS_PERSON';
 const ITEMS = ['Bolts', 'Grouped'];
 
@@ -320,6 +329,9 @@ test('a default set while the request waits: the page names that line too', asyn
     );
     const again = isBatch ? await c.batch(name) : await c.ask(name);
     t.equal(again, id, `${what}: asked again, the same request`);
+    // A batch request that broke off and goes on comes here once more.
+    const snapshot = await saleContent(c.fyo, name);
+    await noteExemptions(c.fyo, id, [{ name, snapshot }]);
     t.ok((await lines())?.[1]?.since, 'still what came after it was made');
     const kept = await c.fyo.db.getAllRaw('AgentApprovalEvent', {
       fields: ['name'],
