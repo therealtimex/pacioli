@@ -29,6 +29,8 @@ import { ModelNameEnum } from 'models/types';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval, getApproval } from '../approvals';
 import { listApproverActions } from '../selfApproval';
+import { makeCredential } from '../../server/credentials';
+import { knexOf } from './dbFailures';
 import { decideBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -866,12 +868,44 @@ test('agent r217 (Q2), case 2: revenue → 911 approved on its own, a late cost:
   const a = await vnBooks(vn8);
   const first = await closeNames(vn8);
   const reqs = await request(vn8, first, true);
-  await decideReq(vn8, reqs[0], 'approve');
+  const { credential } = await makeCredential(
+    vn8,
+    { kind: 'approver', fullName: 'Vy (synthetic)' },
+    { approverId: 'Owner', approverKind: 'human', reason: 'synthetic' }
+  );
+  await approvedEarlier(() =>
+    decideApproval(
+      vn8,
+      reqs[0].id,
+      { ...decide('approve'), approverId: credential.fullName },
+      APPROVER_TOKEN,
+      credential.id
+    )
+  );
   await je(vn8, '2026-12-20', [
     [a.cost, 300000, 0],
     [a.cash, 0, 300000],
   ]);
   for (const r of reqs.slice(1)) await decideReq(vn8, r, 'reject');
+  // Issue 408: while the owner's key hasn't signed that sign-in, it isn't
+  // told to post what can't post.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const knex = (await knexOf(vn8)) as any;
+  const [good] = (await knex('ApproverCredential').where({
+    name: credential.id,
+  })) as Record<string, unknown>[];
+  const setRow = (to: Record<string, unknown>) =>
+    knex('ApproverCredential').where({ name: credential.id }).update(to);
+  await setRow({ keyId: null, signature: null });
+  const unsigned = await refused(
+    write(vn8, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
+  );
+  t.match(
+    String(unsigned?.message),
+    /so nothing posts under it, but the draft/
+  );
+  t.doesNotMatch(String(unsigned?.message), /still posts as approved|Post it/);
+  await setRow(good);
   const e = await refused(
     write(vn8, 'discard_draft', { schemaName: 'JournalEntry', name: first[0] })
   );

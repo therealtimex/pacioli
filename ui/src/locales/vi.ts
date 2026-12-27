@@ -11428,6 +11428,16 @@ export default language({
       'Hãy hủy bỏ {invoice}, rồi yêu cầu phê duyệt lại. Số đã hoàn bằng tiền mặt sẽ hiện là tiền thiếu.',
     'till.held.post':
       'Hãy ghi sổ lô đã duyệt: lô sẽ dừng ở {invoice}. Sau đó hủy bỏ {invoice} trên trang của ca này.',
+    'till.held.signIn':
+      'Không có gì được ghi sổ theo phê duyệt của ca này: khi kiểm tra, khóa của chủ sở hữu chưa ký mã đăng nhập của người duyệt.',
+    'till.held.signInFirst':
+      'Trước hết, chủ sở hữu thu hồi mã đăng nhập của {name} trong Cài đặt, Mã đăng nhập.',
+    'till.held.signInCost':
+      'Sau đó, những gì khác người này đã duyệt mà chưa ghi sổ cũng không được ghi sổ.',
+    'till.held.signInThen':
+      'Tiếp theo, hủy bỏ {invoice} tại đây và yêu cầu phê duyệt lại.',
+    'till.held.signInNew':
+      'Nếu người này vẫn cần duyệt, chủ sở hữu tạo mã mới cho họ.',
     'till.held.keyReplaced':
       'Mã người duyệt hiện dùng không kiểm tra được phê duyệt của ca này, và không có ghi nhận ca được duyệt bằng mã nào. Vì vậy lô của ca không thể ghi sổ và {invoice} không thể hủy bỏ. Hiện chưa thể hoàn tất ca này.',
     'till.held.overKeyReplaced':

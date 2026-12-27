@@ -813,16 +813,32 @@ test('an approval of the copy, open or given: the message says which', async (t)
     `The draft ${b} has been approved, so it can be posted at any time. If it is the same bill, tell me: I'll ask for its approval once more, and you reject that request.`
   );
   // What the sentence promises.
-  const once = await write('request_batch_approval', {
-    documents: [{ schemaName: PI, name: b }],
-  });
-  await decideBatch(
-    fyo,
-    once.batch.id,
-    { decision: 'reject', ...HUMAN },
-    APPROVER_TOKEN
-  );
-  t.ok((await discard(b)).discarded, 'then it can be discarded');
+  const rejected = async (name: string) => {
+    const once = await write('request_batch_approval', {
+      documents: [{ schemaName: PI, name }],
+    });
+    await decideBatch(
+      fyo,
+      once.batch.id,
+      { decision: 'reject', ...HUMAN },
+      APPROVER_TOKEN
+    );
+    t.ok((await discard(name)).discarded, 'then it can be discarded');
+  };
+  await rejected(b);
+
+  // Issue 408: approved with a key replaced since, it posts nothing.
+  [, b] = await pair('MF One', '2027-01-10', '51.50', 1);
+  await approve(PI, b);
+  process.env.PACIOLI_APPROVER_TOKEN = `${APPROVER_TOKEN}-new`;
+  try {
+    await says(
+      `The draft ${b} was approved, but nothing posts under that approval any more. If it is the same bill, tell me: I'll ask for its approval once more, and you reject that request.`
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+  await rejected(b);
 
   [, b] = await pair('MF One', '2027-01-11', '52.00');
   await write('request_approval', {

@@ -7,7 +7,7 @@ import { t } from '../../src/lib/session';
 import type { StopReason } from '../../src/lib/approvalStop';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { LAPSE, REFUSALS } from '../sample/approvals';
+import { LAPSE, LAPSE_REVOKED, REFUSALS } from '../sample/approvals';
 import { defineEntry } from '../types';
 
 const BANK = '1121 · Bank account (sample)';
@@ -20,7 +20,12 @@ const PENDING = { status: 'pending', effectiveStatus: 'pending' };
  * Each reason as the page fills it: the same words its own box had (the
  * pages' tests pin them against the keys; here, sample values).
  */
-function reason(id: StopReason, batch: boolean, account = BANK): VNodeChild {
+function reason(
+  id: StopReason,
+  batch: boolean,
+  account = BANK,
+  session?: string
+): VNodeChild {
   switch (id) {
     case 'integrity':
       return h('p', { 'data-test': 'integrity-bad' }, [
@@ -51,6 +56,18 @@ function reason(id: StopReason, batch: boolean, account = BANK): VNodeChild {
         ]),
       ]);
     case 'lapsed':
+      // A till session's batch: its approver's sign-in isn't signed.
+      if (session)
+        return h(LapsedNote, {
+          lapsed: {
+            ...LAPSE_REVOKED,
+            code: 'APPROVER_SIGN_IN_UNVERIFIED',
+            discarded: { schemaName: 'SalesInvoice', name: 'SINV-1005' },
+          },
+          again: 'till',
+          tillSession: session,
+          batch,
+        });
       return h(LapsedNote, { lapsed: LAPSE, refusals: REFUSALS, batch });
     case 'changed':
       return h('div', { 'data-test': 'not-current' }, [
@@ -70,7 +87,12 @@ function reason(id: StopReason, batch: boolean, account = BANK): VNodeChild {
 const stop =
   (
     reasons: StopReason[],
-    o: { batch?: boolean; lang?: 'vi'; account?: string } = {}
+    o: {
+      batch?: boolean;
+      lang?: 'vi';
+      account?: string;
+      session?: string;
+    } = {}
   ) =>
   (): VNodeChild =>
     as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
@@ -79,7 +101,7 @@ const stop =
         { reasons, batch: o.batch },
         {
           reason: ({ id }: { id: StopReason }) =>
-            reason(id, Boolean(o.batch), o.account),
+            reason(id, Boolean(o.batch), o.account, o.session),
         }
       )
     );
@@ -115,6 +137,23 @@ export default defineEntry({
       kind: 'other',
       label: 'One approval: the record changed outside Pacioli, and lapsed',
       render: stop(['integrity', 'lapsed']),
+    },
+    {
+      id: 'till',
+      kind: 'other',
+      label: 'A till session’s batch: its approver’s sign-in isn’t signed',
+      render: stop(['lapsed'], { batch: true, session: 'TILL-0003' }),
+    },
+    {
+      id: 'till-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      alone: true,
+      render: stop(['lapsed'], {
+        batch: true,
+        session: 'TILL-0003',
+        lang: 'vi',
+      }),
     },
     {
       id: 'long',

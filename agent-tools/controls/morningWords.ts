@@ -123,6 +123,10 @@ function sameBill(which: WhichCopy, lang: TellLanguage): string {
         : `${copy} was entered later, but only it has ${has}. ${stay}`;
     }
     case 'waitsForApproval':
+      if (isDraft && which.postsNothing)
+        return vi
+          ? `Bản nháp ${copy} đã được duyệt, nhưng phê duyệt đó không còn hiệu lực để ghi sổ. Nếu đây là cùng một hóa đơn, hãy cho tôi biết: tôi sẽ gửi lại yêu cầu duyệt để bạn từ chối.`
+          : `The draft ${copy} was approved, but nothing posts under that approval any more. If it is the same bill, tell me: I'll ask for its approval once more, and you reject that request.`;
       if (isDraft)
         return which.isApproved
           ? // An approved draft can't be discarded: asked for again, and

@@ -353,7 +353,9 @@ export function madeAgainCash(had: string, now: string) {
 export interface HeldPointsReturn extends PointsReturn {
   canDiscard: boolean;
   /** The next step. keyReplaced: none: which key approved it isn't known. */
-  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
+  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced' | 'signIn';
+  /** signIn: whose sign-in the owner revokes first (issue 408). */
+  signIn?: string;
   /** after: the return that goes first. */
   first?: string;
   /** Discarding it ends the session's approval. */
@@ -380,6 +382,7 @@ export interface HeldTaxSale {
   waiting: string[];
   canDiscard: boolean;
   step: HeldPointsReturn['step'];
+  signIn?: string;
   first?: string;
   endsApproval?: true;
 }

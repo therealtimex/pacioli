@@ -20,6 +20,7 @@ import Button from '../ui/Button.vue';
 import Dialog from '../ui/Dialog.vue';
 import Label from '../ui/Label.vue';
 import Textarea from '../ui/Textarea.vue';
+import HeldSignIn from './HeldSignIn.vue';
 
 const props = defineProps<{
   held: HeldPointsReturn;
@@ -101,7 +102,12 @@ function send() {
         )
       }}
     </p>
-    <p class="font-bold mt-1" data-test="till-held-step">
+    <HeldSignIn
+      v-if="step === 'till.held.signIn'"
+      :name="held.signIn ?? ''"
+      :invoice="held.invoice"
+    />
+    <p v-else class="font-bold mt-1" data-test="till-held-step">
       {{
         t(step, {
           invoice: held.invoice,

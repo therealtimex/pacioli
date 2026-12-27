@@ -4,8 +4,9 @@
  *
  * An approval or batch covers a draft only while it can still post it:
  * pending, or approved, unused, not lapsed, and holding the draft's current
- * content. Issue 408: one that today's approver key can't check covers it too,
- * though it posts nothing. Then:
+ * content. Issue 408: one that today's approver key can't check, or whose
+ * approver's sign-in it hasn't signed, covers it too, though it posts nothing.
+ * Then:
  * - **stale** (the content differs): it can never post the draft, so it
  *   doesn't block the discard;
  * - **current, and a submit under it was refused** by a core or tool rule
@@ -24,6 +25,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   SUBMIT_REFUSAL_CODES,
+  eventsOf,
   recordApprovalEvent,
   refusalOf,
 } from './approvalEvents';
@@ -241,11 +243,13 @@ async function keepUnverified(fyo: Fyo, schemaName: string, name: string) {
   }
 }
 
-/** Issue 408: approved, and today's approver key can't check it. */
+/** Issue 408: approved, but it posts nothing: today's key can't check it. */
 interface Unchecked {
   unchecked?: true;
   /** By a named approver: who, as the owner can revoke their sign-in. */
   signIn?: string;
+  /** Today's key checks the approval, but it hasn't signed that sign-in. */
+  signInNotSigned?: true;
 }
 
 export interface DiscardCovers {
@@ -303,33 +307,44 @@ const aloneIn = async (fyo: Fyo, batch: string) =>
   (await fyo.db.count(AGENT_APPROVAL_BATCH_ITEM, { filters: { batch } })) === 1;
 
 /**
- * Whether its lapse lets go of the draft. Issue 408: not when today's key
- * can't check it. A named approver's then reads lapsed, where the owner's
- * reads unverifiable: both post nothing, and both hold the draft. The owner
- * ends it by revoking the sign-in. Without any approver key (`check` null)
- * nothing can be checked, so it holds as well.
+ * Whether its lapse lets go of the draft. Issue 408: never because the owner's
+ * key hasn't signed the approver's sign-in, whether today's key can check the
+ * approval itself or not. It posts nothing, and holds the draft, as before
+ * issue 365: else one changed row in the company file would free all that this
+ * person approved. The owner ends it by revoking the sign-in; so does any
+ * other lapse written down since.
  */
-async function freedByLapse(
+export async function freedByLapse(
   fyo: Fyo,
-  a: ApprovalRecord | BatchRecord,
-  check: SignatureCheck | null
+  a: ApprovalRecord | BatchRecord
 ): Promise<boolean> {
   const lapse = await lapseNow(fyo, a);
   if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return !!lapse;
-  // Today's key can check it: it's the sign-in that doesn't count (365).
-  if (check !== null && !uncheckable(check)) return true;
+  if (
+    (await eventsOf(fyo, a.id)).some(
+      (e) => e.kind === 'lapsed' && e.code !== APPROVER_SIGN_IN_UNVERIFIED
+    )
+  )
+    return true;
   const end = await signInEndOf(fyo, a.approverCredential);
   return end?.code === APPROVER_REVOKED;
 }
 
+/** Of one that holds the draft: whether it can post it, and if not, why. */
 async function uncheckedOf(
   fyo: Fyo,
   a: ApprovalRecord | BatchRecord,
   check: SignatureCheck | null
 ): Promise<Unchecked> {
-  if (!uncheckable(check)) return {};
-  const end = await signInEndOf(fyo, a.approverCredential);
-  return { unchecked: true, ...(end ? { signIn: String(a.approverId) } : {}) };
+  const signIn = String(a.approverId);
+  if (uncheckable(check)) {
+    const end = await signInEndOf(fyo, a.approverCredential);
+    return { unchecked: true, ...(end ? { signIn } : {}) };
+  }
+  // `freedByLapse` let go of every other lapse.
+  return (await lapseNow(fyo, a))
+    ? { unchecked: true, signIn, signInNotSigned: true }
+    : {};
 }
 
 /** Whether nothing that holds the draft can post it, as today's key is. */
@@ -359,7 +374,7 @@ export async function discardCovers(
     }
     if (a.status !== 'approved' || a.consumedAt) continue;
     const check = key ? approvalSignatureCheck(key, a) : null;
-    if (await freedByLapse(fyo, a, check)) continue;
+    if (await freedByLapse(fyo, a)) continue;
     if (await takenBack(a)) continue;
     // Stale: it can never post this draft.
     const content =
@@ -412,7 +427,7 @@ export async function discardCovers(
     }
     if (batch.status !== 'approved') continue;
     const check = key ? batchSignatureCheck(key, batch) : null;
-    if (await freedByLapse(fyo, batch, check)) continue;
+    if (await freedByLapse(fyo, batch)) continue;
     const item = await getBatchItem(fyo, i.name);
     if (item && (await takenBack(batchDecision(batch, item)))) continue;
     if (await blockedBatch(fyo, batch)) continue;
@@ -487,14 +502,31 @@ export function wayToFree(
     }`;
   const document = `schemaName: "${schemaName}", name: "${name}"`;
   if (onlyUnchecked({ approvals, batches })) {
-    const ids = all.map((a) => a.id).join(' and ');
-    const people = [...new Set(all.map((a) => a.signIn))];
-    return `The key in use now can't check ${ids}, so nothing posts under ${
+    const names = (of: (string | undefined)[]) =>
+      [...new Set(of)].join(' and ');
+    const unsigned = all.filter((a) => a.signInNotSigned);
+    const other = all.filter((a) => !a.signInNotSigned);
+    const people = all.map((a) => a.signIn);
+    const why = [
+      ...(other.length
+        ? [`The key in use now can't check ${names(other.map((a) => a.id))}`]
+        : []),
+      ...(unsigned.length
+        ? [
+            `${names(
+              unsigned.map((a) => a.id)
+            )} lapsed, as the owner's key hadn't signed the sign-in of ${names(
+              unsigned.map((a) => a.signIn)
+            )} when that was checked`,
+          ]
+        : []),
+    ].join(', and ');
+    return `${why}, so nothing posts under ${
       all.length > 1 ? 'them' : 'it'
     }, but the draft stays held. Ask for its approval again (request_approval { ${document} }), and the owner decides: approved, it posts; rejected, it can be discarded. If that is refused because its period is closed, submit it instead (submit_document): that is refused too, and then it can be discarded.${
       people.every(Boolean)
-        ? ` Or the owner revokes the sign-in of ${people.join(
-            ' and '
+        ? ` Or the owner revokes the sign-in of ${names(
+            people
           )} in Settings: then it can be discarded too, but nothing else that they approved and that isn't posted yet will post either.`
         : ''
     }`;

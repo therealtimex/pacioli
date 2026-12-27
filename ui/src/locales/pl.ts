@@ -12229,6 +12229,16 @@ export default language({
       'Odrzuć {invoice}, a potem ponownie poproś o zatwierdzenie. To, co wypłacono gotówką, pokaże się jako brak.',
     'till.held.post':
       'Zaksięguj zatwierdzoną partię: zatrzyma się na {invoice}. Potem odrzuć {invoice} na stronie tej zmiany.',
+    'till.held.signIn':
+      'Nic nie zaksięguje się na podstawie zatwierdzenia tej zmiany: przy sprawdzaniu login osoby zatwierdzającej nie był podpisany kluczem właściciela.',
+    'till.held.signInFirst':
+      'Najpierw właściciel cofa login, który ma {name}: Ustawienia, Loginy.',
+    'till.held.signInCost':
+      'Nic innego, co nim zatwierdzono, a co nie jest jeszcze zaksięgowane, potem się nie zaksięguje.',
+    'till.held.signInThen':
+      'Potem odrzuć tu {invoice} i ponownie poproś o zatwierdzenie.',
+    'till.held.signInNew':
+      'Jeśli ta osoba ma dalej zatwierdzać, właściciel tworzy jej nowy login.',
     'till.held.keyReplaced':
       'Obecny klucz zatwierdzającego nie może sprawdzić zatwierdzenia tej zmiany, a nie zapisano, którym kluczem ją zatwierdzono. Dlatego jej pakietu nie da się zaksięgować, a {invoice} nie da się odrzucić. Tej zmiany nie można jeszcze zakończyć.',
     'till.held.overKeyReplaced':

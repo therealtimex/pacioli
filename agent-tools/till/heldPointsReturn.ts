@@ -24,7 +24,7 @@ import { eventsOf, refusalOf } from '../approvalEvents';
 import { approverToken, uncheckable } from '../approvals';
 import type { SignatureCheck } from '../approvals';
 import { batchSignatureCheck, describeBatch, getBatch } from '../batches';
-import { discardCovers } from '../lapse';
+import { discardCovers, freedByLapse } from '../lapse';
 import type { DiscardCovers } from '../lapse';
 import { dateToISO, moneyToString } from '../money';
 import { overReturnOf, staleReturnOf } from '../overReturn';
@@ -34,7 +34,6 @@ import {
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   lapseNow,
-  signInEndOf,
 } from '../signInEnd';
 
 /**
@@ -289,9 +288,10 @@ export async function lapsingBatch(
     if (!refusal?.message?.includes(taxSide)) return null;
   }
   if (lapsing.length) return lapsing;
-  // Issue 365: also by its approver's sign-in, which nobody wrote down yet.
+  // Issue 365: also by its approver's revoke, which nobody wrote down yet.
+  // Issue 408: not by a sign-in that the owner's key hasn't signed.
   const approved = await getBatch(fyo, batch);
-  if (!approved || !(await lapseNow(fyo, approved))) return null;
+  if (!approved || !(await freedByLapse(fyo, approved))) return null;
   // Its approver revoked and the key replaced: the refusal is written down as
   // its end all the same, or the draft after this one would stay locked.
   const token = approverToken();
@@ -414,11 +414,7 @@ async function uncheckedLapse(
   if (staysLocked(draft)) return check;
   const lapse = await lapseNow(fyo, batch);
   if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return null;
-  const ended = (await eventsOf(fyo, id)).some(
-    (e) => e.kind === 'lapsed' && e.code !== APPROVER_SIGN_IN_UNVERIFIED
-  );
-  const by = await signInEndOf(fyo, batch.approverCredential);
-  return ended || by?.code === APPROVER_REVOKED ? null : check;
+  return (await freedByLapse(fyo, batch)) ? null : check;
 }
 
 /**
@@ -432,10 +428,14 @@ async function uncheckedLapse(
  * - `after`: another held return (`first`) goes first: the batch stops at the
  *   first one it comes to;
  * - `keyReplaced`: none. Today's key can't check the approval, and the batch
- *   doesn't name the key it was signed with, so it isn't known to be replaced.
+ *   doesn't name the key it was signed with, so it isn't known to be replaced;
+ * - `signIn` (issue 408): the owner revokes the sign-in of `signIn`, whose
+ *   approval this is, as their key hasn't signed it. Asking again isn't a way:
+ *   a session that holds such a draft can't be closed.
  */
 export type HeldWayOut = {
-  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced';
+  step: 'discard' | 'reject' | 'post' | 'after' | 'keyReplaced' | 'signIn';
+  signIn?: string;
   first?: string;
   endsApproval?: true;
   keyReplaced?: true;
@@ -499,6 +499,12 @@ export async function heldWayOut(
     (await uncheckedLapse(fyo, s.batch, own))
   )
     return { step: 'keyReplaced' };
+  if (
+    batch &&
+    (await lapseNow(fyo, batch))?.code === APPROVER_SIGN_IN_UNVERIFIED &&
+    !(await freedByLapse(fyo, batch))
+  )
+    return { step: 'signIn', signIn: String(batch.approverId) };
   return held[0].invoice === invoice
     ? { step: 'post' }
     : { step: 'after', first: held[0].invoice };

@@ -13,6 +13,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { knexOf } from './dbFailures';
 
 const KEY = 'test-approver-token-held-408-0001';
 const NEW = `${KEY}-new`;
@@ -246,12 +247,12 @@ test('408: in a closed period: refused there, it can be discarded', async (t) =>
       reason: 'made up for issue 408',
       reopen: !lockDate,
     });
-  for (const by of ['owner', 'named'])
+  for (const by of ['owner', 'named', 'not signed'])
     for (const kind of ['approval', 'batch']) {
       const label = `${by}, ${kind}`;
       const name = await draft();
       const person =
-        by === 'named'
+        by !== 'owner'
           ? (
               await makeCredential(
                 fyo,
@@ -263,7 +264,11 @@ test('408: in a closed period: refused there, it can be discarded', async (t) =>
       const id = await ask(kind, [name]);
       await decide(kind, id, 'approve', KEY, person);
       await lock('2026-03-31');
-      process.env.PACIOLI_APPROVER_TOKEN = NEW;
+      if (by === 'not signed')
+        await ((await knexOf(fyo)) as Any)('ApproverCredential')
+          .where({ name: person!.id })
+          .update({ keyId: null, signature: null });
+      else process.env.PACIOLI_APPROVER_TOKEN = NEW;
       try {
         const discard = () =>
           tried(() => call('discard_draft', { schemaName: SI, name }));
@@ -322,6 +327,103 @@ test('408: an approval that names no key, and no approver key at all: held', asy
     }
   process.env.PACIOLI_APPROVER_TOKEN = KEY;
 });
+
+/** What is done once the owner's key no longer signs that sign-in; held? */
+const UNSIGNED: [string, boolean, Way?][] = [
+  ['nothing', true],
+  ['a post tried', true, post],
+  ['asked again and rejected', false, (x) => rejectNow(x.kind, x)],
+  [
+    'asked again the other way and rejected',
+    false,
+    (x) => rejectNow(other(x.kind), x),
+  ],
+  ['revoked', false, ({ revoke }) => revoke()],
+  [
+    'a post tried, then revoked',
+    false,
+    async (x) => {
+      await post(x);
+      await x.revoke();
+    },
+  ],
+];
+const rejectNow = async (kind: string, x: { names: string[]; id: string }) => {
+  const next = await ask(kind, x.names);
+  if (next === x.id) throw new Error('the old request came back');
+  await decide(kind, next, 'reject', KEY);
+};
+// The key is the same, so it checks the approval; not the sign-in it was
+// given with: from before v0.4.55, or a row that another program changed.
+for (const how of ['made before v0.4.55', 'changed outside Pacioli'])
+  test(`408: a sign-in the owner's key hasn't signed, ${how}`, async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = KEY;
+    const knex = (await knexOf(fyo)) as Any;
+    const held = async (kind: string) => {
+      const names = [
+        await draft(),
+        ...(kind === 'batch' ? [await draft()] : []),
+      ];
+      const { credential } = await makeCredential(
+        fyo,
+        { kind: 'approver', fullName: `Dee ${++seq}` } as Any,
+        who
+      );
+      const id = await ask(kind, names);
+      await decide(kind, id, 'approve', KEY, credential);
+      await knex('ApproverCredential')
+        .where({ name: credential.id })
+        .update(
+          how.startsWith('made')
+            ? { keyId: null, signature: null }
+            : { fullName: 'Someone else' }
+        );
+      const discard = () =>
+        tried(() => call('discard_draft', { schemaName: SI, name: names[0] }));
+      return { names, id, credential, discard };
+    };
+    for (const kind of ['approval', 'batch']) {
+      for (const [what, stays, way] of UNSIGNED) {
+        const { names, id, credential, discard } = await held(kind);
+        await way?.({
+          kind,
+          names,
+          id,
+          revoke: () => revokeCredential(fyo, credential.id, who),
+        });
+        const said = await discard();
+        const label = `${kind}, ${what}`;
+        t.equal(await fyo.db.exists(SI, names[0]), stays, label);
+        if (!stays) {
+          t.equal(said, 'DONE', `${label}: discarded`);
+          continue;
+        }
+        t.match(said, /^DRAFT_IN_APPROVAL: .*Nothing was deleted/, label);
+        t.ok(
+          said.includes(
+            `${id} lapsed, as the owner's key hadn't signed the sign-in of ${credential.fullName} when that was checked, so nothing posts under it, but the draft stays held.`
+          ),
+          'why'
+        );
+        t.doesNotMatch(said, /would post it|key in use now/, 'and no more');
+        t.match(said, /Ask for its approval again .* rejected, it can be/);
+        t.match(
+          said,
+          /Or the owner revokes the sign-in of Dee \d+ in Settings/
+        );
+      }
+      // None is stuck: the owner approves it instead, and it posts.
+      const { names, id } = await held(kind);
+      const next = await ask(kind, names);
+      t.notEqual(next, id, 'a new request');
+      await decide(kind, next, 'approve', KEY);
+      await post({ kind, names, id: next, revoke: () => Promise.resolve() });
+      const { submitted } = (await fyo.db.get(SI, names[0], [
+        'submitted',
+      ])) as Any;
+      t.ok(submitted, `${kind}, asked again and approved: it posts`);
+    }
+  });
 
 test('408: the old key put back: it holds and posts as before', async (t) => {
   const name = await draft();

@@ -49,6 +49,8 @@ export type WhichCopy =
       has?: Has;
       /** `waitsForApproval`: approved, and not posted or cancelled yet. */
       isApproved?: boolean;
+      /** Issue 408: approved, and nothing posts under it any more. */
+      postsNothing?: true;
     };
 
 type Row = Record<string, unknown>;
@@ -164,13 +166,14 @@ async function openApproval(
   fyo: Fyo,
   bill: string,
   isDraft: boolean
-): Promise<'pending' | 'approved' | null> {
+): Promise<'pending' | 'approved' | 'unchecked' | null> {
   const { approvals, batches } = await discardCovers(fyo, PI, bill);
   const open = isDraft
     ? [...approvals.filter((a) => a.action === 'submit'), ...batches]
     : approvals.filter((a) => a.action === 'cancel');
   if (!open.length) return null;
-  return open.some((a) => a.status === 'pending') ? 'pending' : 'approved';
+  if (open.some((a) => a.status === 'pending')) return 'pending';
+  return open.every((a) => a.unchecked) ? 'unchecked' : 'approved';
 }
 
 /** The lines, without their tax; each one's tax; and what else is on them. */
@@ -324,7 +327,8 @@ export async function whichCopy(fyo: Fyo, f: Finding): Promise<WhichCopy> {
   if (approval)
     return {
       ask: 'waitsForApproval',
-      isApproved: approval === 'approved',
+      isApproved: approval !== 'pending',
+      ...(approval === 'unchecked' ? { postsNothing: true as const } : {}),
       ...which,
     };
   if (await hangsOn(fyo, which.copy))

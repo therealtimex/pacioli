@@ -756,7 +756,8 @@ test('365 till: the same where nobody tried to post it, and with the key not rep
   }
 });
 
-test('365 till: approved by a sign-in not signed: discarded, and nothing is left', async (t) => {
+// Issue 408: as v0.4.64 did; from v0.4.65 to v0.4.68 it could be discarded.
+test('365 till: approved by a sign-in not signed: held until it is revoked, and then nothing is left', async (t) => {
   const who: Any = {
     approverId: 'Owner',
     approverKind: 'human',
@@ -771,18 +772,37 @@ test('365 till: approved by a sign-in not signed: discarded, and nothing is left
   const session = await open();
   const bad = await old(session, { bank: 220000 });
   const batch = await approvedBefore(session);
-  await fyo.db.update('ApproverCredential', {
-    name: named,
-    keyId: null,
-    signature: null,
-  } as Any);
+  const id = made.credential.id;
+  const signed = (await fyo.db.get('ApproverCredential', id, [
+    'keyId',
+    'signature',
+  ])) as Any;
+  const setRow = (to: Any) =>
+    fyo.db.update('ApproverCredential', { name: id, ...to } as Any);
+  await setRow({ keyId: null, signature: null });
   named = undefined;
-  const [held] = (await view(session)).heldTaxSales as Any[];
-  t.deepEqual(
-    [held.step, held.canDiscard],
-    ['discard', true],
-    'the page says what to do'
-  );
+  const page = async () => {
+    const [held] = (await view(session)).heldTaxSales as Any[];
+    return [held.step, held.signIn, held.canDiscard];
+  };
+  const stays = async (what: string) => {
+    t.deepEqual(await page(), ['signIn', 'Ann Synthetic', false], what);
+    const no = await discard(session, bad);
+    t.equal(no?.code, 'SESSION_LOCKED', 'not discarded');
+    t.match(
+      String(no?.message),
+      /key hadn't signed it when that was checked.*The owner revokes that/,
+      'and why, and what to do'
+    );
+  };
+  await stays('the page names the sign-in');
+  t.ok(await refusal(() => postUiBatch(fyo, batch, 'Dee')), 'posts nothing');
+  await stays('and once that is written down');
+  // Put right since: the lapse stands, and the words are still true.
+  await setRow({ keyId: signed.keyId, signature: signed.signature });
+  await stays('and signed again since');
+  await revokeCredential(fyo, id, who);
+  t.deepEqual(await page(), ['discard', undefined, true], 'revoked');
   t.equal(await discard(session, bad), null, 'discarded');
   t.ok(await lapseOf(fyo, batch), 'which writes the lapse down');
   // Without that record it reads the same, from the sign-in itself.

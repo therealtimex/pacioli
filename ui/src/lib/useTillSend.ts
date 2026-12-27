@@ -24,6 +24,15 @@ import { couponNotAppliedWords } from './couponUses';
 import type { PricedCart } from './till';
 import { session, t, tn } from './session';
 
+/** Issue 408: the same words as on the session's page (HeldSignIn.vue). */
+const SIGN_IN_STEPS = [
+  'till.held.signIn',
+  'till.held.signInFirst',
+  'till.held.signInCost',
+  'till.held.signInThen',
+  'till.held.signInNew',
+];
+
 type Coupon = NonNullable<PricedCart['coupon']>;
 
 /** TILL_CUSTOMER_ACCOUNTING's items (details.items), or null. */
@@ -133,6 +142,8 @@ function heldPointsReturn(err: ApiError): string | null {
       ? d.overSale
         ? 'till.held.overKeyReplaced'
         : 'till.held.keyReplaced'
+      : way === 'signIn'
+      ? 'till.held.signIn'
       : typeof d.leavesLocked === 'string'
       ? 'till.held.discardLeavesLocked'
       : ended
@@ -157,11 +168,14 @@ function heldPointsReturn(err: ApiError): string | null {
         ),
       }
     ),
-    t(step, {
-      invoice: invoice as string,
-      first: String(first ?? ''),
-      other: String(d.leavesLocked ?? ''),
-    }),
+    ...(step === 'till.held.signIn' ? SIGN_IN_STEPS : [step]).map((key) =>
+      t(key, {
+        invoice: invoice as string,
+        first: String(first ?? ''),
+        other: String(d.leavesLocked ?? ''),
+        name: String(d.signIn ?? ''),
+      })
+    ),
   ].join(' ');
 }
 

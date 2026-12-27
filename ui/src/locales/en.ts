@@ -11660,6 +11660,16 @@ export default language({
       'Discard {invoice}, then ask for approval again. What was paid back in cash will show as a shortage.',
     'till.held.post':
       'Post the approved batch: it stops at {invoice}. Then discard {invoice} on this session’s page.',
+    'till.held.signIn':
+      'Nothing posts under this session’s approval: the owner’s key hadn’t signed the approver’s sign-in when it was checked.',
+    'till.held.signInFirst':
+      'First, the owner revokes {name}’s sign-in in Settings, Sign-ins.',
+    'till.held.signInCost':
+      'Nothing else they approved that isn’t posted yet will post after that.',
+    'till.held.signInThen':
+      'Then discard {invoice} here and ask for approval again.',
+    'till.held.signInNew':
+      'If they are still to approve, the owner makes them a new sign-in.',
     'till.held.keyReplaced':
       'The approver key in use now can’t check this session’s approval, and which key approved it wasn’t recorded. So its batch can’t post, and {invoice} can’t be discarded. This session can’t be finished yet.',
     'till.held.overKeyReplaced':

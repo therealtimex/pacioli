@@ -30,6 +30,7 @@ import { invokeAgentTool } from '../invoke';
 import { madeOnPurpose } from './refusedOnPurpose';
 import { approvalsPostingGate } from '../postingGate';
 import { makeCredential, revokeCredential } from '../../server/credentials';
+import { knexOf } from './dbFailures';
 import { approvedEarlier } from './approvedEarlier';
 import { runAsApprover } from '../selfApproval';
 import { lapseOf } from '../approvalEvents';
@@ -1434,7 +1435,12 @@ for (const c of COUNTRIES) {
         reason: 'synthetic',
       };
       for (const other of ['sale on a purchase tax', 'return of too much'])
-        for (const by of ['the owner', 'a named approver', 'one revoked']) {
+        for (const by of [
+          'the owner',
+          'a named approver',
+          'one revoked',
+          'one whose sign-in is not signed',
+        ]) {
           const what = `${other}, approved by ${by}`;
           const first = await open();
           const source = await ring(first, SALES['partly in points']);
@@ -1498,34 +1504,86 @@ for (const c of COUNTRIES) {
               )
             );
           };
-          process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
-          try {
-            if (by === 'one revoked') await revokeCredential(fyo, id, owner);
+          // Issue 408: the key isn't replaced, but hasn't signed that sign-in.
+          // Then nothing goes, the points return neither, until the owner
+          // revokes it; the session can't be asked for again with them.
+          const unsigned = by.endsWith('not signed');
+          if (unsigned) {
+            const knex = (await knexOf(fyo)) as Any;
+            await knex('ApproverCredential')
+              .where({ name: id })
+              .update({ keyId: null, signature: null });
+            if (other.startsWith('return')) {
+              const batch = (await view(session)).batch as string;
+              const no = await refusal(() => postUiBatch(fyo, batch, 'Dee'));
+              t.equal(no?.code, 'APPROVAL_REQUIRED', 'tried: nothing posts');
+            }
             t.deepEqual(
               await steps(),
-              { [ret.name]: bad, [bad]: 'keyReplaced' },
-              `${what}: the page says before that it opens nothing else`
+              { [ret.name]: 'signIn', [bad]: 'signIn' },
+              `${what}: the page names the sign-in`
             );
-            const told = await refusal(() =>
+            const closing = await refusal(() =>
               closeSession(fyo, session, body())
             );
             t.match(
-              String(told?.message),
-              /can't be finished yet/,
-              'the close too'
+              String(closing?.message),
+              /revokes that sign-in in Settings; nothing else .* either\. Then discard/,
+              "it can't be asked for again; the close says what to do"
+            );
+            for (const name of [ret.name, bad]) {
+              const no = await discard(session, name);
+              t.equal(no?.code, 'SESSION_LOCKED', 'held');
+              t.match(
+                String(no?.message),
+                /Cy .*'s sign-in\. The owner's key hadn't signed it/
+              );
+              t.doesNotMatch(String(no?.message), /Post the batch|key in use/);
+            }
+            await revokeCredential(fyo, id, owner);
+            t.deepEqual(
+              await steps(),
+              { [ret.name]: 'discard', [bad]: 'discard' },
+              'revoked: both can go'
             );
             t.equal(await discard(session, ret.name), null, 'the return goes');
-            for (const after of ['after it', 'and again']) {
-              t.deepEqual(await steps(), { [bad]: 'keyReplaced' }, after);
-              const no = await discard(session, bad);
-              t.equal(no?.code, 'SESSION_LOCKED', 'the other stays');
-              t.match(String(no?.message), /can't be finished yet/, 'in words');
-              t.doesNotMatch(String(no?.message), /revok/i, 'without a way');
+          } else
+            try {
+              process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+              if (by === 'one revoked') await revokeCredential(fyo, id, owner);
+              t.deepEqual(
+                await steps(),
+                { [ret.name]: bad, [bad]: 'keyReplaced' },
+                `${what}: the page says before that it opens nothing else`
+              );
+              const told = await refusal(() =>
+                closeSession(fyo, session, body())
+              );
+              t.match(
+                String(told?.message),
+                /can't be finished yet/,
+                'the close too'
+              );
+              t.equal(
+                await discard(session, ret.name),
+                null,
+                'the return goes'
+              );
+              for (const after of ['after it', 'and again']) {
+                t.deepEqual(await steps(), { [bad]: 'keyReplaced' }, after);
+                const no = await discard(session, bad);
+                t.equal(no?.code, 'SESSION_LOCKED', 'the other stays');
+                t.match(
+                  String(no?.message),
+                  /can't be finished yet/,
+                  'in words'
+                );
+                t.doesNotMatch(String(no?.message), /revok/i, 'without a way');
+              }
+            } finally {
+              process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
             }
-          } finally {
-            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
-          }
-          t.deepEqual(await steps(), { [bad]: 'discard' }, 'the old key back');
+          t.deepEqual(await steps(), { [bad]: 'discard' }, 'the old key');
           t.equal(await discard(session, bad), null, 'then it goes');
           const short = (-(ret.paid - badPaid) * c.k).toFixed(2);
           const closed = await refusal(() =>

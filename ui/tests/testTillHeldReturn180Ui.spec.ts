@@ -142,6 +142,48 @@ test('issue 182: a held return approved with a key replaced since', async (t) =>
   page.unmount?.();
 });
 
+test('issue 408: approved with a sign-in the owner’s key hasn’t signed', async (t) => {
+  for (const cashier of [false, true]) {
+    const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
+      props: {
+        held: { ...HELD, canDiscard: false, step: 'signIn', signIn: 'Bea' },
+        batch: 'APB-0003',
+        status: 'approved',
+        currency: 'USD',
+        cashier,
+        sending: false,
+        error: '',
+      },
+    });
+    await settle(2);
+    const step = textOf(page.byTest('till-held-step')[0]);
+    t.ok(
+      step.includes(
+        cashier
+          ? translate('en', 'till.held.askOwner')
+          : translate('en', 'till.held.signIn')
+      ),
+      cashier ? 'a cashier asks the owner' : 'why nothing posts'
+    );
+    const at = [
+      translate('en', 'till.held.signInFirst', { name: 'Bea' }),
+      translate('en', 'till.held.signInCost'),
+      translate('en', 'credentials.unverified.open'),
+      translate('en', 'till.held.signInThen', { invoice: 'SINV-1005' }),
+    ].map((words) => step.replace(/\s+/g, ' ').indexOf(words));
+    t.equal(
+      at.every((n, i) => n > (at[i - 1] ?? -1)),
+      !cashier,
+      cashier
+        ? 'and sees no steps'
+        : 'first the sign-in, its cost, the link, and then the discard'
+    );
+    t.equal(page.byTest('till-held-discard').length, 0, 'no discard yet');
+    t.equal(page.byTest('till-held-batch').length, 0, 'and nothing to post');
+    page.unmount?.();
+  }
+});
+
 test('issue 192: a held return whose discard opens nothing else', async (t) => {
   const page = await mountPage(path.join(dir, 'HeldPointsReturn.vue'), {
     props: {
@@ -171,7 +213,11 @@ test('issue 192: a held return whose discard opens nothing else', async (t) => {
     }),
     'said before the button is pressed'
   );
-  t.doesNotMatch(step, /ask for approval again|revok/i, 'and no way is promised');
+  t.doesNotMatch(
+    step,
+    /ask for approval again|revok/i,
+    'and no way is promised'
+  );
   (page.byTest('till-held-discard')[0].props.onClick as () => void)();
   await settle(2);
   t.match(

@@ -1264,6 +1264,14 @@ export async function discardSale(
   );
 }
 
+/** Issue 408: said where the owner has to revoke a sign-in first. */
+const SIGN_IN_FIRST = (invoice: string, signIn?: string) =>
+  `The session was approved with ${String(
+    signIn
+  )}'s sign-in. The owner's key hadn't signed it when that was checked, so nothing posts under that approval and ${invoice} can't be discarded yet. The owner revokes that sign-in in Settings; nothing else that ${String(
+    signIn
+  )} approved and that isn't posted yet will post then either`;
+
 /** Said where the session has no way out yet (heldWayOut). */
 const KEY_REPLACED = (invoice: string, overSale = false) =>
   `The key in use now can't check this session's approval${
@@ -1291,6 +1299,7 @@ async function refuseHeldPointsReturn(
       first,
       keyReplaced,
       leavesLocked,
+      signIn,
     } = await heldWayOut(fyo, s, name, all);
     const step = {
       reject: `Reject the session's batch, discard ${name}, then close again.`,
@@ -1302,6 +1311,10 @@ async function refuseHeldPointsReturn(
         : `Discard ${name}, then close.`,
       after: `Discard ${String(first)} first, then ${name}, and close again.`,
       keyReplaced: KEY_REPLACED(name, r.overSale),
+      signIn: `${SIGN_IN_FIRST(
+        name,
+        signIn
+      )}. Then discard ${name}, and close again for a new approval.`,
     }[way];
     throw refuse(
       'SESSION_HOLDS_POINTS_RETURN',
@@ -1326,6 +1339,7 @@ async function refuseHeldPointsReturn(
         ...(first ? { first } : {}),
         ...(keyReplaced ? { keyReplaced } : {}),
         ...(leavesLocked ? { leavesLocked } : {}),
+        ...(signIn ? { signIn } : {}),
       }
     );
   }
@@ -1373,7 +1387,7 @@ async function refuseHeldTaxSale(
   if (!sale) return;
   const { invoice, item, tax } = sale;
   const held = inOrder(await heldPointsReturns(fyo, session), sales);
-  const { step, first } = await heldWayOut(fyo, s, invoice, held);
+  const { step, first, signIn } = await heldWayOut(fyo, s, invoice, held);
   const takes = takesWords({ ...sale, side: 'sales' });
   const fix = `Set ${item}'s tax to ${takes} (update_item)`;
   const discard = {
@@ -1382,6 +1396,9 @@ async function refuseHeldTaxSale(
     post: `post the approved batch, which stops at ${invoice}, and discard ${invoice}: that ends the approval`,
     after: `discard ${String(first)} first, then ${invoice}`,
     keyReplaced: '',
+    signIn: `discard ${invoice} once the owner has revoked the sign-in of ${String(
+      signIn
+    )} in Settings (the owner's key hadn't signed it when that was checked, so nothing posts under the session's approval, nor then under anything else they approved)`,
   }[step];
   const way =
     step === 'keyReplaced'
@@ -1401,6 +1418,7 @@ async function refuseHeldTaxSale(
       status: s.status,
       step,
       ...(first ? { first } : {}),
+      ...(signIn ? { signIn } : {}),
       waiting: await waitingSales(fyo, session, held),
     }
   );
@@ -1459,7 +1477,7 @@ async function lapseForRedeemedReturn(
     draft
   );
   if (!lapsing) {
-    const { step, first } = await heldWayOut(
+    const { step, first, signIn } = await heldWayOut(
       fyo,
       { status: 'approved', batch: String(s.batch) },
       invoice,
@@ -1473,6 +1491,14 @@ async function lapseForRedeemedReturn(
         )}, in the same approved batch, comes first: its posting stops there. Once ${String(
           first
         )} is discarded, ${invoice} can be discarded too. Nothing was discarded.`
+      );
+    if (step === 'signIn')
+      throw refuse(
+        'TILL_SESSION_LOCKED',
+        `${SIGN_IN_FIRST(
+          invoice,
+          signIn
+        )}. Then ${invoice} can be discarded. Nothing was discarded.`
       );
     if (step === 'keyReplaced')
       throw refuse(

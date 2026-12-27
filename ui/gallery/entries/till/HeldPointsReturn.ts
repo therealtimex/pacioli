@@ -12,6 +12,18 @@ const HELD: Held = {
   canDiscard: true,
   step: 'discard',
 };
+/** Issue 192: discarding it doesn't open the session's other one. */
+const LEAVES_LOCKED: Partial<Held> = {
+  endsApproval: true,
+  keyReplaced: true,
+  leavesLocked: 'SINV-1009',
+};
+/** Issue 408: the owner revokes that sign-in first. */
+const SIGN_IN: Partial<Held> = {
+  canDiscard: false,
+  step: 'signIn',
+  signIn: 'Bea (sample approver)',
+};
 const notice =
   (
     status: string,
@@ -89,6 +101,32 @@ export default defineEntry({
       render: notice('approved', {
         held: { endsApproval: true, keyReplaced: true },
       }),
+    },
+    {
+      id: 'leaves-locked',
+      kind: 'other',
+      label: 'The same, beside a draft that stays locked: the session waits',
+      render: notice('approved', { held: LEAVES_LOCKED }),
+    },
+    {
+      id: 'leaves-locked-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      alone: true,
+      render: notice('approved', { held: LEAVES_LOCKED, lang: 'vi' }),
+    },
+    {
+      id: 'sign-in',
+      kind: 'other',
+      label: 'Approved with a sign-in the owner’s key hasn’t signed',
+      render: notice('approved', { held: SIGN_IN }),
+    },
+    {
+      id: 'sign-in-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      alone: true,
+      render: notice('approved', { held: SIGN_IN, lang: 'vi' }),
     },
     {
       id: 'cashier',

@@ -448,22 +448,33 @@ withCompany('365: a till session', async (t, c) => {
   t.ok(again.result.complete, 'and it posts too');
 });
 
-withCompany('365: it holds no draft', async (t, c) => {
-  const { fyo, lan } = c;
-  const [one, two] = [await c.sale(100), await c.sale(200)];
-  await c.decide(await c.ask(one), lan);
-  const batch = await c.askAll(two);
-  await c.decideAll(batch.id, lan);
-  const discard = (name: string) =>
-    c.tool('discard_draft', { schemaName: 'SalesInvoice', name });
-  for (const name of [one, two])
-    t.equal(await told(() => discard(name)), 'CONFLICT', 'approved: it holds');
-  await unsign(c, lan);
-  for (const name of [one, two]) {
-    await discard(name);
-    t.notOk(await fyo.db.exists('SalesInvoice', name), 'discarded');
+// Issue 408: as v0.4.64 did; from v0.4.65 to v0.4.68 it let go of them.
+withCompany(
+  '365: it holds its draft until that person is revoked',
+  async (t, c) => {
+    const { fyo, lan } = c;
+    const [one, two] = [await c.sale(100), await c.sale(200)];
+    await c.decide(await c.ask(one), lan);
+    const batch = await c.askAll(two);
+    await c.decideAll(batch.id, lan);
+    const discard = (name: string) =>
+      c.tool('discard_draft', { schemaName: 'SalesInvoice', name });
+    for (const name of [one, two])
+      t.equal(
+        await told(() => discard(name)),
+        'CONFLICT',
+        'approved: it holds'
+      );
+    await unsign(c, lan);
+    for (const name of [one, two])
+      t.equal(await told(() => discard(name)), 'CONFLICT', 'it still does');
+    await revokeCredential(fyo, lan, { ...OWNER, reason: 'synthetic' });
+    for (const name of [one, two]) {
+      await discard(name);
+      t.notOk(await fyo.db.exists('SalesInvoice', name), 'discarded');
+    }
   }
-});
+);
 
 withCompany('365: a discard ends such an approval for good', async (t, c) => {
   const { fyo, lan } = c;
@@ -472,6 +483,10 @@ withCompany('365: a discard ends such an approval for good', async (t, c) => {
   const batch = await c.askAll(two, three);
   await c.decideAll(batch.id, lan);
   await unsign(c, lan);
+  // Changed since: it isn't what was approved, so nothing holds it.
+  const doc = await fyo.doc.getDoc('SalesInvoice', two);
+  await (doc.items as Any[])[0].set('quantity', 2);
+  await doc.sync();
   await c.tool('discard_draft', { schemaName: 'SalesInvoice', name: two });
   // As when the owner's old key is put back.
   await row(c, lan).update(good);

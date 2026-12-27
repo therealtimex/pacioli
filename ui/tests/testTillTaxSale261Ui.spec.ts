@@ -51,7 +51,11 @@ const mount = async (
   return { page, has, text };
 };
 const say = (key: string) =>
-  translate('en', key, { invoice: 'SINV-1005', first: 'SINV-1004' });
+  translate('en', key, {
+    invoice: 'SINV-1005',
+    first: 'SINV-1004',
+    name: 'Bea',
+  });
 
 for (const [status, held, cashier, step, discard, batch, then] of [
   ['open', {}, false, 'till.taxSale.open', 0, 0, 'here'],
@@ -93,6 +97,15 @@ for (const [status, held, cashier, step, discard, batch, then] of [
     0,
     '',
   ],
+  [
+    'approved',
+    { canDiscard: false, step: 'signIn', signIn: 'Bea' },
+    false,
+    'till.held.signIn',
+    0,
+    0,
+    'next',
+  ],
   ['approved', {}, true, 'till.held.askOwner', 0, 0, 'next'],
 ] as const)
   test(`issue 261: a held sale, ${status}: ${step}`, async (t) => {
@@ -105,7 +118,21 @@ for (const [status, held, cashier, step, discard, batch, then] of [
       !cashier,
       cashier ? 'the fix is the owner’s' : 'and what to set'
     );
-    t.equal(text('till-held-step'), say(step), 'the step');
+    if (step === 'till.held.signIn') {
+      // Issue 408: the owner's two steps, the first with its cost.
+      t.ok(text('till-held-step').startsWith(say(step)), 'why');
+      t.ok(
+        text('till-held-sign-in-first').startsWith(
+          `${say('till.held.signInFirst')} ${say('till.held.signInCost')}`
+        ),
+        'first'
+      );
+      t.equal(
+        text('till-held-sign-in-then'),
+        `${say('till.held.signInThen')} ${say('till.held.signInNew')}`,
+        'then'
+      );
+    } else t.equal(text('till-held-step'), say(step), 'the step');
     t.deepEqual(
       [has('till-held-discard'), has('till-held-batch')],
       [discard, batch],
