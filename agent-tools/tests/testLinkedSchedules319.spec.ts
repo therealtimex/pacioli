@@ -43,16 +43,19 @@ async function company(sale: boolean) {
     return c.postInvoice(d.name as string);
   };
   /** Moves so many million between the result and the account in advance. */
-  const entry = async (date: string, millions: number, links: string[]) => {
+  const linesOf = (millions: number) => {
     const v = String(Math.abs(millions) * M);
     const [debit, credit] =
       sale === millions > 0 ? [result, advance] : [advance, result];
+    return [
+      { account: debit, debit: v },
+      { account: credit, credit: v },
+    ];
+  };
+  const entry = async (date: string, millions: number, links: string[]) => {
     const d = await c.write('create_draft_journal_entry', {
       date,
-      lines: [
-        { account: debit, debit: v },
-        { account: credit, credit: v },
-      ],
+      lines: linesOf(millions),
       ...(links.length
         ? { links: links.map((name) => ({ schemaName, name })) }
         : {}),
@@ -109,6 +112,7 @@ async function company(sale: boolean) {
     fyo,
     invoice,
     entry,
+    linesOf,
     plan,
     note,
     ask,
@@ -300,8 +304,8 @@ both('the entry is in an earlier fiscal year', async (t, c, sale) => {
 });
 
 both('an entry without a link took it back', async (t, c) => {
-  const { inv } = await moved(c);
   await c.entry('2026-02-27', -1, []);
+  const { inv } = await moved(c);
   await c.entry('2026-04-01', 1, []);
   const other = await c.invoice('2026-03-10', 2);
   await c.entry('2026-04-02', -1, [other]);
@@ -324,6 +328,21 @@ both('an entry without a link took it back', async (t, c) => {
     /too low by up to 7,000,000/,
     'cancelled: both are too much again'
   );
+  const third = async () =>
+    'returnedMonths' in (await c.note(inv, '2026-04-23', 1));
+  t.equal(await third(), true);
+  const back = await c.entry('2026-02-28', -4, []);
+  t.equal(await third(), false, 'dated before, but entered since');
+  await c.cancel(back);
+  // 2 back and 5 of another invoice in: together 3 more in advance.
+  const both = await c.write('create_draft_journal_entry', {
+    date: '2026-04-30',
+    lines: [...c.linesOf(-2), ...c.linesOf(5)],
+  });
+  await c.post(both.name);
+  t.equal(await third(), false, 'one entry for two things: line by line');
+  await c.cancel(both.name);
+  t.equal(await third(), true);
 });
 
 both('a posted month that has a link is no correction', async (t, c) => {

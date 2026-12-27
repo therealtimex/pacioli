@@ -12,10 +12,11 @@
  * - it took the amount off an account that this invoice didn't post it to;
  * - what is left of the invoice there is still as much as was moved (goods or
  *   services that nobody spread came back);
- * - another linked entry took something off the account in advance: somebody
- *   has dealt with it already;
- * - an entry without a link did so since: it may have been for this invoice,
- *   as older versions advised (issue 320), and nothing says for which it was.
+ * - another linked entry took something off the account in advance, whatever
+ *   else it put there: somebody has dealt with it already;
+ * - an entry without a link, dated or entered since, did so: it may have been
+ *   for this invoice, as older versions advised (issue 320), and nothing says
+ *   for which it was.
  *
  * Read live, for display only: not in contentHash, the snapshot or the
  * signature.
@@ -70,19 +71,12 @@ export async function linkedSchedulesNote(
   const sourceNets = await netsOf(fyo, JE, sources);
   for (const [account, net] of sourceNets)
     if (!inAdvance.has(account)) moved.set(account, side(net));
-  const against = await withoutMonths(
-    fyo,
-    [...linked, ...(await linkedTo(fyo, JE, sources))].filter(
-      (name) => !sources.includes(name)
-    )
+  const others = [...linked, ...(await linkedTo(fyo, JE, sources))].filter(
+    (name) => !sources.includes(name)
   );
-  for (const [account, net] of await netsOf(fyo, JE, against))
-    if (inAdvance.has(account) && side(net).isPositive()) return null;
-  const dates = await datesOf(fyo, sources);
-  const first = [...dates.values()].sort()[0];
-  for (const name of await unlinkedSince(fyo, [...inAdvance], first))
-    for (const [account, net] of await netsOf(fyo, JE, [name]))
-      if (inAdvance.has(account) && side(net).isPositive()) return null;
+  others.push(...(await unlinkedSince(fyo, [...inAdvance], sources)));
+  if (await takesOff(fyo, others, inAdvance, isSale)) return null;
+  const dates = await daysOf(fyo, sources);
 
   const billed = await netsOf(fyo, type, [invoice]);
   const given = await netsOf(fyo, type, returns);
@@ -120,9 +114,9 @@ export async function linkedSchedulesNote(
       (s) => s.sourceName === entry && booked.get(s.name)!.postedEntries.length
     )
       ? 'posted'
-      : lockDate && dates.get(entry)! <= lockDate
+      : lockDate && dates.get(entry)!.day <= lockDate
       ? 'closed'
-      : dates.get(entry)! < yearStart
+      : dates.get(entry)!.day < yearStart
       ? 'year'
       : 'cancel';
   const out: ReturnedMonthsView[] = [];
@@ -178,36 +172,53 @@ async function linkedTo(fyo: Fyo, type: string, names: string[]) {
   ).map((r) => String(r.name));
 }
 
-/** The days of these entries; those cancelled or not posted left out. */
-async function datesOf(fyo: Fyo, entries: string[]) {
+/** When these are dated and were entered; no cancelled or unposted ones. */
+async function daysOf(fyo: Fyo, entries: string[]) {
   return new Map(
     (
       (await fyo.db.getAllRaw(JE, {
-        fields: ['name', 'date'],
+        fields: ['name', 'date', 'created'],
         filters: { name: ['in', entries], submitted: true, cancelled: false },
       })) as Raw[]
-    ).map((r) => [String(r.name), storedCalendarDate(r.date as string) ?? ''])
+    ).map((r) => [
+      String(r.name),
+      {
+        day: storedCalendarDate(r.date as string) ?? '',
+        entered: new Date(r.created as string).getTime(),
+      },
+    ])
   );
 }
 
-/** Those of the entries that hold no month of a schedule. */
-async function withoutMonths(fyo: Fyo, entries: string[]) {
-  if (!entries.length) return [];
+/**
+ * One of the entries takes something off one of the accounts: a line of it,
+ * not what the entry comes to, as one entry can put more there for another
+ * invoice. A schedule's own month doesn't count.
+ */
+async function takesOff(
+  fyo: Fyo,
+  entries: string[],
+  accounts: Set<string>,
+  isSale: boolean
+) {
+  if (!entries.length) return false;
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'debit', 'credit', 'allocationSchedule'],
+    filters: { parent: ['in', entries] },
+  })) as Raw[];
   const months = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-        fields: ['parent', 'allocationSchedule'],
-        filters: { parent: ['in', entries] },
-      })) as Raw[]
-    )
-      .filter((l) => l.allocationSchedule)
-      .map((l) => String(l.parent))
+    lines.filter((l) => l.allocationSchedule).map((l) => l.parent)
   );
-  return entries.filter((name) => !months.has(name));
+  return lines.some(
+    (l) =>
+      accounts.has(String(l.account)) &&
+      !months.has(l.parent) &&
+      fyo.pesa(String((isSale ? l.debit : l.credit) ?? 0)).isPositive()
+  );
 }
 
-/** Posted entries on these accounts from that day on that name nothing. */
-async function unlinkedSince(fyo: Fyo, accounts: string[], day: string) {
+/** Posted entries on these accounts that name nothing, since the first source. */
+async function unlinkedSince(fyo: Fyo, accounts: string[], sources: string[]) {
   const names = [
     ...new Set(
       (
@@ -222,8 +233,10 @@ async function unlinkedSince(fyo: Fyo, accounts: string[], day: string) {
       ).map((r) => String(r.referenceName))
     ),
   ];
-  if (!names.length) return [];
-  const dates = await datesOf(fyo, names);
+  const when = await daysOf(fyo, names);
+  const from = sources.map((name) => when.get(name)!);
+  const day = from.map((s) => s.day).sort()[0];
+  const entered = Math.min(...from.map((s) => s.entered));
   const linked = new Set(
     (
       (await fyo.db.getAllRaw('JournalEntryLink', {
@@ -232,10 +245,11 @@ async function unlinkedSince(fyo: Fyo, accounts: string[], day: string) {
       })) as Raw[]
     ).map((r) => String(r.parent))
   );
-  return withoutMonths(
-    fyo,
-    names.filter((n) => !linked.has(n) && (dates.get(n) ?? '') >= day)
-  );
+  return [...when]
+    .filter(
+      ([name, w]) => !linked.has(name) && (w.day >= day || w.entered >= entered)
+    )
+    .map(([name]) => name);
 }
 
 /** One of the entries names another invoice or bill as well. */
