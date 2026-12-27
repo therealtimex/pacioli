@@ -75,12 +75,12 @@ export function recordInTests(db: DatabaseCore, when: 'opened' | 'closing') {
 /** So that no two have one name. */
 let links = 0;
 
-function withoutIndex(table: string | null, error: unknown): void {
+function withoutIndexes(dbPath: string, tables: string[], error: unknown) {
   // eslint-disable-next-line no-console
   console.error(
-    `[pacioli] ${
-      table ? `an index of ${table}` : 'the indexes that are missing'
-    } could not be made. The books open without, only slower, and the next start tries again:`,
+    `[pacioli] ${dbPath} has no index on ${tables.join(
+      ', '
+    )}: it could not be made. The books open without it, only slower, and the next start tries again:`,
     error
   );
 }
@@ -360,7 +360,7 @@ export default class DatabaseCore extends DatabaseBase {
     const missingIndexes = await this.#getMissingIndexes(create);
     const shouldMigrate = !!(
       create.length ||
-      missingIndexes ||
+      missingIndexes.length ||
       alter.length ||
       singlesConfig.update.length ||
       singlesConfig.updateNonExtant.length
@@ -377,11 +377,14 @@ export default class DatabaseCore extends DatabaseBase {
       singlesConfig.updateNonExtant.length
     );
     try {
-      await config.pre?.();
+      await config.pre?.(
+        onlyIndexes ? missingIndexes.map(({ name }) => name) : null
+      );
     } catch (error) {
       // No room for the backup, say: then the file stays as it is.
       if (!onlyIndexes) throw error;
-      return withoutIndex(null, error);
+      const tables = missingIndexes.map(({ table }) => table);
+      return withoutIndexes(this.dbPath, [...new Set(tables)], error);
     }
     for (const schemaName of create) {
       await this.#createTable(schemaName);
@@ -421,8 +424,8 @@ export default class DatabaseCore extends DatabaseBase {
     );
   }
 
-  /** Whether a table that exists already has no index its schema names. */
-  async #getMissingIndexes(create: string[]): Promise<boolean> {
+  /** Those that schemas name, of tables that exist already without them. */
+  async #getMissingIndexes(create: string[]) {
     const existing = new Set(
       (
         (await this.knex!('sqlite_master')
@@ -430,7 +433,7 @@ export default class DatabaseCore extends DatabaseBase {
           .select('name')) as { name: string }[]
       ).map(({ name }) => name)
     );
-    return this.#getIndexes().some(
+    return this.#getIndexes().filter(
       ({ table, name }) => !create.includes(table) && !existing.has(name)
     );
   }
@@ -440,6 +443,8 @@ export default class DatabaseCore extends DatabaseBase {
    * disk) the books open without it, and the next start tries again.
    */
   async #createIndexes() {
+    const without: string[] = [];
+    let first: unknown;
     for (const { table, columns, name } of this.#getIndexes())
       try {
         await this.knex!.raw(
@@ -449,8 +454,10 @@ export default class DatabaseCore extends DatabaseBase {
           [name, table, ...columns]
         );
       } catch (error) {
-        withoutIndex(table, error);
+        if (!without.length) first = error;
+        if (!without.includes(table)) without.push(table);
       }
+    if (without.length) withoutIndexes(this.dbPath, without, first);
   }
 
   async #getCreateAlterList() {

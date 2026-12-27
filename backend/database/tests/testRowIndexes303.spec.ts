@@ -47,6 +47,9 @@ async function open(backups = false) {
   console.error = (...x: unknown[]) => void said.push(x.map(String).join(' '));
   try {
     await dm.connectToDatabase(file, 'us');
+  } catch (error) {
+    await dm.call('close');
+    throw error;
   } finally {
     console.error = log;
   }
@@ -232,7 +235,7 @@ test('303 indexes: one that can’t be made doesn’t keep the books closed', as
   let { dm, db, said } = await open();
   t.deepEqual(made(db), others, 'the other one is made');
   t.equal(said.length, 1, 'said once');
-  t.match(said[0], /an index of SalesInvoice could not be made/);
+  t.match(said[0], /has no index on SalesInvoice: it could not be made/);
   t.equal((await dm.db!.getAll('SalesInvoiceItem')).length, 60, 'it reads');
   await dm.call('close');
   await inFile((x) => x.exec(`drop table ${one}`));
@@ -243,7 +246,7 @@ test('303 indexes: one that can’t be made doesn’t keep the books closed', as
   fs.writeFileSync(backups, '');
   ({ dm, db, said } = await open(true));
   t.deepEqual(made(db), others, 'nothing is made');
-  t.match(said.join(), /the indexes that are missing could not be made/);
+  t.match(said.join(), /has no index on SalesInvoice: it could not be made/);
   t.equal((await dm.db!.getAll('SalesInvoiceItem')).length, 60, 'it reads');
   await dm.call('close');
   fs.renameSync(`${backups}-kept`, (fs.unlinkSync(backups), backups));
@@ -269,7 +272,8 @@ test('303 indexes: a full disk, and a damaged page', async (t) => {
     DatabaseCore.prototype.connect = connect;
   });
   t.ok(made(db).length < ALL.length, `full: ${made(db).length} are made`);
-  t.match(said.join(), /could not be made.*database or disk is full/);
+  t.equal(said.length, 1, 'said once for all');
+  t.match(said[0], /has no index on .*database or disk is full/);
   t.equal((await dm.db!.getAll('SalesInvoiceItem')).length, 60, 'it reads');
   t.equal(db.pragma('integrity_check', { simple: true }), 'ok');
   await dm.call('close');
@@ -298,8 +302,74 @@ test('303 indexes: a full disk, and a damaged page', async (t) => {
     'damaged: the others are made'
   );
   t.equal(said.length, 1);
-  t.match(said[0], new RegExp(`an index of ${one} could not be made`));
+  t.match(said[0], new RegExp(`has no index on ${one}: it could not be made`));
   t.equal((await dm.db!.getAll('SalesInvoiceItem')).length, 60, 'it reads');
   await dm.call('close');
+});
+
+test('303 indexes: one backup, not one at each start', async (t) => {
+  // The file is still the damaged one: the index can't be made.
+  const folder = path.join(dir, 'backups');
+  const note = path.join(dir, 'index-backups.json');
+  const start = async () => {
+    const { dm, said } = await open(true);
+    const { backupPath } = dm;
+    await dm.call('close');
+    t.equal(said.length, 1, 'said at each start, once');
+    return { backup: !!backupPath, files: fs.readdirSync(folder).length };
+  };
+  fs.rmSync(folder, { recursive: true, force: true });
+  t.deepEqual(await start(), { backup: true, files: 1 }, 'the first start');
+  for (let i = 0; i < 3; i++)
+    t.deepEqual(await start(), { backup: false, files: 1 }, 'no more');
+  t.equal(fs.statSync(note).mode & 0o777, 0o600, 'for the owner only');
+
+  const change = (work: (of: Record<string, unknown>) => void) => {
+    const notes = JSON.parse(fs.readFileSync(note, 'utf8')) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    work(notes['books.db']);
+    fs.writeFileSync(note, JSON.stringify(notes));
+  };
+  change((of) => (of.version = '0.4.1'));
+  t.deepEqual(await start(), { backup: true, files: 2 }, 'another version');
+  t.deepEqual(await start(), { backup: false, files: 2 });
+  change((of) => (of.indexes = []));
+  t.deepEqual(await start(), { backup: true, files: 3 }, 'another index');
+  fs.rmSync(folder, { recursive: true, force: true });
+  t.deepEqual(await start(), { backup: true, files: 1 }, 'the backup is gone');
+  fs.writeFileSync(note, '{');
+  t.deepEqual(await start(), { backup: true, files: 2 }, 'the note is damaged');
+
+  // Without its note the next start would make one more: none is left.
+  fs.rmSync(note);
+  fs.mkdirSync(note);
+  t.deepEqual(await start(), { backup: false, files: 2 }, 'no note, no backup');
+  t.deepEqual(await start(), { backup: false, files: 2 }, 'nor at the next');
+  fs.rmdirSync(note);
+  // The disk is full while the copy is made: its first part goes again.
+  const Driver = (await import('better-sqlite3')).default;
+  const { backup } = Driver.prototype as Database;
+  Driver.prototype.backup = (to: string) => {
+    fs.writeFileSync(to, 'the first part');
+    return Promise.reject(new Error('database or disk is full'));
+  };
+  t.deepEqual(await start(), { backup: false, files: 2 }, 'nothing is left');
+  await inFile((x) => {
+    x.exec('alter table PricingRuleDetail add column zz text');
+  });
+  await open(true).then(
+    async ({ dm }) => {
+      await dm.call('close');
+      t.fail('a table changed without a backup');
+    },
+    (error) => t.match(String(error), /disk is full/, 'tables: not without one')
+  );
+  Driver.prototype.backup = backup;
+  t.deepEqual(
+    fs.readdirSync(folder).filter((x) => x.startsWith('.')),
+    []
+  );
   fs.rmSync(dir, { recursive: true, force: true });
 });

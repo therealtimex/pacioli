@@ -14,6 +14,7 @@ import {
   tempBackupPath,
 } from './backup';
 import { pruneBackups } from './backupRetention';
+import { isBackedUpFor, noteBackupFor } from './indexBackup';
 import { keepSourcesWithBackups } from './backupSources';
 import { copyPrefix } from './copyPrefix';
 import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
@@ -124,10 +125,12 @@ export class DatabaseManager extends DatabaseDemuxBase {
 
     await runPatches(patches.pre, this, version);
     await this.db!.migrate({
-      pre: async () => {
+      pre: async (onlyIndexes) => {
         if (hasPatches) {
           return;
         }
+        // No row and no table changes, so the record has nothing to say of it.
+        if (onlyIndexes) return await this.#backupForIndexes(onlyIndexes);
 
         await this.#createBackup();
         this.db!.ledgerRecord?.updateBegins('tables');
@@ -233,6 +236,21 @@ export class DatabaseManager extends DatabaseDemuxBase {
     return !query.length;
   }
 
+  /** One for one version and the same indexes, not one more at each start. */
+  async #backupForIndexes(indexes: string[]) {
+    const { dbPath } = this.db!;
+    if (isBackedUpFor(dbPath, indexes)) return;
+    await this.#createBackup();
+    if (!this.backupPath) return;
+    try {
+      noteBackupFor(dbPath, indexes, this.backupPath);
+    } catch (error) {
+      fs.rmSync(this.backupPath, { force: true });
+      this.backupPath = undefined;
+      throw error;
+    }
+  }
+
   async #createBackup() {
     const { dbPath } = this.db ?? {};
     if (!dbPath || (process.env.IS_TEST && !this.backupInTests)) {
@@ -250,11 +268,19 @@ export class DatabaseManager extends DatabaseDemuxBase {
     }
 
     const tempPath = tempBackupPath(target.folder, target.base);
-    await db.backup(tempPath).then(() => db.close());
-    // A copy of the books: owner only, like the company file (fileMode.ts).
-    // Set before placing, so the placed link or copy has it too.
-    fs.chmodSync(tempPath, DB_FILE_MODE);
-    this.backupPath = placeBackup(tempPath, target.prefix);
+    try {
+      await db.backup(tempPath);
+      // A copy of the books: owner only, like the company file (fileMode.ts).
+      // Set before placing, so the placed link or copy has it too.
+      fs.chmodSync(tempPath, DB_FILE_MODE);
+      this.backupPath = placeBackup(tempPath, target.prefix);
+    } catch (error) {
+      // On a full disk each start would leave a part of one more.
+      fs.rmSync(tempPath, { force: true });
+      throw error;
+    } finally {
+      db.close();
+    }
     // Issue 231 part 2: the attached source files, kept with the backups.
     // Never stops the open (local-app/backupSources.js).
     keepSourcesWithBackups(
