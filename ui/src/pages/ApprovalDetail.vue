@@ -112,6 +112,8 @@ import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
+import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -1697,6 +1699,17 @@ const ratesAbove = computed(
                 )
               "
               target="rejected-before-heading"
+            />
+            <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <WriteOffOntoNotice
+              v-if="!approval.decision && !reader && approval.writeOffOnto"
+              :write-offs="[{ writeOffOnto: approval.writeOffOnto }]"
+            />
+            <DepreciationLeftOutNotice
+              v-if="
+                !approval.decision && !reader && approval.depreciationLeftOut
+              "
+              :months="[approval.depreciationLeftOut]"
             />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice

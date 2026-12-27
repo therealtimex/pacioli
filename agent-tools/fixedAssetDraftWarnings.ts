@@ -315,6 +315,20 @@ function systemShaped(
   return true;
 }
 
+/** An open draft of a month's depreciation: its date and assets; else null. */
+export async function monthlyDraftOf(
+  fyo: Fyo,
+  name: string,
+  scope: WarningScope
+): Promise<{ date: string; assets: Set<string> } | null> {
+  const d = await draftRows(fyo, name);
+  if (!d || d.submitted || d.cancelled || !d.date) return null;
+  const lines = assetLines(fyo, d, scope.assets);
+  return systemShaped(d, lines)
+    ? { date: d.date, assets: new Set(lines.keys()) }
+    : null;
+}
+
 /** Posted unnamed entries on an account to `asOf`, before matches; once. */
 async function postedUnnamed(
   fyo: Fyo,

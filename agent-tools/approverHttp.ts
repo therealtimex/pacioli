@@ -327,6 +327,8 @@ import { withKeepsCost } from './keepsCost';
 import { withDiscountGoes } from './discountGoes';
 import { withDateGoes } from './dateGoes';
 import { batchCashCosts, withCashCost } from './notByBank';
+import { batchDepreciationsLeftOut, withDepreciationLeftOut } from './depreciationLeftOut';
+import { batchWriteOffsOnto, withWriteOffOnto } from './writeOffOnto';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3547,6 +3549,9 @@ export async function handleApprovalsRequest(
               ...(await withDateGoes(fyo, out.record)),
               // Issue 293: bills it pays in cash; live, not signed.
               ...(await withCashCost(fyo, out.record)),
+              // Issues 245, 250: display only.
+              ...(await withWriteOffOnto(fyo, out.record)),
+              ...(await withDepreciationLeftOut(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
@@ -3598,6 +3603,9 @@ export async function handleApprovalsRequest(
               ...(await withDateGoes(fyo, record)),
               // Issue 293: bills it pays in cash; live, not signed.
               ...(await withCashCost(fyo, record)),
+              // Issues 245, 250: display only.
+              ...(await withWriteOffOnto(fyo, record)),
+              ...(await withDepreciationLeftOut(fyo, record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, record)),
               // Issue 256: a tax Pacioli chose, from the recorded call.
@@ -4715,6 +4723,12 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   const back = await batchPointsBackByName(fyo, all, status);
   // Issue 293: likewise, of all its items, not only the page shown.
   Object.assign(described as unknown as object, await batchCashCosts(fyo, all, status));
+  // Issues 245, 250: likewise.
+  Object.assign(
+    described as unknown as object,
+    await batchWriteOffsOnto(fyo, all, status),
+    await batchDepreciationsLeftOut(fyo, all, status)
+  );
   const plannedBefore = returnsPlannedIn(fyo, all);
   for (const item of items as {
     schemaName: string;

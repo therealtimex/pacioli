@@ -28,6 +28,8 @@ import {
   type VatInCost,
   type VatNotDeducted,
   type CashCost,
+  type DepreciationLeftOut,
+  type WriteOffOnto,
   type VatOnDirectSale,
   type VatCutNote,
 } from '../lib/view';
@@ -105,6 +107,8 @@ import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
+import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
@@ -143,6 +147,16 @@ const lateBill = computed(
 );
 const vatInCost = computed(
   () => doc.data.value?.document?.vatInCost as VatInCost | undefined
+);
+/** Issues 245, 250: a write-off onto cash, assets a month leaves out. */
+const writeOffOnto = computed(
+  () => doc.data.value?.document?.writeOffOnto as WriteOffOnto | undefined
+);
+const depreciationLeftOut = computed(
+  () =>
+    doc.data.value?.document?.depreciationLeftOut as
+      | DepreciationLeftOut
+      | undefined
 );
 /** Issue 293: what paying bills of 5 million đồng or more in cash may cost. */
 const cashCost = computed(
@@ -638,6 +652,14 @@ const printing = printState();
         :status="approvedAlready ? 'approved' : undefined"
         :currency="session.company?.currency ?? null"
         context="draft"
+      />
+      <WriteOffOntoNotice
+        v-if="state === 'draft' && writeOffOnto"
+        :write-offs="[{ writeOffOnto }]"
+      />
+      <DepreciationLeftOutNotice
+        v-if="state === 'draft' && depreciationLeftOut"
+        :months="[depreciationLeftOut]"
       />
       <!-- Issue 293: bills it pays in cash, while a bank still can. -->
       <CashCostNotice
