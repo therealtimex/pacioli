@@ -1213,6 +1213,9 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
       deliveredOn,
     });
     if (issues.length) throw validationError(issues);
+    const customer =
+      ((await fyo.getValue(ref.schemaName, ref.name, 'party')) as string) ??
+      undefined;
     const made = await viaLineTaxes(
       () =>
         draftInvoiceFromOrder(fyo, {
@@ -1224,7 +1227,8 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
           checkLines: checkLinesOf(
             fyo,
             lineTaxes,
-            ref.schemaName === SALES_ORDER ? (a.date as string) : undefined
+            ref.schemaName === SALES_ORDER ? (a.date as string) : undefined,
+            customer
           ),
           deliveredOn,
           microDeductsVat: (date) => microGroupOnDeducts(fyo, date),

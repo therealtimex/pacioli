@@ -180,6 +180,7 @@ export const getSalesTaxLiabilityTool: ReadTool = {
       rowCount: r[table].length,
       ties: r.ties,
       issues: r.issues,
+      ...(r.exemptAtZero ? { exemptAtZero: r.exemptAtZero } : {}),
       ...(r.notTaxedExemptNow
         ? { notTaxedExemptNow: r.notTaxedExemptNow }
         : {}),

@@ -11867,6 +11867,38 @@ export default language({
       'Pakiet zatwierdza się lub odrzuca w całości. Jeśli którejś z tych sprzedaży nie należy zatwierdzać bez zmian, odrzuć cały pakiet i powiedz agentowi, o którą sprzedaż chodzi.',
     'exemptionMoved.personOnly':
       'Pełnomocnik nie może tego zatwierdzić, bo klient nie ma już zwolnienia z podatku od sprzedaży, które ma sprzedaż. Ktoś musi obejrzeć zaświadczenie. Zdecyduj we własnym imieniu.',
+    'taxLeftOut.title':
+      'Bez zwykłego podatku od sprzedaży',
+    'taxLeftOut.line':
+      'wiersz {line}, {item} (zwykle {tax})',
+    'taxLeftOut.lineSince':
+      'wiersz {line}, {item} (zwykle {tax}, ustawiony po prośbie o zatwierdzenie)',
+    'taxLeftOut.more':
+      'i jeszcze {n}',
+    'taxLeftOut.all':
+      'Pokaż wszystkie wiersze ({n})',
+    'taxLeftOut.fewer':
+      'Pokaż mniej',
+    'taxLeftOut.factLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), więc ten wiersz jest bez podatku: {lines}.',
+    'taxLeftOut.factLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), więc te wiersze są bez podatku: {lines}.',
+    'taxLeftOut.bareLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Ten wiersz jest bez podatku: {lines}.',
+    'taxLeftOut.bareLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Te wiersze są bez podatku: {lines}.',
+    'taxLeftOut.check':
+      'Zaświadczenie musi pasować do towaru, nie tylko do klienta. Zanim zatwierdzisz, sprawdź, czy jest ważne w dniu sprzedaży i czy obejmuje ten towar oraz cel, w jakim klient go kupuje. Jeśli nie, odrzuć sprzedaż i powiedz agentowi, które wiersze wymagają podatku.',
+    'taxLeftOut.checkBare':
+      'Nie zapisano zaświadczenia: poproś o nie klienta, zanim zatwierdzisz. Musi pasować do towaru, nie tylko do klienta. Jeśli je masz, podaj jego dane agentowi, który zapyta ponownie.',
+    'taxLeftOut.owed':
+      'Podatek od sprzedaży, który się należy, a nie został naliczony, może musieć zapłacić Twoja firma.',
+    'taxLeftOut.above':
+      'Są tu wiersze bez zwykłego podatku od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'taxLeftOut.aboveBatch':
+      'Są tu sprzedaże bez zwykłego podatku od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'taxLeftOut.personOnly':
+      'Tę sprzedaż może zatwierdzić tylko człowiek. Pomija zwykły podatek od sprzedaży, bo klient ma oznaczenie zwolnienia, a ktoś musi sprawdzić, czy zwolnienie obejmuje ten towar.',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',

@@ -297,6 +297,8 @@ export function cancelNotApprovable(
   if (d.reason === 'CANCEL_NEEDS_PERSON') return t('rejectedBefore.personOnly');
   if (d.reason === 'EXEMPTION_NEEDS_PERSON')
     return t('exemptionMoved.personOnly');
+  if (d.reason === 'TAX_LEFT_OUT_NEEDS_PERSON')
+    return t('taxLeftOut.personOnly');
   if (d.reason === 'DRAFT_NEEDS_PERSON')
     return t('rejectedBefore.draft.personOnly', {
       name: (d.documents ?? []).map((x) => x.name).join(', '),

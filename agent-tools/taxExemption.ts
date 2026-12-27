@@ -41,37 +41,41 @@ async function charges(fyo: Fyo, tax: string) {
   return rows.some((r) => Number(r.rate) !== 0);
 }
 
+/** Whether a new sale to this customer counts as exempt. */
+export async function countsAsExempt(fyo: Fyo, party: string) {
+  const { fields = [] } = fyo.schemaMap[ModelNameEnum.Party] ?? {};
+  return (
+    fields.some((f) => f.fieldname === 'salesTaxExempt') &&
+    !!(await customerExemption(fyo, party))
+  );
+}
+
 /**
- * An item's default tax on a sale to a customer who is marked as exempt: the
- * core puts it on every line of the item, so a line without tax needs an item
- * without one. Not a 0% template: the sales tax report has such a line under
+ * Where a line without tax is refused though the customer is marked as exempt:
+ * an order's, a quote's, an imported sale's (a file may just lack the column),
+ * and a draft's that doesn't have the mark. What to do instead of naming the
+ * default tax. Not a 0% template: the sales tax report has such a line under
  * its jurisdiction, as taxable, and not under `exempt`. Null when the customer
  * isn't exempt, or the template charges nothing.
  */
 export async function exemptDefaultTax(
   fyo: Fyo,
   party: string,
-  item: Record<string, unknown>,
-  tax: string
+  tax: string,
+  isDraftUnmarked = false
 ): Promise<string | null> {
-  const { fields = [] } = fyo.schemaMap[ModelNameEnum.Party] ?? {};
-  if (!fields.some((f) => f.fieldname === 'salesTaxExempt')) return null;
+  if (!(await countsAsExempt(fyo, party)) || !(await charges(fyo, tax)))
+    return null;
   const exempt = await customerExemption(fyo, party);
-  if (!exempt || !(await charges(fyo, tax))) return null;
-  // Without a tax of its own, the item has its group's.
-  const groupTax =
-    item.itemGroup &&
-    (await fyo.getValue('ItemGroup', String(item.itemGroup), 'tax'));
-  const second =
-    'make a second item for exempt sales with create_item (tax: null, the same accounts), use it on this line, and tell the Human that you made it and that it is for exempt customers only';
-  const takeOff = `this one is kept in stock, so its default has to come off while the sale is made. Ask the Human, and do it only if they say so: update_item (tax: null), draft this sale, and once it is posted, update_item (tax: "${tax}") again. Put back earlier, the tax is on this sale too. If the till sold the item in between, put the tax back only when the till's closing is posted too. In between the till sells the item without tax to everybody, and nothing refuses another customer's line without tax: name the tax on each`;
-  const none =
-    "this one is kept in stock and its item group has a tax, which no tool takes off. Tell the Human that Pacioli can't draft this line without tax yet; their accountant says how to record the sale. Don't use a 0% template instead";
   return `${party} is marked as exempt from sales tax (${
-    exempt.certificate ?? 'no certificate recorded'
-  }). Ask the Human whether the exemption covers this sale. If not, pass tax: "${tax}". If it does, don't pass it, and no 0% template either: the sales tax report would count the line as taxable at 0%, not as exempt. Without tax, the line needs an item that has no default tax: ${
-    !item.trackItem ? second : groupTax ? none : takeOff
-  }.`;
+    exempt?.certificate ?? 'no certificate recorded'
+  })${
+    isDraftUnmarked ? ", but this draft isn't: it is older than the mark" : ''
+  }. Ask the Human whether the customer's certificate covers this line: the goods, and what they are bought for. If not, pass tax: "${tax}". If it does, ${
+    isDraftUnmarked
+      ? 'give takeExemption: true in the same call; the line can then be without tax'
+      : "the sales invoice itself can have the line without tax: create_draft_sales_invoice with tax: null, or lineTaxes with tax: null when it is drafted from an order, a quote or a shipment. An order or a quote names the tax. A sale that is imported or recurring can't leave it out: draft that sale by itself, or use an item without a default tax for it"
+  }. Don't use a 0% template: the sales tax report would count the line as taxable at 0%, not as exempt.`;
 }
 
 /** The lines that carry sales tax, 1-based. */
@@ -79,6 +83,15 @@ async function taxedLines(doc: Doc): Promise<ExemptCustomerTaxed['lines']> {
   const lines: ExemptCustomerTaxed['lines'] = [];
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries())
     if (row.tax && (await charges(doc.fyo, String(row.tax))))
+      lines.push({ line: i + 1, tax: String(row.tax) });
+  return lines;
+}
+
+/** The lines at 0%: every row of their template charges nothing. */
+async function zeroLines(doc: Doc): Promise<ExemptCustomerTaxed['lines']> {
+  const lines: ExemptCustomerTaxed['lines'] = [];
+  for (const [i, row] of ((doc.items ?? []) as Doc[]).entries())
+    if (row.tax && !(await charges(doc.fyo, String(row.tax))))
       lines.push({ line: i + 1, tax: String(row.tax) });
   return lines;
 }
@@ -96,6 +109,10 @@ export const taxesCharged = async (doc: Doc): Promise<string[]> => [
 export async function taxExemptionField(doc: Doc): Promise<{
   taxExemption?: { certificate: string | null };
   exemptCustomerTaxed?: ExemptCustomerTaxed;
+  exemptCustomerAtZero?: {
+    lines: { line: number; tax: string }[];
+    message: string;
+  };
 }> {
   if (!doc.fieldMap?.customerTaxExempt) return {};
   const taxExemption = exemptionIn(doc as unknown as Record<string, unknown>);
@@ -103,10 +120,24 @@ export async function taxExemptionField(doc: Doc): Promise<{
   if (doc.submitted || doc.cancelled || doc.returnAgainst)
     return { taxExemption };
   const lines = await taxedLines(doc);
-  if (!lines.length) return { taxExemption };
+  const zero = await zeroLines(doc);
+  const atZero = zero.length
+    ? {
+        exemptCustomerAtZero: {
+          lines: zero,
+          message: `These lines are at 0%: ${zero
+            .map((l) => `${l.line} (${l.tax})`)
+            .join(', ')}, and ${String(
+            doc.party
+          )} is marked as exempt. Ask the Human which of them the customer's certificate covers. Give those no tax with update_draft_invoice (tax: null), so that the sales tax report lists them as exempt; at 0% they count as taxable. Leave the others, if the goods themselves are taxed at 0%.`,
+        },
+      }
+    : {};
+  if (!lines.length) return { taxExemption, ...atZero };
   const { certificate } = taxExemption;
   return {
     taxExemption,
+    ...atZero,
     exemptCustomerTaxed: {
       code: 'EXEMPT_CUSTOMER_TAXED',
       lines,
@@ -118,7 +149,7 @@ export async function taxExemptionField(doc: Doc): Promise<{
         .map((l) => `${l.line} (${l.tax})`)
         .join(
           ', '
-        )}. If the exemption covers this sale, give the lines no tax with update_draft_invoice (tax: null; where the item has a default tax, the refusal says what to do); if not (another state, or goods the certificate doesn't cover), the tax stays.`,
+        )}. Ask which of these lines the certificate covers: the goods, what they are bought for, and the state. Give those no tax with update_draft_invoice (tax: null, also for an item with a default tax); the others keep theirs.`,
     },
   };
 }

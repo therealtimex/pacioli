@@ -58,6 +58,7 @@ import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
 import { chosenIn, withNotes } from '../taxChosen';
+import { countsAsExempt } from '../taxExemption';
 import {
   assertSaleInCut,
   deliveredOnInput,
@@ -362,7 +363,15 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
             schemaName: invoiceType,
             date: raw.date ?? transferDate,
             party: transfer.party as string,
-            ...(receipt ? {} : { shipmentDate: transferDate }),
+            ...(receipt
+              ? {}
+              : {
+                  shipmentDate: transferDate,
+                  isExemptSale: await countsAsExempt(
+                    fyo,
+                    transfer.party as string
+                  ),
+                }),
           }
         );
         if (issues.length) throw validationError(issues);

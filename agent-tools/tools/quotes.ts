@@ -39,6 +39,7 @@ import { dateToISO, moneyToString } from '../money';
 import { readTaxRows } from '../taxRowRates';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { checkLinesOf, lineTaxesSpec } from '../lineTaxes';
+import { countsAsExempt } from '../taxExemption';
 import { InferShape, s, writeFields } from '../spec';
 import { assertSaleInCut, deliveredOnInput, deliveredOnSaid } from '../vatCut';
 import { vatCutOffer } from '../vatCutOffer';
@@ -495,11 +496,14 @@ export const convertQuoteToInvoice: WriteTool = {
       coupons: input.coupons,
       deliveredOn: input.deliveredOn,
     };
+    // Issue 407: also a line that the quote has without tax.
+    content.isExemptSale = await countsAsExempt(fyo, content.party);
     // Issue 258: a tax stated for a line, instead of the quote's.
     await checkLinesOf(
       fyo,
       input.lineTaxes,
-      content.date
+      content.date,
+      content.party
     )(
       content.items.map((line) => line.item),
       // A quote ships nothing: the stated day, else the invoice's.

@@ -174,6 +174,7 @@ import {
   exemptionStopError,
   noteExemptions,
 } from './exemptionMoved';
+import { leftOutRefusal, taxLeftOutViews } from './taxLeftOut';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { cancelBackNote } from './enteredAgain';
 import { goodsBackNote } from './goodsBackNote';
@@ -1932,6 +1933,13 @@ export async function describeApproval(
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
   let exemptionMoved: ExemptionMovedView | null = null;
+  // Issue 407: also once it is decided, as the request kept it.
+  const taxLeftOut =
+    a.action === 'submit'
+      ? (
+          await taxLeftOutViews(fyo, a.id, [a], a.status === 'pending')
+        ).get(a.name)
+      : undefined;
   let goodsBack: GoodsBackView | null = null;
   let fctGoods: FctGoodsNoteView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -2300,6 +2308,7 @@ export async function describeApproval(
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
     ...(exemptionMoved ? { exemptionMoved } : {}),
+    ...(taxLeftOut ? { taxLeftOut } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(fctGoods ? { fctGoods } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
@@ -3033,10 +3042,17 @@ export async function requestApproval(
     if (action !== 'cancel' && !a.consumedAt && !lapsedIds.has(a.id))
       overruled ??= { approval: a.id, ...over, words: ASKED_ANEW };
   }
-  // Issue 407: nor one asked for with another exemption of its customer.
+  // Issue 407: nor one asked for with another exemption of its customer, or
+  // that a Delegate approved and a person has to.
   const remarked = new Set<string>();
   for (const a of sameContent)
-    if (await exemptionStop(fyo, a, true)) remarked.add(a.id);
+    if (
+      (await exemptionStop(fyo, a, true)) ||
+      (action === 'submit' &&
+        a.status === 'approved' &&
+        (await leftOutRefusal(fyo, a.id, a.approverKind, [a], true)))
+    )
+      remarked.add(a.id);
   const open = sameContent.find(
     (a) =>
       !lapsedIds.has(a.id) &&
@@ -3584,7 +3600,7 @@ async function decideApprovalNow(
     const stop = await exemptionStop(fyo, approval);
     if (stop) throw exemptionStopError(stop, approval, `Approval ${id}`);
     if (approval.action === 'submit')
-      await assertExemptionSeen(fyo, `Approval ${id}`, input.approverKind, [
+      await assertExemptionSeen(fyo, id, input.approverKind, [
         approval,
       ]);
   }
@@ -4183,7 +4199,17 @@ export async function findCurrentApproval(
     await assertSelfApprovalAllowed(fyo, candidate, base, [
       { schemaName: candidate.schemaName, name: candidate.name },
     ]);
-    const refused = await args.refusedByRules?.(candidate, askedOf(candidate));
+    const refused =
+      (await args.refusedByRules?.(candidate, askedOf(candidate))) ??
+      (action === 'submit'
+        ? await leftOutRefusal(
+            fyo,
+            candidate.id,
+            candidate.approverKind,
+            [candidate],
+            true
+          )
+        : null);
     if (refused) {
       rulesNotMet ??= refused;
       continue;

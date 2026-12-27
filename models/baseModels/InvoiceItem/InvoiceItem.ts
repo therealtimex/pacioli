@@ -448,6 +448,15 @@ export abstract class InvoiceItem extends Doc {
         const { isReturn, returnAgainst } = this.parentdoc ?? {};
         if (isReturn && returnAgainst && changed !== 'item')
           return (this.tax as string) || '';
+        // Issue 407: nor does a line that an exempt sale has without tax. It
+        // stays unset, not '': fyo asks again only for a field that is unset,
+        // and the sale may get another customer in the same save.
+        if (
+          !this.tax &&
+          changed !== 'item' &&
+          this.parentdoc?.isUntaxed?.(this)
+        )
+          return undefined;
 
         const itemTax = (await this.fyo.getValue(
           'Item',

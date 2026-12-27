@@ -565,7 +565,11 @@ export const importCsvTool: WriteTool = {
                 issues
               );
               if (!parsed || issues.length) throw validationError(issues);
-              const out = await tool.run(ctx, parsed, rowCall(rowKey));
+              const out = await tool.run(
+                { ...ctx, taxesUnsaid: true },
+                parsed,
+                rowCall(rowKey)
+              );
               const ref = out.reference as { schemaName: string; name: string };
               await writeImportRecord(fyo, {
                 source,

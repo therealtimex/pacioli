@@ -327,6 +327,7 @@ import {
   exemptionStops,
   noteExemptions,
 } from './exemptionMoved';
+import { leftOutRefusal, taxLeftOutViews } from './taxLeftOut';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -1910,11 +1911,17 @@ export async function requestBatchApproval(
       };
     return taken.length > 0;
   };
-  // Issue 407: nor one asked for with another exemption of a customer.
+  // Issue 407: nor one asked for with another exemption of a customer, or that
+  // a Delegate approved and a person has to.
   const remarked = new Set<string>();
   const isRemarked = async (b: BatchRecord) => {
-    const asked = askedIn(b, await getBatchItems(fyo, b.id));
-    if ((await exemptionStops(fyo, asked, true)).size) remarked.add(b.id);
+    const its = await getBatchItems(fyo, b.id);
+    if (
+      (await exemptionStops(fyo, askedIn(b, its), true)).size ||
+      (b.status === 'approved' &&
+        (await leftOutRefusal(fyo, b.id, b.approverKind, its, true)))
+    )
+      remarked.add(b.id);
     return remarked.has(b.id);
   };
   for (const status of ['pending', 'approved'] as const) {
@@ -2330,6 +2337,16 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & MaybeTwiceView)[] = [];
+  // Issue 407: as the single approval's taxLeftOut.
+  const taxesLeftOut = [
+    ...(options.checkCurrent === true
+      ? await taxLeftOutViews(fyo, batch.id, items, batch.status === 'pending')
+      : []),
+  ].map(([name, v]) => ({
+    schemaName: ModelNameEnum.SalesInvoice as string,
+    name,
+    ...v,
+  }));
   // Issue 407: as the single approval's exemptionMoved.
   const exemptionsMoved: ({
     schemaName: string;
@@ -2820,6 +2837,7 @@ export async function describeBatch(
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(exemptionsMoved.length ? { exemptionsMoved } : {}),
+    ...(taxesLeftOut.length ? { taxesLeftOut } : {}),
     ...(elsewhere.size ? { postedElsewhere: elsewhere.size } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
     ...(fctGoods.length ? { fctGoods } : {}),
@@ -4613,12 +4631,7 @@ async function decideBatchNow(
       (await stoppedFor(fyo, batch, items)).map((i) => [i.id, i.why])
     );
     if (!stops.size)
-      await assertExemptionSeen(
-        fyo,
-        `Approval batch ${id}`,
-        input.approverKind,
-        items
-      );
+      await assertExemptionSeen(fyo, id, input.approverKind, items);
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
       const stop = stops.get(i.id);
@@ -5237,7 +5250,9 @@ export async function findBatchItemFor(
       },
       [{ schemaName: args.schemaName, name: args.name }]
     );
-    const refused = await args.refusedByRules?.(batch, askedOf(item));
+    const refused =
+      (await args.refusedByRules?.(batch, askedOf(item))) ??
+      (await leftOutRefusal(fyo, batch.id, batch.approverKind, [item], true));
     if (refused) {
       rulesNotMet ??= refused;
       continue;

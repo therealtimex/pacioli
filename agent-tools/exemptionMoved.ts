@@ -31,6 +31,7 @@ import { dateWords } from './packs/lines';
 import { inParts } from './salesAcrossPeriods';
 import { markWords, StaleWhy, whyFields, whyWords } from './staleCause';
 import { customerExemption, Exemption, taxesCharged } from './taxExemption';
+import { leftOutRefusal, noteTaxesLeftOut } from './taxLeftOut';
 import type { ExemptionMovedView } from './viewTypes';
 
 const KIND = 'customerExemption';
@@ -102,6 +103,7 @@ export async function noteExemptions(
     { fields: ['status'], filters: { name: id } }
   )) as { status?: string }[];
   if (request?.status !== 'pending') return;
+  await noteTaxesLeftOut(fyo, id, documents);
   const has = await fyo.db.getAllRaw(AGENT_APPROVAL_EVENT, {
     fields: ['name'],
     filters: { approval: id, kind: KIND },
@@ -265,14 +267,16 @@ export const exemptionStop = async (
  */
 export async function assertExemptionSeen(
   fyo: Fyo,
-  /** "Approval APR-0001", to say what isn't approved. */
-  what: string,
+  /** The approval's or the batch's. */
+  id: string,
   approverKind: string,
   documents: { name: string; snapshot: Content }[]
 ): Promise<void> {
   if (approverKind === 'human') return;
   const sales = documents.flatMap((d) => exemptSale(d.name, d.snapshot) ?? []);
   if (!sales.length) return;
+  const unseen = await leftOutRefusal(fyo, id, approverKind, documents);
+  if (unseen) throw unseen;
   const marks = await marksNow(
     fyo,
     sales.map((s) => s.customer)
@@ -284,7 +288,9 @@ export async function assertExemptionSeen(
   const named = held.slice(0, 5).map((s) => `${s.name} (${s.customer})`);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `${what}: only a person can approve it now. The customer no longer has the sales tax exemption that the sale has: ${named.join(
+    `${
+      id.startsWith('APB-') ? 'Approval batch' : 'Approval'
+    } ${id}: only a person can approve it now. The customer no longer has the sales tax exemption that the sale has: ${named.join(
       ', '
     )}${
       held.length > 5 ? ', …' : ''

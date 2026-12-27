@@ -632,6 +632,8 @@ export async function chooseLineTaxes(
             ctx.side === 'sales' ? 'purchases' : 'sales'
           }, and this is a ${ctx.side === 'sales' ? 'sale' : 'purchase'}`,
         });
+      else if (given.tax === null && invoice.customerTaxExempt)
+        await invoice.leaveUntaxed(row);
       else await row.set('tax', given.tax ?? '');
       continue;
     }
