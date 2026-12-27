@@ -38,6 +38,8 @@ const props = defineProps<{
    * official, so "Made official" rather than "Posted".
    */
   budget?: boolean;
+  /** Issue 403: customs papers: used, it confirmed them. */
+  customs?: boolean;
 }>();
 
 /**
@@ -83,7 +85,11 @@ const variant = computed(() => {
 <template>
   <Badge :variant="variant" class="whitespace-nowrap" :data-status="shown">{{
     t(
-      budget && shown === 'posted' ? 'status.madeOfficial' : `status.${shown}`,
+      shown === 'posted' && budget
+        ? 'status.madeOfficial'
+        : shown === 'posted' && customs
+        ? 'status.customsConfirmed'
+        : `status.${shown}`,
       { count: Number(wontPost) || 0 }
     )
   }}</Badge>

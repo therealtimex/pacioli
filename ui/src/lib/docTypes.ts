@@ -34,7 +34,15 @@ export const NAMED_TYPES = [
   'PurchaseOrder',
   // Issue 233 round 2: a budget, made official by a person's approval.
   'Budget',
+  // Issue 403 (Vietnam): customs papers, confirmed by a person's approval.
+  'CustomsDeclaration',
+  'CustomsBooking',
+  'CustomsSlip',
 ] as const;
+export const isCustomsPaper = (schemaName: unknown) =>
+  ['CustomsDeclaration', 'CustomsBooking', 'CustomsSlip'].includes(
+    String(schemaName)
+  );
 
 const PAYMENT_DIRECTIONS = ['Receive', 'Pay'] as const;
 /**

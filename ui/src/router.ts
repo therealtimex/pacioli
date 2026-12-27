@@ -40,6 +40,8 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import PurchaseVat from './pages/PurchaseVat.vue';
+import CustomsImports from './pages/CustomsImports.vue';
+import CustomsImportDetail from './pages/CustomsImportDetail.vue';
 import VatReturn from './pages/VatReturn.vue';
 import GstF5Return from './pages/GstF5Return.vue';
 import InvoiceNowConfirm from './pages/InvoiceNowConfirm.vue';
@@ -195,6 +197,14 @@ export const router = createRouter({
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
     // issue 287: purchases whose VAT isn't where the VAT method puts it.
     { path: '/purchase-vat', name: 'purchase-vat', component: PurchaseVat },
+    // issue 403: customs declarations, by number.
+    { path: '/customs', name: 'customs', component: CustomsImports },
+    {
+      path: '/customs/:name',
+      name: 'customs-declaration',
+      component: CustomsImportDetail,
+      props: true,
+    },
     // issue 120 SG7: Singapore's GST F5 return, a preview.
     { path: '/gst-f5-return', name: 'gst-f5-return', component: GstF5Return },
     // issue 120 (task inf0, lic): the owner confirms older invoices' UEN,

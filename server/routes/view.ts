@@ -126,6 +126,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'vat-filed': '/api/view/vat-filed',
   // Issue 287: purchases whose VAT isn't where the VAT method puts it.
   'purchase-vat': '/api/view/purchase-vat',
+  customs: '/api/view/customs',
   'pit-return': '/api/view/pit-return',
   'cit-quarters': '/api/view/cit-quarters',
   'cit-return': '/api/view/cit-return',

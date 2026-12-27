@@ -17,9 +17,27 @@ const W: Record<
   | 'asks'
   | 'asks22'
   | 'unsaid'
-  | 'bill',
+  | 'bill'
+  | 'unapproved'
+  | 'unchecked'
+  | 'full',
   Words
 > = {
+  full: {
+    en: 'All {vat} of VAT paid at customs counts as deductible here. Is a part not deductible, such as for a passenger car over 1.6 billion đồng, or goods for sales without VAT? Then have your accountant take it off [25] before you file.',
+    vi: 'Toàn bộ {vat} thuế GTGT đã nộp ở khâu nhập khẩu đang được tính là được khấu trừ. Có phần nào không được khấu trừ không, ví dụ ô tô chở người trên 1,6 tỷ đồng hoặc hàng dùng cho hoạt động không chịu thuế GTGT? Nếu có, hãy nhờ kế toán trừ phần đó khỏi chỉ tiêu [25] trước khi nộp tờ khai.',
+    pl: 'Cały VAT zapłacony przy imporcie, {vat}, liczy się tu jako podlegający odliczeniu. Czy jakaś część nie podlega, np. od samochodu osobowego powyżej 1,6 mld đồngów albo towarów do sprzedaży zwolnionej? Wtedy przed złożeniem niech księgowy odejmie ją od pola [25].',
+  },
+  unchecked: {
+    en: 'Compare the customs papers of {numbers} with what you have from customs before you file. They were approved with an approver key that was replaced since, so Pacioli can’t check that approval any more.',
+    vi: 'Trước khi nộp tờ khai, hãy đối chiếu hồ sơ của tờ khai hải quan {numbers} với chứng từ bạn có từ hải quan. Hồ sơ này được duyệt bằng khóa duyệt đã được thay từ đó, nên Pacioli không còn kiểm tra được lần duyệt đó.',
+    pl: 'Przed złożeniem deklaracji porównaj dokumenty celne zgłoszeń {numbers} z tym, co masz z urzędu celnego. Zatwierdzono je kluczem, który od tego czasu wymieniono, więc Pacioli nie może już sprawdzić tego zatwierdzenia.',
+  },
+  unapproved: {
+    en: 'Customs papers that no person approved as they are now aren’t counted: declaration {numbers}. They were changed or entered outside Pacioli’s approvals. Ask your agent to cancel them and enter them again for you to approve.',
+    vi: 'Chứng từ hải quan chưa được người nào duyệt theo đúng nội dung hiện tại nên không được tính: tờ khai {numbers}. Các chứng từ này đã bị sửa hoặc được nhập mà không qua bước duyệt của Pacioli. Hãy yêu cầu agent hủy và nhập lại để bạn duyệt.',
+    pl: 'Dokumenty celne, których nikt nie zatwierdził w obecnej postaci, nie są liczone: zgłoszenie {numbers}. Zmieniono je albo wpisano z pominięciem zatwierdzania w Pacioli. Poproś agenta, aby je anulował i wpisał ponownie do zatwierdzenia.',
+  },
   entry: {
     en: 'Customs declaration {numbers}: no entry has all of its VAT on 1331 yet, {vat}. So it is on no return. Your agent can draft the entry, or correct the one there is, for you to approve.',
     vi: 'Tờ khai hải quan {numbers}: chưa có bút toán nào ghi đủ thuế GTGT {vat} vào 1331, nên số này chưa có trên tờ khai thuế nào. Agent có thể soạn bút toán, hoặc sửa bút toán đã có, để bạn duyệt.',
@@ -74,7 +92,10 @@ export type CustomsIssueCode =
   | 'IMPORT_VAT_LEFT_OUT'
   | 'IMPORT_VAT_WHICH_RETURN'
   | 'IMPORT_VAT_NOT_SAID'
-  | 'IMPORT_BILL_CANCELLED';
+  | 'IMPORT_BILL_CANCELLED'
+  | 'IMPORT_NOT_APPROVED'
+  | 'IMPORT_NOT_CHECKED'
+  | 'IMPORT_DEDUCTED_IN_FULL';
 
 export interface CustomsIssue {
   code: CustomsIssueCode;
@@ -91,7 +112,8 @@ export interface CustomsIssue {
 /** Up to a day: the last one of a return's period, or of the period closed. */
 export function customsIssues(
   customs: Customs,
-  p: { to: string; recorded: boolean }
+  /** `from`: for the return of these days, not for all up to its last one. */
+  p: { from?: string; to: string; recorded: boolean }
 ): CustomsIssue[] {
   const issues: CustomsIssue[] = [];
   const sum = (of: Units[]) => of.reduce((a, b) => a + b, ZERO);
@@ -127,6 +149,57 @@ export function customsIssues(
       say,
     });
   };
+  if (customs.unapproved.length) {
+    const say: Said[] = [
+      {
+        words: W.unapproved,
+        amounts: {},
+        names: { numbers: customs.unapproved.join(', ') },
+      },
+    ];
+    issues.push({
+      code: 'IMPORT_NOT_APPROVED',
+      message: saidInEnglish(say),
+      declarations: customs.unapproved,
+      say,
+    });
+  }
+  // Only what this return has, and only before it is filed.
+  if (p.from !== undefined && !p.recorded) {
+    const { vat, slips, free } = customs.on(p.from, p.to);
+    if (vat > ZERO) {
+      const say: Said[] = [
+        { words: W.full, amounts: { vat: formatUnits(vat) }, names: {} },
+      ];
+      issues.push({
+        code: 'IMPORT_DEDUCTED_IN_FULL',
+        message: saidInEnglish(say),
+        declarations: [
+          ...new Set(slips.map(({ declaration }) => declaration.number)),
+        ],
+        say,
+      });
+    }
+    const here = new Set(
+      [...slips, ...free].map(({ declaration }) => declaration.number)
+    );
+    const numbers = customs.unchecked.filter((no) => here.has(no));
+    if (numbers.length) {
+      const say: Said[] = [
+        {
+          words: W.unchecked,
+          amounts: {},
+          names: { numbers: numbers.join(', ') },
+        },
+      ];
+      issues.push({
+        code: 'IMPORT_NOT_CHECKED',
+        message: saidInEnglish(say),
+        declarations: numbers,
+        say,
+      });
+    }
+  }
   const upTo = <T extends { date: string }>(d: T) => d.date <= p.to;
   const entry = customs.waitForEntry.filter(upTo);
   put(

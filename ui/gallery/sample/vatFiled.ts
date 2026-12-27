@@ -37,6 +37,47 @@ export const FILED: VatFiledPage = {
     rest: '0.00',
   },
 };
+/** Customs slips that the filed [24a] doesn't tell. */
+export const FILED_SLIPS: VatFiledPage = {
+  ...FILED,
+  slips: [
+    {
+      slip: '107000000001/VND0001234',
+      declaration: '107000000001',
+      slipNo: 'VND0001234',
+      day: '2026-08-05',
+      vat: '17000000.00',
+      elsewhere: '0.00',
+      atMost: '17000000.00',
+      answer: null,
+    },
+    {
+      slip: '107000000002/VND0001301',
+      declaration: '107000000002',
+      slipNo: 'VND0001301',
+      day: '2026-08-19',
+      vat: '40000000.00',
+      elsewhere: '7000000.00',
+      atMost: '33000000.00',
+      answer: null,
+    },
+  ],
+};
+export const FILED_SLIPS_SAID: VatFiledPage = {
+  ...FILED_SLIPS,
+  slips: FILED_SLIPS.slips!.map((s, k) => ({
+    ...s,
+    answer: k ? '0' : '17000000',
+  })),
+};
+/** The owner knew one of them. */
+export const FILED_SLIPS_ONE: VatFiledPage = {
+  ...FILED_SLIPS,
+  slips: FILED_SLIPS.slips!.map((s, k) => ({
+    ...s,
+    answer: k ? null : '17000000',
+  })),
+};
 /** More of the difference than customs explains. */
 export const FILED_WRONG: VatFiledPage = {
   ...FILED,

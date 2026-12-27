@@ -56,6 +56,11 @@ import {
   cashOutLeftNaming,
 } from '../till/tillWall';
 import { AgentToolError, fieldError } from '../errors';
+import {
+  CUSTOMS_PAPERS,
+  customsDraftsWith,
+  isCustomsPaper,
+} from '../vat/customsApproval';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
@@ -63,7 +68,10 @@ import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 
 const discardInput = s.object({
   ...writeFields,
-  schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft to delete.'),
+  schemaName: s.enum(
+    [...POSTABLE_SCHEMAS, ...CUSTOMS_PAPERS] as const,
+    'Type of the draft to delete.'
+  ),
   name: s.string({
     max: 200,
     description: 'Document name, e.g. "JV-1015".',
@@ -72,6 +80,8 @@ const discardInput = s.object({
 
 interface Discarded {
   discarded: { schemaName: string; name: string };
+  /** Issue 403: the drafts that were entered with it. */
+  along?: { schemaName: string; name: string }[];
   contentHash: string | null;
   sourceHash: string | null;
   snapshot: Record<string, unknown> | null;
@@ -159,7 +169,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine; so is an approved one that can post it no more, as the draft, or a journal entry of the same batch, was rejected later: issue 383). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches, and what frees the draft: an approved one is asked for once more, alone, for the Human to reject; agent r217: for a year-end closing draft only approved ones hold, the way out: another draft of its batch posting would refuse to discard first, `discardFirst`, which lapses the batch; or, a Vietnamese close's entry under its own approval, post it and draft the close again) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history). #105 105-2b: a journal entry linked to a foundation's grant leaves the grant in the same transaction (grant, in the result); a draft commitment removes its grant, which never counted (removed: true), and is refused while other entries are linked to it (BUSINESS_RULE_VIOLATION, reason GRANT_COMMITMENT_IN_USE).",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine; so is an approved one that can post it no more, as the draft, or a journal entry of the same batch, was rejected later: issue 383). Agent r216: an approved approval or batch of a year-end closing draft that posting would refuse now (its own check, e.g. CLOSING_ENTRY_STALE or CLOSING_YEAR_START_STALE) doesn't block: the discard lapses it with that code (`lapsed`, closing: true), as a refused submit would; if the close reads current again, it still blocks. Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches, and what frees the draft: an approved one is asked for once more, alone, for the Human to reject; agent r217: for a year-end closing draft only approved ones hold, the way out: another draft of its batch posting would refuse to discard first, `discardFirst`, which lapses the batch; or, a Vietnamese close's entry under its own approval, post it and draft the close again) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history). #105 105-2b: a journal entry linked to a foundation's grant leaves the grant in the same transaction (grant, in the result); a draft commitment removes its grant, which never counted (removed: true), and is refused while other entries are linked to it (BUSINESS_RULE_VIOLATION, reason GRANT_COMMITMENT_IN_USE). Issue 403, Vietnam: a customs declaration takes the booking and slips drafted with it along (`along`); a booking or slip of a declaration that is still a draft is changed with draft_customs_declaration instead. The journal entries that they name stay.",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -201,6 +211,11 @@ export const discardDraft: WriteTool = {
         'DRAFT_SUBMITTED',
         `${schemaName} ${name} is posted; it is not a draft. To reverse it, request approval to cancel it.`
       );
+
+    // Issue 403: a declaration takes the booking and slips drafted for it along.
+    const along = isCustomsPaper(schemaName)
+      ? await customsDraftsWith(fyo, schemaName, name)
+      : [];
 
     // Lead's discard rule (lapse.ts): only what could still post it blocks.
     const open = await discardCovers(fyo, schemaName, name);
@@ -270,7 +285,7 @@ export const discardDraft: WriteTool = {
     try {
       snapshot = approvalContent(
         await loadProjected(fyo, schemaName, name),
-        'submit'
+        isCustomsPaper(schemaName) ? 'confirm' : 'submit'
       );
       contentHash = contentHashOf(snapshot);
     } catch {
@@ -290,6 +305,7 @@ export const discardDraft: WriteTool = {
           }
         : {}),
       discarded: { schemaName, name },
+      ...(along.length ? { along } : {}),
       contentHash,
       sourceHash: await sourceHashOf(fyo, schemaName, name),
       snapshot,
@@ -321,6 +337,12 @@ export const discardDraft: WriteTool = {
             },
           });
         }
+        for (const x of along)
+          await (
+            await fyo.doc.getDoc(x.schemaName, x.name, {
+              skipDocumentCache: true,
+            })
+          ).delete();
         const doc = await fyo.doc.getDoc(schemaName, name, {
           skipDocumentCache: true,
         });

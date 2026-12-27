@@ -170,6 +170,9 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   distributionSplit: 'note',
   memberAgreement: 'note',
   openingBeside: 'note',
+  // Issue 403: an entry of theirs can be cancelled, and papers come to name one.
+  customs: 'note',
+  forCustoms: 'note',
 };
 
 export const ITEM_FIELDS: Kinds<BatchItemView> = {

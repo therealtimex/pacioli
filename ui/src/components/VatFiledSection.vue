@@ -19,6 +19,7 @@ import {
   type VatFiledPage,
 } from '../lib/vatFiled';
 import VatFiledForm from './VatFiledForm.vue';
+import VatFiledSlips from './VatFiledSlips.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -287,6 +288,15 @@ async function undo() {
         >
       </div>
     </div>
+
+    <VatFiledSlips
+      v-if="record && !open"
+      :key="page.period"
+      :page="page"
+      :owner="canChange"
+      @saved="done"
+      @changed="reload"
+    />
 
     <p v-if="page.before && !open" class="text-sm" data-test="vat-filed-before">
       {{ t('vatFiled.before', { period: name(page.before) }) }}

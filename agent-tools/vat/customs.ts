@@ -24,6 +24,8 @@ import {
   filedLine,
   FiledReturn,
   lineOr0,
+  SlipAnswer,
+  slipsKnown,
 } from './filedReturns';
 import {
   entryVatOf,
@@ -33,7 +35,7 @@ import {
 } from './importVat';
 import {
   bookedOf,
-  customsDeclarations,
+  customsRecords,
   Declaration,
   EntryVat,
   FiledImports,
@@ -56,6 +58,10 @@ export interface PlacedSlip extends Slip, Placed {
 export interface Customs {
   /** Those that stand, by day. */
   declarations: Declaration[];
+  /** Not counted, as nobody approved the papers as they are: the numbers. */
+  unapproved: string[];
+  /** Counted, but approved with a key replaced since: the numbers. */
+  unchecked: string[];
   /** Approved, and no entry that stands has their VAT on 133. */
   waitForEntry: Declaration[];
   /** Booked, and not paid in full: this much of the VAT has no slip. */
@@ -68,6 +74,8 @@ export interface Customs {
    * the rest belongs to entries without a declaration.
    */
   inFiled(period: string): Units;
+  /** The part of `inFiled` that is of slips not on their own return. */
+  later(period: string): Units;
   /**
    * What [22] from the books has to go up by, on a day; below zero, down.
    * `upTo`: only with the slips up to a day.
@@ -118,13 +126,15 @@ export interface CustomsAsked {
   periodOf: (day: string) => string;
   filed: FiledImports[];
   overdue: (period: string) => boolean;
+  unapproved?: string[];
+  unchecked?: string[];
 }
 
 /** Pure: the figures from the papers and their entries. */
 export function customsFigures(
   declarations: Declaration[],
   entries: Map<string, EntryVat>,
-  { periodOf, filed, overdue }: CustomsAsked
+  { periodOf, filed, overdue, unapproved = [], unchecked = [] }: CustomsAsked
 ): Customs {
   const booked = bookedOf(declarations, entries);
   const those = declarations.filter((d) => booked.has(d.name));
@@ -151,8 +161,13 @@ export function customsFigures(
         by.set(d.entry, (by.get(d.entry) ?? ZERO) + d.vat);
     return by;
   };
+  const hadIn = (period: string) =>
+    slips.flatMap((s) => s.had).filter((h) => h.in === period && !h.by22);
+  const later = (period: string) => sum(hadIn(period).map((h) => h.vat));
   return {
     declarations,
+    unapproved,
+    unchecked,
     waitForEntry: declarations.filter((d) => !booked.has(d.name)),
     waitForSlip: those
       .map((declaration) => ({
@@ -185,15 +200,18 @@ export function customsFigures(
       const on = those((p) => 'on' in p && p.on === period);
       // Not told apart yet: IMPORT_VAT_WHICH_RETURN asks about these.
       const asked = those((p) => 'asks' in p && p.asks === period && !p.in22);
-      const later = slips
-        .flatMap((s) => s.had)
-        .filter((h) => h.in === period && !h.by22);
+      const said = sum(
+        hadIn(period)
+          .filter((h) => h.said)
+          .map((h) => h.vat)
+      );
       return (
         on +
-        least(above((f.claimed ?? ZERO) - f.others - on), asked) +
-        sum(later.map((h) => h.vat))
+        least(above((f.claimed ?? ZERO) - f.others - on - said), asked) +
+        later(period)
       );
     },
+    later,
     carried: (from, upTo = from) =>
       sum(
         slips
@@ -300,6 +318,35 @@ async function inBooks22(
   };
 }
 
+/** What a return has of slips where its record says it. */
+function saidOf(
+  declarations: Declaration[],
+  { last }: FiledReturn
+): Pick<FiledImports, 'answers' | 'known'> {
+  if (last.slips?.length)
+    return { answers: answersOf(declarations, last.slips) };
+  const then = slipsKnown(last);
+  return then
+    ? {
+        answers: answersOf(declarations, then.slips),
+        ...(then.just ? { known: true as const } : {}),
+      }
+    : {};
+}
+
+/** By record: papers that were entered again have them too. */
+const answersOf = (declarations: Declaration[], said: SlipAnswer[]) => {
+  const of = new Map(said.map((x) => [x.slip, parseUnits(x.vat) ?? ZERO]));
+  return new Map(
+    declarations
+      .flatMap((d) => d.slips)
+      .flatMap((s) => {
+        const vat = of.get(s.paper);
+        return vat === undefined ? [] : [[s.name, vat] as const];
+      })
+  );
+};
+
 /** Null where no import has been declared: nothing is read differently. */
 export async function customsOf(
   fyo: Fyo,
@@ -312,8 +359,8 @@ export async function customsOf(
     today: string;
   }
 ): Promise<Customs | null> {
-  const declarations = await customsDeclarations(fyo);
-  if (!declarations.length) return null;
+  const { declarations, unapproved, unchecked } = await customsRecords(fyo);
+  if (!declarations.length && !unapproved.length) return null;
   const { periodStart, today, again } = by;
   const filed = [...by.filed, ...(again ? [again] : [])].sort((a, b) =>
     a.from.localeCompare(b.from)
@@ -345,11 +392,14 @@ export async function customsOf(
       : [];
   const in22 = await inBooks22(fyo, declarations, entries, filed);
   return customsFigures(declarations, entries, {
+    unapproved,
+    unchecked,
     periodOf,
     overdue: (period) => overdue.has(period),
     filed: filed.map((f) => ({
       period: f.period,
       claimed: filedLine(f.last, '24a'),
+      ...saidOf(declarations, f),
       others: importVatIn(others, f.from, f.to).amount,
       ...importsMoved(f, {
         all: by.filed,

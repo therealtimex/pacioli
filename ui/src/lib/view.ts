@@ -36,6 +36,8 @@ export type { ApprovalView, RejectedBeforeView };
 import type { NotesShown } from './notesShown';
 import type {
   BudgetApprovalFacts,
+  CustomsApprovalFacts,
+  CustomsOfEntry,
   DistributionStale,
 } from '../../../agent-tools/viewTypes';
 import type {
@@ -1602,6 +1604,10 @@ export interface Approval extends RulesView {
    * budget it revises, the year's totals, how its base and the year stand.
    */
   budget?: BudgetApprovalFacts;
+  /** Issue 403: customs papers as signed, with their entries' state now. */
+  customs?: CustomsApprovalFacts;
+  /** Issue 403: the customs papers that name this journal entry. */
+  forCustoms?: CustomsOfEntry[];
   /**
    * #53, a confirm approval: the order as signed (describeApproval's
    * confirmedOrderOf), and its status now (null: discarded).

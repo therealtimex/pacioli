@@ -38,6 +38,7 @@ import { errorWords } from '../lib/pageState';
 import { waitingChangeOf } from '../lib/passkeyWords';
 import { isRulesChanged } from '../lib/rulesRefused';
 import { session, t, tn } from '../lib/session';
+import { isVietnam } from '../lib/vatReturn';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -619,6 +620,12 @@ const causeWords = (cause: string) =>
               :key="n"
             >
               {{ t(`rules.limits.${n}`) }}
+            </li>
+            <li
+              v-if="isVietnam(session.companyView?.country)"
+              data-test="rules-limits-customs"
+            >
+              {{ t('rules.limits.customs') }}
             </li>
           </ul>
         </SettingsGroup>

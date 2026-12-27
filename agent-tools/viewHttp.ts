@@ -71,6 +71,7 @@
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
  *   GET /api/view/purchase-vat?format              get_purchase_vat_check (#287)
+ *   GET /api/view/customs?declaration              list_customs_declarations (#403)
  *                                                  and get_sales_vat_check (#321)
  *   GET /api/view/invoicenow-older-identity?party  #120 inf0 (lic): one
  *                                                party's older invoices whose
@@ -549,6 +550,8 @@ export const VIEW_ROUTES = [
   'vat-filed',
   // Issue 287: purchases whose VAT isn't where the VAT method puts it.
   'purchase-vat',
+  // Issue 403: customs declarations with their slips and returns.
+  'customs',
   'pit-return',
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
@@ -1636,6 +1639,11 @@ const vatReturnQuery = s.object({
   takenOver: amountParam('[39a]'),
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
+});
+const customsQuery = s.object({
+  declaration: s.optional(
+    s.string({ min: 1, max: 200, description: 'One: its number or name.' })
+  ),
 });
 const vatFiledQuery = s.object({
   period: s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
@@ -3581,6 +3589,14 @@ const ROUTES: Record<
       query
     );
     return { vatFiled: await vatFiledPage(fyo, q.period) };
+  },
+
+  // Issue 403: the tool's answer as it is.
+  async customs(fyo, query) {
+    const q = parse<InferShape<typeof customsQuery.shape>>(customsQuery, query);
+    return {
+      customs: await read(fyo, 'list_customs_declarations', defined(q)),
+    };
   },
 
   // Issue 287: the tool's answer as it is; csv for the page's download.

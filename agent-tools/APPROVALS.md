@@ -669,6 +669,8 @@ The owner can say who has to approve what. Without rules, everything is as befor
 | Journal entry, shipment, receipt, stock movement | The debits it posts, which netting can't make smaller |
 | Any cancel | The same of the posted document (debits read from the ledger) |
 
+No rule covers customs papers (issue 403): they post nothing, and always need a person.
+
 An amount that can't be read counts as above every limit.
 
 **Rules on payments go by the money** (issue 375, `agent-tools/ruleMoney.ts`). "Payment made" holds every journal entry or payment that takes money from an account typed Bank or Cash, and "Payment received" every one that brings money in, counted gross by the rows that post (`moneyOut`, `moneyIn`). A transfer between two such accounts is both. A payment of the rule's own type counts the larger of its amount and its money; one of the other type counts only when its money goes the rule's way, and then by that money. Money on an account of another type, such as a card or a wallet, isn't counted here: only "Journal entry" holds such an entry. Taking more from an account in another currency than it holds counts as above every limit (`MORE_THAN_HELD`). A till close's own shortage or surplus isn't a payment; cash taken out at the close is. A kind with `isReturn: true` is the credit or debit notes of an invoice kind.
@@ -813,6 +815,30 @@ A person makes a draft budget official. The second approval that isn't for a pos
 **Lapsed.** `discard_budget_draft` deletes a draft and lapses its pending or approved-not-used approvals (approval event `lapsed`, code `BUDGET_DISCARDED`).
 
 **Budgets set before this round** have no status (`setBefore`): in force, never changed, never superseded except by an approved revision of them.
+
+## Customs papers (issue 403, Vietnam)
+
+A person confirms the papers of an import: the customs declaration with its goods, the entry that booked its VAT, and its payment slips. They post nothing; the VAT return takes the import from them. The entries that they name are approved by themselves, and first.
+
+**What is signed.** The action `confirm`, reference type `CustomsDeclaration`, or `CustomsBooking` or `CustomsSlip` for one that comes later. The content (`models/regionalModels/vn/customsPapers.ts`) has a version, every field as entered, in a fixed order. A declaration signs its draft booking and slips with it; a later one signs the declaration's number and record too. A paper that was changed after the request is refused at the decision (`CUSTOMS_CHANGED`).
+
+**Requests.** `request_approval { schemaName, name }` (`confirm` is the default for these). Refused at the request, and again at the decision (`BUSINESS_RULE_VIOLATION`, `details.reason`):
+- `CUSTOMS_ENTRY_NOT_POSTED`: an entry that they name isn't posted, or was cancelled.
+- `CUSTOMS_DECLARATION_NOT_APPROVED`: a later booking or slip of a declaration that doesn't stand.
+- `CUSTOMS_PERIOD_CLOSED`: VAT paid in a closed period without a record of its return. With a record they are allowed: the filed return stays as it is, and what is late is named for the one being made.
+- `CUSTOMS_WOULD_REFUSE`: a rule of the papers themselves, in its own words, such as the same number twice. The request only asks these rules; it never makes a paper stand and undoes it.
+
+**The decision** (`agent-tools/vat/customsApproval.ts`).
+- **A person only:** a Delegate's approve is refused (`CUSTOMS_NEEDS_PERSON`); its reject is allowed. The approval rules (issue 359) don't cover customs papers: any person who may approve can approve them, whatever the amount. The entries that book and pay the VAT are covered.
+- **Approving makes them stand, in the same transaction,** and uses the approval; the log has `approve_customs`. Whatever is refused undoes the decision. Nothing is left for an agent to call.
+- **`cancel`** takes them back in the same way, the declaration last with its booking and slips; the ledger entries stay.
+
+**What counts** (`agent-tools/vat/customsApproved.ts`). The figures take a record only if the approval of a person that made it stand is there, was used by that decision, has the record as it is now, and isn't shown to be false. A row written or changed outside Pacioli is on no return, and `IMPORT_NOT_APPROVED` names it. So is one that a person's approval cancelled and that was put back in the file. A revoked sign-in later doesn't take papers back; cancelling does.
+- **A replaced approver key:** its signatures can't be checked any more, and which key signed isn't signed itself, so a made-up approval can say so too. These papers count, as a company that replaced its key would else lose its imports, and `IMPORT_NOT_CHECKED` says on the return which declarations they are: the owner compares them with the papers from customs before filing.
+
+**Only the owner** says which slips a filed return had (`slips` with the record of a filed return, on the VAT return page). No agent tool or Delegate does it.
+
+**The entry's own approval** carries `forCustoms`: the declarations whose papers name it, and whether it booked their VAT (`entry`) or paid it (`payment`). Approving the entry confirms no papers.
 
 ## What-if copy posting (issue 234)
 

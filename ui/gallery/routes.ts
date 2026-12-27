@@ -30,6 +30,8 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/vat', 'vat'],
   ['/vat-return', 'vat-return'],
   ['/purchase-vat', 'purchase-vat'],
+  ['/customs', 'customs'],
+  ['/customs/:name', 'customs-declaration'],
   ['/gst-f5-return', 'gst-f5-return'],
   ['/invoicenow/confirm', 'invoicenow-confirm'],
   ['/party-gst', 'party-gst'],

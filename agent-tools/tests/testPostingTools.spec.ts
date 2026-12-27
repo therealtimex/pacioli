@@ -476,6 +476,10 @@ test('#46: outside the tools, the functions that post directly are the known one
       // cancel_document's one way to cancel, which approving also tries (issue 328).
       'agent-tools/tools/invoices.ts:cancelChecked -> fyo/model/doc.ts:cancel',
       'agent-tools/tools/invoices.ts:submitChecked -> fyo/model/doc.ts:submit',
+      // Customs papers (issue 403) post nothing. A person's approval makes them
+      // stand, or cancels them, in its own transaction; no tool reaches it.
+      'agent-tools/vat/customsApproval.ts:carryOut -> fyo/model/doc.ts:cancel',
+      'agent-tools/vat/customsApproval.ts:carryOut -> fyo/model/doc.ts:submit',
       // `yarn server:trace`, a dev check on a temp company; no route.
       'server/tools/importTrace.ts:exercise -> decideApproval',
       'server/tools/importTrace.ts:exercise -> models/Transactional/Transactional.ts:submit',

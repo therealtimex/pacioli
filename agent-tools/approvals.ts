@@ -463,7 +463,18 @@ import {
   budgetMismatch,
   makeOfficial,
 } from './budgets/budgetApproval';
+import {
+  assertCustomsAllowed,
+  assertCustomsWorks,
+  carryOutCustoms,
+  customsApprovalFacts,
+  customsContent,
+  customsMismatch,
+  customsOfEntry,
+  isCustomsPaper,
+} from './vat/customsApproval';
 import { BUDGET } from './budgets/budgets';
+import type { PapersOf } from 'models/regionalModels/vn/customsPapers';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -659,6 +670,9 @@ export function approvalContent(
   // Issue 233 round 2: a budget's confirm signs its content (budgetContent).
   if (doc.schemaName === BUDGET)
     return approvalContentOf(budgetContent(doc), 'confirm');
+  // Issue 403: customs papers sign what they say (customsContent).
+  if (isCustomsPaper(doc.schemaName))
+    return approvalContentOf(customsContent(doc), action);
   // #53: a purchase order's confirm signs its order content (it posts nothing).
   return approvalContentOf(
     action === 'confirm' ? orderContent(doc) : postingContent(doc),
@@ -706,6 +720,8 @@ export function contentMatches(
   // #53: order content has one shape: only the hash counts.
   if (current.action === 'confirm') return false;
   const unwrap = documentContentOf;
+  // Issue 403: customs papers too, for their cancel as well.
+  if (isCustomsPaper(String(unwrap(current)?.schemaName))) return false;
   if (!stored.snapshot) return false;
   const inShape = postingContentInShapeOf(
     unwrap(current),
@@ -799,6 +815,8 @@ export async function assertPeriodOpenFor(
   // #53: a confirm posts nothing, so the period lock doesn't apply.
   if (content.action === 'confirm') return;
   const doc = documentContentOf(content);
+  // Issue 403: customs papers have a rule of their own (assertCustomsAllowed).
+  if (isCustomsPaper(String(doc?.schemaName))) return;
   const date = typeof doc?.date === 'string' ? doc.date : null;
   const { lockDate } = await getPeriodLock(fyo);
   if (!lockDate || !date || date > lockDate) return;
@@ -895,6 +913,7 @@ export function actionMismatch(doc: Doc, action: ApprovalAction): string | null 
     return action === 'confirm'
       ? budgetMismatch(doc)
       : 'a budget (made official with action "confirm")';
+  if (isCustomsPaper(doc.schemaName)) return customsMismatch(doc, action);
   // #53: only a draft purchase order is confirmed with an approval.
   if (action === 'confirm') {
     if (doc.schemaName !== ModelNameEnum.PurchaseOrder)
@@ -1643,6 +1662,8 @@ async function createdAt(
 /** A document's status for approvals: Draft, Submitted or Cancelled; an order's own (#53). */
 function documentStatusOf(doc: Doc): string {
   if (doc.schemaName === BUDGET) return budgetDocumentStatus(doc);
+  if (isCustomsPaper(doc.schemaName))
+    return doc.cancelled ? 'Cancelled' : doc.submitted ? 'Approved' : 'Draft';
   if (
     doc.schemaName === ModelNameEnum.PurchaseOrder ||
     doc.schemaName === ModelNameEnum.SalesOrder
@@ -2203,6 +2224,13 @@ export async function describeApproval(
   const decider = await credentialRecordOf(fyo, a.approverCredential);
   // Issue 263: the signed rows a unit apart by rounding alone; unsigned.
   const rounded = a.action === 'submit' ? await roundedApart(fyo, a) : null;
+  // Issue 403: customs papers that name it are decided by themselves.
+  const forCustoms =
+    checkPosting &&
+    a.schemaName === ModelNameEnum.JournalEntry &&
+    a.action !== 'cancel'
+      ? await customsOfEntry(fyo, a.name)
+      : [];
   return {
     id: a.id,
     schemaName: a.schemaName,
@@ -2365,9 +2393,18 @@ export async function describeApproval(
     // status now; only on a confirm, so the other approvals read as before.
     ...(a.action === 'confirm' && a.schemaName === BUDGET
       ? { budget: await budgetApprovalFacts(fyo, a) }
+      : isCustomsPaper(a.schemaName)
+      ? {
+          customs: await customsApprovalFacts(
+            fyo,
+            documentContentOf(a.snapshot) ?? {},
+            documentStatus
+          ),
+        }
       : a.action === 'confirm'
       ? { order: confirmedOrderOf(a, documentStatus) }
       : {}),
+    ...(forCustoms.length ? { forCustoms } : {}),
     // #70 B (lead r128, S2-5): a cancel's document as signed, and the
     // replacement the agent names (read live; unsigned, apart from what is
     // approved).
@@ -2743,7 +2780,7 @@ export async function requestApproval(
   fyo: Fyo,
   args: {
     /** A postable document; for `confirm` (#53), a PurchaseOrder. */
-    schemaName: PostableSchema | 'PurchaseOrder' | 'Budget';
+    schemaName: PostableSchema | 'PurchaseOrder' | 'Budget' | PapersOf;
     name: string;
     action?: ApprovalAction;
     agentId: string;
@@ -2802,7 +2839,9 @@ export async function requestApproval(
     throw new AgentToolError(
       'CONFLICT',
       `name: ${args.schemaName} ${args.name} is ${mismatch}; ${
-        action === 'submit'
+        isCustomsPaper(args.schemaName)
+          ? 'a draft is approved with action "confirm", and what is approved is taken back with "cancel"'
+          : action === 'submit'
           ? 'only drafts can be approved for posting'
           : action === 'confirm' && args.schemaName === BUDGET
           ? 'only a draft budget is made official with an approval (set_budget drafts; a revision names the budget it revises)'
@@ -2813,9 +2852,12 @@ export async function requestApproval(
       { field: 'name', action, status: documentStatusOf(doc) }
     );
   }
+  // Issue 403: what customs papers need, for a confirm and for a cancel.
+  if (isCustomsPaper(doc.schemaName))
+    await assertCustomsAllowed(fyo, doc, action, 'request');
   // #53: what a confirm of this purchase order needs, before anyone decides.
   // Issue 233 round 2: a budget's own (lines; its base still in force).
-  if (action === 'confirm')
+  else if (action === 'confirm')
     await (doc.schemaName === BUDGET
       ? assertBudgetRequestable(fyo, doc)
       : assertConfirmRequestable(fyo, doc));
@@ -2943,7 +2985,10 @@ export async function requestApproval(
       name: args.name,
     });
   // Issue 328: and whatever else the core would refuse to cancel.
-  if (action === 'cancel')
+  // Issue 403: customs papers are cancelled by their approval, not by the tool.
+  if (isCustomsPaper(args.schemaName))
+    await assertCustomsWorks(fyo, { ...args, action });
+  else if (action === 'cancel')
     await assertWouldCancel(fyo, {
       schemaName: args.schemaName,
       name: args.name,
@@ -3484,6 +3529,15 @@ async function decideApprovalNow(
   // budget it revises is still in force.
   if (input.decision === 'approve' && approval.schemaName === BUDGET)
     await assertBudgetApprovable(fyo, id, doc, input.approverKind);
+  // Issue 403: and customs papers, by a person too.
+  if (input.decision === 'approve' && isCustomsPaper(approval.schemaName))
+    await assertCustomsAllowed(
+      fyo,
+      doc,
+      approval.action,
+      'approve',
+      input.approverKind
+    );
 
   // Issue 328: nor a cancel that a person rejected, by a Delegate.
   if (input.decision === 'approve' && approval.action === 'cancel')
@@ -3746,6 +3800,36 @@ async function decideApprovalNow(
         },
       });
     }
+    // Issue 403: customs papers stand, or are cancelled, with the decision.
+    const papers = isCustomsPaper(approval.schemaName) && target === 'approved';
+    if (papers) {
+      const { records, declarationNo: papersNumber } = await carryOutCustoms(
+        fyo,
+        approval,
+        input.approverKind,
+        (now) => contentMatches(approval, approvalContent(now, approval.action))
+      );
+      await update(fyo, id, {
+        consumedAt: decidedAt,
+        consumedBy: `${input.approverKind}:${input.approverId}`,
+        consumedByKey: `decide:${id}`,
+      });
+      if (approval.action === 'confirm')
+        await recordApproverAction(fyo, {
+          action: 'approve_customs',
+          approverId: input.approverId,
+          approverKind: input.approverKind,
+          reason: input.reason,
+          detail: {
+            approval: id,
+            name: papersNumber,
+            records,
+            ...(storedCredential
+              ? { approverCredential: storedCredential }
+              : {}),
+          },
+        });
+    }
     if (approval.action === 'cancel')
       await recordApproverAction(fyo, {
         action: 'decide_cancel',
@@ -3765,7 +3849,7 @@ async function decideApprovalNow(
     if (target === 'approved' && approval.action === 'submit')
       await assertApprovedPosts(fyo, approval);
     // Issue 328: and a cancel only if it can be made.
-    if (target === 'approved' && approval.action === 'cancel')
+    if (target === 'approved' && approval.action === 'cancel' && !papers)
       await assertApprovedCancels(fyo, approval);
   });
 

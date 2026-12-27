@@ -411,6 +411,7 @@ export type OverviewKind =
   | 'cancel'
   | 'orderConfirm'
   | 'budget'
+  | 'customs'
   | 'tillSession'
   | 'batch'
   | 'document';
@@ -1194,6 +1195,10 @@ export interface ApprovalView extends RulesView {
    * it revises, the year's totals, how its base and the year stand now.
    */
   budget?: BudgetApprovalFacts;
+  /** Issue 403: customs papers as signed, and their entries as they are now. */
+  customs?: CustomsApprovalFacts;
+  /** Issue 403: the customs papers that name this journal entry. */
+  forCustoms?: CustomsOfEntry[];
   /** #53: a confirm approval's order, as signed, with its status now. */
   order?: {
     schemaName: string;
@@ -5200,6 +5205,72 @@ export interface BudgetChange {
   moved: boolean;
   /** Only the months that change. */
   months: BudgetChangeMonth[];
+}
+
+/** Issue 403: amounts are whole đồng; what the paper doesn't have is absent. */
+export interface CustomsSlipFacts {
+  slipNo: string;
+  date: string;
+  vat: string;
+  duty?: string;
+  otherTaxes?: string;
+  paidBy: string;
+}
+export interface CustomsApprovalFacts {
+  declarationNo: string;
+  date?: string;
+  party?: string;
+  goods?: {
+    goods: string;
+    customsValue: string;
+    duty?: string;
+    otherTaxes?: string;
+    vat: string;
+    bill?: string;
+    billShare?: string;
+  }[];
+  /** Of the goods together. */
+  vat?: string;
+  entry?: string;
+  slips?: CustomsSlipFacts[];
+  /** A later slip, approved by itself. */
+  slip?: CustomsSlipFacts;
+  vatPaid: string;
+  status: string | null;
+  entries: {
+    name: string;
+    status: 'posted' | 'draft' | 'cancelled' | 'missing';
+  }[];
+}
+/** Issue 403: a declared import on the purchase list. */
+export interface ListedImport {
+  declaration: string;
+  declaredOn: string;
+  party: string;
+  /** Null: no VAT at import, so there is no slip. */
+  slip: string | null;
+  /** The day from which it can be deducted. */
+  day: string;
+  /** The return it is on. */
+  period: string | null;
+  net: string;
+  vat: string;
+}
+export interface ListedImports {
+  rows: ListedImport[];
+  net: string;
+  vat: string;
+  /** In the net of the bills on this list, and in `net` or on another return. */
+  onBills: string;
+  /** The list with them: [23] and [24], for a whole filing period. */
+  total: { net: string; vat: string };
+  note: string;
+}
+/** Issue 403: customs papers that name a journal entry. */
+export interface CustomsOfEntry {
+  declarationNo: string;
+  /** It booked the declaration's VAT, or paid one of its slips. */
+  part: 'entry' | 'payment';
 }
 
 export interface BudgetApprovalFacts {

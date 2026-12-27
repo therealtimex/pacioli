@@ -240,6 +240,25 @@ test('359 page: the rules in force, in words', async (t) => {
   t.end();
 });
 
+test('403: customs papers are said not to be covered, in Vietnam', async (t) => {
+  as('owner');
+  for (const country of ['Vietnam', 'United States']) {
+    Object.assign(ses!.session, { companyView: { country } });
+    const page = await open(server(RULES));
+    try {
+      t.equal(
+        page.byTest('rules-limits-customs').length,
+        country === 'Vietnam' ? 1 : 0,
+        country
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  Object.assign(ses!.session, { companyView: null });
+  t.end();
+});
+
 test('359 page: the first rule, written, checked and saved with a reason', async (t) => {
   as('owner');
   const s = server(NO_RULES);

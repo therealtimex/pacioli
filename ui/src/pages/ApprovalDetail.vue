@@ -44,7 +44,7 @@ import {
   shownUnavailable,
 } from '../lib/controlFindings';
 import { redirectFor } from '../lib/credentials';
-import { documentTypeName } from '../lib/docTypes';
+import { documentTypeName, isCustomsPaper } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -98,6 +98,8 @@ import StaleCauseNote from '../components/StaleCauseNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 import BudgetConfirmCard from '../components/BudgetConfirmCard.vue';
+import CustomsConfirmCard from '../components/CustomsConfirmCard.vue';
+import CustomsOfEntry from '../components/CustomsOfEntry.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
@@ -409,6 +411,25 @@ const blockers = computed(() =>
  * sentence: what becomes official for which year, what is kept as
  * superseded, how many accounts change.
  */
+/** Issue 403 (Vietnam): what they are, and that nothing is posted. */
+const customsPapers = computed(() =>
+  isCustomsPaper(approval.value?.schemaName)
+);
+/** The entry and the papers are two decisions: each button says which. */
+const approveLabel = computed(() =>
+  customsPapers.value
+    ? t('customsApproval.button')
+    : approval.value?.forCustoms
+    ? t('customsOfEntry.button')
+    : null
+);
+const customsApproveSentence = computed(() =>
+  customsPapers.value && approval.value?.action === 'confirm'
+    ? t('customsApproval.confirm', {
+        no: approval.value.customs?.declarationNo ?? '',
+      })
+    : null
+);
 const budgetApproveSentence = computed(() => {
   const b = approval.value?.budget;
   if (!b) return null;
@@ -840,6 +861,7 @@ const ratesAbove = computed(
           :overruled="!!approval.overruled && approval.action === 'cancel'"
           :wont-post="approvalWontPost(approval)"
           :budget="approval.schemaName === 'Budget'"
+          :customs="customsPapers && approval.action === 'confirm'"
         />{{ ' '
         }}<Badge
           v-if="approval.action === 'cancel'"
@@ -855,6 +877,14 @@ const ratesAbove = computed(
           data-test="action-budget"
         >
           {{ t('budgetApproval.badge') }}
+        </Badge>
+        <!-- Issue 403: customs papers are confirmed, and post nothing. -->
+        <Badge
+          v-else-if="customsPapers"
+          variant="info"
+          data-test="action-customs"
+        >
+          {{ t('customsApproval.badge') }}
         </Badge>
         <Badge
           v-else-if="approval.action === 'confirm'"
@@ -1081,6 +1111,8 @@ const ratesAbove = computed(
               {{
                 approval.schemaName === 'Budget'
                   ? t('doc.confirmBudget')
+                  : customsPapers
+                  ? t('customsApproval.approving')
                   : approval.action === 'confirm'
                   ? t('doc.confirm')
                   : t('doc.post')
@@ -1452,12 +1484,20 @@ const ratesAbove = computed(
                 {{ t('review.caNotOverThreshold.step') }}
               </p>
             </Notice>
+            <CustomsOfEntry
+              v-if="approval.forCustoms"
+              :papers="approval.forCustoms"
+            />
             <template v-if="linesOpen">
               <!-- #53: an order's confirmation: the order as signed, its total
                  against the threshold; it posts nothing. -->
               <!-- Issue 233 round 2: a budget's card (what changes). -->
               <BudgetConfirmCard
                 v-if="approval.schemaName === 'Budget' && approval.budget"
+                :approval="approval"
+              />
+              <CustomsConfirmCard
+                v-else-if="customsPapers && approval.customs"
                 :approval="approval"
               />
               <OrderConfirmCard
@@ -1838,7 +1878,7 @@ const ratesAbove = computed(
               :stop-above="stops.length > 0"
               :drafted-by="approval.draftedBy"
               :cancel="approval.action === 'cancel'"
-              :person-only="approval.schemaName === 'Budget'"
+              :person-only="approval.schemaName === 'Budget' || customsPapers"
               :rejected-by-person="!!approval.needsPerson"
               :exemption-moved="!!approval.exemptionMoved?.needsPerson"
               :tax-left-out="!!approval.taxLeftOut"
@@ -1850,7 +1890,10 @@ const ratesAbove = computed(
                   lang: session.lang,
                 })
               "
-              :approve-sentence="budgetApproveSentence"
+              :approve-sentence="
+                budgetApproveSentence ?? customsApproveSentence
+              "
+              :approve-label="approveLabel"
               :quick-reasons="quickReasons"
               :confirm="{
                 kind: 'single',
