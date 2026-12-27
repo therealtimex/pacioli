@@ -219,6 +219,24 @@ test('issue 403 ui: a refund, a project, and the lines Pacioli named', async (t)
   t.end();
 });
 
+test('issue 403 ui: an amount in [38] that Pacioli named nothing for', async (t) => {
+  const { root } = await show(FILED_NONE);
+  await click(root, 'vat-filed-record');
+  const before = lines(root);
+  t.notOk(before.includes('38'));
+  await tick(root, 'vat-filed-has-earlier');
+  t.deepEqual(lines(root), [
+    ...before.slice(0, -2),
+    '37',
+    '38',
+    ...before.slice(-2),
+  ]);
+  t.doesNotMatch(flat(all(root, 'vat-filed-form')[0]), /Pacioli named/);
+  await tick(root, 'vat-filed-has-earlier', false);
+  t.deepEqual(lines(root), before);
+  t.end();
+});
+
 test('issue 403 ui: a further return, a mistake, and taking it back', async (t) => {
   let { root } = await show(FILED);
   t.match(flat(root), /To pay \[40\]: 17[.,]000[.,]000/);

@@ -124,6 +124,8 @@ interface Issue {
   code: string;
   amount?: unknown;
   in38?: unknown;
+  in38AtMost?: unknown;
+  overAtMost?: unknown;
   over?: unknown;
   periods?: FiledSnapshot['named'];
 }
@@ -274,6 +276,10 @@ async function snapshotOf(
       ({ period, favour, against }) => ({ period, favour, against })
     ),
     imports: String(before?.in38 ?? '0'),
+    ...(before?.in38AtMost ? { importsAsked: String(before.in38AtMost) } : {}),
+    ...(before?.overAtMost
+      ? { importsBackAsked: String(before.overAtMost) }
+      : {}),
     importsBack: money(u(before?.over) + above(-back)),
   };
 }
@@ -293,7 +299,7 @@ async function askedLines(
   const sum = (key: 'favour' | 'against') =>
     snapshot.named.reduce((n, x) => n + u(x[key]), ZERO);
   const in38 = sum('favour') + u(snapshot.imports);
-  const in37 = sum('against') + u(snapshot.importsBack);
+  const in37 = sum('against') + u(snapshot.importsBack) + u(snapshot.car37);
   return {
     '24a': !!(await importVatOf(fyo, g.to))?.booked.length,
     '37': in37 > ZERO ? money(in37) : null,

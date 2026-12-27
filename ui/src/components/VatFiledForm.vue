@@ -60,6 +60,8 @@ const moved = ref(false);
 const has = reactive({
   '42': dongOf(was?.figures['42']) > 0n,
   '40b': dongOf(was?.figures['40b']) > 0n,
+  earlier:
+    dongOf(was?.figures['37']) > 0n || dongOf(was?.figures['38']) > 0n,
 });
 const tried = ref(false);
 const saving = ref(false);
@@ -88,8 +90,8 @@ const lines = computed((): FiledLine[] => {
   const a = beside.value!.asks;
   return [
     ...(a['24a'] ? (['24a'] as const) : []),
-    ...(a['37'] ? (['37'] as const) : []),
-    ...(a['38'] ? (['38'] as const) : []),
+    ...(a['37'] || has.earlier ? (['37'] as const) : []),
+    ...(a['38'] || has.earlier ? (['38'] as const) : []),
     '40',
     ...(has['40b'] ? (['40b'] as const) : []),
     '43',
@@ -112,9 +114,8 @@ const own = computed(() =>
 function pacioli(l: FiledLine): string {
   if (l === '40' || l === '43') return own.value ? money(own.value[l]) : '';
   if (l !== '37' && l !== '38') return '';
-  return t('vatFiled.named', {
-    amount: money(dongOf(beside.value?.asks[l])),
-  });
+  const named = beside.value?.asks[l];
+  return named ? t('vatFiled.named', { amount: money(dongOf(named)) }) : '';
 }
 const wrong = computed(() => {
   const out: Partial<Record<FiledLine, string>> = {};
@@ -294,6 +295,19 @@ onMounted(async () => {
         </p>
       </div>
       <template v-if="!only43">
+        <label
+          v-if="!beside?.asks['37'] || !beside?.asks['38']"
+          class="flex items-start gap-2 text-sm"
+        >
+          <input
+            type="checkbox"
+            class="mt-1"
+            :checked="has.earlier"
+            data-test="vat-filed-has-earlier"
+            @change="has.earlier = checkedOf($event)"
+          />
+          <span class="min-w-0">{{ t('vatFiled.hasEarlier') }}</span>
+        </label>
         <label class="flex items-start gap-2 text-sm">
           <input
             type="checkbox"

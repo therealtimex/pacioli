@@ -3829,6 +3829,7 @@ export default language({
     'vatFiled.needed': 'Wpisz kwotę tak, jak ją złożono, 0 jeśli jej nie było.',
     'vatFiled.both':
       'Deklaracja ma albo podatek do zapłaty, albo nadwyżkę, nie jedno i drugie.',
+    'vatFiled.hasEarlier': 'W polu [37] lub [38] była kwota',
     'vatFiled.hasRefund': 'Wnioskowano o zwrot w polu [42]',
     'vatFiled.hasProject':
       'W polu [40b] rozliczono VAT projektu inwestycyjnego',
@@ -3848,7 +3849,7 @@ export default language({
     'vatFiled.why':
       'Sprawdź to ze złożoną deklaracją. Przyczyną może być VAT zapłacony przy imporcie albo późniejszy zapis.',
     'vatFiled.notOnIt':
-      'Czy w Pacioli jest faktura, której nie było w złożonej deklaracji? Po zapisaniu deklaracji Pacioli uzna ją za rozliczoną i już o niej nie przypomni. Zanotuj jej VAT i zapytaj księgowego o pole [37] lub [38] następnej deklaracji.',
+      'Czy w Pacioli jest faktura, której nie było w złożonej deklaracji? Po zapisaniu deklaracji Pacioli uzna ją za rozliczoną i już o niej nie przypomni. Zanotuj jej VAT i zapytaj księgowego o pole [37] lub [38] następnej deklaracji albo o korektę.',
     'vatFiled.lessSaved':
       'Złożono o {amount} mniej VAT, niż Pacioli pokazywał wtedy.',
     'vatFiled.moreSaved':

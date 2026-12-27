@@ -3570,6 +3570,7 @@ export default language({
     'vatFiled.needed': 'Nhập số tiền như đã nộp, nhập 0 nếu không có.',
     'vatFiled.both':
       'Tờ khai chỉ có thuế phải nộp hoặc thuế còn được khấu trừ, không có cả hai.',
+    'vatFiled.hasEarlier': 'Tờ khai có số tiền ở chỉ tiêu [37] hoặc [38]',
     'vatFiled.hasRefund': 'Tôi có đề nghị hoàn thuế ở chỉ tiêu [42]',
     'vatFiled.hasProject':
       'Có bù trừ thuế GTGT của dự án đầu tư ở chỉ tiêu [40b]',
@@ -3587,7 +3588,7 @@ export default language({
     'vatFiled.why':
       'Hãy đối chiếu với tờ khai đã nộp. Thuế GTGT nộp ở khâu nhập khẩu hoặc chứng từ ghi sau có thể là lý do.',
     'vatFiled.notOnIt':
-      'Trong Pacioli có hóa đơn nào không có trên tờ khai đã nộp không? Khi bạn ghi nhận tờ khai, Pacioli coi hóa đơn đó là đã kê khai và không nhắc lại nữa. Hãy ghi lại số thuế GTGT của hóa đơn và hỏi kế toán về chỉ tiêu [37] hoặc [38] của tờ khai kỳ sau.',
+      'Trong Pacioli có hóa đơn nào không có trên tờ khai đã nộp không? Khi bạn ghi nhận tờ khai, Pacioli coi hóa đơn đó là đã kê khai và không nhắc lại nữa. Hãy ghi lại số thuế GTGT của hóa đơn và hỏi kế toán về chỉ tiêu [37] hoặc [38] của tờ khai kỳ sau, hoặc về tờ khai bổ sung.',
     'vatFiled.lessSaved':
       'Số thuế đã khai ít hơn {amount} so với số Pacioli có lúc đó.',
     'vatFiled.moreSaved':

@@ -34,6 +34,7 @@ import {
   FiledRow,
   lineOr0,
 } from './filedReturns';
+import { importVatOf } from './importVat';
 
 export type Way = 'favour' | 'against';
 const WAYS: Way[] = ['favour', 'against'];
@@ -502,7 +503,9 @@ function told(filed: FiledReturn) {
     return {
       periods: new Map(named.map((x) => [x.period, take(u(x[way]))])),
       imports: take(
-        u(way === 'favour' ? snapshot?.imports : snapshot?.importsBack)
+        way === 'favour'
+          ? u(snapshot?.imports) + u(snapshot?.importsAsked)
+          : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked)
       ),
     };
   };
@@ -626,6 +629,35 @@ const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
 /** By how much a record says more tax than Pacioli's own had, or less. */
 const restOf = (row: FiledRow) => twoWays(filedDifference(row)?.rest ?? ZERO);
 
+/**
+ * Of the VAT on imports in a filed return, what was booked after a moment: a
+ * later [22] from the books of that moment doesn't have it.
+ */
+async function importsSince(
+  fyo: Fyo,
+  one: FiledReturn,
+  after: number,
+  books: VatBooks
+): Promise<Units> {
+  const has = above(importsFiled(one));
+  if (has === ZERO) return ZERO;
+  const booked = new Set(
+    (await importVatOf(fyo, one.to))?.booked.map((x) => x.entry)
+  );
+  // Its [38] can have VAT of the periods before it as well.
+  const since = await enteredBetween(
+    fyo,
+    { from: '', to: one.to },
+    after,
+    one.last.ledgerUpTo,
+    books
+  );
+  return least(
+    has,
+    above(sum(since.filter((x) => booked.has(x.name)).map((x) => x.input)))
+  );
+}
+
 /** What one filed period's return lacks, and no filed return has. */
 export async function laterOf(
   fyo: Fyo,
@@ -675,7 +707,11 @@ export async function laterOf(
     const tookIn = (way: Way) =>
       sum([...by[way].periods.values()].map((x) => x.had));
     const late =
-      its.favour - its.against + tookIn('favour') - tookIn('against');
+      its.favour -
+      its.against +
+      tookIn('favour') -
+      tookIn('against') +
+      (await importsSince(fyo, one, reset.ledgerUpTo, books));
     const net = filedNet(last);
     changed = above(-net) - above(-(net + late));
   }

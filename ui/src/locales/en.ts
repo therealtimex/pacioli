@@ -3644,6 +3644,7 @@ export default language({
       'Pacioli named {amount} for this line. Enter 0 if it wasn’t on the return.',
     'vatFiled.needed': 'Enter the amount as filed, 0 if there was none.',
     'vatFiled.both': 'A return has either tax to pay or a credit, not both.',
+    'vatFiled.hasEarlier': 'I had an amount in [37] or [38]',
     'vatFiled.hasRefund': 'I asked for a refund in [42]',
     'vatFiled.hasProject': 'VAT of an investment project was set off in [40b]',
     'vatFiled.only43':
@@ -3661,7 +3662,7 @@ export default language({
     'vatFiled.why':
       'Check it against the return you filed. VAT paid at customs or a later entry can explain it.',
     'vatFiled.notOnIt':
-      'Is a bill or sale in Pacioli that wasn’t on the return you filed? Once you record the return, Pacioli counts it as filed and doesn’t name it again. Write down its VAT, and ask your accountant about [37] or [38] of your next return.',
+      'Is a bill or sale in Pacioli that wasn’t on the return you filed? Once you record the return, Pacioli counts it as filed and doesn’t name it again. Write down its VAT, and ask your accountant about [37] or [38] of your next return, or a supplementary return.',
     'vatFiled.lessSaved':
       '{amount} less VAT was filed than Pacioli showed then.',
     'vatFiled.moreSaved':

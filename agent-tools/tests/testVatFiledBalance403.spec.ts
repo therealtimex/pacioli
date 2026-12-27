@@ -23,7 +23,7 @@ const MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
 /** More of them: SEEDS=7,8,9 KINDS=gaps. */
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5').split(',').map(Number);
 const KINDS = (
-  process.env.KINDS ?? 'all,gaps,only43,customs,contractors'
+  process.env.KINDS ?? 'all,gaps,only43,customs,gapcus,contractors'
 ).split(',') as Kind[];
 const STEPS = 22;
 
@@ -63,11 +63,15 @@ interface Filed {
  * - `only43`: it starts with June's [43] alone;
  * - `customs`: as `all`, with VAT paid at customs, which Pacioli's own return
  *   leaves out and the filed [24a] has, or a part of it, or not;
+ * - `gapcus`: as `gaps`, with VAT paid at customs: what a return without a
+ *   record had of it isn't known, so it is asked, and never said as a fact.
+ *   Its entries aren't cancelled, and no return claims one twice: after a [22]
+ *   from the books Pacioli can't follow that (docs/known-limits.md);
  * - `contractors`: as `all`, with payments to a foreign contractor, whose VAT
  *   withheld is in [24], though it is on no bill; and bills of theirs, whose
  *   own VAT is on no return.
  */
-type Kind = 'all' | 'gaps' | 'only43' | 'customs' | 'contractors';
+type Kind = 'all' | 'gaps' | 'only43' | 'customs' | 'gapcus' | 'contractors';
 
 /** A contractor on the owner's list; services, the price with their taxes. */
 async function withContractor(c: Company) {
@@ -111,6 +115,7 @@ async function payContractor(c: Company, date: string, vat: number) {
 async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
   const { below, one } = dice(seed * 7919);
   const c: Company = await company(MONTHLY);
+  const gaps = kind === 'gaps' || kind === 'gapcus';
   if (kind === 'contractors') await withContractor(c);
   const log: string[] = [];
   const papers: Paper[] = [];
@@ -150,9 +155,11 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     const more: Record<string, number> = typed(of.asks);
     let v = net(of, more);
     if (of.asks['24a']) {
-      const own = papers
+      let own = papers
         .filter((x) => x.more.customs && x.month === month)
         .reduce((x, p) => x - p.vat, 0);
+      if (kind === 'gapcus' && [...filed.keys()].some((x) => x > month))
+        own = 0;
       more['24a'] = one([own, own, Math.floor(own / 2), 0]);
       v -= more['24a'];
     }
@@ -214,8 +221,7 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     log.push(`corrected ${month} ${JSON.stringify(f)}`);
   };
 
-  if (kind === 'gaps')
-    for (const month of MONTHS) await enter(month, -(300 + below(9)));
+  if (gaps) for (const month of MONTHS) await enter(month, -(300 + below(9)));
   else for (const month of MONTHS) await enter(month, one([40, -35, 8, -12]));
   if (kind === 'only43') {
     start = -20;
@@ -233,11 +239,11 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       await enter(
         kind === 'only43' && !below(4)
           ? '2026-06'
-          : one(kind === 'gaps' ? past.concat(past) : past),
+          : one(gaps ? past.concat(past) : past),
         one([1, 2, 3, 5, 8, 13]) * one([1, -1]),
         below(2) ? { invoiceNumber: `N${(printed += 1)}` } : {}
       );
-    else if (kind === 'customs' && roll > 17)
+    else if ((kind === 'customs' || kind === 'gapcus') && roll > 17)
       await enter(one(past), -one([4, 6, 10]), { customs: true });
     else if (kind === 'contractors' && roll > 17)
       await (below(2)
@@ -245,7 +251,9 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
         : enter(one(past), 0, { party: 'Contractor', own: one([30, 70]) }));
     else if (roll < 10) {
       // Cancelled, and mostly entered again with another amount.
-      const live = papers.filter((x) => Math.abs(x.vat) < 100);
+      const live = papers.filter(
+        (x) => Math.abs(x.vat) < 100 && !(kind === 'gapcus' && x.more.customs)
+      );
       if (!live.length) continue;
       const x = one(live);
       await x.doc.cancel();
@@ -254,9 +262,7 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       if (below(3))
         await enter(x.month, x.vat + Math.sign(x.vat) * (1 + below(4)), x.more);
     } else if (roll < 15 && open && (open !== '2026-11' || step > 12))
-      await fileNext(
-        kind === 'gaps' && after[1] && !below(3) ? after[1] : open
-      );
+      await fileNext(gaps && after[1] && !below(3) ? after[1] : open);
     else if (roll === 15 && past.some((m) => m < String(last) && !filed.has(m)))
       await fileNext(one(past.filter((m) => !filed.has(m))));
     else if (roll < 18 && filed.size) await supplement(one([...filed.keys()]));
@@ -280,6 +286,18 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       (x, p) => x + n(p.favour) - n(p.against),
       n(imports?.in38) - n(imports?.over)
     );
+    const without = papers.some((x) =>
+      MONTHS.some(
+        (m) =>
+          x.more.customs && m >= x.month && m < String(next) && !filed.has(m)
+      )
+    );
+    if (without && (imports?.in38 || imports?.over)) {
+      t.fail(
+        `${kind} ${seed}, step ${step}: said as a fact\n${log.join('\n')}`
+      );
+      return ok;
+    }
     const paid = [...filed.values()].reduce((x, f) => x + f.last40, 0);
     const taxed = papers
       .filter((x) => x.month < String(next))
@@ -292,6 +310,10 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       Math.round(named * M) / M,
       later.reduce((x, p) => x + Math.abs(n(p.other)), 0),
     ];
+    // Asked: it can be all of that, a part of it or nothing.
+    const asked = want[1] - got[1];
+    const most = [-n(imports?.overAtMost), n(imports?.in38AtMost)];
+    if (asked >= most[0] && asked <= most[1]) got[1] = want[1];
     if (JSON.stringify(got) === JSON.stringify(want)) ok += 1;
     else {
       t.deepEqual(

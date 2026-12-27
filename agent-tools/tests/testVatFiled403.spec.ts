@@ -71,6 +71,124 @@ test('403: [43] as filed is the next [22], and its imports are told', async (t) 
   t.end();
 });
 
+test('403: imports of a month without a record are asked about, never said to be left out', async (t) => {
+  // An importer with a credit every month: customs' VAT was on every return,
+  // and only the last one is recorded.
+  const c = await company(MONTHLY);
+  await c.buy([[3000, 1, '6422']], '2026-07-02');
+  const months = ['2026-07', '2026-08', '2026-09'];
+  for (const m of months) {
+    await c.sell(40, `${m}-05`);
+    await customs(c, `${m}-10`, 10);
+  }
+  const good = (x: Any) =>
+    t.equal(x.status, 200, String(x.payload.error ?? 'saved'));
+  good(await file(c, '2026-09', { '40': 0, '43': 210, '24a': 10 }));
+  let is = (await read(c, '2026-10')).issue('IMPORT_VAT_IN_22');
+  t.match(is.message, /If no return you filed has this VAT, neither in \[24\]/);
+  t.match(is.message, /no record of the return for 2026-07/);
+  t.doesNotMatch(is.message, /returns you filed leave out/);
+  t.deepEqual([is.in38, Number(is.in38AtMost) / M], [undefined, 20]);
+  const page = (await vatFiledPage(c.fyo, '2026-10')) as Any;
+  t.equal(page.now.asks['38'], null, 'nor does the form say it was named');
+  // It was on none, and October's return has it in [38]: not asked again.
+  good(await file(c, '2026-10', { '40': 0, '43': 230, '24a': 0, '38': 20 }));
+  t.equal((await read(c, '2026-11')).issue('IMPORT_VAT_IN_22'), undefined);
+  good(await save(c, { period: '2026-10', kind: 'undone', record: 2 }));
+  // Or it was on them: once they are recorded, nothing is left.
+  good(await file(c, '2026-07', { '40': 0, '43': 270, '24a': 10 }));
+  is = (await read(c, '2026-10')).issue('IMPORT_VAT_IN_22');
+  t.match(is.message, /no record of the return for 2026-08/);
+  good(await file(c, '2026-08', { '40': 0, '43': 240, '24a': 10 }));
+  t.equal((await read(c, '2026-10')).issue('IMPORT_VAT_IN_22'), undefined);
+  await closeAll();
+  t.end();
+});
+
+test('403: imports in a [22] from the books that was filed so aren’t said to be left out', async (t) => {
+  const c = await company(MONTHLY);
+  await c.buy([[3000, 1, '6422']], '2026-07-02');
+  await customs(c, '2026-07-10', 4);
+  await c.buy([[3000, 1, '6422']], '2026-08-02');
+  const good = (x: Any) =>
+    t.equal(x.status, 200, String(x.payload.error ?? 'saved'));
+  // August as Pacioli showed it: [22] 304, of the books.
+  good(await file(c, '2026-08', { '40': 0, '43': 604, '24a': 0 }));
+  let is = (await read(c, '2026-09')).issue('IMPORT_VAT_IN_22');
+  t.match(is.message, /If no return you filed has this VAT/);
+  t.match(is.message, /no record of the return for 2026-07/);
+  good(await file(c, '2026-07', { '40': 0, '43': 300, '24a': 0 }));
+  is = (await read(c, '2026-09')).issue('IMPORT_VAT_IN_22');
+  t.match(is.message, /If no return you filed has this VAT/);
+  t.doesNotMatch(is.message, /no record|leave out/, 'both are recorded');
+  await closeAll();
+  t.end();
+});
+
+test('403: imports taken back: settled by a [22] from the books, or not known', async (t) => {
+  const c = await company(MONTHLY);
+  const good = (x: Any) =>
+    t.equal(x.status, 200, String(x.payload.error ?? 'saved'));
+  await c.buy([[3000, 1, '6422']], '2026-07-02');
+  const paid = await customs(c, '2026-07-10', 10);
+  good(await file(c, '2026-07', { '40': 0, '43': 310, '24a': 10 }));
+  await paid.cancel();
+  let is = (await read(c, '2026-08')).issue('IMPORT_VAT_IN_22');
+  t.equal(Number(is.over) / M, 10, 'the one return there is has it');
+  t.doesNotMatch(is.message, /settled already/);
+  // August has no record; September went on from the books, without the 10.
+  good(await file(c, '2026-09', { '40': 0, '43': 300, '24a': 0 }));
+  is = (await read(c, '2026-10')).issue('IMPORT_VAT_IN_22');
+  t.deepEqual([is.over, Number(is.overAtMost) / M], [undefined, 10]);
+  t.match(is.message, /Check first whether that is settled already/);
+  const page = (await vatFiledPage(c.fyo, '2026-10')) as Any;
+  t.equal(page.now.asks['37'], null, 'nor does the form say it was named');
+  await closeAll();
+  t.end();
+});
+
+test('403: imports on a supplementary return, after a [22] from the books without them', async (t) => {
+  const c = await company(MONTHLY);
+  const good = (x: Any) =>
+    t.equal(x.status, 200, String(x.payload.error ?? 'saved'));
+  const later = async () =>
+    ((await read(c, '2026-10')).issue('FILED_LATER')?.periods ?? []).map(
+      (x: Any) => [x.period, Number(x.favour) / M, Number(x.against) / M]
+    );
+  await c.buy([[3000, 1, '6422']], '2026-07-02');
+  await customs(c, '2026-07-10', 4);
+  good(await file(c, '2026-07', { '40': 0, '43': 300, '24a': 0 }));
+  good(await file(c, '2026-09', { '40': 0, '43': 304, '24a': 0 }));
+  await customs(c, '2026-07-20', 10);
+  const more = { kind: 'supplementary', record: 1, filedOn: '2026-10-25' };
+  good(await file(c, '2026-07', { '40': 0, '43': 314, '24a': 14 }, more));
+  t.deepEqual(await later(), [['2026-07', 10, 0]], 'the 4 are in that [22]');
+  await closeAll();
+  t.end();
+});
+
+test('403: a car’s part in [37] is asked for, and explains the difference', async (t) => {
+  const c = await company(MONTHLY);
+  const good = (x: Any) =>
+    t.equal(x.status, 200, String(x.payload.error ?? 'saved'));
+  const bill = await c.buy([[2000]]);
+  await c.sell(10, '2026-08-20');
+  await c.sell(300, '2026-09-05');
+  good(await file(c, '2026-08', { '40': 0, '43': 190 }));
+  good(await c.answer(bill, [2000]));
+  good(
+    await c.send({ bill: bill.name, period: '2026-08', enteredIn: '2026-09' })
+  );
+  const page = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+  t.equal(Number(page.now.asks['37']) / M, 40);
+  const left = await file(c, '2026-09', { '40': 150, '43': 0 });
+  t.equal(left.status, 400, 'not without the line');
+  good(await file(c, '2026-09', { '37': 40, '40': 150, '43': 0 }));
+  t.equal((await read(c, '2026-09')).issue('FILED_DIFFERS'), undefined);
+  await closeAll();
+  t.end();
+});
+
 test('403: a credit as filed goes on, whatever the books say', async (t) => {
   const c = await company(MONTHLY);
   await c.buy([[500, 1, '6422']], '2026-07-05');

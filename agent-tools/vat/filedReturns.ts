@@ -53,6 +53,12 @@ export interface FiledSnapshot {
   named: { period: string; favour: string; against: string }[];
   /** VAT on imports that it named as in no return, for [38]. */
   imports: string;
+  /**
+   * The same where it only asked whether a filed return has it: in [38], it
+   * was for this.
+   */
+  importsAsked?: string;
+  importsBackAsked?: string;
   /** And what the filed returns had of it that is taken back, for [37]. */
   importsBack: string;
   /** What the owner's answers on cars put in its [37] (issue 381). */
