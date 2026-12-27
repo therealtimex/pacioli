@@ -39,52 +39,48 @@ const NAMED = 5;
 const text = (v: unknown) => String(v ?? '');
 
 type Link = LeftOver['link'];
-/** finance-architect's words. */
+/** finance-architect's words: what there is, then what to do about it. */
 const INVOICED: Record<Link, HouseholdWords> = {
   none: {
-    en: 'Invoice {name} of {date} to the same customer has {items} too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.',
-    vi: 'Hóa đơn {name} ngày {date} cho cùng khách hàng cũng có {items} và chưa liên kết với phiếu xuất kho nào. Nếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
-    pl: 'Faktura {name} z {date} dla tego samego klienta też zawiera {items} i nie jest powiązana z żadnym wydaniem. Jeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
+    en: 'Invoice {name} of {date} to the same customer has {items} too, and isn’t linked to any shipment.\nIf it is for these goods, don’t approve this one: they would be invoiced twice.',
+    vi: 'Hóa đơn {name} ngày {date} cho cùng khách hàng cũng có {items} và chưa liên kết với phiếu xuất kho nào.\nNếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
+    pl: 'Faktura {name} z {date} dla tego samego klienta też zawiera {items} i nie jest powiązana z żadnym wydaniem.\nJeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
   },
   some: {
-    en: 'Invoice {name} of {date} to the same customer has {items} too, and the shipments linked to it, less what came back, don’t cover all of that. If the rest is these goods, don’t approve this one: they would be invoiced twice.',
-    vi: 'Hóa đơn {name} ngày {date} cho cùng khách hàng cũng có {items}, và các phiếu xuất kho liên kết với hóa đơn đó, sau khi trừ hàng trả lại, chưa đủ số lượng đó. Nếu phần còn thiếu là số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
-    pl: 'Faktura {name} z {date} dla tego samego klienta też zawiera {items}, a powiązane z nią wydania, po odjęciu zwrotów, nie obejmują całej ilości. Jeśli reszta to ten towar, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
+    en: 'Invoice {name} of {date} to the same customer has {items} too, and the shipments linked to it, less what came back, don’t cover all of that.\nIf the rest is these goods, don’t approve this one: they would be invoiced twice.',
+    vi: 'Hóa đơn {name} ngày {date} cho cùng khách hàng cũng có {items}, và các phiếu xuất kho liên kết với hóa đơn đó, sau khi trừ hàng trả lại, chưa đủ số lượng đó.\nNếu phần còn thiếu là số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
+    pl: 'Faktura {name} z {date} dla tego samego klienta też zawiera {items}, a powiązane z nią wydania, po odjęciu zwrotów, nie obejmują całej ilości.\nJeśli reszta to ten towar, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
   },
   order: {
-    en: 'Invoice {name} of {date} is for the same order and has {items} that no other shipment covers. If it is for these goods, don’t approve this one: they would be invoiced twice.',
-    vi: 'Hóa đơn {name} ngày {date} là của cùng đơn hàng và có {items} chưa thuộc phiếu xuất kho nào khác. Nếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
-    pl: 'Faktura {name} z {date} dotyczy tego samego zamówienia i zawiera {items} w ilości, której nie obejmuje żadne inne wydanie. Jeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
+    en: 'Invoice {name} of {date} is for the same order and has {items} that no other shipment covers.\nIf it is for these goods, don’t approve this one: they would be invoiced twice.',
+    vi: 'Hóa đơn {name} ngày {date} là của cùng đơn hàng và có {items} chưa thuộc phiếu xuất kho nào khác.\nNếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
+    pl: 'Faktura {name} z {date} dotyczy tego samego zamówienia i zawiera {items} w ilości, której nie obejmuje żadne inne wydanie.\nJeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
   },
 };
 const SHIPPED: Record<Link, HouseholdWords> = {
   none: {
-    en: 'Shipment {name} of {date} to the same customer has {items} too, and isn’t linked to any invoice. If it was these goods, don’t approve this one: they would leave your stock twice.',
-    vi: 'Phiếu xuất kho {name} ngày {date} cho cùng khách hàng cũng có {items} và chưa liên kết với hóa đơn nào. Nếu phiếu đó là cho số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
-    pl: 'Wydanie {name} z {date} dla tego samego klienta też zawiera {items} i nie jest powiązane z żadną fakturą. Jeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
+    en: 'Shipment {name} of {date} to the same customer has {items} too, and isn’t linked to any invoice.\nIf it was these goods, don’t approve this one: they would leave your stock twice.',
+    vi: 'Phiếu xuất kho {name} ngày {date} cho cùng khách hàng cũng có {items} và chưa liên kết với hóa đơn nào.\nNếu phiếu đó là cho số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
+    pl: 'Wydanie {name} z {date} dla tego samego klienta też zawiera {items} i nie jest powiązane z żadną fakturą.\nJeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
   },
   some: {
-    en: 'Shipment {name} of {date} to the same customer has {items} too, and the invoices linked to it, less what was credited, don’t cover all of that. If the rest was these goods, don’t approve this one: they would leave your stock twice.',
-    vi: 'Phiếu xuất kho {name} ngày {date} cho cùng khách hàng cũng có {items}, và các hóa đơn liên kết với phiếu đó, sau khi trừ phần đã điều chỉnh giảm, chưa đủ số lượng đó. Nếu phần còn thiếu là số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
-    pl: 'Wydanie {name} z {date} dla tego samego klienta też zawiera {items}, a powiązane z nim faktury, po odjęciu korekt, nie obejmują całej ilości. Jeśli reszta to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
+    en: 'Shipment {name} of {date} to the same customer has {items} too, and the invoices linked to it, less what was credited, don’t cover all of that.\nIf the rest was these goods, don’t approve this one: they would leave your stock twice.',
+    vi: 'Phiếu xuất kho {name} ngày {date} cho cùng khách hàng cũng có {items}, và các hóa đơn liên kết với phiếu đó, sau khi trừ phần đã điều chỉnh giảm, chưa đủ số lượng đó.\nNếu phần còn thiếu là số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
+    pl: 'Wydanie {name} z {date} dla tego samego klienta też zawiera {items}, a powiązane z nim faktury, po odjęciu korekt, nie obejmują całej ilości.\nJeśli reszta to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
   },
   order: {
-    en: 'Shipment {name} of {date} is for the same order and has {items} that no other invoice covers. If it was these goods, don’t approve this one: they would leave your stock twice.',
-    vi: 'Phiếu xuất kho {name} ngày {date} là của cùng đơn hàng và có {items} chưa thuộc hóa đơn nào khác. Nếu phiếu đó là cho số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
-    pl: 'Wydanie {name} z {date} dotyczy tego samego zamówienia i zawiera {items} w ilości, której nie obejmuje żadna inna faktura. Jeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
+    en: 'Shipment {name} of {date} is for the same order and has {items} that no other invoice covers.\nIf it was these goods, don’t approve this one: they would leave your stock twice.',
+    vi: 'Phiếu xuất kho {name} ngày {date} là của cùng đơn hàng và có {items} chưa thuộc hóa đơn nào khác.\nNếu phiếu đó là cho số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
+    pl: 'Wydanie {name} z {date} dotyczy tego samego zamówienia i zawiera {items} w ilości, której nie obejmuje żadna inna faktura.\nJeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
   },
 };
 
-interface Same {
-  count: number;
-  /** At most five, the nearest to the source's day first. */
-  documents: {
-    name: string;
-    date: string;
-    items: string[];
-    words: HouseholdWords;
-  }[];
-}
+type Same = Omit<MaybeTwiceView, 'of'>;
+const each = (w: HouseholdWords, f: (s: string) => string): HouseholdWords => ({
+  en: f(w.en),
+  vi: f(w.vi),
+  pl: f(w.pl),
+});
 
 /** The documents of `schemaName` that may be for the goods of this draft. */
 async function sameGoods(
@@ -169,38 +165,46 @@ async function sameGoods(
   if (!found.length) return null;
   const away = (d: string) => Math.abs(Date.parse(d) - Date.parse(day));
   const words = schemaName === SalesInvoice ? INVOICED : SHIPPED;
+  const all = found
+    .map((x) => ({ ...x, date: dayOf(rows.get(x.name)!) }))
+    .sort(
+      (a, b) =>
+        Number(b.link === 'order') - Number(a.link === 'order') ||
+        away(a.date) - away(b.date) ||
+        a.name.localeCompare(b.name, 'en', { numeric: true })
+    );
+  const rest = all.slice(NAMED).map(({ name, date }) => ({ name, date }));
   return {
-    count: found.length,
-    documents: found
-      .map((x) => ({ ...x, date: dayOf(rows.get(x.name)!) }))
-      .sort(
-        (a, b) =>
-          Number(b.link === 'order') - Number(a.link === 'order') ||
-          away(a.date) - away(b.date) ||
-          a.name.localeCompare(b.name, 'en', { numeric: true })
-      )
-      .slice(0, NAMED)
-      .map(({ link, ...x }) => ({
+    count: all.length,
+    documents: all.slice(0, NAMED).map(({ link, ...x }) => {
+      const both = fillReturnWords(words[link], {
+        name: x.name,
+        date: ddmmyyyy(x.date),
+        items: x.items.join(', '),
+      });
+      return {
         ...x,
-        words: fillReturnWords(words[link], {
-          name: x.name,
-          date: ddmmyyyy(x.date),
-          items: x.items.join(', '),
-        }),
-      })),
+        words: each(both, (w) => w.replace('\n', ' ')),
+        fact: each(both, (w) => w.split('\n')[0]),
+      };
+    }),
+    ...(rest.length ? { others: rest } : {}),
   };
 }
+
+/** An answer to the agent: the words whole, and how many there are. */
+const answered = (its: Same) => its.documents.map(({ fact: _, ...x }) => x);
 
 /** For the answer of draft_invoice_from_shipment. */
 export async function maybeInvoiced(draft: Doc) {
   const its = await sameGoods(draft.fyo, SalesInvoice, draft);
-  return its && { count: its.count, invoices: its.documents };
+  return its && { count: its.count, invoices: answered(its) };
 }
 
 /** For the answer of draft_shipment_from_invoice. */
 export async function maybeShipped(draft: Doc) {
   const its = await sameGoods(draft.fyo, Shipment, draft);
-  return its && { count: its.count, shipments: its.documents };
+  return its && { count: its.count, shipments: answered(its) };
 }
 
 /** On an approval: a draft made from a shipment, or from an invoice. */

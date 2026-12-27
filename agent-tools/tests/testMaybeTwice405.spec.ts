@@ -346,6 +346,25 @@ test('at most five, the nearest first; 31 days before, not 32', async (t) => {
   );
   t.deepEqual(names, more.reverse(), 'the nearest five');
   t.equal(t0.count, 6, `and ${edge}: six`);
+  const draft = await invoiceOf(s, '2026-06-10');
+  const { approval } = await write('request_approval', {
+    schemaName: SI,
+    name: draft.name,
+  });
+  const { maybeTwice } = await getPage(approval.id);
+  t.deepEqual(
+    [said(maybeTwice).map(([n]) => n as string), maybeTwice.others],
+    [names, [{ name: edge, date: '2026-05-10' }]],
+    'the page has the sixth too'
+  );
+  const [{ words, fact }] = maybeTwice.documents;
+  for (const lang of ['en', 'vi', 'pl'])
+    t.ok(
+      words[lang].startsWith(`${String(fact[lang])} `) &&
+        words[lang].length > fact[lang].length + 20,
+      `${lang}: what there is, and what to do`
+    );
+  t.notOk('fact' in draft.maybeInvoiced.invoices[0], 'the agent has the words');
   t.end();
 });
 

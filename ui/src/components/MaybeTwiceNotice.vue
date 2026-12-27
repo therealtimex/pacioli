@@ -2,10 +2,12 @@
 /**
  * Issue 405: a draft invoice made from a shipment, or a shipment made from an
  * invoice, whose goods a posted document of its own may have already. The
- * server words each (agent-tools/maybeTwice.ts). Display only: a customer may
- * buy the same item again.
+ * server words each (agent-tools/maybeTwice.ts). A batch is decided whole, so
+ * what to do comes first and once, and each draft of it is named as one. After
+ * the five nearest, the others are folded. Display only: a customer may buy
+ * the same item again.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { session, t } from '../lib/session';
 import type { MaybeTwice } from '../lib/view';
 import LinkedText from './LinkedText.vue';
@@ -13,43 +15,83 @@ import Notice from './ui/Notice.vue';
 
 /** One on an approval; a batch's, each with its document. */
 const props = defineProps<{ notes: MaybeTwice[] }>();
-const rows = computed(() =>
-  props.notes.flatMap((n) => {
-    const own = n.name ? [{ schemaName: n.of, name: n.name }] : [];
-    const before = n.name ? `${n.name}. ` : '';
-    const rest = n.count - n.documents.length;
-    return [
-      ...n.documents.map((d) => ({
-        text: before + (d.words[session.lang] ?? d.words.en),
-        documents: [...own, { schemaName: n.of, name: d.name }],
-      })),
-      ...(rest > 0
-        ? [
-            {
-              text: before + t('maybeTwice.more', { count: rest }),
-              documents: own,
-            },
-          ]
-        : []),
-    ];
-  })
-);
+type Words = MaybeTwice['documents'][number]['words'];
+const said = (w: Words) => w[session.lang] ?? w.en;
+const inBatch = computed(() => props.notes.some((n) => n.name));
+const link = (n: MaybeTwice, name: string) => [{ schemaName: n.of, name }];
+const draftWords = (n: MaybeTwice) =>
+  t(
+    n.of === 'Shipment'
+      ? 'maybeTwice.draftShipment'
+      : 'maybeTwice.draftSalesInvoice',
+    { name: n.name ?? '' }
+  );
+/** As in the server's sentences above it: dd/mm/yyyy. */
+const asWritten = (day: string) => day.split('-').reverse().join('/');
+const open = ref<Record<number, boolean>>({});
 </script>
 
 <template>
-  <Notice v-if="rows.length" level="attention" data-test="maybe-twice">
+  <Notice v-if="notes.length" level="attention" data-test="maybe-twice">
     <template #title
       ><span tabindex="-1" data-test="maybe-twice-heading">{{
         t('maybeTwice.title')
       }}</span></template
     >
-    <p
-      v-for="(r, i) in rows"
-      :key="i"
-      :class="['break-words', { 'mt-2': i > 0 }]"
-      data-test="maybe-twice-row"
-    >
-      <LinkedText :text="r.text" :documents="r.documents" />
+    <p v-if="inBatch" data-test="maybe-twice-todo">
+      {{ t('maybeTwice.batch') }}
     </p>
+    <div v-for="(n, i) in notes" :key="i" :class="{ 'mt-3': inBatch }">
+      <p
+        v-if="n.name"
+        class="font-semibold wrap-anywhere"
+        data-test="maybe-twice-draft"
+      >
+        <LinkedText :text="draftWords(n)" :documents="link(n, n.name)" />
+      </p>
+      <p
+        v-for="(d, k) in n.documents"
+        :key="d.name"
+        :class="['break-words', { 'mt-2': k > 0 }]"
+        data-test="maybe-twice-row"
+      >
+        <LinkedText
+          :text="said(n.name ? d.fact : d.words)"
+          :documents="link(n, d.name)"
+        />
+      </p>
+      <template v-if="n.others?.length">
+        <button
+          type="button"
+          class="link mt-1 block"
+          :aria-expanded="!!open[i]"
+          data-test="maybe-twice-toggle"
+          @click="open[i] = !open[i]"
+        >
+          {{
+            t(open[i] ? 'vatReturn.acrossHide' : 'vatReturn.acrossShow', {
+              count: String(n.others.length),
+            })
+          }}
+        </button>
+        <ul
+          v-if="open[i]"
+          class="mt-1 list-disc space-y-1 pl-5"
+          data-test="maybe-twice-others"
+        >
+          <li v-for="o in n.others" :key="o.name" class="wrap-anywhere">
+            <LinkedText
+              :text="
+                t('maybeTwice.document', {
+                  name: o.name,
+                  date: asWritten(o.date),
+                })
+              "
+              :documents="link(n, o.name)"
+            />
+          </li>
+        </ul>
+      </template>
+    </div>
   </Notice>
 </template>

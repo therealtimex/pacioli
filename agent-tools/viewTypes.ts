@@ -1947,14 +1947,18 @@ export interface BilledAgainView {
  * an invoice: `documents` are of the draft's own type, posted. */
 export interface MaybeTwiceView {
   of: 'SalesInvoice' | 'Shipment';
-  /** All of them; `documents` has at most five. */
   count: number;
+  /** At most five, the nearest to the source's day first. */
   documents: {
     name: string;
     date: string;
     items: string[];
     words: { en: string; vi: string; pl: string };
+    /** The words without what to do, for a batch, which is decided whole. */
+    fact: { en: string; vi: string; pl: string };
   }[];
+  /** Those after the five. */
+  others?: { name: string; date: string }[];
 }
 
 /** Issue 258: agent-tools/billedTwice.ts, on a draft sale. */

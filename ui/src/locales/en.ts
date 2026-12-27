@@ -11230,7 +11230,11 @@ export default language({
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
-    'maybeTwice.more': 'And {count} more.',
+    'maybeTwice.batch':
+      'If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is.',
+    'maybeTwice.draftSalesInvoice': 'In this batch, invoice {name}:',
+    'maybeTwice.draftShipment': 'In this batch, shipment {name}:',
+    'maybeTwice.document': '{name} of {date}',
     'billedTwice.title': 'A customer may be billed twice',
     'billedTwice.above':
       'Another sale has the same item for the same period. Compare the two before you decide.',

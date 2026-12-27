@@ -1,7 +1,8 @@
 /**
  * Issue 405: the note on goods that may be invoiced or shipped twice, rendered
  * on the server: the server's words whole, the other document as a link, in a
- * batch the document it is about, and how many more there are.
+ * batch the draft it is about without what to do on it alone, and the rest
+ * folded.
  */
 import path from 'path';
 import test from 'tape';
@@ -38,8 +39,9 @@ async function shown(notes: MaybeTwice[]) {
   return { links, text };
 }
 const TITLE = 'These goods may have been entered already';
-const words =
+const fact =
   'Invoice SINV-1003 of 24/12/2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment.';
+const words = `${fact} If it is for these goods, don’t approve this one.`;
 const note: MaybeTwice = {
   of: 'SalesInvoice',
   count: 1,
@@ -49,6 +51,7 @@ const note: MaybeTwice = {
       date: '2026-12-24',
       items: ['Ghế gỗ'],
       words: { en: words, vi: 'vi', pl: 'pl' },
+      fact: { en: fact, vi: 'vi', pl: 'pl' },
     },
   ],
 };
@@ -62,15 +65,30 @@ test('maybe twice: the words whole, the other invoice as a link', async (t) => {
   t.end();
 });
 
-test('maybe twice: in a batch, its document first; more than are named', async (t) => {
+test('maybe twice: in a batch, each draft is named as one; the rest is folded', async (t) => {
+  const others = [1, 2].map((n) => ({
+    name: `SINV-100${n}`,
+    date: `2026-12-0${n}`,
+  }));
   const { links, text } = await shown([
-    { ...note, count: 7, schemaName: 'SalesInvoice', name: 'SINV-1009' },
+    {
+      ...note,
+      count: 3,
+      others,
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1009',
+    },
+    { ...note, of: 'Shipment', schemaName: 'Shipment', name: 'SHPM-1011' },
   ]);
   t.deepEqual(links, [
     'SalesInvoice/SINV-1009',
     'SalesInvoice/SINV-1003',
-    'SalesInvoice/SINV-1009',
+    'Shipment/SHPM-1011',
+    'Shipment/SINV-1003',
   ]);
-  t.equal(text, `${TITLE} SINV-1009. ${words} SINV-1009. And 6 more.`);
+  t.equal(
+    text,
+    `${TITLE} If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is. In this batch, invoice SINV-1009: ${fact}Show documents (2) In this batch, shipment SHPM-1011: ${fact}`
+  );
   t.end();
 });
