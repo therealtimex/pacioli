@@ -430,6 +430,8 @@ test('issue 302: a discount on goods used, made into others, and sold', async (t
     t.ok(bill.includes(amount), `${amount} is said: ${bill}`);
   t.notOk(bill.includes('70,000'), 'not as if all of it were sold');
   t.ok(bill.includes("242 - Synthetic isn't an expense account"), bill);
+  const vat = await said({ ...discount, vat: true });
+  t.ok(vat.includes("242 - Synthetic isn't an expense account"), vat);
   t.ok(
     (await said({ ...discount, posted: true })).includes('wherever they were')
   );

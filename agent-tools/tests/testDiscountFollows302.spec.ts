@@ -10,6 +10,7 @@ import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { draftInvoiceFromStockTransfer } from 'models/inventory/stockLinks';
+import { withReceiptDiscount } from '../approvalReceiptDiscount';
 import { decideApproval } from '../approvals';
 import { Any, closeAll, PI, TOKEN } from './vatCompany287';
 import { day, Goods, goods, METHODS } from './vatGoods287';
@@ -186,6 +187,29 @@ test('#302: VAT in the cost, then its debit note: the same cost centres', async 
     { '1561': 60000, '3389': -60000 },
     'and all of it is back, but for the 6 in stock (issue 323)'
   );
+});
+
+test('#287: VAT on goods used on a prepaid cost or an asset is said, too', async (t) => {
+  for (const [to, isSaid] of [
+    ['242', true],
+    ['2411', true],
+    ['6422', undefined],
+  ] as const) {
+    const g = await goods('FIFO');
+    const { a, r } = await ten(g);
+    await use(g, a, [{ quantity: 6, account: g.acc(to) }]);
+    const bill = await g.billOf(r, '2026-08-10', { [a]: {} });
+    const { receiptDiscount: said } = await withReceiptDiscount(g.fyo, {
+      schemaName: PI,
+      name: bill.name!,
+    });
+    t.equal(said?.vat, true, `${to}: VAT, no discount`);
+    t.deepEqual(
+      said?.rows[0].issued?.map((x) => [x.account, x.notExpense]),
+      [[g.acc(to), isSaid]],
+      'the schedule or the asset doesn’t follow by itself'
+    );
+  }
 });
 
 test('#302: under a paid bill: the payment first, or the accountant', async (t) => {

@@ -202,6 +202,37 @@ test('goods, FIFO: two prices, corrected by lot as the page says', async (t) => 
   t.deepEqual(await wrongAmounts(g.fyo), []);
 });
 
+for (const method of METHODS)
+  test(`goods, ${method}: moved together before their bills, in either order`, async (t) => {
+    for (const [line, off] of [
+      [{}, 100000],
+      [{ tax: null, itemDiscountPercent: 10 }, -100000],
+    ] as const)
+      for (const order of [
+        [0, 1],
+        [1, 0],
+      ]) {
+        const g = await goods(method);
+        const a = await g.item();
+        const ten = [{ item: a, quantity: 10, rate: 100000 }];
+        const both = [
+          await g.receive(ten, '2026-12-01'),
+          await g.receive(ten, '2026-12-02'),
+        ];
+        await g.move(a, '2026-12-03', 20);
+        await g.ship(a, '2026-12-04', 10, 'Kho 2');
+        for (const i of order)
+          await g.billOf(both[i], '2026-12-05', { [a]: line });
+        const { 632: cost } = await g.balances('632');
+        t.equal(cost, 1000000 + 2 * off, 'both count as sold first');
+        const [f] = await wrongAmounts(g.fyo);
+        t.equal(f.cost[0].amount.float, off, 'and it is named, with how much');
+        await g.ship(a, '2026-12-06', 10, 'Kho 2');
+        const { 632: all } = await g.balances('632');
+        t.equal(all, 2000000 + 2 * off, 'right once all are sold');
+      }
+  });
+
 test('goods, FIFO: goods without a bill in the same place are counted with them', async (t) => {
   const g = await make('FIFO');
   const a = await g.item();
