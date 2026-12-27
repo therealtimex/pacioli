@@ -25,6 +25,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import {
   samePerson,
   canRequestAgain,
+  whyAgain,
   sign,
   type CloseResult,
   openingLineOf,
@@ -179,6 +180,25 @@ const statusWords = computed(() => {
     (again.value || batch.data.value?.effectiveStatus === 'lapsed')
     ? t('status.unverifiable')
     : t(tillStatusKey(st) ?? st);
+});
+/** Why it is asked for again, and what asking does. */
+const againText = computed(() => {
+  const d = s.data.value;
+  const b = batch.data.value ?? null;
+  if (!d) return '';
+  if (d.nothingLeft) return t('till.session.nothingLeft');
+  const name = b?.decision?.approverId ?? d.rejectedBy ?? '';
+  // Asking again would lock both of them out: not told to.
+  const locks = !!asksAgain.value && asksAgainWords.value.locksBoth;
+  if (!locks && b?.needsSecondApprover)
+    return t('till.session.secondNow', { name });
+  if (!locks && cashier.value && d.rejectedBy)
+    return t('till.session.rejectedBy', { name });
+  const why = whyAgain(d, b);
+  if (!why) return t(locks ? 'till.session.needsNew' : 'till.session.againHelp');
+  return `${why} ${t(
+    locks ? 'till.session.someoneAsks' : 'till.session.askNow'
+  )}`;
 });
 const send = useTillSend();
 const requester = send.sender<Record<string, unknown>, CloseResult>(
@@ -716,25 +736,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           data-test="till-session-again"
         >
           <p>
-            {{
-              t(
-                s.data.value.nothingLeft
-                  ? 'till.session.nothingLeft'
-                  : asksAgain && asksAgainWords.locksBoth
-                  ? 'till.session.needsNew'
-                  : batch.data.value?.needsSecondApprover
-                  ? 'till.session.secondNow'
-                  : cashier && s.data.value.rejectedBy
-                  ? 'till.session.rejectedBy'
-                  : 'till.session.againHelp',
-                {
-                  name:
-                    batch.data.value?.decision?.approverId ??
-                    s.data.value.rejectedBy ??
-                    '',
-                }
-              )
-            }}
+            {{ againText }}
           </p>
           <div
             v-if="asksAgain"

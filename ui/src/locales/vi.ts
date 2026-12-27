@@ -6525,10 +6525,16 @@ export default language({
       'Phê duyệt này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt nó.',
     'lapsed.unverifiedBatchTitle':
       'Lô này không thể ghi sổ: khóa của chủ sở hữu chưa ký mã đăng nhập đã duyệt lô.',
+    'lapsed.nothingPosted':
+      'Chưa có gì được ghi sổ.',
+    'lapsed.cantTell':
+      'Không ai biết được mã đó có bị thay đổi hay không.',
+    'lapsed.keyReplaced':
+      'Vào {at}, Pacioli ghi nhận mã người duyệt đã được thay, và các mã đăng nhập có từ trước đó không còn hiệu lực.',
     'lapsed.unverified':
-      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
+      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.unverifiedTill':
-      'Chưa có gì được ghi sổ. Không ai biết được mã đó có bị thay đổi hay không. Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
+      'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Mã đăng nhập. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':
@@ -10961,6 +10967,7 @@ export default language({
     'booksCheck.foundAny.other': '{count} phát hiện: có dòng sổ bị sửa ngoài Pacioli',
     'booksCheck.foundElse': 'Có thay đổi trong tệp công ty ngoài Pacioli',
     'booksCheck.foundEnd': 'Tệp dữ liệu công ty có thể thiếu bút toán',
+    'booksCheck.foundEndBack': 'Có thể thiếu các bút toán đã nhập vào tệp cũ hơn',
     'booksCheck.who': 'Có người hoặc một chương trình đã sửa trực tiếp tệp công ty, hoặc một bản Pacioli cũ hơn hay Frappe Books đã ghi sổ vào đó.',
     'booksCheck.between': 'Lần đối chiếu gần nhất không có sai lệch: {clean}. Phát hiện: {found}.',
     'booksCheck.foundAt': 'Phát hiện: {found}. Trước đó chưa có lần đối chiếu nào không có sai lệch.',
@@ -12422,6 +12429,26 @@ export default language({
       '{name} đã từ chối yêu cầu này. Hãy hỏi {name} lý do trước khi xin duyệt lại. Yêu cầu mới lấy các bản nháp của ca như hiện tại.',
     'till.session.needsNew':
       'Không thể ghi sổ lô của ca này như hiện tại, nên cần có người xin duyệt lại.',
+    'till.session.why.changed':
+      'Lô của ca này không thể ghi sổ như hiện tại: có nội dung trong lô đã thay đổi sau khi xin duyệt.',
+    'till.session.why.rejected':
+      'Lô của ca này đã bị từ chối nên không thể ghi sổ.',
+    'till.session.why.key':
+      'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã người duyệt trước đây, đã được thay.',
+    'till.session.why.signIn':
+      'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã đăng nhập mà khóa của chủ sở hữu chưa ký.',
+    'till.session.why.signInKey':
+      'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã đăng nhập có từ trước khi mã người duyệt được thay vào {at}.',
+    'till.session.why.revoked':
+      'Lô của ca này không thể ghi sổ như hiện tại: mã đăng nhập đã duyệt lô đã bị thu hồi.',
+    'till.session.why.discarded':
+      'Lô của ca này không thể ghi sổ như hiện tại: một bản nháp trong lô đã bị hủy sau khi lô được duyệt.',
+    'till.session.why.rules':
+      'Lô của ca này không thể ghi sổ như hiện tại: quy tắc phê duyệt hiện yêu cầu duyệt lại.',
+    'till.session.askNow':
+      'Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+    'till.session.someoneAsks':
+      'Vì vậy cần có người xin duyệt lại.',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, được duyệt bằng mã người duyệt trước đây hoặc bằng mã đăng nhập không còn hiệu lực, hoặc quy tắc phê duyệt hiện yêu cầu duyệt lại). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).

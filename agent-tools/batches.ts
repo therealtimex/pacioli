@@ -3008,6 +3008,16 @@ async function heldReturnsIn(
   return held.length ? { heldReturns: held } : {};
 }
 
+/** Whether a session's approved batch can't post as it is: asked for again. */
+export const needsNewRequest = (shown: BatchView): boolean =>
+  !!shown.notCurrent?.length ||
+  shown.effectiveStatus === 'unverifiable' ||
+  // Issue 399: one that lapsed, for whatever reason (its approver's sign-in
+  // was revoked, for one), posts nothing.
+  shown.effectiveStatus === 'lapsed' ||
+  !!shown.needsSecondApprover ||
+  !!shown.rulesNotMet;
+
 export async function requestTillSessionBatch(
   fyo: Fyo,
   args: {
@@ -3105,13 +3115,7 @@ export async function requestTillSessionBatch(
     // one posting refuses until a second approver approves. Issue 359: and
     // one that doesn't meet the approval rules as they are now.
     if (
-      !(shown.notCurrent?.length ?? 0) &&
-      shown.effectiveStatus !== 'unverifiable' &&
-      // Issue 399: nor one that lapsed, for whatever reason (its approver's
-      // sign-in was revoked, for one): it posts nothing.
-      shown.effectiveStatus !== 'lapsed' &&
-      !shown.needsSecondApprover &&
-      !shown.rulesNotMet
+      !needsNewRequest(shown)
     ) {
       throw new AgentToolError(
         'CONFLICT',

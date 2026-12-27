@@ -1549,6 +1549,22 @@ test('361 end: the page has its eight steps, and accepting comes last', async (t
       'then nothing of that is lacking'
     );
     t.deepEqual([back.older, back.again], [null, true], 'no steps, one act');
+    const later = { ...LACKS, back: '2026-03-11T08:00:00.000Z' };
+    const notes = [];
+    for (const v of [ended(ON, later), ended(ON, later, LACKS)]) {
+      const { page } = await notice(v, { home: true }, lang);
+      notes.push(said(page, 'books-changed')!);
+      page.unmount();
+    }
+    for (const [text, isBack] of [
+      [back.result, true],
+      [notes[0], true],
+      [notes[1], false],
+      [lacks.result, false],
+    ] as const) {
+      t.equal(text.includes(w['booksCheck.foundEndBack']), isBack, text);
+      t.equal(text.includes(w['booksCheck.foundEnd']), !isBack, 'one heading');
+    }
 
     const both = await read(ended(FOUND, LACKS));
     t.ok(both.older && both.todo, 'both lists of steps');

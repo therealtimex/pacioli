@@ -203,10 +203,17 @@ export async function eventsView(
   fyo: Fyo,
   approval: string,
   /** Issue 365: `lapseNow` (signInEnd.ts), also when nothing is recorded. */
-  now: Omit<ApprovalEvent, 'id' | 'approval' | 'kind' | 'callKey'> | null
+  now:
+    | (Omit<ApprovalEvent, 'id' | 'approval' | 'kind' | 'callKey'> & {
+        keyReplacedAt?: string;
+      })
+    | null
 ) {
   const events = await eventsOf(fyo, approval);
-  const lapse = events.find((e) => e.kind === 'lapsed') ?? now;
+  // Issue 408: `now` is the recorded one with more said (`keyReplacedAt`).
+  const lapse = now?.keyReplacedAt
+    ? now
+    : events.find((e) => e.kind === 'lapsed') ?? now;
   return {
     /** Issue 325: as each posting kept it. */
     pricesPaid: pricesPosted(events),
@@ -217,6 +224,7 @@ export async function eventsView(
           discarded: { schemaName: lapse.schemaName, name: lapse.name },
           by: lapse.agentId,
           message: lapse.message,
+          ...(now?.keyReplacedAt ? { keyReplacedAt: now.keyReplacedAt } : {}),
         }
       : null,
     submitRefusals: events

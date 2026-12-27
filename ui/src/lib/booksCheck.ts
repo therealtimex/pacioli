@@ -84,6 +84,16 @@ export const elseOf = (v: Pick<BooksCheckView, 'other' | 'end'>) =>
 export const isOnlyEnd = (
   v: Pick<BooksCheckView, 'count' | 'other' | 'end'>
 ): boolean => !v.count && !elseOf(v).length && v.end.findings.length > 0;
+/**
+ * Its heading. With the newer file there again, it is what was entered in the
+ * older one that may be missing.
+ */
+export const onlyEndWords = (v: Pick<BooksCheckView, 'end'>): string =>
+  t(
+    v.end.findings.every((e) => e.back)
+      ? 'booksCheck.foundEndBack'
+      : 'booksCheck.foundEnd'
+  );
 /** One in words, with both ends of the time that is concerned. */
 export const endWords = (e: EndFinding): string =>
   e.back

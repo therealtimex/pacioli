@@ -36,7 +36,9 @@ import {
   toUnits,
   unitsToString,
 } from './money';
+import { when } from './format';
 import { session, t } from './session';
+import type { Lapse } from './view';
 import { pack } from '../locales';
 import type {
   TillLastCloseView,
@@ -520,6 +522,8 @@ export interface TillSessionRow {
   sales: number;
   total: string;
   batch: string | null;
+  /** Issue 408: approved, but it has to be asked for again. */
+  needsRequest?: true;
   /** null until posted (or closed with nothing to post). */
   ties: boolean | null;
 }
@@ -1685,6 +1689,36 @@ export function canRequestAgain(
   // Issue 359: the approval rules ask for another approval now.
   if (batch.rulesNotMet) return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
+}
+
+/**
+ * Issue 408: why it has to be asked for again, in one sentence, as its batch
+ * says it; null when that isn't known (a cashier doesn't read the batch).
+ */
+export function whyAgain(
+  session: { status: string },
+  batch: {
+    status: string;
+    effectiveStatus: string;
+    notCurrent?: unknown[];
+    rulesNotMet?: string;
+    lapsed?: Pick<Lapse, 'code' | 'keyReplacedAt'> | null;
+  } | null
+): string | null {
+  const why = (key: string, params?: Record<string, string>) =>
+    t(`till.session.why.${key}`, params);
+  if (session.status === 'rejected' || batch?.status === 'rejected')
+    return why('rejected');
+  if (batch?.effectiveStatus === 'lapsed' && batch.lapsed) {
+    const { code, keyReplacedAt: at } = batch.lapsed;
+    if (code === 'APPROVER_REVOKED') return why('revoked');
+    if (code !== 'APPROVER_SIGN_IN_UNVERIFIED') return why('discarded');
+    return at ? why('signInKey', { at: when(at) }) : why('signIn');
+  }
+  if (batch?.effectiveStatus === 'unverifiable') return why('key');
+  if (batch?.effectiveStatus === 'stale' || batch?.notCurrent?.length)
+    return why('changed');
+  return batch?.rulesNotMet ? why('rules') : null;
 }
 
 /**

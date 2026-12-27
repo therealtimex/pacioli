@@ -38,7 +38,13 @@ import { tillSessionTie } from 'models/inventory/Point of Sale/tillSection';
 import { stockBalance } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
-import { getBatch, getBatchItems, tillSectionOfBatch } from '../batches';
+import {
+  describeBatch,
+  getBatch,
+  getBatchItems,
+  needsNewRequest,
+  tillSectionOfBatch,
+} from '../batches';
 import { discardedPointsReturns, outsideBooksOf } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
 import {
@@ -391,6 +397,23 @@ const tieOut = (tie: Awaited<ReturnType<typeof tillSessionTie>>) => ({
   rows: tie.rows,
 });
 
+/**
+ * Issue 408: whether an approved session needs a new request, as its own page
+ * says (TillSession.vue): not while it holds a draft that has to go first,
+ * unless its approval lapsed. Compared as the approvals list compares.
+ */
+async function needsRequest(fyo: Fyo, session: string, batchId: string) {
+  const batch = await getBatch(fyo, batchId);
+  if (!batch) return false;
+  const shown = await describeBatch(fyo, batch, { checkCurrent: 'quick' });
+  if (shown.effectiveStatus === 'lapsed') return true;
+  return (
+    needsNewRequest(shown) &&
+    !(await heldPointsReturns(fyo, session)).length &&
+    !(await heldTaxSales(fyo, session)).length
+  );
+}
+
 export async function tillSessionsView(
   fyo: Fyo,
   query: { status?: string; till?: string; cashierLogin?: string }
@@ -430,6 +453,12 @@ export async function tillSessionsView(
       ...(query.cashierLogin
         ? {}
         : await openedWithOf(fyo, String(s.name), s)),
+      ...(!query.cashierLogin &&
+      s.status === 'approved' &&
+      s.batch &&
+      (await needsRequest(fyo, String(s.name), String(s.batch)))
+        ? { needsRequest: true as const }
+        : {}),
       status: s.status as string,
       openedAt: iso(s.openedAt),
       closedAt: iso(s.closedAt),

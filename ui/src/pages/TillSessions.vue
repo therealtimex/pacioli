@@ -216,7 +216,11 @@ const refresh = () =>
               </td>
               <td role="cell" :data-label="t('till.col.status')">
                 <Badge :variant="tillBadgeVariant(r.status)">{{
-                  t(tillStatusKey(r.status) ?? r.status)
+                  t(
+                    r.needsRequest
+                      ? 'status.unverifiable'
+                      : tillStatusKey(r.status) ?? r.status
+                  )
                 }}</Badge>
                 {{ ' ' }}
                 <!-- A cashier doesn't open approvals: the id only. -->
