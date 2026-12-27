@@ -1572,6 +1572,11 @@ export interface ReturnedMonthsView {
   /** On an approval: the linked entry it spreads (linkedSchedules.ts). */
   entry?: string;
   words: { en: string; vi: string; pl: string };
+  /** With `entry`: what to do before the return is approved, and by whom. */
+  first?: {
+    by: 'agent' | 'accountant';
+    words: { en: string; vi: string; pl: string };
+  };
 }
 
 /** Issue 340: agent-tools/partOfInvoice.ts, on a part of a VAT invoice. */

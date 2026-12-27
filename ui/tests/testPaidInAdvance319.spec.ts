@@ -2,13 +2,16 @@
  * Issue 319: what the approver reads about costs paid in advance, and what
  * "New purchase invoice" offers for them. Synthetic data.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { fixedAssetHints, fixedAssetTax } from '../src/lib/lineAccount';
 import { needsLooking } from '../src/lib/assets';
 import type { AllocationsView } from '../src/lib/assets';
 import { incomeAhead } from '../src/lib/revenueTax';
-import { session } from '../src/lib/session';
+import { session, t as translate } from '../src/lib/session';
+import { stillSpreadAbove } from '../src/lib/stillSpread';
+import type { ReturnedMonths } from '../src/lib/view';
 import { REVENUE_TAX_Q4 } from '../gallery/sample/revenueTax';
 import { renderSfc } from './sfc';
 
@@ -130,12 +133,27 @@ test('issue 319: a linked entry’s schedule that goes on after a return', async
     source,
     entry: 'JV-7',
     words: { ...words, en: 'JV-7 moved income of SINV-1001.' },
+    first: {
+      by: 'agent' as const,
+      words: { ...words, en: 'First have your agent cancel JV-7.' },
+    },
   };
   const html = await said({ returned: [linked] });
   t.match(html, /What is returned is still being spread/);
   t.match(html, /data-level="attention"/);
-  t.equal(html.split('<router-link').length - 1, 2, 'the entry is a link, too');
-  const { entry: _, ...own } = linked;
+  t.equal(html.split('<router-link').length - 1, 3, 'the entry is a link, too');
+  t.match(
+    html,
+    /<p[^>]*font-semibold[^>]*data-test="paid-in-advance-first"/,
+    'what to do first is a line of its own'
+  );
+  t.match(
+    html,
+    /tabindex="-1"[^>]*data-test="still-spread-heading"/,
+    'the reminder above the decision can jump here'
+  );
+  const { entry: _, first: __, ...own } = linked;
+  t.notOk((await said({ returned: [own] })).includes('still-spread-heading'));
   t.match(
     await said({ returned: [linked, own] }),
     /Months booked for what was returned/,
@@ -146,6 +164,53 @@ test('issue 319: a linked entry’s schedule that goes on after a return', async
     ['pl', 'To, co zwrócono, jest nadal rozkładane'],
   ] as const)
     t.ok((await said({ returned: [linked] }, lang)).includes(title), lang);
+});
+
+test('issue 319: above the decision, by document and whom to ask', (t) => {
+  const one = (name: string | undefined, entry: string, by: string) =>
+    ({ name, entry, first: { by, words } } as unknown as ReturnedMonths);
+  const above = (items: ReturnedMonths[] | undefined, lang = 'en') => {
+    const was = session.lang;
+    session.lang = lang as typeof session.lang;
+    try {
+      return stillSpreadAbove(items, 'SINV-9', translate);
+    } finally {
+      session.lang = was;
+    }
+  };
+  t.equal(above(undefined), '');
+  t.equal(above([{ words } as unknown as ReturnedMonths]), '', 'no such entry');
+  t.equal(
+    above([one(undefined, 'JV-1', 'agent')]),
+    'Before you approve SINV-9, have your agent cancel JV-1.'
+  );
+  const accountant = one(undefined, 'JV-1', 'accountant');
+  t.equal(
+    above([accountant]),
+    'Before you approve SINV-9, ask your accountant.'
+  );
+  for (const lang of ['en', 'vi', 'pl'])
+    t.notOk(/JV-|\{/.test(above([accountant], lang)), `${lang}: no cancel`);
+  t.equal(
+    above([
+      one('SINV-1', 'JV-1', 'accountant'),
+      one('SINV-2', 'JV-2', 'agent'),
+      ...[3, 4, 5, 6].map((n) => one(`SINV-${n}`, `JV-${n}`, 'accountant')),
+    ]),
+    'Before you approve SINV-2, have your agent cancel JV-2. Before you approve SINV-1, SINV-3, SINV-4 and 2 more, ask your accountant.',
+    'a batch: each kind once'
+  );
+  for (const page of ['ApprovalDetail', 'BatchDetail']) {
+    const text = fs.readFileSync(
+      path.resolve(__dirname, `../src/pages/${page}.vue`),
+      'utf8'
+    );
+    const at = text.indexOf('target="still-spread-heading"');
+    const box = text.slice(text.lastIndexOf('<NoticeAbove', at), at);
+    t.match(box, /\.decision && !reader &&/, page);
+    t.ok(at > 0 && at < text.indexOf('<DecidePanel'), `${page}: before it`);
+  }
+  t.end();
 });
 
 test('issue 319: a line on such an account, on the form', (t) => {

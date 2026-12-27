@@ -16,7 +16,8 @@
  * - A return of an invoice or a bill whose months are booked already: how much
  *   (agent-tools/returnedMonths.ts). At Month end, how to take them back.
  *   Or whose income or cost a linked entry's schedule goes on spreading, with
- *   what to do first (agent-tools/linkedSchedules.ts).
+ *   what to do first (agent-tools/linkedSchedules.ts); above the decision a
+ *   short reminder jumps here (lib/stillSpread.ts).
  *
  * Quiet, unless a month has an amount of an earlier year, its bill is spread
  * more than once, there is something to ask the accountant about income, or
@@ -67,6 +68,7 @@ const back = computed(() =>
     key: `${x.name ?? ''} ${x.schedule}`,
     ...serverWords(x.words, session.lang),
     before: before(x),
+    first: x.first ? serverWords(x.first.words, session.lang) : null,
     documents: [
       ...named(x),
       x.source,
@@ -143,16 +145,29 @@ const title = computed(() =>
     :title="t(title)"
     data-test="paid-in-advance"
   >
+    <template v-if="back.some((r) => r.first)" #title
+      ><span tabindex="-1" data-test="still-spread-heading">{{
+        t(title)
+      }}</span></template
+    >
     <div class="space-y-2">
-      <p
-        v-for="r in back"
-        :key="r.key"
-        :lang="r.lang"
-        class="break-words"
-        data-test="paid-in-advance-returned"
-      >
-        <LinkedText :text="r.before + r.text" :documents="r.documents" />
-      </p>
+      <div v-for="r in back" :key="r.key" class="space-y-1">
+        <p
+          :lang="r.lang"
+          class="break-words"
+          data-test="paid-in-advance-returned"
+        >
+          <LinkedText :text="r.before + r.text" :documents="r.documents" />
+        </p>
+        <p
+          v-if="r.first"
+          :lang="r.first.lang"
+          class="break-words font-semibold"
+          data-test="paid-in-advance-first"
+        >
+          <LinkedText :text="r.first.text" :documents="r.documents" />
+        </p>
+      </div>
       <div v-for="b in bills" :key="b.key" class="space-y-1">
         <p :lang="b.lang" class="break-words" data-test="paid-in-advance-bill">
           <LinkedText :text="b.text" :documents="b.documents" />

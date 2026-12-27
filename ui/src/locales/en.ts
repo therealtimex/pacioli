@@ -10795,6 +10795,11 @@ export default language({
     'paidInAdvance.returned':
       'Months booked for what was returned',
     'paidInAdvance.stillSpread': 'What is returned is still being spread',
+    'paidInAdvance.first.agent':
+      'Before you approve {documents}, have your agent cancel {entries}.',
+    'paidInAdvance.first.accountant':
+      'Before you approve {documents}, ask your accountant.',
+    'paidInAdvance.first.andMore': '{names} and {count} more',
     'paidInAdvance.approved':
       '{document} was approved by {person}, {when}.',
     'paidInAdvance.agentReason':

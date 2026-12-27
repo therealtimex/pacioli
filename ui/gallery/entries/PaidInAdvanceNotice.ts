@@ -132,8 +132,14 @@ export default defineEntry({
               source: { schemaName: 'SalesInvoice', name: 'SINV-1001' },
               entry: 'JV-1001',
               words: same(
-                "Journal entry JV-1001 moved income of SINV-1001 to 3387, and schedule DTCTH-B still brings 12,000,000 of it back in later months. This credit note doesn't change that: your income is then too low by up to 12,000,000 until the last of these months. No month of it is posted yet, so before you approve this, have your agent cancel JV-1001: that stops the schedule."
+                "Journal entry JV-1001 moved income of SINV-1001 to 3387, and schedule DTCTH-B still brings 12,000,000 of it back in later months. This credit note doesn't change that: your income is then too low by up to 12,000,000 until the last of these months."
               ),
+              first: {
+                by: 'agent',
+                words: same(
+                  'No month of it is posted yet, so before you approve this, have your agent cancel JV-1001: that stops the schedule.'
+                ),
+              },
             },
           ],
         }),

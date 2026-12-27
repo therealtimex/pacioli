@@ -13,6 +13,8 @@ import { approvalsPostingGate } from '../postingGate';
 import { APPROVER_TOKEN, Any } from './fa3Company';
 import { M, returnsCompany } from './returnsCompany';
 
+/** Both sentences, as the owner reads them. */
+const whole = (x: Any, l = 'en') => `${x.words[l]} ${x.first.words[l]}`;
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
 const OWNER = { approverId: 'human-1', approverKind: 'human' as const };
 
@@ -143,7 +145,8 @@ both('nothing posted yet: cancel the entry first', async (t, c, sale) => {
   const id = await c.ask(drafted.name);
   const [one, ...more] = await c.said(id);
   t.deepEqual(more, []);
-  const { words, ...rest } = one;
+  const { words, first, ...rest } = one;
+  t.equal(first.by, 'agent');
   t.deepEqual(rest, {
     schedule: 'S1',
     source: { schemaName: c.schemaName, name: inv },
@@ -154,10 +157,17 @@ both('nothing posted yet: cancel the entry first', async (t, c, sale) => {
     words.en,
     `Journal entry ${je} moved ${what} of ${inv} to ${c.acc(
       sale ? '3387' : '242'
-    )}, and schedule S1 still brings 12,000,000 of it back in later months. This ${kind} note doesn't change that: your ${what} is then too low by up to 12,000,000 until the last of these months. No month of it is posted yet, so before you approve this, have your agent cancel ${je}: that stops the schedule.`
+    )}, and schedule S1 still brings 12,000,000 of it back in later months. This ${kind} note doesn't change that: your ${what} is then too low by up to 12,000,000 until the last of these months.`
   );
-  t.match(words.vi, /12\.000\.000 .*hãy nhờ trợ lý hủy JV-/);
-  t.match(words.pl, /12\u00a0000\u00a0000 .*poproś agenta o anulowanie JV-/);
+  t.equal(
+    first.words.en,
+    `No month of it is posted yet, so before you approve this, have your agent cancel ${je}: that stops the schedule.`
+  );
+  t.match(whole(one, 'vi'), /12\.000\.000 .*hãy nhờ agent của bạn hủy JV-/);
+  t.match(
+    whole(one, 'pl'),
+    /12\u00a0000\u00a0000 .*poproś agenta o anulowanie JV-/
+  );
   t.deepEqual(drafted.returnedMonths, [one], 'the agent hears it at the draft');
   const page = await c.http({ method: 'GET', id });
   t.deepEqual(
@@ -194,12 +204,16 @@ both('months posted: the accountant', async (t, c, sale) => {
   const { inv, je } = await moved(c);
   await c.month('2026-03');
   const { name } = await c.note(inv, '2026-04-20', 12);
-  const [{ words }] = await c.said(await c.ask(name));
+  const [{ words, first }] = await c.said(await c.ask(name));
+  t.equal(first.by, 'accountant');
   t.match(words.en, /still brings 10,000,000 of it/);
   t.match(words.en, /too low by up to 10,000,000/);
-  t.match(words.en, /posted already: ask your accountant before/);
+  t.match(first.words.en, /posted already: ask your accountant before/);
   for (const l of ['en', 'vi', 'pl'])
-    t.notOk(new RegExp(`(cancel|hủy|anulowanie) ${je}`).test(words[l]), l);
+    t.notOk(
+      new RegExp(`(cancel|hủy|anulowanie) ${je}`).test(first.words[l]),
+      l
+    );
   await c.postInvoice(name);
   const [, off] = await c.balance();
   t.equal(off, sale ? 10 * M : -10 * M, 'what it says is what the books have');
@@ -209,14 +223,20 @@ both('a part: what is left is spread again', async (t, c, sale) => {
   const { inv, je } = await moved(c);
   const { name } = await c.note(inv, '2026-04-20', 4);
   const id = await c.ask(name);
-  const [{ words }] = await c.said(id);
+  const [{ words, first }] = await c.said(id);
   t.match(words.en, /still brings 12,000,000 of it/);
   t.match(words.en, /too low by up to 4,000,000/);
-  t.match(words.en, /Once this (credit|debit) note is posted, have what is/);
+  t.match(
+    first.words.en,
+    /Once this (credit|debit) note is posted, have what is/
+  );
   await c.cancel(je);
   await c.approve(id);
   await c.write('submit_document', { schemaName: c.schemaName, name });
-  const again = await c.entry('2026-04-20', 8, [inv]);
+  t.ok(
+    first.words.en.includes(`with a new entry, dated as ${je} was, and a new`)
+  );
+  const again = await c.entry('2026-03-02', 8, [inv]);
   await c.plan('S2', again, 4);
   t.deepEqual(
     await c.balance(),
@@ -241,12 +261,80 @@ both('the entry’s month is closed', async (t, c) => {
   });
   const { returnedMonths } = await c.note(inv, '2026-04-20', 12);
   t.ok(
-    returnedMonths[0].words.en.endsWith(
+    returnedMonths[0].first.words.en.endsWith(
       `${je} is in a period that is closed: ask your accountant before you approve this.`
     ),
-    returnedMonths[0].words.en
+    returnedMonths[0].first.words.en
   );
+  t.equal(returnedMonths[0].first.by, 'accountant');
   t.notOk(/hủy|anulowanie/.test(JSON.stringify(returnedMonths)), 'no cancel');
+});
+
+both('the entry is in an earlier fiscal year', async (t, c, sale) => {
+  const inv = await c.invoice('2026-12-02', 12);
+  const je = await c.entry('2026-12-02', 12, [inv]);
+  await c.plan('S1', je);
+  const { returnedMonths } = await c.note(inv, '2027-01-20', 4);
+  const { words, by } = returnedMonths[0].first;
+  t.equal(by, 'accountant');
+  const [what, kind] = sale ? ['income', 'credit'] : ['cost', 'debit'];
+  t.ok(
+    words.en.endsWith(
+      `${je} is in an earlier fiscal year than this ${kind} note: ask your accountant before you approve this. Don't cancel ${je} yourself: that would put all of this ${what} into that year.`
+    ),
+    words.en
+  );
+  t.match(words.vi, /hãy hỏi kế toán trước khi duyệt\. Đừng tự hủy JV-/);
+  t.match(words.pl, /zapytaj księgowego, .* Nie anuluj samodzielnie JV-/);
+
+  // The company's own year, not the calendar's.
+  const settings = await c.fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    fiscalYearStart: new Date('2026-07-01T00:00:00'),
+    fiscalYearEnd: new Date('2027-06-30T00:00:00'),
+  });
+  const same = await c.note(inv, '2027-01-21', 4);
+  t.match(same.returnedMonths[0].first.words.en, /have your agent cancel JV-/);
+  const later = await c.note(inv, '2027-07-01', 4);
+  t.match(later.returnedMonths[0].first.words.en, /in an earlier fiscal year/);
+});
+
+both('an entry without a link took it back', async (t, c) => {
+  const { inv } = await moved(c);
+  await c.entry('2026-02-27', -1, []);
+  await c.entry('2026-04-01', 1, []);
+  const other = await c.invoice('2026-03-10', 2);
+  await c.entry('2026-04-02', -1, [other]);
+  const first = await c.note(inv, '2026-04-20', 4);
+  t.match(
+    first.returnedMonths?.[0].words.en ?? '',
+    /too low by up to 4,000,000/,
+    'one from before, one that adds or one of another invoice: no matter'
+  );
+  await c.postInvoice(first.name);
+  const hand = await c.entry('2026-04-21', -4, []);
+  const second = await c.note(inv, '2026-04-22', 3);
+  t.notOk(
+    'returnedMonths' in second,
+    'nobody knows whether it was for this one'
+  );
+  await c.cancel(hand);
+  t.match(
+    (await c.said(await c.ask(second.name)))[0].words.en,
+    /too low by up to 7,000,000/,
+    'cancelled: both are too much again'
+  );
+});
+
+both('a posted month that has a link is no correction', async (t, c) => {
+  const { inv } = await moved(c);
+  const { journalEntry } = await c.allocate('2026-03');
+  const doc = await c.fyo.doc.getDoc('JournalEntry', journalEntry.name);
+  await doc.append('links', { linkedType: c.schemaName, linkedName: inv });
+  await doc.sync();
+  await c.post(journalEntry.name);
+  const { returnedMonths } = await c.note(inv, '2026-04-20', 12);
+  t.match(returnedMonths?.[0].first.words.en ?? '', /Months of it are posted/);
 });
 
 both('where the books don’t show it, nothing', async (t, c) => {

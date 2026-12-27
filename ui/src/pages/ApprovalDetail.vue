@@ -143,6 +143,7 @@ import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
+import { stillSpreadAbove } from '../lib/stillSpread';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import VatOnDirectSaleAbove from '../components/VatOnDirectSaleAbove.vue';
@@ -776,6 +777,14 @@ const documentName = (a: Approval) =>
 usePageTitle(() => (approval.value ? documentName(approval.value) : null));
 
 /** Issue 378: the documents whose exchange rate to check first. */
+/** Issue 319: what to do before a return is approved, above the decision. */
+const stillSpread = computed(() =>
+  stillSpreadAbove(
+    approval.value?.returnedMonths,
+    approval.value ? documentName(approval.value) : '',
+    t
+  )
+);
 const ratesAbove = computed(
   () => approval.value && rateAbove([approval.value], t)
 );
@@ -1662,6 +1671,13 @@ const ratesAbove = computed(
               :title="t('returnNote.title')"
               :text="t('returnNote.above')"
               target="return-note-heading"
+            />
+            <!-- Issue 319: what to do first, as issue 326's. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && stillSpread"
+              :title="t('paidInAdvance.stillSpread')"
+              :text="stillSpread"
+              target="still-spread-heading"
             />
             <!-- Issue 382: the tax on this payment may be too high. -->
             <NoticeAbove

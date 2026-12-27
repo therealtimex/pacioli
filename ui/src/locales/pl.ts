@@ -11294,6 +11294,11 @@ export default language({
     'paidInAdvance.returned':
       'Miesiące zaksięgowane za to, co zwrócono',
     'paidInAdvance.stillSpread': 'To, co zwrócono, jest nadal rozkładane',
+    'paidInAdvance.first.agent':
+      'Zanim zatwierdzisz {documents}, poproś agenta o anulowanie {entries}.',
+    'paidInAdvance.first.accountant':
+      'Zanim zatwierdzisz {documents}, zapytaj księgowego.',
+    'paidInAdvance.first.andMore': '{names} i jeszcze {count}',
     'paidInAdvance.approved':
       '{document}: zatwierdzenie {person}, {when}.',
     'paidInAdvance.agentReason':

@@ -10599,6 +10599,11 @@ export default language({
     'paidInAdvance.returned':
       'Phân bổ đã ghi sổ cho phần được trả lại',
     'paidInAdvance.stillSpread': 'Phần được trả lại vẫn đang được phân bổ',
+    'paidInAdvance.first.agent':
+      'Trước khi duyệt {documents}, hãy nhờ agent của bạn hủy {entries}.',
+    'paidInAdvance.first.accountant':
+      'Trước khi duyệt {documents}, hãy hỏi kế toán.',
+    'paidInAdvance.first.andMore': '{names} và {count} chứng từ khác',
     'paidInAdvance.approved':
       '{document} đã được {person} phê duyệt, {when}.',
     'paidInAdvance.agentReason':
