@@ -2666,9 +2666,9 @@ export abstract class Invoice extends Transactional {
    *   before it: a return cancelled after it still stood when it posted
    *   (verifier v2, G). So a stored return reads as it posted, whatever
    *   came later.
-   * - A stored one without ledger rows has no time to go by. While it loads,
-   *   it comes after those that have one, and with others like it by name.
-   *   Each after the other, they would load each other without an end.
+   * - A stored one without ledger rows has no time to go by. It comes
+   *   after those that have one, and with others like it by name. Each after
+   *   the other, they would load each other without an end.
    */
   async returnsBefore(original: Invoice): Promise<Invoice[]> {
     if (this._asPosted) return this._asPosted;
@@ -2701,7 +2701,7 @@ export abstract class Invoice extends Transactional {
       if (mine === undefined)
         return (
           !r.cancelled &&
-          (!this._whileLoading ||
+          (!this.keepsStoredAmounts ||
             posted.has(r.name) ||
             r.name.localeCompare(this.name!, undefined, { numeric: true }) < 0)
         );
@@ -4048,6 +4048,7 @@ export abstract class Invoice extends Transactional {
     const nets = asUntil0462
       ? null
       : await netsToReturn(original, wentByMoved.size > 0);
+    let makesUp = false;
     const ownDiscount = (original.items ?? []).map((item, i) =>
       nets
         ? item.amount!.abs().sub(nets[i])
@@ -4087,13 +4088,13 @@ export abstract class Invoice extends Transactional {
       // takes that, and the sale and its returns still come to 0.
       // Issue 384: nor is it one that went by lines an earlier version had
       // changed: what is left then makes up for that one, more or less.
-      if (
-        changed.length &&
-        !wentByMoved.has(ret.name!) &&
-        (changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
-          !(await overpaidBy(ret, asPosted)))
-      ) {
-        return null;
+      if (changed.length && !wentByMoved.has(ret.name!)) {
+        if (
+          changed.some((what) => what !== 'LINE_DISCOUNT_CHANGED') ||
+          !(await overpaidBy(ret, asPosted))
+        )
+          return null;
+        makesUp = true;
       }
       remainingDiscount = remainingDiscount.sub(
         await postedOwnDiscount(ret, this)
@@ -4262,8 +4263,13 @@ export abstract class Invoice extends Transactional {
       discount,
       lineDiscounts,
     };
-    // One that an earlier version posted reads by its own rows, as before.
-    if (unrounded && this.keepsStoredAmounts && !this.isPostedAs(completion))
+    // One that an earlier version posted reads by its own rows, as before. So
+    // does one from Frappe Books that didn't make up for an earlier return.
+    if (
+      (unrounded || makesUp) &&
+      this.keepsStoredAmounts &&
+      !this.isPostedAs(completion)
+    )
       return null;
     return completion;
   }

@@ -127,7 +127,7 @@ export async function buildSeveralNotes(fyo: Fyo): Promise<SeveralNotes[]> {
           item: 'Cloth',
           rate: fyo.pesa(rate),
           quantity: count,
-          tax,
+          ...(tax ? { tax } : {}),
           ...money(line),
         },
       ],
@@ -182,6 +182,11 @@ export async function buildSeveralNotes(fyo: Fyo): Promise<SeveralNotes[]> {
     }
   // Pacioli v0.4.18 gave the second note's discount up by itself.
   await one('PurchaseInvoice', 'line, 5%', 3, '', 149.95, 'T9 and 9');
+  // Frappe Books' last note gave its own lines, not what the first one left.
+  for (const what of ['line, 5%', 'line, all of it'])
+    for (const schemaName of ['SalesInvoice', 'PurchaseInvoice'])
+      for (const tax of ['', 'T9'])
+        await one(schemaName, what, 3, 'first at full price', 100, tax);
   return out;
 }
 

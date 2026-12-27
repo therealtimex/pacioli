@@ -131,6 +131,24 @@ async function figures(doc: Invoice) {
   ]);
 }
 
+/**
+ * Whether a document's taxable amounts are its own, which the VAT lists show:
+ * without tax its total, and nothing where all of each line is taken off.
+ * A last note from Frappe Books gave its own lines, not what an earlier one left.
+ */
+async function besideItsTotal(doc: Invoice) {
+  if (doc.discountPercent || doc.setDiscountAmount) return null;
+  const free = doc.items!.every((item) => item.itemDiscountPercent === 100);
+  if (doc.taxes?.length && !free) return null;
+  const taxable = (await doc.postedBases()).reduce((a, b) => a + b.float, 0);
+  const own = free ? 0 : doc.grandTotal!.float;
+  checked.push(doc.name!);
+  return Math.abs(taxable - own) < 0.02
+    ? null
+    : `${doc.name!}: ${own}, but taxable ${taxable}`;
+}
+const checked: string[] = [];
+
 /** Loads the documents in this order, none of them known before. */
 async function loadAll(
   fyo: Fyo,
@@ -192,6 +210,8 @@ function totalsIn(dbPath: string) {
 }
 
 async function checkDocuments(t: tape.Test, fyo: Fyo) {
+  const wrong: string[] = [];
+  checked.length = 0;
   const all = await documentsOf(fyo);
   t.deepEqual(
     [2, 3, 4].filter((n) => !all.some((doc) => doc.notes.length === n)),
@@ -212,7 +232,15 @@ async function checkDocuments(t: tape.Test, fyo: Fyo) {
       `${doc.name}: the same, all at once`
     );
     t.deepEqual(within, [], `${doc.name}: no load loads all the notes`);
+    for (const name of [doc.name, ...doc.notes]) {
+      const found = await besideItsTotal(
+        (await fyo.doc.getDoc(doc.schemaName, name)) as Invoice
+      );
+      if (found) wrong.push(found);
+    }
   }
+  t.deepEqual(wrong, [], 'taxable amounts are those of its own lines');
+  t.ok(checked.length > 10, `taxable amounts looked at: ${checked.length}`);
 }
 
 for (const file of FILES) {
