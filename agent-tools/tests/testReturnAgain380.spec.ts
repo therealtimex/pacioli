@@ -554,6 +554,29 @@ for (const method of METHODS)
       t.equal(await g.worth(item), 0, 'nothing stays');
     });
 
+test('a return adds to a value from before: its page names all of it', async (t) => {
+  const g: Any = await goods('FIFO', 'household');
+  const item = await g.item();
+  const receive = (date: string, quantity: number) =>
+    g.receive([{ item, quantity, rate: 100 * K }], date);
+  const old = await receive('2026-12-01', 4);
+  await g.billOf(old, '2026-12-04', { [item]: 4 });
+  await g.ship(item, '2026-12-03', 4);
+  t.equal(await g.worth(item), 40 * K, 'from before');
+  const came = await receive('2026-12-05', 10);
+  await g.billOf(came, '2026-12-14', { [item]: 10 });
+  await g.ship(item, '2026-12-06', 8);
+  const back = await returnOf(g, came.name, item, 2, '2026-12-07');
+  const page = await goodsBackNote(back);
+  const stays = page?.stays?.find((x) => x.kind === 'stock');
+  t.equal(await said(() => back.submit()), 'posted');
+  const left = await g.worth(item);
+  t.ok(left > 40 * K, `${left} is more than before`);
+  t.equal(Number(stays?.amount), left, 'the page has all of it');
+  await inAndOut(g, item, '2026-12-14');
+  t.equal(await g.worth(item), 0, 'one entry clears both');
+});
+
 test('a return put on an earlier day: no sale after it is named', async (t) => {
   const g: Any = await goods('FIFO', 'household');
   const item = await g.item();
