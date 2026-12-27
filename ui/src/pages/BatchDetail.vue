@@ -115,6 +115,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
+import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
@@ -1414,6 +1415,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.contractorVats?.length"
             :notes="batch.contractorVats"
           />
+          <!-- Issue 405: its goods may be invoiced or shipped already. -->
+          <MaybeTwiceNotice
+            v-if="batch.maybeTwices?.length"
+            :notes="batch.maybeTwices"
+          />
           <!-- Issue 258: a recurring sale's period billed by hand too. -->
           <BilledTwiceNotice
             v-if="batch.billedTwices?.length"
@@ -2156,6 +2162,18 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 :text="partsAbove(p, t)"
               />
             </template>
+            <!-- Issue 405: as issue 258's. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.maybeTwices?.length
+              "
+              :title="t('maybeTwice.title')"
+              :text="t('maybeTwice.above')"
+              target="maybe-twice-heading"
+            />
             <!-- Issue 258: the notice is far from here on a phone. -->
             <NoticeAbove
               v-if="

@@ -11019,6 +11019,14 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
+    'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
+    'maybeTwice.above':
+      'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
+    'maybeTwice.batch':
+      'Nếu hàng trong lô này đã được lập hóa đơn hoặc xuất kho trước đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào.',
+    'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
+    'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
+    'maybeTwice.document': '{name} ngày {date}',
     'billedTwice.title': 'Khách hàng có thể bị tính tiền hai lần',
     'billedTwice.above':
       'Một hóa đơn khác có cùng mặt hàng hoặc dịch vụ cho cùng kỳ. Hãy so sánh hai hóa đơn trước khi quyết định.',

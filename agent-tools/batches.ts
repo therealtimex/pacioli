@@ -29,6 +29,7 @@ import { openingBeside } from './openings';
 import type {
   BilledAgainView,
   BilledTwiceView,
+  MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
   ContractorVatView,
@@ -315,6 +316,7 @@ import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
+import { maybeTwiceNote } from './maybeTwice';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -2298,6 +2300,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & BilledAgainView)[] = [];
+  // Issue 405: as the single approval's maybeTwice.
+  const maybeTwices: ({
+    schemaName: string;
+    name: string;
+  } & MaybeTwiceView)[] = [];
   // Issue 258: as the single approval's billedTwice.
   const billedTwices: ({
     schemaName: string;
@@ -2387,6 +2394,8 @@ export async function describeBatch(
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
       if (twice) billedTwices.push({ schemaName, name, ...twice });
+      const maybe = await maybeTwiceNote(doc);
+      if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
       const back = await goodsBackNote(doc);
       if (back) goodsBacks.push({ schemaName, name, ...back });
       const ofGoods = await fctGoodsNote(doc, true);
@@ -2753,6 +2762,7 @@ export async function describeBatch(
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),
+    ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),
     ...(fctGoods.length ? { fctGoods } : {}),
     ...(distributionSplits.length ? { distributionSplits } : {}),

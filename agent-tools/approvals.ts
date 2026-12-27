@@ -27,6 +27,7 @@ import { openingBeside } from './openings';
 import type {
   BilledAgainView,
   BilledTwiceView,
+  MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
   CantPostView,
@@ -164,6 +165,7 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
+import { maybeTwiceNote } from './maybeTwice';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -1918,6 +1920,8 @@ export async function describeApproval(
   let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
   let twice: BilledTwiceView | null = null;
+  // Issue 405: its goods invoiced, or shipped, on their own already.
+  let maybeTwice: MaybeTwiceView | null = null;
   let goodsBack: GoodsBackView | null = null;
   let fctGoods: FctGoodsNoteView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -2066,6 +2070,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
+    if (open && a.action === 'submit') maybeTwice = await maybeTwiceNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')
@@ -2267,6 +2272,7 @@ export async function describeApproval(
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
     ...(twice ? { billedTwice: twice } : {}),
+    ...(maybeTwice ? { maybeTwice } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(fctGoods ? { fctGoods } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),
