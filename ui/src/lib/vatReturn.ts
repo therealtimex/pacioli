@@ -246,6 +246,14 @@ export interface SalesAcrossPeriods {
   message: string;
 }
 
+/** Issue 411: a household's or a landlord's invoices: the first, and how many. */
+export interface TheirInvoices {
+  invoices: string[];
+  count: number;
+  net: string;
+  vat: string;
+}
+
 export interface VatReturn extends VatFctPart {
   /** Issues 289, 291: only when the period differs from earlier versions. */
   changes?: VatReturnChanges;
@@ -255,14 +263,18 @@ export interface VatReturn extends VatFctPart {
   percentOfRevenueDays?: { fromDate: string; toDate: string; group: number }[];
   /** issue 287: days on the direct method, which the figures include too. */
   directMethodDays?: { fromDate: string; toDate: string }[];
-  /** Days as a household or a landlord, and what they bought: not in it. */
+  /** Issue 411: what a household or a landlord declares, not the company. */
   ownDeclaration?: {
     days?: {
       fromDate: string;
       toDate: string;
       organizationType: 'household' | 'landlord';
     }[];
-    purchases?: { invoices: string[]; net: string };
+    purchases?: TheirInvoices;
+    /** Without VAT: in no line. */
+    sales?: TheirInvoices;
+    /** Still in the lines, as 33311 has them. */
+    salesWithVat?: TheirInvoices;
     message: string;
   };
   /** issue 293: purchases not paid by bank; in no figure. */

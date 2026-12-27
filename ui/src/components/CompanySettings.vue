@@ -2074,7 +2074,10 @@ function zoneChange(a: ApproverAction): string {
               data-test="org-type-own-books"
             >
               <p>{{ t('settings.orgType.ownBooks.what') }}</p>
-              <p class="mt-1">{{ t('settings.orgType.ownBooks.vat') }}</p>
+              <!-- A change to micro waits for a fiscal year's start. -->
+              <p v-if="otNew !== 'micro'" class="mt-1">
+                {{ t('settings.orgType.ownBooks.vat') }}
+              </p>
               <template #action>
                 <router-link
                   :to="{ name: 'companies' }"

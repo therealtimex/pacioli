@@ -1579,13 +1579,16 @@ test('Settings: a household or a landlord that becomes a company is told to begi
     hiddenChart: true,
   }));
   const types = [
-    ...VN_TYPES.filter((x) => !own.some((o) => o.value === x.value)),
+    ...VN_TYPES.filter((x) => !own.some((o) => o.value === x.value)).map(
+      (x) => ({ ...x, available: true })
+    ),
     ...own,
   ];
   for (const lang of LANGS)
     for (const [now, next, said] of [
       ['household', 'tt133', true],
       ['landlord', 'tt133', true],
+      ['household', 'micro', true],
       ['household', 'landlord', false],
       ['tt133', 'household', false],
     ] as const) {
@@ -1607,7 +1610,8 @@ test('Settings: a household or a landlord that becomes a company is told to begi
               !!notice &&
               flat(notice).includes(m[`settings.orgType.ownBooks.${k}`])
           ),
-          [said, said, said, said],
+          // A change to micro waits for a fiscal year's start.
+          [said, said, said && next !== 'micro', said],
           `${lang}: ${now} to ${next}`
         );
         t.equal(!!page.one('org-type-own-books-open'), said, 'the way there');

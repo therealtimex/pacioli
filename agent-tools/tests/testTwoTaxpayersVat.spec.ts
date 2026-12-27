@@ -87,8 +87,11 @@ test('a household that becomes a company inside a period: two declarations, no f
         'whose days are whose'
       );
       t.ok(
-        month.message.startsWith(`On ${day} this ${who} became a company.`) &&
-          month.message.includes('2026-08 needs two declarations'),
+        month.message.startsWith(
+          `On ${day} the type was changed here from ${who} to company.`
+        ) &&
+          month.message.includes('the day on its registration certificate') &&
+          month.message.includes('no figures for 2026-08'),
         month.message
       );
       t.notOk(/01\/GTGT|01\/CNKD/.test(month.message), 'no form is named');
@@ -171,6 +174,94 @@ test('[23] has nothing the household sends back later', async (t) => {
   t.ok(message.includes(note) && message.includes('no tax changes'), message);
   t.notOk('vatInCost' in after, 'and not said to be in [23]');
   t.ok(after.ledger.ties);
+});
+
+const OUT = ['VAT-0-OUT', 'VAT-KCT-OUT', 'VAT-KKKNT-OUT', null, 'VAT-10-OUT'];
+const SI = 'SalesInvoice';
+const sold = async (
+  c: Company,
+  date: string,
+  tax: string | null,
+  quantity = 4
+) => {
+  const s = await c.write('create_draft_sales_invoice', {
+    party: 'KH',
+    date,
+    items: [{ ...LINE, quantity, tax }],
+  });
+  await c.post(SI, s.name);
+  return s.name as string;
+};
+/** Every line but [21], which says that nothing was bought or sold. */
+const lines = (r: Any) =>
+  r.indicators
+    .filter((i: Any) => i.id !== '21' && Number(i.value))
+    .map((i: Any) => [i.id, Number(i.value)]);
+
+test('what the household sold isn’t in the company’s lines when it comes back', async (t) => {
+  for (const tax of OUT) {
+    at('2026-08-01');
+    const c = await make('household');
+    const sale = await sold(c, '2026-08-01', tax);
+    at('2026-08-16');
+    await c.set({ organizationType: 'tt133' });
+    await c.set(method('2026-08-16'));
+    at('2026-10-02');
+    await sold(c, '2026-09-10', 'VAT-10-OUT', 1);
+    const before = await c.read('get_vat_return', { period: '2026-09' });
+    const n = await c.write('create_draft_credit_note', {
+      invoiceType: SI,
+      invoice: sale,
+      date: '2026-09-15',
+      returnReason: 'test',
+      lines: [{ item: LINE.item, quantity: 2 }],
+    });
+    await c.post(SI, n.name);
+    const r = await c.read('get_vat_return', { period: '2026-09' });
+    const own = r.ownDeclaration;
+    t.ok(r.ledger.ties, `${tax}: the ledger ties`);
+    if (tax === 'VAT-10-OUT') {
+      t.deepEqual(
+        [line(r, '33'), own.salesWithVat.invoices, own.sales],
+        [-100000, [n.name], undefined],
+        'with VAT: still in, as on 33311, and named'
+      );
+      t.equal(Number(own.salesWithVat.vat), -200000);
+      t.ok(own.message.includes('Ask your accountant before you file.'));
+      continue;
+    }
+    t.deepEqual(lines(r), lines(before), `${tax}: no line moves`);
+    t.deepEqual(
+      [own.sales.invoices, own.sales.count, Number(own.sales.net)],
+      [[n.name], 1, -2000000]
+    );
+    t.notOk('salesWithVat' in own);
+    t.notOk(
+      r.issues.some((i: Any) => i.code === 'SALES_WITHOUT_VAT_CATEGORY'),
+      'nor is the company asked for its category'
+    );
+  }
+});
+
+test('a company that becomes a household: its sales from then on are the household’s', async (t) => {
+  at('2026-08-01');
+  const c = await make('tt133', method('2026-07-01'));
+  await sold(c, '2026-08-01', 'VAT-0-OUT', 3);
+  at('2026-08-16');
+  await c.set({ organizationType: 'household' });
+  at('2026-10-02');
+  const theirs: string[] = [];
+  for (let i = 0; i < 22; i++)
+    theirs.push(await sold(c, '2026-08-20', null, 1));
+  const r = await c.read('get_vat_return', { period: '2026-08' });
+  t.equal(line(r, '29'), 3000000, 'the company’s own sale');
+  const { sales, message } = r.ownDeclaration;
+  t.deepEqual(
+    [sales.count, sales.invoices.length, Number(sales.net)],
+    [22, 20, 22000000],
+    'the first twenty are named'
+  );
+  t.ok(message.includes(' and 2 more ('), message);
 });
 
 test('a bill dated before the change by its own invoice date is the household’s', async (t) => {

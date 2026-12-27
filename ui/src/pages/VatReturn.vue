@@ -41,6 +41,7 @@ import {
   vatReturnRefusalKey,
   vatPeriodWords,
   type Declares,
+  type TheirInvoices,
   type VatReturn,
 } from '../lib/vatReturn';
 import { hiddenChartType } from '../lib/organizationType';
@@ -267,7 +268,30 @@ const percentDays = computed(() => ret.value?.percentOfRevenueDays ?? []);
 const directDays = computed(() => ret.value?.directMethodDays ?? []);
 /** Days, and purchases, that a household or a landlord declares itself. */
 const ownDays = computed(() => ret.value?.ownDeclaration?.days ?? []);
-const ownPurchases = computed(() => ret.value?.ownDeclaration?.purchases);
+const ownInvoices = computed(() => {
+  const o = ret.value?.ownDeclaration;
+  const line = (key: string, of: TheirInvoices | undefined, amount?: string) => {
+    if (!of) return [];
+    const names = of.invoices.slice(0, 5).join(', ');
+    const more = of.count - Math.min(5, of.invoices.length);
+    return [
+      {
+        key,
+        words: t(`vatReturn.${key}`, {
+          documents: more
+            ? t('booksCheck.does.more', { names, count: String(more) })
+            : names,
+          amount: amt(amount ?? of.net),
+        }),
+      },
+    ];
+  };
+  return [
+    ...line('ownPurchases', o?.purchases),
+    ...line('ownSales', o?.sales),
+    ...line('ownSalesWithVat', o?.salesWithVat, o?.salesWithVat?.vat),
+  ];
+});
 const notByDeduction = computed(() => isNotByDeduction(refused.value));
 const notTheirs = computed(() =>
   vatNotTheirsKey(
@@ -421,15 +445,8 @@ watch(period, () => {
           "
         />
       </p>
-      <p v-if="ownPurchases" data-test="vat-return-own-purchases">
-        <WholeText
-          :text="
-            t('vatReturn.ownPurchases', {
-              documents: ownPurchases.invoices.join(', '),
-              amount: amt(ownPurchases.net),
-            })
-          "
-        />
+      <p v-for="x in ownInvoices" :key="x.key" class="mt-1" data-test="vat-return-own-invoices">
+        <WholeText :text="x.words" />
       </p>
       <p class="mt-1">{{ t('vatReturn.percentDaysAsk') }}</p>
     </Notice>

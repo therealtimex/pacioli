@@ -548,7 +548,24 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
                 organizationType: 'household',
               },
             ],
-            purchases: { invoices: ['PINV-1004'], net: '1000000' },
+            purchases: {
+              invoices: ['PINV-1004'],
+              count: 1,
+              net: '1000000',
+              vat: '100000',
+            },
+            sales: {
+              invoices: [1, 2, 3, 4, 5, 6, 7].map((n) => `SINV-100${n}`),
+              count: 40,
+              net: '7000000',
+              vat: '0',
+            },
+            salesWithVat: {
+              invoices: ['SINV-2001'],
+              count: 1,
+              net: '2900000',
+              vat: '300000',
+            },
             message: 'for the agent',
           },
         },
@@ -560,9 +577,19 @@ test('the VAT return page: two taxpayers in a period, and a company’s last day
       formatDay(lang, '2026-08-31'),
       'PINV-1004',
       '[23]',
+      'SINV-1005',
+      wordsOf(lang)
+        ['booksCheck.does.more'].replace('{names}', '')
+        .replace('{count}', '35'),
+      'SINV-2001',
     ])
       t.ok(said.includes(part), `${lang}: ${part}`);
     t.ok(said.includes(wordsOf(lang)['vatReturn.percentDaysAsk']), said);
+    t.ok(
+      said.replace(/[\s.,]/g, '').includes('300000'),
+      'its VAT, not its value'
+    );
+    t.notOk(said.includes('SINV-1006'), 'five are named, and how many more');
     t.notOk(/[{}]/.test(said), 'every value is filled in');
     page.unmount();
   }
