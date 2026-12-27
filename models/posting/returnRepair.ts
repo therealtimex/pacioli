@@ -26,6 +26,11 @@
  *   its returns are set to what the fixed code gives when the payments came
  *   first and the returns then apply in date order; then the party's
  *   outstanding amount is recomputed (`Party.combineOutstanding`).
+ * - Total (issue 413): Frappe Books v0.29 to v0.31 stored a wrong total for
+ *   some notes. Where that is proven (noteTotal.ts) the note gets the right
+ *   one before its posting is worked out, so its rows and the outstanding
+ *   amounts follow from it. Not where its paper gave the party more than is
+ *   right: that total stays, and the owner is asked.
  * - Not repaired: a return that redeems loyalty points (the fixed code refuses
  *   to submit one, see Invoice.beforeSubmit) is listed, not changed.
  *
@@ -52,6 +57,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { AuthDemuxBase } from 'utils/auth/types';
 import type { Creds } from 'utils/types';
+import { totalToMend } from './noteTotal';
 import {
   LedgerChange,
   LedgerRow,
@@ -59,6 +65,7 @@ import {
   RepairedDocument,
   RETURN_REPAIR_SCHEMAS,
   ReturnRepairPlan,
+  TotalChange,
 } from './returnRepairTypes';
 
 export * from './returnRepairTypes';
@@ -72,6 +79,7 @@ const INVOICE_SCHEMAS: readonly string[] = [
 export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
   const plan: ReturnRepairPlan = {
     repaired: [],
+    totals: [],
     ledger: [],
     outstanding: [],
     notRepaired: [],
@@ -98,6 +106,7 @@ export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
         continue;
       }
 
+      const total = await mendTotal(doc as Invoice);
       const posting = await doc.getPosting();
       if (!posting) {
         plan.notRepaired.push({
@@ -110,6 +119,7 @@ export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
 
       const cancelled = !!doc.cancelled;
       plan.repaired.push({ schemaName, name: candidate.name, cancelled });
+      if (total) plan.totals.push(total);
       plan.ledger.push(
         ...planLedgerRows(
           fyo,
@@ -124,8 +134,32 @@ export async function planReturnRepair(fyo: Fyo): Promise<ReturnRepairPlan> {
     }
   }
 
-  plan.outstanding = await planOutstanding(fyo, plan.repaired);
+  plan.outstanding = await planOutstanding(fyo, plan.repaired, plan.totals);
   return plan;
+}
+
+/**
+ * Issue 413: gives a note in force its right total, in memory, where its own is
+ * proven wrong and its paper didn't give the party more.
+ */
+async function mendTotal(doc: Invoice): Promise<TotalChange | null> {
+  if (doc.cancelled) return null;
+  const right = await totalToMend(doc);
+  if (!right) return null;
+  const totals = () => ({
+    grandTotal: doc.grandTotal!.store,
+    baseGrandTotal: doc.baseGrandTotal!.store,
+  });
+  const before = totals();
+  doc.grandTotal = right;
+  doc.baseGrandTotal = right.mul(doc.exchangeRate ?? 1);
+  return {
+    schemaName: doc.schemaName,
+    name: doc.name!,
+    account: doc.account!,
+    before,
+    after: totals(),
+  };
 }
 
 /** Submitted or cancelled returns with a negative ledger amount. */
@@ -314,8 +348,12 @@ type RawInvoice = {
 /** Outstanding amounts of the invoices behind repaired returns. */
 async function planOutstanding(
   fyo: Fyo,
-  repaired: RepairedDocument[]
+  repaired: RepairedDocument[],
+  totals: TotalChange[]
 ): Promise<OutstandingChange[]> {
+  const mended = new Map(
+    totals.map((t) => [`${t.schemaName}:${t.name}`, t.after.baseGrandTotal])
+  );
   const changes: OutstandingChange[] = [];
   const updated = new Map<string, Money>(); // `${schemaName}:${name}` → new
   const parties = new Set<string>();
@@ -391,7 +429,9 @@ async function planOutstanding(
     let available = outstanding.isPositive() ? outstanding : zero;
 
     for (const ret of returns) {
-      const total = fyo.pesa(ret.baseGrandTotal).abs();
+      const total = fyo
+        .pesa(mended.get(`${schemaName}:${ret.name}`) ?? ret.baseGrandTotal)
+        .abs();
       const applied = available.lt(total) ? available : total;
       available = available.sub(applied);
       outstanding = outstanding.sub(applied);

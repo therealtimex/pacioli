@@ -917,6 +917,26 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/books-check/${act}`,
         body
       ),
+    /** Issue 413: notes from Frappe Books with a wrong total; the owner's. */
+    noteTotals: (token: string) =>
+      call<{ notes: import('./noteTotals').NoteOnList[] }>(
+        token,
+        'GET',
+        'api/note-totals'
+      ),
+    answerNoteTotals: (
+      token: string,
+      body: OwnerActBody & {
+        notes: { schemaName: string; note: string; state: string }[];
+        answer: string;
+      }
+    ) =>
+      call<{ notes: import('./noteTotals').NoteOnList[] }>(
+        token,
+        'POST',
+        'api/note-totals/answer',
+        body
+      ),
     /** Issue 376: this company file is a copy, or the books. */
     companyFile: (token: string) =>
       call<import('./companyCopy').CompanyFileView>(

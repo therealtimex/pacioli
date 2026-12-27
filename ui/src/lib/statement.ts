@@ -5,6 +5,7 @@
  * views give them. The view's figures only: the page checks a few of their
  * own sums (it warns, never corrects). No Vue, no DOM.
  */
+import type { NotesInDoubt } from '../../../agent-tools/viewTypes';
 import { sumUnits, toUnits, unitsToString } from './money';
 import type { PaymentMoney } from './view';
 
@@ -56,10 +57,13 @@ export interface PartyStatementView {
     difference: string;
     items: AgedItem[];
   };
+  /** Issue 413: absent unless a note from Frappe Books puts it in doubt. */
+  notesInDoubt?: NotesInDoubt;
   /** format=csv: the lines and the ageing as CSV, in place of `lines`. */
   csv?: string;
 }
 export interface OverdueView {
+  notesInDoubt?: NotesInDoubt;
   asOf: string;
   side: Side;
   minDaysOverdue: number;

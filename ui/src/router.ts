@@ -75,6 +75,7 @@ import Form1065 from './pages/Form1065.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import ChangedInvoices from './pages/ChangedInvoices.vue';
 import RecurringOpen from './pages/RecurringOpen.vue';
+import NoteTotals from './pages/NoteTotals.vue';
 import ControlFindings from './pages/ControlFindings.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -362,6 +363,8 @@ export const router = createRouter({
       name: 'recurring-open',
       component: RecurringOpen,
     },
+    // Issue 413: notes from Frappe Books with a wrong total.
+    { path: '/note-totals', name: 'note-totals', component: NoteTotals },
     // r20: #37 and #38.
     { path: '/assets', name: 'fixed-assets', component: FixedAssets },
     { path: '/schedules', name: 'schedules', component: Schedules },

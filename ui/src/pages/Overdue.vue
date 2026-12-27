@@ -42,6 +42,7 @@ import FieldError from '../components/ui/FieldError.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import NotesInDoubtNotice from '../components/NotesInDoubtNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
@@ -276,6 +277,7 @@ const refresh = () =>
           >
         </FilterBar>
       </form>
+      <NotesInDoubtNotice :doubt="list.data.value?.notesInDoubt" list />
       <Notice level="note">{{ t('overdue.dueHelp') }}</Notice>
       <!-- Issue 236 round 3: who to call first is on Collections. -->
       <p v-if="side === 'receivable'" data-test="overdue-collections">

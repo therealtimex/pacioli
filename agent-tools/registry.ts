@@ -104,7 +104,10 @@ import {
   getTaxCalendarTool,
 } from './tools/finance';
 import { getControlFindingsTool } from './tools/controls';
-import { confirmOwnerToldTool, takeNewFindingsTool } from './tools/ownerReports';
+import {
+  confirmOwnerToldTool,
+  takeNewFindingsTool,
+} from './tools/ownerReports';
 import {
   getBoardSummaryTool,
   getLenderPackTool,
@@ -472,6 +475,7 @@ import {
   draftStockReturnTool,
 } from './tools/stockLinks';
 
+import { getNoteTotalsTool } from './tools/noteTotals';
 import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
 import { setShippingBill } from './tools/exports';
 
@@ -677,6 +681,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #45: statements and the overdue list.
     getPartyStatementTool,
     listOverdueTool,
+    // Issue 413: notes whose total Frappe Books worked out.
+    getNoteTotalsTool,
     getSetupStatusTool,
     getKnownLimitsTool,
     getTrialBalance,
@@ -960,6 +966,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
     'remove_ask_person is not an agent tool: only the owner removes somebody you may ask, in Settings, People your agent may ask (POST /api/asking/remove). If somebody asks not to be written to, write to them no more and tell the owner.',
   accept_company_file:
     "accept_company_file is not an agent tool: only the owner accepts that the company file isn't the one Pacioli wrote last (POST /api/books-check/accept), and last of all, once what is missing was entered again. Never suggest it to make a finding go away.",
+  // Issue 413: the owner's word on a note from Frappe Books.
+  answer_note_total:
+    'answer_note_total is not an agent tool: only the owner says that a note is settled, or that its total is right (POST /api/note-totals/answer). Read the notes with get_note_totals, and tell the owner their words.',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

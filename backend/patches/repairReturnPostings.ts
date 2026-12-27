@@ -287,7 +287,13 @@ function hasBackup(dm: DatabaseManager) {
 }
 
 function emptyPlan(): ReturnRepairPlan {
-  return { repaired: [], ledger: [], outstanding: [], notRepaired: [] };
+  return {
+    repaired: [],
+    totals: [],
+    ledger: [],
+    outstanding: [],
+    notRepaired: [],
+  };
 }
 
 /** Money at the file's internal precision, as fyo.pesa. */
@@ -329,6 +335,12 @@ async function writePlan(trx: Knex, plan: ReturnRepairPlan) {
         ...change.after,
       });
     }
+  }
+
+  for (const change of plan.totals) {
+    await trx(change.schemaName)
+      .where({ name: change.name })
+      .update(change.after);
   }
 
   for (const change of plan.outstanding) {
@@ -386,6 +398,21 @@ async function writeAudit(
       targetName: row.name,
       before: json('before' in change ? change.before : undefined),
       after: json('after' in change ? change.after : undefined),
+    });
+  }
+
+  for (const change of plan.totals) {
+    await insert({
+      kind: 'NoteTotal',
+      referenceType: change.schemaName,
+      referenceName: change.name,
+      targetType: change.schemaName,
+      targetName: change.name,
+      before: json(change.before),
+      after: json(change.after),
+      note:
+        'Frappe Books had worked out its total wrongly. It is now its goods ' +
+        'and taxes less its discount.',
     });
   }
 
@@ -463,6 +490,7 @@ async function writeAudit(
     kind: 'RunCompleted',
     note: json({
       repaired: plan.repaired.map((d) => `${d.schemaName} ${d.name}`),
+      totalChanges: plan.totals.length,
       ledgerChanges: plan.ledger.length,
       outstandingChanges: plan.outstanding.length,
       notRepaired: plan.notRepaired.length,
@@ -541,6 +569,27 @@ async function check(
     if (all.negative) {
       throw new ReturnRepairError(
         `${label} still holds a negative amount after the repair`
+      );
+    }
+  }
+
+  // Issue 413: a note's new total is what its rows give the party.
+  for (const { schemaName, name, account, after } of plan.totals) {
+    const rows = await sumRows(
+      money,
+      trx(ALE).where({
+        referenceType: schemaName,
+        referenceName: name,
+        account,
+        reverted: false,
+      })
+    );
+    const given = rows.debit.sub(rows.credit).abs();
+    if (given.sub(money(after.baseGrandTotal).abs()).abs().gte(0.01)) {
+      throw new ReturnRepairError(
+        `${schemaName} ${name} has a total of ${money(after.baseGrandTotal)
+          .abs()
+          .round()} after the repair, but its rows give ${given.round()}`
       );
     }
   }

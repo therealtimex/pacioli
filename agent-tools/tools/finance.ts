@@ -34,6 +34,7 @@ import {
 import { cashForecast } from '../finance/forecast';
 import { taxCalendar } from '../finance/taxCalendar';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
+import { notesInDoubt } from '../noteTotals';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 
@@ -305,7 +306,10 @@ export const getPaymentBehaviourTool: ReadTool = {
   async run(ctx, args: InferShape<typeof behaviourInput.shape>) {
     if (args.side === 'payable') {
       const t = await supplierTiming(ctx.fyo, args);
-      return supplierOut(ctx.fyo, t, args.party);
+      return {
+        ...supplierOut(ctx.fyo, t, args.party),
+        ...(await notesInDoubt(ctx.fyo, args.asOf, args.party, 'payable')),
+      };
     }
     if (args.horizonDays !== undefined)
       throw fieldError(
@@ -313,7 +317,10 @@ export const getPaymentBehaviourTool: ReadTool = {
         'horizonDays lists the bills due on side "payable"; for customers, get_chase_list takes its own horizonDays'
       );
     const b = await paymentBehaviour(ctx.fyo, args);
-    return behaviourOut(ctx.fyo, b, args.party);
+    return {
+      ...behaviourOut(ctx.fyo, b, args.party),
+      ...(await notesInDoubt(ctx.fyo, args.asOf, args.party, 'receivable')),
+    };
   },
 };
 
@@ -330,7 +337,11 @@ export const getChaseListTool: ReadTool = {
     "Issue 236: the invoices most worth a call this week, each with its reason as data, in a fixed order you can check by hand (no score). Read-only: it lists only; sending a reminder is outside Pacioli. Built on get_payment_behaviour's figures as at asOf. Groups, in this order: A, later than usual (more days overdue than the customer's delay used, or than 0); B, overdue within the customer's usual delay; C, due in asOf..asOf + horizonDays − 1 (7 days unless given) from a customer whose delay used is 7 days or more. Within a group: outstanding, largest first; then days overdue, most first; then the invoice name. Set apart first, under `apart`: `beingRecorded`, an invoice a draft payment, journal entry or credit note names (the drafts as they stand now, not as at asOf, with `by`); then `useCreditFirst`, per customer in chase order, an invoice its credit on account (get_party_statement's onAccount) covers, company-currency invoices only; one only partly covered stays in the list with `creditLeft`. `list` holds the first `limit` (3 unless given, 1–20), `more` how many were cut off, `groups` the count and outstanding of each group. Each item: party, invoice, date, due date, days overdue, outstanding (company currency, `foreign` too), `delay` {days, basis, n}, `group`, `expected` or `laterThanUsual`. `stretch.warnings`: customers paying 15 days or more later in the last 90 days than before, with their open and overdue totals; `stretch.notEnoughHistory` the customers without the sample. Write the owner's sentence from these fields, e.g. A: \"usually pays on time; this one is 22 days late\". `formula` and `defaults` are on every answer.",
   input: chaseInput,
   async run(ctx, args: InferShape<typeof chaseInput.shape>) {
-    return chaseOut(ctx.fyo, await chaseList(ctx.fyo, args));
+    return {
+      ...chaseOut(ctx.fyo, await chaseList(ctx.fyo, args)),
+      // Issue 413: whom not to call yet.
+      ...(await notesInDoubt(ctx.fyo, args.asOf, undefined, 'receivable')),
+    };
   },
 };
 
