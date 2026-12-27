@@ -37,14 +37,14 @@ const BALANCE: HouseholdWords = {
   pl: 'W księgach jest strata z lat ubiegłych: {amount} na {account} na {date}.',
 };
 const BY_YEAR: HouseholdWords = {
-  en: 'Losses before tax by year in the books: {years}. The two can be the same loss, so don’t add them up.',
-  vi: 'Lỗ trước thuế theo từng năm trên sổ sách: {years}. Hai số này có thể là cùng một khoản lỗ, đừng cộng lại.',
-  pl: 'Straty przed opodatkowaniem według lat w księgach: {years}. To może być ta sama strata, więc nie dodawaj tych kwot.',
+  en: 'Losses before tax by year in the books: {years}. The amount on {account} can already hold these losses, so don’t add it to them.',
+  vi: 'Lỗ trước thuế theo từng năm trên sổ sách: {years}. Số tiền trên {account} có thể đã gồm các khoản lỗ này, đừng cộng thêm vào.',
+  pl: 'Straty przed opodatkowaniem według lat w księgach: {years}. Kwota na {account} może już zawierać te straty, więc nie dodawaj jej do nich.',
 };
 const ASK: HouseholdWords = {
   en: 'This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, {not}.',
   vi: 'Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển bao nhiêu ([C3a], phụ lục 03-2). Số lỗ được chuyển tính theo tờ khai đã nộp của các năm đó, {not}.',
-  pl: 'Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, ile można jeszcze odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, {not}.',
+  pl: 'Ta deklaracja nie odlicza żadnej straty z lat ubiegłych. Zanim zapłacisz, zapytaj księgowego, ile można jeszcze odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, {not}.',
 };
 const NOT_THIS: HouseholdWords = {
   en: 'not this amount',
@@ -59,7 +59,7 @@ const NOT_THESE: HouseholdWords = {
 const IN_YEARS: HouseholdWords = {
   en: 'Your books show a loss in earlier years: {years}. This return takes none of it off. Before you pay, ask your accountant whether some of it can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not what the books show.',
   vi: 'Sổ sách có lỗ ở các năm trước: {years}. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển lỗ không ([C3a], phụ lục 03-2). Số lỗ được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số trên sổ sách.',
-  pl: 'W księgach jest strata z lat ubiegłych: {years}. Ta deklaracja niczego z niej nie odlicza. Zanim zapłacisz, zapytaj księgowego, czy można jeszcze coś odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie to, co pokazują księgi.',
+  pl: 'W księgach jest strata z lat ubiegłych: {years}. Ta deklaracja nie odlicza żadnej straty z lat ubiegłych. Zanim zapłacisz, zapytaj księgowego, czy można jeszcze coś odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie to, co pokazują księgi.',
 };
 
 export interface EarlierLosses {
@@ -240,6 +240,7 @@ export async function earlierLosses(
   const list = (lang: keyof HouseholdWords) =>
     said.map((y) => `${y.year} (${y.words[lang]})`).join(', ');
   const years = { en: list('en'), vi: list('vi'), pl: list('pl') };
+  const account = balance?.accounts.join(' + ') ?? '';
   return {
     ...(balance
       ? { balance: { ...balance, amount: moneyToString(balance.amount) } }
@@ -256,10 +257,12 @@ export async function earlierLosses(
       ? joinWords([
           fillReturnWords(BALANCE, {
             amount: amountIn(fyo, balance.amount),
-            account: balance.accounts.join(' + '),
+            account,
             date: dayWords(balance.date),
           }),
-          ...(losses.length ? [fillReturnWords(BY_YEAR, { years })] : []),
+          ...(losses.length
+            ? [fillReturnWords(BY_YEAR, { years, account })]
+            : []),
           fillReturnWords(ASK, { not: losses.length ? NOT_THESE : NOT_THIS }),
         ])
       : fillReturnWords(IN_YEARS, { years }),

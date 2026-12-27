@@ -125,7 +125,7 @@ test('a debit balance on 421 on 1 January, and the years beside it', async (t) =
   );
   t.equal(
     found.message,
-    'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January. Losses before tax by year in the books: 2021 (50,000,000 đồng), 2024 (120,000,000 đồng). The two can be the same loss, so don’t add them up. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not these amounts.'
+    'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January. Losses before tax by year in the books: 2021 (50,000,000 đồng), 2024 (120,000,000 đồng). The amount on 4212 can already hold these losses, so don’t add it to them. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not these amounts.'
   );
   t.ok(found.words.pl.includes('na 4212 na 1 stycznia. '), found.words.pl);
   t.ok(found.words.vi.includes('vào ngày 01/01. '), found.words.vi);
