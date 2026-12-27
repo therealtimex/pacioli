@@ -660,6 +660,8 @@ export interface VatListView {
   vatCut?: VatReturn['vatCut'];
   /** Issue 388: invoices whose sums at each rate are wrong, by name. */
   leftoverDiscounts?: { note: string; invoices: string[] };
+  /** Issue 133: a rate on their lines and no VAT in the books, by name. */
+  noVatPosted?: { note: string; invoices: string[] };
 }
 
 export interface AgentAction {

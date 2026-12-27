@@ -188,6 +188,13 @@ watch([kind, period], () => void vat.load());
           :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
           :invoices="vat.data.value.leftoverDiscounts.invoices"
         />
+        <!-- Issue 133: a rate and no VAT in the books; no figure changes. -->
+        <LeftoverInvoices
+          v-if="vat.data.value.noVatPosted"
+          :words="t(`vat.noVat.${kind}`)"
+          :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
+          :invoices="vat.data.value.noVatPosted.invoices"
+        />
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">
             <thead>

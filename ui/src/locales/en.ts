@@ -3751,6 +3751,10 @@ export default language({
       'Earlier versions of Pacioli counted these sales wrongly in this return: {netBefore} before tax and {vatBefore} VAT. Now it is {net} and {vat}. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Earlier versions of Pacioli put part of these sales on the wrong lines of this return. The totals are the same: {net} before tax and {vat} VAT. If you have filed this period, compare each line with the return you filed, and ask your accountant whether to correct it.',
+    'vatReturn.issue.SALES_NO_VAT_POSTED':
+      'The lines of these invoices have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Invoices from Frappe Books with a discount after tax can be like this. This return changes no figure for it. Look at each invoice as it was issued and ask your accountant whether VAT was due on it, before you file the return, and also if it is filed already. Cancel nothing before that.',
+    'vatReturn.issue.BILLS_NO_VAT_POSTED':
+      'The lines of these bills have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Bills from Frappe Books with a discount after tax can be like this. This return changes no figure for it. Look at each supplier’s invoice: if it has VAT, ask your accountant whether and how you can still deduct it. Cancel nothing before that.',
     'vatReturn.issue.LEFTOVER_DISCOUNT':
       'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not, so the lines above can be wrong. This return changes no figure for it. Show the invoices to your accountant before you file, and also if you have filed this period already.',
     'vatReturn.issue.BILLS_LEFTOVER_DISCOUNT':
@@ -6416,6 +6420,10 @@ export default language({
     'vat.emptyPurchase': 'No purchase invoices from {from} to {to}',
     'vat.leftover':
       'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not. This list changes no figure for it. Show the invoices to your accountant before you file the return, and also if it is filed already.',
+    'vat.noVat.sales':
+      'The lines of these invoices have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Invoices from Frappe Books with a discount after tax can be like this. This list changes no figure for it. Look at each invoice as it was issued and ask your accountant whether VAT was due on it, before you file the return, and also if it is filed already. Cancel nothing before that.',
+    'vat.noVat.purchase':
+      'The lines of these bills have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Bills from Frappe Books with a discount after tax can be like this. This list changes no figure for it. Look at each supplier’s invoice: if it has VAT, ask your accountant whether and how you can still deduct it. Cancel nothing before that.',
     'vat.accounts': 'VAT read from {accounts}',
     'vat.inCostAll': 'This company can’t deduct this VAT. It is in the cost.',
     'vat.inCostSome': 'This company can’t deduct {amount} of this VAT. It is in the cost.',

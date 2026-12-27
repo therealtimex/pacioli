@@ -3938,6 +3938,10 @@ export default language({
       'Wcześniejsze wersje Pacioli źle liczyły te faktury sprzedaży w tej deklaracji: {netBefore} przed podatkiem i {vatBefore} VAT. Teraz jest {net} i {vat}. Jeśli deklaracja za ten okres została złożona, porównaj ją z tymi kwotami i zapytaj księgowego, czy trzeba ją skorygować. Jeśli VAT przeniesiono w [43], sprawdź też późniejsze deklaracje.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Wcześniejsze wersje Pacioli umieściły część tych faktur sprzedaży w złych polach tej deklaracji. Sumy są takie same: {net} przed podatkiem i {vat} VAT. Jeśli deklaracja za ten okres została złożona, porównaj z nią każde pole i zapytaj księgowego, czy trzeba ją skorygować.',
+    'vatReturn.issue.SALES_NO_VAT_POSTED':
+      'Pozycje tych faktur mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta deklaracja nie zmienia z tego powodu żadnej kwoty. Sprawdź, jak każda z tych faktur została wystawiona, i zapytaj księgowego, czy należało naliczyć od niej VAT, przed złożeniem deklaracji, a także jeśli jest już złożona. Do tego czasu niczego nie anuluj.',
+    'vatReturn.issue.BILLS_NO_VAT_POSTED':
+      'Pozycje tych faktur zakupu mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta deklaracja nie zmienia z tego powodu żadnej kwoty. Sprawdź fakturę każdego dostawcy: jeśli jest na niej VAT, zapytaj księgowego, czy i jak można go jeszcze odliczyć. Do tego czasu niczego nie anuluj.',
     'vatReturn.issue.LEFTOVER_DISCOUNT':
       'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury jest prawidłowa, ale kwoty przy poszczególnych stawkach VAT już nie, więc wiersze powyżej mogą być błędne. Ta deklaracja nie zmienia z tego powodu żadnej kwoty. Pokaż te faktury księgowemu przed złożeniem deklaracji. Jeśli deklaracja za ten okres jest już złożona, też je pokaż.',
     'vatReturn.issue.BILLS_LEFTOVER_DISCOUNT':
@@ -6742,6 +6746,10 @@ export default language({
     'vat.emptyPurchase': 'Brak faktur zakupu od {from} do {to}',
     'vat.leftover':
       'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury jest prawidłowa, ale kwoty przy poszczególnych stawkach VAT już nie. Ta lista nie zmienia z tego powodu żadnej kwoty. Pokaż te faktury księgowemu przed złożeniem deklaracji, a także jeśli jest już złożona.',
+    'vat.noVat.sales':
+      'Pozycje tych faktur mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta lista nie zmienia z tego powodu żadnej kwoty. Sprawdź, jak każda z tych faktur została wystawiona, i zapytaj księgowego, czy należało naliczyć od niej VAT, przed złożeniem deklaracji, a także jeśli jest już złożona. Do tego czasu niczego nie anuluj.',
+    'vat.noVat.purchase':
+      'Pozycje tych faktur zakupu mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta lista nie zmienia z tego powodu żadnej kwoty. Sprawdź fakturę każdego dostawcy: jeśli jest na niej VAT, zapytaj księgowego, czy i jak można go jeszcze odliczyć. Do tego czasu niczego nie anuluj.',
     'vat.accounts': 'VAT odczytany z {accounts}',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
     'vat.inCostSome': 'Firma nie odlicza {amount} z tego VAT. Ta kwota jest ujęta w koszcie.',

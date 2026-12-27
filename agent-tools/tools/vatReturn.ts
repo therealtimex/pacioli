@@ -75,6 +75,7 @@ import { vatMethodNotSaved } from '../vatMethod';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { LEFTOVER_NOTE, leftoversInReport } from '../leftoverDiscounts';
+import { NO_VAT_POSTED_NOTE, noVatPosted } from '../noVatPosted';
 import { salesAcrossPeriods } from '../salesAcrossPeriods';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import {
@@ -1977,6 +1978,22 @@ export const getVatReturnTool: ReadTool & {
           code,
           invoices: leftover,
           message: `${namedDocuments(leftover)}: ${LEFTOVER_NOTE}`,
+        });
+    }
+
+    // Issue 133: a rate on the lines and no VAT in the books. Named only.
+    for (const [list, code] of [
+      [sales, 'SALES_NO_VAT_POSTED'],
+      [purchases, 'BILLS_NO_VAT_POSTED'],
+    ] as const) {
+      const documents = await noVatPosted(fyo, list.kind, list.rows);
+      if (documents.length)
+        issues.push({
+          code,
+          documents,
+          message: `${namedDocuments(documents)}: ${
+            NO_VAT_POSTED_NOTE[list.kind]
+          }`,
         });
     }
 

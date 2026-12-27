@@ -188,6 +188,8 @@ const VAT_LISTS: Record<string, Said> = {
   'vatCut.note': [LIST_PAGE, '<VatCutInvoices'],
   leftoverDiscounts: [LIST_PAGE, "t('vat.leftover')"],
   'leftoverDiscounts.note': [LIST_PAGE, "t('vat.leftover')"],
+  noVatPosted: [LIST_PAGE, 't(`vat.noVat.${kind}`)'],
+  'noVatPosted.note': [LIST_PAGE, 't(`vat.noVat.${kind}`)'],
   '...vatMethodNotSaved': [LIST_PAGE, '<VatMethodNote'],
 };
 

@@ -759,6 +759,8 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | `CAR_LIMIT_NOTE` | The owner has said it | [25] is `amount` higher than [24]: that part was never deducted |
 | `CAR_LIMIT_ENTRY_UNCLEAR` | `entries` are linked to the bill and could be the entry for the car, but not by exactly its amount, or with another account besides, or there are several | [22] counts them as something else |
 | `CAR_LIMIT_ENTRY_TOO_MUCH` | `entries` took `amount` more off 1331 or 1332 than the answer now has | Cancel it, or post one the other way when its month is closed |
+| `SALES_NO_VAT_POSTED` | Sales whose lines have a VAT rate while the books have no VAT for them (issue 133): Frappe Books makes them since June 2025, once a discount is after tax | [30] or [32] has them, [28] nothing. The accountant says whether VAT was due |
+| `BILLS_NO_VAT_POSTED` | The same for bills | [23] has them, [24] and [25] nothing |
 | `SALES_ON_PURCHASE_VAT` | Sales on the company's own template on 1331 | In no line |
 | `SALES_ON_PURCHASE_VAT_COUNTED` | Sales on a `VAT-…-IN` template | [28] too low, and [30] or [32] too high, by the VAT |
 | `SALES_ON_OWN_TEMPLATE` | Sales on the company's own template on 33311 whose line isn't clear: not one row at 10%, 8% or 5% (8% only on days it was in force). VAT held until the customer pays, such as on 3388, counts in the month of the sale and its payment moves nothing (issue 296; VAT Law Art. 8(1)). Property sold before it is handed over: its VAT has its own dates (Decree 181/2025, Art. 16(5)). The return goes by the date of the invoice, whatever the template. The clear ones are counted on their line and given in `ownTemplates` (issue 289) | In no line; the books are right, so don't cancel them |
