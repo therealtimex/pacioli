@@ -108,6 +108,48 @@ test('issues 208, 404: goods, what to ask once, and the movement', async (t) => 
   t.notOk(text.includes('undefined'), text);
 });
 
+test('issues 208, 404: goods that left since are said in sight', async (t) => {
+  const { text } = await shown({
+    belowNothing: {
+      count: 1,
+      leftSince: 1,
+      amount: '-50000.00',
+      words: words('Below: 1.'),
+      rows: [
+        {
+          ...row('Bàn', 1, '-50000.00'),
+          leftSince: {
+            units: 11,
+            asOf: '2027-01-20',
+            quantity: 2,
+            value: '70000.00',
+          },
+        },
+      ],
+    },
+    leftSince: words('Enter nothing for those lines.'),
+    notInAccounts: {
+      difference: '1.00',
+      words: words('They differ.'),
+      steps: words('Did they go there?'),
+    },
+  });
+  t.match(
+    text,
+    /Bàn, Kho A; 1 in stock; value [^;]*; left since: 11; on 2027-01-20: 2 in stock, value 70,000/
+  );
+  t.ok(
+    text.indexOf('Enter nothing') < text.indexOf('Ask your accountant.') &&
+      text.includes('Enter nothing'),
+    'above whom to ask'
+  );
+  t.ok(
+    text.indexOf('Enter nothing') < text.indexOf('They differ.'),
+    'under its own lines, not under the account'
+  );
+  t.end();
+});
+
 test('issues 208, 404: many rows are folded; no list without rows', async (t) => {
   const many = await shown({
     noGoods: {

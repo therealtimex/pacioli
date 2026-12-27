@@ -9091,6 +9091,7 @@ export default language({
     'close.stockUnits': 'na stanie: {count}',
     'close.stockValue': 'wartość {amount}',
     'close.stockElsewhere': 'więcej tego towaru: {places}',
+    'close.stockLeftSince': 'od tego czasu ubyło: {count}; {day}: na stanie {left}, wartość {amount}',
     'close.stockShow': 'Pokaż listę ({count})',
     'close.stockHide': 'Ukryj listę',
     'close.stockMore': 'i jeszcze {count}',

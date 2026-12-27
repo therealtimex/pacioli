@@ -8663,6 +8663,7 @@ export default language({
     'close.stockUnits': '{count} in stock',
     'close.stockValue': 'value {amount}',
     'close.stockElsewhere': 'more of it in {places}',
+    'close.stockLeftSince': 'left since: {count}; on {day}: {left} in stock, value {amount}',
     'close.stockShow': 'Show the list ({count})',
     'close.stockHide': 'Hide the list',
     'close.stockMore': 'and {count} more',

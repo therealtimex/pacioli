@@ -86,6 +86,19 @@ const ALL = {
   wayOut: W.wayOut,
   notInAccounts: movements,
 };
+const LEFT = {
+  noGoods: { ...rows('noGoods', 1), leftSince: undefined },
+  belowNothing: {
+    ...below,
+    leftSince: 1,
+    rows: below.rows.map((r) => ({
+      ...r,
+      leftSince: { units: 11, asOf: '2027-01-20', quantity: 0, value: '0.00' },
+    })),
+  },
+  leftSince: fill(W.leftSince, { date: '31/12/2026' }),
+  wayOut: join(W.otherLines, W.wayOut),
+};
 
 export default defineEntry({
   id: 'stock-off-value',
@@ -112,6 +125,18 @@ export default defineEntry({
       kind: 'other',
       label: 'At a month’s end: an old movement',
       render: () => show({ notInAccounts: movements }),
+    },
+    {
+      id: 'left-since',
+      kind: 'other',
+      label: 'Some goods left since: nothing is entered for them',
+      render: () => show(LEFT),
+    },
+    {
+      id: 'left-since-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => show(LEFT)),
     },
     {
       id: 'focus',

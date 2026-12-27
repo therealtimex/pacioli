@@ -4946,9 +4946,13 @@ export interface StockOffRow {
   value: string;
   /** No units here, but some in these other places. */
   elsewhere?: string[];
+  /** Units that left this place after the day; and what is there `asOf`. */
+  leftSince?: { units: number; asOf: string; quantity: number; value: string };
 }
 export interface StockOffRows {
   count: number;
+  /** How many of them have units that left since. */
+  leftSince?: number;
   /** Signed; the words have it without the sign. */
   amount: string;
   rows: StockOffRow[];
@@ -4964,7 +4968,9 @@ export interface StockOffValue {
   fewerThanNone?: StockOffRows;
   /** What to do first, in a sentence or two. */
   ask: { en: string; vi: string; pl: string };
-  /** How a value in the stock is put right, once for the first three. */
+  /** Some goods left since: nothing is entered for those lines. */
+  leftSince?: { en: string; vi: string; pl: string };
+  /** How a value in the stock is put right, for lines whose goods didn't. */
   wayOut?: { en: string; vi: string; pl: string };
   notInAccounts?: {
     /** The stock's value less the stock accounts'. */

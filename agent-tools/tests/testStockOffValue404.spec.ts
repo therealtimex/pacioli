@@ -239,6 +239,111 @@ for (const method of ['MovingAverage', 'FIFO'])
       t.end();
     });
 
+/** Units of `value` thousand below or above what they should be, at END. */
+async function wrongAtEnd(method: string, units: number, now: number) {
+  const c = (await shop(method)) as Any;
+  const A = await c.g.item();
+  await c.came([[A, 10, 100]], '2026-11-01');
+  const s = await c.came([[A, 10 - units, 200]], '2026-11-05', S);
+  const change = now - units * 100;
+  await setValue(
+    c,
+    { referenceName: s },
+    { value: String((-(10 - units) * 100 + change) * K) },
+    true
+  );
+  await byHand(c, change, '2026-11-05');
+  return { c, A };
+}
+
+for (const method of ['MovingAverage', 'FIFO'])
+  for (const [units, now, kind] of [
+    [0, 100, 'noGoods'],
+    [0, -100, 'noGoodsBelow'],
+    [3, -250, 'belowNothing'],
+  ] as const)
+    test(`404: goods that left since stop the way out: ${now} for ${units}, ${method}`, async (t) => {
+      const { c, A } = await wrongAtEnd(method, units, now);
+      const row = async () => {
+        const got = await off(c);
+        return { got, since: got[kind].rows[0].leftSince };
+      };
+      const today = async () => {
+        const [r] = (await read(c, 'get_stock_balance', { asOf: '2027-02-28' }))
+          .rows;
+        return [r?.quantity ?? 0, r?.value ?? '0.00'];
+      };
+      let is = await row();
+      t.deepEqual(is.got.wayOut, STOCK_OFF_WORDS.wayOut, 'nothing since');
+      t.notOk(is.since || is.got.leftSince || is.got[kind].leftSince);
+
+      await c.came([[A, 10, 100]], '2027-01-05');
+      is = await row();
+      t.notOk(is.since, 'only came in: the way out is still right');
+      t.ok(is.got.wayOut);
+
+      await c.came([[A, 4, 200]], '2027-01-08', S);
+      is = await row();
+      t.deepEqual(
+        [is.since.units, is.since.quantity, is.since.value],
+        [4, ...(await today())],
+        'some left: how many, and what is there now'
+      );
+      t.ok(is.since.asOf >= '2027-01-08', 'as of a day after they left');
+      t.equal(is.got[kind].leftSince, 1);
+      t.match(is.got.leftSince.en, /After 31\/12\/2026, .*Enter nothing/);
+      t.notOk('wayOut' in is.got, 'no way out is offered');
+
+      await c.came([[A, 6 + units, 200]], '2027-01-09', S);
+      is = await row();
+      t.deepEqual(
+        [is.since.units, is.since.quantity, is.since.value],
+        [10 + units, 0, (await today())[1]],
+        'all left: nothing in stock now'
+      );
+      t.end();
+    });
+
+test('404: moved, sent back or used counts as left; another place doesn’t', async (t) => {
+  const { c, A } = await wrongAtEnd('MovingAverage', 3, -250);
+  const other = await c.g.item();
+  await c.came([[other, 4, 100]], '2026-11-02');
+  const s = await c.came([[other, 3, 200]], '2026-11-06', S);
+  await setValue(c, { referenceName: s }, { value: String(-450 * K) });
+  await c.fyo.doc.getNewDoc('Location', { name: 'Kho D' }).sync();
+  await c.came([[A, 2, 100]], '2027-01-05');
+  const both = async () => {
+    const got = await off(c);
+    return { got, rows: got.belowNothing.rows };
+  };
+  t.notOk((await both()).got.leftSince, 'in only');
+  const w = await c.g.write('create_draft_stock_movement', {
+    movementType: 'MaterialTransfer',
+    date: '2027-01-06',
+    items: [
+      {
+        item: A,
+        quantity: 1,
+        fromLocation: c.g.location,
+        toLocation: 'Kho D',
+      },
+    ],
+  });
+  await c.post(M, w.name ?? w.draft?.name);
+  const { got, rows } = await both();
+  t.deepEqual(
+    rows.map((r: Any) => [r.item === A, r.leftSince?.units ?? null]),
+    rows.map((r: Any) => [r.item === A, r.item === A ? 1 : null]),
+    'the moved goods only'
+  );
+  t.equal(rows.length, 2);
+  t.equal(got.belowNothing.leftSince, 1);
+  t.match(got.wayOut.en, /^For the other lines: Your accountant/);
+  await c.g.move(other, '2027-01-07', 1);
+  t.notOk('wayOut' in (await both()).got, 'used: the other one too');
+  t.end();
+});
+
 test('404: a month’s end has the movement only, the year’s end both', async (t) => {
   const { c } = await sentBack();
   const other = await c.g.item();

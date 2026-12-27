@@ -19,6 +19,7 @@
  */
 import type { Fyo } from 'fyo';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { companyTodaySync } from 'models/companyTimeZone';
 import {
   oneWayMovements,
   stockBalance,
@@ -45,6 +46,7 @@ import type { StockOffRow, StockOffRows, StockOffValue } from './viewTypes';
 const { AccountingLedgerEntry, StockLedgerEntry } = ModelNameEnum;
 /** Names in a sentence; the list has them all. */
 const NAMED = 5;
+const LAST_DAY = '9999-12-31';
 
 export async function stockOffValue(
   fyo: Fyo,
@@ -58,7 +60,7 @@ export async function stockOffValue(
   if (!(await fyo.db.count(StockLedgerEntry, {}))) return null;
   const entries = await stockLedger(fyo, { toDate });
   const { rows, total } = await stockBalance(fyo, { asOf: toDate }, entries);
-  const off = atYearEnd ? offRows(fyo, toDate, rows, limit) : {};
+  const off = atYearEnd ? await offRows(fyo, toDate, rows, limit) : {};
   const apart = await notInAccounts(
     fyo,
     toDate,
@@ -70,7 +72,11 @@ export async function stockOffValue(
   if (!Object.keys(off).length && !apart) return null;
   const { lockDate } = await getPeriodLock(fyo);
   const isClosed = !!lockDate && lockDate >= toDate;
-  const hasValue = !!(off.noGoods || off.noGoodsBelow || off.belowNothing);
+  const kinds = [off.noGoods, off.noGoodsBelow, off.belowNothing];
+  const hasValue = kinds.some(Boolean);
+  const some = kinds.reduce((a, k) => a + (k?.leftSince ?? 0), 0);
+  const areAll = some === kinds.reduce((a, k) => a + (k?.count ?? 0), 0);
+  const wayOut = isClosed ? W.wayOutClosed : W.wayOut;
   const ask = isClosed ? W.askClosed : atYearEnd ? W.ask : W.askMonth;
   return {
     date: toDate,
@@ -78,19 +84,64 @@ export async function stockOffValue(
     ...off,
     ...(apart ? { notInAccounts: apart } : {}),
     ask: hasValue ? joinWords([ask, W.notEntryAlone]) : ask,
-    ...(hasValue ? { wayOut: isClosed ? W.wayOutClosed : W.wayOut } : {}),
+    ...(some
+      ? { leftSince: fillReturnWords(W.leftSince, { date: ddmmyyyy(toDate) }) }
+      : {}),
+    // Where goods left since, the two documents would do harm.
+    ...(hasValue && !areAll
+      ? { wayOut: some ? joinWords([W.otherLines, wayOut]) : wayOut }
+      : {}),
   };
 }
 
 const smallestUnit = (fyo: Fyo) =>
   10 ** -(getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2);
 
-function offRows(
+const keyOf = (r: { item: string; location: string; batch: string }) =>
+  [r.item, r.location, r.batch].join('\u0000');
+
+/**
+ * What left a place after `toDate` (sold, used, sent back or moved), with
+ * what is there now. All or part of a wrong value left with it, so entering
+ * the way out for `toDate` as well would take it out twice. A return that
+ * came back since doesn't undo that: the accountant looks at it.
+ */
+async function leftSince(
+  fyo: Fyo,
+  toDate: string
+): Promise<Map<string, StockOffRow['leftSince']>> {
+  const today = companyTodaySync(fyo);
+  const all = await stockLedger(fyo, { toDate: LAST_DAY });
+  const out = new Map<string, number>();
+  const now = new Map<string, StockLedgerRow>();
+  for (const e of all) {
+    const key = keyOf(e);
+    now.set(key, e);
+    if (e.date > toDate && e.quantity < 0)
+      out.set(key, (out.get(key) ?? 0) - e.quantity);
+  }
+  return new Map(
+    [...out].map(([key, units]) => {
+      const e = now.get(key) as StockLedgerRow;
+      return [
+        key,
+        {
+          units,
+          asOf: e.date > today ? e.date : today,
+          quantity: e.balanceQuantity,
+          value: moneyToString(e.balanceValue),
+        },
+      ];
+    })
+  );
+}
+
+async function offRows(
   fyo: Fyo,
   toDate: string,
   rows: StockBalanceRow[],
   limit: number
-): Partial<StockOffValue> {
+): Promise<Partial<StockOffValue>> {
   const odd = rows.filter((r) => r.quantity <= 0 || r.value.isNegative());
   if (!odd.length) return {};
   // The last goods out of a place take all that is left there, rounded
@@ -115,6 +166,10 @@ function offRows(
     (inStock.get(r.item) ?? [])
       .filter((o) => o.location !== r.location)
       .map((o) => o.location);
+  const left =
+    kinds.noGoods.length + kinds.noGoodsBelow.length + kinds.belowNothing.length
+      ? await leftSince(fyo, toDate)
+      : new Map<string, StockOffRow['leftSince']>();
   const out: Partial<StockOffValue> = {};
   for (const kind of [
     'noGoods',
@@ -125,8 +180,13 @@ function offRows(
     const its = kinds[kind];
     if (!its.length) continue;
     const amount = its.reduce((a, r) => a.add(r.value), fyo.pesa(0));
+    // Fewer than none: a receipt is missing, and nothing is entered for it.
+    const since = (r: StockBalanceRow) =>
+      kind === 'fewerThanNone' ? undefined : left.get(keyOf(r));
+    const moved = its.filter(since).length;
     out[kind] = {
       count: its.length,
+      ...(moved ? { leftSince: moved } : {}),
       amount: moneyToString(amount),
       rows: its.slice(0, limit).map((r): StockOffRow => {
         const places = r.quantity ? [] : [...new Set(elsewhere(r))];
@@ -137,6 +197,7 @@ function offRows(
           quantity: r.quantity,
           value: moneyToString(r.value),
           ...(places.length ? { elsewhere: places } : {}),
+          ...(since(r) ? { leftSince: since(r) } : {}),
         };
       }),
       words: fillReturnWords(W[kind], {

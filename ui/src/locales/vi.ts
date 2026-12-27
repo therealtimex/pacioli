@@ -8490,6 +8490,7 @@ export default language({
     'close.stockUnits': 'còn {count} trong kho',
     'close.stockValue': 'giá trị {amount}',
     'close.stockElsewhere': 'còn hàng này ở {places}',
+    'close.stockLeftSince': 'đã rời kho sau đó: {count}; ngày {day}: còn {left} trong kho, giá trị {amount}',
     'close.stockShow': 'Xem danh sách ({count})',
     'close.stockHide': 'Ẩn danh sách',
     'close.stockMore': 'và {count} dòng khác',

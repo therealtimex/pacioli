@@ -13,6 +13,8 @@ type Said =
   | 'askMonth'
   | 'askClosed'
   | 'notEntryAlone'
+  | 'leftSince'
+  | 'otherLines'
   | 'wayOut'
   | 'wayOutClosed'
   | 'differ'
@@ -72,6 +74,16 @@ export const STOCK_OFF_WORDS: Record<
     en: 'A journal entry alone doesn’t put a value in the stock right.',
     vi: 'Chỉ ghi một bút toán thì không sửa được giá trị trong kho.',
     pl: 'Sam zapis w dzienniku nie poprawi wartości w magazynie.',
+  },
+  leftSince: {
+    en: 'After {date}, some of these goods left their warehouse: sold, used, sent back or moved. All or part of the wrong value may have gone with them, mostly into the cost. Enter nothing for those lines, and show your accountant both balances: the one of that day and today’s.',
+    vi: 'Sau ngày {date}, một số mặt hàng này đã rời kho: bán, xuất dùng, trả lại hoặc chuyển kho. Toàn bộ hoặc một phần giá trị sai có thể đã đi theo, phần lớn vào giá vốn. Đừng ghi gì cho các dòng đó, và hãy cho kế toán xem cả hai số dư: của ngày đó và của hôm nay.',
+    pl: 'Po {date} część tego towaru opuściła swój magazyn: sprzedana, zużyta, zwrócona lub przeniesiona. Całość albo część błędnej wartości mogła odejść razem z nią, zwykle w koszty. Dla tych pozycji niczego nie wprowadzaj i pokaż księgowemu oba stany: z tamtego dnia i dzisiejszy.',
+  },
+  otherLines: {
+    en: 'For the other lines:',
+    vi: 'Với các dòng còn lại:',
+    pl: 'Dla pozostałych pozycji:',
   },
   wayOut: {
     en: 'Your accountant says whether to put it right this year, and at what price. Then your agent drafts a material receipt and a material issue of the same goods in the same warehouse, against the cost account, or the account your accountant names if it is from an earlier year, and you approve both. A journal entry alone isn’t enough: the stock would keep the wrong value, and it would count as cost again later. If it is left, it evens out only when the same goods are bought there again and sold.',
