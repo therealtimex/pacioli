@@ -677,6 +677,8 @@ test('403: gone from a return with a credit; on two returns only where both have
   t.deepEqual(oct.later, [['2026-08', 0, 10, 0]]);
   t.match(oct.message, /credit on that return was too high by it.*\[37\]/);
   t.doesNotMatch(oct.message, /too low/);
+  saved(t, await file(c, '2026-10', { '40': 0, '43': 60, '37': 10 }));
+  t.deepEqual((await read(c, '2026-11')).later, [], 'done, as it said');
   await closeAll();
 
   // August filed once more after that: the same figures don't have the bill.
@@ -734,6 +736,8 @@ test('403: gone from a return with a credit; on two returns only where both have
     t.match(oct.message, says);
     t.equal(/given back twice/.test(oct.message), again === 70);
     t.match(oct.message, /\[38\] of the return being made/);
+    saved(t, await file(c, '2026-10', { '40': 0, '43': 20, '38': 20 }));
+    t.deepEqual((await read(c, '2026-11')).later, [], 'done, as it said');
     await closeAll();
   }
   t.end();

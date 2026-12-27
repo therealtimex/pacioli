@@ -331,7 +331,9 @@ async function askedLines(
   const in37 = sum('against') + u(snapshot.importsBack) + u(snapshot.car37);
   return {
     // Of declared ones too: Pacioli's own return can have them, or not yet.
+    // And where the last record has some: gone from the books, it says so.
     '24a':
+      (!!g.record && lineOr0(g.record.last, '24a') !== ZERO) ||
       !!(await importVatOf(fyo, g.to))?.booked.length ||
       !!(await customsToday(fyo, g.filed.all))?.slips.some(
         (s) => s.day <= g.to

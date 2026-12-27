@@ -2516,7 +2516,7 @@ export const getVatReturnTool: ReadTool & {
       });
     const declaredIn = (period: string) => customs?.inFiled(period) ?? ZERO;
     const undeclaredFiled = (x: FiledReturn) =>
-      importsFiled(x) - declaredIn(x.period);
+      importsFiled(x, filed) - declaredIn(x.period);
     // Issue 403: VAT paid at customs, which no line of this return has.
     if (customs)
       issues.push(
