@@ -534,6 +534,20 @@ export async function ledgerTie(
       })) as { name: string }[]
     ).map((a) => a.name)
   );
+  const otherDues = new Set(
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'accountNumber'],
+      })) as { name: string; accountNumber?: string | null }[]
+    )
+      .filter(
+        (a) =>
+          a.name !== out &&
+          !isInput.has(a.name) &&
+          /^(333|338[2-6])/.test(a.accountNumber ?? '')
+      )
+      .map((a) => a.name)
+  );
   const isInvoice = (t: string) =>
     t === 'SalesInvoice' || t === 'PurchaseInvoice';
   let outputLedger = ZERO;
@@ -668,6 +682,11 @@ export async function ledgerTie(
         if (r.account === out || isInput.has(r.account)) continue;
         if (exchange.has(r.account)) {
           paid += u(r.credit) - u(r.debit);
+          continue;
+        }
+        // Issue 410: another tax, or insurance, paid in the same transfer.
+        if (!refund && u(r.debit) > ZERO && otherDues.has(r.account)) {
+          paid -= u(r.debit);
           continue;
         }
         if (!moneyAccounts.has(r.account)) settles = false;

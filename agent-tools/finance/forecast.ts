@@ -597,9 +597,12 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     unpaid: string;
     ask?: string[];
   }[] = [];
+  // Issue 410: what stands in two items counts in the one due first.
+  const countedIn = (o: Record<string, unknown>) =>
+    fyo.pesa(String(o.unpaid)).sub(fyo.pesa(String(o.countedElsewhere ?? '0')));
   if (cal)
     for (const o of cal.obligations) {
-      const unpaid = fyo.pesa(String(o.unpaid));
+      const unpaid = countedIn(o);
       if (!unpaid.isPositive()) continue;
       if (o.currency !== cal.currency) {
         taxInVnd.push({
@@ -616,7 +619,7 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
         undatedTax.push({
           obligation: String(o.id),
           label: String(o.label),
-          unpaid: String(o.unpaid),
+          unpaid: moneyToString(unpaid),
           ...askOf(o),
         });
         continue;
@@ -763,7 +766,7 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     const inBooks = cal.obligations.filter((o) => o.currency === cal.currency);
     const dated = inBooks
       .filter((o) => (o.date as { used: string | null }).used)
-      .reduce((a, o) => a.add(fyo.pesa(String(o.unpaid))), zero);
+      .reduce((a, o) => a.add(countedIn(o)), zero);
     const notInLayers = new Set(cal.spendable.notInLayers.map((x) => x.id));
     const datedOutOfLayers = inBooks
       .filter(
@@ -771,7 +774,7 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
           (o.date as { used: string | null }).used &&
           notInLayers.has(String(o.id))
       )
-      .reduce((a, o) => a.add(fyo.pesa(String(o.unpaid))), zero);
+      .reduce((a, o) => a.add(countedIn(o)), zero);
     const total = inRows.add(inOverdue).add(inBeyond);
     return {
       source: 'get_tax_calendar, the same asOf',

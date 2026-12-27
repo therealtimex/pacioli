@@ -575,9 +575,10 @@ test('S3-1: insurance posted in three entries; a reimbursement', async (t) => {
     [
       byId(after)['vn-insurance-2026-11'],
       byId(after)['vn-insurance-2026-10'].amount,
+      byId(after)['vn-insurance-received'].amount,
     ],
-    [undefined, M(32)],
-    'a credit against the bank is not owed'
+    [undefined, M(32), M(4)],
+    'a credit against the bank is not owed to the insurer'
   );
   // Lead, round 2: owed unless the entry debits bank or cash, so a share
   // charged to work in progress (154, Circular 133) is owed.
@@ -593,8 +594,8 @@ test('S3-1: insurance posted in three entries; a reimbursement', async (t) => {
   );
   t.equal(
     wip.ties.find((x: Any) => x.queue === 'vn-insurance').difference,
-    '4000000.00',
-    'the tie differs only by the 4m reimbursement (on 3383, not owed)'
+    '0.00',
+    'the tie holds: the 4m reimbursement is listed, as money for the staff'
   );
   t.end();
 });

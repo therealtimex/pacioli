@@ -180,7 +180,13 @@ test('393: what else is in the entry isn’t money', async (t) => {
     await c.invoice(true, '2026-08-05', 1.25 * M);
     await c.invoice(true, '2026-09-05', 5 * M);
     const name = await c.entry('2026-09-15', rows);
-    t.deepEqual(tie(await vat(c, '2026-09')), [[name], [], true], about);
+    // Issue 410: another tax in the same transfer. It is a payment.
+    const joint = rows.some(([account]) => account === '3334');
+    t.deepEqual(
+      tie(await vat(c, '2026-09')),
+      joint ? [[], [[name, 'payment']], false] : [[name], [], true],
+      about
+    );
     const o = (await c.calendar('2026-09-20')).of('vn-vat-2026-09');
     t.deepEqual(o && [n(o.amount), o.currency], [200, 'USD'], `${about}: 200`);
   }

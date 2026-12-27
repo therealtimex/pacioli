@@ -27,6 +27,7 @@ import {
   sum,
   obligation,
   obligationOut,
+  countedOf,
   statusOf,
   u,
   unpaidOf,
@@ -200,11 +201,11 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
   const inBooks = sized.filter((o) => o.currency === currency);
   const inDong = sized.filter((o) => o.currency !== currency);
   const totalsOf = (its: Obligation[]) => ({
-    unpaid: money(its.reduce((a, o) => a + unpaidOf(o), ZERO)),
+    unpaid: money(its.reduce((a, o) => a + countedOf(o), ZERO)),
     overdue: money(
       its
         .filter((o) => statusOf(o, asOf) === 'overdue')
-        .reduce((a, o) => a + unpaidOf(o), ZERO)
+        .reduce((a, o) => a + countedOf(o), ZERO)
     ),
   });
   const spendable = spendableOf(
@@ -299,6 +300,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       const importVat = t.importVat ?? ZERO;
       // Issue 403: what recorded returns were filed with, beyond the books.
       const filed = t.filed ?? ZERO;
+      // Issue 410: paid for one of two, or to come in from the insurer.
+      const notPlaced = t.notPlaced ?? ZERO;
+      const toComeIn = t.toComeIn ?? ZERO;
       const expected =
         t.unpaid -
         over -
@@ -306,7 +310,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         contractorVat -
         carLimit -
         importVat -
-        filed;
+        filed -
+        notPlaced -
+        toComeIn;
       return {
         queue: t.queue,
         accounts: t.accounts,
@@ -320,6 +326,8 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
         ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
         ...(filed !== ZERO ? { filed: money(filed) } : {}),
+        ...(notPlaced !== ZERO ? { notPlaced: money(notPlaced) } : {}),
+        ...(toComeIn !== ZERO ? { toComeIn: money(toComeIn) } : {}),
         difference: money(t.balance - expected),
         ties: t.balance === expected,
       };
@@ -474,29 +482,29 @@ function spendableOf(
       o.layer !== null &&
       o.basis !== 'unknown' &&
       !o.extra?.notInLayers &&
-      unpaidOf(o) > ZERO
+      countedOf(o) > ZERO
   );
   const layered = open.filter((o) => !books || o.currency === books);
   const inDong = open.filter((o) => !layered.includes(o));
   const soon = (o: Obligation) => !!o.date.used && o.date.used <= in30;
-  const dongTotal = sum(inDong.map(unpaidOf));
+  const dongTotal = sum(inDong.map(countedOf));
   const dongDue = inDong.filter(soon);
   const layers = ([1, 2, 3] as const).map((layer) => {
     const of = layered.filter((o) => o.layer === layer);
     return {
       layer,
       label: LAYER_WORDS[layer],
-      amount: sum(of.map(unpaidOf)),
+      amount: sum(of.map(countedOf)),
       obligations: of.map((o) => ({
         id: o.id,
         label: o.label,
-        unpaid: money(unpaidOf(o)),
+        unpaid: money(countedOf(o)),
       })),
     };
   });
   const total = sum(layers.map((l) => l.amount));
   const due = layered.filter(soon);
-  const dueWithin30 = sum(due.map(unpaidOf));
+  const dueWithin30 = sum(due.map(countedOf));
   const left = cashNow - total;
   const unknown = all.filter((o) => o.basis === 'unknown');
   const undated = open.filter((o) => !o.date.used);
@@ -524,10 +532,10 @@ function spendableOf(
             obligations: inDong.map((o) => ({
               id: o.id,
               label: o.label,
-              unpaid: money(unpaidOf(o)),
+              unpaid: money(countedOf(o)),
             })),
             dueWithin30: {
-              amount: money(sum(dongDue.map(unpaidOf))),
+              amount: money(sum(dongDue.map(countedOf))),
               until: in30,
               obligations: dongDue.map((o) => o.id),
             },
@@ -561,7 +569,7 @@ function spendableOf(
         ? sentenceInTwo(
             books,
             { cash: cashNow, tax: total, due: dueWithin30 },
-            { tax: dongTotal, due: sum(dongDue.map(unpaidOf)) },
+            { tax: dongTotal, due: sum(dongDue.map(countedOf)) },
             unknown.length,
             unknown.every((o) => o.currency !== books)
           )

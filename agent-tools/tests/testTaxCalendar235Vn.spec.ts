@@ -701,12 +701,12 @@ test('spendable: a part-paid obligation counts what is left', async (t) => {
   t.equal(
     await post([
       await journal('2027-01-26', [
-        { account: '3383', debit: '30000000' },
-        { account: 'BANK', credit: '30000000' },
+        { account: '3335', debit: '1000000' },
+        { account: 'BANK', credit: '1000000' },
       ]),
     ]),
     1,
-    '30m of insurance paid on 01-26'
+    '1m of wage tax paid on 01-26'
   );
   const r = await calendar('2027-01-26');
   const part = r.obligations.filter(

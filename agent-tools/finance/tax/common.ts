@@ -68,6 +68,8 @@ export interface Payment {
   linked?: boolean;
   /** What the books can't tell of it (issue 393). */
   note?: string;
+  /** Issue 410: nothing but its amount says what it was for. */
+  counted?: 'by its amount';
 }
 
 export interface Correction {
@@ -108,6 +110,7 @@ export interface Obligation {
     amount: Units;
     offset?: Units;
     linked?: boolean;
+    counted?: 'by its amount';
   }[];
   corrections: {
     schemaName: string;
@@ -122,6 +125,13 @@ export interface Obligation {
   code?: string;
   /** Anything else to show with it. */
   extra?: Record<string, unknown>;
+  /**
+   * Issue 410: so much of what is unpaid stands in another item too, as the
+   * books don't say which of the two a payment was for. Sums leave it out here.
+   */
+  elsewhere?: Units;
+  /** Issue 410: not overdue before this day has passed, whatever it is. */
+  overdueAfter?: string;
 }
 
 export function obligation(
@@ -136,7 +146,8 @@ export function statusOf(o: Obligation, asOf: string): ObligationStatus {
   if (o.amount < ZERO) return 'credit';
   const settled = o.paid + o.corrected;
   if (settled >= o.amount) return 'paid';
-  if (o.date.used !== null && o.date.used < asOf) return 'overdue';
+  const last = o.overdueAfter ?? o.date.used;
+  if (last !== null && last < asOf) return 'overdue';
   return settled > ZERO ? 'partlyPaid' : 'unpaid';
 }
 
@@ -146,6 +157,10 @@ export function unpaidOf(o: Obligation): Units {
   const left = o.amount - o.paid - o.corrected;
   return left > ZERO ? left : ZERO;
 }
+
+/** Its part of any sum: what stands in two items counts in one of them. */
+export const countedOf = (o: Obligation): Units =>
+  unpaidOf(o) - (o.elsewhere ?? ZERO);
 
 /**
  * §4.4's allocation: one queue, an opening item first ("opening before
@@ -191,6 +206,7 @@ export function allocate(
           date: e.date,
           amount: take,
           ...(e.offset ? { offset: e.offset } : {}),
+          ...(e.counted ? { counted: e.counted } : {}),
         });
       } else {
         o.corrected += take;
@@ -418,9 +434,10 @@ export function obligationOut(o: Obligation, asOf: string) {
     paid: money(o.paid),
     ...(o.corrected !== ZERO ? { corrected: money(o.corrected) } : {}),
     unpaid: money(unpaidOf(o)),
+    ...(o.elsewhere ? { countedElsewhere: money(o.elsewhere) } : {}),
     status,
     ...(status === 'overdue' && o.date.used
-      ? { overdueSince: o.date.used }
+      ? { overdueSince: o.overdueAfter ?? o.date.used }
       : {}),
     payments: o.payments.map((p) => ({
       ...p,
