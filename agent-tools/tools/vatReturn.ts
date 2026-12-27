@@ -127,7 +127,12 @@ import {
   openingHasInputVat,
 } from '../vat/importVatReturn';
 import { cashSetsOf } from '../finance/tax/cashSets';
-import { ledgerDocs, payPartWith } from '../finance/tax/common';
+import {
+  exchangeLinesOf,
+  ledgerDocs,
+  onlyExchange,
+  payPartWith,
+} from '../finance/tax/common';
 import { heldTaxLines, vatEntriesOf } from '../finance/tax/vatEntries';
 import { unpaidIn22 } from '../vatUnpaidIn22';
 import {
@@ -614,7 +619,8 @@ export async function ledgerTie(
     // Settles VAT: 33311 debited, 1331 only credited (the offset), the rest
     // of the entry on bank or cash (the payment); or (r182, verifier r136
     // S3-1) 1331 credited against bank or cash debits alone (a refund
-    // received).
+    // received). On a payment, Pacioli's own exchange difference goes with the
+    // money, as the tax calendar reads it (#393).
     const refund = outNet === ZERO && inNet < ZERO;
     let settles = (outNet < ZERO && inNet <= ZERO) || refund;
     if (settles) {
@@ -626,10 +632,22 @@ export async function ledgerTie(
           reverted: false,
         },
       })) as unknown as LedgerRow[];
+      const exchange = onlyExchange(
+        all.map((r) => ({
+          account: r.account,
+          debit: u(r.debit),
+          credit: u(r.credit),
+        })),
+        refund ? undefined : (await exchangeLinesOf(fyo, [name])).get(name)
+      );
       let paid = ZERO;
       let received = ZERO;
       for (const r of all) {
         if (r.account === out || isInput.has(r.account)) continue;
+        if (exchange.has(r.account)) {
+          paid += u(r.credit) - u(r.debit);
+          continue;
+        }
         if (!moneyAccounts.has(r.account)) settles = false;
         if (refund ? u(r.credit) > ZERO : u(r.debit) > ZERO) settles = false;
         paid += u(r.credit);

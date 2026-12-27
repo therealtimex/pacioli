@@ -708,7 +708,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 ### The ledger tie and issues
 
 - **`ledger`** compares the period's movement on 33311 with [28], and on 1331 with [24].
-  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`). Also, from r182, 1331 credited against bank or cash debits alone that sum exactly (a refund received, `"refund"`).
+  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`). The exchange difference that Pacioli itself adds to a payment goes with the money (issue 393), unless its account has something else in the same entry. Also, from r182, 1331 credited against bank or cash debits alone that sum exactly (a refund received, `"refund"`).
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.

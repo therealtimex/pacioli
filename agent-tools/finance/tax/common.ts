@@ -229,6 +229,58 @@ interface RawRow {
 }
 
 /**
+ * The exchange difference lines that Pacioli itself put on these entries: by
+ * entry and account, credit less debit.
+ */
+export async function exchangeLinesOf(
+  fyo: Fyo,
+  names: string[]
+): Promise<Map<string, Map<string, Units>>> {
+  const ans = new Map<string, Map<string, Units>>();
+  for (let i = 0; i < names.length; i += 500)
+    for (const l of (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent', 'account', 'debit', 'credit'],
+      filters: {
+        parent: ['in', names.slice(i, i + 500)],
+        isExchangeDifference: true,
+      } as never,
+    })) as {
+      parent: string;
+      account: string;
+      debit: string;
+      credit: string;
+    }[]) {
+      const its = ans.get(l.parent) ?? new Map<string, Units>();
+      its.set(
+        l.account,
+        (its.get(l.account) ?? ZERO) + u(l.credit) - u(l.debit)
+      );
+      ans.set(l.parent, its);
+    }
+  return ans;
+}
+
+/**
+ * The accounts of a document on which nothing but that difference is. It goes
+ * with the money: a bank account in đồng leaves at its own rate, not at the
+ * tax's.
+ */
+export function onlyExchange(
+  rows: { account: string; debit: Units; credit: Units }[],
+  exchange: Map<string, Units> | undefined
+): Set<string> {
+  const net = new Map<string, Units>();
+  if (exchange?.size)
+    for (const r of rows)
+      net.set(r.account, (net.get(r.account) ?? ZERO) + r.credit - r.debit);
+  return new Set(
+    [...(exchange ?? [])]
+      .filter(([account, x]) => x !== ZERO && net.get(account) === x)
+      .map(([account]) => account)
+  );
+}
+
+/**
  * The documents with an entry on any of `accounts` dated from `fromDate` to
  * `toDate` (inclusive), each with all its rows, oldest first.
  */
@@ -271,32 +323,17 @@ export async function ledgerDocs(
         credit: u(r.credit),
       });
   }
-  const entries = new Map(
-    [...keys.values()]
-      .filter((d) => d.schemaName === 'JournalEntry')
-      .map((d) => [d.name, d])
+  const entries = [...keys.values()].filter(
+    (d) => d.schemaName === 'JournalEntry'
   );
-  const names = [...entries.keys()];
-  for (let i = 0; i < names.length; i += 500)
-    for (const l of (await fyo.db.getAllRaw('JournalEntryAccount', {
-      fields: ['parent', 'account', 'debit', 'credit'],
-      filters: {
-        parent: ['in', names.slice(i, i + 500)],
-        isExchangeDifference: true,
-      } as never,
-    })) as {
-      parent: string;
-      account: string;
-      debit: string;
-      credit: string;
-    }[]) {
-      const doc = entries.get(l.parent)!;
-      doc.exchange ??= new Map();
-      doc.exchange.set(
-        l.account,
-        (doc.exchange.get(l.account) ?? ZERO) + u(l.credit) - u(l.debit)
-      );
-    }
+  const exchange = await exchangeLinesOf(
+    fyo,
+    entries.map((d) => d.name)
+  );
+  for (const doc of entries) {
+    const its = exchange.get(doc.name);
+    if (its) doc.exchange = its;
+  }
   return [...keys.values()].sort(
     (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
   );
@@ -536,7 +573,7 @@ export function refusalCode(e: unknown): string | null {
  * forecast's cash set), less the same return's `input` set off in it
  * (`offset`); any other line and nothing of it is a payment (a correction).
  * The exchange difference that Pacioli itself puts on an entry goes with the
- * money: a bank account in đồng leaves at its own rate, not at the tax's.
+ * money (`onlyExchange`).
  */
 export function payPartWith(cash: CashSets, issues: Record<string, unknown>[]) {
   const ans = { issues };
@@ -550,21 +587,11 @@ export function payPartWith(cash: CashSets, issues: Record<string, unknown>[]) {
     let cashCr = ZERO;
     let offset = ZERO;
     const mixed: string[] = [];
-    const byExchange = (account: string) => doc.exchange?.get(account) ?? ZERO;
-    const others = new Map<string, Units>();
-    for (const r of doc.rows)
-      others.set(
-        r.account,
-        (others.get(r.account) ?? ZERO) + r.credit - r.debit
-      );
+    const exchange = onlyExchange(doc.rows, doc.exchange);
     for (const r of doc.rows) {
       if (accounts.includes(r.account)) continue;
       if (cash.cash.has(r.account)) cashCr += r.credit - r.debit;
-      else if (
-        byExchange(r.account) !== ZERO &&
-        byExchange(r.account) === others.get(r.account)
-      )
-        cashCr += r.credit - r.debit;
+      else if (exchange.has(r.account)) cashCr += r.credit - r.debit;
       else if (inputs.has(r.account)) offset += r.credit - r.debit;
       else if (r.debit !== r.credit) mixed.push(r.account);
       if (cash.cash.has(r.account) !== cash.bankOrCash.has(r.account))
