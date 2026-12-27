@@ -283,7 +283,7 @@ const ANSWERS_SHOWN = 100;
 
 /** For the owner's page: newest first, and what waits for them however old. */
 export async function answersShown(fyo: Fyo): Promise<AskAnswerView[]> {
-  const kept = await readKept(fyo);
+  const kept = await readKept(fyo, { orAnswers: true });
   if (!kept) return [];
   const names = await personNames(fyo);
   const all = await people(fyo);
