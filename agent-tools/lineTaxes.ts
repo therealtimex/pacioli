@@ -14,6 +14,7 @@ import type { Fyo } from 'fyo';
 import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
 import { LineTaxNeededError } from 'models/baseModels/Tax/counterpartTax';
 import type { StatedLineTax } from 'models/baseModels/Tax/lineTaxes';
+import { countsAsExempt } from './taxExemption';
 import type { SaleDay } from 'models/regionalModels/vn/deliveryDay';
 import {
   AgentToolError,
@@ -41,7 +42,7 @@ export const lineTaxesSpec = (linesFrom: string, leftOut = 'keeps it') =>
           s.string({
             max: 200,
             description:
-              "The tax template's name (get_company_context.taxTemplates), or null for no tax (refused when the item has a default template).",
+              "The tax template's name (get_company_context.taxTemplates), or null for no tax. Refused when the item has a default template, but for one case, in the United States: on a sale that counts as exempt from sales tax, null is right for a line that the Human said the customer's certificate covers. Only a person can then approve the sale (a Delegate can't).",
           })
         ),
       }),
@@ -93,12 +94,19 @@ export const checkLinesOf =
     fyo: Fyo,
     stated: readonly StatedLineTax[] | undefined,
     /** A sale's date. */
-    saleOn?: string
+    saleOn?: string,
+    /** Issue 407: its customer. */
+    customer?: string
   ) =>
   async (
     items: string[],
     dayOf: (index: number) => Promise<SaleDay>
   ): Promise<void> => {
+    // Issue 407: on an exempt sale any line can be without tax.
+    if (saleOn && customer && (await countsAsExempt(fyo, customer)))
+      stated = (stated ?? []).filter(
+        ({ line, tax }) => tax !== null || !items[line - 1]
+      );
     const issues = await lineTaxIssues(
       fyo,
       items,

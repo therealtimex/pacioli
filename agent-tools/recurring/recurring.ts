@@ -252,7 +252,7 @@ async function draftThroughTool(
       issues.map((i) => ({ ...i, field: i.field ? `body.${i.field}` : 'body' }))
     );
   const out = await tool
-    .run(ctx, parsed, stubCall(who.key))
+    .run({ ...ctx, taxesUnsaid: true }, parsed, stubCall(who.key))
     .catch((err: unknown) => {
       throw recurringCutRefusal(err) ?? err;
     });

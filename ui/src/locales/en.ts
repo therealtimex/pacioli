@@ -11340,6 +11340,38 @@ export default language({
       'A batch is approved or rejected as a whole. If one of these sales shouldn’t be approved as it is, reject the whole batch and tell your agent which sale it is.',
     'exemptionMoved.personOnly':
       'A Delegate can’t approve this, because the customer no longer has the sales tax exemption that the sale has. Somebody has to look at the certificate. Decide as yourself.',
+    'taxLeftOut.title':
+      'Without the usual sales tax',
+    'taxLeftOut.line':
+      'line {line}, {item} (usually {tax})',
+    'taxLeftOut.lineSince':
+      'line {line}, {item} (usually {tax}, set after the request)',
+    'taxLeftOut.more':
+      'and {n} more',
+    'taxLeftOut.all':
+      'Show all {n} lines',
+    'taxLeftOut.fewer':
+      'Show fewer',
+    'taxLeftOut.factLine':
+      '{customer} is marked as exempt from sales tax ({certificate}), so this line has no tax: {lines}.',
+    'taxLeftOut.factLines':
+      '{customer} is marked as exempt from sales tax ({certificate}), so these lines have no tax: {lines}.',
+    'taxLeftOut.bareLine':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. This line has no tax: {lines}.',
+    'taxLeftOut.bareLines':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. These lines have no tax: {lines}.',
+    'taxLeftOut.check':
+      'A certificate has to fit the goods, not only the customer. Before you approve, check that it is valid on the day of the sale, and that it covers these goods and what the customer buys them for. If it doesn’t, reject the sale and tell your agent which lines need tax.',
+    'taxLeftOut.checkBare':
+      'No certificate is recorded: ask the customer for it before you approve. It has to fit the goods, not only the customer. If you have it, give its details to your agent, who then asks you again.',
+    'taxLeftOut.owed':
+      'Sales tax that is due but not charged may have to be paid by your company.',
+    'taxLeftOut.above':
+      'Lines of this sale leave out the usual sales tax. Read what to check before you decide.',
+    'taxLeftOut.aboveBatch':
+      'Sales in this batch leave out the usual sales tax. Read what to check before you decide.',
+    'taxLeftOut.personOnly':
+      'Only a person can approve this sale. It leaves out the usual sales tax because the customer is marked as exempt, and a person has to check that the exemption covers these goods.',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',

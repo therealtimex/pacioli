@@ -608,8 +608,10 @@ export abstract class Invoice extends Transactional {
 
   async _syncValues(data: DocValueMap) {
     await super._syncValues(data);
-    for (const row of this.items ?? [])
+    for (const row of this.items ?? []) {
       if (Number(row.quantity) > 0) this._storedAboveZero.add(row);
+      if (!row.tax) this._untaxedLines.add(row);
+    }
   }
 
   /**
@@ -641,6 +643,25 @@ export abstract class Invoice extends Transactional {
       this.isReturn &&
       (this.items ?? []).some((row) => Number(row.quantity) > 0)
     );
+  }
+
+  /**
+   * Issue 407: the lines that have no tax on purpose, though their item may
+   * have a default one: read or saved so, or said so (`leaveUntaxed`). In
+   * memory only, as a row can't tell that it was stored. It counts only while
+   * the sale itself is marked as exempt from sales tax. It decides nothing at
+   * posting: the approved content has each line's tax.
+   */
+  _untaxedLines = new WeakSet<Doc>();
+
+  isUntaxed(row: Doc) {
+    return !!this.customerTaxExempt && this._untaxedLines.has(row);
+  }
+
+  /** This line is to have no tax. Without the mark the default comes back. */
+  async leaveUntaxed(row: Doc) {
+    this._untaxedLines.add(row);
+    await row.set('tax', null);
   }
 
   /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */

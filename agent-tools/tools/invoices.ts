@@ -120,8 +120,13 @@ import {
   assertTransferWithinInvoice,
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
+import { taxSetSince } from '../taxLeftOut';
 import { recordSubmitRefusal } from '../lapse';
-import { customerExemption, exemptDefaultTax } from '../taxExemption';
+import {
+  countsAsExempt,
+  customerExemption,
+  exemptDefaultTax,
+} from '../taxExemption';
 import { assertNotTillDocument } from '../till/tillWall';
 import {
   fixedAssetLinesField,
@@ -215,7 +220,7 @@ const lineFields = (side: 'sales' | 'purchase' | 'any') => ({
   ),
   tax: s.nullable(
     s.string({ max: 200 }),
-    'Tax template name for this line (see get_company_context.taxTemplates), or null for no tax. Required. If the item carries a default tax template, the core always applies a template to that line, so null is refused for such items.'
+    'Tax template name for this line (see get_company_context.taxTemplates), or null for no tax. Required. If the item carries a default tax template, the core always applies a template to that line, so null is refused for such items. One exception, in the United States: a sales invoice that counts as exempt from sales tax can have such a line without tax. Pass null only when the Human said that the customer\'s certificate covers this line; only a person can then approve the sale (a Delegate can\'t).'
   ),
   description: s.optional(s.string({ max: 2000 })),
   unit: s.optional(
@@ -468,6 +473,15 @@ export interface InvoiceContent {
   invoiceDate?: string | null;
   /** Issue 258: when a sale was delivered (stateDeliveredOn). */
   deliveredOn?: string;
+  /**
+   * Issue 407: a sale that counts as exempt from sales tax, whose lines
+   * somebody stated: `tax: null` then holds for an item with a default tax.
+   */
+  isExemptSale?: boolean;
+  /** Issue 407: the draft takes over its customer's mark, or that it has none. */
+  takesMark?: { its: { certificate: string | null } | null };
+  /** Issue 407: a draft without the mark that its customer has by now. */
+  isDraftUnmarked?: boolean;
   /** Issue 321: an item's posted shipment's day, on a draft of one. */
   shippedOn?: Map<string, string>;
   /** Issue 371: items that the draft's receipt has at several prices. */
@@ -776,6 +790,9 @@ export async function lineTaxIssue(
     deliveredOn?: string;
     party?: string | null;
     currency?: string | null;
+    /** Issue 407: the sale counts as exempt from sales tax. */
+    isExemptSale?: boolean;
+    isDraftUnmarked?: boolean;
   },
   /** A sale's date and its line's day, for an order's or a quote's lines. */
   saleOn?: SaleOn
@@ -787,7 +804,8 @@ export async function lineTaxIssue(
           field,
           message: `Tax template "${tax}" does not exist; see get_company_context.taxTemplates`,
         };
-  if (tax !== null) return null;
+  // Issue 407: on an exempt sale the core keeps a line without tax so.
+  if (tax !== null || invoice?.isExemptSale) return null;
   const item = await loadRaw(fyo, 'Item', itemName);
   const defaultTax = item && (await itemDefaultTax(fyo, item));
   if (!defaultTax) return null;
@@ -850,7 +868,12 @@ export async function lineTaxIssue(
   // Issue 407: naming the template would charge an exempt customer.
   const exempt =
     side === 'sales' && !other && invoice.party
-      ? await exemptDefaultTax(fyo, invoice.party, item, defaultTax)
+      ? await exemptDefaultTax(
+          fyo,
+          invoice.party,
+          defaultTax,
+          invoice.isDraftUnmarked
+        )
       : null;
   if (exempt)
     return {
@@ -1179,6 +1202,8 @@ export async function validateContent(
         shipmentDate: input.shippedOn?.get(line.item),
         deliveredOn: input.deliveredOn,
         party: input.party,
+        isExemptSale: input.isExemptSale,
+        isDraftUnmarked: input.isDraftUnmarked,
       }
     );
     if (taxIssue) issues.push(taxIssue);
@@ -1636,6 +1661,13 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   if (input.dueDate !== undefined && doc.fieldMap.dueDate) {
     await doc.set('dueDate', dateFromISO(input.dueDate));
   }
+  // Issue 407: after the party, whose change sets it, and before the lines:
+  // a line can be without tax only on a sale that has the mark.
+  if (input.takesMark) {
+    const { its } = input.takesMark;
+    await doc.set('customerTaxExempt', !!its);
+    await doc.set('exemptionCertificate', its?.certificate ?? null);
+  }
   // #14: recorded on the document; the line rates are set below either way.
   await doc.set('priceList', input.priceList ?? '');
   // #15: the coupons, replaced as a list, before the lines the rules price.
@@ -1708,7 +1740,9 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
       await row.set('quantity', line.quantity);
       await row.set('rate', fyo.pesa(line.rate as string));
     }
-    await row.set('tax', line.tax ?? '');
+    if (line.tax === null && input.isExemptSale)
+      await (doc as Invoice).leaveUntaxed(row);
+    else await row.set('tax', line.tax ?? '');
     if (line.description !== undefined) {
       await row.set('description', line.description);
     }
@@ -1797,7 +1831,9 @@ export function coreChanged(
  * would save for `input` (its parsed input), built in memory the way it
  * builds it and taken through sync's steps up to the write: beforeSync,
  * the formulas with the pricing rules (#15 applies them as it saves) and
- * the validation. Nothing is written, named or cached.
+ * the validation. Nothing is written, named or cached. A recurring sale's:
+ * as in its draft, nobody said that a line has no tax (issue 407), so an
+ * exempt customer's is refused here too when its item has a usual tax.
  */
 export async function invoiceAsDrafted(
   fyo: Fyo,
@@ -1826,7 +1862,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     name: isSales ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
     kind: 'write',
     description: isSales
-      ? "Create a DRAFT sales invoice (posts nothing). Issue 407, United States: `taxExemption` says that the customer counts as exempt from sales tax, and `exemptCustomerTaxed` that lines carry tax all the same: ask the Human what it says. Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 319: for something that the customer pays ahead for several months, the line can name an account for income in advance (items[].account); the answer then has `deferredLines` (`lines` [{ line, account, byItem: the item has that account }]): tell the Human its message before request_approval."
+      ? "Create a DRAFT sales invoice (posts nothing). Issue 407, United States: `taxExemption` says that the customer counts as exempt from sales tax, and `exemptCustomerTaxed` that lines carry tax all the same: ask the Human what it says. `exemptCustomerAtZero`: lines at 0%, which the sales tax report counts as taxable: ask the Human which of them the certificate covers. Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 319: for something that the customer pays ahead for several months, the line can name an account for income in advance (items[].account); the answer then has `deferredLines` (`lines` [{ line, account, byItem: the item has that account }]): tell the Human its message before request_approval."
       : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. A line posts to its items[].account in the answer. Issue 381, Vietnam: for a fixed asset, such as a car or a machine, name its account on the line (items[].account), only when the document, the Human or their accountant says that it is one; the answer then has `fixedAssetLines` (`lines` [{ line, account, byItem: the item has that account }], `on1331`: templates that would put its VAT on 1332): tell the Human its message. It doesn\'t put the asset in the register (create_fixed_asset). For a cost of several months, the line can name an account for costs paid in advance (issue 319); the answer then has `prepaidLines`: tell the Human its message before request_approval. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
@@ -1850,6 +1886,9 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       }
 
       const content = contentFrom(schemaName, input);
+      // Issue 407: an import has null also for a tax that nobody gave.
+      if (isSales && !ctx.taxesUnsaid)
+        content.isExemptSale = await countsAsExempt(fyo, content.party);
       const rates = await validateContent(
         fyo,
         schemaName,
@@ -2025,7 +2064,7 @@ const updateInput = s.object({
   // Issue 407 (United States).
   takeExemption: s.optional(
     s.boolean(
-      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax. Given alone, with schemaName and name, it changes nothing else in the draft, and the answer shows the whole draft; `changed` is false when the draft had it already. Given with anything else, the call replaces the whole draft as always. A changed copy makes an approval of the draft out of date."
+      "United States, sales invoices only: true copies the customer's sales tax exemption, or that there is none, as it is now (set_party_sales_tax_exemption). Left out, the draft keeps the one it was made with; a change of customer copies the new customer's by itself. It changes no line's tax, but for one case: a sale that no longer counts as exempt gets its items' default taxes back on lines without tax. `totalChanged` { from, to, message } then says so: tell the Human its `message`. Given alone, with schemaName and name, it changes nothing else in the draft, and the answer shows the whole draft; `changed` is false when the draft had it already. Given with anything else, the call replaces the whole draft as always. A changed copy makes an approval of the draft out of date."
     )
   ),
 });
@@ -2088,6 +2127,16 @@ const onlyTheMark = (input: object) =>
 async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
   const { schemaName } = doc;
   const name = String(doc.name);
+  const total = (d: Doc) => moneyToString(d.grandTotal as Money);
+  const beforeTax = (d: Doc) =>
+    moneyToString(
+      ((d.taxes ?? []) as Doc[]).reduce(
+        (left, row) => left.sub(row.amount as Money),
+        d.grandTotal as Money
+      )
+    );
+  const codes = (d: Doc) =>
+    ((d.coupons ?? []) as Doc[]).map((row) => String(row.coupons));
   const hashBefore = documentHash(doc);
   const its = await customerExemption(fyo, String(doc.party));
   const customerTaxExempt = !!its;
@@ -2106,12 +2155,48 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
         modified: new Date(),
         modifiedBy: fyo.auth.session.user || DEFAULT_USER,
       });
+      // Nothing else changes, but for this: without the mark, an item's
+      // default tax is back on the lines that left it out. Stored now, not
+      // first shown when approval is asked for.
+      if (customerTaxExempt) return;
+      const unmarked = await loadDoc(fyo, schemaName, name, 'name');
+      for (const row of (unmarked.items ?? []) as Doc[]) {
+        const item = row.tax ? null : await loadRaw(fyo, 'Item', String(row.item));
+        if (!item || !(await itemDefaultTax(fyo, item))) continue;
+        await unmarked.sync();
+        return;
+      }
     });
   const saved = await loadDoc(fyo, schemaName, name, 'name');
+  // The save judged its prices again, as any save of a draft does: said apart
+  // from the tax, or a lost coupon would look like tax.
+  const net = [beforeTax(doc), beforeTax(saved)];
+  const left = codes(saved);
+  const lost = codes(doc).filter((code) => !left.includes(code));
+  const repriced =
+    net[0] === net[1]
+      ? ''
+      : ` Not all of that is tax: ${
+          lost.length
+            ? `coupon ${lost.join(', ')} no longer applies, so`
+            : 'the discounts and pricing rules were applied again as they are now, and'
+        } the total before tax has changed from ${net[0]} to ${net[1]}.`;
   return {
     result: {
       ...(await serializeInvoice(fyo, saved)),
       changed: hashBefore !== documentHash(saved),
+      ...(total(doc) === total(saved)
+        ? {}
+        : {
+            totalChanged: {
+              from: total(doc),
+              to: total(saved),
+              message: `Tell the Human: the sale no longer counts as exempt, so the usual sales tax of its items is back on it, and its total has changed from ${total(
+                doc
+              )} to ${total(saved)}.${repriced}`,
+              ...(lost.length ? { couponsLost: lost } : {}),
+            },
+          }),
       approvalsInvalidated: await outOfDate(fyo, saved),
     },
     reference: { schemaName, name },
@@ -2176,6 +2261,16 @@ export const updateDraftInvoice: WriteTool = {
 
     const content = contentFrom(schemaName, input as Record<string, unknown>);
     if (doc.currency === 'VND') content.storedRate = Number(doc.exchangeRate);
+    // Issue 407: a draft keeps its own mark, unless it gets another customer
+    // or takes over the customer's.
+    if (schemaName === SALES_INVOICE) {
+      const its = await countsAsExempt(fyo, content.party);
+      content.isExemptSale =
+        input.takeExemption || content.party !== doc.party
+          ? its
+          : !!doc.customerTaxExempt;
+      content.isDraftUnmarked = its && !content.isExemptSale;
+    }
     // Issue 321: where the goods of this draft left on a posted shipment.
     if (schemaName === SALES_INVOICE && (doc.order || doc.backReference)) {
       content.shippedOn = new Map();
@@ -2369,12 +2464,11 @@ export const updateDraftInvoice: WriteTool = {
       if (date && !content.invoiceDate) content.invoiceDate = date;
     }
 
+    if (input.takeExemption)
+      content.takesMark = {
+        its: await customerExemption(fyo, content.party),
+      };
     await applyContent(fyo, doc, content);
-    if (input.takeExemption) {
-      const its = await customerExemption(fyo, content.party);
-      await doc.set('customerTaxExempt', !!its);
-      await doc.set('exemptionCertificate', its?.certificate ?? null);
-    }
     if (fromOrder)
       for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
         await row.set('orderItem', matched[i]);
@@ -2604,6 +2698,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(await customerExemptNow(doc)),
+    ...(await taxSetSince(doc, approvalOut && 'batchId' in approvalOut ? String(approvalOut.batchId) : approvalId)),
     approval: approvalOut,
   };
 }
@@ -2612,7 +2707,7 @@ export const submitDocument: WriteTool = {
   name: 'submit_document',
   kind: 'write',
   description:
-    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why. Issue 407, United States: APPROVAL_STALE with `staleCause` CUSTOMER_EXEMPTION_CHANGED: the customer\'s sales tax exemption changed after the request, so whoever approved it hasn\'t seen that. Do what the error says; never change the customer back to make it post. EXEMPTION_ASKED_AGAIN: it was asked for again since, and only `staleCustomer.newerRequest` counts. `customerExemptNow` in the answer: the posted sale charged sales tax, and its customer is marked as exempt now: tell the Human its `message`. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about it, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. With `approvalStale` on the document, and no `toldReplies` in `details`, that approval can\'t post it any more: tell the Human the answer, and ask for approval again.',
+    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used. APPROVAL_REJECTED also when it was approved and then rejected, alone or in a batch (issue 383, `overruledBy` with the rejection and its reason): the latest decision counts. Or with `reason` JOURNAL_ENTRY_TAKEN_BACK (`notPosted`): a journal entry of its batch was rejected later, so nothing of that batch posts, as submit_batch says. Tell the Human why it was rejected before you ask again. APPROVAL_RULES_NOT_MET: approved, but the company\'s approval rules ask for somebody else now (`reason`, `rulesApply`, `whoCanApprove`); with `booksRate` { currency, rate, document } when it counts at the books\' rate, which may have risen since (issue 378). Ask for approval again, once, and tell the Human why. Issue 407, United States: APPROVAL_STALE with `staleCause` CUSTOMER_EXEMPTION_CHANGED: the customer\'s sales tax exemption changed after the request, so whoever approved it hasn\'t seen that. Do what the error says; never change the customer back to make it post. EXEMPTION_ASKED_AGAIN: it was asked for again since, and only `staleCustomer.newerRequest` counts. With `details.reason` TAX_LEFT_OUT_NEEDS_PERSON: a Delegate approved an exempt sale that leaves out an item\'s usual tax; ask again and tell the Human that they have to decide it. `customerExemptNow` in the answer: the posted sale charged sales tax, and its customer is marked as exempt now: tell the Human its `message`. `usualTaxSince`: an exempt sale posted without tax, as approved, and its item got a usual tax after approval was asked for: tell the Human its `message` too. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about it, and whoever approved it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was posted and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to post as approved. If they don\'t, or they want the draft changed, don\'t post. With `approvalStale` on the document, and no `toldReplies` in `details`, that approval can\'t post it any more: tell the Human the answer, and ask for approval again.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const { fyo } = ctx;

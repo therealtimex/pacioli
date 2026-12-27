@@ -11129,6 +11129,38 @@ export default language({
       'Một lô được duyệt hoặc từ chối toàn bộ. Nếu không nên duyệt một trong các đơn bán này như hiện tại, hãy từ chối cả lô và cho agent biết đó là đơn nào.',
     'exemptionMoved.personOnly':
       'Người được ủy quyền không duyệt được yêu cầu này, vì khách hàng không còn thông tin miễn thuế bán hàng như trên đơn bán. Cần có người xem giấy chứng nhận. Hãy quyết định với tư cách của chính bạn.',
+    'taxLeftOut.title':
+      'Không có thuế bán hàng thường áp dụng',
+    'taxLeftOut.line':
+      'dòng {line}, {item} (thường là {tax})',
+    'taxLeftOut.lineSince':
+      'dòng {line}, {item} (thường là {tax}, được đặt sau khi yêu cầu duyệt)',
+    'taxLeftOut.more':
+      'và {n} dòng khác',
+    'taxLeftOut.all':
+      'Hiện tất cả {n} dòng',
+    'taxLeftOut.fewer':
+      'Thu gọn',
+    'taxLeftOut.factLine':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nên dòng này không có thuế: {lines}.',
+    'taxLeftOut.factLines':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nên các dòng này không có thuế: {lines}.',
+    'taxLeftOut.bareLine':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Dòng này không có thuế: {lines}.',
+    'taxLeftOut.bareLines':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Các dòng này không có thuế: {lines}.',
+    'taxLeftOut.check':
+      'Giấy chứng nhận phải phù hợp với hàng hóa, không chỉ với khách hàng. Trước khi duyệt, hãy kiểm tra giấy còn hiệu lực vào ngày bán, và áp dụng cho số hàng này cũng như mục đích mua của khách. Nếu không, hãy từ chối đơn bán và cho agent biết dòng nào cần tính thuế.',
+    'taxLeftOut.checkBare':
+      'Chưa ghi giấy chứng nhận nào: hãy hỏi khách hàng trước khi duyệt. Giấy phải phù hợp với hàng hóa, không chỉ với khách hàng. Nếu bạn đã có giấy, hãy đưa thông tin cho agent; agent sẽ hỏi lại bạn.',
+    'taxLeftOut.owed':
+      'Thuế bán hàng phải thu mà không thu thì công ty của bạn có thể phải tự nộp.',
+    'taxLeftOut.above':
+      'Có dòng trên đơn bán này không tính thuế bán hàng thường áp dụng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'taxLeftOut.aboveBatch':
+      'Có đơn bán trong lô này không tính thuế bán hàng thường áp dụng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'taxLeftOut.personOnly':
+      'Chỉ một người thật mới duyệt được đơn bán này. Đơn không tính thuế bán hàng thường áp dụng vì khách hàng được đánh dấu miễn thuế, và cần có người kiểm tra việc miễn thuế có áp dụng cho số hàng này không.',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',

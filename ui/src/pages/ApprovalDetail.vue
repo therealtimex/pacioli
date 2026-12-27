@@ -141,6 +141,7 @@ import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
+import TaxLeftOutNotice from '../components/TaxLeftOutNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
@@ -1299,6 +1300,12 @@ const ratesAbove = computed(
               v-if="approval.exemptionMoved"
               :notes="[approval.exemptionMoved]"
             />
+            <!-- Issue 407: its lines without their item's usual tax. -->
+            <TaxLeftOutNotice
+              v-if="approval.taxLeftOut"
+              :notes="[approval.taxLeftOut]"
+              :decided="!!approval.decision"
+            />
             <!-- Issue 405: its goods may be invoiced or shipped already. -->
             <MaybeTwiceNotice
               v-if="approval.maybeTwice"
@@ -1646,6 +1653,12 @@ const ratesAbove = computed(
               :text="t('exemptionMoved.above')"
               target="exemption-moved-heading"
             />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.taxLeftOut"
+              :title="t('taxLeftOut.title')"
+              :text="t('taxLeftOut.above')"
+              target="tax-left-out-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.maybeTwice"
@@ -1795,6 +1808,7 @@ const ratesAbove = computed(
               :person-only="approval.schemaName === 'Budget'"
               :rejected-by-person="!!approval.needsPerson"
               :exemption-moved="!!approval.exemptionMoved?.needsPerson"
+              :tax-left-out="!!approval.taxLeftOut"
               :by-rules="!!approval.rulesApply?.length"
               :rules-reason="
                 rulesReason(approval, session.credential, {

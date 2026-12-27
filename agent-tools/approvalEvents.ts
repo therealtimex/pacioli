@@ -32,7 +32,9 @@ export type ApprovalEventKind =
   | 'submitRefused'
   | 'lapsed'
   | 'pricesPaid'
-  | 'customerExemption';
+  | 'customerExemption'
+  /** Issue 407: the default taxes that a request's exempt sales leave out. */
+  | 'taxLeftOut';
 
 /**
  * The refusals at submit that make an approved draft discardable: a core or

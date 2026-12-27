@@ -1344,6 +1344,8 @@ export interface ApprovalView extends RulesView {
   maybeTwice?: MaybeTwiceView;
   /** Issue 407: its customer's sales tax exemption now. Display only. */
   exemptionMoved?: ExemptionMovedView;
+  /** Issue 407: its lines without their item's usual tax. */
+  taxLeftOut?: TaxLeftOutView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -2542,6 +2544,18 @@ export interface ExemptionMovedView {
   words: { en: string; vi: string; pl: string };
 }
 
+/**
+ * Issue 407 (United States): lines of an exempt sale that have no tax, though
+ * their item has a default one: only a person approves it. As the request
+ * kept them, or as it is now.
+ */
+export interface TaxLeftOutView {
+  customer: string;
+  certificate: string | null;
+  /** 1-based, with the item's usual tax; `since`: set after the request. */
+  lines: { line: number; item: string; tax: string; since?: true }[];
+}
+
 /** Issue 215: a draft under review that posting would refuse now. */
 export interface CantPostView {
   schemaName: string;
@@ -2890,6 +2904,8 @@ export interface BatchView extends RulesView {
     schemaName: string;
     name: string;
   } & ExemptionMovedView)[];
+  /** Issue 407: as taxLeftOut, by document. */
+  taxesLeftOut?: ({ schemaName: string; name: string } & TaxLeftOutView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */

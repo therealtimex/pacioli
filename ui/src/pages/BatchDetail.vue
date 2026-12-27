@@ -118,6 +118,7 @@ import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
+import TaxLeftOutNotice from '../components/TaxLeftOutNotice.vue';
 import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
@@ -1436,6 +1437,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.exemptionsMoved?.length"
             :notes="batch.exemptionsMoved"
           />
+          <!-- Issue 407: sales without their items' usual tax. -->
+          <TaxLeftOutNotice
+            v-if="batch.taxesLeftOut?.length"
+            :notes="batch.taxesLeftOut"
+            :decided="!!batch.decision"
+          />
           <!-- Issue 405: its goods may be invoiced or shipped already. -->
           <MaybeTwiceNotice
             v-if="batch.maybeTwices?.length"
@@ -2209,6 +2216,17 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :text="t('exemptionMoved.above')"
               target="exemption-moved-heading"
             />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.taxesLeftOut?.length
+              "
+              :title="t('taxLeftOut.title')"
+              :text="t('taxLeftOut.aboveBatch')"
+              target="tax-left-out-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="
@@ -2409,6 +2427,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :exemption-moved="
                 !!batch.exemptionsMoved?.some((n) => n.needsPerson)
               "
+              :tax-left-out="!!batch.taxesLeftOut?.length"
               :by-rules="!!batch.rulesApply?.length"
               :rules-reason="
                 rulesReason(batch, session.credential, {

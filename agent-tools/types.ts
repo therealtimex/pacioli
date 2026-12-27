@@ -5,6 +5,11 @@ import { AgentCallStore, CallHandle } from './store';
 export interface ToolContext {
   fyo: Fyo;
   store: AgentCallStore;
+  /**
+   * An import or a recurring document (issue 407): a line without tax wasn't
+   * said for this sale, so an item's usual tax isn't left out for it.
+   */
+  taxesUnsaid?: true;
 }
 
 export interface WriteOutcome<R = unknown> {

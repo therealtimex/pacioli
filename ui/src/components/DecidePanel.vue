@@ -102,6 +102,8 @@ const props = defineProps<{
   rejectedByPerson?: boolean;
   /** Issue 407: a sale has an exemption that its customer doesn't: likewise. */
   exemptionMoved?: boolean;
+  /** Issue 407: a sale leaves out an item's usual sales tax: likewise. */
+  taxLeftOut?: boolean;
   /**
    * Issue 359: an approval rule applies: a Delegate meets none, so Approve
    * isn't offered to one either, with its own words.
@@ -323,6 +325,7 @@ const personOnlyHidesApprove = computed(
       props.personOnly ||
         props.rejectedByPerson ||
         props.exemptionMoved ||
+        props.taxLeftOut ||
         props.byRules
     ) &&
     decider.kind === 'delegate'
@@ -830,6 +833,8 @@ async function send() {
                 : 'rejectedBefore.draft.personOnlyHere'
               : exemptionMoved
               ? 'exemptionMoved.personOnly'
+              : taxLeftOut
+              ? 'taxLeftOut.personOnly'
               : 'rules.request.delegate'
           )
         }}</Notice
