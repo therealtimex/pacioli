@@ -490,7 +490,7 @@ interface Taken {
  * declared imports, and last other VAT on imports. But where declared ones were
  * named, a [38] that is exactly the sum of one of the three is of that one.
  */
-function told(filed: FiledReturn) {
+function told(filed: Pick<FiledReturn, 'last'>) {
   const { snapshot } = filed.last;
   const named = [...(snapshot?.named ?? [])].sort((a, b) =>
     vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate)
@@ -532,12 +532,19 @@ function told(filed: FiledReturn) {
   return { favour: of('favour'), against: of('against') };
 }
 
-const importsIn = (filed: FiledReturn): Both => {
+const importsIn = (filed: Pick<FiledReturn, 'last'>): Both => {
   const { favour, against } = told(filed);
   return {
     favour: favour.declared.had + favour.imports.had,
     against: against.imports.had,
   };
+};
+
+/** What one return changes in [43] by VAT on imports; null: not said. */
+const importsOf = (row: FiledRow): Units | null => {
+  const own = filedLine(row, '24a');
+  const { favour, against } = importsIn({ last: row });
+  return own === null ? null : own + favour - against;
 };
 
 /** VAT on imports that a period's own return has now as a later one had it. */
@@ -550,8 +557,9 @@ interface MovedTwice {
 
 /**
  * [37] and [38] name no period for VAT on imports. A supplementary return that
- * then changes [24a] of the import's own period changes [43] by the same VAT:
- * as much of it as a later return had moved before is that later one's. So it
+ * then changes [24a] of the import's own period changes [43] by the same VAT,
+ * as does one that has another [37] or [38] for imports than before: as much of
+ * it as a later return had moved before is that later one's. So it
  * is taken in for the period, as a bill's is, and is VAT on imports no more:
  * on one side alone it would be paid or deducted twice. The oldest first.
  *
@@ -567,14 +575,14 @@ function movedTwice(filed: FiledReturns): MovedTwice[] {
   for (const of of all) {
     // A later [22] from the books: its [43] goes on nowhere.
     if (of.rows.length < 2 || resetAfter(records, of.to)) continue;
-    const now = filedLine(of.last, '24a');
+    const now = importsOf(of.last);
     const done = none();
     for (const by of filed.all) {
       const room = left.get(by);
       if (by.from <= of.from || by.last.root > of.last.root || !room) continue;
       // The return for the period that stood when the later one was saved.
       const then = of.rows.filter((x) => x.root < by.last.root).pop();
-      const was = filedLine(then ?? of.first, '24a');
+      const was = importsOf(then ?? of.first);
       if (now === null || was === null) continue;
       const change = twoWays(now - was);
       for (const way of WAYS) {
