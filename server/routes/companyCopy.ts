@@ -62,7 +62,10 @@ async function shown(fyo: Fyo, s: CopyState) {
       documents: mark.documents,
     },
     passkeys: await anyPasskeyIn(fyo),
-    leaves: mark && (await whatCopyLeaves(fyo, mark)),
+    leaves:
+      mark || s.undecided === 'booksInCopyPlace'
+        ? await whatCopyLeaves(fyo, mark)
+        : null,
     /** Posted while it was a copy, and in the books now. */
     wasCopy: mark ? null : await postedAsCopy(fyo),
     /** Making it the books replaces both keys. */

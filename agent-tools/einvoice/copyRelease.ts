@@ -6,6 +6,10 @@
  * both are held, e-invoicing goes off, and the owner releases each one by the
  * retry, or doesn't.
  *
+ * A file without a mark that is made the books where a copy was is an older
+ * file of the books, or another one: what is on its way in it may have been
+ * sent since. It is held as well, and nothing was posted as a copy.
+ *
  * What was posted as a copy is in the record of the act. The sweep (issues.ts)
  * holds an invoice named there, whenever e-invoicing is turned on.
  */
@@ -45,9 +49,9 @@ export interface CopyLeaves {
 /** What the owner reads before deciding. */
 export async function whatCopyLeaves(
   fyo: Fyo,
-  mark: Pick<CopyMark, 'at'>
+  mark: Pick<CopyMark, 'at'> | null
 ): Promise<CopyLeaves> {
-  const documents = await postedBetween(fyo, { from: mark.at });
+  const documents = mark ? await postedBetween(fyo, { from: mark.at }) : [];
   const dates = documents.map((d) => d.date).sort();
   return {
     posted: documents.length,
@@ -60,11 +64,11 @@ export async function whatCopyLeaves(
 /** Holds them and turns e-invoicing off; what it answers is recorded. */
 export async function releaseCopy(
   fyo: Fyo,
-  mark: CopyMark
+  mark: CopyMark | null
 ): Promise<CopyLeaves & { held: string[] }> {
   const leaves = await whatCopyLeaves(fyo, mark);
   for (const r of await onItsWay(fyo)) await holdIssue(fyo, r);
-  const held = await invoicesSince(fyo, mark.at);
+  const held = mark ? await invoicesSince(fyo, mark.at) : [];
   if (leaves.einvoicing) {
     await fyo.db.update(ModelNameEnum.AccountingSettings, {
       // Off; a setting's value can't be stored as null.

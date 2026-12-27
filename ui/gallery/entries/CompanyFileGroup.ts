@@ -180,6 +180,24 @@ export default defineEntry({
       }),
     },
     {
+      id: 'older-books',
+      kind: 'other',
+      label: 'Older books where a copy was: e-invoices on their way are held',
+      alone: true,
+      render: group(
+        {
+          ...UNMARKED,
+          leaves: {
+            posted: 0,
+            lastDate: null,
+            onTheirWay: 2,
+            einvoicing: true,
+          },
+        },
+        [B('books')]
+      ),
+    },
+    {
       id: 'books-keys-before',
       kind: 'other',
       label: 'Made the books: a copy knows the keys',

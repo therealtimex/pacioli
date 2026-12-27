@@ -26,6 +26,8 @@ import {
   postedAsCopy,
   wasCopy,
   withInCopy,
+  Place,
+  setPlaceMemory,
 } from '../companyCopy';
 import { releaseCopy, whatCopyLeaves } from '../einvoice/copyRelease';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
@@ -404,6 +406,60 @@ test('376: what was posted while it was a copy, for the owner’s pages', async 
     'both times, the latest dated first'
   );
   t.ok(both.until > first.until);
+});
+
+test('376: older books, without a mark, where a copy was', async (t) => {
+  await fyo.singles.AccountingSettings!.setAndSync({
+    einvoiceProvider: 'fake',
+  } as never);
+  await sweep(fyo);
+  await runWorker(fyo, deps);
+  const name = await posted('2026-04-20');
+  t.deepEqual(await sweep(fyo), [name], 'on its way in the file');
+  const sends = fake.sends.length;
+  let place: Place = { was: 'copy', id: 'aa', name: 'Trial', ownKeys: [] };
+  setPlaceMemory({ read: () => place, write: (_, p) => void (place = p) });
+  try {
+    t.equal((await companyCopy(fyo)).undecided, 'booksInCopyPlace');
+    const leaves = {
+      posted: 0,
+      lastDate: null,
+      onTheirWay: 1,
+      einvoicing: true,
+    };
+    t.deepEqual(await whatCopyLeaves(fyo, null), leaves, 'said before');
+    const before = await wasCopy(fyo);
+    await makeTheBooks(
+      fyo,
+      by,
+      (m) => releaseCopy(fyo, m),
+      () => t.fail('no copy knows the keys')
+    );
+    t.deepEqual(place, { was: 'books' });
+    t.equal(await einvoiceSettings(fyo), null, 'e-invoicing is off');
+    t.equal((await states())[name], 'held');
+    t.deepEqual(await wasCopy(fyo), before, 'it never was a copy');
+    const [act] = (await fyo.db.getAllRaw('ApproverAction', {
+      fields: ['detail'],
+      filters: { action: 'unmark_company_copy' },
+      orderBy: 'created',
+      order: 'desc',
+      limit: 1,
+    })) as { detail: string }[];
+    const { markedAt, held } = JSON.parse(act.detail) as Any;
+    t.deepEqual([markedAt, held], [undefined, []], 'nothing posted as a copy');
+  } finally {
+    setPlaceMemory(null);
+  }
+  await fyo.singles.AccountingSettings!.setAndSync({
+    einvoiceProvider: 'fake',
+  } as never);
+  await sweep(fyo);
+  await runWorker(fyo, deps);
+  t.equal(fake.sends.length, sends, 'turned on again: it is still held');
+  await retryIssue(fyo, name, by);
+  await runWorker(fyo, deps);
+  t.equal((await states())[name], 'issued', 'released by the owner');
 });
 
 test('376: a stock transfer in a copy has no accounting rows', async (t) => {

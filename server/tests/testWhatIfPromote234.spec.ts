@@ -812,6 +812,29 @@ test('a copy that changes while it is read: refused, nothing written (WHATIF_COP
     }
   );
   t.equal(opened, 0, 'changed during the backup: the snapshot is never opened');
+  // better-sqlite3 says done, with no file, where another holds the copy.
+  const Driver = (await import('better-sqlite3')).default.prototype as Any;
+  const { backup } = Driver;
+  const noFile = await changedBetween(
+    () => {
+      Driver.backup = () => Promise.resolve({ totalPages: 0 });
+      setWhatIfOpener(async (file) => {
+        opened++;
+        return openWhatIfFyo(file);
+      });
+    },
+    () => {
+      Driver.backup = backup;
+      setWhatIfOpener(openWhatIfFyo);
+    }
+  );
+  t.equal(opened, 0, 'no file was made: nothing is opened');
+  t.match(noFile.message, /no such file/, 'and it stops');
+  t.deepEqual(
+    [noFile.tables, noFile.left],
+    [afterBackup.tables, afterBackup.left],
+    'nothing is changed or left, as above'
+  );
   t.ok(
     afterBackup.message.includes('while its snapshot was being made'),
     'and the refusal says when'

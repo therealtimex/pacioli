@@ -21,7 +21,7 @@
  *   on that runner are 9 shards, 3 at once, where 3 of 390 files ran out of
  *   memory.
  */
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -396,6 +396,58 @@ test('test.sh --shards 2: one summary; a deliberately failing test is named, and
   );
   t.end();
 });
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+  test(`testShards.js stopped by ${signal}: its shards end too`, async (t) => {
+    // Each shard names its process, then would run for a minute.
+    const pids = path.join(dir, `pids-${signal}`);
+    fs.mkdirSync(pids);
+    const slow = ['a', 'b'].map((name) =>
+      spec(
+        `slow-${signal}-${name}.spec.cjs`,
+        `test('goes on', (t) => {
+  require('fs').writeFileSync(${JSON.stringify(
+    path.join(pids, name)
+  )}, String(process.pid));
+  setTimeout(() => t.end(), 60000);
+});`
+      )
+    );
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PACIOLI_TEST_SHARDS_ASKED: '2',
+    };
+    delete env.PACIOLI_TEST_TIMES;
+    const run = spawn(
+      process.execPath,
+      [path.join(ROOT, 'scripts', 'testShards.js'), ...slow],
+      { cwd: ROOT, env, stdio: 'ignore' }
+    );
+    const ended = new Promise((resolve) => run.on('exit', resolve));
+    const until = async (done: () => boolean, ms: number) => {
+      for (const end = Date.now() + ms; !done() && Date.now() < end; )
+        await new Promise((r) => setTimeout(r, 100));
+      return done();
+    };
+    const lives = (pid: number) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const files = slow.map((_, i) => path.join(pids, 'ab'[i]));
+    const written = (f: string) =>
+      fs.existsSync(f) && !!fs.readFileSync(f, 'utf8');
+    const began = await until(() => files.every(written), 60000);
+    t.ok(began, 'both shards run');
+    const shardPids = files.filter(written).map((f) => +fs.readFileSync(f));
+    t.ok(shardPids.every(lives), 'and are alive');
+    run.kill(signal);
+    t.equal(await ended, 130, 'the run ends with 130');
+    t.ok(await until(() => !shardPids.some(lives), 5000), 'no shard goes on');
+    for (const pid of shardPids.filter(lives)) process.kill(pid, 'SIGKILL');
+  });
 
 test('test.sh --shards 2: a shard whose process is killed fails the run', (t) => {
   const ok = spec(

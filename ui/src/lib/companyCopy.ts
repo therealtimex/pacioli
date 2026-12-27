@@ -30,7 +30,10 @@ export interface CompanyFileView {
   booksNeedNewKeys: boolean;
   /** Posted while this file was a copy; null for one that never was. */
   wasCopy: PostedAsCopyView | null;
-  /** What taking the mark off would leave; null without one. */
+  /**
+   * What making it the books would leave; null for the books. Nothing is
+   * posted as a copy in a file that has no mark.
+   */
   leaves: null | {
     posted: number;
     lastDate: string | null;
