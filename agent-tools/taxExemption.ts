@@ -64,7 +64,7 @@ export async function exemptDefaultTax(
     (await fyo.getValue('ItemGroup', String(item.itemGroup), 'tax'));
   const second =
     'make a second item for exempt sales with create_item (tax: null, the same accounts), use it on this line, and tell the Human that you made it and that it is for exempt customers only';
-  const takeOff = `this one is kept in stock, so its default has to come off while the sale is made. Ask the Human, and do it only if they say so: update_item (tax: null), draft this sale, and once it is posted, update_item (tax: "${tax}") again. Put back earlier, the tax is on this sale too. In between the till sells the item without tax to everybody, and nothing refuses another customer's line without tax: name the tax on each`;
+  const takeOff = `this one is kept in stock, so its default has to come off while the sale is made. Ask the Human, and do it only if they say so: update_item (tax: null), draft this sale, and once it is posted, update_item (tax: "${tax}") again. Put back earlier, the tax is on this sale too. If the till sold the item in between, put the tax back only when the till's closing is posted too. In between the till sells the item without tax to everybody, and nothing refuses another customer's line without tax: name the tax on each`;
   const none =
     "this one is kept in stock and its item group has a tax, which no tool takes off. Tell the Human that Pacioli can't draft this line without tax yet; their accountant says how to record the sale. Don't use a 0% template instead";
   return `${party} is marked as exempt from sales tax (${

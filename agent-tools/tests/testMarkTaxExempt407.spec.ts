@@ -708,6 +708,7 @@ test('an item with a default tax, for an exempt customer: the way to no tax', as
     stock.message,
     'Ask the Human, and do it only if they say so: update_item (tax: null)',
     'once it is posted, update_item (tax: "FL 6%") again',
+    "put the tax back only when the till's closing is posted too",
     'the till sells the item without tax to everybody'
   );
   t.notOk(/create_item/.test(stock.message), 'no second item');
