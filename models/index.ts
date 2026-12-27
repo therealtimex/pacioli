@@ -4,6 +4,7 @@ import { Account } from './baseModels/Account/Account';
 import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
 import { PurchasePaymentAnswer } from './regionalModels/vn/PurchasePaymentAnswer';
+import { VatReturnFiling } from './regionalModels/vn/VatReturnFiling';
 import { ApprovalRuleSet } from './baseModels/ApprovalRuleSet/ApprovalRuleSet';
 import { ApproverAction } from './baseModels/ApproverAction/ApproverAction';
 import {
@@ -119,6 +120,7 @@ export const models = {
   OwnerNotice,
   FixedAssetMatch,
   PurchasePaymentAnswer,
+  VatReturnFiling,
   InvoiceNowFile,
   Address,
   Batch,

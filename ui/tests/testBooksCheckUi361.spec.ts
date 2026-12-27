@@ -610,7 +610,7 @@ const NO_WORDS = new Set(
   producedBy withdrawnBy withdrawActionId by at
   parent parentSchemaName parentFieldname lft rgt key rowName sourceRow run
   referenceType sourceType targetType targetName documentType backupPath
-  sheetSha256 letterSha256 fingerprint
+  sheetSha256 letterSha256 fingerprint snapshot digest
   outstandingAmount hasBatch batchSeries hasSerialNumber serialNumberSeries
   datafromErp hasBalances lineCount fundingSource
   action allocations acknowledged inClosedPeriod component movement mapping
@@ -969,10 +969,16 @@ test('361 page: accounts, customers and settings, what they moved and what to do
 
 test('361 page: whom to ask before paying, the lock, and what is gone', async (t) => {
   const w = words('en');
-  const shows = async (documents: One[], country?: string) => {
-    const { page } = await panel([
-      { ...BASICS, documents, count: documents.length },
-    ]);
+  const shows = async (
+    documents: One[],
+    country?: string,
+    lang: Lang = 'en'
+  ) => {
+    const { page } = await panel(
+      [{ ...BASICS, documents, count: documents.length }],
+      undefined,
+      lang
+    );
     if (country) {
       ses().session.companyView = { country } as Any;
       await settle(3);
@@ -1070,6 +1076,37 @@ test('361 page: whom to ask before paying, the lock, and what is gone', async (t
     choice.includes(`${w['booksCheck.basic.table.TaxFilingChoice']} 0001`),
     `its words first: ${choice}`
   );
+  // Issue 403: the owner's record of a filed VAT return.
+  const FILED = { period: '2026-08', kind: 'first', filedOn: '2026-09-18' };
+  for (const lang of LANGS) {
+    const ww = words(lang);
+    const filing = (was: Any, is: Any) =>
+      shows(
+        [
+          basic('decision', 'VatReturnFiling', '3', [
+            changed('VatReturnFiling', was, is),
+          ]),
+        ],
+        undefined,
+        lang
+      );
+    const figures = await filing(
+      { ...FILED, figures: '{"40":"1250000","43":"0"}' },
+      { ...FILED, figures: '{"40":"250000","43":"0"}' }
+    );
+    t.ok(
+      /\[40\] 1\D?250\D000, \[43\] 0.*\[40\] 250\D000, \[43\] 0/.test(figures),
+      `${lang}: ${figures}`
+    );
+    t.ok(figures.includes(ww['booksCheck.basic.table.VatReturnFiling']));
+    for (const kind of ['resent', 'supplementary', 'corrected', 'undone']) {
+      const said = await filing({ kind: 'first' }, { kind });
+      for (const k of ['first', kind])
+        t.ok(said.includes(ww[`booksCheck.basic.value.kind.${k}`]), said);
+    }
+    const cut = await filing({ figures: '{"40":"1' }, { figures: '{"40":"2' });
+    t.ok(cut.includes(ww['booksCheck.basic.otherwise']), `${lang}: ${cut}`);
+  }
 });
 
 test('361 notice: accounts and settings stand on every return, without a value', async (t) => {

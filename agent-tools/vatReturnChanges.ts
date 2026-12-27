@@ -268,7 +268,7 @@ export const was22Words = (
 export const unnamedVatWords = (entries: string[], amount: string) =>
   `${namedDocuments(
     entries
-  )} took VAT off 33311 without naming a contractor. Going by what was due, ${amount} of it is counted as VAT withheld for foreign contractors. Ask the owner what was paid: the tax payment slip says which tax it was. If it was the contractors' VAT, [22] from the books is right. If all of it was the company's own VAT, [22] is too low by up to ${amount}: ask the owner for [43] of the last return filed and give it as carriedForwardIn. The entries themselves don't need to change. For the next payment of a contractor's VAT, link the voucher that withheld it (the entry's links).`;
+  )} took VAT off 33311 without naming a contractor. Going by what was due, ${amount} of it is counted as VAT withheld for foreign contractors. Ask the owner what was paid: the tax payment slip says which tax it was. If it was the contractors' VAT, [22] from the books is right. If all of it was the company's own VAT, [22] is too low by up to ${amount}: ask the owner for [43] of the return for the period just before this one, as first filed, and give it as carriedForwardIn. The entries themselves don't need to change. For the next payment of a contractor's VAT, link the voucher that withheld it (the entry's links).`;
 
 /** Issue 298: the contractors, or their terms, changed after the deadline. */
 export const contractorSetupWords = (

@@ -217,6 +217,7 @@ import {
 import { householdTaxCard } from './householdTax';
 import { microRevenueTaxPage } from './microRevenueTaxPage';
 import { carLimitPage } from './carLimitPage';
+import { vatFiledPage } from './vat/setVatFiled';
 import { cooperativeRevenueTaxPage } from './cooperativeRevenueTaxPage';
 import { savedCoopRevenueChoice } from './cooperativeRevenueTax';
 import { landlordView } from './landlordTax';
@@ -541,6 +542,8 @@ export const VIEW_ROUTES = [
   'vat-invoices',
   // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
   'vat-return',
+  // Issue 403: a period's return as it was filed.
+  'vat-filed',
   // Issue 287: purchases whose VAT isn't where the VAT method puts it.
   'purchase-vat',
   'pit-return',
@@ -1628,6 +1631,9 @@ const vatReturnQuery = s.object({
   takenOver: amountParam('[39a]'),
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
+});
+const vatFiledQuery = s.object({
+  period: s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
 });
 // #120 task inf0 (lic): the party whose older invoices are listed.
 const olderIdentityQuery = s.object({
@@ -3535,7 +3541,27 @@ const ROUTES: Record<
     const vatReturn = await read(fyo, 'get_vat_return', defined(q));
     // Issue 381: only with a bill that has a car over the limit.
     const cars = await carLimitPage(fyo, q.period, vatReturn as never);
-    return { vatReturn, ...(cars ? { carLimitPage: cars } : {}) };
+    // Issue 403: once the period has ended, whether this return is recorded as
+    // filed, by the return just worked out.
+    const filed = await vatFiledPage(
+      fyo,
+      q.period,
+      Object.keys(defined(q)).length === 1 ? (vatReturn as never) : undefined
+    );
+    return {
+      vatReturn,
+      ...(cars ? { carLimitPage: cars } : {}),
+      ...(filed.ended ? { vatFiledPage: filed } : {}),
+    };
+  },
+
+  // Issue 403: what was filed, and what the form for it needs to ask.
+  async 'vat-filed'(fyo, query) {
+    const q = parse<InferShape<typeof vatFiledQuery.shape>>(
+      vatFiledQuery,
+      query
+    );
+    return { vatFiled: await vatFiledPage(fyo, q.period) };
   },
 
   // Issue 287: the tool's answer as it is; csv for the page's download.

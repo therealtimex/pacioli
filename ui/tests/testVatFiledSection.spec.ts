@@ -1,0 +1,319 @@
+/**
+ * Issue 403: the part of the VAT return's page on the return as it was filed,
+ * on synthetic records (ui/gallery/sample/vatFiled.ts), the server mocked: what
+ * it shows, what it checks before saving, and what it sends.
+ */
+import path from 'path';
+import test from 'tape';
+import {
+  FILED,
+  FILED_BEFORE_MISSING,
+  FILED_LEFT_OUT,
+  FILED_NONE,
+  FILED_ONLY_43,
+  FILED_OVERLAPS,
+  FILED_TWICE,
+  FILED_UNREAD,
+  FILED_WRONG,
+} from '../gallery/sample/vatFiled';
+import type { Lang } from '../src/lib/i18n';
+import { besideFiled, furtherKind, typedDong } from '../src/lib/vatFiled';
+import type { VatFiledPage } from '../src/lib/vatFiled';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const SECTION = path.resolve(
+  __dirname,
+  '../src/components/VatFiledSection.vue'
+);
+
+let before: GlobalsBefore | null = null;
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+
+let sent: Any[] = [];
+let answer: () => unknown = () => ({ changed: true });
+async function show(
+  page: VatFiledPage,
+  o: { owner?: boolean; lang?: Lang } = {}
+) {
+  const s = ses();
+  s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, { lang: o.lang ?? 'en' });
+  sent = [];
+  answer = () => ({ changed: true });
+  let reloads = 0;
+  const root = (await mountPage(SECTION, {
+    props: {
+      page,
+      owner: o.owner ?? true,
+      reload: async () => {
+        reloads++;
+      },
+    },
+    mocks: {
+      'lib/useApi': {
+        api: {
+          setApprovalSettings: async (_t: string, body: Any) => {
+            sent.push(body);
+            const out = answer();
+            if (out instanceof Error) throw out;
+            return out;
+          },
+        },
+        token: () => 'synthetic-owner-key',
+        handleError: (e: Error) => e.message,
+      },
+    },
+  })) as Any;
+  return { root: (root.root ?? root) as TestNode, reloads: () => reloads };
+}
+const all = (root: TestNode, name: string) =>
+  allNodes(root).filter((n) => n.props?.['data-test'] === name);
+const flat = (n?: TestNode) => (n ? textOf(n).replace(/\s+/g, ' ').trim() : '');
+async function fire(n: TestNode | undefined, event: string, e: Any = {}) {
+  if (!n) throw new Error(`no node for ${event}`);
+  const f = n.props[event] as Any;
+  for (const one of Array.isArray(f) ? f : [f])
+    await one({ preventDefault() {}, stopPropagation() {}, ...e });
+  await settle(6);
+}
+const click = (root: TestNode, name: string) =>
+  fire(all(root, name)[0], 'onClick');
+const type = (root: TestNode, line: string, value: string) => {
+  const row = all(root, 'vat-filed-line').find(
+    (n) => n.props['data-line'] === line
+  );
+  return fire(row && all(row, 'vat-filed-figure')[0], 'onInput', {
+    target: { value },
+  });
+};
+const onDay = (root: TestNode, value: string) =>
+  fire(all(root, 'vat-filed-day')[0], 'onInput', { target: { value } });
+const tick = (root: TestNode, name: string, checked = true) =>
+  fire(all(root, name)[0], 'onChange', { target: { checked } });
+const submit = (root: TestNode, name = 'vat-filed-form') =>
+  fire(all(root, name)[0], 'onSubmit');
+const lines = (root: TestNode) =>
+  all(root, 'vat-filed-line').map((n) => n.props['data-line']);
+const difference = (root: TestNode) =>
+  flat(all(root, 'vat-filed-difference')[0]);
+
+test('issue 403 ui: what stands beside the typed figures', (t) => {
+  const s = (x: { '40': bigint; '43': bigint }) => [
+    Number(x['40']),
+    Number(x['43']),
+  ];
+  t.deepEqual(s(besideFiled('50.00', {})), [50, 0]);
+  t.deepEqual(s(besideFiled('-50.00', {})), [0, 50]);
+  t.deepEqual(s(besideFiled('50.00', { '38': 70n })), [0, 20]);
+  t.deepEqual(s(besideFiled('-50.00', { '37': 70n, '42': 0n })), [20, 0]);
+  t.deepEqual(s(besideFiled('50.00', { '40b': 20n })), [30, 0]);
+  t.deepEqual(s(besideFiled('-50.00', { '42': 40n })), [0, 10]);
+  t.equal(typedDong('17.000.000'), 17000000n);
+  t.equal(typedDong(''), null, 'nothing is no zero');
+  t.equal(typedDong('-5'), null);
+  t.equal(typedDong('-5', true), -5n, '[24a] can be below zero');
+  t.equal(furtherKind(FILED, '2026-09-21', false), 'resent');
+  t.equal(furtherKind(FILED, '2026-09-22', false), 'supplementary');
+  t.equal(furtherKind(FILED, '2026-09-22', true), 'resent');
+  t.equal(furtherKind(FILED_TWICE, '2026-09-21', false), 'supplementary');
+  t.end();
+});
+
+test('issue 403 ui: the first record', async (t) => {
+  const { root, reloads } = await show(FILED_NONE);
+  t.match(flat(root), /No filing recorded in Pacioli/);
+  await click(root, 'vat-filed-record');
+  t.deepEqual(lines(root), ['24a', '40', '43'], 'what this return needs');
+  await submit(root);
+  t.equal(sent.length, 0, 'nothing typed, nothing sent');
+  t.match(flat(all(root, 'vat-filed-form')[0]), /Enter the day it was filed/);
+  t.match(flat(all(root, 'vat-filed-form')[0]), /0 if there was none/);
+  await onDay(root, '2026-08-31');
+  await type(root, '24a', '33,000,000');
+  await type(root, '40', '17.000.000');
+  await type(root, '43', '0');
+  t.match(difference(root), /\[40\] is 33[.,]000[.,]000.* less than Pacioli/);
+  await submit(root);
+  t.equal(sent.length, 0, 'a day in the period itself');
+  await onDay(root, '2026-09-18');
+  await type(root, '43', '5');
+  await submit(root);
+  t.equal(sent.length, 0, 'tax to pay and a credit');
+  await type(root, '43', '0');
+  await submit(root);
+  t.equal(sent.length, 1);
+  t.deepEqual(sent[0].vatFiled, {
+    period: '2026-08',
+    kind: 'first',
+    filedOn: '2026-09-18',
+    figures: { '24a': '33000000', '40': '17000000', '43': '0' },
+    shown: { '40': '50000000', '43': '0' },
+  });
+  t.equal(sent[0].approverKind, 'human');
+  t.equal(reloads(), 1);
+  t.match(
+    flat(all(root, 'vat-filed-status')[0]),
+    /Nothing was sent to the tax office/
+  );
+  t.end();
+});
+
+test('issue 403 ui: a refund, a project, and the lines Pacioli named', async (t) => {
+  const { root } = await show(FILED_BEFORE_MISSING);
+  t.match(flat(all(root, 'vat-filed-before')[0]), /July 2026/);
+  await click(root, 'vat-filed-record');
+  t.deepEqual(lines(root), ['24a', '38', '40', '43']);
+  t.match(flat(all(root, 'vat-filed-form')[0]), /30[.,]000[.,]000/);
+  await tick(root, 'vat-filed-has-refund');
+  await tick(root, 'vat-filed-has-project');
+  t.deepEqual(lines(root), ['24a', '38', '40', '40b', '43', '42']);
+  await tick(root, 'vat-filed-has-project', false);
+  await onDay(root, '2026-09-18');
+  for (const [l, v] of [
+    ['24a', '0'],
+    ['38', '30000000'],
+    ['40', '0'],
+    ['42', '40000000'],
+    ['43', '2000000'],
+  ])
+    await type(root, l, v);
+  t.match(difference(root), /match what Pacioli shows now/);
+  await submit(root);
+  t.deepEqual(sent[0]?.vatFiled.shown, { '40': '0', '43': '2000000' });
+  t.equal(sent[0]?.vatFiled.figures['40b'], undefined, 'not asked for');
+  t.end();
+});
+
+test('issue 403 ui: a further return, a mistake, and taking it back', async (t) => {
+  let { root } = await show(FILED);
+  t.match(flat(root), /To pay \[40\]: 17[.,]000[.,]000/);
+  t.match(flat(all(root, 'vat-filed-differs')[0]), /less VAT was filed/);
+  await click(root, 'vat-filed-view');
+  await click(root, 'vat-filed-further');
+  await onDay(root, '2026-10-02');
+  t.match(flat(all(root, 'vat-filed-kind')[0]), /supplementary/);
+  await type(root, '24a', '31000000');
+  await type(root, '40', '19000000');
+  await type(root, '43', '0');
+  await submit(root);
+  t.equal(sent[0].vatFiled.kind, 'supplementary');
+  t.equal(sent[0].vatFiled.record, 1);
+
+  ({ root } = await show(FILED));
+  await click(root, 'vat-filed-view');
+  await click(root, 'vat-filed-further');
+  await onDay(root, '2026-09-22');
+  await tick(root, 'vat-filed-moved');
+  await type(root, '24a', '31000000');
+  await type(root, '40', '19000000');
+  await type(root, '43', '0');
+  await submit(root);
+  t.equal(sent[0].vatFiled.kind, 'resent', 'the last day had moved');
+  t.equal(sent[0].vatFiled.dueDayMoved, true);
+
+  ({ root } = await show({
+    ...FILED_WRONG,
+    now: { ...FILED_WRONG.now!, net: '90000000.00' },
+  }));
+  t.match(flat(root), /doesn’t explain all of it/);
+  await click(root, 'vat-filed-view');
+  await click(root, 'vat-filed-correct');
+  t.match(
+    difference(root),
+    /48[.,]300[.,]000 đồng less than Pacioli showed then/,
+    'beside what it was then, not now'
+  );
+  await type(root, '40', '17000000');
+  await submit(root);
+  t.equal(sent[0].vatFiled.kind, 'corrected');
+  t.equal(sent[0].vatFiled.filedOn, '2026-09-18', 'the rest is kept');
+  t.equal(sent[0].vatFiled.figures['24a'], '33000000');
+
+  ({ root } = await show(FILED));
+  await click(root, 'vat-filed-view');
+  await click(root, 'vat-filed-take-back');
+  t.equal(sent.length, 0, 'asked first');
+  await submit(root, 'vat-filed-undo-form');
+  t.deepEqual(sent[0].vatFiled, {
+    period: '2026-08',
+    kind: 'undone',
+    record: 1,
+  });
+  t.end();
+});
+
+test('issue 403 ui: the books changed while the form was open', async (t) => {
+  const { root, reloads } = await show(FILED_ONLY_43);
+  await click(root, 'vat-filed-record');
+  t.deepEqual(lines(root), ['43'], 'before July 2026');
+  await onDay(root, '2026-07-18');
+  await type(root, '43', '12000000');
+  answer = () =>
+    Object.assign(new Error('other figures'), {
+      details: { reason: 'SHOWN_CHANGED' },
+    });
+  await submit(root);
+  t.deepEqual(sent[0].vatFiled.figures, { '43': '12000000' });
+  t.equal(sent[0].vatFiled.shown, undefined);
+  t.equal(reloads(), 1, 'read again');
+  t.match(flat(all(root, 'vat-filed-error')[0]), /The books changed/);
+  t.equal(all(root, 'vat-filed-form').length, 1, 'what was typed stays');
+  t.end();
+});
+
+test('issue 403 ui: where nothing can be recorded', async (t) => {
+  for (const [page, says] of [
+    [FILED_OVERLAPS, /Q3 2026/],
+    [FILED_UNREAD, /can’t work out its own return/],
+  ] as [VatFiledPage, RegExp][]) {
+    const { root } = await show(page);
+    t.match(flat(all(root, 'vat-filed-closed')[0]), says);
+    t.equal(all(root, 'vat-filed-record').length, 0);
+  }
+  const left = await show(FILED_LEFT_OUT);
+  t.match(flat(all(left.root, 'vat-filed-left-out')[0]), /can’t be used/);
+  t.equal(all(left.root, 'vat-filed-record').length, 1, 'it can be again');
+  for (const page of [FILED_NONE, FILED]) {
+    const { root } = await show(page, { owner: false });
+    if (page.record) await click(root, 'vat-filed-view');
+    for (const x of ['record', 'further', 'correct', 'take-back'])
+      t.equal(all(root, `vat-filed-${x}`).length, 0, `not the owner: ${x}`);
+  }
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const { root } = await show(FILED_TWICE, { lang });
+    await click(root, 'vat-filed-view');
+    t.notOk(/vatFiled\.|\{\w+\}/.test(flat(root)), `${lang}: every word there`);
+  }
+  t.end();
+});
+
+test('issue 403 ui: put back what the page needed', (t) => {
+  takeBack(t, before, shared);
+});

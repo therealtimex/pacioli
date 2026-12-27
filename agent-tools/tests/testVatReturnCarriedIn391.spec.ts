@@ -1,5 +1,5 @@
 /**
- * [22] of the VAT return from the books is the last return's [43]: without
+ * [22] of the VAT return from the books is [43] of the return before: without
  * foreign contractors' VAT on 1331 that no return deducts, with what one
  * deducted and nobody booked, and less a refund booked in the period. The
  * rule and its cases are finance-architect's (RULE-22, 2026-12-25). Made-up
@@ -271,7 +271,7 @@ test('391: [22] over a year’s end, by quarter, and for several contractors', a
   );
   t.match(
     said.message,
-    /400000\.00 for X \(2026-11\); 200000\.00 for Y \(2026-12\).*only if they were filed with it in \[24\].*use its \[43\] instead/
+    /400000\.00 for X \(2026-11\); 200000\.00 for Y \(2026-12\).*only if they were filed with it in \[24\].*use \[43\] of the return for the period just before this one, as first filed/
   );
   await closeAll();
   // Nobody chosen: no return deducts what is withheld.

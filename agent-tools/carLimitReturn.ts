@@ -502,7 +502,7 @@ export function carLimitIssues(
           b.bill
         } can't be deducted, and Pacioli can't tell whether the books' credit is too high by it: that goes by what is paid of the return for ${
           b.period
-        }, and by how often the company files, as saved on the VAT return page. Ask the owner for [43] of the last return as it was filed, and pass it as carriedForwardIn. Never take it from get_vat_return for an earlier period.`,
+        }, and by how often the company files, as saved on the VAT return page. Ask the owner for [43] of the return for the period just before this one, as first filed, and pass it as carriedForwardIn. Never take it from get_vat_return for an earlier period.`,
       });
     else if (off !== ZERO)
       issues.push({

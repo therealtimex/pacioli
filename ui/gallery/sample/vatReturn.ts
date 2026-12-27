@@ -754,3 +754,95 @@ export const VAT_RETURN_IMPORTS: VatReturn = {
     },
   ],
 };
+
+/**
+ * Issue 403: what no filed return has, as the server says it: two months, one
+ * of them for two reasons, each a paragraph.
+ */
+export const VAT_RETURN_FILED_LATER: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'FILED_LATER',
+      message: '',
+      say: [
+        {
+          words: {
+            en: '[38] of the return filed for {record} has {amount} for {period} that the books don’t have any more.',
+            vi: 'Chỉ tiêu [38] của tờ khai đã nộp kỳ {record} có {amount} của kỳ {period} mà sổ sách không còn nữa.',
+            pl: 'Pole [38] deklaracji złożonej za {record} ma {amount} za {period}, czego w księgach już nie ma.',
+          },
+          names: { period: '2026-07', record: '2026-08' },
+          amounts: { amount: '10000000.00' },
+          apart: true,
+        },
+        {
+          words: {
+            en: 'That return was too low: ask your accountant soon about a supplementary return for {record}, with interest for late payment.',
+            vi: 'Tờ khai đó đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {record}, kèm tiền chậm nộp.',
+            pl: 'Tamta deklaracja była za niska: jak najszybciej zapytaj księgowego o korektę za {record} i odsetki za zwłokę.',
+          },
+          names: { record: '2026-08' },
+          amounts: {},
+        },
+        {
+          words: {
+            en: 'Entered or cancelled since: {documents}.',
+            vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
+            pl: 'Wprowadzone lub anulowane od tego czasu: {documents}.',
+          },
+          names: { documents: 'PINV-1007' },
+          amounts: {},
+        },
+        {
+          words: {
+            en: '{amount} for {period} was deducted twice: in [38] of the return filed for {record}, and in the return recorded for {period} after that.',
+            vi: '{amount} của kỳ {period} đã được khấu trừ hai lần: ở chỉ tiêu [38] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó.',
+            pl: '{amount} za {period} odliczono dwa razy: w polu [38] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później.',
+          },
+          names: { period: '2026-08', record: '2026-09' },
+          amounts: { amount: '4000000.00' },
+          apart: true,
+        },
+        {
+          words: {
+            en: 'The credit on that return was too high by it: ask your accountant soon about a supplementary return for {record} and [37] of the return being made.',
+            vi: 'Số thuế chuyển kỳ sau trên tờ khai đó cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {record} và chỉ tiêu [37] của tờ khai đang lập.',
+            pl: 'Nadwyżka w tamtej deklaracji była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {record} i pole [37] sporządzanej deklaracji.',
+          },
+          names: { record: '2026-09' },
+          amounts: {},
+        },
+        {
+          words: {
+            en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period, and no filed return has it. Ask your accountant about [38] of the return being made.',
+            vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+            pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+          },
+          names: { period: '2026-08' },
+          amounts: { favour: '33000000.00' },
+          apart: true,
+        },
+        {
+          words: {
+            en: '{theirs} of it is VAT withheld for a foreign contractor. You can deduct it only with the voucher for paying it to the state. If you haven’t declared and paid it yet, do that first: it can be overdue.',
+            vi: 'Trong đó {theirs} là thuế GTGT nộp thay nhà thầu nước ngoài. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu chưa khai và nộp, hãy làm việc đó trước: khoản này có thể đã quá hạn.',
+            pl: 'Z tego {theirs} to VAT zagranicznego wykonawcy. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli nie został jeszcze zadeklarowany i wpłacony, zrób to najpierw: może być po terminie.',
+          },
+          names: {},
+          amounts: { theirs: '5000000.00' },
+        },
+        {
+          words: {
+            en: 'Entered or cancelled since: {documents}.',
+            vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
+            pl: 'Wprowadzone lub anulowane od tego czasu: {documents}.',
+          },
+          names: { documents: 'PINV-1012, SINV-1031' },
+          amounts: {},
+          apart: true,
+        },
+      ],
+    },
+  ],
+};

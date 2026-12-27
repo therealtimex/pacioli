@@ -241,12 +241,21 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     unknown: all
       .filter((o) => o.basis === 'unknown')
       .map((o) => obligationOut(o, asOf)),
-    overpaid: ans.overpaid.map((x) => ({
-      queue: x.queue,
-      amount: money(x.amount),
-      ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
-      note: 'paid beyond every amount owed: a credit on the account, never cash',
-    })),
+    overpaid: ans.overpaid.map((x) => {
+      // Issue 393: a payment can be for an amount that isn't known yet.
+      const open = all.filter(
+        (o) => o.basis === 'unknown' && o.queue === x.queue
+      );
+      return {
+        queue: x.queue,
+        amount: money(x.amount),
+        ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
+        ...(open.length ? { notKnown: open.map((o) => o.id) } : {}),
+        note: open.length
+          ? 'paid beyond the amounts that are known. It can be for one that isn’t known yet (notKnown), so nobody can say yet that too much was paid'
+          : 'paid beyond every amount owed: a credit on the account, never cash',
+      };
+    }),
     // Issue 293: named by VAT period; in none of the amounts here.
     ...(ans.notByBank?.length
       ? {
@@ -288,8 +297,16 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       const carLimit = t.carLimit ?? ZERO;
       // Issue 403: the same as a contractor's, for VAT paid at customs.
       const importVat = t.importVat ?? ZERO;
+      // Issue 403: what recorded returns were filed with, beyond the books.
+      const filed = t.filed ?? ZERO;
       const expected =
-        t.unpaid - over - notBooked - contractorVat - carLimit - importVat;
+        t.unpaid -
+        over -
+        notBooked -
+        contractorVat -
+        carLimit -
+        importVat -
+        filed;
       return {
         queue: t.queue,
         accounts: t.accounts,
@@ -302,6 +319,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
           : {}),
         ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
         ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
+        ...(filed !== ZERO ? { filed: money(filed) } : {}),
         difference: money(t.balance - expected),
         ties: t.balance === expected,
       };

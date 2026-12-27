@@ -34,6 +34,7 @@ const RETURN_PAGE = 'ui/src/pages/VatReturn.vue';
 const LIST_PAGE = 'ui/src/pages/Vat.vue';
 const SECTION = 'ui/src/components/FctContractorsSection.vue';
 const CARS = 'ui/src/components/CarLimitSection.vue';
+const FILED = 'ui/src/components/VatFiledSection.vue';
 const TAX_CARD = 'ui/src/components/HouseholdTaxCard.vue';
 const RETURNS_CARD = 'ui/src/components/HouseholdReturnsCard.vue';
 
@@ -151,6 +152,7 @@ const VAT_RETURN: Record<string, Said> = {
   changes: [SHEET, '<VatReturnChanges'],
   contractorChanges: [SHEET, '<VatReturnContractorChanges'],
   carLimit: [CARS, "t('carLimit.amount'"],
+  filed: [FILED, "'vatFiled.on'"],
   purchasesWithoutVat: PLAIN,
   notByBank: [SHEET, '<NotByBankNotice'],
   vatInCost: [RETURN_PAGE, "t('vatReturn.vatInCost'"],

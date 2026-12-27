@@ -21,7 +21,12 @@ export type AmountBasis =
   | 'stated'
   | 'unknown';
 /** §4.1: a return or schedule tool's figure, or an account's movement. */
-export type AmountMethod = 'returnTool' | 'ledgerMovement' | 'stated';
+export type AmountMethod =
+  | 'returnTool'
+  | 'ledgerMovement'
+  | 'stated'
+  /** A return as the owner recorded that it was filed (issue 403). */
+  | 'filedReturn';
 /** §4.3. */
 export type DateBasis = 'rule' | 'stated' | 'none';
 /** §4.4. */

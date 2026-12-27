@@ -508,6 +508,17 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       },
       new RegExp(`${did} 50[.,]000.* 1331 .* is too ${too} by it`),
     ]),
+    // Issue 402: another entry can have it already.
+    [
+      {
+        code: 'CONTRACTOR_VAT_ENTRY_UNNAMED',
+        amount: '50000',
+        countedAs: 'contractors',
+        on: true,
+        twice: true,
+      },
+      /put 50[.,]000.* on 1331 .*booked twice.*accountant before you cancel/,
+    ],
   ] as [object, RegExp][]) {
     const { text } = await show({
       ...issue,

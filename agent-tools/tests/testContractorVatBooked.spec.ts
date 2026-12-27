@@ -6,7 +6,7 @@
  * 1,000,000. The same on books in đồng and in dollars, at 25,000.
  */
 import test from 'tape';
-import { maybeBooked } from '../contractorVatOff1331';
+import { maybeBooked, maybeTwice } from '../contractorVatOff1331';
 import { parseUnits } from '../decimal';
 import { invokeAgentTool } from '../invoke';
 import { Any, closeAll, company, n, Row } from './taxCalendar393Kit';
@@ -720,11 +720,80 @@ test('BU: an entry without a link that may be it, or the same VAT again', async 
   t.deepEqual(await maybe('2026-09'), [0, [[later, M, false]]], 'or this one');
 });
 
+test('CB: twice on 1331, whatever else isn’t booked yet', async (t) => {
+  // Both for October's withholding; `other` is another one, never booked.
+  const read = async (other: string | null, linkedOn = '2026-10-27') => {
+    const c = await books('VND');
+    if (other) await c.pay(other);
+    const paid = await c.pay('2026-10-25');
+    const loose = await c.book('2026-10-26', []);
+    const linked = await c.book(linkedOn, [paid]);
+    const month = async (period: string) =>
+      (
+        (
+          await invokeAgentTool(c.fyo, 'get_vat_return', {
+            period,
+            fctContractors: [{ party: 'Northwind' }],
+          })
+        ).result as Any
+      ).issues as Any[];
+    const [sep, oct, nov] = await Promise.all(
+      ['2026-09', '2026-10', '2026-11'].map(month)
+    );
+    const named = (issues: Any[]) =>
+      (issues.find((x) => x.code === CODE)?.maybe ?? []).map((x: Any) => [
+        x.entry === loose ? 'loose' : x.entry === linked ? 'linked' : x.entry,
+        !!x.twice,
+      ]);
+    const unnamed = nov.filter(
+      (x) => x.code === 'CONTRACTOR_VAT_ENTRY_UNNAMED'
+    );
+    return {
+      sep: named(sep),
+      oct: named(oct),
+      nov: unnamed.map((x) => [x.countedAs, !!x.twice]),
+      message: unnamed.map((x) => x.message).join(' '),
+    };
+  };
+  const both = [['loose', true]];
+  const alone = await read(null);
+  t.deepEqual([alone.oct, alone.nov], [both, [['contractors', true]]]);
+  t.ok(/may be the same VAT booked twice/.test(alone.message), alone.message);
+  t.ok(/don’t draft this one again/.test(alone.message));
+  t.ok(
+    /withheld later, it isn’t there twice: don’t book another/.test(
+      alone.message
+    ),
+    'nor cancel one that was booked in advance'
+  );
+
+  const later = await read('2026-11-20');
+  t.deepEqual(
+    [later.oct, later.nov],
+    [both, [['contractors', true]]],
+    'the customer check: a later one isn’t booked, or was in advance'
+  );
+  const linkedLate = await read(null, '2026-11-05');
+  t.deepEqual(
+    [linkedLate.oct, linkedLate.nov],
+    [both, [['contractors', true]]],
+    'the one with the link a month later'
+  );
+  const before = await read('2026-09-25');
+  t.deepEqual(
+    [before.sep, before.oct, before.nov],
+    [[['loose', false]], [], [['contractors', false]]],
+    'an earlier one isn’t: it can be that one, and is asked there'
+  );
+  t.notOk(/twice/.test(before.message), before.message);
+  t.end();
+});
+
 test('BU: which entry may be it', (t) => {
   const x = (m: number) => parseUnits(String(m))!;
   const names = (
     missing: number,
-    ahead: [party: string, amount: number][] = [],
+    ahead: [party: string, amount: number, date?: string][] = [],
     ask: { date?: string; about?: string[]; amount?: number } = {},
     notOnlyVat: string[] = []
   ) =>
@@ -741,8 +810,8 @@ test('BU: which entry may be it', (t) => {
             amount: x(ask.amount ?? 5),
           },
         ],
-        ahead: ahead.map(([party, amount]) => ({
-          date: '2026-09-30',
+        ahead: ahead.map(([party, amount, date]) => ({
+          date: date ?? '2026-09-30',
           party,
           amount: x(amount),
         })),
@@ -762,6 +831,40 @@ test('BU: which entry may be it', (t) => {
   t.deepEqual(names(0, [['A', 5]]), [['JV-1', true]], 'more than was withheld');
   t.deepEqual(names(0, [['A', 4]]), [], 'less than the entry');
   t.deepEqual(names(0, [['B', 5]]), [], 'or for somebody else');
+  t.deepEqual(
+    names(0, [['A', 5]], { date: '2026-10-02' }),
+    [['JV-1', true]],
+    'a month later, and nothing since'
+  );
+  t.deepEqual(
+    names(
+      0,
+      [
+        ['A', 5],
+        ['A', -5, '2026-10-01'],
+      ],
+      { date: '2026-10-02' }
+    ),
+    [],
+    'but not what was withheld before the entry’s own month ended'
+  );
+  const twice = (countedAs: 'own' | 'contractors') =>
+    maybeTwice(
+      {
+        name: 'JV-1',
+        date: '2026-09-30',
+        amount: x(5),
+        about: ['A'],
+        countedAs,
+        on: true,
+      },
+      [{ date: '2026-09-30', party: 'A', amount: x(6) }]
+    );
+  t.deepEqual(
+    [twice('contractors'), twice('own')],
+    [true, false],
+    'nor what counts as the company’s own'
+  );
   t.end();
 });
 

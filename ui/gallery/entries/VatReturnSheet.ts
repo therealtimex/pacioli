@@ -13,6 +13,7 @@ import {
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
   VAT_RETURN_CONTRACTORS_PAID,
+  VAT_RETURN_FILED_LATER,
   VAT_RETURN_IMPORTS,
   VAT_RETURN_TOO_LITTLE,
   VAT_RETURN_NOTHING,
@@ -86,6 +87,21 @@ export default defineEntry({
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           sheet(VAT_RETURN_IMPORTS)
+        ),
+    },
+    {
+      id: 'filed-later',
+      kind: 'other',
+      label: 'What no filed return has, by month and reason (issue 403)',
+      render: () => sheet(VAT_RETURN_FILED_LATER),
+    },
+    {
+      id: 'filed-later-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_FILED_LATER)
         ),
     },
     {

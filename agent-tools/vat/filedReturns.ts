@@ -1,0 +1,427 @@
+/**
+ * The VAT returns as the owner filed them (issue 403): which records count,
+ * and what a return, the tax calendar and the page read of them.
+ *
+ * A record counts only as the owner saved it: its approver action verifies
+ * with the approver's key, is the owner's own as a Human, and says the same
+ * period, kind, figures and digest. And the rows count only as a whole: a
+ * signed act whose row is gone, or in another place or period, is a row that
+ * doesn't. What follows such a row is read from there on, so a period can be
+ * saved again; until then it has no record.
+ */
+import { createHash } from 'crypto';
+import type { Fyo } from 'fyo';
+import {
+  FILED_LINES,
+  FiledLine,
+  FILING_KINDS,
+  VatFilingKind,
+  VAT_RETURN_FILING,
+} from 'models/regionalModels/vn/VatReturnFiling';
+import { approverToken, keyIdFor } from '../approvals';
+import { above } from '../contractorTaxPaid';
+import { parseUnits, Units, ZERO } from '../decimal';
+import {
+  ACTION_SIGNED_FIELDS,
+  actionRowVerifies,
+  APPROVER_ACTION,
+} from '../selfApproval';
+import { vatPeriod } from '../tools/taxPeriod';
+
+export const SET_VAT_FILED = 'set_vat_filed';
+
+/** Whole đồng by the form's line. One that isn't there wasn't given. */
+export type FiledFigures = Partial<Record<FiledLine, string>>;
+
+/** Pacioli's own return when a record was saved. */
+export interface FiledSnapshot {
+  v: 1;
+  at: string;
+  pacioli: string;
+  /** The last ledger entry there was: a later one was posted after it. */
+  ledgerUpTo: number;
+  /** What that reading was given. */
+  given: { carriedForwardIn?: string; takenOver?: string };
+  contractors: unknown;
+  /** Where [22] came from: the books, a record or what was given. */
+  from22: string;
+  /** From the books: the last ledger entry there was when it was read. */
+  booksAt?: number;
+  /** By line, and the contractors' part of [24] (filedLater.ts). */
+  lines: Record<string, string>;
+  /** What the return named then as in no filed return, by filed period. */
+  named: { period: string; favour: string; against: string }[];
+  /** VAT on imports that it named as in no return, for [38]. */
+  imports: string;
+  /** And what the filed returns had of it that is taken back, for [37]. */
+  importsBack: string;
+  /** What the owner's answers on cars put in its [37] (issue 381). */
+  car37: string;
+}
+
+/** What is kept for a period before the form: there is nothing to compare. */
+export type KeptAt = Pick<FiledSnapshot, 'v' | 'at' | 'pacioli' | 'ledgerUpTo'>;
+
+export interface FiledRow {
+  number: number;
+  period: string;
+  kind: VatFilingKind;
+  filedOn: string;
+  figures: FiledFigures;
+  refersTo: number | null;
+  /** Null for a period before the form of July 2026. */
+  snapshot: FiledSnapshot | null;
+  /** The last ledger entry there was when it was saved. */
+  ledgerUpTo: number;
+  /** All that was kept then, as it is stored: a correction keeps it. */
+  kept: string;
+  /**
+   * The record it stands for: a corrected typing mistake is the one it
+   * corrects, with other figures. Else its own number.
+   */
+  root: number;
+  by: string;
+  actionId: string;
+}
+
+export interface FiledReturn {
+  period: string;
+  from: string;
+  to: string;
+  /** The return that the next one's [22] goes by. */
+  first: FiledRow;
+  /** The last one filed for the period: what it owes. Often the same. */
+  last: FiledRow;
+}
+
+/** Why a record is left out: changed since, or signed with an earlier key. */
+export type LeftOutWhy = 'mismatch' | 'earlierKey';
+
+export interface FiledReturns {
+  /** By period, the oldest first. */
+  all: FiledReturn[];
+  leftOut: { period: string; why: LeftOutWhy }[];
+  /** Left out of `all` as its return is worked out without it. */
+  own?: FiledReturn;
+}
+
+export const NONE_FILED: FiledReturns = { all: [], leftOut: [] };
+type Raw = Record<string, unknown>;
+const str = (v: unknown) => String(v ?? '');
+
+export const digestOf = (snapshot: string) =>
+  snapshot ? createHash('sha256').update(snapshot).digest('hex') : '';
+
+/** One reading of a line for everybody: null where it wasn't given. */
+export function filedLine(
+  row: { figures: FiledFigures },
+  line: FiledLine
+): Units | null {
+  const value = row.figures[line];
+  return value === undefined ? null : parseUnits(value);
+}
+export const lineOr0 = (row: { figures: FiledFigures }, line: FiledLine) =>
+  filedLine(row, line) ?? ZERO;
+
+/** What the approver action's detail says of a row, in one order. */
+export function signedPart(row: {
+  period: string;
+  kind: string;
+  filedOn: string;
+  figures: string;
+  refersTo: string;
+  digest: string;
+}) {
+  const { period, kind, filedOn, figures, refersTo, digest } = row;
+  return { period, kind, filedOn, figures, refersTo, digest };
+}
+
+const partOf = (r: Raw) =>
+  signedPart({
+    period: str(r.period),
+    kind: str(r.kind),
+    filedOn: str(r.filedOn),
+    figures: str(r.figures),
+    refersTo: str(r.refersTo),
+    digest: str(r.digest),
+  });
+
+function readRow(r: Raw): FiledRow | null {
+  const figures: FiledFigures = {};
+  let kept: (KeptAt & Partial<FiledSnapshot>) | null = null;
+  try {
+    vatPeriod(str(r.period));
+    for (const [line, value] of Object.entries(
+      JSON.parse(str(r.figures) || '{}') as Raw
+    )) {
+      if (!(FILED_LINES as readonly string[]).includes(line)) return null;
+      if (typeof value !== 'string' || !/^-?\d+$/.test(value)) return null;
+      figures[line as FiledLine] = value;
+    }
+    if (r.snapshot) kept = JSON.parse(str(r.snapshot)) as FiledSnapshot;
+  } catch {
+    return null;
+  }
+  // A kind or a snapshot of a newer Pacioli can't be read here.
+  if (!(FILING_KINDS as readonly string[]).includes(str(r.kind))) return null;
+  if (kept && kept.v !== 1) return null;
+  return {
+    number: Number(r.name),
+    period: str(r.period),
+    kind: r.kind as VatFilingKind,
+    filedOn: str(r.filedOn),
+    figures,
+    refersTo: r.refersTo ? Number(r.refersTo) : null,
+    snapshot: kept?.lines ? (kept as FiledSnapshot) : null,
+    ledgerUpTo: kept?.ledgerUpTo ?? 0,
+    kept: str(r.snapshot),
+    root: Number(r.name),
+    by: str(r.approverId),
+    actionId: str(r.actionId),
+  };
+}
+
+/**
+ * Which records of one period count, from all of its rows in the order in
+ * which they were saved:
+ * - a return sent again by the due day replaces the one before;
+ * - a supplementary one says what the period owes, but the next period's [22]
+ *   stays [43] of the first (Decree 252/2026 Art. 12(6)(a); preview, VN-Q75);
+ * - a corrected typing mistake replaces the figures of the record it names,
+ *   and one taken back takes it away, so that what it replaced counts again.
+ */
+export function foldFilings(
+  rows: FiledRow[]
+): Pick<FiledReturn, 'first' | 'last'> | null {
+  const standing: { as: VatFilingKind; row: FiledRow }[] = [];
+  for (const row of rows) {
+    if (row.kind !== 'corrected' && row.kind !== 'undone') {
+      standing.push({ as: row.kind, row });
+      continue;
+    }
+    const k = standing.findIndex((x) => x.row.number === row.refersTo);
+    if (k < 0) continue;
+    if (row.kind === 'undone') standing.splice(k, 1);
+    else {
+      const { as, row: was } = standing[k];
+      standing[k] = { as, row: { ...row, root: was.root } };
+    }
+  }
+  let first: FiledRow | null = null;
+  let last: FiledRow | null = null;
+  for (const { as, row } of standing) {
+    if (as !== 'supplementary') first = row;
+    last = row;
+  }
+  return first && last ? { first, last } : null;
+}
+
+interface Checked {
+  period: string;
+  row: FiledRow | null;
+  why: LeftOutWhy | null;
+}
+
+/** The number of an approver action: a later act has a higher one. */
+const actNumber = (id: string) => Number(/^APA-(\d+)$/.exec(id)?.[1] ?? 0);
+
+/** All rows, each with why it doesn't count, if it doesn't. */
+async function checkedRows(fyo: Fyo): Promise<Checked[]> {
+  const rows = (await fyo.db.getAllRaw(VAT_RETURN_FILING, {
+    fields: [
+      'name',
+      'period',
+      'kind',
+      'filedOn',
+      'figures',
+      'refersTo',
+      'snapshot',
+      'digest',
+      'approverId',
+      'actionId',
+    ],
+  })) as Raw[];
+  const actions = new Map(
+    (
+      (await fyo.db.getAllRaw(APPROVER_ACTION, {
+        fields: ACTION_SIGNED_FIELDS,
+        filters: { action: SET_VAT_FILED },
+      })) as Raw[]
+    ).map((a) => [str(a.name), a])
+  );
+  // By the number it got, never by the computer's clock.
+  rows.sort((a, b) => Number(a.name) - Number(b.name));
+  const token = approverToken();
+  /** What an action signs, if it verifies. */
+  const signedBy = (action: Raw): Raw | null => {
+    if (!token || !actionRowVerifies(token, action)) return null;
+    try {
+      const { filed } = JSON.parse(str(action.detail)) as { filed?: Raw };
+      return filed ?? {};
+    } catch {
+      return {};
+    }
+  };
+  /** By period, the last act that has its row. */
+  const lastAct = new Map<string, number>();
+  const checked = rows.map((r): Checked & { act: number } => {
+    const id = str(r.actionId);
+    const action = actions.get(id);
+    const period = str(r.period);
+    const act = actNumber(id);
+    const why = ((): LeftOutWhy | null => {
+      if (!action) return 'mismatch';
+      const filed = signedBy(action);
+      if (!filed)
+        return token && action.keyId === keyIdFor(token)
+          ? 'mismatch'
+          : 'earlierKey';
+      if (
+        action.approverKind !== 'human' ||
+        action.approverId !== r.approverId ||
+        JSON.stringify(filed) !== JSON.stringify(partOf(r)) ||
+        digestOf(str(r.snapshot)) !== str(r.digest)
+      )
+        return 'mismatch';
+      // Its own: one action saves one row.
+      actions.delete(id);
+      if (act <= (lastAct.get(period) ?? 0)) return 'mismatch';
+      lastAct.set(period, act);
+      return null;
+    })();
+    const row = readRow(r);
+    return { period, row, why: row ? why : 'mismatch', act };
+  });
+  // An act of the owner that no row has: it stood before the next one's.
+  for (const [id, action] of actions) {
+    const filed = signedBy(action);
+    if (!filed?.period) continue;
+    const act = actNumber(id);
+    const period = str(filed.period);
+    const next = checked.findIndex(
+      (x) => !x.why && x.period === period && x.act > act
+    );
+    checked.splice(next < 0 ? checked.length : next, 0, {
+      period,
+      row: null,
+      why: 'mismatch',
+      act,
+    });
+  }
+  return checked;
+}
+
+/** The records that count. None: every figure is as without them. */
+export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
+  if (!fyo.schemaMap[VAT_RETURN_FILING]) return NONE_FILED;
+  const rows = await checkedRows(fyo);
+  if (!rows.length) return NONE_FILED;
+  const byPeriod = new Map<string, FiledRow[]>();
+  const bad = new Map<string, LeftOutWhy>();
+  for (const { period, row, why } of rows) {
+    if (why || !row) {
+      byPeriod.set(period, []);
+      bad.set(period, why ?? 'mismatch');
+      continue;
+    }
+    const its = byPeriod.get(period) ?? [];
+    // After one that doesn't count, only a return recorded anew does.
+    if (its.length || !bad.has(period) || row.kind === 'first')
+      byPeriod.set(period, [...its, row]);
+  }
+  const all: FiledReturn[] = [];
+  for (const [period, its] of byPeriod) {
+    const counts = foldFilings(its);
+    if (!counts) continue;
+    bad.delete(period);
+    const { fromDate: from, toDate: to } = vatPeriod(period);
+    all.push({ period, from, to, ...counts });
+  }
+  all.sort((a, b) => a.from.localeCompare(b.from));
+  return {
+    all,
+    leftOut: [...bad]
+      .map(([period, why]) => ({ period, why }))
+      .sort((a, b) => a.period.localeCompare(b.period)),
+  };
+}
+
+/** As they stood on a day: a return filed after it isn't there yet. */
+export const filedBy = ({ all }: FiledReturns, day: string): FiledReturn[] =>
+  all
+    .filter((x) => x.first.filedOn <= day)
+    .map((x) => (x.last.filedOn <= day ? x : { ...x, last: x.first }));
+
+/**
+ * What a filed return comes to, below zero for a credit: before what [40b]
+ * and [42] take off, so that it can be set beside Pacioli's.
+ */
+export const filedNet = (row: FiledRow): Units =>
+  lineOr0(row, '40') +
+  lineOr0(row, '40b') -
+  lineOr0(row, '42') -
+  lineOr0(row, '43');
+
+/** Pacioli's own, with what the owner typed that the books don't have. */
+export function pacioliNet(
+  row: Pick<FiledRow, 'figures' | 'snapshot'>
+): Units | null {
+  if (!row.snapshot) return null;
+  const of = (line: string) => parseUnits(row.snapshot?.lines[line]) ?? ZERO;
+  return (
+    of('36') - of('22') - of('39a') + lineOr0(row, '37') - lineOr0(row, '38')
+  );
+}
+
+/** What the period owes by its last filed return, below zero its credit. */
+export const filedAmount = ({ first, last }: FiledReturn): Units => {
+  const v40 = lineOr0(last, '40');
+  return v40 > ZERO ? v40 : -lineOr0(first, '43');
+};
+
+/** A record for the agent and the page. */
+export const filedSaid = ({ first, last }: FiledReturn) => ({
+  record: last.number,
+  filedOn: last.filedOn,
+  figures: last.figures,
+  by: last.by,
+  actionId: last.actionId,
+  ...(last !== first
+    ? {
+        first: {
+          record: first.number,
+          filedOn: first.filedOn,
+          figures: first.figures,
+        },
+      }
+    : {}),
+});
+
+export interface FiledDifference {
+  /** Pacioli's [40] and [43] with the [37], [38], [40b] and [42] as filed. */
+  v40: Units;
+  v43: Units;
+  /** The filed tax less Pacioli's: below zero, less was filed. */
+  net: Units;
+  /** Of it, what VAT at customs in the filed [24a] explains. */
+  imports: Units;
+  /** What is left: a typing mistake, or something Pacioli doesn't know. */
+  rest: Units;
+}
+
+/** A filed return beside Pacioli's own of that day; null: they agree. */
+export function filedDifference(row: FiledRow): FiledDifference | null {
+  const own = pacioliNet(row);
+  if (own === null) return null;
+  const net = filedNet(row) - own;
+  if (net === ZERO) return null;
+  const imports = -lineOr0(row, '24a');
+  // Beyond [24a] nothing of the difference is VAT at customs.
+  return {
+    v40: above(own) - lineOr0(row, '40b'),
+    v43: above(-own) - lineOr0(row, '42'),
+    net,
+    imports,
+    rest: net - imports,
+  };
+}

@@ -1,0 +1,461 @@
+/**
+ * What the VAT return and the tax calendar say of the returns that the owner
+ * recorded as filed (issue 403). `say` has the sentences for the page in its
+ * languages, `message` is the English for the agent.
+ */
+import { formatUnits, Units, ZERO } from '../decimal';
+import { Cause, FiledLater } from './filedLater';
+import {
+  filedDifference,
+  FiledReturn,
+  FiledReturns,
+  lineOr0,
+} from './filedReturns';
+import { REST, Said, saidInEnglish } from './importVatReturn';
+
+type Words = Said['words'];
+const money = (x: Units) => formatUnits(x);
+
+const W: Record<string, Words> = {
+  mismatch: {
+    en: 'A record of the filed return for {period} doesn’t match what the owner saved, so it is left out. Ask the owner to record that return again on the VAT return page.',
+    vi: 'Bản ghi tờ khai đã nộp của kỳ {period} không khớp với những gì chủ doanh nghiệp đã lưu, nên không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT.',
+    pl: 'Zapis złożonej deklaracji za {period} nie zgadza się z tym, co zapisał właściciel, więc go pominięto. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT.',
+  },
+  earlierKey: {
+    en: 'The record of the filed return for {period} was saved with an earlier approver key, so it can’t be checked and is left out. Ask the owner to record that return again on the VAT return page.',
+    vi: 'Bản ghi tờ khai đã nộp của kỳ {period} được lưu bằng khóa phê duyệt cũ nên không kiểm tra được và không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT.',
+    pl: 'Zapis złożonej deklaracji za {period} zapisano wcześniejszym kluczem zatwierdzającego, więc nie można go sprawdzić i pominięto go. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT.',
+  },
+  given: {
+    en: '[22] here is the {given} given for this reading. The return filed for {period} has {filed} in [43].',
+    vi: 'Chỉ tiêu [22] ở đây là số {given} được nhập cho lần xem này. Tờ khai đã nộp của kỳ {period} có chỉ tiêu [43] là {filed}.',
+    pl: 'Pole [22] ma tutaj {given}, kwotę podaną do tego odczytu. Deklaracja złożona za {period} ma w polu [43] {filed}.',
+  },
+  books: {
+    en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is what the notices here name, VAT not paid yet or paid beyond what was due, or an entry that is on no return: if none of these is clear, ask your accountant.',
+    vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch là các khoản nêu trong những thông báo ở đây, thuế GTGT chưa nộp hoặc nộp thừa, hoặc bút toán không có trên tờ khai nào. Nếu chưa rõ là khoản nào, hãy hỏi kế toán.',
+    pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to kwoty z powiadomień poniżej, VAT jeszcze niezapłacony lub nadpłacony albo zapis, którego nie ma w żadnej deklaracji. Jeśli nie wiadomo co, zapytaj księgowego.',
+  },
+  missing: {
+    en: 'No filed return is recorded for {period}, so [22] comes from the books. Ask the owner to record it on the VAT return page.',
+    vi: 'Chưa ghi nhận tờ khai đã nộp của kỳ {period}, nên chỉ tiêu [22] lấy theo sổ sách. Hãy nhờ chủ doanh nghiệp ghi nhận ở trang tờ khai thuế GTGT.',
+    pl: 'Nie zapisano złożonej deklaracji za {period}, więc pole [22] pochodzi z ksiąg. Poproś właściciela o zapisanie jej na stronie deklaracji VAT.',
+  },
+  supplementary: {
+    en: 'A supplementary return for {period} has {last} in [43]. [22] stays [43] of the first one, {filed}. What the supplementary return changed there is named here for [37] or [38], until a filed return has it. This is a preview: ask your accountant.',
+    vi: 'Tờ khai bổ sung của kỳ {period} có chỉ tiêu [43] là {last}. Chỉ tiêu [22] vẫn lấy chỉ tiêu [43] của tờ khai lần đầu, {filed}. Phần thay đổi do khai bổ sung được nêu ở đây cho chỉ tiêu [37] hoặc [38], cho đến khi có tờ khai đã nộp ghi khoản này. Đây là bản xem trước, hãy hỏi kế toán.',
+    pl: 'Korekta za {period} ma w polu [43] {last}. Pole [22] pozostaje polem [43] pierwszej deklaracji, {filed}. To, co korekta tam zmieniła, podano tutaj dla pola [37] lub [38], dopóki nie znajdzie się w złożonej deklaracji. To podgląd: zapytaj księgowego.',
+  },
+  raised: {
+    en: 'The supplementary return for {period} raised the credit in [43] by {amount}, and no filed return has that yet. Ask your accountant about [38] of the return being made. This is a preview.',
+    vi: 'Tờ khai bổ sung của kỳ {period} làm tăng số thuế chuyển kỳ sau ở chỉ tiêu [43] thêm {amount}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Đây là bản xem trước.',
+    pl: 'Korekta za {period} podniosła nadwyżkę w polu [43] o {amount}, a nie ma tego jeszcze w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji. To podgląd.',
+  },
+  lowered: {
+    en: 'The supplementary return for {period} lowered the credit in [43] by {amount}, and no filed return has that yet. Ask your accountant soon about [37] of the return being made. This is a preview.',
+    vi: 'Tờ khai bổ sung của kỳ {period} làm giảm số thuế chuyển kỳ sau ở chỉ tiêu [43] đi {amount}, và chưa tờ khai đã nộp nào có khoản này. Hãy sớm hỏi kế toán về chỉ tiêu [37] của tờ khai đang lập. Đây là bản xem trước.',
+    pl: 'Korekta za {period} obniżyła nadwyżkę w polu [43] o {amount}, a nie ma tego jeszcze w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego o pole [37] sporządzanej deklaracji. To podgląd.',
+  },
+  booksTooLow: {
+    en: '[22] of the return filed for {record} came from the books. By the return recorded for {period} after that, it was {amount} too low, and no filed return has that yet. Ask your accountant about [38] of the return being made. This is a preview.',
+    vi: 'Chỉ tiêu [22] của tờ khai đã nộp kỳ {record} lấy theo sổ sách. Theo tờ khai kỳ {period} được ghi nhận sau đó, số này thiếu {amount}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Đây là bản xem trước.',
+    pl: 'Pole [22] deklaracji złożonej za {record} pochodziło z ksiąg. Według deklaracji za {period} zapisanej później było o {amount} za niskie, a nie ma tego jeszcze w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji. To podgląd.',
+  },
+  booksTooHigh: {
+    en: '[22] of the return filed for {record} came from the books. By the return recorded for {period} after that, it was {amount} too high, and no filed return has that yet. Ask your accountant soon about [37] of the return being made. This is a preview.',
+    vi: 'Chỉ tiêu [22] của tờ khai đã nộp kỳ {record} lấy theo sổ sách. Theo tờ khai kỳ {period} được ghi nhận sau đó, số này thừa {amount}, và chưa tờ khai đã nộp nào có khoản này. Hãy sớm hỏi kế toán về chỉ tiêu [37] của tờ khai đang lập. Đây là bản xem trước.',
+    pl: 'Pole [22] deklaracji złożonej za {record} pochodziło z ksiąg. Według deklaracji za {period} zapisanej później było o {amount} za wysokie, a nie ma tego jeszcze w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego o pole [37] sporządzanej deklaracji. To podgląd.',
+  },
+  tooMuchCredit: {
+    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period, and no filed return has it. The credit on that return was too high by it: ask your accountant soon about a supplementary return for {period} and [37] of the return being made.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}, và chưa tờ khai đã nộp nào có khoản này. Số thuế chuyển kỳ sau trên tờ khai đó cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period} và chỉ tiêu [37] của tờ khai đang lập.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Nadwyżka w tamtej deklaracji była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {period} i pole [37] sporządzanej deklaracji.',
+  },
+  askFavour: {
+    en: 'Entered for {period} after the return for {record} was recorded: {favour} less VAT to pay. No return is recorded for {period}. Was it on the return you filed then? If not, ask your accountant about [38] of the return being made.',
+    vi: 'Được ghi cho kỳ {period} sau khi ghi nhận tờ khai kỳ {record}: thuế GTGT phải nộp giảm {favour}. Chưa ghi nhận tờ khai nào của kỳ {period}. Tờ khai đã nộp khi đó có khoản này chưa? Nếu chưa, hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: 'Wprowadzono za {period} po zapisaniu deklaracji za {record}: o {favour} mniej VAT do zapłaty. Za {period} nie zapisano żadnej deklaracji. Czy było to w deklaracji złożonej wtedy? Jeśli nie, zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  askAgainst: {
+    en: 'Entered for {period} after the return for {record} was recorded: {against} more VAT to pay. No return is recorded for {period}. Was it on the return you filed then? If not, ask your accountant soon about a supplementary return for {period}.',
+    vi: 'Được ghi cho kỳ {period} sau khi ghi nhận tờ khai kỳ {record}: thuế GTGT phải nộp tăng {against}. Chưa ghi nhận tờ khai nào của kỳ {period}. Tờ khai đã nộp khi đó có khoản này chưa? Nếu chưa, hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period}.',
+    pl: 'Wprowadzono za {period} po zapisaniu deklaracji za {record}: o {against} więcej VAT do zapłaty. Za {period} nie zapisano żadnej deklaracji. Czy było to w deklaracji złożonej wtedy? Jeśli nie, jak najszybciej zapytaj księgowego o korektę za {period}.',
+  },
+  goneFrom38: {
+    en: '[38] of the return filed for {record} has {amount} for {period} that the books don’t have any more.',
+    vi: 'Chỉ tiêu [38] của tờ khai đã nộp kỳ {record} có {amount} của kỳ {period} mà sổ sách không còn nữa.',
+    pl: 'Pole [38] deklaracji złożonej za {record} ma {amount} za {period}, czego w księgach już nie ma.',
+  },
+  recordTooLow: {
+    en: 'That return was too low: ask your accountant soon about a supplementary return for {record}, with interest for late payment.',
+    vi: 'Tờ khai đó đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {record}, kèm tiền chậm nộp.',
+    pl: 'Tamta deklaracja była za niska: jak najszybciej zapytaj księgowego o korektę za {record} i odsetki za zwłokę.',
+  },
+  recordCredit: {
+    en: 'The credit on that return was too high by it: ask your accountant soon about a supplementary return for {record} and [37] of the return being made.',
+    vi: 'Số thuế chuyển kỳ sau trên tờ khai đó cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {record} và chỉ tiêu [37] của tờ khai đang lập.',
+    pl: 'Nadwyżka w tamtej deklaracji była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {record} i pole [37] sporządzanej deklaracji.',
+  },
+  goneFrom37: {
+    en: '[37] of the return filed for {record} has {amount} for {period} that the books don’t have any more. Ask your accountant about [38] of the return being made.',
+    vi: 'Chỉ tiêu [37] của tờ khai đã nộp kỳ {record} có {amount} của kỳ {period} mà sổ sách không còn nữa. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: 'Pole [37] deklaracji złożonej za {record} ma {amount} za {period}, czego w księgach już nie ma. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  twice38: {
+    en: '{amount} for {period} was deducted twice: in [38] of the return filed for {record}, and in the return recorded for {period} after that.',
+    vi: '{amount} của kỳ {period} đã được khấu trừ hai lần: ở chỉ tiêu [38] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó.',
+    pl: '{amount} za {period} odliczono dwa razy: w polu [38] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później.',
+  },
+  twice37: {
+    en: '{amount} for {period} was given back twice: in [37] of the return filed for {record}, and in the return recorded for {period} after that. Ask your accountant about [38] of the return being made.',
+    vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  noDong: {
+    en: 'The VAT of {documents} for {period} isn’t known in đồng, so it is in no amount here. Ask your accountant which return it belongs on.',
+    vi: 'Chưa biết số thuế GTGT bằng đồng của {documents} (kỳ {period}), nên các số ở đây không gồm khoản này. Hãy hỏi kế toán khoản này thuộc tờ khai nào.',
+    pl: 'Nie wiadomo, ile w dongach wynosi VAT z {documents} za {period}, więc nie ma go w żadnej kwocie tutaj. Zapytaj księgowego, do której deklaracji należy.',
+  },
+  favour: {
+    en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period, and no filed return has it. Ask your accountant about [38] of the return being made.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  against: {
+    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period, and no filed return has it. That return was too low: ask your accountant soon about a supplementary return for {period}, with interest for late payment.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}, và chưa tờ khai đã nộp nào có khoản này. Tờ khai đó đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period}, kèm tiền chậm nộp.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Tamta deklaracja była za niska: jak najszybciej zapytaj księgowego o korektę za {period} i odsetki za zwłokę.',
+  },
+  theirs: {
+    en: '{theirs} of it is VAT withheld for a foreign contractor. You can deduct it only with the voucher for paying it to the state. If you haven’t declared and paid it yet, do that first: it can be overdue.',
+    vi: 'Trong đó {theirs} là thuế GTGT nộp thay nhà thầu nước ngoài. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu chưa khai và nộp, hãy làm việc đó trước: khoản này có thể đã quá hạn.',
+    pl: 'Z tego {theirs} to VAT zagranicznego wykonawcy. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli nie został jeszcze zadeklarowany i wpłacony, zrób to najpierw: może być po terminie.',
+  },
+  documents: {
+    en: 'Entered or cancelled since: {documents}.',
+    vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
+    pl: 'Wprowadzone lub anulowane od tego czasu: {documents}.',
+  },
+  other: {
+    en: 'Pacioli’s return for {period} reads otherwise than when the filed one was recorded, by {other} of VAT that no document entered since explains, such as after an update, a changed setting or an answer given since. That alone is no reason to correct a filed return: ask your accountant which is right.',
+    vi: 'Tờ khai của Pacioli cho kỳ {period} khác với lúc ghi nhận tờ khai đã nộp, chênh {other} thuế GTGT mà không chứng từ nào ghi sau đó giải thích được, chẳng hạn do cập nhật phần mềm, đổi cài đặt hoặc một câu trả lời được lưu sau đó. Riêng điều này chưa phải lý do để khai bổ sung: hãy hỏi kế toán số nào đúng.',
+    pl: 'Deklaracja z Pacioli za {period} wygląda inaczej niż przy zapisie złożonej, o {other} VAT, czego nie wyjaśnia żaden dokument wprowadzony od tego czasu, na przykład po aktualizacji, zmianie ustawienia lub odpowiedzi zapisanej później. Samo to nie jest powodem do korekty: zapytaj księgowego, która kwota jest właściwa.',
+  },
+  lines: {
+    en: 'The return for {period} reads otherwise on {lines} since it was recorded as filed, with the same VAT. Ask your accountant whether it needs a supplementary return.',
+    vi: 'Từ khi ghi nhận tờ khai đã nộp, tờ khai kỳ {period} đã khác ở chỉ tiêu {lines}, nhưng số thuế GTGT không đổi. Hãy hỏi kế toán xem có cần khai bổ sung không.',
+    pl: 'Od zapisania złożonej deklaracji deklaracja za {period} różni się w polach {lines}, przy tym samym VAT. Zapytaj księgowego, czy potrzebna jest korekta.',
+  },
+  unread: {
+    en: 'Something was entered for {period} after its return was filed, and Pacioli can’t work out that return now. Open the return for {period} to see why.',
+    vi: 'Có chứng từ được ghi cho kỳ {period} sau khi nộp tờ khai, và hiện Pacioli không lập được tờ khai đó. Hãy mở tờ khai kỳ {period} để xem lý do.',
+    pl: 'Po złożeniu deklaracji za {period} coś wprowadzono w tym okresie, a Pacioli nie może teraz sporządzić tej deklaracji. Otwórz deklarację za {period}, aby zobaczyć dlaczego.',
+  },
+  asFiled: {
+    en: 'Filed for {period}: [40] {v40}, [43] {v43}. Pacioli’s own return had [40] {own40}, [43] {own43} when that was recorded.',
+    vi: 'Đã nộp cho kỳ {period}: chỉ tiêu [40] {v40}, [43] {v43}. Lúc ghi nhận, tờ khai của Pacioli có chỉ tiêu [40] {own40}, [43] {own43}.',
+    pl: 'Złożono za {period}: pole [40] {v40}, pole [43] {v43}. Przy zapisie deklaracja z Pacioli miała w polu [40] {own40}, w polu [43] {own43}.',
+  },
+  byImports: {
+    en: 'The difference is the {imports} of VAT paid at customs in the filed [24a].',
+    vi: 'Chênh lệch chính là {imports} thuế GTGT khâu nhập khẩu ở chỉ tiêu [24a] đã nộp.',
+    pl: 'Różnica to {imports} VAT zapłaconego przy imporcie w złożonym polu [24a].',
+  },
+  partImports: {
+    en: 'The filed [24a] has {imports} of VAT paid at customs. That doesn’t explain all of it.',
+    vi: 'Chỉ tiêu [24a] đã nộp có {imports} thuế GTGT khâu nhập khẩu. Khoản này không giải thích hết chênh lệch.',
+    pl: 'Złożone pole [24a] ma {imports} VAT zapłaconego przy imporcie. To nie wyjaśnia wszystkiego.',
+  },
+  lessBeyond: {
+    en: 'Apart from that, {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
+    vi: 'Ngoài khoản đó, số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
+    pl: 'Poza tym złożono o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+  },
+  moreBeyond: {
+    en: 'Apart from that, {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
+    vi: 'Ngoài khoản đó, số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
+    pl: 'Poza tym złożono o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+  },
+  lessFiled: {
+    en: 'So {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
+    vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
+    pl: 'Złożono więc o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+  },
+  moreFiled: {
+    en: 'So {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
+    vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
+    pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+  },
+};
+
+export interface FiledIssue {
+  code:
+    | 'FILED_RECORD_LEFT_OUT'
+    | 'FILED_43_NOT_USED'
+    | 'FILED_22_NOT_BOOKS'
+    | 'FILED_RETURN_MISSING'
+    | 'FILED_SUPPLEMENTARY'
+    | 'FILED_LATER'
+    | 'FILED_DIFFERS';
+  say: Said[];
+  message: string;
+  [more: string]: unknown;
+}
+
+const said = (
+  words: Words,
+  names: Record<string, string>,
+  amounts: Record<string, Units> = {}
+): Said => ({
+  words,
+  names,
+  amounts: Object.fromEntries(
+    Object.entries(amounts).map(([k, x]) => [k, money(x)])
+  ),
+});
+const issue = (
+  code: FiledIssue['code'],
+  say: Said[],
+  more: Record<string, unknown> = {}
+): FiledIssue => ({ code, ...more, say, message: saidInEnglish(say) });
+
+export const leftOutIssues = (leftOut: FiledReturns['leftOut']): FiledIssue[] =>
+  leftOut.length
+    ? [
+        issue(
+          'FILED_RECORD_LEFT_OUT',
+          leftOut.map(({ period, why }) => said(W[why], { period })),
+          { periods: leftOut }
+        ),
+      ]
+    : [];
+
+/** Why an amount is named, in its own sentence. */
+function causeSaid(x: FiledLater, c: Cause): Said[] {
+  const { period } = x;
+  const { amount, way } = c;
+  const record = c.record ?? '';
+  const up = way === 'favour';
+  switch (c.kind) {
+    case 'rest':
+      return [
+        said(
+          REST[way],
+          { period: record },
+          { all: c.all ?? ZERO, had: c.had ?? ZERO, rest: amount }
+        ),
+      ];
+    case 'gone':
+    case 'twice': {
+      const by =
+        c.kind === 'gone'
+          ? [W.goneFrom37, W.goneFrom38]
+          : [W.twice37, W.twice38];
+      const what = said(up ? by[0] : by[1], { period, record }, { amount });
+      if (up) return [what];
+      // Too much in its [38]: its credit was too high by it, or its tax too low.
+      const credit = (c.credit ?? ZERO) >= amount;
+      return [what, said(credit ? W.recordCredit : W.recordTooLow, { record })];
+    }
+    case 'supplementary':
+      return [
+        c.record
+          ? said(
+              up ? W.booksTooLow : W.booksTooHigh,
+              { period, record },
+              { amount }
+            )
+          : said(up ? W.raised : W.lowered, { period }, { amount }),
+      ];
+    case 'entered':
+      return [
+        x.unrecorded
+          ? said(
+              up ? W.askFavour : W.askAgainst,
+              { period, record: x.unrecorded },
+              { [way]: amount }
+            )
+          : said(
+              up
+                ? W.favour
+                : x.v43.last >= amount
+                ? W.tooMuchCredit
+                : W.against,
+              { period },
+              { [way]: amount }
+            ),
+      ];
+  }
+}
+
+/** What no filed return has, each period in its own sentences. */
+export function laterIssues(later: FiledLater[]): FiledIssue[] {
+  if (!later.length) return [];
+  const say = later.flatMap((x): Said[] => {
+    const { period } = x;
+    if (x.unread) return [{ ...said(W.unread, { period }), apart: true }];
+    const out = x.causes.flatMap((c) => {
+      const [first, ...more] = causeSaid(x, c);
+      if (c.theirs) more.push(said(W.theirs, {}, { theirs: c.theirs }));
+      return [{ ...first, apart: true as const }, ...more];
+    });
+    if (out.length && x.documents.length) {
+      const names = said(W.documents, { documents: x.documents.join(', ') });
+      // Beside one reason they are its own, else those of all of them.
+      out.push(x.causes.length > 1 ? { ...names, apart: true } : names);
+    }
+    if (x.noDong)
+      out.push({
+        ...said(W.noDong, { period, documents: x.noDong.join(', ') }),
+        apart: true,
+      });
+    if (x.other !== ZERO)
+      out.push({
+        ...said(
+          W.other,
+          { period },
+          { other: x.other > ZERO ? x.other : -x.other }
+        ),
+        apart: true,
+      });
+    return out.length
+      ? out
+      : [
+          {
+            ...said(W.lines, {
+              period,
+              lines: x.lines.map((l) => `[${l}]`).join(', '),
+            }),
+            apart: true,
+          },
+        ];
+  });
+  return [
+    issue('FILED_LATER', say, {
+      periods: later.map((x) => ({
+        period: x.period,
+        favour: money(x.favour),
+        against: money(x.against),
+        other: money(x.other),
+        documents: x.documents,
+        lines: x.lines,
+        ...(x.unread ? { unread: true } : {}),
+        ...(x.unrecorded ? { recordedAfter: x.unrecorded } : {}),
+        ...(x.noDong ? { noDong: x.noDong } : {}),
+      })),
+    }),
+  ];
+}
+
+/** [22] and the record of the return right before this one. */
+export function carriedIssues(
+  filed: FiledReturns,
+  p: {
+    from: string;
+    /** The filing period right before, and its record. */
+    before: string;
+    record: FiledReturn | null;
+    /** [22] given for this reading, or null. */
+    given: Units | null;
+    /** From the books in đồng; null: they aren't in đồng. */
+    books: Units | null;
+  }
+): FiledIssue[] {
+  const { record, given, books } = p;
+  if (!record) {
+    const any = filed.all.some((x) => x.to < p.from);
+    const told = filed.leftOut.some((x) => x.period === p.before);
+    return any && !told && given === null
+      ? [
+          issue(
+            'FILED_RETURN_MISSING',
+            [said(W.missing, { period: p.before })],
+            { period: p.before }
+          ),
+        ]
+      : [];
+  }
+  const { period, first, last } = record;
+  const v43 = lineOr0(first, '43');
+  if (given !== null)
+    return given === v43
+      ? []
+      : [
+          issue(
+            'FILED_43_NOT_USED',
+            [said(W.given, { period }, { given, filed: v43 })],
+            { period, filed: money(v43) }
+          ),
+        ];
+  const second = lineOr0(last, '43');
+  return [
+    ...(books !== null && books !== v43
+      ? [
+          issue(
+            'FILED_22_NOT_BOOKS',
+            [said(W.books, { period }, { filed: v43, books })],
+            { period, filed: money(v43), books: money(books) }
+          ),
+        ]
+      : []),
+    ...(last !== first && second !== v43
+      ? [
+          issue(
+            'FILED_SUPPLEMENTARY',
+            [said(W.supplementary, { period }, { last: second, filed: v43 })],
+            { period, filed: money(v43), supplementary: money(second) }
+          ),
+        ]
+      : []),
+  ];
+}
+
+/** The typed figures beside Pacioli's of that day, where they differ. */
+export function differsIssue(record: FiledReturn): FiledIssue[] {
+  const { period, last } = record;
+  const d = filedDifference(last);
+  if (!d) return [];
+  const { rest, imports } = d;
+  return [
+    issue(
+      'FILED_DIFFERS',
+      [
+        said(
+          W.asFiled,
+          { period },
+          {
+            v40: lineOr0(last, '40'),
+            v43: lineOr0(last, '43'),
+            own40: d.v40,
+            own43: d.v43,
+          }
+        ),
+        ...(rest === ZERO
+          ? [said(W.byImports, {}, { imports: -imports })]
+          : [
+              ...(imports !== ZERO
+                ? [said(W.partImports, {}, { imports: -imports })]
+                : []),
+              said(
+                rest < ZERO
+                  ? imports === ZERO
+                    ? W.lessFiled
+                    : W.lessBeyond
+                  : imports === ZERO
+                  ? W.moreFiled
+                  : W.moreBeyond,
+                {},
+                { rest: rest < ZERO ? -rest : rest }
+              ),
+            ]),
+      ],
+      {
+        period,
+        difference: money(d.net),
+        byImports: money(imports),
+        unexplained: money(rest),
+      }
+    ),
+  ];
+}
