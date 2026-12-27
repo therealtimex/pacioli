@@ -206,8 +206,8 @@ import { canonical } from './store';
 import {
   StaleWhy,
   staleCauseNow,
-  staleCauseWords,
   whyFields,
+  whyWords,
 } from './staleCause';
 import {
   DriftLine,
@@ -3524,7 +3524,7 @@ async function decideApprovalNow(
       )}…, now ${currentHash.slice(0, 12)}…).${einvoiceMovedSentence(
         moved
       )}${directionCorrectedSentence(direction)}${returns}${
-        cause ? ` ${staleCauseWords(cause.cause, cause.dates)}.` : ''
+        cause ? ` ${whyWords(cause)}.` : ''
       } Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
@@ -4245,7 +4245,7 @@ export async function findCurrentApproval(
     }.${einvoiceMovedSentence(
       einvoiceMoved
     )}${moved}${
-      cause ? ` ${staleCauseWords(cause.cause, cause.dates)}.` : ''
+      cause ? ` ${whyWords(cause)}.` : ''
     } Call request_approval again for the current content. ${nothing}`,
     {
       ...base,

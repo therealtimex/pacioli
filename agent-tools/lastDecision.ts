@@ -28,6 +28,7 @@
  */
 import type { Fyo } from 'fyo';
 import { canonicalJSON } from 'models/posting/postingContent';
+import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { keptInRequest } from 'models/requestReads';
 import type { ApprovalAction, ApprovalRecord } from './approvals';
 import {
@@ -221,6 +222,10 @@ function invoiceDateOf(d: Content): string | null {
   return content?.invoiceDate ? String(content.invoiceDate) : null;
 }
 
+/** Issue 407: whether a US sale counts as tax-exempt; likewise. */
+const exemptOf = (d: Content) =>
+  exemptionIn(documentContentOf(d.snapshot ?? {}) as Row | undefined);
+
 /**
  * What changed since a rejection, from what was stored, for who decides; with
  * nothing in it, only words did. Null when that can't be told.
@@ -247,10 +252,14 @@ export function changedSince(
   });
   const items = rows<ChangedLineView>(was.items, is.items);
   const printed = { was: invoiceDateOf(rejected), now: invoiceDateOf(now) };
+  const exemption = { was: exemptOf(rejected), now: exemptOf(now) };
   const posting = rows<ChangedPostingView>(was.posting, is.posting);
   return {
     ...(was.date !== is.date ? { date: { was: was.date, now: is.date } } : {}),
     ...(printed.was !== printed.now ? { invoiceDate: printed } : {}),
+    ...(canonicalJSON(exemption.was) !== canonicalJSON(exemption.now)
+      ? { exemption }
+      : {}),
     ...(was.party !== is.party
       ? { party: { was: was.party, now: is.party } }
       : {}),

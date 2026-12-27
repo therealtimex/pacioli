@@ -867,6 +867,14 @@ export interface ChangedSinceView {
    * request showed none (there was none, or it was before v0.4.69).
    */
   invoiceDate?: { was: string | null; now: string | null };
+  /**
+   * Issue 407: whether a US sale counts as tax-exempt, null when not. `was`
+   * null: the rejected request showed none (or it was before v0.4.71).
+   */
+  exemption?: {
+    was: { certificate: string | null } | null;
+    now: { certificate: string | null } | null;
+  };
   party?: { was: string | null; now: string | null };
   items?: { was: ChangedLineView[]; now: ChangedLineView[] };
   posting?: { was: ChangedPostingView[]; now: ChangedPostingView[] };
@@ -1075,6 +1083,8 @@ export interface ApprovalView extends RulesView {
   staleCause?: StaleCause;
   /** Issue 258: with it, the date printed on the invoice. */
   staleDates?: StaleDates;
+  /** Issue 407: with it, whether the sale counts as tax-exempt. */
+  staleExemption?: StaleExemption;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -2336,6 +2346,11 @@ export type StaleCause =
   /** The date printed on the invoice was changed, or taken off, since. */
   | 'DATE_CHANGED'
   | 'DATE_REMOVED'
+  /** Issue 407: the sale counts as tax-exempt, and the request lacks it. */
+  | 'EXEMPTION_NOT_COVERED'
+  /** The certificate is another one, or it doesn't count as exempt now. */
+  | 'EXEMPTION_CHANGED'
+  | 'EXEMPTION_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED'
   /** Issue 404: a goods return that an earlier version posted without a
@@ -2348,6 +2363,15 @@ export type StaleCause =
 export interface StaleDates {
   signed: string | null;
   now: string | null;
+}
+
+/**
+ * Issue 407: whether a US sale counts as exempt from sales tax, in the
+ * request and now: null when it doesn't.
+ */
+export interface StaleExemption {
+  signed: { certificate: string | null } | null;
+  now: { certificate: string | null } | null;
 }
 
 /** Issue 215: a draft under review that posting would refuse now. */
@@ -2634,6 +2658,7 @@ export interface BatchView extends RulesView {
     name: string;
     cause: StaleCause;
     dates?: StaleDates;
+    exemption?: StaleExemption;
   }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];

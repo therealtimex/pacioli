@@ -21,6 +21,11 @@ export default language({
     'field.invoiceDate': 'Ngày lập hóa đơn',
     'field.invoiceDateAsked': 'Ngày lập hóa đơn trong yêu cầu này',
     'field.invoiceDateNow': 'Ngày lập hóa đơn hiện nay',
+    'field.taxExempt': 'Khách hàng được miễn thuế bán hàng',
+    'field.taxExemptAsked': 'Khách hàng được miễn thuế bán hàng trong yêu cầu này',
+    'field.taxExemptNow': 'Khách hàng được miễn thuế bán hàng hiện nay',
+    'taxExempt.no': 'Không',
+    'taxExempt.noCertificate': 'chưa ghi giấy chứng nhận',
     'field.documentUuid': 'UUID chứng từ',
     'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
     'invoiceNow.identityMissing': 'Chưa lưu',
@@ -10776,6 +10781,8 @@ export default language({
       'ngày lập hóa đơn',
     'rejectedBefore.part.party':
       'khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.part.exemption':
+      'miễn thuế bán hàng của khách hàng',
     'rejectedBefore.part.items':
       'các dòng',
     'rejectedBefore.part.posting':
@@ -10786,6 +10793,8 @@ export default language({
       'Ngày lập hóa đơn',
     'rejectedBefore.label.party':
       'Khách hàng hoặc nhà cung cấp',
+    'rejectedBefore.label.exemption':
+      'Khách hàng được miễn thuế bán hàng',
     'rejectedBefore.label.items':
       'Các dòng',
     'rejectedBefore.label.posting':
@@ -12712,6 +12721,12 @@ export default language({
       'ngày lập hóa đơn đã bị sửa sau khi yêu cầu, từ {signed} thành {now}.',
     'staleCause.dateRemoved':
       'ngày lập hóa đơn ({signed}) đã bị xóa sau khi yêu cầu.',
+    'staleCause.exemptionNotCovered':
+      'yêu cầu chưa bao gồm việc đơn bán được tính là miễn thuế bán hàng ({now}). Yêu cầu được lập trước bản v0.4.71, hoặc đơn bán được tính như vậy sau đó.',
+    'staleCause.exemptionChanged':
+      'giấy chứng nhận miễn thuế bán hàng của khách hàng đã thay đổi sau khi yêu cầu, từ “{signed}” thành “{now}”.',
+    'staleCause.exemptionRemoved':
+      'khi yêu cầu, đơn bán được tính là miễn thuế bán hàng ({signed}), nay không còn nữa.',
     'staleCause.andDate':
       'Yêu cầu cũng chưa bao gồm ngày lập hóa đơn ({now}).',
     'staleCause.accountRateMoved':
@@ -12726,6 +12741,10 @@ export default language({
       'Yêu cầu này không dùng được nữa. Hãy đối chiếu ngày với chính hóa đơn, rồi bảo agent yêu cầu duyệt lại.',
     'staleCause.askAgainBatchDate':
       'Lô sẽ dừng ở đó. Hãy đối chiếu ngày với chính các hóa đơn, rồi bảo agent yêu cầu duyệt lại các chứng từ còn lại.',
+    'staleCause.askAgainExemption':
+      'Yêu cầu này không dùng được nữa. Hãy kiểm tra khách hàng có được miễn thuế không và giấy chứng nhận, rồi bảo agent yêu cầu duyệt lại.',
+    'staleCause.askAgainBatchExemption':
+      'Lô sẽ dừng ở đó. Hãy kiểm tra các khách hàng này có được miễn thuế không và giấy chứng nhận, rồi bảo agent yêu cầu duyệt lại các chứng từ còn lại.',
     'staleCause.askAgainBatch':
       'Lô sẽ dừng ở đó. Agent có thể yêu cầu duyệt lại các chứng từ còn lại.',
     'cantPost.title':

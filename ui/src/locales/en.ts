@@ -22,6 +22,11 @@ export default language({
     'field.invoiceDate': 'Date on the invoice',
     'field.invoiceDateAsked': 'Date on the invoice in this request',
     'field.invoiceDateNow': 'Date on the invoice now',
+    'field.taxExempt': 'Tax-exempt customer',
+    'field.taxExemptAsked': 'Tax-exempt customer in this request',
+    'field.taxExemptNow': 'Tax-exempt customer now',
+    'taxExempt.no': 'No',
+    'taxExempt.noCertificate': 'no certificate recorded',
     'field.documentUuid': 'Document UUID',
     'invoiceNow.identityIndividual': 'Individual (NA in the file)',
     'invoiceNow.identityMissing': 'Not recorded',
@@ -10980,6 +10985,8 @@ export default language({
       'date on the invoice',
     'rejectedBefore.part.party':
       'customer or supplier',
+    'rejectedBefore.part.exemption':
+      'tax-exempt customer',
     'rejectedBefore.part.items':
       'lines',
     'rejectedBefore.part.posting':
@@ -10990,6 +10997,8 @@ export default language({
       'Date on the invoice',
     'rejectedBefore.label.party':
       'Customer or supplier',
+    'rejectedBefore.label.exemption':
+      'Tax-exempt customer',
     'rejectedBefore.label.items':
       'Lines',
     'rejectedBefore.label.posting':
@@ -12956,6 +12965,12 @@ export default language({
       'the date printed on the invoice was changed after the request, from {signed} to {now}.',
     'staleCause.dateRemoved':
       'the date printed on the invoice ({signed}) was taken off after the request.',
+    'staleCause.exemptionNotCovered':
+      'the request doesn’t cover that the sale counts as exempt from sales tax ({now}). It was asked for before v0.4.71, or the sale came to count so afterwards.',
+    'staleCause.exemptionChanged':
+      'the certificate of the customer’s sales tax exemption was changed after the request, from “{signed}” to “{now}”.',
+    'staleCause.exemptionRemoved':
+      'at the request the sale counted as exempt from sales tax ({signed}), and it doesn’t any more.',
     'staleCause.andDate':
       'It doesn’t cover the date printed on the invoice ({now}) either.',
     'staleCause.accountRateMoved':
@@ -12970,6 +12985,10 @@ export default language({
       'This request can no longer be used. Check the date against the invoice itself, then ask your agent to request approval again.',
     'staleCause.askAgainBatchDate':
       'The batch stops there. Check the dates against the invoices themselves, then ask your agent to request approval again for the documents still open.',
+    'staleCause.askAgainExemption':
+      'This request can no longer be used. Check whether the customer is exempt, and the certificate, then ask your agent to request approval again.',
+    'staleCause.askAgainBatchExemption':
+      'The batch stops there. Check whether these customers are exempt, and the certificates, then ask your agent to request approval again for the documents still open.',
     'staleCause.askAgainBatch':
       'The batch stops there. Your agent can ask again for the documents still open.',
     'cantPost.title':

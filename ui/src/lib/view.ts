@@ -593,6 +593,11 @@ export type StaleCause =
   /** The date printed on the invoice was changed, or taken off, since. */
   | 'DATE_CHANGED'
   | 'DATE_REMOVED'
+  /** Issue 407: the sale counts as tax-exempt, and the request lacks it. */
+  | 'EXEMPTION_NOT_COVERED'
+  /** The certificate is another one, or it doesn't count as exempt now. */
+  | 'EXEMPTION_CHANGED'
+  | 'EXEMPTION_REMOVED'
   /** A line without a rate goes at its account's rate, which moved. */
   | 'ACCOUNT_RATE_MOVED'
   /** Issue 404: a goods return that an earlier version posted without a
@@ -607,6 +612,17 @@ export interface StaleDates {
   now: string | null;
 }
 
+/** Issue 407: whether a US sale counts as tax-exempt; null when not. */
+export type Exemption = { certificate: string | null } | null;
+export interface StaleExemption {
+  signed: Exemption;
+  now: Exemption;
+}
+type T = (key: string, params?: Record<string, string>) => string;
+/** What the certificate says, "no certificate recorded", or "No". */
+export const exemptionWords = (e: Exemption | undefined, t: T) =>
+  e ? e.certificate || t('taxExempt.noCertificate') : t('taxExempt.no');
+
 const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   ASKED_BEFORE_NUMBERS: 'staleCause.askedBeforeNumbers',
   NUMBERS_NOT_COVERED: 'staleCause.numbersNotCovered',
@@ -614,6 +630,9 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   DATE_NOT_COVERED: 'staleCause.dateNotCovered',
   DATE_CHANGED: 'staleCause.dateChanged',
   DATE_REMOVED: 'staleCause.dateRemoved',
+  EXEMPTION_NOT_COVERED: 'staleCause.exemptionNotCovered',
+  EXEMPTION_CHANGED: 'staleCause.exemptionChanged',
+  EXEMPTION_REMOVED: 'staleCause.exemptionRemoved',
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
   RETURN_COST_NEW: 'staleCause.returnCostNew',
   RETURN_GOODS_MOVED: 'staleCause.returnGoodsMoved',
@@ -809,6 +828,7 @@ export interface Batch extends RulesView {
     name: string;
     cause: StaleCause;
     dates?: StaleDates;
+    exemption?: StaleExemption;
   }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
@@ -1340,6 +1360,8 @@ export interface Approval extends RulesView {
   staleCause?: StaleCause;
   /** Issue 258: with it, the date printed on the invoice. */
   staleDates?: StaleDates;
+  /** Issue 407: with it, whether the sale counts as tax-exempt. */
+  staleExemption?: StaleExemption;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**
@@ -3149,6 +3171,27 @@ export function withAskedDate(
   return out;
 }
 
+/**
+ * Issue 407: likewise for whether the sale counts as tax-exempt. The values
+ * are Exemptions as JSON (`exemptionWords` says them).
+ */
+export function withAskedExemption(
+  fields: [string, string][],
+  exemption: StaleExemption | undefined
+): [string, string][] {
+  if (!exemption) return fields;
+  const rows: [string, string][] = [
+    ['field.taxExemptAsked', JSON.stringify(exemption.signed)],
+    ['field.taxExemptNow', JSON.stringify(exemption.now)],
+  ];
+  const out = fields.filter(([k]) => k !== 'field.taxExempt');
+  const at = fields.findIndex(([k]) =>
+    ['field.taxExempt', 'field.netTotal'].includes(k)
+  );
+  out.splice(at < 0 ? out.length : at, 0, ...rows);
+  return out;
+}
+
 export function documentView(
   snapshot: Snapshot | undefined,
   companyCurrency: string | null,
@@ -3302,6 +3345,13 @@ export function documentView(
     // Issue 258: the date printed on it, as signed (only when set). The VAT
     // rate and the return go by it, so it is compared with the paper.
     field('field.invoiceDate', c.invoiceDate);
+    // Issue 407: a US sale to a tax-exempt customer, as signed (only when
+    // exempt). The sales tax report lists it as exempt by this.
+    if (c.customerTaxExempt)
+      field(
+        'field.taxExempt',
+        JSON.stringify({ certificate: str(c.exemptionCertificate) })
+      );
 
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // task rsn: a note's reason, as signed (in the content only when set;

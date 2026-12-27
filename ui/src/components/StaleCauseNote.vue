@@ -8,15 +8,30 @@
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { day } from '../lib/format';
-import { staleCauseKey, type StaleCause, type StaleDates } from '../lib/view';
+import {
+  exemptionWords,
+  staleCauseKey,
+  type StaleCause,
+  type StaleDates,
+  type StaleExemption,
+} from '../lib/view';
 
 /** After the title it is a sentence of its own; in a list it follows a name. */
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const words = (cause: StaleCause, dates?: StaleDates) => {
-  const of = {
-    signed: dates?.signed ? day(dates.signed) : '',
-    now: dates?.now ? day(dates.now) : '',
-  };
+const words = (
+  cause: StaleCause,
+  dates?: StaleDates,
+  exemption?: StaleExemption
+) => {
+  const of = exemption
+    ? {
+        signed: exemptionWords(exemption.signed, t),
+        now: exemptionWords(exemption.now, t),
+      }
+    : {
+        signed: dates?.signed ? day(dates.signed) : '',
+        now: dates?.now ? day(dates.now) : '',
+      };
   const isNumber =
     cause === 'ASKED_BEFORE_NUMBERS' || cause === 'NUMBERS_NOT_COVERED';
   const why = t(staleCauseKey(cause), of);
@@ -27,12 +42,15 @@ const words = (cause: StaleCause, dates?: StaleDates) => {
 defineProps<{
   cause?: StaleCause;
   dates?: StaleDates;
+  /** Issue 407: whether the sale counts as tax-exempt. */
+  exemption?: StaleExemption;
   /** A batch: its documents, at most 20 named. */
   items?: {
     schemaName: string;
     name: string;
     cause: StaleCause;
     dates?: StaleDates;
+    exemption?: StaleExemption;
   }[];
 }>();
 </script>
@@ -42,8 +60,16 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(words(cause, dates)) }}
-        {{ t(dates ? 'staleCause.askAgainDate' : 'staleCause.askAgain') }}
+        {{ sentence(words(cause, dates, exemption)) }}
+        {{
+          t(
+            dates
+              ? 'staleCause.askAgainDate'
+              : exemption
+              ? 'staleCause.askAgainExemption'
+              : 'staleCause.askAgain'
+          )
+        }}
       </p>
     </template>
     <template v-else-if="items?.length">
@@ -59,7 +85,7 @@ defineProps<{
           :data-cause="i.cause"
         >
           {{ documentTypeName(t, i.schemaName) }} {{ i.name }}:
-          {{ words(i.cause, i.dates) }}
+          {{ words(i.cause, i.dates, i.exemption) }}
         </li>
       </ul>
       <p>
@@ -67,6 +93,8 @@ defineProps<{
           t(
             items.some((i) => i.dates)
               ? 'staleCause.askAgainBatchDate'
+              : items.some((i) => i.exemption)
+              ? 'staleCause.askAgainBatchExemption'
               : 'staleCause.askAgainBatch'
           )
         }}

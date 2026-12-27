@@ -640,10 +640,10 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
   );
   a2.customerTaxExempt = false;
   a2.exemptionCertificate = null;
-  t.equal(
+  t.notEqual(
     postingContentHash(a2),
     h2,
-    'the copies are not in the posting content'
+    'the copies are in the posting content (issue 407)'
   );
   t.deepEqual(
     (await liability()).exempt,

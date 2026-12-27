@@ -68,6 +68,9 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  *    there is any, not shaped, as einvoice.
  * 15. (issue 258) + `invoiceDate`, the date printed on the VAT invoice, on a
  *    bill or a sale. Only when set, not shaped, as einvoice.
+ * 16. (issue 407) a US sale to a customer exempt from sales tax: +
+ *    `customerTaxExempt` and, when there is one, `exemptionCertificate`. Only
+ *    when exempt, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -273,6 +276,18 @@ function invoiceContent(doc: Doc): PostingContent {
     // cash go by it, so one set, changed or cleared after approval must show.
     ...(doc.invoiceDate
       ? { invoiceDate: calendarDateString(doc.invoiceDate) }
+      : {}),
+    // Pacioli (issue 407): a US sale to a customer exempt from sales tax, with
+    // the certificate, only when exempt, as the date above. The sales tax
+    // report lists the sale as exempt by them, so a sale that came to count
+    // as exempt, or doesn't any more, after approval must show.
+    ...(doc.customerTaxExempt
+      ? {
+          customerTaxExempt: true,
+          ...(doc.exemptionCertificate
+            ? { exemptionCertificate: str(doc.exemptionCertificate) }
+            : {}),
+        }
       : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),

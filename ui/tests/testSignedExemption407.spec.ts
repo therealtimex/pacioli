@@ -1,0 +1,163 @@
+/**
+ * Issue 407: the approval page shows that a US sale counts as exempt from
+ * sales tax, with the certificate, and no row on any other. The note why a
+ * request is out of date says what it was and what it is. In en, vi and pl.
+ * Synthetic values only (rule 9).
+ */
+import path from 'path';
+import test from 'tape';
+import { translate } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import { changedRows } from '../src/lib/rejectedBefore';
+import { session } from '../src/lib/session';
+import {
+  documentView,
+  exemptionWords,
+  withAskedExemption,
+} from '../src/lib/view';
+import type { Exemption, Snapshot } from '../src/lib/view';
+import { renderSfc } from './sfc';
+
+const PAPER = 'Resale certificate 12-3456, Florida, valid to 31 December 2026';
+const LANGS = ['en', 'vi', 'pl'] as Lang[];
+const NONE = {
+  en: 'no certificate recorded',
+  vi: 'chưa ghi giấy chứng nhận',
+  pl: 'brak zapisanego zaświadczenia',
+} as Record<Lang, string>;
+const sale = (extra: Record<string, unknown>) =>
+  ({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1001',
+    date: '2026-07-03',
+    party: 'Example Buyer',
+    currency: 'USD',
+    items: [],
+    netTotal: '10',
+    grandTotal: '10',
+    ...extra,
+  } as unknown as Snapshot);
+const fieldsOf = (extra: Record<string, unknown>) =>
+  documentView(sale(extra), 'USD').fields;
+const html = async (file: string, props: Record<string, unknown>) =>
+  (await renderSfc(path.resolve(__dirname, '../src/components', file), props))
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ');
+
+test('the document: a row only on an exempt sale', async (t) => {
+  const was = session.lang;
+  for (const lang of LANGS) {
+    session.lang = lang;
+    const label = translate(lang, 'field.taxExempt');
+    t.notEqual(label, 'field.taxExempt', `${lang}: the row's name`);
+    for (const [extra, value] of [
+      [{ customerTaxExempt: true, exemptionCertificate: PAPER }, PAPER],
+      [{ customerTaxExempt: true }, NONE[lang]],
+    ] as const) {
+      const text = await html('DocumentContent.vue', {
+        snapshot: sale(extra),
+        currency: 'USD',
+      });
+      t.ok(text.includes(`${label}: ${value}`), `${lang}: ${value}`);
+    }
+    t.notOk(
+      (
+        await html('DocumentContent.vue', {
+          snapshot: sale({}),
+          currency: 'USD',
+        })
+      ).includes(label),
+      `${lang}: none on any other sale`
+    );
+  }
+  session.lang = was;
+});
+
+test('a request it moved away from: its own, and the one now', (t) => {
+  const signed = { certificate: 'EX-1' };
+  const now = { certificate: 'EX-2' };
+  const rows = (
+    extra: Record<string, unknown>,
+    e?: { signed: Exemption; now: Exemption }
+  ) =>
+    withAskedExemption(fieldsOf(extra), e)
+      .filter(([k]) => /^field\.(taxExempt|netTotal)/.test(k))
+      .map(([k, v]) =>
+        k === 'field.netTotal' ? k : [k, JSON.parse(v) as Exemption]
+      );
+  const exempt = { customerTaxExempt: true, exemptionCertificate: 'EX-1' };
+  t.deepEqual(
+    rows(exempt),
+    [['field.taxExempt', signed], 'field.netTotal'],
+    'it holds: as always'
+  );
+  for (const [name, extra, e] of [
+    ['another certificate', exempt, { signed, now }],
+    ['not in the request', {}, { signed: null, now }],
+    ['not exempt any more', exempt, { signed, now: null }],
+  ] as [
+    string,
+    Record<string, unknown>,
+    { signed: Exemption; now: Exemption }
+  ][])
+    t.deepEqual(
+      rows(extra, e),
+      [
+        ['field.taxExemptAsked', e.signed],
+        ['field.taxExemptNow', e.now],
+        'field.netTotal',
+      ],
+      `${name}: both, each with its name`
+    );
+  for (const lang of LANGS)
+    for (const key of ['field.taxExemptAsked', 'field.taxExemptNow'])
+      t.notEqual(translate(lang, key), key, `${lang} ${key}`);
+  t.end();
+});
+
+test('the note says what it was and is, in en, vi and pl', async (t) => {
+  const was = session.lang;
+  const EX1 = { certificate: 'EX-1' };
+  const BARE = { certificate: null };
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const [cause, exemption, says] of [
+      ['EXEMPTION_NOT_COVERED', { signed: null, now: EX1 }, ['EX-1']],
+      ['EXEMPTION_NOT_COVERED', { signed: null, now: BARE }, [NONE[lang]]],
+      ['EXEMPTION_CHANGED', { signed: BARE, now: EX1 }, [NONE[lang], 'EX-1']],
+      ['EXEMPTION_REMOVED', { signed: EX1, now: null }, ['EX-1']],
+    ] as [string, { signed: Exemption; now: Exemption }, string[]][])
+      for (const props of [
+        { cause, exemption },
+        {
+          items: [
+            { schemaName: 'SalesInvoice', name: 'S-1', cause, exemption },
+          ],
+        },
+      ]) {
+        const text = await html('StaleCauseNote.vue', props);
+        t.ok(
+          says.every((s) => text.includes(s)),
+          `${lang} ${cause}: ${text.trim()}`
+        );
+        t.notOk(/[{}]|staleCause\./.test(text), `${lang}: nothing left open`);
+      }
+    const words = (key: string, params?: Record<string, string>) =>
+      translate(lang, key, params);
+    const [row] = changedRows(
+      { exemption: { was: null, now: EX1 } } as never,
+      words as never
+    );
+    t.deepEqual(
+      [row.what, row.was, row.now],
+      [
+        translate(lang, 'rejectedBefore.label.exemption'),
+        [exemptionWords(null, words)],
+        ['EX-1'],
+      ],
+      `${lang}: since a rejection`
+    );
+  }
+  session.lang = was;
+});
