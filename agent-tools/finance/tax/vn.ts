@@ -2946,8 +2946,14 @@ export async function vietnam(
   }) {
     const items = new Map<string, Obligation>();
     const late = new Map<string, string[]>();
-    // A payroll for the window may be posted up to a quarter later.
-    const docs = await ledgerDocs(fyo, q.accounts, win, asOf);
+    // From the first day of the quarter that the window begins in: what was
+    // withheld in it before the window, and what was paid of it, belong
+    // together. All before that day is in the opening.
+    const start =
+      q.group === 'quarter'
+        ? quarterSpan(quarterOf(win.slice(0, 7))).from
+        : win;
+    const docs = await ledgerDocs(fyo, q.accounts, start, asOf);
     const payments: Payment[] = [];
     const corrections: Correction[] = [];
     for (const doc of docs) {
@@ -3007,13 +3013,11 @@ export async function vietnam(
     const list = [...items.values()].sort((a, b) =>
       (a.period?.from ?? '').localeCompare(b.period?.from ?? '')
     );
-    const first = list[0]?.period?.from ?? win;
-    const start = first < win ? first : win;
     let openingAmount = ZERO;
     for (const a of q.accounts)
       openingAmount += await creditBalance(fyo, a, dayBefore(start));
-    // Credits in the window for a payroll period before it are in the
-    // opening's month already (posted late): left with their period.
+    // A payroll of a month before it, posted since, isn't in that balance: it
+    // is listed with its own period.
     const opening =
       openingAmount > ZERO
         ? obligation({
