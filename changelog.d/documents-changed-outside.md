@@ -8,4 +8,3 @@
   - **The document and its ledger rows can differ.** The page then says that one of them can be right and the other wrong, and to compare each with the approval.
   - **Turning it on makes the company file larger,** by up to half, and each backup too, as it is a whole copy. The page says so beforehand when the disk has little room.
   - **What it still doesn't show:** that a return is right. An invoice that was entered wrongly is no finding, and approvals, approval rules and sign-ins aren't compared yet.
-  - **The day of a finding is now the day that the pages show.** East of London it could be the day before, so a change on the first of a month was said for the month before it.
