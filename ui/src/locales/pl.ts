@@ -102,7 +102,13 @@ export default language({
     'signin.where.env':
       'Ten serwer bierze klucz zatwierdzającego z ustawienia PACIOLI_APPROVER_TOKEN podanego przy uruchomieniu, nie z pliku. Zapytaj osobę, która go uruchomiła.',
     'signin.where.plugin':
-      'Pacioli zainstalowano jako wtyczkę RealTimeX. Klucz zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, ustaw nowy na stronie konfiguracji.',
+      'Pacioli zainstalowano jako wtyczkę RealTimeX. Klucz zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, strona konfiguracji mówi, jak zobaczyć go ponownie.',
+    'signin.where.elsewhere.others':
+      'Zatwierdzasz, przeglądasz lub obsługujesz kasę? Poproś właściciela o własny klucz logowania. Nie używaj klucza właściciela.',
+    'signin.where.elsewhere.source':
+      'Jesteś właścicielem? Twój klucz zatwierdzającego jest na komputerze, na którym działa Pacioli. Otwórz Pacioli samodzielnie na ekranie tego komputera: „Gdzie go znaleźć?” podaje tam nazwę pliku. Przechowuj klucz w menedżerze haseł. Nie pozwól agentowi go czytać ani wysyłać i nie wysyłaj go na czacie.',
+    'signin.where.elsewhere.plugin':
+      'Jesteś właścicielem? Twój klucz zatwierdzającego pokazano raz, na komputerze, na którym działa Pacioli. Jeśli go nie masz, otwórz Pacioli samodzielnie na ekranie tego komputera: strona konfiguracji mówi, jak zobaczyć go ponownie. Przechowuj klucz w menedżerze haseł. Nie pozwól agentowi go czytać ani wysyłać i nie wysyłaj go na czacie.',
     'signin.where.setupLink': 'Otwórz stronę konfiguracji',
     'signin.where.unknown':
       'Klucz jest w pliku approver.token w katalogu danych Pacioli, na komputerze, na którym działa Pacioli.',

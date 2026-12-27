@@ -92,7 +92,13 @@ export default language({
     'signin.where.env':
       'Máy chủ này lấy mã người duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
     'signin.where.plugin':
-      'Pacioli này được cài như một plugin của RealTimeX. Mã người duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
+      'Pacioli này được cài như một plugin của RealTimeX. Mã người duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, trang thiết lập chỉ cách xem lại mã.',
+    'signin.where.elsewhere.others':
+      'Bạn là người duyệt, người xem hay thu ngân? Hãy xin chủ doanh nghiệp mã đăng nhập riêng của bạn. Đừng dùng mã của chủ doanh nghiệp.',
+    'signin.where.elsewhere.source':
+      'Bạn là chủ doanh nghiệp? Mã người duyệt của bạn nằm trên máy tính chạy Pacioli. Hãy tự mở Pacioli trên màn hình của máy đó: mục “Mã ở đâu?” ở đó cho biết tên tệp. Hãy lưu mã trong trình quản lý mật khẩu. Đừng để agent đọc hay gửi mã, và đừng gửi mã qua tin nhắn.',
+    'signin.where.elsewhere.plugin':
+      'Bạn là chủ doanh nghiệp? Mã người duyệt của bạn chỉ hiện một lần, trên máy tính chạy Pacioli. Nếu bạn chưa lưu mã, hãy tự mở Pacioli trên màn hình của máy đó: trang thiết lập chỉ cách xem lại mã. Hãy lưu mã trong trình quản lý mật khẩu. Đừng để agent đọc hay gửi mã, và đừng gửi mã qua tin nhắn.',
     'signin.where.setupLink': 'Mở trang thiết lập',
     'signin.where.unknown':
       'Mã nằm trong tệp approver.token trong thư mục dữ liệu của Pacioli, trên máy chạy Pacioli.',

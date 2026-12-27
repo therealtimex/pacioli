@@ -25,7 +25,9 @@
 
   function showShown(state) {
     $('shownAt').textContent = when(state.shownAt);
-    $('dataDir').textContent = state.dataDir || '(the Pacioli data folder)';
+    document.querySelectorAll('.dataDir').forEach(function (folder) {
+      folder.textContent = state.dataDir || '(the Pacioli data folder)';
+    });
     only('shown');
   }
 

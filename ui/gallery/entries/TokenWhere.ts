@@ -1,6 +1,6 @@
 import { h } from 'vue';
 import TokenWhere from '../../src/components/TokenWhere.vue';
-import type { SignInHelp } from '../../src/lib/signin';
+import type { SignInHelp, SignInPlace } from '../../src/lib/signin';
 import { as, SIGNED_IN } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
@@ -15,8 +15,12 @@ const help = (o: Partial<SignInHelp>): SignInHelp => ({
   ...o,
 });
 const signedOut = { ...SIGNED_IN.owner, signedOut: true, waiting: null };
-const where = (answers: Answers, lang?: 'vi') => () =>
-  as({ ...signedOut, lang }, () => answered(answers, () => h(TokenWhere)));
+const where =
+  (answers: Answers, lang?: 'vi', place: SignInPlace = 'here') =>
+  () =>
+    as({ ...signedOut, lang }, () =>
+      answered(answers, () => h(TokenWhere, { place }))
+    );
 
 export default defineEntry({
   id: 'token-where',
@@ -24,7 +28,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'TokenWhere.vue',
   about:
-    'On the sign-in page: where this Pacioli keeps the approver token (the server says, GET sign-in help), with a command that copies it for the computer’s system. A plugin install points to its setup page instead. When the server can’t say, a plain line says where to look.',
+    'On the sign-in page: where this Pacioli keeps the approver token (the server says, GET sign-in help), with a command that copies it for the computer’s system. A plugin install points to its setup page instead. At an address that isn’t this computer it says what the owner can do there, and that everybody else asks the owner. When the server can’t say, a plain line says where to look.',
   states: [
     {
       id: 'default',
@@ -56,6 +60,28 @@ export default defineEntry({
       render: where({
         signInHelp: help({ mode: 'plugin', tokenFile: null, setup: './setup' }),
       }),
+    },
+    {
+      id: 'elsewhere',
+      kind: 'other',
+      label: 'Opened at another address: what the owner can do',
+      render: where({ signInHelp: help({}) }, undefined, 'elsewhere'),
+    },
+    {
+      id: 'cloud-plugin',
+      kind: 'other',
+      label: 'A cloud address, a plugin install, in Vietnamese',
+      render: where(
+        {
+          signInHelp: help({
+            mode: 'plugin',
+            tokenFile: null,
+            setup: './setup',
+          }),
+        },
+        'vi',
+        'cloud'
+      ),
     },
     {
       id: 'focus',

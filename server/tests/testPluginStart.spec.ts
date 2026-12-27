@@ -564,6 +564,48 @@ test('plugin start: the first run creates the company on the setup page; a resta
     path.join(pageDir, 'agent.token'),
     'utf8'
   );
+
+  // Issue 414: the setup page's way back for whoever lost the key. Only
+  // approver.claimed goes, while Pacioli runs; the same key is shown once.
+  const signedIn = async () =>
+    (
+      await get(`${base}/api/approvals/whoami`, {
+        authorization: `Bearer ${token}`,
+      })
+    ).json();
+  const before = await signedIn();
+  t.equal(before.kind, 'owner', 'the key signs in');
+  const acts = async () =>
+    (
+      await get(`${base}/api/approvals/actions`, {
+        authorization: `Bearer ${token}`,
+      })
+    ).json();
+  const actsBefore = await acts();
+  t.ok(Array.isArray(actsBefore.actions), 'the recorded actions are read');
+  fs.renameSync(
+    path.join(pageDir, 'approver.claimed'),
+    path.join(pageDir, 'approver.claimed.old')
+  );
+  const once = () =>
+    get(`${base}/api/setup/claim`, browser, 'POST', { confirm: 'show-once' });
+  const shownAgain = await once();
+  t.deepEqual(
+    [shownAgain.status, shownAgain.json().token === token],
+    [200, true],
+    'only approver.claimed moved, no restart: the same key again'
+  );
+  t.equal((await once()).status, 410, 'and once');
+  t.deepEqual(
+    [
+      fs.readFileSync(path.join(pageDir, 'approver.token'), 'utf8').trim(),
+      fs.readFileSync(path.join(pageDir, 'agent.token'), 'utf8'),
+      await signedIn(),
+      await acts(),
+    ],
+    [token, agentBefore, before, actsBefore],
+    'nothing else changed: both keys, the sign-in, the recorded actions'
+  );
   run.child.kill('SIGTERM');
   await run.exit;
 

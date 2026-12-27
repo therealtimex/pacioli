@@ -324,6 +324,26 @@ test('setup: the claim answers once', async (t) => {
   t.equal(home.status, 200, '/ is the UI now');
 });
 
+test('issue 414: the page says how to see the same token again, and what a new one ends', async (t) => {
+  const page = (await request('GET', '/setup')).body.replace(/\s+/g, ' ');
+  const lost = page.indexOf('You lost it: show the same token once more');
+  const seen = page.indexOf('Somebody else saw it: make a new one');
+  t.ok(lost > 0 && seen > lost, 'the same one first');
+  t.match(
+    page.slice(lost, seen),
+    /move <code>approver\.claimed<\/code> somewhere else\. Leave <code>approver\.token<\/code> where it is/,
+    'only the marker is moved'
+  );
+  t.match(
+    page.slice(seen),
+    /Every named approver and viewer needs a new sign-in/,
+    'what a new one ends'
+  );
+  const js = (await request('GET', '/setup/setup.js')).body;
+  t.match(js, /querySelectorAll\('\.dataDir'\)/, 'the folder at both places');
+  t.equal(page.split('class="dataDir"').length - 1, 2, 'there are two');
+});
+
 test('setup: concurrent claims give the token once', async (t) => {
   fs.renameSync(claimFile, `${claimFile}.moved`); // the documented reset
   const replies = await Promise.all(
