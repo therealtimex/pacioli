@@ -11189,8 +11189,14 @@ export default language({
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
+    'maybeTwice.again':
+      'Khách hàng có thể mua lại đúng mặt hàng đó. Nếu không có chứng từ nào nêu ở đây là cho số hàng của chứng từ này thì lưu ý này không phải là lý do để từ chối.',
     'maybeTwice.batch':
-      'Nếu hàng trong lô này đã được lập hóa đơn hoặc xuất kho trước đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào.',
+      'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Khách hàng có thể mua lại đúng mặt hàng đó: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
+    'datedAsInvoice.single':
+      'Ghi ngày {date}, là ngày của hóa đơn {name}, vì agent không cho biết ngày khác. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày này. Nếu hàng rời kho vào ngày khác, hãy từ chối và cho agent biết ngày đó.',
+    'datedAsInvoice.batch':
+      'Các phiếu xuất kho trong lô này ghi theo ngày của hóa đơn, vì agent không cho biết ngày khác: {names}. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày đó. Nếu hàng rời kho vào ngày khác, hãy từ chối cả lô và cho agent biết ngày đó.',
     'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
     'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
     'maybeTwice.document': '{name} ngày {date}',

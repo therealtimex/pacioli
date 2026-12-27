@@ -761,7 +761,16 @@ export interface TillDiscount {
   value: string;
 }
 
+export interface DatedAsInvoice {
+  /** The shipment, in a batch. */
+  name?: string;
+  date: string;
+  invoice: string;
+}
+
 export interface Batch extends RulesView {
+  /** Task small75: with its invoice's date, as nobody gave one. */
+  datedAsInvoices?: DatedAsInvoice[];
   /** Task small75: the mark of its notes, while it waits. */
   notesShown?: NotesShown;
   /** Issue 310: what people answered; never part of what is signed. */
@@ -1428,6 +1437,8 @@ export type DriftFact =
     };
 
 export interface Approval extends RulesView {
+  /** Task small75: with its invoice's date, as nobody gave one. */
+  datedAsInvoice?: DatedAsInvoice;
   /** Task small75: the mark of its notes, while it waits. */
   notesShown?: NotesShown;
   /** Issue 310: what people answered; never part of what is signed. */

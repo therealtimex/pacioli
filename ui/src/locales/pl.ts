@@ -11929,8 +11929,14 @@ export default language({
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',
+    'maybeTwice.again':
+      'Klient może kupić to samo ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
     'maybeTwice.batch':
-      'Jeśli towar z tego pakietu był już zafakturowany lub wydany, odrzuć cały pakiet i powiedz agentowi, o który szkic chodzi.',
+      'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Klient może kupić to samo ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'datedAsInvoice.single':
+      'Data {date}, dzień faktury {name}, bo agent nie podał innego dnia. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć to i podaj agentowi ten dzień.',
+    'datedAsInvoice.batch':
+      'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi ten dzień.',
     'maybeTwice.draftSalesInvoice': 'W tym pakiecie, faktura {name}:',
     'maybeTwice.draftShipment': 'W tym pakiecie, wydanie {name}:',
     'maybeTwice.document': '{name} z {date}',

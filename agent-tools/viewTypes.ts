@@ -1029,7 +1029,15 @@ export interface NotesShownView {
   documents?: { schemaName: string; name: string; mark: string }[];
 }
 
+/** Task small75: a shipment with its invoice's date, as nobody gave one. */
+export interface DatedAsInvoiceView {
+  date: string;
+  invoice: string;
+}
+
 export interface ApprovalView extends RulesView {
+  /** Task small75: from the recorded call (datedAsInvoice.ts); not signed. */
+  datedAsInvoice?: DatedAsInvoiceView;
   /** Issue 310: what people answered; never part of what is signed. */
   answersBeside?: AnswersBeside;
   /** Task small75: of the notes below, while it waits for a decision. */
@@ -2787,6 +2795,11 @@ export interface SessionSignIn {
 }
 
 export interface BatchView extends RulesView {
+  /** Task small75: as an approval's datedAsInvoice, each with its document. */
+  datedAsInvoices?: (DatedAsInvoiceView & {
+    schemaName: string;
+    name: string;
+  })[];
   /** Issue 310: as on an approval, for its documents. */
   answersBeside?: AnswersBeside;
   /** Task small75: of the notes below, while it waits for a decision. */

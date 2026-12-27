@@ -141,6 +141,7 @@ import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
+import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
 import TaxLeftOutNotice from '../components/TaxLeftOutNotice.vue';
@@ -1333,6 +1334,11 @@ const ratesAbove = computed(
               v-if="approval.taxLeftOut"
               :notes="[approval.taxLeftOut]"
               :decided="!!approval.decision"
+            />
+            <!-- Task small75: with its invoice's date, as nobody gave one. -->
+            <DatedAsInvoiceNote
+              v-if="!approval.decision && approval.datedAsInvoice"
+              :notes="[approval.datedAsInvoice]"
             />
             <!-- Issue 405: its goods may be invoiced or shipped already. -->
             <MaybeTwiceNotice

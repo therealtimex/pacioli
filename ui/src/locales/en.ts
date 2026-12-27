@@ -11400,8 +11400,14 @@ export default language({
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
+    'maybeTwice.again':
+      'A customer may buy the same again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.',
     'maybeTwice.batch':
-      'If goods in this batch were invoiced or shipped before, reject the whole batch and tell your agent which draft it is.',
+      'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. A customer may buy the same again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
+    'datedAsInvoice.single':
+      'Dated {date}, the day of invoice {name}, because your agent gave no other day. The goods leave your stock on this day, and their cost is booked on it. If they leave or left on another day, reject this and tell your agent the day.',
+    'datedAsInvoice.batch':
+      'Shipments in this batch dated the day of their invoice, because your agent gave no other day: {names}. The goods leave your stock on that day, and their cost is booked on it. If they leave or left on another day, reject the batch and tell your agent the day.',
     'maybeTwice.draftSalesInvoice': 'In this batch, invoice {name}:',
     'maybeTwice.draftShipment': 'In this batch, shipment {name}:',
     'maybeTwice.document': '{name} of {date}',
