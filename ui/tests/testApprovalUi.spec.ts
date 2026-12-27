@@ -372,28 +372,36 @@ let server: RunningServer | undefined;
 let api = createApi();
 
 /** The pages' requests to the suite's server that have no answer yet. */
-let unanswered = 0;
+const unanswered = new Set<{ to: string }>();
 async function countedFetch(...a: Parameters<typeof fetch>) {
-  unanswered++;
+  const one = { to: a[0] instanceof Request ? a[0].url : String(a[0]) };
+  unanswered.add(one);
   try {
     return await fetch(...a);
   } finally {
-    unanswered--;
+    unanswered.delete(one);
   }
 }
 
 /**
  * Until the page has drawn what it asked the server for: a number of turns
  * (settle) says nothing about time (WAIT_MS in sfc.ts). At most WAIT_MS, for
- * a page that asks again and again.
+ * a page that asks again and again; what is still out then is named, so that
+ * the checks that follow are read with it.
  */
 async function answered() {
   const end = Date.now() + WAIT_MS;
   for (let quiet = 0; quiet < 3 && Date.now() < end; ) {
     await settle(2);
-    quiet = unanswered ? 0 : quiet + 1;
-    if (unanswered) await new Promise((r) => setTimeout(r, 5));
+    quiet = unanswered.size ? 0 : quiet + 1;
+    if (unanswered.size) await new Promise((r) => setTimeout(r, 5));
   }
+  if (unanswered.size)
+    console.log(
+      `# not answered after ${WAIT_MS} ms: ${[...unanswered]
+        .map((x) => x.to)
+        .join(', ')}`
+    );
 }
 
 let expense = '';
@@ -14917,6 +14925,48 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [409, 'COUNT_RECORDED'],
     'asked again with another count: COUNT_RECORDED'
   );
+  // While its batch is still being read, the page doesn't offer to ask again:
+  // whether it may depends on the batch.
+  const heldBatch: (() => void)[] = [];
+  const early33 = await mountApp(
+    'TillSession.vue',
+    `/till/sessions/${two}`,
+    { name: two },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatchItems: (...a: Parameters<typeof api.getBatchItems>) =>
+            new Promise((resolve, reject) =>
+              heldBatch.push(
+                () => void api.getBatchItems(...a).then(resolve, reject)
+              )
+            ),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await until33(() => heldBatch.length > 0);
+    await settle(10);
+    const shown = [
+      early33.byTest('till-session-status').length,
+      early33.byTest('till-session-request-again').length,
+    ];
+    for (const go of heldBatch.splice(0)) go();
+    await until33(
+      () => early33.byTest('till-session-request-again').length > 0
+    );
+    t.deepEqual(
+      [...shown, early33.byTest('till-session-request-again').length],
+      [1, 0, 1],
+      'the session is there, its batch not yet: no button to ask again; once the batch is read, the button'
+    );
+  } finally {
+    early33.unmount();
+  }
   // #58: asked again from the session page itself, mounted (was: its
   // template read as text): one click sends the close route again with
   // the recorded count and cash-out, under one key.
@@ -14950,9 +15000,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   let again: { batch?: { id: string } | null } = {};
   try {
     // The page shows the button once it has read its session.
-    await until33(
-      () => sp33.byTest('till-session-request-again').length > 0
-    );
+    await until33(() => sp33.byTest('till-session-request-again').length > 0);
     const offered33 = sp33.byTest('till-session-request-again').length;
     // Not awaited: the page waits, blocked, until Try again answers.
     void (
