@@ -18,7 +18,7 @@ import { day } from './vatGoods287';
 const EDITED = 'the draft was edited, or master data such as a Tax template';
 let seq = 0;
 
-/** 10 at 120 and 10 at 100, 15 sold; the last 5 go back at 100. */
+/** 10 at 120 and 10 at 100, 14 sold; 5 of the last 6 go back at 100. */
 async function asked(decision?: 'approve', isOld = true) {
   const c = await shop();
   const { fyo, g } = c;
@@ -27,7 +27,7 @@ async function asked(decision?: 'approve', isOld = true) {
   await c.came([[item, 10, 120]], '2026-11-01');
   const receipt = await c.came([[item, 10, 100]], '2026-11-02');
   await c.came([[other, 9, 100]], '2026-11-02');
-  await c.came([[item, 15, 200]], '2026-11-05', S);
+  await c.came([[item, 14, 200]], '2026-11-05', S);
   const http = async (more: Any): Promise<Any> =>
     handleApprovalsRequest(
       { headers: { authorization: `Bearer ${TOKEN}` }, ...more },

@@ -38,6 +38,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { fiscalYearStartOn } from 'models/fiscalYear';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -82,7 +83,9 @@ import {
   WorthBelow,
   WorthChange,
   worthOnCancel,
+  WorthAlones,
 } from './stockWorth';
+import type { WorthAlone } from './stockWorth';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -1899,7 +1902,13 @@ export async function documentLineValues(
    * (a draft, an approval, a batch) never refuses, and where posting would,
    * it costs from all the stock there.
    */
-  opts: { posting?: boolean } = {}
+  opts: {
+    posting?: boolean;
+    /** Only whether it would post: a refusal looks for no way on. */
+    isTrial?: boolean;
+    /** Issue 380: what posting leaves without goods, when there is no way. */
+    onAlone?: (alone: WorthAlone | null) => void;
+  } = {}
 ): Promise<LineValues[]> {
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
@@ -2874,8 +2883,21 @@ export async function documentLineValues(
     await assertWorthKept(doc, others, date, v.decimals, changes, async (its) =>
       noted < 0 || !out[noted].lot
         ? laterWay(its, changes)
-        : await notedWayOut(fyo, out[noted].lot!, date)
+        : (await notedWayOut(fyo, out[noted].lot!, date)) ??
+          (await laterWay(its, changes))
     );
+    if (doc.schemaName === ModelNameEnum.PurchaseReceipt && doc.isReturn) {
+      const alone = await WorthAlones.assertNone(
+        doc,
+        others,
+        date,
+        v.decimals,
+        changes,
+        (its) => laterWay(its, changes, true),
+        (e) => pendingDocuments(fyo, e.referenceType).has(e.referenceName)
+      );
+      opts.onAlone?.(alone);
+    }
   }
   return out;
 
@@ -2886,11 +2908,13 @@ export async function documentLineValues(
    */
   async function laterWay(
     outflows: StoredEntry[],
-    changes: WorthChange[]
+    changes: WorthChange[],
+    /** Another year is no way: what it leaves is asked about instead. */
+    isSameYear = false
   ): Promise<string | null> {
     if (doc.schemaName !== ModelNameEnum.PurchaseReceipt || !doc.isReturn)
       return null;
-    if (v.method === ValuationMethod.FIFO || !outflows.length) return null;
+    if (opts.isTrial || !outflows.length) return null;
     const its = (e: { item: string; batch: string }) =>
       outflows.some((x) => x.item === e.item && x.batch === e.batch);
     const all = [...others, ...changes].filter(its);
@@ -2901,9 +2925,32 @@ export async function documentLineValues(
     const last = others
       .filter(its)
       .reduce((a, e) => (e.date > a ? e.date : a), date);
-    return last > date
+    if (
+      isSameYear &&
+      (await fiscalYearStartOn(fyo, date)) !==
+        (await fiscalYearStartOn(fyo, last))
+    )
+      return null;
+    return last > date && (await postsOn(last))
       ? await dateAgain(fyo, date, last, outflows[0].item)
       : null;
+  }
+
+  /** Issue 380: a day is only named once the same checks have passed it. */
+  async function postsOn(day: string): Promise<boolean> {
+    const { lockDate } = await getPeriodLock(fyo);
+    if (lockDate && day <= lockDate) return false;
+    const its = Object.create(doc, { date: { value: day } }) as Doc;
+    let isClean = true;
+    const onAlone = (x: WorthAlone | null) => (isClean = !x);
+    const how = { posting: true, isTrial: true, onAlone };
+    try {
+      await documentLineValues(its, lines, how);
+      return isClean;
+    } catch (error) {
+      if (error instanceof ValidationError) return false;
+      throw error;
+    }
   }
 
   /** Issue 404: why the return can't post, and the way on. */
@@ -3067,6 +3114,79 @@ export async function assertOutflowsPostable(doc: Doc): Promise<void> {
     return;
   }
   await documentLineValues(doc, getLines.call(doc), { posting: true });
+}
+
+/**
+ * Issue 380: the value a goods return, posted now, leaves where no goods are,
+ * or null. Only when there is no way around it: else posting is refused.
+ */
+export async function worthAloneOf(doc: Doc): Promise<WorthAlone | null> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  const isBack =
+    doc.schemaName === ModelNameEnum.PurchaseReceipt && doc.returnAgainst;
+  if (!isBack || doc.submitted || doc.cancelled || !getLines) return null;
+  let alone: WorthAlone | null = null;
+  const onAlone = (x: WorthAlone | null) => (alone = x);
+  try {
+    const how = { posting: true, onAlone };
+    await documentLineValues(doc, getLines.call(doc), how);
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error;
+    return null;
+  }
+  return alone;
+}
+
+/**
+ * Issue 380: a day on which a posted goods return, cancelled, can be entered
+ * again and leaves no value without goods: at average cost the last day that
+ * its goods moved in that year, else its own. Null when there is none. As the
+ * books are now; reads only.
+ */
+export async function dayToEnterAgain(
+  doc: Doc,
+  /** It can't be drafted before this day (`firstDayAgain`). */
+  from: string | null = null
+): Promise<string | null> {
+  const { fyo } = doc;
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (!getLines) return null;
+  const lines = getLines.call(doc);
+  const own = storedCalendarDate(doc.date as Date | string) ?? '';
+  const { lockDate } = await getPeriodLock(fyo);
+  const year = await fiscalYearStartOn(fyo, own);
+  const items = [...new Set(lines.map((l) => l.item))];
+  const after = new Set<string>(from && from > own ? [from] : []);
+  for (const e of await valuedEntries(fyo, '9999-12-31', items))
+    if (e.date > own) after.add(e.date);
+  const days = [];
+  for (const day of [...after].sort())
+    if ((await fiscalYearStartOn(fyo, day)) === year) days.push(day);
+  const last = days.at(-1) ?? own;
+  const isFifo = valuationMethodOf(fyo) === ValuationMethod.FIFO;
+  // First in, first out: then a few in between, the latest first. At average
+  // cost the last day is the best one, and each trial takes long.
+  const tried = isFifo
+    ? [own, last, ...days.reverse().slice(0, 10)]
+    : [last, own];
+  for (const day of new Set(tried)) {
+    if ((lockDate && day <= lockDate) || (from && day < from)) continue;
+    const its = Object.create(doc, { date: { value: day } }) as Doc;
+    let isClean = true;
+    const onAlone = (x: WorthAlone | null) => (isClean = !x);
+    try {
+      const how = { posting: true, isTrial: true, onAlone };
+      await documentLineValues(its, lines, how);
+      if (isClean) return day;
+    } catch (error) {
+      if (!(error instanceof ValidationError)) throw error;
+    }
+  }
+  return null;
 }
 
 /**
@@ -3282,7 +3402,7 @@ async function dateAgain(fyo: Fyo, from: string, date: string, item: string) {
   const isNextYear =
     (await fiscalYearStartOn(fyo, from)) !==
     (await fiscalYearStartOn(fyo, date));
-  return `${item} moved again after that day. Date this return ${date} or later: a draft keeps its date, so discard it and draft the return again.${
+  return `${item} moved or was billed after that day. Date this return ${date} or later: a draft keeps its date, so discard it and draft the return again.${
     isNextYear
       ? ' That is in another financial year, and the goods left before it: ask your accountant first.'
       : ''

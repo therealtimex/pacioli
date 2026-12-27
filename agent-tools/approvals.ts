@@ -175,6 +175,7 @@ import {
   noteExemptions,
 } from './exemptionMoved';
 import { fctGoodsNote } from './fct/fctDraftNote';
+import { cancelBackNote } from './enteredAgain';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
 import { keptVatNote } from './keptVatNote';
@@ -2089,6 +2090,14 @@ export async function describeApproval(
     if (open && a.status === 'pending')
       exemptionMoved = await exemptionMovedNote(doc);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
+    // Issue 380: whether the goods return is right, before it is cancelled.
+    if (
+      current &&
+      !a.consumedAt &&
+      a.action === 'cancel' &&
+      (a.status === 'pending' || a.status === 'approved')
+    )
+      goodsBack = await cancelBackNote(doc);
     if (open && a.action === 'submit') fctGoods = await fctGoodsNote(doc);
     if (open && a.action === 'submit')
       cutLeft = await vatCutLeft(doc, a.requestedAt);

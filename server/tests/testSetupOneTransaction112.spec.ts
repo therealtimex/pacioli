@@ -289,6 +289,7 @@ async function digest(
           'vatReturnRules390',
           'vatReturnRules391',
           'otherGoodsAsked379',
+          'worthAloneSaid380',
         ].includes(String(r.name))
       );
     });

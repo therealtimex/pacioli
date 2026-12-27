@@ -780,6 +780,8 @@ export default language({
     'goodsBack.billTitle': 'Hàng đã trả lại',
     'goodsBack.above': 'Một phần số hàng này đã được trả lại',
     'goodsBack.aboveSame': 'Có phải cùng một số hàng không?',
+    'goodsBack.aboveStays': 'Còn một số tiền sau phiếu này',
+    'goodsBack.aboveCancel': 'Số hàng này đã được trả lại chưa?',
     'goodsBack.fromReceipt': 'Trả lại nhà cung cấp, theo phiếu nhập kho mua hàng {name}.',
     'goodsBack.fromShipment': 'Khách trả lại, theo phiếu xuất kho bán hàng {name}.',
     'goodsBack.returns': 'Các lần trả lại:',

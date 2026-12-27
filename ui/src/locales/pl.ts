@@ -919,6 +919,8 @@ export default language({
     'goodsBack.billTitle': 'Zwrócony towar',
     'goodsBack.above': 'Część tego towaru już zwrócono',
     'goodsBack.aboveSame': 'Czy to ten sam towar?',
+    'goodsBack.aboveStays': 'Po tym zwrocie zostaje kwota',
+    'goodsBack.aboveCancel': 'Czy ten towar wrócił do dostawcy?',
     'goodsBack.fromReceipt': 'Wraca do dostawcy z przyjęcia {name}.',
     'goodsBack.fromShipment': 'Klient zwraca go z wydania {name}.',
     'goodsBack.returns': 'Zwroty:',

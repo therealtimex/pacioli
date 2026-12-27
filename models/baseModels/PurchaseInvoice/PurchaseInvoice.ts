@@ -32,6 +32,7 @@ import {
   noteSwaps,
   writeSwaps,
 } from 'models/inventory/noteSwaps';
+import { ReturnsSince } from 'models/inventory/returnsSince';
 import type { NoteSwap } from 'models/inventory/noteSwaps';
 import { needVersion, NOTE_WAITS_NEED } from 'models/needVersion';
 import { assertNoYearMoveStands } from 'models/inventory/yearMoveEntries';
@@ -185,6 +186,8 @@ export class PurchaseInvoice extends Invoice {
     // Issue 337: nor a goods return that went by this debit note.
     // Issue 358: or a later document that went by this bill.
     await assertNoSwapStands(this, without);
+    // Issue 380: nor any goods return entered after this debit note.
+    await ReturnsSince.assertNone(this, without);
     await super.assertNothingStands(without);
   }
 

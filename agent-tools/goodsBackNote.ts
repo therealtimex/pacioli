@@ -7,7 +7,9 @@
  *   supplier may bill all that came in; until it is corrected, part of the bill
  *   isn't to be paid;
  * - a debit note, or a goods return, when the other one of the two is there for
- *   goods at another price (issue 379, otherGoodsBack.ts).
+ *   goods at another price (issue 379, otherGoodsBack.ts);
+ * - a goods return entered after others of the goods were sold, and the cancel
+ *   of one (issue 380, worthAlone.ts and enteredAgain.ts).
  * `returned` on a receipt or shipment says what went back, by line. Read live,
  * for display only: not in contentHash, the snapshot or the signature.
  */
@@ -34,7 +36,9 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
+import { enteredAgainNotes } from './enteredAgain';
 import { otherGoodsBack } from './otherGoodsBack';
+import { worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
 import type { GoodsBackView, ReturnedView } from './viewTypes';
@@ -442,6 +446,8 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
   if (!goods.length) return null;
   const left = wentBackOn(doc);
   const other = await otherGoodsBack(doc);
+  const { stays, above: staysAbove } = await staysNote(doc);
+  const above = [...(other ? [other.above] : []), ...staysAbove];
   return {
     kind: 'return',
     source: { schemaName, name: head.name },
@@ -449,12 +455,23 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
     returns: [],
     ...(doc.submitted ? { isPosted: true } : {}),
     ...(left ? { wentBackOn: left } : {}),
-    ...(other
-      ? {
-          waiting: { notes: other.names, words: other.words },
-          above: other.above,
-        }
-      : {}),
+    ...(other ? { waiting: { notes: other.names, words: other.words } } : {}),
+    ...(stays.length ? { stays } : {}),
+    ...(above.length ? { above: joinWords(above) } : {}),
+  };
+}
+
+/** Issue 380: what a goods return's draft leaves, if posted now. */
+export async function staysNote(doc: Doc) {
+  const worth = await worthAloneNote(doc);
+  const { stays, above } = await enteredAgainNotes(
+    doc,
+    wentBackOn(doc),
+    worth?.date
+  );
+  return {
+    stays: [...(worth ? [worth.stays] : []), ...stays],
+    above: [...(worth ? [worth.above] : []), ...above],
   };
 }
 

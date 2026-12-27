@@ -26,6 +26,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { storedCalendarDate } from 'utils/dates';
 import { isShort, SHORT, Total } from './quantities';
 import type { ValuedEntry } from './valuation';
 
@@ -244,6 +245,81 @@ export function firstBelowZero(
       const found = post();
       if (found) return found;
     }
+  }
+  return null;
+}
+
+/** A value that stays where no goods are left. */
+export interface WorthAlone {
+  item: string;
+  location: string;
+  /** Since when no goods are there. */
+  date: string;
+  value: Money;
+  /** What took the goods after the document, up to there. */
+  outflows: StoredEntry[];
+}
+
+/**
+ * Issue 380: the first place where `changes`, posted on `date`, leave a value
+ * although the goods are gone: what took them later went out at a cost that
+ * didn't know of them. No document and no journal entry moves it from there.
+ * It is all that is left there. A value that lay there before isn't this
+ * document's: goods that came in since took a part of it with them, so only
+ * more than that, either way, counts. One that changes sign and ends nearer 0
+ * passes, as before. What is named includes what lay there: one entry clears
+ * both.
+ */
+function worthWithoutGoods(
+  fyo: Fyo,
+  entries: StoredEntry[],
+  date: string,
+  decimals: number,
+  changes: WorthChange[]
+): WorthAlone | null {
+  const key = (e: { item: string; location: string; batch: string }) =>
+    `${e.item}\u0000${e.location}\u0000${e.batch}`;
+  const minor = 10 ** decimals;
+  for (const k of new Set(changes.map(key))) {
+    const mine = entries.filter((e) => key(e) === k);
+    const quantity = new Total();
+    const value = new Total();
+    /** What was there without goods already. */
+    let before = 0;
+    for (const e of mine) {
+      if (e.date > date) continue;
+      quantity.add(e.quantity);
+      value.add(e.value.float);
+      if (Math.abs(quantity.value) < SHORT) before = value.value;
+    }
+    let rounded = 0;
+    const outflows: StoredEntry[] = [];
+    const check = (at: string): WorthAlone | null => {
+      if (Math.abs(quantity.value) >= SHORT) return null;
+      const worth = Math.round(value.value * minor);
+      const had = Math.abs(Math.round(before * minor));
+      if (Math.abs(worth) <= had + rounded) return null;
+      const [item, location] = k.split('\u0000');
+      const left = fyo.pesa(worth).div(minor);
+      return { item, location, date: at, value: left, outflows };
+    };
+    for (const c of changes) {
+      if (key(c) !== k) continue;
+      quantity.add(c.quantity);
+      value.add(c.value.float);
+      rounded++;
+    }
+    let found = check(date);
+    for (const e of mine) {
+      if (found) return found;
+      if (e.date <= date) continue;
+      quantity.add(e.quantity);
+      value.add(e.value.float);
+      rounded++;
+      if (e.quantity < 0) outflows.push(e);
+      found = check(e.date);
+    }
+    if (found) return found;
   }
   return null;
 }
@@ -534,11 +610,27 @@ export async function assertWorthKept(
   const below = firstBelowZero(fyo, doc, entries, date, decimals, changes);
   if (!below || (await isTillSale(fyo, doc))) return;
   const what = worthWords(doc, below, false);
-  const leave = `Leave this one as a draft. ${ACCOUNTANT}`;
   const way = await wayOut?.(below.outflows);
   if (way) throw new ValidationError(`${what} ${way}`);
+  if (!below.outflows.length) {
+    const parts = await otherParts(doc, entries, below);
+    if (parts.length) throw new ValidationError(`${what} ${partsWords(parts)}`);
+  }
+  await refuseWithSteps(doc, what, below.outflows);
+}
+
+/** Refuses with the later documents to cancel first, or why there are none. */
+async function refuseWithSteps(
+  doc: Doc,
+  what: string,
+  outflows: StoredEntry[],
+  /** They are dated before `doc`: it has to come before them again. */
+  isBefore = false
+): Promise<never> {
+  const { fyo } = doc;
+  const leave = `Leave this one as a draft. ${ACCOUNTANT}`;
   const names = new Map<string, StockDocument>();
-  for (const e of below.outflows) names.set(labelOf(e), e);
+  for (const e of outflows) names.set(labelOf(e), e);
   if (!names.size) throw new ValidationError(`${what} ${DEARER} ${leave}`);
   const { lockDate } = await getPeriodLock(fyo);
   const stays = await whyTheyStay(fyo, [...names.values()], lockDate);
@@ -550,16 +642,194 @@ export async function assertWorthKept(
       );
   }
   const all = [...names.keys()];
+  const those = all.length > 1 ? 'those' : 'that one';
   throw new ValidationError(
-    `${what} The goods went out later at a cost that counted on it. First cancel ${list(
-      all
-    )}. Then post this one, and post ${
-      all.length > 1 ? 'those' : 'that one'
+    `${what} ${
+      isBefore
+        ? `The goods went out before it, at a cost that didn't count on it. First cancel ${list(
+            all
+          )}. Then draft this return again on the day the goods went back, post it, and post ${those}`
+        : `The goods went out later at a cost that counted on it. First cancel ${list(
+            all
+          )}. Then post this one, and post ${those}`
     } again${fromTheirInvoices(
       all,
       await invoicesBehind(fyo, [...names.values()])
     )}.`
   );
+}
+
+/**
+ * Issue 380: refuses to post `doc` when a value would stay without goods and
+ * there is another way: a day that was tried, or a few later documents that
+ * can be cancelled. Goods that did go back have to get into the books, so
+ * without a way it says what stays, for the page to ask, and posts.
+ */
+async function assertNoWorthAlone(
+  doc: Doc,
+  entries: StoredEntry[],
+  date: string,
+  decimals: number,
+  changes: WorthChange[],
+  /** The day it can be posted on instead, in words. */
+  wayOut: (outflows: StoredEntry[]) => Promise<string | null>,
+  /** Whether an entry is an earlier draft's of the same batch. */
+  inBatch: (e: StoredEntry) => boolean
+): Promise<WorthAlone | null> {
+  const { fyo } = doc;
+  const alone = worthWithoutGoods(fyo, entries, date, decimals, changes);
+  if (!alone) return null;
+  const { item, location, value, outflows } = alone;
+  const what = `Posting ${doc.schemaName} ${String(
+    doc.name
+  )} would leave no ${item} in ${location} on ${
+    alone.date
+  }, but a value of ${fyo.format(
+    value,
+    'Currency'
+  )}. A journal entry alone doesn't put that right. Nothing was posted.`;
+  // Gone already on its day, it can still be a bill after that which leaves it.
+  const isHere = (e: StoredEntry) => e.item === item && e.location === location;
+  const later = entries.filter((e) => isHere(e) && e.date > date);
+  const day = await wayOut(outflows.length ? outflows : later);
+  if (day) throw new ValidationError(`${what} ${day}`);
+  // The page of a batch is read before its others post: it can't say this.
+  const its = entries.filter((e) => isHere(e) && inBatch(e)).map(labelOf);
+  if (its.length)
+    throw new ValidationError(
+      `${what} That is because of ${list([
+        ...new Set(its),
+      ])} in the same batch. Take ${String(
+        doc.name
+      )} out of the batch, and ask for it by itself (request_approval) once the others are posted.`
+    );
+  // All were gone already on its day: that has a way only where the return had
+  // an earlier day before. Else they did go first, in the order that is posted.
+  const isGone = !outflows.length;
+  const had = isGone ? await earlierDay(doc, item, date) : null;
+  if (isGone && !had) return alone;
+  const parts = await otherParts(doc, entries, alone);
+  // What took them from that day on.
+  const took = isGone
+    ? tookSince(doc, entries, item, location).filter((e) => e.date >= had!)
+    : outflows;
+  if (!took.length) return alone;
+  // Entered again after it, they would leave a later bill's VAT or discount
+  // where it is.
+  const since = took.reduce((a, e) => (e.date < a ? e.date : a), took[0].date);
+  const isBilled = (e: StoredEntry) =>
+    !e.quantity &&
+    e.referenceType === ModelNameEnum.PurchaseInvoice &&
+    e.date >= since;
+  if (entries.some((e) => isHere(e) && isBilled(e))) return alone;
+  const first = new Map([...parts, ...took].map((e) => [labelOf(e), e]));
+  if (!first.size || first.size > FEW) return alone;
+  const { lockDate } = await getPeriodLock(fyo);
+  if ((await whyTheyStay(fyo, [...first.values()], lockDate)).size)
+    return alone;
+  if (parts.length) throw new ValidationError(`${what} ${partsWords(parts)}`);
+  return refuseWithSteps(doc, what, took, isGone);
+}
+
+/** Called through this, so that a spec can post as before issue 380. */
+export const WorthAlones = { assertNone: assertNoWorthAlone };
+/** So many documents can still be cancelled and entered again by hand. */
+const FEW = 10;
+
+/** The first day of a cancelled return of the same goods, up to `date`. */
+async function earlierDay(
+  doc: Doc,
+  item: string,
+  date: string
+): Promise<string | null> {
+  const type = ModelNameEnum.PurchaseReceipt;
+  const returnAgainst = doc.get('returnAgainst') as string | undefined;
+  if (!returnAgainst) return null;
+  const its = (await doc.fyo.db.getAllRaw(type, {
+    fields: ['name', 'date'],
+    filters: { returnAgainst, cancelled: true },
+  })) as { name: string; date: string }[];
+  if (!its.length) return null;
+  const lines = (await doc.fyo.db.getAllRaw('PurchaseReceiptItem', {
+    fields: ['parent'],
+    filters: { parent: ['in', its.map((x) => x.name)], item },
+  })) as { parent: string }[];
+  const days = its
+    .filter((x) => lines.some((l) => l.parent === x.name))
+    .map((x) => storedCalendarDate(x.date) ?? '')
+    .filter((on) => on && on <= date);
+  return days.sort()[0] ?? null;
+}
+
+/** What took goods since the receipt came that `doc` returns; no returns. */
+function tookSince(
+  doc: Doc,
+  entries: StoredEntry[],
+  item: string,
+  location: string
+): StoredEntry[] {
+  const its = entries.filter((e) => e.item === item && e.location === location);
+  const came = its.findIndex(
+    (e) =>
+      e.referenceType === doc.schemaName &&
+      e.referenceName === doc.get('returnAgainst')
+  );
+  // Moved here from where they came in: since the day of the receipt.
+  const receipt = entries.find(
+    (e) =>
+      e.referenceType === doc.schemaName &&
+      e.referenceName === doc.get('returnAgainst')
+  );
+  const from = came < 0 ? receipt?.date ?? '' : '';
+  return its.filter(
+    (e, i) =>
+      i > came &&
+      e.date >= from &&
+      e.quantity < 0 &&
+      e.referenceType !== ModelNameEnum.PurchaseReceipt
+  );
+}
+
+/**
+ * Issue 380: other returns of these goods, entered after they were sold too:
+ * each took its part of what that left. In one return it is told right.
+ */
+async function otherParts(
+  doc: Doc,
+  entries: StoredEntry[],
+  { item, location }: { item: string; location: string }
+): Promise<StoredEntry[]> {
+  const receipt = doc.get('returnAgainst');
+  const type = ModelNameEnum.PurchaseReceipt;
+  if (doc.schemaName !== type || !receipt) return [];
+  const [first] = tookSince(doc, entries, item, location);
+  if (!first) return [];
+  const parts = entries.filter(
+    (e) =>
+      e.referenceType === type &&
+      e.item === item &&
+      e.location === location &&
+      e.quantity < 0 &&
+      e.date >= first.date
+  );
+  if (!parts.length) return [];
+  const its = (await doc.fyo.db.getAllRaw(type, {
+    fields: ['name'],
+    filters: {
+      name: ['in', [...new Set(parts.map((e) => e.referenceName))]],
+      returnAgainst: String(receipt),
+    },
+  })) as { name: string }[];
+  return parts.filter((e) => its.some((x) => x.name === e.referenceName));
+}
+
+function partsWords(parts: StoredEntry[]): string {
+  const names = [...new Set(parts.map((e) => e.referenceName))];
+  return `Goods of the same receipt went back with ${list(
+    names.map((name) => `goods return ${name}`)
+  )}, also entered after others were sold. First cancel ${
+    names.length > 1 ? 'those' : 'that one'
+  }. Then enter all that went back in one goods return.`;
 }
 
 /** What a cancel would leave worth less than nothing (`worthOnCancel`). */

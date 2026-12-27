@@ -418,6 +418,30 @@ async function laterInBooks(
 const lastFirst = <T extends { date: string }>(its: T[]): T[] =>
   [...its].sort((a, b) => (a.date < b.date ? 1 : -1));
 
+/**
+ * Issue 380: the first day on which a posted goods return without a debit
+ * note, cancelled, can be drafted again; null when its own will do.
+ */
+export async function firstDayAgain(doc: Doc): Promise<string | null> {
+  const name = str(doc.returnAgainst);
+  if (!name || doc.backReference) return null;
+  const type = ModelNameEnum.PurchaseReceipt;
+  const [source] = (await doc.fyo.db.getAllRaw(type, {
+    fields: ['order', 'backReference'],
+    filters: { name },
+  })) as Raw[];
+  if (!source || source.backReference) return null;
+  const head = { name, date: '', order: str(source.order) };
+  const now = await goodsBackOf(doc.fyo, type, head, { except: doc.name });
+  const its = ((doc.items ?? []) as Doc[]).map((l) => ({
+    item: str(l.item),
+    batch: str(l.batch),
+  }));
+  const isIn = (r: GoodsReturn) => r.isPosted;
+  const later = await laterInBooks(doc.fyo, now, its, dayOfReturn(doc), isIn);
+  return later?.last.date ?? null;
+}
+
 /** The date that is asked for a return drafted now, by `laterInBooks`. */
 async function assertDate(
   fyo: Fyo,
@@ -497,7 +521,7 @@ async function isBilledAtPrice(
 }
 
 /** Whether one of the bills puts VAT or a discount on these items. */
-async function putOnGoods(fyo: Fyo, bills: string[], items: string[]) {
+export async function putOnGoods(fyo: Fyo, bills: string[], items: string[]) {
   for (const name of bills) {
     const bill = (await posted(
       fyo,

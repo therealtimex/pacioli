@@ -818,6 +818,8 @@ export default language({
     'goodsBack.billTitle': 'Goods that went back',
     'goodsBack.above': 'Some of these goods went back already',
     'goodsBack.aboveSame': 'Are they the same goods?',
+    'goodsBack.aboveStays': 'An amount stays after this return',
+    'goodsBack.aboveCancel': 'Did these goods go back?',
     'goodsBack.fromReceipt': 'They go back to the supplier from purchase receipt {name}.',
     'goodsBack.fromShipment': 'The customer brings them back from shipment {name}.',
     'goodsBack.returns': 'Went back:',
