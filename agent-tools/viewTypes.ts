@@ -4936,3 +4936,50 @@ export interface GoodsAcrossYearEnd {
   shippedLater?: GoodsAcross;
   notShipped?: GoodsAcross;
 }
+
+/** Issues 208, 404: goods in a place, with a value that doesn't fit them. */
+export interface StockOffRow {
+  item: string;
+  location: string;
+  batch?: string;
+  quantity: number;
+  value: string;
+  /** No units here, but some in these other places. */
+  elsewhere?: string[];
+}
+export interface StockOffRows {
+  count: number;
+  /** Signed; the words have it without the sign. */
+  amount: string;
+  rows: StockOffRow[];
+  words: { en: string; vi: string; pl: string };
+}
+/** Stock that doesn't fit its value, or the stock accounts. */
+export interface StockOffValue {
+  date: string;
+  currency: string;
+  noGoods?: StockOffRows;
+  noGoodsBelow?: StockOffRows;
+  belowNothing?: StockOffRows;
+  fewerThanNone?: StockOffRows;
+  /** What to ask the accountant, once for the first three. */
+  wayOut?: { en: string; vi: string; pl: string };
+  notInAccounts?: {
+    /** The stock's value less the stock accounts'. */
+    difference: string;
+    /** What the movements make of it; with them only. */
+    explained?: string;
+    count?: number;
+    oneWayMovements?: {
+      name: string;
+      date: string;
+      movementType: string;
+      line: number;
+      item: string;
+      quantity: number;
+      fromLocation: string;
+      toLocation: string;
+    }[];
+    words: { en: string; vi: string; pl: string };
+  };
+}

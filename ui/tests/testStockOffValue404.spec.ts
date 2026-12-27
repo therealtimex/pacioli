@@ -1,0 +1,120 @@
+/**
+ * Issues 208 and 404: how Month end shows stock that doesn't fit its value,
+ * or its accounts. Rendered on the server; made-up goods.
+ */
+import path from 'path';
+import test from 'tape';
+import { createSSRApp, h } from 'vue';
+import type { DefineComponent } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import type { StockOffValue } from '../../agent-tools/viewTypes';
+import { loadSfc } from './sfc';
+
+const StockNotice = loadSfc(
+  path.resolve(__dirname, '../src/components/StockOffValueNotice.vue')
+) as DefineComponent;
+const words = (en: string) => ({ en, vi: `${en} (vi)`, pl: `${en} (pl)` });
+
+async function shown(stock: Omit<StockOffValue, 'date' | 'currency'>) {
+  const links: string[] = [];
+  const app = createSSRApp({
+    render: () =>
+      h(StockNotice, {
+        stock: { date: '2026-12-31', currency: 'VND', ...stock },
+      }),
+  });
+  app.component('RouterLink', {
+    props: ['to'],
+    setup(props: Record<string, unknown>, { slots }) {
+      const { params } = props.to as {
+        params: { schemaName: string; name: string };
+      };
+      links.push(`${params.schemaName}/${params.name}`);
+      return () => h('a', slots.default?.());
+    },
+  });
+  const html = await renderToString(app);
+  const text = html
+    .replace(/<!--.*?-->/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#39;/g, "'")
+    .replace(/\u2060/g, '');
+  return { links, text, items: (html.match(/<li/g) ?? []).length };
+}
+const row = (item: string, quantity = 0, value = '100000.00') => ({
+  item,
+  location: 'Kho A',
+  quantity,
+  value,
+});
+
+test('issues 208, 404: goods, what to ask once, and the movement', async (t) => {
+  const { links, text, items } = await shown({
+    noGoods: {
+      count: 1,
+      amount: '100000.00',
+      words: words('None left: 1.'),
+      rows: [{ ...row('Ghế'), batch: 'L1', elsewhere: ['Kho B', 'Kho C'] }],
+    },
+    belowNothing: {
+      count: 1,
+      amount: '-50000.00',
+      words: words('Below: 1.'),
+      rows: [row('Bàn', 1, '-50000.00')],
+    },
+    wayOut: words('Ask your accountant.'),
+    notInAccounts: {
+      difference: '300000.00',
+      explained: '300000.00',
+      count: 1,
+      words: words('They differ.'),
+      oneWayMovements: [
+        {
+          name: 'SMOV-7',
+          date: '2026-11-05',
+          movementType: 'MaterialIssue',
+          line: 1,
+          item: 'Ghế',
+          quantity: 3,
+          fromLocation: 'Kho A',
+          toLocation: 'Kho B',
+        },
+      ],
+    },
+  });
+  t.equal(items, 3);
+  t.deepEqual(links, ['StockMovement/SMOV-7']);
+  for (const part of [
+    'No goods left, but a value',
+    'Ghế, Kho A; batch L1; value 100,000; more of it in Kho B, Kho C',
+    'Bàn, Kho A; 1 in stock; value',
+    '3 × Ghế, Kho A → Kho B',
+    'They differ.',
+  ])
+    t.ok(text.includes(part), part);
+  t.equal(text.split('Ask your accountant.').length, 2, 'asked once');
+  t.ok(
+    text.indexOf('Below: 1.') < text.indexOf('Ask your accountant.') &&
+      text.indexOf('Ask your accountant.') < text.indexOf('They differ.'),
+    'after the goods, before the accounts'
+  );
+  t.notOk(text.includes('undefined'), text);
+});
+
+test('issues 208, 404: many rows are folded; no list without rows', async (t) => {
+  const many = await shown({
+    noGoods: {
+      count: 9,
+      amount: '900000.00',
+      words: words('None left: 9.'),
+      rows: ['A', 'B', 'C', 'D'].map((x) => row(x)),
+    },
+  });
+  t.equal(many.items, 0);
+  t.ok(many.text.includes('Show the list (9)'), many.text);
+  const bare = await shown({
+    notInAccounts: { difference: '70000.00', words: words('Why?') },
+  });
+  t.equal(bare.items, 0);
+  t.ok(bare.text.includes('Why?') && !bare.text.includes('Show'), bare.text);
+});
