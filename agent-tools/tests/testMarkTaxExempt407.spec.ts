@@ -605,3 +605,148 @@ test('the report: without a certificate apart, and those before the mark', async
   );
   await c.fyo.close();
 });
+
+test('an item with a default tax, for an exempt customer: the way to no tax', async (t) => {
+  const c = await us();
+  const owed = 'FL Sales Tax Payable';
+  await c.tool('create_account', {
+    name: owed,
+    parentAccount: 'Duties and Taxes',
+    isGroup: false,
+  });
+  for (const rate of ['6', '0'])
+    await c.tool('create_tax_template', {
+      name: `FL ${rate}%`,
+      details: [
+        {
+          ...{ account: owed, rate },
+          ...{ jurisdiction: 'Florida', jurisdictionType: 'State' },
+        },
+      ],
+    });
+  const of = (field: string) => c.fyo.getValue('Item', 'Service', field);
+  const accounts = {
+    incomeAccount: await of('incomeAccount'),
+    expenseAccount: await of('expenseAccount'),
+  };
+  const item = (name: string, tax: string | null) =>
+    c.tool('create_item', {
+      ...{ name, for: 'Sales', itemType: 'Service', tax, ...accounts },
+    });
+  await item('Repair', 'FL 6%');
+  await item('Course', 'FL 0%');
+  const input = (name: string, tax: string | null) => ({
+    ...{ party: 'Buyer', date: DAY },
+    items: [{ ...LINE, item: name, tax }],
+  });
+  const draft = (name: string, tax: string | null) =>
+    c.tool('create_draft_sales_invoice', input(name, tax));
+  const refused = async (name: string) =>
+    (await refusal(() => draft(name, null))).details.issues[0];
+
+  const before = await refused('Repair');
+  t.equal(before.code, 'ITEM_DEFAULT_TAX', 'not exempt: as it was');
+  t.ok(before.message.includes('pass tax: "FL 6%" (or'), before.message);
+
+  await c.mark({ exempt: true, certificate: PAPER });
+  const service = await refused('Repair');
+  t.deepEqual(
+    [service.field, service.code, service.params],
+    [
+      'items[0].tax',
+      'ITEM_DEFAULT_TAX_EXEMPT',
+      { item: 'Repair', tax: 'FL 6%', customer: 'Buyer' },
+    ]
+  );
+  const says = (message: string, ...parts: string[]) =>
+    t.deepEqual(
+      parts.filter((p) => !message.includes(p)),
+      [],
+      message
+    );
+  says(
+    service.message,
+    `Buyer is marked as exempt from sales tax (${PAPER})`,
+    'Ask the Human whether the exemption covers this sale. If not, pass tax: "FL 6%"',
+    'no 0% template either',
+    'create_item (tax: null',
+    'tell the Human that you made it'
+  );
+  t.notOk(/update_item/.test(service.message), 'the default stays');
+  t.equal(
+    (await refused('Course')).code,
+    'ITEM_DEFAULT_TAX',
+    'a default that charges nothing: no other words'
+  );
+
+  // What it says of 0%, and the way it names, to the end.
+  await item('Repair, exempt', null);
+  for (const [name, tax] of [
+    ['Repair', 'FL 0%'],
+    ['Repair, exempt', null],
+  ] as const) {
+    const { name: sale } = await draft(name, tax);
+    await c.decide(await c.ask(sale));
+    await c.post(sale);
+  }
+  const { exempt, jurisdictions } = await c.report();
+  t.deepEqual(
+    [exempt.map((r: Any) => [r.amount, r.certificates]), jurisdictions.length],
+    [[['300.00', [PAPER]]], 1],
+    'without tax: exempt, with its certificate'
+  );
+  t.deepEqual(
+    [Number(jurisdictions[0].rate), jurisdictions[0].taxableSales],
+    [0, '300.00'],
+    'at 0%: taxable, and not in the exempt list'
+  );
+
+  // Goods in stock are kept by item, so a second one is no way.
+  await c.fyo.db.update('Item', { name: 'Repair', trackItem: true });
+  const stock = await refused('Repair');
+  says(
+    stock.message,
+    'Ask the Human, and do it only if they say so: update_item (tax: null)',
+    'once it is posted, update_item (tax: "FL 6%") again',
+    "put the tax back only when the till's closing is posted too",
+    'the till sells the item without tax to everybody'
+  );
+  t.notOk(/create_item/.test(stock.message), 'no second item');
+  const setTax = (tax: string | null) =>
+    c.tool('update_item', { name: 'Repair', tax });
+  const totalOf = async (name: string) =>
+    Number(
+      (
+        (await c.fyo.db.getAllRaw(SI, {
+          fields: ['grandTotal'],
+          filters: { name },
+        })) as Any[]
+      )[0].grandTotal
+    );
+  for (const isEarly of [false, true]) {
+    await setTax(null);
+    const { name } = await draft('Repair', null);
+    if (isEarly) await setTax('FL 6%');
+    await c.decide(await c.ask(name));
+    await c.post(name);
+    if (!isEarly) await setTax('FL 6%');
+    t.equal(
+      await totalOf(name),
+      isEarly ? 318 : 300,
+      isEarly ? 'put back too early: on this sale too' : 'put back after it'
+    );
+  }
+  await c.fyo.doc
+    .getNewDoc('ItemGroup', { name: 'Taxed goods', tax: 'FL 6%' })
+    .sync();
+  // Without its own tax it would have its group's: nothing to take off.
+  for (const tax of ['FL 6%', null]) {
+    await c.fyo.db.update('Item', {
+      ...{ name: 'Repair', tax, itemGroup: 'Taxed goods' },
+    });
+    const { message } = await refused('Repair');
+    says(message, "can't draft this line without tax yet", 'accountant');
+    t.notOk(/update_item|create_item/.test(message), 'no way is made up');
+  }
+  await c.fyo.close();
+});

@@ -1,10 +1,11 @@
 ### Fixed
-- **Nine places where Pacioli said too little, or something that wasn't so.**
+- **Ten places where Pacioli said too little, or something that wasn't so.**
   - **Month end** no longer shows its green line as if nothing were left to read when a warning about stock and its value stands below it. The warning still holds nothing up (Refs #404).
   - **A batch** counts a document that was approved and posted by itself as posted, and names that request. Until now the page went on saying "Partly posted" and that the batch stops there (Refs #407).
   - **The till's screen** no longer offers to post a closing that can't post as it is. It says that approval has to be asked for again, and leads to the session (Refs #408).
   - **People your agent may ask:** Home gives the list its own name, also before anybody was asked. When somebody wrote before any message went to them, the page says so, instead of that your agent didn't name a message (Refs #310).
   - **United States, customers exempt from sales tax:** when a customer's exemption was taken away or replaced after a sale was approved, and tax may be due, the sale no longer posts by itself. It says what changed, and approval has to be asked for again. The approval page shows when a sale and its customer don't say the same, and when the exemption is gone or replaced, only a person can approve it, not a Delegate (Refs #407).
+  - **United States, an item with a default tax, sold to a customer who is exempt:** a line without tax is still refused, as the books put the item's tax on every line of it. But the refusal no longer tells your agent to charge the tax. It says how to get a line without tax, and that a template at 0% isn't the way (Refs #407).
   - **Vietnam, a household business or a landlord that became a company:** bills that v0.4.44 or earlier posted had their VAT on account 1331, and the company's VAT return takes it in. The return now names these bills and says what to do. It changes no figure (Refs #411).
   - **Known limits:** when your agent reads the limits of another country, or of something that your books don't have, the answer now says so (Refs #258).
   - **Goods on two sides of the year's end:** when a shipment without an invoice and an invoice without a shipment may be one sale, but the quantities differ, the notice gives both, and how many at least are missing on the other list (Refs #405).

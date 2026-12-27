@@ -524,6 +524,11 @@ const LINE_WORDS: Record<string, [string, string[]]> = {
   ],
   // Sweep 12-19 (PUX SG9b S4-3): not the agent's "pass tax: …".
   ITEM_DEFAULT_TAX: ['draft.lineRefusal.itemDefaultTax', ['item', 'tax']],
+  // Issue 407: a customer who is exempt from sales tax.
+  ITEM_DEFAULT_TAX_EXEMPT: [
+    'draft.lineRefusal.itemDefaultTaxExempt',
+    ['item', 'tax', 'customer'],
+  ],
   // Issue 321: no tax fits: this company pays VAT on revenue.
   ITEM_TAX_ON_REVENUE: ['draft.lineRefusal.itemTaxOnRevenue', ['item', 'tax']],
   ITEM_TAX_ON_REVENUE_GROUP: [

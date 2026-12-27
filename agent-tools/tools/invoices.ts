@@ -121,7 +121,7 @@ import {
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
 import { recordSubmitRefusal } from '../lapse';
-import { customerExemption } from '../taxExemption';
+import { customerExemption, exemptDefaultTax } from '../taxExemption';
 import { assertNotTillDocument } from '../till/tillWall';
 import {
   fixedAssetLinesField,
@@ -847,6 +847,18 @@ export async function lineTaxIssue(
     : null;
   const takes = found && 'tax' in found ? found.tax : null;
   const kind = side === 'sales' ? 'sale' : 'purchase';
+  // Issue 407: naming the template would charge an exempt customer.
+  const exempt =
+    side === 'sales' && !other && invoice.party
+      ? await exemptDefaultTax(fyo, invoice.party, item, defaultTax)
+      : null;
+  if (exempt)
+    return {
+      field,
+      message: `${carries}the core applies to every line of this item. ${exempt}`,
+      code: 'ITEM_DEFAULT_TAX_EXEMPT',
+      params: { item: itemName, tax: defaultTax, customer: invoice.party! },
+    };
   return {
     field,
     message: !other

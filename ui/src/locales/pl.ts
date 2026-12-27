@@ -15849,6 +15849,8 @@ export default language({
       'Pozycja {item} ma własny szablon podatku {tax}, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby usunął podatek z tej pozycji i ustawił jej cenę na kwotę, którą płaci klient. Zmienia to także cenę w kasie.',
     'draft.lineRefusal.itemTaxOnRevenueGroup':
       'Pozycja {item} jest sprzedawana z szablonem podatku {tax}, a jej grupa {group} ma podatek, którego agent nie może zmienić, ale płacisz VAT jako procent od przychodu, więc faktura sprzedaży nie ma wiersza VAT. Nie wybieraj innego podatku. Poproś agenta, aby utworzył tę pozycję ponownie bez grupy, w cenie, którą płaci klient.',
+    'draft.lineRefusal.itemDefaultTaxExempt':
+      'Pozycja {item} ma domyślny szablon podatku {tax}, który księgi stosują do każdego wiersza tej pozycji. Ale {customer} ma oznaczenie zwolnienia z podatku od sprzedaży. Jeśli zwolnienie nie obejmuje tej sprzedaży, wybierz {tax}. Jeśli obejmuje, nie wybieraj szablonu 0%: zapytaj agenta, jak sprzedać tę pozycję bez podatku.',
     'draft.lineRefusal.itemDefaultTax':
       'Pozycja {item} ma domyślny szablon podatku {tax}, który księgi stosują do każdego wiersza tej pozycji. Wybierz dla tego wiersza {tax} albo inny szablon podatku.',
     'draft.lineRefusal.discountsOff': 'Reguła cenowa {rule} daje rabat na ten towar lub usługę, ale rabaty są wyłączone w ustawieniach księgowych firmy, więc tego wiersza nie można zapisać. Poproś agenta o włączenie rabatów, z kontem rabatów, albo o wyłączenie reguły.',

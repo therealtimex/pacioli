@@ -512,7 +512,8 @@ test('a household’s bills with their VAT on 1331 are named, and nothing there 
   );
 
   // One entered late, dated by its invoice in the household's days.
-  const late = await billed(c, '2026-10-10', 2, { invoiceDate: '2026-07-25' });
+  // On the month's first day, which isn't before the month.
+  const late = await billed(c, '2026-10-01', 2, { invoiceDate: '2026-07-25' });
   await onInputVat(c, late, 200000);
   const none = await billed(c, '2026-10-10', 6, {
     invoiceDate: '2026-07-25',
@@ -551,6 +552,24 @@ test('a household’s bills with their VAT on 1331 are named, and nothing there 
       both.ownDeclaration.message.includes(x)
     )
   );
+});
+
+test('a household’s bills aren’t named for a [22] of 0', async (t) => {
+  at('2026-07-20');
+  const c = await make('household');
+  await onInputVat(c, await billed(c, '2026-07-20', 4), 400000);
+  at('2026-08-01');
+  await c.set({ organizationType: 'tt133' });
+  await c.set(method('2026-08-01'));
+  await sold(c, '2026-08-01', 'VAT-10-OUT', 10);
+  at('2026-10-02');
+  const read = (period: string) => c.read('get_vat_return', { period });
+  const first = await read('2026-08');
+  t.equal(line(first, '22'), 400000, 'taken in');
+  t.equal(first.ownDeclaration.purchasesIn22.count, 1, 'and named');
+  const next = await read('2026-09');
+  t.equal(line(next, '22'), 0, 'used up by the sale');
+  t.notOk(next.ownDeclaration?.purchasesIn22, 'nothing of theirs is in it');
 });
 
 test('a company’s own credit isn’t the household’s', async (t) => {
