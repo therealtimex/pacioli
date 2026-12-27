@@ -434,10 +434,10 @@ for (const method of ['FIFO', 'MovingAverage']) {
     })) as Any;
     t.deepEqual(
       Object.keys(now).filter((k) => !(k in then)),
-      ['notCurrent', 'cantPost', 'postingMayRefuse'].filter(
+      ['notCurrent', 'cantPost', 'postingMayRefuse', 'notesShown'].filter(
         (k) => k in now && !(k in then)
       ),
-      'an agent gets the reason, the note of issue 259 and no other new field'
+      'an agent gets the reason, the note of issue 259, the mark of the notes (task small75) and no other new field'
     );
     t.deepEqual(
       Object.keys(now.cantPost[0]).sort(),
