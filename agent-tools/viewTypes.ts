@@ -1878,8 +1878,11 @@ export type FctGoodsNoteView = {
 
 /** Issue 364: agent-tools/goodsBackNote.ts. Display only. */
 export interface GoodsBackView {
-  /** A goods return, or a bill for goods of which some went back. */
-  kind: 'return' | 'bill';
+  /**
+   * A goods return, a bill for goods of which some went back, or a debit note
+   * when goods at another price did, that no bill was for (issue 379).
+   */
+  kind: 'return' | 'bill' | 'note';
   source: { schemaName: string; name: string };
   goods: {
     item: string;
@@ -1898,15 +1901,26 @@ export interface GoodsBackView {
   }[];
   /** `bill`: the returns it is about. */
   returns: { name: string; date: string }[];
+  /** `note`: those of `returns` that aren't posted yet. */
+  drafts?: string[];
+  /** `note`: took the same goods after those returns; the words name them. */
+  since?: { schemaName: string; name: string }[];
+  /** With `since`: how to put it right, one after the other. */
+  steps?: { en: string; vi: string; pl: string }[];
   /** `bill`, posted: what of it isn't to be paid, VAT included. */
   notOwed?: string;
   words?: { en: string; vi: string; pl: string };
-  /** `bill` that has goods that went back: to stand above the decision. */
+  /**
+   * To stand above the decision: a `bill` that has goods that went back, or
+   * the question whether a debit note is for the same goods (issue 379).
+   */
   above?: { en: string; vi: string; pl: string };
   /** `return`, posted: `notReturned` as it was after it (finding AR). */
   isPosted?: boolean;
   /** `return`: the day the goods really left, before its date. */
   wentBackOn?: string;
+  /** Issue 379: `return`: a debit note for goods at another price waits. */
+  waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
 }
 
 /** Issue 364: what went back of a receipt or shipment, by line. */

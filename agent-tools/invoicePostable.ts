@@ -6,6 +6,8 @@
  *   discount account (Invoice.discountAccountRefusal).
  * - RETURN_PAST_INVOICE: it returns more than is still unreturned
  *   (Invoice.validateReturnQuantities), say after another credit note posted.
+ * - DRAFTED_BEFORE_IT_ASKED: a debit note from before issue 379's question
+ *   (draftedBefore.ts).
  * - INVOICE_SOURCE_GONE: the receipt or shipment it was made from is
  *   cancelled, or isn't posted (invoiceDraftProblem). No tool drafts an
  *   invoice from a draft one; if one ever does, asking for the invoice alone
@@ -34,6 +36,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { inOneRead } from 'models/inventory/readOnce';
 import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
+import { DRAFTED_BEFORE, draftedBefore } from './draftedBefore';
 import { AgentToolError, SET_DISCOUNT_ACCOUNT } from './errors';
 import { notPostable } from './outflowsPostable';
 import { deferredLineProblem } from './deferredLine';
@@ -109,6 +112,9 @@ async function refusalOf(
       fix: 'Discard it (discard_draft); draft a return of what is left, if anything is.',
     };
   }
+  // Issue 379: made before it asked about goods at another price.
+  const before = await draftedBefore(doc);
+  if (before) return { code: DRAFTED_BEFORE, message: `${before}.`, fix: '' };
   const source = await sourceProblem(doc, earlier);
   return source
     ? {

@@ -36,6 +36,7 @@ import type { LineValues } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { moneyToString } from './money';
+import { postedSplits } from './postedSplit';
 import type { AverageRestView, ReceiptDiscount } from './viewTypes';
 
 interface Shown {
@@ -297,8 +298,7 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
   const lines = doc._getTransferDetails();
   const rows: ReceiptDiscount['rows'] = [];
   let vat = false;
-  for (const [i, v] of values.entries()) {
-    const s = v.receiptSplit;
+  for (const [i, s] of (await postedSplits(doc, values)).entries()) {
     if (!s || s.net.eq(s.rate)) continue;
     // Issue 287: dearer than received only by the VAT its invoice added.
     vat ||= s.net.gt(s.rate);

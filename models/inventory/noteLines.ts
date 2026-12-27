@@ -22,6 +22,10 @@ interface Units {
   line?: number;
   /** The document with which a customer brought them back. */
   back?: string;
+  /** Issue 379: they went back with no bill for them, by their price. */
+  isNever?: true;
+  /** Issue 379: goods of a debit note that took others for its own. */
+  isMet?: true;
 }
 
 /** Units a debit note named whose goods have not gone back yet. */
@@ -227,11 +231,19 @@ export class LineStory {
     return isTold;
   }
 
-  /** Issue 358: which `units` at `place` go back for this `price`. */
-  pick(place: string, units: number, price?: string): UnitsAt[] | null {
+  /**
+   * Issue 358: which `units` at `place` go back for this `price`; no bill was
+   * for `without` of those at that price.
+   */
+  pick(
+    place: string,
+    units: number,
+    price?: string,
+    without = 0
+  ): UnitsAt[] | null {
     const line = this.lineAt(price);
     this.ownFirst(line);
-    const its = this.namedAt(place, units, line);
+    const its = this.namedAt(place, units, line, undefined, without);
     if (total(its) < units) return null;
     return this.unitsAt(place, its);
   }
@@ -258,11 +270,22 @@ export class LineStory {
     const sent = this.sent[this.sent.length - 1];
     // What the supplier has credited comes first, of its own line before others.
     this.ownFirst(line);
+    if (line === undefined) return this.settle();
+    const isIts = (u: Units) => this.isWorth(u, line);
+    // Issue 379: its line says which they are, not the units that left. First
+    // those that a debit note for that line waits for, then as many as no bill
+    // was for. Only the rest can be for a note at another price.
+    const own = this.owed.filter((x) => this.isSame(x.line, line, true));
+    const most = e.isOld
+      ? 0
+      : Math.min(round(own.reduce((a, x) => a + x.units, 0)), total(sent.its));
+    const without = e.isOld ? 0 : e.without ?? 0;
+    const held = take(sent.its, round(most + without), isIts);
+    held.push(...take(sent.its, round(most + without - total(held))));
     this.settle();
-    if (line === undefined) return true;
+    sent.its.push(...held);
     // For the rest it says which line's they are: those count as gone, whatever
     // went, as far as that line has any left.
-    const isIts = (u: Units) => this.isWorth(u, line);
     const open = total(sent.its);
     const its = total(take(sent.its, open, isIts));
     const more = Math.min(round(open - its), total(this.kept().filter(isIts)));
@@ -273,7 +296,42 @@ export class LineStory {
     // In a place of their own: no unit of the receipt is there.
     this.none = round(this.none - units);
     if (units > 0) sent.its.unshift({ from: this.none, units, line });
+    if (!(total(held) > 0)) return true;
+    this.meetSame([sent], own);
+    this.owed = this.owed.filter((x) => x.units > 0);
+    const never = take(sent.its, without, isIts);
+    sent.its.push(...never.map((u) => ({ ...u, isNever: true as const })));
     return true;
+  }
+
+  /**
+   * Issue 379: a bill is for `units` of a line that had gone back without one.
+   * Now a debit note at another price can have been for them.
+   */
+  billedSince(line: number, units: number): LineSwap[] {
+    for (const s of this.sent) {
+      const its = take(
+        s.its,
+        units,
+        (u) => !!u.isNever && this.isWorth(u, line)
+      );
+      units = round(units - total(its));
+      s.its.unshift(...its.map(({ isNever: _, ...u }) => u));
+    }
+    return this.meetOwed();
+  }
+
+  /**
+   * Issue 379: a debit note waits beside goods at another price that no bill
+   * was for. An older version would have matched them.
+   */
+  isHeld(): boolean {
+    return (
+      this.owed.length > 0 &&
+      this.sent.some((s) =>
+        s.its.some((u) => u.isNever || (s.atPrice && u.line === undefined))
+      )
+    );
   }
 
   private ownFirst(line?: number) {
@@ -409,7 +467,26 @@ export class LineStory {
     ];
     this.counted = [];
     this.owed = this.owed.filter((x) => x.units > 0);
+    const sent = this.sent[this.sent.length - 1];
+    if (sent?.atPrice) this.leaveMet(sent);
     return true;
+  }
+
+  /** Issue 379: what debit notes took for their own, by its price. */
+  private readonly met: { price: number; units: number }[] = [];
+
+  /**
+   * As many go back at that price after such a debit note: they are its goods,
+   * so the next debit note isn't for them.
+   */
+  private leaveMet({ its }: Sent) {
+    for (const m of this.met) {
+      const isIts = (u: Units) =>
+        u.line === undefined && !u.isMet && this.isAt(u, m.price);
+      const gone = take(its, m.units, isIts);
+      m.units = round(m.units - total(gone));
+      its.push(...gone.map((u) => ({ ...u, isMet: true as const })));
+    }
   }
 
   /** Issue 355: the last goods return's units that count as others. */
@@ -740,11 +817,87 @@ export class LineStory {
     const each: { units: number; price?: number }[] = e.lines ?? [
       { units: askedOf(e) },
     ];
-    const lines = each.map((l) => l.units);
     // Some are for goods that had gone back. While a debit note is open they
     // may be for the goods it named, which have their line.
     const isLess = askedOf(e) - e.units > 1e-6;
-    if (isLess && this.owed.length) return false;
+    const isMet = this.owed.length > 0 && !!e.hasMoved;
+    if (isLess && this.owed.length && !isMet) return false;
+    return this.place(e, each);
+  }
+
+  /** Issue 379: what waits meets goods that had gone back and are billed now. */
+  private meetOwed(): LineSwap[] {
+    const out = this.meetOthers(this.sent, this.owed);
+    this.owed = this.owed.filter((x) => x.units > 0);
+    return out;
+  }
+
+  /** Issue 379: units of debit notes whose goods haven't gone back. */
+  waiting(): number {
+    return round(this.owed.reduce((a, x) => a + x.units, 0));
+  }
+
+  /**
+   * Issue 379: the last bill, posted, moved what the waiting notes differ by.
+   * After its units are checked: the notes change which are whose.
+   */
+  meetBilled(each: { units: number; price: number }[]) {
+    const first = round(this.ranges.length - each.length);
+    this.billGone(
+      each.map((l, i) => {
+        const isIts = (u: Units) => u.line === first + i;
+        const all = this.lists().flat();
+        return { ...l, units: round(l.units - total(all.filter(isIts))) };
+      }),
+      first
+    );
+  }
+
+  /**
+   * Issue 379: a bill, its lines `first` and on, for `units` that went back
+   * without one. A debit note at another price can have been for them.
+   */
+  private billGone(
+    lines: { units: number; price?: number }[],
+    first: number
+  ): LineSwap[] {
+    for (const [i, { units, price }] of lines.entries()) {
+      let left = units;
+      for (const s of this.sent) {
+        const its = take(
+          s.its,
+          left,
+          (u) => u.line === undefined && this.isNear(u.from, price)
+        );
+        left = round(left - total(its));
+        s.its.push(...its.map((u) => ({ ...u, line: first + i })));
+      }
+    }
+    return this.meetOwed();
+  }
+
+  /** The same for a bill that is being posted: `first` is its first line. */
+  billedSoon(
+    lines: { units: number; price: number }[],
+    first: number
+  ): LineSwap[] {
+    if (!this.owed.length || !this.isPriced('')) return [];
+    const isOpen = (u: Units) => u.line === undefined;
+    const here = this.kept()
+      .filter(isOpen)
+      .map((u) => ({ ...u }));
+    const its = lines.map(({ units, price }) => {
+      const own = take(here, units, (u) => this.isNear(u.from, price));
+      return { price, units: round(units - total(own)) };
+    });
+    return its.some((l) => l.units > 0) ? this.billGone(its, first) : [];
+  }
+
+  private place(
+    e: UnitEvent & { kind: 'bill' },
+    each: { units: number; price?: number }[]
+  ): boolean {
+    const lines = each.map((l) => l.units);
     if (e.on) {
       // Issue 355: it says which.
       this.closeWith(each);
@@ -958,13 +1111,15 @@ export class LineStory {
    */
   note(
     named: { line: number; units: number; noted?: number }[],
-    isPosted = true
+    isPosted = true,
+    /** A bill that closes the receipt: those that no bill was for, too. */
+    isAll = false
   ): LineSwap[] {
     const open = named.map((x) => ({ ...x, isGone: false }));
     this.meetSame(this.sent, open);
     const isFirst = this.isAnyOpen();
     const out = isFirst ? this.neverNamed(open) : [];
-    out.push(...this.meetOthers(this.sent, open, isPosted));
+    out.push(...this.meetOthers(this.sent, open, isPosted, isAll));
     if (!isFirst) out.push(...this.neverNamed(open));
     // A note counts those here for its first lines. Where these had gone back
     // before it, they are the others'.
@@ -1064,11 +1219,17 @@ export class LineStory {
       }
   }
 
-  private meetOthers(sent: Sent[], open: Owed[], isPosted = true): LineSwap[] {
+  private meetOthers(
+    sent: Sent[],
+    open: Owed[],
+    isPosted = true,
+    isAll = false
+  ): LineSwap[] {
     const out: LineSwap[] = [];
+    const isTold = (u: Units) => u.line !== undefined && (isAll || !u.isNever);
     for (const s of sent)
       for (const x of open)
-        for (const u of take(s.its, x.units, (y) => y.line !== undefined)) {
+        for (const u of take(s.its, x.units, isTold)) {
           x.units = round(x.units - u.units);
           if (!isPosted) continue;
           const swap = this.swap(s, u, x);
@@ -1087,13 +1248,18 @@ export class LineStory {
       for (const x of open) {
         const at = this.lineAtPrice(x.line);
         const its = s.its.filter(
-          (u) => u.line === undefined && at !== undefined && this.isAt(u, at)
+          (u) =>
+            u.line === undefined &&
+            !u.isMet &&
+            at !== undefined &&
+            this.isAt(u, at)
         );
-        const such = (u: Units) => this.isWorth(u, x.line);
+        const such = (u: Units) => !u.isMet && this.isWorth(u, x.line);
         const { swaps, units } = this.countAs(s, its, such, x.units);
         // They count as units of its line now, and that it has named.
         take(s.its, units, such);
         x.units = round(x.units - units);
+        if (units > 0) this.met.push({ price: at!, units });
         for (const w of swaps) out.push({ ...w, to: x.line, isGone: x.isGone });
       }
     return out;
@@ -1116,18 +1282,63 @@ export class LineStory {
     place: string,
     wanted: number,
     line?: number,
-    price?: number
+    price?: number,
+    /** Issue 379: so many aren't those of a debit note at another price. */
+    without = 0
   ): Units[] {
     const list = this.at(place).map((u) => ({ ...u }));
     const its: Units[] = [];
     const add = (most: number, such: (u: Units) => boolean) =>
       its.push(...take(list, Math.min(most, round(wanted - total(its))), such));
-    for (const x of this.owed)
-      if (!x.isGone) add(x.units, (u) => this.isWorth(u, x.line));
+    // Issue 379: those of its own price first.
+    const isOwn = (x: Owed) =>
+      price !== undefined &&
+      isAtPrice(this.lineAtPrice(x.line) ?? NaN, price, wanted, this.least);
+    const owed = [
+      ...this.owed.filter(isOwn),
+      ...this.owed.filter((x) => !isOwn(x)),
+    ];
+    for (const x of owed)
+      if (!x.isGone) {
+        const isIts = line === undefined || this.isSame(x.line, line, true);
+        const most = isIts ? wanted : round(wanted - total(its) - without);
+        add(Math.min(x.units, most), (u) => this.isWorth(u, x.line));
+      }
     if (line !== undefined) add(wanted, (u) => this.isWorth(u, line));
     if (price !== undefined) add(wanted, (u) => this.isNear(u.from, price));
     add(wanted, (u) => u.line !== undefined);
     return its;
+  }
+
+  /**
+   * Issue 379: of `units` that go back at `price`, how many can be those of
+   * waiting debit notes. The notes for that price come first, then units that
+   * no bill was for; only the rest can be for notes at another price.
+   */
+  notedOf(price: number, units: number): number {
+    if (!this.isPriced('')) return units;
+    const isIts = (u: Units) => this.isNear(u.from, price);
+    const own = total(
+      this.owed
+        .filter((x) =>
+          isAtPrice(this.lineAtPrice(x.line) ?? NaN, price, units, this.least)
+        )
+        .map((x) => ({ from: 0, units: x.units }))
+    );
+    const without = total(
+      this.kept().filter((u) => u.line === undefined && isIts(u))
+    );
+    const first = Math.min(units, own);
+    return round(first + Math.max(0, units - first - without));
+  }
+
+  /**
+   * Issue 379: of `noted` units that debit notes named and the ledger has not
+   * seen go back, those that no note waits for any more: it took goods that had
+   * left before it for its own, at its own price without a bill, or billed since.
+   */
+  metOf(noted: number): number {
+    return Math.max(0, round(noted - this.waiting()));
   }
 
   /**

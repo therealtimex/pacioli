@@ -72,6 +72,10 @@ export type UnitEvent = {
       own?: { at: UnitsAt[]; price?: string };
       /** What they left the stock at, together. */
       cost?: number;
+      /** Issue 379: how many of that price had no bill, at most. */
+      without?: number;
+      /** Issue 379: matched as an earlier version posted it. */
+      isOld?: boolean;
     }
   /**
    * Back to the supplier: units that a bill was for, with their part of it.
@@ -120,6 +124,11 @@ export type UnitEvent = {
        * are written, whatever their price (`markAsPlaced` tells).
        */
       inOrder?: boolean;
+      /**
+       * Issue 379: some were for goods that had gone back, and it moved what a
+       * waiting debit note at another price differs by.
+       */
+      hasMoved?: boolean;
       /** All its lines for them, also when it is one. */
       each?: { row: string; units: number; price?: number }[];
       /**

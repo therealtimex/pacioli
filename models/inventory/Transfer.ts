@@ -1,5 +1,6 @@
 import {
   needVersion,
+  NOTE_WAITS_NEED,
   OFF_BILL_NEED,
   STOCK_REST_NEED,
 } from 'models/needVersion';
@@ -59,6 +60,8 @@ export abstract class Transfer extends Transactional {
     if (carried.length) await writeDiscountStock(this, carried);
     if (values.some((v) => v.needsNewer))
       await needVersion(this.fyo, OFF_BILL_NEED);
+    if (values.some((v) => v.isHeld))
+      await needVersion(this.fyo, NOTE_WAITS_NEED);
     // Issue 337: what changes for others, a debit note having named those.
     const swaps = values.flatMap((v) => v.swaps ?? []);
     if (swaps.length) await writeSwaps(this, swaps);

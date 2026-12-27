@@ -41,6 +41,84 @@ const has: GoodsBack = {
     pl: 'Ta faktura nadal obejmuje zwrócony towar: 2 × Hàng 1.',
   },
 };
+/** Issue 379: as agent-tools/otherGoodsBack.ts words them. */
+const noteAsks: GoodsBack = {
+  kind: 'note',
+  source: RECEIPT,
+  goods: [],
+  returns: [{ name: 'PREC-1002', date: '2026-12-10' }],
+  steps: [
+    {
+      en: 'Have your agent cancel SHPM-1001, SHPM-1002, the last one entered first.',
+      vi: 'Yêu cầu agent hủy SHPM-1001, SHPM-1002, chứng từ nhập sau cùng thì hủy trước.',
+      pl: 'Poproś agenta o anulowanie: SHPM-1001, SHPM-1002, zaczynając od wprowadzonego jako ostatni.',
+    },
+    {
+      en: 'Have it cancel PREC-1002.',
+      vi: 'Yêu cầu agent hủy PREC-1002.',
+      pl: 'Poproś o anulowanie PREC-1002.',
+    },
+    {
+      en: 'Approve this debit note, and have it posted.',
+      vi: 'Duyệt chứng từ này và yêu cầu ghi sổ.',
+      pl: 'Zatwierdź tę fakturę korygującą i poproś o jej zaksięgowanie.',
+    },
+    {
+      en: 'Have the goods return entered again, on the day that PREC-1002 had: 1 for this debit note, and the rest as it went back.',
+      vi: 'Yêu cầu nhập lại phiếu trả hàng, đúng ngày của PREC-1002: 1 cho chứng từ này, phần còn lại đúng như đã trả.',
+      pl: 'Poproś o ponowne wprowadzenie zwrotu towaru z datą PREC-1002: 1 do tej faktury, a resztę tak, jak wróciła.',
+    },
+    {
+      en: 'Have the documents from step 1 entered again, in the old order, each on its old date.',
+      vi: 'Yêu cầu nhập lại các chứng từ ở bước 1, theo thứ tự cũ, đúng ngày cũ của từng chứng từ.',
+      pl: 'Poproś o ponowne wprowadzenie dokumentów z kroku 1 w dawnej kolejności, każdy z jego dawną datą.',
+    },
+  ],
+  since: [
+    { schemaName: 'Shipment', name: 'SHPM-1001' },
+    { schemaName: 'Shipment', name: 'SHPM-1002' },
+  ],
+  words: {
+    en: '2 of Hàng 1 went back at 120,000 ₫ (PREC-1002), and no bill was for them. This debit note is for 1 at 100,000 ₫. Look at the price on the supplier’s credit note.\nIf it says 120,000 ₫, don’t approve this: have your agent correct the draft.\nIf 100,000 ₫ is right and it is the same goods, don’t approve this yet. PREC-1002 has to be cancelled and entered again, and goods of Hàng 1 left the stock after it (SHPM-1001, SHPM-1002).\nLook at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is 20,000 ₫ at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.\nIf it is for other goods, you can approve it: it waits until they go back.',
+    vi: '2 Hàng 1 đã trả lại theo giá 120.000 ₫ (PREC-1002), và chưa có hóa đơn nào cho số hàng đó. Chứng từ này là cho 1 Hàng 1 theo giá 100.000 ₫. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp.\nNếu là 120.000 ₫, đừng duyệt: hãy yêu cầu agent sửa bản nháp.\nNếu 100.000 ₫ là đúng và đó chính là cùng một số hàng, đừng vội duyệt chứng từ này. Cần hủy PREC-1002 và nhập lại, nhưng sau phiếu đó Hàng 1 còn được xuất kho (SHPM-1001, SHPM-1002).\nHãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là 20.000 ₫, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.\nNếu là hàng khác, bạn có thể duyệt: chứng từ sẽ chờ đến khi hàng đó được trả lại.',
+    pl: 'Hàng 1, 2: wróciło po 120 000 ₫ (PREC-1002), a żadna faktura tego nie obejmowała. Ta faktura korygująca dotyczy ilości 1 po 100 000 ₫. Sprawdź cenę na korekcie od dostawcy.\nJeśli jest tam 120 000 ₫, nie zatwierdzaj: poproś agenta o poprawienie szkicu.\nJeśli 100 000 ₫ jest właściwe i to ten sam towar, jeszcze nie zatwierdzaj. Trzeba anulować PREC-1002 i wprowadzić go ponownie, a towar Hàng 1 wychodził potem jeszcze z magazynu (SHPM-1001, SHPM-1002).\nSprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej 20 000 ₫ w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.\nJeśli to inny towar, możesz zatwierdzić: faktura będzie czekać na jego zwrot.',
+  },
+  above: {
+    en: 'Goods at another price went back already (PREC-1002). Check the price on the supplier’s credit note before you approve. If it is for the same goods, don’t approve this yet.',
+    vi: 'Hàng theo giá khác đã được trả lại (PREC-1002). Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp trước khi duyệt. Nếu đó chính là cùng một số hàng, đừng vội duyệt chứng từ này.',
+    pl: 'Towar po innej cenie już wrócił (PREC-1002). Przed zatwierdzeniem sprawdź cenę na korekcie od dostawcy. Jeśli to ten sam towar, jeszcze nie zatwierdzaj.',
+  },
+};
+/** The other one is a draft, too. */
+const draftAsks: GoodsBack = {
+  kind: 'note',
+  source: RECEIPT,
+  goods: [],
+  returns: [{ name: 'PREC-1002', date: '2026-12-10' }],
+  drafts: ['PREC-1002'],
+  words: {
+    en: 'A goods return of 2 of Hàng 1 at 120,000 ₫ is drafted and not posted yet (PREC-1002), and no bill was for them. This debit note is for 1 at 100,000 ₫. Are they the same goods? Then only one of the two is right. Look at the price on the supplier’s credit note.\nIf it says 120,000 ₫, don’t approve this debit note: have your agent correct it. You can approve PREC-1002.\nIf it says 100,000 ₫, reject PREC-1002 and have your agent discard it. Approve this debit note. After it is posted, have its goods return entered, on the day the goods went back.\nIf more went back than the debit note is for, have the rest entered again as it went back.\nDid you approve PREC-1002 already? Then your agent asks you about it once more, so that you can reject it.\nIf they are other goods, you can approve both: this debit note waits until its own goods go back.',
+    vi: 'Có một phiếu trả hàng nháp, chưa ghi sổ, cho 2 Hàng 1 theo giá 120.000 ₫ (PREC-1002), và chưa có hóa đơn nào cho số hàng đó. Chứng từ này là cho 1 Hàng 1 theo giá 100.000 ₫. Đó có phải là cùng một số hàng không? Nếu phải, chỉ một trong hai chứng từ là đúng. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp.\nNếu là 120.000 ₫, đừng duyệt chứng từ này: hãy yêu cầu agent sửa nó. Bạn có thể duyệt PREC-1002.\nNếu là 100.000 ₫, hãy từ chối PREC-1002 và yêu cầu agent bỏ bản nháp đó. Duyệt chứng từ này. Sau khi đã ghi sổ, yêu cầu nhập phiếu trả hàng của chứng từ này, đúng ngày hàng được trả lại.\nNếu số hàng đã trả lại nhiều hơn số trên chứng từ trả lại hàng mua, hãy yêu cầu nhập lại phần còn lại đúng như đã trả.\nBạn đã duyệt PREC-1002 rồi? Khi đó agent sẽ hỏi lại bạn một lần nữa về chứng từ này để bạn từ chối.\nNếu là hàng khác, bạn có thể duyệt cả hai: chứng từ này sẽ chờ đến khi hàng của nó được trả lại.',
+    pl: 'Jest szkic zwrotu towaru Hàng 1, 2 po 120 000 ₫ (PREC-1002), jeszcze niezaksięgowany, a żadna faktura tego nie obejmowała. Ta faktura korygująca dotyczy ilości 1 po 100 000 ₫. Czy to ten sam towar? Wtedy właściwy jest tylko jeden z tych dokumentów. Sprawdź cenę na korekcie od dostawcy.\nJeśli jest tam 120 000 ₫, nie zatwierdzaj tej faktury korygującej: poproś agenta o jej poprawienie. PREC-1002 można zatwierdzić.\nJeśli jest tam 100 000 ₫, odrzuć PREC-1002 i poproś agenta o usunięcie tego szkicu. Zatwierdź tę fakturę korygującą. Po jej zaksięgowaniu poproś o wprowadzenie zwrotu do niej, z dniem, w którym towar wrócił.\nJeśli wróciło więcej, niż obejmuje faktura korygująca, poproś o ponowne wprowadzenie reszty tak, jak wróciła.\nPREC-1002 jest już zatwierdzone? Wtedy agent zapyta o nie jeszcze raz, aby można było je odrzucić.\nJeśli to inny towar, możesz zatwierdzić oba: ta faktura będzie czekać na zwrot swojego towaru.',
+  },
+  above: {
+    en: 'A goods return at another price is drafted (PREC-1002). If it is for the same goods, only one of the two is right. Read what to do before you approve.',
+    vi: 'Có một phiếu trả hàng nháp theo giá khác (PREC-1002). Nếu đó chính là cùng một số hàng, chỉ một trong hai chứng từ là đúng. Hãy đọc cách xử lý trước khi duyệt.',
+    pl: 'Jest szkic zwrotu towaru po innej cenie (PREC-1002). Jeśli to ten sam towar, właściwy jest tylko jeden z tych dokumentów. Przed zatwierdzeniem przeczytaj, co zrobić.',
+  },
+};
+const returnAsks: GoodsBack = {
+  ...goes,
+  goods: [{ ...goes.goods[1], goes: 2, notReturned: 3 }],
+  waiting: {
+    notes: ['PINV-1003'],
+    words: {
+      en: 'No bill was for 2 of Hàng 1 at 120,000 ₫. Debit note PINV-1003, for 1 at 100,000 ₫, still waits for its goods.\nAre they the same goods? Then don’t approve this return: have your agent enter the goods return of PINV-1003 instead. 1 more went back? Then a goods return of their own for these.\nIf they are other goods, you can approve this return.',
+      vi: 'Chưa có hóa đơn nào cho 2 Hàng 1 theo giá 120.000 ₫. Chứng từ trả lại hàng mua PINV-1003, cho 1 Hàng 1 theo giá 100.000 ₫, vẫn đang chờ hàng được trả lại.\nNếu đó chính là cùng một số hàng, đừng duyệt phiếu này: hãy yêu cầu agent nhập phiếu trả lại hàng của PINV-1003. Nếu còn 1 khác đã trả lại, nhập một phiếu trả hàng riêng cho số đó.\nNếu là hàng khác, bạn có thể duyệt phiếu này.',
+      pl: 'Hàng 1, 2 po 120 000 ₫: żadna faktura tego nie obejmowała. Faktura korygująca PINV-1003, na ilość 1 po 100 000 ₫, nadal czeka na zwrot swojego towaru.\nCzy to ten sam towar? Wtedy nie zatwierdzaj tego zwrotu: poproś agenta o wprowadzenie zwrotu do PINV-1003. Wróciło jeszcze 1? Wtedy osobny zwrot na tę resztę.\nJeśli to inny towar, możesz zatwierdzić ten zwrot.',
+    },
+  },
+};
 const note = (notes: GoodsBack[], lang: 'en' | 'vi' | 'pl' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(GoodsBackNotice, { notes }));
 
@@ -84,6 +162,42 @@ export default defineEntry({
       render: () => note([has]),
     },
     {
+      id: 'note-asks',
+      kind: 'other',
+      label: 'A debit note: others went back, at another price',
+      render: () => note([noteAsks]),
+    },
+    {
+      id: 'draft-asks',
+      kind: 'other',
+      label: 'A debit note: the return at another price is a draft',
+      render: () => note([draftAsks]),
+    },
+    {
+      id: 'draft-asks-vi',
+      kind: 'long',
+      label: 'The same, in Vietnamese',
+      render: () => note([draftAsks], 'vi'),
+    },
+    {
+      id: 'return-asks',
+      kind: 'other',
+      label: 'A return: a debit note waits, at another price',
+      render: () => note([returnAsks]),
+    },
+    {
+      id: 'asks-vi',
+      kind: 'long',
+      label: 'Both questions, in Vietnamese',
+      render: () => note([noteAsks, returnAsks], 'vi'),
+    },
+    {
+      id: 'asks-pl',
+      kind: 'long',
+      label: 'Both questions, in Polish',
+      render: () => note([noteAsks, returnAsks], 'pl'),
+    },
+    {
       id: 'batch',
       kind: 'other',
       label: 'A batch: a return and a bill',
@@ -107,8 +221,8 @@ export default defineEntry({
     },
   ],
   notApplicable: {
-    focus: 'Its links have the app’s own focus ring.',
-    disabled: 'Nothing in it can be used.',
+    focus: 'Its links and its control have the app’s own focus ring.',
+    disabled: 'Its control can always be used.',
     loading: 'It comes with its page, never on its own.',
     error: 'It comes with its page, never on its own.',
   },

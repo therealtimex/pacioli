@@ -38,6 +38,7 @@ import {
 import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrection';
 import { leaveCancelWaiting } from './cancelWords';
+import { draftedBefore } from './draftedBefore';
 import { AgentToolError } from './errors';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
@@ -56,7 +57,8 @@ export async function outflowRefusal(doc: Doc): Promise<string | null> {
     // Issue 282: an allocation of a schedule whose source is cancelled.
     await assertAllocationSourcesLive(doc);
     // Issue 364: a goods return that others or a bill have overtaken.
-    return (await returnProblem(doc))?.why ?? null;
+    // Issue 379: or one made before it asked about goods at another price.
+    return (await returnProblem(doc))?.why ?? (await draftedBefore(doc));
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
     return err.message;

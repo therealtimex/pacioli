@@ -56,8 +56,6 @@ import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { allTogether } from 'models/baseModels/Invoice/returnLimit';
 import { assertLinesAsApproved, chargedFor, LeftoverDiscountError, MovedLinesError, movedLinesFirst, ReturnNotExactError } from 'models/baseModels/Invoice/returnOfMoved';
 import { ModelNameEnum } from 'models/types';
-import { othersBack } from 'models/inventory/noteFirst';
-import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
 import { isSingaporeCompany } from 'regional/sg';
 import {
   PURCHASE_INVOICE,
@@ -70,6 +68,7 @@ import {
 } from '../helpers';
 import { linkedSchedulesNote } from '../linkedSchedules';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
@@ -641,21 +640,32 @@ function coreChanged(problems: string[], tail: string) {
 
 /** Issue 379: goods at another price, without a bill, went back before it. */
 async function warningsOf(note: Doc) {
-  const its = await othersBack(note);
-  const open =
-    receivedNotBilledAccount(note.fyo) ||
-    'the account for goods received, not yet billed';
-  return its.map((x) => ({
-    code: 'OTHER_GOODS_BACK' as const,
-    returns: x.returns,
-    message: `${x.units} of ${x.item} at another price went back before (${x.returns.join(
-      ', '
-    )}), and no bill was for them. Ask the Human: are all the goods of this debit note among those? If so, their goods return is entered already: draft no other. If not, the difference between the prices can stay on ${open}. When nothing was sold or used since and the month is open, ask to cancel ${x.returns.join(
-      ', '
-    )} before the note is approved. Then post the note and its goods return, and enter the goods of ${x.returns.join(
-      ', '
-    )} again if they went back too, dated the day of the note's goods return or later, with the real day as wentBackOn. Otherwise the Human asks their accountant before the note is approved`,
-  }));
+  const other = await otherGoodsBack(note);
+  if (!other) return [];
+  const { drafts } = other;
+  const names = other.names.filter((x) => !drafts.includes(x)).join(', ');
+  const steps = other.steps.map((s, i) => `${i + 1}. ${s.en}`).join('\n');
+  const message = `Ask the Human: ${other.words.en}${
+    steps && `\nRepair steps:\n${steps}`
+  }\nFor you: ${
+    names &&
+    `when you enter such a return again, give it the date that ${names} had. `
+  }${
+    drafts.length
+      ? `${drafts.join(
+          ', '
+        )}: not posted yet. If this debit note is for the same goods, have the Human reject it and discard it (discard_draft; if a request holds it, that says how), then post this debit note, and draft its goods return (draft_stock_return_for_note) with the date it had, and the rest, if more went back, again as it went back. `
+      : ''
+  }If the supplier's paper has the other price, discard this draft, and draft the debit note again for the bill's line at that price (lines: [{ item, line, quantity }]). If the bill has no line at that price, the accountant decides.`;
+  return [
+    {
+      code: 'OTHER_GOODS_BACK' as const,
+      returns: other.names,
+      ...(drafts.length ? { drafts } : {}),
+      ...(other.since.length ? { since: other.since } : {}),
+      message,
+    },
+  ];
 }
 
 async function describeNote(fyo: Fyo, saved: Doc, completes: boolean) {
@@ -678,7 +688,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it: ask the Human the message\'s question before you ask approval. `returnedMonths` (issue 319, only when there are any) [{ schedule, source, entry, words, first }]: a journal entry linked to the invoice moved its income or cost to an account in advance, and its schedule goes on after this note: tell the Human the `words` and `first.words`, what to do first, before you ask approval, and cancel the entry only when they ask and `first.by` is agent. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused. A part is refused (details.reason RETURN_LEFTOVER_DISCOUNT) where a line still says a discount that Frappe Books had taken off again or replaced by a percentage: tell the owner to ask their accountant, and try no other quantity; get_line_discount_audit says what was charged. Issue 384: refused for an invoice whose lines a version up to 0.4.57 changed after it posted. The words say whether the owner puts the lines back (then make the return again) or, where nobody can, to return all that is left (leave out `lines`); details.reason is RETURN_LINES_CHANGED, with returnAgainst and canPutBack, or RETURN_NOT_EXACT: a return before gave back a wrong amount that this one can\'t make up for. Its words name that return, what is still to be given back, and the way on: tell the owner exactly that, and cancel nothing before they, or their accountant, have decided. Only where the words name it, in Vietnam, that is the accountant\'s journal entry linked to the wrong return: draft it (create_draft_journal_entry `links`) only with the accounts, amount and date that the owner\'s accountant gives, and say in its request_approval reason that it corrects that VAT; this return then counts it. Call list_changed_invoices and tell the owner. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. `warnings` (only when there are any) has OTHER_GOODS_BACK for a debit note when goods at another price, which no bill was for, went back before it or are drafted to (`drafts`): ask the Human the message\'s question before you ask approval. Its `since` names what took such goods out of the stock after that return: cancel nothing before the Human has settled that with you. `returnedMonths` (issue 319, only when there are any) [{ schedule, source, entry, words, first }]: a journal entry linked to the invoice moved its income or cost to an account in advance, and its schedule goes on after this note: tell the Human the `words` and `first.words`, what to do first, before you ask approval, and cancel the entry only when they ask and `first.by` is agent. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. A return of a sale partly paid with loyalty points gives its share of them back: `grandTotal` is the money, and `loyaltyReturned` says the points, what they were worth on the sale, their last day (`lastDay`, null: they don\'t expire) and whether the customer can use them now (`today.use`: ok, expired, none, off, ended or usedUp; `today.worth` when a point is worth something else now). `points` can be 0 though points paid for part of it: they go back whole, so tell the customer, and return the goods together where you can. A sale made with a coupon or a pricing rule is returned at the price that was paid; the coupon stays used: tell the owner. If they want its use back, they decide: raise the coupon\'s limit of uses (`maximumUse`) by one with update_coupon_code only when they ask for it (a coupon with no limit, `maximumUse` null, needs nothing); that is one more use for anyone who has the code, not only for this customer. Refused when a pricing rule gave goods for free (details.reason RETURN_FREE_GOODS). A return of a sale with points is refused for a till sale, in Singapore, and where what the points were worth isn\'t known. To post it: request_approval, wait for the approver, then submit_document. The core shares an invoice discount given as an amount among returned lines. Discount after tax remains refused. A part is refused (details.reason RETURN_LEFTOVER_DISCOUNT) where a line still says a discount that Frappe Books had taken off again or replaced by a percentage: tell the owner to ask their accountant, and try no other quantity; get_line_discount_audit says what was charged. Issue 384: refused for an invoice whose lines a version up to 0.4.57 changed after it posted. The words say whether the owner puts the lines back (then make the return again) or, where nobody can, to return all that is left (leave out `lines`); details.reason is RETURN_LINES_CHANGED, with returnAgainst and canPutBack, or RETURN_NOT_EXACT: a return before gave back a wrong amount that this one can\'t make up for. Its words name that return, what is still to be given back, and the way on: tell the owner exactly that, and cancel nothing before they, or their accountant, have decided. Only where the words name it, in Vietnam, that is the accountant\'s journal entry linked to the wrong return: draft it (create_draft_journal_entry `links`) only with the accounts, amount and date that the owner\'s accountant gives, and say in its request_approval reason that it corrects that VAT; this return then counts it. Call list_changed_invoices and tell the owner. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

@@ -773,9 +773,12 @@ export default language({
     'links.col.item': 'Mặt hàng',
     'links.col.quantity': 'Số lượng',
     // Issue 364: goods that go back before they are billed.
+    'repairSteps.show': 'Xem các bước sửa',
+    'repairSteps.hide': 'Ẩn các bước sửa',
     'goodsBack.title': 'Hàng trả lại',
     'goodsBack.billTitle': 'Hàng đã trả lại',
     'goodsBack.above': 'Một phần số hàng này đã được trả lại',
+    'goodsBack.aboveSame': 'Có phải cùng một số hàng không?',
     'goodsBack.fromReceipt': 'Trả lại nhà cung cấp, theo phiếu nhập kho mua hàng {name}.',
     'goodsBack.fromShipment': 'Khách trả lại, theo phiếu xuất kho bán hàng {name}.',
     'goodsBack.returns': 'Các lần trả lại:',
@@ -8539,6 +8542,56 @@ export default language({
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
+    'close.waiting.title':
+      'Số chứng từ trả lại hàng mua mà hàng chưa được xuất trả trên sổ: {count}. Bạn vẫn làm tiếp được.',
+    'close.waiting.note':
+      '{note} ({party}): {goods}, {amount} trên {account}.',
+    'close.waiting.goods':
+      '{units} {item}',
+    'close.waiting.toGo':
+      'Hàng sẽ được trả lại sau? Vậy không có gì sai. Số tiền này sẽ hết khi nhập phiếu trả lại hàng.',
+    'close.waiting.gone':
+      'Hàng đã trả rồi? Hãy yêu cầu agent nhập phiếu trả lại hàng, đúng ngày hàng xuất đi, trừ khi phiếu trả lại đã nêu ở trên.',
+    'close.waiting.stay':
+      'Nhà cung cấp chỉ giảm giá và bạn giữ lại hàng? Hãy hỏi kế toán: giá trị hàng này trên sổ đang thừa đúng số tiền trên.',
+    'close.waiting.otherPrice':
+      '{units} {item} đã trả lại theo giá {rate} ({back}), và chưa có hóa đơn nào cho số hàng đó. Đó có phải chính là hàng này không?',
+    'close.waiting.sameGoods':
+      'Nếu đúng, hãy yêu cầu agent hủy {back}. Nếu Pacioli báo phải hủy {note} trước, hãy cho hủy cả chứng từ đó, và nhập lại {note} với đúng ngày và số cũ khi cả hai đã hủy xong. Sau đó yêu cầu nhập lại phiếu trả hàng, đúng ngày hàng được trả lại, vào đúng dòng hàng đã có hóa đơn.',
+    'close.waiting.since':
+      'Nếu đúng, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names}). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+    'close.waiting.sinceMany':
+      'Nếu đúng, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names} và {more} chứng từ khác). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+    'close.waiting.step.cancel':
+      'Yêu cầu agent hủy {names}, chứng từ nhập sau cùng thì hủy trước.',
+    'close.waiting.step.cancelMany':
+      'Yêu cầu agent hủy {names} và {more} chứng từ khác, chứng từ nhập sau cùng thì hủy trước.',
+    'close.waiting.step.cancelBack':
+      'Yêu cầu agent hủy {back}. Nếu Pacioli báo phải hủy {note} trước, hãy cho hủy cả chứng từ đó, và nhập lại {note} khi cả hai đã hủy xong.',
+    'close.waiting.step.enterBack':
+      'Yêu cầu nhập phiếu trả hàng cho chứng từ trả lại hàng mua, đúng ngày của {back}. Nếu hàng đã trả nhiều hơn số trên chứng từ, nhập một phiếu trả hàng riêng cho phần còn lại.',
+    'close.waiting.step.enterOthers':
+      'Yêu cầu nhập lại các chứng từ ở bước 1, theo thứ tự cũ, đúng ngày cũ của từng chứng từ.',
+    'close.waiting.samePrice':
+      '{units} {item} đã trả lại ({back}), và chưa có hóa đơn nào cho số hàng đó. Nếu đó chính là hàng của chứng từ này thì không thiếu gì: đừng nhập lại. Chứng từ này sẽ hết trong danh sách khi nhà cung cấp đã xuất hóa đơn cho số hàng còn lại.',
+    'close.waiting.left':
+      '{item}: trong kho chỉ còn {left}. Hãy đối chiếu với kiểm kê.',
+    'close.waiting.laterBack':
+      'Phiếu trả lại hàng {back} ngày {date}, sau kỳ này, đã có số hàng này: đừng nhập lại.',
+    'close.waiting.yearEnd':
+      'Hãy làm rõ việc này trước khi khóa sổ năm: kiểm kê số hàng này, và hỏi nhà cung cấp nếu chưa chắc.',
+    'close.withoutNote.title':
+      'Số phiếu trả lại hàng cho nhà cung cấp mà chưa có chứng từ giảm công nợ: {count}. Bạn vẫn làm tiếp được.',
+    'close.withoutNote.unpaid':
+      '{back} ({party}): {goods}. Sổ sách vẫn ghi bạn còn nợ {amount} cho số hàng này.',
+    'close.withoutNote.part':
+      '{back} ({party}): {goods}, {amount} gồm thuế GTGT. Theo sổ sách, hóa đơn chỉ còn {open} chưa trả, nên nhà cung cấp nợ bạn phần còn lại.',
+    'close.withoutNote.paid':
+      '{back} ({party}): {goods}. Nhà cung cấp còn nợ bạn {amount} cho số hàng này, và sổ sách chưa thể hiện.',
+    'close.withoutNote.laterNote':
+      'Chứng từ {note} ngày {date}, sau kỳ này, là cho số hàng này: đừng nhập lại.',
+    'close.withoutNote.ask':
+      'Hãy yêu cầu nhà cung cấp gửi chứng từ, rồi yêu cầu agent nhập.',
     'close.openAfterReturns.title':
       'Số phiếu nhập có hàng đã trả lại nhà cung cấp mà tài khoản hàng đã nhận, chưa có hóa đơn vẫn còn số tiền: {count}. Bạn vẫn làm tiếp được.',
     'close.openAfterReturns.why':

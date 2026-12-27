@@ -153,6 +153,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { goodsBackAbove } from '../lib/goodsBack';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
@@ -2188,7 +2189,9 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 !superseded &&
                 batch.goodsBacks?.some((n) => n.above)
               "
-              :title="t('goodsBack.above')"
+              :title="
+                t(goodsBackAbove(...batch.goodsBacks.filter((n) => n.above)))
+              "
               :text="
                 batch.goodsBacks
                   .filter((n) => n.above)

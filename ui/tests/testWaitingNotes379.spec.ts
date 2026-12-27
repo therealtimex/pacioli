@@ -1,0 +1,116 @@
+/**
+ * Issue 379: what Month end says about debit notes whose goods haven't gone
+ * back, and goods that went back with no debit note. Rendered on the server;
+ * the figures are the gallery's, made up.
+ */
+import path from 'path';
+import test from 'tape';
+import { createSSRApp, h } from 'vue';
+import type { DefineComponent } from 'vue';
+import { renderToString } from '@vue/server-renderer';
+import {
+  BACKS_WITHOUT_NOTE,
+  WAITING_NOTES,
+} from '../gallery/sample/waitingNotes';
+import { setLang } from '../src/lib/session';
+import { loadSfc } from './sfc';
+
+async function said(file: string, props: Record<string, unknown>) {
+  const links: string[] = [];
+  const notice = loadSfc(
+    path.resolve(__dirname, `../src/components/${file}.vue`)
+  ) as DefineComponent;
+  const app = createSSRApp({
+    render: () => h(notice, { currency: 'VND', ...props }),
+  });
+  app.component('RouterLink', {
+    props: ['to'],
+    setup(props: Record<string, unknown>, { slots }) {
+      links.push((props.to as { params: { name: string } }).params.name);
+      return () => h('a', slots.default?.());
+    },
+  });
+  const html = await renderToString(app);
+  const text = html
+    .replace(/<!--.*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\u2060/g, '')
+    .replace(/\s+/g, ' ');
+  return { text, links };
+}
+
+test('379: a debit note that waits, with what may have happened', async (t) => {
+  const { text, links } = await said('WaitingNotesNotice', {
+    list: WAITING_NOTES,
+  });
+  t.deepEqual(links, [
+    'PINV-1006',
+    'PREC-1007',
+    'PREC-1007',
+    'SHPM-1021',
+    'SHPM-1022',
+    'SHPM-1024',
+    'PINV-1011',
+    'PINV-1013',
+    'PREC-1015',
+    'PINV-1014',
+    'PREC-1013',
+  ]);
+  t.ok(/PINV-1006 .*3 of Gạch men 60x60, \D*300,000/.test(text), 'the amount');
+  t.ok(/3 of Gạch men 60x60 went back at \D*80,000/.test(text), 'other price');
+  t.ok(
+    /Are they the same goods\? If they are, .*SHPM-1024 and 2 more ?\)\. .*60,000/.test(
+      text
+    ),
+    'sold since: the question first, then what is at stake'
+  );
+  t.ok(/Show repair steps/.test(text), 'the steps are behind a control');
+  t.notOk(/last one entered first/.test(text), 'closed at first');
+  t.ok(/Sơn trắng 5L: only 1 left in stock/.test(text), 'fewer in stock');
+  t.ok(/after this period, has these goods/.test(text), 'a later return');
+  t.ok(
+    /PREC-1013 ?\), and no bill was for them\. .*nothing is missing/.test(text),
+    'same price'
+  );
+  t.ok(
+    /still go back\?.*gone back\?.*only lower the price\?/.test(text),
+    'the three questions, once'
+  );
+  t.notOk(/year is closed/.test(text), 'nothing about the year');
+  const year = await said('WaitingNotesNotice', {
+    list: WAITING_NOTES,
+    isYearEnd: true,
+  });
+  t.ok(/before the year is closed/.test(year.text), 'at the year’s end');
+  t.end();
+});
+
+test('379: goods that went back with no debit note', async (t) => {
+  const { text, links } = await said('BacksWithoutNoteNotice', {
+    list: BACKS_WITHOUT_NOTE,
+  });
+  t.deepEqual(links, ['PREC-1008', 'PREC-1010', 'PREC-1012', 'PINV-1016']);
+  t.ok(/you still owe \D*220,000/.test(text), 'the bill isn’t paid');
+  t.ok(
+    /\D*110,000\D* with VAT\. Only \D*49,500\D* of the bill/.test(text),
+    'the bill is paid in part'
+  );
+  t.ok(/The supplier owes you \D*330,000/.test(text), 'the bill is paid');
+  t.ok(/don’t enter it again/.test(text), 'a later note');
+  t.end();
+});
+
+test('379: the same in the other languages', async (t) => {
+  for (const lang of ['vi', 'pl'] as const) {
+    setLang(lang);
+    for (const [file, list] of [
+      ['WaitingNotesNotice', WAITING_NOTES],
+      ['BacksWithoutNoteNotice', BACKS_WITHOUT_NOTE],
+    ] as const) {
+      const { text } = await said(file, { list, isYearEnd: true });
+      t.notOk(/\{\w+\}|close\./.test(text), `${lang}: ${file} is whole`);
+    }
+  }
+  setLang('en');
+  t.end();
+});

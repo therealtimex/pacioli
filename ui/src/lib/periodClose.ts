@@ -192,6 +192,9 @@ export interface PeriodCloseCheck {
   wrongAmounts?: WrongAmountList;
   /** Issue 358: an amount left after goods went back; a reminder. */
   openAfterReturns?: OpenAfterReturns;
+  /** Issue 379: debit notes whose goods haven't gone back, and the reverse. */
+  waitingNotes?: WaitingNotes;
+  backsWithoutNote?: BacksWithoutNote;
   /** Issue 355: receipts whose bills left VAT there; a reminder. */
   openAfterBills?: OpenAfterReturns;
   /** Issue 369: returns posted the wrong way round; a reminder. */
@@ -339,6 +342,51 @@ export interface OpenAfterReturns {
     /** Above 0: on its debit side, so the goods cost too little. */
     amount: string;
   }[];
+}
+
+/** models/inventory/waitingNotes.ts; the amounts as text. */
+interface WaitingDocument {
+  name: string;
+  date: string;
+  party: string;
+  receipt: string;
+  /** `left`: in stock on the last day, when that is fewer. */
+  goods: { item: string; units: number; left?: number }[];
+  amount: string;
+  /** After the period: what settles some or all of it. */
+  later: { name: string; date: string }[];
+}
+export interface WaitingNotes {
+  count: number;
+  /** Goods received, not yet invoiced. */
+  account: string;
+  documents: (WaitingDocument & {
+    /** Such goods that went back with no bill for them; at its price? */
+    others: {
+      name: string;
+      item: string;
+      units: number;
+      rate: number;
+      isSame?: true;
+      /** What took the same goods after it; the first 20. */
+      since?: {
+        count: number;
+        /** What can end in the wrong place, at most. */
+        most: string;
+        documents: { schemaName: string; name: string }[];
+      };
+    }[];
+  })[];
+}
+export interface BacksWithoutNote {
+  count: number;
+  account: string;
+  documents: (WaitingDocument & {
+    owed: string;
+    isPaid: boolean;
+    /** What is unpaid of the bill, when that is less than `owed`. */
+    open?: string;
+  })[];
 }
 
 /** models/inventory/raisedByReturn.ts; the amounts as text. */

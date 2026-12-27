@@ -34,7 +34,7 @@ import type {
   TransferType,
 } from './goodsBack';
 import { isAtPrice } from './lineUnits';
-import { noteFirst, outByHand, waitForNotes } from './noteFirst';
+import { outByHand, waitForNotes } from './noteFirst';
 import { SHORT, isShort } from './quantities';
 import {
   openAtPrices,
@@ -216,15 +216,6 @@ export async function draftStockReturn(
   const picked = await pick(fyo, input, now, words);
   await assertNoSerials(fyo, picked, input.transfer);
   if (transferType === ModelNameEnum.PurchaseReceipt) {
-    const its = picked.map((l) => ({ ...l, units: l.left }));
-    const why = await noteFirst(
-      fyo,
-      input.transfer,
-      now,
-      its,
-      (r) => r.isPosted
-    );
-    if (why) throw new StockLinkError('NOTE_FIRST', why, { field: 'lines' });
     await assertDate(fyo, now, picked, date);
     await assertStillThere(fyo, input.transfer, picked, date);
   }
@@ -312,7 +303,7 @@ function moreThanLeft(doc: Doc, now: GoodsBack): string | null {
 
 /** Why the draft of a goods return can't post, else null; it only reads. */
 export async function returnProblem(doc: Doc): Promise<{
-  reason: 'TOO_MANY' | 'BILLED_SINCE' | 'RETURNED_SINCE' | 'NOTE_FIRST';
+  reason: 'TOO_MANY' | 'BILLED_SINCE' | 'RETURNED_SINCE';
   why: string;
 } | null> {
   const against = str(doc.returnAgainst);
@@ -342,8 +333,6 @@ export async function returnProblem(doc: Doc): Promise<{
     rate: l.rate,
     units: Math.abs(Number(l.quantity ?? 0)),
   }));
-  const wait = await noteFirst(doc.fyo, against, now, its, isIn);
-  if (wait) return { reason: 'NOTE_FIRST', why: wait };
   const credited = await creditedSince(doc.fyo, now, its, isIn);
   if (credited) return { reason: 'TOO_MANY', why: credited };
   return since;

@@ -145,6 +145,16 @@ export class NeverBilled {
     return line?.notedAt(this.placeOf(location), noted, price) ?? null;
   }
 
+  /** Issue 379: how many of `units` at `price` can be debit notes' ones. */
+  async notedOf(key: string, price: number, units: number): Promise<number> {
+    return (await this.byLine(key))?.notedOf(price, units) ?? units;
+  }
+
+  /** Issue 379: of `noted` units, those that wait for no goods. */
+  async metOf(key: string, noted: number): Promise<number> {
+    return (await this.byLine(key))?.metOf(noted) ?? 0;
+  }
+
   /** Issue 337: which units go back besides those that debit notes named. */
   async restAt(line: SentLine): Promise<RestAt | null> {
     const own = await this.byLine(line.key);

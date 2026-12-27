@@ -5,7 +5,9 @@
  * - a bill or invoice made from a receipt or shipment whose goods went back
  *   without a note: which, and whether this bill has them all the same. A
  *   supplier may bill all that came in; until it is corrected, part of the bill
- *   isn't to be paid.
+ *   isn't to be paid;
+ * - a debit note, or a goods return, when the other one of the two is there for
+ *   goods at another price (issue 379, otherGoodsBack.ts).
  * `returned` on a receipt or shipment says what went back, by line. Read live,
  * for display only: not in contentHash, the snapshot or the signature.
  */
@@ -32,6 +34,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
+import { otherGoodsBack } from './otherGoodsBack';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
 import type { GoodsBackView, ReturnedView } from './viewTypes';
@@ -289,7 +292,30 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
   if (doc.schemaName === 'Shipment' || doc.schemaName === 'PurchaseReceipt')
     return doc.returnAgainst ? returnNote(doc) : null;
   const schemaName = TRANSFER[doc.schemaName];
-  if (!schemaName || doc.returnAgainst || !doc.backReference) return null;
+  if (schemaName && doc.returnAgainst) {
+    const other = await otherGoodsBack(doc);
+    if (!other) return null;
+    const { receipt, names, drafts, words, above, since, steps } = other;
+    const filters = { name: ['in', names] };
+    const rows = await doc.fyo.db.getAll(schemaName, {
+      fields: ['name', 'date'],
+      filters,
+    });
+    return {
+      kind: 'note',
+      source: { schemaName, name: receipt },
+      goods: [],
+      returns: rows.map((r) => ({
+        name: String(r.name),
+        date: dateToISO(r.date) ?? '',
+      })),
+      ...(drafts.length ? { drafts } : {}),
+      ...(since.length ? { since, steps } : {}),
+      words,
+      above,
+    };
+  }
+  if (!schemaName || !doc.backReference) return null;
   const { fyo } = doc;
   const invoice = doc as Invoice;
   const head = await headOf(fyo, schemaName, String(doc.backReference));
@@ -415,6 +441,7 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
     .filter((l) => l.goes > 0);
   if (!goods.length) return null;
   const left = wentBackOn(doc);
+  const other = await otherGoodsBack(doc);
   return {
     kind: 'return',
     source: { schemaName, name: head.name },
@@ -422,6 +449,12 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
     returns: [],
     ...(doc.submitted ? { isPosted: true } : {}),
     ...(left ? { wentBackOn: left } : {}),
+    ...(other
+      ? {
+          waiting: { notes: other.names, words: other.words },
+          above: other.above,
+        }
+      : {}),
   };
 }
 

@@ -53,6 +53,7 @@ import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
 import { lineTaxesSpec, lineTaxIssues, viaLineTaxes } from '../lineTaxes';
 import { microGroupOnDeducts } from '../micro';
 import { dateToISO } from '../money';
+import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
 import { chosenIn, withNotes } from '../taxChosen';
@@ -89,7 +90,6 @@ const LINK_CODES: Record<string, AgentToolErrorCode> = {
   // Issue 364: goods that go back before they are billed.
   BILLED: 'BUSINESS_RULE_VIOLATION',
   TOO_MANY: 'BUSINESS_RULE_VIOLATION',
-  NOTE_FIRST: 'BUSINESS_RULE_VIOLATION',
   NOT_THERE: 'BUSINESS_RULE_VIOLATION',
   SERIAL_NUMBERS: 'BUSINESS_RULE_VIOLATION',
   CORRECTED_ALREADY: 'BUSINESS_RULE_VIOLATION',
@@ -721,7 +721,7 @@ export const draftStockReturnTool: WriteTool = {
   name: 'draft_stock_return',
   kind: 'write',
   description:
-    "Issue 364: draft the return of goods that go back BEFORE they are billed: to a supplier, against its posted purchase receipt, or from a customer, against its posted shipment. One DRAFT (returnAgainst, isReturn), as draft_stock_return_for_note makes for goods that are billed; it posts nothing: request_approval, the approver approves, then submit_document. Goods go back at the price of their own line; a customer's at what the shipment took out. The result shows `posting`, `left` per line after it, and `warnings`: DRAFT_BILL (a bill for these goods is a draft: look at its quantities), EARLIER_YEAR (tell the Human to ask the accountant before it is approved), NOTE_LATER (what to do if more of these goods go back later with a debit note). Refused with details.linkCode: BILLED or TOO_MANY (for goods that are billed: the debit or credit note first, then draft_stock_return_for_note; `most` can go back now), NOTE_FIRST (goods at another price wait to go back for a debit note: post that note's goods return first), WHICH_LINE (several prices, places or batches: `lines` has them; ask the Human which goods went back, never guess, and name the `line`), NOT_THERE (sold, used or moved since: the message has the two ways out, both for the Human or the accountant to choose), ASK_IF_CORRECTED and ASK_IF_INVOICED (a question for the Human first), DATE (before the receipt, in closed books, or before a posted bill or goods return of the same receipt when the goods came in at several prices or a bill has VAT in their cost or a discount: the message has the day to give, and wentBackOn keeps the real one), NOT_ON_IT (the item or line isn't on it), CORRECTED_ALREADY and INVOICE_SENT (after those answers), SERIAL_NUMBERS. Don't use it for goods the supplier or you billed already, or to correct a wrong receipt nobody billed: cancel that one. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.",
+    "Issue 364: draft the return of goods that go back BEFORE they are billed: to a supplier, against its posted purchase receipt, or from a customer, against its posted shipment. One DRAFT (returnAgainst, isReturn), as draft_stock_return_for_note makes for goods that are billed; it posts nothing: request_approval, the approver approves, then submit_document. Goods go back at the price of their own line; a customer's at what the shipment took out. The result shows `posting`, `left` per line after it, and `warnings`: DRAFT_BILL (a bill for these goods is a draft: look at its quantities), EARLIER_YEAR (tell the Human to ask the accountant before it is approved), NOTE_LATER (what to do if more of these goods go back later with a debit note), NOTE_WAITS (a debit note for goods at another price waits for its goods, or is drafted: ask the Human the message's question before you ask approval). Refused with details.linkCode: BILLED or TOO_MANY (for goods that are billed: the debit or credit note first, then draft_stock_return_for_note; `most` can go back now), WHICH_LINE (several prices, places or batches: `lines` has them; ask the Human which goods went back, never guess, and name the `line`), NOT_THERE (sold, used or moved since: the message has the two ways out, both for the Human or the accountant to choose), ASK_IF_CORRECTED and ASK_IF_INVOICED (a question for the Human first), DATE (before the receipt, in closed books, or before a posted bill or goods return of the same receipt when the goods came in at several prices or a bill has VAT in their cost or a discount: the message has the day to give, and wentBackOn keeps the real one), NOT_ON_IT (the item or line isn't on it), CORRECTED_ALREADY and INVOICE_SENT (after those answers), SERIAL_NUMBERS. Don't use it for goods the supplier or you billed already, or to correct a wrong receipt nobody billed: cancel that one. Issue 389: if a person rejected cancelling the document that this takes back, only a person can approve it: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first.",
   input: stockReturnInput,
   async run(ctx, raw: InferShape<typeof stockReturnInput.shape>, call) {
     const { fyo } = ctx;
@@ -790,7 +790,7 @@ export const draftStockReturnTool: WriteTool = {
       result: {
         ...(await serializeStockDocument(fyo, saved)),
         left: drafted.left,
-        warnings: drafted.notes,
+        warnings: [...drafted.notes, ...(await noteWaits(saved))],
         ...(await undoesNote(fyo, saved)),
         next: STOCK_RETURN_NEXT,
       },
@@ -798,6 +798,31 @@ export const draftStockReturnTool: WriteTool = {
     };
   },
 };
+
+/** Issue 379: a debit note for goods at another price waits for its goods. */
+async function noteWaits(saved: Doc) {
+  const other = await otherGoodsBack(saved);
+  if (!other) return [];
+  const { drafts } = other;
+  const posted = other.names.filter((x) => !drafts.includes(x)).join(', ');
+  const notYet = drafts.join(', ');
+  const message = `Ask the Human: ${other.words.en}\nFor you: ${[
+    posted &&
+      `if they are the same goods, discard this draft, and give the goods return of ${posted} the date of this draft, the day they went back.`,
+    notYet &&
+      `${notYet}: not posted yet. If they are the same goods, discard this draft and keep its date: once the debit note is approved and posted, draft its goods return (draft_stock_return_for_note) with that date, and the rest, if more went back, again as it went back. If the supplier's paper has this return's price, the debit note is the wrong one: discard it and draft it again for the bill's line at that price (lines: [{ item, line, quantity }]); then this return can be approved. If the bill has no line at that price, the accountant decides. If a request holds the one to discard, discard_draft says how to free it.`,
+  ]
+    .filter(Boolean)
+    .join(' ')}`;
+  return [
+    {
+      code: 'NOTE_WAITS' as const,
+      notes: other.names,
+      ...(drafts.length ? { drafts } : {}),
+      message,
+    },
+  ];
+}
 
 async function leftAgainst(
   fyo: Fyo,

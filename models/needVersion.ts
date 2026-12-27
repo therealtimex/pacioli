@@ -21,6 +21,12 @@ export const STOCK_REST_NEED = '0.4.68';
  */
 export const OFF_BILL_NEED = '0.4.70';
 
+/**
+ * Issue 379: the release that knows a debit note waiting for goods at its own
+ * price, beside others that went back without a bill.
+ */
+export const NOTE_WAITS_NEED = '0.4.72';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

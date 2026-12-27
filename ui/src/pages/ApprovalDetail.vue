@@ -115,6 +115,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { goodsBackAbove } from '../lib/goodsBack';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import { dateGoesAbove } from '../lib/dateGoes';
@@ -1651,10 +1652,11 @@ const ratesAbove = computed(
               :title="t('partOfInvoice.title')"
               :text="partsAbove(approval.partOfInvoice, t)"
             />
-            <!-- Issue 364: it bills goods that went back already. -->
+            <!-- Issue 364: it bills goods that went back already. Issue 379:
+                 a debit note and a return, perhaps of the same goods. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.goodsBack?.above"
-              :title="t('goodsBack.above')"
+              :title="t(goodsBackAbove(approval.goodsBack))"
               :text="
                 approval.goodsBack.above[session.lang] ??
                 approval.goodsBack.above.en

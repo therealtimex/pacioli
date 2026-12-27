@@ -912,9 +912,12 @@ export default language({
     'links.col.item': 'Pozycja',
     'links.col.quantity': 'Ilość',
     // Issue 364: goods that go back before they are billed.
+    'repairSteps.show': 'Pokaż kroki naprawy',
+    'repairSteps.hide': 'Ukryj kroki naprawy',
     'goodsBack.title': 'Zwracany towar',
     'goodsBack.billTitle': 'Zwrócony towar',
     'goodsBack.above': 'Część tego towaru już zwrócono',
+    'goodsBack.aboveSame': 'Czy to ten sam towar?',
     'goodsBack.fromReceipt': 'Wraca do dostawcy z przyjęcia {name}.',
     'goodsBack.fromShipment': 'Klient zwraca go z wydania {name}.',
     'goodsBack.returns': 'Zwroty:',
@@ -9141,6 +9144,56 @@ export default language({
     'close.equityOut': 'Kapitał liczony poza kapitałem własnym na koniec okresu: {count}',
     'close.equityOutLink': 'Zobacz w bilansie',
     'lateBills.title': 'Faktury, których część jest w kosztach niewłaściwego roku: {count}. Niczego tu nie blokuje, ale popraw to przed złożeniem zeznania za którykolwiek z tych lat.',
+    'close.waiting.title':
+      'Faktury korygujące, których towar w księgach jeszcze nie wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
+    'close.waiting.note':
+      '{note} ({party}): {goods}; {amount} na koncie {account}.',
+    'close.waiting.goods':
+      '{item}, {units}',
+    'close.waiting.toGo':
+      'Towar jeszcze wróci? Wtedy wszystko jest w porządku. Kwota zniknie po wprowadzeniu zwrotu towaru.',
+    'close.waiting.gone':
+      'Towar już wrócił? Poproś agenta o wprowadzenie zwrotu towaru z dniem, w którym go wysłano, chyba że zwrot jest wymieniony powyżej.',
+    'close.waiting.stay':
+      'Dostawca tylko obniżył cenę, a towar zostaje? Zapytaj księgowego: ten towar kosztuje w księgach za dużo o tę kwotę.',
+    'close.waiting.otherPrice':
+      '{item}, {units}: wróciło po {rate} ({back}), a żadna faktura tego nie obejmowała. Czy to ten sam towar?',
+    'close.waiting.sameGoods':
+      'Jeśli tak, poproś agenta o anulowanie {back}. Jeśli Pacioli poprosi o wcześniejsze anulowanie {note}, poproś też o to, a gdy oba są anulowane, o ponowne wprowadzenie {note} z tą samą datą i numerem. Potem poproś o ponowne wprowadzenie zwrotu towaru, z dniem, w którym towar wrócił, w wierszu towaru, który był na fakturze.',
+    'close.waiting.since':
+      'Jeśli tak, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+    'close.waiting.sinceMany':
+      'Jeśli tak, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names} i jeszcze {more}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+    'close.waiting.step.cancel':
+      'Poproś agenta o anulowanie: {names}, zaczynając od wprowadzonego jako ostatni.',
+    'close.waiting.step.cancelMany':
+      'Poproś agenta o anulowanie: {names} i jeszcze {more}, zaczynając od wprowadzonego jako ostatni.',
+    'close.waiting.step.cancelBack':
+      'Poproś o anulowanie {back}. Jeśli Pacioli poprosi o wcześniejsze anulowanie {note}, poproś też o to, a gdy oba są anulowane, o ponowne wprowadzenie {note}.',
+    'close.waiting.step.enterBack':
+      'Poproś o wprowadzenie zwrotu towaru do faktury korygującej z datą {back}. Wróciło więcej, niż obejmuje ta faktura? Wtedy osobny zwrot na resztę.',
+    'close.waiting.step.enterOthers':
+      'Poproś o ponowne wprowadzenie dokumentów z kroku 1 w dawnej kolejności, każdy z jego dawną datą.',
+    'close.waiting.samePrice':
+      '{item}, {units}: wróciło ({back}), a żadna faktura tego nie obejmowała. Czy to towar z tej faktury korygującej? Wtedy niczego nie brakuje: nie wprowadzaj go drugi raz. Faktura korygująca zniknie z tej listy, gdy dostawca zafakturuje resztę towaru.',
+    'close.waiting.left':
+      '{item}: w magazynie zostało tylko {left}. Porównaj ze spisem z natury.',
+    'close.waiting.laterBack':
+      'Zwrot towaru {back} z {date}, po tym okresie, obejmuje ten towar: nie wprowadzaj go drugi raz.',
+    'close.waiting.yearEnd':
+      'Wyjaśnij to przed zamknięciem roku: policz ten towar, a w razie wątpliwości zapytaj dostawcę.',
+    'close.withoutNote.title':
+      'Towar odesłany do dostawcy, do którego nie ma jeszcze faktury korygującej: {count}. Niczego tu nie blokuje.',
+    'close.withoutNote.unpaid':
+      '{back} ({party}): {goods}. Księgi pokazują, że wciąż jesteś winien {amount} za ten towar.',
+    'close.withoutNote.part':
+      '{back} ({party}): {goods}, {amount} z VAT. Według ksiąg do zapłaty z faktury zostało tylko {open}, więc resztę jest Ci winien dostawca.',
+    'close.withoutNote.paid':
+      '{back} ({party}): {goods}. Dostawca jest Ci winien {amount} za ten towar, a księgi tego nie pokazują.',
+    'close.withoutNote.laterNote':
+      'Faktura korygująca {note} z {date}, po tym okresie, dotyczy tego towaru: nie wprowadzaj jej drugi raz.',
+    'close.withoutNote.ask':
+      'Poproś dostawcę o fakturę korygującą, a potem agenta o jej wprowadzenie.',
     'close.openAfterReturns.title':
       'Przyjęcia z towarem odesłanym do dostawcy, po których na koncie towarów otrzymanych, jeszcze niezafakturowanych została kwota: {count}. Niczego tu nie blokuje.',
     'close.openAfterReturns.why':

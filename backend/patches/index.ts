@@ -17,6 +17,7 @@ import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
 import stockDatesByDay from './stockDatesByDay';
+import otherGoodsAsked from './otherGoodsAsked';
 
 export default [
   {
@@ -124,5 +125,13 @@ export default [
     name: 'vatReturnRules391',
     version: '0.37.0',
     patch: vatReturnRules391,
+  },
+  {
+    // Pacioli (issue 379): the time from which a debit note and a goods
+    // return at two prices ask whether they are the same goods. The name is
+    // read in agent-tools/draftedBefore.ts. Kept up like the above.
+    name: 'otherGoodsAsked379',
+    version: '0.37.0',
+    patch: otherGoodsAsked,
   },
 ] as Patch[];

@@ -131,6 +131,7 @@ import {
   LineOnDraft,
 } from '../lineAccount';
 import { assertDeferredLines, deferredLinesField } from '../deferredLine';
+import { DRAFTED_BEFORE, draftedBefore } from '../draftedBefore';
 import { assertNoPrepaidDiscount, prepaidLinesField } from '../prepaidLine';
 import { disabledAccountMessage } from '../imports/accounts';
 import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
@@ -2505,9 +2506,16 @@ export async function assertSubmittable(
   return paid;
 }
 
-/** Issue 364: a goods return that others or a bill have overtaken. */
+/**
+ * Issue 364: a goods return that others or a bill have overtaken. Issue 379:
+ * or one, or a debit note, made before it asked about goods at another price.
+ */
 async function assertReturnStands(doc: Doc) {
-  const problem = await returnProblem(doc);
+  const before = async () => {
+    const why = await draftedBefore(doc);
+    return why && { reason: DRAFTED_BEFORE, why };
+  };
+  const problem = (await returnProblem(doc)) ?? (await before());
   if (!problem) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',

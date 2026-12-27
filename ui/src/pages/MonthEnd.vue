@@ -28,6 +28,8 @@ import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
+import BacksWithoutNoteNotice from '../components/BacksWithoutNoteNotice.vue';
+import WaitingNotesNotice from '../components/WaitingNotesNotice.vue';
 import RaisedByReturnNotice from '../components/RaisedByReturnNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
@@ -798,6 +800,17 @@ const owner = computed(hasOwnerMenu);
                 :list="check.data.value.openAfterBills"
                 :currency="check.data.value.currency"
                 after="bills"
+              />
+              <WaitingNotesNotice
+                v-if="check.data.value.waitingNotes"
+                :list="check.data.value.waitingNotes"
+                :currency="check.data.value.currency"
+                :is-year-end="!!check.data.value.yearEnd"
+              />
+              <BacksWithoutNoteNotice
+                v-if="check.data.value.backsWithoutNote"
+                :list="check.data.value.backsWithoutNote"
+                :currency="check.data.value.currency"
               />
               <RaisedByReturnNotice
                 v-if="check.data.value.raisedByReturn"

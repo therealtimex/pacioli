@@ -46,6 +46,8 @@ export interface AverageRest extends IssuedTo {
 export type NoRest =
   | { why: 'elsewhere'; location: string }
   | { why: 'later'; date: string }
+  /** No later day works. `elsewhere`: where enough of it is then. */
+  | { why: 'tooFew'; elsewhere: string[] }
   | { why: 'before'; date: string }
   | { why: 'asset'; account: string; movements: string[] };
 
@@ -221,6 +223,19 @@ async function isAsset(fyo: Fyo, account: string): Promise<boolean> {
 }
 
 /**
+ * Where else what `location` is short of is `left`: none if all of it
+ * together is too little.
+ */
+function enoughElsewhere(
+  left: Map<string, number>,
+  location: string
+): string[] {
+  const others = [...left].filter(([at, n]) => at !== location && n > SHORT);
+  const all = others.reduce((a, [, n]) => a + n, left.get(location) ?? 0);
+  return all < -SHORT ? [] : others.map(([at]) => at);
+}
+
+/**
  * What the return of these goods from this place leaves too much or too little
  * in stock: `quantity` units worth `value` stay after all its lines. Null: it
  * can stay as it is. `entries`: every live one of the item, in stock order,
@@ -283,7 +298,15 @@ async function averageRest(
   const gone = goneOf(before, place, goods.location, movements);
   if (!gone.any) return null;
   const later = mine.filter((e) => e.date > date);
-  if (later.length) return { why: 'later', date: later.at(-1)!.date };
+  if (later.length) {
+    // Nothing of it was anywhere else on the day itself.
+    const left = new Map([[goods.location, after.quantity]]);
+    for (const e of later)
+      left.set(e.location, (left.get(e.location) ?? 0) + e.quantity);
+    return left.get(goods.location)! < -SHORT
+      ? { why: 'tooFew', elsewhere: enoughElsewhere(left, goods.location) }
+      : { why: 'later', date: later.at(-1)!.date };
+  }
   const cost = {
     account: fyo.singles.InventorySettings?.costOfGoodsSold as string,
     costCenter: null,

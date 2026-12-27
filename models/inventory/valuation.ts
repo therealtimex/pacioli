@@ -216,6 +216,13 @@ export interface LotPart {
    */
   noted?: number;
   /**
+   * Issue 379: on a goods return, so many units that debit notes named wait no
+   * longer. Goods at the note's own price had left before it without a bill:
+   * it took them for its own, and its units here are open at their price. Not
+   * units of this return: a return of one unit can say it of several.
+   */
+  met?: number;
+  /**
    * Issue 346: on a bill's value-only row, which units of the lot it is for,
    * when not its last ones: some of those have an earlier bill. In order,
    * each so many `units` with so many `behind` them in the lot. Counted from
@@ -1870,6 +1877,8 @@ export interface LineValues {
    * back, or a part went to goods sold that it would look for in stock.
    */
   needsNewer?: true;
+  /** Issue 379: the same, of a version that knows no debit note that waits. */
+  isHeld?: true;
   /** Issue 337: what it moves between the lines' goods (noteSwaps.ts). */
   swaps?: NoteSwap[];
   /** Issue 404: on its goods' last line, the difference to the average. */
@@ -2052,6 +2061,8 @@ export async function documentLineValues(
     return perUnit.get(receipt)!;
   };
   /** At average cost: the last line that went back, of the same goods. */
+  /** Issue 379: by receipt's goods, `met` and what went back at net so far. */
+  const metBack = new Map<string, { met: number; net: number }>();
   const averaged = new Map<string, LineValues>();
   /** Issue 404: its goods' last line by place, and what refuses them. */
   const lastOf = new Map<string, number>();
@@ -2245,11 +2256,28 @@ export async function documentLineValues(
             ? (await billingOf(rate.receipt)).get(rateKey)?.unbilled ?? 0
             : 0;
         const its = (await notedOf(rate.receipt)).get(rateKey);
+        const notedUnits = its?.noted ?? 0;
+        // Issue 379: goods at another price than a debit note's aren't its
+        // goods, as long as no bill was for them.
+        const most =
+          its?.noted && v.method === ValuationMethod.FIFO
+            ? await neverBilledOf(rate.receipt).notedOf(
+                rateKey,
+                (line.rate ?? zero).float,
+                -qty
+              )
+            : Infinity;
+        const metUnits =
+          its?.noted && v.method === ValuationMethod.FIFO
+            ? await neverBilledOf(rate.receipt).metOf(rateKey, its.noted)
+            : 0;
+        const offOf = (noted: number) =>
+          its ? shareOff(fyo, its.notedOff, noted, its.noted) : zero;
+        const offMet = (met: number) =>
+          its ? shareOff(fyo, its.notedOff, met, its.noted) : zero;
         const takeBack = (all: number) => {
-          const noted = Math.min(all, its?.noted ?? 0);
-          const off = its
-            ? shareOff(fyo, its.notedOff, noted, its.noted)
-            : zero;
+          const noted = Math.min(all, notedUnits, most);
+          const off = offOf(noted);
           const n = all - noted;
           const atRate = v.round(rate.rate.mul(quantityText(n)));
           const head = loweredLots.has(lot)
@@ -2467,7 +2495,7 @@ export async function documentLineValues(
             (its) => v.valueAt(key, lot, its)
           );
           if (!story || !sent) return null;
-          const { at, own, swaps } = sent;
+          const { at, own, swaps, isHeld } = sent;
           const cost = v.valueAt(key, lot, at);
           const id = `${rate.receipt}\u0000${rateKey}`;
           if (story.isAfterOlder && isBelow(key, id, { cost, swaps }))
@@ -2486,6 +2514,7 @@ export async function documentLineValues(
               at: null,
               others: at,
               inOrder: false,
+              isHeld,
             },
           };
         };
@@ -2519,7 +2548,7 @@ export async function documentLineValues(
           };
           const sent = await story?.send(doc, index, at, all, price, fit);
           if (!sent?.leaves) return null;
-          const { own, swaps, leaves } = sent;
+          const { own, swaps, leaves, isHeld, waits } = sent;
           const cost = other.add(leaves);
           // Goods that went back before this rule can have left the stock short
           // of it. The last ones then go as they did before.
@@ -2531,7 +2560,8 @@ export async function documentLineValues(
           costed.set(id, cost.add(costed.get(id) ?? zero));
           // So what they left at isn't read for how many of them a bill had.
           const never = sent.never ?? Math.round((all - billed) * 1e6) / 1e6;
-          return { own, swaps, cost, ...(isBilled ? { never } : {}) };
+          const more = isBilled ? { never } : {};
+          return { own, swaps, cost, isHeld, waits, ...more };
         };
         const goesBack = async () => {
           const priced = await atItsPrice(-qty);
@@ -2545,11 +2575,17 @@ export async function documentLineValues(
               : null;
           if (prices?.isInParts) {
             const its = await atItsAverage(-qty, before.cost, before.billed);
-            if (its)
+            if (its) {
+              const billed = Math.round((-qty - (its.never ?? 0)) * 1e6) / 1e6;
+              // Issue 379: those that no bill was for aren't a note's.
+              const noted = Math.min(before.noted, billed);
               return {
                 ...before,
+                noted,
+                met: Math.max(0, notedUnits - Math.max(noted, its.waits)),
+                off: offOf(noted),
                 cost: its.cost,
-                billed: Math.round((-qty - (its.never ?? 0)) * 1e6) / 1e6,
+                billed,
                 apart: {
                   never: its.never,
                   isBilled: true,
@@ -2558,9 +2594,11 @@ export async function documentLineValues(
                   others: null,
                   inOrder: false,
                   swaps: its.swaps,
+                  isHeld: its.isHeld,
                   own: its.own,
                 },
               };
+            }
           }
           const apart = byLine ?? (await goesApart(-qty, before));
           const { cost, billed } = apart ?? before;
@@ -2578,6 +2616,8 @@ export async function documentLineValues(
                     at: apart?.at ?? null,
                     others: apart?.others ?? null,
                     inOrder: apart?.inOrder ?? false,
+                    isHeld:
+                      Boolean(its?.isHeld) || Math.min(-qty, notedUnits) > most,
                     needsNewer: Boolean(
                       apart && 'needsNewer' in apart && apart.needsNewer
                     ),
@@ -2661,14 +2701,20 @@ export async function documentLineValues(
         // Issue 221: a lot a purchase invoice lowered (its discount on
         // goods still in stock) goes back at what the units taken from it
         // are worth, so 3389 takes back what the invoice cleared.
-        const { cost, billed, noted, off, apart } = goes ?? (await goesBack());
+        const back = goes ?? (await goesBack());
+        const { cost, billed, noted, off, apart } = back;
+        const met = Math.min(
+          (back as { met?: number }).met ?? metUnits,
+          Math.max(0, notedUnits - noted)
+        );
         const lots: LotPart[] =
-          noted || apart
+          noted || met || apart
             ? [
                 {
                   source: lot,
                   quantity: -qty,
                   ...(noted ? { noted } : {}),
+                  ...(met ? { met } : {}),
                   ...(apart?.never === undefined ? {} : { never: apart.never }),
                   ...(apart?.own ? { own: apart.own } : {}),
                   ...(apart?.never && apart.inOrder ? { inOrder: true } : {}),
@@ -2690,18 +2736,31 @@ export async function documentLineValues(
           if (apart.parts.length) value.carried = apart.parts;
           if ('needsNewer' in apart && apart.needsNewer)
             value.needsNewer = true;
+          if ('isHeld' in apart && apart.isHeld) value.isHeld = true;
           if (apart.swaps.length) value.swaps = apart.swaps;
         }
-        if (its && noted) {
+        if (its && (noted || met)) {
           value.lots = lots;
           its.noted -= noted;
           its.notedOff = its.notedOff.sub(off);
+          its.notedOff = its.notedOff.sub(offMet(met));
+          its.noted -= met;
         }
+        // An older version would take them for units that wait.
+        if (met) value.isHeld = true;
         value.lot = rate.receipt;
         const state = (await billingOf(rate.receipt)).get(rateKey);
         if (state) {
-          state.unbilled = Math.max(0, state.unbilled - (-qty - billed));
-          state.atNet += billed - noted;
+          // Over all of this return's lines for these goods, as it is read back.
+          const its = metBack.get(rateKey) ?? { met: 0, net: 0 };
+          const was = Math.min(its.met, its.net);
+          its.met += met;
+          its.net += billed - noted;
+          metBack.set(rateKey, its);
+          const isMet = Math.min(its.met, its.net) - was;
+          state.unbilled += met - isMet - (-qty - billed);
+          state.unbilled = Math.max(0, state.unbilled);
+          state.atNet += billed - noted - isMet;
         }
         value.receiptSplit = {
           unbilled: -qty - billed,
@@ -2865,6 +2924,8 @@ export async function documentLineValues(
         ? `There is more of ${item} in ${rest.location}, and the difference is for that. First move it to ${location}, then post this return, then move it back.`
         : rest.why === 'later'
         ? await dateAgain(fyo, date, rest.date, item)
+        : rest.why === 'tooFew'
+        ? tooFewLeft(item, location, rest.elsewhere)
         : rest.why === 'before'
         ? `No ${item} was left at ${location} when the goods that are there now came in, on ${rest.date}, so none of them came with that receipt. Return them against the receipt that they came with, or from the warehouse where that receipt's goods are.`
         : `The goods that are gone went to ${
@@ -3205,6 +3266,16 @@ async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
   }
   return out;
 }
+
+/** A goods return can't be on its day, nor on a later one: the way on. */
+const tooFewLeft = (item: string, location: string, from: string[]) =>
+  `${item} moved again after that day, and too few are left at ${location} since. ${
+    from.length
+      ? `There is more of it in ${list(
+          from
+        )}: first move it to ${location}, then draft this return again, dated on the day of that move or later.`
+      : 'If the goods really went back, a receipt may be missing, or something may be entered twice: check that first, or ask your accountant.'
+  }`;
 
 /** A goods return can't be on its day: the way on. */
 async function dateAgain(fyo: Fyo, from: string, date: string, item: string) {

@@ -3,8 +3,10 @@
  * what isn't returned after it, and the day the goods really left.
  * Synthetic (shared rule 9).
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+import { goodsBackAbove } from '../src/lib/goodsBack';
 import type { GoodsBack } from '../src/lib/view';
 import { mountSfc, textOf } from './sfc';
 
@@ -73,6 +75,39 @@ test('AR: a draft return says what goes now, a posted one what went', (t) => {
       other.text
     );
     t.notEqual(other.text, posted.text, `${lang}: its own words`);
+  }
+  t.end();
+});
+
+test('issue 379: the question about a debit note at another price', (t) => {
+  const words = (what: string) => ({
+    en: `en ${what}`,
+    vi: `vi ${what}`,
+    pl: `pl ${what}`,
+  });
+  const waiting = { notes: ['PINV-SYN-2'], words: words('PINV-SYN-2 waits') };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const back = shown(note({ waiting }), lang);
+    t.ok(back.text.includes('PREC-SYN-13'), `${lang}: what goes back`);
+    t.ok(back.text.includes(`${lang} PINV-SYN-2 waits`), `${lang}: a return`);
+    const of = {
+      kind: 'note',
+      goods: [],
+      words: words('PREC-SYN-14'),
+    } as const;
+    const own = shown(note({ ...of, goods: [] }), lang);
+    t.ok(own.text.includes(`${lang} PREC-SYN-14`), `${lang}: a debit note`);
+  }
+  t.notOk(shown(note()).text.includes('waits'), 'else nothing');
+  t.equal(goodsBackAbove(note({ waiting })), 'goodsBack.aboveSame');
+  t.equal(goodsBackAbove(note({ kind: 'note' })), 'goodsBack.aboveSame');
+  t.equal(goodsBackAbove(note({ kind: 'bill' })), 'goodsBack.above');
+  for (const page of ['ApprovalDetail', 'BatchDetail']) {
+    const text = fs.readFileSync(
+      path.resolve(__dirname, `../src/pages/${page}.vue`),
+      'utf8'
+    );
+    t.ok(/goodsBackAbove\(/.test(text), `${page}: asked above the decision`);
   }
   t.end();
 });

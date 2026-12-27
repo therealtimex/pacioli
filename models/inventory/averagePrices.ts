@@ -91,6 +91,8 @@ export class OpenByPrice {
   get isEitherBack(): boolean {
     return this.hasOwnReturn && this.hasEarlyNote;
   }
+  /** Of all `noted`: goods at another price went back for them. */
+  private met = 0;
   /** Some were sold, used or moved. */
   private hasLeft = false;
   /**
@@ -142,6 +144,8 @@ export class OpenByPrice {
       let more = e.units;
       const silent = () => this.all.reduce((a, c) => a + c.silent, 0);
       const was = silent();
+      if (e.kind === 'billedBack' && e.noted && its)
+        this.met = round(this.met + Math.max(0, more - its.noted));
       for (const c of its ? [its, ...this.all] : [])
         more = this.send(c, more, e.kind === 'billedBack' && !!e.noted);
       if (e.kind === 'returned') return round(was - silent());
@@ -261,6 +265,13 @@ export class OpenByPrice {
     const left = sum(rest.values());
     const open = sum(this.all.map((c) => c.openBack));
     if (!left || left !== open) return;
+    // Issue 379: a waiting debit note is for goods that had gone back and that
+    // this bill is for, before it leaves out others.
+    const isMore = lines.some(({ units, price }) => {
+      const c = this.at(price, units);
+      return !!c && c.openBack > 0 && units > c.open;
+    });
+    if (isMore && sum(this.all.map((c) => c.noted)) > this.met) return;
     const its = this.all.map((c) => ({
       came: round(c.open + c.openBack + c.billed + c.billedBack + c.settled),
       // Credited: a bill for them again doesn't bill others.
@@ -347,6 +358,8 @@ export class AverageStory {
    * says.
    */
   private sentBefore = 0;
+  /** Issue 379: of `sent`, those that no bill was for, by their price. */
+  private readonly without = new Map<number, number>();
   /**
    * The goods return that is going on: all its lines leave at one average, and
    * what they change is told once, for all of them so far.
@@ -379,7 +392,11 @@ export class AverageStory {
     }
     if (e.kind !== 'returned') return true;
     if (e.units > this.kept()) return false;
-    this.send(e.units, e.own, e.of);
+    // With bills for some of them the lines tell those that have none.
+    const isOpen = (l: number) =>
+      this.lines[l].isOpen && String(this.lines[l].price) === e.own?.price;
+    const open = sum(new Map([...this.left].filter(([l]) => isOpen(l))));
+    this.send(e.units, e.own, e.of, e.without ?? whole(open));
     return true;
   }
 
@@ -440,7 +457,12 @@ export class AverageStory {
   }
 
   /** What `units` went back as: of lines that notes named, then of its own. */
-  private send(units: number, own?: { price?: string }, of?: string) {
+  private send(
+    units: number,
+    own?: { price?: string },
+    of?: string,
+    without = 0
+  ) {
     if (!of || this.sending?.of !== of)
       this.sending = {
         of,
@@ -475,8 +497,11 @@ export class AverageStory {
       for (const x of this.owed)
         if (isIts(x.line) === first) {
           const from = new Map([[x.line, this.left.get(x.line) ?? 0]]);
-          x.units = round(x.units - (takeOf(from, x.units)?.n ?? 0));
+          // Issue 379: those that no bill was for aren't another line's.
+          const most = first ? x.units : Math.min(x.units, open - without);
+          x.units = round(x.units - (takeOf(from, most)?.n ?? 0));
         }
+    let never = Math.min(without, open);
     this.owed = this.owed.filter((x) => x.units > 0);
     // Of its price; and of no line with that price that has any left: a part
     // of all the others.
@@ -489,6 +514,10 @@ export class AverageStory {
       const taken = takeOf(new Map(from), open);
       for (const [l, part] of taken?.of ?? [])
         addTo(this.sent, l, taken!.n * part);
+      const none = Math.min(never, taken?.n ?? 0);
+      for (const [l, part] of none > 0 ? taken!.of : [])
+        addTo(this.without, l, none * part);
+      never = round(never - none);
     }
     this.sending.was += this.leaves;
     this.sending.now += now;
@@ -525,6 +554,10 @@ export class AverageStory {
     for (const x of open) {
       const its = Math.min(x.units, whole(this.sent.get(x.line)));
       addTo(this.sent, x.line, -its);
+      // Those that a bill was for first.
+      const no = this.without.get(x.line) ?? 0;
+      const over = Math.max(0, no - (this.sent.get(x.line) ?? 0));
+      addTo(this.without, x.line, -over);
       x.units = round(x.units - its);
     }
     for (const x of open) {
@@ -543,7 +576,13 @@ export class AverageStory {
       for (const x of open) {
         const { price } = this.lines[x.line];
         const from = new Map(
-          [...this.sent].filter(([l]) => such(this.lines[l], price))
+          [...this.sent]
+            .filter(([l]) => such(this.lines[l], price))
+            .map(([l, n]): [number, number] => [
+              l,
+              isAll || such === isOwn ? n : n - (this.without.get(l) ?? 0),
+            ])
+            .filter(([, n]) => whole(n) > 0)
         );
         const units = Math.min(x.units, whole(sum(from)));
         if (!(units > 0)) continue;
@@ -557,8 +596,37 @@ export class AverageStory {
         this.take(other, new Map([[x.line, 1]]));
         this.swap(x.line, other * this.worthOf(of), other * this.each[x.line]);
       }
+    for (const [l, n] of this.without)
+      this.without.set(l, Math.min(n, whole(this.sent.get(l))));
     this.owed.push(...open.filter((x) => x.units > 0));
     return this.swaps;
+  }
+
+  /** Issue 379: as `LineStory.isHeld`. */
+  isHeld(): boolean {
+    return (
+      this.owed.length > 0 &&
+      [...this.without.values()].some((n) => whole(n) > 0)
+    );
+  }
+
+  /** Issue 379: as `LineStory.billedSince`. */
+  billedSince(line: number, units: number): AverageSwap[] {
+    const its = Math.min(units, this.without.get(line) ?? 0);
+    addTo(this.without, line, -its);
+    return its > 0 ? this.meetOwed() : [];
+  }
+
+  /** Issue 379: as `LineStory.waiting`. */
+  waiting(): number {
+    return round(this.owed.reduce((a, x) => a + x.units, 0));
+  }
+
+  /** What waits meets goods that had gone back and that have a bill now. */
+  meetOwed(): AverageSwap[] {
+    const { owed } = this;
+    this.owed = [];
+    return this.note(owed);
   }
 
   private swap(to: number, was: number, now: number) {

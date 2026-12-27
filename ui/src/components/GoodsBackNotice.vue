@@ -4,6 +4,8 @@
  * receipt or shipment, what goes now, and what isn't returned after it, by
  * line. On a bill or invoice: what went back before, and whether it has those
  * goods all the same; the server words that (agent-tools/goodsBackNote.ts).
+ * Issue 379: when a debit note is for goods at another price, it asks whether
+ * they are the same goods, on the one of the two that comes second.
  * Display only: the person can still approve.
  */
 import { computed } from 'vue';
@@ -11,6 +13,7 @@ import { day, num } from '../lib/format';
 import { session, t } from '../lib/session';
 import type { GoodsBack } from '../lib/view';
 import LinkedText from './LinkedText.vue';
+import RepairSteps from './RepairSteps.vue';
 import Notice from './ui/Notice.vue';
 
 /** One on an approval or a page; a batch's, each with its document. */
@@ -32,8 +35,19 @@ const documents = (n: GoodsBack) => [
     schemaName: n.source.schemaName,
     name: r.name,
   })),
+  ...(n.since ?? []),
+  ...(n.waiting?.notes ?? []).map((name) => ({
+    schemaName: 'PurchaseInvoice',
+    name,
+  })),
 ];
-const isAttention = computed(() => props.notes.some((n) => n.above));
+const isAttention = computed(() =>
+  props.notes.some((n) => n.above || n.waiting || n.kind === 'note')
+);
+/** None of what it is about has gone back in the books yet. */
+const isToCome = (n: GoodsBack) =>
+  n.kind === 'return' ||
+  (n.kind === 'note' && n.drafts?.length === n.returns.length);
 /** Lines of one item are told apart by what differs. */
 const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
   const same = n.goods.filter((x) => x.item === g.item);
@@ -57,11 +71,7 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
   >
     <template #title
       ><span tabindex="-1" data-test="goods-back-heading">{{
-        t(
-          notes.every((n) => n.kind === 'return')
-            ? 'goodsBack.title'
-            : 'goodsBack.billTitle'
-        )
+        t(notes.every(isToCome) ? 'goodsBack.title' : 'goodsBack.billTitle')
       }}</span></template
     >
     <div
@@ -70,9 +80,14 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
       :class="{ 'mt-2': i > 0 }"
       data-test="goods-back-row"
     >
-      <p class="break-words">
+      <p class="whitespace-pre-line break-words">
         <LinkedText :text="text(n)" :documents="documents(n)" />
       </p>
+      <RepairSteps
+        v-if="n.steps?.length"
+        :steps="n.steps.map((s) => s[session.lang] ?? s.en)"
+        :documents="documents(n)"
+      />
       <ul v-if="n.kind === 'return'" class="mt-1 space-y-1">
         <li v-for="g in n.goods" :key="g.line" class="wrap-anywhere">
           {{
@@ -91,6 +106,16 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
         data-test="goods-back-went-back-on"
       >
         {{ t('goodsBack.wentBackOn', { day: day(n.wentBackOn) }) }}
+      </p>
+      <p
+        v-if="n.waiting"
+        class="mt-1 whitespace-pre-line break-words"
+        data-test="goods-back-waiting"
+      >
+        <LinkedText
+          :text="n.waiting.words[session.lang] ?? n.waiting.words.en"
+          :documents="documents(n)"
+        />
       </p>
     </div>
   </Notice>

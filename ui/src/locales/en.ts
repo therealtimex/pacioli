@@ -811,9 +811,12 @@ export default language({
     'links.col.item': 'Item',
     'links.col.quantity': 'Quantity',
     // Issue 364: goods that go back before they are billed.
+    'repairSteps.show': 'Show repair steps',
+    'repairSteps.hide': 'Hide repair steps',
     'goodsBack.title': 'Goods that go back',
     'goodsBack.billTitle': 'Goods that went back',
     'goodsBack.above': 'Some of these goods went back already',
+    'goodsBack.aboveSame': 'Are they the same goods?',
     'goodsBack.fromReceipt': 'They go back to the supplier from purchase receipt {name}.',
     'goodsBack.fromShipment': 'The customer brings them back from shipment {name}.',
     'goodsBack.returns': 'Went back:',
@@ -8709,6 +8712,56 @@ export default language({
     'close.equityOut': "Capital counted outside equity at the period's end: {count}",
     'close.equityOutLink': 'See it on the Balance Sheet',
     'lateBills.title': 'Bills with a part in the wrong year’s costs: {count}. It stops nothing here, but correct it before a return for either year is filed.',
+    'close.waiting.title':
+      'Debit notes whose goods haven’t gone back to the supplier in the books: {count}. It stops nothing here.',
+    'close.waiting.note':
+      '{note} ({party}): {goods}, {amount} on {account}.',
+    'close.waiting.goods':
+      '{units} of {item}',
+    'close.waiting.toGo':
+      'Will the goods still go back? Then nothing is wrong. The amount clears with the goods return.',
+    'close.waiting.gone':
+      'Have they gone back? Ask your agent to enter the goods return, with the day they left, unless a goods return is named above.',
+    'close.waiting.stay':
+      'Did the supplier only lower the price? Then ask your accountant: these goods cost too much in the books by this amount.',
+    'close.waiting.otherPrice':
+      '{units} of {item} went back at {rate} ({back}), and no bill was for them. Are they the same goods?',
+    'close.waiting.sameGoods':
+      'If they are, have your agent cancel {back}. If Pacioli asks for {note} to be cancelled first, have that done too, and have {note} entered again with the same date and number when both are cancelled. Then have the goods return entered again, on the day the goods went back, on the line of the goods that were billed.',
+    'close.waiting.since':
+      'If they are, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names}). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+    'close.waiting.sinceMany':
+      'If they are, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names} and {more} more). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+    'close.waiting.step.cancel':
+      'Have your agent cancel {names}, the last one entered first.',
+    'close.waiting.step.cancelMany':
+      'Have your agent cancel {names} and {more} more, the last one entered first.',
+    'close.waiting.step.cancelBack':
+      'Have it cancel {back}. If Pacioli asks for {note} to be cancelled first, have that done too, and have {note} entered again when both are cancelled.',
+    'close.waiting.step.enterBack':
+      'Have the debit note’s goods return entered, on the day that {back} had. Did more go back than the note is for? Then a goods return of its own for the rest.',
+    'close.waiting.step.enterOthers':
+      'Have the documents from step 1 entered again, in the old order, each on its old date.',
+    'close.waiting.samePrice':
+      '{units} of {item} went back ({back}), and no bill was for them. Are they the goods of this note? Then nothing is missing: don’t enter them again. The note leaves this list once the supplier has billed the rest of the goods.',
+    'close.waiting.left':
+      '{item}: only {left} left in stock. Compare with a count.',
+    'close.waiting.laterBack':
+      'Goods return {back} of {date}, after this period, has these goods: don’t enter them again.',
+    'close.waiting.yearEnd':
+      'Settle this before the year is closed: count these goods, and ask the supplier if you aren’t sure.',
+    'close.withoutNote.title':
+      'Goods sent back to a supplier with no debit note yet: {count}. It stops nothing here.',
+    'close.withoutNote.unpaid':
+      '{back} ({party}): {goods}. The books say that you still owe {amount} for these goods.',
+    'close.withoutNote.part':
+      '{back} ({party}): {goods}, {amount} with VAT. Only {open} of the bill is still unpaid in the books, so the supplier owes you the rest.',
+    'close.withoutNote.paid':
+      '{back} ({party}): {goods}. The supplier owes you {amount} for these goods, and the books don’t show it.',
+    'close.withoutNote.laterNote':
+      'Debit note {note} of {date}, after this period, is for these goods: don’t enter it again.',
+    'close.withoutNote.ask':
+      'Ask the supplier for their credit note, then have your agent enter it as a debit note.',
     'close.openAfterReturns.title':
       'Receipts with goods sent back to the supplier, and an amount left on goods received, not yet invoiced: {count}. It stops nothing here.',
     'close.openAfterReturns.why':

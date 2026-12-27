@@ -81,6 +81,20 @@ test('two lines of the same goods count as one', async (t) => {
 test('goods that were used, moved, or put into an asset', async (t) => {
   const c = await shop();
   const { g } = c;
+  const backTo = (item: string, date: string, quantity: number) =>
+    g.post(
+      'StockMovement',
+      { movementType: 'MaterialTransfer', date: new Date(`${date}T00:00:00`) },
+      [
+        {
+          item,
+          fromLocation: 'Kho 2',
+          toLocation: g.location,
+          quantity,
+          rate: 100000,
+        },
+      ]
+    );
   const two = async () => {
     const item = await g.item();
     const dear = await c.came([[item, 10, 120]], '2026-11-01');
@@ -110,19 +124,7 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   const no = await c.no(() => c.send(moved.dear, [[moved.item, 10]]));
   t.match(no, /more of .* in Kho 2.* move it to/s, 'the way on');
   t.equal((await c.stock(moved.item)).units, 20, 'nothing was posted');
-  await g.post(
-    'StockMovement',
-    { movementType: 'MaterialTransfer', date: new Date('2026-11-06T00:00:00') },
-    [
-      {
-        item: moved.item,
-        fromLocation: 'Kho 2',
-        toLocation: g.location,
-        quantity: 10,
-        rate: 100000,
-      },
-    ]
-  );
+  await backTo(moved.item, '2026-11-06', 10);
   await c.send(moved.dear, [[moved.item, 10]]);
   await g.move(moved.item, '2026-11-11', 10);
   const there = await c.stock(moved.item, 'Kho 2');
@@ -176,6 +178,24 @@ test('goods that were used, moved, or put into an asset', async (t) => {
   await c.came([[few.item, 3, 200]], '2026-11-20', S);
   const none = await c.no(() => c.send(few.dear, [[few.item, 5]]));
   t.notOk(/Date this return/.test(none), none);
+
+  // The same where the difference is for goods that are gone.
+  const past = await two();
+  await c.came([[past.item, 15, 200]], '2026-11-05', S);
+  await c.came([[past.item, 1, 200]], '2026-11-20', S);
+  const tooFew = await c.no(() => c.send(past.dear, [[past.item, 5]]));
+  t.notOk(/Date this return/.test(tooFew), tooFew);
+  t.match(tooFew, /too few are left at .* since\. If .*entered twice/, 'why');
+  // They are in another warehouse: moved back, they can go.
+  const away = await two();
+  await c.came([[away.item, 15, 200]], '2026-11-05', S);
+  await g.move(away.item, '2026-11-20', 3);
+  const move = await c.no(() => c.send(away.dear, [[away.item, 5]]));
+  t.match(move, /too few are left at .* more of it in Kho 2: first/, move);
+  await backTo(away.item, '2026-11-21', 3);
+  await c.send(away.dear, [[away.item, 5]], '2026-11-21');
+  const after = await c.stock(away.item);
+  t.deepEqual([after.units, after.value], [0, 0], 'the way on works');
 
   // All of a receipt's goods had left when other goods came in.
   const other = await two();

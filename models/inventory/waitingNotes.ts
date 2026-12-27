@@ -1,0 +1,965 @@
+/**
+ * Issue 379: posted debit notes whose goods haven't gone back to the supplier
+ * in the books, and goods that went back without a debit note. Each leaves an
+ * amount on goods received, not yet invoiced, that only the other one clears.
+ * In every country. Read-only, for Month end.
+ *
+ * Told by document, not by the account's balance: two that wait can add up to
+ * nothing. The amounts are what the documents posted there, so a note that an
+ * earlier version matched with other goods, and left nothing, isn't listed.
+ */
+import type { Fyo } from 'fyo';
+import type { Invoice, TaxDetail } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { storedCalendarDate } from 'utils/dates';
+import { linesOf as notedLines, movedBy } from './noteSwaps';
+import { postedAt } from './receiptBilling';
+import { receivedNotBilledAccount } from './receiptDiscount';
+import { billedCost, tookSince } from './tookSince';
+import type { Took } from './tookSince';
+import { decimalsOf } from './valuation';
+
+export interface WaitingGoods {
+  item: string;
+  units: number;
+  /** In stock on the last day, when that is less than `units`. */
+  left?: number;
+}
+
+export interface WaitingNote {
+  name: string;
+  date: string;
+  party: string;
+  receipt: string;
+  goods: WaitingGoods[];
+  /** What it left on the account that is still open. */
+  amount: Money;
+  /** Goods returns after the period that take some or all of it. */
+  later: { name: string; date: string }[];
+  /** Went back with no bill for them: are they the note's goods? */
+  others: Back[];
+}
+
+export interface Back {
+  name: string;
+  item: string;
+  units: number;
+  rate: number;
+  /** At the note's price: if they are, nothing is missing. */
+  isSame?: true;
+  /**
+   * At another price: what took the item's goods after it, if anything did.
+   * `most`: what its cancel and new entry can put in the wrong place then.
+   */
+  since?: Took & { most: Money };
+}
+
+export interface BackWithoutNote {
+  name: string;
+  date: string;
+  party: string;
+  receipt: string;
+  goods: WaitingGoods[];
+  /** What it left on the account, without the VAT that can be deducted. */
+  amount: Money;
+  /** What the bills have for these goods, with their VAT. */
+  owed: Money;
+  /** Nothing of those bills is unpaid today, so the supplier owes it. */
+  isPaid: boolean;
+  /** What is unpaid of them today, when that is less than `owed`. */
+  open?: Money;
+  /** Debit notes after the period that take some or all of it. */
+  later: { name: string; date: string }[];
+}
+
+export interface Waiting {
+  notes: WaitingNote[];
+  backs: BackWithoutNote[];
+}
+
+type Row = Record<string, string | number | null>;
+type Kind = 'bill' | 'note' | 'back';
+interface Paper extends Row {
+  name: string;
+}
+/** What one document has open for goods at one price. */
+interface Open {
+  paper: Paper;
+  key: string;
+  units: number;
+  value: number;
+  with: Paper[];
+  /**
+   * As many went back at its price with no bill for them. The postings match
+   * those with the note, so it isn't open for goods at another price.
+   */
+  maybe?: { of: Free; units: number }[];
+  /** Goods that had gone back before their bill. */
+  isLater?: true;
+}
+type Free = Back & { key: string };
+interface State {
+  /** Came in, with no bill for them. */
+  open: Map<string, number>;
+  notes: Open[];
+  backs: Open[];
+  done: Open[];
+  /** Went back with no bill for them, and no note is for them. */
+  free: Free[];
+}
+
+const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
+const near = (n: number) => Math.round(n * 1e6) / 1e6;
+const total = (list: { units: number }[]) =>
+  near(list.reduce((a, x) => a + x.units, 0));
+const goodsOf = (r: Row) => `${String(r.item)}\u0000${String(r.batch ?? '')}`;
+const isOf = (goods: string, key: string) => key.startsWith(`${goods}\u0000`);
+const dayOf = (r: Row) => storedCalendarDate(r.date as string) ?? '';
+const unitsOf = (r: Row) => Math.abs(Number(r.quantity ?? 0));
+
+const liveIn =
+  (fyo: Fyo) => async (schemaName: string, filters: Record<string, unknown>) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'name',
+        'date',
+        'party',
+        'returnAgainst',
+        'backReference',
+        ...(schemaName === PurchaseInvoice ? ['exchangeRate'] : []),
+      ],
+      filters: { submitted: true, cancelled: false, ...filters } as Record<
+        string,
+        boolean
+      >,
+    })) as Paper[];
+
+interface Papers {
+  receipts: Paper[];
+  bills: Paper[];
+  notes: Paper[];
+  backs: Paper[];
+}
+const named = (rows: Row[], field: string) => [
+  ...new Set(rows.flatMap((r) => (r[field] ? [String(r[field])] : []))),
+];
+
+/** Of every receipt that some went back of, or a debit note is for. */
+async function allPapers(fyo: Fyo, toDate: string): Promise<Papers | null> {
+  const live = liveIn(fyo);
+  const isReturn = { returnAgainst: ['!=', ''] };
+  const real = (r: Row) => Boolean(r.returnAgainst);
+  const [notes, backs] = [
+    (await live(PurchaseInvoice, isReturn)).filter(real),
+    (await live(PurchaseReceipt, isReturn)).filter(real),
+  ];
+  if (![...notes, ...backs].some((r) => dayOf(r) <= toDate)) return null;
+
+  const credited = await live(PurchaseInvoice, {
+    name: ['in', named(notes, 'returnAgainst')],
+  });
+  const receipts = new Map<string, Paper>();
+  const add = (rows: Paper[]) =>
+    rows.forEach((r) => !r.returnAgainst && receipts.set(r.name, r));
+  add(
+    await live(PurchaseReceipt, {
+      name: [
+        'in',
+        [...named(backs, 'returnAgainst'), ...named(credited, 'backReference')],
+      ],
+    })
+  );
+  // Or the receipt was made from its bill.
+  add(
+    await live(PurchaseReceipt, {
+      backReference: ['in', named(credited, 'name')],
+    })
+  );
+  if (!receipts.size) return null;
+  const bills = new Map(credited.map((b) => [b.name, b]));
+  const all = [...receipts.values()];
+  for (const filter of [
+    { backReference: ['in', named(all, 'name')] },
+    { name: ['in', named(all, 'backReference')] },
+  ])
+    for (const b of await live(PurchaseInvoice, filter))
+      if (!b.returnAgainst) bills.set(b.name, b);
+  return { receipts: all, bills: [...bills.values()], notes, backs };
+}
+
+/** What waits on each receipt, up to a day. */
+async function reader(fyo: Fyo, account: string, its: Papers) {
+  const { receipts: all, bills, notes, backs } = its;
+  const linesOf = async (
+    schemaName: string,
+    parents: Row[],
+    more: string[] = []
+  ) => {
+    const by = new Map<string, Row[]>();
+    if (!parents.length) return by;
+    for (const l of (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'name',
+        'parent',
+        'idx',
+        'item',
+        'batch',
+        'quantity',
+        'rate',
+        ...more,
+      ],
+      filters: { parent: ['in', named(parents, 'name')] },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Row[]) {
+      const its = by.get(String(l.parent)) ?? [];
+      by.set(String(l.parent), [...its, l]);
+    }
+    return by;
+  };
+  const came = await linesOf(ModelNameEnum.PurchaseReceiptItem, all);
+  const sent = await linesOf(ModelNameEnum.PurchaseReceiptItem, backs);
+  const papers = [...bills, ...notes];
+  const invoiced = await linesOf(ModelNameEnum.PurchaseInvoiceItem, papers, [
+    'account',
+  ]);
+  for (const [name, lines] of invoiced)
+    invoiced.set(
+      name,
+      lines.filter((l) => l.account === account)
+    );
+  const posted = await postedAt(fyo, named([...papers, ...backs], 'name'));
+  // Goods that cost nothing have no row but in the stock ledger.
+  const silent = named(backs, 'name').filter((name) => !posted.has(name));
+  for (const x of silent.length ? await stockRowsOf(silent) : []) {
+    const [name, time] = [String(x.referenceName), String(x.created ?? '')];
+    if (time < (posted.get(name) ?? '~')) posted.set(name, time);
+  }
+  const values = await valuesOn(fyo, account, [...papers, ...backs]);
+  const least = 10 ** -decimalsOf(fyo);
+  const moved = await movedBy(fyo, PurchaseInvoice, named(papers, 'name'));
+  const partOf = await partsOf();
+
+  const at = (p: Paper) => `${posted.get(p.name) ?? dayOf(p)} ${p.name}`;
+  const of = (r: Paper) => {
+    const own = bills.filter(
+      (b) => b.backReference === r.name || r.backReference === b.name
+    );
+    const events = [
+      ...own.map((paper) => ({ kind: 'bill' as Kind, paper })),
+      ...notes
+        .filter((n) => own.some((b) => b.name === n.returnAgainst))
+        .map((paper) => ({ kind: 'note' as Kind, paper })),
+      ...backs
+        .filter((b) => b.returnAgainst === r.name)
+        .map((paper) => ({ kind: 'back' as Kind, paper })),
+    ].sort((a, b) => (at(a.paper) < at(b.paper) ? -1 : 1));
+    const read = (last: string) =>
+      walk(
+        came.get(r.name) ?? [],
+        events.filter((e) => dayOf(e.paper) <= last),
+        (e) => (e.kind === 'back' ? sent : invoiced).get(e.paper.name) ?? [],
+        values,
+        moved,
+        partOf,
+        least
+      );
+    return { its: own, events, read };
+  };
+  return { of, least };
+
+  /**
+   * By line of a debit note: the VAT in its goods' cost less their discount,
+   * for each unit. Only where a receipt has goods at several prices.
+   */
+  async function partsOf(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const isSeveral = (r: Row) => {
+      const at = new Map<string, number>();
+      return (came.get(String(r.name)) ?? []).some((l) => {
+        const [goods, price] = [goodsOf(l), Number(l.rate ?? 0)];
+        const had = at.get(goods) ?? price;
+        at.set(goods, had);
+        return had !== price;
+      });
+    };
+    const those = all.filter(isSeveral);
+    const from = new Set(
+      bills
+        .filter((b) =>
+          those.some(
+            (r) => b.backReference === r.name || r.backReference === b.name
+          )
+        )
+        .map((b) => b.name)
+    );
+    for (const { name, returnAgainst } of notes) {
+      if (!from.has(String(returnAgainst))) continue;
+      const note = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+      for (const { row, part } of await notedLines(note, account))
+        if (part) out.set(row, part);
+    }
+    return out;
+  }
+
+  async function stockRowsOf(names: string[]) {
+    return (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+      fields: ['referenceName', 'created'],
+      filters: {
+        referenceType: PurchaseReceipt,
+        referenceName: ['in', names],
+      },
+    })) as Row[];
+  }
+}
+
+export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
+  const out: Waiting = { notes: [], backs: [] };
+  const asked: { other: Back; of: Open[] }[] = [];
+  const account = receivedNotBilledAccount(fyo);
+  const papers = account && (await allPapers(fyo, toDate));
+  if (!papers) return out;
+  const { of: onReceipt, least } = await reader(fyo, account, papers);
+  for (const r of papers.receipts) {
+    const { its, events, read } = onReceipt(r);
+    const then = read(toDate);
+    if (![...then.notes, ...then.backs].some((o) => o.value > least)) continue;
+    const now = events.some((e) => dayOf(e.paper) > toDate)
+      ? read('9999-12-31')
+      : then;
+    const base = (of: Open[]) => {
+      const [{ paper }] = of;
+      return {
+        name: paper.name,
+        date: dayOf(paper),
+        party: String(paper.party ?? ''),
+        receipt: r.name,
+        goods: goodsIn(of),
+        amount: fyo.pesa(
+          of.reduce((a, o) => a + o.value, 0).toFixed(decimalsOf(fyo))
+        ),
+      };
+    };
+    const later = (paper: Paper, side: 'notes' | 'backs') => [
+      ...new Map(
+        now[side]
+          .concat(now.done)
+          .filter((o) => o.paper.name === paper.name)
+          .flatMap((o) => o.with)
+          .filter((x) => dayOf(x) > toDate)
+          .map((x) => [x.name, { name: x.name, date: dayOf(x) }])
+      ).values(),
+    ];
+    for (const of of byPaper(then.notes, least)) {
+      const free = then.free.flatMap(({ key: _, ...x }) =>
+        of.some((o) => o.key.startsWith(`${x.item}\u0000`)) ? [x] : []
+      );
+      asked.push(...free.map((other) => ({ other, of })));
+      out.notes.push({
+        ...base(of),
+        later: later(of[0].paper, 'notes'),
+        others: [
+          ...of.flatMap((o) =>
+            (o.maybe ?? []).flatMap(({ of: { key: _, ...x }, units }) =>
+              units > 0 ? [{ ...x, units, isSame: true as const }] : []
+            )
+          ),
+          ...free,
+        ],
+      });
+    }
+    for (const of of byPaper(then.backs, least))
+      out.backs.push({
+        ...base(of),
+        ...(await owedFor(fyo, its, of)),
+        later: later(of[0].paper, 'backs'),
+      });
+  }
+  await countLeft(fyo, toDate, out.notes);
+  await nameSince(fyo, asked);
+  type Dated = { name: string; date: string };
+  const byDay = (a: Dated, b: Dated) =>
+    a.date + a.name < b.date + b.name ? -1 : 1;
+  return { notes: out.notes.sort(byDay), backs: out.backs.sort(byDay) };
+}
+
+/** What a document that isn't posted finds on its receipt. */
+export interface OnReceipt {
+  /** Of goods the receipt has at several prices: whose price a line has. */
+  keyOf: (
+    item: string,
+    batch: string,
+    rate: number,
+    units: number
+  ) => string | null;
+  /** Came in and are here, with no bill for them, by that key. */
+  open: Map<string, number>;
+  /** Posted debit notes that wait for their goods. */
+  notes: { name: string; key: string; units: number }[];
+  /** Went back after a bill, with no debit note yet. */
+  backs: { key: string; units: number }[];
+  /** Went back with no bill for them. */
+  free: (Back & { key: string })[];
+  /** Not posted yet: goods returns without a debit note, and debit notes. */
+  drafts: { backs: Drafted[]; notes: Drafted[] };
+}
+/** One line of a draft, by the price it has. */
+interface Drafted {
+  name: string;
+  key: string;
+  units: number;
+}
+
+export async function onReceipt(
+  fyo: Fyo,
+  name: string
+): Promise<OnReceipt | null> {
+  const account = receivedNotBilledAccount(fyo);
+  const live = liveIn(fyo);
+  const [receipt] = account ? await live(PurchaseReceipt, { name }) : [];
+  if (!account || !receipt || receipt.returnAgainst) return null;
+  const bills = [
+    ...(await live(PurchaseInvoice, { backReference: name })),
+    ...(receipt.backReference
+      ? await live(PurchaseInvoice, { name: receipt.backReference })
+      : []),
+  ].filter((b) => !b.returnAgainst);
+  const against = ['in', bills.map((b) => b.name)];
+  const { of } = await reader(fyo, account, {
+    receipts: [receipt],
+    bills,
+    notes: bills.length
+      ? await live(PurchaseInvoice, { returnAgainst: against })
+      : [],
+    backs: await live(PurchaseReceipt, { returnAgainst: name }),
+  });
+  const { notes, backs, free, open, keyOf } = of(receipt).read('9999-12-31');
+  return {
+    keyOf,
+    open,
+    notes: notes
+      .filter((o) => !o.maybe)
+      .map((o) => ({
+        name: o.paper.name,
+        key: o.key,
+        units: o.units,
+      })),
+    backs,
+    free,
+    drafts: {
+      backs: await drafted(PurchaseReceipt, { returnAgainst: name }),
+      notes: bills.length
+        ? await drafted(PurchaseInvoice, { returnAgainst: against })
+        : [],
+    },
+  };
+
+  async function drafted(
+    schemaName: string,
+    of: Record<string, unknown>
+  ): Promise<Drafted[]> {
+    const papers = new Map(
+      (await live(schemaName, { ...of, submitted: false }))
+        .filter((p) => schemaName === PurchaseInvoice || !p.backReference)
+        .map((p) => [p.name, p])
+    );
+    if (!papers.size) return [];
+    const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+      fields: ['parent', 'item', 'batch', 'quantity', 'rate'],
+      filters: { parent: ['in', [...papers.keys()]] },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Row[];
+    return lines.flatMap((l) => {
+      const paper = papers.get(String(l.parent))!;
+      const units = unitsOf(l);
+      const [item, batch] = [String(l.item), String(l.batch ?? '')];
+      const key = keyOf(item, batch, rateOf(paper, l), units);
+      return key ? [{ name: paper.name, key, units }] : [];
+    });
+  }
+}
+
+/** The papers of one receipt in the order they posted. */
+function walk(
+  came: Row[],
+  events: { kind: Kind; paper: Paper }[],
+  linesOf: (e: { kind: Kind; paper: Paper }) => Row[],
+  values: Map<string, number>,
+  /** What each bill or note put on other goods, at another price. */
+  moved: Map<string, number>,
+  /** Of a note's line: the VAT less the discount of each unit. */
+  partOf: Map<string, number>,
+  least: number
+) {
+  const isSame = (a: number, b: number, units: number) =>
+    isPrice(a, b, units, least);
+  const prices = new Map<string, Map<number, number>>();
+  for (const l of came) {
+    const at = prices.get(goodsOf(l)) ?? new Map<number, number>();
+    const price = Number(l.rate ?? 0);
+    prices.set(goodsOf(l), at.set(price, (at.get(price) ?? 0) + unitsOf(l)));
+  }
+  // By price only where every paper of these goods is at one of them.
+  const rated = events.flatMap((e) =>
+    linesOf(e).map((l) => ({ l, rate: rateOf(e.paper, l) }))
+  );
+  const isPriced = (goods: string) => {
+    const its = [...(prices.get(goods)?.keys() ?? [])];
+    return (
+      its.length > 1 &&
+      rated.every(
+        ({ l, rate }) =>
+          goodsOf(l) !== goods || its.some((p) => isSame(p, rate, unitsOf(l)))
+      )
+    );
+  };
+  /** What waits so far. */
+  let now: State = {
+    open: new Map(),
+    notes: [],
+    backs: [],
+    done: [],
+    free: [],
+  };
+  /** The receipt's price for each: the average where prices aren't told. */
+  const worth = new Map<string, number>();
+  const byPrice = new Map<string, boolean>();
+  for (const [goods, its] of prices) {
+    byPrice.set(goods, isPriced(goods));
+    for (const [price, units] of its) {
+      const key = byPrice.get(goods) ? `${goods}\u0000${price}` : goods;
+      const had = now.open.get(key) ?? 0;
+      const sum = had * (worth.get(key) ?? 0) + units * price;
+      now.open.set(key, near(had + units));
+      worth.set(key, sum / (had + units || 1));
+    }
+  }
+  const keyFor = (paper: Paper, l: Row) => {
+    const goods = goodsOf(l);
+    if (!byPrice.get(goods)) return goods;
+    const price = [...prices.get(goods)!.keys()].find((p) =>
+      isSame(p, rateOf(paper, l), unitsOf(l))
+    );
+    return `${goods}\u0000${price!}`;
+  };
+
+  /** Of one paper: what its units settled, by what waited. */
+  type Settled = { with: Open; units: number }[];
+  let settled = 0;
+  /** What the units it matched at another price differ by. */
+  let differs = 0;
+  const settle = (
+    list: Open[],
+    such: (key: string, o?: Open) => boolean,
+    paper: Paper,
+    wanted: number,
+    out: Settled
+  ) => {
+    for (const o of list) {
+      const units = Math.min(wanted, o.units);
+      if (!such(o.key, o) || !(units > 0)) continue;
+      const value = (o.value * units) / o.units;
+      wanted = near(wanted - units);
+      o.units = near(o.units - units);
+      o.value -= value;
+      o.with.push(paper);
+      // Those are nobody's again.
+      let its = o.maybe ? units : 0;
+      for (const m of o.maybe ?? []) {
+        const back = Math.min(its, m.units);
+        its = near(its - back);
+        m.units = near(m.units - back);
+        m.of.units = near(m.of.units + back);
+      }
+      if (!o.units) now.done.push(o);
+      settled += value;
+      out.push({ with: o, units });
+    }
+    return wanted;
+  };
+  /**
+   * With these lines of a bill, every unit that came in is billed or went back:
+   * then it leaves out what went back, whatever the goods returns said. Not
+   * while goods that had a bill when they went back wait for their note.
+   */
+  const closedBy = (lines: Row[]) =>
+    [...prices.keys()].filter((goods) => {
+      const its = lines.filter((l) => goodsOf(l) === goods);
+      const back = now.backs.filter((o) => o.units > 0 && isOf(goods, o.key));
+      const here = [...now.open].filter(([k]) => isOf(goods, k));
+      // A note took as many off their bill again.
+      const same = now.notes.filter((o) => o.maybe && isOf(goods, o.key));
+      const left = total(here.map(([, units]) => ({ units }))) + total(same);
+      const units = its.reduce((a, l) => a + unitsOf(l), 0);
+      return (
+        its.length > 0 &&
+        back.every((o) => o.isLater) &&
+        near(left - units) === total(back)
+      );
+    });
+  /**
+   * One document. `isOld`: matched as before issue 379, also with goods at
+   * another price that no bill was for; a bill: it closes the receipt.
+   */
+  const add = ({ kind, paper }: typeof events[number], isOld: boolean) => {
+    const { open, notes, backs, free } = now;
+    const lines = linesOf({ kind, paper });
+    settled = 0;
+    differs = 0;
+    const out: Settled = [];
+    const rest: Open[] = [];
+    /** Of a bill: goods that had gone back, and their value. */
+    let gone = 0;
+    const closing = kind === 'bill' && isOld ? closedBy(lines) : [];
+    if (kind === 'bill' && isOld && !closing.length) return Infinity;
+    for (const l of lines) {
+      const key = keyFor(paper, l);
+      if (!open.has(key)) continue;
+      const goods = goodsOf(l);
+      const isIts = (k: string) => k === key;
+      const isOther = (k: string) =>
+        k !== key && k.startsWith(`${goods}\u0000`);
+      const never = open.get(key)!;
+      let left = unitsOf(l);
+      if (kind === 'bill') {
+        open.set(key, Math.max(0, near(never - left)));
+        // Billed again: that note is settled without its goods.
+        left = settle(notes, isIts, paper, near(left - never), out);
+        // Or it is for goods that had gone back: their debit note is missing.
+        for (const such of [isIts, isOther])
+          for (const f of free) {
+            const units = closing.includes(goods) ? 0 : Math.min(f.units, left);
+            const from = events.find((x) => x.paper.name === f.name);
+            if (!such(f.key) || !(units > 0) || !from) continue;
+            left = near(left - units);
+            f.units = near(f.units - units);
+            const value = units * worth.get(key)!;
+            gone += value;
+            // Now a debit note at another price can have been for them.
+            const met: Settled = [];
+            const more = settle(
+              notes,
+              (k, o) => isOther(k) && !o?.maybe,
+              paper,
+              units,
+              met
+            );
+            for (const x of met)
+              differs += x.units * (worth.get(f.key)! - worth.get(x.with.key)!);
+            if (!(more > 0)) continue;
+            const part = (value * more) / units;
+            const its = { key: f.key, units: more, value: part, with: [] };
+            const waits: Open = { paper: from.paper, isLater: true, ...its };
+            backs.push(waits);
+            rest.push(waits);
+          }
+        continue;
+      }
+      // As the postings match them: at its own price first, then at another.
+      const [waiting, own] = kind === 'note' ? [backs, notes] : [notes, backs];
+      const isOwn = (k: string, o?: Open) => isIts(k) && !o?.maybe;
+      left = settle(waiting, isOwn, paper, left, out);
+      const maybe: NonNullable<Open['maybe']> = [];
+      if (kind === 'note')
+        for (const f of free) {
+          const units = Math.min(f.units, left);
+          if (!isIts(f.key) || !(units > 0)) continue;
+          left = near(left - units);
+          f.units = near(f.units - units);
+          maybe.push({ of: f, units });
+        }
+      // No bill was for them, so its VAT or discount isn't on the account.
+      const part = partOf.get(String(l.name)) ?? 0;
+      differs -= total(maybe) * part;
+      const isFree = (k: string, o?: Open) => isOther(k) && !o?.maybe;
+      const at = (k: string) => worth.get(k)! - worth.get(key)!;
+      // Issue 379: those that no bill was for aren't another price's.
+      const same = total(notes.filter((o) => isIts(o.key) && o.maybe));
+      const none =
+        kind === 'back' && !isOld ? Math.min(left, near(never + same)) : 0;
+      const from = out.length;
+      left = near(
+        none + settle(waiting, isFree, paper, near(left - none), out)
+      );
+      for (const x of out.slice(from)) differs += x.units * at(x.with.key);
+      left = settle(waiting, isIts, paper, left, out);
+      if (kind === 'note' && isOld)
+        for (const f of free) {
+          const units = Math.min(f.units, left);
+          if (!isOther(f.key) || !(units > 0)) continue;
+          left = near(left - units);
+          f.units = near(f.units - units);
+          open.set(f.key, near(open.get(f.key)! + units));
+          settled += units * worth.get(f.key)!;
+          differs += units * (at(f.key) - part);
+        }
+      const units = kind === 'back' ? Math.min(left, never) : 0;
+      if (units > 0) {
+        const { name } = paper;
+        const rate = Number(l.rate ?? 0);
+        open.set(key, near(never - units));
+        left = near(left - units);
+        settled += units * worth.get(key)!;
+        free.push({ key, name, item: String(l.item), units, rate });
+      }
+      const isOpen = { units: left };
+      const isMaybe = { units: total(maybe), maybe };
+      for (const x of [isMaybe, isOpen]) {
+        if (!(x.units > 0)) continue;
+        // Its amount until the paper's own is known.
+        const value = x.units * worth.get(key)!;
+        const its = { paper, key, value, with: [], ...x };
+        own.push(its);
+        rest.push(its);
+      }
+    }
+    if (kind === 'bill') {
+      for (const goods of closing) {
+        for (const k of open.keys()) if (isOf(goods, k)) open.set(k, 0);
+        for (const o of backs)
+          if (o.units > 0 && isOf(goods, o.key)) {
+            Object.assign(o, { units: 0, value: 0 });
+            o.with.push(paper);
+            now.done.push(o);
+          }
+      }
+      const swapped = moved.get(paper.name) ?? 0;
+      // The bill's VAT in the cost, or its discount, on goods that are gone is
+      // on the account too: their debit note takes it off again.
+      const isAtPrices = lines.every((l) => {
+        const [price, rate] = [worth.get(keyFor(paper, l)), rateOf(paper, l)];
+        return price !== undefined && isSame(price, rate, unitsOf(l));
+      });
+      const asked = lines.reduce(
+        (a, l) => a + unitsOf(l) * rateOf(paper, l),
+        0
+      );
+      const more = swapped - asked - (values.get(paper.name) ?? 0);
+      if (isAtPrices && gone > 0)
+        for (const o of rest) o.value += (more * o.value) / gone;
+      return closing.length ? 0 : Math.abs(swapped - differs);
+    }
+    // What it posted, less what that settled, is what it leaves; or, where
+    // more waited than it is for, what those still have.
+    const its = (values.get(paper.name) ?? 0) - settled;
+    const all = rest.reduce((a, o) => a + o.value, 0);
+    for (const o of rest) o.value = all ? (its * o.value) / all : 0;
+    const more = out.find((x) => x.with.units > 0);
+    if (!rest.length && more) more.with.value -= its;
+    // At average cost what a goods return moves has more in it than that.
+    return kind === 'back'
+      ? Math.abs(its - all)
+      : Math.abs((moved.get(paper.name) ?? 0) - differs);
+  };
+  const isSeveral = [...byPrice.values()].some(Boolean);
+  for (const e of events) {
+    // Its rows say what it moved, so whether an earlier version posted it.
+    const before = isSeveral ? copyOf(now) : null;
+    const off = add(e, false);
+    if (!before || !(off > least)) continue;
+    const its = now;
+    now = copyOf(before);
+    if (add(e, true) < off - least) continue;
+    now = its;
+  }
+  const { notes, backs, done, free } = now;
+  const waits = (list: Open[]) => list.filter((o) => o.units > 0);
+  const keyOf = (item: string, batch: string, rate: number, units: number) => {
+    const goods = goodsOf({ item, batch });
+    if (!byPrice.get(goods)) return null;
+    const its = [...prices.get(goods)!.keys()];
+    const price = its.find((p) => isSame(p, rate, units));
+    return price === undefined ? null : `${goods}\u0000${price}`;
+  };
+  return {
+    keyOf,
+    open: now.open,
+    notes: waits(notes),
+    backs: waits(backs),
+    done,
+    free: free.filter((f) => f.units > 0),
+  };
+}
+
+/** Its documents stay the same ones; what waits is copied, each once. */
+function copyOf(now: State): State {
+  const free = new Map(now.free.map((f) => [f, { ...f }]));
+  const its = (list: Open[]) =>
+    list.map((o) => ({
+      ...o,
+      with: [...o.with],
+      ...(o.maybe
+        ? { maybe: o.maybe.map((m) => ({ ...m, of: free.get(m.of) ?? m.of })) }
+        : {}),
+    }));
+  return {
+    open: new Map(now.open),
+    notes: its(now.notes),
+    backs: its(now.backs),
+    done: its(now.done),
+    free: [...free.values()],
+  };
+}
+
+const rateOf = (paper: Paper, l: Row) =>
+  Number(l.rate ?? 0) * (Number(paper.exchangeRate ?? 1) || 1);
+/** `least`: the smallest amount of the books' currency. */
+const isPrice = (a: number, b: number, units: number, least: number) =>
+  Math.abs(a - b) * Math.max(1, units) <= Math.min(0.01, least) ||
+  Math.abs(a - b) < 1e-9 * a;
+
+function byPaper(all: Open[], least: number): Open[][] {
+  const by = new Map<string, Open[]>();
+  for (const o of all)
+    by.set(o.paper.name, [...(by.get(o.paper.name) ?? []), o]);
+  return [...by.values()].filter(
+    (of) => of.reduce((a, o) => a + o.value, 0) > least * (of.length + 1)
+  );
+}
+
+function goodsIn(of: Open[]): WaitingGoods[] {
+  const by = new Map<string, number>();
+  for (const { key, units } of of) {
+    const [item] = key.split('\u0000');
+    by.set(item, near((by.get(item) ?? 0) + units));
+  }
+  return [...by].map(([item, units]) => ({ item, units }));
+}
+
+/** What `bills` have for these goods, with VAT, less any discount. */
+async function owedFor(
+  fyo: Fyo,
+  bills: Paper[],
+  of: Open[]
+): Promise<Pick<BackWithoutNote, 'owed' | 'isPaid' | 'open'>> {
+  const least = 10 ** -decimalsOf(fyo);
+  let owed = 0;
+  /** What is unpaid of each bill that has some of them. */
+  const unpaid = new Map<string, number>();
+  const read = [];
+  for (const { name } of bills) {
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+    const lines = [];
+    for (const l of bill.items ?? []) {
+      const amount = (l.amount as Money).float;
+      const off = l.setItemDiscountAmount
+        ? l.itemDiscountAmount?.float ?? 0
+        : (amount * Number(l.itemDiscountPercent ?? 0)) / 100;
+      const tax = l.tax ? await bill.getTax(l.tax) : null;
+      const rate = ((tax?.details ?? []) as TaxDetail[]).reduce(
+        (a, d) => a + (d.rate ?? 0),
+        0
+      );
+      const total = (amount - off) * (1 + rate / 100);
+      lines.push({ goods: goodsOf(l as unknown as Row), total, l });
+    }
+    // Its own total has a discount on the whole bill, and the books' currency.
+    const all = lines.reduce((a, l) => a + l.total, 0);
+    const scale = all ? (bill.baseGrandTotal as Money).float / all : 0;
+    const left = bill.outstandingAmount?.float ?? 0;
+    const by = Number(bill.exchangeRate ?? 1) || 1;
+    read.push({ lines, scale, name, by, left });
+  }
+  for (const o of of) {
+    const [item, batch, price] = o.key.split('\u0000');
+    const its = read.flatMap(({ lines, ...bill }) =>
+      lines
+        .filter(({ goods }) => goods === `${item}\u0000${batch}`)
+        .map((x) => ({ ...x, ...bill }))
+    );
+    const at = its.filter(
+      ({ l, by }) =>
+        price === undefined ||
+        isPrice(
+          Number(price),
+          (l.rate as Money).float * by,
+          Number(l.quantity ?? 0),
+          least
+        )
+    );
+    const mine = at.length ? at : its;
+    const units = mine.reduce((a, x) => a + Number(x.l.quantity ?? 0), 0);
+    const sum = mine.reduce((a, x) => a + x.total * x.scale, 0);
+    owed += units ? (sum * o.units) / units : 0;
+    for (const x of mine) unpaid.set(x.name, Math.max(0, x.left));
+  }
+  const open = [...unpaid.values()].reduce((a, n) => a + n, 0);
+  const money = (n: number) => fyo.pesa(n.toFixed(decimalsOf(fyo)));
+  return {
+    owed: money(owed),
+    isPaid: !(open > 0),
+    ...(open > 0 && open + least < owed ? { open: money(open) } : {}),
+  };
+}
+
+/** What each document left on `account`, without its sign. */
+async function valuesOn(
+  fyo: Fyo,
+  account: string,
+  papers: Paper[]
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!papers.length) return out;
+  for (const x of (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit', 'referenceType', 'referenceName'],
+    filters: {
+      account,
+      reverted: false,
+      referenceType: ['in', [PurchaseInvoice, PurchaseReceipt]],
+      referenceName: ['in', papers.map((p) => p.name)],
+    },
+  })) as Row[]) {
+    // A note credits the account, and goods that go back debit it.
+    const sign = x.referenceType === PurchaseInvoice ? -1 : 1;
+    const name = String(x.referenceName);
+    const net = Number(x.debit ?? 0) - Number(x.credit ?? 0);
+    out.set(name, (out.get(name) ?? 0) + sign * net);
+  }
+  return out;
+}
+
+/** Where fewer are in stock than a note is for: those can't all go back. */
+async function nameSince(fyo: Fyo, asked: { other: Back; of: Open[] }[]) {
+  const took = await tookSince(
+    fyo,
+    asked.map((x) => x.other)
+  );
+  for (const { other, of } of asked) {
+    const since = took(other.name, other.item);
+    if (!since) continue;
+    let most = 0;
+    for (const o of of) {
+      const [item, , price] = o.key.split('\u0000');
+      if (item !== other.item) continue;
+      const bill = String(o.paper.returnAgainst);
+      const cost = await billedCost(fyo, bill, item, Number(price));
+      const units = Math.min(o.units, other.units);
+      most = Math.max(most, units * Math.abs(cost - other.rate));
+    }
+    other.since = {
+      ...since,
+      most: fyo.pesa(most.toFixed(decimalsOf(fyo))),
+    };
+  }
+}
+
+async function countLeft(fyo: Fyo, toDate: string, notes: WaitingNote[]) {
+  const items = [...new Set(notes.flatMap((n) => n.goods.map((g) => g.item)))];
+  const left = new Map<string, number>();
+  const last = new Date(`${toDate}T12:00:00`).toISOString();
+  for (const item of items) {
+    const there = await fyo.db.getStockQuantity(
+      item,
+      undefined,
+      undefined,
+      last
+    );
+    left.set(item, near(there ?? 0));
+  }
+  for (const g of notes.flatMap((n) => n.goods)) {
+    const there = Math.max(0, left.get(g.item) ?? 0);
+    if (there < g.units) g.left = there;
+  }
+}

@@ -189,6 +189,8 @@ async function storyOf(
     return its?.map((x) => ({ ...x, line: x.line + bill!.first })) ?? null;
   };
   for (const e of events) {
+    if (e.kind === 'bill' && e.of && story.waiting() > 0)
+      e.hasMoved = (await storedSwaps(await load(e.of))).length > 0;
     if (!story.add(e)) return null;
     if (e.kind === 'bill' && e.of) {
       const lines = await mine(await load(e.of));
@@ -198,6 +200,8 @@ async function storyOf(
       bills.set(e.of, { first: worth.length, lines });
       worth.push(...each);
       part.push(...lines.map((l) => l.part));
+      if (e.hasMoved)
+        story.meetBilled(lines.map((l) => ({ units: l.units, price: l.rate })));
     }
     if (e.kind !== 'note' || !e.of) continue;
     const note = await load(e.of);
@@ -259,7 +263,9 @@ export async function isBilledByLine(
   );
   return (
     (await isByLine(fyo, account, key, events)) ||
-    (await isByLine(fyo, account, key, inOrder))
+    (await isByLine(fyo, account, key, inOrder)) ||
+    // Issue 379: a waiting debit note says which units went back.
+    (await isByLine(fyo, account, key, events, true))
   );
 }
 
@@ -267,22 +273,32 @@ async function isByLine(
   fyo: Fyo,
   account: string,
   key: string,
-  events: UnitEvent[]
+  events: UnitEvent[],
+  hasNotes = false
 ): Promise<boolean> {
   const story = new LineStory((a, b) => a === b, 10 ** -decimalsOf(fyo));
   let isTold = true;
+  // Goods went back at another price, and the note still waits: only from now on.
+  let isHeld = false;
+  const load = async (name: string) =>
+    (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice;
   for (const e of events) {
+    if (e.kind === 'bill' && e.of && story.waiting() > 0)
+      e.hasMoved = (await storedSwaps(await load(e.of))).length > 0;
     isTold &&= story.add(e);
+    isHeld ||= e.kind === 'returned' && story.waiting() > 0;
+    if (hasNotes && e.kind === 'note' && e.each) story.noteAt(e.each);
     if (e.kind !== 'bill' || !e.of) continue;
-    const bill = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, e.of);
-    const lines = (await linesOf(bill as Invoice, account)).filter(
+    const lines = (await linesOf(await load(e.of), account)).filter(
       (l) => l.key === key
     );
     const runs = isTold ? runsOf(story, lines) : null;
     const posted = await postedUnits(fyo, e.of, key);
     if (runs ? !isOnRuns(posted, runs) : !posted) return false;
+    if (isTold && e.hasMoved)
+      story.meetBilled(lines.map((l) => ({ units: l.units, price: l.rate })));
   }
-  return true;
+  return !hasNotes || isHeld;
 }
 
 /** A goods return that is being posted, for one of its goods. */
@@ -324,6 +340,16 @@ export class ReturnByLine {
   notedAt(place: string, units: number, price?: number): UnitsAt[] | null {
     if (!this.isTold) return null;
     return this.told.story.notedAt(place, units, price);
+  }
+
+  /** Issue 379: how many of `units` at `price` can be debit notes' ones. */
+  notedOf(price: number, units: number): number {
+    return this.isTold ? this.told.story.notedOf(price, units) : units;
+  }
+
+  /** Issue 379: of `noted` ones, those that wait for no goods. */
+  metOf(noted: number): number {
+    return this.isTold ? this.told.story.metOf(noted) : 0;
   }
 
   /** Which go back after those: `never` that no bill was for, and `billed`. */
@@ -393,6 +419,13 @@ async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
 }
 
 /**
+ * Issue 379: debit notes, being posted, that wait beside goods at another price
+ * that no bill was for. An older version reads what posts after them wrongly.
+ */
+const held = new WeakSet<Doc>();
+export const isHeld = (note: Doc) => held.has(note);
+
+/**
  * Issue 358: of goods that its receipt has at several prices, what a debit
  * note changes, or a bill that leaves out what went back.
  */
@@ -416,8 +449,11 @@ async function byReceipt(note: Invoice): Promise<NoteSwap[]> {
   )) {
     // Null if a bill put VAT or a discount on them: `byBill` has those.
     const story = await PriceStory.of(note, receipt, key);
-    if (note.isReturn) out.push(...((await story?.credit(note)) ?? []));
-    else out.push(...((await story?.close(note)) ?? []));
+    if (note.isReturn) {
+      out.push(...((await story?.credit(note)) ?? []));
+      if (story?.isHeld) held.add(note);
+    }
+    if (!note.isReturn) out.push(...((await story?.close(note)) ?? []));
   }
   return out;
 }
@@ -451,7 +487,11 @@ async function byClosing(bill: Invoice): Promise<NoteSwap[]> {
     if (!told?.hasPart) continue;
     const its = mine.filter((l) => l.key === key);
     const lines = its.map(({ units, rate }) => ({ units, price: rate }));
-    for (const swap of told.story.closeWith(lines)) {
+    const closing = told.story.closeWith(lines);
+    const first = told.worth.length;
+    told.worth.push(...its.map((l) => l.rate + l.part));
+    told.part.push(...its.map((l) => l.part));
+    for (const swap of [...closing, ...told.story.billedSoon(lines, first)]) {
       const change = changeOf(fyo, told, swap);
       if (change.isZero()) continue;
       const gone = await unitsGone(fyo, receipt, items);
@@ -516,6 +556,7 @@ async function byBill(note: Invoice): Promise<NoteSwap[]> {
       // Units in no place have none; the rule names only units that are somewhere.
       if (moved.parts?.length) out.push(moved);
     }
+    if (told.story.isHeld()) held.add(note);
   }
   return out;
 }
@@ -774,6 +815,22 @@ async function swapRows(
       },
     })) as Row[]
   ).filter((r) => isSwap(parseLots(r.lots)));
+}
+
+/** What each of these documents put on other goods, sold ones too. */
+export async function movedBy(
+  fyo: Fyo,
+  referenceType: string,
+  names: string[]
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const r of await swapRows(fyo, referenceType, names)) {
+    const { gone = [] } = parseLots(r.lots)![0].swap!;
+    const name = String(r.referenceName);
+    const sum = gone.reduce((a, x) => a + Number(x.amount), Number(r.value));
+    out.set(name, (out.get(name) ?? 0) + sum);
+  }
+  return out;
 }
 
 /** Those of a posted note or goods return, as its rows say. */

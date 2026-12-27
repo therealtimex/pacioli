@@ -293,7 +293,7 @@ export async function receiptBilling(
         e.date,
         e.posted || undefined
       );
-      for (const [k, q, value, marked, never] of await returnedOf(
+      for (const [k, q, value, marked, never, met] of await returnedOf(
         fyo,
         e.name
       )) {
@@ -305,6 +305,13 @@ export async function receiptBilling(
         // cancelled since is a billed one that went back.
         const noted = Math.min(q, s.noted, marked);
         const its = shareOff(fyo, s.notedOff, noted, s.noted);
+        s.noted = units(s.noted - noted);
+        s.notedOff = s.notedOff.sub(its);
+        // Issue 379: units a note named that wait for nothing are open again.
+        const open = Math.min(met, s.noted);
+        s.notedOff = s.notedOff.sub(shareOff(fyo, s.notedOff, open, s.noted));
+        s.noted = units(s.noted - open);
+        s.unbilled = units(s.unbilled + open);
         const rest = units(q - noted);
         // Issue 287: billed at the receipt's own rate (its VAT is as much as
         // its discount), the value can't tell them: units not yet billed go
@@ -314,13 +321,13 @@ export async function receiptBilling(
             ? Math.max(0, units(rest - s.unbilled))
             : 0
           : Math.max(0, units(off.sub(its).float / p.float));
-        const billed =
+        const all =
           never === null
             ? Math.min(rest, Math.max(told, units(marked - noted)))
             : Math.max(0, units(rest - never));
+        // One that goes back itself for such a note is that note's.
+        const billed = units(all - Math.min(all, open));
         const atRate = units(rest - billed);
-        s.noted = units(s.noted - noted);
-        s.notedOff = s.notedOff.sub(its);
         s.onStock = units(s.onStock + Math.max(0, atRate - s.unbilled));
         s.unbilled = Math.max(0, units(s.unbilled - atRate));
         s.atNet = units(s.atNet + billed);
@@ -549,10 +556,10 @@ export function keptOf(
 async function returnedOf(
   fyo: Fyo,
   name: string
-): Promise<[string, number, Money, number, number | null][]> {
+): Promise<[string, number, Money, number, number | null, number][]> {
   const by = new Map<
     string,
-    { q: number; v: Money; noted: number; never: number | null }
+    { q: number; v: Money; noted: number; never: number | null; met: number }
   >();
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'batch', 'quantity', 'value', 'lots'],
@@ -564,18 +571,25 @@ async function returnedOf(
     const q = Number(r.quantity);
     if (!(q < 0)) continue;
     const k = keyOf(String(r.item), r.batch);
-    const at = by.get(k) ?? { q: 0, v: fyo.pesa(0), noted: 0, never: null };
+    const at = by.get(k) ?? {
+      q: 0,
+      v: fyo.pesa(0),
+      noted: 0,
+      never: null,
+      met: 0,
+    };
     // Issue 323: how many of them a note had taken back.
     // Issue 346: and how many no bill was for, when it says so.
     for (const l of parseLots(r.lots) ?? []) {
       at.noted += l.noted ?? 0;
+      at.met += l.met ?? 0;
       if (l.never !== undefined) at.never = (at.never ?? 0) + l.never;
     }
     at.q += -q;
     at.v = at.v.add(fyo.pesa(String(r.value ?? 0)).abs());
     by.set(k, at);
   }
-  return [...by].map(([k, x]) => [k, x.q, x.v, x.noted, x.never]);
+  return [...by].map(([k, x]) => [k, x.q, x.v, x.noted, x.never, x.met]);
 }
 
 /** An invoice's units on 3389, per item and batch. */

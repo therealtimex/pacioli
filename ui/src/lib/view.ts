@@ -335,7 +335,7 @@ export interface BilledTwice {
 }
 /** Issue 364: agent-tools/viewTypes.ts GoodsBackView. */
 export interface GoodsBack {
-  kind: 'return' | 'bill';
+  kind: 'return' | 'bill' | 'note';
   source: { schemaName: string; name: string };
   goods: {
     item: string;
@@ -350,11 +350,19 @@ export interface GoodsBack {
     included?: number;
   }[];
   returns: { name: string; date: string }[];
+  /** `note`: those of `returns` that aren't posted yet. */
+  drafts?: string[];
+  /** `note`: took the same goods after those returns; the words name them. */
+  since?: { schemaName: string; name: string }[];
+  /** With `since`: how to put it right, one after the other. */
+  steps?: { en: string; vi: string; pl: string }[];
   words?: { en: string; vi: string; pl: string };
   above?: { en: string; vi: string; pl: string };
   /** Finding AR: a posted return, and the day its goods really left. */
   isPosted?: boolean;
   wentBackOn?: string;
+  /** Issue 379: a debit note for goods at another price waits. */
+  waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
   /** In a batch: the document it is about. */
   schemaName?: string;
   name?: string;
