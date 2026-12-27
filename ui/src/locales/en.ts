@@ -11201,7 +11201,7 @@ export default language({
     'booksCheck.withoutDate': 'no date',
     'booksCheck.undated': 'A row has no usable date, or had none for a time, so it may concern every period.',
     'booksCheck.since': 'First noticed: {at}',
-    'booksCheck.without': 'Not yet found on {at}.',
+    'booksCheck.without': 'Last comparison without it: {at}.',
     'booksCheck.closed': 'Closed month',
     'booksCheck.unbalanced': 'Debit and credit no longer match: {amount} apart.',
     'booksCheck.unreadable': 'Debit and credit can’t be added up: a value is no amount.',

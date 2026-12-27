@@ -10988,7 +10988,7 @@ export default language({
     'booksCheck.withoutDate': 'không có ngày',
     'booksCheck.undated': 'Có dòng sổ không có ngày hợp lệ, hoặc đã có lúc như vậy, nên có thể liên quan đến mọi kỳ.',
     'booksCheck.since': 'Phát hiện lần đầu: {at}',
-    'booksCheck.without': 'Lần đối chiếu {at} chưa phát hiện.',
+    'booksCheck.without': 'Lần đối chiếu gần nhất chưa có sai lệch này: {at}.',
     'booksCheck.closed': 'Tháng đã khóa sổ',
     'booksCheck.unbalanced': 'Nợ và Có không còn khớp: lệch {amount}.',
     'booksCheck.unreadable': 'Không cộng được Nợ và Có: có giá trị không phải là số tiền.',

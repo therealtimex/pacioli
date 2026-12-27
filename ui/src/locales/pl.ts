@@ -11734,7 +11734,7 @@ export default language({
     'booksCheck.withoutDate': 'bez daty',
     'booksCheck.undated': 'Wiersz nie ma poprawnej daty albo przez pewien czas jej nie miał, więc może dotyczyć każdego okresu.',
     'booksCheck.since': 'Pierwszy raz zauważono: {at}',
-    'booksCheck.without': 'Porównanie {at} jeszcze tego nie wykazało.',
+    'booksCheck.without': 'Ostatnie porównanie bez tej zmiany: {at}.',
     'booksCheck.closed': 'Zamknięty miesiąc',
     'booksCheck.unbalanced': 'Wn i Ma już się nie zgadzają: różnica {amount}.',
     'booksCheck.unreadable': 'Nie można zsumować Wn i Ma: jakaś wartość nie jest kwotą.',
