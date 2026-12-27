@@ -27,6 +27,13 @@ export const OFF_BILL_NEED = '0.4.70';
  */
 export const NOTE_WAITS_NEED = '0.4.72';
 
+/**
+ * Issue 379: the release that takes goods back at their own price where only
+ * the goods that debit notes named tell it. An older one would go on at the
+ * receipt's average.
+ */
+export const BY_NOTES_NEED = '0.4.74';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

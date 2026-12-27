@@ -245,28 +245,38 @@ const runsOf = (story: LineStory, lines: Line[]): RunsByLine =>
   );
 
 /**
- * Whether a bill has several lines for the goods, and each bill's VAT is on its
- * lines' own units. Not for bills posted before issue 337: goods of those go
- * back, and are credited, as they were then.
+ * How the bills' lines tell which units they are for: as they posted, in their
+ * lines' order (before issue 358), with a debit note that waits (issue 379), or
+ * only with the goods that debit notes named.
  */
-export async function isBilledByLine(
+export type LineReading = 'bills' | 'order' | 'waiting' | 'notes';
+
+/**
+ * Whether a bill has several lines for the goods, and each bill's VAT is on its
+ * lines' own units, and what tells it. Null for bills posted before issue 337:
+ * goods of those go back, and are credited, as they were then.
+ */
+export async function readByLine(
   fyo: Fyo,
   key: string,
   events: UnitEvent[] | undefined
-): Promise<boolean> {
+): Promise<LineReading | null> {
   const account = receivedNotBilledAccount(fyo);
   if (!account || !events?.some((e) => e.kind === 'bill' && e.lines))
-    return false;
+    return null;
   // Issue 358: one posted before it may have the units in its lines' order.
   const inOrder = events.map((e) =>
     e.kind === 'bill' ? { ...e, inOrder: true } : e
   );
-  return (
-    (await isByLine(fyo, account, key, events)) ||
-    (await isByLine(fyo, account, key, inOrder)) ||
-    // Issue 379: a waiting debit note says which units went back.
-    (await isByLine(fyo, account, key, events, true))
-  );
+  if (await isByLine(fyo, account, key, events)) return 'bills';
+  if (await isByLine(fyo, account, key, inOrder)) return 'order';
+  const own = { isWaiting: false, isAverage: false };
+  if (!(await isByLine(fyo, account, key, events, own))) return null;
+  // Issue 379: a waiting debit note says which units went back.
+  if (own.isWaiting) return 'waiting';
+  // One went back at the receipt's average: those after it go by that, too, or
+  // the two differences wouldn't meet.
+  return own.isAverage ? null : 'notes';
 }
 
 async function isByLine(
@@ -274,20 +284,23 @@ async function isByLine(
   account: string,
   key: string,
   events: UnitEvent[],
-  hasNotes = false
+  /** With the goods that debit notes named; what it finds on the way. */
+  own?: { isWaiting: boolean; isAverage: boolean }
 ): Promise<boolean> {
   const story = new LineStory((a, b) => a === b, 10 ** -decimalsOf(fyo));
   let isTold = true;
   // Goods went back at another price, and the note still waits: only from now on.
-  let isHeld = false;
   const load = async (name: string) =>
     (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name)) as Invoice;
   for (const e of events) {
     if (e.kind === 'bill' && e.of && story.waiting() > 0)
       e.hasMoved = (await storedSwaps(await load(e.of))).length > 0;
     isTold &&= story.add(e);
-    isHeld ||= e.kind === 'returned' && story.waiting() > 0;
-    if (hasNotes && e.kind === 'note' && e.each) story.noteAt(e.each);
+    if (own) {
+      own.isWaiting ||= e.kind === 'returned' && story.waiting() > 0;
+      own.isAverage ||= e.kind === 'billedBack' && e.units > 0 && !e.atOwn;
+      if (e.kind === 'note' && e.each) story.noteAt(e.each);
+    }
     if (e.kind !== 'bill' || !e.of) continue;
     const lines = (await linesOf(await load(e.of), account)).filter(
       (l) => l.key === key
@@ -298,7 +311,7 @@ async function isByLine(
     if (isTold && e.hasMoved)
       story.meetBilled(lines.map((l) => ({ units: l.units, price: l.rate })));
   }
-  return !hasNotes || isHeld;
+  return true;
 }
 
 /** A goods return that is being posted, for one of its goods. */
@@ -424,6 +437,11 @@ async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
  */
 const held = new WeakSet<Doc>();
 export const isHeld = (note: Doc) => held.has(note);
+
+/** Debit notes, being posted, whose goods only debit notes' own goods told. */
+const byNotes = new WeakSet<Doc>();
+export const isToldByNotes = (note: Doc) => byNotes.has(note);
+export const toldByNotes = (note: Doc) => void byNotes.add(note);
 
 /**
  * Issue 358: of goods that its receipt has at several prices, what a debit

@@ -29,12 +29,17 @@ import {
 import {
   assertNoSwapStands,
   isHeld,
+  isToldByNotes,
   noteSwaps,
   writeSwaps,
 } from 'models/inventory/noteSwaps';
 import { ReturnsSince } from 'models/inventory/returnsSince';
 import type { NoteSwap } from 'models/inventory/noteSwaps';
-import { needVersion, NOTE_WAITS_NEED } from 'models/needVersion';
+import {
+  BY_NOTES_NEED,
+  needVersion,
+  NOTE_WAITS_NEED,
+} from 'models/needVersion';
 import { assertNoYearMoveStands } from 'models/inventory/yearMoveEntries';
 
 interface GoneTo {
@@ -172,6 +177,7 @@ export class PurchaseInvoice extends Invoice {
     this._noteSwaps = undefined;
     if (swaps.length) await writeSwaps(this, swaps);
     if (isHeld(this)) await needVersion(this.fyo, NOTE_WAITS_NEED);
+    if (isToldByNotes(this)) await needVersion(this.fyo, BY_NOTES_NEED);
   }
 
   /**
