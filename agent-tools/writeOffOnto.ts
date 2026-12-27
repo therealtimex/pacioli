@@ -29,7 +29,7 @@ const EFFECT: Record<WriteOffOntoView['kind'], (way: string) => string> = {
 const noteOf = (v: Omit<WriteOffOntoView, 'note'>) =>
   `${v.amount} is written off onto ${v.account}, so ${EFFECT[v.kind](
     v.tooHigh ? 'more' : 'less'
-  )}. Ask the Human which expense or income account their accountant names, set it with update_accounting_settings { writeOffAccount }, then request the approval again.`;
+  )}. Ask the Human which expense or income account their accountant names, set it with update_accounting_settings { writeOffAccount }, then request the approval again. Every other payment with a write-off that waits for approval must be asked for again then too.`;
 
 interface Asked {
   schemaName: string;

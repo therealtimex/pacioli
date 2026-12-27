@@ -30,7 +30,7 @@ const LISTED = 100;
 
 const NOTES: Record<Left['kind'], (month: string) => string> = {
   missing: (month) =>
-    `Draft ${month} again (create_draft_depreciation): it drafts only what is missing, and this draft can stay.`,
+    `If the Human says it isn't on purpose, draft ${month} again (create_draft_depreciation): it drafts only what is missing, and this draft can stay.`,
   soldLater: (month) =>
     `While an asset with a later posted disposal misses it, ${month} can't be drafted again for any asset: an accountant cancels that disposal first.`,
   disposalDrafted: (month) =>

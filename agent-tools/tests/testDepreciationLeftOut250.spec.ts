@@ -89,7 +89,7 @@ test('an asset registered after the draft: on every page, never signed, and draf
     'the month, its last day, how many'
   );
   t.ok(
-    /leaves out 1 asset .*Tell the Human.*Draft 2026-03 again/.test(
+    /leaves out 1 asset .*Tell the Human.*isn't on purpose, draft 2026-03 again/.test(
       page.depreciationLeftOut.note
     ),
     'what is wrong and what to do, for the agent'
