@@ -338,7 +338,9 @@ function ofLine(
   const account = receivedNotBilledAccount(fyo);
   /** Entries without a number that are the opposite of one of `of`. */
   let oppositeOf = (_: Offer[]): Correction[] => [];
-  if (!account || line.cant) return { out, fits, oppositeOf };
+  /** Its entries that name it, as they are counted. */
+  let counted: Entry[] = [];
+  if (!account || line.cant) return { out, fits, oppositeOf, counted };
   const decimals = decimalsOf(fyo);
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimals / 2;
   const money = (n: number) => fyo.pesa(n.toFixed(decimals));
@@ -353,6 +355,8 @@ function ofLine(
     (l) => !l.receipts.some((r) => line.receipts.includes(r))
   );
   const shared = others.flatMap(papers);
+  /** Those of the line's own papers that another line has too. */
+  const common = papers(line).filter((d) => shared.includes(d));
   const isOthers = (e: Entry) =>
     !has(e, line.receipts) && others.some((l) => has(e, l.receipts));
   const own = [
@@ -400,7 +404,7 @@ function ofLine(
       const e = free.find(
         (x) =>
           !its.includes(x) &&
-          has(x, shared) &&
+          has(x, common) &&
           fitsOpen(x, amount.float) &&
           (line.stock.length ||
             line.isUnchecked ||
@@ -438,8 +442,30 @@ function ofLine(
           ...line.receipts.map((r) => its.filter((e) => receiptOf(e) === r)),
         ]
       : [its];
+  /** Together nothing, but each puts a year of its own right. */
+  const isByYear = (of: Entry[]) => {
+    const starts = [...new Set(line.cost.map((c) => c.yearStart))];
+    if (line.open.length || line.isUnchecked || starts.length < 2) return false;
+    const isIn = (e: Entry, start: string) =>
+      e.date >= start &&
+      e.date < `${Number(start.slice(0, 4)) + 1}${start.slice(4)}`;
+    return (
+      of.every((e) => starts.some((start) => isIn(e, start))) &&
+      starts.every((start) => {
+        const its = of.filter((e) => isIn(e, start));
+        const all = [...costs.keys(), ...its.flatMap((e) => [...e.costs])];
+        return all.every((a) =>
+          isZero(
+            line.cost
+              .filter((c) => c.account === a && c.yearStart === start)
+              .reduce((n, c) => n + c.amount.float, sumOn(its, a))
+          )
+        );
+      })
+    );
+  };
   // Taken back: as if none were made, and they say nothing about others.
-  const evened = groups.filter(isNothing).flat();
+  const evened = groups.filter((of) => isNothing(of) && !isByYear(of)).flat();
   if (evened.length) its = its.filter((e) => !evened.includes(e));
 
   // Those between cost accounts alone say nothing about 3389.
@@ -616,7 +642,8 @@ function ofLine(
           )
       )
       .map(pick);
-  return { out, fits, oppositeOf };
+  counted = moves.filter((e) => has(e, own));
+  return { out, fits, oppositeOf, counted };
 }
 
 /**
@@ -633,15 +660,66 @@ const tooMany = (lines: { out: Corrected }[], entries: Entry[]): Entry[] => {
   return entries.filter((e) => !e.documents.length && named.has(e.name));
 };
 
-/** What `entries` leave of each line; `all`: the lines found with it. */
+/**
+ * Issue 366: an entry that is whole in several lines can bring each to nothing
+ * by itself, while together they are still off. Then each says by how much.
+ */
+function weighTogether(
+  fyo: Fyo,
+  each: { line: WrongAmounts; out: Corrected; counted: Entry[] }[]
+): void {
+  const account = receivedNotBilledAccount(fyo);
+  const decimals = decimalsOf(fyo);
+  const met = new Set<WrongAmounts>();
+  for (const first of each) {
+    if (!account || met.has(first.line)) continue;
+    const of = [first];
+    // It also goes over what is added on the way.
+    for (const x of of) {
+      met.add(x.line);
+      for (const y of each)
+        if (!of.includes(y) && x.counted.some((e) => y.counted.includes(e)))
+          of.push(y);
+    }
+    if (of.length < 2) continue;
+    const its = [...new Set(of.flatMap((x) => x.counted))].sort(byDate);
+    const amount = fyo.pesa(
+      its
+        .reduce(
+          (n, e) => n + (e.net.get(account) ?? 0),
+          of.flatMap((x) => x.line.open).reduce((n, o) => n + o.amount.float, 0)
+        )
+        .toFixed(decimals)
+    );
+    if (amount.isZero()) continue;
+    const documents = of.flatMap((x) => x.line.receipts).sort();
+    const entries = its.map(({ name, date }) => ({ name, date, cost: [] }));
+    for (const { out } of of)
+      if (!out.off && !out.open.length)
+        Object.assign(out, {
+          done: false,
+          off: [{ amount, documents, entries }],
+          possible: [],
+          again: [],
+          undone: [],
+          kin: [],
+        });
+  }
+}
+
+/**
+ * What `entries` leave of each line; `all`: the lines found with it. `its`:
+ * the entries as they count for one line (wrongAmountsShares.ts).
+ */
 export function correctedAll(
   fyo: Fyo,
   all: WrongAmounts[],
-  entries: Entry[]
+  entries: Entry[],
+  its: (line: WrongAmounts, entries: Entry[]) => Entry[] = (_, x) => x
 ): Map<WrongAmounts, Corrected> {
   const first = all.map((line) => ({
     line,
-    ...ofLine(fyo, line, entries, all),
+    ...ofLine(fyo, line, its(line, entries), all),
   }));
   // Those that clear a line's own amount are for that one alone.
   const used = new Set(
@@ -653,7 +731,7 @@ export function correctedAll(
   const isZero = (n: number) => Math.abs(n) < 10 ** -decimalsOf(fyo) / 2;
   const spare = tooMany(first, entries);
   const each = first.map((x) => {
-    const its = entries.filter(
+    const forKin = entries.filter(
       (e) =>
         !used.has(e.name) &&
         !x.out.entries.some((y) => y.name === e.name) &&
@@ -661,15 +739,20 @@ export function correctedAll(
     );
     // With those that name one of them: "takes back JV-1001".
     const more = entries.filter(
-      (e) => !its.includes(e) && its.some((y) => namesDocument(e.text, y.name))
+      (e) =>
+        !forKin.includes(e) && forKin.some((y) => namesDocument(e.text, y.name))
     );
-    const all_ = [...its, ...more].sort(byDate);
+    const all_ = [...forKin, ...more].sort(byDate);
     const { left } = withoutTakenBack(all_, names, isZero);
-    const kin = its.filter((e) => left.includes(e));
+    const kin = forKin.filter((e) => left.includes(e));
     return kin.length || spare.length
-      ? { line: x.line, ...ofLine(fyo, x.line, entries, all, kin, spare) }
+      ? {
+          line: x.line,
+          ...ofLine(fyo, x.line, its(x.line, entries), all, kin, spare),
+        }
       : x;
   });
+  weighTogether(fyo, each);
   const wanted = each.flatMap((x) => x.out.possible);
   for (const { line, out, fits, oppositeOf } of each) {
     out.opposite = oppositeOf(out.possible);

@@ -10,6 +10,7 @@ import {
   documentView,
   SHIPPING_BILL_NONE,
   taxRowsByRate,
+  type AfterTaxDiscount,
   type SignedTaxRate,
   type Imbalance,
   type LineBreakdown,
@@ -67,6 +68,8 @@ const props = withDefaults(
      * rows, when a row mixes them. Not signed; the amounts add up to what is.
      */
     taxRates?: SignedTaxRate[] | null;
+    /** Issue 133: what a discount after tax does to the tax. Not signed. */
+    afterTaxDiscount?: AfterTaxDiscount | null;
     /**
      * Issue 245 round 2 (task dw2, Product/UX S2-3): an approval or batch
      * item, whose ledger rows are signed: an unchecked Amounts box points
@@ -101,6 +104,7 @@ const props = withDefaults(
     hideOutstanding: false,
     cancelNote: true,
     taxRates: null,
+    afterTaxDiscount: null,
     onApproval: false,
     postedInBatch: false,
     taxChosen: undefined,
@@ -110,7 +114,12 @@ const props = withDefaults(
 );
 
 const view = computed(() =>
-  documentView(props.snapshot, session.company?.currency ?? null, session.lang)
+  documentView(
+    props.snapshot,
+    session.company?.currency ?? null,
+    session.lang,
+    props.afterTaxDiscount
+  )
 );
 /**
  * The fields shown. Lead r129 (S3.3): an invoice's outstanding amount is
@@ -266,6 +275,9 @@ const amountsLabel = (r: { key: string; params?: Record<string, string> }) =>
     r.params && {
       ...r.params,
       ...(r.params.percent ? { percent: num(r.params.percent) } : {}),
+      ...(r.params.amount
+        ? { amount: amt(r.params.amount, docCurrency.value) }
+        : {}),
     }
   );
 /** Issue 258: beside its longer label the day would break at its hyphens. */
@@ -375,6 +387,13 @@ const isFigure = (key: string) =>
         data-test="doc-amounts-unchecked"
       >
         {{ t(onApproval ? 'amounts.uncheckedSigned' : 'amounts.unchecked') }}
+      </p>
+      <p
+        v-if="view.amounts.taxOnFull"
+        class="text-sm"
+        data-test="doc-amounts-tax-on-full"
+      >
+        {{ t('amounts.taxOnFull') }}
       </p>
       <p class="text-sm text-text-muted" data-test="doc-amounts-caption">
         {{ t(view.amounts.worked ? 'amounts.workedOut' : 'amounts.asEntered') }}

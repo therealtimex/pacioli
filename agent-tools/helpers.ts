@@ -1,4 +1,5 @@
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { afterTaxDiscountField } from './afterTaxDiscount';
 import { discountView } from './invoiceDiscount';
 import { journalLinksOf } from 'models/baseModels/JournalEntry/journalLinks';
 import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
@@ -402,6 +403,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await loyaltySpent(fyo, doc)),
     // Issue 245: its discount off the whole invoice, only when it has one.
     ...discountView(doc),
+    // Issue 133: and what one after tax does to the tax.
+    ...(await afterTaxDiscountField(doc)),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

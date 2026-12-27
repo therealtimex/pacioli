@@ -17,8 +17,8 @@
  * - `discountView`: the answer's `discount` block, only when there is one.
  *
  * Lead's decision (12-20): before tax only in this round. A discount after
- * tax is refused (DISCOUNT_AFTER_TAX_NOT_HERE): the tools still refuse its
- * credit notes (returns.ts), so it waits for a round that settles both.
+ * tax is refused (DISCOUNT_AFTER_TAX_NOT_HERE); an invoice that has one can be
+ * returned (issue 133, returns.ts).
  * Purchase bills are refused too (DISCOUNT_SALES_ONLY): which account a
  * discount received posts to, and a Vietnamese bill's stock cost (issue
  * 221), are still to decide.
@@ -56,7 +56,7 @@ export const DISCOUNT_HELP = {
   amount: `Issue 245, sales invoices: a discount off the whole invoice, before tax, as an amount in the invoice's currency (no more decimals than the currency has), e.g. "50.00". It comes off the lines' total after their own discounts and must be less than it; the tax is worked out on what is left. Give discountAmount or discountPercent, not both. Needs discounts on for the company (${ENABLE}); refused otherwise (DISCOUNTING_OFF, DISCOUNT_ACCOUNT_MISSING). Signed with the approval: changing it after the request makes the approval stale. The answer's \`discount\` shows it and what it took off.`,
   percent: `Issue 245, sales invoices: a discount off the whole invoice, before tax, as a percentage of the lines' total after their own discounts: a decimal string above 0 and below 100, at most 4 decimals, e.g. "10" or "2.5". Give discountPercent or discountAmount, not both. Same rules as discountAmount.`,
   afterTax:
-    "Issue 245: only false. A discount after tax can't be entered through the tools yet (DISCOUNT_AFTER_TAX_NOT_HERE): credit notes for such invoices are still refused, so it waits for a round that settles both. Invoices that already have one (a till sale, an import, a file from Frappe Books) keep it.",
+    "Issue 245: only false. A discount after tax can't be entered through the tools (DISCOUNT_AFTER_TAX_NOT_HERE): give it before tax. Invoices that already have one (a till sale, an import, a file from Frappe Books) keep it, and can be returned.",
 };
 
 export const discountInput = {
@@ -130,7 +130,7 @@ export async function discountIssues(
       refusal(
         'discountAfterTax',
         'DISCOUNT_AFTER_TAX_NOT_HERE',
-        "a discount after tax can't be entered through the tools yet: credit notes for such invoices are still refused. Give the discount before tax (leave discountAfterTax out), or ask the owner."
+        "a discount after tax can't be entered through the tools. Give the discount before tax (leave discountAfterTax out), or ask the owner."
       )
     );
   }

@@ -1384,6 +1384,12 @@ export default language({
     'amounts.discountBeforePercent':
       'Chiết khấu trên cả hóa đơn, trước thuế ({percent}%)',
     'amounts.discountAfter': 'Chiết khấu trên cả hóa đơn, sau thuế',
+    // Issue 133: worked out from the totals.
+    'amounts.discountAfterLess': 'Chiết khấu {amount} sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountAfterLessPercent': 'Chiết khấu {percent}% sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountsAfterLess': 'Các khoản chiết khấu sau thuế, đã trừ phần thuế trong đó',
+    'amounts.discountAfterFull': 'Chiết khấu sau thuế',
+    'amounts.taxOnFull': 'Thuế được tính trên giá trước khi trừ khoản chiết khấu này.',
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
@@ -3673,6 +3679,10 @@ export default language({
       'Các phiên bản Pacioli trước đã tính sai các hóa đơn bán này trong tờ khai: {netBefore} chưa thuế và {vatBefore} thuế GTGT. Nay là {net} và {vat}. Nếu bạn đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển kỳ sau ở chỉ tiêu [43], hãy kiểm tra cả các tờ khai sau đó.',
     'vatReturn.issue.SALES_BESIDE_CHARGE.lines':
       'Các phiên bản Pacioli trước đã ghi một phần của các hóa đơn bán này vào sai chỉ tiêu trong tờ khai. Tổng số không đổi: {net} chưa thuế và {vat} thuế GTGT. Nếu bạn đã nộp tờ khai kỳ này, hãy so từng chỉ tiêu với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không.',
+    'vatReturn.issue.SALES_NO_VAT_POSTED':
+      'Các dòng của những hóa đơn này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Tờ khai này không tự sửa số nào. Hãy xem lại từng hóa đơn đã xuất và hỏi kế toán xem hóa đơn đó có phải tính thuế GTGT không, trước khi nộp tờ khai, và cả khi đã nộp rồi. Trước đó đừng hủy hóa đơn nào.',
+    'vatReturn.issue.BILLS_NO_VAT_POSTED':
+      'Các dòng của những hóa đơn mua vào này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Tờ khai này không tự sửa số nào. Hãy xem hóa đơn của từng nhà cung cấp: nếu có thuế GTGT, hãy hỏi kế toán xem còn được khấu trừ không và khấu trừ thế nào. Trước đó đừng hủy hóa đơn nào.',
     'vatReturn.issue.LEFTOVER_DISCOUNT':
       'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không, nên các chỉ tiêu ở trên có thể sai. Tờ khai này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp. Nếu đã nộp tờ khai của kỳ này, cũng hãy cho kế toán xem.',
     'vatReturn.issue.BILLS_LEFTOVER_DISCOUNT':
@@ -6283,6 +6293,10 @@ export default language({
     'vat.emptyPurchase': 'Không có hóa đơn mua vào từ {from} đến {to}',
     'vat.leftover':
       'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không. Bảng kê này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp tờ khai, và cả khi đã nộp rồi.',
+    'vat.noVat.sales':
+      'Các dòng của những hóa đơn này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Bảng kê này không tự sửa số nào. Hãy xem lại từng hóa đơn đã xuất và hỏi kế toán xem hóa đơn đó có phải tính thuế GTGT không, trước khi nộp tờ khai, và cả khi đã nộp rồi. Trước đó đừng hủy hóa đơn nào.',
+    'vat.noVat.purchase':
+      'Các dòng của những hóa đơn mua vào này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Bảng kê này không tự sửa số nào. Hãy xem hóa đơn của từng nhà cung cấp: nếu có thuế GTGT, hãy hỏi kế toán xem còn được khấu trừ không và khấu trừ thế nào. Trước đó đừng hủy hóa đơn nào.',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
     'vat.inCostAll': 'Công ty không được khấu trừ khoản thuế GTGT này. Thuế đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostSome': 'Công ty không được khấu trừ {amount} trong số thuế GTGT này. Khoản đó đã tính vào chi phí hoặc giá gốc.',
@@ -11072,6 +11086,14 @@ export default language({
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',
     'contractorVat.aboveBatch':
       'Cần xem lại {count} chứng từ. Thuế GTGT trên các chứng từ này có thể không được tính vào tờ khai thuế GTGT.',
+    'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
+    'maybeTwice.above':
+      'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
+    'maybeTwice.batch':
+      'Nếu hàng trong lô này đã được lập hóa đơn hoặc xuất kho trước đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào.',
+    'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
+    'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
+    'maybeTwice.document': '{name} ngày {date}',
     'billedTwice.title': 'Khách hàng có thể bị tính tiền hai lần',
     'billedTwice.above':
       'Một hóa đơn khác có cùng mặt hàng hoặc dịch vụ cho cùng kỳ. Hãy so sánh hai hóa đơn trước khi quyết định.',

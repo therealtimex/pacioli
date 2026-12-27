@@ -370,7 +370,7 @@ test('sweep: a partial credit note takes an invoice-level discount amount', asyn
   t.end();
 });
 
-test('sweep: discount after tax remains refused by the credit-note tool', async (t) => {
+test('issue 133: a discount after tax can be returned through the tool', async (t) => {
   const draft = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'RD Party',
     account: 'Debtors',
@@ -382,7 +382,7 @@ test('sweep: discount after tax remains refused by the credit-note tool', async 
   await draft.runFormulas();
   await draft.sync();
   await post('SalesInvoice', draft.name!);
-  const refused = await call('create_draft_credit_note', {
+  const { result } = await call('create_draft_credit_note', {
     idempotencyKey: `rd2-after-tax-${++seq}`,
     agentId: 'rd2-agent',
     reason: 'rd2 test',
@@ -390,20 +390,12 @@ test('sweep: discount after tax remains refused by the credit-note tool', async 
     invoiceType: 'SalesInvoice',
     invoice: draft.name,
     date: '2026-03-20',
-  }).then(
-    () => null,
-    (error: Any) => error
-  );
-  t.ok(refused, 'the tool refused the note');
-  t.match(
-    String(refused?.message),
-    /applies its discount after tax; credit notes for such invoices can’t be made by your agent yet\. Ask the accountant how to record what is given back/,
-    'the reason is clear, with a way on'
-  );
-  t.notOk(
-    /team\/|\blead\b|finding/.test(String(refused?.message)),
-    'and nothing in it is only for us (task cl1)'
-  );
+  });
+  const note = result as Any;
+  // 500 + 9% = 545, less 5% of that.
+  t.equal(note.grandTotal, '-517.75', 'all of it');
+  t.deepEqual(note.discount.afterTax, true, 'after tax, as the invoice');
+  t.deepEqual(note.afterTaxDiscount, { tax: 'less' }, 'posted without the tax in it');
   t.end();
 });
 

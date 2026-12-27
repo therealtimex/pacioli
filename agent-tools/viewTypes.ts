@@ -232,6 +232,18 @@ export interface ApprovalTaxRate {
   rates: { rate: number; base: string | null; amount: string }[] | null;
 }
 
+/**
+ * Issue 133: an invoice's discount after tax (afterTaxDiscount.ts). `tax`:
+ * `less`, it posts without the tax in it; `full`, the tax is on the price
+ * before it (an invoice from before issue 122, and its credit notes);
+ * `none`, there is no tax in it. `rest`: a credit note that takes what the
+ * ones before it left, so not the amount or percentage it says.
+ */
+export interface AfterTaxDiscount {
+  tax: 'less' | 'full' | 'none';
+  rest?: true;
+}
+
 /** Issue 318: one signed line on an account in another currency. */
 export interface ForeignLineView {
   account: string;
@@ -1204,6 +1216,8 @@ export interface ApprovalView extends RulesView {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /** Issue 133: with a discount after tax, likewise beside what is signed. */
+  afterTaxDiscount?: AfterTaxDiscount;
   /**
    * Issue 318: a journal entry's lines in another currency, read from the
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
@@ -1324,6 +1338,8 @@ export interface ApprovalView extends RulesView {
   billedAgain?: BilledAgainView;
   /** Issue 258: a recurring sale's period billed by hand too. Display only. */
   billedTwice?: BilledTwiceView;
+  /** Issue 405: its goods may be invoiced or shipped already. Display only. */
+  maybeTwice?: MaybeTwiceView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -1959,6 +1975,24 @@ export interface BilledAgainView {
   words: { en: string; vi: string; pl: string };
 }
 
+/** Issue 405: agent-tools/maybeTwice.ts, on a draft made from a shipment or
+ * an invoice: `documents` are of the draft's own type, posted. */
+export interface MaybeTwiceView {
+  of: 'SalesInvoice' | 'Shipment';
+  count: number;
+  /** At most five, the nearest to the source's day first. */
+  documents: {
+    name: string;
+    date: string;
+    items: string[];
+    words: { en: string; vi: string; pl: string };
+    /** The words without what to do, for a batch, which is decided whole. */
+    fact: { en: string; vi: string; pl: string };
+  }[];
+  /** Those after the five. */
+  others?: { name: string; date: string }[];
+}
+
 /** Issue 258: agent-tools/billedTwice.ts, on a draft sale. */
 export interface BilledTwiceView {
   /** This draft is the recurring sale; else it was entered by hand. */
@@ -2206,6 +2240,8 @@ export interface BatchItemView extends DocumentFacts {
    * the posting or the signature.
    */
   taxRates?: ApprovalTaxRate[];
+  /** Issue 133: with a discount after tax, likewise beside what is signed. */
+  afterTaxDiscount?: AfterTaxDiscount;
   /**
    * Issue 318: a journal entry's lines in another currency, read from the
    * signed snapshot (foreignLines.ts). Display only, as `taxRates`.
@@ -2792,6 +2828,8 @@ export interface BatchView extends RulesView {
   billedAgains?: ({ schemaName: string; name: string } & BilledAgainView)[];
   /** Issue 258: as billedTwice, by document. Display only. */
   billedTwices?: ({ schemaName: string; name: string } & BilledTwiceView)[];
+  /** Issue 405: as maybeTwice, by document. Display only. */
+  maybeTwices?: ({ schemaName: string; name: string } & MaybeTwiceView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */

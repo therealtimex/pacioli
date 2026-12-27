@@ -2,7 +2,8 @@
 /**
  * Issue 388: invoices from Frappe Books whose sums at each VAT rate, or line
  * of business, are wrong by a discount that was never charged. On the VAT
- * lists and a household's tax and returns; no figure is changed.
+ * lists and a household's tax and returns; no figure is changed. Issue 133:
+ * also, on the VAT lists, invoices with a rate and no VAT in the books.
  */
 import Notice from './ui/Notice.vue';
 

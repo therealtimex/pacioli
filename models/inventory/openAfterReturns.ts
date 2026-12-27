@@ -18,6 +18,7 @@ import { decimalsOf } from './valuation';
 import { correctedAll, entriesOnOpenGoods } from './wrongAmountsCorrected';
 import { settleOpen } from './wrongAmountsParts';
 import type { WrongAmounts } from './wrongAmountsParts';
+import { entriesFor, sharesOf } from './wrongAmountsShares';
 
 export interface OpenAfterReturn {
   receipt: string;
@@ -77,7 +78,11 @@ export async function withEntries(
   if (!lines.length) return [];
   const entries = await entriesOnOpenGoods(fyo, toDate);
   const least = 10 ** -decimalsOf(fyo);
-  for (const [line, { off, open }] of correctedAll(fyo, lines, entries)) {
+  const shares = sharesOf(fyo, lines, entries);
+  const its = correctedAll(fyo, lines, entries, (line, of) =>
+    entriesFor(line, of, shares)
+  );
+  for (const [line, { off, open }] of its) {
     const amount = off?.[0].amount ?? open[0]?.amount;
     // Each document's amount is rounded.
     const count = line.documents.length + line.returns.length + 1;
