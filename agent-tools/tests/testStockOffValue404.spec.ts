@@ -130,7 +130,7 @@ test('404: no units left but a value, with more of the goods elsewhere', async (
   t.notEqual(noGoods.rows[0].elsewhere[0], c.g.location, 'another warehouse');
   t.match(
     noGoods.words.en,
-    /^No goods left, but still a value: 1, 100,000 đồng in all\./
+    /^No goods left, but still a value: 100,000 đồng in all \(lines: 1\)\./
   );
   t.match(noGoods.words.vi, /100\.000 đồng/, 'in vi');
   t.match(noGoods.words.pl, /razem 100[ \u00a0\u202f]000 đồng/, 'in pl');
@@ -166,7 +166,10 @@ test('404: a value below zero is said apart, with its sign', async (t) => {
   const got = await off(c);
   t.notOk(got.noGoods, 'not among those above zero');
   t.equal(got.noGoodsBelow.amount, '-100000.00');
-  t.match(got.noGoodsBelow.words.en, /below zero: 1, 100,000 đồng in all/);
+  t.match(
+    got.noGoodsBelow.words.en,
+    /below zero: 100,000 đồng in all \(lines: 1\)/
+  );
   t.end();
 });
 

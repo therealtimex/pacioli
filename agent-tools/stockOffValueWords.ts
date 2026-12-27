@@ -24,19 +24,19 @@ export const STOCK_OFF_WORDS: Record<
   { en: string; vi: string; pl: string }
 > = {
   noGoods: {
-    en: 'No goods left, but still a value: {count}, {amount} in all. Stock is too high by it and so is the profit, unless part of it belongs to the same goods in another warehouse.',
-    vi: 'Đã hết hàng nhưng vẫn còn giá trị: {count}, tổng cộng {amount}. Hàng tồn kho và lợi nhuận đang cao hơn thực tế đúng bằng số đó, trừ khi một phần thuộc về cùng mặt hàng ở kho khác.',
-    pl: 'Towaru już nie ma, a wartość została: {count}, razem {amount}. O tyle za wysokie są zapasy i zysk, chyba że część należy do tego samego towaru w innym magazynie.',
+    en: 'No goods left, but still a value: {amount} in all (lines: {count}). Stock is too high by it and so is the profit, unless part of it belongs to the same goods in another warehouse.',
+    vi: 'Đã hết hàng nhưng vẫn còn giá trị: tổng cộng {amount} (số dòng: {count}). Hàng tồn kho và lợi nhuận đang cao hơn thực tế đúng bằng số đó, trừ khi một phần thuộc về cùng mặt hàng ở kho khác.',
+    pl: 'Towaru już nie ma, a wartość została: razem {amount} (pozycje: {count}). O tyle za wysokie są zapasy i zysk, chyba że część należy do tego samego towaru w innym magazynie.',
   },
   noGoodsBelow: {
-    en: 'No goods left, but a value below zero: {count}, {amount} in all. Stock is too low by it and so is the profit, unless part of it belongs to the same goods in another warehouse.',
-    vi: 'Đã hết hàng nhưng còn giá trị âm: {count}, tổng cộng {amount}. Hàng tồn kho và lợi nhuận đang thấp hơn thực tế đúng bằng số đó, trừ khi một phần thuộc về cùng mặt hàng ở kho khác.',
-    pl: 'Towaru już nie ma, a została wartość poniżej zera: {count}, razem {amount}. O tyle za niskie są zapasy i zysk, chyba że część należy do tego samego towaru w innym magazynie.',
+    en: 'No goods left, but a value below zero: {amount} in all (lines: {count}). Stock is too low by it and so is the profit, unless part of it belongs to the same goods in another warehouse.',
+    vi: 'Đã hết hàng nhưng còn giá trị âm: tổng cộng {amount} (số dòng: {count}). Hàng tồn kho và lợi nhuận đang thấp hơn thực tế đúng bằng số đó, trừ khi một phần thuộc về cùng mặt hàng ở kho khác.',
+    pl: 'Towaru już nie ma, a została wartość poniżej zera: razem {amount} (pozycje: {count}). O tyle za niskie są zapasy i zysk, chyba że część należy do tego samego towaru w innym magazynie.',
   },
   belowNothing: {
-    en: 'Goods in stock with a value below zero: {count}, {amount} in all. Stock is too low by more than that, as the goods are worth something, and too much was booked as cost.',
-    vi: 'Hàng còn trong kho nhưng giá trị âm: {count}, tổng cộng {amount}. Hàng tồn kho đang thấp hơn thực tế nhiều hơn số đó, vì hàng vẫn có giá trị, và giá vốn đã ghi quá cao.',
-    pl: 'Towar na stanie o wartości poniżej zera: {count}, razem {amount}. Zapasy są za niskie o więcej niż ta kwota, bo towar jest coś wart, a w koszty wpisano za dużo.',
+    en: 'Goods in stock with a value below zero: {amount} in all (lines: {count}). Stock is too low by more than that, as the goods are worth something, and too much was booked as cost.',
+    vi: 'Hàng còn trong kho nhưng giá trị âm: tổng cộng {amount} (số dòng: {count}). Hàng tồn kho đang thấp hơn thực tế nhiều hơn số đó, vì hàng vẫn có giá trị, và giá vốn đã ghi quá cao.',
+    pl: 'Towar na stanie o wartości poniżej zera: razem {amount} (pozycje: {count}). Zapasy są za niskie o więcej niż ta kwota, bo towar jest coś wart, a w koszty wpisano za dużo.',
   },
   fewerThanNone: {
     en: 'More goods went out than had come in by {date}: {count}. A receipt is missing, or has a later date. Show it to your accountant before you close the year.',
