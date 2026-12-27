@@ -159,7 +159,11 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { isStockSchema, serializeStockDocument } from './stock';
 import { documentRate, vndRateInput } from '../vndRate';
-import { assertAnswersKnownOf } from '../asking/beside';
+import {
+  answersToTellAfterCancel,
+  assertAnswersKnownOf,
+  assertAnswersKnownToCancel,
+} from '../asking/beside';
 import { companyPartyAccounts } from './tillSettings';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
@@ -2545,13 +2549,20 @@ const cancelInput = s.object({
   ...writeFields,
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Record type of the posted document to cancel.'),
   name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001", "JV-1001".' }),
+  toldReplies: s.optional(
+    s.array(s.int({ min: 1, max: 1_000_000 }), {
+      max: 200,
+      description:
+        'After ANSWER_SINCE_APPROVAL: the numbers of the answers the Human (never a Delegate) has heard word for word, and after hearing them said to cancel as approved. Never one that you haven\'t told them. For one whose words you don\'t have, see submit_document.',
+    })
+  ),
 });
 
 export const cancelDocument: WriteTool = {
   name: 'cancel_document',
   kind: 'write',
   description:
-    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment, JournalEntry or stock document (Shipment, PurchaseReceipt, StockMovement): the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. Issue 328: the last decision counts, so an approved cancel that was rejected later is refused too (APPROVAL_REJECTED); details.rejected, askAgainFrom and next say how to go on, as request_approval describes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval. A sales invoice that redeemed loyalty points gives `loyaltyProgram` (name, enabledBefore, enabled, used, maximumUse, message): one use comes back, and the program is switched back on only when its use limit switched it off; one switched off otherwise stays off. Issue 281: the cancel of a stock document, or of a purchase invoice whose VAT or discount went into its goods\' cost, can be refused with details.cancelFirst, as request_approval says, when goods went out since the approval; and its result names every later document that keeps a cost that counted it, as of now (`keepsCost`): tell the Human `keepsCostNote`.',
+    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment, JournalEntry or stock document (Shipment, PurchaseReceipt, StockMovement): the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. Issue 328: the last decision counts, so an approved cancel that was rejected later is refused too (APPROVAL_REJECTED); details.rejected, askAgainFrom and next say how to go on, as request_approval describes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval. A sales invoice that redeemed loyalty points gives `loyaltyProgram` (name, enabledBefore, enabled, used, maximumUse, message): one use comes back, and the program is switched back on only when its use limit switched it off; one switched off otherwise stays off. Issue 281: the cancel of a stock document, or of a purchase invoice whose VAT or discount went into its goods\' cost, can be refused with details.cancelFirst, as request_approval says, when goods went out since the approval; and its result names every later document that keeps a cost that counted it, as of now (`keepsCost`): tell the Human `keepsCostNote`. ANSWER_SINCE_APPROVAL (issue 310): somebody answered a question about the document, and whoever approved cancelling it wasn\'t shown the answer; or they were, and the owner has since taken back that it belongs there (`takenBack`). Nothing was cancelled and the approval stays valid. Tell the Human, also when a Delegate approved it, what the answer says, word for word, and wait. Pass its number in `toldReplies`, with a new idempotencyKey, only after they have said, after hearing it, to cancel as approved. If they don\'t, don\'t cancel. With `approvalStale` on the document, and no `toldReplies` in `details`, that approval can\'t cancel it any more: tell the Human the answer, and ask for approval again. `answersToTell` in a result: this call finished a cancellation that had broken off, and such an answer had come: tell the Human.',
   input: cancelInput,
   async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
     const { fyo } = ctx;
@@ -2563,8 +2574,10 @@ export const cancelDocument: WriteTool = {
     if (doc.cancelled) {
       const used = resumed ? await approvalForPosted(fyo, doc, 'cancel', call.key) : null;
       if (resumed && used) {
+        // Issue 310: it is only finished; an answer is named, never a refusal.
+        const answers = await answersToTellAfterCancel(fyo, doc, used.id, input.toldReplies);
         await markConsumed(fyo, used.id, { agentId: input.agentId, key: call.key });
-        return { result: await submitResult(fyo, doc, used.id, null), reference: call.reference };
+        return { result: { ...(await submitResult(fyo, doc, used.id, null)), ...answers }, reference: call.reference };
       }
       throw conflict(`${input.schemaName} ${input.name} is already cancelled; nothing was changed`, {
         field: 'name',
@@ -2579,6 +2592,8 @@ export const cancelDocument: WriteTool = {
       );
     }
 
+    // Issue 310: an answer that whoever approved cancelling it wasn't shown.
+    await assertAnswersKnownToCancel(fyo, doc, input.toldReplies);
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
     // agent r214 (#82 S4 2, Product/UX): a redemption's cancel says what
     // its program is now, so the agent needn't read it again.

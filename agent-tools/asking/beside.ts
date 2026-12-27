@@ -228,25 +228,36 @@ export interface OpenApprovals {
   batch?: string;
 }
 
+type PostOrCancel = 'submit' | 'cancel';
+
 /**
- * The approvals that could post it now, alone or in a batch: approved, not
- * used, and for the document as it is. All of them must have shown an answer.
+ * The approvals that could post it now, alone or in a batch, or cancel it:
+ * approved, not used, and for the document as it is. All of them must have
+ * shown an answer. A batch only ever posts.
  */
-async function openApprovals(fyo: Fyo, doc: Doc): Promise<OpenApprovals> {
+async function openApprovals(
+  fyo: Fyo,
+  doc: Doc,
+  action: PostOrCancel = 'submit'
+): Promise<OpenApprovals> {
   const { schemaName, name } = doc as DocumentRef;
   const singles = (
-    await listApprovalRecords(fyo, { schemaName, name, action: 'submit' })
+    await listApprovalRecords(fyo, { schemaName, name, action })
   ).filter((a) => a.status === 'approved' && !a.consumedAt);
   const all = singles.map((of) => ({ id: of.id, of: of as Stored }));
-  for (const row of await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
-    fields: ['*'],
-    filters: { referenceType: schemaName, referenceName: name },
-  })) {
+  const inBatches =
+    action === 'submit'
+      ? await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+          fields: ['*'],
+          filters: { referenceType: schemaName, referenceName: name },
+        })
+      : [];
+  for (const row of inBatches) {
     const item = rowToItem(row);
     const batch = item.consumedAt ? null : await getBatch(fyo, item.batch);
     if (batch?.status === 'approved') all.push({ id: batch.id, of: item });
   }
-  const now = approvalContent(doc, 'submit');
+  const now = approvalContent(doc, action);
   const current = all.filter((a) => contentMatches(a.of, now));
   // If none is current the gate refuses, and says why. The answer is told
   // first all the same, but never as if the owner's yes could post it.
@@ -296,25 +307,26 @@ const takenBack = (r: Beside, d: DocumentRef, ids?: string[]): boolean =>
       (r.state !== 'tied' || r.message !== s.message)
   );
 
+type Unknown = DocumentRef & {
+  answers: number[];
+  takenBack?: number[];
+  approvalStale?: true;
+};
+
 /**
- * Throws if there is an answer that wasn't shown to whoever approved it, or
+ * The documents with an answer that wasn't shown to whoever approved it, or
  * that was and has been taken back, and that the owner hasn't been told either
- * (`told`, as the agent says). Before anything is posted. Without an approval
- * the gate refuses by itself.
+ * (`told`, as the agent says).
  */
-export async function assertAnswersKnown(
+async function answersUnknown(
   fyo: Fyo,
   documents: DocumentRef[],
   told: number[] | null | undefined,
   approvals: (d: DocumentRef) => Promise<OpenApprovals>
-): Promise<void> {
+): Promise<{ unknown: Unknown[]; batch?: string }> {
   const kept = documents.length ? await readKept(fyo) : null;
-  if (!kept?.answers.length) return;
-  const unknown: (DocumentRef & {
-    answers: number[];
-    takenBack?: number[];
-    approvalStale?: true;
-  })[] = [];
+  const unknown: Unknown[] = [];
+  if (!kept?.answers.length) return { unknown };
   let batch: string | undefined;
   const beside = answersOf(kept, documents);
   for (const d of documents) {
@@ -341,12 +353,14 @@ export async function assertAnswersKnown(
         ...(stale ? { approvalStale: true as const } : {}),
       });
   }
-  if (!unknown.length) return;
-  const all = [...new Set(unknown.flatMap((u) => u.answers))];
-  const why = unknown.map((u) => {
+  return { unknown, batch };
+}
+
+const whyUnknown = (unknown: Unknown[], approved = 'approved it') =>
+  unknown.map((u) => {
     const unseen = u.answers.filter((n) => !u.takenBack?.includes(n));
     return [
-      `${u.schemaName} ${u.name}: whoever approved it`,
+      `${u.schemaName} ${u.name}: whoever ${approved}`,
       unseen.length ? ` wasn't shown answer ${unseen.join(', ')}` : '',
       unseen.length && u.takenBack ? ', and' : '',
       u.takenBack
@@ -356,6 +370,26 @@ export async function assertAnswersKnown(
         : '',
     ].join('');
   });
+
+/**
+ * Throws if there is such an answer. Before anything is posted. Without an
+ * approval the gate refuses by itself.
+ */
+export async function assertAnswersKnown(
+  fyo: Fyo,
+  documents: DocumentRef[],
+  told: number[] | null | undefined,
+  approvals: (d: DocumentRef) => Promise<OpenApprovals>
+): Promise<void> {
+  const { unknown, batch } = await answersUnknown(
+    fyo,
+    documents,
+    told,
+    approvals
+  );
+  if (!unknown.length) return;
+  const all = [...new Set(unknown.flatMap((u) => u.answers))];
+  const why = whyUnknown(unknown);
   if (unknown.every((u) => u.approvalStale))
     throw new AgentToolError(
       'ANSWER_SINCE_APPROVAL',
@@ -391,3 +425,69 @@ export const assertAnswersKnownOf = (
     told,
     () => openApprovals(fyo, doc)
   );
+
+const refOf = (doc: Doc): DocumentRef => ({
+  schemaName: doc.schemaName,
+  name: doc.name!,
+});
+const TELL =
+  "Tell the owner what it says, word for word (list_questions has it), and wait. One whose text isn't there (onlyOwner, or an older one): you don't have its words, so tell the owner its number and that it is on the page “People your agent may ask”; they read it there";
+
+/** The same for a posted document that is about to be cancelled. */
+export async function assertAnswersKnownToCancel(
+  fyo: Fyo,
+  doc: Doc,
+  told: number[] | null | undefined
+): Promise<void> {
+  const { unknown } = await answersUnknown(fyo, [refOf(doc)], told, () =>
+    openApprovals(fyo, doc, 'cancel')
+  );
+  if (!unknown.length) return;
+  const [{ answers, approvalStale }] = unknown;
+  const why = whyUnknown(unknown, 'approved cancelling it').join('');
+  if (approvalStale)
+    throw new AgentToolError(
+      'ANSWER_SINCE_APPROVAL',
+      `${why}. Nothing was cancelled, and that approval can't cancel it any more, whatever the owner says to the answer: it doesn't cover the document as it is now. ${TELL}. If they still want it cancelled, ask for that approval again (request_approval with action "cancel"). The owner decides there, with the answers that belong to it on the page.`,
+      { documents: unknown }
+    );
+  throw new AgentToolError(
+    'ANSWER_SINCE_APPROVAL',
+    `${why}. Nothing was cancelled: the document stays posted, and the approval stays valid. ${TELL} and then say whether to cancel. Only after a Human has heard it and said to cancel as approved, call again with toldReplies [${answers.join(
+      ', '
+    )}] and a new idempotencyKey. If they don't, don't cancel.`,
+    { documents: unknown, toldReplies: answers }
+  );
+}
+
+export interface AnswersToTell {
+  answers: number[];
+  message: string;
+}
+
+/**
+ * For a cancellation that broke off after the books had it, and is only
+ * finished now: refusing would leave it between two states, so the answer is
+ * named with the result. Absent with none.
+ */
+export async function answersToTellAfterCancel(
+  fyo: Fyo,
+  doc: Doc,
+  approval: string,
+  told: number[] | null | undefined
+): Promise<{ answersToTell?: AnswersToTell }> {
+  const { unknown } = await answersUnknown(fyo, [refOf(doc)], told, () =>
+    Promise.resolve({ ids: [approval] })
+  );
+  if (!unknown.length) return {};
+  const why = whyUnknown(unknown, 'approved cancelling it').join('');
+  return {
+    answersToTell: {
+      answers: unknown[0].answers,
+      message: `${why}. The document was cancelled already when this call broke off, so it was only finished now. ${TELL.replace(
+        ', and wait',
+        ''
+      )}. If it shouldn't have been cancelled, it has to be entered again, with its own approval.`,
+    },
+  };
+}
