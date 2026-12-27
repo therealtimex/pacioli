@@ -362,7 +362,7 @@ test('208: an issue with a “To” location, at every month’s end', async (t)
       'what to do, and nothing of a correction'
     );
     t.notOk(
-      /They don’t explain|These movements took goods from/.test(words.en)
+      /They don’t explain|goods from|corrected them already/.test(words.en)
     );
   }
   // Really moved there, and sold from there since.
@@ -378,7 +378,7 @@ test('208: an issue with a “To” location, at every month’s end', async (t)
   const part = (await off(c)).notInAccounts;
   t.equal(part.difference, '250000.00');
   t.match(part.words.en, /They don’t explain all of it: 50,000 đồng is left/);
-  t.ok(part.steps.en.includes(STOCK_OFF_WORDS.corrected.en), 'it can be done');
+  t.ok(part.words.en.endsWith(STOCK_OFF_WORDS.corrected.en), 'it can be done');
   t.match(part.steps.en, /What is left can be on purpose/);
   t.equal(await off(c, '2026-11-30'), null, 'and no longer each month');
   await byHand(c, 250, '2026-11-26');
@@ -409,7 +409,7 @@ test('208: a receipt with a “From” location, and the two that cancel out', a
   const out = await oneWay(c, A, 'MaterialIssue', 3, [here, 'Kho B']);
   t.equal(await off(c, '2026-11-30'), null, 'two kinds: not each month');
   const both = (await off(c)).notInAccounts;
-  t.ok(both.steps.en.endsWith(STOCK_OFF_WORDS.corrected.en), 'it can be done');
+  t.ok(both.words.en.endsWith(STOCK_OFF_WORDS.corrected.en), 'it can be done');
   t.deepEqual(
     [both.difference, both.explained, both.count],
     ['0.00', '0.00', 2]
@@ -436,6 +436,7 @@ test('404: a difference nothing explains is a question, at a year’s end', asyn
     { difference: '-70000.00', words: undefined, steps: undefined },
     'no movement to name'
   );
+  t.match(got.notInAccounts.words.en, /It can be on purpose\.$/);
   t.match(got.notInAccounts.steps.en, /The difference can be on purpose/);
   t.match(
     got.notInAccounts.words.en,

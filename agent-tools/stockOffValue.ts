@@ -211,11 +211,11 @@ async function notInAccounts(
     steps.push(W.unexplainedSteps);
   } else {
     steps.push(W.closedFirst);
-    if (!isWhole) steps.push(W.corrected);
     if (!isNone(left)) {
       words.push(fillReturnWords(W.left, { left: amountIn(fyo, left.abs()) }));
       steps.push(W.leftSteps);
     }
+    if (!isWhole) words.push(W.corrected);
   }
   return {
     difference: moneyToString(difference),

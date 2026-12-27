@@ -49,9 +49,9 @@ export const STOCK_OFF_WORDS: Record<
     pl: 'Towar na stanie o wartości poniżej zera: razem {amount} (pozycje: {count}). Zapasy są za niskie o więcej niż ta kwota, bo towar jest coś wart, a w koszty wpisano za dużo.',
   },
   fewerThanNone: {
-    en: 'More goods went out than had come in by {date} (lines: {count}). A receipt is missing or has a later date, or they went out from another warehouse. Show it to your accountant before you close the year.',
-    vi: 'Đến ngày {date}, hàng xuất ra nhiều hơn hàng đã nhập vào (số dòng: {count}). Có thể thiếu phiếu nhập, phiếu nhập ghi ngày muộn hơn, hoặc hàng được xuất từ kho khác. Hãy cho kế toán xem trước khi khóa sổ năm.',
-    pl: 'Do {date} wydano więcej towaru, niż przyjęto (pozycje: {count}). Brakuje przyjęcia, ma ono późniejszą datę albo towar wydano z innego magazynu. Pokaż to księgowemu, zanim zamkniesz rok.',
+    en: 'More goods went out than had come in by {date} (lines: {count}). A receipt is missing or has a later date, or they went out from another warehouse. Show it to your accountant.',
+    vi: 'Đến ngày {date}, hàng xuất ra nhiều hơn hàng đã nhập vào (số dòng: {count}). Có thể thiếu phiếu nhập, phiếu nhập ghi ngày muộn hơn, hoặc hàng được xuất từ kho khác. Hãy cho kế toán xem.',
+    pl: 'Do {date} wydano więcej towaru, niż przyjęto (pozycje: {count}). Brakuje przyjęcia, ma ono późniejszą datę albo towar wydano z innego magazynu. Pokaż to księgowemu.',
   },
   ask: {
     en: 'Ask your accountant before you close the year.',
@@ -139,13 +139,13 @@ export const STOCK_OFF_WORDS: Record<
     pl: 'To, co zostaje, może być celowe, jeśli część towaru prowadzisz w księgach bez ilości. Jeśli nie, zwykle jest to zapis wprost na koncie zapasów: pokaż go księgowemu.',
   },
   unexplained: {
-    en: 'Pacioli finds no movement that explains it.',
-    vi: 'Pacioli không tìm thấy phiếu kho nào giải thích phần chênh này.',
-    pl: 'Pacioli nie znajduje ruchu, który to wyjaśnia.',
+    en: 'Pacioli finds no movement that explains it. It can be on purpose.',
+    vi: 'Pacioli không tìm thấy phiếu kho nào giải thích phần chênh này. Có thể đây là chủ ý.',
+    pl: 'Pacioli nie znajduje ruchu, który to wyjaśnia. Może to być celowe.',
   },
   unexplainedSteps: {
-    en: 'The difference can be on purpose, if you keep goods in the accounts without counting units, or if another account was set as the stock account. If not, it is often an entry made straight on a stock account: show it to your accountant before you close the year.',
-    vi: 'Phần chênh có thể là chủ ý, nếu bạn theo dõi hàng trên sổ kế toán mà không theo số lượng, hoặc nếu tài khoản hàng tồn kho đã được đổi sang tài khoản khác. Nếu không, thường là do một bút toán ghi thẳng vào tài khoản hàng tồn kho: hãy cho kế toán xem trước khi khóa sổ năm.',
-    pl: 'Różnica może być celowa, jeśli część towaru prowadzisz w księgach bez ilości albo jeśli jako konto zapasów ustawiono inne konto. Jeśli nie, zwykle jest to zapis wprost na koncie zapasów: pokaż go księgowemu, zanim zamkniesz rok.',
+    en: 'The difference can be on purpose, if you keep goods in the accounts without counting units, or if another account was set as the stock account. If not, it is often an entry made straight on a stock account: show it to your accountant.',
+    vi: 'Phần chênh có thể là chủ ý, nếu bạn theo dõi hàng trên sổ kế toán mà không theo số lượng, hoặc nếu tài khoản hàng tồn kho đã được đổi sang tài khoản khác. Nếu không, thường là do một bút toán ghi thẳng vào tài khoản hàng tồn kho: hãy cho kế toán xem.',
+    pl: 'Różnica może być celowa, jeśli część towaru prowadzisz w księgach bez ilości albo jeśli jako konto zapasów ustawiono inne konto. Jeśli nie, zwykle jest to zapis wprost na koncie zapasów: pokaż go księgowemu.',
   },
 };
