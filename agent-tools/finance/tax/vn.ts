@@ -344,7 +344,7 @@ export const VN_SOURCES = {
   insuranceWeekend:
     'Whether a Saturday or Sunday moves this day is not confirmed (accountant question VN-Q16): the day itself is used, never a later one.',
   pitQuarterly:
-    'Circular 89/2026/TT-BTC Art. 22.1(a): salary PIT is declared by quarter (whether a monthly filing remains is accountant question VN-Q17)',
+    'Circular 89/2026/TT-BTC Art. 22.1(a): salary PIT is declared by quarter',
   lateTax: 'Law 108/2025/QH15 Art. 16: 0.03% a day of the tax paid late',
   lateInsurance:
     'Social Insurance Law 41/2024/QH15: 0.03% a day of the insurance paid late',
