@@ -269,7 +269,7 @@ withCompany('378: once per company file', async (t, c) => {
   await c.knex('AuditRecord').where(MARK).delete();
   await needed(c).update({ value: '0.4.40' });
   await c.knex.raw(
-    "CREATE TRIGGER no_mark BEFORE INSERT ON AuditRecord WHEN NEW.source = 'pacioli:issue-378' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END"
+    "CREATE TEMP TRIGGER no_mark BEFORE INSERT ON AuditRecord WHEN NEW.source = 'pacioli:issue-378' BEGIN SELECT RAISE(ABORT, 'refused for the test'); END"
   );
   try {
     const e = await refusal(() => rulesInForce(c.fyo));

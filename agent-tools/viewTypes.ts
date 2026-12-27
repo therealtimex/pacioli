@@ -4473,8 +4473,32 @@ export interface CompanyCopyView {
   waitsFor?: 'keys' | 'passkeys';
 }
 
+/**
+ * Issue 361: what the figures are read by, beside the documents
+ * (backend/database/recordTables.ts), in kinds that a person knows.
+ */
+export type BasicKind =
+  | 'account'
+  | 'tax'
+  | 'party'
+  | 'address'
+  | 'item'
+  | 'bankLine'
+  /** Also until when the books are closed. */
+  | 'log'
+  | 'setting'
+  /** Fixed assets, and costs that are spread over months. */
+  | 'asset'
+  /** What the owner decided, answered or filed for a tax or a report. */
+  | 'decision'
+  /** Leases, property, funds, grants, shares, payroll, loyalty points. */
+  | 'other';
 /** Issue 361: a document that was changed outside Pacioli, or its rows. */
 export interface ChangedOutside {
+  /** It is no document, but one of these: of no date, unless it has its own. */
+  basic?: BasicKind;
+  /** Of a changed one: `Table.column`, where the record keeps what it held. */
+  columns?: string[];
   /** Null: rows that name no document. */
   schemaName: string | null;
   name: string | null;
@@ -4567,8 +4591,10 @@ export interface BooksCheckView {
   lastClean: string | null;
   /** The first check that found what is open. */
   foundAt: string | null;
-  /** How many documents; `documents` has the first 50. */
+  /** How many documents and basics; `documents` has the first 50. */
   count: number;
+  /** How many of them are basics (`ChangedOutside.basic`); they come first. */
+  basics: number;
   /** One of them is rows that name no document. */
   unnamed: boolean;
   documents: ChangedOutside[];
@@ -4598,6 +4624,26 @@ export interface ChangedOutsideMore extends ChangedOutside {
   /** The approval that has its rows as they were approved. */
   approval: string | null;
   batch: string | null;
+  /**
+   * **For the owner's own page alone** (server/routes/booksCheck.ts): tax
+   * numbers and bank accounts are in it.
+   */
+  values?: BasicValues[];
+  /** A customer, and no supplier: nobody pays them by what was changed. */
+  customerOnly?: true;
+}
+/** Of a basic: what a row held and holds, only what differs. */
+export interface BasicValues {
+  table: string;
+  what: 'changed' | 'missing' | 'added';
+  /** Null: it wasn't there, or the record can't say it any more. */
+  was: Record<string, string | number> | null;
+  is: Record<string, string | number> | null;
+  /**
+   * Columns that held something else, which the record doesn't say: who or
+   * where a person is, their numbers, and words of their own.
+   */
+  notKept?: string[];
 }
 export interface BooksCheckPage extends BooksCheckView {
   /** The oldest Pacioli that opens the company once the record was on. */
@@ -4614,6 +4660,8 @@ export interface BooksCheckPage extends BooksCheckView {
 export interface ChangedAtClosing {
   /** Of those that concern the closed days. */
   count: number;
+  /** How many of them are no documents but basics. */
+  basics?: number;
   /** More were open than the record keeps by name. */
   atLeast?: true;
   unnamed: boolean;
@@ -4626,6 +4674,8 @@ export interface ChangedAtClosing {
 /** Issue 361: in every agent answer while a finding is open. */
 export interface BooksChanged {
   documents: number;
+  /** Accounts, tax rates, parties, settings and the like. */
+  basics?: number;
   months: string[];
   /** One has no usable date: it may concern any period. */
   undated?: true;

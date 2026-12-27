@@ -21,6 +21,7 @@ import {
   groupsOf,
   hasLinks,
   INTERRUPTED,
+  isOfRecord,
   LedgerLink,
   LedgerTable,
   LINES_OF,
@@ -40,13 +41,26 @@ import {
   tablesOf,
   Where,
 } from './ledgerRecord';
+import {
+  BookTable,
+  hasPrivateName,
+  Held,
+  heldOf,
+  isBookTable,
+  isWithValue,
+} from './recordTables';
+import { RowKeys } from './rowKeys';
 
 /** A row that isn't as Pacioli wrote it. */
 export interface RowFinding {
   what: 'changed' | 'missing' | 'added';
   table: LedgerTable;
   row: string;
-  /** The document that the row was of, and its date there. */
+  /**
+   * The document that the row was of, and its date there. Of a customer and
+   * the like the name is an id (`hasPrivateName`): what a check found is kept
+   * for good, and their name isn't. `namesOf` has it, until they are deleted in Pacioli.
+   */
   schemaName: string | null;
   name: string | null;
   date: string;
@@ -54,6 +68,15 @@ export interface RowFinding {
   now?: string;
   /** Seen by Pacioli when it wrote this link; it was so before that. */
   before?: number;
+  /**
+   * Of the tables in `recordTables.ts`: the columns that hold something else
+   * now; empty where it is none of those that the record keeps. **Never what
+   * they hold:** a finding is told to the agent too, and is in logs. That is
+   * `valuesOf`, for the owner alone.
+   */
+  columns?: string[];
+  /** The link with what the row held, for `valuesOf`. */
+  by?: number;
 }
 export type LedgerFinding =
   | RowFinding
@@ -114,6 +137,97 @@ const movedTo = <T extends { date: string }>(now: string, was: T) => ({
   ...(now === was.date ? {} : { now }),
 });
 
+export type RowOfValues = Pick<RowFinding, 'table' | 'row' | 'by'>;
+/** The columns that differ, by the alphabet. */
+const otherIn = (was: Held, is: Held) =>
+  [...new Set([...Object.keys(was), ...Object.keys(is)])]
+    .filter((c) => was[c] !== is[c])
+    .sort();
+
+const readRow = (
+  db: Database,
+  table: BookTable,
+  row: string,
+  keys: RowKeys
+): { columns: string[]; values: unknown[] } | null => {
+  const columns = columnsOf(db, table);
+  const label = hasPrivateName(table) ? keys.labelOf(table, row) : row;
+  if (!columns.length || label === null) return null;
+  const values = db
+    .prepare(
+      `select ${columns
+        .map((c) => `"${c}"`)
+        .join()} from main.${table} where name is ?`
+    )
+    .raw()
+    .get(nameOf(label)) as unknown[] | undefined;
+  return values ? { columns, values } : null;
+};
+
+/**
+ * What a row is called, by its id. Also of one that another program took out,
+ * until the owner accepts that; null once it was deleted in Pacioli.
+ */
+export function namesOf(
+  db: Database,
+  where: Where,
+  of: { table: string; id: string }[]
+): (string | null)[] {
+  const keys = new RowKeys(db, where);
+  return of.map(({ table, id }) =>
+    isBookTable(table) ? keys.labelOf(table, id) : null
+  );
+}
+
+/**
+ * What such a row held and holds, for the owner's own page and nothing else:
+ * tax numbers and bank accounts are in it. Of a changed row only what differs;
+ * null where there is no row, or its link was changed too. `notKept`: what
+ * held something else before, which the record doesn't say.
+ */
+export interface ValuesOfRow {
+  was: Held | null;
+  is: Held | null;
+  notKept: string[];
+}
+export function valuesOf(
+  db: Database,
+  where: Where,
+  f: RowOfValues
+): ValuesOfRow {
+  const { table, row } = f;
+  if (!isBookTable(table)) return { was: null, is: null, notKept: [] };
+  const link =
+    f.by &&
+    (db.prepare(`${linksIn(where)} where name = ?`).get(f.by) as
+      | LedgerLink
+      | undefined);
+  const group =
+    link && link.hash === linkHash(link)
+      ? groupsOf(link.rows)?.find(
+          ([of, , , , rows]) =>
+            of === table && rows.some(([name]) => name === row)
+        )
+      : undefined;
+  const held = group?.[4].find(([name]) => name === row)?.[3] ?? null;
+  const setting = table === 'SingleValue' ? group?.[2] : undefined;
+  const isKept = (c: string) => isWithValue(table, c, setting);
+  const keys = new RowKeys(db, where);
+  const now = readRow(db, table, row, keys);
+  const is = now && heldOf(table, now.columns, now.values, null);
+  const hashed = now && rowRead(table, now.columns, now.values, keys).held;
+  const differs = held && hashed ? otherIn(held, hashed) : null;
+  const only = (of: Held, which: (c: string) => boolean) =>
+    Object.fromEntries(Object.entries(of).filter(([c]) => which(c)));
+  return {
+    was: held && only(held, (c) => isKept(c) && (differs?.includes(c) ?? true)),
+    is: is && only(is, (c) => differs?.includes(c) ?? true),
+    notKept: Object.keys(held ?? {}).filter(
+      (c) => !isKept(c) && (differs?.includes(c) ?? true)
+    ),
+  };
+}
+
 /** The documents themselves last: their lines are judged by what was before. */
 const inOrder = (groups: LinkGroup[]) =>
   groups.some(([table, of]) => table === of)
@@ -128,6 +242,7 @@ export function* checkLedger(
   where: Where = 'main',
   { wait = true, act }: CheckOptions = {}
 ): Generator<boolean, LedgerChecked> {
+  const keys = new RowKeys(db, where);
   const findings: LedgerFinding[] = [];
   const asNow: string[] = [];
   /** `is`: what stands in the file there now, as a hash. */
@@ -181,26 +296,33 @@ export function* checkLedger(
     `${linksIn(where)} where name > ? order by name limit 1`
   );
   /** The rows of the last ones that were asked for: a start's has a thousand. */
-  const parsed = new Map<number, Map<Key, Written>>();
+  const parsed = new Map<number, Map<Key, { of: Written; held?: Held }>>();
   const rowsOf = db
     .prepare(`select "rows" from ${where}.${LEDGER_LINK} where name = ?`)
     .pluck();
-  /** The row's document, as the link that wrote it says. */
-  const written = (key: Key, link: number): Place & Written => {
+  const rowAt = (key: Key, link: number) => {
     let rows = parsed.get(link);
     if (!rows) {
       rows = new Map();
       for (const [table, schemaName, name, date, of] of groupsOf(
         rowsOf.get(link)
       ) ?? [])
-        for (const [row, , after] of of)
-          if (after) rows.set(keyOf(table, row), { schemaName, name, date });
+        for (const [row, , after, held] of of)
+          if (after)
+            rows.set(keyOf(table, row), {
+              of: { schemaName, name, date },
+              held,
+            });
       if (parsed.size >= PARSED) parsed.delete([...parsed.keys()][0]);
       parsed.set(link, rows);
     }
+    return rows.get(key);
+  };
+  /** The row's document, as the link that wrote it says. */
+  const written = (key: Key, link: number): Place & Written => {
     const [table, row] = placeOf(key);
     const none = { schemaName: null, name: null, date: '' };
-    const of = rows.get(key) ?? none;
+    const of = rowAt(key, link)?.of ?? none;
     const date = isLine(table) ? dayOf(of) : of.date;
     return { table, row, ...of, date };
   };
@@ -378,12 +500,14 @@ export function* checkLedger(
                 what: 'missing',
                 ...written(key, was[1]),
                 before: l.name,
+                ...(isBookTable(table) ? { by: was[1] } : {}),
               });
             else
               found({
                 what: 'changed',
                 ...movedTo(day, written(key, was[1])),
                 before: l.name,
+                ...(isBookTable(table) ? { by: was[1] } : {}),
               });
           }
           if (after) kept.set(row, [after, l.name]);
@@ -428,7 +552,7 @@ export function* checkLedger(
   const tables = tablesOf(documents);
   for (const table of tables) {
     const kept = rowsIn(table);
-    for (const rows of piecesOf(db, table)) {
+    for (const rows of piecesOf(db, table, keys)) {
       for (const r of rows) {
         const was = kept.get(r.row);
         if (was) was[2] = true;
@@ -446,6 +570,8 @@ export function* checkLedger(
   const one = Object.fromEntries(
     tables.map((table) => {
       const columns = columnsOf(db, table);
+      // Of one country, or taken out of the file.
+      if (!columns.length) return [table, () => null];
       const get = db
         .prepare(
           `select ${columns
@@ -456,8 +582,16 @@ export function* checkLedger(
       return [
         table,
         (row: string): RowRead | null => {
-          const values = get.get(nameOf(row)) as unknown[] | undefined;
-          return values ? rowRead(table, columns, values) : null;
+          const label =
+            isBookTable(table) && hasPrivateName(table)
+              ? keys.labelOf(table, row)
+              : row;
+          const values =
+            label === null
+              ? undefined
+              : (get.get(nameOf(label)) as unknown[] | undefined);
+          const now = values ? rowRead(table, columns, values, keys) : null;
+          return now && isOfRecord(now, table) ? now : null;
         },
       ];
     })
@@ -482,11 +616,16 @@ export function* checkLedger(
       return null;
     const at = now && readAs(table, now, true);
     const day = at && (isLine(table) ? dayNow(at.of) : now.date);
-    let f: LedgerFinding;
+    let f: RowFinding;
     if (at && (!had || isNewOf(at, key, was[1])))
       f = { what: 'added', table, row, ...at.of, date: day! };
     else if (at) f = { what: 'changed', ...movedTo(day!, had!) };
     else f = { what: 'missing', ...had! };
+    if (was && f.what !== 'added' && isBookTable(table)) {
+      f.by = was[1];
+      if (now)
+        f.columns = otherIn(rowAt(key, was[1])?.held ?? {}, now.held ?? {});
+    }
     return [f, now?.hash ?? '', hashOf(f, now?.hash ?? '')];
   };
   // Another program can have changed every row. Those of one link follow each

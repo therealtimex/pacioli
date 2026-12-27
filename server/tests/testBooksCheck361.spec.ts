@@ -16,10 +16,13 @@ import { runBooksCheck } from '../../agent-tools/booksCheck';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { hasWriteQueue, serialized } from '../../agent-tools/invoke';
 import { DOCUMENTS_NEED, LEDGER_NEED } from '../../agent-tools/needVersion';
+import { buildCopyFile } from '../../agent-tools/whatif/builder';
 import { registryHooks } from '../../agent-tools/whatif/registry';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import DatabaseCore from 'backend/database/core';
 import { LedgerRecord, LEDGER_LINK } from 'backend/database/ledgerRecord';
+import { BOOK_TABLES } from 'backend/database/recordTables';
+import { ROW_KEY } from 'backend/database/rowKeys';
 import { RUNNING } from 'backend/database/neededVersion';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { Version } from 'utils/version';
@@ -274,7 +277,7 @@ test('361: on, and a check that finds nothing', async (t) => {
   t.ok(clean.checkedAt, 'compared');
   t.match(
     (await asAgent()).say,
-    /^No ledger or stock row was changed .*, and no document\. .*notProven/
+    /^No ledger or stock row was changed .*, and no document, account, .* or setting\. .*notProven/
   );
   t.notOk('booksChanged' in (await status()));
   t.deepEqual(
@@ -1184,6 +1187,24 @@ test('361: a copy that is only read, and an older Pacioli', async (t) => {
   const p = await check();
   t.ok(p.checkedAt);
   t.equal(links(), had, 'and nothing is written into it');
+
+  // One that another program added can get no id there, and has its name.
+  const before = p.count;
+  outside((db) =>
+    db.exec(
+      `insert into Party (name, role, created, modified, createdBy, modifiedBy) values ('Example Stranger', 'Supplier', '', '', '', '')`
+    )
+  );
+  const then = await check();
+  t.equal(then.count, before + 1);
+  const [{ name, what, values }] = then.documents.filter(
+    (d: Any) => d.basic === 'party'
+  );
+  t.deepEqual(
+    [name, what, values[0].is.role],
+    ['Example Stranger', ['added'], 'Supplier']
+  );
+  t.equal(links(), had);
 });
 
 test('361: with the owner’s passkey', async (t) => {
@@ -1271,6 +1292,9 @@ test('361: a record from before v0.4.70, and the documents added', async (t) => 
     outside((db) => db.prepare(sql).run(of));
   const entry = `update JournalEntry set userRemark = 'x' where name = ?`;
   change(entry, name);
+  const cash = await leaf('Asset');
+  const account = `update Account set accountNumber = '7' where name = ?`;
+  change(account, cash);
   let p = await check();
   t.deepEqual([p.state, p.documentsSince, p.count], ['on', null, 0]);
   const said = await asAgent();
@@ -1315,7 +1339,10 @@ test('361: a record from before v0.4.70, and the documents added', async (t) => 
   t.equal((await doIt('again', { seen: p.seen })).status, 200);
   p = await check();
   t.deepEqual([p.count, p.documentsSince], [0, p.since], 'and all of it anew');
-  t.match((await asAgent()).say, /, and no document\. This is/);
+  t.match(
+    (await asAgent()).say,
+    /, and no document, account, .* or setting\. This is/
+  );
 
   change(entry.replace("'x'", "'y'"), name);
   change(
@@ -1329,9 +1356,372 @@ test('361: a record from before v0.4.70, and the documents added', async (t) => 
   );
   t.deepEqual([...p.documents[0].rows].sort(), ['document', 'lines']);
   t.equal(p.undated, false, 'a line has the day of its document');
+  change(account.replace("'7'", "'8'"), cash);
+  p = await check();
+  t.deepEqual(
+    [p.count, p.basics, p.documents[0].name, p.documents[0].values],
+    [
+      2,
+      1,
+      cash,
+      [
+        {
+          ...{ table: 'Account', what: 'changed' },
+          ...{ was: { accountNumber: '7' }, is: { accountNumber: '8' } },
+        },
+      ],
+    ],
+    'and an account, as it was when it came in'
+  );
+  change(account, cash);
+  p = await check();
+  t.deepEqual(p.documents[0].what, ['backAgain'], 'open until accepted');
   await start(file);
-  t.equal((await check()).count, 1, 'also after a restart');
+  t.equal((await check()).count, 2, 'also after a restart');
   await stop();
+});
+
+test('361: accounts, tax rates, parties and settings', async (t) => {
+  await start();
+  const entry = await post('2026-01-15');
+  const cash = await leaf('Asset');
+  const MARK = 'MARK-0100000001';
+  await inTurn(async () => {
+    const fyo = companyFyo()!;
+    await fyo.doc
+      .getNewDoc('Party', { name: 'Example Supplier', role: 'Supplier' })
+      .sync();
+    await fyo.db.update('Party', { name: 'Example Supplier', taxId: MARK });
+  });
+  await doIt('on');
+  t.equal((await check()).count, 0);
+
+  const said: string[] = [];
+  const log = console.error;
+  console.error = (...a: unknown[]) => said.push(a.map(String).join(' '));
+  outside((db) => {
+    db.prepare(
+      `update Account set accountType = 'Bank', accountNumber = '9' where name = ?`
+    ).run(cash);
+    db.exec(`update Party set taxId = '${MARK}2', phone = '123'`);
+    db.exec(
+      `update SingleValue set value = '2026-02-01' where fieldname = 'fiscalYearStart'`
+    );
+    db.exec(
+      `update SingleValue set value = '99' where fieldname = 'openCount'`
+    );
+  });
+  raise(entry.name, '11');
+  const p = await check();
+  t.deepEqual(
+    p.documents.map((d: Any) => [d.basic, d.schemaName, d.name, d.columns]),
+    [
+      [
+        'account',
+        'Account',
+        cash,
+        ['Account.accountNumber', 'Account.accountType'],
+      ],
+      ['party', 'Party', 'Example Supplier', ['Party.phone', 'Party.taxId']],
+      [
+        'setting',
+        'AccountingSettings',
+        'fiscalYearStart',
+        ['SingleValue.value'],
+      ],
+      [undefined, 'JournalEntry', entry.name, undefined],
+    ],
+    'before the documents, by name'
+  );
+  t.deepEqual([p.count, p.basics, p.undated], [4, 3, true]);
+  const party = p.documents[1];
+  t.deepEqual(party.values, [
+    {
+      table: 'Party',
+      what: 'changed',
+      was: {},
+      is: { taxId: `${MARK}2`, phone: '123' },
+      notKept: ['taxId'],
+    },
+  ]);
+  t.notOk('customerOnly' in party, 'a supplier: ask before you pay');
+  t.deepEqual(
+    [party.first, party.approval, party.outOfBalance, party.closed],
+    ['', null, null, false],
+    'of no day, so every period is concerned'
+  );
+  t.notOk(JSON.stringify(p).includes('"at":['), 'how it is kept isn’t told');
+
+  // What they hold is on the owner's page and nowhere else.
+  const agent = await asAgent();
+  t.match(
+    agent.say,
+    /^1 document was changed, and 3 of the entries that figures are read by \(accounts, tax rates, .*\) were changed outside Pacioli\./
+  );
+  t.deepEqual(
+    agent.documents.map((d: Any) => [d.basic, 'values' in d]).slice(0, 2),
+    [
+      ['account', false],
+      ['party', false],
+    ]
+  );
+  const { booksChanged } = await status();
+  t.deepEqual([booksChanged.documents, booksChanged.basics], [1, 3]);
+  t.equal(booksChanged.undated, true);
+  const closed = await close('2026-01-31', { booksSeen: p.seen });
+  t.equal(closed.status, 200, JSON.stringify(closed.json).slice(0, 300));
+  const { changedOutside } = closed.json.periodLock.lastChange;
+  t.deepEqual(
+    [changedOutside.count, changedOutside.basics],
+    [4, 3],
+    'a closing says them too'
+  );
+  t.deepEqual(
+    changedOutside.documents.map((d: Any) => d.name).sort(),
+    [cash, entry.name, 'fiscalYearStart', null],
+    'with neither the name nor an id of who a customer is'
+  );
+  const refused = await close('2026-01-31', { booksSeen: 'x' });
+  const everywhere = JSON.stringify([
+    ...[agent, booksChanged, closed.json, refused.json, said],
+    await inTurn(() => companyFyo()!.db.getAllRaw('ApproverAction', {})),
+    outside((db) =>
+      db
+        .prepare(
+          `select "rows", reason from ${LEDGER_LINK} where kind = 'checked'`
+        )
+        .all()
+    ),
+  ]);
+  console.error = log;
+  t.ok(
+    JSON.stringify(agent).includes('Example Supplier'),
+    'named to the agent'
+  );
+  for (const [what, kept] of [
+    [
+      'the record',
+      outside((db) => db.prepare(`select * from ${LEDGER_LINK}`).all()),
+    ],
+    ['a closing', closed.json.periodLock.lastChange],
+    [
+      'the approver log',
+      await inTurn(() => companyFyo()!.db.getAllRaw('ApproverAction', {})),
+    ],
+  ] as const)
+    t.notOk(
+      /Example Supplier|MARK-/.test(JSON.stringify(kept)),
+      `${what} stays for good, and names nobody`
+    );
+  t.notOk(everywhere.includes('MARK-'), 'and its tax number isn’t');
+
+  // Set back in the file: open until the owner explains it.
+  outside((db) => db.exec(`update Party set taxId = '${MARK}', phone = null`));
+  const back = (await check()).documents.find((d: Any) => d.basic === 'party');
+  t.deepEqual(
+    [back.what, back.columns, back.values],
+    [['backAgain'], undefined, undefined]
+  );
+  // Gone, and one more.
+  outside((db) => {
+    db.exec(`delete from Party`);
+    db.exec(
+      `insert into Tax (name, created, modified, createdBy, modifiedBy) values ('VAT X', '', '', '', '')`
+    );
+  });
+  const then = await check();
+  const of = (basic: string) =>
+    then.documents.find((d: Any) => d.basic === basic);
+  t.deepEqual(
+    [
+      of('party').what,
+      of('party').name,
+      of('party').values[0].was.role,
+      of('party').values[0].is,
+      of('party').values[0].notKept,
+    ],
+    [['missing'], 'Example Supplier', 'Supplier', null, ['taxId']],
+    'named until the owner accepts it'
+  );
+  t.deepEqual([of('tax').what, of('tax').values[0].was], [['added'], null]);
+
+  const accepted = await doIt('again', { seen: then.seen });
+  t.equal(accepted.status, 200, JSON.stringify(accepted.json).slice(0, 300));
+  t.equal(accepted.json.booksCheck.count, 0);
+  t.equal((await check()).count, 0, 'they count as they are now');
+  const [act1] = accepted.json.booksCheck.acts;
+  t.equal(act1.documents, then.count);
+  t.deepEqual(
+    act1.named.filter((d: Any) => d.basic === 'party').map((d: Any) => d.name),
+    [null],
+    'and not after it'
+  );
+
+  // One that another program added has its name too, and stays the same one.
+  outside((db) =>
+    db.exec(
+      `insert into Party (name, role, created, modified, createdBy, modifiedBy) values ('Example Stranger', 'Supplier', '', '', '', '')`
+    )
+  );
+  const added = await check();
+  t.deepEqual(
+    added.documents.map((d: Any) => [d.what, d.name]),
+    [[['added'], 'Example Stranger']]
+  );
+  t.equal(
+    outside((db) =>
+      db
+        .prepare(`select 1 from ${ROW_KEY} where "row" = 'Example Stranger'`)
+        .pluck()
+        .get()
+    ),
+    1,
+    'by an id that is kept, also after a restart'
+  );
+  t.equal((await check()).seen, added.seen);
+  await doIt('again', { seen: added.seen });
+
+  // Nobody pays somebody who is only a customer.
+  await inTurn(() =>
+    companyFyo()!
+      .doc.getNewDoc('Party', { name: 'Example Buyer', role: 'Customer' })
+      .sync()
+  );
+  outside((db) =>
+    db.exec(`update Party set phone = '5' where name = 'Example Buyer'`)
+  );
+  const [buyer] = (await check()).documents;
+  t.deepEqual([buyer.name, buyer.customerOnly], ['Example Buyer', true]);
+  outside((db) =>
+    db.exec(`update Party set role = 'Supplier' where name = 'Example Buyer'`)
+  );
+  t.notOk('customerOnly' in (await check()).documents[0]);
+
+  // In a what-if copy there is no record, and so nothing to find.
+  const folder = newDir();
+  const copy = await buildCopyFile({
+    ...{ booksPath: file, folder, now: new Date() },
+    marker: Object.fromEntries(
+      `copyId companyId name path asOf createdAt lastUsedAt createdBy reason
+      callKey`
+        .split(/\s+/)
+        .map((k) => [k, k])
+    ) as Any,
+  });
+  const inCopy = new Sqlite(copy.file, { readonly: true });
+  t.deepEqual(
+    inCopy
+      .prepare(
+        `select name from sqlite_master where name like 'Ledger%Key' or name = '${LEDGER_LINK}' union all select fieldname from SingleValue where fieldname = 'ledgerRecord'`
+      )
+      .all(),
+    []
+  );
+  inCopy.close();
+});
+
+test('361: no value of any column leaves the owner’s page', async (t) => {
+  await start();
+  await post('2026-01-15');
+  const viewer = await send('POST', '/api/approvals/credentials', OWNER_KEY, {
+    ...{ ...act, approverKind: 'human' },
+    ...{ kind: 'viewer', fullName: 'Vy Viewer' },
+  });
+  // A row of each table, and then another program writes in every text of it.
+  const tables = BOOK_TABLES.filter((n) => n !== 'SingleValue');
+  const texts = (db: Sqlite.Database, table: string) =>
+    (db.pragma(`table_info("${table}")`) as { name: string; type: string }[])
+      .filter(
+        (c) =>
+          /char|text/i.test(c.type) &&
+          !/^(name|parent.*|created.*|modified.*)$/.test(c.name)
+      )
+      .map((c) => c.name);
+  const there = outside((db) => {
+    const made: string[] = [];
+    for (const table of tables) {
+      const all = db.pragma(`table_info("${table}")`) as Any[];
+      if (!all.length) continue;
+      const own = texts(db, table);
+      if (!own.length) continue;
+      const put = all.filter(
+        (c) =>
+          c.notnull ||
+          /^(name|parent|parentSchemaName)$/.test(c.name) ||
+          own.includes(c.name)
+      );
+      db.prepare(
+        `insert into "${table}" (${put.map((c) => `"${c.name}"`)})
+           values (${put.map(() => '?')})`
+      ).run(
+        put.map((c) =>
+          c.name === 'name'
+            ? `row of ${table}`
+            : /^parent(SchemaName)?$/.test(c.name)
+            ? `what ${table} is in`
+            : /int|float|bool/i.test(c.type)
+            ? 0
+            : own.includes(c.name)
+            ? 'as it was'
+            : ''
+        )
+      );
+      made.push(table);
+    }
+    return made;
+  });
+  t.ok(there.length > 50, `${there.length} tables`);
+  await doIt('on');
+  t.equal((await check()).count, 0);
+
+  const said: string[] = [];
+  const kept = { error: console.error, warn: console.warn, log: console.log };
+  for (const k of ['error', 'warn', 'log'] as const)
+    console[k] = (...a: unknown[]) => {
+      said.push(a.map(String).join(' '));
+      // The test's own lines too.
+      if (k === 'log') kept.log(...a);
+    };
+  let seenByOwner = '';
+  let others = '';
+  try {
+    outside((db) => {
+      for (const table of there)
+        db.prepare(
+          `update "${table}" set ${texts(db, table)
+            .map((c) => `"${c}" = 'MARK-${c}'`)
+            .join()} where name = ?`
+        ).run(`row of ${table}`);
+      db.exec(
+        `update SingleValue set value = 'MARK-setting' where fieldname = 'companyName'`
+      );
+    });
+    const p = await check();
+    t.equal(p.basics, there.length + 1, 'each table, and the company’s name');
+    seenByOwner = JSON.stringify(p);
+    others = JSON.stringify([
+      (await asAgent()) ?? null,
+      (await status()).booksChanged,
+      (await send('GET', '/api/view/books-check', viewer.json.token)).json,
+      (await close('2026-01-31', { booksSeen: 'x' })).json,
+      (await doIt('again', { seen: 'x' })).json,
+      (await doIt('off')).json.booksCheck?.acts,
+      await inTurn(() => companyFyo()!.db.getAllRaw('ApproverAction', {})),
+      outside((db) =>
+        db.prepare(`select reason from ${LEDGER_LINK}`).pluck().all()
+      ),
+      said,
+    ]);
+  } finally {
+    Object.assign(console, kept);
+  }
+  t.ok(seenByOwner.includes('MARK-'), 'the owner is told');
+  t.ok(others.includes('row of Account'), 'the others by name');
+  t.deepEqual(
+    [...new Set(others.match(/.{0,60}MARK-\w*/g) ?? [])],
+    [],
+    'and no value'
+  );
 });
 
 test('361: changelog, and the end', async (t: Test) => {
@@ -1349,7 +1739,10 @@ test('361: changelog, and the end', async (t: Test) => {
   const log = fs.readFileSync('CHANGELOG.md', 'utf8');
   for (const [v, brings] of [
     [LEDGER_NEED, /record of (the )?ledger/i],
-    [DOCUMENTS_NEED, /Pacioli changed a document in the company file/],
+    [
+      DOCUMENTS_NEED,
+      /Pacioli changed a document, an account, .* setting in the/,
+    ],
   ] as const)
     if (log.includes(`\n## v${v} `))
       t.match(

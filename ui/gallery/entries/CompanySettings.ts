@@ -35,6 +35,7 @@ const NEVER_ON: BooksCheckView = {
   lastClean: null,
   foundAt: null,
   count: 0,
+  basics: 0,
   unnamed: false,
   documents: [],
   months: [],

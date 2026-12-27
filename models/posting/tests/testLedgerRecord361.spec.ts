@@ -19,6 +19,7 @@ import {
   nameOf,
   OwnerAct,
 } from 'backend/database/ledgerRecord';
+import { ROW_KEY } from 'backend/database/rowKeys';
 import { DatabaseManager } from 'backend/database/manager';
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
@@ -62,7 +63,8 @@ async function company(where: 'main' | 'temp' | null = 'main') {
     leaveOut(db);
     if (db.ledgerRecord?.where !== 'temp') return;
     db.ledgerRecord = null;
-    db.connection!.exec(`drop table temp.${LEDGER_LINK}`);
+    for (const table of [LEDGER_LINK, ROW_KEY])
+      db.connection!.exec(`drop table if exists temp.${table}`);
   };
   own(dm.db!);
   for (const name of ['Cash', 'Sales'])
@@ -534,7 +536,7 @@ const act = async (c: Company, what: OwnerAct, reason: string) => {
 };
 /** The check as it is made in use: with the mark that the settings keep. */
 const whole = (c: Company) => {
-  const steps = c.dm.db!.ledgerSteps(true);
+  const steps = c.dm.db!.ledgerSteps(true, true);
   for (;;) {
     const { done, value } = steps.next();
     if (done)
@@ -573,15 +575,15 @@ on(
     );
     await c.again();
     await c.inOne(() => c.post('SINV-3'));
-    t.equal(c.links().length, 4, 'nothing is written while it is off');
+    t.equal(c.links().length, 5, 'nothing is written while it is off');
     t.deepEqual(stateOf(c), ['off'], 'nor compared');
     await act(c, 'start', 'The audit is over');
     c.outside(`delete from ${SLE} where name = '6'`);
     t.deepEqual(stateOf(c), ['on', 'missing S6 SHP-SINV-3']);
     t.deepEqual(actsOf(c), [
       'start 1 From now on',
-      'off 4 An audit',
-      'start 5 The audit is over',
+      'off 5 An audit',
+      'start 6 The audit is over',
     ]);
   },
   null

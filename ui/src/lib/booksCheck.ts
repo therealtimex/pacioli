@@ -10,6 +10,7 @@ import type {
   EndFinding,
 } from '../../../agent-tools/viewTypes';
 
+import { basicName, basicTable } from './basicWords';
 import { day, num, when } from './format';
 import { t, tn } from './session';
 
@@ -30,12 +31,14 @@ export function openUpTo(
   months: string[];
   /** 0: how many of them concern these days isn't known. */
   count: number;
+  /** How many of them are no documents, but accounts, settings and the like. */
+  basics: number;
   unnamed: boolean;
   documents: ChangedOutside[];
 } | null {
   if (!v || (!v.count && !v.other.length)) return null;
-  const { unnamed, months, documents } = v;
-  if (!upTo) return { months, count: v.count, unnamed, documents };
+  const { unnamed, months, documents, basics } = v;
+  if (!upTo) return { months, count: v.count, basics, unnamed, documents };
   const of = {
     months: months.filter((m) => m <= upTo.slice(0, 7)),
     documents: documents.filter((d) => d.first <= upTo),
@@ -46,21 +49,34 @@ export function openUpTo(
       ? {
           ...of,
           count: of.documents.length,
+          basics: of.documents.filter((d) => d.basic).length,
           unnamed: of.documents.some((d) => !d.name),
         }
       : null;
   if (!of.months.length && !v.undated && !v.other.length) return null;
   const all = of.months.length === months.length;
-  return { ...of, count: all ? v.count : 0, unnamed };
+  return { ...of, count: all ? v.count : 0, basics, unnamed };
 }
 
-/** "3 documents …"; findings when one of them names no document. */
-export function foundWords(count: number, unnamed: boolean): string {
+type Counted = Pick<BooksCheckView, 'count' | 'basics' | 'unnamed'>;
+/** "3 documents …"; findings when one of them is or names no document. */
+export function foundWords({ count, basics, unnamed }: Counted): string {
   if (!count) return t('booksCheck.foundElse');
-  return tn(unnamed ? 'booksCheck.foundAny' : 'booksCheck.found', count, {
-    count: num(count),
-  });
+  const key =
+    basics >= count
+      ? 'booksCheck.basic.found'
+      : basics || unnamed
+      ? 'booksCheck.foundAny'
+      : 'booksCheck.found';
+  return tn(key, count, { count: num(count) });
 }
+/** What stands for it in a list: a setting has no name that a person knows. */
+export const nameWords = (d: ChangedOutside): string =>
+  d.basic
+    ? d.basic === 'setting' || !d.name
+      ? basicName(d)
+      : `${basicTable(d)} ${d.name}`
+    : d.name ?? t('booksCheck.unnamed');
 /** What was found beside the note of where the record ended (`v.end`). */
 export const elseOf = (v: Pick<BooksCheckView, 'other' | 'end'>) =>
   v.other.filter((o) => !v.end.findings.some((e) => e.kind === o));
@@ -76,23 +92,26 @@ export const endWords = (e: EndFinding): string =>
         from: e.from ? when(e.from) : '?',
         until: e.until ? when(e.until) : '?',
       });
-export const whatWords = (d: ChangedOutside): string =>
-  `${d.what
+export const whatWords = (d: ChangedOutside): string => {
+  const what = d.what
     .map((w) => t(`booksCheck.what.${w}`))
     .map((w, i) => (i ? w.toLocaleLowerCase() : w))
-    .join(', ')} (${d.rows
-    .map((r) =>
-      t(
-        `booksCheck.rows.${
-          r === 'lines' && d.schemaName === 'Payment' ? 'pays' : r
-        }`
-      )
+    .join(', ');
+  if (d.basic) return what;
+  const rows = d.rows.map((r) =>
+    t(
+      `booksCheck.rows.${
+        r === 'lines' && d.schemaName === 'Payment' ? 'pays' : r
+      }`
     )
-    .join(', ')})`;
+  );
+  return `${what} (${rows.join(', ')})`;
+};
 /** One of the two was changed, the document or its ledger rows, not both. */
 export const mayDiffer = (d: ChangedOutside): boolean => {
   const { rows, schemaName, what } = d;
-  if (!schemaName || what.every((w) => w === 'backAgain')) return false;
+  if (d.basic || !schemaName || what.every((w) => w === 'backAgain'))
+    return false;
   const has = (...parts: ChangedOutside['rows']) =>
     parts.some((p) => rows.includes(p));
   const inLedger =

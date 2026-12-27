@@ -17,7 +17,7 @@ import { ModelNameEnum } from 'models/types';
 import {
   ActTold,
   booksCheck,
-  booksCheckPage,
+  booksCheckForOwner,
   booksState,
   compareBooks,
   Found,
@@ -75,7 +75,7 @@ async function act(
   });
   if (accepts) await acceptEnd(fyo);
   else await noteEnd(fyo, { now: true });
-  return booksCheckPage(fyo);
+  return booksCheckForOwner(fyo);
 }
 
 /** What is open is accepted only as the owner was shown it. */
@@ -185,5 +185,5 @@ export async function acceptLedgerEnd(
     })
   );
   await acceptEnd(fyo);
-  return booksCheckPage(fyo);
+  return booksCheckForOwner(fyo);
 }

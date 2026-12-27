@@ -10,6 +10,7 @@
  *
  * Synthetic companies only (rule 9).
  */
+import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -115,12 +116,9 @@ test('a company file from before the field opens; its party keeps its relationsh
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-also-vn11-'));
   const file = path.join(dir, 'older.db');
   await (await knexOf(fyo)).raw(`VACUUM INTO '${file}'`);
-  const older = getTestFyo({ postingGate: approvalsPostingGate });
-  await older.db.connectToDatabase(file);
-  await (
-    await knexOf(older)
-  ).raw('ALTER TABLE "Party" DROP COLUMN "relatedAlso"');
-  await older.close();
+  const older = new BetterSQLite3(file);
+  older.exec('ALTER TABLE "Party" DROP COLUMN "relatedAlso"');
+  older.close();
 
   const again = getTestFyo({ postingGate: approvalsPostingGate });
   await again.db.connectToDatabase(file);

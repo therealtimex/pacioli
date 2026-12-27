@@ -26,6 +26,7 @@ import {
   LEDGER_LINK,
   OwnerAct,
 } from './ledgerRecord';
+import { ROW_KEY } from './rowKeys';
 import { TransactionEnd } from './transactionEnd';
 import {
   AlterConfig,
@@ -268,16 +269,30 @@ export default class DatabaseCore extends DatabaseBase {
   /**
    * The check, a step at a time (ledgerCheck.ts). Not `wait`: for an act that
    * holds the write queue from its first step to its last. Only for a caller in
-   * this process: a generator can't be sent to another.
+   * this process: a generator can't be sent to another. `writes`: not in a
+   * copy that is only read.
    */
-  ledgerSteps(wait: boolean): Generator<boolean, LedgerChecked> {
+  ledgerSteps(
+    wait: boolean,
+    writes: boolean
+  ): Generator<boolean, LedgerChecked> {
     const connection = this.connection!;
-    if (!wait && this.ledgerRecord?.where === 'main')
-      this.ledgerRecord.settle();
+    if (this.ledgerRecord?.where === 'main') {
+      if (!wait) this.ledgerRecord.settle();
+      if (writes) this.ledgerRecord.keysForAll();
+    }
     return checkLedger(connection, 'main', {
       wait,
       act: () => actInSettings(connection),
     });
+  }
+
+  /** Where a document's rows are: the settings have one table for all. */
+  #tablesOf(schemaName: string): string[] {
+    return [
+      this.schemaMap[schemaName]!.isSingle ? 'SingleValue' : schemaName,
+      ...this.#getTableFields(schemaName).map(({ target }) => target),
+    ];
   }
 
   /**
@@ -342,6 +357,7 @@ export default class DatabaseCore extends DatabaseBase {
     for (const schemaName of create) {
       await this.#createTable(schemaName);
     }
+    this.ledgerRecord?.tablesMade(create);
 
     for (const config of alter) await this.#alterWhole(config);
     await this.#createIndexes();
@@ -350,7 +366,10 @@ export default class DatabaseCore extends DatabaseBase {
       singlesConfig = await this.#getSinglesUpdateList();
     }
 
-    await this.#initializeSingles(singlesConfig);
+    // Cut off in between, each that has no link would look like another's.
+    await this.#recorded(['SingleValue'], () =>
+      this.#initializeSingles(singlesConfig)
+    );
     await config.post?.();
   }
 
@@ -445,7 +464,7 @@ export default class DatabaseCore extends DatabaseBase {
     schemaName: string,
     fieldValueMap: FieldValueMap
   ): Promise<FieldValueMap> {
-    return await this.#recorded([schemaName], () =>
+    return await this.#recorded(this.#tablesOf(schemaName), () =>
       this.#insert(schemaName, fieldValueMap)
     );
   }
@@ -617,7 +636,7 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async update(schemaName: string, fieldValueMap: FieldValueMap) {
-    await this.#recorded([schemaName], () =>
+    await this.#recorded(this.#tablesOf(schemaName), () =>
       this.#update(schemaName, fieldValueMap)
     );
   }
@@ -635,7 +654,9 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async delete(schemaName: string, name: string) {
-    await this.#recorded([schemaName], () => this.#delete(schemaName, name));
+    await this.#recorded(this.#tablesOf(schemaName), () =>
+      this.#delete(schemaName, name)
+    );
   }
 
   async #delete(schemaName: string, name: string) {
@@ -714,7 +735,9 @@ export default class DatabaseCore extends DatabaseBase {
         select name from sqlite_schema
         where type='table'
         and name not like 'sqlite_%'
-        and name != '${LEDGER_LINK}'`)) as { name: string }[];
+        and name not in ('${LEDGER_LINK}', '${ROW_KEY}')`)) as {
+        name: string;
+      }[];
       tableNames = q.map((i) => i.name);
     }
 

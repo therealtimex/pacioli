@@ -39,6 +39,7 @@ const FOUND: BooksCheckView = {
   lastClean: '2026-03-09T08:12:00.000Z',
   foundAt: '2026-03-10T08:05:00.000Z',
   count: 3,
+  basics: 0,
   unnamed: false,
   documents: [
     doc('PINV-1007', '2026-02-18'),

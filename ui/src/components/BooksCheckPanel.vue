@@ -3,7 +3,7 @@
  * Issue 361: what the last check found that Pacioli didn't write, and the
  * owner's acts on the record of documents and ledger rows (GET and POST
  * /api/books-check). In this order: the result, with what it doesn't show
- * beside it; the documents; what to do; the acts; what isn't noticed at all.
+ * beside it; accounts, settings and the like, then the documents; what to do; the acts; what isn't noticed at all.
  *
  * - That the company file may not be the one Pacioli wrote last has steps of
  *   its own, and accepting comes last there: until then Home and the returns
@@ -22,6 +22,7 @@ import {
   foundWords,
   isOnlyEnd,
   mayDiffer,
+  nameWords,
   RECORD_REFUSALS,
   reasonOf,
   resultOf,
@@ -38,6 +39,7 @@ import { session, t, tn } from '../lib/session';
 import { sizeParts } from '../lib/sources';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import BasicsChanged from './BasicsChanged.vue';
 import BooksChangedList from './BooksChangedList.vue';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
@@ -52,9 +54,8 @@ import SettingsGroup from './ui/SettingsGroup.vue';
 import StateBlock from './ui/StateBlock.vue';
 import Textarea from './ui/Textarea.vue';
 
-const STEPS = [1, 2, 3, 4, 5, 6, 7];
 const OLDER_STEPS = [1, 2, 3, 4, 5, 6, 7, 8];
-const LIMITS = 'masters settings folder computer writes knows agent'.split(' ');
+const LIMITS = 'folder computer writes knows agent'.split(' ');
 /** Of the names in the question before accepting. */
 const NAMED = 20;
 
@@ -103,10 +104,25 @@ const differ = computed(
   () => !!view.value?.documentsSince && view.value.documents.some(mayDiffer)
 );
 const limits = computed(() => [
-  view.value?.state === 'on' && !view.value.documentsSince
-    ? 'documents'
-    : 'drafts',
+  ...(view.value?.state === 'on' && !view.value.documentsSince
+    ? ['documents', 'masters', 'settings']
+    : ['drafts', 'approvals', 'minor']),
   ...LIMITS,
+]);
+/** Accounts, settings and the like have cards of their own, by kind. */
+const documents = computed(
+  () => view.value?.documents.filter((d) => !d.basic) ?? []
+);
+const onlyBasics = computed(
+  () => !!view.value?.count && view.value.basics >= view.value.count
+);
+/**
+ * What is only of documents isn't said where none was changed; and of a
+ * return that is filed, either what holds for documents or for all.
+ */
+const steps = computed(() => [
+  ...(onlyBasics.value ? [1, 3, 6] : [1, 2, 3, 4, 5, 6]),
+  ...(view.value?.basics ? [] : [7]),
 ]);
 const offAct = computed(() =>
   view.value?.state === 'off' ? view.value.acts[0] ?? null : null
@@ -202,6 +218,7 @@ const beforehand = computed(() => {
   return [
     t('booksCheck.does.version', { version: v.needs }),
     t('booksCheck.does.copy'),
+    t('booksCheck.does.backups'),
     ...(v.space
       ? [
           t('booksCheck.does.space', {
@@ -218,14 +235,16 @@ const does = computed<string[]>(() => {
   if (!v) return [];
   const names = v.documents
     .slice(0, NAMED)
-    .map((d) => d.name ?? t('booksCheck.unnamed'))
+    .map(nameWords)
     .join(', ');
   const accepted = !isOpen.value
     ? []
     : [
         v.count
           ? tn(
-              v.unnamed ? 'booksCheck.does.againAny' : 'booksCheck.does.again',
+              v.unnamed || v.basics
+                ? 'booksCheck.does.againAny'
+                : 'booksCheck.does.again',
               v.count,
               { count: num(v.count) }
             )
@@ -256,6 +275,7 @@ const does = computed<string[]>(() => {
     case 'on':
       return [
         ...beforehand.value,
+        t('booksCheck.does.look'),
         t('booksCheck.does.from'),
         ...(offAct.value
           ? [t('booksCheck.does.gap', { at: when(offAct.value.at) })]
@@ -265,6 +285,7 @@ const does = computed<string[]>(() => {
     case 'documents':
       return [
         ...beforehand.value,
+        t('booksCheck.does.look'),
         t('booksCheck.does.documents'),
         ...(isOpen.value
           ? [t('booksCheck.does.documentsOpen'), t('booksCheck.does.offOpen')]
@@ -311,11 +332,7 @@ const does = computed<string[]>(() => {
       >
         <template v-if="result === 'open'">
           <h2 class="font-semibold text-lg">
-            {{
-              onlyEnd
-                ? t('booksCheck.foundEnd')
-                : foundWords(view.count, view.unnamed)
-            }}
+            {{ onlyEnd ? t('booksCheck.foundEnd') : foundWords(view) }}
           </h2>
           <p
             v-for="(e, i) in view.end.findings"
@@ -341,7 +358,15 @@ const does = computed<string[]>(() => {
           <p v-if="view.account" data-test="books-check-account">
             {{ t('booksCheck.account', { account: view.account }) }}
           </p>
-          <p v-if="view.undated" data-test="books-check-undated">
+          <p v-if="view.basics" data-test="books-check-basics">
+            {{ t('booksCheck.basic.undated') }}
+          </p>
+          <p
+            v-if="
+              view.undated && (!view.basics || documents.some((d) => !d.first))
+            "
+            data-test="books-check-undated"
+          >
             {{ t('booksCheck.undated') }}
           </p>
           <p v-if="view.interrupted">{{ t('booksCheck.interrupted') }}</p>
@@ -412,15 +437,13 @@ const does = computed<string[]>(() => {
         >
       </Card>
 
+      <BasicsChanged v-if="view.basics" :documents="view.documents" />
       <ul
-        v-if="view.documents.length"
+        v-if="documents.length"
         class="space-y-3"
         data-test="books-check-documents"
       >
-        <li
-          v-for="(d, i) in view.documents"
-          :key="`${i} ${d.schemaName}/${d.name}`"
-        >
+        <li v-for="(d, i) in documents" :key="`${i} ${d.schemaName}/${d.name}`">
           <Card class="space-y-1 p-4">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <router-link
@@ -502,12 +525,18 @@ const does = computed<string[]>(() => {
       >
         <h2 class="font-semibold text-lg">{{ t('booksCheck.todo') }}</h2>
         <ol class="list-decimal space-y-1 pl-5">
-          <li v-for="n in STEPS" :key="n">{{ t(`booksCheck.todo.${n}`) }}</li>
+          <li v-for="n in steps" :key="n">{{ t(`booksCheck.todo.${n}`) }}</li>
+          <template v-if="view.basics">
+            <li data-test="books-check-filed">
+              {{ t('booksCheck.basic.filed') }}
+            </li>
+            <li>{{ t('booksCheck.basic.accept') }}</li>
+          </template>
         </ol>
         <p v-if="differ" data-test="books-check-differ">
           {{ t('booksCheck.differ') }}
         </p>
-        <p>{{ t('booksCheck.noRepair') }}</p>
+        <p v-if="!onlyBasics">{{ t('booksCheck.noRepair') }}</p>
       </Card>
       <Button
         v-if="isOpen && view.state === 'on' && !acceptsFile"

@@ -5,6 +5,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
+import { BASICS } from './BasicsChanged';
 
 /** Issue 361: Changes outside Pacioli, in Settings. */
 const NEVER: BooksCheckPage = {
@@ -18,6 +19,7 @@ const NEVER: BooksCheckPage = {
   lastClean: null,
   foundAt: null,
   count: 0,
+  basics: 0,
   unnamed: false,
   documents: [],
   months: [],
@@ -71,6 +73,7 @@ const FOUND: BooksCheckPage = {
   checkedAt: '2026-03-10T08:05:00.000Z',
   foundAt: '2026-03-10T08:05:00.000Z',
   count: 4,
+  basics: 0,
   unnamed: true,
   lockDate: '2026-01-31',
   months: ['2026-01', '2026-02'],
@@ -229,6 +232,20 @@ export default defineEntry({
       label:
         'Four findings, one moved into a closed month, one that names no document',
       render: () => shows(FOUND),
+    },
+    {
+      id: 'basics',
+      kind: 'other',
+      label: 'An account, a tax rate, a supplier and a setting, and one entry',
+      render: () =>
+        shows({
+          ...FOUND,
+          count: 5,
+          basics: 4,
+          unnamed: false,
+          undated: true,
+          documents: [...BASICS, FOUND.documents[0]],
+        }),
     },
     {
       id: 'one-part',

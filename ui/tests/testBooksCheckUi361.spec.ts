@@ -1,6 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import { getSchemas } from 'schemas/index';
 import test from 'tape';
+import { BASIC_KINDS, KINDS } from '../../agent-tools/basicKinds';
+import {
+  BOOK_SETTINGS,
+  BOOK_TABLES,
+  heldOf,
+} from '../../backend/database/recordTables';
 import { ApiError } from '../src/lib/api';
 import type { BooksCheckPage, BooksCheckView } from '../src/lib/booksCheck';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -17,7 +24,9 @@ import type { GlobalsBefore } from './takeBack';
  * 2. The owner's page: never "nothing found" for "not known", the acts.
  * 3. Month end: what is open is named to the server, and a change found
  *    meanwhile stops the closing until it stands on the page.
- * 4. No word in any language promises that the books are safe.
+ * 4. Accounts, tax rates, customers and settings: what was there and what is
+ *    there now, in words; a column more in the record needs its words here.
+ * 5. No word in any language promises that the books are safe.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -106,6 +115,7 @@ const ON: BooksCheckPage = {
   lastClean: '2026-03-10T08:05:00.000Z',
   foundAt: null,
   count: 0,
+  basics: 0,
   unnamed: false,
   documents: [],
   months: [],
@@ -460,6 +470,8 @@ test('361 page: turning on says what it does before it is confirmed', async (t) 
     for (const x of [
       w['booksCheck.does.version'].replace('{version}', '9.8.7'),
       w['booksCheck.does.copy'],
+      w['booksCheck.does.look'],
+      w['booksCheck.does.backups'],
       w['booksCheck.does.from'],
     ])
       t.ok(does.includes(x), `${lang}: ${x}`);
@@ -583,6 +595,464 @@ test('361 page: a document and its ledger rows that may differ', async (t) => {
   const { page } = await panel([{ ...FOUND, documents: [payment] }]);
   t.ok(said(page, 'books-check-documents')!.includes(`(${paid})`), paid);
   page.unmount();
+});
+
+/* ------------------------------ accounts, tax rates, customers, settings */
+
+/**
+ * Kept by the record and said as "something else about it": who wrote it, when
+ * and with which call; where a row stands; and what a person wouldn't know by
+ * any short word. A new column is named, or put here.
+ */
+const NO_WORDS = new Set(
+  `actionId agentId approverId approverKind callKey credential toolCall
+  modified modifiedBy setBy setAt recordedBy recordedAt enteredBy decidedBy
+  producedBy withdrawnBy withdrawActionId by at
+  parent parentSchemaName parentFieldname lft rgt key rowName sourceRow run
+  referenceType sourceType targetType targetName documentType backupPath
+  sheetSha256 letterSha256 fingerprint
+  outstandingAmount hasBatch batchSeries hasSerialNumber serialNumberSeries
+  datafromErp hasBalances lineCount fundingSource
+  action allocations acknowledged inClosedPeriod component movement mapping
+  runLabel columns checks employeeTotals disabledByUsage expiryDuration
+  maximumUse used loyaltyProgramTier purchaseAmount corrects
+  spreadPrepaid tenantFiles contractAllowance
+  selectedOn coopKind externalBasis useMeasure useMeasureItemGroup
+  useMeasureAccount interfundAccount operatingInterfundAccount
+  longLivedAssets covered evidence recipientStatus relationship
+  excess basis outcome code nothingInWriting ofHousehold
+  invoicePosted about referencePosted papers other input`.split(/\s+/)
+);
+const COUNTRIES = ['', 'ch', 'in', 'pl', 'sg', 'us', 'vn', 'de'];
+const fieldsOf = new Map<string, Set<string>>();
+for (const country of COUNTRIES)
+  for (const s of Object.values(getSchemas(country, [])))
+    for (const f of s?.fields ?? [])
+      if (f.fieldtype !== 'Table' && !f.computed)
+        fieldsOf.set(
+          s!.name,
+          (fieldsOf.get(s!.name) ?? new Set()).add(f.fieldname)
+        );
+
+test('361 basics: every table, column and setting in the record has its words', (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const has = (k: string) => !!w[`booksCheck.basic.${k}`];
+    for (const kind of KINDS)
+      t.deepEqual(
+        ['kind', 'moved', 'do'].filter(
+          (k) =>
+            !has(`${k}.${kind === 'other' ? 'rest' : kind}`) &&
+            !(k === 'do' && kind === 'address')
+        ),
+        [],
+        `${lang} ${kind}: what it is, what it can have moved, what to do`
+      );
+    // One kind of several tables: each has a word of its own, but the lines.
+    const lines = new Set(
+      Object.values(getSchemas('vn', []))
+        .concat(Object.values(getSchemas('us', [])))
+        .flatMap((s) => (s?.isChild ? [s.name] : []))
+    );
+    t.deepEqual(
+      BOOK_TABLES.filter(
+        (n) =>
+          ['decision', 'other', 'asset'].includes(BASIC_KINDS[n]) &&
+          !lines.has(n) &&
+          !has(`table.${n}`)
+      ),
+      [],
+      `${lang}: tables without a word`
+    );
+    t.deepEqual(
+      BOOK_TABLES.flatMap((table) =>
+        table === 'SingleValue'
+          ? []
+          : [...(fieldsOf.get(table) ?? [])]
+              .filter((c) => Object.keys(heldOf(table, [c], ['x'], null)).length)
+              .filter(
+                (c) =>
+                  !has(`col.${c}`) &&
+                  !has(`col.${table}.${c}`) &&
+                  !NO_WORDS.has(c)
+              )
+              .map((c) => `${table}.${c}`)
+      ),
+      [],
+      `${lang}: columns without words`
+    );
+    const settings = Object.values(BOOK_SETTINGS).flat();
+    t.deepEqual(
+      settings.filter((c) => !has(`set.${c}`)),
+      [],
+      `${lang}: settings without words`
+    );
+    t.equal(new Set(settings).size, settings.length, 'one name, one setting');
+  }
+  t.end();
+});
+
+type One = BooksCheckPage['documents'][number];
+const basic = (
+  kind: NonNullable<One['basic']>,
+  schemaName: string,
+  name: string,
+  values?: One['values'],
+  more: Partial<One> = {}
+): One => ({
+  ...doc(name, ''),
+  ...{ basic: kind, schemaName, values, rows: ['document'], columns: [] },
+  ...more,
+});
+const changed = (table: string, was: Any, is: Any) => ({
+  ...{ table, what: 'changed' as const },
+  ...{ was, is },
+});
+
+test('361 basics: what was there and what is there now', (t) => {
+  signIn('en');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { valueLines, basicName, isGone } =
+    require('../src/lib/basicWords') as typeof import('../src/lib/basicWords');
+  const lines = (d: One) => valueLines(d);
+  t.deepEqual(
+    lines(
+      basic('account', 'Account', 'A', [
+        changed(
+          'Account',
+          { accountType: 'Cost of Goods Sold', isGroup: 0 },
+          { accountType: 'Fixed Asset', isGroup: 1, accountNumber: '9' }
+        ),
+      ])
+    ),
+    [
+      'Type: was cost of goods sold, now fixed asset',
+      'Is a group: was no, now yes',
+      'Number: was empty, now 9',
+    ]
+  );
+  t.deepEqual(
+    lines(
+      basic('tax', 'Tax', 'VAT', [
+        changed('TaxDetail', { rate: 10 }, { rate: 8.5 }),
+        { table: 'TaxDetail', what: 'missing', was: { rate: 5 }, is: null },
+        { table: 'TaxDetail', what: 'added', was: null, is: { rate: 0 } },
+      ])
+    ),
+    [
+      'Rate: was 10%, now 8.5%',
+      'A line of it is gone: Rate: 5%',
+      'A line was added to it: Rate: 0%',
+    ],
+    'a rate is 10%, not 10'
+  );
+  const start = (was: Any, is: Any, what: Any = 'changed') =>
+    basic('setting', 'AccountingSettings', 'fiscalYearStart', [
+      { table: 'SingleValue', what, was, is },
+    ]);
+  const jan = { value: '2026-01-01T00:00:00.000Z' };
+  const feb = { value: '2026-02-01' };
+  t.deepEqual(
+    [
+      lines(start(jan, feb)),
+      lines(start(null, { ...feb, parent: 'AccountingSettings' }, 'added')),
+      lines(start(jan, null, 'missing')),
+      lines(start(null, feb)),
+    ].map((l) => l.join('|').replace(/\u00a0/g, ' ')),
+    [
+      'First day of the fiscal year: was 2026-01-01, now 2026-02-01',
+      'First day of the fiscal year: was empty, now 2026-02-01',
+      'First day of the fiscal year: was 2026-01-01, now empty',
+      'What stood here before isn’t known.',
+    ],
+    'a day is the same day in every time zone'
+  );
+  t.deepEqual(
+    [
+      lines(
+        basic('setting', 'AccountingSettings', 'reportingPack', [
+          {
+            ...{ table: 'SingleValue', what: 'added', was: null },
+            is: { value: 'some-code' },
+          },
+        ])
+      ),
+      lines(
+        basic('tax', 'Tax', 'VAT', [
+          { table: 'TaxDetail', what: 'missing', was: {}, is: null },
+        ])
+      ),
+    ],
+    Array(2).fill(['Something else about it is different now.']),
+    'nor is it left out'
+  );
+  t.equal(basicName(start(jan, feb)), 'First day of the fiscal year');
+  t.notOk(isGone(start(jan, null, 'missing')), 'a setting is empty then');
+  t.deepEqual(
+    lines(
+      basic('decision', 'VatMethod', '1', [
+        changed('VatMethod', { actionId: 'a' }, { actionId: 'b' }),
+      ])
+    ),
+    ['Something else about it is different now.'],
+    'no column’s name'
+  );
+  t.deepEqual(
+    lines(
+      basic('party', 'Party', 'P', [changed('Party', {}, {})], {
+        columns: ['Party.image'],
+      })
+    ),
+    ['Something else about it is different now.'],
+    'one that isn’t kept with its value'
+  );
+  t.deepEqual(
+    lines(
+      basic('bankLine', 'BankStatement', 'B', [
+        changed(
+          'BankStatementLine',
+          { amount: '-1500000.00000000000', status: 'Unreconciled' },
+          { amount: '-2500000.50000000000', status: 'Reconciled' }
+        ),
+      ])
+    ),
+    [
+      'Amount: was −1,500,000, now −2,500,000.5',
+      'Status: was not matched, now matched',
+    ]
+  );
+  const method = (is: string) =>
+    lines(
+      basic('decision', 'VatMethod', '1', [
+        changed('VatMethod', { method: 'deduction' }, { method: is }),
+      ])
+    );
+  t.deepEqual(method('direct'), [
+    'Method: was deduction method, now direct method',
+  ]);
+  t.deepEqual(
+    method('someCode'),
+    ['Something else about it is different now.'],
+    'a code without a word isn’t shown'
+  );
+  const gone = basic('account', 'Account', 'A', [
+    { table: 'Account', what: 'missing', was: { rootType: 'Asset' }, is: null },
+  ]);
+  t.deepEqual([isGone(gone), lines(gone)], [true, ['Kind: asset']]);
+  t.end();
+});
+
+const BASICS: BooksCheckPage = {
+  ...FOUND,
+  count: 3,
+  basics: 3,
+  undated: true,
+  months: [],
+  documents: [
+    basic('account', 'Account', '1110 - Sample cash', [
+      changed('Account', { accountType: 'Cash' }, { accountType: 'Bank' }),
+    ]),
+    basic('party', 'Party', 'Sample Supplier', [
+      changed('Party', { taxId: '010-MARK' }, { taxId: '020-MARK' }),
+    ]),
+    basic('setting', 'AccountingSettings', 'taxId', [
+      changed('SingleValue', { value: '1' }, { value: '2' }),
+    ]),
+  ],
+};
+
+test('361 page: accounts, customers and settings, what they moved and what to do', async (t) => {
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const { page } = await panel([BASICS], undefined, lang);
+    for (const [kind, name] of [
+      ['account', '1110 - Sample cash'],
+      ['party', 'Sample Supplier'],
+      ['setting', w['booksCheck.basic.set.taxId']],
+    ]) {
+      const card = said(page, `basics-changed-${kind}`)!;
+      for (const x of [
+        name,
+        w[`booksCheck.basic.kind.${kind}`],
+        w[`booksCheck.basic.moved.${kind}`],
+        w[`booksCheck.basic.do.${kind}`],
+      ])
+        t.ok(card.includes(x), `${lang} ${kind}: ${x}`);
+      t.notOk(/accountType|taxId|SingleValue|\{/.test(card), card);
+      t.equal(card.includes(w['booksCheck.basic.pay']), kind === 'party');
+    }
+    const result = said(page, 'books-check-result')!;
+    t.ok(result.includes(w['booksCheck.basic.undated']), result);
+    t.notOk(result.includes(w['booksCheck.undated']), 'said once');
+    t.notOk(page.one('books-check-documents'), 'none of them is a document');
+    const todo = said(page, 'books-check-todo')!;
+    t.ok(todo.includes(w['booksCheck.basic.filed']), todo);
+    t.ok(todo.includes(w['booksCheck.todo.6']), 'one that isn’t filed');
+    t.notOk(todo.includes(w['booksCheck.todo.2']), 'nor told as one');
+    const setting = said(page, 'basics-changed-setting')!;
+    t.equal(
+      setting.split(w['booksCheck.basic.set.taxId']).length,
+      2,
+      `named once: ${setting}`
+    );
+    await press(page, 'books-check-again');
+    const does = said(page, 'books-check-does')!;
+    t.ok(
+      does.includes(
+        `${w['booksCheck.basic.kind.account']} 1110 - Sample cash`
+      ) && does.includes(w['booksCheck.basic.set.taxId']),
+      does
+    );
+    t.notOk(does.includes('MARK'), 'by name only');
+    page.unmount();
+  }
+  const both = await panel([
+    {
+      ...BASICS,
+      count: 4,
+      documents: [...BASICS.documents, FOUND.documents[0]],
+    },
+  ]);
+  t.match(said(both.page, 'books-check-result')!, /^4 findings: rows were/);
+  t.ok(said(both.page, 'books-check-documents')!.includes('JV-1012'));
+  t.notOk(said(both.page, 'books-check-documents')!.includes('Sample cash'));
+  t.ok(
+    said(both.page, 'books-check-todo')!.includes(
+      words('en')['booksCheck.todo.2']
+    )
+  );
+  t.notOk(
+    said(both.page, 'books-check-todo')!.includes(
+      words('en')['booksCheck.todo.7']
+    ),
+    'of a filed return once'
+  );
+  both.page.unmount();
+});
+
+test('361 page: whom to ask before paying, the lock, and what is gone', async (t) => {
+  const w = words('en');
+  const shows = async (documents: One[], country?: string) => {
+    const { page } = await panel([
+      { ...BASICS, documents, count: documents.length },
+    ]);
+    if (country) {
+      ses().session.companyView = { country } as Any;
+      await settle(3);
+    }
+    const all = said(page, 'basics-changed')!;
+    page.unmount();
+    ses().session.companyView = null;
+    return all;
+  };
+  const party = basic('party', 'Party', 'Sample Party', [
+    changed('Party', { phone: '1' }, { phone: '2' }),
+  ]);
+  const pay = w['booksCheck.basic.pay'];
+  t.ok((await shows([party])).includes(pay), 'a supplier, or not known');
+  const buyer: One = { ...party, customerOnly: true };
+  t.notOk((await shows([buyer])).includes(pay), 'nobody pays a customer');
+  t.ok((await shows([buyer, party])).includes(pay));
+
+  const lock = basic('setting', 'AccountingSettings', 'lockDate', [
+    changed('SingleValue', { value: '2026-01-31' }, { value: '2025-12-31' }),
+  ]);
+  const locked = await shows([lock]);
+  t.ok(locked.includes(w['booksCheck.basic.moved.log']), locked);
+  t.notOk(locked.includes(w['booksCheck.basic.moved.setting']), 'no return');
+  t.ok(locked.startsWith(w['booksCheck.basic.copyFirst']), 'a copy first');
+  const two = await shows([lock, BASICS.documents[2]]);
+  t.ok(
+    two.includes(w['booksCheck.basic.moved.log']) &&
+      two.includes(w['booksCheck.basic.moved.setting'])
+  );
+
+  const address = basic('address', 'Address', 'A', [
+    changed('Address', { state: 'X' }, { state: 'Y' }),
+  ]);
+  const gst = w['booksCheck.basic.moved.addressIndia'];
+  t.notOk((await shows([address], 'Vietnam')).includes(gst));
+  t.ok((await shows([address], 'India')).includes(gst), 'only there');
+
+  // What says who a person is isn't kept: only that it was changed.
+  const hidden = await shows([
+    basic('party', 'Party', 'Sample Party', [
+      {
+        ...changed('Party', {}, { taxId: 'NEW-1' }),
+        notKept: ['taxId', 'phone'],
+      },
+    ]),
+  ]);
+  t.ok(hidden.includes('changed, now NEW-1'), hidden);
+  t.ok(hidden.includes('changed, now empty') && !hidden.includes('was empty'));
+  t.ok(hidden.includes(w['booksCheck.basic.notKept']), 'and where to look');
+  const nobody = await shows([
+    {
+      ...basic('party', 'Party', 'x', [
+        {
+          ...{ table: 'Party', what: 'missing', is: null },
+          ...{ was: { role: 'Customer' }, notKept: ['taxId'] },
+        },
+      ]),
+      name: null,
+    },
+  ]);
+  t.ok(nobody.includes(w['booksCheck.basic.nameless']), nobody);
+  t.ok(
+    nobody.includes(
+      w['booksCheck.basic.table.Party'] ?? w['booksCheck.basic.kind.party']
+    )
+  );
+
+  // Ten values: all of what is gone, eight of what was added.
+  const row = Object.fromEntries(
+    'phone email address currency taxId gstin tin fromLead legalRegistrationNumber form1099'
+      .split(' ')
+      .map((c, i) => [c, `v${i}`])
+  );
+  const gone = await shows([
+    basic('party', 'Party', 'P', [
+      { table: 'Party', what: 'missing', was: row, is: null },
+    ]),
+  ]);
+  t.ok(gone.includes('v9') && !gone.includes('more'), gone);
+  t.ok(gone.includes(w['booksCheck.basic.gone']));
+  const added = await shows([
+    basic('party', 'Party', 'P', [
+      { table: 'Party', what: 'added', was: null, is: row },
+    ]),
+  ]);
+  t.ok(added.includes('v7') && !added.includes('v8'), added);
+  t.ok(added.includes('and 2 more'));
+  const choice = await shows([
+    basic('decision', 'TaxFilingChoice', '0001', [
+      changed('TaxFilingChoice', { value: 'monthly' }, { value: 'quarterly' }),
+    ]),
+  ]);
+  t.ok(
+    choice.includes(`${w['booksCheck.basic.table.TaxFilingChoice']} 0001`),
+    `its words first: ${choice}`
+  );
+});
+
+test('361 notice: accounts and settings stand on every return, without a value', async (t) => {
+  const plain = {
+    ...BASICS,
+    documents: BASICS.documents.map(({ values: _, ...d }) => d),
+  };
+  for (const lang of LANGS) {
+    const w = words(lang);
+    for (const upTo of ['2020-01-31', '2026-02-28']) {
+      const { page, seen } = await notice(plain, { upTo }, lang, 'viewer');
+      const text = said(page, 'books-changed')!;
+      t.ok(text.includes(w['booksCheck.basic.undated']), text);
+      t.ok(text.includes('1110 - Sample cash'));
+      t.ok(text.includes(w['booksCheck.basic.set.taxId']));
+      t.notOk(/MARK|taxId/.test(text));
+      t.equal(seen[seen.length - 1], 'seen-2', 'and closing names it');
+      page.unmount();
+    }
+  }
 });
 
 test('361 page: before "Turn on", also in Settings: stop and copy first', async (t) => {

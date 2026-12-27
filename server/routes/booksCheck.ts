@@ -16,7 +16,10 @@
  * the company's approver log.
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
-import { booksCheckPage, runBooksCheck } from '../../agent-tools/booksCheck';
+import {
+  booksCheckForOwner,
+  runBooksCheck,
+} from '../../agent-tools/booksCheck';
 import type { CopyAct } from '../../agent-tools/companyCopy';
 import { validationError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
@@ -60,14 +63,14 @@ const owners =
 export function register(router: Router) {
   router.get(
     '/api/books-check',
-    owners((ctx) => booksCheckPage(ctx.fyo))
+    owners((ctx) => booksCheckForOwner(ctx.fyo))
   );
   router.post(
     '/api/books-check/run',
     owners((ctx) => {
       // Not awaited: it ends in the write queue, which this request has.
       void runBooksCheck(ctx.fyo);
-      return booksCheckPage(ctx.fyo);
+      return booksCheckForOwner(ctx.fyo);
     })
   );
   for (const [name, act] of Object.entries(ACTS))

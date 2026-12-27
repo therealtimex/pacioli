@@ -2,7 +2,8 @@
  * Issue 361: a record of every ledger and stock row that Pacioli wrote, so
  * that one that another program changed in the company file can be named. From
  * v0.4.70 on also of the documents themselves (`DOCUMENT_TABLES`), where the
- * owner turned it on since or said so (`documents`).
+ * owner turned it on since or said so (`documents`), and with them of what the
+ * figures are read by (`recordTables.ts`).
  *
  * **No list of ways to post.** SQLite reports each row that this connection
  * adds, changes or deletes, by temporary triggers: they belong to the
@@ -15,8 +16,21 @@
  * tests keep one for every company they make (tests/harness/ledgerRecords.ts).
  */
 import type { Database, Statement } from 'better-sqlite3';
-import { createHash } from 'crypto';
 import { RUNNING } from './neededVersion';
+import {
+  BookTable,
+  BOOK_TABLES,
+  hasPrivateName,
+  Held,
+  heldOf,
+  isBookSetting,
+  isBookTable,
+  WORKED_OUT,
+} from './recordTables';
+import { labelOf, nameOf, ROW_KEY, RowKeys, shaOf, Where } from './rowKeys';
+
+export { labelOf, nameOf, shaOf };
+export type { Where };
 
 export const LEDGER_LINK = 'LedgerLink';
 export const LEDGER_TABLES = [
@@ -59,20 +73,23 @@ export const LINES_OF: { [table in LedgerTable]?: readonly LedgerTable[] } = {
   StockMovementItem: ['StockMovement'],
 };
 /** Their order is that of the triggers and reports: new ones go last. */
-export const RECORD_TABLES = [...LEDGER_TABLES, ...DOCUMENT_TABLES] as const;
+export const RECORD_TABLES = [
+  ...LEDGER_TABLES,
+  ...DOCUMENT_TABLES,
+  ...BOOK_TABLES,
+] as const;
 export type LedgerTable = typeof RECORD_TABLES[number];
 export const isRecordTable = (name: string): name is LedgerTable =>
   (RECORD_TABLES as readonly string[]).includes(name);
 export const isLedgerTable = (name: LedgerTable) =>
   (LEDGER_TABLES as readonly string[]).includes(name);
 
-/** `main`: the company file. `temp`: this connection's own, for the tests. */
-export type Where = 'main' | 'temp';
 /**
  * `updating` is followed by `update`, unless the update was cut off.
  * `accepted` and `off` are the owner's acts, each followed by `start` when the
  * record goes on; what was found before that is told, and not open any more.
- * `documents`: from here on the documents too, with their rows as they are.
+ * `documents`: from here on the documents and what the figures are read by
+ * too, with their rows as they are.
  * After a `start`, or the owner's act on a record that goes on.
  * `checked` keeps what a check found, or that it found nothing.
  */
@@ -101,7 +118,9 @@ export const actOf = (l: Pick<LedgerLink, 'kind' | 'name' | 'hash'>) =>
 export type RowChange = [
   row: string,
   before: string | null,
-  after: string | null
+  after: string | null,
+  /** Of the tables in `recordTables.ts`: what it holds after. */
+  held?: Held
 ];
 /** The rows of one document, as a link has them. */
 export type LinkGroup = [
@@ -168,9 +187,6 @@ const NOT_HASHED = new Set([
   'attachment',
 ]);
 
-export const shaOf = (text: string) =>
-  createHash('sha256').update(text).digest('base64');
-
 /** What the chain holds of a link: all of it, and the link before. */
 export const linkHash = (l: Omit<LedgerLink, 'hash'>) =>
   shaOf(
@@ -205,47 +221,38 @@ const tableIn = (where: Where) =>
 export const columnsOf = (db: Database, table: LedgerTable): string[] =>
   (db.pragma(`main.table_info(${table})`) as { name: string }[])
     .map((c) => c.name)
-    .filter((c) => !NOT_HASHED.has(c));
+    .filter(
+      (c) =>
+        !NOT_HASHED.has(c) &&
+        !(isBookTable(table) && WORKED_OUT[table]?.includes(c))
+    );
 
 /**
  * Of the values as they are stored, each with its column. Null is left out,
- * so a new column that is empty changes no hash.
+ * so a new column that is empty changes no hash. `key`: the row's own.
  */
-export function rowHash(columns: string[], values: unknown[]): string {
+export function rowHash(
+  columns: string[],
+  values: unknown[],
+  key?: string
+): string {
   const held = columns.flatMap((c, i) =>
     values[i] === null || values[i] === undefined ? [] : [c, values[i]]
   );
-  return shaOf(JSON.stringify(held)).slice(0, 22);
+  return shaOf(JSON.stringify(key ? [key, ...held] : held)).slice(0, 22);
 }
 
-/**
- * A row by its `name`, in words. Another program can store what Pacioli never
- * does: nothing, or bytes, also beside the text with the same letters.
- */
-export const labelOf = (name: unknown): string =>
-  name === null || name === undefined
-    ? '(none)'
-    : Buffer.isBuffer(name)
-    ? `x'${name.toString('hex')}'`
-    : // The same letters as text.
-      String(name).replace(/^(?=\\|x'|\(none\))/, '\\');
-/** The `name` in the file that `labelOf` said so. */
-export const nameOf = (label: string): string | Buffer | null =>
-  label === '(none)'
-    ? null
-    : /^x'[0-9a-f]*'$/.test(label)
-    ? Buffer.from(label.slice(2, -1), 'hex')
-    : label.replace(/^\\/, '');
-
 export interface RowRead {
+  /** By its name; of a table whose names are private by its id (rowKeys.ts). */
   row: string;
   hash: string;
-  /** The document that it is, or that it is of. */
+  /** The document that it is, or that it is of; its name as `row` has it. */
   schemaName: string | null;
   name: string | null;
   /** Empty for a line: its document has it. */
   date: string;
   draft?: 1;
+  held?: Held;
 }
 /**
  * The day of a stored date, as `storedCalendarDate` (utils/dates.ts) has it
@@ -270,34 +277,63 @@ export function dayIn(date: string): string {
 const placeIn = (table: LedgerTable, columns: string[]) =>
   isLedgerTable(table)
     ? ['referenceType', 'referenceName']
+    : table === 'SingleValue'
+    ? ['parent', 'fieldname']
     : columns.includes('parentSchemaName')
     ? ['parentSchemaName', 'parent']
     : [null, 'name'];
 export function rowRead(
   table: LedgerTable,
   columns: string[],
-  values: unknown[]
+  values: unknown[],
+  keys: RowKeys
 ): RowRead {
   const [type, name] = placeIn(table, columns);
   const of = (column: string) => values[columns.indexOf(column)];
   const text = (v: unknown) =>
     v === null || v === undefined ? null : String(v);
-  return {
+  const schemaName = type ? text(of(type)) : table;
+  const read = {
     row: labelOf(of('name')),
-    hash: rowHash(columns, values),
-    schemaName: type ? text(of(type)) : table,
+    schemaName,
     name: text(of(name!)),
     date: dayIn(text(of('date')) ?? ''),
-    ...(!type && !of('submitted') ? { draft: 1 as const } : {}),
+  };
+  if (!isBookTable(table))
+    return {
+      ...read,
+      hash: rowHash(columns, values),
+      ...(!type && !of('submitted') ? { draft: 1 as const } : {}),
+    };
+  // The size of a window is no matter of the record, and gets no key.
+  if (!isOfRecord(read, table)) return { ...read, hash: '' };
+  const { id, key } = keys.of(table, read.row);
+  if (hasPrivateName(table)) read.row = read.name = id;
+  else if (type && isBookTable(schemaName!) && hasPrivateName(schemaName))
+    read.name = keys.of(schemaName, labelOf(of(name!))).id;
+  return {
+    ...read,
+    hash: rowHash(columns, values, key),
+    held: heldOf(table, columns, values, (c, v) => hashIn(key, c, v)),
   };
 }
+/** One column's, so that the owner can be told which was changed. */
+const hashIn = (key: string, column: string, value: string | number) =>
+  `#${shaOf(JSON.stringify([key, column, value])).slice(0, 12)}`;
+/** All settings are in one table, also the size of a window. */
+export const isOfRecord = (
+  r: Pick<RowRead, 'schemaName' | 'name'>,
+  table: LedgerTable
+) => table !== 'SingleValue' || isBookSetting(r.schemaName, r.name);
 
-/** The rows of a table, a piece at a time. */
+/** The rows of a table, a piece at a time; none of one that isn't there. */
 export function* piecesOf(
   db: Database,
-  table: LedgerTable
+  table: LedgerTable,
+  keys: RowKeys
 ): Generator<RowRead[]> {
   const columns = columnsOf(db, table);
+  if (!columns.length) return;
   // As text: another program can give a row any number, also one below 0 or
   // one that JavaScript can't hold.
   const read = (after: string) =>
@@ -314,7 +350,9 @@ export function* piecesOf(
     rows.length;
     rows = next.all(BigInt(rows[rows.length - 1][0] as string)) as unknown[][]
   )
-    yield rows.map((r) => rowRead(table, columns, r.slice(1)));
+    yield rows
+      .map((r) => rowRead(table, columns, r.slice(1), keys))
+      .filter((r) => isOfRecord(r, table));
 }
 
 /**
@@ -340,10 +378,12 @@ export function shapeOf(
     /** What they do. */
     made: shaOf(JSON.stringify(triggers)),
     shape: shaOf(JSON.stringify(tables)).slice(0, 22),
-    noTable: of.filter(
-      (t) =>
-        !tables.some((x) => x.name === t && x.type === 'table') ||
-        !canBeRead(db, t)
+    /** Without which nothing can be compared. One country's may be missing. */
+    noTable: of.filter((t) =>
+      tables.some((x) => x.name === t)
+        ? !tables.some((x) => x.name === t && x.type === 'table') ||
+          !canBeRead(db, t)
+        : !isBookTable(t)
     ),
   };
 }
@@ -354,8 +394,12 @@ function canBeRead(db: Database, table: LedgerTable): boolean {
     const has = columnsOf(db, table);
     const needs = isLedgerTable(table)
       ? ['date', 'referenceType', 'referenceName']
+      : table === 'SingleValue'
+      ? ['parent', 'fieldname']
       : has.includes('parentSchemaName')
       ? ['parent']
+      : isBookTable(table)
+      ? []
       : ['date', 'submitted'];
     db.prepare(`select rowid, ${['name', ...needs].join()} from main.${table}`);
     return true;
@@ -414,12 +458,8 @@ export function reasonOf(reason: string | null): {
   return { triggers: [], reason };
 }
 
-const triggersOf = (tables: readonly LedgerTable[]) =>
-  tables.flatMap((_, i) => [
-    `pacioli_l${i}i`,
-    `pacioli_l${i}u`,
-    `pacioli_l${i}d`,
-  ]);
+const triggersOf = (table: LedgerTable) =>
+  ['i', 'u', 'd'].map((on) => `pacioli_l${RECORD_TABLES.indexOf(table)}${on}`);
 /**
  * Whether the documents are in it since its last start. By the links alone;
  * a start is followed by its `documents` at once.
@@ -437,14 +477,19 @@ export const tablesOf = (documents: boolean): readonly LedgerTable[] =>
 export class LedgerRecord {
   /** Whose rows it holds. */
   #tables: readonly LedgerTable[] = LEDGER_TABLES;
-  #columns = {} as Record<LedgerTable, string[]>;
+  /** Of those that are in the file. */
+  #columns: { [table in LedgerTable]?: string[] } = {};
+  /** The columns of the reports: as many as the widest table has. */
+  #slots: string[] = [];
   #updating = false;
+  readonly #keys: RowKeys;
   #seen: { version: number; shape: ReturnType<typeof shapeOf> } | null = null;
   #links: Record<'last' | 'put', Statement> | null = null;
   #reports: Record<'live' | 'read' | 'clear', Statement> | null = null;
 
   private constructor(readonly db: Database, readonly where: Where) {
     LedgerRecord.reportsInMemory(db);
+    this.#keys = new RowKeys(db, where, true);
   }
 
   /**
@@ -521,9 +566,33 @@ export class LedgerRecord {
       const own = record ?? new LedgerRecord(db, 'main');
       own.#link(act === 'off' ? 'off' : 'accepted', [], reason);
       if (record) record.#detach();
+      if (act === 'off') RowKeys.takeOut(db, 'main');
       return act === 'off'
         ? null
         : LedgerRecord.start(db, 'main', null, documents);
+    })();
+  }
+
+  /**
+   * Before a check that may write: rows that another program added get their
+   * keys, so that they can be named and are the same ones at the next.
+   */
+  keysForAll() {
+    const { db } = this;
+    if (this.#tables === LEDGER_TABLES || db.inTransaction) return;
+    db.transaction(() => {
+      this.#keys.make();
+      for (const table of this.#tables.filter(isBookTable)) {
+        if (!columnsOf(db, table).length) continue;
+        const names = db
+          .prepare(
+            `select name from main."${table}" t where not exists (select 1 from ${this.where}.${ROW_KEY} k where k.tbl = '${table}' and k."row" = t.name)`
+          )
+          .pluck()
+          .all();
+        for (const name of table === 'SingleValue' ? [] : names)
+          this.#keys.of(table, labelOf(name));
+      }
     })();
   }
 
@@ -627,7 +696,7 @@ export class LedgerRecord {
   #takesDocuments(reason: string | null) {
     this.#tables = RECORD_TABLES;
     this.#seen = null;
-    this.#takes('documents', DOCUMENT_TABLES, reason);
+    this.#takes('documents', [...DOCUMENT_TABLES, ...BOOK_TABLES], reason);
   }
 
   /** The rows of these tables as they are now. */
@@ -637,8 +706,10 @@ export class LedgerRecord {
     reason: string | null
   ) {
     let any = false;
-    for (const table of tables)
-      for (const rows of piecesOf(this.db, table)) {
+    for (const table of tables) {
+      for (const rows of piecesOf(this.db, table, this.#keys)) {
+        // Of the settings there may be none that counts.
+        if (!rows.length) continue;
         any = true;
         this.#link(
           kind,
@@ -646,7 +717,17 @@ export class LedgerRecord {
           reason
         );
       }
+      if (isBookTable(table)) this.#dropOthers(table);
+    }
     if (!any) this.#link(kind, [], reason);
+  }
+
+  /** What another program took out is accepted: its keys go too. */
+  #dropOthers(table: BookTable) {
+    const names = columnsOf(this.db, table).length
+      ? this.db.prepare(`select name from main."${table}"`).pluck().all()
+      : [];
+    this.#keys.dropOthers(table, new Set(names.map(labelOf)));
   }
 
   #last() {
@@ -676,43 +757,24 @@ export class LedgerRecord {
     return this.#seen.shape;
   }
 
-  /** The reports. Again after a table was built again: that drops them. */
+  /** The reports of all its tables. */
   #attach() {
     this.#detach();
     const { db } = this;
-    const tables = this.#tables;
-    for (const t of tables) this.#columns[t] = columnsOf(db, t);
-    const most = Math.max(...tables.map((t) => this.#columns[t].length));
-    const slots = [...Array(most).keys()].map((i) => `v${i}`);
+    this.#columns = {};
+    const most = Math.max(...this.#tables.map((t) => columnsOf(db, t).length));
+    this.#slots = [...Array(most).keys()].map((i) => `v${i}`);
     // A plain list: with a unique key, the rule for conflicts of the statement
     // that Pacioli runs would hold here too, and could make a posting fail.
     db.exec(
-      `create temp table pacioli_reports (op text, tbl integer, ${slots.join()})`
+      `create temp table pacioli_reports (op text, tbl integer, ${this.#slots.join()})`
     );
-    tables.forEach((table, i) => {
-      const columns = this.#columns[table];
-      const put = (op: '+' | '-', from: 'new' | 'old') =>
-        `insert into pacioli_reports values ('${op}', ${i}, ${slots
-          .map((_, j) => (columns[j] ? `${from}."${columns[j]}"` : 'null'))
-          .join()});`;
-      const on = (end: string, what: string, body: string) =>
-        db.exec(
-          `create temp trigger pacioli_l${i}${end} after ${what} on main.${table} begin ${body} end`
-        );
-      on('i', 'insert', put('+', 'new'));
-      on('d', 'delete', put('-', 'old'));
-      on(
-        'u',
-        `update of ${columns.map((c) => `"${c}"`).join()}`,
-        put('-', 'old') + put('+', 'new')
-      );
-    });
+    for (const table of this.#tables) this.#attachOne(table);
     this.#reports = {
       live: db
         .prepare(
-          `select count(*) from temp.sqlite_master where type = 'trigger' and name in (${triggersOf(
-            tables
-          )
+          `select count(*) from temp.sqlite_master where type = 'trigger' and name in (${this.#tables
+            .flatMap(triggersOf)
             .map((n) => `'${n}'`)
             .join()})`
         )
@@ -724,8 +786,47 @@ export class LedgerRecord {
     };
   }
 
+  /**
+   * Those of one table, which was made or built again: dropping and making
+   * all of them takes a tenth of a second, and an update does it often.
+   */
+  #attachOne(table: LedgerTable) {
+    const { db } = this;
+    const slots = this.#slots;
+    for (const name of triggersOf(table))
+      db.exec(`drop trigger if exists temp.${name}`);
+    delete this.#columns[table];
+    const columns = columnsOf(db, table);
+    // One country's, that isn't in this file.
+    if (!columns.length) return;
+    // It has more columns than any had.
+    if (columns.length > slots.length) {
+      this.settle();
+      return this.#attach();
+    }
+    this.#columns[table] = columns;
+    const put = (op: '+' | '-', from: 'new' | 'old') =>
+      `insert into pacioli_reports values ('${op}', ${RECORD_TABLES.indexOf(
+        table
+      )}, ${slots
+        .map((_, j) => (columns[j] ? `${from}."${columns[j]}"` : 'null'))
+        .join()});`;
+    const [i, u, d] = triggersOf(table);
+    const on = (name: string, what: string, body: string) =>
+      db.exec(
+        `create temp trigger ${name} after ${what} on main.${table} begin ${body} end`
+      );
+    on(i, 'insert', put('+', 'new'));
+    on(d, 'delete', put('-', 'old'));
+    on(
+      u,
+      `update of ${columns.map((c) => `"${c}"`).join()}`,
+      put('-', 'old') + put('+', 'new')
+    );
+  }
+
   #detach() {
-    for (const name of triggersOf(RECORD_TABLES))
+    for (const name of RECORD_TABLES.flatMap(triggersOf))
       this.db.exec(`drop trigger if exists temp.${name}`);
     this.db.exec('drop table if exists temp.pacioli_reports');
   }
@@ -736,16 +837,24 @@ export class LedgerRecord {
    */
   settle(reason: string | null = null): number {
     const { live, read, clear } = this.#reports!;
-    if (live.get() !== 3 * this.#tables.length)
+    if (live.get() !== 3 * Object.keys(this.#columns).length)
       throw new LedgerReportsGoneError();
     const reports = read.all() as [string, number, ...unknown[]][];
     if (!reports.length) return 0;
 
     // Each row as it was before the first change and after the last.
     const net = new Map<string, Change>();
+    const labels = new Map<string, [BookTable, string]>();
     for (const [op, tbl, ...values] of reports) {
-      const table = this.#tables[tbl];
-      const now = rowRead(table, this.#columns[table], values);
+      const table = RECORD_TABLES[tbl];
+      const columns = this.#columns[table]!;
+      const now = rowRead(table, columns, values, this.#keys);
+      if (!isOfRecord(now, table)) continue;
+      if (isBookTable(table))
+        labels.set(`${tbl} ${now.row}`, [
+          table,
+          labelOf(values[columns.indexOf('name')]),
+        ]);
       const key = `${tbl} ${now.row}`;
       const was = net.get(key);
       if (op === '+')
@@ -756,6 +865,8 @@ export class LedgerRecord {
     const changes = [...net.values()].filter((c) => c[2] !== c[3]);
     if (changes.length)
       this.#link(this.#updating ? 'updating' : 'written', changes, reason);
+    for (const [key, of] of labels)
+      if (net.get(key)![3] === null) this.#keys.drop(...of);
     clear.run();
     return changes.length;
   }
@@ -769,7 +880,11 @@ export class LedgerRecord {
       const place = [table, schemaName, name, date] as const;
       const group: LinkGroup =
         groups.get(key) ?? (draft ? [...place, [], draft] : [...place, []]);
-      group[4].push([read.row, before, after]);
+      group[4].push(
+        after && read.held
+          ? [read.row, before, after, read.held]
+          : [read.row, before, after]
+      );
       groups.set(key, group);
     }
     const last = this.#last();
@@ -819,6 +934,13 @@ export class LedgerRecord {
     this.#updating = false;
   }
 
+  /** An update made tables: what is written into them is reported too. */
+  tablesMade(names: string[]) {
+    const own = this.#tables.filter((t) => names.includes(t));
+    if (own.length) this.settle();
+    for (const table of own) this.#attachOne(table);
+  }
+
   /**
    * Runs `alter`, which changes how one of the tables is made. SQLite reports
    * nothing of it, so each row is read before and after.
@@ -830,16 +952,17 @@ export class LedgerRecord {
   ) {
     this.settle(reason);
     const before = new Map<string, RowRead>();
-    for (const rows of piecesOf(this.db, table))
+    for (const rows of piecesOf(this.db, table, this.#keys))
       for (const r of rows) before.set(r.row, r);
-    this.#detach();
+    for (const name of triggersOf(table))
+      this.db.exec(`drop trigger if exists temp.${name}`);
     try {
       await alter();
     } finally {
-      this.#attach();
+      this.#attachOne(table);
     }
     const changes: Change[] = [];
-    for (const rows of piecesOf(this.db, table))
+    for (const rows of piecesOf(this.db, table, this.#keys))
       for (const r of rows) {
         const was = before.get(r.row);
         before.delete(r.row);
@@ -848,6 +971,7 @@ export class LedgerRecord {
       }
     for (const r of before.values())
       changes.push([table, r, r.hash, null, r.draft]);
+    if (before.size && isBookTable(table)) this.#dropOthers(table);
     for (let i = 0; i < changes.length; i += PER_LINK)
       this.#link(
         this.#updating ? 'updating' : 'update',
