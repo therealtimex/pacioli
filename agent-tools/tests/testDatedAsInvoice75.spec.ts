@@ -114,8 +114,9 @@ test('no date: the agent is told, and the approval says so', async (t) => {
   t.equal(drafted.date, '2026-03-05');
   t.equal(
     drafted.dateNote,
-    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is another day, change it with update_draft_stock_document before request_approval.'
+    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.'
   );
+  t.ok(drafted.next.startsWith('ask the Human the day (dateNote)'), 'next');
   t.equal(
     (await write('draft_shipment_from_invoice', input)).dateNote,
     drafted.dateNote,
@@ -132,6 +133,7 @@ test('a date that was given, also the invoice’s own: nothing is said', async (
     const drafted = await ship(await invoice('2026-03-05'), { date });
     t.equal(drafted.date, date);
     t.notOk('dateNote' in drafted, date);
+    t.ok(drafted.next.startsWith('request_approval'), 'next');
     t.notOk((await page(await askFor(drafted.name))).datedAsInvoice, date);
   }
 });
@@ -183,7 +185,7 @@ test('a receipt from a bill: the agent is told', async (t) => {
   });
   t.equal(
     receipt.dateNote,
-    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is another day, change it with update_draft_stock_document before request_approval.'
+    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.'
   );
 });
 

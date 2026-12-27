@@ -23,7 +23,7 @@ export const dateNoteOf = (date: string, receipt: boolean): string =>
     receipt ? 'bill' : 'invoice'
   }, because no date was given. Ask the Human on which day the goods ${
     receipt ? 'came in' : 'leave or left'
-  }. If it is another day, change it with update_draft_stock_document before request_approval.`;
+  }. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.`;
 
 /** Each of the documents that it is so of. */
 export async function datedAsInvoice(

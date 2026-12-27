@@ -175,7 +175,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
     } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
       receipt ? 'received' : 'shipped'
     } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). Without \`date\` it takes the invoice's, and \`dateNote\` says so: do as it says before request_approval${
-      receipt ? '' : ", and the approval shows it too (`datedAsInvoice`)"
+      receipt ? '' : ", and the approval page shows it too (`datedAsInvoice`)"
     }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
       receipt
         ? ''
@@ -250,14 +250,18 @@ async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
       ? null
       : await maybeShipped(doc);
   const made = await serializeStockDocument(fyo, doc);
+  // Task small75: nobody said that it is this day.
+  const dateNote =
+    noDate && made.date
+      ? dateNoteOf(made.date, doc.schemaName === PURCHASE_RECEIPT)
+      : null;
   return {
     ...made,
-    // Task small75: nobody said that it is this day.
-    ...(noDate && made.date
-      ? { dateNote: dateNoteOf(made.date, doc.schemaName === PURCHASE_RECEIPT) }
-      : {}),
+    ...(dateNote ? { dateNote } : {}),
     ...(maybe ? { maybeShipped: maybe } : {}),
-    next: 'request_approval { schemaName, name }, then submit_document once approved',
+    next: `${
+      dateNote ? 'ask the Human the day (dateNote), then ' : ''
+    }request_approval { schemaName, name }, then submit_document once approved`,
   };
 }
 
