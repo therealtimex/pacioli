@@ -24,6 +24,7 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { vatCutOnItem } from '../vatCutOffer';
 import { checkPartyAccount, companyPartyAccounts } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
 import { barcodeSpellings } from 'utils/barcode';
@@ -791,7 +792,11 @@ export const createItem: WriteTool = {
 
     const saved = await loadDoc(fyo, 'Item', doc.name as string, 'name');
     return {
-      result: serializeItem(saved),
+      // Issue 258: made at 8 % after that rate ended.
+      result: {
+        ...serializeItem(saved),
+        ...(await vatCutOnItem(fyo, input.tax)),
+      },
       reference: { schemaName: 'Item', name: saved.name as string },
     };
   },
@@ -1158,6 +1163,8 @@ export const updateItem: WriteTool = {
         after,
         changed: true,
         auditRecord,
+        // Issue 258: moved to 8 % after that rate ended.
+        ...(after.tax !== before.tax ? await vatCutOnItem(fyo, after.tax) : {}),
       },
       reference: { schemaName: 'Item', name: input.name },
     };

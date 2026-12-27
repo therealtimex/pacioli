@@ -1231,6 +1231,10 @@ export default language({
       ' and {n} more',
     'vatCutRow.next':
       'Ask your accountant which rate each item takes next (10% is the usual one), then tell your agent to change them once 8% has ended.',
+    'vatCutRow.nextEnded':
+      'Ask your accountant which rate each item takes now (10% is the usual one), then tell your agent to change them.',
+    'vatCutRow.again':
+      'Applies again from {from} to {through} ({basis})',
     'vatCutRow.formHelp':
       'Record this only when the State has published it. It lets sales use 8% on those days. It changes no document already made.',
     'vatCutRow.cleared':
@@ -3753,6 +3757,10 @@ export default language({
       'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
       'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE':
+      'These sales use the company’s own 8% tax template and are dated after {through}, the last day of that rate, so this return leaves them out: {net} before tax and {vat} VAT. If the goods or service were delivered by {through}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference. Ask your accountant which it is, and add them before you file.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE.notes':
+      'These credit notes use the company’s own 8% tax template and are dated after {through}, the last day of that rate, so this return doesn’t take them off: {net} before tax and {vat} VAT. For a sale made while 8% applied, 8% is right. Ask your accountant which line they lower before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':

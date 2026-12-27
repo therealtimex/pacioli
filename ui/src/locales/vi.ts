@@ -1186,6 +1186,10 @@ export default language({
       ' và {n} mục khác',
     'vatCutRow.next':
       'Hãy hỏi kế toán mỗi mặt hàng sẽ chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi khi mức 8% đã hết hiệu lực.',
+    'vatCutRow.nextEnded':
+      'Hãy hỏi kế toán mỗi mặt hàng nay chịu thuế suất nào (thông thường là 10%), rồi bảo trợ lý đổi.',
+    'vatCutRow.again':
+      'Áp dụng lại từ {from} đến hết {through} ({basis})',
     'vatCutRow.formHelp':
       'Chỉ ghi khi Nhà nước đã công bố. Hóa đơn bán trong những ngày đó sẽ được dùng mức 8%. Chứng từ đã lập không thay đổi.',
     'vatCutRow.cleared':
@@ -3678,6 +3682,10 @@ export default language({
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một thuế suất 10%, 8% hoặc 5% ghi vào thuế GTGT bán ra, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE':
+      'Các hóa đơn bán này dùng mẫu thuế 8% riêng của công ty và ghi ngày sau {through}, ngày cuối của thuế suất đó, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày {through} thì 8% có thể đúng. Nếu không, phải điều chỉnh hoặc thay thế hóa đơn và công ty phải nộp phần chênh lệch. Hãy hỏi kế toán thuộc trường hợp nào và bổ sung trước khi nộp.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE.notes':
+      'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế 8% riêng của công ty và ghi ngày sau {through}, ngày cuối của thuế suất đó, nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Nếu giảm cho hóa đơn bán trong thời gian áp dụng 8% thì 8% là đúng. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'Các hóa đơn bán này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa tính: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':

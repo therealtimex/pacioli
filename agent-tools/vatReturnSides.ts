@@ -15,7 +15,8 @@
  * - Sales whose VAT is on an input VAT account.
  * - Sales on the company's own template, when its rate or account doesn't make
  *   the line clear: in no line. The others are counted (issue 289,
- *   models/regionalModels/vn/ownSalesTax.ts).
+ *   models/regionalModels/vn/ownSalesTax.ts). One at 8% dated after that rate
+ *   ended has a code of its own (issue 258): its VAT may be too low.
  *
  * A note is taken off its invoice only within the same return: in a later one
  * it is named by itself, with what it does there. Left out: bills at 0% (they
@@ -28,9 +29,12 @@ import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { taxSideOf, wrongAccountOf } from 'models/baseModels/Tax/taxSide';
+import { ownCutTemplates } from 'models/regionalModels/vn/ownSalesTax';
+import { vatCutDay, vatCutSpans } from 'models/regionalModels/vn/vatCut';
 import { refKey } from 'models/regionalModels/vn/vndFigures';
 import { parseVatTemplateName } from 'regional/vn';
 import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
+import { toCalendarDate } from 'utils/dates';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { heldTaxWrong } from './heldTaxWrong';
 import { ContractorBill, isVietnamVatInvoice } from './vatContractorBills';
@@ -46,6 +50,7 @@ export type VatSideCode =
   | 'SALES_ON_PURCHASE_VAT'
   | 'SALES_ON_PURCHASE_VAT_COUNTED'
   | 'SALES_ON_OWN_TEMPLATE'
+  | 'SALES_ON_OWN_CUT_TEMPLATE'
   | 'SALES_ON_UNKNOWN_TEMPLATE'
   | 'SALES_WITH_CHARGE'
   | 'SALES_BESIDE_HELD_VAT';
@@ -68,6 +73,8 @@ export type VatSideIssue = {
   till?: true;
   /** These are notes whose invoices are in another return: the reverse. */
   notes?: true;
+  /** Issue 258, SALES_ON_OWN_CUT_TEMPLATE: the 8% rate's last day. */
+  through?: string;
   message: string;
 };
 
@@ -80,6 +87,7 @@ interface Row {
   net: Units;
   vat: Units;
   till: boolean;
+  through?: string;
 }
 
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
@@ -106,6 +114,7 @@ const NOTES =
 export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
   const who = namedDocuments(i.documents);
   const { account = '', net = '', vat = '', charge = '', notes } = i;
+  const last = (i.through ?? '').split('-').reverse().join('/');
   const [low, high] = notes ? ['high', 'low'] : ['low', 'high'];
   // [25] is [24], and it sets the tax to pay.
   const lines = `[24] and [25] are ${vat} too ${low} and [23] ${vat} too ${high}`;
@@ -148,6 +157,10 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       }`;
     case 'SALES_ON_OWN_TEMPLATE':
       return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${add}`;
+    case 'SALES_ON_OWN_CUT_TEMPLATE':
+      return notes
+        ? `${who} are credit notes that use the company's own 8% tax template and are dated after ${last}, the last day of that rate, so this return doesn't take them off: ${net} before tax and ${vat} VAT. For a sale made while 8% applied, 8% is right. Ask your accountant which line they lower before you file.`
+        : `${who} use the company's own 8% tax template and are dated after ${last}, the last day of that rate, so this return leaves them out: ${net} before tax and ${vat} VAT. If the goods or service were delivered by ${last}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference. Ask your accountant which it is, and add them before you file.`;
     case 'SALES_ON_UNKNOWN_TEMPLATE':
       return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
     case 'SALES_WITH_CHARGE':
@@ -354,6 +367,7 @@ const refKeyOf = (invoice: string, tax: string) =>
 const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_OWN_TEMPLATE',
+  'SALES_ON_OWN_CUT_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
   'SALES_WITH_CHARGE',
   'SALES_BESIDE_HELD_VAT',
@@ -390,6 +404,9 @@ async function rowsOf(
   const effects = new Map<string, Effect[]>();
   for (const tax of new Set([...taxesOf.values()].flatMap((t) => [...t])))
     effects.set(tax, await effectOf(fyo, tax, sales, list.vatAccounts));
+  // Issue 258: 8% on a day after that rate ended, not an unclear template.
+  const at8 = sales ? await ownCutTemplates(fyo, [...effects.keys()]) : null;
+  const spans = at8?.size ? await vatCutSpans(fyo) : [];
 
   const vnd = new Map(
     (list.vndFrom?.documents ?? []).map((d) => [refKey(d), d])
@@ -402,6 +419,17 @@ async function rowsOf(
     if (!own.length) continue;
     const invoice = (await fyo.doc.getDoc(schemaName, document)) as Invoice;
     const of = (invoice.returnAgainst as string) || document;
+    // A credit note goes by the day of its sale, as on the list.
+    const cut = own.some((e) => at8?.has(e.tax))
+      ? vatCutDay(
+          spans,
+          toCalendarDate(
+            (of === document
+              ? invoice.date
+              : await fyo.getValue(schemaName, of, 'date')) as Date
+          ) ?? ''
+        )
+      : null;
     const figure = vnd.get(
       refKey({ referenceType: schemaName, referenceName: document })
     );
@@ -427,7 +455,10 @@ async function rowsOf(
         );
     const till = sales && !!invoice.tillSession;
     const counted = new Set<string>();
-    for (const { tax, code, account, on } of own) {
+    for (const { tax, code: found, account, on } of own) {
+      const late =
+        found === 'SALES_ON_OWN_TEMPLATE' && cut?.ended && at8?.has(tax);
+      const code = late ? 'SALES_ON_OWN_CUT_TEMPLATE' : found;
       if (LEFT_OUT.includes(code)) {
         // The return adds up the lists' rows by rate: it leaves out this one.
         const part = parts.find((p) => p.rate === tax);
@@ -436,7 +467,7 @@ async function rowsOf(
         const alone = on.length === 1 && taxesOf.get(document)?.size === 1;
         // One with a charge that isn't VAT too: the VAT as the list has it.
         const listed =
-          code === 'SALES_ON_OWN_TEMPLATE'
+          found === 'SALES_ON_OWN_TEMPLATE'
             ? list.rows.find((r) => r.invoice === document && r.rate === tax)
             : undefined;
         out.push({
@@ -451,6 +482,7 @@ async function rowsOf(
             ? -(posted.get(only) ?? ZERO)
             : u(part?.vat),
           till,
+          ...(late ? { through: cut.through } : {}),
         });
         continue;
       }
@@ -513,7 +545,12 @@ export async function vatSideIssues(
   ];
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
-    const key = JSON.stringify([r.code, r.account ?? null, r.of]);
+    const key = JSON.stringify([
+      r.code,
+      r.account ?? null,
+      r.through ?? null,
+      r.of,
+    ]);
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   const issues = new Map<string, { rows: Row[]; notes: boolean }>();
@@ -523,14 +560,14 @@ export async function vatSideIssues(
     // Returned whole within this return: nothing is left to correct.
     if (net === ZERO && vat === ZERO) continue;
     const notes = (net || vat) < ZERO;
-    const [{ code, account }] = group;
-    const key = JSON.stringify([code, account ?? null, notes]);
+    const [{ code, account, through }] = group;
+    const key = JSON.stringify([code, account ?? null, through ?? null, notes]);
     const at = issues.get(key) ?? { rows: [], notes };
     at.rows.push(...group);
     issues.set(key, at);
   }
   return [...issues.values()].map(({ rows: named, notes }) => {
-    const [{ code, account }] = named;
+    const [{ code, account, through }] = named;
     const total = (k: 'net' | 'vat') => {
       const n = named.reduce((sum, r) => sum + r[k], ZERO);
       return money(notes ? -n : n);
@@ -542,6 +579,7 @@ export async function vatSideIssues(
       ...(LEFT_OUT.includes(code) ? { net: total('net') } : {}),
       [CHARGES.includes(code) ? 'charge' : 'vat']: total('vat'),
       ...(notes ? { notes: true as const } : {}),
+      ...(through ? { through } : {}),
       ...(!notes &&
       code.startsWith('SALES_ON_PURCHASE_VAT') &&
       named.some((r) => r.till)

@@ -93,6 +93,7 @@ import {
   vatCutField,
 } from '../vatCut';
 import { contractorVatField } from '../contractorVatNote';
+import { vatCutOffer } from '../vatCutOffer';
 import { vatInCostField } from '../vatInCost';
 import type { OverruledView } from '../viewTypes';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
@@ -437,8 +438,11 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   // Issue 190: a draft as confirm_order and request_approval take it.
   if ((o.status ?? 'draft') === 'draft') await projectForPosting(o);
   const progress = progressOf(await orderProgress(fyo, o), o.status ?? 'draft');
+  const isOpen = ['draft', 'confirmed'].includes(String(o.status ?? 'draft'));
   return {
     ...(await serializeOrder(fyo, o)),
+    // Issue 258: 8 % on an order dated after that rate ended.
+    ...(withDocs && isOpen ? await vatCutOffer(o) : {}),
     signOff: await signOffOf(fyo, o),
     progress,
     zeroLines: await zeroLinesOf(fyo, o),

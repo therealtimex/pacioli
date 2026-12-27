@@ -2772,6 +2772,8 @@ export interface LateFeeRuleInput {
 
 /** Issue 258: agent-tools/vatCutStatus.ts VatCutStatus, as the page reads it. */
 export interface VatCutSettings {
+  /** The company's day, for an extension still to come. */
+  today?: string;
   inForce: boolean;
   through: string;
   basis: string;

@@ -38,6 +38,18 @@ const line = computed(() =>
     basis: props.value.basis,
   })
 );
+/** An extension recorded, still to come after the rate ended. */
+const again = computed(() => {
+  const { inForce, today, recorded } = props.value;
+  const next = !inForce && today && recorded.find((r) => r.from > today);
+  return next
+    ? t('vatCutRow.again', {
+        from: day(next.from),
+        through: day(next.through),
+        basis: next.basis,
+      })
+    : '';
+});
 const lists = computed(() => {
   const v = props.value;
   const { counts } = v;
@@ -180,6 +192,7 @@ async function save(reason: string) {
     @save="save"
   >
     <template #body>
+      <p v-if="again" class="text-sm" data-test="vat-cut-again">{{ again }}</p>
       <p v-if="!lists.length" class="text-sm" data-test="vat-cut-none">
         {{ t('vatCutRow.none') }}
       </p>
@@ -229,7 +242,9 @@ async function save(reason: string) {
             >
           </li>
         </ul>
-        <p class="text-sm text-text-muted">{{ t('vatCutRow.next') }}</p>
+        <p class="text-sm text-text-muted" data-test="vat-cut-next">
+          {{ t(value.inForce ? 'vatCutRow.next' : 'vatCutRow.nextEnded') }}
+        </p>
       </template>
     </template>
     <p class="text-sm">{{ t('vatCutRow.formHelp') }}</p>

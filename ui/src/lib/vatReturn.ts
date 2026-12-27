@@ -105,6 +105,8 @@ export interface VatReturnIssue {
   earlier?: { lines: { id: string; before: string; now: string }[] };
   /** One of these sales was made at the till. */
   till?: true;
+  /** Issue 258: the 8% rate's last day. */
+  through?: string;
   /** Issue 390: entries that took VAT off 33311 and name nobody. */
   entries?: string[];
   /** Issue 402: contractors' VAT put on 1331 against 33311, which is wrong. */
@@ -474,6 +476,7 @@ const SIDE_CODES = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_PURCHASE_VAT_COUNTED',
   'SALES_ON_OWN_TEMPLATE',
+  'SALES_ON_OWN_CUT_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
   'SALES_WITH_CHARGE',
   'SALES_BESIDE_HELD_VAT',

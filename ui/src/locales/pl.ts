@@ -1352,6 +1352,10 @@ export default language({
       ' i jeszcze {n}',
     'vatCutRow.next':
       'Zapytaj księgowego, jaką stawkę dostanie każda pozycja (zwykle 10%), a potem poproś agenta o zmianę, gdy 8% się skończy.',
+    'vatCutRow.nextEnded':
+      'Zapytaj księgowego, jaką stawkę ma teraz każda pozycja (zwykle 10%), a potem poproś agenta o zmianę.',
+    'vatCutRow.again':
+      'Obowiązuje ponownie od {from} do {through} ({basis})',
     'vatCutRow.formHelp':
       'Zapisz to dopiero, gdy państwo to ogłosi. Pozwala na sprzedaż z 8% w tych dniach. Nie zmienia gotowych dokumentów.',
     'vatCutRow.cleared':
@@ -3940,6 +3944,10 @@ export default language({
       'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
       'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE':
+      'Te faktury sprzedaży używają własnego szablonu firmy z VAT 8% i mają datę po {through}, ostatnim dniu tej stawki, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Jeśli towar lub usługę dostarczono najpóźniej {through}, 8% może być poprawne. Jeśli nie, fakturę trzeba skorygować, a firma dopłaca różnicę. Zapytaj księgowego, który to przypadek, i dodaj je przed złożeniem.',
+    'vatReturn.issue.SALES_ON_OWN_CUT_TEMPLATE.notes':
+      'Te korekty sprzedaży używają własnego szablonu firmy z VAT 8% i mają datę po {through}, ostatnim dniu tej stawki, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Dla sprzedaży z czasu, gdy obowiązywało 8%, ta stawka jest poprawna. Zapytaj księgowego, którą pozycję zmniejszają, przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE':
       'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':

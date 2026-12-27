@@ -267,11 +267,22 @@ const anyAt8 = (v: VatCutStatus) => Object.values(v.counts).some((n) => n > 0);
 
 /** What the agent does about it, in order. */
 function whatToDo(v: VatCutStatus): string {
+  const begun = v.recorded.filter((x) => x.from <= v.today).pop();
+  const next = v.inForce ? null : v.recorded.find((x) => x.from > v.today);
   const when = v.inForce
     ? `8% VAT applies to ${v.through} (${v.basis}).`
+    : next
+    ? `8% VAT ended on ${v.through} and applies again from ${next.from} to ${next.through} (${next.basis}), as the owner recorded. Sales dated between those days are at the usual rate. Don't move items back to 8% before ${next.from}.`
     : `8% VAT ended on ${v.through} (${v.basis}).`;
-  if (!anyAt8(v)) return `${when} Nothing here is on it.`;
-  return `${when} Sales dated after it are refused at 8% unless delivered by then; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right. A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.`;
+  // Recorded late: what was sold or changed since its first day.
+  const since = begun
+    ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
+    : '';
+  if (!anyAt8(v)) return `${when} Nothing here is on it.${since}`;
+  const change = v.inForce
+    ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
+    : 'Items still on 8% can be changed now (update_item tax).';
+  return `${when} Sales dated after it are refused at 8% unless delivered by then; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. ${change} A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${since}`;
 }
 
 /** For get_company_context: the end, the counts and the first names. */
@@ -307,7 +318,7 @@ export const getVatCutStatusTool: ReadTool = {
   name: 'get_vat_cut_status',
   kind: 'read',
   description:
-    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
+    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count, not the company's own. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
   input,
   async run(ctx, { limit = 100 }: { limit?: number }) {
     const v = await vatCutStatus(ctx.fyo);

@@ -48,6 +48,11 @@ const READS: Record<string, [number, string]> = {
     1,
     `${IN_MEMORY} (the receipt or shipment)`,
   ],
+  'agent-tools/vatCutOffer.ts': [1, `${IN_MEMORY} (the quote or order)`],
+  'agent-tools/vatReturnSides.ts': [
+    1,
+    `${IN_MEMORY} (the invoice; a credit note's sale, read with getValue, which converts it)`,
+  ],
   'backend/database/bespoke.ts': [
     2,
     'a moment: the bounds getStockQuantity is given',

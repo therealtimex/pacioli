@@ -9,6 +9,7 @@ import { invoiceAsDrafted } from '../tools/invoices';
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+import { companyToday } from 'models/companyTimeZone';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval, documentHash } from '../approvals';
 import { decideBatch } from '../batches';
@@ -601,7 +602,13 @@ test('an invoice of 31/12 stays at 8 % whatever is shipped later', async (t) => 
     order: o.name,
     date: LAST,
   });
-  t.notOk(out.vatCut, 'drafted as before, nothing said');
+  // From 1 January on, the draft names the later shipment
+  // (testVatCutJanuary258); up to then nothing is said.
+  t.deepEqual(
+    out.vatCut?.lines.map((l: Any) => [l.of, l.day]),
+    (await companyToday(fyo)) > LAST ? [['shipment', '2027-01-04']] : undefined,
+    'drafted as before'
+  );
   t.end();
 });
 

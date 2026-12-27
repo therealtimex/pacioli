@@ -118,6 +118,22 @@ export default defineEntry({
       render: row(ENDED),
     },
     {
+      id: 'again',
+      kind: 'other',
+      label: 'Ended, and an extension recorded that is still to come',
+      render: row({
+        ...ENDED,
+        today: '2027-01-20',
+        recorded: [
+          {
+            from: '2027-02-01',
+            through: '2027-06-30',
+            basis: 'Nghị quyết mẫu 999/2027/QH16',
+          },
+        ],
+      }),
+    },
+    {
       id: 'extended',
       kind: 'other',
       label: 'An extension recorded',
