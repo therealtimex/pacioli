@@ -525,6 +525,35 @@ for (const [order, went] of [
     t.equal(await g.worth(item), 0, 'from that day on it does');
   });
 
+// 40,000 lay there without goods before others came in and took a part of it
+// along. A return of those isn't refused for it, and its page doesn't name it.
+for (const method of METHODS)
+  for (const since of ['nothing', 'two more', 'five more, sold'] as const)
+    test(`${method}: a value from before the goods came, ${since} since`, async (t) => {
+      const g: Any = await goods(method, 'household');
+      const item = await g.item();
+      const receive = (date: string, quantity: number) =>
+        g.receive([{ item, quantity, rate: 100 * K }], date);
+      const old = await receive('2026-12-02', 4);
+      await g.billOf(old, '2026-12-09', { [item]: 4 });
+      await g.ship(item, '2026-12-05', 4);
+      t.equal(await g.worth(item), 40 * K, 'it stays, as before issue 380');
+      const came = await receive('2026-12-10', 4);
+      await g.ship(item, '2026-12-11', 1);
+      const more = { nothing: 0, 'two more': 2, 'five more, sold': 5 }[since];
+      if (more) await receive('2026-12-15', more);
+      const back = await returnOf(g, came.name, item, 3, '2026-12-12');
+      const stays = (await goodsBackNote(back))?.stays ?? [];
+      t.notOk(
+        stays.some((x) => x.kind === 'stock'),
+        JSON.stringify(stays)
+      );
+      t.equal(await said(() => back.submit()), 'posted');
+      if (more !== 5) return;
+      await g.ship(item, '2026-12-18', 5);
+      t.equal(await g.worth(item), 0, 'nothing stays');
+    });
+
 test('a return put on an earlier day: no sale after it is named', async (t) => {
   const g: Any = await goods('FIFO', 'household');
   const item = await g.item();

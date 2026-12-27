@@ -264,6 +264,11 @@ export interface WorthAlone {
  * Issue 380: the first place where `changes`, posted on `date`, leave a value
  * although the goods are gone: what took them later went out at a cost that
  * didn't know of them. No document and no journal entry moves it from there.
+ * It is all that is left there. A value that lay there before isn't this
+ * document's: goods that came in since took a part of it with them, so only
+ * more than that, either way, counts. One that changes sign and ends nearer 0
+ * passes, as before. What is named includes what lay there: one entry clears
+ * both.
  */
 function worthWithoutGoods(
   fyo: Fyo,
@@ -279,7 +284,7 @@ function worthWithoutGoods(
     const mine = entries.filter((e) => key(e) === k);
     const quantity = new Total();
     const value = new Total();
-    /** What was there without goods already isn't this document's. */
+    /** What was there without goods already. */
     let before = 0;
     for (const e of mine) {
       if (e.date > date) continue;
@@ -291,8 +296,9 @@ function worthWithoutGoods(
     const outflows: StoredEntry[] = [];
     const check = (at: string): WorthAlone | null => {
       if (Math.abs(quantity.value) >= SHORT) return null;
-      const worth = Math.round((value.value - before) * minor);
-      if (Math.abs(worth) <= rounded) return null;
+      const worth = Math.round(value.value * minor);
+      const had = Math.abs(Math.round(before * minor));
+      if (Math.abs(worth) <= had + rounded) return null;
       const [item, location] = k.split('\u0000');
       const left = fyo.pesa(worth).div(minor);
       return { item, location, date: at, value: left, outflows };
