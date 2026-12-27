@@ -208,6 +208,8 @@ test('issue 133: what is posted reads as its tax was charged', async (t) => {
       [10.6125],
       'spread',
     ],
+    // Its total tells only with the tax as it was stored, not rounded.
+    ['a tax nearer the full', { percent: 12.5 }, 154.7025, [11.6125], 'old'],
     ['after tax, none posted', after, 143.08875, [], 'spread'],
   ] as [string, SaleTerms, number, number[], string][]) {
     const lines = [
@@ -264,6 +266,14 @@ test('issue 133: what is posted reads as its tax was charged', async (t) => {
     'spread',
     'one that fits neither way: as before'
   );
+  // Frappe Books gave one back with fractions, though its sale has none. A
+  // later one of the rest reads by its own rows, not by what was left.
+  const whole = await post(c, 'percent', 'ONE');
+  const early = await c.postReturn(whole, [1, 1]);
+  const last = await c.postReturn(whole, null);
+  await stored(c, early, -41.1165, [-3.1465]);
+  const its = await stored(c, last, -112.35, [-7.63]);
+  t.equal(await its.completionContext(), null, 'by its own rows');
   await c.fyo.close();
   t.end();
 });
@@ -293,6 +303,11 @@ for (const [country, tool, input] of LISTS)
     await stored(c, await post(c, 'percent', 'ONE'), 150.0125, [10.6125]);
     // Read by its full price before, too.
     await stored(c, await post(c, 'percent', 'ONE'), 154.7025, [11.6125]);
+    // A note whose total is the same both ways: it was read as its invoice was.
+    const other = await post(c, 'percent', 'ONE');
+    const note = await c.postReturn(other, [1, 1]);
+    const sold = await stored(c, other, 154.944675, [11.855925]);
+    const back2 = await stored(c, note, -41.1165, [-3.1465]);
     const { issues } = (await invokeAgentTool(c.fyo, tool, input))
       .result as Any;
     const named = (issues as Any[]).filter(
@@ -300,7 +315,7 @@ for (const [country, tool, input] of LISTS)
     );
     t.deepEqual(
       named.map((i) => i.name ?? i.invoice).sort(),
-      [sale.name, back1.name, full.name].sort(),
+      [sale.name, back1.name, full.name, sold.name, back2.name].sort(),
       'by name, and no other'
     );
     t.match(String(named[0]?.message), /showed it lower from v0\.4\.19 on/);
