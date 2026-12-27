@@ -3,7 +3,7 @@
  * agent-tools/controls/. Read-only: a finding names documents and never
  * changes, holds or blocks one.
  */
-import { RULES, Rule, controlLog } from '../controls/findings';
+import { RULES, controlLog } from '../controls/findings';
 import {
   DUPLICATE_BILL,
   DUPLICATE_PAYMENT,
@@ -54,7 +54,7 @@ export const getControlFindingsTool: ReadTool = {
     return controlLog(ctx.fyo, {
       fromDate: args.fromDate,
       toDate: args.toDate,
-      ...(args.rules ? { rules: args.rules as Rule[] } : {}),
+      ...(args.rules ? { rules: args.rules } : {}),
       ...(args.status ? { status: args.status } : {}),
       ...(args.document ? { document: args.document } : {}),
     });
