@@ -664,7 +664,8 @@ test('an item with a default tax, for an exempt customer: the way to no tax', as
   }
   // Beside a line that is taxed: only the one at 0% is asked about here.
   const [zero] = input('Repair', 'FL 0%').items;
-  const [six] = input('Repair', 'FL 6%').items;
+  await item('Paint', 'FL 6%');
+  const [six] = input('Paint', 'FL 6%').items;
   const mixed = await c.tool('create_draft_sales_invoice', {
     ...{ party: 'Buyer', date: DAY, items: [six, zero] },
   });

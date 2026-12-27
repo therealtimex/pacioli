@@ -147,20 +147,19 @@ test('said for a line of an exempt sale: drafted, approved by a person, posted',
     await c.post(name);
     t.deepEqual(await c.stored(name), [618, [null, 'FL 6%'], true], 'posted');
     if (item === 'Bolts') {
-      // Neither its cancel nor its credit note leaves a tax out.
-      const cancel = await c.ask(name, SI, { action: 'cancel' });
-      t.notOk('taxLeftOut' in (await c.view(cancel)), 'a cancel');
-      await c.decide(cancel, 'owner', 'reject');
       const { name: note } = await c.tool('create_draft_credit_note', {
         ...{ invoiceType: SI, invoice: name, date: DAY },
         ...{ returnReason: 'sent back', lines: [{ item, quantity: 1 }] },
       });
       const back = await c.ask(note);
-      t.notOk('taxLeftOut' in (await c.view(back)), 'a credit note');
+      t.notOk('taxLeftOut' in (await c.view(back)), 'its credit note: none');
       await c.byDelegate(back);
       await c.tool('update_item', { name: item, tax: null });
       t.equal((await c.view(id)).taxLeftOut?.lines[0].tax, tax, 'as it was');
       await c.tool('update_item', { name: item, tax });
+    } else {
+      const cancel = await c.ask(name, SI, { action: 'cancel' });
+      t.notOk('taxLeftOut' in (await c.view(cancel)), 'nor does a cancel');
     }
   }
   // A default at 0% leaves no tax out.
@@ -432,6 +431,7 @@ test('the mark goes from a draft with a coupon: the tax and the price are told a
   });
   t.notOk(totalChanged, 'nothing else changes');
   t.deepEqual(await c.stored(taxed), [286.2, ['FL 6%'], false]);
+  await c.tool('update_coupon_code', { code: 'TEN', enabled: true });
   for (const [enabled, to, words] of cases) {
     await c.mark(true, 'EX-1');
     const { name } = await c.tool('create_draft_sales_invoice', {
