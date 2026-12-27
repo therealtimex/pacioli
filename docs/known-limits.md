@@ -143,7 +143,7 @@ Read the groups that aren't about one country, then your country's.
 
 ## Prepaid expenses and deferred income
 
-- **Income moved to deferred income by a journal entry, as v0.4.65's notes described (#319):** if the invoice is returned later, neither that entry nor its schedule changes, and your income is too low until the schedule's last month. Ask your accountant.
+- **Income moved to deferred income by a journal entry, as v0.4.65's notes described (#319):** if the invoice is returned later, neither that entry nor its schedule changes, and your income is too low until the schedule's last month. If the year ends before that, so is the year's profit. The credit note's approval says so, with what to do first, when the entry is linked to this invoice and to no other. An entry without that link isn't named, and nothing is named once the credit note has posted: ask your accountant. The same goes for a supplier's bill whose cost an entry moved to costs paid in advance.
 - Prepaid expenses and deferred income with no schedule (#255): an account with an unusual name isn't found until a schedule uses it. If a schedule already uses the account, a second amount on it isn't named: the page shows it as a difference, and Month end doesn't mention it. Compare those accounts with your trial balance.
 - Prepaid expenses and deferred income: a correction typed as a journal entry isn't counted by the schedule, so the next months don't change (#251).
 - Prepaid expenses and deferred income, several months in one batch (#283): each month is checked on its own when you approve. If the bill was returned in part after they were drafted, the last ones can be refused when they post. Nothing too much is booked. Have your agent discard them and draft those months again.

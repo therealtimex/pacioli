@@ -123,6 +123,31 @@ test('issue 319: months booked for what is returned', async (t) => {
     t.ok((await said({ returned }, lang)).includes(words[lang]), lang);
 });
 
+test('issue 319: a linked entry’s schedule that goes on after a return', async (t) => {
+  const source = { schemaName: 'SalesInvoice', name: 'SINV-1001' };
+  const linked = {
+    schedule: 'S1',
+    source,
+    entry: 'JV-7',
+    words: { ...words, en: 'JV-7 moved income of SINV-1001.' },
+  };
+  const html = await said({ returned: [linked] });
+  t.match(html, /What is returned is still being spread/);
+  t.match(html, /data-level="attention"/);
+  t.equal(html.split('<router-link').length - 1, 2, 'the entry is a link, too');
+  const { entry: _, ...own } = linked;
+  t.match(
+    await said({ returned: [linked, own] }),
+    /Months booked for what was returned/,
+    'beside months of its own, their title'
+  );
+  for (const [lang, title] of [
+    ['vi', 'Phần được trả lại vẫn đang được phân bổ'],
+    ['pl', 'To, co zwrócono, jest nadal rozkładane'],
+  ] as const)
+    t.ok((await said({ returned: [linked] }, lang)).includes(title), lang);
+});
+
 test('issue 319: a line on such an account, on the form', (t) => {
   const [prepaid] = [['242 - Trả trước']];
   t.deepEqual(fixedAssetHints([], prepaid[0], prepaid), [

@@ -10794,6 +10794,7 @@ export default language({
       'A cost or income spread over months',
     'paidInAdvance.returned':
       'Months booked for what was returned',
+    'paidInAdvance.stillSpread': 'What is returned is still being spread',
     'paidInAdvance.approved':
       '{document} was approved by {person}, {when}.',
     'paidInAdvance.agentReason':

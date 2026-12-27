@@ -10598,6 +10598,7 @@ export default language({
       'Chi phí hoặc doanh thu phân bổ theo tháng',
     'paidInAdvance.returned':
       'Phân bổ đã ghi sổ cho phần được trả lại',
+    'paidInAdvance.stillSpread': 'Phần được trả lại vẫn đang được phân bổ',
     'paidInAdvance.approved':
       '{document} đã được {person} phê duyệt, {when}.',
     'paidInAdvance.agentReason':

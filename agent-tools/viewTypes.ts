@@ -1569,6 +1569,8 @@ export interface ReturnedMonthsView {
   source: { schemaName: string; name: string };
   /** At Month end: the returns, which have posted. */
   returns?: string[];
+  /** On an approval: the linked entry it spreads (linkedSchedules.ts). */
+  entry?: string;
   words: { en: string; vi: string; pl: string };
 }
 

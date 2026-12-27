@@ -11293,6 +11293,7 @@ export default language({
       'Koszt lub przychód rozłożony na miesiące',
     'paidInAdvance.returned':
       'Miesiące zaksięgowane za to, co zwrócono',
+    'paidInAdvance.stillSpread': 'To, co zwrócono, jest nadal rozkładane',
     'paidInAdvance.approved':
       '{document}: zatwierdzenie {person}, {when}.',
     'paidInAdvance.agentReason':

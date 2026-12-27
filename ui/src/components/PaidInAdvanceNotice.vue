@@ -15,6 +15,8 @@
  *   (agent-tools/deferredLine.ts, deferredTax.ts).
  * - A return of an invoice or a bill whose months are booked already: how much
  *   (agent-tools/returnedMonths.ts). At Month end, how to take them back.
+ *   Or whose income or cost a linked entry's schedule goes on spreading, with
+ *   what to do first (agent-tools/linkedSchedules.ts).
  *
  * Quiet, unless a month has an amount of an earlier year, its bill is spread
  * more than once, there is something to ask the accountant about income, or
@@ -69,6 +71,7 @@ const back = computed(() =>
       ...named(x),
       x.source,
       ...(x.returns ?? []).map((name) => ({ ...x.source, name })),
+      ...(x.entry ? [{ schemaName: 'JournalEntry', name: x.entry }] : []),
     ],
   }))
 );
@@ -122,7 +125,9 @@ const attention = computed(
 );
 const title = computed(() =>
   back.value.length
-    ? 'paidInAdvance.returned'
+    ? props.returned!.every((x) => x.entry)
+      ? 'paidInAdvance.stillSpread'
+      : 'paidInAdvance.returned'
     : spread.value.length
     ? 'paidInAdvance.months'
     : props.income?.length
