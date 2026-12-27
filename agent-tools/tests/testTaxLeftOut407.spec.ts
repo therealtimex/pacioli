@@ -381,6 +381,156 @@ test('the mark goes, and comes back', async (t) => {
   await c.fyo.close();
 });
 
+test('the mark goes from a draft with a coupon: the tax and the price are told apart', async (t) => {
+  const c = await us();
+  await c.tool('update_accounting_settings', {
+    ...{ enablePricingRule: true, enableCouponCode: true },
+    enableDiscounting: true,
+    discountAccount: await c.leaf({ rootType: 'Income' }),
+  });
+  const { name: pricingRule } = await c.tool('create_pricing_rule', {
+    ...{ title: 'Regular', items: [{ item: 'Shelf' }], couponOnly: true },
+    discount: { kind: 'percentage', value: '10' },
+  });
+  await c.tool('create_coupon_code', {
+    ...{ code: 'TEN', name: 'Ten', pricingRule, maximumUse: 9 },
+    ...{ validFrom: '2026-01-01', validTo: '2099-12-31' },
+  });
+  const cases: [boolean, string, RegExp | null][] = [
+    // 300 at 6%, and 270 at 6%, which it had already.
+    [true, '604.20', null],
+    [false, '636.00', /coupon TEN no .* before tax .* 570\.00 to 600\.00\./],
+  ];
+  for (const [enabled, to, words] of cases) {
+    await c.mark(true, 'EX-1');
+    const { name } = await c.tool('create_draft_sales_invoice', {
+      ...{ ...c.input(['Bolts', null], ['Shelf', 'FL 6%']), coupons: ['TEN'] },
+    });
+    await c.mark(false);
+    await c.tool('update_coupon_code', { code: 'TEN', enabled });
+    const { totalChanged: is } = await c.tool('update_draft_invoice', {
+      ...{ schemaName: SI, name, takeExemption: true },
+    });
+    t.deepEqual([is?.from, is?.to], ['586.20', to], is?.message);
+    t.deepEqual(is?.couponsLost, enabled ? undefined : ['TEN'], 'its coupon');
+    if (words) t.match(is.message, words, 'both are named');
+    else t.notOk(/before tax/.test(is.message), 'only the tax');
+  }
+  await c.fyo.close();
+});
+
+test('a recurring sale: the cash forecast counts what its draft would be', async (t) => {
+  const c = await us();
+  await c.mark(true, 'EX-1');
+  await c.tool('create_recurring_template', {
+    ...{ name: 'Monthly', documentType: SI, frequency: 'monthly' },
+    ...{ startDate: '2026-04-05', dayOfMonth: 5 },
+    body: { party: 'Buyer', items: c.input(['Bare', null]).items },
+  });
+  const forecast = async (asOf: string) => {
+    const { recurring } = (await invokeAgentTool(c.fyo, 'get_cash_forecast', {
+      ...{ asOf, horizon: '13weeks' },
+    }).then((x) => x.result)) as Any;
+    const no = recurring.wouldNotDraft.map((x: Any) => [x.template, x.code]);
+    return [recurring.counted, no];
+  };
+  const due = async (asOf: string) => {
+    const x = await c.tool('draft_due_recurring', { asOf });
+    return [x.drafted.length, x.skipped.map((s: Any) => [s.template, s.code])];
+  };
+  const NO = [['Monthly', 'VALIDATION_ERROR']];
+  t.deepEqual(await forecast('2026-04-01'), [3, []], 'without a usual tax');
+  t.deepEqual(await due('2026-04-05'), [1, []], 'drafted, as forecast');
+  // The item gets a usual tax: nobody said that this line has none.
+  await c.tool('update_item', { name: 'Bare', tax: 'FL 6%' });
+  const all = [...NO, ...NO, ...NO];
+  t.deepEqual(await forecast('2026-05-01'), [0, all], 'not counted, but named');
+  t.deepEqual(await due('2026-05-05'), [0, NO], 'refused, as forecast');
+  // An exempt customer's line with the tax on it is counted as before.
+  await c.tool('update_recurring_template', {
+    name: 'Monthly',
+    body: { party: 'Buyer', items: c.input(['Bare', 'FL 6%']).items },
+  });
+  t.deepEqual(await forecast('2026-06-01'), [3, []], 'with its tax');
+  t.deepEqual(await due('2026-06-05'), [1, []], 'drafted, as forecast');
+  await c.fyo.close();
+});
+
+test('the report’s sales at 0%: only exempt ones, wholly at 0%, in the books’ currency', async (t) => {
+  const c = await us();
+  const county = 'County Tax Payable';
+  await c.tool('create_account', {
+    ...{ name: county, parentAccount: 'Duties and Taxes', isGroup: false },
+  });
+  const row = (account: string, rate: string, jurisdiction: string) => ({
+    ...{ account, rate },
+    ...{ jurisdiction, jurisdictionType: 'County' },
+  });
+  await c.tool('create_tax_template', {
+    name: 'Half',
+    details: [
+      row('FL Sales Tax Payable', '0', 'Here'),
+      row(county, '1', 'There'),
+    ],
+  });
+  const defaultAccount = await c.fyo.getValue(
+    'Party',
+    'Buyer',
+    'defaultAccount'
+  );
+  for (const [name, currency] of [
+    ['Other', 'USD'],
+    ['Abroad', 'EUR'],
+  ])
+    await c.tool('create_party', {
+      name,
+      role: 'Customer',
+      currency,
+      defaultAccount,
+    });
+  await c.mark();
+  await c.tool('set_party_sales_tax_exemption', {
+    ...{ party: 'Abroad', exempt: true },
+  });
+  const sell = async (tax: string, more: Any = {}) => {
+    const { name } = await c.tool('create_draft_sales_invoice', {
+      ...{ ...c.input(['Shelf', tax]), ...more },
+    });
+    await c.decide(await c.ask(name));
+    await c.post(name);
+    return name as string;
+  };
+  const its = [
+    await sell('FL 0%'),
+    await sell('FL 0%', { party: 'Abroad', exchangeRate: '1.1' }),
+  ];
+  await sell('FL 0%', { party: 'Other' });
+  await sell('Half');
+  const { result } = await invokeAgentTool(c.fyo, 'get_sales_tax_liability', {
+    ...{ fromDate: '2026-01-01', toDate: '2026-12-31' },
+  });
+  const { amount, invoices, creditNotes, names } = (result as Any).exemptAtZero;
+  t.deepEqual([...names].sort(), [...its].sort(), 'not the other customer’s');
+  t.deepEqual([amount, invoices, creditNotes], ['630.00', 2, 0], '300 + 330');
+  await c.fyo.close();
+});
+
+test('a draft gets another customer: that one’s exemption counts', async (t) => {
+  const c = await us();
+  await c.tool('create_party', { name: 'Other', role: 'Customer' });
+  await c.mark(true, 'EX-1');
+  const lines: [string, string | null][] = [['Bolts', null]];
+  const name = await c.draft(...lines);
+  const no = await refusal(() => c.update(name, lines, { party: 'Other' }));
+  t.equal(no.details?.issues?.[0]?.code, 'ITEM_DEFAULT_TAX', no.message);
+  t.deepEqual(await c.stored(name), [300, [null], false], 'the draft stays');
+  await c.update(name, [['Bolts', 'FL 6%']], { party: 'Other' });
+  t.deepEqual(await c.stored(name), [318, ['FL 6%'], false], 'not exempt');
+  await c.update(name, lines, { party: 'Buyer' });
+  t.deepEqual(await c.stored(name), [300, [null], false], 'exempt again');
+  await c.fyo.close();
+});
+
 test('refused where it isn’t an exempt sale, or nobody said it', async (t) => {
   const c = await us();
   const issue = async (run: () => Promise<unknown>) => {

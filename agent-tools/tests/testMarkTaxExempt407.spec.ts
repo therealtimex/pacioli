@@ -678,5 +678,23 @@ test('an item with a default tax, for an exempt customer: the way to no tax', as
     [0, '300.00'],
     'at 0%: taxable, and not in the exempt list'
   );
+  // Part of it comes back: a credit note, and not a second invoice.
+  const { name: note } = await c.tool('create_draft_credit_note', {
+    ...{ invoiceType: 'SalesInvoice', invoice: exemptAtZero.names[0] },
+    ...{ date: DAY, returnReason: 'sent back' },
+    lines: [{ item: 'Repair', quantity: 1 }],
+  });
+  await c.decide(await c.ask(note));
+  await c.post(note);
+  const after = (await c.report()).exemptAtZero;
+  t.deepEqual(
+    [after.invoices, after.creditNotes, after.names.length],
+    [1, 1, 2],
+    after.message
+  );
+  t.ok(
+    after.message.includes('(1 invoice, 1 credit note)'),
+    'and so its words'
+  );
   await c.fyo.close();
 });

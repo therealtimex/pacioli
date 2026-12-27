@@ -1831,7 +1831,9 @@ export function coreChanged(
  * would save for `input` (its parsed input), built in memory the way it
  * builds it and taken through sync's steps up to the write: beforeSync,
  * the formulas with the pricing rules (#15 applies them as it saves) and
- * the validation. Nothing is written, named or cached.
+ * the validation. Nothing is written, named or cached. A recurring sale's:
+ * as in its draft, nobody said that a line has no tax (issue 407), so an
+ * exempt customer's is refused here too when its item has a usual tax.
  */
 export async function invoiceAsDrafted(
   fyo: Fyo,
@@ -1839,8 +1841,6 @@ export async function invoiceAsDrafted(
   input: Record<string, unknown>
 ): Promise<Doc> {
   const content = contentFrom(schemaName, input);
-  if (schemaName === SALES_INVOICE)
-    content.isExemptSale = await countsAsExempt(fyo, content.party);
   await validateContent(
     fyo,
     schemaName,
@@ -2128,6 +2128,15 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
   const { schemaName } = doc;
   const name = String(doc.name);
   const total = (d: Doc) => moneyToString(d.grandTotal as Money);
+  const beforeTax = (d: Doc) =>
+    moneyToString(
+      ((d.taxes ?? []) as Doc[]).reduce(
+        (left, row) => left.sub(row.amount as Money),
+        d.grandTotal as Money
+      )
+    );
+  const codes = (d: Doc) =>
+    ((d.coupons ?? []) as Doc[]).map((row) => String(row.coupons));
   const hashBefore = documentHash(doc);
   const its = await customerExemption(fyo, String(doc.party));
   const customerTaxExempt = !!its;
@@ -2159,6 +2168,19 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
       }
     });
   const saved = await loadDoc(fyo, schemaName, name, 'name');
+  // The save judged its prices again, as any save of a draft does: said apart
+  // from the tax, or a lost coupon would look like tax.
+  const net = [beforeTax(doc), beforeTax(saved)];
+  const left = codes(saved);
+  const lost = codes(doc).filter((code) => !left.includes(code));
+  const repriced =
+    net[0] === net[1]
+      ? ''
+      : ` Not all of that is tax: ${
+          lost.length
+            ? `coupon ${lost.join(', ')} no longer applies, so`
+            : 'the discounts and pricing rules were applied again as they are now, and'
+        } the total before tax has changed from ${net[0]} to ${net[1]}.`;
   return {
     result: {
       ...(await serializeInvoice(fyo, saved)),
@@ -2171,7 +2193,8 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
               to: total(saved),
               message: `Tell the Human: the sale no longer counts as exempt, so the usual sales tax of its items is back on it, and its total has changed from ${total(
                 doc
-              )} to ${total(saved)}.`,
+              )} to ${total(saved)}.${repriced}`,
+              ...(lost.length ? { couponsLost: lost } : {}),
             },
           }),
       approvalsInvalidated: await outOfDate(fyo, saved),

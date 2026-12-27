@@ -163,6 +163,7 @@ export interface SalesTaxLiabilityResult {
   exemptAtZero?: {
     amount: string;
     invoices: number;
+    creditNotes: number;
     names: string[];
     message: string;
   };
@@ -180,10 +181,15 @@ const EXEMPT_NOTE =
 const EXEMPT_NOW =
   'Not taxed, to customers who are marked as exempt now. They were made before the mark, so they stay under notTaxed. Sort them yourself before you file, with the certificates: an exemption may not have held yet on the day of the sale.';
 
-const exemptAtZeroWords = (amount: string, count: number) =>
-  `${amount} of sales at 0% went to customers who were marked as exempt when the sale was made (${count} ${
-    count === 1 ? 'invoice' : 'invoices'
-  }). They stand under taxable sales, not under exempt. Where the customer's certificate covers them, count them as exempt sales instead when you file: the tax stays the same. If you have already filed, ask your accountant.`;
+const counted = (n: number, one: string) =>
+  n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [];
+const exemptAtZeroWords = (amount: string, sales: number, notes: number) =>
+  `${amount} of sales at 0% went to customers who were marked as exempt when the sale was made (${[
+    ...counted(sales, 'invoice'),
+    ...counted(notes, 'credit note'),
+  ].join(
+    ', '
+  )}). They stand under taxable sales, not under exempt. Where the customer's certificate covers them, count them as exempt sales instead when you file: the tax stays the same. If you have already filed, ask your accountant.`;
 
 interface InvoiceRecord {
   name: string;
@@ -300,7 +306,7 @@ export async function getSalesTaxLiability(
     return partyExempt.get(party)!;
   };
   const exemptNow = { amount: zero(), names: [] as string[] };
-  const atZero = { amount: zero(), names: new Set<string>() };
+  const atZero = { amount: zero(), names: new Set<string>(), notes: 0 };
 
   const byKey = new Map<string, Acc>();
   const invoiceTaxOf = new Map<string, Money>();
@@ -374,6 +380,8 @@ export async function getSalesTaxLiability(
         atZero.amount = atZero.amount.add(
           inBooks(lineBase(invoice, item), exchangeRate)
         );
+        if (record.returnAgainst && !atZero.names.has(record.name))
+          atZero.notes++;
         atZero.names.add(record.name);
       }
       for (const detail of details) {
@@ -681,9 +689,14 @@ export async function getSalesTaxLiability(
       ? {
           exemptAtZero: {
             amount: out(atZero.amount),
-            invoices: atZero.names.size,
+            invoices: atZero.names.size - atZero.notes,
+            creditNotes: atZero.notes,
             names: [...atZero.names].slice(0, 50),
-            message: exemptAtZeroWords(out(atZero.amount), atZero.names.size),
+            message: exemptAtZeroWords(
+              out(atZero.amount),
+              atZero.names.size - atZero.notes,
+              atZero.notes
+            ),
           },
         }
       : {}),
