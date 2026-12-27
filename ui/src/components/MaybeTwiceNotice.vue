@@ -8,6 +8,7 @@
  * the same item again.
  */
 import { computed, ref } from 'vue';
+import { dayInWords } from '../lib/format';
 import { session, t } from '../lib/session';
 import type { MaybeTwice } from '../lib/view';
 import LinkedText from './LinkedText.vue';
@@ -26,8 +27,6 @@ const draftWords = (n: MaybeTwice) =>
       : 'maybeTwice.draftSalesInvoice',
     { name: n.name ?? '' }
   );
-/** As in the server's sentences above it: dd/mm/yyyy. */
-const asWritten = (day: string) => day.split('-').reverse().join('/');
 const open = ref<Record<number, boolean>>({});
 </script>
 
@@ -84,7 +83,7 @@ const open = ref<Record<number, boolean>>({});
               :text="
                 t('maybeTwice.document', {
                   name: o.name,
-                  date: asWritten(o.date),
+                  date: dayInWords(o.date),
                 })
               "
               :documents="link(n, o.name)"

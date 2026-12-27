@@ -47,7 +47,7 @@ import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
-import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { amountIn, joinWords } from './lateBills';
 import { moneyToString } from './money';
 
 export type WrongAmountState =
@@ -563,6 +563,10 @@ const ELSEWHERE: HouseholdWords = {
   vi: 'Nhưng một bút toán ghi một phần số tiền vào tài khoản không phải chi phí. Hãy hỏi kế toán phần nào thuộc tài khoản đó.',
   pl: 'Jeden z zapisów przenosi jednak część kwoty na konto, które nie jest kontem kosztów. Zapytaj księgowego, co tam należy.',
 };
+
+/** A Vietnamese company's only: elsewhere 10/12/2026 may be read as 12 October. */
+const ddmmyyyy = (d: string) =>
+  `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** The financial year, by its number or, not from January, by its first day. */
 function yearWords(yearStart: string): HouseholdWords {

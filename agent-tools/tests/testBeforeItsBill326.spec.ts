@@ -62,7 +62,7 @@ for (const m of METHODS) {
     t.deepEqual(brief(late.beforeItsBill), [row], 'on the draft');
     t.equal(
       late.beforeItsBill[0].words.en,
-      `This document is dated 06/12/2026, before bill ${bill.name!} of 14/12/2026, which is already in the books. ` +
+      `This document is dated 6 Dec 2026, before bill ${bill.name!} of 14 Dec 2026, which is already in the books. ` +
         "If you post it, 40,000 đồng of the bill's VAT stays on the goods left, and the stock is too high by that amount. " +
         `Account ${
           late.beforeItsBill[0].accounts[0].account as string
@@ -73,6 +73,9 @@ for (const m of METHODS) {
           ? ' If a return for 2026 is filed already, ask your accountant first.'
           : '')
     );
+    const { vi, pl } = late.beforeItsBill[0].words;
+    t.ok(vi.includes('có ngày 06/12/2026, trước ngày 14/12/2026 của'), vi);
+    t.ok(pl.includes('datę 06.12.2026,') && pl.includes('z 14.12.2026'), pl);
     for (const lang of ['en', 'vi', 'pl'])
       t.notOk(
         /[{}]/.test(late.beforeItsBill[0].words[lang]),
@@ -618,7 +621,7 @@ for (const m of METHODS) {
     if (m === 'FIFO') {
       t.equal(early?.[0]?.goesBack, true);
       t.equal(onDraft?.[0]?.goesBack, true, 'on the draft, too');
-      t.ok(early[0].words.en.startsWith('This return is dated 12/12/2026'));
+      t.ok(early[0].words.en.startsWith('This return is dated 12 Dec 2026'));
       t.equal(early[0].amount, null);
     } else t.notOk(early, 'average cost: nothing goes wrong');
     const [later] = await backOn(BILLED);

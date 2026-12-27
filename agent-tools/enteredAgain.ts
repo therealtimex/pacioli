@@ -29,19 +29,12 @@ import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
-import { amountIn, joinWords } from './lateBills';
+import { amountIn, dayWords, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
-import { dateWords } from './packs/lines';
 import type { StaysView } from './viewTypes';
 
 const EVERY_DAY = '9999-12-31';
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
-
-export const dayWords = (iso: string): HouseholdWords => ({
-  en: dateWords(iso, 'en'),
-  vi: dateWords(iso, 'vi'),
-  pl: iso.split('-').reverse().join('.'),
-});
 
 /** `isHigh`: a credit is left on the account, so the cost is too high. */
 const LEFT = (isHigh: boolean, isAlone: boolean): HouseholdWords => ({

@@ -38,7 +38,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { companyCurrency } from './helpers';
-import { amountIn, ddmmyyyy } from './lateBills';
+import { amountIn, dayWords } from './lateBills';
 import { moneyToString } from './money';
 import { dayOf, inParts, isLive, postedIn } from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
@@ -844,7 +844,7 @@ export async function goodsAcrossYearEnd(
       .slice(0, limit)
       .sort(byDay);
     const vars = {
-      date: ddmmyyyy(toDate),
+      date: dayWords(toDate),
       count: String(documents.length),
       cost: amountIn(fyo, cost),
       revenue: amountIn(fyo, revenue),

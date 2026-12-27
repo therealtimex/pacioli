@@ -272,8 +272,10 @@ test('a shipment drafted from an invoice names what is shipped and not billed', 
   const draft = await shipmentOf(i, '2026-04-05');
   t.equal(
     draft.maybeShipped.shipments[0].words.en,
-    `Shipment ${alone} of 02/04/2026 to the same customer has Ghế too, and isn’t linked to any invoice. If it was these goods, don’t approve this one: they would leave your stock twice.`
+    `Shipment ${alone} of 2 Apr 2026 to the same customer has Ghế too, and isn’t linked to any invoice. If it was these goods, don’t approve this one: they would leave your stock twice.`
   );
+  t.ok(draft.maybeShipped.shipments[0].words.vi.includes(' ngày 02/04/2026 '));
+  t.ok(draft.maybeShipped.shipments[0].words.pl.includes(' z 02.04.2026 '));
   t.notOk(
     Object.values(draft.maybeShipped.shipments[0].words as object).some((w) =>
       /[{}]/.test(String(w))

@@ -22,9 +22,9 @@ const invoiced: MaybeTwice = {
       date: '2026-12-24',
       items: ['Ghế gỗ'],
       ...ofWords({
-        en: 'Invoice SINV-1003 of 24/12/2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.',
+        en: 'Invoice SINV-1003 of 24 Dec 2026 to the same customer has Ghế gỗ too, and isn’t linked to any shipment. If it is for these goods, don’t approve this one: they would be invoiced twice.',
         vi: 'Hóa đơn SINV-1003 ngày 24/12/2026 cho cùng khách hàng cũng có Ghế gỗ và chưa liên kết với phiếu xuất kho nào. Nếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: hàng sẽ bị lập hóa đơn hai lần.',
-        pl: 'Faktura SINV-1003 z 24/12/2026 dla tego samego klienta też zawiera Ghế gỗ i nie jest powiązana z żadnym wydaniem. Jeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
+        pl: 'Faktura SINV-1003 z 24.12.2026 dla tego samego klienta też zawiera Ghế gỗ i nie jest powiązana z żadnym wydaniem. Jeśli dotyczy tego towaru, nie zatwierdzaj tej: towar byłby zafakturowany dwa razy.',
       }),
     },
   ],
@@ -42,9 +42,9 @@ const shipped: MaybeTwice = {
       date: '2026-12-22',
       items: ['Ghế gỗ', 'Bàn tròn'],
       ...ofWords({
-        en: 'Shipment SHPM-1002 of 22/12/2026 to the same customer has Ghế gỗ, Bàn tròn too, and isn’t linked to any invoice. If it was these goods, don’t approve this one: they would leave your stock twice.',
+        en: 'Shipment SHPM-1002 of 22 Dec 2026 to the same customer has Ghế gỗ, Bàn tròn too, and isn’t linked to any invoice. If it was these goods, don’t approve this one: they would leave your stock twice.',
         vi: 'Phiếu xuất kho SHPM-1002 ngày 22/12/2026 cho cùng khách hàng cũng có Ghế gỗ, Bàn tròn và chưa liên kết với hóa đơn nào. Nếu phiếu đó là cho số hàng này, đừng duyệt phiếu này: hàng sẽ bị trừ khỏi kho hai lần.',
-        pl: 'Wydanie SHPM-1002 z 22/12/2026 dla tego samego klienta też zawiera Ghế gỗ, Bàn tròn i nie jest powiązane z żadną fakturą. Jeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
+        pl: 'Wydanie SHPM-1002 z 22.12.2026 dla tego samego klienta też zawiera Ghế gỗ, Bàn tròn i nie jest powiązane z żadną fakturą. Jeśli to był ten towar, nie zatwierdzaj tego: towar zostałby zdjęty ze stanu dwa razy.',
       }),
     },
   ],
