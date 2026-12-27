@@ -1,0 +1,232 @@
+/**
+ * Task small75: an approval is given on the notes that the page showed. The
+ * page sends their mark with an approval; when the server says that they are
+ * others by now it reads again, says which, and sends nothing until a new
+ * press. Synthetic values only (rule 9).
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as agentAccess from '../src/lib/agentAccess';
+import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { documentsChanged, isNotesChanged } from '../src/lib/notesShown';
+import { LANGUAGES } from '../src/locales';
+import { mountedNodes, mountPage, settle, textOf, waitFor } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const plain = (s: string) => s.replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function useSession(lang: Lang) {
+  if (!shared) {
+    before = globalsNow();
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  Object.assign(shared.session, {
+    role: 'approver',
+    name: 'Sample Owner',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: {
+      id: 'sample-us',
+      name: 'Sample US (synthetic)',
+      currency: 'USD',
+      timeZone: 'UTC',
+    },
+  });
+  Object.assign(shared.session.decider, {
+    kind: 'human',
+    humanName: 'Sample Owner',
+  });
+}
+
+const said = 'Invoice SINV-1009 has 5 Chair too.';
+const twice = {
+  of: 'SalesInvoice',
+  count: 1,
+  documents: [
+    {
+      name: 'SINV-1009',
+      date: '2026-05-02',
+      words: { en: said, vi: said, pl: said },
+      fact: { en: said, vi: said, pl: said },
+    },
+  ],
+};
+const row = (o: Record<string, unknown> = {}): Any => ({
+  id: 'APR-7501',
+  kind: 'single',
+  schemaName: 'SalesInvoice',
+  name: 'SINV-1010',
+  action: 'submit',
+  status: 'pending',
+  effectiveStatus: 'pending',
+  current: true,
+  snapshotValid: true,
+  contentHash: 'f'.repeat(64),
+  currentContentHash: 'f'.repeat(64),
+  documentStatus: 'Draft',
+  requestedBy: 'sample-agent',
+  requestReason: 'Five chairs (synthetic)',
+  requestedAt: '2026-05-01T02:00:00.000Z',
+  draftedBy: null,
+  selfApproved: false,
+  decision: null,
+  posted: null,
+  lapsed: null,
+  submitRefusals: [],
+  imbalance: null,
+  snapshot: {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1010',
+    date: '2026-05-01',
+    party: 'Sample Buyer',
+    items: [],
+    taxes: [],
+  },
+  posting: [],
+  postingChecked: true,
+  postsDifferently: null,
+  notesShown: { own: '' },
+  ...o,
+});
+const changed = (reason: string) =>
+  new ApiError(409, 'CONFLICT', 'synthetic', { reason });
+
+test('small75: which of the refusals it is, and which documents', (t) => {
+  t.ok(isNotesChanged(changed('NOTES_CHANGED')));
+  t.ok(isNotesChanged(changed('NOTES_NOT_SHOWN')));
+  t.notOk(isNotesChanged(changed('ANSWERS_NOT_SHOWN')));
+  t.notOk(isNotesChanged(new Error('NOTES_CHANGED')));
+  const read = (...marks: [string, string][]) => ({
+    notesShown: {
+      own: 'x',
+      documents: marks.map(([name, mark]) => ({
+        schemaName: 'SalesInvoice',
+        name,
+        mark,
+      })),
+    },
+  });
+  t.deepEqual(
+    documentsChanged(
+      read(['A', '1'], ['B', '1'], ['C', '1']),
+      read(['A', '1'], ['B', '2'], ['D', '1'])
+    ),
+    ['B', 'C', 'D'],
+    'changed, gone and new'
+  );
+  t.deepEqual(documentsChanged(null, undefined), []);
+  t.end();
+});
+
+test('small75: the page sends its mark, and says what is new', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    useSession(lang);
+    const w = words(lang);
+    const marks = [{ own: '' }, { own: '0123456789abcdef' }];
+    const reads = [
+      row({ notesShown: marks[0] }),
+      row({ notesShown: marks[1], maybeTwice: twice }),
+    ];
+    let n = 0;
+    const sent: Any[] = [];
+    const m = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+      route: '/a/APR-7501',
+      props: { id: 'APR-7501' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            listInbox: async () => ({ requests: [], waitingCount: 0 }),
+            approvalSettings: async () => ({ settings: {} }),
+            view: async () => ({ rows: [], actions: [] }),
+            waitingCount: async () => 0,
+            getApproval: async () => ({ approval: reads[Math.min(n++, 1)] }),
+            decide: async (_t: string, _id: string, body: Any) => {
+              sent.push(body);
+              if (body.notesShown.own !== marks[1].own)
+                throw changed('NOTES_CHANGED');
+              return { replayed: false };
+            },
+          },
+          token: () => 'synthetic-token',
+          handleError: String,
+        },
+        'lib/build': { checkBuild: async () => false },
+        'lib/download': { ...download },
+        'lib/focusHeading': { ...focusHeading, focusAfter: async () => true },
+        'lib/agentAccess': { ...agentAccess },
+      },
+    });
+    const doc = globalThis.document as Any;
+    const all = doc.querySelectorAll;
+    doc.querySelectorAll = (sel: string) =>
+      sel.includes('ui-notice-title')
+        ? mountedNodes()
+            .filter((x) => String(x.props.class).includes('ui-notice-title'))
+            .map((x) => ({ textContent: textOf(x) }))
+        : [];
+    const approve = async () => {
+      await m.click('approve');
+      await waitFor(() => m.byTest('confirm-send').length > 0);
+      const box = m.byTest('confirm-reason')[0];
+      for (const key of ['onInput', 'onUpdate:modelValue']) {
+        const f = box?.props[key];
+        for (const run of Array.isArray(f) ? f : [f])
+          if (typeof run === 'function')
+            (run as Any)(
+              key === 'onInput' ? { target: { value: 'read' } } : 'read'
+            );
+      }
+      await settle();
+      await m.click('confirm-send');
+      await settle(10);
+    };
+    try {
+      await waitFor(() => m.byTest('approve').length > 0);
+      t.notOk(m.one('notes-changed'), `${lang}: nothing to say at first`);
+      await approve();
+      t.deepEqual(sent[0].notesShown, marks[0], `${lang}: the mark it read`);
+      t.ok(m.one('maybe-twice'), `${lang}: the new note is on the page`);
+      const line = plain(m.text('notes-changed'));
+      t.ok(line.includes(plain(w['notesChanged.stopped'])), `${lang}: said`);
+      t.ok(
+        line.includes(
+          plain(
+            w['notesChanged.came'].replace('{notes}', w['maybeTwice.title'])
+          )
+        ),
+        `${lang}: and which: ${line}`
+      );
+      t.equal(sent.length, 1, `${lang}: nothing goes by itself`);
+      await approve();
+      t.deepEqual(sent[1]?.notesShown, marks[1], `${lang}: the mark of now`);
+    } finally {
+      doc.querySelectorAll = all;
+      m.unmount();
+    }
+  }
+  t.end();
+});
+
+test('small75: globals taken back', (t) => {
+  takeBack(t, before, shared);
+});
