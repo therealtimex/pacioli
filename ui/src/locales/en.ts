@@ -11407,7 +11407,7 @@ export default language({
     'datedAsInvoice.single':
       'Dated {date}, the day of invoice {name}, because your agent gave no other day. The goods leave your stock on this day, and their cost is booked on it. If they leave or left on another day, reject this and tell your agent the day.',
     'datedAsInvoice.batch':
-      'Shipments in this batch dated the day of their invoice, because your agent gave no other day: {names}. The goods leave your stock on that day, and their cost is booked on it. If they leave or left on another day, reject the batch and tell your agent the day.',
+      'Shipments in this batch dated the day of their invoice, because your agent gave no other day: {names}. The goods of each leave your stock on its day, and their cost is booked on it. If the goods of one leave or left on another day, reject the batch and tell your agent which shipment it is, and the day.',
     'maybeTwice.draftSalesInvoice': 'In this batch, invoice {name}:',
     'maybeTwice.draftShipment': 'In this batch, shipment {name}:',
     'maybeTwice.document': '{name} of {date}',

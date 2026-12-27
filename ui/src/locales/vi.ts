@@ -11196,7 +11196,7 @@ export default language({
     'datedAsInvoice.single':
       'Ghi ngày {date}, là ngày của hóa đơn {name}, vì agent không cho biết ngày khác. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày này. Nếu hàng rời kho vào ngày khác, hãy từ chối và cho agent biết ngày đó.',
     'datedAsInvoice.batch':
-      'Các phiếu xuất kho trong lô này ghi theo ngày của hóa đơn, vì agent không cho biết ngày khác: {names}. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày đó. Nếu hàng rời kho vào ngày khác, hãy từ chối cả lô và cho agent biết ngày đó.',
+      'Các phiếu xuất kho trong lô này ghi theo ngày của hóa đơn, vì agent không cho biết ngày khác: {names}. Hàng của mỗi phiếu được ghi xuất kho và giá vốn được ghi nhận vào ngày của phiếu đó. Nếu hàng của phiếu nào rời kho vào ngày khác, hãy từ chối cả lô và cho agent biết đó là phiếu nào và ngày nào.',
     'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
     'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
     'maybeTwice.document': '{name} ngày {date}',

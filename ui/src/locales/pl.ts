@@ -11936,7 +11936,7 @@ export default language({
     'datedAsInvoice.single':
       'Data {date}, dzień faktury {name}, bo agent nie podał innego dnia. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć to i podaj agentowi ten dzień.',
     'datedAsInvoice.batch':
-      'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi ten dzień.',
+      'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Towar z każdego z nich schodzi ze stanu w dniu tego wydania i wtedy księgowany jest jego koszt. Jeśli towar z któregoś wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi, o które wydanie chodzi i jaki to dzień.',
     'maybeTwice.draftSalesInvoice': 'W tym pakiecie, faktura {name}:',
     'maybeTwice.draftShipment': 'W tym pakiecie, wydanie {name}:',
     'maybeTwice.document': '{name} z {date}',

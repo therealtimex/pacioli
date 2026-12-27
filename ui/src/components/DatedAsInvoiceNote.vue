@@ -4,6 +4,7 @@
  * other. A plain note: most goods do leave on that day.
  */
 import { computed } from 'vue';
+import { day } from '../lib/format';
 import { t } from '../lib/session';
 import type { DatedAsInvoice } from '../lib/view';
 import LinkedText from './LinkedText.vue';
@@ -17,10 +18,14 @@ const names = computed(() => props.notes.map((n) => n.name ?? n.invoice));
 const text = computed(() => {
   if (!batch.value)
     return t('datedAsInvoice.single', {
-      date: props.notes[0].date,
+      date: day(props.notes[0].date),
       name: props.notes[0].invoice,
     });
-  const shown = names.value.slice(0, NAMED).join(', ');
+  // Each with its day: which of them left on another?
+  const shown = props.notes
+    .slice(0, NAMED)
+    .map((n) => `${n.name ?? ''} (${day(n.date)})`)
+    .join(', ');
   const count = names.value.length - NAMED;
   return t('datedAsInvoice.batch', {
     names: count > 0 ? t('notesChanged.more', { names: shown, count }) : shown,
