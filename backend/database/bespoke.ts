@@ -9,6 +9,7 @@ import {
 import { ModelNameEnum } from '../../models/types';
 import DatabaseCore from './core';
 import { Asked, lastLinkOf, LedgerEnd, readLedgerEnd } from './ledgerEnd';
+import { namesOf, RowOfValues, valuesOf } from './ledgerCheck';
 import { LedgerHistory, LedgerRecord, OwnerAct } from './ledgerRecord';
 import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
@@ -73,9 +74,26 @@ export class BespokeQueries {
   /** The check of the rows against it, a step at a time. */
   static async ledgerSteps(
     db: DatabaseCore,
-    wait: boolean
+    wait: boolean,
+    writes: boolean
   ): Promise<ReturnType<DatabaseCore['ledgerSteps']>> {
-    return Promise.resolve(db.ledgerSteps(wait));
+    return Promise.resolve(db.ledgerSteps(wait, writes));
+  }
+
+  /** For the owner's own page alone: tax numbers are in it. */
+  static async ledgerValues(
+    db: DatabaseCore,
+    of: RowOfValues
+  ): Promise<ReturnType<typeof valuesOf>> {
+    return Promise.resolve(valuesOf(db.connection!, 'main', of));
+  }
+
+  /** What the customers and the like that a check found are called now. */
+  static async ledgerNames(
+    db: DatabaseCore,
+    of: { table: string; id: string }[]
+  ): Promise<(string | null)[]> {
+    return Promise.resolve(namesOf(db.connection!, 'main', of));
   }
 
   /** The owner's acts, and what the checks found. */
@@ -112,6 +130,8 @@ export class BespokeQueries {
     db: DatabaseCore,
     table: string
   ): Promise<string | null> {
+    // Taken out since they were listed, as the record's keys are with it.
+    if (!(await BespokeQueries.tablesOfFile(db)).includes(table)) return null;
     const said = db
       .connection!.prepare('select * from pragma_quick_check(?)')
       .pluck()

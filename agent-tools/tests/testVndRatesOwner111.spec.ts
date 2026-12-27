@@ -13,6 +13,7 @@
  *
  * Synthetic companies only (rule 9).
  */
+import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -729,11 +730,9 @@ test('a file from before the owner could record rates opens, its rates read and 
   const before = await rows('VndRate', ['name', 'rate', 'source']);
   t.ok(before.length, 'it has rates');
   await knex.raw(`VACUUM INTO '${file}'`);
-  const older = getTestFyo({ postingGate: approvalsPostingGate });
-  await older.db.connectToDatabase(file);
-  const raw = await knexOf(older);
-  await raw.raw('ALTER TABLE "VndRate" DROP COLUMN "actionId"');
-  await older.close();
+  const older = new BetterSQLite3(file);
+  older.exec('ALTER TABLE "VndRate" DROP COLUMN "actionId"');
+  older.close();
 
   const again = getTestFyo({ postingGate: approvalsPostingGate });
   await again.db.connectToDatabase(file);

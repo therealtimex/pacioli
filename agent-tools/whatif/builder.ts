@@ -33,11 +33,14 @@
  *   something unused) gets an approval event `lapsed`, code WHATIF_COPY.
  *   Decisions are never rewritten.
  * - The company name starts with "What-if: ".
+ * - The record of changes outside Pacioli (#361): removed, and off.
  */
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type BetterSqlite3 from 'better-sqlite3';
+import { LEDGER_LINK } from 'backend/database/ledgerRecord';
+import { ROW_KEY } from 'backend/database/rowKeys';
 import { ASKING_TABLES } from 'models/askingTables';
 import { PASSKEY_SETTINGS, PASSKEY_TABLES } from 'models/passkeySettings';
 import { ACTION_OF } from '../passkeyChain';
@@ -276,6 +279,14 @@ function scrub(db: Db, now: string): Scrubbed {
   db.prepare(
     `UPDATE "SingleValue" SET "value" = ? || "value" WHERE "parent" = 'AccountingSettings' AND "fieldname" = 'companyName' AND substr("value", 1, ?) != ?`
   ).run(COMPANY_NAME_PREFIX, COMPANY_NAME_PREFIX.length, COMPANY_NAME_PREFIX);
+
+  // The record of the books is of the books (#361): what changes here, by the
+  // lines above and by whoever tries something, is no finding.
+  for (const table of [LEDGER_LINK, ROW_KEY])
+    db.exec(`DROP TABLE IF EXISTS "${table}"`);
+  db.prepare(
+    `DELETE FROM "SingleValue" WHERE "parent" = 'SystemSettings' AND "fieldname" = 'ledgerRecord'`
+  ).run();
 
   let approvalsLapsed = 0;
   let batchesLapsed = 0;

@@ -1,6 +1,6 @@
 /**
- * Issue 361: every company that a spec opens keeps a record of its ledger and
- * stock rows (backend/database/ledgerRecord.ts), and is compared with it when
+ * Issue 361: every company that a spec opens keeps a record of its documents,
+ * ledger and stock rows (backend/database/ledgerRecord.ts), and is compared with it when
  * it is closed, or when its spec file is done. So a new way to write such rows
  * that isn't reported fails its own spec, and nobody keeps a list of ways.
  *
@@ -50,10 +50,12 @@ const HOOK = Symbol.for('pacioli.test.ledgerRecord');
     if (findings.length) found.push({ company: db.dbPath, findings });
     return;
   }
-  const { LedgerRecord, shapeOf } = load();
+  const { LedgerRecord, RECORD_TABLES, shapeOf } = load();
   // A spec that turns the record on itself looks after it itself.
   if (db.ledgerRecord || shapeOf(connection).noTable.length) return;
-  db.ledgerRecord = LedgerRecord.start(connection, 'temp');
+  // A few make only the tables that they need.
+  const whole = !shapeOf(connection, RECORD_TABLES).noTable.length;
+  db.ledgerRecord = LedgerRecord.start(connection, 'temp', null, whole);
   open.add(db);
 };
 

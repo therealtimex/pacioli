@@ -10,14 +10,16 @@ import {
   LedgerFinding,
 } from 'backend/database/ledgerCheck';
 import {
+  dayIn,
+  labelOf,
+  LEDGER_LINK,
   LedgerLink,
   LedgerRecord,
-  LEDGER_LINK,
   linkHash,
-  OwnerAct,
-  labelOf,
   nameOf,
+  OwnerAct,
 } from 'backend/database/ledgerRecord';
+import { ROW_KEY } from 'backend/database/rowKeys';
 import { DatabaseManager } from 'backend/database/manager';
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
@@ -31,6 +33,7 @@ import test, { Test } from 'tape';
 import { ledgerExceptions } from 'tests/harness/ledgerExceptions';
 import { compare, ledgerFindings, leaveOut } from 'tests/harness/ledgerRecords';
 import { allowAllPostingGateForTests } from 'tests/helpers';
+import { storedCalendarDate } from 'utils/dates';
 
 const ALE = 'AccountingLedgerEntry';
 const SLE = 'StockLedgerEntry';
@@ -60,7 +63,8 @@ async function company(where: 'main' | 'temp' | null = 'main') {
     leaveOut(db);
     if (db.ledgerRecord?.where !== 'temp') return;
     db.ledgerRecord = null;
-    db.connection!.exec(`drop table temp.${LEDGER_LINK}`);
+    for (const table of [LEDGER_LINK, ROW_KEY])
+      db.connection!.exec(`drop table if exists temp.${table}`);
   };
   own(dm.db!);
   for (const name of ['Cash', 'Sales'])
@@ -134,7 +138,14 @@ async function company(where: 'main' | 'temp' | null = 'main') {
   await inOne(() => post('SINV-1'));
   await inOne(() => post('SINV-2'));
   if (where)
-    dm.db!.ledgerRecord = LedgerRecord.start(dm.db!.connection!, where);
+    // As one from before v0.4.70: the documents have a spec of their own
+    // (testDocumentRecord361).
+    dm.db!.ledgerRecord = LedgerRecord.start(
+      dm.db!.connection!,
+      where,
+      null,
+      false
+    );
   return {
     dm,
     file,
@@ -525,7 +536,7 @@ const act = async (c: Company, what: OwnerAct, reason: string) => {
 };
 /** The check as it is made in use: with the mark that the settings keep. */
 const whole = (c: Company) => {
-  const steps = c.dm.db!.ledgerSteps(true);
+  const steps = c.dm.db!.ledgerSteps(true, true);
   for (;;) {
     const { done, value } = steps.next();
     if (done)
@@ -564,15 +575,15 @@ on(
     );
     await c.again();
     await c.inOne(() => c.post('SINV-3'));
-    t.equal(c.links().length, 3, 'nothing is written while it is off');
+    t.equal(c.links().length, 5, 'nothing is written while it is off');
     t.deepEqual(stateOf(c), ['off'], 'nor compared');
     await act(c, 'start', 'The audit is over');
     c.outside(`delete from ${SLE} where name = '6'`);
     t.deepEqual(stateOf(c), ['on', 'missing S6 SHP-SINV-3']);
     t.deepEqual(actsOf(c), [
       'start 1 From now on',
-      'off 3 An audit',
-      'start 4 The audit is over',
+      'off 5 An audit',
+      'start 6 The audit is over',
     ]);
   },
   null
@@ -918,6 +929,37 @@ on('a write that fails undoes no other', async (t, c) => {
   t.ok(await c.dm.call('exists', 'Account', 'Till'));
 });
 
+test('361: the day of a stored date, east and west of London', (t) => {
+  const zone = process.env.TZ;
+  const days = {
+    // How Pacioli stores a day: the same one everywhere.
+    '2026-03-01T00:00:00.000Z': ['2026-03-01', '2026-03-01', '2026-03-01'],
+    '2026-03-01T00:00:00Z': ['2026-03-01', '2026-03-01', '2026-03-01'],
+    '2026-03-01': ['2026-03-01', '2026-03-01', '2026-03-01'],
+    // A moment, as a sale at the till has.
+    '2026-02-28T17:00:00.000Z': ['2026-02-28', '2026-02-28', '2026-03-01'],
+    '2026-03-01T03:30:00.000Z': ['2026-02-28', '2026-03-01', '2026-03-01'],
+    // What another program can write.
+    '2026-02-31T10:00:00.000Z': ['2026-02-31', '2026-02-31', '2026-02-31'],
+    soon: ['soon', 'soon', 'soon'],
+    '': ['', '', ''],
+  };
+  try {
+    ['America/Los_Angeles', 'UTC', 'Asia/Ho_Chi_Minh'].forEach((tz, i) => {
+      process.env.TZ = tz;
+      for (const [stored, day] of Object.entries(days))
+        t.equal(dayIn(stored), day[i], `${stored} in ${tz}`);
+    });
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+  // Pacioli's own rule, in the time zone of this run.
+  for (const stored of Object.keys(days))
+    t.equal(dayIn(stored), storedCalendarDate(stored) ?? stored.slice(0, 10));
+  t.end();
+});
+
 /**
  * A file that version 0.37.0 made, with returns posted in the wrong way: all
  * patches and changes of tables since then run, and one writes ledger rows.
@@ -932,6 +974,11 @@ test('361: an old file, updated with the record on', async (t) => {
     file
   );
   const raw = new BetterSQLite3(file);
+  // The one table of the record that 0.37.0 hasn't. Pacioli's own act comes
+  // after an update, so it is always there.
+  raw.exec(
+    'create table JournalEntryLink (name varchar(255) not null primary key, linkedType text not null, linkedName text not null, idx integer not null, parent varchar(255) not null, parentSchemaName varchar(255) not null, parentFieldname varchar(255) not null)'
+  );
   LedgerRecord.start(raw, 'main');
   const [odd] = raw
     .prepare(`select name from ${ALE} order by name limit 1`)

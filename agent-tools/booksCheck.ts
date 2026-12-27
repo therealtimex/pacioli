@@ -1,6 +1,6 @@
 /**
- * Issue 361: whether another program changed ledger or stock rows in the
- * company file: the check against Pacioli's own record of them
+ * Issue 361: whether another program changed documents, ledger or stock rows
+ * in the company file: the check against Pacioli's own record of them
  * (backend/database/ledgerRecord.ts), run beside the other requests, and what
  * is told of it. The owner's acts are in ledgerRecordActs.ts.
  *
@@ -11,24 +11,36 @@
  *   when the row is as before by then.
  */
 import { createHash } from 'crypto';
+import { statSync } from 'fs';
+import { dirname } from 'path';
 import type {
   LedgerChecked,
   LedgerFinding,
+  RowFinding,
 } from 'backend/database/ledgerCheck';
-import type { LedgerHistory, LedgerTold } from 'backend/database/ledgerRecord';
+import {
+  isKnownKind,
+  LedgerHistory,
+  LedgerTold,
+} from 'backend/database/ledgerRecord';
+import { hasPrivateName, isBookTable } from 'backend/database/recordTables';
 import type { Fyo } from 'fyo';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AGENT_APPROVAL } from './approvals';
+import { BASIC_KINDS, KINDS } from './basicKinds';
 import { AGENT_APPROVAL_BATCH_ITEM } from './batches';
 import { companyCopy } from './companyCopy';
 import { AgentToolError } from './errors';
 import { afterThisAct, serialized } from './invoke';
 import { moneyToString } from './money';
 import { endOf, noteEnd } from './ledgerEnd';
-import { LEDGER_NEED } from './needVersion';
+import { DOCUMENTS_NEED } from './needVersion';
+import { booksFileOf, freeBytesOf } from './whatif/registry';
 import type {
+  BasicKind,
+  BasicValues,
   BooksChanged,
   BooksCheckAct,
   BooksCheckOther,
@@ -58,7 +70,9 @@ export interface Found {
   since: string;
   /** Of all, also those beyond the first `KEPT`. */
   count: number;
-  documents: ChangedOutside[];
+  /** How many of them are basics; none in what v0.4.69 or earlier kept. */
+  basics?: number;
+  documents: KeptOutside[];
   /** A hash of all of it as the file has it now (ledgerCheck.ts). */
   now?: string;
   months: string[];
@@ -81,6 +95,28 @@ export interface ActTold {
    * come before that note is written anew.
    */
   end?: { link: number; hash: string };
+}
+
+/** With the rows of a basic, by which the owner is told what they held. */
+interface KeptOutside extends ChangedOutside {
+  at?: RowOfBasic[];
+}
+type RowOfBasic = Pick<RowFinding, 'what' | 'table' | 'row' | 'by'>;
+/** So many of one basic. */
+const ROWS_OF_ONE = 20;
+const asShown = ({ at: _, ...d }: KeptOutside): ChangedOutside => d;
+/** Its name here is an id: what is kept for good doesn't name a person. */
+const isById = (d: ChangedOutside) =>
+  !!d.name?.startsWith('#') &&
+  (hasPrivateName(d.schemaName ?? '') || !isKnownKind(d.schemaName));
+/** With their names; null for one whose name isn't kept any more. */
+async function withNames(fyo: Fyo, of: ChangedOutside[]): Promise<void> {
+  const asked = of.filter(isById);
+  if (!asked.length) return;
+  const names = await fyo.db.ledgerNames(
+    asked.map((d) => ({ table: d.schemaName!, id: d.name! }))
+  );
+  asked.forEach((d, i) => (d.name = names[i]));
 }
 
 const SAME = 'same';
@@ -135,13 +171,24 @@ function parsed<T>(text: string | null): T | null {
 
 const areTexts = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((one) => typeof one === 'string');
-const isDocument = (v: unknown): v is ChangedOutside => {
-  const d = (v ?? {}) as Record<keyof ChangedOutside, unknown>;
+const isRow = (v: unknown): v is RowOfBasic => {
+  const r = (v ?? {}) as Record<keyof RowOfBasic, unknown>;
+  return (
+    areTexts([r.what, r.table, r.row]) &&
+    isBookTable(r.table as string) &&
+    (r.by === undefined || Number.isSafeInteger(r.by))
+  );
+};
+const isDocument = (v: unknown): v is KeptOutside => {
+  const d = (v ?? {}) as Record<keyof KeptOutside, unknown>;
   return (
     [d.schemaName, d.name].every((n) => n === null || typeof n === 'string') &&
     areTexts([d.date, d.first, d.since, d.now ?? '', d.without ?? '']) &&
     areTexts(d.what) &&
-    areTexts(d.rows)
+    areTexts(d.rows) &&
+    (d.basic === undefined || KINDS.has(d.basic as BasicKind)) &&
+    areTexts(d.columns ?? []) &&
+    (d.at === undefined || (Array.isArray(d.at) && d.at.every(isRow)))
   );
 };
 const isFound = (v: unknown): v is Found => {
@@ -149,6 +196,7 @@ const isFound = (v: unknown): v is Found => {
   return (
     typeof f.since === 'string' &&
     Number.isSafeInteger(f.count) &&
+    Number.isSafeInteger(f.basics ?? 0) &&
     Array.isArray(f.documents) &&
     f.documents.every(isDocument) &&
     areTexts(f.months) &&
@@ -215,6 +263,8 @@ const lastText = async (fyo: Fyo) =>
  */
 export async function booksState(fyo: Fyo): Promise<{
   view: BooksCheckView;
+  /** `view.documents`, with their rows. */
+  shown: KeptOutside[];
   open: Found | null;
   inFile: Found | null;
   ends: EndFinding[];
@@ -224,6 +274,10 @@ export async function booksState(fyo: Fyo): Promise<{
   const act = await settingOf(fyo);
   const last = lastOf(fyo, history, act);
   const start = [...acts].reverse().find((a) => a.kind === 'start');
+  // By the owner, to one that had none.
+  const added = acts
+    .slice(start ? acts.indexOf(start) : 0)
+    .find((a) => a.kind === 'documents');
   // The settings say that there is one: this is known before any check.
   const gone = !!act && state === 'none';
   const found = last?.found ?? null;
@@ -266,11 +320,14 @@ export async function booksState(fyo: Fyo): Promise<{
         ],
       }
     : inFile;
+  const shown = (open?.documents ?? []).slice(0, SHOWN).map((d) => ({ ...d }));
   const checkedAt = last?.at ?? null;
   const failed = failures.get(fyo) ?? null;
   const view: BooksCheckView = {
     state: act || state !== 'none' ? (state === 'off' ? 'off' : 'on') : 'never',
     since: state === 'on' ? start?.at ?? null : null,
+    documentsSince:
+      state === 'on' && history.documents ? (added ?? start)?.at ?? null : null,
     acts: actsOf(acts),
     running: running.has(fyo),
     checkedAt,
@@ -278,9 +335,10 @@ export async function booksState(fyo: Fyo): Promise<{
     lastClean: clean?.at ?? null,
     foundAt: open?.since ?? null,
     count: open?.count ?? 0,
+    basics: open?.basics ?? 0,
     unnamed: !!open?.unnamed,
     undated: !!open?.undated,
-    documents: open?.documents.slice(0, SHOWN) ?? [],
+    documents: [],
     months: open?.months ?? [],
     other: open?.other ?? [],
     end: { since: end?.since ?? null, findings: ends },
@@ -288,11 +346,20 @@ export async function booksState(fyo: Fyo): Promise<{
     interrupted: !!open?.interrupted,
     seen: seenOf(open, ends),
   };
-  return { view, open, inFile, ends };
+  await withNames(fyo, [...shown, ...view.acts.flatMap((a) => a.named)]);
+  shown.sort(latestFirst);
+  view.documents = shown.map(asShown);
+  return { view, shown, open, inFile, ends };
 }
 export const booksCheck = async (fyo: Fyo): Promise<BooksCheckView> =>
   (await booksState(fyo)).view;
 
+const ACT_IS = {
+  start: 'on',
+  documents: 'documents',
+  accepted: 'again',
+  off: 'off',
+} as const;
 /** One entry for each act: accepting is followed by a start. */
 function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
   return acts
@@ -300,12 +367,12 @@ function actsOf(acts: LedgerHistory['acts']): BooksCheckAct[] {
     .map((a) => {
       const { by = null, reason = null, open } = toldOf(a);
       return {
-        what: a.kind === 'off' ? 'off' : a.kind === 'accepted' ? 'again' : 'on',
+        what: ACT_IS[a.kind],
         at: a.at,
         by,
         reason,
         documents: open?.count ?? 0,
-        named: open?.documents.slice(0, SHOWN) ?? [],
+        named: open?.documents.slice(0, SHOWN).map(asShown) ?? [],
       } as BooksCheckAct;
     })
     .reverse();
@@ -315,6 +382,7 @@ function seenOf(open: Found | null, ends: EndFinding[]): string {
   const documents = open?.documents.map((d) => [
     ...[d.schemaName, d.name, d.date, d.now, d.first],
     ...[[...d.what].sort(), [...d.rows].sort()],
+    ...(d.columns ? [d.columns] : []),
   ]);
   return createHash('sha256')
     .update(
@@ -349,15 +417,75 @@ export async function booksCheckPage(fyo: Fyo): Promise<BooksCheckPage> {
     documents,
     lockDate,
     ...(readOnly ? { readOnlyCopy: true } : {}),
-    needs: LEDGER_NEED,
+    needs: DOCUMENTS_NEED,
+    ...(view.documentsSince ? {} : { space: spaceFor(fyo) }),
   };
+}
+
+/**
+ * The page with what each basic held and holds. **Only for the owner's own
+ * route:** the agent has `booksCheckPage`, which says no more than which
+ * columns differ.
+ */
+export async function booksCheckForOwner(fyo: Fyo): Promise<BooksCheckPage> {
+  const page = await booksCheckPage(fyo);
+  const { view, shown } = await booksState(fyo);
+  // Between the two another check can have ended.
+  const same = view.seen === page.seen;
+  const documents: ChangedOutsideMore[] = [];
+  for (const [i, d] of page.documents.entries()) {
+    const kept = shown[i];
+    const values: BasicValues[] = [];
+    if (same && d.basic)
+      for (const { what, table, row, by } of kept.at ?? []) {
+        const { notKept, ...is } = await fyo.db.ledgerValues({
+          ...{ table, row, by },
+        });
+        values.push({
+          ...{ table, what, ...is },
+          ...(notKept.length ? { notKept } : {}),
+        });
+      }
+    const [party] =
+      d.basic === 'party' && d.name
+        ? await fyo.db.getAllRaw(ModelNameEnum.Party, {
+            ...{ fields: ['role'], filters: { name: d.name } },
+          })
+        : [];
+    // One that was a supplier until then is asked about all the same.
+    const only =
+      party?.role === 'Customer' &&
+      !values.some((v) => v.was && 'role' in v.was);
+    documents.push({
+      ...d,
+      ...(values.length ? { values } : {}),
+      ...(only ? { customerOnly: true as const } : {}),
+    });
+  }
+  return { ...page, documents };
+}
+
+/**
+ * Only where it may be too little: the rows' first entries take up to half as
+ * much as the file, and as much again until they are in it.
+ */
+function spaceFor(fyo: Fyo): BooksCheckPage['space'] {
+  try {
+    const file = booksFileOf(fyo);
+    const more = Math.ceil(statSync(file).size / 2);
+    const free = freeBytesOf(dirname(file));
+    return free < 3 * more ? { more, free } : undefined;
+  } catch {
+    // Not in a file, or this system doesn't say.
+    return undefined;
+  }
 }
 
 async function outOfBalance(
   fyo: Fyo,
   d: ChangedOutside
 ): Promise<string | null> {
-  if (!d.name) return null;
+  if (!d.name || d.basic) return null;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
     filters: { referenceType: d.schemaName, referenceName: d.name },
@@ -382,7 +510,7 @@ async function approvalOf(
   d: ChangedOutside
 ): Promise<{ approval: string | null; batch: string | null }> {
   const none = { approval: null, batch: null };
-  if (!d.name) return none;
+  if (!d.name || d.basic) return none;
   const of = { referenceType: d.schemaName, referenceName: d.name };
   const newest = { orderBy: 'created', order: 'desc', limit: 1 } as const;
   const [one] = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
@@ -426,7 +554,10 @@ export async function compareBooks(
     if (now !== stops) throw new Stopped();
     return await serialized(work);
   };
-  const steps = await piece(() => fyo.db.ledgerSteps(wait));
+  const steps = await piece(async () => {
+    const { readOnly } = await companyCopy(fyo);
+    return fyo.db.ledgerSteps(wait, !readOnly);
+  });
   let end: LedgerChecked | null = null;
   while (!end) {
     let halfDone = false;
@@ -497,6 +628,7 @@ type RowFound = Extract<LedgerFinding, { row: string }>;
 /** One document's rows, or those that name none. */
 interface FoundOfOne {
   name: string | null;
+  basic?: BasicKind;
   /** The day that Pacioli wrote; of rows only another program wrote, theirs. */
   date: string;
   rows: RowFound[];
@@ -512,10 +644,12 @@ interface Gathered {
 }
 
 const less = (a: string, b: string) => (a < b ? -1 : Number(a > b));
-const latestFirst = (
-  a: { date: string; name: string | null },
-  b: { date: string; name: string | null }
-) => less(b.date, a.date) || less(a.name ?? '', b.name ?? '');
+type Sorted = Pick<ChangedOutside, 'date' | 'name' | 'basic'>;
+/** The basics before them: they can move every figure, and have no date. */
+const latestFirst = (a: Sorted, b: Sorted) =>
+  Number(!a.basic) - Number(!b.basic) ||
+  less(b.date, a.date) ||
+  less(a.name ?? '', b.name ?? '');
 /** What Pacioli wrote; of rows that only another program wrote, what they say. */
 const daysOf = (rows: RowFound[]) => {
   const written = rows.filter((f) => f.what !== 'added');
@@ -548,7 +682,10 @@ async function gather(findings: LedgerFinding[]): Promise<Gathered> {
       continue;
     }
     const key = nameOf(f);
-    const one = of.get(key) ?? { name: f.name, date: '', rows: [] };
+    const one: FoundOfOne = of.get(key) ?? {
+      ...{ name: f.name, date: '', rows: [] },
+      ...(isBookTable(f.table) ? { basic: BASIC_KINDS[f.table] } : {}),
+    };
     one.rows.push(f);
     of.set(key, one);
     days.add(dayOf(f.date)).add(dayOf(f.now ?? f.date));
@@ -570,31 +707,45 @@ async function gather(findings: LedgerFinding[]): Promise<Gathered> {
   };
 }
 
+/** Which part of its document a row is. */
+function partOf({ table, schemaName }: RowFound): ChangedOutside['rows'][0] {
+  if (table === 'AccountingLedgerEntry') return 'ledger';
+  if (table === 'StockLedgerEntry') return 'stock';
+  if (table === 'TaxSummary') return 'tax';
+  return table === schemaName ? 'document' : 'lines';
+}
+
 /** One document of all its rows that were found. */
 function documentOf(
-  { rows, date }: FoundOfOne,
+  { rows, date, basic }: FoundOfOne,
   at: string,
   last: Last | null,
-  known: ChangedOutside | undefined
-): ChangedOutside {
+  known: KeptOutside | undefined
+): KeptOutside {
   const [{ schemaName, name }] = rows;
   const was = daysOf(rows);
   const is = rows
     .map((f) => dayOf(f.now ?? f.date))
     .filter((d) => !was.includes(d));
+  const columns = rows.flatMap((f) =>
+    (f.columns ?? []).map((c) => `${f.table}.${c}`)
+  );
   return {
     ...{ schemaName, name, date },
+    ...(basic
+      ? {
+          basic,
+          columns: [...new Set(columns)].sort(),
+          at: rows
+            .slice(0, ROWS_OF_ONE)
+            .map(({ what, table, row, by }) => ({ what, table, row, by })),
+        }
+      : {}),
     ...(is.length ? { now: earliest(is) } : {}),
     // Also a day that an earlier check found it on: it isn't explained yet.
     first: earliest([...was, ...is, ...(known ? [known.first] : [])]),
     what: [...new Set(rows.map((f) => f.what))],
-    rows: [
-      ...new Set(
-        rows.map((f) =>
-          f.table === 'StockLedgerEntry' ? ('stock' as const) : 'ledger'
-        )
-      ),
-    ],
+    rows: [...new Set(rows.map((f) => partOf(f)))],
     since: known?.since ?? at,
     ...(known
       ? known.without && { without: known.without }
@@ -615,9 +766,9 @@ function foundOf(
   // Open until the owner explains it, also when it is as before by now.
   const back = [...known.entries()]
     .filter(([key]) => !of.has(key))
-    .map(([, d]): ChangedOutside => {
+    .map(([, d]): KeptOutside => {
       // The day that it stood on for a time stays in `first`.
-      const { now: _, ...asWritten } = d;
+      const { now: _, at: _at, columns: _columns, ...asWritten } = d;
       return { ...asWritten, what: ['backAgain'] };
     });
   const count = sorted.length + back.length;
@@ -628,11 +779,15 @@ function foundOf(
     .map((d) =>
       'since' in d ? d : documentOf(d, at, last, known.get(nameOf(d.rows[0])))
     );
+  const basics = [...sorted, ...back].filter((d) => d.basic).length;
   const months = [...days].filter(Boolean).map((d) => d.slice(0, 7));
   return {
     since: before?.since ?? at,
     // Those beyond the first can't be told from new ones: never fewer.
     count: Math.max(count, before?.count ?? 0),
+    ...(basics || before?.basics
+      ? { basics: Math.max(basics, before?.basics ?? 0) }
+      : {}),
     documents,
     months: [...new Set([...months, ...(before?.months ?? [])])].sort(),
     ...(before?.unnamed || [...of.values(), ...back].some((d) => !d.name)
@@ -743,12 +898,18 @@ export async function openAtClosing(
   // Beyond those that are kept by name, only the months are known.
   const beyond = more && !!(months.length || open.undated);
   if (!documents.length && !beyond && !open.other.length) return null;
+  const basics = documents.filter((d) => d.basic).length;
   const kept: ChangedAtClosing = {
     // One in these months, and not among those that are kept by name.
     count: documents.length || Number(beyond),
+    ...(basics ? { basics } : {}),
     ...(more ? { atLeast: true as const } : {}),
     unnamed: documents.some((d) => !d.name),
-    documents: documents.slice(0, SHOWN),
+    // For good, in the approver log: without who a customer is.
+    documents: documents
+      .slice(0, SHOWN)
+      .map(asShown)
+      .map((d) => (isById(d) ? { ...d, name: null } : d)),
     months,
     other: open.other,
     ...(ends.length ? { ends } : {}),
@@ -775,9 +936,13 @@ export async function openAtClosing(
 /* ---- what the agent is told ---- */
 
 /** Said with every result, also with an empty one. */
-export const NOT_PROVEN = [
-  'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right.',
-  'Nor are accounts, tax rates, customers, suppliers, bank lines, the period lock and the settings, or a supplier’s bank account kept in an address, a note or a file.',
+export const notProven = (withDocuments: boolean): string[] => [
+  withDocuments
+    ? "It looks at documents (invoices, bills, payments, journal entries, goods received and sent, stock movements, with their lines and tax), at their ledger and stock rows, and at what figures are read by: accounts, tax rates, customers and suppliers, addresses, items, bank lines, the owner's decisions about taxes, until when the books are closed, and the settings that returns use. Drafts, attached files, orders, quotes, price lists, approvals and rules, and sign-ins aren't compared. It doesn't show that a return is right: a document that was entered wrongly is no finding."
+    : 'It looks at ledger and stock rows only. Invoices, bills and entries themselves are not checked: their dates, lines, tax and what is still owed. The VAT return uses them, so a check without a finding does not show that a return is right. The owner can have them recorded as well, on the page Changes outside Pacioli.',
+  withDocuments
+    ? 'A supplier’s bank account is compared only where it stands in an address or in a document, not in a file.'
+    : 'Nor are accounts, tax rates, customers, suppliers, bank lines, the period lock and the settings, or a supplier’s bank account kept in an address, a note or a file.',
   "It doesn't notice when the whole data folder was put back from a backup, a company file that was changed on another computer, somebody who can write in Pacioli's data folder, or somebody who knows how the record is made and adds an entry to both.",
 ];
 
@@ -816,9 +981,22 @@ export function endWords(e: EndFinding): string {
 /** Of documents only when each of them is one. */
 export function manyChanged(v: {
   count: number;
+  basics?: number;
   unnamed: boolean;
   atLeast?: true;
 }): string {
+  const { basics = 0 } = v;
+  const least = v.atLeast ? 'At least ' : '';
+  const ofBasics = `${basics} of the entries that figures are read by (accounts, tax rates, customers, settings and the like) ${
+    basics === 1 ? 'was' : 'were'
+  } changed`;
+  if (basics && basics >= v.count) return `${least}${ofBasics}`;
+  if (basics)
+    return `${manyChanged({
+      ...v,
+      basics: 0,
+      count: v.count - basics,
+    })}, and ${ofBasics}`;
   const one = v.count === 1;
   const what = v.unnamed
     ? one
@@ -827,7 +1005,7 @@ export function manyChanged(v: {
     : one
     ? 'document was'
     : 'documents were';
-  return `${v.atLeast ? 'At least ' : ''}${v.count} ${what} changed`;
+  return `${least}${v.count} ${what} changed`;
 }
 
 function changedWords(
@@ -854,7 +1032,8 @@ export async function booksChanged(fyo: Fyo): Promise<BooksChanged | null> {
   const v = await booksCheck(fyo);
   if (!isOpen(v)) return null;
   return {
-    documents: v.count,
+    documents: v.count - v.basics,
+    ...(v.basics ? { basics: v.basics } : {}),
     months: v.months,
     ...(v.undated ? { undated: true as const } : {}),
     say: `${changedWords({

@@ -5,11 +5,13 @@ import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
+import { BASICS } from './BasicsChanged';
 
 /** Issue 361: Changes outside Pacioli, in Settings. */
 const NEVER: BooksCheckPage = {
   state: 'never',
   since: null,
+  documentsSince: null,
   acts: [],
   running: false,
   checkedAt: null,
@@ -17,6 +19,7 @@ const NEVER: BooksCheckPage = {
   lastClean: null,
   foundAt: null,
   count: 0,
+  basics: 0,
   unnamed: false,
   documents: [],
   months: [],
@@ -25,13 +28,14 @@ const NEVER: BooksCheckPage = {
   end: { since: null, findings: [] },
   interrupted: false,
   seen: '0123456789abcdef',
-  needs: '0.4.67',
+  needs: '0.4.70',
   lockDate: null,
 };
 const CLEAN: BooksCheckPage = {
   ...NEVER,
   state: 'on',
   since: '2026-01-03T08:00:00.000Z',
+  documentsSince: '2026-01-03T08:00:00.000Z',
   acts: [
     {
       what: 'on',
@@ -69,13 +73,14 @@ const FOUND: BooksCheckPage = {
   checkedAt: '2026-03-10T08:05:00.000Z',
   foundAt: '2026-03-10T08:05:00.000Z',
   count: 4,
+  basics: 0,
   unnamed: true,
   lockDate: '2026-01-31',
   months: ['2026-01', '2026-02'],
   documents: [
     doc('PINV-1007', '2026-02-18', {
       schemaName: 'PurchaseInvoice',
-      rows: ['ledger', 'stock'],
+      rows: ['document', 'lines', 'tax', 'ledger', 'stock'],
       outOfBalance: '1250000.00',
       approval: 'APR-0042',
     }),
@@ -102,6 +107,7 @@ const OFF: BooksCheckPage = {
   ...CLEAN,
   state: 'off',
   since: null,
+  documentsSince: null,
   checkedAt: null,
   lastClean: null,
   acts: [
@@ -159,7 +165,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'BooksCheckPanel.vue',
   about:
-    'Issue 361, the owner’s only: what the last check found that Pacioli didn’t write, and the owner’s acts on the record of the ledger rows. The result comes first, with what it doesn’t show beside it; then the documents, what to do, what isn’t noticed at all, and what the owner did before. “Not known” and “not finished” are never said as “nothing found”. Turning on says that older versions can’t open the company afterwards and asks for a copy of the data folder first. Accepting names the documents once more, puts nothing back, and is refused when something else was found meanwhile.',
+    'Issue 361, the owner’s only: what the last check found that Pacioli didn’t write, and the owner’s acts on the record of documents and ledger rows. The result comes first, with what it doesn’t show beside it; then the documents, what to do, what isn’t noticed at all, and what the owner did before. “Not known” and “not finished” are never said as “nothing found”. Turning on says that the company must not be opened with an older version afterwards and asks for a copy of the data folder first. Accepting names the documents once more, puts nothing back, and is refused when something else was found meanwhile.',
   states: [
     {
       id: 'default',
@@ -184,6 +190,30 @@ export default defineEntry({
       render: () => shows(CLEAN),
     },
     {
+      id: 'offer',
+      kind: 'other',
+      label: 'On since before v0.4.70: the documents are offered',
+      render: () => shows({ ...CLEAN, documentsSince: null }),
+    },
+    {
+      id: 'add-documents',
+      kind: 'other',
+      label: 'Adding the documents: what it does, on a disk with little room',
+      alone: true,
+      render: () =>
+        panel(
+          {
+            booksCheck: page({
+              ...CLEAN,
+              documentsSince: null,
+              space: { more: 58_000_000, free: 120_000_000 },
+            }),
+          },
+          undefined,
+          [test('books-check-add-documents')]
+        ),
+    },
+    {
       id: 'not-yet',
       kind: 'other',
       label: 'On, not compared yet, and the first check runs',
@@ -202,6 +232,39 @@ export default defineEntry({
       label:
         'Four findings, one moved into a closed month, one that names no document',
       render: () => shows(FOUND),
+    },
+    {
+      id: 'basics',
+      kind: 'other',
+      label: 'An account, a tax rate, a supplier and a setting, and one entry',
+      render: () =>
+        shows({
+          ...FOUND,
+          count: 5,
+          basics: 4,
+          unnamed: false,
+          undated: true,
+          documents: [...BASICS, FOUND.documents[0]],
+        }),
+    },
+    {
+      id: 'one-part',
+      kind: 'other',
+      label: 'Only the invoice was changed, and what a payment pays',
+      render: () =>
+        shows({
+          ...FOUND,
+          count: 2,
+          unnamed: false,
+          documents: [
+            { ...FOUND.documents[0], rows: ['tax'], outOfBalance: null },
+            doc('PAY-1009', '2026-02-20', {
+              schemaName: 'Payment',
+              what: ['changed', 'missing'],
+              rows: ['document', 'lines'],
+            }),
+          ],
+        }),
     },
     {
       id: 'accept',

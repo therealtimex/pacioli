@@ -290,7 +290,12 @@ test('cut update: a leftover that lacks nothing but isn’t the same stays', asy
     takeBackCutTables(file, (words) => said.push(words));
     t.deepEqual(all(file, `__${table}`), kept, what);
     t.equal(said.length, 1);
-    t.match(said[0], /leftover table __SalesInvoice stays: [01] of its 5 rows/);
+    t.match(
+      said[0],
+      what.startsWith('it has a column')
+        ? /__SalesInvoice stays: it has a column that SalesInvoice has not/
+        : /__SalesInvoice stays: 1 of its 5 rows/
+    );
   }
 
   // One table lost its rows: the other's leftover isn't dropped either.

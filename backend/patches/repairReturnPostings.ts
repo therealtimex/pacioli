@@ -133,7 +133,7 @@ async function execute(dm: DatabaseManager) {
     ? keepBackup(dm.backupPath!, dbPath, openedAt)
     : null;
   try {
-    await knex.transaction(async (trx) => {
+    await dm.db!.asOne(async (trx) => {
       const before = await companyTotals(trx, money);
       await writePlan(trx, plan);
       await writeSetting(trx, setting);
@@ -302,7 +302,7 @@ async function getMoney(knex: Knex): Promise<MoneyMaker> {
   return getMoneyMaker({ currency: 'XXX', precision, display: 2 });
 }
 
-async function writePlan(trx: Knex.Transaction, plan: ReturnRepairPlan) {
+async function writePlan(trx: Knex, plan: ReturnRepairPlan) {
   const removed: LedgerRow[] = [];
   for (const change of plan.ledger) {
     if (change.kind === 'LedgerEntryRemoved') {
@@ -338,10 +338,7 @@ async function writePlan(trx: Knex.Transaction, plan: ReturnRepairPlan) {
   }
 }
 
-async function writeSetting(
-  trx: Knex.Transaction,
-  setting: SettingNote | null
-) {
+async function writeSetting(trx: Knex, setting: SettingNote | null) {
   const key = { parent: ModelNameEnum.AccountingSettings, fieldname: SETTING };
   if (setting?.write === 'update') {
     await trx('SingleValue').where(key).update({ value: setting.after });
@@ -358,7 +355,7 @@ async function writeSetting(
 }
 
 async function writeAudit(
-  trx: Knex.Transaction,
+  trx: Knex,
   money: MoneyMaker,
   run: string,
   backupPath: string | null,
@@ -476,7 +473,7 @@ async function writeAudit(
   });
 }
 
-async function getRoundOffAccount(trx: Knex.Transaction) {
+async function getRoundOffAccount(trx: Knex) {
   const row = (await trx('SingleValue')
     .where({
       parent: ModelNameEnum.AccountingSettings,
@@ -514,16 +511,13 @@ async function sumRows(
   return { debit, credit, negative };
 }
 
-async function companyTotals(
-  trx: Knex.Transaction,
-  money: MoneyMaker
-): Promise<Totals> {
+async function companyTotals(trx: Knex, money: MoneyMaker): Promise<Totals> {
   const { debit, credit } = await sumRows(money, trx(ALE));
   return { debit: debit.round(), credit: credit.round() };
 }
 
 async function check(
-  trx: Knex.Transaction,
+  trx: Knex,
   money: MoneyMaker,
   plan: ReturnRepairPlan,
   before: Totals
