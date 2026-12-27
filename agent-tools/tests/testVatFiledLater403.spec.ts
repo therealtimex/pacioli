@@ -101,6 +101,47 @@ test('403: entered later, both ways, until a filed return has it', async (t) => 
   t.end();
 });
 
+test('403: sent again after a month without a record, its [22] is still the first one’s', async (t) => {
+  const again = {
+    kind: 'resent',
+    record: 2,
+    filedOn: '2026-12-21',
+    dueDayMoved: true,
+  };
+  // What it took into [38] isn't named once more.
+  let c = await company(MONTHLY);
+  for (const m of ['07', '08', '09', '10', '11'])
+    await c.buy([[3000, 1, '6422']], `2026-${m}-05`);
+  saved(t, await file(c, '2026-09', { '40': 0, '43': 900 }));
+  saved(t, await file(c, '2026-11', { '40': 0, '43': 1500 }));
+  await c.buy([[50, 1, '6422']], '2026-09-20');
+  t.deepEqual((await read(c, '2026-12')).later, [['2026-09', 5, 0, 0]]);
+  saved(t, await file(c, '2026-11', { '38': 5, '40': 0, '43': 1505 }, again));
+  t.deepEqual((await read(c, '2026-12')).later, [], 'it is on that return');
+  await closeAll();
+  // And what is gone since the first one is still in it.
+  c = await company(MONTHLY);
+  await c.buy([[3000, 1, '6422']], '2026-07-12');
+  const bill = await c.buy([[80, 1, '6422']], '2026-07-14');
+  await c.buy([[3000, 1, '6422']], '2026-08-12');
+  saved(t, await file(c, '2026-08', { '40': 0, '43': 608 }));
+  await bill.cancel();
+  t.deepEqual((await read(c, '2026-09')).later, [['2026-07', 0, 8, 0]]);
+  await c.buy([[10, 1, '6422']], '2026-08-20');
+  saved(
+    t,
+    await file(
+      c,
+      '2026-08',
+      { '40': 0, '43': 609 },
+      { ...again, record: 1, filedOn: '2026-09-21' }
+    )
+  );
+  t.deepEqual((await read(c, '2026-09')).later, [['2026-07', 0, 8, 0]]);
+  await closeAll();
+  t.end();
+});
+
 test('403: filed without it, it stays named; a supplementary return has it', async (t) => {
   const c = await company(MONTHLY);
   await c.sell(50, '2026-08-05');

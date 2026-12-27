@@ -98,6 +98,11 @@ export interface FiledReturn {
   first: FiledRow;
   /** The last one filed for the period: what it owes. Often the same. */
   last: FiledRow;
+  /**
+   * When its [22] was read: the record of then, and the last ledger entry.
+   * Sent again it keeps that [22], and what was entered since isn't in it.
+   */
+  base: Pick<FiledRow, 'root' | 'ledgerUpTo'>;
 }
 
 /** Why a record is left out: changed since, or signed with an earlier key. */
@@ -198,7 +203,7 @@ function readRow(r: Raw): FiledRow | null {
  */
 export function foldFilings(
   rows: FiledRow[]
-): Pick<FiledReturn, 'first' | 'last'> | null {
+): Pick<FiledReturn, 'first' | 'last' | 'base'> | null {
   const standing: { as: VatFilingKind; row: FiledRow }[] = [];
   for (const row of rows) {
     if (row.kind !== 'corrected' && row.kind !== 'undone') {
@@ -219,7 +224,17 @@ export function foldFilings(
     if (as !== 'supplementary') first = row;
     last = row;
   }
-  return first && last ? { first, last } : null;
+  if (!first || !last) return null;
+  const { booksAt } = first.snapshot ?? {};
+  const read =
+    standing.find(
+      (x) => x.as !== 'supplementary' && x.row.snapshot?.booksAt === booksAt
+    )?.row ?? first;
+  return {
+    first,
+    last,
+    base: { root: read.root, ledgerUpTo: booksAt ?? read.ledgerUpTo },
+  };
 }
 
 interface Checked {

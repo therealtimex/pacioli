@@ -546,8 +546,7 @@ function resetAfter({ all, own }: FiledReturns, to: string) {
   return x
     ? {
         period: x.period,
-        root: x.first.root,
-        ledgerUpTo: x.first.snapshot?.booksAt ?? 0,
+        ...x.base,
       }
     : null;
 }
@@ -763,7 +762,7 @@ async function unrecordedLater(
     const to = addDays(next.from, -1);
     if (from <= to) {
       const reset = resetAfter(filed, next.from);
-      const base = reset ?? next.first;
+      const base = reset ?? next.base;
       const span = { from, to };
       const found = await enteredBetween(
         fyo,

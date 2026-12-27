@@ -182,6 +182,25 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     });
     log.push(`filed ${month} ${JSON.stringify(f)}`);
   };
+  /** Sent again by the last day: it takes the place of the first. */
+  const again = async (month: string) => {
+    const its = filed.get(month) as Filed;
+    const f = figures(((await vatFiledPage(c.fyo, month)) as Any).now, month);
+    const more = {
+      kind: 'resent',
+      record: its.last,
+      filedOn: c.today,
+      dueDayMoved: true,
+    };
+    good(await file(c, month, f, more));
+    Object.assign(its, {
+      first43: f['43'],
+      last40: f['40'],
+      first: number,
+      last: number,
+    });
+    log.push(`resent ${month} ${JSON.stringify(f)}`);
+  };
   const supplement = async (month: string) => {
     const its = filed.get(month) as Filed;
     const f = figures(((await vatFiledPage(c.fyo, month)) as Any).now, month);
@@ -265,6 +284,12 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       await fileNext(gaps && after[1] && !below(3) ? after[1] : open);
     else if (roll === 15 && past.some((m) => m < String(last) && !filed.has(m)))
       await fileNext(one(past.filter((m) => !filed.has(m))));
+    else if (
+      roll === 16 &&
+      last &&
+      filed.get(last)?.last === filed.get(last)?.first
+    )
+      await again(last);
     else if (roll < 18 && filed.size) await supplement(one([...filed.keys()]));
     else if (last) {
       const its = filed.get(last) as Filed;

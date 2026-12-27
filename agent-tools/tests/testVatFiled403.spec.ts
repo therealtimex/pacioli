@@ -7,11 +7,12 @@
 import test from 'tape';
 import { invokeAgentTool } from '../invoke';
 import type { VatFilingKind } from 'models/regionalModels/vn/VatReturnFiling';
+import { recordApproverAction } from '../selfApproval';
 import { filedReturns } from '../vat/filedReturns';
 import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
 import { company, dong, MONTHLY } from './carCompany381';
 import { knexOf } from './dbFailures';
-import { Any, closeAll } from './vatCompany287';
+import { Any, closeAll, TOKEN } from './vatCompany287';
 import { Company, customs, file, save } from './vatFiled403';
 
 const M = 1e6;
@@ -364,6 +365,56 @@ test('403: a row changed outside Pacioli doesn’t count', async (t) => {
       50,
       `${field}: the books again`
     );
+    await closeAll();
+  }
+  t.end();
+});
+
+test('403: a forged record, or a Delegate’s, doesn’t count', async (t) => {
+  for (const what of ['forged', 'delegate', 'human'] as const) {
+    const c = await company(MONTHLY);
+    await c.buy([[500, 1, '6422']], '2026-07-05');
+    t.equal((await file(c, '2026-07', { '40': 0, '43': 45 })).status, 200);
+    const db = await knexOf(c.fyo);
+    const [row] = (await db('VatReturnFiling').select()) as Any[];
+    const act = () => db('ApproverAction').where({ name: row.actionId });
+    const [was] = (await act().select()) as Any[];
+    if (what === 'forged') {
+      // The row and what the owner's act says, both alike; not its signature.
+      const figures = JSON.stringify({ '40': '0', '43': dong(99) });
+      const detail = JSON.parse(was.detail);
+      detail.filed.figures = figures;
+      await db('VatReturnFiling').update({ figures });
+      await act().update({ detail: JSON.stringify(detail) });
+    } else {
+      // The same act with a good signature, by somebody else's hand or not.
+      const id = await recordApproverAction(
+        c.fyo,
+        {
+          action: was.action,
+          approverId: was.approverId,
+          approverKind: what,
+          reason: was.reason,
+          detail: JSON.parse(was.detail),
+        },
+        {
+          id: `APA-${Number(row.actionId.slice(4)) + 1}`,
+          token: TOKEN,
+          rulesVersion: null,
+          rulesHash: null,
+        }
+      );
+      await act().del();
+      await db('VatReturnFiling').update({ actionId: id });
+    }
+    const got = await filedReturns(c.fyo);
+    const good = what === 'human';
+    t.deepEqual(
+      [got.all.length, got.leftOut.map((x) => x.why)],
+      good ? [1, []] : [0, ['mismatch']],
+      what
+    );
+    t.equal((await read(c, '2026-08')).v('22'), good ? 45 : 50, what);
     await closeAll();
   }
   t.end();
