@@ -8,45 +8,11 @@
  */
 import test from 'tape';
 import { company, MONTHLY } from './carCompany381';
-import { imported } from './customsPapers403';
+import { importOf, KINDS, named } from './importTwice403';
 import { Any, closeAll } from './vatCompany287';
-import { Company, customs, file } from './vatFiled403';
+import { file } from './vatFiled403';
 
-const M = 1e6;
-const KINDS = ['plain', 'declared'] as const;
-type Kind = typeof KINDS[number];
 type Figures = Record<string, number>;
-
-/** An import whose VAT is paid on its day, and how its payment is undone. */
-async function importOf(c: Company, kind: Kind, n: number, day: string) {
-  if (kind === 'plain') return customs(c, day, 10);
-  await imported(c, n, day, 10);
-  const slips = (await c.fyo.db.getAllRaw('CustomsSlip', {
-    fields: ['name', 'slipNo'],
-  })) as Any[];
-  const { name } = slips.find((s) => s.slipNo === `S${n}`);
-  return c.fyo.doc.getDoc('CustomsSlip', name);
-}
-
-/** All that a month names: for [38] above zero, for [37] below. */
-async function named(c: Company, period: string) {
-  const { ret } = await c.read(period);
-  let later = 0;
-  let imports = 0;
-  const words: string[] = [];
-  for (const x of ret.issues as Any[]) {
-    if (x.code === 'FILED_LATER')
-      for (const its of x.periods as Any[])
-        later += (Number(its.favour) - Number(its.against)) / M;
-    else if (x.code === 'IMPORT_VAT_LEFT_OUT') imports += Number(x.amount) / M;
-    else if (x.code === 'IMPORT_VAT_IN_22') {
-      const more = /have (\d+\.\d\d) more of VAT/.exec(String(x.message));
-      imports += (more ? -Number(more[1]) : Number(x.amount)) / M;
-    } else continue;
-    words.push(String(x.message));
-  }
-  return { later, imports, all: later + imports, words: words.join('\n') };
-}
 
 const start = async (t: test.Test) => {
   const c = await company(MONTHLY);
@@ -71,6 +37,14 @@ for (const kind of KINDS) {
     t.equal((await named(c, '2026-08')).all, -10, 'asked once');
     await save('2026-08', { '37': 10, '40': 0, '43': 0, '24a': 0 });
     t.equal((await named(c, '2026-09')).words, '');
+    const unsaid = await file(
+      c,
+      '2026-07',
+      { '40': 0, '43': 0 },
+      { kind: 'supplementary', record: july, filedOn: '2026-09-25' }
+    );
+    t.equal(unsaid.status, 400, 'the last record had [24a]: it is asked for');
+    t.match(unsaid.payload.error, /24a/);
     await again('2026-07', { '40': 0, '43': 0, '24a': 0 }, july, '2026-09-25');
     t.equal((await named(c, '2026-09')).words, '', 'and not once more');
     await save('2026-09', { '40': 0, '43': 0, '24a': 0 });

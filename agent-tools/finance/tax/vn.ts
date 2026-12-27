@@ -839,7 +839,7 @@ export async function vietnam(
             today: companyTodaySync(fyo),
           });
       const undeclaredFiled = (x: FiledReturn) =>
-        importsFiled(x, records.all) - (customs?.inFiled(x.period) ?? ZERO);
+        importsFiled(x, records) - (customs?.inFiled(x.period) ?? ZERO);
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +

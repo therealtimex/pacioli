@@ -351,7 +351,11 @@ export async function customsOf(
       period: f.period,
       claimed: filedLine(f.last, '24a'),
       others: importVatIn(others, f.from, f.to).amount,
-      ...importsMoved(f, filed),
+      ...importsMoved(f, {
+        all: by.filed,
+        own: again ?? undefined,
+        leftOut: [],
+      }),
       in22: in22(f),
       // What was filed last, beside the return whose [22] is asked about.
       apart:

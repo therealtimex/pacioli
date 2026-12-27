@@ -554,18 +554,22 @@ interface MovedTwice {
  * as much of it as a later return had moved before is that later one's. So it
  * is taken in for the period, as a bill's is, and is VAT on imports no more:
  * on one side alone it would be paid or deducted twice. The oldest first.
+ *
+ * Not for a return that is made again: its new record keeps what it is told,
+ * and so says by itself what it takes in for each period.
  */
-function movedTwice(records: FiledReturn[]): MovedTwice[] {
+function movedTwice(filed: FiledReturns): MovedTwice[] {
   const out: MovedTwice[] = [];
+  const records = recordsOf(filed);
   const all = [...records].sort((a, b) => a.from.localeCompare(b.from));
   if (!all.some((x) => x.rows.length > 1)) return out;
   const left = new Map(all.map((x) => [x, importsIn(x)]));
   for (const of of all) {
     // A later [22] from the books: its [43] goes on nowhere.
-    if (of.rows.length < 2 || resetAfter(all, of.to)) continue;
+    if (of.rows.length < 2 || resetAfter(records, of.to)) continue;
     const now = filedLine(of.last, '24a');
     const done = none();
-    for (const by of all) {
+    for (const by of filed.all) {
       const room = left.get(by);
       if (by.from <= of.from || by.last.root > of.last.root || !room) continue;
       // The return for the period that stood when the later one was saved.
@@ -589,17 +593,14 @@ function movedTwice(records: FiledReturn[]): MovedTwice[] {
  * Of VAT on imports, what a filed return has: [24a], what it took into [38] of
  * what it was told, less what it took back in [37].
  */
-export function importsFiled(
-  filed: FiledReturn,
-  records: FiledReturn[]
-): Units {
-  const { more, back } = importsMoved(filed, records);
+export function importsFiled(filed: FiledReturn, all: FiledReturns): Units {
+  const { more, back } = importsMoved(filed, all);
   return lineOr0(filed.last, '24a') + more - back;
 }
 /** The part in [38], and the part in [37]. */
-export function importsMoved(filed: FiledReturn, records: FiledReturn[]) {
+export function importsMoved(filed: FiledReturn, all: FiledReturns) {
   const { favour, against } = importsIn(filed);
-  const twice = movedTwice(records).filter((x) => x.by.period === filed.period);
+  const twice = movedTwice(all).filter((x) => x.by.period === filed.period);
   const of = (way: Way) =>
     sum(twice.filter((x) => x.way === way).map((x) => x.amount));
   return { more: favour - of('favour'), back: against - of('against') };
@@ -746,10 +747,10 @@ async function importsSince(
   one: FiledReturn,
   after: number,
   books: VatBooks,
-  records: FiledReturn[]
+  all: FiledReturns
 ): Promise<Units> {
   const has = above(
-    importsFiled(one, records) - (books.declaredIn?.(one.period) ?? ZERO)
+    importsFiled(one, all) - (books.declaredIn?.(one.period) ?? ZERO)
   );
   if (has === ZERO) return ZERO;
   const booked = new Set(
@@ -823,7 +824,7 @@ export async function laterOf(
       its.against +
       tookIn('favour') -
       tookIn('against') +
-      (await importsSince(fyo, one, reset.ledgerUpTo, books, records));
+      (await importsSince(fyo, one, reset.ledgerUpTo, books, filed));
     const net = filedNet(last);
     changed = above(-net) - above(-(net + late));
   }
@@ -832,7 +833,7 @@ export async function laterOf(
   // where the record says that it has all that Pacioli's own had.
   const complete = !!first.snapshot && !filedDifference(first)?.rest;
   const taken = [
-    ...movedTwice(records)
+    ...movedTwice(filed)
       .filter((x) => x.of.period === period)
       .map(({ by, way, amount }) => ({
         record: by.period,
