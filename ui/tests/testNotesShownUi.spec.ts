@@ -185,9 +185,8 @@ test('small75: the page sends its mark, and says what is new', async (t) => {
             .map((x) => ({ textContent: textOf(x) }))
         : [];
     const approve = async () => {
-      await m.click('approve');
-      await waitFor(() => m.byTest('confirm-send').length > 0);
-      const box = m.byTest('confirm-reason')[0];
+      // The reason is typed on the page; the confirmation shows it.
+      const box = m.byTest('reason')[0];
       for (const key of ['onInput', 'onUpdate:modelValue']) {
         const f = box?.props[key];
         for (const run of Array.isArray(f) ? f : [f])
@@ -197,6 +196,8 @@ test('small75: the page sends its mark, and says what is new', async (t) => {
             );
       }
       await settle();
+      await m.click('approve');
+      await waitFor(() => m.byTest('confirm-send').length > 0);
       await m.click('confirm-send');
       await settle(10);
     };
