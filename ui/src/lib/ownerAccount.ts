@@ -51,6 +51,14 @@ export interface OwnerBrowserView {
   /** Approved there and not posted yet: these lapse when the owner ends it. */
   openApprovals: string[];
 }
+/** Signed out since, and what was approved there still posts. */
+export interface SignedOutBrowserView {
+  id: string;
+  madeAt: string;
+  /** Null: not used for a day, so it ended by itself. */
+  endedAt: string | null;
+  openApprovals: string[];
+}
 export interface OwnerAccountView {
   exists: boolean;
   isCopy: boolean;
@@ -67,6 +75,7 @@ export interface OwnerAccountView {
    */
   openApprovals: string[];
   browsers: OwnerBrowserView[];
+  signedOut: SignedOutBrowserView[];
 }
 
 export interface Words {

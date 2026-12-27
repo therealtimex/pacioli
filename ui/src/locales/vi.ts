@@ -290,7 +290,29 @@ export default language({
     'ownerAccount.stillPosts.other':
       '{count} phê duyệt bạn đưa ra trong các trình duyệt khác chưa ghi sổ và vẫn sẽ ghi sổ. Hãy xem lại. Nếu đó không phải bạn, trước hết hãy kết thúc các trình duyệt đó ở bên dưới: khi đó các phê duyệt sẽ mất hiệu lực.',
     'ownerAccount.goneStillPosts.other':
-      '{count} phê duyệt bạn đưa ra trong trình duyệt nay đã đăng xuất chưa được ghi sổ, và mật khẩu mới không thu hồi chúng. Nếu đó không phải bạn, hãy đăng nhập bằng mã người duyệt rồi tạo mật khẩu mới ở đó: khi đó các phê duyệt sẽ mất hiệu lực.',
+      '{count} phê duyệt bạn đưa ra trong trình duyệt nay đã đăng xuất chưa được ghi sổ và vẫn sẽ ghi sổ. Hãy xem lại. Nếu đó không phải bạn, trước hết hãy thu hồi chúng ở bên dưới.',
+    'ownerAccount.signedOut':
+      'Đã đăng xuất, nhưng phê duyệt vẫn sẽ ghi sổ',
+    'ownerAccount.signedOut.how':
+      'Những gì đã phê duyệt trong các trình duyệt này vẫn ghi sổ dù trình duyệt đã đăng xuất. Nếu đó không phải bạn, hãy thu hồi: khi đó chúng không ghi sổ và phải được phê duyệt lại.',
+    'ownerAccount.signedOut.at':
+      'Đăng xuất lúc {at}',
+    'ownerAccount.signedOut.unused':
+      'Đăng nhập lúc {at}, sau đó không dùng trong một ngày',
+    'ownerAccount.takeBack':
+      'Thu hồi',
+    'ownerAccount.takeBackOf':
+      'Thu hồi những gì đã phê duyệt trong {id}',
+    'ownerAccount.takeBackTitle':
+      'Thu hồi những gì đã phê duyệt ở đó?',
+    'ownerAccount.takeBackKeep':
+      'Giữ nguyên',
+    'ownerAccount.reason.takeBack':
+      'Thu hồi trên trang Người dùng',
+    'ownerAccount.takenBack.other':
+      'Đã thu hồi {count} phê duyệt. Chúng không ghi sổ.',
+    'ownerAccount.takenBackNone':
+      'Không còn gì để thu hồi: đã ghi sổ hoặc đã hết hiệu lực từ trước.',
     'ownerAccount.anewLapses.other':
       '{count} phê duyệt đưa ra bằng mật khẩu cũ của bạn chưa được ghi sổ. Chúng hết hiệu lực và phải được phê duyệt lại, kể cả từ các trình duyệt nay đã đăng xuất.',
     'ownerAccount.lapses.other':

@@ -303,9 +303,33 @@ export default language({
     'ownerAccount.stillPosts.other':
       '{count} approvals that you made in other browsers haven’t posted yet, and they still post. Look at them. If it wasn’t you, end those browsers below first: then they lapse.',
     'ownerAccount.goneStillPosts.one':
-      '{count} approval that you made in a browser that has signed out since hasn’t posted yet, and a new password doesn’t take it back. If it wasn’t you, sign in with the approver key and make a new password there: then it lapses.',
+      '{count} approval that you made in a browser that has signed out since hasn’t posted yet, and it still posts. Look at it. If it wasn’t you, take it back below first.',
     'ownerAccount.goneStillPosts.other':
-      '{count} approvals that you made in browsers that have signed out since haven’t posted yet, and a new password doesn’t take them back. If it wasn’t you, sign in with the approver key and make a new password there: then they lapse.',
+      '{count} approvals that you made in browsers that have signed out since haven’t posted yet, and they still post. Look at them. If it wasn’t you, take them back below first.',
+    'ownerAccount.signedOut':
+      'Signed out, with approvals that still post',
+    'ownerAccount.signedOut.how':
+      'What was approved in these browsers posts, though they have signed out. If it wasn’t you, take it back: then it posts nothing and has to be approved again.',
+    'ownerAccount.signedOut.at':
+      'Signed out {at}',
+    'ownerAccount.signedOut.unused':
+      'Signed in {at}, then not used for a day',
+    'ownerAccount.takeBack':
+      'Take back',
+    'ownerAccount.takeBackOf':
+      'Take back what was approved in {id}',
+    'ownerAccount.takeBackTitle':
+      'Take back what was approved there?',
+    'ownerAccount.takeBackKeep':
+      'Leave it as it is',
+    'ownerAccount.reason.takeBack':
+      'Taken back on the Users page',
+    'ownerAccount.takenBack.one':
+      '{count} approval was taken back. It posts nothing.',
+    'ownerAccount.takenBack.other':
+      '{count} approvals were taken back. They post nothing.',
+    'ownerAccount.takenBackNone':
+      'Nothing was left to take back: it has posted, or lapsed before.',
     'ownerAccount.anewLapses.one':
       '{count} approval made with your old password hasn’t posted yet. It lapses and has to be approved again, also if its browser has signed out since.',
     'ownerAccount.anewLapses.other':

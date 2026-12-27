@@ -18,7 +18,11 @@ import {
   PASSWORD_MIN,
   waitOf,
 } from '../lib/ownerAccount';
-import type { OwnerBrowserView, Words } from '../lib/ownerAccount';
+import type {
+  OwnerBrowserView,
+  SignedOutBrowserView,
+  Words,
+} from '../lib/ownerAccount';
 import { errorWords } from '../lib/pageState';
 import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t, tn } from '../lib/session';
@@ -188,39 +192,53 @@ const others = computed(
 const stillPosts = computed(() => [
   ...new Set(others.value.flatMap((b) => b.openApprovals)),
 ]);
-/** Approved in a browser that has signed out since: no End is left for it. */
-const goneStillPosts = computed(() => {
-  const listed = account.value?.browsers.flatMap((b) => b.openApprovals) ?? [];
-  return (account.value?.openApprovals ?? []).filter(
-    (id) => !listed.includes(id)
-  );
-});
+/** The same, from browsers that have signed out since. */
+const goneStillPosts = computed(
+  () => account.value?.signedOut.flatMap((b) => b.openApprovals) ?? []
+);
 /** Asked first only where something approved there would lapse. */
-const ending = ref<OwnerBrowserView[] | null>(null);
+const ending = ref<(OwnerBrowserView | SignedOutBrowserView)[] | null>(null);
+/** They have signed out already: only what they approved is taken back. */
+const isTakingBack = ref(false);
 const lapsing = computed(() => [
   ...new Set(ending.value?.flatMap((b) => b.openApprovals) ?? []),
 ]);
 const endError = ref('');
 const endBusy = ref(false);
 function askEnd(browsers: OwnerBrowserView[]) {
+  ask(browsers);
+  if (!lapsing.value.length) void end();
+}
+function ask(
+  browsers: (OwnerBrowserView | SignedOutBrowserView)[],
+  takesBack = false
+) {
   endError.value = notice.value = '';
   madeNow.value = false;
   ending.value = browsers;
-  if (!lapsing.value.length) void end();
+  isTakingBack.value = takesBack;
 }
 async function end() {
   if (!ending.value || endBusy.value) return;
   endBusy.value = true;
   const ids = ending.value.map((b) => b.id);
   try {
-    const { ended } = await api.endOwnerBrowsers(token(), {
+    const { ended, lapsed } = await api.endOwnerBrowsers(token(), {
       ids,
       ...ownerAct(
         account.value?.name ?? session.name,
-        t('ownerAccount.reason.end')
+        t(
+          isTakingBack.value
+            ? 'ownerAccount.reason.takeBack'
+            : 'ownerAccount.reason.end'
+        )
       ),
     });
-    notice.value = tn('ownerAccount.ended', ended.length);
+    notice.value = !isTakingBack.value
+      ? tn('ownerAccount.ended', ended.length)
+      : lapsed.length
+      ? tn('ownerAccount.takenBack', lapsed.length)
+      : t('ownerAccount.takenBackNone');
     ending.value = null;
     await page.load({ keep: true });
     void focusAfter('[data-test=owner-account-notice]');
@@ -519,6 +537,56 @@ async function end() {
                 {{ t('ownerAccount.browser.how') }}
               </p>
             </div>
+            <div
+              v-if="account.signedOut.length"
+              class="space-y-2"
+              data-test="owner-signed-out"
+            >
+              <h3 class="font-semibold">{{ t('ownerAccount.signedOut') }}</h3>
+              <p class="text-sm">{{ t('ownerAccount.signedOut.how') }}</p>
+              <ul class="divide-y divide-border">
+                <li
+                  v-for="b in account.signedOut"
+                  :key="b.id"
+                  class="flex flex-wrap items-center justify-between gap-3 py-3"
+                  :data-id="b.id"
+                  data-test="owner-signed-out-browser"
+                >
+                  <div class="min-w-0">
+                    <p class="font-medium">
+                      {{
+                        b.endedAt
+                          ? t('ownerAccount.signedOut.at', {
+                              at: when(b.endedAt),
+                            })
+                          : t('ownerAccount.signedOut.unused', {
+                              at: when(b.madeAt),
+                            })
+                      }}
+                    </p>
+                    <p class="text-sm">
+                      <template v-for="id in b.openApprovals" :key="id"
+                        ><router-link
+                          :to="{ name: 'detail', params: { id } }"
+                          class="link id"
+                          >{{ id }}</router-link
+                        >{{ ' ' }}</template
+                      >
+                      <span class="id text-text-muted">{{ b.id }}</span>
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    :disabled="endBusy"
+                    :aria-label="t('ownerAccount.takeBackOf', { id: b.id })"
+                    data-test="owner-take-back"
+                    @click="ask([b], true)"
+                    >{{ t('ownerAccount.takeBack') }}</Button
+                  >
+                </li>
+              </ul>
+            </div>
           </template>
         </div>
       </StateBlock>
@@ -532,7 +600,9 @@ async function end() {
       data-test="owner-browser-end-asked"
       @close="ending = null"
     >
-      <template #title>{{ t('ownerAccount.endTitle') }}</template>
+      <template #title>{{
+        t(isTakingBack ? 'ownerAccount.takeBackTitle' : 'ownerAccount.endTitle')
+      }}</template>
       <template #description>
         <p>{{ tn('ownerAccount.lapses', lapsing.length) }}</p>
       </template>
@@ -551,14 +621,22 @@ async function end() {
           autofocus
           data-test="owner-browser-keep"
           @click="ending = null"
-          >{{ t('ownerAccount.endKeep') }}</Button
+          >{{
+            t(
+              isTakingBack
+                ? 'ownerAccount.takeBackKeep'
+                : 'ownerAccount.endKeep'
+            )
+          }}</Button
         >
         <Button
           variant="destructive"
           :loading="endBusy"
           data-test="owner-browser-end-yes"
           @click="end"
-          >{{ t('ownerAccount.endYes') }}</Button
+          >{{
+            t(isTakingBack ? 'ownerAccount.takeBack' : 'ownerAccount.endYes')
+          }}</Button
         >
       </template>
     </Dialog>

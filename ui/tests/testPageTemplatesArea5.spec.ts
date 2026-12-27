@@ -307,6 +307,14 @@ const settingsApi = (sent: Any[] = []) => ({
   approverActions: () => ({ actions: [] }),
   credentials: () => ({ credentials: [] }),
   users: () => ({ users: [], isCopy: false }),
+  ownerAccount: () => ({
+    exists: false,
+    isCopy: false,
+    name: 'Sample Owner',
+    openApprovals: [],
+    browsers: [],
+    signedOut: [],
+  }),
   cashiers: () => ({ cashiers: [], oldUntil: '2027-01-15' }),
   view: (_tk: unknown, route: unknown) =>
     route === 'card-clearing'

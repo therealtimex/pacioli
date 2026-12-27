@@ -35,6 +35,7 @@ import {
 import { signInOf } from '../../agent-tools/personCredential';
 import type { OwnerBrowser } from '../../agent-tools/signInUsers';
 import {
+  browserRows,
   browsersOf,
   isCopyOfCompany,
   loadUsers,
@@ -249,6 +250,14 @@ export function register(router: Router) {
       const { fyo, key, browser, name } = await here(ctx);
       const account = ownerAccount(fyo, key);
       const lapsing = await serialized(() => wouldLapse(fyo));
+      const signedIn = account
+        ? browsersOf(fyo, key, String(account.name))
+        : [];
+      const isIn = new Set(signedIn.map(({ row }) => String(row.name)));
+      const signedOut = (await browserRows(fyo)).filter((row) => {
+        const id = String(row.name);
+        return lapsing.has(id) && !isIn.has(id);
+      });
       return {
         body: {
           exists: account !== null,
@@ -259,16 +268,21 @@ export function register(router: Router) {
           unknownNamesTried: unknownNamesTried(),
           // The same, before the account is made anew.
           openApprovals: [...lapsing.values()].flat().sort(),
-          browsers: (account
-            ? browsersOf(fyo, key, String(account.name))
-            : []
-          ).map(({ row, seenAt }) => ({
+          browsers: signedIn.map(({ row, seenAt }) => ({
             id: String(row.name),
             madeAt: row.madeAt,
             seenAt: new Date(seenAt).toISOString(),
             isThis: row.name === browser?.id,
             // Said before it is ended: approved there, and not posted yet.
             openApprovals: lapsing.get(String(row.name)) ?? [],
+          })),
+          // Signed out since, and what was approved there still posts: the
+          // owner can take it back (POST …/browsers/end, as for the others).
+          signedOut: signedOut.map((row) => ({
+            id: String(row.name),
+            madeAt: row.madeAt,
+            endedAt: row.endedAt ?? null,
+            openApprovals: lapsing.get(String(row.name)),
           })),
         },
       };

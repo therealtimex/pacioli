@@ -10,6 +10,7 @@ const NONE: OwnerAccountView = {
   unknownNamesTried: 0,
   openApprovals: [],
   browsers: [],
+  signedOut: [],
 };
 const MADE: OwnerAccountView = {
   ...NONE,
@@ -54,6 +55,14 @@ export const ACCOUNT: Record<
         seenAt: '2026-12-27T11:20:00.000Z',
         isThis: false,
         openApprovals: [],
+      },
+    ],
+    signedOut: [
+      {
+        id: 'SIB-3E8A10D5C7F2496B',
+        madeAt: '2026-12-26T02:10:00.000Z',
+        endedAt: '2026-12-26T09:45:00.000Z',
+        openApprovals: ['AP-0012'],
       },
     ],
   },

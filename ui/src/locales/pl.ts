@@ -338,13 +338,41 @@ export default language({
     'ownerAccount.stillPosts.other':
       'Zatwierdzenia z innych przeglądarek, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej te przeglądarki: wtedy zatwierdzenia wygasną.',
     'ownerAccount.goneStillPosts.one':
-      '{count} zatwierdzenie z przeglądarki, która jest już wylogowana, nie zostało jeszcze zaksięgowane, a nowe hasło go nie cofa. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenie wygaśnie.',
+      '{count} zatwierdzenie z przeglądarki już wylogowanej nie zostało jeszcze zaksięgowane i nadal się zaksięguje. Sprawdź je. Jeśli to nie Ty, najpierw cofnij je poniżej.',
     'ownerAccount.goneStillPosts.few':
-      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw cofnij je poniżej.',
     'ownerAccount.goneStillPosts.many':
-      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw cofnij je poniżej.',
     'ownerAccount.goneStillPosts.other':
-      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i których nowe hasło nie cofa: {count}. Jeśli to nie Ty, zaloguj się kluczem zatwierdzającego i tam ustaw nowe hasło: wtedy zatwierdzenia wygasną.',
+      'Zatwierdzenia z przeglądarek już wylogowanych, które nie zostały jeszcze zaksięgowane i nadal się zaksięgują: {count}. Sprawdź je. Jeśli to nie Ty, najpierw cofnij je poniżej.',
+    'ownerAccount.signedOut':
+      'Wylogowane, z zatwierdzeniami, które nadal się zaksięgują',
+    'ownerAccount.signedOut.how':
+      'To, co zatwierdzono w tych przeglądarkach, zaksięguje się, choć są już wylogowane. Jeśli to nie Ty, cofnij to: wtedy nic się nie zaksięguje i trzeba będzie zatwierdzić ponownie.',
+    'ownerAccount.signedOut.at':
+      'Wylogowana {at}',
+    'ownerAccount.signedOut.unused':
+      'Zalogowana {at}, potem nieużywana przez dobę',
+    'ownerAccount.takeBack':
+      'Cofnij',
+    'ownerAccount.takeBackOf':
+      'Cofnij to, co zatwierdzono w {id}',
+    'ownerAccount.takeBackTitle':
+      'Cofnąć to, co tam zatwierdzono?',
+    'ownerAccount.takeBackKeep':
+      'Zostaw bez zmian',
+    'ownerAccount.reason.takeBack':
+      'Cofnięte na stronie Użytkownicy',
+    'ownerAccount.takenBack.one':
+      'Cofnięto {count} zatwierdzenie. Nic nie zaksięguje.',
+    'ownerAccount.takenBack.few':
+      'Cofnięte zatwierdzenia: {count}. Nic nie zaksięgują.',
+    'ownerAccount.takenBack.many':
+      'Cofnięte zatwierdzenia: {count}. Nic nie zaksięgują.',
+    'ownerAccount.takenBack.other':
+      'Cofnięte zatwierdzenia: {count}. Nic nie zaksięgują.',
+    'ownerAccount.takenBackNone':
+      'Nie było już nic do cofnięcia: zostało zaksięgowane albo wygasło wcześniej.',
     'ownerAccount.anewLapses.one':
       '{count} zatwierdzenie z Twoim starym hasłem nie zostało jeszcze zaksięgowane. Wygaśnie i trzeba je będzie ponowić, także jeśli przeglądarka jest już wylogowana.',
     'ownerAccount.anewLapses.few':

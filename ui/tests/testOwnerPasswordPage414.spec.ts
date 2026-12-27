@@ -82,6 +82,7 @@ const ACCOUNT = {
   unknownNamesTried: 0,
   openApprovals: [],
   browsers: [],
+  signedOut: [],
 };
 const browser = (id: string, more: Any = {}) => ({
   id,
@@ -91,6 +92,14 @@ const browser = (id: string, more: Any = {}) => ({
   openApprovals: [],
   ...more,
 });
+
+const whenIs = (at: string): string =>
+  (require('../src/lib/format') as typeof import('../src/lib/format')).when(at);
+const signedOut = (
+  id: string,
+  openApprovals: string[],
+  endedAt: string | null = '2026-12-27T10:00:00.000Z'
+) => ({ id, madeAt: '2026-12-26T09:05:00.000Z', endedAt, openApprovals });
 
 /** Each answer by its call's name: a value, an error, or what makes one. */
 function mocks(answers: Any, calls: [string, ...Any[]][]) {
@@ -480,6 +489,7 @@ test('414 page: what a signed-out browser approved is named', async (t) => {
               }),
               browser('SIB-2', { openApprovals: ['AP-0007'] }),
             ],
+            signedOut: gone.map((id) => signedOut(`SIB-${id}`, [id])),
           },
         },
         lang
@@ -504,6 +514,76 @@ test('414 page: what a signed-out browser approved is named', async (t) => {
         t.ok(gone.every((id) => said.includes(id)));
         t.notOk(/AP-0001|AP-0007/.test(said), 'only what has no End');
       }
+      page.unmount();
+    }
+});
+
+test('414 page: what a signed-out browser approved is taken back', async (t) => {
+  for (const lang of LANGS)
+    for (const [bearer, exists] of [
+      [BROWSER_KEY, true],
+      [KEY, false],
+    ] as [string, boolean][]) {
+      let lapsed: string[] = [];
+      const { page, sent } = await ownerSection(
+        bearer,
+        {
+          ownerAccount: {
+            ...ACCOUNT,
+            exists,
+            openApprovals: ['AP-0011', 'APB-0004', 'AP-0012'],
+            signedOut: [
+              signedOut('SIB-5', ['AP-0011', 'APB-0004']),
+              signedOut('SIB-6', ['AP-0012'], null),
+            ],
+          },
+          endOwnerBrowsers: () => ({ ended: [], lapsed }),
+        },
+        lang
+      );
+      const rows = page.byTest('owner-signed-out-browser').length;
+      t.equal(rows, 2, `${lang}: also when no password is made: ${!exists}`);
+      const said = page.text('owner-signed-out');
+      for (const key of [
+        'ownerAccount.signedOut',
+        'ownerAccount.signedOut.how',
+      ])
+        t.ok(said.includes(translate(lang, key)), key);
+      t.ok(
+        said.includes(
+          translate(lang, 'ownerAccount.signedOut.unused', {
+            at: whenIs('2026-12-26T09:05:00.000Z'),
+          })
+        ),
+        'one that ended by itself says so'
+      );
+      for (const id of ['AP-0011', 'APB-0004', 'AP-0012'])
+        t.ok(said.includes(id), id);
+
+      await page.click('owner-take-back');
+      t.equal(sent('endOwnerBrowsers').length, 0, 'asked first');
+      const asked = page.text('owner-browser-end-asked');
+      t.ok(asked.includes(translate(lang, 'ownerAccount.takeBackTitle')));
+      t.ok(asked.includes('AP-0011') && !asked.includes('AP-0012'));
+      await page.click('owner-browser-keep');
+      t.equal(sent('endOwnerBrowsers').length, 0, 'left as it is');
+      for (const [now, words] of [
+        [
+          ['AP-0011', 'APB-0004'],
+          translateCount(lang, 'ownerAccount.takenBack', 2),
+        ],
+        [[], translate(lang, 'ownerAccount.takenBackNone')],
+      ] as [string[], string][]) {
+        lapsed = now;
+        await page.click('owner-take-back');
+        await page.click('owner-browser-end-yes');
+        t.equal(page.text('owner-account-notice'), words);
+      }
+      const { ids, approverKind, reason } = sent('endOwnerBrowsers')[0][2];
+      t.deepEqual(
+        [ids, approverKind, reason],
+        [['SIB-5'], 'human', translate(lang, 'ownerAccount.reason.takeBack')]
+      );
       page.unmount();
     }
 });

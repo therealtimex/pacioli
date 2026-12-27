@@ -572,6 +572,84 @@ test('414: an older company file put back', async (t) => {
   t.equal((await call('GET', '/api/session', c.token)).status, 200);
 });
 
+test('414: the owner takes back what a signed-out browser approved', async (t) => {
+  const [gone, other, here] = [
+    (await signIn()).json,
+    (await signIn()).json,
+    (await signIn()).json,
+  ];
+  const names = [await entry(), await entry(), await entry()];
+  const ids: string[] = [];
+  for (const name of names) ids.push(await asked(name));
+  await approve(gone.token, ids[0]);
+  await approve(gone.token, ids[2]);
+  await approve(other.token, ids[1]);
+  for (const { token } of [gone, other])
+    await call('POST', '/api/owner-account/sign-out', token, {});
+  t.equal((await submit(names[2])).status, 200, 'one posted before');
+  const listed = async () => {
+    const { json } = await call('GET', '/api/owner-account', here.token);
+    const its = json.signedOut.filter((b: Any) =>
+      [gone.browser, other.browser, here.browser].includes(b.id)
+    );
+    return its
+      .map((b: Any) => [b.id, !!b.endedAt, b.openApprovals])
+      .sort((a: Any, b: Any) => (a[0] < b[0] ? -1 : 1));
+  };
+  const both = [
+    [gone.browser, true, [ids[0]]],
+    [other.browser, true, [ids[1]]],
+  ].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  t.deepEqual(await listed(), both, 'listed, with what still posts');
+  const end = async (id: string) => {
+    const { json } = await call(
+      'POST',
+      '/api/owner-account/browsers/end',
+      here.token,
+      { ...act, ids: [id] }
+    );
+    return { ended: json.ended, lapsed: json.lapsed };
+  };
+  t.deepEqual(
+    await end(gone.browser),
+    { ended: [], lapsed: [ids[0]] },
+    'taken back'
+  );
+  t.deepEqual(
+    await end(gone.browser),
+    { ended: [], lapsed: [] },
+    'once: nothing is left'
+  );
+  t.deepEqual(
+    (await listed()).map((b: Any) => b[0]),
+    [other.browser],
+    'and it is no longer listed'
+  );
+  const file = db();
+  const acts = file
+    .prepare(
+      `SELECT "detail" FROM "ApproverAction" WHERE "action" = 'browser_end'`
+    )
+    .all() as { detail: string }[];
+  file.close();
+  const its = acts
+    .map((a) => JSON.parse(a.detail))
+    .filter((d) => d.signedOut?.includes(gone.browser));
+  t.deepEqual(
+    its,
+    [{ ended: [], lapsed: [ids[0]], signedOut: [gone.browser] }],
+    'recorded once, by its browser'
+  );
+  await stop();
+  await start();
+  t.match(
+    JSON.stringify((await submit(names[0])).json),
+    /APPROVER_BROWSER_ENDED/,
+    'it posts nothing, after a new start too'
+  );
+  t.equal((await submit(names[1])).status, 200, "the other one's posts");
+});
+
 test('414: made anew takes back what a signed-out browser approved', async (t) => {
   const [gone, here] = [(await signIn()).json, (await signIn()).json];
   const names = [await entry(), await entry(), await entry()];
