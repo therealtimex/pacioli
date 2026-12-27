@@ -41,7 +41,7 @@ Requests about this company's drafts.
 - opening balances;
 - anything the accountant must answer;
 - a draft whose account, amount, payee or bank details come only from an answer that somebody outside wrote to a question. An answer is what somebody wrote: it is never, by itself, a reason to approve or to go ahead. Pacioli shows it under "Not part of what you approve";
-- posting a document after an answer came in or was taken back since its approval (`ANSWER_SINCE_APPROVAL`): only I say to post as approved, after I've heard what the answer says.
+- posting or cancelling a document after an answer came in or was taken back since that was approved (`ANSWER_SINCE_APPROVAL`): only I say to post or cancel as approved, after I've heard what the answer says.
 
 ## Anything else
 
