@@ -205,6 +205,14 @@ test('issue 403 ui: a refund, a project, and the lines Pacioli named', async (t)
   ])
     await type(root, l, v);
   t.match(difference(root), /match what Pacioli shows now/);
+  t.doesNotMatch(difference(root), /counts it as filed/, 'nothing to look for');
+  // Filed without a bill that is in Pacioli: 5,000,000 less to carry forward.
+  await type(root, '42', '35000000');
+  t.match(
+    difference(root),
+    /5[.,]000[.,]000.*wasn’t on the return you filed\? Once you record the return, Pacioli counts it as filed.*\[37\] or \[38\]/s
+  );
+  await type(root, '42', '40000000');
   await submit(root);
   t.deepEqual(sent[0]?.vatFiled.shown, { '40': '0', '43': '2000000' });
   t.equal(sent[0]?.vatFiled.figures['40b'], undefined, 'not asked for');
@@ -249,6 +257,11 @@ test('issue 403 ui: a further return, a mistake, and taking it back', async (t) 
     difference(root),
     /48[.,]300[.,]000 đồng less than Pacioli showed then/,
     'beside what it was then, not now'
+  );
+  t.doesNotMatch(
+    difference(root),
+    /counts it as filed/,
+    'only when a return is recorded'
   );
   await type(root, '40', '17000000');
   await submit(root);

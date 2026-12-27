@@ -3586,6 +3586,8 @@ export default language({
     'vatFiled.sameThen': 'Số bạn nhập khớp với số Pacioli có lúc đó.',
     'vatFiled.why':
       'Hãy đối chiếu với tờ khai đã nộp. Thuế GTGT nộp ở khâu nhập khẩu hoặc chứng từ ghi sau có thể là lý do.',
+    'vatFiled.notOnIt':
+      'Trong Pacioli có hóa đơn nào không có trên tờ khai đã nộp không? Khi bạn ghi nhận tờ khai, Pacioli coi hóa đơn đó là đã kê khai và không nhắc lại nữa. Hãy ghi lại số thuế GTGT của hóa đơn và hỏi kế toán về chỉ tiêu [37] hoặc [38] của tờ khai kỳ sau.',
     'vatFiled.lessSaved':
       'Số thuế đã khai ít hơn {amount} so với số Pacioli có lúc đó.',
     'vatFiled.moreSaved':

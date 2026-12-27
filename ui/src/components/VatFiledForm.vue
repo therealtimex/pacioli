@@ -152,7 +152,7 @@ const differences = computed((): string[] => {
     ];
   });
   return out.length
-    ? [...out, t('vatFiled.why')]
+    ? [...out, t('vatFiled.why'), ...(now ? [] : [t('vatFiled.notOnIt')])]
     : [t(`vatFiled.same${now}`)];
 });
 

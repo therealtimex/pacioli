@@ -3660,6 +3660,8 @@ export default language({
     'vatFiled.sameThen': 'Your figures match what Pacioli showed then.',
     'vatFiled.why':
       'Check it against the return you filed. VAT paid at customs or a later entry can explain it.',
+    'vatFiled.notOnIt':
+      'Is a bill or sale in Pacioli that wasn’t on the return you filed? Once you record the return, Pacioli counts it as filed and doesn’t name it again. Write down its VAT, and ask your accountant about [37] or [38] of your next return.',
     'vatFiled.lessSaved':
       '{amount} less VAT was filed than Pacioli showed then.',
     'vatFiled.moreSaved':

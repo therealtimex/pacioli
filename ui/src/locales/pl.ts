@@ -3847,6 +3847,8 @@ export default language({
       'Kwoty zgadzają się z tym, co Pacioli pokazywał wtedy.',
     'vatFiled.why':
       'Sprawdź to ze złożoną deklaracją. Przyczyną może być VAT zapłacony przy imporcie albo późniejszy zapis.',
+    'vatFiled.notOnIt':
+      'Czy w Pacioli jest faktura, której nie było w złożonej deklaracji? Po zapisaniu deklaracji Pacioli uzna ją za rozliczoną i już o niej nie przypomni. Zanotuj jej VAT i zapytaj księgowego o pole [37] lub [38] następnej deklaracji.',
     'vatFiled.lessSaved':
       'Złożono o {amount} mniej VAT, niż Pacioli pokazywał wtedy.',
     'vatFiled.moreSaved':
