@@ -17374,7 +17374,7 @@ export default language({
     'fctGoods.draft.askOwner': 'Ask the owner to answer before you decide.',
     'fctGoods.draft.yes': 'After a yes, reject this payment and have it drafted again.',
     'fctGoods.draft.yesBatch': 'After a yes, reject this batch: all of it goes back. Then have it drafted again.',
-    'fctGoods.draft.unticked': '{party}’s goods and services are priced separately, but no line of {bill} is ticked as imported goods. So this whole payment is taxed as services.',
+    'fctGoods.draft.unticked': '{party}’s goods and services are priced separately, but no line of {bill} is ticked as imported goods. So this whole payment is taxed as services, usually more tax than on goods.',
     'fctGoods.draft.tick': 'If the bill has no imported goods, there’s nothing to do. If it has, tick them before you decide.',
     'fctGoods.draft.askTick': 'If the bill has no imported goods, there’s nothing to do. If it has, ask the owner to tick them before you decide.',
     'fctGoods.draft.ticked': 'After that, reject this payment and have it drafted again.',

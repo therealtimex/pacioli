@@ -18142,7 +18142,7 @@ export default language({
     'fctGoods.draft.askOwner': 'Przed decyzją poproś właściciela o odpowiedź.',
     'fctGoods.draft.yes': 'Jeśli tak, odrzuć tę płatność i zleć przygotowanie jej ponownie.',
     'fctGoods.draft.yesBatch': 'Jeśli tak, odrzuć tę paczkę: cała wróci. Potem zleć przygotowanie jej ponownie.',
-    'fctGoods.draft.unticked': 'Towary i usługi {party} mają osobne ceny, ale żaden wiersz {bill} nie jest zaznaczony jako towary z importu. Dlatego cała ta płatność jest opodatkowana jak usługi.',
+    'fctGoods.draft.unticked': 'Towary i usługi {party} mają osobne ceny, ale żadna pozycja {bill} nie jest zaznaczona jako towary z importu. Dlatego cała ta płatność jest opodatkowana jak usługi, zwykle wyżej niż towary.',
     'fctGoods.draft.tick': 'Jeśli na fakturze nie ma towarów z importu, nic nie trzeba robić. Jeśli są, zaznacz je przed decyzją.',
     'fctGoods.draft.askTick': 'Jeśli na fakturze nie ma towarów z importu, nic nie trzeba robić. Jeśli są, przed decyzją poproś właściciela o ich zaznaczenie.',
     'fctGoods.draft.ticked': 'Potem odrzuć tę płatność i zleć przygotowanie jej ponownie.',

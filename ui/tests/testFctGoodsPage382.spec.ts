@@ -551,7 +551,7 @@ test('382: what the approver reads beside a waiting payment', async (t) => {
   t.match(ask, /^\s*JV-2\. PINV-2 has imported goods.*270,000/, 'ask');
   t.match(
     unticked,
-    /^\s*JV-3\. .* no line of PINV-3 is ticked as imported goods\. So this whole payment is taxed as services\./,
+    /^\s*JV-3\. .* no line of PINV-3 is ticked as imported goods\. So this whole payment is taxed as services, usually more tax than on goods\./,
     'unticked'
   );
   t.match(unticked, /reject this batch: all of it goes back\./, 'the batch');
