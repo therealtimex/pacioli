@@ -259,13 +259,19 @@ test('a cooperative: the same two rates, and its own rules if it farms; no figur
   t.notOk(own(await firm.read()), 'not to a company');
   // Issue 270: C2, beside the line, with no figure.
   const c2 = (r: Any) => r.notFilled.find((n: Any) => n.id === 'C2');
-  const said270 = c2(await c.read());
+  const whole = await c.read();
+  const said270 = c2(whole);
   t.equal(
     said270.note,
     'Income put into the indivisible fund is exempt (Decree 320/2025, Art. 4(12)). Pacioli doesn’t fill it in. Ask your accountant.',
     'a cooperative: its fund’s income is exempt'
   );
   t.equal(said270.value, null, 'no figure');
+  t.deepEqual(
+    whole.notFilled.filter((n: Any) => n.note).map((n: Any) => n.id),
+    ['C2'],
+    'on that line only'
+  );
   t.notOk('note' in c2(await firm.read()), 'nothing to a company');
 });
 

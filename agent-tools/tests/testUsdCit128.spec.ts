@@ -201,6 +201,13 @@ test('USD CIT keeps manual interest on configured FX accounts and omits only the
   t.equal(r.vndFrom.excluded.length, 1, 'only the generated FX line is listed');
   t.equal(r.vndFrom.excluded[0].name, payment);
   t.equal(r.vndFrom.excluded[0].amount, '-50.00');
+  t.deepEqual(
+    r.issues
+      .filter((i: Any) => i.code === 'CIT_EXCHANGE_LEFT_OUT')
+      .map((i: Any) => i.entries),
+    [[payment]],
+    'the annual return says what it leaves out, once'
+  );
   t.equal(
     values(r).A1,
     '38550000.00',
@@ -254,6 +261,16 @@ test('USD CIT prior-year exemption is measured in VND; changing a source changes
       (i: Any) => i.code === 'VND_RATE_CHANGED' && i.entries.includes(prior)
     )
   );
+  const annual = await read('get_cit_return', {
+    year: 2026,
+    priorYearInQ1: '0',
+  });
+  const changed = annual.issues.filter(
+    (i: Any) => i.code === 'VND_RATE_CHANGED'
+  );
+  t.equal(changed.length, 1, 'the annual return says it too, once');
+  t.deepEqual(changed[0]?.entries, [prior]);
+  t.match(changed[0]?.message ?? '', /was 25000 .*it is now 19000/);
 });
 test('USD CIT opening and next-year payment use separate document rates', async (t) => {
   const opening = await journal('2025-12-31', [

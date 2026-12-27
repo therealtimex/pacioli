@@ -277,6 +277,26 @@ test('#287 2b: the VAT return goes by the saved method', async (t) => {
   }
 });
 
+test('#287 2b: a method that starts on the last day of a period', async (t) => {
+  // Only the books' own first day needn't be the first of a month.
+  const day = '2026-08-31';
+  const c = await make('tt133', method('direct', day), true, {
+    fiscalYearStart: day,
+    fiscalYearEnd: '2027-08-30',
+  });
+  const read = (period: string) => c.read('get_vat_return', { period });
+  t.deepEqual(
+    (await read('2026-08')).directMethodDays,
+    [{ fromDate: day, toDate: day }],
+    'that one day is named'
+  );
+  t.equal(
+    (await refused(read('2026-09')))?.details.reason,
+    'VAT_RETURN_NOT_BY_DEDUCTION',
+    'and it is for every day after it'
+  );
+});
+
 test('#287 2b: a method saved from a later day: the line names the days before', async (t) => {
   const c = await make('tt133');
   await c.set(method('direct', '2026-08-01'));

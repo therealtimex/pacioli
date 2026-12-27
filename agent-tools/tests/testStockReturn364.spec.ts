@@ -128,6 +128,54 @@ for (const method of METHODS) {
     t.deepEqual(units(whole), [-5, -5], 'all of them need no question');
   });
 
+  test(`${method}: several prices, a bill for some at one: other drafts count`, async (t) => {
+    const { g, came, back } = await company(method);
+    const a = await g.item();
+    const receipt = await came(
+      [
+        [a, 5, 100],
+        [a, 5, 120],
+      ],
+      '2026-12-01'
+    );
+    await g.post(
+      'PurchaseInvoice',
+      {
+        party: 'NCC',
+        date: new Date('2026-12-02T00:00:00'),
+        account: g.acc('331'),
+        backReference: receipt,
+      },
+      [
+        {
+          item: a,
+          account: g.acc('3389'),
+          quantity: 2,
+          rate: 100 * K,
+          tax: 'VAT-10-IN',
+        },
+      ]
+    );
+    const { lines } = (
+      await refused(() => back(receipt, [{ item: a, quantity: 1 }]))
+    ).details;
+    const cheaper = (quantity: number) =>
+      back(receipt, [{ line: lines[0].line, quantity }]);
+    // Of the 5 at 100, 2 are billed: 3 may go back without a debit note.
+    const first = await cheaper(2);
+    const over = await refused(() => cheaper(2));
+    t.deepEqual(
+      [over.code, over.details?.most],
+      ['TOO_MANY', 1],
+      'the 2 on the draft are taken off, not added'
+    );
+    t.ok(over.message.includes(first.name), over.message);
+    t.deepEqual(units(await cheaper(1)), [-1], 'the last one may');
+    t.equal((await refused(() => cheaper(1))).details?.most, 0, 'none is left');
+    const dearer = [{ line: lines[1].line, quantity: 5 }];
+    t.deepEqual(units(await back(receipt, dearer)), [-5], 'no bill at 120');
+  });
+
   test(`${method}: a customer's goods come back`, async (t) => {
     const { g, post, came, back, bill, books } = await company(method, 'tt133');
     const a = await g.item();
