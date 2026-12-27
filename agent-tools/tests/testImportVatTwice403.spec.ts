@@ -139,6 +139,33 @@ for (const kind of KINDS) {
     t.end();
   });
 
+  test(`403 twice, ${kind}: the return that had it in [38], filed again without`, async (t) => {
+    const { c, save, again } = await start(t);
+    const its = await importOf(c, kind, 1, '2026-07-10');
+    await save('2026-07', { '40': 0, '43': 0, '24a': 0 });
+    const august = await save('2026-08', {
+      '38': 10,
+      '40': 0,
+      '43': 10,
+      '24a': 0,
+    });
+    await its.cancel();
+    t.equal((await named(c, '2026-09')).all, -10);
+    await save('2026-09', { '37': 10, '40': 0, '43': 0, '24a': 0 });
+    t.equal((await named(c, '2026-10')).words, '');
+    await again(
+      '2026-08',
+      { '40': 0, '43': 0, '24a': 0 },
+      august,
+      '2026-10-25'
+    );
+    t.equal((await named(c, '2026-10')).words, '', 'September had it back');
+    await save('2026-10', { '40': 0, '43': 0, '24a': 0 });
+    t.equal((await named(c, '2026-11')).words, '', 'nor in the month after');
+    await closeAll();
+    t.end();
+  });
+
   test(`403 twice, ${kind}: the supplementary return first`, async (t) => {
     const { c, save, again } = await start(t);
     const its = await importOf(c, kind, 1, '2026-07-10');
