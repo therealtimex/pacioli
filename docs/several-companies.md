@@ -214,7 +214,7 @@ Once a company has a live cashier, or the installation keeps several companies, 
 - **At every start, before the server opens the files,** the launcher backs up `main` as before. Then it backs up each company folder the same way, into **its own** `companies/<id>/backups/`, with its own `last-opened.json`.
 - **If any backup fails,** Pacioli does not start, and the message names the company.
 - **A company made while Pacioli runs** has no `last-opened.json` yet. So the next start backs it up once ("no build recorded as having opened …"). After that it follows the build, like `main`.
-- **To keep everything,** stop Pacioli and copy the whole data folder: every company's file, tokens and backups are in it. A company's file alone is not enough to check its approvals later: keep its `approver.token` with it.
+- **To keep everything,** stop Pacioli and copy the whole data folder: every company's file, tokens and backups are in it. A company's file alone is not enough to check its approvals later: keep its `approver.token` with it. **Before you work in something that you put back,** read "You put something back from a backup" in the [known limits](known-limits.md#everybody-approvals-sign-ins-passkeys-copies-and-the-company-file).
 
 ## A copy of a company file (#376)
 

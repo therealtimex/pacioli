@@ -439,6 +439,15 @@ test('376: older books, without a mark, where a copy was', async (t) => {
     t.equal(await einvoiceSettings(fyo), null, 'e-invoicing is off');
     t.equal((await states())[name], 'held');
     t.deepEqual(await wasCopy(fyo), before, 'it never was a copy');
+    const [act] = (await fyo.db.getAllRaw('ApproverAction', {
+      fields: ['detail'],
+      filters: { action: 'unmark_company_copy' },
+      orderBy: 'created',
+      order: 'desc',
+      limit: 1,
+    })) as { detail: string }[];
+    const { markedAt, held } = JSON.parse(act.detail) as Any;
+    t.deepEqual([markedAt, held], [undefined, []], 'nothing posted as a copy');
   } finally {
     setPlaceMemory(null);
   }
