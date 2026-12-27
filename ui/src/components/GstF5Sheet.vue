@@ -244,6 +244,8 @@ function issueWords(i: GstF5Issue): string {
         t('gstF5.issue.caThresholdWhyOption'),
         ...boxesLine(i),
       ].join(' ');
+    case 'TAXABLE_AMOUNT_READ':
+      return [t('gstF5.issue.taxableRead'), ...boxesLine(i)].join(' ');
     case 'GST_LEDGER_DIFFERS':
       return t('gstF5.issue.ledgerDiffers');
     case 'BOX_13_NEGATIVE':

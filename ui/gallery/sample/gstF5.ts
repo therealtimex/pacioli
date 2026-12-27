@@ -288,7 +288,8 @@ export const GST_F5_UNREGISTERED: GstF5Return = {
   registered: false,
 };
 
-/** Every other issue the page words: loyalty points, Box 13 negative, an account missing. */
+/** Every other issue the page words: a base read anew, loyalty points, Box 13
+ * negative, an account missing. */
 export const GST_F5_ISSUES: GstF5Return = {
   ...GST_F5_CLAIMABLE,
   boxes: GST_F5_CLAIMABLE.boxes.map((b) =>
@@ -305,6 +306,15 @@ export const GST_F5_ISSUES: GstF5Return = {
       discount: '20.00',
       afterTax: true,
       boxes: [],
+    },
+    {
+      code: 'TAXABLE_AMOUNT_READ',
+      message: 'SINV-2026-0049: its base was shown lower before (sample).',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-2026-0049',
+      date: '2026-06-01',
+      party: 'Tan Bakery (sample)',
+      boxes: [1, 4, 6, 8],
     },
     {
       code: 'INVOICE_LOYALTY_GST',

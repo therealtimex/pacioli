@@ -557,18 +557,16 @@ companyTests('United States', 'USD', 2, (ctx) => {
     t.ok(outstanding.isZero(), 'outstanding updated by the payment');
   });
 
-  test('legacy: a return of an unrounded invoice that can’t be worked out again is refused', async (t) => {
+  test('legacy: a return of all of an unrounded invoice gives back all that was charged', async (t) => {
     const submitted = await ctx.submit(S, legacyInput);
     await makeLegacy(ctx, submitted);
     const before = await storedAmounts(ctx, submitted);
 
     const invoice = (await ctx.fyo.doc.getDoc(S, submitted.name!)) as Invoice;
-    // Issue 412: it gave back 10.73, with 0.98 of the 1.0255 tax.
-    const said = await ctx.returnOf(invoice).then(
-      (ret) => `gives back ${ret.grandTotal!.round(4)}`,
-      (e: Error) => e.message
-    );
-    t.match(said, /can't be worked out again exactly as they were posted/);
+    // Issue 133: up to v0.4.71 it gave back 10.73, with 0.98 of the 1.0255 tax.
+    const ret = await ctx.returnOf(invoice);
+    t.equal(ret.grandTotal!.round(4), '-10.7755');
+    t.equal(ret.taxes![0].amount!.round(4), '-1.0255');
     t.equal(
       await storedAmounts(ctx, submitted),
       before,

@@ -11,16 +11,17 @@
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { exemptBooksRule } from 'tests/booksSound';
+import { invokeAgentTool } from '../invoke';
 import { openSession, recordReturn } from '../till/tillWrites';
 import { gate, gateOfTests } from './pointsBooks';
 import { closingTest as test, returnsCompany } from './returnsWithin';
-import type { Any, SaleTerms } from './returnsWithin';
+import type { Any, Country, SaleTerms } from './returnsWithin';
 
 type Co = Awaited<ReturnType<typeof returnsCompany>>;
 
 /** 4 x 33.33 and 3 x 10.07; one tax of 7.25%, or two of 9%. */
-async function company() {
-  const c = await returnsCompany('United States', { postingGate: gateOfTests });
+async function company(country: Country = 'United States') {
+  const c = await returnsCompany(country, { postingGate: gateOfTests });
   const accounts = (await c.fyo.db.getAllRaw('Account', {
     fields: ['name'],
     filters: { rootType: 'Liability', isGroup: false },
@@ -46,6 +47,7 @@ const KINDS: Record<string, [SaleTerms, Any]> = {
   linePercent: [{}, { percent: 7.5 }],
   lineAmount: [{}, { amount: 1.11 }],
   both: [{ percent: 3.3 }, { percent: 7.5 }],
+  lineAfterTax: [{ afterTax: true }, { percent: 7.5 }],
 };
 
 const post = (c: Co, kind: string, tax: string, purchase = false) =>
@@ -135,10 +137,15 @@ for (const purchase of [false, true])
       ['v0.37', 'amount', 'ONE', 165.375925, [11.855925], 43.89],
       ['v0.37', 'linePercent', 'ONE', 164.6619975, [11.1309975], 43.87],
       ['v0.37', 'lineAmount', 'TWO', 187.7262, [14.3181, 14.3181], 49.91],
-      ['v0.37', 'percent', 'ONE', 154.944675, [11.855925], null],
+      // Its tax is on the full price (issue 133).
+      ['v0.37', 'percent', 'ONE', 154.944675, [11.855925], 41.12],
+      // Its tax can be worked out again, its total can't.
+      ['v0.37', 'percent', 'ONE', 150, [10.37], null],
       ['v0.37', 'both', 'TWO', 179.839683, [13.81779, 13.81779], null],
+      // Its line's percentage is off the full price; the tax isn't.
       ['v0.31', 'linePercent', 'ONE', 165.386925, [11.855925], null],
       ['v0.31', 'both', 'ONE', 160.320402, [11.855925], null],
+      ['v0.31', 'lineAfterTax', 'ONE', 164.6619975, [11.855925], 43.87],
     ] as [string, string, string, number, number[], number | null][]) {
       const what = `${version}, ${kind}, ${tax}`;
       const sale = await stored(
@@ -161,12 +168,161 @@ for (const purchase of [false, true])
           Math.abs((got as number) - part) < 0.015,
           `${what}: a part, ${got}`
         );
-        t.equal(typeof (await back(c, sale)), 'number', `${what}: the rest`);
+        const rest = await back(c, sale);
+        t.ok(
+          Math.abs((got as number) + (rest as number) - total) < 0.0051,
+          `${what}: the rest, ${rest}, comes to the total`
+        );
+        const left = [...taxes];
+        for (const note of await sale.getSubmittedReturns())
+          for (const [i, row] of note.taxes!.entries())
+            left[i] += row.amount!.float;
+        t.ok(
+          left.every((amount) => Math.abs(amount) < 0.0051),
+          `${what}: and to its taxes, ${left}`
+        );
       }
     }
     await c.fyo.close();
     t.end();
   });
+
+test('issue 133: what is posted reads as its tax was charged', async (t) => {
+  const c = await company();
+  for (const [what, kind, total, taxes, bases] of [
+    ['on the full price', 'percent', 154.944675, [11.855925], [133.32, 30.21]],
+    ['as posted here', 'percent', 153.46, [10.37], [116.66, 26.43]],
+    ['no tax, unrounded', 'percent', 143.08875, [], [116.66, 26.43]],
+  ] as [string, string, number, number[], number[]][]) {
+    const its = await stored(c, await post(c, kind, 'ONE'), total, taxes);
+    const got = (await its.postedBases()).map((base) => base.float);
+    t.deepEqual(got, bases, `${what}: ${got}`);
+  }
+  // How it was worked out; `old`: its tax on the full price.
+  const after: SaleTerms = { percent: 12.5, afterTax: true };
+  for (const [what, terms, total, taxes, way] of [
+    [
+      'a tax near neither way',
+      { percent: 12.5 },
+      153.7075,
+      [10.6125],
+      'spread',
+    ],
+    ['after tax, none posted', after, 143.08875, [], 'spread'],
+  ] as [string, SaleTerms, number, number[], string][]) {
+    const lines = [
+      { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' },
+      { item: 'Two', quantity: 3, rate: 10.07, tax: 'ONE' },
+    ];
+    const its = await stored(c, await c.post(lines, terms), total, taxes);
+    t.equal(await its.taxBaseWay(), way, what);
+  }
+  // A tax near neither way, and a total a rounding off the full price's.
+  const near = await stored(
+    c,
+    await c.post(
+      [{ item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' }],
+      after
+    ),
+    1,
+    [9.0125]
+  );
+  const total = 133.32 + 9.0125 - near.getTotalDiscount().float + 0.0075;
+  t.equal(
+    await (await stored(c, near, total, [9.0125])).taxBaseWay(),
+    'spread',
+    'neither way, and its total by chance'
+  );
+  // 0.10 has a tax of 0.01 both ways: a return of it is as its sale.
+  const cheap = await stored(
+    c,
+    await c.post(
+      [
+        { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' },
+        { item: 'Two', quantity: 3, rate: 0.1, tax: 'ONE' },
+      ],
+      { percent: 12.5 }
+    ),
+    126.60495,
+    [9.68745]
+  );
+  const one = await c.postReturn(cheap, [0, 1]);
+  t.equal(
+    await (await stored(c, one, -0.09475, [-0.00725])).taxBaseWay(),
+    'old',
+    'a return whose tax is the same both ways, as its sale'
+  );
+  // All of it, given back by v0.4.71 with the tax after the discount.
+  const sale = await post(c, 'percent', 'ONE');
+  const all = await c.postReturn(sale, null);
+  await stored(c, sale, 154.944675, [11.855925]);
+  const note = await stored(c, all, -153.46, [-10.37]);
+  const bases = (await note.postedBases()).map((base) => base.float);
+  t.deepEqual(bases, [-116.66, -26.43], `a note by its own tax: ${bases}`);
+  t.equal(
+    await (await stored(c, note, -150, [-11.11])).taxBaseWay(),
+    'spread',
+    'one that fits neither way: as before'
+  );
+  await c.fyo.close();
+  t.end();
+});
+
+const PERIOD = { fromDate: '2026-04-01', toDate: '2026-12-31' };
+const LISTS: [Country, string, Any][] = [
+  ['United States', 'get_sales_tax_liability', PERIOD],
+  ['India', 'get_gst_register', { kind: 'sales', ...PERIOD }],
+  ['Singapore', 'get_gst_f5_return', PERIOD],
+];
+for (const [country, tool, input] of LISTS)
+  test(`issue 133: the tax list of ${country} names what it reads anew`, async (t) => {
+    const c = await company(country);
+    const sale = await stored(
+      c,
+      await post(c, 'lineAfterTax', 'ONE'),
+      164.6619975,
+      [11.855925]
+    );
+    const its = await c.postReturn(sale, [1, 1]);
+    const back1 = await stored(c, its, -43.8653, [-3.1465]);
+    const percent = await post(c, 'percent', 'ONE');
+    const full = await stored(c, percent, 154.944675, [11.855925]);
+    // Not these: posted here, no discount, and an amount that fits neither.
+    await post(c, 'percent', 'ONE');
+    await stored(c, await post(c, 'nothing', 'ONE'), 175.385925, [11.855925]);
+    await stored(c, await post(c, 'percent', 'ONE'), 150.0125, [10.6125]);
+    // Read by its full price before, too.
+    await stored(c, await post(c, 'percent', 'ONE'), 154.7025, [11.6125]);
+    const { issues } = (await invokeAgentTool(c.fyo, tool, input))
+      .result as Any;
+    const named = (issues as Any[]).filter(
+      (i) => i.code === 'TAXABLE_AMOUNT_READ'
+    );
+    t.deepEqual(
+      named.map((i) => i.name ?? i.invoice).sort(),
+      [sale.name, back1.name, full.name].sort(),
+      'by name, and no other'
+    );
+    t.match(String(named[0]?.message), /Earlier versions showed it lower/);
+    await c.fyo.close();
+    t.end();
+  });
+
+test("issue 133: Vietnam's list is the ledger's, and reads as before", async (t) => {
+  const c = await company('Vietnam');
+  const terms = { percent: 12.5 };
+  const lines = [
+    { item: 'One', quantity: 4, rate: 33333, tax: 'VAT-10-OUT' },
+    { item: 'Two', quantity: 3, rate: 10007, tax: null },
+  ];
+  const sale = await stored(c, await c.post(lines, terms), 156267.075, [
+    13333.2,
+  ]);
+  t.equal(await sale.taxBaseWay(), 'spread', 'its discount in its lines');
+  t.notOk(await sale.readsByRounding(), 'and not named');
+  await c.fyo.close();
+  t.end();
+});
 
 test('issue 412: a return that Frappe Books made', async (t) => {
   const c = await company();
@@ -194,6 +350,43 @@ test('issue 412: a return that Frappe Books made', async (t) => {
     const got = await back(c, again, PART);
     if (right) t.equal(typeof got, 'number', `${what}: ${got}`);
     else t.match(String(got), REFUSED, what);
+  }
+  await c.fyo.close();
+  t.end();
+});
+
+test('issue 412: a return at a lower price, on purpose', async (t) => {
+  const c = await company();
+  for (const [what, kind, taxes, right] of [
+    ['its own tax', 'nothing', [-1.93, -1.93], true],
+    ['the wrong sign', 'nothing', [-1.93, 1.93], false],
+    ['with a discount', 'percent', [-1.93, -1.93], false],
+  ] as [string, string, number[], boolean][]) {
+    const sale = await post(c, kind, 'TWO');
+    // Goods sold at 33.33, taken back at 21.42: no return here can do that.
+    const old = await c.postReturn(sale, [1, 0]);
+    const lower = c.fyo.pesa(21.42);
+    const { name } = old.items![0];
+    const line = { name: name!, rate: lower, amount: lower.neg() };
+    await c.fyo.db.update('SalesInvoiceItem', line);
+    await c.fyo.db.update('SalesInvoice', {
+      name: old.name!,
+      netTotal: lower.neg(),
+    });
+    const total = -21.42 + taxes[0] + taxes[1];
+    await stored(c, old, total, taxes);
+    const again = (await c.fyo.doc.getDoc(
+      'SalesInvoice',
+      sale.name!
+    )) as Invoice;
+    const got = await back(c, again, [['Two', 1]]);
+    if (!right) {
+      t.match(String(got), REFUSED, what);
+      continue;
+    }
+    t.equal(got, 11.89, `${what}: 10.07 and its tax`);
+    // 3 x 33.33 and 2 x 10.07 with their tax: not what was kept back, too.
+    t.equal(await back(c, again), 141.75, `${what}: the rest`);
   }
   await c.fyo.close();
   t.end();
@@ -266,9 +459,9 @@ test('issue 412: a return that Pacioli v0.4.18 posted, its approval gone', async
 
 test('issue 412: a draft that Frappe Books left', async (t) => {
   const c = await company();
-  const sale = await post(c, 'percent', 'ONE');
+  const sale = await post(c, 'both', 'TWO');
   const { name } = await c.draftReturn(sale, [1, 1]);
-  await stored(c, sale, 154.944675, [11.855925]);
+  await stored(c, sale, 179.839683, [13.81779, 13.81779]);
   c.fyo.doc.removeFromCache('SalesInvoice', name!);
   const g = gate({ fyo: c.fyo, write: c.call });
   t.match(await said(g.withGate(() => g.ask(name!))), SAID, 'asked for');

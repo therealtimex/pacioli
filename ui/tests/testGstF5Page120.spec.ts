@@ -991,6 +991,10 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
       INVOICE_DISCOUNT_GST: `${fill(en()['gstF5.issue.discountAfterTax'], {
         amount: '20.00',
       })} ${en()['gstF5.issue.noBox']}`, // no box: no "adjust them" (S4-2)
+      TAXABLE_AMOUNT_READ: `${en()['gstF5.issue.taxableRead']} ${fill(
+        en()['gstF5.issue.boxes'],
+        { boxes: '1, 4, 6, and 8' }
+      )}`,
       INVOICE_LOYALTY_GST: `${fill(en()['gstF5.issue.loyalty'], {
         points: '200 loyalty points',
         value: '20.00',

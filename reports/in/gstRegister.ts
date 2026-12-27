@@ -58,6 +58,10 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  TAXABLE_AMOUNT_NOTE,
+  TAXABLE_AMOUNT_READ,
+} from 'models/baseModels/Invoice/taxableAmountRead';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
@@ -179,7 +183,8 @@ export interface GstIssue {
     | 'COMPANY_STATE_UNKNOWN'
     | 'AFTER_TAX_REDUCTION'
     | 'HSN_MISSING'
-    | 'SHIPPING_BILL_MISSING';
+    | 'SHIPPING_BILL_MISSING'
+    | typeof TAXABLE_AMOUNT_READ;
   message: string;
   /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
    * so a page can name them in its own words. */
@@ -475,6 +480,12 @@ export async function getGstRegister(
     const net = GST_HEADS.reduce((a, h) => a.sub(heads[h]), gross).sub(other);
 
     const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+    if (await invoice.readsByRounding())
+      issues.push({
+        invoice: record.name,
+        code: TAXABLE_AMOUNT_READ,
+        message: `${record.name}: ${TAXABLE_AMOUNT_NOTE}`,
+      });
     const parts = await categoryParts(fyo, invoice, record, headOf);
     const split = allocate(fyo, parts, net, heads, other, round);
     const party = await partyInfo(record.party);

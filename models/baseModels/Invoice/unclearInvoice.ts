@@ -36,7 +36,8 @@ async function isUnclear(ret: Invoice, original: Invoice): Promise<boolean> {
   for (const [i, doc] of before.entries()) {
     // The till's that wait for their session were made here.
     if (!doc.submitted || (await postedHere(doc))) continue;
-    if (!(await givesItsShare(doc, original, before.slice(0, i)))) return true;
+    if (await givesItsShare(doc, original, before.slice(0, i))) continue;
+    if (!(await ownPrice(doc, original))) return true;
   }
   return (
     !(await postedHere(original)) &&
@@ -111,19 +112,55 @@ async function postedHere(doc: Invoice): Promise<boolean> {
 }
 
 /**
+ * Whether an old return gave back another price on purpose, such as 90% for
+ * goods that came back used: no discount is on it or its invoice, and its own
+ * lines come to its taxes and its total, so nothing in it is misread.
+ */
+async function ownPrice(ret: Invoice, original: Invoice): Promise<boolean> {
+  const doc = await copyOf(ret);
+  for (const it of [doc, original])
+    if (!it.getTotalDiscount().isZero() || it.redeemsPoints) return false;
+  await doc.loadTaxBase();
+  const none = doc.fyo.pesa(0);
+  const left = new Map<string, Money>();
+  const add = (account: string, amount: Money) =>
+    left.set(account, (left.get(account) ?? none).add(amount));
+  for (const row of (await doc.computeTaxSummary()).rows)
+    add(row.account, row.amount);
+  let total = doc.netTotal ?? none;
+  for (const { account, amount } of doc.taxes ?? []) {
+    add(account!, (amount ?? none).neg());
+    total = total.add(amount ?? none);
+  }
+  const near = (amount: Money, figures: number) =>
+    amount.abs().mul(2).lte(doc.minorUnit.mul(figures));
+  return (
+    [...left.values()].every((amount) => near(amount, 1)) &&
+    near(total.sub(doc.grandTotal ?? none), (doc.taxes ?? []).length + 2)
+  );
+}
+
+/**
+ * A copy of its own: its tax base is worked out anew. Not from getDoc, which
+ * would keep it in the cache in the document's place.
+ */
+async function copyOf(its: Invoice): Promise<Invoice> {
+  const doc = its.fyo.doc.getNewDoc(
+    its.schemaName,
+    { name: its.name! },
+    false
+  ) as Invoice;
+  await doc.load();
+  return doc;
+}
+
+/**
  * Whether its lines, taxed the way a return of it takes them, come to each tax
  * and the total that it posted, but for the rounding that wasn't done then.
  * Without a discount or points nothing is there to be read in two ways.
  */
 async function comesToPosted(original: Invoice): Promise<boolean> {
-  // A copy of its own: its tax base is worked out anew. Not from getDoc, which
-  // would keep it in the cache in the invoice's place.
-  const doc = original.fyo.doc.getNewDoc(
-    original.schemaName,
-    { name: original.name! },
-    false
-  ) as Invoice;
-  await doc.load();
+  const doc = await copyOf(original);
   await doc.loadPostedDiscounting();
   if (doc.getTotalDiscount().isZero() && !doc.redeemsPoints) return true;
   const none = doc.fyo.pesa(0);
