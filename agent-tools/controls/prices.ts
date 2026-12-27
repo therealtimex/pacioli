@@ -34,15 +34,9 @@ import {
   fingerprintOf,
 } from './duplicates';
 import { addDays } from './journal';
+import { PRICE_CREEP, PRICE_SETTINGS } from './rules';
 
-export const PRICE_CREEP = 'PRICE_CREEP';
-export const PRICE_SETTINGS = {
-  jumpPercent: 10,
-  jumpOf: 3,
-  driftPercent: 15,
-  driftMinDays: 180,
-  lookbackDays: 365,
-} as const;
+export { PRICE_CREEP };
 /** The item the VN list, XML and claim imports book every line on. */
 export const GENERIC_ITEM = 'Hàng hóa, dịch vụ mua vào';
 

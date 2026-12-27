@@ -42,33 +42,17 @@ import {
   dayGap,
   fingerprintOf,
 } from './duplicates';
+import {
+  JE_SETTINGS,
+  JournalRule,
+  MARKERS,
+  Marker,
+  PAIR_SETTINGS,
+  UNSUPPORTED_MANUAL_JE,
+  UNUSUAL_PAIR,
+} from './rules';
 
-export const UNSUPPORTED_MANUAL_JE = 'UNSUPPORTED_MANUAL_JE';
-export const UNUSUAL_PAIR = 'UNUSUAL_PAIR';
-export type JournalRule = typeof UNSUPPORTED_MANUAL_JE | typeof UNUSUAL_PAIR;
-
-/** Round 2's settings: named constants, echoed in every log (§4.10). */
-export const JE_SETTINGS = {
-  periodEndDays: 3,
-  postedLateDays: 10,
-  roundUnit: { VND: 1_000_000, other: 1_000 },
-  minDescription: 10,
-  seldomUsedMax: 2,
-  lookbackDays: 365,
-} as const;
-export const PAIR_SETTINGS = { lookbackDays: 365, minHistoryDays: 90 } as const;
-
-export const MARKERS = [
-  'PERIOD_END',
-  'POSTED_LATE',
-  'ROUND_AMOUNT',
-  'LITTLE_DESCRIPTION',
-  'SELDOM_USED_ACCOUNT',
-  'UNUSUAL_PREPARER',
-  'SELF_APPROVED',
-  'UNUSUAL_PAIR',
-] as const;
-export type Marker = typeof MARKERS[number];
+export { MARKERS, UNSUPPORTED_MANUAL_JE, UNUSUAL_PAIR };
 
 /** Calls that never decide an entry's origin (§4.3). */
 const NEVER_DECIDE = new Set([

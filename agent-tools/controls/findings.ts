@@ -20,35 +20,35 @@ import {
 import type { AnswerRow, CanonicalList, FindingRead, SignOff } from './answers';
 import { companyToday } from 'models/companyTimeZone';
 import {
-  BILL_SETTINGS,
-  DUPLICATE_BILL,
-  DUPLICATE_PAYMENT,
-  DuplicateRule,
   Finding,
-  PAYMENT_SETTINGS,
-  RULE_VERSION,
   Strength,
   duplicatesForPeriod,
   openDuplicatesFor,
 } from './duplicates';
 import {
-  JE_SETTINGS,
   JournalRead,
   JournalScope,
-  MARKERS,
   NewPair,
-  PAIR_SETTINGS,
-  UNSUPPORTED_MANUAL_JE,
-  UNUSUAL_PAIR,
   journalForPeriod,
   openJournalFindingsFor,
 } from './journal';
+import { openPriceFindingsFor, pricesForPeriod } from './prices';
 import {
+  BILL_SETTINGS,
+  DUPLICATE_BILL,
+  DUPLICATE_PAYMENT,
+  DuplicateRule,
+  JE_SETTINGS,
+  MARKERS,
+  PAIR_SETTINGS,
+  PAYMENT_SETTINGS,
   PRICE_CREEP,
   PRICE_SETTINGS,
-  openPriceFindingsFor,
-  pricesForPeriod,
-} from './prices';
+  RULE_VERSION,
+  UNSUPPORTED_MANUAL_JE,
+  UNUSUAL_PAIR,
+  wholeList,
+} from './rules';
 
 export const RULES = [
   DUPLICATE_BILL,
@@ -65,7 +65,7 @@ export const DUPLICATE_RULES: ReadonlySet<string> = new Set<DuplicateRule>([
 ]);
 
 /** Each rule's code, version, settings and what it does (§4.10). */
-export const RULE_SET = [
+export const RULE_SET = wholeList(RULES, [
   {
     rule: DUPLICATE_BILL,
     version: RULE_VERSION,
@@ -103,7 +103,7 @@ export const RULE_SET = [
     description:
       "Posted purchase invoice lines whose net unit price (discounted amount before tax ÷ quantity, in the bill's currency) rose: JUMP, above the median of the supplier's previous up to jumpOf prices for the item and currency by more than jumpPercent; DRIFT, above the oldest price of the lookbackDays history, at least driftMinDays earlier, by more than driftPercent.",
   },
-];
+]);
 
 export interface Reason {
   en: string;
