@@ -293,6 +293,7 @@ for (const method of ['MovingAverage', 'FIFO'])
       t.equal(is.got[kind].leftSinceCount, 1);
       t.match(is.got.leftSinceWords.en, /After 31\/12\/2026, .*Enter nothing/);
       t.notOk('wayOut' in is.got, 'no way out is offered');
+      t.notOk(/0 today/.test(is.got.leftSinceWords.en), 'goods are there');
 
       await c.came([[A, 6 + units, 200]], '2027-01-09', S);
       is = await row();
@@ -300,6 +301,12 @@ for (const method of ['MovingAverage', 'FIFO'])
         [is.since.units, is.since.quantity, is.since.value],
         [10 + units, 0, (await today())[1]],
         'all left: nothing in stock now'
+      );
+      // A value above 0 has gone with them; below 0 can stay behind.
+      t.equal(
+        /0 today\? Then nothing wrong/.test(is.got.leftSinceWords.en),
+        Number(is.since.value) === 0,
+        `nothing wrong is left only at 0: ${is.since.value}`
       );
       t.end();
     });

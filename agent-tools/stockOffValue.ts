@@ -75,6 +75,13 @@ export async function stockOffValue(
   const kinds = [off.noGoods, off.noGoodsBelow, off.belowNothing];
   const hasValue = kinds.some(Boolean);
   const some = kinds.reduce((a, k) => a + (k?.leftSinceCount ?? 0), 0);
+  const now = kinds.flatMap((k) =>
+    (k?.rows ?? []).flatMap((r) => (r.leftSince ? [r.leftSince] : []))
+  );
+  // Said only when it holds for every one of these lines.
+  const isNoneNow =
+    now.length === some &&
+    now.every((n) => !n.quantity && fyo.pesa(n.value).isZero());
   const areAll = some === kinds.reduce((a, k) => a + (k?.count ?? 0), 0);
   const wayOut = isClosed ? W.wayOutClosed : W.wayOut;
   const ask = isClosed ? W.askClosed : atYearEnd ? W.ask : W.askMonth;
@@ -86,9 +93,10 @@ export async function stockOffValue(
     ask: hasValue ? joinWords([ask, W.notEntryAlone]) : ask,
     ...(some
       ? {
-          leftSinceWords: fillReturnWords(W.leftSince, {
-            date: ddmmyyyy(toDate),
-          }),
+          leftSinceWords: joinWords([
+            fillReturnWords(W.leftSince, { date: ddmmyyyy(toDate) }),
+            ...(isNoneNow ? [W.leftNothing] : []),
+          ]),
         }
       : {}),
     // Where goods left since, the two documents would do harm.

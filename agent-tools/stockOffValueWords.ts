@@ -14,6 +14,7 @@ type Said =
   | 'askClosed'
   | 'notEntryAlone'
   | 'leftSince'
+  | 'leftNothing'
   | 'otherLines'
   | 'wayOut'
   | 'wayOutClosed'
@@ -79,6 +80,11 @@ export const STOCK_OFF_WORDS: Record<
     en: 'After {date}, some of these goods left their warehouse: sold, used, sent back or moved. All or part of the wrong value may have gone with them, mostly into the cost. Enter nothing for those lines, and show your accountant both balances: the one of that day and today’s.',
     vi: 'Sau ngày {date}, một số mặt hàng này đã rời kho: bán, xuất dùng, trả lại hoặc chuyển kho. Toàn bộ hoặc một phần giá trị sai có thể đã đi theo, phần lớn vào giá vốn. Đừng ghi gì cho các dòng đó, và hãy cho kế toán xem cả hai số dư: của ngày đó và của hôm nay.',
     pl: 'Po {date} część tego towaru opuściła swój magazyn: sprzedana, zużyta, zwrócona lub przeniesiona. Całość albo część błędnej wartości mogła odejść razem z nią, zwykle w koszty. Dla tych pozycji niczego nie wprowadzaj i pokaż księgowemu oba stany: z tamtego dnia i dzisiejszy.',
+  },
+  leftNothing: {
+    en: 'Is the value there 0 today? Then nothing wrong is left in stock.',
+    vi: 'Hôm nay giá trị ở đó đã bằng 0? Vậy trong kho không còn giá trị sai nữa.',
+    pl: 'Dzisiejsza wartość wynosi tam 0? Wtedy w magazynie nie została już błędna wartość.',
   },
   otherLines: {
     en: 'For the other lines:',
