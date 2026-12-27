@@ -13,6 +13,7 @@ import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import {
   documentsChanged,
+  focusFirstNote,
   isNotesChanged,
   useNotesChanged,
 } from '../src/lib/notesShown';
@@ -445,6 +446,44 @@ test('small75: approving one’s own draft: a finding is shown there, any other 
     } finally {
       m.unmount();
     }
+  }
+  t.end();
+});
+
+test('small75: sent to a page to read its notes: at the first of them', async (t) => {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const at: string[] = [];
+  const title = {
+    closest: () => ({ scrollIntoView: () => at.push('scrolled') }),
+    hasAttribute: () => false,
+    setAttribute: () => undefined,
+    focus: () => at.push('focused'),
+  };
+  const page = (jump: boolean, notice: boolean) => ({
+    querySelector: (sel: string) =>
+      sel.includes('notice-above-jump')
+        ? jump
+          ? { click: () => at.push('jumped') }
+          : null
+        : notice
+        ? title
+        : null,
+  });
+  try {
+    for (const [jump, notice, went] of [
+      [true, true, ['jumped']],
+      [false, true, ['scrolled', 'focused']],
+      [false, false, []],
+    ] as [boolean, boolean, string[]][]) {
+      at.length = 0;
+      g.document = page(jump, notice);
+      await focusFirstNote();
+      t.deepEqual(at, went, `jump ${String(jump)}, notice ${String(notice)}`);
+    }
+  } finally {
+    if (saved === undefined) delete g.document;
+    else g.document = saved;
   }
   t.end();
 });

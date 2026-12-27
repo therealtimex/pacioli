@@ -60,12 +60,17 @@ const titles = (): string[] => [
   ),
 ];
 
-/** The first notice itself, not the line above the decision that names it. */
+/**
+ * To the first note. A line above the decision knows where the whole of its
+ * note stands, which may be a card; without one, to the first notice.
+ */
 export async function focusFirstNote(): Promise<void> {
   await nextTick();
-  const title = [
-    ...document.querySelectorAll<HTMLElement>('main .ui-notice-title'),
-  ].find((e) => !e.closest('[data-test="notice-above"]'));
+  const jump = document.querySelector<HTMLElement>(
+    '[data-test="notice-above-jump"]'
+  );
+  if (jump) return jump.click();
+  const title = document.querySelector<HTMLElement>('main .ui-notice-title');
   if (!title) return;
   title.closest('.ui-notice')?.scrollIntoView({ block: 'center' });
   if (!title.hasAttribute('tabindex')) title.setAttribute('tabindex', '-1');
