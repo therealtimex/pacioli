@@ -63,6 +63,7 @@ import {
   serializeJournalEntry,
 } from '../helpers';
 import { openingStock } from 'models/openings/openingStock';
+import { goodsAcrossYearEnd } from '../goodsAcrossYearEnd';
 import { lateBills } from '../lateBills';
 import { heldTaxWrong } from '../heldTaxWrong';
 import { openAfterBills } from 'models/inventory/openAfterBills';
@@ -429,6 +430,10 @@ export async function periodCloseCheck(
     (x) => x.reason === 'NO_SCHEDULE' || x.reason === 'WRONG_SIDE'
   );
   const late = await lateBills(fyo, args.fromDate, args.toDate);
+  // Inside a year both sides are in the same year's result.
+  const across = atYearEnd
+    ? await goodsAcrossYearEnd(fyo, args.toDate, LIST_LIMIT)
+    : null;
   // Issue 369: its entry has the amount on goods received, not yet invoiced.
   const raised = await raisedByReturn(fyo, args.toDate);
   const named = raised.map((x) => x.receipt);
@@ -553,6 +558,8 @@ export async function periodCloseCheck(
           lateBills: { count: late.length, bills: late.slice(0, LIST_LIMIT) },
         }
       : {}),
+    // Issues 405, 409: a reminder, not a block; absent with none.
+    ...(across ? { goodsAcrossYearEnd: across } : {}),
     // Issue 312: receipts whose books have a bill's part in the wrong place.
     ...(wrong
       ? {

@@ -4760,3 +4760,38 @@ export interface SalesAcrossPeriods {
   notInvoiced?: GoodsNotInvoiced;
   message: string;
 }
+
+/** Issues 405, 409: a shipment or an invoice, the other side in another year. */
+export interface GoodsDocument {
+  name: string;
+  party: string;
+  date: string;
+  /** Of these goods when they were shipped; none for goods not shipped. */
+  cost?: string;
+  /** Before tax, less what was credited; none for goods not invoiced. */
+  revenue?: string;
+  /** The invoices of a shipment, or the shipments of an invoice. */
+  others?: { name: string; date: string }[];
+  /** Some of the goods came back on this day, after the year. */
+  cameBack?: string;
+  /** A draft of the missing side. */
+  draft?: string;
+}
+export interface GoodsAcross {
+  count: number;
+  cost?: string;
+  revenue?: string;
+  documents: GoodsDocument[];
+  words: { en: string; vi: string; pl: string };
+}
+/** Goods shipped and invoiced on two sides of the year's last day. */
+export interface GoodsAcrossYearEnd {
+  lastDay: string;
+  currency: string;
+  /** Shipments. */
+  invoicedLater?: GoodsAcross;
+  notInvoiced?: GoodsAcross;
+  /** Invoices. */
+  shippedLater?: GoodsAcross;
+  notShipped?: GoodsAcross;
+}

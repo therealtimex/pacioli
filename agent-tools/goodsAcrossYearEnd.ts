@@ -1,0 +1,644 @@
+/**
+ * Pacioli (issues 405 and 409): goods whose shipment and invoice are on two sides of a
+ * financial year's last day. A shipment posts the cost on its day, an invoice
+ * the revenue on its own, so one of the two is in the other year. Month end
+ * names, for a period that ends on that day:
+ *
+ * - `invoicedLater`: shipped in the year and invoiced after it;
+ * - `notInvoiced`: shipped in the year, no posted invoice;
+ * - `shippedLater`: invoiced in the year and shipped after it;
+ * - `notShipped`: invoiced in the year, no posted shipment.
+ *
+ * How units find each other: a shipment and an invoice made one from the
+ * other belong together, by item; what they leave over, and all others, by
+ * the order's line. In each, the first shipped are the first invoiced. A
+ * shipment with an invoice made from it, or made from one, counts as invoiced
+ * whatever its quantity (as in salesAcrossPeriods.ts).
+ *
+ * What came back by the last day is off, with its credit note. What came back
+ * later is named with its day. The cost is the shipment's own stock entries';
+ * the revenue is what the invoice posted, less what was credited since.
+ *
+ * Read-only: information. It changes no figure and not `ready`, and which
+ * entry would put it right is the accountant's to say.
+ */
+import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
+import { fiscalYearOf } from 'models/fiscalYear';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { fillReturnWords } from 'regional/vnHouseholdReturns';
+import type { HouseholdWords } from 'regional/vnHouseholdTax';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { companyCurrency } from './helpers';
+import { amountIn, ddmmyyyy, joinWords } from './lateBills';
+import { moneyToString } from './money';
+import { dayOf, inParts, isLive, postedIn } from './salesAcrossPeriods';
+import type { Row } from './salesAcrossPeriods';
+import type {
+  GoodsAcross,
+  GoodsAcrossYearEnd,
+  GoodsDocument,
+} from './viewTypes';
+import { YEAR_END_WORDS as W } from './goodsAcrossYearEndWords';
+
+const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
+  ModelNameEnum;
+const DOCUMENT = [
+  'name',
+  'date',
+  'party',
+  'backReference',
+  'returnAgainst',
+  'submitted',
+  'cancelled',
+];
+const LINE = ['name', 'parent', 'item', 'orderItem', 'quantity'];
+const EPS = 1e-6;
+const text = (v: unknown) => String(v ?? '');
+
+/** Shipments or invoices, with what they came from and what undid them. */
+interface Side {
+  schemaName: string;
+  itemSchema: string;
+  fields: string[];
+  docs: Map<string, Row>;
+  drafts: Map<string, Row>;
+  lines: Row[];
+  /** Goods returns or credit notes, and their lines. */
+  back: Map<string, Row>;
+  backLines: Row[];
+}
+interface Unit {
+  doc: string;
+  day: string;
+  item: string;
+  order: string;
+  /** The invoice's line, for its revenue. */
+  line: string;
+  quantity: number;
+}
+interface Match {
+  move: Unit | null;
+  bill: Unit | null;
+  quantity: number;
+}
+
+const sideOf = (
+  schemaName: string,
+  itemSchema: string,
+  more: string[] = []
+): Side => ({
+  schemaName,
+  itemSchema,
+  fields: [...DOCUMENT, ...more],
+  docs: new Map(),
+  drafts: new Map(),
+  lines: [],
+  back: new Map(),
+  backLines: [],
+});
+
+/** Takes rows in; gives the names of those that are new and posted. */
+function take(side: Side, rows: Row[]): string[] {
+  const added: string[] = [];
+  for (const r of rows) {
+    const name = text(r.name);
+    if (Number(r.cancelled) || r.returnAgainst || side.docs.has(name)) continue;
+    if (!isLive(r)) side.drafts.set(name, r);
+    else {
+      side.docs.set(name, r);
+      added.push(name);
+    }
+  }
+  return added;
+}
+
+/** The documents of the year and every one linked to them, of any day. */
+async function linked(fyo: Fyo, from: string, to: string) {
+  const moves = sideOf(Shipment, ShipmentItem);
+  const bills = sideOf(SalesInvoice, SalesInvoiceItem, ['account']);
+  const both = [
+    [moves, bills],
+    [bills, moves],
+  ] as const;
+  const fresh = new Map<Side, string[]>();
+  for (const side of [moves, bills])
+    fresh.set(
+      side,
+      take(side, await postedIn(fyo, side.schemaName, side.fields, from, to))
+    );
+  const orders = new Set<string>();
+  while ([...fresh.values()].some((x) => x.length)) {
+    const found = new Map<Side, Row[]>([
+      [moves, []],
+      [bills, []],
+    ]);
+    const newOrders = new Set<string>();
+    for (const [side, other] of both) {
+      const names = fresh.get(side)!;
+      const get = (of: Side, field: string, values: string[]) =>
+        inParts(fyo, of.schemaName, of.fields, field, values);
+      const lines = await inParts(fyo, side.itemSchema, LINE, 'parent', names);
+      side.lines.push(...lines);
+      for (const l of lines)
+        if (l.orderItem && !orders.has(text(l.orderItem)))
+          newOrders.add(text(l.orderItem));
+      found.get(other)!.push(
+        ...(await get(other, 'backReference', names)),
+        ...(await get(
+          other,
+          'name',
+          names.map((n) => text(side.docs.get(n)!.backReference))
+        ))
+      );
+    }
+    for (const o of newOrders) orders.add(o);
+    for (const side of [moves, bills]) {
+      const parents = await inParts(
+        fyo,
+        side.itemSchema,
+        ['parent'],
+        'orderItem',
+        newOrders
+      );
+      found.get(side)!.push(
+        ...(await inParts(
+          fyo,
+          side.schemaName,
+          side.fields,
+          'name',
+          parents.map((r) => text(r.parent))
+        ))
+      );
+      fresh.set(side, take(side, found.get(side)!));
+    }
+  }
+  for (const side of [moves, bills]) {
+    const rows = await inParts(
+      fyo,
+      side.schemaName,
+      side.fields,
+      'returnAgainst',
+      side.docs.keys()
+    );
+    for (const r of rows.filter(isLive)) side.back.set(text(r.name), r);
+    side.backLines = await inParts(
+      fyo,
+      side.itemSchema,
+      LINE,
+      'parent',
+      side.back.keys()
+    );
+  }
+  return { moves, bills };
+}
+
+const inOrder = (a: Unit, b: Unit) =>
+  a.day.localeCompare(b.day) ||
+  a.doc.localeCompare(b.doc, 'en', { numeric: true });
+const sum = (units: Unit[]) => units.reduce((n, u) => n + u.quantity, 0);
+
+/** A side's lines as units, the first day first. */
+const unitsOf = (side: Side, keep: (item: string) => boolean): Unit[] =>
+  side.lines
+    .map((l) => ({
+      doc: text(l.parent),
+      day: dayOf(side.docs.get(text(l.parent))!),
+      item: text(l.item),
+      order: text(l.orderItem),
+      line: text(l.name),
+      quantity: Number(l.quantity ?? 0),
+    }))
+    .filter((u) => u.quantity > 0 && keep(u.item))
+    .sort(inOrder);
+
+/** What went back, by the document and item it is against. */
+function backOf(side: Side, until?: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of side.backLines) {
+    const doc = side.back.get(text(l.parent))!;
+    if (until && dayOf(doc) > until) continue;
+    const key = `${text(doc.returnAgainst)}\n${text(l.item)}`;
+    out.set(key, (out.get(key) ?? 0) + Math.abs(Number(l.quantity ?? 0)));
+  }
+  return out;
+}
+
+/** Takes up to `most` of what went back off the units; says how much. */
+function takeOff(units: Unit[], back: Map<string, number>, most = Infinity) {
+  let off = 0;
+  for (const u of units) {
+    const key = `${u.doc}\n${u.item}`;
+    const n = Math.min(u.quantity, back.get(key) ?? 0, most - off);
+    if (n <= 0) continue;
+    u.quantity -= n;
+    back.set(key, back.get(key)! - n);
+    off += n;
+  }
+  return off;
+}
+
+/**
+ * Pairs one item's or one order line's units. `returned` left and came back
+ * by the last day; `credited` has a credit note.
+ */
+function pair(
+  moves: Unit[],
+  bills: Unit[],
+  returned: Map<string, number>,
+  credited: Map<string, number>
+): { matches: Match[]; moves: Unit[]; bills: Unit[] } {
+  const goods = takeOff(moves, returned);
+  // A credit note for goods that stayed unbills none of them.
+  const undone = takeOff(bills, credited, goods);
+  const matches: Match[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < moves.length && j < bills.length) {
+    const quantity = Math.min(moves[i].quantity, bills[j].quantity);
+    if (quantity > EPS)
+      matches.push({ move: { ...moves[i] }, bill: { ...bills[j] }, quantity });
+    moves[i].quantity -= quantity;
+    bills[j].quantity -= quantity;
+    if (moves[i].quantity <= EPS) i++;
+    if (j < bills.length && bills[j].quantity <= EPS) j++;
+  }
+  const rest = bills.filter((u) => u.quantity > EPS);
+  // Billed and never shipped: not what came back, nor what is credited.
+  takeOff(rest, credited);
+  let came = goods - undone;
+  for (const u of [...rest].reverse()) {
+    const n = Math.min(u.quantity, came);
+    u.quantity -= n;
+    came -= n;
+  }
+  return {
+    matches,
+    moves: moves.filter((u) => u.quantity > EPS),
+    bills: rest.filter((u) => u.quantity > EPS),
+  };
+}
+
+const groupBy = <T>(xs: T[], key: (x: T) => string) => {
+  const out = new Map<string, T[]>();
+  for (const x of xs) {
+    const k = key(x);
+    const its = out.get(k);
+    if (its) its.push(x);
+    else out.set(k, [x]);
+  }
+  return out;
+};
+
+/** Which documents were made one from the other: the name of their group. */
+function madeFromEachOther(moves: Side, bills: Side) {
+  const up = new Map<string, string>();
+  const top = (x: string): string => {
+    let y = x;
+    while (up.has(y)) y = up.get(y)!;
+    return y;
+  };
+  const isLinked = new Set<string>();
+  for (const [side, other, a, b] of [
+    [moves, bills, 'm', 'b'],
+    [bills, moves, 'b', 'm'],
+  ] as const)
+    for (const [name, r] of side.docs) {
+      const ref = text(r.backReference);
+      if (!other.docs.has(ref)) continue;
+      const [x, y] = [`${a}\n${name}`, `${b}\n${ref}`];
+      isLinked.add(x).add(y);
+      if (top(x) !== top(y)) up.set(top(x), top(y));
+    }
+  return (side: 'm' | 'b', name: string) => {
+    const x = `${side}\n${name}`;
+    return isLinked.has(x) ? top(x) : null;
+  };
+}
+
+function matchesOf(
+  moves: Side,
+  bills: Side,
+  to: string,
+  isGoods: (item: string) => boolean
+): Match[] {
+  const returned = backOf(moves, to);
+  const credited = backOf(bills);
+  const group = madeFromEachOther(moves, bills);
+  const out: Match[] = [];
+  const free = { m: [] as Unit[], b: [] as Unit[] };
+  const direct = new Map<string, { m: Unit[]; b: Unit[] }>();
+  for (const [side, units] of [
+    ['m', unitsOf(moves, isGoods)],
+    ['b', unitsOf(bills, isGoods)],
+  ] as const)
+    for (const u of units) {
+      const of = group(side, u.doc);
+      if (!of) {
+        free[side].push(u);
+        continue;
+      }
+      const key = `${of}\n${u.item}`;
+      const its = direct.get(key) ?? { m: [], b: [] };
+      its[side].push(u);
+      direct.set(key, its);
+    }
+  for (const its of direct.values()) {
+    const r = pair(its.m, its.b, returned, credited);
+    out.push(...r.matches);
+    // What the shipments leave over counts as invoiced.
+    free.b.push(...r.bills);
+  }
+  const m = groupBy(free.m, (u) => u.order);
+  const b = groupBy(free.b, (u) => u.order);
+  for (const order of new Set([...m.keys(), ...b.keys()])) {
+    const [its, others] = [m.get(order) ?? [], b.get(order) ?? []];
+    // Without an order nothing links them.
+    const parts = order
+      ? [pair(its, others.sort(inOrder), returned, credited)]
+      : [
+          pair(its, [], returned, credited),
+          pair([], others, returned, credited),
+        ];
+    for (const r of parts)
+      out.push(
+        ...r.matches,
+        ...r.moves.map((u) => ({ move: u, bill: null, quantity: u.quantity })),
+        ...r.bills.map((u) => ({ move: null, bill: u, quantity: u.quantity }))
+      );
+  }
+  return out;
+}
+
+/** What one unit of an item cost on a shipment, by its own stock entries. */
+async function costs(fyo: Fyo, shipments: string[]) {
+  const sums = new Map<string, { quantity: number; value: Money }>();
+  for (const r of await inParts(
+    fyo,
+    ModelNameEnum.StockLedgerEntry,
+    ['referenceType', 'referenceName', 'item', 'quantity', 'value'],
+    'referenceName',
+    shipments
+  )) {
+    if (r.referenceType !== Shipment) continue;
+    const key = `${text(r.referenceName)}\n${text(r.item)}`;
+    const its = sums.get(key) ?? { quantity: 0, value: fyo.pesa(0) };
+    its.quantity += Math.abs(Number(r.quantity ?? 0));
+    its.value = its.value.add(fyo.pesa(text(r.value) || 0).abs());
+    sums.set(key, its);
+  }
+  return (u: Unit, quantity: number) => {
+    const its = sums.get(`${u.doc}\n${u.item}`);
+    return its?.quantity ? its.value.mul(quantity / its.quantity) : fyo.pesa(0);
+  };
+}
+
+/** What an invoice's line brought in the books, less what was credited. */
+async function revenues(fyo: Fyo, bills: Side, names: string[]) {
+  const wanted = new Set(names);
+  const notes = [...bills.back].filter(([, r]) =>
+    wanted.has(text(r.returnAgainst))
+  );
+  const all = [...wanted, ...notes.map(([name]) => name)];
+  const taxes = groupBy(
+    await inParts(
+      fyo,
+      ModelNameEnum.TaxSummary,
+      ['parent', 'account'],
+      'parent',
+      all
+    ),
+    (r) => text(r.parent)
+  );
+  const net = new Map<string, Money>();
+  for (const r of await inParts(
+    fyo,
+    ModelNameEnum.AccountingLedgerEntry,
+    [
+      'referenceType',
+      'referenceName',
+      'account',
+      'debit',
+      'credit',
+      'reverted',
+    ],
+    'referenceName',
+    all
+  )) {
+    const name = text(r.referenceName);
+    const account = text(r.account);
+    const doc = bills.docs.get(name) ?? bills.back.get(name);
+    if (
+      r.referenceType !== SalesInvoice ||
+      Number(r.reverted) ||
+      account === text(doc?.account) ||
+      taxes.get(name)?.some((x) => text(x.account) === account)
+    )
+      continue;
+    const of = text(bills.back.get(name)?.returnAgainst) || name;
+    net.set(
+      of,
+      (net.get(of) ?? fyo.pesa(0))
+        .add(fyo.pesa(text(r.credit) || 0))
+        .sub(fyo.pesa(text(r.debit) || 0))
+    );
+  }
+  const rows = await inParts(
+    fyo,
+    SalesInvoiceItem,
+    [
+      'name',
+      'parent',
+      'quantity',
+      'amount',
+      'itemDiscountAmount',
+      'itemDiscountPercent',
+      'setItemDiscountAmount',
+    ],
+    'parent',
+    names
+  );
+  // A line's discount amount is per unit. One on the whole invoice comes off
+  // every line alike.
+  const weight = (r: Row) => {
+    const amount = Math.abs(Number(r.amount) || 0);
+    const off = Number(r.setItemDiscountAmount)
+      ? Math.abs((Number(r.itemDiscountAmount) || 0) * Number(r.quantity))
+      : (amount * (Number(r.itemDiscountPercent) || 0)) / 100;
+    return Math.max(0, amount - off);
+  };
+  const total = new Map<string, number>();
+  for (const r of rows)
+    total.set(text(r.parent), (total.get(text(r.parent)) ?? 0) + weight(r));
+  const lines = new Map(rows.map((r) => [text(r.name), r]));
+  return (u: Unit, quantity: number) => {
+    const r = lines.get(u.line);
+    const whole = total.get(u.doc);
+    const its = net.get(u.doc);
+    if (!r || !whole || !its || its.isNegative()) return fyo.pesa(0);
+    return its.mul((weight(r) / whole) * (quantity / Number(r.quantity)));
+  };
+}
+
+type Kind = 'invoicedLater' | 'notInvoiced' | 'shippedLater' | 'notShipped';
+
+/** What is on two sides of the year's last day; null for nothing. */
+export async function goodsAcrossYearEnd(
+  fyo: Fyo,
+  toDate: string,
+  limit = Infinity,
+  now = new Date()
+): Promise<GoodsAcrossYearEnd | null> {
+  const { start } = await fiscalYearOf(fyo, toDate);
+  const { moves, bills } = await linked(fyo, start, toDate);
+  if (!moves.docs.size && !bills.docs.size) return null;
+  const goods = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+        fields: ['name'],
+        filters: { trackItem: true },
+      })) as Row[]
+    ).map((r) => text(r.name))
+  );
+  const inYear = (u: Unit | null) => !!u && u.day >= start && u.day <= toDate;
+  const kindOf = ({ move, bill }: Match): Kind | null => {
+    if (move && inYear(move) && (!bill || bill.day > toDate))
+      return bill ? 'invoicedLater' : 'notInvoiced';
+    if (bill && inYear(bill) && (!move || move.day > toDate))
+      return move ? 'shippedLater' : 'notShipped';
+    return null;
+  };
+  const found = groupBy(
+    matchesOf(moves, bills, toDate, (item) => goods.has(item)).filter(kindOf),
+    (m) => kindOf(m)!
+  );
+  if (!found.size) return null;
+  const all = [...found.values()].flat();
+  const costOf = await costs(
+    fyo,
+    all.flatMap((m) => (m.move ? [m.move.doc] : []))
+  );
+  const revenueOf = await revenues(
+    fyo,
+    bills,
+    all.flatMap((m) => (m.bill ? [m.bill.doc] : []))
+  );
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
+  const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
+  const draftFor = await draftsFor(fyo, moves, bills);
+  const cameBack = new Map<string, string>();
+  for (const r of moves.back.values())
+    if (dayOf(r) > toDate) cameBack.set(text(r.returnAgainst), dayOf(r));
+
+  const listOf = (kind: Kind): GoodsAcross | undefined => {
+    const its = found.get(kind);
+    if (!its) return undefined;
+    const isShipment = kind === 'invoicedLater' || kind === 'notInvoiced';
+    const own = (m: Match) => (isShipment ? m.move : m.bill)!;
+    const other = (m: Match) => (isShipment ? m.bill : m.move);
+    let cost = fyo.pesa(0);
+    let revenue = fyo.pesa(0);
+    const documents: GoodsDocument[] = [];
+    for (const [name, ms] of groupBy(its, (m) => own(m).doc)) {
+      const add = (of: (m: Match) => Money) =>
+        round(ms.reduce((n, m) => n.add(of(m)), fyo.pesa(0)));
+      const itsCost = add((m) =>
+        m.move ? costOf(m.move, m.quantity) : fyo.pesa(0)
+      );
+      const itsRevenue = add((m) =>
+        m.bill ? revenueOf(m.bill, m.quantity) : fyo.pesa(0)
+      );
+      cost = cost.add(itsCost);
+      revenue = revenue.add(itsRevenue);
+      const others = new Map(
+        ms.flatMap((m) => {
+          const o = other(m);
+          return o ? [[o.doc, o.day] as const] : [];
+        })
+      );
+      const back = isShipment ? cameBack.get(name) : undefined;
+      const draft = others.size ? undefined : draftFor(kind, name);
+      documents.push({
+        name,
+        party: text((isShipment ? moves : bills).docs.get(name)!.party),
+        date: own(ms[0]).day,
+        ...(kind === 'notShipped' ? {} : { cost: moneyToString(itsCost) }),
+        ...(kind === 'notInvoiced'
+          ? {}
+          : { revenue: moneyToString(itsRevenue) }),
+        ...(others.size
+          ? { others: [...others].map(([n, date]) => ({ name: n, date })) }
+          : {}),
+        ...(back ? { cameBack: back } : {}),
+        ...(draft ? { draft } : {}),
+      });
+    }
+    documents.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.name.localeCompare(b.name, 'en', { numeric: true })
+    );
+    const vars = {
+      date: ddmmyyyy(toDate),
+      count: String(documents.length),
+      cost: amountIn(fyo, cost),
+      revenue: amountIn(fyo, revenue),
+    };
+    const say = (parts: HouseholdWords[]) =>
+      joinWords(parts.map((w) => fillReturnWords(w, vars)));
+    return {
+      count: documents.length,
+      ...(kind === 'notShipped' ? {} : { cost: moneyToString(cost) }),
+      ...(kind === 'notInvoiced' ? {} : { revenue: moneyToString(revenue) }),
+      documents: documents.slice(0, limit),
+      words: say(
+        kind === 'notInvoiced'
+          ? [W.notInvoiced, isOver ? W.notInvoicedOver : W.notInvoicedYet]
+          : [W[kind]]
+      ),
+    };
+  };
+  const isOver = (await companyToday(fyo, now)) > toDate;
+  const out: GoodsAcrossYearEnd = {
+    lastDay: toDate,
+    currency: companyCurrency(fyo),
+  };
+  for (const kind of [
+    'invoicedLater',
+    'notInvoiced',
+    'shippedLater',
+    'notShipped',
+  ] as const) {
+    const its = listOf(kind);
+    if (its) out[kind] = its;
+  }
+  return out;
+}
+
+/** A draft on the other side that is waiting for its approval. */
+async function draftsFor(fyo: Fyo, moves: Side, bills: Side) {
+  const lookup = async (side: Side, other: Side) => {
+    const ofOrder = new Map<string, string>();
+    for (const l of await inParts(
+      fyo,
+      other.itemSchema,
+      ['parent', 'orderItem'],
+      'parent',
+      other.drafts.keys()
+    ))
+      if (l.orderItem) ofOrder.set(text(l.orderItem), text(l.parent));
+    const out = new Map<string, string>();
+    for (const l of side.lines) {
+      const draft = ofOrder.get(text(l.orderItem));
+      if (draft) out.set(text(l.parent), draft);
+    }
+    for (const [name, r] of other.drafts)
+      if (r.backReference) out.set(text(r.backReference), name);
+    return out;
+  };
+  const invoices = await lookup(moves, bills);
+  const shipments = await lookup(bills, moves);
+  return (kind: Kind, name: string) =>
+    (kind === 'notInvoiced' ? invoices : shipments).get(name);
+}
