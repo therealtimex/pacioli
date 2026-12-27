@@ -7848,6 +7848,8 @@ export default language({
       'Ostatnie 4 cyfry',
     'asking.form.name':
       'Imię i nazwisko',
+    'asking.form.nameHelp':
+      'Samo imię i nazwisko, bez „anh”, „chị”, „Pan” ani „Pani”: wiadomość ma własne powitanie.',
     'asking.form.channel':
       'Kanał',
     'asking.form.language':

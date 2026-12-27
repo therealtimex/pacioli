@@ -249,17 +249,39 @@ const basisIn = (n: Notice): Basis | null => {
  * Told, and now it can cost more: "may be" is "is the same bill", the copy is
  * no draft any more, or both are paid.
  */
-function isWorse(now: Basis, then: Basis): boolean {
-  const posted = (b: Basis) => b.docs.filter((d) => d.state === 'posted');
-  const paid = (b: Basis) => b.docs.filter((d) => d.paid).length;
-  return (
-    (now.strength === 'exact' && then.strength === 'likely') ||
-    (posted(now).length > 1 &&
-      posted(now).some((d) =>
-        then.docs.some((o) => o.name === d.name && o.state === 'draft')
-      )) ||
-    (paid(now) > 1 && paid(then) < 2)
-  );
+const isWorse = (now: Basis, then: Basis): boolean => {
+  const { sameNumber, posted, paid } = worseIn(now, then);
+  return [sameNumber, posted, paid].some((names) => names.length > 0);
+};
+
+/** What of it is worse; for the message, by name. */
+export interface Worse {
+  /** Only alike then. Exact is by the bill's number (duplicates.ts, KeyKind). */
+  sameNumber: string[];
+  /** Drafts then, posted now. */
+  posted: string[];
+  /** All with money on them, now that they are more than one. */
+  paid: string[];
+}
+function worseIn(now: Basis, then: Basis): Worse {
+  const posted = now.docs.filter((d) => d.state === 'posted');
+  const paid = (b: Basis) => b.docs.filter((d) => d.paid);
+  const names = (docs: Basis['docs']) => docs.map((d) => d.name);
+  return {
+    sameNumber:
+      now.strength === 'exact' && then.strength === 'likely'
+        ? names(now.docs.filter(isLive))
+        : [],
+    posted:
+      posted.length > 1
+        ? names(
+            posted.filter((d) =>
+              then.docs.some((o) => o.name === d.name && o.state === 'draft')
+            )
+          )
+        : [],
+    paid: paid(now).length > 1 && paid(then).length < 2 ? names(paid(now)) : [],
+  };
 }
 
 /**
@@ -286,6 +308,29 @@ export function isNew(told: Told, notices: Map<string, Notice>): boolean {
 export const wasTold = (told: Told, notices: Map<string, Notice>): boolean =>
   notices.get(told.thing.key)?.state === 'given' ||
   knownOf(told, notices).some((n) => n.state === 'told');
+
+const isNamed = (n: Notice) => n.place === 'first' || n.place === 'named';
+/**
+ * Why the owner hears of it again: what is worse than when they were told of
+ * it last by name, and when that was. Null: no such report is confirmed.
+ */
+export function worseSince(
+  told: Told,
+  notices: Map<string, Notice>
+): (Worse & { givenAt: string }) | null {
+  const last = knownOf(told, notices)
+    .filter((n) => n.state === 'told' && n.givenAt && isNamed(n))
+    .reduce<Notice | null>(
+      (a, b) => (a && a.givenAt! >= b.givenAt! ? a : b),
+      null
+    );
+  const then = last && basisIn(last);
+  if (!then) return null;
+  const now = told.thing.documents as Basis;
+  return isWorse(now, then)
+    ? { ...worseIn(now, then), givenAt: last.givenAt! }
+    : null;
+}
 
 /** Given out before, and nobody confirmed it: by its key, or its documents. */
 export const wasGiven = (told: Told, notices: Map<string, Notice>): boolean => {

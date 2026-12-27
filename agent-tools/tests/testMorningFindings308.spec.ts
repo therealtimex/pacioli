@@ -323,6 +323,10 @@ test('told once; told again when the copy is posted, and when both are paid', as
   morning(11);
   const posted = await take();
   t.equal(posted.proposal?.name, b, 'posted now');
+  t.equal(
+    posted.message.split('\n')[0],
+    `Told again, because something has changed since 9 Dec 2026: ${b} is posted now.`
+  );
   await told(posted.report);
   await post('Payment', await pay('MF Three', '2026-12-11', '150.00', a));
   morning(12);
@@ -333,6 +337,10 @@ test('told once; told again when the copy is posted, and when both are paid', as
   t.match(
     paid.message,
     /more than one is paid: .*Did the money go out twice\?/
+  );
+  t.equal(
+    paid.message.split('\n')[0],
+    `Told again, because something has changed since 11 Dec 2026: ${a} and ${b} are each paid or settled now, in full or in part.`
   );
   t.equal(paid.proposal, null);
   await told(paid.report);
@@ -1108,6 +1116,99 @@ test('a question asked about the copy is no record that goes with it', async (t)
       );
       await (isPosted > 1 ? cancel(PI, b) : discard(b));
     }
+});
+
+test('told again: what changed, and since when', async (t) => {
+  const day = (n: number) =>
+    pinClock(`2027-06-${String(n).padStart(2, '0')}T08:30:00Z`);
+  const lines = (r: Any) => (r.message as string).split('\n');
+  const alike = async (rate: string) => [
+    await post(PI, await bill('MF Two', '2027-05-31', rate, nextNumber())),
+    await bill('MF Two', '2027-05-31', rate, nextNumber()),
+  ];
+  await choose('paidTwice');
+  day(1);
+  await clear();
+
+  // Bills that are only alike: the same question as before, and why again.
+  day(2);
+  const [a, b] = await alike('300.00');
+  const asked = lines(await clear())[0];
+  t.equal(
+    asked,
+    `Two bills from MF Two have the same amount, 300 USD, and dates close together: ${a} and ${b}. Is this the same bill?`
+  );
+  await post(PI, b);
+  for (const name of [a, b])
+    await post('Payment', await pay('MF Two', '2027-06-02', '300.00', name));
+  day(3);
+  t.deepEqual(
+    lines(await clear()).slice(0, 3),
+    [
+      `Told again, because something has changed since 2 Jun 2027: ${b} is posted now; ${a} and ${b} are each paid or settled now, in full or in part.`,
+      asked,
+      'Last report: 2 Jun 2027, 1 finding.',
+    ],
+    'posted and paid'
+  );
+
+  // By name after the first; and in Vietnamese.
+  const [c, d] = await alike('400.00');
+  day(4);
+  await clear();
+  await post(PI, d);
+  const [, f] = await pair('MF One', '2027-06-04', '500.00');
+  day(5);
+  const both = lines(await clear());
+  t.match(both[0], /^MF One's bill /, 'the first is new: no word of before');
+  t.equal(
+    both[1],
+    `Also: ${c} and ${d} may be the same bill. Changed since 4 Jun 2027: ${d} is posted now.`
+  );
+  await cancel(PI, f);
+  await fyo.db.update(PI, {
+    name: d,
+    supplierReference: (
+      await fyo.db.getAllRaw(PI, {
+        fields: ['supplierReference'],
+        filters: { name: c },
+      })
+    )[0].supplierReference,
+  } as Any);
+  await choose('paidTwice', 'vi');
+  const sameNumber = `Báo lại vì có thay đổi từ ngày 05/06/2027: ${c} và ${d} nay có cùng số hóa đơn.`;
+  day(6);
+  t.equal(lines(await take())[0], sameNumber);
+  day(7);
+  t.equal(lines(await clear())[0], sameNumber, 'nobody confirmed that one');
+  await choose('paidTwice');
+  for (const name of [c, d])
+    await post('Payment', await pay('MF Two', '2027-06-07', '400.00', name));
+  day(8);
+  t.equal(
+    lines(await clear())[0],
+    `Told again, because something has changed since 7 Jun 2027: ${c} and ${d} are each paid or settled now, in full or in part.`,
+    'since the last time only'
+  );
+
+  // Only counted then: the owner never heard which ones.
+  const large = await pair('MF One', '2027-06-06', '700.00', 1);
+  const small = await pair('MF One', '2027-06-06', '600.00', 1);
+  day(9);
+  t.match((await clear()).message, /\n1 more new finding: /);
+  await discard(large[1]);
+  await post(PI, small[1]);
+  day(10);
+  const counted = await take();
+  t.match(lines(counted)[0], /^MF One's bill .* is in the books twice: /);
+
+  // Given out and never confirmed: maybe they never had it.
+  for (const name of small.slice(0, 2))
+    await post('Payment', await pay('MF One', '2027-06-08', '600.00', name));
+  day(11);
+  const unsure = await clear();
+  t.match(lines(unsure)[0], /^MF One's bill .* more than one is paid: /);
+  t.match(unsure.message, /You may have had part of this on 10 Jun 2027\./);
 });
 
 test('what is typed is one line, short, and no link', (t) => {

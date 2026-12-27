@@ -9,7 +9,7 @@
 import type { LastReport } from '../ownerNotices';
 import { amountWords, dateWords } from '../packs/lines';
 import { DUPLICATE_BILL, Finding } from './duplicates';
-import { LINE, TellLanguage, Told } from './morning';
+import { LINE, TellLanguage, Told, Worse } from './morning';
 import type { WhichCopy } from './whichCopy';
 
 type Words = Record<TellLanguage, string>;
@@ -435,6 +435,39 @@ function namedWords(t: Told, lang: TellLanguage): string {
   }
 }
 
+/** What changed since the owner heard of it: "B-2 is posted now; …". */
+function changeWords(w: Worse, lang: TellLanguage): string {
+  const vi = lang === 'vi';
+  const out: string[] = [];
+  if (w.sameNumber.length)
+    out.push(
+      vi
+        ? `${list(w.sameNumber, lang)} nay có cùng số hóa đơn`
+        : `${list(w.sameNumber, lang)} have the same bill number now`
+    );
+  if (w.posted.length)
+    out.push(
+      vi
+        ? `${list(w.posted, lang)} đã được ghi sổ`
+        : `${list(w.posted, lang)} ${
+            w.posted.length > 1 ? 'are' : 'is'
+          } posted now`
+    );
+  if (w.paid.length)
+    out.push(
+      vi
+        ? `${list(
+            w.paid,
+            lang
+          )} đều đã được thanh toán hoặc bù trừ, toàn bộ hoặc một phần`
+        : `${list(
+            w.paid,
+            lang
+          )} are each paid or settled now, in full or in part`
+    );
+  return out.join('; ');
+}
+
 /** How many of each kind, in the owner's words; one and several. */
 const KINDS: { is: (t: Told) => boolean; en: [string, string]; vi: string }[] =
   [
@@ -474,16 +507,39 @@ export function messageOf(
     last: LastReport | null;
     /** Something here was in the last report, which nobody confirmed. */
     isAgain: boolean;
+    /** Told by name before, and worse since `day`; null: it is new. */
+    since: (t: Told) => (Worse & { day: string }) | null;
   },
   lang: TellLanguage
 ): string {
   const vi = lang === 'vi';
   const out = [firstWords(report.first, report.facts, lang)];
+  const why = report.since(report.first);
+  if (why)
+    out.unshift(
+      vi
+        ? `Báo lại vì có thay đổi từ ngày ${dateWords(
+            why.day,
+            lang
+          )}: ${changeWords(why, lang)}.`
+        : `Told again, because something has changed since ${dateWords(
+            why.day,
+            lang
+          )}: ${changeWords(why, lang)}.`
+    );
+  const named = (t: Told) => {
+    const w = report.since(t);
+    return w
+      ? `${namedWords(t, lang)} ${
+          vi
+            ? `Thay đổi từ ngày ${dateWords(w.day, lang)}`
+            : `Changed since ${dateWords(w.day, lang)}`
+        }: ${changeWords(w, lang)}.`
+      : namedWords(t, lang);
+  };
   if (report.named.length)
     out.push(
-      `${vi ? 'Ngoài ra' : 'Also'}: ${report.named
-        .map((t) => namedWords(t, lang))
-        .join(' ')}`
+      `${vi ? 'Ngoài ra' : 'Also'}: ${report.named.map(named).join(' ')}`
     );
   const more = report.counted.length;
   if (more) {

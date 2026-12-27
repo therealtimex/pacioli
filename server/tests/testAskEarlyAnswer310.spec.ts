@@ -120,6 +120,17 @@ test('310 early answer: on the page and counted, before any message', async (t) 
   t.end();
 });
 
+test('310 early answer: no message, so nothing it can belong to', async (t) => {
+  // An answer reaches a document only through the message it is matched to.
+  for (const message of [1, 4, null])
+    await ask('answer', { number: 1, act: 'tie', message }).then(
+      () => t.fail(`matched to message ${message}`),
+      (e: Error) => t.match(e.message, /There is no such message/)
+    );
+  t.deepEqual(await beside(bill), {});
+  t.end();
+});
+
 test('310 early answer: put aside, and its text removed', async (t) => {
   await ask('answer', { number: 2, act: 'putAside' });
   t.deepEqual(await seen(), [
@@ -153,6 +164,8 @@ test('310 early answer: nothing beside a draft that nobody was asked about', asy
 });
 
 test('310 early answer: after the first message', async (t) => {
+  const named = await early('Hợp đồng số 9.', { message: 1 });
+  t.deepEqual([named.number, named.why], [3, 'noSuchMessage']);
   await giveOut(
     companyFyo()!,
     { agentId: 'sample-agent', person: lan, channel: 'zalo' },
@@ -165,7 +178,14 @@ test('310 early answer: after the first message', async (t) => {
     [1, 'unmatched', null],
     'it is on the page'
   );
-  t.equal(count, 1, 'and counted');
+  t.equal(count, 2, 'and counted');
+  t.deepEqual(
+    shown.find(([n]) => n === 3),
+    [3, 'unmatched', 1],
+    'one that named message 1 before it was there isn’t matched by it'
+  );
+  t.deepEqual((await beside(bill)).answersBeside?.shown ?? [], []);
+  await ask('answer', { number: 3, act: 'putAside' });
   await ask('answer', { number: 1, act: 'tie', message: 1 });
   const [then, left] = (await seen()) as [Any[], number];
   t.deepEqual(

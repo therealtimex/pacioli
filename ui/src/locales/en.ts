@@ -7488,6 +7488,8 @@ export default language({
       'Last 4 digits',
     'asking.form.name':
       'Their name',
+    'asking.form.nameHelp':
+      'Only the name, without a title such as “anh”, “chị”, Mr or Ms: the message has its own greeting.',
     'asking.form.channel':
       'Channel',
     'asking.form.language':

@@ -228,8 +228,10 @@ function onParty(v: string) {
         autocomplete="off"
         maxlength="140"
         :aria-invalid="!!said('name')"
+        aria-describedby="ask-name-help"
         data-test="ask-name"
       />
+      <HelpText id="ask-name-help">{{ t('asking.form.nameHelp') }}</HelpText>
       <FieldError v-if="said('name')" field="name">{{
         said('name')
       }}</FieldError>

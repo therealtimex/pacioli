@@ -22,11 +22,13 @@ import {
   TellOwner,
   tellOwner,
   wasGiven,
+  worseSince,
 } from '../controls/morning';
 import { Facts, messageOf, NOT_CHECKED, typed } from '../controls/morningWords';
 import { whichCopy } from '../controls/whichCopy';
 import {
   confirmTold,
+  dayOf,
   giveOut,
   isGivenToday,
   lastReport,
@@ -236,6 +238,10 @@ export const takeNewFindingsTool: WriteTool = {
         counted,
         last,
         isAgain: open.some((t) => wasGiven(t, notices)),
+        since: (t) => {
+          const worse = worseSince(t, notices);
+          return worse && { ...worse, day: dayOf(fyo, worse.givenAt) };
+        },
       },
       language
     );
