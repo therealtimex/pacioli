@@ -149,6 +149,8 @@ import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import NoticeAbove from '../components/NoticeAbove.vue';
 import AnswersBeside from '../components/AnswersBeside.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
+import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -2254,6 +2256,19 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               )}`"
               target="opened-with-heading"
             />
+            <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <template v-if="!batch.decision && !reader && !superseded">
+              <WriteOffOntoNotice
+                v-if="batch.writeOffsOnto?.length"
+                :write-offs="batch.writeOffsOnto"
+              />
+              <DepreciationLeftOutNotice
+                v-if="batch.depreciationsLeftOut?.length"
+                :months="
+                  batch.depreciationsLeftOut.map((d) => d.depreciationLeftOut)
+                "
+              />
+            </template>
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice
               v-if="

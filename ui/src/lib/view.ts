@@ -851,6 +851,17 @@ export interface Batch extends RulesView {
   contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
+  /** Issues 245, 250: display only. */
+  writeOffsOnto?: {
+    schemaName: string;
+    name: string;
+    writeOffOnto: WriteOffOnto;
+  }[];
+  depreciationsLeftOut?: {
+    schemaName: string;
+    name: string;
+    depreciationLeftOut: DepreciationLeftOut;
+  }[];
   billedAgains?: BilledAgain[];
   /** Issue 258: recurring sales billed by hand too; display only. */
   billedTwices?: BilledTwice[];
@@ -1120,6 +1131,29 @@ export interface NotByBank {
     at: string | null;
   }[];
   unread?: 'currency';
+  note: string;
+}
+/** Issue 245: a write-off onto cash or what a customer or supplier owes. */
+export interface WriteOffOnto {
+  account: string;
+  kind: 'cash' | 'receivable' | 'payable';
+  amount: string;
+  tooHigh: boolean;
+  note: string;
+}
+/** Issue 250: assets that a month's depreciation leaves out. */
+export interface DepreciationLeftOut {
+  month: string;
+  date: string;
+  assets: {
+    asset: string;
+    name: string;
+    kind: 'missing' | 'soldLater' | 'disposalDrafted' | 'heldLater';
+    amount: string | null;
+    disposal?: { entry: string; date: string };
+    entries?: string[];
+  }[];
+  count: number;
   note: string;
 }
 /** Issue 293: what paying bills in cash may cost, before the payment. */
@@ -1509,6 +1543,9 @@ export interface Approval extends RulesView {
   overruled?: ApprovalView['overruled'];
   /** Issue 293: bills it pays in cash (not signed). */
   cashCost?: CashCost;
+  /** Issues 245, 250: display only. */
+  writeOffOnto?: WriteOffOnto;
+  depreciationLeftOut?: DepreciationLeftOut;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
   /** Issue 256: the taxes Pacioli chose on it (not signed). */

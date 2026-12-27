@@ -166,7 +166,9 @@ import { foreignContractorsView } from './fctTermsOwner';
 import { goodsBillsView } from './fct/goodsView';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { lateBillOf } from './lateBills';
+import { withDepreciationLeftOut } from './depreciationLeftOut';
 import { payByBankNow, withCashCost } from './notByBank';
+import { withWriteOffOnto } from './writeOffOnto';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -4861,6 +4863,12 @@ async function documentView(
   Object.assign(document, await withInCopy(fyo, { schemaName, name }));
   // Issue 293: a draft that pays bills in cash, and what it may cost.
   Object.assign(document, await withCashCost(fyo, { schemaName, name }));
+  // Issues 245, 250: on a draft only.
+  Object.assign(
+    document,
+    await withWriteOffOnto(fyo, { schemaName, name }),
+    await withDepreciationLeftOut(fyo, { schemaName, name })
+  );
   // Issue 310: what people answered about one that posted, perhaps too late.
   if (who && doc.submitted)
     Object.assign(

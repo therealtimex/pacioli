@@ -1234,6 +1234,10 @@ export interface ApprovalView extends RulesView {
   dateGoes?: DateGoesView;
   /** Issue 293: what paying these bills in cash may cost. Display only. */
   cashCost?: CashCostView;
+  /** Issue 245: its write-off posts onto cash or a party's account. Display only. */
+  writeOffOnto?: WriteOffOntoView;
+  /** Issue 250: assets that a month's depreciation leaves out. Display only. */
+  depreciationLeftOut?: DepreciationLeftOutView;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -1751,6 +1755,44 @@ export interface PayByBankView {
   payBy: string;
   /** Of these bills, those a draft pays by bank already. */
   drafted: number;
+}
+
+/** Issue 245: a payment's write-off on an account that isn't a cost or income. */
+export interface WriteOffOntoView {
+  account: string;
+  /** `cash`: a cash or bank account. */
+  kind: 'cash' | 'receivable' | 'payable';
+  amount: string;
+  /** The account would show too much by `amount`; false: too little. */
+  tooHigh: boolean;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 250: assets that need depreciation in the draft's month. */
+export interface DepreciationLeftOutView {
+  /** YYYY-MM, and its last day, the draft's date. */
+  month: string;
+  date: string;
+  /** The first 100. */
+  assets: {
+    asset: string;
+    name: string;
+    /**
+     * `missing`: due and in no entry; `soldLater`: that, and its disposal
+     * after the month is posted; `disposalDrafted`: its disposal is a draft
+     * dated in the month or before; `heldLater`: entries dated later have it.
+     */
+    kind: 'missing' | 'soldLater' | 'disposalDrafted' | 'heldLater';
+    /** Due to `date`; null with `disposalDrafted`. */
+    amount: string | null;
+    disposal?: { entry: string; date: string };
+    /** The first five entries dated later. */
+    entries?: string[];
+  }[];
+  count: number;
+  /** For the agent. */
+  note: string;
 }
 
 export interface CashCostView {

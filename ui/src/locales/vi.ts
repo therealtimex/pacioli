@@ -10672,6 +10672,36 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'writeOffOnto.title':
+      'Khoản xóa nợ này làm sai số dư một tài khoản',
+    'writeOffOnto.cash.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy nhiều tiền hơn thực có đúng bằng số này.',
+    'writeOffOnto.cash.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy ít tiền hơn thực có đúng bằng số này.',
+    'writeOffOnto.receivable.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy khách hàng nợ nhiều hơn thực tế đúng bằng số này.',
+    'writeOffOnto.receivable.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy khách hàng nợ ít hơn thực tế đúng bằng số này.',
+    'writeOffOnto.payable.more':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ nhà cung cấp nhiều hơn thực tế đúng bằng số này.',
+    'writeOffOnto.payable.less':
+      '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ nhà cung cấp ít hơn thực tế đúng bằng số này.',
+    'writeOffOnto.next':
+      'Trước khi duyệt, hãy hỏi kế toán nên dùng tài khoản chi phí hay thu nhập nào. Trợ lý sẽ đặt tài khoản đó rồi xin bạn duyệt lại.',
+    'depreciationLeftOut.title':
+      'Bút toán khấu hao này còn thiếu tài sản',
+    'depreciationLeftOut.missing':
+      'Các tài sản dưới đây chưa có khấu hao tháng {month}. Nếu không phải cố ý bỏ ra, hãy bảo trợ lý lập lại khấu hao tháng {month}: trợ lý chỉ thêm phần còn thiếu, và bạn vẫn có thể duyệt bút toán này.',
+    'depreciationLeftOut.soldLater':
+      'Các tài sản dưới đây chưa có khấu hao tháng {month}, mà bút toán ghi giảm sau đó đã ghi sổ. Hãy nhờ kế toán hủy bút toán ghi giảm trước; đến lúc đó trợ lý mới lập lại được khấu hao tháng {month}.',
+    'depreciationLeftOut.disposalDrafted':
+      'Bút toán ghi giảm các tài sản dưới đây mới là bản nháp, và khấu hao của chúng nằm trong đó. Nếu không ghi giảm nữa, hãy bảo trợ lý hủy bản nháp đó rồi lập lại khấu hao tháng {month}.',
+    'depreciationLeftOut.heldLater':
+      'Các bút toán ghi ngày sau đã gồm khấu hao tháng {month} của các tài sản dưới đây. Nếu khấu hao đó thuộc tháng {month}, hãy nhờ kế toán sửa các bút toán đó.',
+    'depreciationLeftOut.disposal':
+      'ghi giảm {entry} ngày {day}',
+    'depreciationLeftOut.beyond':
+      'Và {count} tài sản nữa. Hãy hỏi trợ lý để có danh sách đầy đủ.',
     'cashCost.title':
       'Trả bằng tiền mặt có thể làm bạn mất quyền lợi về thuế',
     'cashCost.both':

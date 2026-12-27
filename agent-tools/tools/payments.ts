@@ -41,6 +41,7 @@ import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
 import { documentHash } from '../approvals';
 import { withCashCost } from '../notByBank';
+import { withWriteOffOnto } from '../writeOffOnto';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import {
   AgentToolError,
@@ -267,6 +268,11 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
     },
     // Issue 293: what paying this bill in cash may cost; never a refusal.
     ...(await withCashCost(fyo, {
+      schemaName: PAYMENT,
+      name: payment.name as string,
+    })),
+    // Issue 245: the account isn't one for costs or income; never a refusal.
+    ...(await withWriteOffOnto(fyo, {
       schemaName: PAYMENT,
       name: payment.name as string,
     })),

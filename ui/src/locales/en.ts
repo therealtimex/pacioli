@@ -10872,6 +10872,36 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'writeOffOnto.title':
+      'This write-off makes an account wrong',
+    'writeOffOnto.cash.more':
+      '{amount} is written off onto {account}, so your books would show that much more money than you have.',
+    'writeOffOnto.cash.less':
+      '{amount} is written off onto {account}, so your books would show that much less money than you have.',
+    'writeOffOnto.receivable.more':
+      '{amount} is written off onto {account}, so customers would seem to owe you that much more than they do.',
+    'writeOffOnto.receivable.less':
+      '{amount} is written off onto {account}, so customers would seem to owe you that much less than they do.',
+    'writeOffOnto.payable.more':
+      '{amount} is written off onto {account}, so you would seem to owe suppliers that much more than you do.',
+    'writeOffOnto.payable.less':
+      '{amount} is written off onto {account}, so you would seem to owe suppliers that much less than you do.',
+    'writeOffOnto.next':
+      'Before you approve, ask your accountant which expense or income account to use. Your agent sets it and asks you again.',
+    'depreciationLeftOut.title':
+      'Some assets are left out of this depreciation',
+    'depreciationLeftOut.missing':
+      'These have no depreciation for {month} yet. If that isn’t on purpose, have your agent draft {month} again: it adds only what is missing, and you can still approve this.',
+    'depreciationLeftOut.soldLater':
+      'These have no depreciation for {month}, and their later disposal is already posted. Ask your accountant to cancel the disposal first; until then your agent can’t draft {month} again.',
+    'depreciationLeftOut.disposalDrafted':
+      'The disposal of these is only a draft, and their depreciation is in it. If they aren’t being disposed of, have your agent discard that draft and draft {month} again.',
+    'depreciationLeftOut.heldLater':
+      'Later entries already hold the depreciation of these for {month}. If it belongs in {month}, ask your accountant to correct those entries.',
+    'depreciationLeftOut.disposal':
+      'disposal {entry} of {day}',
+    'depreciationLeftOut.beyond':
+      'And {count} more. Ask your agent for the full list.',
     'cashCost.title':
       'Paying this in cash may cost you tax',
     'cashCost.both':

@@ -62,6 +62,7 @@ import {
   fixedAssets,
 } from 'models/fixedAssets/fixedAssets';
 import { unlinkedDepreciationWarning } from './fixedAssets';
+import { withDepreciationLeftOut } from '../depreciationLeftOut';
 import {
   documentRate,
   dongOnForeignBooks,
@@ -719,6 +720,11 @@ export const createDraftJournalEntryTool: WriteTool = {
         ...(refunds.length ? { refundWarnings: refunds } : {}),
         ...(await undoesNote(fyo, doc)),
         ...(fixedAssetWarnings.length ? { fixedAssetWarnings } : {}),
+        // Issue 250: a month's depreciation written by hand.
+        ...(await withDepreciationLeftOut(fyo, {
+          schemaName: JOURNAL_ENTRY,
+          name,
+        })),
         // Issue 237 round 2: read as if posted (a manual entry with nothing
         // attached yet); a warning, never a refusal; absent with none.
         ...(await withControlFindings(

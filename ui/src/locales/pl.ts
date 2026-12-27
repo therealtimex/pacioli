@@ -11369,6 +11369,36 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'writeOffOnto.title':
+      'Ten odpis zafałszuje saldo konta',
+    'writeOffOnto.cash.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą o tyle więcej pieniędzy, niż jest naprawdę.',
+    'writeOffOnto.cash.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą o tyle mniej pieniędzy, niż jest naprawdę.',
+    'writeOffOnto.receivable.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że klienci są winni o tyle więcej, niż są naprawdę.',
+    'writeOffOnto.receivable.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że klienci są winni o tyle mniej, niż są naprawdę.',
+    'writeOffOnto.payable.more':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że firma jest winna dostawcom o tyle więcej, niż jest naprawdę.',
+    'writeOffOnto.payable.less':
+      '{amount} odpisuje się na konto {account}, więc księgi pokażą, że firma jest winna dostawcom o tyle mniej, niż jest naprawdę.',
+    'writeOffOnto.next':
+      'Zanim zatwierdzisz, zapytaj księgowego, którego konta kosztów lub przychodów użyć. Agent je ustawi i ponownie poprosi o zatwierdzenie.',
+    'depreciationLeftOut.title':
+      'Ta amortyzacja pomija część środków trwałych',
+    'depreciationLeftOut.missing':
+      'Te środki trwałe nie mają jeszcze amortyzacji za {month}. Jeśli to nie jest zamierzone, poproś agenta o ponowne przygotowanie {month}: doda tylko to, czego brakuje, a ten zapis nadal możesz zatwierdzić.',
+    'depreciationLeftOut.soldLater':
+      'Te środki trwałe nie mają amortyzacji za {month}, a ich późniejsze zbycie jest już zaksięgowane. Poproś księgowego, aby najpierw je anulował; do tego czasu agent nie przygotuje ponownie {month}.',
+    'depreciationLeftOut.disposalDrafted':
+      'Zbycie tych środków trwałych jest dopiero szkicem i to w nim jest ich amortyzacja. Jeśli nie będą zbyte, poproś agenta o odrzucenie tego szkicu i ponowne przygotowanie {month}.',
+    'depreciationLeftOut.heldLater':
+      'Późniejsze zapisy zawierają już amortyzację tych środków trwałych za {month}. Jeśli należy ona do {month}, poproś księgowego o poprawienie tych zapisów.',
+    'depreciationLeftOut.disposal':
+      'zbycie {entry} z {day}',
+    'depreciationLeftOut.beyond':
+      'I jeszcze {count}. Poproś agenta o pełną listę.',
     'cashCost.title':
       'Zapłata gotówką może kosztować Cię podatek',
     'cashCost.both':
