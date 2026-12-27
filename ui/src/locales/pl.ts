@@ -13257,7 +13257,7 @@ export default language({
     'till.session.why.signIn':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go loginem, którego klucz właściciela nie podpisał.',
     'till.session.why.signInKey':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go loginem sprzed {at}, kiedy wymieniono klucz zatwierdzającego.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: zatwierdzono go loginem sprzed wymiany klucza zatwierdzającego, którą Pacioli odnotowało {at}.',
     'till.session.why.revoked':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: login, którym go zatwierdzono, został cofnięty.',
     'till.session.why.discarded':

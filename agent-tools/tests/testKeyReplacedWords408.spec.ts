@@ -105,8 +105,8 @@ withCompany('408: the lapse names the recorded key change', async (t, c) => {
 
 withCompany('408: the list of till sessions', async (t, c) => {
   const { fyo, lan } = c;
-  const item = await fyo.doc.getDoc('Item', 'Service');
-  await item.setAndSync('rate', fyo.pesa(100));
+  const service = await fyo.doc.getDoc('Item', 'Service');
+  await service.setAndSync('rate', fyo.pesa(100));
   const [{ name: location }] = (await fyo.db.getAllRaw('Location', {
     fields: ['name'],
   })) as { name: string }[];
@@ -174,6 +174,27 @@ withCompany('408: the list of till sessions', async (t, c) => {
   use(TOKEN);
   await c.decideAll(mine);
   t.deepEqual(await list(), { [lans.id]: ['approved', false] });
+  // Its drafts are compared as well, and what can't be read stops nothing.
+  const { knex } = c;
+  const item = () => knex('AgentApprovalBatchItem').where({ batch: mine });
+  const [first] = await item().orderBy('position');
+  const lines = () => knex('SalesInvoiceItem');
+  const [line] = await lines();
+  await lines().update({ rate: '99.00000000000' });
+  t.deepEqual(await list(), { [lans.id]: ['approved', true] }, 'a change');
+  await lines().update({ rate: line.rate });
+  await item().where({ name: first.name }).update({ referenceType: 'Nothing' });
+  t.deepEqual(await list(), { [lans.id]: ['approved', false] }, 'unreadable');
+  await item()
+    .where({ name: first.name })
+    .update({ referenceType: first.referenceType });
+  t.deepEqual(await list(), { [lans.id]: ['approved', false] }, 'as it was');
+  await knex.raw('PRAGMA foreign_keys = OFF');
+  const till = () => knex('TillSession').where({ name: lans.id });
+  await till().update({ batch: 'APB-0999' });
+  t.deepEqual(await list(), { [lans.id]: ['approved', true] }, 'no batch');
+  await till().update({ batch: mine });
+  await knex.raw('PRAGMA foreign_keys = ON');
   use(NEW);
   t.deepEqual(
     await list(),
@@ -184,7 +205,6 @@ withCompany('408: the list of till sessions', async (t, c) => {
   t.equal(read.sessions[0].needsRequest, true, 'the agent as well');
   t.match(listTillSessionsTool.description, /needsRequest: true/);
   // A cashier's own list says what their session's page says to them.
-  const till = () => c.knex('TillSession').where({ name: lans.id });
   const { cashier } = await makeCashier(fyo, 'Fay (synthetic)', c.who);
   await till().update({ cashierLogin: cashier.id });
   t.deepEqual(await list({ cashierLogin: cashier.id }), {

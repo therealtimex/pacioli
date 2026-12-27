@@ -12438,7 +12438,7 @@ export default language({
     'till.session.why.signIn':
       'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã đăng nhập mà khóa của chủ sở hữu chưa ký.',
     'till.session.why.signInKey':
-      'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã đăng nhập có từ trước khi mã người duyệt được thay vào {at}.',
+      'Lô của ca này không thể ghi sổ như hiện tại: lô được duyệt bằng mã đăng nhập có từ trước khi mã người duyệt được thay, điều Pacioli ghi nhận vào {at}.',
     'till.session.why.revoked':
       'Lô của ca này không thể ghi sổ như hiện tại: mã đăng nhập đã duyệt lô đã bị thu hồi.',
     'till.session.why.discarded':

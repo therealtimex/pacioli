@@ -12672,7 +12672,7 @@ export default language({
     'till.session.why.signIn':
       'The session’s batch can’t post as it is: it was approved with a sign-in that the owner’s key hasn’t signed.',
     'till.session.why.signInKey':
-      'The session’s batch can’t post as it is: it was approved with a sign-in from before the approver key was replaced on {at}.',
+      'The session’s batch can’t post as it is: it was approved with a sign-in from before the approver key was replaced, which Pacioli recorded on {at}.',
     'till.session.why.revoked':
       'The session’s batch can’t post as it is: the sign-in that approved it was revoked.',
     'till.session.why.discarded':

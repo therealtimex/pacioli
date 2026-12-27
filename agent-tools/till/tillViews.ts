@@ -403,15 +403,23 @@ const tieOut = (tie: Awaited<ReturnType<typeof tillSessionTie>>) => ({
  * unless its approval lapsed. Compared as the approvals list compares.
  */
 async function needsRequest(fyo: Fyo, session: string, batchId: string) {
-  const batch = await getBatch(fyo, batchId);
-  if (!batch) return false;
-  const shown = await describeBatch(fyo, batch, { checkCurrent: 'quick' });
-  if (shown.effectiveStatus === 'lapsed') return true;
-  return (
-    needsNewRequest(shown) &&
-    !(await heldPointsReturns(fyo, session)).length &&
-    !(await heldTaxSales(fyo, session)).length
-  );
+  try {
+    const batch = await getBatch(fyo, batchId);
+    // The key, the sign-in and the rules first: its drafts take longer.
+    for (const checkCurrent of [false, 'quick'] as const) {
+      const shown = batch && (await describeBatch(fyo, batch, { checkCurrent }));
+      if (shown?.effectiveStatus === 'lapsed') return true;
+      if (!shown || needsNewRequest(shown))
+        return (
+          !(await heldPointsReturns(fyo, session)).length &&
+          !(await heldTaxSales(fyo, session)).length
+        );
+    }
+    return false;
+  } catch {
+    // One that can't be read says so on its own page; the list still opens.
+    return false;
+  }
 }
 
 export async function tillSessionsView(
