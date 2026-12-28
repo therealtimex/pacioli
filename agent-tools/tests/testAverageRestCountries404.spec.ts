@@ -50,10 +50,11 @@ for (const country of COUNTRIES)
   });
 
 test('rounding is no difference', async (t) => {
-  // 3 × 333.33 came in at 1,000; one by one they go back at 333 each.
+  // 3 × 333.33 came in at 1,000; one by one they go back at 333 each, and the
+  // last one with the 1 that is left (issue 379): no goods, no value.
   for (const [each, lefts] of [
     [3, [0]],
-    [1, [667, 334, 1]],
+    [1, [667, 334, 0]],
   ] as const) {
     const c = await company('Vietnam', 'MovingAverage');
     await c.receive([[3, 333.33]]);

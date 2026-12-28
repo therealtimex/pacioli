@@ -28,6 +28,7 @@ import {
 } from 'models/inventory/receiptDiscountCorrection';
 import {
   assertNoSwapStands,
+  isByPlace,
   isHeld,
   isToldByNotes,
   noteSwaps,
@@ -38,6 +39,7 @@ import type { NoteSwap } from 'models/inventory/noteSwaps';
 import {
   BY_NOTES_NEED,
   BY_PRICE_NEED,
+  INSTEAD_NEED,
   needVersion,
   NOTE_WAITS_NEED,
 } from 'models/needVersion';
@@ -181,6 +183,7 @@ export class PurchaseInvoice extends Invoice {
     if (isToldByNotes(this)) await needVersion(this.fyo, BY_NOTES_NEED);
     if (parts.some((p) => p.byPrice || p.vatByLine))
       await needVersion(this.fyo, BY_PRICE_NEED);
+    if (isByPlace(this)) await needVersion(this.fyo, INSTEAD_NEED);
   }
 
   /**

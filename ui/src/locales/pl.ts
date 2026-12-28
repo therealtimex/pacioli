@@ -11558,6 +11558,10 @@ export default language({
       'Dostawca uznaje {credit} za te towary; w księgach mają wartość {books}. Różnica {diff} zwiększa {account}: towary, których już nie ma, kosztowały o tyle więcej.',
     'averageRest.less':
       'Dostawca uznaje {credit} za te towary; w księgach mają wartość {books}. Różnica {diff} zmniejsza {account}: towary, których już nie ma, kosztowały o tyle mniej.',
+    'averageRest.roundedMore':
+      'To ostatnie jednostki w tym miejscu. Według ich własnego kosztu to {credit}, a na stanie zostało dla nich {books}: o {diff} więcej, tylko przez zaokrąglenia. Zwrot zabiera wszystko, więc nie zostaje wartość bez towaru. Na {account} trafia {books}. Kwota, którą dostawca jest ci winien, się przez to nie zmienia.',
+    'averageRest.roundedLess':
+      'To ostatnie jednostki w tym miejscu. Według ich własnego kosztu to {credit}, a na stanie zostało dla nich tylko {books}: o {diff} mniej, tylko przez zaokrąglenia. Zwrot zabiera dokładnie tyle. Na {account} trafia {books}. Kwota, którą dostawca jest ci winien, się przez to nie zmienia.',
     'averageRest.left': 'Jednostki, które zostają na stanie: {units}, po {price}.',
     'averageRest.ask':
       'Część tych towarów została zużyta, a nie sprzedana. Zapytaj księgowego, czy różnica należy do {account}.',
@@ -15074,6 +15078,8 @@ export default language({
       'nikt go nie edytował. Wiersz bez kursu jest liczony po kursie swojego konta, a zapisy zaksięgowane lub anulowane po złożeniu wniosku zmieniły ten kurs.',
     'staleCause.returnCostNew':
       'nikt go nie edytował. Wniosek złożono w starszej wersji Pacioli, a ta wersja księguje ten zwrot inaczej: koszt towaru w księgach różnił się od ceny z przyjęcia, a ta różnica trafia teraz do kosztu towarów sprzedanych lub zużytych. Starsze wersje zostawiały ją na koncie zapasów albo na towarach otrzymanych, a niezafakturowanych (3389).',
+    'staleCause.returnValueNew':
+      'nikt go nie edytował. Wniosek złożono w starszej wersji Pacioli, a ta wersja inaczej ustala wartość zwracanych towarów.',
     'staleCause.returnGoodsMoved':
       'nikt go nie edytował. Po złożeniu wniosku zaksięgowano lub anulowano inne dokumenty dotyczące tych towarów i zmieniło się to, co ten zwrot zaksięguje.',
     'staleCause.askAgain':

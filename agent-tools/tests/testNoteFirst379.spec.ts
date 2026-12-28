@@ -246,9 +246,8 @@ for (const [kind, method] of KINDS.flatMap((k) => METHODS.map((m) => [k, m])))
   test(`${kind}, ${method}: goods sold before the debit note`, async (t) => {
     const c = await start(method as Any, kind);
     const bill = await c.bill(4, 2);
-    // 1 is sold in another place. Its cost counted on the goods return only
-    // at average cost: what its price differs by is spread over all places.
-    const isSpread = method === 'MovingAverage';
+    // 1 is sold in another place. Its cost never counted on the goods return:
+    // each place keeps its own value (issue 426).
     await c.g.move(c.item, '2026-12-03', 1);
     const { name } = await c.back(c.dear, 1);
     await c.post(P, name);
@@ -259,8 +258,7 @@ for (const [kind, method] of KINDS.flatMap((k) => METHODS.map((m) => [k, m])))
     for (const d of days) sales.push(await sell(c, d));
     const sellThere = async (its: Books) =>
       (await its.g.ship(its.item, '2026-12-14', 1, 'Kho 2')).name as string;
-    const there = await sellThere(c);
-    if (isSpread) sales.push(there);
+    await sellThere(c);
     const note = await c.note(bill, 1, '2026-12-15');
     const [w] = note.warnings;
     const names = w.since.map((x: Any) => x.name);
@@ -308,7 +306,6 @@ for (const [kind, method] of KINDS.flatMap((k) => METHODS.map((m) => [k, m])))
     await c.post(PI, note.name);
     await c.post(P, await c.forNote(note.name));
     for (const d of days) await sell(c, d);
-    if (isSpread) await sellThere(c);
     const right = await start(method as Any, kind);
     const its = await right.bill(4, 2);
     await right.g.move(right.item, '2026-12-03', 1);

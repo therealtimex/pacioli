@@ -220,6 +220,11 @@ export interface AverageRestView {
   each?: string;
   /** Some were used, not sold: the Human asks the accountant. */
   ask?: true;
+  /**
+   * Issue 379: only rounding, of the last units there: they take the value
+   * that is left, more or less than their price. `account` takes it.
+   */
+  isRounding?: true;
 }
 
 /**
@@ -394,6 +399,8 @@ export interface GoodsBack {
     location?: string;
     words: { en: string; vi: string; pl: string };
   }[];
+  /** Issue 426: no paper says which storage place's goods they were. */
+  unsure?: { en: string; vi: string; pl: string };
   /** Issue 379: a debit note for goods at another price waits. */
   waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
   /** In a batch: the document it is about. */
@@ -657,6 +664,8 @@ export type StaleCause =
   /** Issue 404: a goods return that an earlier version posted without a
    * difference to the goods' cost; no document of the goods since. */
   | 'RETURN_COST_NEW'
+  /** Issue 379: the same accounts, at another value of the goods. */
+  | 'RETURN_VALUE_NEW'
   /** As above, or with one: there are such documents since. */
   | 'RETURN_GOODS_MOVED';
 
@@ -725,6 +734,7 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   EXEMPTION_ASKED_AGAIN: 'staleCause.exemptionAskedAgain',
   ACCOUNT_RATE_MOVED: 'staleCause.accountRateMoved',
   RETURN_COST_NEW: 'staleCause.returnCostNew',
+  RETURN_VALUE_NEW: 'staleCause.returnValueNew',
   RETURN_GOODS_MOVED: 'staleCause.returnGoodsMoved',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
@@ -736,6 +746,7 @@ const UNEDITED: (StaleCause | undefined)[] = [
   'EXEMPTION_ASKED_AGAIN',
   'ACCOUNT_RATE_MOVED',
   'RETURN_COST_NEW',
+  'RETURN_VALUE_NEW',
   'RETURN_GOODS_MOVED',
 ];
 const isUnedited = (cause: StaleCause | undefined) => UNEDITED.includes(cause);

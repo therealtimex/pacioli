@@ -49,6 +49,12 @@ export const BY_PRICE_NEED = '0.4.76';
  */
 export const WHOLE_CENT_NEED = '0.4.77';
 
+/**
+ * Issue 426: the release that knows a goods return at the average of its own
+ * place. An older one would read it at the average of all.
+ */
+export const INSTEAD_NEED = '0.4.78';
+
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
     fieldname: MIN_APP_VERSION,

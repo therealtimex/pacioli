@@ -21,6 +21,7 @@ import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { isNothing, SHORT, Total } from './quantities';
+import { returnedShipments } from './returnedGoods';
 import { issuedOf, movementsOf, sameTarget } from './receiptUnits';
 import type { IssuedTo } from './receiptUnits';
 import { isAverageRest } from './stockOrder';
@@ -70,7 +71,12 @@ interface Place {
 type Movements = Awaited<ReturnType<typeof movementsOf>>;
 
 /** What the goods at each place were bought at, since they were last at 0. */
-function placesOf(entries: ValuedEntry[], movements: Movements) {
+function placesOf(
+  entries: ValuedEntry[],
+  movements: Movements,
+  /** Each customer's return, and the sale it is of. */
+  sales: Map<string, string>
+) {
   const places = new Map<string, Place>();
   const from = movedFrom(entries, movements);
   const at = (location: string) => {
@@ -86,6 +92,8 @@ function placesOf(entries: ValuedEntry[], movements: Movements) {
       });
     return places.get(location)!;
   };
+  /** What the goods of each sale were bought at. */
+  const soldAt = new Map<string, number[]>();
   for (const [i, e] of entries.entries()) {
     const p = at(e.location);
     const source = sourceOf(e.referenceType, e.referenceName);
@@ -122,11 +130,22 @@ function placesOf(entries: ValuedEntry[], movements: Movements) {
         const price = e.value.float / e.quantity;
         p.prices.set(source, [...(p.prices.get(source) ?? []), price]);
       }
+      // Issue 426: brought to another place than they were sold from, they have
+      // the prices of that place with them.
+      if (isBack && !e.lots?.length) {
+        const prices = soldAt.get(sales.get(e.referenceName) ?? '') ?? [];
+        if (prices.length) p.prices.set(source, prices);
+      }
       if (!isBack) p.left.set(source, (p.left.get(source) ?? 0) + e.quantity);
       else
         for (const l of e.lots ?? [])
           p.left.set(l.source, (p.left.get(l.source) ?? 0) + l.quantity);
     } else if (e.quantity < 0) {
+      if (e.referenceType === ModelNameEnum.Shipment)
+        soldAt.set(e.referenceName, [
+          ...(soldAt.get(e.referenceName) ?? []),
+          ...[...p.prices.values()].flat(),
+        ]);
       const its = e.lot
         ? [
             {
@@ -264,7 +283,7 @@ async function averageRest(
         .map((e) => e.referenceName)
     ),
   ]);
-  const places = placesOf(before, movements);
+  const places = placesOf(before, movements, await returnedShipments(fyo));
   const place = places.get(goods.location);
   if (!place) return null;
   const zero = fyo.pesa(0);
@@ -443,4 +462,9 @@ export async function storedAverageRests(doc: {
 }
 
 /** Asked through this, so that a spec can post as an earlier version did. */
-export const AverageRests = { of: averageRest };
+export const AverageRests = {
+  of: averageRest,
+  /** Issue 379: `worth` is no more than `rows` values rounded once each. */
+  isRounding: (worth: Money, rows: number, decimals: number) =>
+    worth.abs().float <= 0.5 * rows * 10 ** -decimals + 1e-9,
+};

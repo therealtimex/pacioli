@@ -22,6 +22,7 @@ defineProps<{ rests: AverageRestView[]; currency: string | null }>();
       v-if="rests.length === 1"
       :rest="rests[0]"
       :currency="currency"
+      :named="rests[0].isRounding"
     />
     <FirstFive v-else :items="rests">
       <template #default="{ item }">

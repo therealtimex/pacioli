@@ -1890,6 +1890,10 @@ export interface LineValues {
    * back, or a part went to goods sold that it would look for in stock.
    */
   needsNewer?: true;
+  /** Issue 421: by rounding, `out` and this together are the goods' own cost. */
+  rounding?: Money;
+  /** Issue 426: an older version would read what went back otherwise. */
+  isInstead?: true;
   /** Issue 379: the same, of a version that knows no debit note that waits. */
   isHeld?: true;
   /** Issue 379: one that takes such goods at the receipt's average. */
@@ -1920,6 +1924,8 @@ export async function documentLineValues(
     isTrial?: boolean;
     /** Issue 380: what posting leaves without goods, when there is no way. */
     onAlone?: (alone: WorthAlone | null) => void;
+    /** Issue 426: a receipt whose goods can be of several places' prices. */
+    onUnsure?: (receipt: string) => void;
   } = {}
 ): Promise<LineValues[]> {
   const fyo = doc.fyo;
@@ -2565,11 +2571,16 @@ export async function documentLineValues(
             // What is left can be less than nothing by rounding; a return's
             // cost can't: it would post the other way round.
             const rest = left.isNegative() ? zero : left;
+            // Issue 426: no goods, no value: what a place keeps without units
+            // is for the receipt's goods elsewhere, or sold (`AverageStory`).
+            if (isLast && story?.takesRest && rest.gte(other))
+              return rest.sub(other);
             return isRounded && (isLast || isMore) ? rest.sub(other) : leaves;
           };
           const sent = await story?.send(doc, index, at, all, price, fit);
           if (!sent?.leaves) return null;
-          const { own, swaps, leaves, isHeld, waits } = sent;
+          const { own, swaps, leaves, isHeld, waits, isOwnWay } = sent;
+          if (sent.isUnsure) opts.onUnsure?.(rate.receipt);
           const cost = other.add(leaves);
           // Goods that went back before this rule can have left the stock short
           // of it. The last ones then go as they did before.
@@ -2582,7 +2593,7 @@ export async function documentLineValues(
           // So what they left at isn't read for how many of them a bill had.
           const never = sent.never ?? Math.round((all - billed) * 1e6) / 1e6;
           const more = isBilled ? { never } : {};
-          return { own, swaps, cost, isHeld, waits, ...more };
+          return { own, swaps, cost, isHeld, isOwnWay, waits, ...more };
         };
         const goesBack = async () => {
           const priced = await atItsPrice(-qty);
@@ -2616,6 +2627,7 @@ export async function documentLineValues(
                   inOrder: false,
                   swaps: its.swaps,
                   isHeld: its.isHeld,
+                  isOwnWay: its.isOwnWay,
                   own: its.own,
                 },
               };
@@ -2642,6 +2654,7 @@ export async function documentLineValues(
                     needsNewer: Boolean(
                       apart && 'needsNewer' in apart && apart.needsNewer
                     ),
+                    isOwnWay: Boolean(its?.isOwnWay),
                     swaps: [...(apart?.swaps ?? []), ...(its?.swaps ?? [])],
                     own: byLine?.own ?? its?.own,
                   }
@@ -2769,6 +2782,8 @@ export async function documentLineValues(
         }
         // An older version would take them for units that wait.
         if (met) value.isHeld = true;
+        if (apart && 'isOwnWay' in apart && apart.isOwnWay)
+          value.isInstead = true;
         if (apart && (await neverBilledOf(rate.receipt).isByNotes(rateKey)))
           value.byNotes = true;
         value.lot = rate.receipt;
@@ -2826,12 +2841,16 @@ export async function documentLineValues(
             v.apply(key, 0, rest.amount.neg(), { lots });
           } else if (rest?.why === 'asset' || rest?.why === 'before')
             throw await noRestError(rest, goods, refusal);
-          else if (refusal && isRoundedOff(goods, lot, quantity.value, worth)) {
+          else if (
+            !worth.isZero() &&
+            isRoundedOff(goods, quantity.value, worth)
+          ) {
             // Issue 421: sent back in parts, each rounded, the last ones would
-            // cost a little more than is left: then they take just that. Also
-            // with goods elsewhere, or later ones here: this place has none on
-            // that day, and what it takes back is this receipt's own.
+            // cost a little more than is left, or less: they take just that.
+            // Also with goods elsewhere, or later ones here: this place has none
+            // on that day, and what it takes back is this receipt's own.
             value.out = cost.add(worth);
+            value.rounding = worth.neg();
             v.apply(key, 0, worth.neg(), {});
           } else if (refusal) throw await noRestError(rest, goods, refusal);
         }
@@ -2976,33 +2995,33 @@ export async function documentLineValues(
   }
 
   /**
-   * No goods are left at that place, and their value is below nothing by no
-   * more than what rounding each of its outflows can have made. Only of a
-   * receipt (`lot`) with a bill for goods still to come: its VAT is on the goods
-   * that came since issue 421, so before it nothing was rounded.
+   * No goods are left at that place, and what is left of their value, or is
+   * missing, is no more than rounding can have made. Each row there since the
+   * place was last without goods (then the value was settled) rounds its value
+   * once, by half the smallest unit at most: what went out, this document's own
+   * lines, and what a bill put on the goods. What came in is a whole price for all of it,
+   * so it is no difference between what the parts and all of them cost.
    */
   function isRoundedOff(
-    {
-      item,
-      location,
-      batch,
-    }: { item: string; location: string; batch: string },
-    lot: string,
+    goods: { item: string; location: string; batch: string },
     quantity: number,
     worth: Money
   ): boolean {
-    const its = others.filter(
-      (e) => e.item === item && (e.batch || '') === batch
-    );
-    const isByLine = its.some((e) =>
-      e.lots?.some((l) => l.vatByLine && l.source === lot)
-    );
-    if (!isByLine) return false;
-    const parts = its.filter(
-      (e) => e.quantity < 0 && e.location === location
+    if (!isNothing(quantity, 1)) return false;
+    const isIts = (e: { item: string; batch?: string | null }) =>
+      e.item === goods.item && (e.batch || '') === goods.batch;
+    let units = 0;
+    let rows = 0;
+    for (const e of others) {
+      if (!isIts(e) || e.location !== goods.location || e.date > date) continue;
+      units += e.quantity;
+      if (e.quantity <= 0) rows += 1;
+      if (isNothing(Math.abs(units), 1)) rows = 0;
+    }
+    rows += lines.filter(
+      (l) => isIts(l) && l.toLocation === goods.location
     ).length;
-    const most = Math.min(5.5, 1 + 0.5 * (parts + 1)) * 10 ** -v.decimals;
-    return isNothing(quantity, 1) && worth.abs().float <= most;
+    return AverageRests.isRounding(worth, rows, v.decimals);
   }
 
   /** Issue 404: why the return can't post, and the way on. */
@@ -3172,7 +3191,10 @@ export async function assertOutflowsPostable(doc: Doc): Promise<void> {
  * Issue 380: the value a goods return, posted now, leaves where no goods are,
  * or null. Only when there is no way around it: else posting is refused.
  */
-export async function worthAloneOf(doc: Doc): Promise<WorthAlone | null> {
+export async function worthAloneOf(
+  doc: Doc,
+  onUnsure?: (receipt: string) => void
+): Promise<WorthAlone | null> {
   const getLines = (
     doc as unknown as { _getTransferDetails?: () => TransferLine[] }
   )._getTransferDetails;
@@ -3182,7 +3204,7 @@ export async function worthAloneOf(doc: Doc): Promise<WorthAlone | null> {
   let alone: WorthAlone | null = null;
   const onAlone = (x: WorthAlone | null) => (alone = x);
   try {
-    const how = { posting: true, onAlone };
+    const how = { posting: true, onAlone, onUnsure };
     await documentLineValues(doc, getLines.call(doc), how);
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;

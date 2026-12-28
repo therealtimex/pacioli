@@ -81,6 +81,11 @@ export interface AverageRestView {
   each?: string;
   /** Some were used, not sold: the Human asks the accountant. */
   ask?: true;
+  /**
+   * Issue 379: only rounding, of the last units there: they take the value
+   * that is left, more or less than their price. `account` takes it.
+   */
+  isRounding?: true;
 }
 
 /**
@@ -2182,6 +2187,8 @@ export interface GoodsBackView {
   wentBackOn?: string;
   /** Issue 380: `return`: what stays off after it, each in words. */
   stays?: StaysView[];
+  /** Issue 426: `return`: no paper says which place's goods they were. */
+  unsure?: { en: string; vi: string; pl: string };
   /** Issue 379: `return`: a debit note for goods at another price waits. */
   waiting?: { notes: string[]; words: { en: string; vi: string; pl: string } };
 }
@@ -2762,6 +2769,8 @@ export type StaleCause =
   /** Issue 404: a goods return that an earlier version posted without a
    * difference to the goods' cost; no document of the goods since. */
   | 'RETURN_COST_NEW'
+  /** Issue 379: the same accounts, at another value of the goods. */
+  | 'RETURN_VALUE_NEW'
   /** As above, or with one: there are such documents since. */
   | 'RETURN_GOODS_MOVED';
 

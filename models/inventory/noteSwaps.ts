@@ -25,6 +25,7 @@ import {
 } from './billInParts';
 import type { RunsByLine } from './billInParts';
 import { SOLD } from './billParts';
+import type { PostedAt } from './averagePrices';
 import type { UnitEvent } from './billParts';
 import type { GonePart } from './goneGoods';
 import { PriceStory } from './linePrices';
@@ -435,6 +436,10 @@ async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
  * Issue 379: debit notes, being posted, that wait beside goods at another price
  * that no bill was for. An older version reads what posts after them wrongly.
  */
+/** Issue 426: notes and bills that tell the goods of several places apart. */
+const byPlace = new WeakSet<Doc>();
+export const isByPlace = (doc: Doc) => byPlace.has(doc);
+
 const held = new WeakSet<Doc>();
 export const isHeld = (note: Doc) => held.has(note);
 
@@ -472,6 +477,7 @@ async function byReceipt(note: Invoice): Promise<NoteSwap[]> {
       if (story?.isHeld) held.add(note);
     }
     if (!note.isReturn) out.push(...((await story?.close(note)) ?? []));
+    if (story?.isOwnWay) byPlace.add(note);
   }
   return out;
 }
@@ -875,6 +881,65 @@ export async function storedSwaps(doc: Doc): Promise<NoteSwap[]> {
     out.set(line, at);
   }
   return [...out.values()];
+}
+
+/**
+ * Issue 426: what a posted document put on a receipt's goods at each location,
+ * and on those that are gone, as its rows say. Null when one of its lines did
+ * it for another receipt, too.
+ */
+export async function swapsAt(
+  doc: Doc,
+  receipt: string,
+  { item, batch }: { item: string; batch: string },
+  /** A bill for the receipt: with what it put on the goods itself. */
+  isBill = false
+): Promise<PostedAt | null> {
+  const all = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['value', 'lots', 'item', 'batch', 'location'],
+    filters: {
+      referenceType: doc.schemaName,
+      referenceName: doc.name!,
+      quantity: ['in', [0]],
+    },
+  })) as Row[];
+  const rows = all.flatMap((r) => {
+    const [lot] = parseLots(r.lots) ?? [];
+    return lot?.swap ? [{ r, lot, swap: lot.swap }] : [];
+  });
+  const at = new Map<string, number>();
+  const isIts = (r: Row) => r.item === item && String(r.batch || '') === batch;
+  const add = (r: Row) => {
+    const place = String(r.location);
+    at.set(place, (at.get(place) ?? 0) + Number(r.value ?? 0));
+  };
+  const own = sourceOf(ModelNameEnum.PurchaseReceipt, receipt);
+  // The bill can have another receipt, made from it: that has rows of its own.
+  if (isBill)
+    for (const r of all) {
+      const lots = parseLots(r.lots);
+      if (isIts(r) && !isSwap(lots) && lots?.[0]?.source === own) add(r);
+    }
+  // The last row of a swap has its units, and its receipt.
+  const its = new Map<number, Set<string>>();
+  for (const { swap, lot } of rows)
+    if (swap.units)
+      its.set(
+        swap.line,
+        (its.get(swap.line) ?? new Set<string>()).add(lot.source)
+      );
+  let sum = 0;
+  for (const { r, swap } of rows) {
+    const line = lineOf(doc, swap.line);
+    if (line?.item !== item || (line.batch || '') !== batch) continue;
+    const from = its.get(swap.line);
+    if (!from?.has(own)) continue;
+    if (from.size > 1) return null;
+    sum += Number(r.value ?? 0);
+    for (const x of swap.gone ?? []) sum += Number(x.amount);
+    if (isIts(r)) add(r);
+  }
+  return { at, all: sum };
 }
 
 /** What was put on accounts, without what those moved. */

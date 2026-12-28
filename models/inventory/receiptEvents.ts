@@ -330,6 +330,8 @@ export async function receiptEvents(
   /** Issue 355: those that didn't go back, wherever they are. */
   const kept = new Map<string, number>();
   const carried = new Map<string, { place: string; units: number }[]>();
+  /** Issue 426: what each sale took, of any lot, less what came back. */
+  const taken = new Map<string, { place: string; units: number }[]>();
   const add = (m: Map<string, number>, k: string, n: number) =>
     m.set(k, round((m.get(k) ?? 0) + n));
   const priced = new Set<string>();
@@ -476,21 +478,68 @@ export async function receiptEvents(
         if (same) same.units = round(same.units + e.quantity);
         else openAt.set(key, [...its, { price, units: e.quantity }]);
       } else if (e.referenceType === ModelNameEnum.Shipment) {
-        for (const l of e.lots ?? []) {
-          const by = outOf(returns.get(e.referenceName) ?? '', at(l.source));
-          const units = Math.min(l.quantity, sold.get(key + by) ?? 0);
+        const sale = returns.get(e.referenceName) ?? '';
+        // Issue 426: brought to another place than they were sold from: a lot
+        // of their own there. What the sale took last comes back first.
+        const lot = sourceOf(e.referenceType, e.referenceName);
+        let left =
+          e.lots?.length || !opts.byPrice || !isAverage ? 0 : e.quantity;
+        for (const x of [
+          ...(taken.get(`${sale}\u0000${key}`) ?? []),
+        ].reverse()) {
+          const units = Math.min(left, x.units);
           if (!(units > 0)) continue;
+          x.units = round(x.units - units);
+          left = round(left - units);
+          const by = outOf(sale, x.place);
+          const its = Math.min(units, sold.get(key + by) ?? 0);
+          if (!(its > 0)) continue;
           tell(key, {
             kind: 'back',
-            place: at(l.source),
+            place: at(lot),
+            units: its,
+            from: SOLD,
+            by,
+            with: lot,
+            day: e.date,
+          });
+          add(sold, key + by, -its);
+          add(held, id(lot), its);
+        }
+        const comesBack = (source: string, place: string, n: number) => {
+          const by = outOf(sale, place);
+          const units = Math.min(n, sold.get(key + by) ?? 0);
+          if (!(units > 0)) return;
+          tell(key, {
+            kind: 'back',
+            place: at(source),
             units,
             from: SOLD,
             by,
-            with: sourceOf(e.referenceType, e.referenceName),
+            with: lot,
             day: e.date,
           });
           add(sold, key + by, -units);
-          add(held, id(l.source), units);
+          add(held, id(source), units);
+        };
+        for (const l of e.lots ?? []) {
+          const its = taken.get(`${sale}\u0000${key}`) ?? [];
+          let short = l.quantity;
+          const takes = (x: { units: number }) => {
+            const units = Math.min(short, x.units);
+            x.units = round(x.units - units);
+            short = round(short - units);
+            return units;
+          };
+          const mine = its.filter((x) => x.place === at(l.source));
+          const isPriced = opts.byPrice && isAverage;
+          for (const x of isPriced ? mine : mine.slice(0, 1)) takes(x);
+          comesBack(l.source, at(l.source), l.quantity);
+          // Issue 426: an earlier return to another place has had some of
+          // those: then it is others of the sale that come back here.
+          if (!isPriced || !mine.length) continue;
+          for (const x of [...its].reverse())
+            comesBack(l.source, x.place, takes(x));
         }
       } else if (movement) {
         const lot = sourceOf(ModelNameEnum.StockMovement, e.referenceName);
@@ -641,6 +690,11 @@ export async function receiptEvents(
       )
         unknown.add(key);
       for (const l of e.lots ?? []) {
+        if (e.referenceType === ModelNameEnum.Shipment) {
+          const k = `${e.referenceName}\u0000${key}`;
+          const its = { place: at(l.source), units: l.quantity };
+          taken.set(k, [...(taken.get(k) ?? []), its]);
+        }
         const units = Math.min(l.quantity, held.get(id(l.source)) ?? 0);
         if (!(units > 0)) continue;
         const place = at(l.source);

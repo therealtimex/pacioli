@@ -365,6 +365,7 @@ import {
   StaleExemption,
   StaleWhy,
   whyFields,
+  batchReturnCause,
   whyStale,
 } from './staleCause';
 import { credentialNameOf, credentialRecordOf } from './personCredential';
@@ -5228,7 +5229,16 @@ export async function findBatchItemFor(
             documentContentOf(args.currentContent)?.einvoice
           ),
           directionCorrected: directionCorrected(item, args.currentContent),
-          why: whyStale(item, args.currentContent, true),
+          why:
+            whyStale(item, args.currentContent, true) ??
+            (await batchReturnCause(
+              fyo,
+              { snapshot: item.snapshot, requestedAt: batch.requestedAt },
+              args.currentContent,
+              (await getBatchItems(fyo, batch.id))
+                .filter((i) => i.id !== item.id && !i.consumedAt)
+                .map((i) => i.snapshot)
+            )),
         });
       } else {
         // Saved since: which came first, the request or the date (issue 407:

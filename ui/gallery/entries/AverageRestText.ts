@@ -11,6 +11,7 @@ const rest = {
   diff: '50000.00',
   account: '632 - Cost of goods sold',
   left: 0,
+  isRounding: undefined as true | undefined,
 };
 const text = (more: Partial<typeof rest> = {}, named = false) =>
   h(AverageRestText, { rest: { ...rest, ...more }, currency: 'VND', named });
@@ -34,6 +35,32 @@ export default defineEntry({
       kind: 'other',
       label: 'One of several',
       render: () => text({}, true),
+    },
+    {
+      id: 'rounded',
+      kind: 'other',
+      label: 'Only rounding, more',
+      render: () =>
+        text({
+          credit: '36666.00',
+          books: '36671.00',
+          diff: '5.00',
+          account: '3389 - Goods received, not yet invoiced',
+          isRounding: true,
+        }),
+    },
+    {
+      id: 'rounded-less',
+      kind: 'other',
+      label: 'Only rounding, less',
+      render: () =>
+        text({
+          credit: '36669.00',
+          books: '36661.00',
+          diff: '-8.00',
+          account: '3389 - Goods received, not yet invoiced',
+          isRounding: true,
+        }),
     },
     {
       id: 'long',

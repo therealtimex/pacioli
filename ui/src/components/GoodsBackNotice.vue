@@ -44,7 +44,9 @@ const documents = (n: GoodsBack) => [
   })),
 ];
 const isAttention = computed(() =>
-  props.notes.some((n) => n.above || n.waiting || n.stays || n.kind === 'note')
+  props.notes.some(
+    (n) => n.above || n.waiting || n.stays || n.unsure || n.kind === 'note'
+  )
 );
 /** None of what it is about has gone back in the books yet. */
 const isToCome = (n: GoodsBack) =>
@@ -126,6 +128,12 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
         data-test="goods-back-stays"
       >
         {{ s.words[session.lang] ?? s.words.en }}
+      </p>
+      <p v-if="n.unsure" class="mt-1 break-words" data-test="goods-back-unsure">
+        <LinkedText
+          :text="n.unsure[session.lang] ?? n.unsure.en"
+          :documents="documents(n)"
+        />
       </p>
     </div>
   </Notice>

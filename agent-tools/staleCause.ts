@@ -3,7 +3,8 @@
  * prove it. Two causes used to read as an edit, or as an earlier document
  * that isn't posted: an update of Pacioli after which approvals cover more,
  * and an exchange rate that other entries moved. Issue 404: and a goods return
- * that this version posts with a difference that earlier ones didn't have.
+ * that this version posts with a difference that earlier ones didn't have, or
+ * (issue 379) at another value.
  *
  * Only words and the pages read this. Whether an approval covers a draft is
  * `contentMatches` alone, and nothing here is stored, hashed or signed.
@@ -53,6 +54,8 @@ const WORDS: Record<StaleCause, string> = {
     "Nobody edited the document. A line without exchangeRate goes at its account's rate, and entries posted or cancelled since the request changed that rate",
   RETURN_COST_NEW:
     "Nobody edited the document. It was asked for with an earlier version of Pacioli, and this version posts this goods return differently: the goods stood in the books at another cost than the receipt's price, and that difference now goes to the cost of the goods sold or used. Earlier versions left it in stock or on goods received, not yet invoiced (3389)",
+  RETURN_VALUE_NEW:
+    'Nobody edited the document. It was asked for with an earlier version of Pacioli, and this version works out the value of the goods that go back differently',
   RETURN_GOODS_MOVED:
     'Nobody edited the document. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed',
 };
@@ -308,8 +311,32 @@ export async function staleCauseNow(
 }
 
 /**
+ * Issue 379: as `staleCauseNow`, for an unedited goods return of a batch.
+ * `others`: what else the batch has that isn't posted. One of the same goods is
+ * posted first, so the return can post otherwise only because of that.
+ */
+export async function batchReturnCause(
+  fyo: Fyo,
+  stored: { snapshot: Content; requestedAt: string | null },
+  current: Content,
+  others: Content[]
+): Promise<StaleWhy | null> {
+  const goodsOf = (c: Content) =>
+    ((documentContentOf(c)?.items ?? []) as { item?: string }[]).map((l) =>
+      String(l.item)
+    );
+  const mine = new Set(goodsOf(current));
+  if (others.some((c) => goodsOf(c).some((g) => mine.has(g)))) return null;
+  if (!stored.requestedAt) return null;
+  const { snapshot, requestedAt } = stored;
+  const cause = await returnCause(fyo, snapshot, requestedAt, current);
+  return cause && { cause };
+}
+
+/**
  * Issue 404: a goods return to a supplier that nobody edited and that now
- * writes to one more account, the difference to the goods' cost. No document
+ * writes to one more account, the difference to the goods' cost, or (issue 379)
+ * other amounts to the same accounts. No document
  * of these goods since the request: then it is the version that asked.
  */
 async function returnCause(
@@ -334,7 +361,42 @@ async function returnCause(
   );
   if (await goodsMovedSince(fyo, goods, requestedAt))
     return 'RETURN_GOODS_MOVED';
-  return now.size > then.size ? 'RETURN_COST_NEW' : null;
+  if (await settingsSavedSince(fyo, goods, requestedAt)) return null;
+  if (!(await isUpdatedSince(fyo, requestedAt))) return null;
+  return now.size > then.size ? 'RETURN_COST_NEW' : 'RETURN_VALUE_NEW';
+}
+
+/** The patch whose run is the update's time (backend/patches/index.ts). */
+export const RETURNS_WORKED = 'returnsWorked426';
+/** Whether an earlier version asked: this file was updated since. */
+async function isUpdatedSince(fyo: Fyo, at: string): Promise<boolean> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
+    fields: ['created'],
+    filters: { name: RETURNS_WORKED },
+  })) as { created?: string | null }[];
+  return Date.parse(String(row?.created ?? '')) > Date.parse(at);
+}
+
+/** Whether what a value also depends on was saved since: then it can be that. */
+async function settingsSavedSince(
+  fyo: Fyo,
+  goods: string[],
+  at: string
+): Promise<boolean> {
+  const modified = ['>=', new Date(at).toISOString()];
+  for (const [schemaName, filters] of [
+    [ModelNameEnum.Tax, { modified }],
+    [ModelNameEnum.Item, { modified, name: ['in', goods] }],
+    [
+      'SingleValue',
+      { modified, parent: ['in', ['InventorySettings', 'AccountingSettings']] },
+    ],
+  ] as [string, QueryFilter][])
+    if (
+      (await fyo.db.getAllRaw(schemaName, { fields: ['name'], filters })).length
+    )
+      return true;
+  return false;
 }
 
 const STOCK = [

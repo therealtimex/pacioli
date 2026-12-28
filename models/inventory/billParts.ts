@@ -184,6 +184,8 @@ export interface PlacedRun {
 
 /** Units one document took, and how many of them, together, are billed. */
 interface Out {
+  /** Which outflow it is, of all in the order they were added. */
+  nr: number;
   by: string;
   units: number;
   billed: number;
@@ -223,7 +225,7 @@ const rankOf = (p: { place: string; inStock: boolean }) =>
 export const rankOfGone = (place: string) => rankOf({ place, inStock: false });
 
 /** At average cost all goods at one location have one cost, whatever lot. */
-const locationOf = (place: string) =>
+export const locationOf = (place: string) =>
   place.startsWith('["stock"')
     ? String((JSON.parse(place) as string[])[1])
     : place;
@@ -274,6 +276,7 @@ export class BillParts {
    */
   private short = new Map<string, number>();
   private back = '';
+  private outs = 0;
   /** First in, first out, per location: billed, on no units there. */
   private waiting = new Map<string, { day: string; billed: number }[]>();
 
@@ -347,6 +350,7 @@ export class BillParts {
         this.gone.set(e.to, [
           ...(this.gone.get(e.to) ?? []),
           {
+            nr: this.outs++,
             by: e.by ?? '',
             units: total(took.map((r) => r.units)),
             billed: total(took.map((r) => r.units * r.billed)),
@@ -356,9 +360,7 @@ export class BillParts {
       }
       case 'back': {
         // At what is on the units of its own sale now (issue 312).
-        const at = this.gone
-          .get(e.from)
-          ?.find((x) => x.units > 0 && (!e.by || x.by === e.by));
+        const at = this.outOf(e);
         if (!at) return null;
         const units = Math.min(e.units, at.units);
         const each = at.billed / at.units;
@@ -391,6 +393,53 @@ export class BillParts {
     const share = Math.max(0, 1 - units / all);
     for (const r of runs) r.billed = round(r.billed * share);
     for (const x of outs) x.billed = round(x.billed * share);
+  }
+
+  /** The outflow whose units a customer brings back, and how many it has. */
+  outOf(e: UnitEvent & { kind: 'back' }): Out | undefined {
+    return this.gone
+      .get(e.from)
+      ?.find((x) => x.units > 0 && (!e.by || x.by === e.by));
+  }
+
+  /**
+   * Issue 426, at average cost: the `there` units in stock at `location`, by
+   * lot, and all of the outflows that `isIts` tells. Changes nothing here.
+   */
+  allAt(
+    location: string | null,
+    there: number,
+    isIts: (nr: number) => boolean
+  ): PlacedBill {
+    const out: PlacedBill = { stock: new Map(), gone: new Map() };
+    // Goods that went back are off their receipt's lot, also where only moved
+    // ones were left.
+    const lots = total(
+      [...this.stock].map(([place, runs]) =>
+        locationOf(place) === location ? total(runs.map((r) => r.units)) : 0
+      )
+    );
+    for (const [place, runs] of this.stock) {
+      const its = total(runs.map((r) => r.units));
+      const units = lots > 0 ? round((its * there) / lots) : 0;
+      if (units > 0 && locationOf(place) === location)
+        out.stock.set(place, {
+          units,
+          runs: [{ units, billed: units, behind: 0 }],
+        });
+    }
+    const places = [...this.gone.keys()].sort(
+      (a, b) => rankOfGone(a) - rankOfGone(b)
+    );
+    for (const place of places) {
+      const outs = new Map<string, number>();
+      for (const { nr, by, units } of this.gone.get(place)!)
+        if (units > 0 && isIts(nr))
+          outs.set(by, round((outs.get(by) ?? 0) + units));
+      const units = total(outs.values());
+      if (units > 0) out.gone.set(place, { units, outs });
+    }
+    return out;
   }
 
   /** Units in a lot at a place. */
