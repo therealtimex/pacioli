@@ -4,7 +4,8 @@
  * languages, `message` is the English for the agent.
  */
 import { formatUnits, Units, ZERO } from '../decimal';
-import { Cause, FiledLater, Higher, ROUNDING } from './filedLater';
+import { lineOf } from './filedAnswers';
+import { Cause, FiledLater, Higher, LateItem, ROUNDING } from './filedLater';
 import { High, highSaid, netSaid, openSaid } from './filedHigh';
 import {
   filedDifference,
@@ -480,6 +481,23 @@ const higherIn = (x: FiledLater) => {
     ...askedOf('against'),
   };
 };
+
+/**
+ * A document entered late for a period before, for [38] (`favour`) or [37]:
+ * what of it no filed return has, and the returns that it counts on.
+ */
+export const lateSaid = ({ of, period, way, vat, left, on }: LateItem) => ({
+  of,
+  period,
+  way,
+  vat: money(vat),
+  left: money(left),
+  on: on.map((x) => ({
+    period: x.period,
+    line: lineOf(x.way),
+    vat: money(x.vat),
+  })),
+});
 
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {

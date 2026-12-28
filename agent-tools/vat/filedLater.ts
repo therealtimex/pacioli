@@ -122,6 +122,8 @@ export interface LateItem {
   /** What it counts on the return, and what of it no filed return has. */
   vat: Units;
   left: Units;
+  /** The filed returns that it counts on; not said where none can tell. */
+  on: { period: string; way: Way; vat: Units }[];
 }
 /** What of a period no document says: a supplementary return, a rounding. */
 const REST_OF = 'rest/';
@@ -155,6 +157,8 @@ export interface VatBooks {
   declaredIn?: (period: string) => Units;
   /** What the filed returns have in [37] and [38] above what they were told. */
   higher?: Higher;
+  /** Gets every document of a period before, also with nothing left of it. */
+  late?: LateItem[];
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
 }
@@ -1089,19 +1093,23 @@ export function itemsLeft(
   period: string,
   left: Both,
   papers: OnePaper[],
-  parts: AnswerPart[]
+  parts: PartOn[],
+  /** Gets all of them, also those with nothing left. */
+  every?: LateItem[]
 ): LateItem[] {
   return WAYS.flatMap((way) => {
     const its = papers.flatMap((x): (LateItem & { names: string[] })[] => {
       const vat = twoWays(x.input - x.output)[way];
       return vat > ZERO
-        ? [{ of: x.of, names: x.names, period, way, vat, left: vat }]
+        ? [{ of: x.of, names: x.names, period, way, vat, left: vat, on: [] }]
         : [];
     });
     for (const part of parts) {
       if (part.way !== way || part.period !== period) continue;
       const one = its.find((x) => x.names.includes(part.of));
-      if (one) one.left = above(one.left - vatOf(part));
+      if (!one) continue;
+      one.left = above(one.left - vatOf(part));
+      one.on.push({ period: part.in, way, vat: vatOf(part) });
     }
     let over = above(sum(its.map((x) => x.left)) - left[way]);
     for (const x of its) {
@@ -1110,21 +1118,36 @@ export function itemsLeft(
       over -= less;
     }
     const rest = left[way] - sum(its.map((x) => x.left));
-    return [
-      ...its
-        .filter((x) => x.left > ZERO)
-        .map(({ of, vat, left }) => ({ of, period, way, vat, left })),
-      ...(rest > ZERO
-        ? [{ of: `${REST_OF}${period}`, period, way, vat: rest, left: rest }]
-        : []),
-    ];
+    const all: LateItem[] = its.map(({ of, vat, left, on }) => ({
+      of,
+      period,
+      way,
+      vat,
+      left,
+      on,
+    }));
+    if (rest > ZERO)
+      all.push({
+        of: `${REST_OF}${period}`,
+        period,
+        way,
+        vat: rest,
+        left: rest,
+        on: [],
+      });
+    every?.push(...all);
+    return all.filter((x) => x.left > ZERO);
   });
 }
+/** A part, and the return that it is on. */
+type PartOn = AnswerPart & { in: string };
 /** What the filed returns had, by document. */
-const partsHad = (all: FiledReturn[]) =>
+const partsHad = (all: FiledReturn[]): PartOn[] =>
   all.flatMap((x) => {
     const by = told(x);
-    return WAYS.flatMap((way) => by[way].parts);
+    return WAYS.flatMap((way) =>
+      by[way].parts.map((part) => ({ ...part, in: x.period }))
+    );
   });
 
 const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
@@ -1264,7 +1287,8 @@ export async function laterOf(
     period,
     left,
     since?.papers ?? [],
-    partsHad(filed.all)
+    partsHad(filed.all),
+    books.late
   );
   const later = withHigher(one, { ...base, ...left, items }, books);
   const any =
@@ -1325,6 +1349,13 @@ async function unrecordedLater(
           takenBy(all, { period: key, from: start }, base.root),
           { root: 0, less: ZERO }
         );
+        const items = itemsLeft(
+          key,
+          left,
+          since.papers,
+          partsHad(all),
+          books.late
+        );
         if (left.causes.length || since.noDong)
           out.push(
             withHigher(
@@ -1338,7 +1369,7 @@ async function unrecordedLater(
                 unrecorded: next.period,
                 ...(since.noDong ? { noDong: since.noDong } : {}),
                 ...left,
-                items: itemsLeft(key, left, since.papers, partsHad(all)),
+                items,
               },
               books
             )

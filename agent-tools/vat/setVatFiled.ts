@@ -63,11 +63,16 @@ import { mostNamed, returnLines, ReturnRead } from './filedLater';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
 import {
+  AnswerPart,
   answersIn,
   ASKED_LINES,
   AskedLine,
+  ELSE,
   FiledAnswers,
+  IMPORTS,
+  SLIPS,
   sumOf,
+  vatOf,
 } from './filedAnswers';
 
 const KEY = 'vatFiled';
@@ -263,6 +268,14 @@ interface OwnReturn extends ReturnRead {
   indicators: { id: string; value: unknown; source?: unknown }[];
   issues: Issue[];
   choices: { fctContractors: unknown };
+  /** The documents that its [37] and [38] can be for (filedIssues.ts). */
+  lateDocuments?: LateDocument[];
+}
+interface LateDocument {
+  of: string;
+  period: string;
+  way: string;
+  vat: string;
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -312,7 +325,7 @@ async function snapshotOf(
   given: FiledSnapshot['given'],
   /** Worked out already, by nothing given and with no record of its own. */
   ready?: OwnReturn
-): Promise<FiledSnapshot> {
+): Promise<{ snapshot: FiledSnapshot; late: LateDocument[] }> {
   const ctx = readingWith(
     { fyo, store: new AgentCallStore(fyo) },
     {
@@ -374,7 +387,7 @@ async function snapshotOf(
   const in37 = [...(await carLimitAnswers(fyo)).values()]
     .flatMap((a) => a.counts)
     .filter((c) => c.line === '37' && (c.enteredIn ?? c.period) === g.period);
-  return {
+  const snapshot: FiledSnapshot = {
     ...at,
     given,
     contractors: ret.choices.fctContractors,
@@ -422,6 +435,7 @@ async function snapshotOf(
       ? { slips: its.map((s) => ({ slip: s.paper, vat: money(s.vat) })) }
       : {}),
   };
+  return { snapshot, late: ret.lateDocuments ?? [] };
 }
 
 /** The lines beside [40], [42] and [43] that matter for this return. */
@@ -586,7 +600,7 @@ export async function vatFiledPage(
     return { ...page, now: null, ...recorded };
   let snapshot: FiledSnapshot;
   try {
-    snapshot = await snapshotOf(fyo, g, {}, g.record ? undefined : ret);
+    ({ snapshot } = await snapshotOf(fyo, g, {}, g.record ? undefined : ret));
   } catch (e) {
     // The return says itself why it can't be worked out.
     if (e instanceof AgentToolError) return { ...page, now: null, ...recorded };
@@ -698,6 +712,51 @@ async function checkedSlips(
   return out;
 }
 
+const saysMore = ({ answers }: VatFiledInput) =>
+  ASKED_LINES.some((line) => !!answers?.[line]);
+
+/** A document that the return can have, and no more than all of it. */
+function checkPart(
+  field: string,
+  x: AnswerPart,
+  snapshot: FiledSnapshot,
+  late: LateDocument[]
+) {
+  if (x.of === ELSE) return;
+  const imports =
+    x.way === 'favour'
+      ? [snapshot.imports, snapshot.importsAsked]
+      : [snapshot.importsBack, snapshot.importsBackAsked];
+  const slips =
+    x.way === 'favour'
+      ? [...(snapshot.importsLeft ?? []).map((s) => s.vat), snapshot.slipsAsked]
+      : [];
+  const most =
+    x.of === IMPORTS
+      ? imports.reduce((n: Units, v) => n + u(v), ZERO)
+      : x.of === SLIPS
+      ? slips.reduce((n: Units, v) => n + u(v), ZERO)
+      : u(
+          late.find(
+            (d) => d.of === x.of && d.period === x.period && d.way === x.way
+          )?.vat
+        );
+  if (most === ZERO)
+    throw refuse(
+      field,
+      `${x.of} isn't something that this return can have. Open the page again.`,
+      'CONFLICT',
+      { reason: 'ANSWER_NOT_KNOWN', of: x.of }
+    );
+  if (vatOf(x) > most)
+    throw refuse(
+      field,
+      `${x.of} counts ${money(most)} on a return, not ${money(vatOf(x))}.`,
+      'VALIDATION_ERROR',
+      { reason: 'ANSWER_AT_MOST', of: x.of, atMost: money(most) }
+    );
+}
+
 /**
  * What the owner says [37] and [38] were for: with the figure they have to come
  * to it, less a car's part. "I don't know" is no answer, so it isn't given.
@@ -705,7 +764,8 @@ async function checkedSlips(
 function checkedAnswers(
   input: VatFiledInput,
   row: { figures: FiledFigures; snapshot: FiledSnapshot | null },
-  follows: FiledRow | null
+  follows: FiledRow | null,
+  late: LateDocument[]
 ): FiledAnswers {
   const out: FiledAnswers = {};
   for (const line of ASKED_LINES) {
@@ -730,6 +790,7 @@ function checkedAnswers(
     const keys = parts.map((x) => JSON.stringify([x.of, x.period, x.way]));
     if (new Set(keys).size < keys.length)
       throw refuse(field, `One document is given twice for [${line}].`);
+    for (const x of parts) checkPart(field, x, row.snapshot, late);
     const figure = lineOr0(row, line);
     const most = line === '37' ? figure - u(row.snapshot.car37) : figure;
     const all = sumOf(line, parts);
@@ -885,14 +946,25 @@ export async function setVatFiled(
         );
       filedOn = checkDay(g, input, follows);
       figures = checkedFigures(input.figures, g.only43);
-      if (kind === 'corrected') snapshot = follows?.snapshot ?? null;
-      else if (!g.only43)
-        snapshot = await snapshotOf(fyo, g, {
-          ...(input.carriedForwardIn
-            ? { carriedForwardIn: input.carriedForwardIn }
-            : {}),
-          ...(input.takenOver ? { takenOver: input.takenOver } : {}),
-        });
+      const now = async () =>
+        g.only43
+          ? null
+          : snapshotOf(fyo, g, {
+              ...(input.carriedForwardIn
+                ? { carriedForwardIn: input.carriedForwardIn }
+                : {}),
+              ...(input.takenOver ? { takenOver: input.takenOver } : {}),
+            });
+      let late: LateDocument[] = [];
+      if (kind === 'corrected') {
+        snapshot = follows?.snapshot ?? null;
+        // Answered later: also for what was entered since.
+        if (snapshot && saysMore(input)) late = (await now())?.late ?? [];
+      } else {
+        const own = await now();
+        snapshot = own?.snapshot ?? null;
+        late = own?.late ?? [];
+      }
       // The same [24a] as before has the same slips, whatever came since.
       const known = follows && slipsKnown(follows);
       if (snapshot && known && figures['24a'] === follows?.figures['24a'])
@@ -902,7 +974,7 @@ export async function setVatFiled(
           ? follows?.kept ?? ''
           : JSON.stringify(snapshot ?? (await keptNow(fyo)));
       slips = await checkedSlips(fyo, g, input, figures, follows);
-      answers = checkedAnswers(input, { figures, snapshot }, follows);
+      answers = checkedAnswers(input, { figures, snapshot }, follows, late);
       if (snapshot) {
         checkAsked(await askedLines(fyo, g, snapshot), figures);
         checkShown(input, { figures, snapshot });

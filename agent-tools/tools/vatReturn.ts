@@ -139,12 +139,14 @@ import {
   higherIssues,
   laterIssues,
   leftOutIssues,
+  lateSaid,
 } from '../vat/filedIssues';
 import {
   filedLater,
   importsFiled,
   higherOf,
   importsPartly,
+  LateItem,
   laterOf,
   ReturnRead,
 } from '../vat/filedLater';
@@ -2638,6 +2640,7 @@ export const getVatReturnTool: ReadTool & {
       periodStart,
       declaredIn,
       higher,
+      late: [] as LateItem[],
     };
     // [22] from the books has what was entered late already.
     const chained = foreignBooks || st[22] !== null;
@@ -2935,6 +2938,9 @@ export const getVatReturnTool: ReadTool & {
       indicators,
       // Issue 403: this return as the owner recorded it. No line above has it.
       ...(ownRecord ? { filed: filedSaid(ownRecord) } : {}),
+      ...(vatBooks.late.length
+        ? { lateDocuments: vatBooks.late.map(lateSaid) }
+        : {}),
       // #128 (task fc1): where fctContractors came from, and the picker.
       choices: { note: VAT_FCT_CHOICES_NOTE, fctContractors: fctChoice },
       fctCandidates,

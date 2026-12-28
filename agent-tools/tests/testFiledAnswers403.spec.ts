@@ -29,8 +29,16 @@ async function begin(t: test.Test, line: Line) {
     t.equal(r.status, 200, `${x[0]} recorded ${r.payload?.error ?? ''}`);
   };
   /** A bill for [38], or a sale for [37]. */
-  const late = (n: number, day: string) =>
-    line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day);
+  const late = async (n: number, day: string) => {
+    await (line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day));
+  };
+  /** The late documents that a return can have: [name, left, counts on]. */
+  const docs = async (period: string) =>
+    ((await c.read(period)).ret.lateDocuments ?? []).map((x: Any) => [
+      x.of,
+      Number(x.left) / 1e6,
+      x.on.map((o: Any) => [o.period, o.line, Number(o.vat) / 1e6]),
+    ]) as [string, number, Any[]][];
   /** What a return names: [period, amount]. */
   const named = async (period: string) => {
     const x = (await c.read(period)).issue('FILED_LATER');
@@ -56,9 +64,9 @@ async function begin(t: test.Test, line: Line) {
     };
   };
   await ok('2026-07', 100);
-  return { c, sign, save, ok, late, named, says };
+  return { c, sign, save, ok, late, docs, named, says };
 }
-const part = (line: Line, period: string, n: number, of = `x/${period}`) => ({
+const part = (line: Line, period: string, n: number, of: string) => ({
   of,
   period,
   way: wayOf(line),
@@ -120,21 +128,40 @@ for (const line of ['38', '37'] as const) {
         { [line]: 5 },
         { kind: 'corrected', record: 3, answers: { [line]: answers } }
       );
-    const bad = await say([part(line, '2026-08', 4)]);
+    const [[july], [august]] = await s.docs('2026-10');
+    const bad = await say([part(line, '2026-08', 4, august)]);
     t.match(String(bad.payload?.error), /come to 4000000.*5000000.* was filed/);
     await open();
-    t.equal((await say([part(line, '2026-08', 5)])).status, 200);
+    for (const [parts, why] of [
+      [[part(line, '2026-08', 5, july)], /isn't something that this return/],
+      [[part(line, '2026-07', 5, july)], /counts 3000000.* not 5000000/],
+      [
+        [part(line, '2026-07', 3, july), part(line, '2026-07', 2, july)],
+        /given twice/,
+      ],
+    ] as const)
+      t.match(String((await say(parts)).payload?.error), why, String(why));
+    t.equal((await say([part(line, '2026-08', 5, august)])).status, 200);
     t.deepEqual(await s.named('2026-10'), [['2026-07', 3]], 'of August');
+    t.deepEqual(
+      await s.docs('2026-10'),
+      [
+        [july, 3, []],
+        [august, 0, [['2026-09', line, 5]]],
+      ],
+      'each with the return that it counts on'
+    );
   });
 
   test(`${name}: a part, and something else`, async (t) => {
     const s = await begin(t, line);
     await s.late(5, '2026-07-10');
+    const [[bill]] = await s.docs('2026-08');
     await s.ok(
       '2026-08',
       100 + 9 * s.sign,
       { [line]: 9 },
-      { answers: { [line]: [part(line, '2026-07', 2), other(line, 7)] } }
+      { answers: { [line]: [part(line, '2026-07', 2, bill), other(line, 7)] } }
     );
     t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], '3 of 5 is left');
   });
@@ -216,8 +243,9 @@ test('403 answers: a bill less a sale, filed net in [38]', async (t) => {
   const s = await begin(t, '38');
   await s.late(5, '2026-07-10');
   await s.c.sell(2, '2026-07-11');
+  const [[bill], [sale]] = await s.docs('2026-08');
   const answers = {
-    '38': [part('38', '2026-07', 5), part('37', '2026-07', 2)],
+    '38': [part('38', '2026-07', 5, bill), part('37', '2026-07', 2, sale)],
   };
   await s.ok('2026-08', 103, { '37': 0, '38': 3 }, { answers });
   t.deepEqual(await s.named('2026-09'), [], 'both are filed');
