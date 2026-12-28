@@ -121,6 +121,8 @@ test('the receipt has another price: the note’s way is right', async (t) => {
     /don't correct the price on the bill only/,
     /discard this draft \(discard_draft\), cancel PREC-1001/,
     /price in VND at the bill's rate, not rounded/,
+    /wrong, discard this draft and draft it again with the right one/,
+    /a receipt of its own for each price.*partOfInvoice: true/,
     /asks the accountant first/,
     /fewer units\? Correct the quantity with update_draft_invoice/,
   ])
@@ -136,6 +138,29 @@ test('the receipt has another price: the note’s way is right', async (t) => {
   t.deepEqual(asked.vatInCost?.left, [], 'the approval has nothing to say');
   t.ok(Math.abs(await left()) <= 5, 'the VAT is on the goods');
 
+  // At a wrong rate: only a new draft has the right price.
+  const receipt = await receive('222738.6');
+  const wrong = await bill(receipt, { exchangeRate: '25000' });
+  t.equal((await shown(c, PI, wrong.name))[2], 8.909544, 'worked out at it');
+  await c.discard(wrong.name);
+  const right = await bill(receipt, { exchangeRate: '25340' });
+  t.equal((await shown(c, PI, right.name))[2], 8.79, 'drafted again');
+  await c.post(PI, right.name);
+
+  // One invoice, the item at two prices: a receipt and a bill for each.
+  const its = [await receive('222738.6'), await receive('80074.4')];
+  const number = { invoiceSeries: '1C26TAA', invoiceNumber: '77' };
+  for (const [i, name] of its.entries()) {
+    const more = { exchangeRate: '25340', ...number };
+    if (i) {
+      const no = await refused(() => bill(name, more));
+      t.equal(no?.code, 'CONFLICT', 'the second needs partOfInvoice');
+    }
+    const part = await bill(name, i ? { ...more, partOfInvoice: true } : more);
+    const said = await c.post(PI, part.name);
+    t.deepEqual(said.vatInCost?.left, [], `part ${i + 1}: nothing to say`);
+  }
+  t.ok(Math.abs(await left()) <= 5, 'and nothing stays');
   const was = await left();
   const only = await bill(await receive('222740'), { exchangeRate: '25340' });
   await c.write('update_draft_invoice', {
