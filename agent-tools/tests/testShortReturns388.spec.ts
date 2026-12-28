@@ -6,7 +6,7 @@
  * every figure is worked by hand. Synthetic: an old return's line is written
  * as v0.4.65 stored it; it isn't a file from Frappe Books.
  */
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { invokeAgentTool } from '../invoke';
 import { openSession, recordReturn } from '../till/tillWrites';
 import { gate, gateOfTests } from './pointsBooks';
@@ -169,7 +169,16 @@ test('388: an amount nobody was given', async (t) => {
 test('388: one that gave back too much isn’t named, and the note says to compare', async (t) => {
   const c = await company();
   const invoice = await invoiceOf(c, 5000, { percent: 10 }, { percent: 10 });
-  const ret = await back(c, invoice, 1, 5000);
+  // As v0.4.65 let it post: now the limit refuses it (issue 192).
+  const model = Invoice.prototype as Any;
+  const { validateReturnLimit } = model;
+  model.validateReturnLimit = async () => undefined;
+  let ret: Invoice;
+  try {
+    ret = await back(c, invoice, 1, 5000);
+  } finally {
+    model.validateReturnLimit = validateReturnLimit;
+  }
   t.equal(-ret.grandTotal!.float, 85500, 'for goods charged at 81,000');
   t.deepEqual(
     (await named(c, invoice)).map(brief),

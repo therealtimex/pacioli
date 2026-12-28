@@ -184,7 +184,6 @@ export async function givesItsShare(
   for (const byPrice of [false, true]) {
     const share = await shareOf(ret, original, takes, before, {
       before: byPrice,
-      withPercent: true,
     });
     let total = share.doc.grandTotal ?? none;
     let due = byAccount(share.doc);
@@ -328,7 +327,9 @@ function takesAllLeft(original: Invoice, taken: Takes[]) {
  *
  * The goods' share of the sale. The shares of all its returns don't always
  * come to the whole sale: each is rounded. The return that takes the last
- * goods has what they leave too. It is measured by the other returns' shares,
+ * goods has what they leave too; one that takes all of them alone, what the
+ * invoice charged, which on one from Frappe Books isn't always what its terms
+ * come to here. It is measured by the other returns' shares,
  * not by what they gave: an amount someone chose not to give back stays so.
  * Only a return that gave what the rule before issues 195 and 196 gives for
  * its goods counts by that rule: nobody chose that.
@@ -344,7 +345,7 @@ async function paidForGoods(
   const share = await shareOf(ret, original, takes, others, { asPosted });
   let paid = share.total;
   const taken = await takesInOrder(original, others);
-  if (others.length && takesAllLeft(original, [...taken, takes])) {
+  if (takesAllLeft(original, [...taken, takes])) {
     let rest = magnitude(original);
     for (const [i, doc] of others.entries()) {
       rest = rest.sub(
@@ -402,16 +403,10 @@ async function shareOf(
   returnsBefore: Invoice[],
   {
     before = false,
-    withPercent = false,
     asPosted,
   }: {
     /** By the rule before issues 195 and 196. */
     before?: boolean;
-    /**
-     * Issue 412: with a percentage off the whole invoice as well. The limit
-     * doesn't see one: the copy's lines have no discounted total to take it of.
-     */
-    withPercent?: boolean;
     asPosted?: AsPosted;
   } = {}
 ) {
@@ -449,12 +444,6 @@ async function shareOf(
   doc._returnsBefore = returnsBefore;
   doc._asPosted = asPosted;
   await doc.runFormulas();
-  if (withPercent && doc.discountPercent && !doc.setDiscountAmount) {
-    for (const item of doc.items!)
-      for (const field of ['itemDiscountedTotal', 'itemTaxedTotal'] as const)
-        item[field] = (await item.formulas[field]?.formula?.()) as Money;
-    await doc.runFormulas();
-  }
   return {
     doc,
     total: magnitude(doc),

@@ -1835,17 +1835,17 @@ export abstract class Invoice extends Transactional {
    * percentage discount after tax (itemTaxedTotal), or without an
    * invoice-level percentage before tax (itemDiscountedTotal). Upstream did
    * this for credit notes only (29ad8f91). A note's itemDiscountedTotal is
-   * the one getReturnDoc seeded, left as it is.
+   * the one getReturnDoc seeded, left as it is; a line without one, as on the
+   * limit's copy (returnLimit.ts), gets it here (issue 192).
    */
   async refreshLineTotals() {
     if (this.keepsStoredAmounts) return;
     const field = this.discountAfterTax
       ? 'itemTaxedTotal'
-      : this.isReturn
-      ? undefined
       : 'itemDiscountedTotal';
-    if (!field) return;
+    const seeded = this.isReturn && !this.discountAfterTax;
     for (const item of this.items ?? []) {
+      if (seeded && item[field] && !item[field]!.isZero()) continue;
       const formula = item.formulas?.[field]?.formula;
       if (!formula) continue;
       let value: unknown;
