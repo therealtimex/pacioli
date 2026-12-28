@@ -2260,7 +2260,7 @@ export abstract class Invoice extends Transactional {
    * read to within a rounding: its taxable amount was shown lower before.
    */
   async readsByRounding(): Promise<boolean> {
-    if (!this.submitted || !this.taxes?.length) return false;
+    if (!this.submitted) return false;
     // A list may have loaded its shares: they'd change the discount it's told by.
     const loaded = this._taxBase;
     this._taxBase = undefined;
@@ -2321,9 +2321,11 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
+    // Frappe Books posted no tax with a discount after tax, whatever the rate.
+    const noTaxAfter = !stored.size && !!this.discountAfterTax;
     // Neither way gives the tax that was posted, or none was: it reads as it
     // always did.
-    const byRounding = unrounded && (spreadMatch || oldMatch);
+    const byRounding = unrounded && (spreadMatch || oldMatch || noTaxAfter);
     if (!byRounding)
       for (const [key, amount] of asStored) stored.set(key, amount);
     // #181: a return is worked out as its invoice was (taxBaseWay). One that

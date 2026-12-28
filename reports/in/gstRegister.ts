@@ -59,8 +59,8 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
-  TAXABLE_AMOUNT_NOTE,
-  TAXABLE_AMOUNT_READ,
+  readAnewIssue,
+  TAXABLE_AMOUNT_NO_TAX,
 } from 'models/baseModels/Invoice/taxableAmountRead';
 import { totalToMend } from 'models/posting/noteTotal';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -185,7 +185,8 @@ export interface GstIssue {
     | 'AFTER_TAX_REDUCTION'
     | 'HSN_MISSING'
     | 'SHIPPING_BILL_MISSING'
-    | 'TAXABLE_AMOUNT_READ';
+    | 'TAXABLE_AMOUNT_READ'
+    | 'TAXABLE_AMOUNT_NO_TAX';
   message: string;
   /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
    * so a page can name them in its own words. */
@@ -484,11 +485,12 @@ export async function getGstRegister(
     const right = await totalToMend(invoice);
     if (right) gross = right.mul(invoice.exchangeRate ?? 1);
     const net = GST_HEADS.reduce((a, h) => a.sub(heads[h]), gross).sub(other);
-    if (await invoice.readsByRounding())
+    const readAnew = await readAnewIssue(invoice);
+    if (readAnew)
       issues.push({
         invoice: record.name,
-        code: TAXABLE_AMOUNT_READ,
-        message: `${record.name}: ${TAXABLE_AMOUNT_NOTE}`,
+        code: readAnew.code,
+        message: `${record.name}: ${readAnew.note}`,
       });
     const parts = await categoryParts(fyo, invoice, record, headOf);
     const split = allocate(fyo, parts, net, heads, other, round);
@@ -609,7 +611,8 @@ export async function getGstRegister(
     // More than a round-off (at most half a rupee each way) is a reduction
     // posted after tax: the preparer should know the value differs.
     const adjustment = split.reduce((a, p) => a.add(p.adjustment), zero());
-    if (adjustment.abs().gte(1)) {
+    // Not where no tax was posted at all: that is said above.
+    if (adjustment.abs().gte(1) && readAnew?.code !== TAXABLE_AMOUNT_NO_TAX) {
       issues.push({
         invoice: record.name,
         code: 'AFTER_TAX_REDUCTION',

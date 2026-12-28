@@ -170,8 +170,20 @@ const issues = computed(() =>
  */
 const FIRST_DISCOUNTS = 5;
 const allDiscounts = ref(false);
+const READ_ANEW = {
+  TAXABLE_AMOUNT_READ: 'gstF5.issue.taxableRead',
+  TAXABLE_AMOUNT_NO_TAX: 'gstF5.issue.taxableNoTax',
+};
 const readAnew = computed(() =>
-  issues.value.filter((i) => i.code === 'TAXABLE_AMOUNT_READ')
+  Object.entries(READ_ANEW)
+    .map(([code, words]) => ({
+      code,
+      words,
+      invoices: issues.value
+        .filter((i) => i.code === code)
+        .map((i) => docOf(i)!),
+    }))
+    .filter(({ invoices }) => invoices.length)
 );
 const discounts = computed(() =>
   issues.value.filter((i) => i.code === 'INVOICE_DISCOUNT_GST')
@@ -179,7 +191,7 @@ const discounts = computed(() =>
 const listed = computed(() =>
   issues.value.filter(
     (i) =>
-      i.code !== 'TAXABLE_AMOUNT_READ' &&
+      !(i.code in READ_ANEW) &&
       (allDiscounts.value ||
         i.code !== 'INVOICE_DISCOUNT_GST' ||
         discounts.value.indexOf(i) < FIRST_DISCOUNTS)
@@ -242,7 +254,12 @@ function issueWords(i: GstF5Issue): string {
         i.afterTax
           ? t('gstF5.issue.discountAfterTax', { amount: money(s(i.discount)) })
           : t('gstF5.issue.discount', { amount: money(s(i.discount)) }),
-        ...whyAndBoxes(i, 'gstF5.issue.discountWhy'),
+        ...whyAndBoxes(
+          i,
+          i.noTax
+            ? 'gstF5.issue.discountWhyNoTax'
+            : 'gstF5.issue.discountWhy'
+        ),
       ].join(' ');
     case 'INVOICE_LOYALTY_GST': {
       const points = tn('gstF5.issue.points', Number(i.points) || 0);
@@ -808,11 +825,15 @@ function wayOut(l: GstF5UncodedLine): string {
           {{ t('gstF5.issuesTitle') }}
         </h2>
         <ul class="list-disc space-y-2 pl-5 text-sm">
-          <li v-if="readAnew.length" data-code="TAXABLE_AMOUNT_READ">
+          <li
+            v-for="{ code, words, invoices } in readAnew"
+            :key="code"
+            :data-code="code"
+          >
             <span class="block" data-test="gst-f5-issue-words">{{
-              t('gstF5.issue.taxableRead')
+              t(words)
             }}</span>
-            <InvoiceNames :invoices="readAnew.map((i) => docOf(i)!)" />
+            <InvoiceNames :invoices="invoices" />
           </li>
           <li
             v-for="(i, n) in listed"

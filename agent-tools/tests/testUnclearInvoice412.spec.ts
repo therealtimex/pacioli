@@ -278,6 +278,48 @@ test('issue 133: what is posted reads as its tax was charged', async (t) => {
   t.end();
 });
 
+test('issue 133: a discount after tax, and no tax posted: v0.37', async (t) => {
+  const c = await company();
+  const lines = [
+    { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' },
+    { item: 'Two', quantity: 3, rate: 10.07, tax: 'ONE' },
+  ];
+  const line = [{ ...lines[0], percent: 7.5 }, lines[1]];
+  // The discount was worked out on the price with tax, which wasn't added.
+  for (const purchase of [false, true])
+    for (const [what, items, terms, total] of [
+      ['off the whole', lines, { percent: 12.5 }, 141.606759375],
+      ['off one line', line, {}, 152.8060725],
+    ] as [string, Any[], SaleTerms, number][]) {
+      const its = await stored(
+        c,
+        await c.post(items, { ...terms, afterTax: true, purchase }),
+        total,
+        []
+      );
+      const got = (await its.postedBases()).map((base) => base.float);
+      t.deepEqual(got, [133.32, 30.21], `${what}: the full price, ${got}`);
+      t.match(
+        String(await back(c, its, PART)),
+        /^RETURN_UNTAXED_INVOICE: /,
+        'a part of it stays refused'
+      );
+    }
+  // A total that is the discounted price's keeps its discount.
+  const other = await stored(
+    c,
+    await c.post(lines, { percent: 12.5, afterTax: true }),
+    143.08875,
+    []
+  );
+  t.deepEqual(
+    (await other.postedBases()).map((base) => base.float),
+    [116.66, 26.43]
+  );
+  await c.fyo.close();
+  t.end();
+});
+
 const PERIOD = { fromDate: '2026-04-01', toDate: '2026-12-31' };
 const LISTS: [Country, string, Any][] = [
   ['United States', 'get_sales_tax_liability', PERIOD],
@@ -308,8 +350,42 @@ for (const [country, tool, input] of LISTS)
     const note = await c.postReturn(other, [1, 1]);
     const sold = await stored(c, other, 154.944675, [11.855925]);
     const back2 = await stored(c, note, -41.1165, [-3.1465]);
+    // Frappe Books v0.37: no tax with a discount after tax. Not where the
+    // lines have no rate, nor where it read in full before, too.
+    const line = { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' };
+    const after = { percent: 12.5, afterTax: true };
+    const posted = await c.post([line], after);
+    const itsNote = await c.postReturn(posted, [1]);
+    const untaxed = await stored(c, posted, 115.4467875, []);
+    const back3 = await stored(c, itsNote, -28.861696875, []);
+    await c.post([{ ...line, tax: null }], after);
     const { issues } = (await invokeAgentTool(c.fyo, tool, input))
       .result as Any;
+    const of = (code: string, name: string) =>
+      (issues as Any[]).filter(
+        (i) => i.code === code && (i.name ?? i.invoice) === name
+      );
+    t.deepEqual(
+      (issues as Any[])
+        .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
+        .map((i) => i.name ?? i.invoice)
+        .sort(),
+      [untaxed.name, back3.name].sort(),
+      'one without tax and its note, by a name of its own'
+    );
+    t.match(
+      String(of('TAXABLE_AMOUNT_NO_TAX', untaxed.name!)[0]?.message),
+      /no tax was posted on it, though its lines have a rate/
+    );
+    t.notOk(
+      of('AFTER_TAX_REDUCTION', untaxed.name!).length,
+      'nothing of a tax that was charged'
+    );
+    if (country === 'Singapore')
+      t.match(
+        String(of('INVOICE_DISCOUNT_GST', untaxed.name!)[0]?.message),
+        /but no GST was posted here, and its lines are at the undiscounted amount\. None of them is in Boxes 1 to 7/
+      );
     const named = (issues as Any[]).filter(
       (i) => i.code === 'TAXABLE_AMOUNT_READ'
     );

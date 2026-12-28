@@ -993,6 +993,7 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
         amount: '20.00',
       })} ${en()['gstF5.issue.noBox']}`, // no box: no "adjust them" (S4-2)
       TAXABLE_AMOUNT_READ: en()['gstF5.issue.taxableRead'],
+      TAXABLE_AMOUNT_NO_TAX: en()['gstF5.issue.taxableNoTax'],
       INVOICE_LOYALTY_GST: `${fill(en()['gstF5.issue.loyalty'], {
         points: '200 loyalty points',
         value: '20.00',
@@ -1029,6 +1030,18 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     'a tie with no difference: it ties; nothing listed'
   );
   more.unmount();
+
+  const untaxed = await sheet({
+    ...GST_F5_ISSUES,
+    issues: [{ ...GST_F5_ISSUES.issues[0], noTax: true, boxes: [1] }],
+  });
+  t.ok(
+    flat(untaxed.one('gst-f5-issue-words')).includes(
+      en()['gstF5.issue.discountWhyNoTax']
+    ),
+    'issue 133: no GST was posted, so none was computed'
+  );
+  untaxed.unmount();
 
   // Issue 133 (Product/UX): many of a kind say it once, and are folded.
   const many = await sheet(GST_F5_MANY);

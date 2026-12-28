@@ -1,0 +1,4 @@
+### Fixed
+
+- **Company files from Frappe Books: the taxable amount where a discount is after tax and no tax was posted** (Refs #133). Later versions of Frappe Books, such as v0.37, posted no tax at all on an invoice with a discount after tax. With a percentage off, the tax lists then often showed the taxable amount of the invoice and its notes after the discount: 59.99 for goods of 66.66. Now they show it in full, 66.66, as they did already where the discount was an amount or the total was in whole cents. Totals, balances and postings don't change. The tax lists of India, Singapore and the United States name each invoice whose taxable amount changed, and say that its tax is missing.
+  - **Have you filed a tax return with figures from Pacioli, and do you have such invoices?** Compare the taxable amounts with this version and show your accountant the difference. That these invoices have no tax is another question for them: Pacioli doesn't add it.

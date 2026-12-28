@@ -4606,6 +4606,8 @@ export default language({
     'gstF5.issue.discount': 'Rabat na całą fakturę: {amount}.',
     'gstF5.issue.discountAfterTax': 'Rabat {amount}, udzielony po podatku.',
     'gstF5.issue.discountWhy': 'IRAS liczy dostawę po cenie po rabacie, ale ten GST policzono przed rabatem, więc pola zawierają kwotę bez rabatu. Poproś księgowego o ich korektę.',
+    'gstF5.issue.discountWhyNoTax':
+      'IRAS liczy dostawę po cenie po rabacie, ale tu nie zaksięgowano GST, a pozycje są w kwocie bez rabatu, więc pola ją zawierają. Poproś księgowego o ich korektę.',
     'gstF5.issue.boxes': 'Dotyczy pól: {boxes}.',
     'gstF5.issue.noBox': 'Żaden z jej wierszy nie jest w polach wypełnianych przez Pacioli, więc żadne pole się nie zmienia.',
     'gstF5.issue.points.one': '{count} punkt lojalnościowy',
@@ -4617,6 +4619,8 @@ export default language({
     'gstF5.issue.loyaltyWhy': 'GST naliczono od pełnych wierszy. Jeśli własne punkty firmy liczą się jako rabat, IRAS oczekiwałby GST od ceny po odjęciu punktów; Pacioli tego nie potwierdził. Poproś księgowego o potwierdzenie, a jeśli tak, o korektę pól.',
     'invoiceNames.showAll': 'Pokaż wszystkie faktury ({count})',
     'invoiceNames.hide': 'Ukryj faktury',
+    'gstF5.issue.taxableNoTax':
+      'Te faktury z Frappe Books mają rabat po podatku i nie zaksięgowano na nich GST, choć ich pozycje mają stawkę. Zapytaj księgowego, czy GST był należny. Wartości podlegające opodatkowaniu są pokazane w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało je niższe, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj ją z tą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.taxableRead':
       'Podstawa jest odczytana z GST zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny GST i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj ją z tą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.ledgerDiffers': 'Konta GST nie zgadzają się z GST z faktur. Pola 6 i 7 to obroty tych kont, więc zawierają zapisy wymienione przy uzgodnieniu. Jeśli któryś z nich nie jest GST z tego okresu, księgowy wyłącza go z pola 6 lub 7.',
@@ -14798,6 +14802,8 @@ export default language({
       'nie znamy stanu firmy: podaj jej GSTIN albo adres.',
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
+    'gst.issue.TAXABLE_AMOUNT_NO_TAX':
+      'ta faktura z Frappe Books ma rabat po podatku i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Zapytaj księgowego, czy podatek był należny. Wartość podlegająca opodatkowaniu jest pokazana w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj jej wartość z tą listą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'wartość podlegająca opodatkowaniu jest odczytana z podatku zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny podatek i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj jej wartości i podatek przy każdej stawce z tą listą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
