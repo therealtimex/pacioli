@@ -13,15 +13,15 @@ export const TAXABLE_AMOUNT_NOTE =
   "the taxable amount of this invoice from Frappe Books is read from the tax that was posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice's tax in all and its total are the same. If a return was filed with figures from Pacioli, compare its taxable amount, and the tax for each rate, with this list and show the accountant the difference: they decide whether the return has to be corrected.";
 
 /**
- * One that Frappe Books posted no tax on: v0.37 left it out with a discount
- * after tax. Not where its lines have no rate.
+ * One that Frappe Books posted no tax on: v0.37 left it out wherever "Apply
+ * Discount After Tax" was ticked. Not where its lines have no rate.
  */
 export const TAXABLE_AMOUNT_NO_TAX = 'TAXABLE_AMOUNT_NO_TAX';
 
 const NO_TAX =
-  'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask the accountant whether tax was due. Its taxable amount is shown in full.';
+  'this invoice from Frappe Books has "Apply Discount After Tax" ticked, and no tax was posted on it, though its lines have a rate. Ask the accountant whether tax was due. Its taxable amount is shown in full.';
 const NO_TAX_BILL =
-  "this bill from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Compare it with the supplier's paper, and ask the accountant if the supplier charged tax. Its taxable amount is shown in full.";
+  'this bill from Frappe Books has "Apply Discount After Tax" ticked, and no tax was posted on it, though its lines have a rate. Compare it with the supplier\'s paper, and ask the accountant if the supplier charged tax. Its taxable amount is shown in full.';
 const WAS_LOWER =
   'Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. If a return was filed with figures from Pacioli, compare its taxable amount with this list and show the accountant the difference too: they decide whether the return has to be corrected.';
 

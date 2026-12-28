@@ -369,6 +369,17 @@ for (const [country, tool, input] of LISTS)
       128.32,
       []
     );
+    // The option ticked and no discount at all: v0.37 left the tax out, too.
+    const ticked = await stored(
+      c,
+      await c.post([line], { afterTax: true }),
+      133.32,
+      []
+    );
+    // A tax that rounds to 0.00: the total, not rounded, says whose it is.
+    const small = { ...line, quantity: 1, rate: 0.05 };
+    const tiny = await stored(c, await c.post([small], after), 0.04375, []);
+    await c.post([small], after);
     // Not one whose discount comes off before its tax.
     const before = await stored(
       c,
@@ -396,7 +407,7 @@ for (const [country, tool, input] of LISTS)
         .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
         .map((i) => i.name ?? i.invoice)
         .sort(),
-      [untaxed.name, back3.name, inFull.name].sort(),
+      [untaxed, back3, inFull, ticked, tiny].map((d) => d.name).sort(),
       'each one without tax and its note, by a name of its own'
     );
     t.match(

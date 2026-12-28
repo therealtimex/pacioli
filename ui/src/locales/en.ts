@@ -5355,7 +5355,7 @@ export default language({
     'invoiceNames.showAll': 'Show all {count} invoices',
     'invoiceNames.hide': 'Hide invoices',
     'gstF5.issue.taxableNoTax':
-      'No GST was posted on these invoices and bills from Frappe Books with a discount after tax, though their lines have a rate. Ask your accountant whether GST was due on your sales. Compare each bill with the supplier’s paper, and ask your accountant if the supplier charged GST. Their taxable amounts are shown in full. For some of them, Pacioli showed the taxable amount too low from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
+      'No GST was posted on these invoices and bills from Frappe Books, which have “Apply Discount After Tax” ticked, though their lines have a rate. Ask your accountant whether GST was due on your sales. Compare each bill with the supplier’s paper, and ask your accountant if the supplier charged GST. Their taxable amounts are shown in full. For some of them, Pacioli showed the taxable amount too low from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gstF5.issue.taxableRead':
       'The base is read from the GST that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s GST in all and its total are the same. Did you file a return with figures from Pacioli? Compare it with this one, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gstF5.issue.ledgerDiffers': 'The GST accounts don’t match the invoices’ GST. Boxes 6 and 7 are the accounts’ movements, so they include the entries named under the tie. If one isn’t GST of this period, your accountant takes it out of Box 6 or 7.',
@@ -14383,9 +14383,9 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full.',
+      'this invoice from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full.',
     'gst.issue.noTaxOnBill':
-      'this bill from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Compare it with the supplier’s paper, and ask your accountant if the supplier charged tax. Its taxable amount is shown in full.',
+      'this bill from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Compare it with the supplier’s paper, and ask your accountant if the supplier charged tax. Its taxable amount is shown in full.',
     'gst.issue.noTaxWasLower':
       'Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare its taxable amount with this list and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gst.issue.TAXABLE_AMOUNT_READ':
