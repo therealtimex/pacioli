@@ -66,9 +66,10 @@ export default defineEntry({
           [],
           [
             ...INVOICES,
-            ...LEFT_OUT_OF_RATES.leftOut.map((leftOut) => ({
-              ...leftOut,
-              leftOut,
+            ...LEFT_OUT_OF_RATES.leftOut.map((one) => ({
+              ...one,
+              // Month end knows no rate, so no gain at one.
+              leftOut: { ...one, gain: undefined },
             })),
           ]
         ),
