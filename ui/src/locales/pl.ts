@@ -4060,6 +4060,8 @@ export default language({
     'vatFiled.then': 'Pacioli pokazywał wtedy',
     'vatFiled.named':
       'Pacioli podał dla tego pola {amount}. Wpisz 0, jeśli nie było tego w deklaracji.',
+    'vatFiled.higher':
+      'Pole {line} jest o {amount} wyższe niż kwota, którą podał Pacioli. Czy taka kwota jest w złożonej deklaracji?',
     'vatFiled.needed': 'Wpisz kwotę tak, jak ją złożono, 0 jeśli jej nie było.',
     'vatFiled.both':
       'Deklaracja ma albo podatek do zapłaty, albo nadwyżkę, nie jedno i drugie.',

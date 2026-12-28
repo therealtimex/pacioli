@@ -846,3 +846,99 @@ export const VAT_RETURN_FILED_LATER: VatReturn = {
     },
   ],
 };
+
+/**
+ * Issue 403: August's return was filed with more in [38] and [37] than Pacioli
+ * had named. A bill entered since can be the one in [38]; [37] is named once.
+ */
+export const VAT_RETURN_FILED_HIGHER: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  issues: [
+    {
+      code: 'FILED_LATER',
+      message: '',
+      say: [
+        {
+          words: {
+            en: 'Entered after the return for {period} was filed: {amount} less VAT to pay for that period.',
+            vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {amount}.',
+            pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {amount} mniej VAT do zapłaty za ten okres.',
+          },
+          names: { period: '2026-07' },
+          amounts: { amount: '3000000.00' },
+          apart: true,
+        },
+        {
+          words: {
+            en: '[38] of the return filed for {record} was {over} higher than what Pacioli named then.',
+            vi: 'Chỉ tiêu [38] của tờ khai đã nộp kỳ {record} cao hơn số Pacioli đã nêu lúc đó {over}.',
+            pl: 'Pole [38] deklaracji złożonej za {record} było o {over} wyższe niż kwota, którą Pacioli wtedy podał.',
+          },
+          names: { record: '2026-08' },
+          amounts: { over: '3000000.00' },
+        },
+        {
+          words: {
+            en: 'Was that for this? Then it is on a return already: enter 0 for it, and don’t file it a second time.',
+            vi: 'Có phải số đó là cho khoản này không? Nếu đúng, khoản này đã có trên tờ khai rồi: hãy ghi 0 cho khoản này và không khai lần thứ hai.',
+            pl: 'Czy chodziło o tę kwotę? Jeśli tak, jest już w deklaracji: wpisz za nią 0 i nie wykazuj jej w deklaracji drugi raz.',
+          },
+          names: {},
+          amounts: {},
+        },
+        {
+          words: {
+            en: 'For what no filed return has, ask your accountant about [38] of the return being made.',
+            vi: 'Với phần chưa có trên tờ khai đã nộp nào, hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+            pl: 'O to, czego nie ma w żadnej złożonej deklaracji, zapytaj księgowego: chodzi o pole [38] sporządzanej deklaracji.',
+          },
+          names: {},
+          amounts: {},
+        },
+        {
+          words: {
+            en: 'If it was for this, the owner can take the record of the return for {record} back and record it again with the same figures: nothing else dated up to the end of {record} was entered since, and Pacioli then counts it as filed.',
+            vi: 'Nếu số đó là cho khoản này, chủ doanh nghiệp có thể hủy bản ghi tờ khai kỳ {record} rồi ghi nhận lại với đúng các số cũ: từ đó đến nay không ghi sổ khoản nào khác có ngày đến hết kỳ {record}, và Pacioli sẽ tính khoản này là đã khai.',
+            pl: 'Jeśli chodziło o tę kwotę, właściciel może wycofać zapis deklaracji za {record} i zapisać ją ponownie z tymi samymi kwotami: od tego czasu nie wprowadzono nic innego z datą do końca okresu {record}, a Pacioli uzna ją za złożoną.',
+          },
+          names: { record: '2026-08' },
+          amounts: {},
+        },
+        {
+          words: {
+            en: 'Entered or cancelled since: {documents}.',
+            vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
+            pl: 'Wprowadzone lub anulowane od tego czasu: {documents}.',
+          },
+          names: { documents: 'PINV-1007' },
+          amounts: {},
+        },
+      ],
+    },
+    {
+      code: 'FILED_HIGHER',
+      message: '',
+      say: [
+        {
+          words: {
+            en: '[37] of the return filed for {period} is {amount} higher than what Pacioli named for it. If that was for something that isn’t in Pacioli, it can be right. If you enter that later, don’t file it a second time.',
+            vi: 'Chỉ tiêu [37] của tờ khai đã nộp kỳ {period} cao hơn số Pacioli đã nêu {amount}. Nếu đó là khoản chưa có trong Pacioli thì có thể đúng. Nếu sau này bạn ghi khoản đó vào sổ, đừng khai lại lần nữa.',
+            pl: 'Pole [37] deklaracji złożonej za {period} jest o {amount} wyższe niż kwota, którą Pacioli dla niego podał. Jeśli chodziło o coś, czego nie ma w Pacioli, może to być prawidłowe. Jeśli wprowadzisz to później, nie wykazuj tego w deklaracji drugi raz.',
+          },
+          names: { period: '2026-08' },
+          amounts: { amount: '4000000.00' },
+          apart: true,
+        },
+        {
+          words: {
+            en: 'If you don’t know what it was for, ask your accountant: you may have paid too much. Don’t change the return being made for it by yourself.',
+            vi: 'Nếu không rõ đó là khoản nào, hãy hỏi kế toán: có thể bạn đã nộp thừa. Đừng tự sửa tờ khai đang lập vì khoản này.',
+            pl: 'Jeśli nie wiesz, o co chodziło, zapytaj księgowego: być może zapłacono za dużo. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+          },
+          names: {},
+          amounts: {},
+        },
+      ],
+    },
+  ],
+};

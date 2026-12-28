@@ -200,7 +200,7 @@ test('403 again: what is said of a part names the import that had it', async (t)
   t.match(of('IMPORT_VAT_LEFT_OUT'), /10000000\.00/, 'the one with papers');
   t.match(
     of('IMPORT_VAT_IN_22'),
-    /named 20000000\.00 for \[38\] .*, and 10000000\.00 was filed there/,
+    /named 20000000\.00 for \[38\] .*, and 10000000\.00 of it was filed there/,
     'the one that was settled was without papers'
   );
   await closeAll();
@@ -221,6 +221,33 @@ test('403 again: [38] of an import that was only asked about stays its own', asy
   const got = await says(c, '2026-09');
   t.deepEqual(got.later, [['2026-07', 10, 0]], 'the bill is named');
   await closeAll();
+  t.end();
+});
+
+test('403 again: only what is left of an import counts for an exact amount', async (t) => {
+  for (const [again, filedOn] of Object.entries(AGAIN)) {
+    const { c, save } = await start(t);
+    await importOf(c, 'declared', 1, '2026-07-10');
+    await save('2026-07', { '40': 0, '43': 0, '24a': 0 });
+    const f = { '40': 0, '24a': 0 };
+    await save('2026-08', { ...f, '43': 4, '38': 4 });
+    await bill(c, 7);
+    // 6 more: the rest of the import, not 6 of 10 of anything.
+    const more = { kind: again, record: 2, filedOn };
+    await save('2026-08', { ...f, '43': 10, '38': 10 }, more);
+    t.deepEqual(
+      await says(c, '2026-09'),
+      {
+        later: [
+          ['2026-07', 7, 0],
+          ...(again === 'supplementary' ? [['2026-08', 6, 0]] : []),
+        ],
+        imports: 0,
+      },
+      `${again}: what is left is the bill`
+    );
+    await closeAll();
+  }
   t.end();
 });
 

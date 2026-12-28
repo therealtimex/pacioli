@@ -177,9 +177,22 @@ const differences = computed((): string[] => {
       }),
     ];
   });
-  return out.length
-    ? [...out, t('vatFiled.why'), ...(now ? [] : [t('vatFiled.notOnIt')])]
-    : [t(`vatFiled.same${now}`)];
+  if (out.length)
+    return [...out, t('vatFiled.why'), ...(now ? [] : [t('vatFiled.notOnIt')])];
+  // [40] and [43] go by what is typed for [37] and [38]: no match to speak of.
+  return higher.value.length ? [] : [t(`vatFiled.same${now}`)];
+});
+
+/** [37] or [38] above all that Pacioli has for it: a typing mistake, or not. */
+const higher = computed((): string[] => {
+  const most = beside.value?.most;
+  if (!most) return [];
+  return (['37', '38'] as const).flatMap((l) => {
+    const more = (typed.value[l] ?? 0n) - dongOf(most[l]);
+    // Less than that is rounding, as in the return's own notice.
+    if (more < 1000n) return [];
+    return [t('vatFiled.higher', { line: `[${l}]`, amount: money(more) })];
+  });
 });
 
 async function firstWrong() {
@@ -344,11 +357,12 @@ onMounted(async () => {
       </template>
     </fieldset>
     <div
-      v-if="differences.length"
+      v-if="higher.length || differences.length"
       class="space-y-1 text-sm font-medium tabular-nums"
       role="status"
       data-test="vat-filed-difference"
     >
+      <p v-for="h in higher" :key="h" data-test="vat-filed-higher">{{ h }}</p>
       <p v-for="(d, i) in differences" :key="i">{{ d }}</p>
     </div>
     <Alert v-if="error" tone="error" data-test="vat-filed-error">{{

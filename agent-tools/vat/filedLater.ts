@@ -33,6 +33,7 @@ import {
   FiledReturn,
   FiledReturns,
   FiledRow,
+  FiledSnapshot,
   filedLine,
   lineOr0,
   recordsOf,
@@ -759,14 +760,21 @@ function resetAfter(records: FiledReturn[], to: string) {
 }
 
 /** Less than this is rounding, in đồng. */
-const ROUNDING = parseUnits(1000) ?? ZERO;
+export const ROUNDING = parseUnits(1000) ?? ZERO;
 
-/** Finds what an amount of a period can be on already; undefined: nothing. */
-export type Higher = (
-  way: Way,
-  of: { from: string; to: string },
-  amount: Units
-) => High | undefined;
+export interface Higher {
+  /** What an amount of a period can be on already; undefined: nothing. */
+  (way: Way, of: { from: string; to: string }, amount: Units): High | undefined;
+  /** What a return has more that no such amount was found for. */
+  unasked: (period: string) => {
+    way: Way;
+    amount: Units;
+    /** A part of it is asked about. */
+    beside: boolean;
+    /** As much of it as came with a supplementary return. */
+    changed: Units;
+  }[];
+}
 
 /**
  * A return has corrections of the periods before its own only. And one before
@@ -774,12 +782,20 @@ export type Higher = (
  */
 export function higherOf(filed: FiledReturns): Higher {
   const records = recordsOf(filed);
-  const named = new Set<string>();
   const all = filed.all.flatMap((x) => {
     const by = x.last.snapshot ? told(x) : null;
-    return WAYS.map((way) => ({ x, way, amount: by?.[way].above ?? ZERO }));
+    const first = x.first.snapshot && x.rows.length > 1 ? told(x, x.first) : by;
+    return WAYS.map((way) => {
+      const amount = by?.[way].above ?? ZERO;
+      const changed = above(amount - (first?.[way].above ?? ZERO));
+      return { x, way, amount, changed, asked: ZERO, named: false };
+    });
   });
-  return (way, of, amount) => {
+  const find = (
+    way: Way,
+    of: { from: string; to: string },
+    amount: Units
+  ): High | undefined => {
     if (amount <= ZERO) return undefined;
     const reset = resetAfter(records, of.to)?.from ?? '';
     const its = all.filter(
@@ -791,9 +807,14 @@ export function higherOf(filed: FiledReturns): Higher {
     );
     if (!its.length) return undefined;
     const fits = least(amount, sum(its.map((y) => y.amount)));
-    const keys = its.map((y) => `${way} ${y.x.period}`);
-    const again = keys.some((k) => named.has(k));
-    for (const k of keys) named.add(k);
+    const again = its.some((y) => y.named);
+    let left = fits;
+    for (const y of its) {
+      y.named = true;
+      const part = least(left, y.amount);
+      left -= part;
+      y.asked = least(y.amount, y.asked + part);
+    }
     return {
       way,
       records: its.map((y) => ({ period: y.x.period, amount: y.amount })),
@@ -802,7 +823,48 @@ export function higherOf(filed: FiledReturns): Higher {
       again,
     };
   };
+  return Object.assign(find, {
+    unasked: (period: string) =>
+      all
+        .filter(
+          (y) =>
+            y.x.period === period &&
+            y.amount >= ROUNDING &&
+            y.amount - y.asked >= ROUNDING
+        )
+        .map(({ way, amount, asked, changed }) => ({
+          way,
+          amount: amount - asked,
+          beside: asked > ZERO,
+          changed: least(changed, amount - asked),
+        })),
+  });
 }
+
+/**
+ * All that Pacioli named or asked about for a line, a car's part too: more was
+ * filed for something it doesn't know. Null: it couldn't know of anything, as
+ * [22] of that return was from the books.
+ */
+export const mostNamed = (snapshot: FiledSnapshot) => {
+  if (snapshot.booksAt) return null;
+  const { named, importsLeft } = snapshot;
+  const most = (way: Way, imports: unknown[]) =>
+    sum([...named.map((x) => x[way]), ...imports].map(u));
+  return {
+    '37': most('against', [
+      snapshot.importsBack,
+      snapshot.importsBackAsked,
+      snapshot.car37,
+    ]),
+    '38': most('favour', [
+      snapshot.imports,
+      snapshot.importsAsked,
+      snapshot.slipsAsked,
+      ...(importsLeft ?? []).map((x) => x.vat),
+    ]),
+  };
+};
 
 /** Of a period's causes, what a filed return can have already. */
 async function withHigher(

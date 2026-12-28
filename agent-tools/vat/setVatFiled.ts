@@ -9,6 +9,7 @@
  * anything is saved. It stays named afterwards (filedIssues.ts).
  */
 import type { Fyo } from 'fyo';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { companyToday } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -58,7 +59,7 @@ import {
   SlipAnswer,
   slipsKnown,
 } from './filedReturns';
-import { returnLines, ReturnRead } from './filedLater';
+import { mostNamed, returnLines, ReturnRead } from './filedLater';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
 
@@ -418,11 +419,16 @@ async function askedLines(
 /** Beside what is typed for [40] and [43]: [36] less [22] and [39a]. */
 const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
   const line = (id: string) => u(snapshot.lines[id]);
+  const most = companyCurrency(fyo) === 'VND' ? mostNamed(snapshot) : null;
   return {
     net: money(line('36') - line('22') - line('39a')),
     /** Of it, VAT paid at customs that Pacioli's own [24a] has. */
     ...(line('24a') !== ZERO ? { own24a: money(line('24a')) } : {}),
     asks: await askedLines(fyo, g, snapshot),
+    /** All that Pacioli has for [37] and [38]: more is asked about. */
+    ...(most
+      ? { most: { '37': money(most['37']), '38': money(most['38']) } }
+      : {}),
   };
 };
 

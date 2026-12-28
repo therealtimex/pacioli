@@ -118,6 +118,21 @@ export const FILED_BEFORE_MISSING: VatFiledPage = {
     asks: { '24a': true, '37': null, '38': '30000000.00' },
   },
 };
+/** Its [38] has 3 million more than Pacioli named for it. */
+export const FILED_HIGHER: VatFiledPage = {
+  ...FILED_NONE,
+  record: {
+    record: 1,
+    filedOn: '2026-09-18',
+    figures: { '40': '0', '43': '45000000', '38': '33000000' },
+    by: 'Lan Nguyen',
+  },
+  then: {
+    net: '-12000000.00',
+    asks: { '24a': false, '37': null, '38': '30000000.00' },
+    most: { '37': '0.00', '38': '30000000.00' },
+  },
+};
 export const FILED_ONLY_43: VatFiledPage = {
   ...FILED_NONE,
   period: '2026-06',

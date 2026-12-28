@@ -3841,6 +3841,8 @@ export default language({
     'vatFiled.then': 'Pacioli showed then',
     'vatFiled.named':
       'Pacioli named {amount} for this line. Enter 0 if it wasn’t on the return.',
+    'vatFiled.higher':
+      '{line} is {amount} higher than what Pacioli named. Is that what you filed?',
     'vatFiled.needed': 'Enter the amount as filed, 0 if there was none.',
     'vatFiled.both': 'A return has either tax to pay or a credit, not both.',
     'vatFiled.hasEarlier': 'I had an amount in [37] or [38]',
