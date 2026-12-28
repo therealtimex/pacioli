@@ -2275,6 +2275,34 @@ export abstract class Invoice extends Transactional {
     }
   }
 
+  /**
+   * Issue 133: whether Frappe Books posted no tax on it, as its discount is
+   * after tax, though its lines have a rate. Not in Vietnam, whose list is the
+   * ledger's.
+   */
+  async leftUntaxed(): Promise<boolean> {
+    if (
+      !this.submitted ||
+      !this.discountAfterTax ||
+      this.taxes?.length ||
+      isVietnamCompany(this.fyo)
+    )
+      return false;
+    const loaded = this._taxBase;
+    this._taxBase = undefined;
+    try {
+      const rows = await this.taxRowsOn(
+        this.basesOf(await this.computeTaxBase('spread'))
+      );
+      return (
+        [...rows.values()].some((amount) => !amount.isZero()) &&
+        (await this.storedTaxBaseWay()) === 'old'
+      );
+    } finally {
+      this._taxBase = loaded;
+    }
+  }
+
   /** storedTaxBaseWay, worked out: it reads its invoice, and can read its
    * ledger rows and the returns before it. `exactly`: as before issue 133. */
   async wayItsRowsTell(exactly = false): Promise<TaxBaseState['way']> {
@@ -2322,11 +2350,19 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
-    // Frappe Books posted no tax with a discount after tax, whatever the rate.
-    const noTaxAfter = !stored.size && !!this.discountAfterTax;
+    // Frappe Books posted no tax with a discount after tax, whatever the rate:
+    // such an invoice was never less than its lines.
+    if (
+      !exactly &&
+      !perRate &&
+      !stored.size &&
+      this.discountAfterTax &&
+      [...spreadRows.values()].some((amount) => !amount.isZero())
+    )
+      return 'old';
     // Neither way gives the tax that was posted, or none was: it reads as it
     // always did.
-    const byRounding = unrounded && (spreadMatch || oldMatch || noTaxAfter);
+    const byRounding = unrounded && (spreadMatch || oldMatch);
     if (!byRounding)
       for (const [key, amount] of asStored) stored.set(key, amount);
     // #181: a return is worked out as its invoice was (taxBaseWay). One that

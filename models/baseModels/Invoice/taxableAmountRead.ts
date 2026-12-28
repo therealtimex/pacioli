@@ -14,20 +14,44 @@ export const TAXABLE_AMOUNT_NOTE =
 
 /**
  * One that Frappe Books posted no tax on: v0.37 left it out with a discount
- * after tax. Not where its lines have no rate: that never read differently.
+ * after tax. Not where its lines have no rate.
  */
 export const TAXABLE_AMOUNT_NO_TAX = 'TAXABLE_AMOUNT_NO_TAX';
 
-export const TAXABLE_AMOUNT_NO_TAX_NOTE =
-  'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask the accountant whether tax was due. Its taxable amount is shown in full. Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. If a return was filed with figures from Pacioli, compare its taxable amount with this list and show the accountant the difference too: they decide whether the return has to be corrected.';
+const NO_TAX =
+  'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask the accountant whether tax was due. Its taxable amount is shown in full.';
+const NO_TAX_BILL =
+  "this bill from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Compare it with the supplier's paper, and ask the accountant if the supplier charged tax. Its taxable amount is shown in full.";
+const WAS_LOWER =
+  'Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. If a return was filed with figures from Pacioli, compare its taxable amount with this list and show the accountant the difference too: they decide whether the return has to be corrected.';
 
-/** How a tax list names an invoice whose taxable amount it read lower before. */
-export async function readAnewIssue(invoice: Invoice) {
-  if (!(await invoice.readsByRounding())) return null;
-  return invoice.taxes?.length
-    ? ({ code: TAXABLE_AMOUNT_READ, note: TAXABLE_AMOUNT_NOTE } as const)
-    : ({
-        code: TAXABLE_AMOUNT_NO_TAX,
-        note: TAXABLE_AMOUNT_NO_TAX_NOTE,
-      } as const);
+export interface ReadAnew {
+  code: typeof TAXABLE_AMOUNT_READ | typeof TAXABLE_AMOUNT_NO_TAX;
+  note: string;
+  /** With no tax: a supplier's bill, where the question is another one. */
+  bill?: true;
+  /** With no tax: its taxable amount was shown lower before. */
+  wasLower?: true;
+}
+
+/** How a tax list names an invoice from Frappe Books whose taxable amount it
+ * read lower before, or that has no tax though its lines have a rate. */
+export async function readAnewIssue(
+  invoice: Invoice
+): Promise<ReadAnew | null> {
+  const lower = await invoice.readsByRounding();
+  if (await invoice.leftUntaxed()) {
+    const bill = invoice.schemaName === 'PurchaseInvoice';
+    return {
+      code: TAXABLE_AMOUNT_NO_TAX,
+      note: [bill ? NO_TAX_BILL : NO_TAX, ...(lower ? [WAS_LOWER] : [])].join(
+        ' '
+      ),
+      ...(bill ? { bill } : {}),
+      ...(lower ? { wasLower: lower } : {}),
+    };
+  }
+  return lower
+    ? { code: TAXABLE_AMOUNT_READ, note: TAXABLE_AMOUNT_NOTE }
+    : null;
 }

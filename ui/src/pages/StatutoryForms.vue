@@ -58,7 +58,7 @@ import { csvFileName } from '../lib/statements';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import {
   GSTR1_ID,
-  gstIssueKey,
+  gstIssueKeys,
   isGstForm,
   isIndia,
 } from '../lib/gst';
@@ -336,6 +336,8 @@ const warningText = (w: {
   code: string;
   message: string;
   fullForm?: string;
+  bill?: boolean;
+  wasLower?: boolean;
 }) => {
   // Task vn10 (issues 108 and 110): B03's entries its cash lines can't place.
   const cash = /^CASH_LINES_(\w+)$/.exec(w.code);
@@ -347,8 +349,11 @@ const warningText = (w: {
         ? [t('forms.cashLines.fullForm', { form: w.fullForm })]
         : []),
     ].join(' ');
-  const k = gstIssueKey(w.code);
-  return k ? t(k) : w.message;
+  return (
+    gstIssueKeys(w)
+      .map((k) => t(k))
+      .join(' ') || w.message
+  );
 };
 /** The page of a document a warning names. */
 const documentOf = (e: { referenceType: string; referenceName: string }) => ({

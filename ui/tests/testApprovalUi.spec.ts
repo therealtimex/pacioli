@@ -18369,6 +18369,24 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
     [[], [], [], null, null],
     'each issue, table not filled and GSTR-1 table in words; another code keeps the server’s'
   );
+  const noTax = { code: 'TAXABLE_AMOUNT_NO_TAX' };
+  t.deepEqual(
+    [
+      g.gstIssueKeys(noTax),
+      g.gstIssueKeys({ ...noTax, wasLower: true }),
+      g.gstIssueKeys({ ...noTax, bill: true, wasLower: true }),
+      g.gstIssueKeys({ code: 'HSN_MISSING' }),
+      g.gstIssueKeys({ code: 'SOMETHING_NEW' }),
+    ],
+    [
+      ['gst.issue.TAXABLE_AMOUNT_NO_TAX'],
+      ['gst.issue.TAXABLE_AMOUNT_NO_TAX', 'gst.issue.noTaxWasLower'],
+      ['gst.issue.noTaxOnBill', 'gst.issue.noTaxWasLower'],
+      ['gst.issue.HSN_MISSING'],
+      [],
+    ],
+    'issue 133: without tax: a sale, one shown lower before, and a bill'
+  );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'gst.col.afterTax')),
     ['After-tax adjustment', 'Điều chỉnh sau thuế', 'Korekta po podatku'],

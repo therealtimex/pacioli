@@ -27,7 +27,8 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   gstDocTo,
-  gstIssueKey,
+  gstIssueKeys,
+  type GstIssue,
   hsnText,
   isIndia,
   stateKey,
@@ -103,10 +104,10 @@ const docsOf = (names: string[]) =>
     return { schemaName, name, date: row?.date, party: row?.party };
   });
 const sales = computed(() => kind.value === 'sales');
-const issueText = (i: { code: string; message: string }) => {
-  const k = gstIssueKey(i.code);
-  return k ? t(k) : i.message;
-};
+const issueText = (i: GstIssue) =>
+  gstIssueKeys(i)
+    .map((k) => t(k))
+    .join(' ') || i.message;
 /**
  * Product/UX ga4 ask 4 S2-1: one item per problem, in its words, with its
  * invoices each once (in the register's order); the company's own problem

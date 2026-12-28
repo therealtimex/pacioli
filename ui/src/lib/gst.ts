@@ -38,6 +38,8 @@ export interface GstIssue {
   invoice: string;
   code: string;
   message: string;
+  bill?: boolean;
+  wasLower?: boolean;
 }
 
 export interface GstHsnPart {
@@ -226,6 +228,24 @@ export function gstIssueKey(code: string): string | null {
     code === 'GST_JOURNAL_ENTRIES'
     ? `gst.issue.${code}`
     : null;
+}
+
+/**
+ * An issue's or a warning's sentences, as keys; none for a code not listed.
+ * Issue 133: without tax, a supplier's bill asks something else, and one whose
+ * taxable amount was shown lower before says so.
+ */
+export function gstIssueKeys(i: {
+  code: string;
+  bill?: boolean;
+  wasLower?: boolean;
+}): string[] {
+  const key = gstIssueKey(i.code);
+  if (i.code !== 'TAXABLE_AMOUNT_NO_TAX') return key ? [key] : [];
+  return [
+    i.bill ? 'gst.issue.noTaxOnBill' : key!,
+    ...(i.wasLower ? ['gst.issue.noTaxWasLower'] : []),
+  ];
 }
 
 /**

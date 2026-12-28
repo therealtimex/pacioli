@@ -210,7 +210,7 @@ test('issue 133: what is posted reads as its tax was charged', async (t) => {
     ],
     // Its total tells only with the tax as it was stored, not rounded.
     ['a tax nearer the full', { percent: 12.5 }, 154.7025, [11.6125], 'old'],
-    ['after tax, none posted', after, 143.08875, [], 'spread'],
+    ['after tax, none posted', after, 143.08875, [], 'old'],
   ] as [string, SaleTerms, number, number[], string][]) {
     const lines = [
       { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' },
@@ -305,17 +305,20 @@ test('issue 133: a discount after tax, and no tax posted: v0.37', async (t) => {
         'a part of it stays refused'
       );
     }
-  // A total that is the discounted price's keeps its discount.
-  const other = await stored(
-    c,
-    await c.post(lines, { percent: 12.5, afterTax: true }),
-    143.08875,
-    []
-  );
-  t.deepEqual(
-    (await other.postedBases()).map((base) => base.float),
-    [116.66, 26.43]
-  );
+  // Whatever its total is: also in whole cents, or as if its tax was posted.
+  for (const total of [143.08875, 141.61, 163.53]) {
+    const other = await stored(
+      c,
+      await c.post(lines, { percent: 12.5, afterTax: true }),
+      total,
+      []
+    );
+    t.deepEqual(
+      (await other.postedBases()).map((base) => base.float),
+      [133.32, 30.21],
+      `in full with a total of ${total}`
+    );
+  }
   await c.fyo.close();
   t.end();
 });
@@ -359,6 +362,29 @@ for (const [country, tool, input] of LISTS)
     const untaxed = await stored(c, posted, 115.4467875, []);
     const back3 = await stored(c, itsNote, -28.861696875, []);
     await c.post([{ ...line, tax: null }], after);
+    // Never lower than now: named too, without a word of what it showed.
+    const inFull = await stored(
+      c,
+      await c.post([line], { amount: 5, afterTax: true }),
+      128.32,
+      []
+    );
+    // Not one whose discount comes off before its tax.
+    const before = await stored(
+      c,
+      await c.post([line], { percent: 12.5 }),
+      116.655,
+      []
+    );
+    t.equal(await before.taxBaseWay(), 'spread', 'before tax: as it was');
+    // Nor a sale made here to a customer who is exempt.
+    if (country === 'United States') {
+      const exempt = await c.fyo.doc.getDoc('Party', 'Buyer');
+      await exempt.setAndSync('salesTaxExempt', true);
+      const free = await c.post([{ ...line, tax: null }], after);
+      t.ok(free.customerTaxExempt && !free.taxes?.length, 'exempt, no tax');
+      t.equal(await free.taxBaseWay(), 'spread', 'and reads as before');
+    }
     const { issues } = (await invokeAgentTool(c.fyo, tool, input))
       .result as Any;
     const of = (code: string, name: string) =>
@@ -370,15 +396,23 @@ for (const [country, tool, input] of LISTS)
         .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
         .map((i) => i.name ?? i.invoice)
         .sort(),
-      [untaxed.name, back3.name].sort(),
-      'one without tax and its note, by a name of its own'
+      [untaxed.name, back3.name, inFull.name].sort(),
+      'each one without tax and its note, by a name of its own'
     );
     t.match(
       String(of('TAXABLE_AMOUNT_NO_TAX', untaxed.name!)[0]?.message),
       /no tax was posted on it, though its lines have a rate/
     );
+    const lower = (name: string) =>
+      /showed it lower/.test(of('TAXABLE_AMOUNT_NO_TAX', name)[0]?.message);
+    t.deepEqual(
+      [lower(untaxed.name!), lower(inFull.name!)],
+      [true, false],
+      'which of them was shown lower'
+    );
     t.notOk(
-      of('AFTER_TAX_REDUCTION', untaxed.name!).length,
+      of('AFTER_TAX_REDUCTION', untaxed.name!).length ||
+        of('AFTER_TAX_REDUCTION', inFull.name!).length,
       'nothing of a tax that was charged'
     );
     if (country === 'Singapore')
@@ -395,6 +429,30 @@ for (const [country, tool, input] of LISTS)
       'by name, and no other'
     );
     t.match(String(named[0]?.message), /showed it lower from v0\.4\.19 on/);
+    await c.fyo.close();
+    t.end();
+  });
+
+for (const [country, tool, input] of LISTS.slice(1))
+  test(`issue 133: a bill without tax in ${country}`, async (t) => {
+    const c = await company(country);
+    const line = { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' };
+    const terms = { percent: 12.5, afterTax: true, purchase: true };
+    const bill = await stored(c, await c.post([line], terms), 115.4467875, []);
+    const { issues } = (
+      await invokeAgentTool(c.fyo, tool, {
+        ...input,
+        ...(country === 'India' ? { kind: 'purchase' } : {}),
+      })
+    ).result as Any;
+    const [its, more] = (issues as Any[]).filter(
+      (i) => i.code === 'TAXABLE_AMOUNT_NO_TAX'
+    );
+    t.deepEqual([its?.name ?? its?.invoice, more], [bill.name, undefined]);
+    t.match(String(its?.message), /this bill .* if the supplier charged tax/);
+    t.notOk(/whether tax was due/.test(its?.message), 'not what a sale asks');
+    if (country === 'India')
+      t.deepEqual([its.bill, its.wasLower], [true, true], 'for the page');
     await c.fyo.close();
     t.end();
   });
