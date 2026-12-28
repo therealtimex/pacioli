@@ -94,8 +94,10 @@ const input = s.object({
   refund: s.optional(
     s.object(
       {
+        // A literal, not helpers.ts's constant: this is read while the module
+        // loads, and in one order the constant isn't set yet (as printModel.ts).
         schemaName: s.enum(
-          ['Payment', JOURNAL_ENTRY] as const,
+          ['Payment', 'JournalEntry'] as const,
           'What the refund was posted as.'
         ),
         name: s.string({
