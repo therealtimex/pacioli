@@ -14,7 +14,9 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
+import { companyFyo } from '../companies';
 import { Router } from '../http';
+import { personShown } from '../people';
 import { registerRoutes } from '../routes';
 
 type Any = any;
@@ -525,6 +527,36 @@ test("414 users: what the owner's key hasn't signed gets no password", async (t)
       (await signIn(`Unsigned ${kind}`, made.json.passphrase)).status,
       200
     );
+  }
+});
+
+test('414 users: the phone shows a name only from a signed row', async (t) => {
+  // The Lead's question at 00c9b16d: a name changed in the file before Pacioli
+  // read it isn't shown as whose passphrase it is.
+  for (const [kind, table] of [
+    ['viewer', 'ApproverCredential'],
+    ['cashier', 'TillCashier'],
+  ] as const) {
+    const old = await longKey(kind, `Shown ${kind}`);
+    const shown = async () => personShown(companyFyo()!, old.id);
+    t.deepEqual(await shown(), { id: old.id, kind, name: `Shown ${kind}` });
+    await stop();
+    change(
+      `UPDATE "${table}" SET "fullName" = ? WHERE "name" = ?`,
+      'Other',
+      old.id
+    );
+    await start();
+    t.equal(await shown(), null, `${kind}: changed in the file, no name`);
+    await stop();
+    change(
+      `UPDATE "${table}" SET "fullName" = ? WHERE "name" = ?`,
+      `Shown ${kind}`,
+      old.id
+    );
+    await start();
+    t.equal((await shown())?.name, `Shown ${kind}`, 'as it was, it is shown');
+    await does(old.id, 'remove');
   }
 });
 

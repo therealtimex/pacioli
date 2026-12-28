@@ -345,7 +345,8 @@ interface Person {
 /**
  * Whose a passphrase that waits for the owner's passkey is, for the device to
  * show before it signs: the route names the sign-in only by its number. Null:
- * nobody live has that number now, and the change then fails by itself.
+ * nobody live has that number now, or the key hasn't signed their row; the
+ * change then fails by itself.
  */
 export async function personShown(
   fyo: Fyo,
@@ -355,8 +356,10 @@ export async function personShown(
   const key = ownerKey(fyo)?.token;
   if (!key) return null;
   try {
-    const { kind, fullName } = personHere(fyo, key, id);
-    return { id, kind, name: fullName };
+    // Only from a row today's key signed: a name changed in the file isn't
+    // shown as if it were right (the passphrase is refused for it anyway).
+    const { kind, fullName, isSigned } = personHere(fyo, key, id);
+    return isSigned ? { id, kind, name: fullName } : null;
   } catch {
     return null;
   }
