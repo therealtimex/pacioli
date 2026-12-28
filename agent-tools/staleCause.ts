@@ -102,7 +102,7 @@ export const staleCauseWords = (
     const money = (amount: string) => `${amount} ${left.currency}`;
     return fillWords(WORDS[cause], {
       invoice: left.name,
-      before: money(left.before),
+      before: money(left.before ?? left.now),
       now: money(left.now),
       pays: money(left.pays),
       by: left.by.join(', '),

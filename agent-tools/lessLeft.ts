@@ -69,8 +69,15 @@ function paysOf(fyo: Fyo, snapshot: Record<string, unknown>) {
   return [...pays.values()].filter(({ sum }) => sum.isPositive());
 }
 
-const isLater = (at: unknown, than: string) =>
-  Date.parse(String(at ?? '')) > Date.parse(than);
+/**
+ * Whether something came after the approval. One dated after now is from a
+ * clock that was ahead: every new approval would be before it, so the owner
+ * would be asked again and again. It is no reason.
+ */
+const isLater = (at: unknown, than: string) => {
+  const time = Date.parse(String(at ?? ''));
+  return time > Date.parse(than) && time <= Date.now();
+};
 
 /** The live entries posted since that paid some of the invoice, and how much. */
 async function paidSince(
@@ -239,7 +246,7 @@ export async function leftCause(
       cause: 'LEFT_COUNTED_ANEW',
       left: {
         ...{ schemaName: type, name: of, currency: position.currency },
-        ...{ before: now, now, pays: moneyToString(sum), by: payments },
+        ...{ now, pays: moneyToString(sum), by: payments },
       },
     };
   }

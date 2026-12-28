@@ -500,6 +500,15 @@ test('an old payment that is cancelled, and entered again', async (t) => {
     t.ok(first?.note.includes(`Cancelled since: ${by}`), first?.note);
   }
 
+  // Cancelled and amended in Frappe Books: the other one counts.
+  const amended = await paid(SALE, 1300000, { cancelled: true });
+  const live = await oldPayment([
+    { schemaName: SALE, name: amended.name, amount: 1300000 },
+  ]);
+  const { gain: same, first: other } = await at255(amended.name);
+  t.equal(same, 102320, 'as one that was never cancelled');
+  t.deepEqual([other?.payments, other?.cancelled], [[live], undefined]);
+
   // Entered again in Pacioli.
   await post(ENTRY, (await draft(SALE, part.name, '52')).journalEntry.name);
   await post(ENTRY, (await draft(SALE, all.name, '256.64')).journalEntry.name);
@@ -622,6 +631,12 @@ test('Month end names one that was paid again in Pacioli', async (t) => {
   );
   await write('cancel_document', { schemaName: ENTRY, name: entries[2] });
   t.notOk((await listed()).has(inFull), 'cancelled: not named any more');
+
+  // Paid in full twice.
+  const twice = await invoice(SALE);
+  await post(ENTRY, (await draft(SALE, twice, '256.64')).journalEntry.name);
+  await oldPayment([{ schemaName: SALE, name: twice, amount: 6416000 }]);
+  t.equal((await listed()).get(twice)?.tooMuch, '256.64', 'all of it twice');
 
   // On its own page also a little too much, with the rate that explains it.
   const page = async (schemaName: string, name: string) =>
@@ -1060,7 +1075,15 @@ test('an approval from when more was left is asked for again, once', async (t) =
   })) as Any[];
   const updated = (created: string) =>
     fyo.db.update('PatchRun', { name: 'returnsWorked426', created });
-  await updated(new Date(Date.now() + 1000).toISOString());
+  // The clock was ahead then and was put right: that asks for nothing, or it
+  // would each time.
+  const { name: behind } = await paid(SALE, 1300000);
+  const late = await drafted(SALE, behind, '210.00');
+  await approve(ENTRY, late);
+  await updated(new Date(Date.now() + 3600000).toISOString());
+  await submit(ENTRY, late);
+  t.equal(await fyo.getValue(ENTRY, late, 'submitted'), true, 'a wrong clock');
+  await updated(new Date().toISOString());
   const before = await stopped(all);
   t.equal(before.details.staleCause, 'LESS_LEFT_COUNTED', before.message);
   t.deepEqual(

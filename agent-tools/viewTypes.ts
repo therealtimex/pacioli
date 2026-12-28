@@ -2882,8 +2882,9 @@ export interface StaleLeft {
   schemaName: string;
   name: string;
   currency: string;
-  /** What the approver was shown as open, and what is left now. */
-  before: string;
+  /** What the approver was shown as open (none for LEFT_COUNTED_ANEW), and
+   * what is left now. */
+  before?: string;
   now: string;
   /** What the entry pays. */
   pays: string;

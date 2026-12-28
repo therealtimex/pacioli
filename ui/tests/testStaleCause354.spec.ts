@@ -248,7 +248,7 @@ test('354: a batch in the list: what changed, and what nobody edited', (t) => {
 
 test('432: less is left than was approved: both figures, and why', async (t) => {
   const was = session.lang;
-  const left = {
+  const of = {
     schemaName: 'PurchaseInvoice',
     name: 'PINV-1003',
     currency: 'USD',
@@ -265,6 +265,8 @@ test('432: less is left than was approved: both figures, and why', async (t) => 
   for (const lang of LANGS) {
     session.lang = lang;
     for (const cause of causes) {
+      const { before, ...rest } = of;
+      const left = cause === 'LEFT_COUNTED_ANEW' ? rest : { ...rest, before };
       const items = [{ schemaName: 'JournalEntry', name: 'JV-1', cause, left }];
       for (const [props, next] of [
         [{ cause, left }, 'staleCause.askAgain'],

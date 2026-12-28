@@ -33,7 +33,7 @@ const words = (
       `${amt(amount, left.currency)} ${left.currency}`;
     return t(staleCauseKey(cause), {
       invoice: left.name,
-      before: money(left.before),
+      before: money(left.before ?? left.now),
       now: money(left.now),
       pays: money(left.pays),
       by: left.by.join(', '),
