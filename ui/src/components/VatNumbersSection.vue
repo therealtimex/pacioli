@@ -319,6 +319,13 @@ const shown = computed(
             {{ t('vatNumbers.has', { number: g.number, account: g.account }) }}
           </li>
         </ul>
+        <!-- Open right after the yes; later still to be found. -->
+        <details :open="!!saved" data-test="vat-numbers-compare">
+          <summary class="cursor-pointer text-sm">
+            {{ t('vatNumbers.compareLater') }}
+          </summary>
+          <VatNumbersCompare now class="mt-2" />
+        </details>
         <Button
           variant="outline"
           size="sm"
@@ -327,17 +334,14 @@ const shown = computed(
           @click="takeBack"
           >{{ tn('vatNumbers.takeBack', page.given.length) }}</Button
         >
-        <!-- Open right after the yes; later still to be found. -->
-        <details :open="!!saved" data-test="vat-numbers-compare">
-          <summary class="cursor-pointer text-sm">
-            {{ t('vatNumbers.compareLater') }}
-          </summary>
-          <VatNumbersCompare now class="mt-2" />
-        </details>
       </div>
       <template v-if="missing.length">
         <p class="text-sm" data-test="vat-numbers-intro">
           {{ t(page.direct ? 'vatNumbers.introDirect' : 'vatNumbers.intro') }}
+        </p>
+        <!-- Said here too: who hears it at the check only, begins again. -->
+        <p v-if="canChoose" class="text-sm" data-test="vat-numbers-copy-first">
+          {{ t('vatNumbers.copyFirst') }}
         </p>
         <Button
           v-if="canChoose"

@@ -386,16 +386,41 @@ test('issue 419 ui: on the direct method only the lists are promised', async (t)
 
 test('issue 419 ui: what to compare is there after the yes', async (t) => {
   const { root } = await show(NUMBERS);
+  t.match(
+    said(root, 'vat-numbers-copy-first'),
+    /Before you begin, stop Pacioli, copy its whole data folder/,
+    'said before the first choice'
+  );
   t.equal(all(root, 'vat-numbers-compare').length, 0, 'not without numbers');
   await toCheck(root);
   t.match(
     said(root, 'vat-numbers-filed-months'),
     /After this, open the return/
   );
+  t.match(
+    said(root, 'vat-numbers-filed-months'),
+    /After this, compare them with the returns you filed/
+  );
+  const folds = () =>
+    allNodes(all(root, 'vat-numbers-filed-months')[0]).filter(
+      (n) => n.tag === 'details'
+    );
+  t.deepEqual(
+    folds().map((n) => !!n.props.open),
+    [false],
+    'how is folded'
+  );
   page = NUMBERS_GIVEN;
   await click(root, 'vat-numbers-save');
   const after = all(root, 'vat-numbers-compare')[0];
   t.ok(after?.props.open, 'open right after it');
+  t.equal(folds().length, 0, 'nothing folded in it');
+  const html = flat(root);
+  t.ok(
+    html.indexOf('Open the return for each period') <
+      html.indexOf('Take the numbers back'),
+    'before the way back'
+  );
   t.match(flat(after), /Open the return for each period since July 2026/);
   t.match(flat(after), /interest runs for each day/);
   const later = await show(NUMBERS_GIVEN);
