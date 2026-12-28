@@ -4,6 +4,7 @@
  * of 1: named before the yes, at Month end and in the agent's lists, and left out of year-end
  * rates. All names and figures are made up (shared rule 9).
  */
+import { foreignInvoicesNotRevalued } from 'models/baseModels/JournalEntry/foreignCurrency';
 import test from 'tape';
 import type { Any, Company } from './vatCompany287';
 import { closeAll, make } from './vatCompany287';
@@ -124,6 +125,11 @@ test('436: two currencies of about the same value', async (t) => {
   t.notOk('leftOut' in draft, 'a rate of about 1: as any other');
   t.equal(Number(draft.net), -55);
   await c.post(JE, draft.journalEntry.name);
+  t.deepEqual(
+    await foreignInvoicesNotRevalued(c.fyo, '2026-11-30'),
+    [],
+    'the year’s list goes by those rates'
+  );
   const far = await rates(c, '26000');
   t.equal(far.journalEntry, null);
   t.deepEqual(names(far.leftOut), [same]);
@@ -136,6 +142,40 @@ test('436: two currencies of about the same value', async (t) => {
   const year = await rates(c, '1.05');
   t.equal(year.journalEntry, null, 'nothing to book');
   t.notOk('leftOut' in year);
+  await closeAll();
+  t.end();
+});
+
+test('436: also paid in part by Frappe Books: the rate of 1 is the reason', async (t) => {
+  const c = await trade();
+  const both = await bill(c, '1', '222739', '1');
+  const [at, party] = [new Date('2026-09-15T00:00:00.000Z'), 'Abroad'];
+  const amount = c.fyo.pesa(100000);
+  await c.fyo.db.insert('Payment', {
+    ...{ name: 'PAY-OLD-1', party, date: at, paymentType: 'Pay' },
+    ...{ account: c.acc('1111'), paymentAccount: c.acc('331') },
+    ...{ paymentMethod: 'Cash', numberSeries: 'PAY-', submitted: true },
+    ...{ amount, amountPaid: amount, writeoff: c.fyo.pesa(0) },
+    ...{ cancelled: false, created: at, modified: at },
+    ...{ createdBy: 'old', modifiedBy: 'old' },
+    for: [
+      {
+        ...{ name: 'PAY-OLD-1-0', parent: 'PAY-OLD-1', idx: 0, amount },
+        ...{ parentSchemaName: 'Payment', parentFieldname: 'for' },
+        ...{ referenceType: PI, referenceName: both },
+      },
+    ],
+  } as Any);
+  const { leftOut } = await rates(c, '26000');
+  t.equal(leftOut.length, 1, 'named once');
+  t.deepEqual(
+    [leftOut[0].atOne, leftOut[0].payments, Number(leftOut[0].owed)],
+    [true, [], 145012.94],
+    'what is left, by the bill in whole đồng'
+  );
+  t.notOk('gain' in leftOut[0] || 'booked' in leftOut[0], 'no estimate');
+  const near = (await rates(c, '1')).leftOut;
+  t.deepEqual(near[0].payments, ['PAY-OLD-1'], 'at about 1: the other reason');
   await closeAll();
   t.end();
 });
