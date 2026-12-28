@@ -4002,6 +4002,14 @@ export default language({
       'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế mà bạn phải tự nộp, toàn bộ hoặc một phần, cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]. Chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên chỉ trừ khỏi [23] phần thuế đã tính trong số phải trả đó: thường là không có. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán cộng số này vào [24] và [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
       'Các chứng từ trả lại hàng mua này ghi giảm thuế ở tài khoản {account}: {vat}. Đây là loại thuế bạn phải tự nộp cho cơ quan thuế, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Chỉ tiêu [24], [25] và [28] không bị trừ số này; chỉ tiêu [23] giảm theo số nhà cung cấp trả lại. Chúng trả lại hàng của hóa đơn kỳ khác, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_MAY_OWE_VAT':
+      'Các hóa đơn mua này có thuế ở tài khoản {account} mà bạn không trả cho nhà cung cấp: {vat}. Tài khoản này không có số hiệu để biết dùng cho loại thuế nào. Nếu là thuế GTGT bạn phải tự nộp, như với dịch vụ từ nước ngoài, thì tờ khai này đang khấu trừ ở chỉ tiêu [24] và [25] nhưng không có trong [28], và chỉ được khấu trừ khi bạn đã khai và nộp. Nếu là thuế bạn khấu trừ của nhà cung cấp thì tờ khai này không thay đổi. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán sửa [24] hoặc [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.BILLS_MAY_OWE_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế ở tài khoản {account} mà bạn đã không trả cho nhà cung cấp: {vat}. Nếu là thuế GTGT bạn phải tự nộp, tờ khai này trừ số đó khỏi [24] và [25] nhưng không trừ khỏi [28]. Chúng trả lại hàng của hóa đơn kỳ khác, nên hãy hỏi kế toán trước khi thay đổi.',
+    'vatReturn.issue.BILLS_PRICE_ANEW':
+      'Các phiên bản Pacioli trước đã ghi chỉ tiêu [23] thấp hơn {net} vì các hóa đơn mua này: phần thuế không trả cho nhà cung cấp đã bị coi là giảm giá. Các chỉ tiêu [24], [25] và số thuế phải nộp không thay đổi vì việc này. Nếu trước khi nộp bạn đã tự cộng số này vào [23] thì tờ khai đó đã đúng. Nếu chưa và bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước, đừng nộp lại chỉ vì việc này.',
+    'vatReturn.issue.BILLS_PRICE_ANEW.notes':
+      'Các phiên bản Pacioli trước đã ghi chỉ tiêu [23] cao hơn {net} vì các chứng từ trả lại hàng mua này: phần thuế không trả cho nhà cung cấp đã bị coi là giảm giá. Các chỉ tiêu [24], [25] và số thuế phải nộp không thay đổi vì việc này. Nếu trước khi nộp bạn đã tự trừ số này khỏi [23] thì tờ khai đó đã đúng. Nếu chưa và bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước, đừng nộp lại chỉ vì việc này.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -4186,6 +4194,8 @@ export default language({
       'Thuế GTGT đầu vào của tài sản cố định, hoặc treo đến khi trả tiền hóa đơn: {vat}.',
     'vatReturn.changes.why.reverseCharge':
       'Hóa đơn mua vào có thuế GTGT không trả cho nhà cung cấp: giá trị ở [23] nay là số trả cho nhà cung cấp.',
+    'vatReturn.changes.why.notPaid':
+      'Hóa đơn mua vào có thuế không trả cho nhà cung cấp: giá trị ở [23] nay là giá chưa thuế.',
     'vatReturn.changes.why.contractorVat':
       'Hóa đơn của nhà thầu nước ngoài có thuế GTGT trên 1332, hoặc có thuế GTGT treo đến khi trả tiền hóa đơn: giá trị ở [23] nay không gồm số thuế đó.',
     'vatReturn.changes.why.contractorVat.owner':

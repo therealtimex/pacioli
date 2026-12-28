@@ -760,7 +760,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
         : { location: (row.location as string) || null }),
       quantity: Number(row.quantity),
       unit: (row.unit as string) || null,
-      rate: moneyToString(row.rate),
+      // As many decimals as the tools take back: a case's price can have more.
+      rate: moneyToString((row.rate as Money | undefined)?.clip(6)),
       amount: moneyToString(row.amount),
       // #42 P4: only when set.
       ...dimensionsOfRow(row),

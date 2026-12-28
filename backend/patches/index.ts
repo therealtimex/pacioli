@@ -11,6 +11,7 @@ import vatReturnRules298 from './vatReturnRules298';
 import vatReturnRules299 from './vatReturnRules299';
 import vatReturnRules390 from './vatReturnRules390';
 import vatReturnRules391 from './vatReturnRules391';
+import vatReturnRules423 from './vatReturnRules423';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import reversalDays from './v0_21_0/reversalDays';
@@ -149,5 +150,12 @@ export default [
     name: 'worthAloneSaid380',
     version: '0.37.0',
     patch: worthAloneSaid,
+  },
+  {
+    // Pacioli (issue 423): the time this file stopped taking tax that the
+    // supplier isn't paid off [23]. Read and kept up like the ones above.
+    name: 'vatReturnRules423',
+    version: '0.37.0',
+    patch: vatReturnRules423,
   },
 ] as Patch[];

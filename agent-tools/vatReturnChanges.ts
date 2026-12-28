@@ -54,6 +54,9 @@ export const VAT_ON_1331_RULES = 'vatReturnRules391';
 /** The last version without it. Only named to the owner. */
 export const VAT_ON_1331_BEFORE = '0.4.62';
 
+/** And by issue 423's: tax the supplier isn't paid doesn't lower [23]. */
+export const VAT_NOT_PAID_RULES = 'vatReturnRules423';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as first filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. Ask the owner whether a supplementary return has been filed since. If so, the accountant decides [22], [37] and [38] first.';
@@ -118,6 +121,8 @@ const causeWords = (c: VatReturnChangeCause): string => {
       )} (${who})`;
     case 'reverseCharge':
       return `bills with VAT that isn't paid to the supplier, whose value in [23] is now what the supplier is paid (${who})`;
+    case 'notPaid':
+      return `bills with tax that the supplier isn't paid, whose value in [23] is now the price before tax (${who})`;
     case 'contractorVat':
       return `bills of foreign contractors with VAT on 1332, or with VAT held until payment, whose value in [23] is now without that VAT (${who})`;
     case 'mixedSale':
@@ -580,6 +585,52 @@ export function salesSplitAnew(
     } VAT. Now it is ${out.net} and ${
       out.vat
     }. If this period is filed, compare it with the return that was filed, and ask the accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.`,
+  };
+}
+
+/**
+ * Issue 423: the bills that versions before it showed with too low a price in
+ * [23], posted before this file got that rule. Those that `changes` names are
+ * told there. Null: none, or it comes to nothing (a bill and its debit note).
+ */
+export async function billsPriceAnew(
+  fyo: Fyo,
+  notPaid: VatListResult['notPaid'],
+  changes: VatReturnChanges | null,
+  money: (v: Units) => string = formatUnits
+) {
+  const told = new Set(
+    changes?.causes
+      .filter((c) => c.why === 'notPaid')
+      .flatMap((c) => c.documents)
+  );
+  const left = (notPaid ?? []).filter((b) => !told.has(b.invoice));
+  const updated = left.length ? await updatedTo(fyo, VAT_NOT_PAID_RULES) : null;
+  if (!updated) return null;
+  const posted = await postedAt(
+    fyo,
+    left.map((b) => b.invoice)
+  );
+  const rows = left.filter(
+    (b) => new Date(posted.get(b.invoice) ?? '') < updated
+  );
+  const more = rows.reduce((n, b) => n + u(b.net), ZERO);
+  if (more === ZERO) return null;
+  const notes = more < ZERO;
+  const documents = rows.map((b) => b.invoice);
+  const net = money(notes ? -more : more);
+  return {
+    code: 'BILLS_PRICE_ANEW',
+    documents,
+    net,
+    ...(notes ? { notes: true as const } : {}),
+    message: `Earlier versions of Pacioli showed [23] ${net} too ${
+      notes ? 'high' : 'low'
+    } because of ${namedDocuments(
+      documents
+    )}: they counted tax that the supplier isn't paid as a lower price. [24], [25] and the tax to pay don't change by this. If the Human ${
+      notes ? 'took it off' : 'added it to'
+    } [23] by hand before filing, that return is right already. If not, and this period is filed, don't file it again for this before asking the accountant.`,
   };
 }
 

@@ -295,6 +295,8 @@ export const getVatInvoiceListTool: ReadTool = {
       selfOwed: _,
       splitAnew: __,
       importVat: ___,
+      notPaid: ____,
+      mayOwe: _____,
       unread = [],
       ...list
     } = await core(() =>

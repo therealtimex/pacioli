@@ -44,6 +44,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import { heldTaxMovesOf } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import {
   IMPORT_VAT_ACCOUNT,
@@ -91,6 +92,7 @@ import {
 } from 'regional/vn';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
+import { taxNotPaidOf } from './taxNotPaid';
 
 export type VatListKind = 'sales' | 'purchase';
 
@@ -100,6 +102,8 @@ export interface VatListInput {
    * was in earlier versions.
    */
   asBefore?: boolean;
+  /** By the rule before `notPaid`: the amount before tax without it. */
+  asBeforeNotPaid?: boolean;
   fromDate: string;
   toDate: string;
   kind: VatListKind;
@@ -159,6 +163,7 @@ export type RecountedWhy =
   | 'contractorVat'
   | 'inputVat'
   | 'reverseCharge'
+  | 'notPaid'
   | 'mixedSale';
 
 /** A sale's lines in the return, per rate, by the rule before issue 299 and now. */
@@ -249,6 +254,14 @@ export interface VatListResult {
    * cost, nor, `asBefore`, on an account that list doesn't read.
    */
   importVat?: { invoice: string; vat: string }[];
+  /**
+   * Issue 423 (taxNotPaid.ts): bills with tax that the supplier isn't paid, on
+   * an account that isn't for VAT by its number. `net`: how much higher that
+   * makes their amount before tax than versions before it had it.
+   */
+  notPaid?: { invoice: string; net: string }[];
+  /** Of it, what can be VAT the company owes itself, and is in their VAT. */
+  mayOwe?: { invoice: string; account: string; vat: string }[];
   /** `mayBeVat`: tax on accounts that `vat` isn't read from. */
   unread?: UnreadTax[];
   rows: VatListRow[];
@@ -411,6 +424,12 @@ export async function getVatInvoiceList(
     sales || !(now || invoices.some((r) => r.vatPostedTo === 'Cost'))
       ? null
       : await inputVatOf(fyo, vatAccounts);
+  const notPaidOf =
+    sales || !now || input.asBeforeNotPaid || !isVietnamCompany(fyo)
+      ? null
+      : taxNotPaidOf(fyo);
+  const notPaid: { invoice: string; net: string }[] = [];
+  const mayOwe: { invoice: string; account: string; vat: string }[] = [];
   const importVatOf = sales ? null : importVatIn(fyo, vatAccounts, now);
   const heldVatOf =
     sales && now ? await heldOutputVatOf(fyo, vatAccounts) : null;
@@ -638,8 +657,49 @@ export async function getVatInvoiceList(
     const sumOf = (of: Map<string, Money>) =>
       [...of.values()].reduce((n, amount) => n.add(amount), zero());
     const [other, own] = [sumOf(elsewhere), sumOf(owes).neg()];
-    const paid = own.abs().lt(other.abs()) ? other.sub(own) : zero();
-    const net = gross.sub(vat).add(owed).sub(paid);
+    let paid = own.abs().lt(other.abs()) ? other.sub(own) : zero();
+    let back = zero();
+    const apart = await notPaidOf?.(invoice, {
+      isInput: (account) =>
+        Promise.resolve(readHere.has(account)).then(
+          (is) => is || otherVatOf!.isInput(account)
+        ),
+      isOwed: (account) => owedOn.has(account),
+    });
+    if (apart) {
+      const part = (of: Map<string, Money>, shares: Map<string, number>) =>
+        [...of].reduce(
+          (n, [account, amount]) =>
+            n.add(shareOf(amount, shares.get(account) ?? 0, round)),
+          zero()
+        );
+      const below = await unreadTaxesOf(
+        fyo,
+        invoice,
+        record,
+        ledger,
+        figure,
+        (account) => Promise.resolve(apart.back.has(account)),
+        true
+      );
+      paid = part(elsewhere, apart.paid);
+      back = part(below, apart.back).neg();
+      if (!back.isZero()) {
+        notPaid.push({ invoice: record.name, net: out(back) });
+        recounted.push({ invoice: record.name, why: 'notPaid' });
+      }
+      if (!vatInCost)
+        for (const [account, amount] of below) {
+          const may = shareOf(amount, apart.mayOwe.get(account) ?? 0, round);
+          if (!may.isZero())
+            mayOwe.push({
+              invoice: record.name,
+              account,
+              vat: out(may.neg()),
+            });
+        }
+    }
+    const net = gross.sub(vat).add(owed).sub(paid).add(back);
     if (vatInCost) {
       inCost.invoices += 1;
       inCost.net = inCost.net.add(net);
@@ -655,7 +715,8 @@ export async function getVatInvoiceList(
       !now,
       sales && now ? vatAccounts : undefined,
       elsewhere,
-      owes
+      owes,
+      apart?.aside
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
     // apart, so the sale's other lines are what they are. On Pacioli's own
@@ -796,6 +857,8 @@ export async function getVatInvoiceList(
     ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
     ...(selfOwed.length ? { selfOwed } : {}),
     ...(importVat.length ? { importVat } : {}),
+    ...(notPaid.length ? { notPaid } : {}),
+    ...(mayOwe.length ? { mayOwe } : {}),
     ...(unread.length ? { unread } : {}),
     ...(vnd
       ? {
@@ -832,6 +895,10 @@ export async function getVatInvoiceList(
       : {}),
   };
 }
+
+/** All of it, to the đồng, where nothing has to be divided. */
+const shareOf = (amount: Money, part: number, round: (m: Money) => Money) =>
+  part === 1 ? amount : round(amount.mul(part));
 
 /** The return's lines of one sale, by two rules; null when they are the same. */
 function changedLines(
@@ -1006,7 +1073,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     vatAccounts.has(account) || (await sideOf(account)) === 'purchase';
   const holding = await holdingTemplates(fyo);
 
-  return async (
+  const read = async (
     invoice: Invoice,
     record: InvoiceRecord,
     ledger: { account: string; debit: string; credit: string }[],
@@ -1068,6 +1135,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
         : await selfOwedShares(invoice, isInput, sideOf)),
     };
   };
+  return Object.assign(read, { isInput });
 }
 
 /** Each line's tax rows, unrounded; a line without a template has none. */
@@ -1269,7 +1337,9 @@ async function categoryParts(
   /** Accounts whose tax is in neither figure (VatListInput.mayBeVat). */
   elsewhere?: Map<string, unknown>,
   /** The same for tax below zero, which the company owes itself. */
-  owes?: Map<string, unknown>
+  owes?: Map<string, unknown>,
+  /** The accounts of a line whose tax below zero isn't VAT (taxNotPaid.ts). */
+  aside?: Map<number, Set<string>>
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
@@ -1312,7 +1382,11 @@ async function categoryParts(
         }
 
         const { account, payment_account: later } = taxItem.details;
-        if ((taxItem.details.rate > 0 ? elsewhere : owes)?.has(account))
+        if (
+          taxItem.details.rate > 0
+            ? elsewhere?.has(account)
+            : owes?.has(account) || aside?.get(index)?.has(account)
+        )
           continue;
         const at = rowKey(account, taxItem.details.rate);
         partsOf.set(at, (partsOf.get(at) ?? new Set()).add(key));

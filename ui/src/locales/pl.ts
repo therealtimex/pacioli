@@ -4331,6 +4331,14 @@ export default language({
       'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek, w całości lub w części, firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28]. [23] to kwota, którą dostaje dostawca, więc odejmij od [23] tylko tę część podatku, którą on dostał: często nie ma jej wcale. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem. Jeśli księgowy doda go do [24] i [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
       'Te korekty zakupu cofają podatek na koncie {account}: {vat}. Taki podatek firma sama musiała zapłacić urzędowi skarbowemu, a ta deklaracja nie odczytuje VAT z jego kont. Od [24], [25] ani [28] nic za niego nie odjęto, a [23] jest niższe o kwotę, którą zwraca dostawca. Dotyczą faktur z innego okresu, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_MAY_OWE_VAT':
+      'Te faktury zakupu mają na koncie {account} podatek, którego dostawca nie dostaje: {vat}. Konto nie ma numeru, który mówi, do czego służy. Jeśli to VAT, który firma sama musi zapłacić, jak od usługi z zagranicy, ta deklaracja odlicza go w [24] i [25], ale nie ma go w [28], a odliczyć można go tylko wtedy, gdy został zadeklarowany i zapłacony. Jeśli to podatek potrącony dostawcy, nic w tej deklaracji nie zmienia. Zapytaj księgowego przed złożeniem. Jeśli zmieni [24] lub [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
+    'vatReturn.issue.BILLS_MAY_OWE_VAT.notes':
+      'Te korekty zakupu cofają na koncie {account} podatek, którego dostawca nie dostał: {vat}. Jeśli to VAT, który firma sama musi zapłacić, ta deklaracja odejmuje go od [24] i [25], ale nie od [28]. Dotyczą faktur z innego okresu, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
+    'vatReturn.issue.BILLS_PRICE_ANEW':
+      'Wcześniejsze wersje Pacioli pokazywały [23] za niskie o {net} z powodu tych faktur zakupu: podatek, którego dostawca nie dostaje, uznawały za niższą cenę. [24], [25] i podatek do zapłaty się przez to nie zmieniają. Jeśli przed złożeniem samodzielnie dodano tę kwotę do [23], tamta deklaracja jest już prawidłowa. Jeśli nie, a deklaracja za ten okres została złożona, nie składaj jej z tego powodu ponownie, zanim zapytasz księgowego.',
+    'vatReturn.issue.BILLS_PRICE_ANEW.notes':
+      'Wcześniejsze wersje Pacioli pokazywały [23] za wysokie o {net} z powodu tych korekt zakupu: podatek, którego dostawca nie dostał, uznawały za niższą cenę. [24], [25] i podatek do zapłaty się przez to nie zmieniają. Jeśli przed złożeniem samodzielnie odjęto tę kwotę od [23], tamta deklaracja jest już prawidłowa. Jeśli nie, a deklaracja za ten okres została złożona, nie składaj jej z tego powodu ponownie, zanim zapytasz księgowego.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -4515,6 +4523,8 @@ export default language({
       'VAT naliczony od środków trwałych lub wstrzymany do zapłaty faktury: {vat}.',
     'vatReturn.changes.why.reverseCharge':
       'Faktury z VAT, którego nie płaci się dostawcy: ich wartość w [23] to teraz kwota płacona dostawcy.',
+    'vatReturn.changes.why.notPaid':
+      'Faktury z podatkiem, którego nie płaci się dostawcy: ich wartość w [23] to teraz cena przed podatkiem.',
     'vatReturn.changes.why.contractorVat':
       'Faktury zagranicznych wykonawców z VAT na 1332 lub wstrzymanym do zapłaty faktury: ich wartość w [23] jest teraz bez tego VAT.',
     'vatReturn.changes.why.contractorVat.owner':

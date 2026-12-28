@@ -252,4 +252,90 @@ test('a receipt from a bill: the agent is told', async (t) => {
   );
 });
 
+test('by the case, from a bill in dollars', async (t) => {
+  await write('create_party', {
+    name: 'Nhà cung cấp USD',
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  const bill = async (more: Any) => {
+    const { name } = await write('create_draft_purchase_invoice', {
+      party: 'Nhà cung cấp USD',
+      date: '2026-03-12',
+      items: [
+        {
+          item: 'Ghế',
+          quantity: 1,
+          unit: 'Thùng',
+          rate: '200',
+          tax: 'VAT-10-IN',
+        },
+      ],
+      ...more,
+    });
+    return write('draft_receipt_from_invoice', {
+      invoice: await post('PurchaseInvoice', name),
+      location: LOCATION,
+    });
+  };
+  await write('create_unit', { name: 'Thùng', whole: true });
+  await write('set_item_units', {
+    item: 'Ghế',
+    conversions: [{ unit: 'Thùng', factor: 3 }],
+  });
+  const dong = await bill({ party: 'Nhà cung cấp 75' });
+  t.equal(dong.items[0].rate, '66.666667', 'as many decimals as it takes back');
+  const changed = await redate(dong, '2026-03-13');
+  t.deepEqual(
+    [changed.date, changed.items[0].rate, Number(changed.items[0].amount)],
+    ['2026-03-13', '66.666667', 200.000001],
+    'taken as it is, the first time'
+  );
+  const dollars = await bill({
+    payableAccount: accountName('331'),
+    exchangeRate: '25400',
+  });
+  t.equal(
+    Math.round(Number(dollars.total)),
+    5_588_000,
+    'its total is in the books’ currency: 200 and 20 dollars at 25,400'
+  );
+  const later = await redate(dollars, '2026-03-13');
+  t.equal(Math.round(Number(later.total)), 5_588_000, 'the same after that');
+  await post('PurchaseReceipt', later.name);
+});
+
+test('a sale in dollars with a discount: its shipment’s total', async (t) => {
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    enableDiscounting: true,
+    discountAccount: accountName('5111'),
+  });
+  await write('create_party', {
+    name: 'Khách USD',
+    role: 'Customer',
+    currency: 'USD',
+  });
+  const totals = [];
+  for (const discountAfterTax of [false, true]) {
+    const { name } = await write('create_draft_sales_invoice', {
+      party: 'Khách USD',
+      date: '2026-03-14',
+      receivableAccount: accountName('131'),
+      exchangeRate: '25400',
+      items: [{ item: 'Ghế', quantity: 1, rate: '200', tax: 'VAT-10-OUT' }],
+    });
+    const doc = await fyo.doc.getDoc(SI, name);
+    await doc.setAndSync({ discountAfterTax, discountPercent: 10 });
+    const shipped = await ship(await post(SI, name));
+    totals.push([
+      Number(shipped.total),
+      Number(doc.grandTotal && (doc.grandTotal as Any).float) * 25_400,
+    ]);
+  }
+  await settings.setAndSync('enableDiscounting', false);
+  for (const [i, [total, sale]] of totals.entries())
+    t.equal(total, sale, `as the sale, ${i ? 'after' : 'before'} tax`);
+});
+
 closeTestFyo(fyo, __filename);

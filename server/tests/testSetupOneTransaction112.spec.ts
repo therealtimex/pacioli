@@ -276,7 +276,7 @@ async function digest(
         table === 'SingleValue' &&
         ['instanceId', 'deviceId', 'chartOfAccounts'].includes(String(r.fieldname))
       ) return false;
-      // Issues 184, 279, 289, 298, 299, 390 and 379 add one patch record each, and nothing else.
+      // Issues 184, 279, 289, 298, 299, 390, 379 and 423 add one patch record each, and nothing else.
       return !(
         table === 'PatchRun' &&
         [
@@ -292,6 +292,7 @@ async function digest(
           'worthAloneSaid380',
           // Issue 418: its record only; a new file has no reversal to put right.
           'reversalDays',
+          'vatReturnRules423',
         ].includes(String(r.name))
       );
     });
