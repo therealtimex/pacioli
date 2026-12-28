@@ -27,6 +27,7 @@
  * receipt or shipment posts.
  */
 import type { Fyo } from 'fyo';
+import type { Money } from 'pesa';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
@@ -465,9 +466,12 @@ async function onlyAgain(
   const at = new Map(
     [...can.at].map(([key, its]) => [key, its.map((x) => ({ ...x }))])
   );
+  // As the receipt's own lines have them: what a person can find again.
+  const entered = new Map<string, Money[]>();
   for (const row of invoice.items ?? []) {
     const key = `${String(row.item)}\u0000${row.batch || ''}`;
     const price = row.rate?.float ?? 0;
+    if (row.rate) entered.set(key, [...(entered.get(key) ?? []), row.rate]);
     // The receipt's prices are a line's rounded amount for each of its units.
     const off = (x: { price: number }) => Math.abs(x.price - price);
     const its = at
@@ -484,13 +488,17 @@ async function onlyAgain(
     row.transferQuantity = take;
     if (rate) await row.set('rate', rate);
   }
+  const told = (key: string, price: number) =>
+    [...(entered.get(key) ?? [])].sort(
+      (a, b) => Math.abs(a.float - price) - Math.abs(b.float - price)
+    )[0] ?? fyo.pesa(price);
   return [...at].flatMap(([key, its]) =>
     its
       .filter((x) => q(x.units) > 0)
       .map(
         (x) =>
           `${key.split('\u0000')[0]}: ${q(x.units)} at ${fyo.format(
-            fyo.pesa(x.price),
+            told(key, x.price),
             'Currency'
           )} on ${receipt} are still to be billed, and this draft leaves them out. If the supplier's bill has them, add them to the draft`
       )
