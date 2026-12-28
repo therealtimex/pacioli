@@ -256,7 +256,8 @@ export async function otherTaxAccounts(
 
 /**
  * Those with money on them at the end of `asOf` (debit less credit). What waits
- * on an account for a payment (`held`) counts where it goes then, and not there.
+ * on an account for a payment (`held`) counts where it goes then, and not there,
+ * unless nothing looks at where it goes.
  */
 export async function unreadTaxAccounts(
   fyo: Fyo,
@@ -265,7 +266,9 @@ export async function unreadTaxAccounts(
   held: HeldTaxRow[] = []
 ): Promise<{ account: string; balance: Units }[]> {
   const out: { account: string; balance: Units }[] = [];
-  for (const account of await otherTaxAccounts(fyo, read)) {
+  const others = await otherTaxAccounts(fyo, read);
+  const seen = new Set([...read, ...others]);
+  for (const account of others) {
     const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
       fields: ['date', 'debit', 'credit'],
       filters: { account, reverted: false },
@@ -279,7 +282,9 @@ export async function unreadTaxAccounts(
         (n, r) =>
           n +
           (r.releasedTo === account ? u(r.amount) : ZERO) -
-          (r.holding === account ? u(r.amount) : ZERO),
+          (r.holding === account && seen.has(r.releasedTo)
+            ? u(r.amount)
+            : ZERO),
         ZERO
       );
     if (balance + waiting !== ZERO)
