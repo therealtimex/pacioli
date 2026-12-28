@@ -67,13 +67,17 @@ export interface Cause {
    * - `rest`: named for a return before, and only a part was filed there;
    * - `gone`: a filed return took it in, and the books don't have it any more;
    * - `twice`: a filed return took it in, and the period's own, recorded after
-   *   that, has at least that much less tax than its first (or more).
+   *   that, has at least that much less tax than its first (or more);
+   * - `both`: the owner says that two returns have the same document.
    */
-  kind: 'entered' | 'supplementary' | 'rest' | 'gone' | 'twice';
+  kind: 'entered' | 'supplementary' | 'rest' | 'gone' | 'twice' | 'both';
   way: Way;
   amount: Units;
   /** The later return that was told, or that took it in. */
   record?: string;
+  /** For `both`: the document, and the return that had it before `record`. */
+  document?: string;
+  first?: string;
   /** What it was told, and what it has of that. */
   all?: Units;
   had?: Units;
@@ -1229,6 +1233,45 @@ function placed(
   return { parts, settled };
 }
 
+/**
+ * What two returns have by the owner's answers isn't gone from the books: it
+ * was deducted, or declared, twice.
+ */
+function onTwo(causes: Cause[], every: LateItem[], filed: FiledReturns) {
+  const twice = every.flatMap((x) => {
+    const on = x.on.filter((o) => o.period).sort(byPeriod);
+    const over = above(sum(on.map((o) => o.vat)) - x.vat);
+    return over > ZERO && on.length > 1 ? [{ ...x, on, over }] : [];
+  });
+  return causes.flatMap((c): Cause[] => {
+    if (c.kind !== 'gone' && c.kind !== 'twice') return [c];
+    let { amount } = c;
+    const out: Cause[] = [];
+    for (const x of twice) {
+      if (x.way === c.way) continue;
+      const part = least(amount, x.over);
+      if (part === ZERO) continue;
+      amount -= part;
+      x.over -= part;
+      const [first, ...more] = x.on;
+      const record = more[more.length - 1].period;
+      const by = recordsOf(filed).find((r) => r.period === record);
+      out.push({
+        kind: 'both',
+        way: c.way,
+        amount: part,
+        document: x.of,
+        first: first.period,
+        record,
+        credit: by ? lineOr0(by.last, '43') : ZERO,
+      });
+    }
+    return amount > ZERO ? [...out, { ...c, amount }] : out;
+  });
+}
+const byPeriod = (a: { period: string }, b: { period: string }) =>
+  vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate);
+
 /** Whether `none` still holds: these returns are as they were then. */
 const stillNone = (x: HeldPlace, open: Unanswered[], filed: FiledReturns) =>
   open.every(({ period }) => {
@@ -1376,13 +1419,16 @@ export async function laterOf(
       if (theirs === entered.favour) c.theirs = c.amount;
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
+  const every: LateItem[] = [];
   const items = itemsLeft(
     period,
     left,
     since?.papers ?? [],
     [...partsHad(filed.all), ...parts],
-    books.late
+    every
   );
+  books.late?.push(...every);
+  left.causes = onTwo(left.causes, every, filed);
   const later = withHigher(one, { ...base, ...left, items }, books, filed);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
@@ -1449,13 +1495,16 @@ async function unrecordedLater(
           takenBy(all, { period: key, from: start }, base.root),
           { root: 0, less: ZERO }
         );
+        const every: LateItem[] = [];
         const items = itemsLeft(
           key,
           left,
           since.papers,
           [...partsHad(all), ...parts],
-          books.late
+          every
         );
+        books.late?.push(...every);
+        left.causes = onTwo(left.causes, every, filed);
         if (left.causes.length || since.noDong)
           out.push(
             withHigher(

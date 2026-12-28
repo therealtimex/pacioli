@@ -15386,6 +15386,7 @@ export default language({
     'settings.log.action.set_vat_car_limit':
       'Đã trả lời về ô tô vượt mức khấu trừ thuế GTGT',
     'settings.log.action.set_vat_filed': 'Đã ghi nhận tờ khai thuế GTGT như đã nộp',
+    'settings.log.action.answer_vat_filed': 'Đã cho biết tờ khai thuế GTGT đã nộp có những khoản nào',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
     'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',
     'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',

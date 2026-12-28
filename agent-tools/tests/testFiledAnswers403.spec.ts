@@ -178,6 +178,24 @@ for (const line of ['38', '37'] as const) {
 }
 
 for (const line of ['38', '37'] as const)
+  test(`403 answers, [${line}]: the figure that was only asked about`, async (t) => {
+    // The customer's finding CI: the same figure, for something else.
+    const s = await begin(t, line);
+    await s.ok(
+      '2026-08',
+      100 + 3 * s.sign,
+      { [line]: 3 },
+      { answers: { [line]: [other(line, 3)] } }
+    );
+    await s.late(3, '2026-07-10');
+    t.match((await s.says('2026-09')).text, /Was that for this\?/);
+    await s.ok('2026-09', 100 + 6 * s.sign, { [line]: 3 });
+    const { open, waits } = await s.says('2026-10');
+    t.equal(open[0]?.period, '2026-09', 'it has no answer');
+    t.deepEqual(waits, line === '38' ? [['2026-07', 3]] : []);
+  });
+
+for (const line of ['38', '37'] as const)
   test(`403 answers, [${line}]: the documents that it can be for`, async (t) => {
     const s = await begin(t, line);
     const items = async (period: string) => {

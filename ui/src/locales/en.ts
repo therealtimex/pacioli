@@ -15680,6 +15680,7 @@ export default language({
     'settings.log.action.set_vat_car_limit':
       'Answered about a car over the VAT limit',
     'settings.log.action.set_vat_filed': 'Recorded a VAT return as filed',
+    'settings.log.action.answer_vat_filed': 'Said what a filed VAT return had',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',
     'settings.log.action.cashier_create': 'Cashier added: {name}',

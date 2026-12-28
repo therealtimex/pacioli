@@ -120,6 +120,16 @@ const W: Record<string, Words> = {
     vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
     pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
   },
+  both38: {
+    en: '{amount} for {period} was deducted twice: {document} is on the return for {first} and again on the return for {record}.',
+    vi: '{amount} của kỳ {period} đã được khấu trừ hai lần: {document} có trên tờ khai kỳ {first} và lại có trên tờ khai kỳ {record}.',
+    pl: '{amount} za {period} odliczono dwa razy: {document} jest w deklaracji za {first} i ponownie w deklaracji za {record}.',
+  },
+  both37: {
+    en: '{amount} for {period} was declared twice: {document} is on the return for {first} and again on the return for {record}. Ask your accountant about [38] of the return being made.',
+    vi: '{amount} của kỳ {period} đã được khai hai lần: {document} có trên tờ khai kỳ {first} và lại có trên tờ khai kỳ {record}. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: '{amount} za {period} wykazano dwa razy: {document} jest w deklaracji za {first} i ponownie w deklaracji za {record}. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
   noDong: {
     en: 'The VAT of {documents} for {period} isn’t known in đồng, so it is in no amount here. Ask your accountant which return it belongs on.',
     vi: 'Chưa biết số thuế GTGT bằng đồng của {documents} (kỳ {period}), nên các số ở đây không gồm khoản này. Hãy hỏi kế toán khoản này thuộc tờ khai nào.',
@@ -315,8 +325,10 @@ function documentsOf(x: FiledLater, c: Cause): string {
   if (x.causes.some((o) => o !== c && o.way === c.way)) return '';
   return its.some((i) => i.of.startsWith('rest/'))
     ? ''
-    : its.map((i) => i.of.slice(i.of.indexOf('/') + 1)).join(', ');
+    : its.map((i) => nameOf(i.of)).join(', ');
 }
+/** `PINV-0001` of `PurchaseInvoice/PINV-0001`. */
+const nameOf = (of: string) => of.slice(of.indexOf('/') + 1);
 
 /** What the amount is, and then what a filed return can have of it already. */
 function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
@@ -327,6 +339,8 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
   const then = up ? 'then38' : 'then37';
   const documents = documentsOf(x, c);
   switch (c.kind) {
+    case 'both':
+      return [...bothSaid(x, c), ...highSaid(high, 'thenAsk')];
     case 'rest':
       return [
         ...restSaid(c.way, {
@@ -388,6 +402,26 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
   }
 }
 
+/** One document on two returns, and what is wrong with the later one. */
+function bothSaid(x: FiledLater, c: Cause): Said[] {
+  const record = c.record ?? '';
+  const names = {
+    period: x.period,
+    document: nameOf(c.document ?? ''),
+    first: c.first ?? '',
+    record,
+  };
+  const { amount } = c;
+  return c.way === 'favour'
+    ? [said(W.both37, names, { amount })]
+    : [
+        said(W.both38, names, { amount }),
+        said((c.credit ?? ZERO) >= amount ? W.recordCredit : W.recordTooLow, {
+          record,
+        }),
+      ];
+}
+
 /** Why an amount is named, in its own sentence. */
 function causeSaid(x: FiledLater, c: Cause): Said[] {
   if (c.high) return causeWithHigh(x, c, c.high);
@@ -396,6 +430,8 @@ function causeSaid(x: FiledLater, c: Cause): Said[] {
   const record = c.record ?? '';
   const up = way === 'favour';
   switch (c.kind) {
+    case 'both':
+      return bothSaid(x, c);
     case 'rest':
       return [
         said(

@@ -16388,6 +16388,7 @@ export default language({
     'settings.log.action.set_vat_car_limit':
       'Odpowiedziano o samochodzie powyżej limitu odliczenia VAT',
     'settings.log.action.set_vat_filed': 'Zapisano deklarację VAT tak, jak ją złożono',
+    'settings.log.action.answer_vat_filed': 'Podano, co było w złożonej deklaracji VAT',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',

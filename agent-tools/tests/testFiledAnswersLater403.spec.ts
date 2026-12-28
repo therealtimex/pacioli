@@ -5,6 +5,7 @@
  */
 import test from 'tape';
 import { handleApprovalsRequest } from '../approverHttp';
+import { nextActionId, recordApproverAction } from '../selfApproval';
 import { company, MONTHLY } from './carCompany381';
 import { Any, closeAll, TOKEN } from './vatCompany287';
 import { file } from './vatFiled403';
@@ -201,6 +202,66 @@ test('403 later: a document that a return counts', async (t) => {
   });
   t.match(none.payload?.error, /is counted on the return for 2026-08/);
   t.equal((await s.read('2026-09')).named, 0, 'nothing changed');
+});
+
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: one document on two returns`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    await s.month('2026-08', 3);
+    await s.month('2026-09', 3);
+    const [d] = (await s.read('2026-10')).docs;
+    const answers = { [line]: [s.part(d, 3)] };
+    ok(t, await s.say({ period: '2026-09', record: 3, answers }), 'again');
+    const r = await s.read('2026-10');
+    t.deepEqual([r.named, r.waits, r.other], [0, 0, 3], 'the other way');
+    // And what puts it right: the same amount for the other line.
+    t.deepEqual(r.on.sort(), [
+      [0, `2026-08 ${line},2026-09 ${line}`],
+      [3, ''],
+    ]);
+    const how = line === '38' ? 'deducted' : 'declared';
+    t.match(
+      r.text,
+      new RegExp(
+        `^3m for 2026-07 was ${how} twice: [PS]INV-\\d+ is on the return for 2026-08 and again on the return for 2026-09\\.`
+      )
+    );
+    t.notOk(/don’t have any more/.test(r.text), r.text);
+  });
+
+test('403 later: only the owner’s own word counts', async (t) => {
+  const s = await begin(t, '38');
+  await s.late(3, '2026-07-10');
+  await s.late(5, '2026-07-11');
+  await s.month('2026-08', 5);
+  const { docs } = await s.read('2026-09');
+  const answers = { '38': [s.part(docs[1], 5)] };
+  const at = { period: '2026-08', record: 2 };
+  const write = async (approverKind: Any, token: string) =>
+    recordApproverAction(
+      s.c.fyo,
+      {
+        action: 'answer_vat_filed',
+        approverId: 'Chủ',
+        approverKind,
+        reason: 'test',
+        detail: { answered: { ...at, answers } },
+      },
+      {
+        id: await nextActionId(s.c.fyo),
+        token,
+        rulesVersion: null,
+        rulesHash: null,
+      }
+    );
+  const waits = async () => (await s.read('2026-09')).waits;
+  await write('delegate', TOKEN);
+  t.equal(await waits(), 8, 'a Delegate’s, with a good signature');
+  await write('human', 'x'.repeat(40));
+  t.equal(await waits(), 8, 'another key');
+  await write('human', TOKEN);
+  t.equal(await waits(), 0, 'the same, by the owner');
 });
 
 test.onFinish(() => void closeAll());
