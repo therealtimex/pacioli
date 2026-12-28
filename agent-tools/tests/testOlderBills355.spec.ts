@@ -232,8 +232,8 @@ test('billed before this rule at prices with VAT: what is left to draft', async 
     [...at.values()],
     [
       [
-        { price: 110000, units: 2 },
-        { price: 121000, units: 0 },
+        { price: 110000, told: 5, units: 2 },
+        { price: 121000, told: 5, units: 0 },
       ],
     ]
   );
