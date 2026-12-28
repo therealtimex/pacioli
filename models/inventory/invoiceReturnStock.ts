@@ -59,7 +59,8 @@ import type {
   SourceLine,
   TransferType,
 } from './goodsBack';
-import { lineOf } from './linePrices';
+import { isAtSeveral, notedPrices, ratesIn, takeOff } from './notePrices';
+import type { NotedPrice } from './notePrices';
 import { postedAt } from './receiptBilling';
 import { inStockOrder, stockDatesUpdatedAt } from './stockOrder';
 import {
@@ -160,10 +161,11 @@ export async function draftStockReturnForInvoiceReturn(
       project: string;
       quantity: number;
       serial: boolean;
-      /** Issue 358: the note's units at each price, in the company's money. */
-      prices: Map<number, number>;
+      /** Issue 358: the note's units by the price of their line. */
+      prices: NotedPrice[];
     }
   >();
+  const pricesOf = sales ? null : await notedPrices(fyo, note);
   for (const r of noteRows) {
     const it = items.get(r.item!);
     const quantity = -Number(r.quantity ?? 0);
@@ -178,10 +180,10 @@ export async function draftStockReturnForInvoiceReturn(
       ...dims,
       quantity: 0,
       serial: !!Number(it?.hasSerialNumber),
-      prices: new Map<number, number>(),
+      prices: [],
     };
-    const price = (r.rate?.float ?? 0) * (note.exchangeRate || 1);
-    w.prices.set(price, q((w.prices.get(price) ?? 0) + quantity));
+    const its = pricesOf?.(r);
+    if (its) w.prices.push(its);
     w.quantity = q(w.quantity + quantity);
     wanted.set(k, w);
   }
@@ -200,12 +202,22 @@ export async function draftStockReturnForInvoiceReturn(
     })) as Raw[]
   ).filter((r) => str(r.returnAgainst));
   const drafted = new Map<string, number>();
+  const sources = await sourcesOf(fyo, input.invoiceType, invoice);
   if (earlier.length) {
+    const from = new Map(
+      earlier.map((e) => [
+        str(e.name),
+        sources.find((s) => s.name === str(e.returnAgainst)),
+      ])
+    );
     const posted = new Set(
       earlier.filter((e) => Number(e.submitted)).map((e) => str(e.name))
     );
     for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
-      fields: ['parent', 'item', 'batch', 'quantity', 'costCenter', 'project'],
+      fields: [
+        ...['parent', 'item', 'batch', 'quantity', 'rate'],
+        ...['costCenter', 'project'],
+      ],
       filters: { parent: ['in', earlier.map((e) => str(e.name))] },
     })) as Raw[]) {
       // What an earlier return took back comes off the line with the same
@@ -233,6 +245,16 @@ export async function draftStockReturnForInvoiceReturn(
         }
         w.quantity = q(w.quantity - off);
         back = q(back - off);
+        // Issue 379: off the price that they went back at.
+        const s = from.get(str(r.parent));
+        const its = (s?.lines ?? []).filter(
+          (l) => l.item === w.item && (!w.batch || l.batch === w.batch)
+        );
+        takeOff(
+          w.prices,
+          off,
+          (x, by) => !!s && ratesIn(fyo, s, its, x, by).includes(rateOf(r))
+        );
       }
     }
     for (const [k, w] of wanted) {
@@ -250,7 +272,6 @@ export async function draftStockReturnForInvoiceReturn(
     }
   }
 
-  const sources = await sourcesOf(fyo, input.invoiceType, invoice);
   const notReturned: NotReturned[] = [];
   // Issue 343: goods the supplier billed again since are kept.
   const again = sales ? null : await openAfterNote(fyo, note);
@@ -346,28 +367,26 @@ export async function draftStockReturnForInvoiceReturn(
       [...s.lines]
         .reverse()
         .filter((l) => l.item === w.item && (!w.batch || l.batch === w.batch));
-    // Issue 358: goods go back at the price of their line, so where a receipt
-    // has several, those at the note's price come first.
-    if (!sales && sources.some((s) => new Set(linesOf(s).map(rateOf)).size > 1))
-      for (const [price, wantedAt] of w.prices) {
-        let open = wantedAt;
-        for (const pass of [true, false])
-          for (const s of sources) {
-            const its = linesOf(s);
-            const prices = {
-              each: its.map(rateOf),
-              units: its.map((l) => l.units),
-            };
-            const at = lineOf(fyo, prices, price);
-            for (const l of its)
-              if (
-                at !== undefined &&
-                rateOf(l) === prices.each[at] &&
-                sameDims(l) === pass
-              )
-                open = q(open - takeFrom(s, l, open));
-          }
-      }
+    // Issue 358: goods go back at the price of their line, so where the bill or
+    // a receipt has several, those of the note's lines come first
+    // (notePrices.ts). Else the last receipt's goods do, whatever they cost.
+    if (
+      !sales &&
+      (w.prices.some((x) => isAtSeveral(fyo, x)) ||
+        sources.some((s) => new Set(linesOf(s).map(rateOf)).size > 1))
+    )
+      for (const by of [0, 1] as const)
+        for (const noted of w.prices)
+          for (const pass of [true, false])
+            for (const s of sources) {
+              const its = linesOf(s);
+              const rates = ratesIn(fyo, s, [...its].reverse(), noted, by);
+              for (const l of its)
+                if (rates.includes(rateOf(l)) && sameDims(l) === pass) {
+                  const took = takeFrom(s, l, noted.units);
+                  noted.units = q(noted.units - took);
+                }
+            }
     for (const pass of [true, false]) {
       for (const s of sources) {
         const its = linesOf(s).filter((l) => sameDims(l) === pass);
@@ -563,6 +582,8 @@ async function sourcesOf(
         !byName.get(name)!.orderOnly || orderItems.includes(str(r.orderItem)),
     }
   );
+  for (const s of sources)
+    s.isOfBill = str(byName.get(s.name)!.row.backReference) === invoice;
   return latestFirst(sources, await stockDatesUpdatedAt(fyo));
 }
 

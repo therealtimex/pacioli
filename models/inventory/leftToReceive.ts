@@ -1,0 +1,128 @@
+/**
+ * Issue 415: what is still to come of each line of a purchase bill, by price.
+ *
+ * `stockNotTransferred` counts what came by item, line after line. With one item at two prices it says that the first line came,
+ * whichever did, and the next receipt was drafted at the other line's price
+ * again. Here the units of the bill's receipts come off the line at their price
+ * first. The stored field stays as it is, and so does its sum: where it isn't
+ * the same as here, the field counts. So it does for an item with a cost centre
+ * or project (a line on goods received, not yet invoiced has none).
+ */
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { q, rateOf } from './goodsBack';
+import { fitting } from './notePrices';
+import { leftToTransfer } from './quantities';
+
+interface Row {
+  parent?: unknown;
+  item?: unknown;
+  batch?: unknown;
+  quantity?: unknown;
+  rate?: unknown;
+}
+
+/**
+ * By the line's row name, in its unit: only lines of an item that the bill
+ * has at several prices. `costs`: what a unit of a line comes in at.
+ */
+export async function leftToReceive(
+  bill: Invoice,
+  costs: Map<string, Money>
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (bill.schemaName !== ModelNameEnum.PurchaseInvoice || bill.isReturn)
+    return out;
+  const { fyo } = bill;
+  const all = (bill.items ?? []).map((row) => ({
+    row,
+    item: row.item,
+    isPlain: !row.costCenter && !row.project,
+    batch: row.batch || '',
+    units: Number(row.quantity ?? 0),
+    cost: rateOf({ rate: costs.get(row.name as string) }),
+    price: (row.rate?.float ?? 0) * (bill.exchangeRate || 1),
+    came: 0,
+  }));
+  const items = [...new Set(all.map((l) => l.item))].filter((item) => {
+    const its = all.filter((l) => l.item === item);
+    return (
+      its.every((l) => l.isPlain) && new Set(its.map((l) => l.cost)).size > 1
+    );
+  });
+  if (!items.length) return out;
+  const posted = { submitted: true, cancelled: false };
+  const names: string[] = [];
+  // Those made from the bill, their returns too, and the one it was made from.
+  for (const filters of [
+    { backReference: bill.name!, ...posted },
+    ...(bill.backReference ? [{ name: bill.backReference, ...posted }] : []),
+  ])
+    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters,
+    })) as { name: string }[])
+      names.push(r.name);
+  if (!names.length) return out;
+  const moved = (await fyo.db.getAllRaw('PurchaseReceiptItem', {
+    fields: ['parent', 'item', 'batch', 'quantity', 'rate'],
+    filters: { parent: ['in', names], item: ['in', items as string[]] },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Row[];
+  for (const item of items) {
+    const its = all.filter((l) => l.item === item);
+    const units = its.map((l) => l.units);
+    const isAt = (r: Row, l: typeof its[number]) => {
+      // The bill has the prices of the receipt that it was made from; one made
+      // from the bill has what a unit costs there.
+      const isFirst = r.parent === bill.backReference;
+      for (const at of isFirst
+        ? (['price', 'cost'] as const)
+        : (['cost', 'price'] as const)) {
+        const each = its.map((x) => x[at]);
+        const those = fitting(
+          fyo,
+          { each, units },
+          rateOf(r),
+          Math.abs(Number(r.quantity))
+        );
+        if (those.length) return those.includes(l[at]);
+      }
+      return false;
+    };
+    for (const isBack of [false, true]) {
+      const rows = moved
+        .filter((r) => r.item === item && Number(r.quantity) < 0 === isBack)
+        .map((r) => ({ r, open: Math.abs(Number(r.quantity ?? 0)) }));
+      for (const [byPrice, byBatch] of [
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false],
+      ])
+        for (const x of rows)
+          for (const l of its) {
+            if (byPrice && !isAt(x.r, l)) continue;
+            if (byBatch && l.batch !== (x.r.batch || '')) continue;
+            const take = Math.min(x.open, isBack ? l.came : l.units - l.came);
+            if (!(take > 0)) continue;
+            l.came = q(l.came + (isBack ? -take : take));
+            x.open = q(x.open - take);
+          }
+    }
+    const here = its.reduce((n, l) => n + l.units - l.came, 0);
+    const field = its.reduce((n, l) => n + leftToTransfer(l.row), 0);
+    if (Math.abs(here - field) < 1e-6)
+      for (const l of its)
+        out.set(
+          l.row.name as string,
+          leftToTransfer({
+            quantity: l.units,
+            stockNotTransferred: l.units - l.came,
+          })
+        );
+  }
+  return out;
+}

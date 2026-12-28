@@ -136,6 +136,7 @@ import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference
 import { assertNoHeldTaxCorrection } from './heldTax';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
+import { leftToReceive } from 'models/inventory/leftToReceive';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { assertNotBilledAgain } from 'models/inventory/billedAgain';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
@@ -6051,6 +6052,32 @@ export abstract class Invoice extends Transactional {
             (await receiptLineAmounts(this)).map((x) => [x.row, x.posted])
           )
         : null;
+    /** What a unit of a line comes in or goes out at. */
+    const rateOf = (row: InvoiceItem) => {
+      // Issue 280: a receipt or shipment is in the company's currency, so a
+      // foreign invoice's price is converted at any rate. Upstream did so only
+      // above 1: 1,000 USD at 0.79 on GBP books came into stock at 1,000 GBP.
+      // An invoice in the company's currency posts unconverted, whatever rate
+      // is stored on it.
+      const rate = row.rate as Money;
+      // Issue 221: a Vietnamese purchase line's discount before tax lowers
+      // what it posts to goods received not yet invoiced (3389). Its goods
+      // come in at that net cost per unit, so the account clears and the
+      // stock is at cost from the start. Not rounded: rates keep 11
+      // decimals, and × quantity gives the line back. Issue 287: with the
+      // line's VAT, when the company can't deduct it.
+      const net = netCosts?.get(row.name as string);
+      if (net && row.quantity) return net.div(String(row.quantity));
+      return this.isMultiCurrency && this.exchangeRate
+        ? inBooks(rate, this.exchangeRate)
+        : rate;
+    };
+    // Issue 415: of one item at several prices, those that came are off the
+    // line at their price.
+    const left = await leftToReceive(
+      this,
+      new Map((this.items ?? []).map((r) => [r.name as string, rateOf(r)]))
+    );
 
     for (const row of this.items ?? []) {
       if (!row.item) {
@@ -6083,7 +6110,7 @@ export abstract class Invoice extends Transactional {
 
       let quantity;
       if (itemDoc.trackItem) {
-        quantity = leftToTransfer(row);
+        quantity = left.get(row.name as string) ?? leftToTransfer(row);
       } else {
         quantity = row.quantity;
       }
@@ -6092,27 +6119,7 @@ export abstract class Invoice extends Transactional {
       const batch = row.batch || null;
       const description = row.description;
       const hsnCode = row.hsnCode;
-      let rate = row.rate as Money;
-
-      // Issue 280: a receipt or shipment is in the company's currency, so a
-      // foreign invoice's price is converted at any rate. Upstream did so only
-      // above 1: 1,000 USD at 0.79 on GBP books came into stock at 1,000 GBP.
-      // An invoice in the company's currency posts unconverted, whatever rate
-      // is stored on it.
-      if (this.isMultiCurrency && this.exchangeRate) {
-        rate = inBooks(rate, this.exchangeRate);
-      }
-
-      // Issue 221: a Vietnamese purchase line's discount before tax lowers
-      // what it posts to goods received not yet invoiced (3389). Its goods
-      // come in at that net cost per unit, so the account clears and the
-      // stock is at cost from the start. Not rounded: rates keep 11
-      // decimals, and × quantity gives the line back. Issue 287: with the
-      // line's VAT, when the company can't deduct it.
-      const net = netCosts?.get(row.name as string);
-      if (net && row.quantity) {
-        rate = net.div(String(row.quantity));
-      }
+      const rate = rateOf(row);
 
       if (!quantity && itemVisibility === 'Inventory Items') {
         continue;
