@@ -637,8 +637,8 @@ export async function vatSideIssues(
 ): Promise<VatSideIssue[]> {
   const { toDate } = lists.purchases;
   const paidWrong = held.length
-    ? (await heldTaxWrong(fyo, toDate)).filter((w) =>
-        w.settledBy.every((s) => s.date <= toDate)
+    ? (await heldTaxWrong(fyo, toDate)).filter(
+        (w) => w.kind === 'paid' && w.settledBy.every((s) => s.date <= toDate)
       )
     : [];
   const rows = [

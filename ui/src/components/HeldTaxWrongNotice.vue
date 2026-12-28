@@ -1,48 +1,138 @@
 <script setup lang="ts">
 /**
- * Issue 353: Month end, Vietnam: invoices paid in full whose payments moved
- * something else than their held VAT, before the correction
- * (agent-tools/heldTaxWrong.ts). A line for each invoice, with the entry that
- * puts it right when no payment can, then what to do, once. It stops nothing.
+ * Issues 353 and 420: Month end: invoices whose payments moved something else
+ * than their held tax (agent-tools/heldTaxWrong.ts). First those paid in full,
+ * each with the entry that puts it right when no payment can, and right under
+ * them what to do. Then, without those steps, the ones that the last payment
+ * puts right, and the ones that Pacioli can't read. With more than one of the
+ * three each has its heading, and a long list shows its first invoices. It
+ * stops nothing.
  */
+import { computed, ref } from 'vue';
 import { amt } from '../lib/format';
-import type { HeldTaxWrong } from '../lib/periodClose';
+import type { HeldTaxWrong, HeldTaxWrongList } from '../lib/periodClose';
 import { t } from '../lib/session';
 import LinkedText from './LinkedText.vue';
+import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
 
-const props = defineProps<{
-  list: { count: number; invoices: HeldTaxWrong[] };
-  currency: string;
-}>();
-const line = (x: HeldTaxWrong) =>
-  t('close.heldVat.row', {
+const props = defineProps<{ list: HeldTaxWrongList; currency: string }>();
+const tax = computed(() =>
+  t(props.list.isVat ? 'close.heldVat.vat' : 'close.heldVat.tax')
+);
+const nameOf = (x: HeldTaxWrong) => `${x.schemaName}:${x.name}`;
+const money = (amount?: string) => amt(amount ?? '0', props.currency);
+const line = (x: HeldTaxWrong) => {
+  const words = {
     invoice: x.name,
-    moved: amt(x.moved, props.currency),
+    tax: tax.value,
     held: x.held,
     account: x.account,
-    right: amt(x.right, props.currency),
-    amount: amt(x.amount, props.currency),
-    debit: x.debit,
-    credit: x.credit,
-  });
+  };
+  if (x.kind === 'unknown')
+    return t(
+      x.hasNote ? 'close.heldVat.unknownNote' : 'close.heldVat.unknown',
+      words
+    );
+  const figures = {
+    ...words,
+    moved: money(x.moved),
+    right: money(x.right),
+    amount: money(x.amount),
+  };
+  return x.kind === 'open'
+    ? t('close.heldVat.open', figures)
+    : t('close.heldVat.row', {
+        ...figures,
+        debit: x.debit ?? '',
+        credit: x.credit ?? '',
+      });
+};
+/** The invoices of a kind that are shown before the button. */
+const FIRST = 3;
+const open = ref<Partial<Record<HeldTaxWrong['kind'], boolean>>>({});
+/** Each kind with its lines; an invoice's lines stay together. */
+const groups = computed(() =>
+  (['paid', 'open', 'unknown'] as const)
+    .map((kind) => {
+      const rows = props.list.invoices.filter((x) => x.kind === kind);
+      const names = [...new Set(rows.map(nameOf))];
+      const shown = new Set(open.value[kind] ? names : names.slice(0, FIRST));
+      return {
+        kind,
+        count: names.length,
+        rows: names
+          .filter((name) => shown.has(name))
+          .flatMap((name) => rows.filter((x) => nameOf(x) === name)),
+      };
+    })
+    .filter(({ count }) => count)
+);
+const totals = computed(() =>
+  props.list.totals
+    .filter(({ count }) => count > 1)
+    .map(({ held, account, tooMuch, amount, count }) =>
+      t(tooMuch ? 'close.heldVat.tooMuch' : 'close.heldVat.tooLittle', {
+        held,
+        account,
+        amount: money(amount),
+        count: String(count),
+      })
+    )
+);
 </script>
 
 <template>
   <Notice
     level="attention"
-    :title="t('close.heldVat.title', { count: String(list.count) })"
+    :title="t('close.heldVat.title', { tax, count: String(list.count) })"
     data-test="held-vat-wrong"
   >
-    <ul class="mt-1 list-disc space-y-1 pl-5">
-      <li v-for="x in list.invoices" :key="`${x.name}-${x.held}`">
-        <LinkedText :text="line(x)" :documents="[x, ...x.settledBy]" />
-      </li>
-    </ul>
-    <div class="mt-3 space-y-2" data-test="held-vat-steps">
-      <p>{{ t('close.heldVat.first') }}</p>
-      <p>{{ t('close.heldVat.again') }}</p>
-      <p>{{ t('close.heldVat.entry') }}</p>
-    </div>
+    <section
+      v-for="(g, i) in groups"
+      :key="g.kind"
+      :class="i ? 'mt-5' : groups.length > 1 ? 'mt-3' : 'mt-1'"
+      :data-test="`held-vat-${g.kind}`"
+    >
+      <h3 v-if="groups.length > 1" class="mb-1 font-semibold">
+        {{ t(`close.heldVat.group.${g.kind}`) }}
+      </h3>
+      <template v-if="g.kind === 'paid'">
+        <p v-for="x in totals" :key="x" class="mb-1" data-test="held-vat-total">
+          {{ x }}
+        </p>
+      </template>
+      <ul class="list-disc space-y-1 pl-5">
+        <li v-for="x in g.rows" :key="`${nameOf(x)}-${x.held}-${x.account}`">
+          <LinkedText :text="line(x)" :documents="[x, ...x.settledBy]" />
+        </li>
+      </ul>
+      <Button
+        v-if="g.count > FIRST"
+        variant="outline"
+        class="mt-2"
+        :aria-expanded="!!open[g.kind]"
+        :data-test="`held-vat-all-${g.kind}`"
+        @click="open[g.kind] = !open[g.kind]"
+        >{{
+          open[g.kind]
+            ? t('close.heldVat.fewer')
+            : t('close.heldVat.showAll', { count: String(g.count) })
+        }}</Button
+      >
+      <div
+        v-if="g.kind === 'paid'"
+        class="mt-3 space-y-2"
+        data-test="held-vat-steps"
+      >
+        <p>{{ t('close.heldVat.filed') }}</p>
+        <p>{{ t('close.heldVat.first') }}</p>
+        <p>{{ t('close.heldVat.again') }}</p>
+        <p>
+          {{ t('close.heldVat.entry') }}
+          <template v-if="list.isVat">{{ t('close.heldVat.link') }}</template>
+        </p>
+      </div>
+    </section>
   </Notice>
 </template>

@@ -21,6 +21,11 @@
  * generated lines. The holding account then ends at exactly 0 though a
  * settlement was cancelled meanwhile.
  *
+ * Issue 420: no settlement moves more than still waits, read the same way.
+ * Frappe Books moved the whole tax with an invoice's first payment, however
+ * small, and didn't round its totals to the currency's smallest unit. So the
+ * last settlement is the one that leaves at most half of that unit open.
+ *
  * Not for an invoice with a live return, nor for a return itself: a credit
  * note takes its own tax off the holding account, and the part of it
  * applied to the invoice isn't a row of either. They keep the share. So
@@ -336,7 +341,7 @@ export async function heldTaxCorrections(
 /** The settling document, left out of what the invoice's settlements moved. */
 export type SettlingDoc = { schemaName: string; name?: string | null };
 
-const pairKey = (paymentAccount: string, account: string) =>
+export const heldTaxPairKey = (paymentAccount: string, account: string) =>
   `${paymentAccount}\u0000${account}`;
 
 type Row = Record<string, unknown>;
@@ -365,7 +370,7 @@ export async function heldTaxMoved(
 ): Promise<Map<string, Money> | null> {
   const moved = new Map<string, Money>();
   const add = (paymentAccount: string, account: string, amount: Money) => {
-    const key = pairKey(paymentAccount, account);
+    const key = heldTaxPairKey(paymentAccount, account);
     moved.set(key, (moved.get(key) ?? fyo.pesa(0)).add(amount));
   };
 
@@ -506,7 +511,7 @@ export async function assertNoHeldTaxCorrection(invoice: Invoice) {
   const entries = await heldTaxCorrections(fyo, { schemaName, name });
   const total = new Map<string, Money>();
   for (const e of entries) {
-    const key = pairKey(e.payment_account, e.account);
+    const key = heldTaxPairKey(e.payment_account, e.account);
     total.set(key, (total.get(key) ?? fyo.pesa(0)).add(e.amount));
   }
   if ([...total.values()].every((m) => m.isZero())) return;
@@ -577,11 +582,34 @@ export async function settledBefore(
   return { total, before: before.isNegative() ? zero : before };
 }
 
+/** Whether `rest` is at most half of the smallest unit it is paid in. */
+export function atMostHalfAUnit(
+  fyo: Fyo,
+  rest: Money,
+  currency = fyo.singles.SystemSettings?.currency
+): boolean {
+  const decimals = getCurrencyMinorUnit(currency)?.decimals;
+  if (decimals === undefined) return rest.isZero();
+  const unit = fyo.pesa(1).div(10 ** decimals);
+  return !rest.abs().mul(2).gt(unit);
+}
+
+/** `share`, but no more than `waits` of a tax, which may be below zero. */
+function atMost(share: Money, waits: Money, tax: Money): Money {
+  if (tax.isNegative())
+    return atMost(share.neg(), waits.neg(), tax.neg()).neg();
+  if (waits.isNegative()) return waits.sub(waits);
+  return share.gt(waits) ? waits : share;
+}
+
 /**
  * What `self` moves of `refDoc`'s held tax as it settles `settled` more of
  * it (in the invoice's currency), per (payment account, tax account), from
  * `moves` (what settling it in full moves: `heldTaxMovesOf`). Zero parts
  * are left out.
+ *
+ * Only for a settlement that isn't posted yet: it reads what the others moved
+ * until now. What a posted one moved is in its own rows.
  */
 export async function heldTaxParts(
   fyo: Fyo,
@@ -607,24 +635,35 @@ export async function heldTaxParts(
       ? tax
       : roundToCompanyMinorUnit(fyo, tax.mul(part).div(total));
 
-  // The last settlement takes what is left, where that can be read.
-  const last = after.eq(total) && !before.eq(total);
-  const moved =
-    last && !(await hasReturns(fyo, refDoc))
-      ? await heldTaxMoved(
-          fyo,
-          { schemaName: refDoc.schemaName, name: refDoc.name! },
-          self,
-          moves
-        )
-      : null;
+  // The last settlement takes what is left, where that can be read, and one
+  // before it no more than that.
+  const last =
+    atMostHalfAUnit(
+      fyo,
+      total.sub(after),
+      refDoc.isMultiCurrency ? refDoc.currency : undefined
+    ) && !before.eq(total);
+  const moved = (await hasReturns(fyo, refDoc))
+    ? null
+    : await heldTaxMoved(
+        fyo,
+        { schemaName: refDoc.schemaName, name: refDoc.name! },
+        self,
+        moves
+      );
   const parts: HeldTaxMove[] = [];
   for (const move of moves) {
-    const amount = moved
+    const waits = moved
       ? move.amount.sub(
-          moved.get(pairKey(move.payment_account, move.account)) ?? zero
+          moved.get(heldTaxPairKey(move.payment_account, move.account)) ?? zero
         )
-      : upTo(move.amount, after).sub(upTo(move.amount, before));
+      : null;
+    const share = upTo(move.amount, after).sub(upTo(move.amount, before));
+    const amount = !waits
+      ? share
+      : last
+      ? waits
+      : atMost(share, waits, move.amount);
     if (!amount.isZero()) {
       parts.push({ ...move, amount });
     }

@@ -1,129 +1,274 @@
 /**
- * Issue 353, Vietnam: invoices settled in full whose payments moved something
- * else than their held VAT to the VAT account. Versions before the correction
- * split what was held in proportion, which goes wrong when a charge below zero
- * on the same account leaves nothing or next to nothing there. Read only.
+ * Issues 353 and 420: invoices whose payments moved something else than their
+ * held tax to the account it belongs on. Versions before issue 353 split it in
+ * proportion, which goes wrong when a charge below zero on the same account
+ * leaves nothing or next to nothing there; Frappe Books moved the whole tax
+ * with the first payment, and Pacioli before issue 420 its shares on top; or an
+ * accountant's linked entry moved it by hand. Read only.
  *
- * Or whose accountant's entry moved it: one that is linked to the invoice, by
- * hand, where the payments were right.
+ * `paid`: nothing is open, or at most half of the smallest unit of the
+ * invoice's currency. The entry that puts it right is named.
+ * `open`: more than the whole tax was moved already. No entry: the last payment
+ * takes the rest back by itself (heldTax.ts).
+ * `unknown`: something doesn't add up, but no one amount is right: an invoice
+ * with a credit note, whose settlements keep their share, or one that an old
+ * payment settled together with others, which doesn't say what it moved for
+ * which. One that adds up isn't named.
  *
  * What was moved is every live settlement's part and every linked correcting
  * entry's (models/baseModels/Invoice/heldTaxRows.ts), so an invoice leaves the
- * list once either is put right. An invoice with a credit note isn't listed:
- * its settlements keep their share, and no one amount is right for them.
+ * list once either is put right.
+ *
+ * A difference of one smallest unit isn't named.
  *
  * It reads the books as they are now: `toDate` only leaves out later invoices.
  * An earlier month doesn't name one that was put right since.
  */
 import type { Fyo } from 'fyo';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
-  hasReturns,
+  atMostHalfAUnit,
   heldTaxMoved,
-  heldTaxMovesOf,
+  heldTaxPairKey,
 } from 'models/baseModels/Invoice/heldTax';
-import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import { HeldTaxRow, heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { moneyToString } from './money';
 
 export interface HeldTaxWrong {
+  kind: 'paid' | 'open' | 'unknown';
   schemaName: string;
   name: string;
-  /** Accounts, by name: where the VAT was held, and where it belongs. */
+  /** `unknown`: it has a credit note or a debit note. */
+  hasNote?: true;
+  /** Accounts, by name: where the tax was held, and where it belongs. */
   held: string;
   account: string;
-  /** What the settlements moved, and what is right. */
-  moved: string;
-  right: string;
-  /** The entry that puts it right instead, when no payment can. */
-  amount: string;
-  debit: string;
-  credit: string;
+  /** What the settlements moved, and what is right; not for `unknown`. */
+  moved?: string;
+  right?: string;
+  /**
+   * `paid`: the entry that puts it right instead, when no payment can; `open`:
+   * what the last payment takes back.
+   */
+  amount?: string;
+  debit?: string;
+  credit?: string;
   /** What moved it, oldest first. */
   settledBy: { schemaName: string; name: string; date: string }[];
+}
+
+/** The paid ones together: from `held` to `account`, too much or too little. */
+export interface HeldTaxTotal {
+  held: string;
+  account: string;
+  tooMuch: boolean;
+  amount: string;
+  count: number;
+}
+
+const INVOICES = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+] as string[];
+
+type Raw = Record<string, unknown>;
+
+/**
+ * The live invoices and notes that somebody can still pay something of, by type and
+ * name. What is open is kept in the company's currency: 0.21 rupees of an
+ * invoice in dollars are less than a cent.
+ */
+async function stillOpen(fyo: Fyo): Promise<Set<string>> {
+  const all = new Set<string>();
+  const company = fyo.singles.SystemSettings?.currency;
+  for (const schemaName of INVOICES)
+    for (const r of (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'outstandingAmount', 'currency', 'exchangeRate'],
+      filters: { submitted: true, cancelled: false },
+    })) as Raw[]) {
+      const open = fyo.pesa(String(r.outstandingAmount ?? 0));
+      const rate = Number(r.exchangeRate);
+      const foreign = r.currency && r.currency !== company && rate > 0;
+      const isPaid = foreign
+        ? atMostHalfAUnit(fyo, open.div(rate), String(r.currency))
+        : atMostHalfAUnit(fyo, open);
+      if (!isPaid) all.add(`${schemaName} ${String(r.name)}`);
+    }
+  return all;
+}
+
+/** The invoices of each payment from before issue 229, by type and name. */
+async function settledByOld(
+  fyo: Fyo,
+  rows: HeldTaxRow[]
+): Promise<Map<string, Set<string>>> {
+  const settled = new Map<string, Set<string>>();
+  const old = [...new Set(rows.filter((r) => !r.invoice).map((r) => r.name))];
+  if (!old.length) return settled;
+  for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent', 'referenceType', 'referenceName'],
+    filters: { parent: ['in', old] },
+  })) as Raw[]) {
+    const of = settled.get(String(r.parent)) ?? new Set<string>();
+    of.add(`${String(r.referenceType)} ${String(r.referenceName)}`);
+    settled.set(String(r.parent), of);
+  }
+  return settled;
 }
 
 export async function heldTaxWrong(
   fyo: Fyo,
   toDate: string
 ): Promise<HeldTaxWrong[]> {
-  if (!isVietnamCompany(fyo)) return [];
   const rows = await heldTaxRows(fyo);
-  const settlements = rows.filter(
-    (r) =>
-      r.schemaName !== ModelNameEnum.SalesInvoice &&
-      r.schemaName !== ModelNameEnum.PurchaseInvoice
-  );
+  if (!rows.length) return [];
+  const settlements = rows.filter((r) => !INVOICES.includes(r.schemaName));
+  const old = await settledByOld(fyo, settlements);
+  const open = await stillOpen(fyo);
+  const isPaid = (r: HeldTaxRow) => !open.has(`${r.schemaName} ${r.name}`);
   const out: HeldTaxWrong[] = [];
+
   for (const row of rows) {
-    if (
-      row.schemaName !== ModelNameEnum.SalesInvoice &&
-      row.schemaName !== ModelNameEnum.PurchaseInvoice
-    )
-      continue;
+    if (!INVOICES.includes(row.schemaName)) continue;
     if (row.invoice !== row.name || row.date > toDate) continue;
-    const by = settlements.filter(
-      (s) =>
-        s.invoice === row.name &&
-        s.holding === row.holding &&
-        s.releasedTo === row.releasedTo
+    const { schemaName, name, holding, releasedTo } = row;
+    const sameTax = (r: HeldTaxRow) =>
+      r.holding === holding && r.releasedTo === releasedTo;
+    const notes = rows.filter(
+      (r) =>
+        r.schemaName === schemaName &&
+        r.invoice === name &&
+        r.name !== name &&
+        sameTax(r)
     );
-    // Debit less credit on the holding account: nothing is left when right.
-    const left = by.reduce((a, s) => a.add(s.amount), row.amount);
-    if (left.isZero()) continue;
-    const invoice = (await fyo.doc.getDoc(row.schemaName, row.name)) as Invoice;
-    if (
-      !invoice.outstandingAmount?.isZero() ||
-      (await hasReturns(fyo, invoice)) ||
-      !(
-        by.some((s) => s.correction) ||
-        (await splitDiffers(fyo, invoice, row.holding, row.releasedTo))
-      ) ||
-      // A payment of several invoices from before issue 229: not known.
-      !(await heldTaxMoved(fyo, row, { schemaName: '', name: '' }, []))
-    )
-      continue;
-    const sale = row.schemaName === ModelNameEnum.SalesInvoice;
-    const right = sale ? row.amount.neg() : row.amount;
-    const toMove = sale ? left.neg() : left;
-    // A sale's VAT leaves the holding account by a debit, a bill's by a credit.
-    const [debit, credit] =
-      toMove.isPositive() === sale
-        ? [row.holding, row.releasedTo]
-        : [row.releasedTo, row.holding];
-    out.push({
-      schemaName: row.schemaName,
-      name: row.name,
-      held: row.holding,
-      account: row.releasedTo,
-      moved: moneyToString(right.sub(toMove)),
-      right: moneyToString(right),
-      amount: moneyToString(toMove.abs()),
-      debit,
-      credit,
+    const of = new Set([name, ...notes.map((r) => r.name)]);
+    let together = false;
+    const by: HeldTaxRow[] = [];
+    for (const s of settlements) {
+      if (!sameTax(s)) continue;
+      if (s.invoice) {
+        if (of.has(s.invoice)) by.push(s);
+        continue;
+      }
+      const invoices = old.get(s.name);
+      if (![...of].some((n) => invoices?.has(`${schemaName} ${n}`))) continue;
+      if (invoices!.size > 1) together = true;
+      by.push(s);
+    }
+    const paid = isPaid(row);
+    if (!by.length && !paid) continue;
+
+    const found = {
+      schemaName,
+      name,
+      held: holding,
+      account: releasedTo,
       settledBy: by.map(({ schemaName, name, date }) => ({
         schemaName,
         name,
         date,
       })),
-    });
+    };
+    if (together) {
+      // One payment that settled each in full moved the tax of each.
+      if (!paid || by.length > 1)
+        out.push({
+          kind: 'unknown',
+          ...found,
+          ...(notes.length ? { hasNote: true as const } : {}),
+        });
+      continue;
+    }
+
+    // Debit less credit on the holding account: nothing is left when right.
+    const sum = (of: HeldTaxRow[]) =>
+      of.reduce((a, r) => a.add(r.amount), row.amount);
+    if (notes.length) {
+      const left = sum([...notes, ...by]);
+      // Each settlement's share is rounded.
+      const rounding = (left: Money) =>
+        atMostHalfAUnit(fyo, left.div(2 * by.length + 2));
+      const tooMuch = tooMuchOf(
+        row.amount,
+        sum(
+          by.filter((s) =>
+            s.invoice
+              ? s.invoice === name
+              : old.get(s.name)?.has(`${schemaName} ${name}`)
+          )
+        )
+      );
+      if (
+        ([row, ...notes].every(isPaid) && !rounding(left)) ||
+        !rounding(tooMuch)
+      )
+        out.push({ kind: 'unknown', ...found, hasNote: true });
+      continue;
+    }
+
+    if (sum(by).isZero()) continue;
+    const moves = await heldTaxMoved(
+      fyo,
+      { schemaName, name },
+      { schemaName: '' },
+      []
+    );
+    if (!moves) continue;
+    const sale = schemaName === ModelNameEnum.SalesInvoice;
+    const right = sale ? row.amount.neg() : row.amount;
+    const moved = moves.get(heldTaxPairKey(releasedTo, holding)) ?? fyo.pesa(0);
+    const toMove = right.sub(moved);
+    // Nobody makes an entry for a cent.
+    if (atMostHalfAUnit(fyo, toMove.div(2))) continue;
+    const figures = {
+      moved: moneyToString(moved),
+      right: moneyToString(right),
+      amount: moneyToString(toMove.abs()),
+    };
+    if (!paid) {
+      if (!tooMuchOf(right, toMove).isZero())
+        out.push({ kind: 'open', ...found, ...figures });
+      continue;
+    }
+    // A sale's tax leaves the holding account by a debit, a bill's by a credit.
+    const [debit, credit] =
+      toMove.isPositive() === sale
+        ? [holding, releasedTo]
+        : [releasedTo, holding];
+    out.push({ kind: 'paid', ...found, ...figures, debit, credit });
   }
   return out;
 }
 
-/** Whether versions before issue 353 moved another part of it. */
-async function splitDiffers(
-  fyo: Fyo,
-  invoice: Invoice,
-  account: string,
-  to: string
-): Promise<boolean> {
-  const at = async (inProportion: boolean) =>
-    (await heldTaxMovesOf(fyo, invoice, inProportion)).find(
-      (m) => m.account === account && m.payment_account === to
-    )?.amount;
-  const [now, before] = [await at(false), await at(true)];
-  return !!now && !!before && !now.eq(before);
+/** How far `left` of a tax is beyond nothing: more was moved than all of it. */
+const tooMuchOf = (tax: Money, left: Money): Money =>
+  left.isZero() || left.isNegative() === tax.isNegative()
+    ? left.sub(left)
+    : left.abs();
+
+/**
+ * What was moved wrongly for the paid ones, too much and too little apart. No
+ * entry for all of them: only one that is linked to one invoice counts.
+ */
+export function heldTaxTotals(fyo: Fyo, wrong: HeldTaxWrong[]): HeldTaxTotal[] {
+  const totals = new Map<string, HeldTaxTotal>();
+  for (const { kind, held, account, moved, right, amount } of wrong) {
+    if (kind !== 'paid' || !moved || !right || !amount) continue;
+    // Of a tax below zero, too much is further below.
+    const below = fyo.pesa(right).isNegative();
+    const tooMuch = below
+      ? fyo.pesa(moved).lt(fyo.pesa(right))
+      : fyo.pesa(moved).gt(fyo.pesa(right));
+    const key = JSON.stringify([held, account, tooMuch]);
+    const of = totals.get(key);
+    totals.set(key, {
+      held,
+      account,
+      tooMuch,
+      amount: moneyToString(fyo.pesa(of?.amount ?? 0).add(fyo.pesa(amount))),
+      count: (of?.count ?? 0) + 1,
+    });
+  }
+  return [...totals.values()];
 }
