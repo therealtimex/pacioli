@@ -38,7 +38,7 @@ import {
   lineOr0,
   recordsOf,
 } from './filedReturns';
-import type { High } from './filedHigh';
+import type { High, Unanswered } from './filedHigh';
 import { importVatOf } from './importVat';
 import {
   AnswerPart,
@@ -82,12 +82,19 @@ export interface Cause {
   credit?: Units;
   /** What a filed return has more on its line than it was told: it can be this. */
   high?: High;
+  /** An amount on the other line without an answer: it can be filed net. */
+  net?: Unanswered[];
 }
 
 export interface FiledLater {
   period: string;
   favour: Units;
   against: Units;
+  /**
+   * For [38], but a filed one without an answer can have it: not in `favour`,
+   * and not offered until the owner says what that was for.
+   */
+  waiting: Units;
   /** In no document: how much more tax the return has now. */
   other: Units;
   documents: string[];
@@ -816,9 +823,9 @@ export function importsPartly(all: FiledReturn[], before: string) {
   });
   if (!last) return null;
   const { favour, against } = told(last);
-  const partly = (x: { all: Units; had: Units }) =>
-    x.had < x.all ? { period: last.period, ...x } : null;
-  return { in38: partly(favour.imports), in37: partly(against.imports) };
+  const partly = ({ imports: x, open }: TookIn) =>
+    x.had < x.all && open === ZERO ? { period: last.period, ...x } : null;
+  return { in38: partly(favour), in37: partly(against) };
 }
 
 /**
@@ -845,12 +852,12 @@ export const ROUNDING = parseUnits(1000) ?? ZERO;
 export interface Higher {
   /** What an amount of a period can be on already; undefined: nothing. */
   (way: Way, of: { from: string; to: string }, amount: Units): High | undefined;
+  /** The other line's amounts without an answer, for one filed net. */
+  net: (way: Way, of: { from: string; to: string }) => Unanswered[];
   /** What a return has more that no such amount was found for. */
   unasked: (period: string) => {
     way: Way;
     amount: Units;
-    /** A part of it is asked about. */
-    beside: boolean;
     /** As much of it as came with a supplementary return. */
     changed: Units;
   }[];
@@ -866,26 +873,36 @@ export function higherOf(filed: FiledReturns): Higher {
     const by = x.last.snapshot ? told(x) : null;
     const first = x.first.snapshot && x.rows.length > 1 ? told(x, x.first) : by;
     return WAYS.map((way) => {
-      const amount = by?.[way].above ?? ZERO;
-      const changed = above(amount - (first?.[way].above ?? ZERO));
-      return { x, way, amount, changed, asked: ZERO, named: false };
+      const more = by?.[way].above ?? ZERO;
+      const open = by?.[way].open ?? ZERO;
+      const changed = above(more - (first?.[way].above ?? ZERO));
+      // What the owner says is something else, and what isn't said.
+      const amount = more - open;
+      return { x, way, amount, open, changed, asked: ZERO, named: false };
     });
   });
+  const after = (way: Way, of: { from: string; to: string }) => {
+    const reset = resetAfter(records, of.to)?.from ?? '';
+    return all.filter(
+      (y) => y.way === way && y.x.from > of.from && y.x.from >= reset
+    );
+  };
+  const unanswered = (
+    way: Way,
+    of: { from: string; to: string }
+  ): Unanswered[] =>
+    after(way, of)
+      .filter((y) => y.open >= ROUNDING)
+      .map((y) => ({ line: lineOf(way), period: y.x.period, amount: y.open }));
   const find = (
     way: Way,
     of: { from: string; to: string },
     amount: Units
   ): High | undefined => {
     if (amount <= ZERO) return undefined;
-    const reset = resetAfter(records, of.to)?.from ?? '';
-    const its = all.filter(
-      (y) =>
-        y.way === way &&
-        y.amount >= ROUNDING &&
-        y.x.from > of.from &&
-        y.x.from >= reset
-    );
-    if (!its.length) return undefined;
+    const its = after(way, of).filter((y) => y.amount >= ROUNDING);
+    const open = unanswered(way, of);
+    if (!its.length && !open.length) return undefined;
     const fits = least(amount, sum(its.map((y) => y.amount)));
     const again = its.some((y) => y.named);
     let left = fits;
@@ -898,25 +915,24 @@ export function higherOf(filed: FiledReturns): Higher {
     return {
       way,
       records: its.map((y) => ({ period: y.x.period, amount: y.amount })),
-      fits,
-      rest: amount - fits,
+      // One without an answer can be all of it.
+      fits: open.length ? amount : fits,
+      rest: open.length ? ZERO : amount - fits,
       again,
+      open,
     };
   };
   return Object.assign(find, {
+    net: (way: Way, of: { from: string; to: string }) =>
+      unanswered(otherWay(way), of),
+    // What the owner says is something else needs no question of its own.
     unasked: (period: string) =>
       all
-        .filter(
-          (y) =>
-            y.x.period === period &&
-            y.amount >= ROUNDING &&
-            y.amount - y.asked >= ROUNDING
-        )
-        .map(({ way, amount, asked, changed }) => ({
+        .filter((y) => y.x.period === period && y.open >= ROUNDING)
+        .map(({ way, open, changed }) => ({
           way,
-          amount: amount - asked,
-          beside: asked > ZERO,
-          changed: least(changed, amount - asked),
+          amount: open,
+          changed: least(changed, open),
         })),
   });
 }
@@ -947,35 +963,20 @@ export const mostNamed = (snapshot: FiledSnapshot) => {
 };
 
 /** Of a period's causes, what a filed return can have already. */
-async function withHigher(
-  fyo: Fyo,
-  filed: FiledReturns,
+function withHigher(
   of: { from: string; to: string },
-  later: FiledLater,
-  books: VatBooks
-): Promise<FiledLater> {
-  if (!books.higher) return later;
+  later: Omit<FiledLater, 'waiting'>,
+  { higher }: VatBooks
+): FiledLater {
+  let waiting = ZERO;
   for (const c of later.causes) {
-    const high = books.higher(c.way, of, c.amount);
-    if (!high) continue;
-    c.high = high;
-    // Recorded again, it takes in all that was entered up to its last day.
-    const [one, ...more] = high.records;
-    const record = filed.all.find((x) => x.period === one.period);
-    if (more.length || later.causes.length > 1) continue;
-    if (!record || record.rows.length > 1 || u(record.last.snapshot?.car37))
-      continue;
-    const since = await enteredBetween(
-      fyo,
-      { from: '', to: record.to },
-      record.last.ledgerUpTo,
-      NOW,
-      books
-    );
-    if (since.every((x) => later.documents.includes(x.name)))
-      high.end = record.period;
+    const high = higher?.(c.way, of, c.amount);
+    if (high) c.high = high;
+    const net = higher?.net(c.way, of) ?? [];
+    if (net.length) c.net = net;
+    if (c.way === 'favour' && high?.open.length) waiting += c.amount;
   }
-  return later;
+  return { ...later, favour: later.favour - waiting, waiting };
 }
 
 function takenBy(
@@ -990,6 +991,8 @@ function takenBy(
     const by = told(later);
     for (const way of WAYS) {
       const its = by[way].periods.get(of.period);
+      // Without an answer nobody knows how much of what it was told it has.
+      if (its && by[way].open > ZERO) its.all = its.had;
       if (its && its.all > ZERO)
         out.push({
           record: later.period,
@@ -1187,7 +1190,14 @@ export async function laterOf(
     ...(since?.noDong ? { noDong: since.noDong } : {}),
   };
   if (since?.unread)
-    return { ...base, ...none(), causes: [], items: [], unread: true };
+    return {
+      ...base,
+      ...none(),
+      waiting: ZERO,
+      causes: [],
+      items: [],
+      unread: true,
+    };
   const entered = none();
   for (const way of WAYS) entered[way] = since?.[way] ?? ZERO;
   let changed = ZERO;
@@ -1256,13 +1266,7 @@ export async function laterOf(
     since?.papers ?? [],
     partsHad(filed.all)
   );
-  const later = await withHigher(
-    fyo,
-    filed,
-    one,
-    { ...base, ...left, items },
-    books
-  );
+  const later = withHigher(one, { ...base, ...left, items }, books);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -1323,9 +1327,7 @@ async function unrecordedLater(
         );
         if (left.causes.length || since.noDong)
           out.push(
-            await withHigher(
-              fyo,
-              filed,
+            withHigher(
               { from: start, to: end },
               {
                 period: key,

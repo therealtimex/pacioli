@@ -5,7 +5,7 @@
  */
 import { formatUnits, Units, ZERO } from '../decimal';
 import { Cause, FiledLater, Higher, ROUNDING } from './filedLater';
-import { High, highSaid } from './filedHigh';
+import { High, highSaid, netSaid, openSaid } from './filedHigh';
 import {
   filedDifference,
   FiledReturn,
@@ -308,6 +308,15 @@ const H: Record<string, Words> = {
   },
 };
 
+/** The documents of a cause; empty where one has none, or can't be told. */
+function documentsOf(x: FiledLater, c: Cause): string {
+  const its = x.items.filter((i) => i.way === c.way);
+  if (x.causes.some((o) => o !== c && o.way === c.way)) return '';
+  return its.some((i) => i.of.startsWith('rest/'))
+    ? ''
+    : its.map((i) => i.of.slice(i.of.indexOf('/') + 1)).join(', ');
+}
+
 /** What the amount is, and then what a filed return can have of it already. */
 function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
   const { period } = x;
@@ -315,6 +324,7 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
   const record = c.record ?? '';
   const up = c.way === 'favour';
   const then = up ? 'then38' : 'then37';
+  const documents = documentsOf(x, c);
   switch (c.kind) {
     case 'rest':
       return [
@@ -324,7 +334,7 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
           had: c.had ?? ZERO,
           open: amount,
         }),
-        ...highSaid(high, up ? then : 'thenAsk'),
+        ...highSaid(high, up ? then : 'thenAsk', '', documents),
         ...(up ? [said(NOT_DEDUCTIBLE, {})] : []),
       ];
     case 'gone':
@@ -339,7 +349,8 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
         ...highSaid(
           high,
           up ? then : credit ? 'thenCredit' : 'thenTooLow',
-          record
+          record,
+          documents
         ),
       ];
     }
@@ -352,7 +363,7 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
               { amount }
             )
           : said(up ? H.raised : H.lowered, { period }, { amount }),
-        ...highSaid(high, then),
+        ...highSaid(high, then, '', documents),
       ];
     case 'entered':
       return x.unrecorded
@@ -362,14 +373,15 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
               { period, record: x.unrecorded },
               { amount }
             ),
-            ...highSaid(high, up ? then : 'thenOwn', period),
+            ...highSaid(high, up ? then : 'thenOwn', period, documents),
           ]
         : [
             said(H[c.way], { period }, { amount }),
             ...highSaid(
               high,
               up ? then : x.v43.last >= amount ? 'thenCredit' : 'thenTooLow',
-              period
+              period,
+              documents
             ),
           ];
   }
@@ -443,15 +455,30 @@ const higherIn = (x: FiledLater) => {
       amount: money(r.amount),
     }))
   );
-  if (!all.length) return {};
+  const open = new Map(
+    x.causes
+      .flatMap(({ high, net }) => [...(high?.open ?? []), ...(net ?? [])])
+      .map((o) => [`${o.line}/${o.period}`, { ...o, amount: money(o.amount) }])
+  );
+  const unanswered = open.size ? { unanswered: [...open.values()] } : {};
+  if (!all.length && !open.size) return {};
   const askedOf = (way: 'favour' | 'against') => {
     const asked = x.causes.reduce(
-      (n, { high }) => (high?.way === way ? n + high.fits : n),
+      // What waits isn't in `favour`.
+      (n, { high }) =>
+        high?.way === way && !(way === 'favour' && high.open.length)
+          ? n + high.fits
+          : n,
       ZERO
     );
     return asked > ZERO ? { [`${way}High`]: money(asked) } : {};
   };
-  return { filedHigher: all, ...askedOf('favour'), ...askedOf('against') };
+  return {
+    ...(all.length ? { filedHigher: all } : {}),
+    ...unanswered,
+    ...askedOf('favour'),
+    ...askedOf('against'),
+  };
 };
 
 /** What no filed return has, each period in its own sentences. */
@@ -462,6 +489,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
     if (x.unread) return [{ ...said(W.unread, { period }), apart: true }];
     const out = x.causes.flatMap((c) => {
       const [first, ...more] = causeSaid(x, c);
+      if (c.net) more.push(...netSaid(c.net, documentsOf(x, c)));
       if (c.theirs) more.push(said(W.theirs, {}, { theirs: c.theirs }));
       return [{ ...first, apart: true as const }, ...more];
     });
@@ -502,6 +530,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         period: x.period,
         favour: money(x.favour),
         against: money(x.against),
+        ...(x.waiting > ZERO ? { waiting: money(x.waiting) } : {}),
         other: money(x.other),
         documents: x.documents,
         items: x.items.map(({ of, way, vat, left }) => ({
@@ -520,46 +549,34 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
   ];
 }
 
-const HIGHER: Record<
-  'higher' | 'beside' | 'can' | 'then37' | 'then38' | 'changed' | 'part',
-  Words
-> = {
-  higher: {
-    en: '{line} of the return filed for {period} is {amount} higher than what Pacioli named for it.',
-    vi: 'Chỉ tiêu {line} của tờ khai đã nộp kỳ {period} cao hơn số Pacioli đã nêu {amount}.',
-    pl: 'Pole {line} deklaracji złożonej za {period} jest o {amount} wyższe niż kwota, którą Pacioli dla niego podał.',
-  },
-  beside: {
-    en: '{line} of the return filed for {period} is {amount} higher than what Pacioli named for it, beside what is asked about above.',
-    vi: 'Chỉ tiêu {line} của tờ khai đã nộp kỳ {period} cao hơn số Pacioli đã nêu {amount}, chưa kể khoản được hỏi ở trên.',
-    pl: 'Pole {line} deklaracji złożonej za {period} jest o {amount} wyższe niż kwota, którą Pacioli dla niego podał, oprócz tego, o co pytamy wyżej.',
-  },
-  can: {
-    en: 'If that was for something that isn’t in Pacioli, it can be right. If you enter that later, don’t file it a second time.',
-    vi: 'Nếu đó là khoản chưa có trong Pacioli thì có thể đúng. Nếu sau này bạn ghi khoản đó vào sổ, đừng khai lại lần nữa.',
-    pl: 'Jeśli chodziło o coś, czego nie ma w Pacioli, może to być prawidłowe. Jeśli wprowadzisz to później, nie wykazuj tego w deklaracji drugi raz.',
-  },
-  then37: {
-    en: 'If you don’t know what it was for, ask your accountant: you may have paid too much. Don’t change the return being made for it by yourself.',
-    vi: 'Nếu không rõ đó là khoản nào, hãy hỏi kế toán: có thể bạn đã nộp thừa. Đừng tự sửa tờ khai đang lập vì khoản này.',
-    pl: 'Jeśli nie wiesz, o co chodziło, zapytaj księgowego: być może zapłacono za dużo. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
-  },
-  then38: {
-    en: 'If you don’t know what it was for, ask your accountant soon: that return may have been too low, and then it needs a supplementary return, with interest if tax was due. Don’t change the return being made for it by yourself.',
-    vi: 'Nếu không rõ đó là khoản nào, hãy sớm hỏi kế toán: tờ khai đó có thể đã khai thiếu, khi đó cần khai bổ sung, kèm tiền chậm nộp nếu có thuế phải nộp. Đừng tự sửa tờ khai đang lập vì khoản này.',
-    pl: 'Jeśli nie wiesz, o co chodziło, jak najszybciej zapytaj księgowego: tamta deklaracja mogła być za niska, a wtedy potrzebna jest korekta, z odsetkami, jeśli był podatek do zapłaty. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
-  },
-  changed: {
-    en: 'The same amount is in what the supplementary return changed in [43], named here as well. If you don’t know what it was for, ask your accountant before it goes into {line} of the return being made.',
-    vi: 'Số này cũng nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ đó là khoản nào, hãy hỏi kế toán trước khi ghi vào chỉ tiêu {line} của tờ khai đang lập.',
-    pl: 'Ta sama kwota jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, o co chodziło, zapytaj księgowego, zanim trafi do pola {line} sporządzanej deklaracji.',
-  },
-  part: {
-    en: '{part} of it is in what the supplementary return changed in [43], named here as well. If you don’t know what the {amount} was for, ask your accountant before any of it goes into {line} of the return being made.',
-    vi: 'Trong đó, {part} nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ {amount} là khoản nào, hãy hỏi kế toán trước khi ghi bất kỳ phần nào vào chỉ tiêu {line} của tờ khai đang lập.',
-    pl: 'Z tego {part} jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, czego dotyczyło {amount}, zapytaj księgowego, zanim jakakolwiek część trafi do pola {line} sporządzanej deklaracji.',
-  },
-};
+const HIGHER: Record<'can' | 'then37' | 'then38' | 'changed' | 'part', Words> =
+  {
+    can: {
+      en: 'If that was for something that isn’t in Pacioli, it can be right. If you enter that later, don’t file it a second time.',
+      vi: 'Nếu đó là khoản chưa có trong Pacioli thì có thể đúng. Nếu sau này bạn ghi khoản đó vào sổ, đừng khai lại lần nữa.',
+      pl: 'Jeśli chodziło o coś, czego nie ma w Pacioli, może to być prawidłowe. Jeśli wprowadzisz to później, nie wykazuj tego w deklaracji drugi raz.',
+    },
+    then37: {
+      en: 'If you don’t know what it was for, ask your accountant: you may have paid too much. Don’t change the return being made for it by yourself.',
+      vi: 'Nếu không rõ đó là khoản nào, hãy hỏi kế toán: có thể bạn đã nộp thừa. Đừng tự sửa tờ khai đang lập vì khoản này.',
+      pl: 'Jeśli nie wiesz, o co chodziło, zapytaj księgowego: być może zapłacono za dużo. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+    },
+    then38: {
+      en: 'If you don’t know what it was for, ask your accountant soon: that return may have been too low, and then it needs a supplementary return, with interest if tax was due. Don’t change the return being made for it by yourself.',
+      vi: 'Nếu không rõ đó là khoản nào, hãy sớm hỏi kế toán: tờ khai đó có thể đã khai thiếu, khi đó cần khai bổ sung, kèm tiền chậm nộp nếu có thuế phải nộp. Đừng tự sửa tờ khai đang lập vì khoản này.',
+      pl: 'Jeśli nie wiesz, o co chodziło, jak najszybciej zapytaj księgowego: tamta deklaracja mogła być za niska, a wtedy potrzebna jest korekta, z odsetkami, jeśli był podatek do zapłaty. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+    },
+    changed: {
+      en: 'The same amount is in what the supplementary return changed in [43], named here as well. If you don’t know what it was for, ask your accountant before it goes into {line} of the return being made.',
+      vi: 'Số này cũng nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ đó là khoản nào, hãy hỏi kế toán trước khi ghi vào chỉ tiêu {line} của tờ khai đang lập.',
+      pl: 'Ta sama kwota jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, o co chodziło, zapytaj księgowego, zanim trafi do pola {line} sporządzanej deklaracji.',
+    },
+    part: {
+      en: '{part} of it is in what the supplementary return changed in [43], named here as well. If you don’t know what the {amount} was for, ask your accountant before any of it goes into {line} of the return being made.',
+      vi: 'Trong đó, {part} nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ {amount} là khoản nào, hãy hỏi kế toán trước khi ghi bất kỳ phần nào vào chỉ tiêu {line} của tờ khai đang lập.',
+      pl: 'Z tego {part} jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, czego dotyczyło {amount}, zapytaj księgowego, zanim jakakolwiek część trafi do pola {line} sporządzanej deklaracji.',
+    },
+  };
 export function higherIssues(
   filed: FiledReturns,
   before: string,
@@ -583,7 +600,7 @@ export function higherIssues(
       const way = line === '38' ? 'favour' : 'against';
       const one = open.find((y) => y.way === way);
       if (!one) return [];
-      const { amount, beside } = one;
+      const { amount } = one;
       const part = causes.some((c) => c.way === way && c.amount >= one.changed)
         ? one.changed
         : ZERO;
@@ -594,14 +611,13 @@ export function higherIssues(
         : part < amount
         ? HIGHER.part
         : HIGHER.changed;
-      return [{ line, amount, beside, part, then }];
+      return [{ line, amount, part, then }];
     });
     if (!its.length) return [];
-    const say = its.flatMap(({ line, amount, beside, part, then }) => {
-      const first = beside ? HIGHER.beside : HIGHER.higher;
-      const names = { line: `[${line}]`, period };
+    const say = its.flatMap(({ line, amount, part, then }) => {
+      const [first] = openSaid([{ line, period, amount }]);
       return [
-        { ...said(first, names, { amount }), apart: true as const },
+        { ...first, apart: true as const },
         said(HIGHER.can, {}),
         said(then, { line: `[${line}]` }, { amount, part }),
       ];

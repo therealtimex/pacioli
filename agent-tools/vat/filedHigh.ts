@@ -21,10 +21,16 @@ export interface High {
   /** Named for another amount already, in the same reading. */
   again: boolean;
   /**
-   * Nothing else was entered since this one was recorded: recorded again, it
-   * is told of the amount, and has it.
+   * Returns with an amount on the same line that the owner hasn't said the use
+   * of: it can be all of this. For [38] the amount waits for the answer.
    */
-  end?: string;
+  open: Unanswered[];
+}
+/** A filed [37] or [38] that the owner hasn't said the use of. */
+export interface Unanswered {
+  line: '37' | '38';
+  period: string;
+  amount: Units;
 }
 
 const W: Record<
@@ -33,7 +39,14 @@ const W: Record<
   | 'whole'
   | 'part'
   | 'again'
-  | 'end'
+  | 'open'
+  | 'ifOpen'
+  | 'ifOpenThis'
+  | 'waits'
+  | 'waitsThis'
+  | 'elseTooLow'
+  | 'elseCredit'
+  | 'elseOwn'
   | 'then38'
   | 'then37'
   | 'thenCredit'
@@ -67,10 +80,45 @@ const W: Record<
     vi: 'Số đó cũng được nêu ở đây cho một khoản khác: chỉ tính một lần.',
     pl: 'Tę samą kwotę podano tu także przy czymś innym: licz ją tylko raz.',
   },
-  end: {
-    en: 'If it was for this, the owner can take the record of the return for {record} back and record it again with the same figures: nothing else dated up to the end of {record} was entered since, and Pacioli then counts it as filed.',
-    vi: 'Nếu số đó là cho khoản này, chủ doanh nghiệp có thể hủy bản ghi tờ khai kỳ {record} rồi ghi nhận lại với đúng các số cũ: từ đó đến nay không ghi sổ khoản nào khác có ngày đến hết kỳ {record}, và Pacioli sẽ tính khoản này là đã khai.',
-    pl: 'Jeśli chodziło o tę kwotę, właściciel może wycofać zapis deklaracji za {record} i zapisać ją ponownie z tymi samymi kwotami: od tego czasu nie wprowadzono nic innego z datą do końca okresu {record}, a Pacioli uzna ją za złożoną.',
+  open: {
+    en: '[{line}] of the return for {record} has {amount}, and you haven’t said what it was for.',
+    vi: 'Chỉ tiêu [{line}] của tờ khai kỳ {record} có {amount}, và bạn chưa cho biết số này là của khoản nào.',
+    pl: 'Pole [{line}] deklaracji za {record} ma {amount}, a nie podano, czego dotyczy ta kwota.',
+  },
+  ifOpen: {
+    en: 'If it was for {documents}, or a part of it, don’t file that again: say so on the VAT return page.',
+    vi: 'Nếu là của {documents}, hoặc một phần của khoản đó, thì đừng khai lại: hãy cho biết điều này trên trang tờ khai thuế GTGT.',
+    pl: 'Jeśli dotyczy {documents} lub części tej kwoty, nie wykazuj tego ponownie: zaznacz to na stronie deklaracji VAT.',
+  },
+  ifOpenThis: {
+    en: 'If it was for this, or a part of it, don’t file that again: say so on the VAT return page.',
+    vi: 'Nếu là của khoản này, hoặc một phần của khoản này, thì đừng khai lại: hãy cho biết điều này trên trang tờ khai thuế GTGT.',
+    pl: 'Jeśli dotyczy tego lub części tej kwoty, nie wykazuj tego ponownie: zaznacz to na stronie deklaracji VAT.',
+  },
+  waits: {
+    en: 'It can be {documents}. Say that first, on the VAT return page. Until then, don’t file {documents} in [38] again.',
+    vi: 'Số này có thể là của {documents}. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại {documents} vào chỉ tiêu [38].',
+    pl: 'Może dotyczyć {documents}. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj {documents} ponownie w polu [38].',
+  },
+  waitsThis: {
+    en: 'It can be this. Say that first, on the VAT return page. Until then, don’t file this in [38] again.',
+    vi: 'Số này có thể là của khoản này. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại khoản này vào chỉ tiêu [38].',
+    pl: 'Może dotyczyć tej kwoty. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj jej ponownie w polu [38].',
+  },
+  elseTooLow: {
+    en: 'If it wasn’t, and no other return you filed has it, the return for {of} was too low: ask your accountant soon about a supplementary return for {of}, with interest for late payment.',
+    vi: 'Nếu không phải, và không tờ khai nào khác đã nộp có khoản này, thì tờ khai kỳ {of} đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {of}, kèm tiền chậm nộp.',
+    pl: 'Jeśli nie, i nie ma tego w żadnej innej złożonej deklaracji, deklaracja za {of} była za niska: jak najszybciej zapytaj księgowego o korektę za {of} i odsetki za zwłokę.',
+  },
+  elseCredit: {
+    en: 'If it wasn’t, and no other return you filed has it, the credit on the return for {of} was too high by that amount: ask your accountant soon about a supplementary return for {of} and [37] of the return being made.',
+    vi: 'Nếu không phải, và không tờ khai nào khác đã nộp có khoản này, thì số thuế chuyển kỳ sau trên tờ khai kỳ {of} cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {of} và chỉ tiêu [37] của tờ khai đang lập.',
+    pl: 'Jeśli nie, i nie ma tego w żadnej innej złożonej deklaracji, nadwyżka w deklaracji za {of} była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {of} i pole [37] sporządzanej deklaracji.',
+  },
+  elseOwn: {
+    en: 'Was it on the return you filed then? If not, ask your accountant soon about a supplementary return for {of}.',
+    vi: 'Khoản này có trên tờ khai bạn đã nộp khi đó không? Nếu không, hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {of}.',
+    pl: 'Czy było to w deklaracji złożonej wtedy? Jeśli nie, jak najszybciej zapytaj księgowego o korektę za {of}.',
   },
   then38: {
     en: 'For what no filed return has, ask your accountant about [38] of the return being made.',
@@ -112,28 +160,70 @@ export type HighThen =
   | 'thenOwn'
   | 'thenAsk';
 
+/** Each return with an amount that has no answer. */
+export const openSaid = (open: Unanswered[]): Said[] =>
+  open.map(({ line, period, amount }) => ({
+    words: W.open,
+    amounts: { amount: formatUnits(amount) },
+    names: { line, record: period },
+  }));
+/** An amount that can have been taken off there, as it was filed net. */
+export const netSaid = (open: Unanswered[], documents: string): Said[] => [
+  ...openSaid(open),
+  {
+    words: documents ? W.ifOpen : W.ifOpenThis,
+    amounts: {},
+    names: { documents },
+  },
+];
+/** Where the sale's own return was too low, in the words for an open [37]. */
+const ELSE: Partial<Record<HighThen, Words>> = {
+  thenTooLow: W.elseTooLow,
+  thenCredit: W.elseCredit,
+  thenOwn: W.elseOwn,
+};
+
 /** After what the amount is: where it can be already, and what to do else. */
-export function highSaid(high: High, then: HighThen, of = ''): Said[] {
+export function highSaid(
+  high: High,
+  then: HighThen,
+  of = '',
+  /** The amount's documents, where they are known. */
+  documents = ''
+): Said[] {
   const words = high.way === 'favour' ? W.higher38 : W.higher37;
+  const names = { documents };
+  if (high.open.length && high.way === 'favour')
+    return [
+      ...openSaid(high.open),
+      { words: documents ? W.waits : W.waitsThis, amounts: {}, names },
+    ];
+  const known: Said[] = high.records.length
+    ? [
+        ...high.records.map(({ period, amount }) => ({
+          words,
+          amounts: { over: formatUnits(amount) },
+          names: { record: period },
+        })),
+        high.rest === ZERO
+          ? { words: W.whole, amounts: {} }
+          : {
+              words: W.part,
+              amounts: {
+                fits: formatUnits(high.fits),
+                rest: formatUnits(high.rest),
+              },
+            },
+        ...(high.again ? [{ words: W.again, amounts: {} }] : []),
+      ]
+    : [];
   return [
-    ...high.records.map(({ period, amount }) => ({
-      words,
-      amounts: { over: formatUnits(amount) },
-      names: { record: period },
-    })),
-    high.rest === ZERO
-      ? { words: W.whole, amounts: {} }
-      : {
-          words: W.part,
-          amounts: {
-            fits: formatUnits(high.fits),
-            rest: formatUnits(high.rest),
-          },
-        },
-    ...(high.again ? [{ words: W.again, amounts: {} }] : []),
-    { words: W[then], amounts: {}, names: { of } },
-    ...(high.end
-      ? [{ words: W.end, amounts: {}, names: { record: high.end } }]
-      : []),
+    ...known,
+    ...(high.open.length ? netSaid(high.open, documents) : []),
+    {
+      words: (high.open.length && ELSE[then]) || W[then],
+      amounts: {},
+      names: { of },
+    },
   ];
 }

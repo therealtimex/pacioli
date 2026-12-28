@@ -39,8 +39,24 @@ async function begin(t: test.Test, line: Line) {
       Number(p[wayOf(line)]) / 1e6,
     ]);
   };
+  /** What it says of that, and what waits for an answer. */
+  const says = async (period: string) => {
+    const x = (await c.read(period)).issue('FILED_LATER');
+    for (const { words, amounts, names } of (x?.say ?? []) as Any[])
+      for (const lang of ['en', 'vi', 'pl'])
+        for (const [, key] of String(words[lang]).matchAll(/\{(\w+)\}/g))
+          if ((amounts[key] ?? names?.[key] ?? '') === '')
+            t.fail(`${lang}: nothing for {${key}} in "${String(words[lang])}"`);
+    return {
+      text: String(x?.message ?? '').replace(/000000\.00/g, 'm'),
+      waits: ((x?.periods ?? []) as Any[])
+        .filter((p) => p.waiting)
+        .map((p) => [p.period, Number(p.waiting) / 1e6]),
+      open: ((x?.periods ?? []) as Any[]).flatMap((p) => p.unanswered ?? []),
+    };
+  };
   await ok('2026-07', 100);
-  return { c, sign, save, ok, late, named };
+  return { c, sign, save, ok, late, named, says };
 }
 const part = (line: Line, period: string, n: number, of = `x/${period}`) => ({
   of,
@@ -75,7 +91,25 @@ for (const line of ['38', '37'] as const) {
     t.deepEqual(await s.named('2026-09'), both);
     await s.ok('2026-09', 100 + 5 * s.sign, { [line]: 5 });
     // v0.4.76 took it as 3 of July and 2 of August.
-    t.deepEqual(await s.named('2026-10'), both, 'not answered');
+    // A bill waits: offered again it could be deducted twice. A sale stays.
+    const open = async () => {
+      const { text, waits, open } = await s.says('2026-10');
+      const its = await s.named('2026-10');
+      const none = both.map(([p]) => [p, 0]);
+      t.deepEqual(its, line === '38' ? none : both, 'not answered');
+      t.deepEqual(waits, line === '38' ? both : [], 'what waits');
+      t.deepEqual(open[0], { line, period: '2026-09', amount: '5000000.00' });
+      const said = `[${line}] of the return for 2026-09 has 5m, and you haven’t said what it was for.`;
+      t.ok(text.includes(said), 'names the return and the amount');
+      if (line === '38')
+        t.match(text, /It can be PINV-\d+\. .*don’t file PINV-\d+ in \[38\]/);
+      else {
+        t.match(text, /If it was for SINV-\d+, or a part of it, don’t file/);
+        t.match(text, /If it wasn’t, .* the credit on the return for 2026-08/);
+      }
+      t.notOk(/higher than|Ask your accountant about \[38\]/.test(text), text);
+    };
+    await open();
     const say = (answers: Any) =>
       s.save(
         '2026-09',
@@ -85,7 +119,7 @@ for (const line of ['38', '37'] as const) {
       );
     const bad = await say([part(line, '2026-08', 4)]);
     t.match(String(bad.payload?.error), /come to 4000000.*5000000.* was filed/);
-    t.deepEqual(await s.named('2026-10'), both, 'nothing was saved');
+    await open();
     t.equal((await say([part(line, '2026-08', 5)])).status, 200);
     t.deepEqual(await s.named('2026-10'), [['2026-07', 3]], 'of August');
   });
@@ -153,6 +187,26 @@ for (const line of ['38', '37'] as const)
     );
     t.notOk([a, b].includes(more[0][0]), 'only the third');
   });
+
+test('403 answers: beside the other line, as it can be filed net', async (t) => {
+  for (const line of ['38', '37'] as const) {
+    const s = await begin(t, line);
+    const other = line === '38' ? '37' : '38';
+    await s.late(3, '2026-07-10');
+    // Two more the other way, and five less: three with it.
+    const zero = { [line]: 0 };
+    await s.ok('2026-08', 100 - 2 * s.sign, { ...zero, [other]: 2 });
+    const { text, waits } = await s.says('2026-09');
+    t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], 'still named');
+    t.deepEqual(waits, []);
+    t.match(
+      text,
+      new RegExp(
+        `\\[${other}\\] of the return for 2026-08 has 2m, and you haven’t said what it was for\\. If it was for [PS]INV-\\d+, or a part of it, don’t file that again`
+      )
+    );
+  }
+});
 
 test('403 answers: a bill less a sale, filed net in [38]', async (t) => {
   const s = await begin(t, '38');
