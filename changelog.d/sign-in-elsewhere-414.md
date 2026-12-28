@@ -1,3 +1,0 @@
-### Fixed
-
-- **Signing in at another address: "Where is it?" says what you can really do** (Refs #414). At an address that isn't the computer running Pacioli, the sign-in page no longer names a file and a command that work only there. It tells the owner to open Pacioli at that computer's own screen, and everybody else to ask the owner for a sign-in of their own. If you lost the approver key of a Pacioli installed in RealTimeX, the setup page now says how to see the same key once more. Before, it only said how to make a new one, which ends the sign-ins of all named approvers and viewers; now it says that too.
