@@ -44,7 +44,8 @@ import { ValidationError } from 'fyo/utils/errors';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
-  TAXABLE_AMOUNT_NOTE,
+  readAnewIssue,
+  TAXABLE_AMOUNT_NO_TAX,
   TAXABLE_AMOUNT_READ,
 } from 'models/baseModels/Invoice/taxableAmountRead';
 import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
@@ -131,7 +132,8 @@ export interface SalesTaxIssue {
     | 'TAX_NOT_FROM_TEMPLATE'
     | 'STATE_UNKNOWN'
     | 'EXEMPT_CUSTOMER_TAXED'
-    | typeof TAXABLE_AMOUNT_READ;
+    | typeof TAXABLE_AMOUNT_READ
+    | typeof TAXABLE_AMOUNT_NO_TAX;
   message: string;
 }
 
@@ -355,11 +357,12 @@ export async function getSalesTaxLiability(
       skipDocumentCache: true,
     })) as Invoice;
     const taxItems = await invoice.getTaxItems();
-    if (await invoice.readsByRounding())
+    const readAnew = await readAnewIssue(invoice);
+    if (readAnew)
       issues.push({
         invoice: record.name,
-        code: TAXABLE_AMOUNT_READ,
-        message: `${record.name}: ${TAXABLE_AMOUNT_NOTE}`,
+        code: readAnew.code,
+        message: `${record.name}: ${readAnew.note}`,
       });
 
     // The template rows' shares, by account.

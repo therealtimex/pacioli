@@ -31,6 +31,9 @@ import {
   work,
 } from 'tests/fixtures/open-amounts/use';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 const NOTES = path.join(__dirname, '../../tests/fixtures/old-notes');
 const of = (list: OpenAmountOnList[], party: string) =>
   list.find((one) => one.party === party)!;
@@ -257,6 +260,7 @@ test('a payment that was too small is cancelled: nothing to ask, all answers', a
       ['get_open_amounts', {}],
       ['get_party_statement', { party: who, ...from }],
       ['list_overdue', { asOf }],
+      ['list_outstanding_invoices', {}],
       ['get_chase_list', { asOf }],
       ['get_payment_behaviour', { asOf }],
     ] as [string, Record<string, unknown>][])
@@ -499,6 +503,35 @@ test('money that may be there already is named, and never guessed', async (t) =>
     const four = of(list, 'part 4');
     t.deepEqual([four.state, four.owed], ['unclear', '5.83']);
     t.ok(four.words.includes('only to clear the invoice?'));
+    const listed = async (input = {}) =>
+      (await invokeAgentTool(fyo, 'list_outstanding_invoices', input))
+        .result as Any;
+    const before = await listed();
+    const wrong = [
+      { name: four.name, party: 'part 4', shown: four.open, owed: '5.83' },
+    ];
+    t.deepEqual(before.shownWrong?.invoices, wrong, 'its list says so');
+    t.notEqual(four.open, '5.83', 'as that amount is wrong');
+    t.ok(
+      before.openAmountsInDoubt.invoices.some(
+        (its: Any) => its.name === one.name
+      ),
+      'and what to ask first'
+    );
+    await answer(fyo, four, 'seen');
+    const after = await listed({ party: 'part 4' });
+    t.deepEqual(after.shownWrong?.invoices, wrong, 'also once it was seen');
+    t.notOk(after.openAmountsInDoubt, 'though nothing is asked any more');
+    t.notOk(
+      (await listed({ party: 'part 5' })).shownWrong,
+      'of the others not'
+    );
+    const bills = await invokeAgentTool(
+      fyo,
+      'list_outstanding_purchase_invoices',
+      {}
+    );
+    t.notOk((bills.result as Any).shownWrong, 'and nothing of bills');
     const five = of(list, 'part 5');
     t.deepEqual(
       five.waiting.map(({ amount }) => amount),

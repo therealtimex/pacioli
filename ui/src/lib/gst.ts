@@ -30,6 +30,8 @@ export const GST_ISSUE_CODES = [
   'SHIPPING_BILL_MISSING',
   // Issue 133: its taxable value was shown lower before.
   'TAXABLE_AMOUNT_READ',
+  // The same, and Frappe Books posted no tax on it.
+  'TAXABLE_AMOUNT_NO_TAX',
 ] as const;
 
 export interface GstIssue {

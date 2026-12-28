@@ -41,6 +41,7 @@ import { markedAsCopy, wasCopy } from '../companyCopy';
 import { deferredAccounts } from '../deferredLine';
 import { fixedAssetChoices } from '../lineAccount';
 import { prepaidAccounts } from '../prepaidLine';
+import { amountsShownWrong, balancesInDoubt } from '../openAmountsList';
 
 const describeSchemaInput = s.object({
   schemaName: s.string({
@@ -256,6 +257,9 @@ export const getCompanyContext: ReadTool = {
   },
 };
 
+/** Every invoice counts here, whatever its date. */
+const LAST_DAY = '9999-12-31';
+
 const outstandingInput = s.object({
   party: s.optional(s.string({ max: 200, description: 'Only invoices for this party.' })),
 });
@@ -266,8 +270,8 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
     name: sales ? 'list_outstanding_invoices' : 'list_outstanding_purchase_invoices',
     kind: 'read',
     description: sales
-      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding. A credit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to pay back with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }.'
-      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding. A debit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to get back, recorded with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }.',
+      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding. A credit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to pay back with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid.'
+      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding. A debit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to get back, recorded with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid.',
     input: outstandingInput,
     async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
       const { fyo } = ctx;
@@ -330,6 +334,10 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
           isReturn: Boolean(r.returnAgainst),
           ...(foreign.has(r.name as string) ? { foreign: foreign.get(r.name as string) } : {}),
         })),
+        // Issue 416: those that show a wrong amount, or a wrong 0.00.
+        ...(await amountsShownWrong(fyo, schemaName, input.party)),
+        // Issues 413, 416: those that ask the owner something first.
+        ...(await balancesInDoubt(fyo, LAST_DAY, input.party, sales ? 'receivable' : 'payable')),
       };
     },
   };

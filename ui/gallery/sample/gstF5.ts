@@ -317,6 +317,15 @@ export const GST_F5_ISSUES: GstF5Return = {
       boxes: [1, 4, 6, 8],
     },
     {
+      code: 'TAXABLE_AMOUNT_NO_TAX',
+      message: 'SINV-2026-0048: no GST was posted on it (sample).',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-2026-0048',
+      date: '2026-05-30',
+      party: 'Harbour Supplies (sample)',
+      boxes: [1, 4],
+    },
+    {
       code: 'INVOICE_LOYALTY_GST',
       message: 'Sale SINV-2026-0050 redeems loyalty points (sample).',
       schemaName: 'SalesInvoice',

@@ -565,3 +565,32 @@ export async function balancesInDoubt(
     ...(await openAmountsInDoubt(...of)),
   };
 }
+
+/**
+ * For a list that shows each invoice's own open amount: those that still show
+ * another one than their payments leave, with what is owed. Pacioli couldn't
+ * put them right. Also after the owner has seen them, as the amount stays.
+ */
+export async function amountsShownWrong(
+  fyo: Fyo,
+  schemaName: NoteSchema,
+  party?: string
+) {
+  const digits = companyDecimals(fyo);
+  const invoices = (await readOpenAmounts(fyo, party))
+    .filter((one) => one.schemaName === schemaName)
+    .map(({ name, party: who, shown, owed }) => ({
+      name,
+      party: who,
+      shown: shown.round(digits),
+      owed: owed.round(digits),
+    }))
+    .filter(({ shown, owed }) => shown !== owed);
+  if (!invoices.length) return {};
+  return {
+    shownWrong: {
+      invoices,
+      note: "These invoices from Frappe Books show another amount open than their payments leave, so totalOutstanding is off by the difference too. `owed` is the invoice's total less what settled it; below zero, more was paid. One that shows 0.00 isn't among `invoices` above. Don't ask for the amount shown and don't pay it: go by get_party_statement.",
+    },
+  };
+}
