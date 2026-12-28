@@ -95,6 +95,34 @@ export async function accountSideOf(
   return null;
 }
 
+/**
+ * Whether an account is known not to be for VAT, by its number: its own, or
+ * that of the group above it. One in 333 without a number can be for VAT.
+ */
+export async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
+  const seen = new Set<string>();
+  for (let at = account; at && !seen.has(at); ) {
+    seen.add(at);
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['parentAccount', 'accountNumber'],
+      filters: { name: at },
+    })) as { parentAccount?: string | null; accountNumber?: string | null }[];
+    const number = String(row?.accountNumber ?? '');
+    if (number)
+      return (
+        !/^(133|3331)/.test(number) &&
+        (at === account || (number.length > 2 && number !== '333'))
+      );
+    at = row?.parentAccount ?? '';
+  }
+  return false;
+}
+
+/** A tax on this account can be VAT, and its number doesn't say which side's. */
+export const mayBeVat = async (fyo: Fyo, account: string): Promise<boolean> =>
+  (await accountSideOf(fyo, account)) === null &&
+  !(await isNotVat(fyo, account));
+
 interface Posts {
   account: string;
   side: TaxSide;

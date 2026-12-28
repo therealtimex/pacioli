@@ -162,6 +162,7 @@ export interface VatReturnChangeCause {
     | 'ownTemplate'
     | 'inputVat'
     | 'reverseCharge'
+    | 'notPaid'
     | 'contractorVat'
     | 'mixedSale'
     | 'besideCharge';
@@ -457,6 +458,9 @@ const SIDE_CODES = [
   'BILLS_VAT_HELD',
   'BILLS_VAT_MOVED_WRONG',
   'BILLS_OWE_VAT',
+  // Issue 423.
+  'BILLS_MAY_OWE_VAT',
+  'BILLS_PRICE_ANEW',
   // Issue 419.
   'BILLS_ON_UNKNOWN_ACCOUNT',
   'BILLS_OWE_UNKNOWN_VAT',

@@ -12,6 +12,9 @@
  *   353), has a code of its own: it doesn't wait for a payment.
  * - Bills with VAT the company owes itself (rows on both sides, a reverse
  *   charge): in [24], not in [28] (issue 297).
+ * - Bills whose VAT is deducted, with tax that the supplier isn't paid on an
+ *   account without a number (issue 423): VAT the company owes itself, or tax
+ *   it withholds. Nothing tells which, so it is asked.
  * - Bills with tax on an account that can be VAT, though its number doesn't
  *   say so (issue 419): in [23] as goods and not in [24]. Contractors' too.
  *   Those the company owes itself, on such accounts, have a code of their own:
@@ -35,7 +38,9 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   accountSideOf,
   IMPORT_VAT_ACCOUNT,
+  isNotVat,
   isUnderCode,
+  mayBeVat,
   taxSideOf,
   wrongAccountOf,
 } from 'models/baseModels/Tax/taxSide';
@@ -50,11 +55,14 @@ import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { heldTaxWrong } from './heldTaxWrong';
 import { ContractorBill, isVietnamVatInvoice } from './vatContractorBills';
 
+export { mayBeVat };
+
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
   | 'BILLS_VAT_HELD'
   | 'BILLS_VAT_MOVED_WRONG'
   | 'BILLS_OWE_VAT'
+  | 'BILLS_MAY_OWE_VAT'
   | 'BILLS_ON_UNKNOWN_ACCOUNT'
   | 'BILLS_OWE_UNKNOWN_VAT'
   | 'CONTRACTOR_BILL_VAT'
@@ -150,6 +158,10 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       return notes
         ? `${who} take back VAT that the company has to pay to the tax office itself. ${vat} of it is taken off [24] and [25] but not off [28]. They return bills of another period, so ask the accountant before changing anything.`
         : `${who} carry VAT that the company has to pay to the tax office itself, such as on a service from abroad. This return already deducts ${vat} of it, in [24] and [25], but none of that VAT is in [28]. It can be deducted only if the company has declared and paid it. Ask the accountant before the return is filed.`;
+    case 'BILLS_MAY_OWE_VAT':
+      return notes
+        ? `${who} take back tax on ${account} that the supplier wasn't paid: ${vat}. If it is VAT that the company owes itself, this return takes it off [24] and [25], but not off [28]. They return bills of another period, so ask your accountant before changing anything.`
+        : `${who} have tax on ${account} that the supplier isn't paid: ${vat}. The account has no number that says what it is for. If it is VAT that the company owes itself, as on a service from abroad, this return deducts it in [24] and [25], but it isn't in [28], and it can be deducted only if the company has declared and paid it. If it is tax withheld from the supplier, it changes nothing in this return. Ask the accountant before the return is filed. If they change [24] or [25], the Human records the return as they filed it on the VAT return page, so that the next one starts from its [43].`;
     case 'BILLS_ON_UNKNOWN_ACCOUNT':
       return notes
         ? `${who} take back tax on ${account}, and this return doesn't read VAT from there: ${vat}. It is taken off [23] as part of the price, and nothing is taken off [24] and [25]. They return bills of another period: if the VAT of those bills was deducted, this has to be taken off [24] and [25]. Ask your accountant before changing anything.`
@@ -196,34 +208,6 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       }.`;
   }
 }
-
-/**
- * Whether an account is known not to be for VAT, by its number: its own, or
- * that of the group above it. One in 333 without a number can be for VAT.
- */
-async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
-  const seen = new Set<string>();
-  for (let at = account; at && !seen.has(at); ) {
-    seen.add(at);
-    const [row] = (await fyo.db.getAllRaw('Account', {
-      fields: ['parentAccount', 'accountNumber'],
-      filters: { name: at },
-    })) as { parentAccount?: string | null; accountNumber?: string | null }[];
-    const number = String(row?.accountNumber ?? '');
-    if (number)
-      return (
-        !/^(133|3331)/.test(number) &&
-        (at === account || (number.length > 2 && number !== '333'))
-      );
-    at = row?.parentAccount ?? '';
-  }
-  return false;
-}
-
-/** A tax on this account can be VAT, and its number doesn't say which side's. */
-export const mayBeVat = async (fyo: Fyo, account: string): Promise<boolean> =>
-  (await accountSideOf(fyo, account)) === null &&
-  !(await isNotVat(fyo, account));
 
 /**
  * The accounts that tax templates post to and that can be VAT, though nothing
@@ -387,7 +371,7 @@ function heldRowsOf(
 /**
  * Issue 297: bills with VAT the company owes itself, as in [24]. A foreign
  * contractor's too: the return handles the VAT withheld from them, not what
- * the bill's template puts in [24].
+ * the bill's template puts in [24]. Issue 423: with an account, what may be it.
  */
 async function selfOwedRowsOf(
   fyo: Fyo,
@@ -397,14 +381,18 @@ async function selfOwedRowsOf(
 ): Promise<Row[]> {
   const row = new Map(list.rows.map((r) => [r.invoice, r]));
   const out: Row[] = [];
-  for (const { invoice, vat } of list.selfOwed ?? []) {
+  for (const { invoice, vat, account } of [
+    ...(list.selfOwed ?? []).map((o) => ({ ...o, account: undefined })),
+    ...(list.mayOwe ?? []),
+  ]) {
     const listed = row.get(invoice);
     if (!listed || leftOut.has(invoice)) continue;
     const of = listed.isReturn
       ? await fyo.getValue('PurchaseInvoice', invoice, 'returnAgainst')
       : null;
     out.push({
-      code: 'BILLS_OWE_VAT',
+      code: account ? 'BILLS_MAY_OWE_VAT' : 'BILLS_OWE_VAT',
+      account,
       document: invoice,
       of: (of as string) || invoice,
       net: ZERO,
