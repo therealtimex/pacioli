@@ -41,7 +41,7 @@ import {
 import { Fyo } from 'fyo';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
-import { leftOutViews } from '../foreignPaidBefore';
+import { ratesViews } from '../foreignPaidBefore';
 import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { RevaluationRate } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -890,6 +890,7 @@ export const createDraftRevaluationTool: WriteTool = {
       ...(args.accounts?.length ? { accounts: args.accounts } : {}),
       ...(args.invoices ? { invoices: true } : {}),
     });
+    const oldPaid = await ratesViews(fyo, args.date, out);
     if (!out.journalEntry) {
       return {
         result: {
@@ -899,7 +900,7 @@ export const createDraftRevaluationTool: WriteTool = {
             ...vndRateView(fyo, l.currency, l.rate),
           })),
           net: out.net,
-          ...leftOutViews(fyo, out.leftOut),
+          ...oldPaid,
           drafts: [],
         },
         reference: null,
@@ -920,7 +921,7 @@ export const createDraftRevaluationTool: WriteTool = {
           ...vndRateView(fyo, l.currency, l.rate),
         })),
         net: out.net,
-        ...leftOutViews(fyo, out.leftOut),
+        ...oldPaid,
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },

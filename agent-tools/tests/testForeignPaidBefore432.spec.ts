@@ -271,6 +271,208 @@ test('setup: a company in Vietnam that trades in USD', async (t) => {
   t.ok(acc('131') && acc('331'));
 });
 
+test('year-end rates count them, and say what is new', async (t) => {
+  // Counted as open by rates that were posted before.
+  const counted = await invoice(SALE);
+  const part = await invoice(BILL);
+  // Paid after those rates, which were right on their day; and both.
+  const [later, laterPart, mixed] = [
+    await invoice(SALE),
+    await invoice(BILL),
+    await invoice(SALE),
+  ];
+  const [sameDay, twice, halfTwice] = [
+    await invoice(SALE),
+    await invoice(BILL),
+    await invoice(BILL),
+  ];
+  // Rates that were cancelled again don't count.
+  const undone = (await rates('25300', '2026-11-20')).journalEntry.name;
+  await post(ENTRY, undone);
+  const { approval } = await write('request_approval', {
+    schemaName: ENTRY,
+    name: undone,
+    action: 'cancel',
+  });
+  const yes = { ...REJECT, decision: 'approve' as const, reason: 'undo' };
+  await decideApproval(fyo, approval.id, yes, TOKEN);
+  await write('cancel_document', { schemaName: ENTRY, name: undone });
+  await post(ENTRY, (await rates('25400', '2026-11-30')).journalEntry.name);
+  // Paid in Pacioli too, as older versions let it: all of it, and half.
+  for (const [name, amount] of [
+    [twice, '256.64'],
+    [halfTwice, '128.32'],
+  ]) {
+    await post(ENTRY, (await draft(BILL, name, amount)).journalEntry.name);
+    await oldPayment([{ schemaName: BILL, name, amount: 6416000 }]);
+  }
+  const [late, plain] = [await invoice(SALE), await invoice(SALE)];
+  await oldPayment([{ schemaName: SALE, name: counted, amount: 6416000 }]);
+  await oldPayment([{ schemaName: BILL, name: part, amount: 1300000 }]);
+  const after = { date: '2026-12-05' };
+  const paidLater = [
+    await oldPayment(
+      [{ schemaName: SALE, name: later, amount: 6416000 }],
+      after
+    ),
+    await oldPayment(
+      [{ schemaName: BILL, name: laterPart, amount: 1300000 }],
+      after
+    ),
+  ];
+  await oldPayment([{ schemaName: SALE, name: mixed, amount: 1300000 }]);
+  await oldPayment([{ schemaName: SALE, name: mixed, amount: 5116000 }], after);
+  await oldPayment([{ schemaName: SALE, name: late, amount: 6416000 }], {
+    date: '2027-01-05',
+  });
+  const fresh = await paid(BILL, 1300000);
+  await oldPayment([{ schemaName: SALE, name: sameDay, amount: 6416000 }], {
+    date: '2026-11-30',
+  });
+  const never = await paid(SALE, 6416000);
+  const uneven = await paid(BILL, 1300100);
+
+  const again = await refused(
+    'create_draft_payment',
+    paying(SALE, counted, '256.64')
+  );
+  t.ok(again.message.includes(`${counted} is paid`), 'open in VND, but paid');
+
+  const out = await rates('25500');
+  const lineOf = new Map<string, string>(
+    (out.lines as Any[]).map((l) => [l.invoice?.name, l.difference])
+  );
+  const first = new Map((out.first as Any[]).map((x) => [x.name, x]));
+  const figures = (name: string) => {
+    const { owed, gain, right, earlier } = first.get(name) ?? {};
+    t.equal(Number(lineOf.get(name)), Number(gain), `${name}: its line`);
+    return [owed, gain, right, earlier?.gain, earlier?.paid].map((v) =>
+      v === undefined ? '-' : Number.isNaN(Number(v)) ? v : Number(v)
+    );
+  };
+  t.equal(Number(lineOf.get(plain)), 128320, 'one without: 256.64 x 500');
+  t.notOk(first.has(plain), 'as before, so nothing is said');
+  // 256.64 x 400 = 102,656 was booked at 25,400 for each on 30 November.
+  t.deepEqual(figures(counted), [0, -102656, 0, 102656, 'before'], 'paid');
+  t.deepEqual(figures(sameDay), [0, -102656, 0, 102656, 'before']);
+  t.deepEqual(figures(later), [0, -102656, 0, 102656, 'after'], 'paid later');
+  t.deepEqual(figures(mixed), [0, -102656, 0, 102656, 'mixed'], 'and both');
+  // Of a bill 204.64 x 500 = 102,320 of loss is right, and 102,656 is booked.
+  for (const [name, when] of [
+    [part, 'before'],
+    [laterPart, 'after'],
+  ])
+    t.deepEqual(figures(name), [204.64, 336, -102320, -102656, when]);
+  t.deepEqual(
+    figures(fresh.name),
+    [204.64, -102320, '-', '-', '-'],
+    'none yet'
+  );
+  t.deepEqual(figures(uneven.name), [204.64, -102420, '-', '-', '-']);
+  // The supplier has the money twice: that is no gain or loss of the rates.
+  for (const name of [twice, never.name])
+    t.notOk(first.has(name) || lineOf.has(name), `${name}: nothing to do`);
+  // Half of it was paid in Pacioli at 25,400: 128.32 x 400 is left.
+  t.deepEqual(figures(halfTwice), [0, 51328, '-', -102656, 'before']);
+
+  const note = (name: string) => String(first.get(name).note);
+  t.comment(note(counted));
+  t.comment(note(part));
+  t.comment(note(later));
+  t.comment(note(laterPart));
+  t.comment(note(mixed));
+  t.comment(note(fresh.name));
+  t.comment(out.byHand.note);
+  t.ok(note(counted).includes('counted all 256.64 USD as open'), 'paid before');
+  t.ok(note(later).includes(`What ${paidLater[0]} paid`), 'paid after');
+  t.ok(note(part).includes('102320 VND of loss is right'), 'what is right');
+  t.deepEqual(
+    (out.leftOut as Any[]).map((x) => [x.name, x.owed, x.bookValue]),
+    [[late, '256.64', '6416000']],
+    'only one with a payment after the day is left out'
+  );
+  t.notOk(lineOf.has(late), 'it has no line');
+  t.ok(out.leftOut[0].note.includes('is dated after them'), 'and why');
+
+  // Booked by hand for a bill's supplier: named, by the day of the rates.
+  const made = await write('create_draft_journal_entry', {
+    date: '2026-12-31',
+    lines: [
+      { account: acc('635'), debit: '102320' },
+      { account: acc('331'), party: 'Pacific Parts', credit: '102320' },
+    ],
+  });
+  const hand = String((made.journalEntry ?? made).name);
+  await post(ENTRY, hand);
+  const again2 = await rates('25500');
+  t.deepEqual(
+    again2.byHand.entries.map((e: Any) => [e.name, e.when]),
+    [[hand, 'sameDay']],
+    'the entry by hand'
+  );
+  t.ok(again2.byHand.note.includes('else it counts twice'), 'and what to do');
+
+  const listed = new Map((await monthEnd()).map((x) => [x.name, x]));
+  t.equal(listed.get(counted)?.first?.earlier.gain, '102656', 'Month end too');
+  t.equal(listed.get(fresh.name)?.owed, '204.64', 'about what is left');
+  t.ok(listed.get(late)?.leftOut && !listed.get(late).first);
+  t.ok(listed.has(plain) && !listed.get(plain).first, 'one without');
+  t.notOk(listed.has(never.name), 'one that is paid');
+
+  const entry = out.journalEntry.name;
+  const asked = await ask(ENTRY, entry);
+  t.deepEqual(asked.foreignPaidBefore.first, out.first, 'the approval too');
+  t.deepEqual(asked.foreignPaidBefore.leftOut, out.leftOut);
+  // Rates of accounts only have nothing to do with invoices.
+  const basis = (await fyo.getValue(ENTRY, entry, 'revaluationBasis')) as Any;
+  const { invoices: _, ...accountsOnly } = JSON.parse(basis);
+  t.equal(accountsOnly.oldPayments, true, 'these rates count such payments');
+  const keep = (revaluationBasis: string) =>
+    fyo.db.update(ENTRY, { name: entry, revaluationBasis });
+  await keep(JSON.stringify(accountsOnly));
+  t.notOk('foreignPaidBefore' in (await draftPage(entry)), 'accounts only');
+  await keep(basis);
+  await approve(ENTRY, entry);
+  await submit(ENTRY, entry);
+  const left = async (name: string, schemaName: string) => {
+    const at = await foreignInvoicePosition(fyo, schemaName, name);
+    return [at!.foreign.float, at!.base.float];
+  };
+  t.deepEqual(await left(counted, SALE), [0, 0], 'paid: nothing in the books');
+  t.deepEqual(await left(part, BILL), [204.64, 5218320], '204.64 at 25,500');
+  t.deepEqual(
+    (await monthEnd()).map((x) => x.name),
+    [late],
+    'Month end: only the one that rates leave out'
+  );
+  const same = await rates('25500');
+  t.equal(same.journalEntry, null, 'nothing else to revalue');
+  t.notOk(same.first, 'nor new any more');
+  await write('discard_draft', {
+    schemaName: ENTRY,
+    name: again2.journalEntry.name,
+  });
+});
+
+test('paid in full: what earlier rates left goes, however little', async (t) => {
+  // 128 and 513 VND in the books at 25,000.5 and 25,002; a cent is 250 VND.
+  for (const [rate, amount] of [
+    ['25000.5', -128],
+    ['25002', -513],
+  ] as const) {
+    const name = await invoice(SALE);
+    await post(ENTRY, (await rates(String(rate))).journalEntry.name);
+    await oldPayment([{ schemaName: SALE, name, amount: 6416000 }]);
+    const { lines, journalEntry } = await rates('25500');
+    const line = (lines as Any[]).find((l) => l.invoice?.name === name);
+    t.equal(Number(line?.difference), amount, `at ${rate}`);
+    await write('discard_draft', {
+      schemaName: ENTRY,
+      name: journalEntry.name,
+    });
+  }
+});
+
 for (const schemaName of [SALE, BILL]) {
   test(`${schemaName} paid in full: not paid again`, async (t) => {
     const { name, by } = await paid(schemaName, 6416000);
@@ -622,191 +824,6 @@ test('the books of debts in a foreign currency count them too', async (t) => {
     [...year.balance],
     'and each day its balance'
   );
-});
-
-test('year-end rates leave them out and name them', async (t) => {
-  // Counted as open by rates that were posted before.
-  const counted = await invoice(SALE);
-  const part = await invoice(BILL);
-  // Paid after those rates, which were right on their day; and both.
-  const [later, laterPart, mixed] = [
-    await invoice(SALE),
-    await invoice(BILL),
-    await invoice(SALE),
-  ];
-  const [sameDay, twice, halfTwice] = [
-    await invoice(SALE),
-    await invoice(BILL),
-    await invoice(BILL),
-  ];
-  // Rates that were cancelled again don't count.
-  const undone = (await rates('25300', '2026-11-20')).journalEntry.name;
-  await post(ENTRY, undone);
-  const { approval } = await write('request_approval', {
-    schemaName: ENTRY,
-    name: undone,
-    action: 'cancel',
-  });
-  const yes = { ...REJECT, decision: 'approve' as const, reason: 'undo' };
-  await decideApproval(fyo, approval.id, yes, TOKEN);
-  await write('cancel_document', { schemaName: ENTRY, name: undone });
-  await post(ENTRY, (await rates('25400', '2026-11-30')).journalEntry.name);
-  // Paid in Pacioli too, as older versions let it: all of it, and half.
-  for (const [name, amount] of [
-    [twice, '256.64'],
-    [halfTwice, '128.32'],
-  ]) {
-    await post(ENTRY, (await draft(BILL, name, amount)).journalEntry.name);
-    await oldPayment([{ schemaName: BILL, name, amount: 6416000 }]);
-  }
-  const [late, plain] = [await invoice(SALE), await invoice(SALE)];
-  await oldPayment([{ schemaName: SALE, name: counted, amount: 6416000 }]);
-  await oldPayment([{ schemaName: BILL, name: part, amount: 1300000 }]);
-  const after = { date: '2026-12-05' };
-  const paidLater = [
-    await oldPayment(
-      [{ schemaName: SALE, name: later, amount: 6416000 }],
-      after
-    ),
-    await oldPayment(
-      [{ schemaName: BILL, name: laterPart, amount: 1300000 }],
-      after
-    ),
-  ];
-  await oldPayment([{ schemaName: SALE, name: mixed, amount: 1300000 }]);
-  await oldPayment([{ schemaName: SALE, name: mixed, amount: 5116000 }], after);
-  await oldPayment([{ schemaName: SALE, name: late, amount: 6416000 }], {
-    date: '2027-01-05',
-  });
-  const fresh = await paid(BILL, 1300000);
-  await oldPayment([{ schemaName: SALE, name: sameDay, amount: 6416000 }], {
-    date: '2026-11-30',
-  });
-  const never = await paid(SALE, 6416000);
-  const uneven = await paid(BILL, 1300100);
-
-  const again = await refused(
-    'create_draft_payment',
-    paying(SALE, counted, '256.64')
-  );
-  t.ok(again.message.includes(`${counted} is paid`), 'open in VND, but paid');
-
-  const out = await rates('25500');
-  const lines = (out.lines as Any[]).map((l) => l.invoice?.name);
-  const told = new Map((out.leftOut as Any[]).map((x) => [x.name, x]));
-  for (const name of [counted, part, late, fresh.name])
-    t.notOk(lines.includes(name), `${name}: no line`);
-  t.ok(lines.includes(plain) && !told.has(plain), 'one without: as before');
-  const figures = (name: string) => {
-    const { owed, bookValue, gain, countedBefore } = told.get(name) ?? {};
-    const { dates, tooMuchGain, paid: when } = countedBefore ?? {};
-    return [owed, bookValue, gain, dates, tooMuchGain, when];
-  };
-  const day = ['2026-11-30'];
-  t.deepEqual(
-    figures(counted),
-    ['0.00', '102656', undefined, day, '102656', 'before'],
-    'paid, and revalued before'
-  );
-  // USD 52.00 of 256.64 paid; 6,518,656 was in the books at 25,400.
-  t.deepEqual(
-    figures(part),
-    ['204.64', '5218656', '336', day, '-20800', 'before'],
-    'a bill paid in part, and revalued before: 5,218,656 less 5,218,320'
-  );
-  t.deepEqual(
-    figures(fresh.name),
-    ['204.64', '5116000', '-102320', undefined, undefined, undefined],
-    'a bill paid in part'
-  );
-  t.deepEqual(
-    figures(late),
-    ['256.64', '6416000', '128320', undefined, undefined, undefined],
-    'paid after the day: open on it, and left out too'
-  );
-  t.ok(told.get(fresh.name).note.includes('102320 VND of loss'), 'its note');
-  const alreadyPaid = 'counted what was already paid';
-  const note = (name: string) => told.get(name).note as string;
-  for (const name of [counted, part])
-    t.ok(note(name).includes(alreadyPaid), note(name));
-  t.deepEqual(
-    figures(later),
-    ['0.00', '102656', undefined, day, '102656', 'after'],
-    'paid after those rates'
-  );
-  t.deepEqual(
-    figures(laterPart),
-    ['204.64', '5218656', '336', day, '-20800', 'after'],
-    'a part paid after those rates'
-  );
-  for (const [n, name] of [later, laterPart].entries()) {
-    t.notOk(note(name).includes(alreadyPaid), note(name));
-    t.ok(note(name).includes(`what ${paidLater[n]} paid later`), 'and which');
-  }
-  t.deepEqual(
-    figures(mixed),
-    ['0.00', '102656', undefined, day, '102656', 'mixed'],
-    'two payments, before and after'
-  );
-  t.equal(figures(sameDay)[5], 'before', 'paid on the day of the rates');
-  t.deepEqual(
-    figures(uneven.name),
-    ['204.64', '5115900', '-102420', undefined, undefined, undefined],
-    'without earlier rates, a rounding is no loss of theirs'
-  );
-  // The supplier has the money twice: that is no gain or loss of the rates.
-  for (const name of [twice, never.name])
-    t.notOk(told.has(name) || lines.includes(name), `${name}: nothing to say`);
-  // 3,259,328 is in the books for the half at 25,400; 3,208,000 at 25,000.
-  t.deepEqual(
-    [figures(halfTwice)[0], ...figures(halfTwice).slice(2)],
-    ['0.00', undefined, day, '-51328', 'before'],
-    'half of it paid twice: only what the rates left'
-  );
-  t.notOk(note(mixed).includes(alreadyPaid), note(mixed));
-
-  const listed = new Map((await monthEnd()).map((x) => [x.name, x]));
-  t.equal(listed.get(counted)?.leftOut?.countedBefore.tooMuchGain, '102656');
-  t.equal(listed.get(fresh.name)?.owed, '204.64', 'about what is left');
-  t.ok(listed.has(plain) && !listed.get(plain).leftOut, 'one without');
-
-  const entry = out.journalEntry.name;
-  t.deepEqual(
-    (await ask(ENTRY, entry)).foreignPaidBefore.leftOut,
-    out.leftOut,
-    'the approval names them'
-  );
-  // Rates of accounts only have nothing to do with invoices.
-  const basis = (await fyo.getValue(ENTRY, entry, 'revaluationBasis')) as Any;
-  const { invoices: _, ...accountsOnly } = JSON.parse(basis);
-  const keep = (revaluationBasis: string) =>
-    fyo.db.update(ENTRY, { name: entry, revaluationBasis });
-  await keep(JSON.stringify(accountsOnly));
-  t.notOk('foreignPaidBefore' in (await draftPage(entry)), 'accounts only');
-  await keep(basis);
-  await approve(ENTRY, entry);
-  await submit(ENTRY, entry);
-  const now = new Map((await monthEnd()).map((x) => [x.name, x]));
-  t.notOk(now.has(plain), 'revalued');
-  t.ok(now.has(counted) && now.has(part), 'these stay, for the accountant');
-  const same = await rates('25500');
-  t.equal(same.journalEntry, null, 'nothing else to revalue');
-  t.equal(same.leftOut.length, out.leftOut.length, 'and still named');
-});
-
-test('paid in full: less than a cent of USD is only rounding', async (t) => {
-  // 25,000.5 and 25,002: 128 and 513 VND in the books. A cent is 250 VND.
-  for (const [rate, amount] of [
-    ['25000.5', undefined],
-    ['25002', '513'],
-  ]) {
-    const name = await invoice(SALE);
-    await post(ENTRY, (await rates(rate!)).journalEntry.name);
-    await oldPayment([{ schemaName: SALE, name, amount: 6416000 }]);
-    const { leftOut } = await rates('25500');
-    const one = (leftOut as Any[]).find((x) => x.name === name);
-    t.equal(one?.countedBefore.tooMuchGain, amount, `at ${rate!}`);
-  }
 });
 
 test('close', async (t) => {

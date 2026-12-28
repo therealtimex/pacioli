@@ -3,7 +3,11 @@
  * foreign amount, so what is left of it is an estimate, at the invoice's rate.
  * - An entry that pays more than that is said, not refused: the true rest can
  *   be a little more.
- * - Year-end rates leave the invoice out; its figures are for the accountant.
+ * - The last payment at the invoice's own rate can leave a rounding of less
+ *   than a cent on the exchange line, which is no change of a rate.
+ * - Year-end rates that have the invoice for the first time say so, with what
+ *   earlier ones booked and the entries that can be such a line made by hand;
+ *   and they leave out one that such a payment settles after their day.
  * Read live beside the draft and its approval, for display only: not in what
  * is signed, never a refusal.
  */
@@ -14,13 +18,18 @@ import {
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { leftBesideOldPayments } from 'models/baseModels/Invoice/oldForeignPayments';
 import {
-  leftOutOfRevaluation,
+  currencyDecimals,
+  FirstInRates,
   LeftOutInvoice,
+  oldPaidInRates,
+  RevaluationInput,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
+import { RateByHand, ratesByHand } from './ratesByHand';
 import type { ForeignPaidBeforeView } from './viewTypes';
 
 type Row = Record<string, unknown>;
@@ -34,60 +43,164 @@ const tooMuchNote = (x: TooMuch) =>
   `${x.currency}. This pays ${x.more} ${x.currency} more. Approve it only if ` +
   `the bank or the other side shows that so much is still owed.`;
 
-/** The gain or loss of earlier rates on what Frappe Books' payments paid. */
-function stillInBooks(
-  { dates, paid, payments }: NonNullable<LeftOutInvoice['countedBefore']>,
-  amount: string,
-  all: boolean
-) {
-  const where = all ? 'in the books' : 'in that book value';
-  const rates = `the rates of ${listed(dates)}`;
-  if (paid === 'before')
-    return (
-      `T${rates.slice(1)} counted what was already paid as open, so about ` +
-      `${amount} too much is ${where}.`
-    );
+/** `366.34 INR of gain`; a figure below 0 is a loss. */
+const resultIn = (base: string) => (amount: string) =>
+  `${amount.replace('-', '')} ${base} of ${
+    amount.startsWith('-') ? 'loss' : 'gain'
+  }`;
+
+const leftOutNote = (fyo: Fyo, one: LeftOutInvoice) =>
+  `${one.name} is left out of these rates: ${listed(one.payments)}, that ` +
+  `Frappe Books recorded, is dated after them. About ${one.owed} ` +
+  `${one.currency} was open on their day; its book value is ` +
+  `${one.bookValue} ${companyCurrency(fyo)}. Ask the accountant whether it ` +
+  `needs a line.`;
+
+/** What a first line does with what earlier rates booked. */
+function firstNote(fyo: Fyo, one: First): string {
+  const base = companyCurrency(fyo);
+  const result = resultIn(base);
+  const { earlier, gain, right, owed, name } = one;
+  const paid = !Number(owed);
+  const open = `about ${owed} ${one.currency} is open`;
+  if (!earlier)
+    return paid
+      ? `${name} is paid${
+          gain
+            ? `; ${result(gain)} is a rounding that was left in its books`
+            : ''
+        }.`
+      : `${name}: ${open}, at the invoice's rate${
+          gain ? `; ${result(gain)}` : ''
+        }. Frappe Books recorded ${listed(one.payments)} without the amount ` +
+          `in ${one.currency}.`;
+  const rates = `rates of ${listed(earlier.dates)}`;
+  const takes = gain
+    ? right && !paid
+      ? ` ${result(right)} is right, so this books ${result(gain)}.`
+      : ` This books ${result(gain)}.`
+    : '';
+  if (earlier.paid === 'before')
+    return [
+      `${name} ${paid ? 'is paid.' : `: ${open}.`}`.replace(' :', ':') +
+        ` The ${rates} counted all ${earlier.counted} ${one.currency} as ` +
+        `open, ${result(earlier.gain)}.${takes}`,
+      ...(earlier.years
+        ? [
+            `That was booked in ${earlier.years.booked} and is put right in ` +
+              `${earlier.years.now}. If ${earlier.years.booked} isn't closed ` +
+              `or filed, ask your accountant whether to correct it there.`,
+          ]
+        : []),
+    ].join(' ');
   return (
-    `About ${amount} from ${rates} is still ${where} for what ` +
-    `${listed(payments)} paid${paid === 'after' ? ' later' : ''}. ` +
-    (paid === 'after'
-      ? 'It belongs in the year in which that was paid.'
-      : 'Compare the dates: it can belong in more than one year.')
+    `${name} ${paid ? 'is paid.' : `: ${open}.`}`.replace(' :', ':') +
+    ` ${result(earlier.gain)} from the ${rates} is still in the books.` +
+    takes +
+    (earlier.paid === 'after'
+      ? ` What ${listed(
+          one.payments
+        )} paid belongs in the year of that payment.`
+      : ' Compare the dates of the payments: it can belong in more than one year.')
   );
 }
 
-export function leftOutNote(fyo: Fyo, one: LeftOutInvoice): string {
-  const base = companyCurrency(fyo);
-  const result = (amount: string) =>
-    `${amount.replace('-', '')} ${base} of ${
-      amount.startsWith('-') ? 'loss' : 'gain'
-    }`;
-  const { countedBefore: before } = one;
-  const paid = !Number(one.owed);
+type First = NonNullable<ForeignPaidBeforeView['first']>[number];
+
+/** Rates booked by hand that these would count twice, or that none is found. */
+function byHandNote(entries: RateByHand[]): string {
+  if (!entries.length)
+    return (
+      'Rates left these invoices out before. If your accountant booked a gain ' +
+      'or loss for them by hand, these rates count it twice. Pacioli found no ' +
+      "such entry, but it can't tell for sure: one on another account or " +
+      "without a party isn't found."
+    );
   return [
-    paid
-      ? `${one.name} is paid.`
-      : `${one.name} is left out of the rates: Frappe Books recorded ` +
-        `${listed(one.payments)} without the amount in ${one.currency}. ` +
-        `About ${one.owed} ${one.currency} is open, at the invoice's rate; ` +
-        `its book value is ${one.bookValue} ${base}.`,
-    ...(before ? [stillInBooks(before, result(before.tooMuchGain), paid)] : []),
-    one.gain
-      ? `At the rate given, ${
-          before ? 'with that put right, ' : ''
-        }it is about ${result(one.gain)} in all. Ask the accountant whether ` +
-        `it has to be booked. If it is booked by hand, it has to be taken ` +
-        `back on the next day, or a later version of Pacioli counts it twice.`
-      : paid
-      ? 'Show the accountant.'
-      : 'Ask the accountant whether it needs a line.',
+    ...entries.map(
+      ({ name, date, when, takenBackBy, invoices }) =>
+        `${name} of ${date} can be a gain or loss booked by hand for ` +
+        `${listed(invoices.map((i) => i.name))}. ` +
+        (when === 'before'
+          ? 'If it is, have it taken back first, on the day after it: else it counts twice.'
+          : `If it is, the gain or loss of this day is in your books already. ` +
+            `Have that entry cancelled first${
+              takenBackBy
+                ? `, and ${takenBackBy.name}, which took it back,`
+                : ''
+            } or don't post these rates: else it counts twice.`)
+    ),
+    'If its year is closed, ask your accountant.',
   ].join(' ');
 }
 
-export const leftOutViews = (fyo: Fyo, all: LeftOutInvoice[] | undefined) =>
-  all?.length
-    ? { leftOut: all.map((one) => ({ ...one, note: leftOutNote(fyo, one) })) }
-    : {};
+/** `2026`, or `2026-2027` for a fiscal year over two. */
+async function yearName(fyo: Fyo, day: string) {
+  const { start, end } = await fiscalYearOf(fyo, day);
+  const [from, to] = [start.slice(0, 4), end.slice(0, 4)];
+  return from === to ? from : `${from}-${to}`;
+}
+
+/** The view of what rates leave out, or have for the first time. */
+export async function ratesViews(
+  fyo: Fyo,
+  date: string,
+  {
+    leftOut = [],
+    first = [],
+  }: { leftOut?: LeftOutInvoice[]; first?: FirstInRates[] }
+): Promise<
+  Pick<ForeignPaidBeforeView, 'first' | 'byHand'> & {
+    leftOut?: ForeignPaidBeforeView['leftOut'];
+  }
+> {
+  const views: First[] = [];
+  for (const one of first) {
+    const last = one.earlier?.dates[one.earlier.dates.length - 1];
+    const booked = last ? await yearName(fyo, last) : '';
+    const now = await yearName(fyo, date);
+    const view = {
+      ...one,
+      ...(one.earlier
+        ? {
+            earlier: {
+              ...one.earlier,
+              ...(booked !== now && one.earlier.paid === 'before'
+                ? { years: { booked, now } }
+                : {}),
+            },
+          }
+        : {}),
+    };
+    views.push({ ...view, note: firstNote(fyo, { ...view, note: '' }) });
+  }
+  // Only one that is open can have had a line by hand (it was left out).
+  const entries = views.length ? await ratesByHand(fyo, views, date) : [];
+  return {
+    ...(leftOut.length
+      ? {
+          leftOut: leftOut.map((x) => ({ ...x, note: leftOutNote(fyo, x) })),
+        }
+      : {}),
+    ...(views.length
+      ? {
+          first: views,
+          byHand: {
+            entries: entries.map(
+              ({ name, date, when, takenBackBy, invoices }) => ({
+                name,
+                date,
+                when,
+                ...(takenBackBy ? { takenBackBy } : {}),
+                invoices,
+              })
+            ),
+            note: byHandNote(entries),
+          },
+        }
+      : {}),
+  };
+}
 
 interface Asked {
   schemaName: string;
@@ -115,7 +228,8 @@ async function entriesPaidBefore(fyo: Fyo, asked: Asked[]) {
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: [
       ...['parent', 'referenceType', 'referenceName', 'currency'],
-      ...['foreignDebit', 'foreignCredit', 'fxAdjustment'],
+      ...['foreignDebit', 'foreignCredit', 'fxAdjustment', 'exchangeRate'],
+      ...['isExchangeDifference', 'debit', 'credit'],
     ],
     filters: { parent: ['in', entries.map((entry) => entry.name)] },
   })) as Row[];
@@ -168,32 +282,94 @@ async function entriesPaidBefore(fyo: Fyo, asked: Asked[]) {
       };
       tooMuch.push({ ...view, note: tooMuchNote(view as TooMuch) });
     }
-    const leftOut = entry.revaluationBasis
-      ? leftOutViews(fyo, await leftOutOf(fyo, entry.revaluationBasis)).leftOut
-      : undefined;
-    if (tooMuch.length || leftOut)
+    const rates = entry.revaluationBasis
+      ? await ratesOf(fyo, entry.revaluationBasis)
+      : {};
+    const rounding = await roundingOf(
+      fyo,
+      lines.filter((line) => line.parent === name),
+      [...takes.values()].map(({ type, of }) => ({
+        schemaName: type,
+        name: of,
+      }))
+    );
+    if (
+      tooMuch.length ||
+      rounding.length ||
+      rates.leftOut?.length ||
+      rates.first?.length
+    )
       found.push({
         schemaName: ModelNameEnum.JournalEntry as string,
         name,
         foreignPaidBefore: {
           tooMuch,
-          leftOut: leftOut ?? [],
+          leftOut: [],
+          ...(rounding.length ? { rounding } : {}),
+          ...rates,
         } as ForeignPaidBeforeView,
       });
   }
   return found;
 }
 
-async function leftOutOf(fyo: Fyo, basis: string): Promise<LeftOutInvoice[]> {
+async function ratesOf(fyo: Fyo, basis: string) {
   try {
-    const input = JSON.parse(basis) as Parameters<
-      typeof leftOutOfRevaluation
-    >[1] & { invoices?: boolean };
-    return input.invoices ? (await leftOutOfRevaluation(fyo, input)).told : [];
+    const input = JSON.parse(basis) as RevaluationInput;
+    return input.invoices
+      ? await ratesViews(fyo, input.date, await oldPaidInRates(fyo, input))
+      : {};
   } catch {
     // Posting refuses a basis that can't be read; this only shows.
-    return [];
+    return {};
   }
+}
+
+/**
+ * The exchange line of an entry that settles one invoice with an old payment
+ * at the invoice's own rate: less than a cent of its currency, a rounding.
+ */
+async function roundingOf(
+  fyo: Fyo,
+  lines: Row[],
+  invoices: { schemaName: string; name: string }[]
+): Promise<NonNullable<ForeignPaidBeforeView['rounding']>> {
+  const exchange = lines.find((line) => line.isExchangeDifference);
+  if (!exchange || invoices.length !== 1) return [];
+  const [{ schemaName, name }] = invoices;
+  const position = await foreignInvoicePosition(fyo, schemaName, name);
+  const paying = lines.filter((line) => line.currency);
+  if (
+    !position?.old ||
+    !paying.every(
+      (line) =>
+        line.referenceName === name &&
+        Number(line.exchangeRate) === position.rate
+    )
+  )
+    return [];
+  const money = (v: unknown) => fyo.pesa(String(v || 0));
+  const gain = money(exchange.credit).sub(money(exchange.debit));
+  const { currency } = position;
+  const cent = position.rate / 10 ** currencyDecimals(currency);
+  const amount = moneyToString(gain);
+  if (gain.isZero() || gain.abs().gt(cent)) return [];
+  const base = companyCurrency(fyo);
+  return [
+    {
+      schemaName,
+      name,
+      currency,
+      amount,
+      note:
+        `This settles ${name}. ${resultIn(base)(
+          amount
+        )} on the exchange line ` +
+        `is a rounding of less than a cent of ${currency}, not a change of the ` +
+        `rate: Frappe Books recorded ${listed(position.old.payments)} in ` +
+        `${base} only.`,
+    },
+  ];
 }
 
 /** Beside one draft or its approval. */

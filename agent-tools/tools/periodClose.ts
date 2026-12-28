@@ -12,7 +12,7 @@
  * Agents cannot lock or reopen a period: that is the approver surface
  * (POST /api/approvals/period-lock, models/closing/periodLock.ts).
  */
-import { leftOutNote } from '../foreignPaidBefore';
+import { ratesViews } from '../foreignPaidBefore';
 import { distributionsNotPosting } from '../approvedDistributions';
 import { withOpenControlFindings } from '../controls/findings';
 import { costOfSalesTypes } from '../costOfSalesType';
@@ -281,6 +281,28 @@ async function unreconciledIn(fyo: Fyo, from: string, to: string) {
 export const PARTNERS_CLOSE_LEAD =
   "The year's result goes to each partner's capital by their shares over the days, as below; the close is a draft for approval. If the year's entries, drawings or the partners' shares change before it posts, it can't post: it's discarded and drafted again.";
 
+/** Issue 432: with what rates would say of those that had old payments. */
+async function notRevalued(fyo: Fyo, date: string) {
+  const all = await foreignInvoicesNotRevalued(fyo, date);
+  const of = <T>(list: (T | undefined)[]) =>
+    list.filter((x): x is T => x !== undefined);
+  const { leftOut, first, byHand } = await ratesViews(fyo, date, {
+    leftOut: of(all.map((one) => one.leftOut)),
+    first: of(all.map((one) => one.first)),
+  });
+  const same = (one: { schemaName: string; name: string }) =>
+    (x: { schemaName: string; name: string }) =>
+      x.schemaName === one.schemaName && x.name === one.name;
+  return {
+    foreignInvoicesNotRevalued: all.map((one) => ({
+      ...one,
+      ...(one.leftOut ? { leftOut: leftOut?.find(same(one)) } : {}),
+      ...(one.first ? { first: first?.find(same(one)) } : {}),
+    })),
+    ...(byHand ? { foreignRatesByHand: byHand } : {}),
+  };
+}
+
 export const getPeriodCloseCheckTool: ReadTool = {
   name: 'get_period_close_check',
   kind: 'read',
@@ -336,19 +358,7 @@ export async function periodCloseCheck(
         }),
         // #5 (lead core2-task r4): a reminder, not a block.
         // Issue 432: one that rates leave out, with what to tell of it.
-        foreignInvoicesNotRevalued: (
-          await foreignInvoicesNotRevalued(fyo, args.toDate)
-        ).map((one) =>
-          one.leftOut
-            ? {
-                ...one,
-                leftOut: {
-                  ...one.leftOut,
-                  note: leftOutNote(fyo, one.leftOut),
-                },
-              }
-            : one
-        ),
+        ...(await notRevalued(fyo, args.toDate)),
         // Issue 186: the accounts too, a reminder in the same way. Absent
         // with none to list: the answer as before, byte for byte.
         ...(foreignAccounts.length
