@@ -26,6 +26,7 @@ import {
   lineOr0,
   SlipAnswer,
   slipsKnown,
+  FiledSnapshot,
 } from './filedReturns';
 import {
   entryVatOf,
@@ -347,6 +348,16 @@ const answersOf = (declarations: Declaration[], said: SlipAnswer[]) => {
   );
 };
 
+/** Of each slip, what the return only asked about (filedHigh.ts). */
+const highOf = (
+  declarations: Declaration[],
+  left: NonNullable<FiledSnapshot['importsLeft']>
+) =>
+  answersOf(
+    declarations,
+    left.flatMap(({ slip, high }) => (high ? [{ slip, vat: high }] : []))
+  );
+
 /** Null where no import has been declared: nothing is read differently. */
 export async function customsOf(
   fyo: Fyo,
@@ -406,6 +417,7 @@ export async function customsOf(
         own: again ?? undefined,
         leftOut: [],
       }),
+      last: highOf(declarations, f.last.snapshot?.importsLeft ?? []),
       in22: in22(f),
       // What was filed last, beside the return whose [22] is asked about.
       apart:

@@ -509,8 +509,13 @@ interface Taken {
  * owner's own answer, then what was named by period, the oldest first, then
  * declared imports, and last other VAT on imports. But where declared ones were
  * named, a [38] that is exactly the sum of one of the three is of that one.
+ * What Pacioli named with the question whether a filed return has it already
+ * comes after all the rest: whoever says yes files nothing for it.
  * What is left of [38] then is of the slips that Pacioli asked about.
  */
+const KINDS = ['periods', 'declared', 'imports'] as const;
+type Kind = typeof KINDS[number];
+const HIGH = { favour: 'favourHigh', against: 'againstHigh' } as const;
 function told(filed: Pick<FiledReturn, 'last'>) {
   const { snapshot } = filed.last;
   const named = [...(snapshot?.named ?? [])].sort((a, b) =>
@@ -521,39 +526,58 @@ function told(filed: Pick<FiledReturn, 'last'>) {
       way === 'favour'
         ? lineOr0(filed.last, '38')
         : above(lineOr0(filed.last, '37') - u(snapshot?.car37));
-    const total = (xs: Units[]) => xs.reduce((n, x) => n + x, ZERO);
-    const sums = {
-      periods: total(named.map((x) => u(x[way]))),
-      declared:
-        way === 'favour'
-          ? total((snapshot?.importsLeft ?? []).map((x) => u(x.vat)))
-          : ZERO,
-      imports:
-        way === 'favour'
-          ? u(snapshot?.imports) + u(snapshot?.importsAsked)
-          : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
+    const slips = (way === 'favour' && snapshot?.importsLeft) || [];
+    const want = [
+      ...named.map((x) => ({
+        kind: 'periods' as const,
+        period: x.period,
+        all: u(x[way]),
+        high: u(x[HIGH[way]]),
+      })),
+      {
+        kind: 'declared' as const,
+        all: sum(slips.map((x) => u(x.vat))),
+        high: sum(slips.map((x) => u(x.high))),
+      },
+      {
+        kind: 'imports' as const,
+        all:
+          way === 'favour'
+            ? u(snapshot?.imports) + u(snapshot?.importsAsked)
+            : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
+        high: u(
+          way === 'favour' ? snapshot?.importsHigh : snapshot?.importsBackHigh
+        ),
+      },
+    ].map((x) => ({ ...x, sure: x.all - least(x.all, x.high), had: ZERO }));
+    const of = (kind: Kind) => want.filter((x) => x.kind === kind);
+    const exact = of('declared').some((x) => x.all > ZERO)
+      ? KINDS.filter((k) => sum(of(k).map((x) => x.sure)) === room)
+      : [];
+    const its = exact.length === 1 ? of(exact[0]) : want;
+    const take = (x: typeof want[number], upTo: Units) => {
+      const more = least(room, upTo - x.had);
+      x.had += more;
+      room -= more;
     };
-    const kinds = ['periods', 'declared', 'imports'] as const;
-    const exact =
-      sums.declared > ZERO ? kinds.filter((k) => sums[k] === room) : [];
-    const take = (kind: typeof kinds[number], all: Units) => {
-      const skip = exact.length === 1 && exact[0] !== kind;
-      const had = skip ? ZERO : least(room, all);
-      room -= had;
-      return { all, had };
-    };
+    for (const x of its) take(x, x.sure);
+    for (const x of its) take(x, x.all);
     const periods = new Map(
-      named.map((x) => [x.period, take('periods', u(x[way]))])
+      want.flatMap((x) => (x.kind === 'periods' ? [[x.period, x]] : []))
     );
-    const declared = take('declared', sums.declared);
-    const imports = take('imports', sums.imports);
+    const [declared] = of('declared');
+    const [imports] = of('imports');
     // What nothing named explains is of the slips that were asked about.
     const asked =
       way === 'favour' ? least(room, u(snapshot?.slipsAsked)) : ZERO;
     return {
       periods,
       declared,
-      imports: { all: imports.all + asked, had: imports.had + asked },
+      imports: {
+        all: imports.all + asked,
+        had: imports.had + asked,
+        high: imports.high,
+      },
       /** Of nothing that Pacioli named. */
       above: room - asked,
     };
@@ -634,13 +658,21 @@ export function importsFiled(filed: FiledReturn, all: FiledReturns): Units {
   const { more, back } = importsMoved(filed, all);
   return lineOr0(filed.last, '24a') + more - back;
 }
-/** The part in [38], and the part in [37]. */
+/**
+ * The part in [38], and the part in [37]; `open`: what it only asked about of
+ * imports without a declaration, and has nothing for.
+ */
 export function importsMoved(filed: FiledReturn, all: FiledReturns) {
   const { favour, against } = importsIn(filed);
+  const { imports } = told(filed).favour;
   const twice = movedTwice(all).filter((x) => x.by.period === filed.period);
   const of = (way: Way) =>
     sum(twice.filter((x) => x.way === way).map((x) => x.amount));
-  return { more: favour - of('favour'), back: against - of('against') };
+  return {
+    more: favour - of('favour'),
+    back: against - of('against'),
+    open: least(imports.high, imports.all - imports.had),
+  };
 }
 
 /** The last return before a day that filed only a part of what it was told. */

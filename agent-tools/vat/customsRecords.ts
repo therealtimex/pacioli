@@ -88,6 +88,16 @@ export interface FiledImports {
   more?: Units;
   back?: Units;
   /**
+   * Of a slip, what its return only asked about, as a return before can have
+   * had it: of what it has of the slips, this comes last.
+   */
+  last?: Map<string, Units>;
+  /**
+   * The same of imports without a declaration, as far as it filed nothing for
+   * it: what it has more is of the slips, though these came before.
+   */
+  open?: Units;
+  /**
    * The slips whose VAT is in its [22]: that came from the books, and their
    * entry was in these before anybody declared the import.
    */
@@ -167,9 +177,11 @@ export function placeSlips(
   let beyond = ZERO;
   /** What of it is missing for imports without a declaration: below zero. */
   let owed = ZERO;
+  /** Of `owed`, what was only asked about: the slips don't wait for it. */
+  let aside = ZERO;
   /** What an [24a] has that is of no slip: a [37] takes this back first. */
   let spare = ZERO;
-  const explained = () => beyond <= sum(left, (x) => x.vat);
+  const explained = () => beyond + aside <= sum(left, (x) => x.vat);
   /** Asked only because a return has more than is known. */
   let more: { of: Placed; on: string }[] = [];
   /** The same, of a return that has none of them. */
@@ -268,7 +280,11 @@ export function placeSlips(
     const none = !unclear && nil;
     const free = above(own) - (none ? ZERO : least(above(own), all));
     const more38 = f.more ?? ZERO;
-    owed = above(owed + above(-own) - above(more38) - free);
+    const lacks = owed + above(-own);
+    const open = least(lacks, f.open ?? ZERO);
+    owed = above(lacks - above(more38) - free);
+    if (open > owed) owed = open;
+    aside = least(owed, aside > open ? aside : open);
     beyond += least(own, ZERO) + free + more38;
     for (const s of theirOwn) {
       const vat = answered.get(s.name);
@@ -315,17 +331,23 @@ export function placeSlips(
       above(x.vat - hadOf(x) - later(x));
     let change =
       least(
-        above(beyond),
+        above(beyond + aside),
         sum(left, (x) => hadOf(x) + roomOf(x))
       ) - sum(left, hadOf);
     // Just what one of them has, or lacks: that one.
+    const sureOf = (x: typeof left[number]) =>
+      above(roomOf(x) - (f.last?.get(x.name) ?? ZERO));
     const one = left.find(
-      (x) => change === (change > ZERO ? roomOf(x) : -hadOf(x))
+      (x) => change === (change > ZERO ? sureOf(x) : -hadOf(x))
     );
     const next = change > ZERO ? left : [...left].reverse();
-    for (const x of one ? [one] : next) {
+    // First what the return was sure of, then what it only asked about.
+    const parts = (one ? [one] : next).map((x) => ({ x, of: sureOf }));
+    if (change > ZERO && !one && f.last?.size)
+      parts.push(...next.map((x) => ({ x, of: roomOf })));
+    for (const { x, of } of parts) {
       const vat =
-        change > ZERO ? least(change, roomOf(x)) : -least(-change, hadOf(x));
+        change > ZERO ? least(change, of(x)) : -least(-change, hadOf(x));
       if (vat !== ZERO) x.had.push({ in: f.period, vat });
       change -= vat;
     }

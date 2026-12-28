@@ -8,9 +8,10 @@
  */
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
+import { getVatReturnTool } from '../tools/vatReturn';
 import { Any, closeAll } from './vatCompany287';
 import { company, MONTHLY } from './carCompany381';
-import { book, declare, slip } from './customsPapers403';
+import { book, declare, imported, slip } from './customsPapers403';
 import { Company, customs, file } from './vatFiled403';
 
 const QUARTERLY = {
@@ -522,6 +523,165 @@ test('403: VAT paid at customs that the filed returns have and the books don’t
   t.match(sep.text, /3m more of VAT paid at customs \(33312\) than the books/);
   t.equal(sep.whole, 1);
   t.doesNotMatch(sep.text, /belongs in \[37\]/);
+  await closeAll();
+  t.end();
+});
+
+/** What was left out: a bill or a sale, an import, or one with its papers. */
+type Late = 'document' | 'import' | 'papers';
+const enterLate = (
+  c: Company,
+  what: Late,
+  line: '37' | '38',
+  vat: number,
+  date: string,
+  n: number
+) =>
+  what === 'papers'
+    ? imported(c, n, date, vat)
+    : what === 'import'
+    ? customs(c, date, vat)
+    : line === '38'
+    ? bill(c, vat, date)
+    : c.sell(vat, date);
+
+test('403: another late one beside it, filed as the sentence says', async (t) => {
+  type Case = [
+    line: '37' | '38',
+    first: Late,
+    other: Late,
+    /** Filed first, entered for it, and the other one. */
+    vat: [number, number, number],
+    credit: number
+  ];
+  const cases: Case[] = [
+    ['38', 'document', 'document', [7, 7, 11], 300],
+    ['38', 'document', 'document', [7, 7, 11], -20],
+    ['37', 'document', 'document', [7, 7, 11], 300],
+    ['37', 'document', 'document', [7, 7, 11], -20],
+    ['38', 'document', 'document', [7, 7, 7], 300],
+    ['38', 'document', 'document', [7, 12, 11], 300],
+    ['38', 'document', 'import', [7, 7, 11], 300],
+    ['38', 'import', 'document', [7, 7, 11], 300],
+    ['38', 'import', 'import', [7, 12, 11], 300],
+    ['38', 'document', 'papers', [7, 7, 11], 300],
+    ['38', 'papers', 'document', [7, 7, 11], 300],
+    ['38', 'papers', 'papers', [7, 7, 11], 300],
+    ['38', 'papers', 'papers', [7, 7, 7], 300],
+    ['38', 'papers', 'papers', [7, 12, 11], 300],
+    ['38', 'papers', 'import', [7, 7, 11], 300],
+    ['38', 'import', 'papers', [7, 7, 11], 300],
+    ['38', 'import', 'papers', [7, 12, 11], 300],
+    ['38', 'import', 'papers', [7, 7, 4], 300],
+    ['38', 'papers', 'import', [7, 12, 11], 300],
+  ];
+  for (const [line, first, other, [early, late, second], start] of cases) {
+    const name = `[${line}] ${first} ${early}/${late}, ${other} ${second}, ${start}`;
+    const imports = first !== 'document' || other !== 'document';
+    const sign = line === '38' ? 1 : -1;
+    const c = await company(MONTHLY);
+    const save = saver(t, c);
+    await (start > 0 ? bill(c, start, '2026-07-03') : c.sell(20, '2026-07-03'));
+    if (start < 0)
+      for (const m of ['08', '09', '10']) await c.sell(20, `2026-${m}-03`);
+    let credit = start;
+    const next = (vat: number) => {
+      credit = (start > 0 ? credit : start) + sign * vat;
+      return {
+        [line]: vat,
+        ...of(credit),
+        ...(imports ? { '24a': 0 } : {}),
+      };
+    };
+    await save('2026-07', { ...of(start), ...(imports ? { '24a': 0 } : {}) });
+    await save('2026-08', next(early));
+    await enterLate(c, first, line, late, '2026-07-20', 1);
+    await enterLate(c, other, line, second, '2026-08-20', 2);
+    const sep = await read(t, c, '2026-09');
+    t.deepEqual(sep.high[0], [line, '2026-08', early], `${name}: asked`);
+
+    // It was for this: 0 for that, and the rest of it and the other one.
+    await save('2026-09', next(late - early + second));
+    for (const [period, after] of [
+      ['2026-10', 'filed as it says'],
+      ['2026-11', 'and 0 again'],
+    ]) {
+      const its = await read(t, c, period);
+      t.deepEqual(its.high, [[line, '2026-08', early]], `${name}: ${after}`);
+      t.deepEqual([its.whole, its.part, its.none], [1, [], 0], its.text);
+      if (period === '2026-10') await save('2026-10', next(0));
+    }
+
+    // It wasn't for this after all: once filed, nothing is asked for.
+    await save('2026-11', next(early));
+    t.equal((await read(t, c, '2026-12')).text, '', `${name}: filed`);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('403: two asked about, and one that isn’t', async (t) => {
+  const c = await company(MONTHLY);
+  const save = saver(t, c);
+  await bill(c, 300, '2026-07-03');
+  await save('2026-07', of(300));
+  await save('2026-08', of(300));
+  await save('2026-09', { '38': 7, ...of(307) });
+  await bill(c, 4, '2026-07-20');
+  await bill(c, 3, '2026-08-20');
+  await bill(c, 11, '2026-09-20');
+  await save('2026-10', { '38': 11, ...of(318) });
+  const nov = await read(t, c, '2026-11');
+  t.equal(nov.none, 0, nov.text);
+  t.deepEqual([nov.whole, nov.again], [2, 1], 'both, with the question');
+  t.doesNotMatch(
+    nov.text,
+    /2026-09 was filed/,
+    'and not the one that is on it'
+  );
+  // Of the two asked about, the oldest first.
+  await save('2026-11', { '38': 4, ...of(322) });
+  const dec = await read(t, c, '2026-12');
+  t.match(dec.text, /named 3m for \[38\]/);
+  t.equal(dec.whole, 1);
+  await closeAll();
+  t.end();
+});
+
+test('403: a record of before the question is shared out as it was', async (t) => {
+  for (const what of ['document', 'papers'] as const) {
+    const c = await company(MONTHLY);
+    const save = saver(t, c);
+    const papers = what === 'papers' ? { '24a': 0 } : {};
+    await bill(c, 300, '2026-07-03');
+    await save('2026-07', { ...of(300), ...papers });
+    await save('2026-08', { '38': 7, ...of(307), ...papers });
+    const late = what === 'papers' ? 12 : 7;
+    await enterLate(c, what, '38', late, '2026-07-20', 1);
+    await enterLate(c, what, '38', 11, '2026-08-20', 2);
+    // That version said nothing of what was only asked about.
+    const { run } = getVatReturnTool;
+    let taken = 0;
+    getVatReturnTool.run = async (...args) => {
+      const ret = (await run.apply(
+        getVatReturnTool,
+        args as Parameters<typeof run>
+      )) as Any;
+      for (const x of ret.issues.flatMap((y: Any) => [y, ...(y.periods ?? [])]))
+        for (const key of ['favourHigh', 'amountHigh'])
+          if (x[key] && delete x[key]) taken += 1;
+      return ret;
+    };
+    try {
+      await save('2026-09', { '38': late + 4, ...of(311 + late), ...papers });
+    } finally {
+      getVatReturnTool.run = run;
+    }
+    t.ok(taken > 0, `${what}: a record of now says it`);
+    const oct = await read(t, c, '2026-10');
+    t.deepEqual(oct.high, [], `${what}: the oldest first`);
+    t.match(oct.text, /The other 7m is on no filed return/);
+  }
   await closeAll();
   t.end();
 });

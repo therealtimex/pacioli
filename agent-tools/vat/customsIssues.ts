@@ -118,6 +118,8 @@ export interface CustomsIssue {
   say: Said[];
   /** What is on no return; not given where nothing is missing. */
   amount?: string;
+  /** As much of it as a filed return can have already (filedHigh.ts). */
+  amountHigh?: string;
   /** The declarations' numbers. */
   declarations: string[];
   /** Whose return it is about. */
@@ -142,6 +144,7 @@ export function customsIssues(
       amounts?: Record<string, string>;
       names?: Record<string, string>;
       then?: Said[];
+      high?: Units;
     } = {}
   ) => {
     if (vat === ZERO) return;
@@ -161,6 +164,7 @@ export function customsIssues(
       code,
       message: saidInEnglish(say),
       amount: formatUnits(vat),
+      ...(of.high ? { amountHigh: formatUnits(of.high) } : {}),
       declarations: all,
       ...period,
       say,
@@ -260,7 +264,7 @@ export function customsIssues(
         {
           period,
           ...more(slips),
-          ...(high ? { then: highSaid(high, 'then38') } : {}),
+          ...(high ? { then: highSaid(high, 'then38'), high: high.fits } : {}),
         }
       );
     }

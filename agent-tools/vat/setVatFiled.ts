@@ -24,7 +24,7 @@ import { dayBefore } from 'models/vatMethod';
 import packageJson from '../../package.json';
 import { requireApproverToken } from '../approvals';
 import { carLimitAnswers } from '../carLimitAnswers';
-import { above } from '../contractorTaxPaid';
+import { above, least } from '../contractorTaxPaid';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { dateToISO } from '../money';
@@ -146,6 +146,10 @@ interface Issue {
   in38AtMost?: unknown;
   overAtMost?: unknown;
   over?: unknown;
+  in38High?: unknown;
+  overHigh?: unknown;
+  amountHigh?: unknown;
+  period?: string;
   periods?: FiledSnapshot['named'];
 }
 
@@ -245,6 +249,30 @@ async function keptNow(fyo: Fyo): Promise<KeptAt> {
   };
 }
 
+/**
+ * What was asked about is said for all slips of a period: of just that slip if
+ * there is one, or else of the oldest.
+ */
+function askedOf<T extends { period: string; rest: Units }>(
+  slips: T[],
+  issues: Issue[]
+): Map<T, Units> {
+  const of = new Map<T, Units>();
+  for (const period of new Set(slips.map((s) => s.period))) {
+    const its = slips.filter((s) => s.period === period);
+    let high = issues
+      .filter((x) => x.period === period)
+      .reduce((n, x) => n + u(x.amountHigh), ZERO);
+    const one = its.find((s) => s.rest === high);
+    for (const s of one ? [one] : its) {
+      const part = least(high, s.rest);
+      if (part > ZERO) of.set(s, part);
+      high -= part;
+    }
+  }
+  return of;
+}
+
 /** Pacioli's own return now, as if this period had no record. */
 async function snapshotOf(
   fyo: Fyo,
@@ -289,6 +317,10 @@ async function snapshotOf(
       s.place.none === 'left' &&
       s.rest > ZERO
   );
+  const highOf = askedOf(
+    left ?? [],
+    ret.issues.filter((x) => x.code === 'IMPORT_VAT_LEFT_OUT')
+  );
   const asked = (customs?.slips ?? [])
     .filter((s) => s.day <= g.to && 'asks' in s.place && s.period !== g.period)
     .reduce((n, s) => n + s.rest, ZERO);
@@ -319,18 +351,30 @@ async function snapshotOf(
     car37: money(in37.reduce((n, c) => n + u(c.amount), ZERO)),
     lines: returnLines(ret),
     named: (issue('FILED_LATER')?.periods ?? []).map(
-      ({ period, favour, against }) => ({ period, favour, against })
+      ({ period, favour, against, favourHigh, againstHigh }) => ({
+        period,
+        favour,
+        against,
+        ...(favourHigh ? { favourHigh } : {}),
+        ...(againstHigh ? { againstHigh } : {}),
+      })
     ),
     imports: String(before?.in38 ?? '0'),
     ...(before?.in38AtMost ? { importsAsked: String(before.in38AtMost) } : {}),
     ...(before?.overAtMost
       ? { importsBackAsked: String(before.overAtMost) }
       : {}),
+    ...(before?.in38High ? { importsHigh: String(before.in38High) } : {}),
+    ...(before?.overHigh ? { importsBackHigh: String(before.overHigh) } : {}),
     importsBack: money(u(before?.over) + above(-back)),
     ...(booksAt && declared ? { declared } : {}),
     ...(left?.length
       ? {
-          importsLeft: left.map((s) => ({ slip: s.paper, vat: money(s.rest) })),
+          importsLeft: left.map((s) => ({
+            slip: s.paper,
+            vat: money(s.rest),
+            ...(highOf.has(s) ? { high: money(highOf.get(s) ?? ZERO) } : {}),
+          })),
         }
       : {}),
     ...(asked > ZERO ? { slipsAsked: money(asked) } : {}),

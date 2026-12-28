@@ -442,7 +442,15 @@ const higherIn = (x: FiledLater) => {
       amount: money(r.amount),
     }))
   );
-  return all.length ? { filedHigher: all } : {};
+  if (!all.length) return {};
+  const askedOf = (way: 'favour' | 'against') => {
+    const asked = x.causes.reduce(
+      (n, { high }) => (high?.way === way ? n + high.fits : n),
+      ZERO
+    );
+    return asked > ZERO ? { [`${way}High`]: money(asked) } : {};
+  };
+  return { filedHigher: all, ...askedOf('favour'), ...askedOf('against') };
 };
 
 /** What no filed return has, each period in its own sentences. */
