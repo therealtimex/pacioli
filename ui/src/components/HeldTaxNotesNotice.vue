@@ -85,8 +85,13 @@ const groups = computed(() => {
       <template #default="{ item }"><LinkedText v-bind="item" /></template>
     </FirstFive>
     <p class="mt-2">{{ t(`heldTaxNotes.${kind}.next`) }}</p>
-    <p v-if="kind === 'back'" class="mt-2">
-      {{ t('heldTaxNotes.back.corrected') }}
-    </p>
+    <template v-if="kind === 'back'">
+      <ul class="list-disc pl-5">
+        <li v-for="one in ['filed', 'without', 'notFiled']" :key="one">
+          {{ t(`heldTaxNotes.back.${one}`) }}
+        </li>
+      </ul>
+      <p class="mt-2">{{ t('heldTaxNotes.back.corrected') }}</p>
+    </template>
   </Notice>
 </template>
