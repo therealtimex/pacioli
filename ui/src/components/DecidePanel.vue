@@ -13,7 +13,7 @@
  * invoice (a rejection), with its own one-tap reason.
  */
 import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue';
-import { isNamedApprover, session, t, tn } from '../lib/session';
+import { isNamedApprover, isPasswordSignIn, session, t, tn } from '../lib/session';
 import { documentTypeName, isCustomsPaper } from '../lib/docTypes';
 import { amt, today, zone } from '../lib/format';
 import {
@@ -173,8 +173,11 @@ async function stopped() {
 const reason = ref('');
 // Kept for this tab's session with the Delegate's id and authority, so
 // deciding a run of batches (or reloading) keeps the choice whole.
-/** #95: a named approver's sign-in (lib/session isNamedApprover). */
-const named = computed(() => isNamedApprover());
+/**
+ * #95: a named approver's sign-in (lib/session isNamedApprover); issue 414: or
+ * the owner's with their password. Both decide as themselves only.
+ */
+const named = computed(() => isNamedApprover() || isPasswordSignIn());
 const decider = session.decider;
 // ... and only as a Human (the server refuses a Delegate from it): a choice
 // kept from before can't carry over.

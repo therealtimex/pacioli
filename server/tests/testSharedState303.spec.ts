@@ -18,6 +18,7 @@ const LISTED: [why: string, names: string[]][] = [
   [
     'its key has the company, or the path of its file',
     [
+      'agent-tools/signInsBeside.ts read',
       'agent-tools/whatif/snapshot.ts live',
       'agent-tools/writeQueue.ts queues having inLine since',
       'models/baseModels/Invoice/Invoice.ts postedDiscountingCache postedBasesCache postedWayCache postedLedgerWayCache discountPartsCache postedPointsRowCache postedLinesCache',
@@ -30,8 +31,12 @@ const LISTED: [why: string, names: string[]][] = [
     ],
   ],
   [
-    'its key is a permit’s own random id',
-    ['models/posting/ledgerGuard.ts issued writing'],
+    'its key is a random id made for one permit, one browser or one ticket',
+    [
+      'models/posting/ledgerGuard.ts issued writing',
+      'server/ownerPasswordMay.ts confirmed',
+      'server/users.ts prepared',
+    ],
   ],
   [
     'it only counts up, for names that are used once, or to see a stop',
@@ -59,6 +64,7 @@ const LISTED: [why: string, names: string[]][] = [
       'agent-tools/ledgerEnd.ts memory',
       'agent-tools/passkeyMemory.ts memory',
       'agent-tools/print/pdfEngine.ts engine',
+      'agent-tools/signInsBeside.ts memory',
       'agent-tools/sources/store.ts links',
       'agent-tools/whatif/session.ts opener',
       'agent-tools/writeQueue.ts actBegins actEnds',
@@ -71,6 +77,7 @@ const LISTED: [why: string, names: string[]][] = [
     'the process’s own: its moments, its main company, its listeners, its stop',
     [
       'agent-tools/moments.ts every last next without meanwhile',
+      'agent-tools/passwords.ts running line',
       'server/booksChecks.ts timer tried looking',
       'server/companies.ts mainRefused opening',
       'server/companySetup.ts pending',

@@ -9,6 +9,7 @@ import { approverToken, keyIdFor, requireApproverToken } from './approvals';
 import { openCompanyOf } from './companyContext';
 import { AgentToolError } from './errors';
 import { SIGN_IN_UNVERIFIED_WORDS, loadedSignInOf } from './personCredential';
+import { isBrowserIn, isEndedByOwner } from './signInUsers';
 import {
   keyReplacedAt,
   recordedRevokes,
@@ -18,6 +19,14 @@ import {
 
 export const APPROVER_REVOKED = 'APPROVER_REVOKED';
 export const APPROVER_SIGN_IN_UNVERIFIED = 'APPROVER_SIGN_IN_UNVERIFIED';
+/**
+ * Issue 414: the owner ended the browser that it was approved in. Written down
+ * with that end; an older company file put back may not have it, so the gate asks
+ * for itself. Whoever signs out themselves lapses nothing.
+ */
+export const APPROVER_BROWSER_ENDED = 'APPROVER_BROWSER_ENDED';
+export const BROWSER_ENDED_WORDS =
+  'the owner ended the signed-in browser it was approved in before it posted (APPROVER_BROWSER_ENDED)';
 
 export interface SignInEnd {
   code: typeof APPROVER_REVOKED | typeof APPROVER_SIGN_IN_UNVERIFIED;
@@ -91,8 +100,15 @@ export async function signInEndOf(
  */
 export async function assertCredentialLive(
   fyo: Fyo,
-  credential: string | null | undefined
+  credential: string | null | undefined,
+  /** Issue 414: the browser (SIB-…) it is done in, if by password. */
+  device: string | null = null
 ): Promise<void> {
+  if (device && !isBrowserIn(fyo, requireApproverToken(fyo), device))
+    throw new AgentToolError(
+      'OWNER_SIGN_IN_ENDED',
+      'The sign-in in this browser ended while the request waited: nothing was decided or posted. Sign in again.'
+    );
   if (!credential || credential === 'owner') return;
   requireApproverToken(fyo);
   const end = await signInEndOf(fyo, credential);
@@ -127,6 +143,7 @@ interface Decided {
   id: string;
   status: string;
   approverCredential: string | null;
+  approverDevice: string | null;
 }
 interface Of {
   schemaName: string;
@@ -145,6 +162,18 @@ export async function lapseNow(
   const recorded = await lapseOf(fyo, a.id);
   const unverified = recorded?.code === APPROVER_SIGN_IN_UNVERIFIED;
   if ((recorded && !unverified) || a.status !== 'approved') return recorded;
+  if (
+    !recorded &&
+    a.approverDevice &&
+    (await isEndedByOwner(fyo, a.approverDevice))
+  )
+    return {
+      ...of,
+      at: null,
+      code: APPROVER_BROWSER_ENDED,
+      agentId: null,
+      message: `approved in the signed-in browser ${a.approverDevice}, which the owner ended before it posted`,
+    };
   const end = await signInEndOf(fyo, a.approverCredential);
   // Written down before Pacioli named the key's replacement: named now.
   if (!end || (recorded && !end.keyReplacedAt)) return recorded;
@@ -204,7 +233,11 @@ export async function keepUnverifiedLapse(
 ): Promise<void> {
   if (await lapseOf(fyo, a.id)) return;
   const lapse = await lapseNow(fyo, a, of);
-  if (lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED) return;
+  if (
+    lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED &&
+    lapse?.code !== APPROVER_BROWSER_ENDED
+  )
+    return;
   await recordApprovalEvent(fyo, {
     approval: a.id,
     kind: 'lapsed',

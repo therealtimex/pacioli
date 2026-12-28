@@ -240,7 +240,11 @@ test('360: no agent tool writes an approval control', (t) => {
 const CALLERS: Record<string, string[]> = {
   setRequireSecondApprover: ['agent-tools/approverHttp.ts'],
   setPurchaseOrderApprovalAbove: ['agent-tools/approverHttp.ts'],
-  setOwnerApproverName: ['agent-tools/approverHttp.ts'],
+  setOwnerApproverName: [
+    'agent-tools/approverHttp.ts',
+    // Issue 414: the name, with the owner's account. It waits for a passkey.
+    'server/users.ts',
+  ],
   setAgentDraftsFor: ['agent-tools/approverHttp.ts'],
   saveApprovalRules: [
     'agent-tools/ruleSettings.ts',

@@ -377,6 +377,8 @@ export function ownAgainKey(a: MaybeAgain): string | null {
     return null;
   if (a.lapsed?.code === 'APPROVER_SIGN_IN_UNVERIFIED')
     return 'own.requestAgainUnverified';
+  if (a.lapsed?.code === 'APPROVER_BROWSER_ENDED')
+    return 'own.requestAgainBrowser';
   return a.lapsed?.code === 'APPROVER_REVOKED'
     ? 'own.requestAgainRevoked'
     : null;
@@ -500,6 +502,8 @@ export function askedAgainWords(
       ? t('own.earlierKey', { id: g.earlier.id })
       : g.earlier.status === 'approved' && check === 'rulesDropped'
       ? t('own.earlierRulesDropped', { id: g.earlier.id })
+      : g.earlier.status === 'approved' && check === 'browserDropped'
+      ? t('own.earlierBrowserDropped', { id: g.earlier.id })
       : g.earlier.status === 'approved' && check === 'invalid'
       ? t('own.earlierInvalid', { id: g.earlier.id })
       : '';

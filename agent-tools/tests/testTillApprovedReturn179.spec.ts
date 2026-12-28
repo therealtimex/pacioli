@@ -30,6 +30,8 @@ import { invokeAgentTool } from '../invoke';
 import { madeOnPurpose } from './refusedOnPurpose';
 import { approvalsPostingGate } from '../postingGate';
 import { makeCredential, revokeCredential } from '../../server/credentials';
+import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
+import { ownerBrowser } from './ownerBrowser414';
 import { knexOf } from './dbFailures';
 import { approvedEarlier } from './approvedEarlier';
 import { runAsApprover } from '../selfApproval';
@@ -117,7 +119,7 @@ for (const c of COUNTRIES) {
       )
     );
   /** Issue 365: a named approver's sign-in, while they are the one deciding. */
-  let named: { id: string; fullName: string } | null = null;
+  let named: { id: string; fullName: string; device?: string } | null = null;
   const decide = (batch: string) =>
     decideBatch(
       fyo,
@@ -129,7 +131,9 @@ for (const c of COUNTRIES) {
         reason: 'checked',
       },
       TOKEN,
-      named?.id
+      named?.id,
+      NO_PASSKEY_COLUMNS,
+      named?.device ?? null
     );
   const refusal = async (call: () => Promise<unknown>) => {
     try {
@@ -1362,44 +1366,150 @@ for (const c of COUNTRIES) {
     }
   });
 
-  test(`${c.country}: the key replaced, then that approver revoked: such a return can still go (issue 192)`, async (t) => {
-    const who = {
-      approverId: 'Owner',
-      approverKind: 'human' as const,
-      reason: 'synthetic',
-    };
-    const { credential } = await makeCredential(
+  const whoever = {
+    approverId: 'Owner',
+    approverKind: 'human' as const,
+    reason: 'synthetic',
+  };
+  /** Issue 414: or a browser signed in with a password, which the owner ends. */
+  const byBrowser = async () => {
+    const { id: device, end, drop } = await ownerBrowser(fyo, TOKEN);
+    named = { id: 'owner', fullName: 'human-1', device };
+    return { end, drop };
+  };
+  const byPerson = async (fullName: string) => {
+    const made = await makeCredential(
       fyo,
-      { kind: 'approver', fullName: 'Bea Synthetic' },
-      who
+      { kind: 'approver', fullName },
+      whoever
     );
-    named = { id: credential.id, fullName: 'Bea Synthetic' };
-    try {
-      await underNewKey(async ({ session, sale, ret, old }) => {
+    const { id } = made.credential;
+    named = { id, fullName };
+    return {
+      end: () => revokeCredential(fyo, id, whoever),
+      // Before issue 365 a sign-in had no signature.
+      drop: async () => {
+        const knex = (await knexOf(fyo)) as Any;
+        const its = () => knex('ApproverCredential').where({ name: id });
+        const [{ keyId, signature }] = await its();
+        const put = (values: Any) => its().update(values);
+        await put({ keyId: null, signature: null });
+        return async () => void (await put({ keyId, signature }));
+      },
+    };
+  };
+  for (const [ended, by] of [
+    ['that approver revoked', () => byPerson('Bea Synthetic')],
+    ['that browser ended (issue 414)', byBrowser],
+  ] as [string, () => Promise<{ end: () => Promise<unknown> }>][])
+    test(`${c.country}: the key replaced, then ${ended}: such a return can still go (issue 192)`, async (t) => {
+      const { end } = await by();
+      try {
+        await underNewKey(async ({ session, sale, ret, old }) => {
+          named = null;
+          await end();
+          const way = (await view(session)).heldPointsReturns[0];
+          t.deepEqual(
+            [way.step, way.canDiscard],
+            ['discard', true],
+            'as before'
+          );
+          t.equal(
+            (await discard(session, sale))?.code,
+            'SESSION_LOCKED',
+            'any other draft stays locked'
+          );
+          t.equal(await discard(session, ret.name), null, 'discarded');
+          const { batch } = (await closeSession(
+            fyo,
+            session,
+            body((-ret.paid * c.k).toFixed(2))
+          )) as Any;
+          t.notEqual(batch.id, old, 'the session is asked for again');
+          await decideNow(batch.id);
+          await postUiBatch(fyo, batch.id, 'Dee');
+          t.equal(await posted(sale), 1, 'and the sale posts');
+        });
+      } finally {
         named = null;
-        await revokeCredential(fyo, credential.id, who);
-        const way = (await view(session)).heldPointsReturns[0];
-        t.deepEqual([way.step, way.canDiscard], ['discard', true], 'as before');
-        t.equal(
-          (await discard(session, sale))?.code,
-          'SESSION_LOCKED',
-          'any other draft stays locked'
+      }
+    });
+
+  // Issue 414 (the lead's condition): one row for each way it can go, and the
+  // browser never more open than the named approver's sign-in beside it.
+  if (c.country === 'Vietnam')
+    test('Vietnam: a points return, approved in a browser: as by a named approver (issue 414)', async (t) => {
+      type Step = 'end' | 'replace' | 'drop';
+      for (const [steps, goes] of [
+        [[], false],
+        [['end'], true],
+        [['end', 'replace'], true],
+        [['replace', 'end'], true],
+        [['drop'], false],
+        [['drop', 'end'], true],
+        // The Human's decision of 2026-12-16: another key lets such a return go.
+        [['replace'], true],
+        [['drop', 'replace'], true],
+        [['drop', 'end', 'replace'], true],
+        [['drop', 'replace', 'end'], true],
+      ] as [Step[], boolean][]) {
+        const seen: Record<string, boolean> = {};
+        for (const who of ['a person', 'a browser']) {
+          const what = `${who}: ${steps.join(', ') || 'nothing happened'}`;
+          const first = await open();
+          const source = await ring(first, SALES['partly in points']);
+          await finish(t, first, 'the sale posts');
+          const session = await open();
+          const ret = await oldReturn(session, source);
+          const by =
+            who === 'a browser'
+              ? await byBrowser()
+              : await byPerson(`Di ${key('name')}`);
+          await approvedBefore(session).finally(() => {
+            named = null;
+          });
+          let undo = async () => {};
+          try {
+            for (const step of steps)
+              if (step === 'end') await by.end();
+              else if (step === 'drop') undo = await by.drop();
+              else process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
+            const { canDiscard } = (await view(session)).heldPointsReturns[0];
+            const no = await discard(session, ret.name);
+            t.equal(!no, canDiscard, `${what}: the page says the same`);
+            seen[who] = !no;
+          } finally {
+            process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+          }
+          // All put right again and ended, so that the till is free.
+          if (!seen[who]) {
+            await undo();
+            if (!steps.includes('end')) await by.end();
+            t.equal(await discard(session, ret.name), null, 'then it goes');
+          }
+          const short = (-ret.paid * c.k).toFixed(2);
+          t.equal(
+            await refusal(() => closeSession(fyo, session, body(short))),
+            null,
+            `${what}: and the session closes`
+          );
+          const [{ status }] = await raw('TillSession', {
+            fields: ['status'],
+            filters: { name: session },
+          });
+          if (status === 'closingRequested') {
+            const next = (await view(session)).batch as string;
+            await decide(next);
+            await posts(t, next, 'approved again, it posts');
+          }
+        }
+        t.deepEqual(
+          seen,
+          { 'a person': goes, 'a browser': goes },
+          steps.join(', ') || 'nothing happened'
         );
-        t.equal(await discard(session, ret.name), null, 'discarded');
-        const { batch } = (await closeSession(
-          fyo,
-          session,
-          body((-ret.paid * c.k).toFixed(2))
-        )) as Any;
-        t.notEqual(batch.id, old, 'the session is asked for again');
-        await decideNow(batch.id);
-        await postUiBatch(fyo, batch.id, 'Dee');
-        t.equal(await posted(sale), 1, 'and the sale posts');
-      });
-    } finally {
-      named = null;
-    }
-  });
+      }
+    });
 
   // Issue 192: the points return goes, by the Human's decision of 2026-12-16,
   // and opens nothing else that today's key would hold. Whoever approved it.
@@ -1440,6 +1550,11 @@ for (const c of COUNTRIES) {
           'a named approver',
           'one revoked',
           'one whose sign-in is not signed',
+          'one revoked before',
+          'a browser',
+          'a browser, ended',
+          'a browser, ended before',
+          'a browser, dropped and ended',
         ]) {
           const what = `${other}, approved by ${by}`;
           const first = await open();
@@ -1483,7 +1598,8 @@ for (const c of COUNTRIES) {
             cash -= 110;
           }
           let id = '';
-          if (by !== 'the owner') {
+          const browser = by.startsWith('a browser') ? await byBrowser() : null;
+          if (!browser && by !== 'the owner') {
             const fullName = `Cy ${key('name')}`;
             const made = await makeCredential(
               fyo,
@@ -1549,8 +1665,13 @@ for (const c of COUNTRIES) {
             t.equal(await discard(session, ret.name), null, 'the return goes');
           } else
             try {
+              if (by === 'one revoked before')
+                await revokeCredential(fyo, id, owner);
+              if (by.endsWith('ended before')) await browser?.end();
+              if (by.includes('dropped')) await browser?.drop();
               process.env.PACIOLI_APPROVER_TOKEN = `${TOKEN}-new`;
               if (by === 'one revoked') await revokeCredential(fyo, id, owner);
+              if (by.endsWith('ended')) await browser?.end();
               t.deepEqual(
                 await steps(),
                 { [ret.name]: bad, [bad]: 'keyReplaced' },

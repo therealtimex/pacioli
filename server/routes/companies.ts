@@ -76,7 +76,7 @@ import {
   typedChart,
 } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
-import { companyCard } from '../lastRead';
+import { companyCard, ownerName } from '../lastRead';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf, contestOf } from '../workspaceBinding';
 
@@ -223,7 +223,13 @@ async function session(ctx: RouteContext) {
       ...(ctx.device ? { device: true } : {}),
       person: {
         kind: who.kind,
-        name: who.kind === 'owner' ? null : who.fullName,
+        name:
+          who.kind !== 'owner'
+            ? who.fullName
+            : // Issue 414: signed in as somebody; the key alone says nobody.
+            who.browser && fyo
+            ? await ownerName(fyo)
+            : null,
         credential: credentialOf(who),
       },
     };

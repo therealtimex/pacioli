@@ -78,6 +78,8 @@ export interface DecisionToCheck extends PasskeyColumns {
   id: string;
   /** Null for the owner's key. */
   approverCredential: string | null;
+  /** Issue 414: the browser it was decided in, if by password. */
+  approverDevice?: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   rulesVersion: number | null;
@@ -148,6 +150,7 @@ export function passkeyOfDecision(
     reason: d.decisionReason ?? '',
     rulesVersion: d.rulesVersion,
     rulesHash: d.rulesHash,
+    ...(d.approverDevice ? { approverDevice: d.approverDevice } : {}),
     ...approved,
   };
   if (canonical(statement) !== passkeyStatement) return no('OTHER_STATEMENT');

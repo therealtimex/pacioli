@@ -1,5 +1,6 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal, patientFetch } from './api';
+import type { Api } from './api';
 import { askingRefusal } from './asking';
 import { cashierRefusalKey } from './cashiers';
 import { COPY_REFUSALS } from './companyCopy';
@@ -8,6 +9,7 @@ import {
   isCredentialTokenInvalid,
   nameMismatchParams,
 } from './credentials';
+import { withPassword } from './passwordAgain';
 import { passkeyWords } from './passkeyWords';
 import { rulesRefusal } from './rulesRefused';
 import { tillWaitOf } from './tillWait';
@@ -15,16 +17,36 @@ import { session, signOut, t } from './session';
 import { DeviceError } from './webauthn';
 import { router } from '../router';
 
-export const api = createApi('', patientFetch);
+const asked = createApi('', patientFetch);
+/** Issue 414: these ask a password sign-in for the password once more. */
+export const api: Api = {
+  ...asked,
+  agentToken: withPassword(asked.agentToken),
+  companyAgentToken: withPassword(asked.companyAgentToken),
+  replaceAgentKey: withPassword(asked.replaceAgentKey),
+};
 
 export function token(): string {
   if (!session.token) throw new ApiError(401, 'UNAUTHORIZED', 'not signed in');
   return session.token;
 }
 
+/**
+ * To the sign-in page, with why. Issue 414: whoever just signed out isn't told
+ * so: signing out ends a password's sign-in, and a read that was still under
+ * way is then refused.
+ */
+function endSession(why: string) {
+  if (session.token) signOut(why);
+  void router.push({ name: 'signin' });
+}
+
 /** Message for an error; a refused token (isTokenRefusal) signs out and returns to sign-in. */
 export function handleError(err: unknown): string {
   if (err instanceof ApiError) {
+    // Issue 414: a wrong name or password is no refused key: nobody was
+    // signed in with it, so nothing is said of one.
+    if (err.code === 'SIGN_IN_REFUSED') return t('signin.password.refused');
     // #79 (verifier-2 r83 note): a till view's refusal is a 403 FORBIDDEN
     // with `details.reason` and no `field`, which isTokenRefusal would take
     // for a refused token. It never is one: the cashier stays signed in and
@@ -35,16 +57,14 @@ export function handleError(err: unknown): string {
     // envelope): signed out, with its words on the sign-in page.
     if (isCredentialTokenInvalid(err.code)) {
       const words = t(credentialRefusalKey(err.code) ?? '');
-      signOut(words);
-      void router.push({ name: 'signin' });
+      endSession(words);
       return words;
     }
     // Issue 359: before the token's, as a changed sign-in is FORBIDDEN too.
     const rules = rulesRefusal(err, t('rules.owner'));
     if (rules) return t(rules.key, rules.params);
     if (isTokenRefusal(err)) {
-      signOut(t('signin.expired', { message: err.message }));
-      void router.push({ name: 'signin' });
+      endSession(t('signin.expired', { message: err.message }));
       return err.message;
     }
     if (err.status === 0) return t('app.unreachable');

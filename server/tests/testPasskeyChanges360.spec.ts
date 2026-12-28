@@ -1121,6 +1121,8 @@ const WAITS = [
   'POST /api/books-check/on',
   // Issue 376; `change` waits too when documents may then be tried.
   'POST /api/company-copy/books',
+  // Issue 414: the owner's account made, or made anew, with the key.
+  'POST /api/owner-account',
 ];
 
 test('360: every write either waits or says why not', (t) => {

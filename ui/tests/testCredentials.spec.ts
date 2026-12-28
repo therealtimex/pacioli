@@ -702,6 +702,7 @@ test('#95: a sign-in says who it is (the session’s person); a person gives no 
       };
     },
     check: async () => asked.push('check'),
+    signInHelp: async () => ({}),
   };
   const out: Any[] = [];
   for (const [tk, next, typed] of [
@@ -853,6 +854,7 @@ test('issue 387: with main refused, the owner’s key and a further company’s 
         );
       return { company: null, role: 'approver', person: p };
     },
+    signInHelp: async () => ({}),
     check: async () => {
       asked.push('check');
       throw new ApiError(
@@ -1429,6 +1431,31 @@ test('#95: the refusals in words; a revoked sign-in signs out', async (t) => {
         [{ name: 'signin' }],
       ],
       `${code}: signed out, back to the sign-in with its words`
+    );
+  }
+  // Issue 414: a wrong password is no refused key. Nobody is told that one
+  // was refused, also not who just signed out while a read was under way.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    as('owner', lang);
+    ses().signOut();
+    const said = real.handleError(
+      new ApiError(401, 'SIGN_IN_REFUSED', 'words of the server')
+    );
+    t.deepEqual(
+      [said, ses().session.notice],
+      [words(lang)['signin.password.refused'], ''],
+      `${lang}: a wrong name or password, in words, and no notice`
+    );
+    for (const code of ['OWNER_SIGN_IN_ENDED', 'UNAUTHORIZED']) {
+      real.handleError(new ApiError(401, code, 'x'));
+      t.equal(ses().session.notice, '', `${code} after signing out: nothing`);
+    }
+    as('owner', lang);
+    real.handleError(new ApiError(401, 'OWNER_SIGN_IN_ENDED', 'x'));
+    t.deepEqual(
+      [ses().session.token, ses().session.notice],
+      [null, words(lang)['password.refused.ended']],
+      'ended while signed in: out, and told why'
     );
   }
   t.end();

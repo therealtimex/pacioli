@@ -396,6 +396,16 @@ import { correctLoyaltyPoints } from './loyaltyCorrection';
 import { approvalAddressSettings, setApprovalAddress } from './approvalAddress';
 import { noteAct } from './recordedAct';
 import { signedRequest } from './signedRequest';
+import {
+  admittedOwnerBrowser,
+  KEY_ITSELF_WORDS,
+  OWNER_SIGN_IN_ENDED_WORDS,
+} from './ownerPassword';
+import {
+  isOwnerBrowserShaped,
+  OwnerBrowser,
+  ownerBrowserOf,
+} from './signInUsers';
 import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 
 export interface ApprovalsRequest {
@@ -2946,11 +2956,13 @@ async function listAll(
  * #95 (plan-95): who a request on the approver surface is from.
  * - `owner`: the company's approver key (today's token). It makes and
  *   revokes credentials and changes settings; decisions are signed with it.
+ *   Issue 414: with `browser` it is the owner's password instead, let through
+ *   for this one route (server/ownerPasswordMay.ts).
  * - `approver`: a named approver's own sign-in (`pacioli-approver-…`).
  * - `viewer`: a viewer's own sign-in (`pacioli-viewer-…`), reads only.
  */
 export type ApproverWho =
-  | { kind: 'owner' }
+  | { kind: 'owner'; browser?: OwnerBrowser }
   | { kind: 'approver'; id: string; fullName: string };
 export type ReaderWho =
   | ApproverWho
@@ -3157,6 +3169,19 @@ export function authorizeCredential(headers: IncomingMessage['headers']): {
       'UNAUTHORIZED',
       'The approver surface needs Authorization: Bearer <PACIOLI_APPROVER_TOKEN>.'
     );
+  }
+
+  // Issue 414: the owner's own browser. It has to count now, and the server
+  // has to have let it through for this route: else it needs the key itself.
+  if (isOwnerBrowserShaped(bearer)) {
+    if (!ownerBrowserOf(currentCompany()?.fyo(), bearer, token))
+      throw new AgentToolError(
+        'OWNER_SIGN_IN_ENDED',
+        OWNER_SIGN_IN_ENDED_WORDS
+      );
+    const browser = admittedOwnerBrowser(headers);
+    if (!browser) throw new AgentToolError('KEY_ITSELF', KEY_ITSELF_WORDS);
+    return { token, who: { kind: 'owner', browser } };
   }
 
   // #95: a named approver's or a viewer's own sign-in: a live credential
@@ -3423,6 +3448,9 @@ const shownToPerson = (input: { approverKind: string }, shown: number[] | null |
 export function credentialOf(who: ReaderWho): string {
   return who.kind === 'owner' ? 'owner' : who.id;
 }
+/** Issue 414: the browser (SIB-…) it is done in, if they gave a password. */
+export const deviceOf = (who: ReaderWho): string | null =>
+  who.kind === 'owner' ? who.browser?.id ?? null : null;
 
 export async function handleApprovalsRequest(
   request: ApprovalsRequest,
@@ -3567,7 +3595,7 @@ export async function handleApprovalsRequest(
       // takes it, not one carried on the request by withOwnName.
       const live = credentialOf(who);
       const out = await serialized(async () => {
-        await assertCredentialLive(fyo, live);
+        await assertCredentialLive(fyo, live, deviceOf(who));
         return postUiApproval(fyo, id, input.postedBy);
       });
       return { status: 200, payload: { success: true, ...out } };
@@ -3627,7 +3655,15 @@ export async function handleApprovalsRequest(
                 mark: notesShown,
                 page: fromPage(request),
               });
-            return decideApproval(fyo, id, input, token, credentialOf(who));
+            return decideApproval(
+              fyo,
+              id,
+              input,
+              token,
+              credentialOf(who),
+              undefined,
+              deviceOf(who)
+            );
           }
         )
       );
@@ -4697,7 +4733,7 @@ async function handleBatch(
     );
     // #95 S3-1: a named approver's sign-in still live in the queue.
     const out = await serialized(async () => {
-      await assertCredentialLive(fyo, credential);
+      await assertCredentialLive(fyo, credential, deviceOf(who));
       return postUiBatch(fyo, id, input.postedBy, input.limit);
     });
     return { status: 200, payload: { success: true, ...out } };
@@ -4719,7 +4755,15 @@ async function handleBatch(
               mark: notesShown,
               page: fromPage(request),
             });
-          return decideBatch(fyo, id, input, token, credential);
+          return decideBatch(
+            fyo,
+            id,
+            input,
+            token,
+            credential,
+            undefined,
+            deviceOf(who)
+          );
         }
       )
     );

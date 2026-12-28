@@ -8,6 +8,7 @@
  */
 import { reactive, watch } from 'vue';
 import type { Lang } from './money';
+import { isPasswordToken } from './ownerAccount';
 import { TABLES, translate, translateCount } from './i18n';
 import { isLang, langFor } from '../locales';
 
@@ -167,6 +168,8 @@ export const session = reactive({
    * year from the start: never the calendar year read first, then again.
    */
   companyLoading: false,
+  /** Issue 414: wrong tries for this name before this sign-in with it. */
+  wrongTries: 0,
   /**
    * The decide panel's last "Deciding as" choice, with the Delegate's id and
    * authority, kept for this tab's session (sessionStorage, as the token is),
@@ -206,6 +209,7 @@ export function signIn(
     session.zoneLoading = false;
     session.companyLoading = false;
     session.owner = false;
+    session.wrongTries = 0;
     Object.assign(session.decider, HUMAN);
   }
   session.token = token;
@@ -326,6 +330,9 @@ export function isNamedApprover(): boolean {
     session.credential !== 'owner'
   );
 }
+
+/** Issue 414: the owner signed in with their name and password. */
+export const isPasswordSignIn = (): boolean => isPasswordToken(session.token);
 
 /** #95: the owner's sign-in (the company's approver key, or not said). */
 export function isOwnerSignIn(): boolean {

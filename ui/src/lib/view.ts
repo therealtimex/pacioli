@@ -78,6 +78,7 @@ export interface Decision {
     | 'earlierKey'
     | 'noKey'
     | 'rulesDropped'
+    | 'browserDropped'
     | null;
   /**
    * #11: the approver drafted it themselves in the UI and approved it

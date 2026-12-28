@@ -48,6 +48,8 @@ export type RefusalReason =
   | 'agent_key_always'
   /** 403 FORBIDDEN: the approver key was sent to the agent tools. */
   | 'approver_key'
+  /** Issue 414: 403: the key of the owner's signed-in browser was. */
+  | 'owner_key'
   /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
   | 'remote_bad_key'
   /** 401 company_token_required: no key sent. */
@@ -70,6 +72,7 @@ const REASONS: Record<RefusalReason, string> = {
   person_sign_ins: 'UNAUTHORIZED',
   agent_key_always: 'UNAUTHORIZED',
   approver_key: 'FORBIDDEN',
+  owner_key: 'FORBIDDEN',
   remote_bad_key: 'UNAUTHORIZED',
   no_key: 'company_token_required',
   unknown_key: 'company_token_required',
@@ -88,6 +91,7 @@ const REASONS: Record<RefusalReason, string> = {
  */
 const STAY_UNTIL_DISMISSED: readonly RefusalReason[] = [
   'approver_key',
+  'owner_key',
   'workspace_required',
   'workspace_mismatch',
   'workspace_has_company',

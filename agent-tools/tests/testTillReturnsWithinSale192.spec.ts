@@ -20,11 +20,14 @@ import { decideBatch, describeBatch, getBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { postUiBatch } from '../approverPost';
 import { invokeAgentTool } from '../invoke';
+import { NO_PASSKEY_COLUMNS } from '../passkeyDecision';
 import { approvalsPostingGate } from '../postingGate';
 import { outsideBooksOf, outsideBooksWords } from '../redeemedReturn';
 import { handleTillRequest } from '../till/tillHttp';
 import { discardSale } from '../till/tillWrites';
 import { tillSessionView } from '../till/tillViews';
+import { knexOf } from './dbFailures';
+import { ownerBrowser } from './ownerBrowser414';
 import { sharedAsBefore } from './returnsWithin';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -911,13 +914,22 @@ test('a wrong return, approved with a key replaced since: no way out, and it say
   t.equal((await closeOnly(session)).status, 200, 'and the session closes');
 });
 
-/** Approved by a named approver; `run` gets what to do with the session. */
-async function approvedByAnn(
+type By = 'Ann' | 'a browser';
+const EACH: By[] = ['Ann', 'a browser'];
+/**
+ * Approved by a named approver, or (issue 414) in a browser signed in with the
+ * owner's password; `run` gets what to do with the session.
+ */
+async function approvedBy(
+  by: By,
   run: (x: {
     session: string;
     note: string;
     batch: string;
+    /** The owner revokes the sign-in, or ends the browser. */
     revoke: () => Promise<unknown>;
+    /** As an older Pacioli leaves the company file; what it answers undoes it. */
+    drop: () => Promise<() => Promise<unknown>>;
     step: () => Promise<unknown>;
     discardUnder: (token: string) => Promise<Any>;
   }) => Promise<void>
@@ -931,15 +943,23 @@ async function approvedByAnn(
     { kind: 'approver', fullName: `Ann Synthetic ${++seq}` },
     who as Any
   );
+  const browser = by === 'Ann' ? null : await ownerBrowser(fyo, APPROVER_TOKEN);
+  const knex = (await knexOf(fyo)) as Any;
   let batch = '';
   await asBefore(async () => {
     batch = (await closeOnly(session)).payload.batch.id;
     await decideBatch(
       fyo,
       batch,
-      { ...who, decision: 'approve', approverId: credential.fullName } as Any,
+      {
+        ...who,
+        decision: 'approve',
+        approverId: browser ? 'human-1' : credential.fullName,
+      } as Any,
       APPROVER_TOKEN,
-      credential.id
+      browser ? 'owner' : credential.id,
+      NO_PASSKEY_COLUMNS,
+      browser?.id ?? null
     );
   });
   try {
@@ -947,7 +967,16 @@ async function approvedByAnn(
       session,
       note,
       batch,
-      revoke: () => revokeCredential(fyo, credential.id, who as Any),
+      revoke: () =>
+        browser?.end() ?? revokeCredential(fyo, credential.id, who as Any),
+      drop: async () => {
+        if (browser) return await browser.drop();
+        const its = () =>
+          knex('ApproverCredential').where({ name: credential.id });
+        const [{ keyId, signature }] = await its();
+        await its().update({ keyId: null, signature: null });
+        return async () => void (await its().update({ keyId, signature }));
+      },
       step: async () => (await held(session)).map((h: Any) => h.slice(0, 3))[0],
       discardUnder: (token) =>
         handleTillRequest(
@@ -974,70 +1003,115 @@ test('365: the same where a named approver approved it, revoked or not', async (
     ['revoked under it, the lapse written down', true, false],
     ['revoked before the key was replaced', false, true],
   ] as [string, boolean, boolean][])
-    await approvedByAnn(async (x) => {
-      const locked = async (when: string) => {
+    for (const by of EACH)
+      await approvedBy(by, async (x) => {
+        const locked = async (when: string) => {
+          t.deepEqual(
+            await x.step(),
+            [x.note, 'keyReplaced', false],
+            `${by}, ${what}, ${when}: locked`
+          );
+          const no = await x.discardUnder(NEW_KEY);
+          t.equal(no.status, 409, 'not discarded');
+          const closed = (await handleTillRequest(
+            {
+              method: 'POST',
+              parts: [x.session, 'close'],
+              body: {
+                idempotencyKey: key(),
+                closingCount: [{ denomination: '500000', count: 1 }],
+                closedBy: 'Mai',
+              },
+              headers: { authorization: `Bearer ${NEW_KEY}` },
+            },
+            { getFyo: () => fyo }
+          )) as Any;
+          t.equal(closed.status, 409, 'nor closed again');
+          for (const { payload } of [no, closed]) {
+            t.match(payload.error, /key in use now can't check/, 'it says why');
+            t.match(
+              payload.error,
+              /can't be finished yet/,
+              'and how it stands'
+            );
+            t.doesNotMatch(payload.error, /revok/i, 'and names no revoking');
+          }
+        };
+        if (before) await x.revoke();
+        process.env.PACIOLI_APPROVER_TOKEN = NEW_KEY;
+        if (tried) {
+          const r = await postUiBatch(fyo, x.batch, 'Mai').then(
+            (out: Any) => out.result.stoppedAt?.error,
+            (e: Any) => e
+          );
+          const words = String(r?.message ?? r);
+          t.match(
+            words,
+            by === 'Ann'
+              ? /which the owner's key hasn't signed/
+              : /earlier approver key, replaced since/,
+            'nothing posts'
+          );
+          t.doesNotMatch(words, /revoke/i, 'and it names no revoking');
+        }
+        if (!before) {
+          await locked('not revoked');
+          await x.revoke();
+        }
+        await locked('revoked');
+        process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
         t.deepEqual(
           await x.step(),
-          [x.note, 'keyReplaced', false],
-          `${what}, ${when}: locked`
+          [x.note, 'discard', true],
+          'the old key back: as ever'
         );
-        const no = await x.discardUnder(NEW_KEY);
-        t.equal(no.status, 409, 'not discarded');
-        const closed = (await handleTillRequest(
-          {
-            method: 'POST',
-            parts: [x.session, 'close'],
-            body: {
-              idempotencyKey: key(),
-              closingCount: [{ denomination: '500000', count: 1 }],
-              closedBy: 'Mai',
-            },
-            headers: { authorization: `Bearer ${NEW_KEY}` },
-          },
-          { getFyo: () => fyo }
-        )) as Any;
-        t.equal(closed.status, 409, 'nor closed again');
-        for (const { payload } of [no, closed]) {
-          t.match(payload.error, /key in use now can't check/, 'it says why');
-          t.match(payload.error, /can't be finished yet/, 'and how it stands');
-          t.doesNotMatch(payload.error, /revok/i, 'and names no revoking');
-        }
-      };
-      if (before) await x.revoke();
-      process.env.PACIOLI_APPROVER_TOKEN = NEW_KEY;
-      if (tried) {
-        const r = await postUiBatch(fyo, x.batch, 'Mai').then(
-          (out: Any) => out.result.stoppedAt?.error,
-          (e: Any) => e
+        t.equal(
+          (await x.discardUnder(APPROVER_TOKEN)).status,
+          200,
+          'discarded'
         );
-        const words = String(r?.message ?? r);
-        t.match(words, /which the owner's key hasn't signed/, 'nothing posts');
-        t.doesNotMatch(words, /revoke/i, 'and it names no revoking');
-      }
-      if (!before) {
-        await locked('not revoked');
-        await x.revoke();
-      }
-      await locked('revoked');
-      process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
-      t.deepEqual(
-        await x.step(),
-        [x.note, 'discard', true],
-        'the old key back: as ever'
-      );
+        t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
+      });
+});
+
+test('365: revoked, and the key not replaced: it can go, as before', async (t) => {
+  for (const by of EACH)
+    await approvedBy(by, async (x) => {
+      t.deepEqual(await x.step(), [x.note, 'post', false], 'not yet');
+      await x.revoke();
+      t.deepEqual(await x.step(), [x.note, 'discard', true], 'revoked');
       t.equal((await x.discardUnder(APPROVER_TOKEN)).status, 200, 'discarded');
       t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
     });
 });
 
-test('365: revoked, and the key not replaced: it can go, as before', async (t) => {
-  await approvedByAnn(async (x) => {
-    t.deepEqual(await x.step(), [x.note, 'post', false], 'not yet');
-    await x.revoke();
-    t.deepEqual(await x.step(), [x.note, 'discard', true], 'revoked');
-    t.equal((await x.discardUnder(APPROVER_TOKEN)).status, 200, 'discarded');
-    t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
-  });
+test('414: an older Pacioli dropped what it was approved with: locked until it ends', async (t) => {
+  for (const by of EACH)
+    for (const replaced of [false, true])
+      await approvedBy(by, async (x) => {
+        const undo = await x.drop();
+        if (replaced) process.env.PACIOLI_APPROVER_TOKEN = NEW_KEY;
+        const key = replaced ? NEW_KEY : APPROVER_TOKEN;
+        const locked = async (when: string) => {
+          const [, step, canDiscard] = (await x.step()) as Any[];
+          t.equal(canDiscard, false, `${by}, ${when}: ${String(step)}`);
+          t.equal((await x.discardUnder(key)).status, 409, 'not discarded');
+        };
+        await locked('dropped');
+        await x.revoke();
+        if (!replaced) {
+          t.deepEqual(await x.step(), [x.note, 'discard', true], 'ended');
+          t.equal((await x.discardUnder(key)).status, 200, 'it can go');
+          t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
+          return;
+        }
+        await locked('ended under the new key');
+        // Put right again, and the old key back: it ended.
+        process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+        if (by === 'a browser') await undo();
+        t.equal((await x.discardUnder(APPROVER_TOKEN)).status, 200, by);
+        t.equal((await closeOnly(x.session)).status, 200, 'and it closes');
+      });
 });
 
 test('an earlier return gave too much: the rest, in one return, gives back what is left', async (t) => {

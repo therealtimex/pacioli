@@ -64,6 +64,153 @@ export default language({
     'app.unreachable': 'Cannot reach the Pacioli server. Is it running?',
     'app.signedInAs': 'Signed in as {name}',
 
+    // Issue 414: the owner's name and password.
+    'signin.password.intro':
+      'An agent drafts the books; nothing posts until you approve it. Sign in with your own name and password.',
+    'signin.password.password': 'Password',
+    'signin.password.need': 'Type the password.',
+    'signin.password.refused':
+      'This name and password don’t fit. Check both, and try again.',
+    'signin.password.wait':
+      'Too many wrong tries, or too many at once. Try again in {n} s.',
+    'signin.password.waitButton': 'Try again in {n} s',
+    'signin.password.which':
+      'Your name and password fit more than one company here. Which one?',
+    'signin.password.another': 'Sign in as somebody else',
+    'signin.password.session':
+      'You stay signed in in this browser tab until you sign out or close it, and at most a day without using it.',
+    'signin.password.forgotten': 'Forgot your password, or have a key?',
+    'signin.password.useKey': 'Use a key',
+    'signin.password.usePassword': 'Use your name and password',
+    'signin.password.anewWithKey':
+      'Forgot the owner’s password? Sign in with the approver key and make a new one on the Sign-ins page.',
+    'signin.password.offer':
+      'Owner? Sign in with this key now to make your own name and password. Keep the key safe afterwards: it is still needed for a forgotten password, to add a company or a person, for passkeys, and for copies and older files.',
+    'signin.password.notPrivate':
+      'Names and passwords work only at an address that starts with https, or on the computer that runs Pacioli: here somebody on the network could read them.',
+    'password.show': 'Show',
+    'password.hide': 'Hide',
+    'password.showOf': 'Show: {label}',
+    'password.ownBrowser':
+      'Type it only in your own browser, never in one that an agent drives.',
+    'password.rule':
+      'At least {n} characters. Several words that only you would put together are good. Don’t use one that you use elsewhere.',
+    'password.short': 'At least {n} characters.',
+    'password.long': 'That is too long: at most 200 characters.',
+    'password.guessable':
+      'Easy to guess: it is mostly a common word, your name or a row of keys. Add more words.',
+    'password.wrong': 'This isn’t your present password.',
+    'password.again.title': 'Type your password again',
+    'password.again.why':
+      'What you want to do lasts longer than your sign-in, so Pacioli makes sure that it’s you. Nothing was changed yet.',
+    'password.again.yes': 'Go on',
+    'password.again.no': 'Not now',
+    'password.keyItself':
+      'This needs the approver key itself, not your password. Sign out, choose “Use a key”, and sign in with the approver key for this one thing.',
+    'password.refused.keyItself':
+      'This needs the approver key itself, not your password. Nothing was changed. Sign out, choose “Use a key”, and sign in with the approver key for this one thing.',
+    'password.refused.again':
+      'Type your password again for this: it lasts longer than your sign-in. Nothing was changed.',
+    'password.refused.ended':
+      'This sign-in has ended: it was ended by the owner, the password was changed, or it wasn’t used for a day. Sign in again.',
+    'ownerAccount.title': 'Your name and password',
+    'signin.password.offerAway':
+      'Don’t have the key on this device? Make your password on the computer that runs Pacioli, then come back here and sign in with it. Never send the key through an agent or a chat.',
+    'ownerAccount.home':
+      'You signed in with the approver key. Make your own password: from then on you sign in with your name, also on your phone.',
+    'ownerAccount.none':
+      'Sign in with your name and a password instead of the approver key, on this computer and at its cloud address. You approve, post and set things up as before, and what you decide is recorded under your name.',
+    'ownerAccount.keyStill':
+      'Keep the approver key somewhere safe. You still need it for a forgotten password, to replace the key, to add a company or a person, for a copy or an older company file, for passkeys, and at the phone’s approval address, which doesn’t take the password yet.',
+    'ownerAccount.copy':
+      'This company file is a copy. Nobody signs in to a copy with a password: use the copy’s own approver key.',
+    'ownerAccount.is': 'You sign in as {name}. This password is from {at}.',
+    'ownerAccount.signInAs': 'You will sign in as {name}.',
+    'ownerAccount.nameHelp':
+      'You sign in with it, and it stands on every decision you make.',
+    'ownerAccount.make': 'Make my password',
+    'ownerAccount.change': 'Change my password',
+    'ownerAccount.anew': 'Forgotten? Make a new password',
+    'ownerAccount.present': 'Present password',
+    'ownerAccount.new': 'New password',
+    'ownerAccount.endsOthers':
+      'You stay signed in here. Every other browser signed in with your old password ends.',
+    'ownerAccount.endsAll':
+      'Every browser signed in with your old password ends.',
+    'ownerAccount.save': 'Save the password',
+    'ownerAccount.cancel': 'Cancel',
+    'ownerAccount.made':
+      'Your password is saved, {name}. Sign out, then sign in with your name and password. Keep the approver key somewhere safe: some things still need it.',
+    'ownerAccount.signOutNow': 'Sign out and use my password',
+    'ownerAccount.changed': 'Your password was changed.',
+    'ownerAccount.reason.make': 'The owner’s own name and password',
+    'ownerAccount.reason.end': 'Ended on the Sign-ins page',
+    'ownerAccount.browsers': 'Signed in now',
+    'ownerAccount.noBrowsers': 'No browser is signed in with your password.',
+    'ownerAccount.browser.this': 'This browser, since {at}',
+    'ownerAccount.browser.elsewhere': 'Another browser, since {at}',
+    'ownerAccount.browser.seen': 'Last used {at}',
+    'ownerAccount.browser.end': 'End',
+    'ownerAccount.browser.endOf': 'End the browser signed in since {at}',
+    'ownerAccount.browser.how':
+      'One that you don’t know, or that never closes? End it and change your password. A browser that isn’t used for a day ends by itself.',
+    'ownerAccount.endOthers': 'End all the others',
+    'ownerAccount.endAll': 'End all',
+    'ownerAccount.endTitle': 'End this sign-in?',
+    'ownerAccount.endYes': 'End it',
+    'ownerAccount.endKeep': 'Keep it',
+    'ownerAccount.changedEnded.one':
+      'Your password was changed, and {count} other browser was signed out.',
+    'ownerAccount.changedEnded.other':
+      'Your password was changed, and {count} other browsers were signed out.',
+    'ownerAccount.ended.one': '{count} browser was signed out.',
+    'ownerAccount.ended.other': '{count} browsers were signed out.',
+    'ownerAccount.tries.one':
+      'There was {count} wrong try with your name before the last sign-in or since. If it wasn’t you, change your password.',
+    'ownerAccount.tries.other':
+      'There were {count} wrong tries with your name before the last sign-in or since. If it wasn’t you, change your password.',
+    'ownerAccount.unknownNames.one':
+      'Somebody also tried {count} name that nobody has here.',
+    'ownerAccount.unknownNames.other':
+      'Somebody also tried {count} names that nobody has here.',
+    'ownerAccount.stillPosts.one':
+      '{count} approval that you made in another browser hasn’t posted yet, and it still posts. Look at it. If it wasn’t you, end that browser below first: then it lapses.',
+    'ownerAccount.stillPosts.other':
+      '{count} approvals that you made in other browsers haven’t posted yet, and they still post. Look at them. If it wasn’t you, end those browsers below first: then they lapse.',
+    'ownerAccount.goneStillPosts.one':
+      '{count} approval that you made in a browser that has signed out since hasn’t posted yet, and a new password doesn’t take it back. If it wasn’t you, sign in with the approver key and make a new password there: then it lapses.',
+    'ownerAccount.goneStillPosts.other':
+      '{count} approvals that you made in browsers that have signed out since haven’t posted yet, and a new password doesn’t take them back. If it wasn’t you, sign in with the approver key and make a new password there: then they lapse.',
+    'ownerAccount.anewLapses.one':
+      '{count} approval made with your old password hasn’t posted yet. It lapses and has to be approved again, also if its browser has signed out since.',
+    'ownerAccount.anewLapses.other':
+      '{count} approvals made with your old password haven’t posted yet. They lapse and have to be approved again, also those from browsers that have signed out since.',
+    'ownerAccount.lapses.one':
+      '{count} approval made there hasn’t posted yet. It lapses and has to be approved again.',
+    'ownerAccount.lapses.other':
+      '{count} approvals made there haven’t posted yet. They lapse and have to be approved again.',
+    'ownerAccount.browser.open.one':
+      '{count} approval made here hasn’t posted yet.',
+    'ownerAccount.browser.open.other':
+      '{count} approvals made here haven’t posted yet.',
+    'lapsed.browserTitle':
+      'This approval cannot post: the browser it was approved in was signed out by the owner.',
+    'lapsed.browserBatchTitle':
+      'This batch cannot post: the browser it was approved in was signed out by the owner.',
+    'lapsed.browser':
+      '{document} was approved in a signed-in browser that was ended before it posted ({at}). It posts nothing. If the approval was right, ask for it again and decide the new request.',
+    'own.requestAgainBrowser':
+      'Drafted here and approved, but the owner ended the browser it was approved in. Ask for approval again; the new request needs a new decision.',
+    'till.session.why.browser':
+      'The session’s batch can’t post as it is: the owner ended the browser it was approved in.',
+    'agentAccess.reason.owner_key':
+      'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Sign-ins page end every browser. Change your password too: whoever got the key from your browser may have seen it typed. Take the key out of your agent and give it its agent key.',
+    'agentAccess.short.owner_key':
+      'The key of your signed-in browser, sent by the agent',
+    'settings.log.action.owner_account_set':
+      'The owner’s name and password made',
+    'settings.log.action.user_password_set': 'The owner’s password changed',
+    'settings.log.action.browser_end': 'A signed-in browser ended',
     'signin.title': 'Sign in',
     'signin.mainRefused.whatif_copy':
       'This company’s file is a what-if copy, which never opens as a company’s books. Nothing in the file was changed. The owner’s key still signs in, and the company list says how to put the company’s own file back.',
@@ -1852,6 +1999,8 @@ export default language({
       "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
     'decision.signatureRulesDropped':
       "This decision was made under approval rules, but no longer says which: an older Pacioli has opened this company file and dropped that. Pacioli can't check the signature.",
+    'decision.signatureBrowserDropped':
+      'It was decided in a browser signed in with the owner’s password. An older Pacioli has opened this company file and dropped which one. The decision isn’t forged.',
     'decision.approveAgain':
       "It doesn't post as it stands: request approval again, and approve the new request.",
     'decision.approveAgainAgent':
@@ -6694,6 +6843,8 @@ export default language({
     'own.earlierKey': '{id} was approved with an earlier approver key.',
     'own.earlierRulesDropped':
       '{id} was approved under approval rules, but an older Pacioli dropped their version.',
+    'own.earlierBrowserDropped':
+      '{id} was approved in a browser signed in with a password, but an older Pacioli dropped which one.',
     'own.earlierInvalid':
       '{id} was approved, but its signature doesn’t verify under today’s key.',
     'own.requestedAgain': 'Asked for approval again:',
@@ -8020,6 +8171,7 @@ export default language({
     'passkeys.act.linesBack':
       '{invoice}: its lines go back to what was approved in {approval}.',
     'passkeys.what.companyCopy': 'Trying documents in this copy',
+    'passkeys.what.ownerAccount': 'The owner’s name and password',
     'passkeys.what.companyBooks': 'Making this copy the books',
     'passkeys.what.recordOn': 'Turning the ledger record on',
     'passkeys.what.recordDocuments': 'Adding the documents to the record of changes outside Pacioli',

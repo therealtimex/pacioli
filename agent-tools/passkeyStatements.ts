@@ -38,6 +38,8 @@ export type DecisionStatement = Common & {
   reason: string;
   rulesVersion: number | null;
   rulesHash: string | null;
+  /** Issue 414: the browser (SIB-…) it was approved in, only if there is one. */
+  approverDevice?: string;
 } & Approved;
 
 /** A cancel and a confirm store no posting, by design; a submit has to. */

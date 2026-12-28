@@ -19,6 +19,7 @@ import {
   CompanyContext,
   currentCompany,
   MAIN_COMPANY,
+  runInCompany,
   setCompanyCounter,
   setCompanyLister,
 } from '../agent-tools/companyContext';
@@ -33,6 +34,12 @@ import {
   loadPersonCredentials,
   personShapeOf,
 } from '../agent-tools/personCredential';
+import { OWNER_SIGN_IN_ENDED_WORDS } from '../agent-tools/ownerPassword';
+import {
+  isOwnerBrowserShaped,
+  loadUsers,
+  ownerBrowserOf,
+} from '../agent-tools/signInUsers';
 import { getFyo, isCoreReady } from './core';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
 import { CutUpdateError } from '../backend/database/cutUpdate';
@@ -330,14 +337,18 @@ export async function readCashiersFor(
   const given = bearer(req);
   // #95: a named approver's or a viewer's sign-in the same way.
   const person = personShapeOf(given);
-  if (!isCashierShaped(given) && !person) return;
+  // Issue 414: and the browser that the owner signed in to with a password.
+  const owner = isOwnerBrowserShaped(given);
+  if (!isCashierShaped(given) && !person && !owner) return;
   await Promise.all(
     companies().map(async (c) => {
       const fyo = c.fyo();
       // Not read (the file still opening, or failing): its cashiers don't
       // match, so their sign-ins are refused: closed, not open.
       if (!fyo) return;
-      if (person) await loadPersonCredentials(fyo).catch(() => undefined);
+      if (owner)
+        await runInCompany(c, () => loadUsers(fyo)).catch(() => undefined);
+      else if (person) await loadPersonCredentials(fyo).catch(() => undefined);
       else await loadCashiers(fyo).catch(() => undefined);
     })
   );
@@ -427,7 +438,21 @@ export function resolveCompany(
     ? all.map((c) => signInOf(c.fyo(), given, c.approverToken()?.trim()))
     : null;
   let company: CompanyContext | undefined;
-  if (personHits) {
+  if (isOwnerBrowserShaped(given)) {
+    // Issue 414: the same for the owner's browser, compared in every company.
+    const hits = all.map((c) =>
+      runInCompany(c, () =>
+        ownerBrowserOf(c.fyo(), given, c.approverToken()?.trim())
+      )
+    );
+    company = all[hits.findIndex((hit) => hit !== null)];
+    if (!company)
+      throw new CompanyError(
+        401,
+        'owner_sign_in_ended',
+        OWNER_SIGN_IN_ENDED_WORDS
+      );
+  } else if (personHits) {
     company = all[personHits.findIndex((hit) => hit?.isSigned)];
     // Issue 365: known, but the owner's key didn't sign it.
     if (!company && personHits.some((hit) => hit))

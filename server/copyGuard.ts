@@ -63,6 +63,14 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/approvals/rules/preview': works(READS),
   'POST /api/approvals/credentials': refused(LETS_IN),
   'POST /api/approvals/credentials/:id/revoke': works(TAKES_AWAY),
+  // Issue 414: nobody signs in to a copy with a password.
+  'POST /api/sign-in': works(ITSELF),
+  'POST /api/owner-account/prepare': refused(LETS_IN),
+  'POST /api/owner-account': refused(LETS_IN),
+  'POST /api/owner-account/confirm': refused(LETS_IN),
+  'POST /api/owner-account/change-password': refused(LETS_IN),
+  'POST /api/owner-account/browsers/end': works(TAKES_AWAY),
+  'POST /api/owner-account/sign-out': works(TAKES_AWAY),
   'POST /api/till/cashiers': refused(LETS_IN),
   'POST /api/till/cashiers/:id/revoke': works(TAKES_AWAY),
 

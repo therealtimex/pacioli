@@ -117,6 +117,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'agent-access/always': 'agentKey',
   'company-copy/change': 'companyCopy',
   'company-copy/books': 'companyBooks',
+  'owner-account': 'ownerAccount',
   'books-check/on': 'recordOn',
   'books-check/documents': 'recordDocuments',
   'books-check/off': 'recordOff',

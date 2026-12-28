@@ -302,13 +302,21 @@ export const CREDENTIAL_REFUSALS: Record<string, string> = {
   // Issue 365: the owner's key didn't sign it.
   SIGN_IN_UNVERIFIED: 'credentials.refused.signInUnverified',
   sign_in_unverified: 'credentials.refused.signInUnverified',
+  // Issue 414: the owner's name and password.
+  SIGN_IN_REFUSED: 'signin.password.refused',
+  OWNER_SIGN_IN_ENDED: 'password.refused.ended',
+  owner_sign_in_ended: 'password.refused.ended',
+  KEY_ITSELF: 'password.refused.keyItself',
+  PASSWORD_AGAIN: 'password.refused.again',
 };
 export const credentialRefusalKey = (code: string | null | undefined) =>
   (code && CREDENTIAL_REFUSALS[code]) || null;
 /** A named approver's or viewer's sign-in refused: sign out, with words. */
 export const isCredentialTokenInvalid = (code: string | null | undefined) =>
   !!code &&
-  /^((viewer|approver)_token_invalid|sign_in_unverified)$/i.test(code);
+  /^((viewer|approver)_token_invalid|sign_in_unverified|owner_sign_in_ended)$/i.test(
+    code
+  );
 
 /**
  * APPROVER_NAME_MISMATCH's names, from `details.ownerApproverName` and the

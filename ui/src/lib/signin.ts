@@ -15,6 +15,8 @@ export interface SignInHelp {
   setup: string | null;
   /** The server's platform (Node's process.platform). */
   platform: string;
+  /** Issue 414: somebody can sign in with a name and a password here. */
+  password?: boolean;
 }
 
 /**

@@ -1,0 +1,77 @@
+{
+  "name": "SignInBrowser",
+  "label": "Signed-in Browser",
+  "naming": "manual",
+  "create": false,
+  "description": "Issue 414: a browser in which a user signed in. Only the SHA-256 of its key is kept. When it was last seen stands beside the company file, so that using Pacioli doesn't change the books' file. Signed with the owner's approver key over the row as stored.",
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "user",
+      "label": "User",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "signIn",
+      "label": "Sign-in",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "tokenDigest",
+      "label": "Token Digest",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "madeAt",
+      "label": "Made At",
+      "fieldtype": "Datetime",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "endedAt",
+      "label": "Ended At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "endedBy",
+      "label": "Ended By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "endReason",
+      "label": "End Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Key Id",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Signature",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
+    }
+  ],
+  "keywordFields": ["name", "signIn"]
+}

@@ -119,6 +119,8 @@ export enum ModelNameEnum {
   ApproverChange = 'ApproverChange',
   PasskeyChallenge = 'PasskeyChallenge',
   ApproverCredential = 'ApproverCredential',
+  SignInUser = 'SignInUser',
+  SignInBrowser = 'SignInBrowser',
   CredentialRead = 'CredentialRead',
   TillSession = 'TillSession',
   // #52 (India only: regional schemas).

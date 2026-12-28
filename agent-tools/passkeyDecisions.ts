@@ -89,6 +89,7 @@ export async function startDecision(
     reason,
     rulesVersion: rules.rulesVersion ?? null,
     rulesHash: rules.rulesHash ?? null,
+    ...(here.browser ? { approverDevice: here.browser } : {}),
     ...approved,
   };
   return decisions.ask(here, statement);
@@ -120,6 +121,7 @@ export async function finishDecision(
       };
       const token = requireApproverToken(fyo);
       const credential = who.approverCredential;
+      const browser = here.browser ?? null;
       await decidedWith<{ replayed: boolean }>(
         fyo,
         id,
@@ -133,8 +135,16 @@ export async function finishDecision(
             throw error;
           });
           return isBatch(id)
-            ? decideBatch(fyo, id, input, token, credential, columns)
-            : decideApproval(fyo, id, input, token, credential, columns);
+            ? decideBatch(fyo, id, input, token, credential, columns, browser)
+            : decideApproval(
+                fyo,
+                id,
+                input,
+                token,
+                credential,
+                columns,
+                browser
+              );
         }
       );
 

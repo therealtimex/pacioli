@@ -34,6 +34,11 @@ import type { PersonToEnter } from './asking';
 import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
+import type {
+  OwnerAccountView,
+  PasswordSignIn,
+  WhichCompany,
+} from './ownerAccount';
 import type { PeriodLock } from './periodClose';
 import type { FctTerms, FctTermsBody } from './fctTerms';
 import type { RelatedBody, RelatedTerms } from './relatedParties';
@@ -540,6 +545,59 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
     /** Where the approver token is (its file path, never the token). */
     signInHelp: () => call<SignInHelp>(null, 'GET', 'api/sign-in-help'),
+
+    /** Issue 414: a name and a password for a key of this browser alone. */
+    passwordSignIn: (body: {
+      name: string;
+      password: string;
+      company?: string;
+    }) =>
+      call<PasswordSignIn | WhichCompany>(null, 'POST', 'api/sign-in', body),
+    ownerAccount: (token: string) =>
+      call<OwnerAccountView>(token, 'GET', 'api/owner-account'),
+    prepareOwnerAccount: (
+      token: string,
+      body: { password: string; fullName?: string }
+    ) =>
+      call<{ ticket: string }>(
+        token,
+        'POST',
+        'api/owner-account/prepare',
+        body
+      ),
+    makeOwnerAccount: (
+      token: string,
+      body: OwnerActBody & { ticket: string; fullName?: string }
+    ) =>
+      call<{ name: string; lapsed: string[] }>(
+        token,
+        'POST',
+        'api/owner-account',
+        body
+      ),
+    confirmOwnerPassword: (token: string, password: string) =>
+      call<{ confirmed: true }>(token, 'POST', 'api/owner-account/confirm', {
+        password,
+      }),
+    changeOwnerPassword: (
+      token: string,
+      body: { present: string; password: string }
+    ) =>
+      call<{ endedBrowsers: number }>(
+        token,
+        'POST',
+        'api/owner-account/change-password',
+        body
+      ),
+    endOwnerBrowsers: (token: string, body: OwnerActBody & { ids: string[] }) =>
+      call<{ ended: string[]; lapsed: string[] }>(
+        token,
+        'POST',
+        'api/owner-account/browsers/end',
+        body
+      ),
+    signOutOwner: (token: string) =>
+      call<{ ended: string[] }>(token, 'POST', 'api/owner-account/sign-out', {}),
 
     /**
      * A read-only view (`/api/view/<route>`, approver token; agent-tools/VIEW.md).

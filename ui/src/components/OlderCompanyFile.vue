@@ -19,7 +19,7 @@ import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
 import { isRulesChanged } from '../lib/rulesRefused';
-import { session, t, tn } from '../lib/session';
+import { isPasswordSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
 import Alert from './ui/Alert.vue';
@@ -171,28 +171,39 @@ async function send() {
         <p class="text-sm" data-test="older-file-stays">
           {{ t('rules.olderFile.stays') }}
         </p>
-        <div class="space-y-1">
-          <Label for="older-file-reason">{{ t('companies.act.reason') }}</Label>
-          <Textarea
-            id="older-file-reason"
-            v-model="reason"
-            rows="2"
-            :aria-invalid="tried && !reason.trim()"
-            data-test="older-file-reason"
-          />
-          <HelpText>{{
-            t('companies.act.reasonHelp', { name: ownerName ?? session.name })
-          }}</HelpText>
-          <FieldError v-if="tried && !reason.trim()" field="reason">{{
-            t('credentials.reasonRequired')
-          }}</FieldError>
-        </div>
-        <Alert v-if="error" tone="error" data-test="older-file-error">{{
-          error
-        }}</Alert>
-        <Button type="submit" :loading="sending" data-test="older-file-send">{{
-          t('rules.olderFile.send')
-        }}</Button>
+        <!-- Issue 414: said here, not after the form is filled in. -->
+        <p v-if="isPasswordSignIn()" data-test="key-itself">
+          {{ t('password.keyItself') }}
+        </p>
+        <template v-else>
+          <div class="space-y-1">
+            <Label for="older-file-reason">{{
+              t('companies.act.reason')
+            }}</Label>
+            <Textarea
+              id="older-file-reason"
+              v-model="reason"
+              rows="2"
+              :aria-invalid="tried && !reason.trim()"
+              data-test="older-file-reason"
+            />
+            <HelpText>{{
+              t('companies.act.reasonHelp', { name: ownerName ?? session.name })
+            }}</HelpText>
+            <FieldError v-if="tried && !reason.trim()" field="reason">{{
+              t('credentials.reasonRequired')
+            }}</FieldError>
+          </div>
+          <Alert v-if="error" tone="error" data-test="older-file-error">{{
+            error
+          }}</Alert>
+          <Button
+            type="submit"
+            :loading="sending"
+            data-test="older-file-send"
+            >{{ t('rules.olderFile.send') }}</Button
+          >
+        </template>
       </form>
     </SettingsGroup>
   </div>

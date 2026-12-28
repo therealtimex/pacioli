@@ -65,7 +65,8 @@ const uncheckableText = computed(() => {
   const check = props.decision.signatureCheck;
   if (check === 'earlierKey') return t('decision.signatureEarlierKey');
   if (check === 'noKey') return t('decision.signatureNoKey');
-  // Issue 359: an older Pacioli has had the company file open.
+  // Issues 359, 414: an older Pacioli has had the company file open.
+  if (check === 'browserDropped') return t('decision.signatureBrowserDropped');
   return check === 'rulesDropped' ? t('decision.signatureRulesDropped') : '';
 });
 /**
@@ -162,9 +163,12 @@ const againText = computed<string | null>(() => {
     <Alert v-else-if="decision.signatureValid === false" tone="error">{{
       t('decision.signatureInvalid')
     }}</Alert>
+    <p v-else-if="!uncheckableText" class="text-text-muted">
+      {{ t('decision.signatureUnknown') }}
+    </p>
     <!-- #87: an earlier approver key, or none recorded (uncheckableText). -->
     <Alert
-      v-else-if="uncheckableText"
+      v-if="uncheckableText"
       tone="warn"
       data-test="decision-signature-uncheckable"
       :data-check="decision.signatureCheck"
@@ -185,7 +189,6 @@ const againText = computed<string | null>(() => {
         ></span
       ></Alert
     >
-    <p v-else class="text-text-muted">{{ t('decision.signatureUnknown') }}</p>
     <p v-if="posted" class="text-text-muted">
       {{ t('decision.posted', { at: when(posted.at), by: posted.by }) }}
     </p>

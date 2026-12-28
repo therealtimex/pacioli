@@ -26,6 +26,7 @@ import * as setup from './setup';
 import * as till from './till';
 import * as ui from './ui';
 import * as uiDrafts from './uiDrafts';
+import * as users from './users';
 import * as view from './view';
 
 export function registerRoutes(router: Router) {
@@ -40,6 +41,8 @@ export function registerRoutes(router: Router) {
   // #95: before approvals, whose /api/approvals/:id would read "whoami"
   // and "credentials" as ids.
   credentials.register(router);
+  // Issue 414: signing in with a password, and the owner's account.
+  users.register(router);
   // Issue 359: the same, for "rules".
   approvalRules.register(router);
   // Issue 360: and for "passkeys".

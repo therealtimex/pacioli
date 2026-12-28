@@ -328,7 +328,8 @@ export interface DecisionView {
    * today's); `earlierKey` (names a key replaced since: today's can't
    * check it); `noKey` (names none, and today's doesn't verify it); `rulesDropped`
    * (issue 359: made under approval rules, and an older Pacioli dropped
-   * their version from it). null
+   * their version from it); `browserDropped` (issue 414: the same of the
+   * browser it was decided in; the signature is good). null
    * when no approver token is configured. Only `valid` posts.
    */
   signatureCheck:
@@ -337,7 +338,10 @@ export interface DecisionView {
     | 'earlierKey'
     | 'noKey'
     | 'rulesDropped'
+    | 'browserDropped'
     | null;
+  /** Issue 414: the browser (SIB-…) it was decided in, by password. */
+  browser?: string;
   /**
    * #95: the credential that decided: `owner` (the company's approver key,
    * every decision before #95 included) or a named approver's `APC-…`.
@@ -367,6 +371,8 @@ export interface LapsedView {
    * Why: a refused submit's code when its draft was discarded; #95
    * `APPROVER_REVOKED` when the named approver who approved it was revoked
    * before it posted (`discarded` then names the document, not a discard).
+   * Issue 414 `APPROVER_BROWSER_ENDED`: the owner ended the signed-in browser
+   * it was approved in (`discarded` names the document here too).
    * Issue 365 `APPROVER_SIGN_IN_UNVERIFIED`: the owner's key hasn't signed the
    * sign-in it was approved with (`discarded` names the document here too).
    * Task lp1 (#182) `APPROVER_KEY_REPLACED`: a till's return of a points sale
@@ -1083,6 +1089,7 @@ export interface ApprovalView extends RulesView {
         | 'earlierKey'
         | 'noKey'
         | 'rulesDropped'
+        | 'browserDropped'
         | null;
     };
   } | null;
@@ -2899,6 +2906,7 @@ export interface BatchView extends RulesView {
         | 'earlierKey'
         | 'noKey'
         | 'rulesDropped'
+        | 'browserDropped'
         | null;
     };
   } | null;

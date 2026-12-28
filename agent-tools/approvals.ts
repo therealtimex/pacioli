@@ -92,9 +92,11 @@ import {
 } from './selfApproval';
 import { eventsView } from './approvalEvents';
 import {
+  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   assertCredentialLive,
+  BROWSER_ENDED_WORDS,
   lapseNow,
   signInEndOf,
   unverifiedWords,
@@ -264,6 +266,8 @@ import {
   rulesView,
 } from './ruleJudgement';
 import { signedVersions } from './approvalRules';
+import { droppedBrowser } from './signInUsers';
+import type { MaybeDropped } from './signInUsers';
 import type { Asked, Judged } from './ruleCounted';
 import { countedColumns } from './ruleTogether';
 import type { RulesView } from './viewTypes';
@@ -1094,6 +1098,8 @@ export interface ApprovalRecord extends PasskeyColumns {
    * before #95, all with the owner key.
    */
   approverCredential: string | null;
+  /** Issue 414: the browser (SIB-…) it was decided in, if any; signed. */
+  approverDevice: string | null;
   /**
    * Issue 359: the version of the approval rules it was judged under, and
    * that version's hash; both signed. Null without rules.
@@ -1144,6 +1150,7 @@ export const APPROVAL_SIGNED_FIELDS = [
   'approverId',
   'approverKind',
   'approverCredential',
+  'approverDevice',
   'decisionReason',
   'decidedAt',
   'draftedBy',
@@ -1188,6 +1195,7 @@ export function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     approverCredential: (row.approverCredential as string) || null,
+    approverDevice: (row.approverDevice as string) || null,
     rulesVersion: (row.rulesVersion as number) || null,
     rulesHash: (row.rulesHash as string) || null,
     ...passkeyColumnsOf(row),
@@ -1305,6 +1313,7 @@ function signaturePayload(a: {
   selfApproved?: boolean;
   posting?: PostingLine[] | null;
   approverCredential?: string | null;
+  approverDevice?: string | null;
   draftedFor?: string | null;
   rulesVersion?: number | null;
   rulesHash?: string | null;
@@ -1319,6 +1328,8 @@ function signaturePayload(a: {
     ...(a.approverCredential
       ? { approverCredential: a.approverCredential }
       : {}),
+    // Issue 414: and the browser it was decided in, only where there is one.
+    ...(a.approverDevice ? { approverDevice: a.approverDevice } : {}),
     // #95 P2: an agent's request drafted for someone signs whom, and its
     // self-approval (a v2/v4 row's flag isn't signed otherwise).
     ...(a.draftedFor && !a.draftedBy
@@ -1402,6 +1413,8 @@ export function signatureValid(token: string, a: ApprovalRecord): boolean {
  * - `rulesDropped` (issue 359, `checkedWithRules`): it names no version of
  *   the approval rules, but verifies with one of them. An older Pacioli
  *   that opened the file drops that from every decision.
+ * - `browserDropped` (issue 414, there too): the same of the browser that it
+ *   was decided in. The signature is good with it, so it reads as valid.
  *
  * Only `valid` posts: the gates check under today's key and refuse the
  * rest (those that can't be checked with words to approve it again). `keyId` is
@@ -1413,7 +1426,8 @@ export type SignatureCheck =
   | 'invalid'
   | 'earlierKey'
   | 'noKey'
-  | 'rulesDropped';
+  | 'rulesDropped'
+  | 'browserDropped';
 
 export function signatureCheckOf(
   token: string,
@@ -1431,11 +1445,14 @@ export function signatureCheckOf(
 
 /**
  * #87: signed with a key today's can't check (earlierKey or noKey), or what
- * was signed isn't all there any more (rulesDropped).
+ * was signed isn't all there any more (rulesDropped, browserDropped).
  */
 export function uncheckable(check: SignatureCheck | null): boolean {
   return (
-    check === 'earlierKey' || check === 'noKey' || check === 'rulesDropped'
+    check === 'earlierKey' ||
+    check === 'noKey' ||
+    check === 'rulesDropped' ||
+    check === 'browserDropped'
   );
 }
 
@@ -1443,20 +1460,35 @@ export function uncheckable(check: SignatureCheck | null): boolean {
  * Issue 359: `invalid` may be what an older Pacioli left of a decision made
  * under the approval rules. It posts nothing either way; only the words
  * differ. The version isn't put back: the file could have been changed too.
+ * Issue 414: or of one made in a browser signed in with a password.
  */
 export async function checkedWithRules(
   fyo: Fyo,
+  token: string,
   check: SignatureCheck | null,
-  a: Parameters<typeof rulesSigned>[0],
-  verifiesWith: (named: { rulesVersion: number; rulesHash: string }) => boolean
+  a: Parameters<typeof rulesSigned>[0] & MaybeDropped,
+  verifiesWith: (named: {
+    rulesVersion?: number;
+    rulesHash?: string;
+    approverDevice?: string;
+  }) => boolean
 ): Promise<SignatureCheck | null> {
-  if (check !== 'invalid' || a.rulesVersion || a.rulesHash) return check;
-  const versions = await signedVersions(fyo);
-  return versions.some((v) =>
-    verifiesWith({ rulesVersion: v.version, rulesHash: v.hash })
-  )
-    ? 'rulesDropped'
-    : check;
+  if (check !== 'invalid') return check;
+  const inBrowser = async (rules: {
+    rulesVersion?: number;
+    rulesHash?: string;
+  }) =>
+    (await droppedBrowser(fyo, token, a, (approverDevice) =>
+      verifiesWith({ ...rules, approverDevice })
+    )) !== null;
+  const versions =
+    a.rulesVersion || a.rulesHash ? [] : await signedVersions(fyo);
+  for (const { version: rulesVersion, hash: rulesHash } of versions) {
+    const rules = { rulesVersion, rulesHash };
+    // Older still, it drops both.
+    if (verifiesWith(rules) || (await inBrowser(rules))) return 'rulesDropped';
+  }
+  return (await inBrowser({})) ? 'browserDropped' : check;
 }
 
 /**
@@ -1484,9 +1516,22 @@ export const approvalCheckOf = async (
   token: string,
   a: ApprovalRecord
 ): Promise<SignatureCheck | null> =>
-  checkedWithRules(fyo, approvalSignatureCheck(token, a), a, (named) =>
+  checkedWithRules(fyo, token, approvalSignatureCheck(token, a), a, (named) =>
     signatureValid(token, { ...a, ...named })
   );
+
+/** Issue 414: the browser it was decided in, also where that was dropped. */
+export const browserOf = async (
+  fyo: Fyo,
+  token: string | null,
+  a: ApprovalRecord
+): Promise<string | null> =>
+  a.approverDevice ??
+  (token && !signatureValid(token, a)
+    ? await droppedBrowser(fyo, token, a, (approverDevice) =>
+        signatureValid(token, { ...a, approverDevice })
+      )
+    : null);
 
 /**
  * #87: the decision view's `signatureValid`: true or false only when
@@ -1494,7 +1539,7 @@ export const approvalCheckOf = async (
  * with an earlier key or none).
  */
 export function signatureValidOf(check: SignatureCheck | null): boolean | null {
-  if (check === 'valid') return true;
+  if (check === 'valid' || check === 'browserDropped') return true;
   if (check === 'invalid') return false;
   return null;
 }
@@ -1506,6 +1551,8 @@ export function signatureValidOf(check: SignatureCheck | null): boolean | null {
 export function uncheckableWords(check: SignatureCheck): string {
   if (check === 'rulesDropped')
     return 'was decided under approval rules, but the decision no longer names their version (a Pacioli from before the approval rules drops it when it opens the company file), so its signature is no longer complete';
+  if (check === 'browserDropped')
+    return "was approved in a browser signed in with a password, but the decision no longer names that browser (a Pacioli from before the passwords drops it when it opens the company file). It isn't forged, but it posts nothing as it stands; ask the owner to look at it first";
   return check === 'earlierKey'
     ? "was decided with an earlier approver key, replaced since, so Pacioli can't check its signature with today's key"
     : "records no approver key with its decision and today's key doesn't verify it, so Pacioli can't check its signature";
@@ -2161,6 +2208,7 @@ export async function describeApproval(
 
   const token = approverToken();
   const signatureCheck = token ? await approvalCheckOf(fyo, token, a) : null;
+  const browser = a.decidedAt ? await browserOf(fyo, token, a) : null;
   // Issue 359: it was approved under rules, which an older Pacioli dropped:
   // `signatureCheck` says so, and "without the rules" wouldn't be true.
   if (signatureCheck === 'rulesDropped') {
@@ -2267,6 +2315,7 @@ export async function describeApproval(
           keyId: a.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          ...(browser ? { browser } : {}),
           approverCredential: a.approverCredential ?? 'owner',
           approverCredentialName: decider?.fullName ?? null,
           credentialRevokedAt: decider?.revokedAt ?? null,
@@ -3446,11 +3495,13 @@ async function decideApprovalNow(
   // every caller before #95) or a named approver's APC id.
   credential = 'owner',
   // Issue 360: what their passkey signed of it (passkeyDecisions.ts).
-  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS
+  passkey: PasskeyColumns = NO_PASSKEY_COLUMNS,
+  // Issue 414: the browser (SIB-…) of whoever signed in with a password.
+  approverDevice: string | null = null
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   // #95 S3-1: the sign-in still live now, at the head of the queue.
-  await assertCredentialLive(fyo, credential);
+  await assertCredentialLive(fyo, credential, approverDevice);
   const approval = await getApproval(fyo, id);
   if (!approval) {
     throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, {
@@ -3730,6 +3781,7 @@ async function decideApprovalNow(
     decisionReason: input.reason,
     decidedAt,
     approverCredential: storedCredential,
+    approverDevice,
     ...under,
     ...given,
   };
@@ -3769,6 +3821,7 @@ async function decideApprovalNow(
       signature: sign(token, signed),
       keyId: keyIdFor(token),
       approverCredential: storedCredential,
+      approverDevice,
       ...under,
       ...given,
       ...(selfApproved ? { selfApproved: true } : {}),
@@ -3797,6 +3850,7 @@ async function decideApprovalNow(
           budget: approval.name,
           superseded,
           ...(storedCredential ? { approverCredential: storedCredential } : {}),
+          ...(approverDevice ? { approverDevice } : {}),
         },
       });
     }
@@ -3843,6 +3897,7 @@ async function decideApprovalNow(
           decision: input.decision,
           replacement: approval.replacement,
           ...(storedCredential ? { approverCredential: storedCredential } : {}),
+          ...(approverDevice ? { approverDevice } : {}),
         },
       });
     // Issue 259: kept only if it posts, tried with this very approval.
@@ -4149,6 +4204,8 @@ export async function findCurrentApproval(
     action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   // #95: which lapses were a named approver's revocation (the words differ).
   const revokedLapses = new Set<string>();
+  // Issue 414: or the end of the browser it was approved in.
+  const browserLapses = new Set<string>();
   let unverified: ApprovalRecord | null = null;
   for (const a of matching) {
     if (a.status !== 'approved') continue;
@@ -4159,6 +4216,7 @@ export async function findCurrentApproval(
     if (lapse) {
       lapsed.add(a.id);
       if (lapse.code === APPROVER_REVOKED) revokedLapses.add(a.id);
+      if (lapse.code === APPROVER_BROWSER_ENDED) browserLapses.add(a.id);
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED) unverified ??= a;
     } else if (
       orderCreated &&
@@ -4202,6 +4260,10 @@ export async function findCurrentApproval(
         ? `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
           )} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new approval: another approver decides it. Nothing was posted.`
+        : browserLapses.size === lapsed.size
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed: ${BROWSER_ENDED_WORDS}; it posts nothing. Ask the owner to look at the document first, and request a new approval only when they say it is right. Nothing was posted.`
         : `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
           )} lapsed when its draft was discarded after a refused submit${
@@ -4210,12 +4272,22 @@ export async function findCurrentApproval(
                   ...revokedLapses,
                 ].join(', ')})`
               : ''
+          }${
+            browserLapses.size
+              ? `, or ${BROWSER_ENDED_WORDS}: ${[...browserLapses].join(', ')}`
+              : ''
           }; it posts nothing. Request a new approval. Nothing was posted.`,
       {
         ...base,
         approvalIds: [...lapsed],
         lapsed: true,
         ...(revokedLapses.size ? { approverRevoked: [...revokedLapses] } : {}),
+        ...(browserLapses.size
+          ? {
+              browserEnded: [...browserLapses],
+              lapseCode: APPROVER_BROWSER_ENDED,
+            }
+          : {}),
       }
     );
   }
@@ -4239,6 +4311,7 @@ export async function findCurrentApproval(
     const token = requireApproverToken(fyo);
     const check = await checkedWithRules(
       fyo,
+      token,
       signatureCheckOf(token, candidate.keyId, (t) =>
         signatureValid(t, candidate)
       ),

@@ -51,10 +51,12 @@ import { errorWords } from '../lib/pageState';
 import { provideSettingsRows } from '../lib/settingsRows';
 import { ownerAct } from '../lib/companies';
 import { when, whenBare, zoned } from '../lib/format';
-import { session, t, tn } from '../lib/session';
+import { leave } from '../lib/leave';
+import { isPasswordSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import OwnerAccount from '../components/OwnerAccount.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -107,6 +109,12 @@ const listState = computed(() =>
     ? 'ready'
     : 'empty'
 );
+
+/** Issue 414: from the key to the password just made. */
+function outToPassword() {
+  leave();
+  void router.push({ name: 'signin' });
+}
 
 // ------------------------------------------------------- the owner's name
 const settings = useLoad(async () => (await api.approvalSettings(token())).settings);
@@ -165,6 +173,8 @@ async function saveName(reason: string) {
       ...ownerAct(session.name, reason),
     });
     nameSaved.value = t('credentials.owner.saved', { name });
+    // Issue 414: the one signed in with the password is called so from now on.
+    if (isPasswordSignIn()) session.name = name;
     await settings.load();
   } catch (err) {
     nameError.value = handleError(err);
@@ -582,6 +592,14 @@ const queryText = (q: Record<string, unknown> | null) =>
       </template>
     </Notice>
 
+    <!-- Issue 414: the owner's own name and password, first: what a key
+         sign-in should do next is seen on a phone without scrolling. -->
+    <OwnerAccount
+      :start="route.query.focus === 'password'"
+      @made="settings.load({ keep: true })"
+      @sign-out="outToPassword"
+    />
+
     <!-- Task a5l (Product/UX ask 1, Q2): the owner's name and whom the
          agent drafts for, as Settings rows. The name is a change row: the
          row's reason is the one the save records; a name it can't take is
@@ -760,7 +778,7 @@ const queryText = (q: Record<string, unknown> | null) =>
                       v-if="c.doesNotCount === 'unverified'"
                       variant="outline"
                       size="sm"
-                      :disabled="cannotMake"
+                      :disabled="cannotMake || isPasswordSignIn()"
                       data-test="credentials-renew"
                       @click="askRevoke(c, true)"
                       >{{ t('credentials.renew') }}</Button
@@ -792,7 +810,12 @@ const queryText = (q: Record<string, unknown> | null) =>
       id-base="credentials-make"
       :title="t('credentials.make.title')"
     >
+      <!-- Issue 414: said here, not after the form is filled in. -->
+      <p v-if="isPasswordSignIn()" class="p-4 sm:p-6" data-test="key-itself">
+        {{ t('password.keyItself') }}
+      </p>
       <form
+        v-else
         class="p-4 sm:p-6 space-y-3"
         novalidate
         data-test="credentials-new"

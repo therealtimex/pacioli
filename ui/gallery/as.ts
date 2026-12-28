@@ -25,6 +25,8 @@ export interface SampleSession {
   owner: boolean;
   /** Issue 360: at the approval pages' own address, on their device. */
   device?: boolean;
+  /** Issue 414: the owner, signed in with their password. */
+  byPassword?: boolean;
   /** How many requests wait; null: not known (nothing shown). */
   waiting: number | null;
   lang?: Lang;
@@ -102,7 +104,12 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
       setup() {
         const view = who.companyView ?? COMPANY;
         Object.assign(session, {
-          token: who.signedOut ? null : 'gallery-sample',
+          token: who.signedOut
+            ? null
+            : who.byPassword
+            ? 'pacioli-owner-sample'
+            : 'gallery-sample',
+          wrongTries: 0,
           name: who.signedOut ? '' : who.name,
           role: who.role,
           credential: who.credential,
