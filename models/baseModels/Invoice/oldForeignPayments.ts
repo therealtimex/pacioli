@@ -27,6 +27,8 @@ export interface OldForeignPayments {
   paid: Money;
   /** The same in the invoice's currency, at its rate, rounded. */
   paidForeign: Money;
+  /** The invoice's total in its currency, and in the company's. */
+  total: { foreign: Money; base: Money };
 }
 
 /** What is left of an invoice with old payments, by its position. */
@@ -86,15 +88,19 @@ export async function oldForeignPayments(
     fields: ['currency', 'grandTotal', 'baseGrandTotal'],
     filters: { name },
   })) as Record<string, unknown>[];
-  const total = money(invoice?.baseGrandTotal).abs();
+  const total = {
+    foreign: money(invoice?.grandTotal).abs(),
+    base: money(invoice?.baseGrandTotal).abs(),
+  };
   return {
     payments: [...new Set(counted.map((row) => row.parent))].sort(),
     days: counted.map((row) => live.get(row.parent)!).sort(),
     paid,
-    paidForeign: total.isZero()
+    total,
+    paidForeign: total.base.isZero()
       ? fyo.pesa(0)
       : roundHalfAwayFromZero(
-          money(invoice.grandTotal).abs().mul(paid).div(total),
+          total.foreign.mul(paid).div(total.base),
           decimalsOf(invoice.currency)
         ),
   };
@@ -120,13 +126,30 @@ export async function leftBesideOldPayments(
     foreign,
     base,
     revaluedTooMuch: (await isRevalued(fyo, schemaName, name, asOf))
-      ? base.sub(
-          position.foreign.isZero()
-            ? zero
-            : foreign.mul(position.base).div(position.foreign)
-        )
+      ? rest.isPositive()
+        ? base.sub(foreign.mul(position.base).div(position.foreign))
+        : revaluedWhenPaid(position, old.total)
       : zero,
   };
+}
+
+/**
+ * What year-end rates still have in the books for an invoice with nothing
+ * left: the position's book value less its value at the invoice's own rate.
+ * What the old payments paid is in neither, so money that was paid twice isn't
+ * called a gain or loss of the rates. Below a cent of the invoice's currency
+ * it is only rounding.
+ */
+function revaluedWhenPaid(
+  position: InvoicePosition,
+  total: OldForeignPayments['total']
+): Money {
+  const zero = position.base.sub(position.base);
+  if (total.foreign.isZero()) return zero;
+  const atRate = (foreign: Money) => foreign.mul(total.base).div(total.foreign);
+  const much = position.base.sub(atRate(position.foreign));
+  const cent = zero.add(1 / 10 ** decimalsOf(position.currency));
+  return much.abs().lt(atRate(cent)) ? zero : much;
 }
 
 /** What to say of an invoice with nothing left: who paid it, and where. */

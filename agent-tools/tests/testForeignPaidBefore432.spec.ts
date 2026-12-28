@@ -16,6 +16,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -57,6 +58,12 @@ const approve = async (schemaName: string, name: string) => {
     reason: 'checked',
   };
   await decideApproval(fyo, id, decision, TOKEN);
+};
+const REJECT = {
+  decision: 'reject' as const,
+  approverId: 'human-1',
+  approverKind: 'human' as const,
+  reason: 'not so much',
 };
 const submit = (schemaName: string, name: string) =>
   write('submit_document', { schemaName, name });
@@ -328,6 +335,9 @@ for (const schemaName of [SALE, BILL]) {
     t.deepEqual((await draftPage(entry)).foreignPaidBefore, said, 'the draft');
     const approval = await ask(ENTRY, entry);
     t.deepEqual(approval.foreignPaidBefore ?? null, said, 'its approval');
+    await decideApproval(fyo, approval.id, REJECT, TOKEN);
+    const rejected = await read('get_approval', { id: approval.id });
+    t.notOk('foreignPaidBefore' in rejected, 'not once it is rejected');
 
     // In a batch, the second is judged after the first.
     const parts = [
@@ -346,6 +356,9 @@ for (const schemaName of [SALE, BILL]) {
       [[parts[1], '100.00', '4.64']],
       'a batch: the second one only'
     );
+    await decideBatch(fyo, batch.id, REJECT, TOKEN);
+    const decided = await read('get_batch_approval', { id: batch.id });
+    t.notOk('foreignPaidBefores' in decided, 'not once it is decided');
 
     await post(ENTRY, rest.journalEntry.name);
     const paidNow = await refused(
@@ -412,7 +425,31 @@ test('year-end rates leave them out and name them', async (t) => {
     await invoice(BILL),
     await invoice(SALE),
   ];
+  const [sameDay, twice, halfTwice] = [
+    await invoice(SALE),
+    await invoice(BILL),
+    await invoice(BILL),
+  ];
+  // Rates that were cancelled again don't count.
+  const undone = (await rates('25300', '2026-11-20')).journalEntry.name;
+  await post(ENTRY, undone);
+  const { approval } = await write('request_approval', {
+    schemaName: ENTRY,
+    name: undone,
+    action: 'cancel',
+  });
+  const yes = { ...REJECT, decision: 'approve' as const, reason: 'undo' };
+  await decideApproval(fyo, approval.id, yes, TOKEN);
+  await write('cancel_document', { schemaName: ENTRY, name: undone });
   await post(ENTRY, (await rates('25400', '2026-11-30')).journalEntry.name);
+  // Paid in Pacioli too, as older versions let it: all of it, and half.
+  for (const [name, amount] of [
+    [twice, '256.64'],
+    [halfTwice, '128.32'],
+  ]) {
+    await post(ENTRY, (await draft(BILL, name, amount)).journalEntry.name);
+    await oldPayment([{ schemaName: BILL, name, amount: 6416000 }]);
+  }
   const [late, plain] = [await invoice(SALE), await invoice(SALE)];
   await oldPayment([{ schemaName: SALE, name: counted, amount: 6416000 }]);
   await oldPayment([{ schemaName: BILL, name: part, amount: 1300000 }]);
@@ -433,6 +470,11 @@ test('year-end rates leave them out and name them', async (t) => {
     date: '2027-01-05',
   });
   const fresh = await paid(BILL, 1300000);
+  await oldPayment([{ schemaName: SALE, name: sameDay, amount: 6416000 }], {
+    date: '2026-11-30',
+  });
+  const never = await paid(SALE, 6416000);
+  const uneven = await paid(BILL, 1300100);
 
   const again = await refused(
     'create_draft_payment',
@@ -492,7 +534,26 @@ test('year-end rates leave them out and name them', async (t) => {
     t.notOk(note(name).includes(alreadyPaid), note(name));
     t.ok(note(name).includes(`what ${paidLater[n]} paid later`), 'and which');
   }
-  t.equal(figures(mixed)[5], 'mixed');
+  t.deepEqual(
+    figures(mixed),
+    ['0.00', '102656', undefined, day, '102656', 'mixed'],
+    'two payments, before and after'
+  );
+  t.equal(figures(sameDay)[5], 'before', 'paid on the day of the rates');
+  t.deepEqual(
+    figures(uneven.name),
+    ['204.64', '5115900', '-102420', undefined, undefined, undefined],
+    'without earlier rates, a rounding is no loss of theirs'
+  );
+  // The supplier has the money twice: that is no gain or loss of the rates.
+  for (const name of [twice, never.name])
+    t.notOk(told.has(name) || lines.includes(name), `${name}: nothing to say`);
+  // 3,259,328 is in the books for the half at 25,400; 3,208,000 at 25,000.
+  t.deepEqual(
+    [figures(halfTwice)[0], ...figures(halfTwice).slice(2)],
+    ['0.00', undefined, day, '-51328', 'before'],
+    'half of it paid twice: only what the rates left'
+  );
   t.notOk(note(mixed).includes(alreadyPaid), note(mixed));
 
   const listed = new Map((await monthEnd()).map((x) => [x.name, x]));
@@ -506,6 +567,14 @@ test('year-end rates leave them out and name them', async (t) => {
     out.leftOut,
     'the approval names them'
   );
+  // Rates of accounts only have nothing to do with invoices.
+  const basis = (await fyo.getValue(ENTRY, entry, 'revaluationBasis')) as Any;
+  const { invoices: _, ...accountsOnly } = JSON.parse(basis);
+  const keep = (revaluationBasis: string) =>
+    fyo.db.update(ENTRY, { name: entry, revaluationBasis });
+  await keep(JSON.stringify(accountsOnly));
+  t.notOk('foreignPaidBefore' in (await draftPage(entry)), 'accounts only');
+  await keep(basis);
   await approve(ENTRY, entry);
   await submit(ENTRY, entry);
   const now = new Map((await monthEnd()).map((x) => [x.name, x]));
