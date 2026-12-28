@@ -24,7 +24,7 @@ export const READ_AGAIN: ReadonlySet<string> = new Set([
   ...['accounting-books', 'document', 'bank', 'card-clearing', 'month-end'],
   ...['fixed-assets', 'schedules', 'group-accounts', 'dimensions'],
   ...['budgets', 'project-comparison', 'note-totals', 'recurring-open'],
-  ...['changed-invoices', 'control-findings'],
+  ...['changed-invoices', 'open-amounts', 'control-findings'],
   // Customers, suppliers and stock
   ...['party-statement', 'overdue', 'collections', 'collections-party'],
   ...['quotes', 'quote', 'orders', 'order', 'customer-loyalty'],
@@ -49,7 +49,7 @@ export const READ_AGAIN: ReadonlySet<string> = new Set([
  */
 export const STAYS: ReadonlySet<string> = new Set([
   ...['device', 'companies', 'agent-key', 'credentials', 'approval-rules'],
-  ...['passkeys', 'till-cashiers', 'till-sessions', 'till-session'],
+  ...['passkeys', 'till-sessions', 'till-session'],
   ...['activity', 'csv-imports', 'contacts', 'lead', 'tax-templates'],
   ...['loyalty', 'pricing', 'prices', 'price-list', 'vnd-rates'],
   ...['einvoices', 'einvoice', 'statutory-forms', 'shareholders', 'partners'],
