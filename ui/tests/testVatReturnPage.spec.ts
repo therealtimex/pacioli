@@ -1333,6 +1333,41 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
       p.unmount();
     }
   }
+  // Recorded as filed with other figures: the record is said, no version.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const as of ['before', 'other'] as const) {
+      p = await sheet(
+        {
+          ...VAT_RETURN_TOO_LITTLE,
+          changes: {
+            ...VAT_RETURN_TOO_LITTLE.changes!,
+            recorded: {
+              as,
+              filed: { 40: '1234567.00', 43: '0.00' },
+              now: { 40: '7654321.00', 43: '0.00' },
+            },
+          },
+        },
+        lang
+      );
+      const said = p.text('vat-return-changes');
+      t.match(
+        said,
+        /1[.,\s]234[.,\s]567.*7[.,\s]654[.,\s]321/s,
+        `${lang} ${as}`
+      );
+      t.doesNotMatch(
+        said,
+        /0\.4\.42|[{}]|vatReturn\./,
+        'no version, whole words'
+      );
+      t.equal(p.one('vat-return-changes-lines'), null, 'no lines of a version');
+      const now = p.text('vat-return-changes-now');
+      if (lang === 'en')
+        t.match(now, as === 'other' ? /Compare these/ : /too little VAT/);
+      t.ok(now, 'what to do');
+      p.unmount();
+    }
   const v = await import('../src/lib/vatReturn');
   t.equal(
     v.vatReturnCsv(VAT_RETURN_CHANGED),

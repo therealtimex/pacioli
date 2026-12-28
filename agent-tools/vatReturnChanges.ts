@@ -26,6 +26,8 @@ import type {
 } from 'reports/vn/vatInvoiceList';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
+import { returnPossibleSince } from './vat/numbersGiven';
+import { RecordedBeside, recordedWords } from './vat/recordedAs';
 import { namedDocuments } from './vatReturnSides';
 import { postedAt } from 'models/inventory/receiptBilling';
 
@@ -106,6 +108,8 @@ export interface VatReturnChanges {
   paidMonthToo?: true;
   /** [43] by this period's own change, when only that changed. */
   carried?: { before: string; now: string };
+  /** It is recorded as filed, with other figures than now. */
+  recorded?: RecordedBeside;
   /** [22] differs too: an earlier period's change, left out of `effect`. */
   carriedForwardChanged?: true;
   message: string;
@@ -137,16 +141,22 @@ const causeWords = (c: VatReturnChangeCause): string => {
   }
 };
 
+/** Recorded with other figures than either: no amount can be said. */
+const ASK_WHAT_TO_CORRECT =
+  'Compare these invoices with the return that was filed, and ask the accountant soon what has to be corrected, before the tax office announces an inspection.';
+
 /** The comparison's words for the agent; the page has its own. */
-function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
-  const { period, version, amount } = c;
-  const what = `This version counts invoices that earlier versions left out or put on other lines, so ${period} has changed: ${c.causes
-    .map(causeWords)
-    .join(
-      '; '
-    )}. "Before" is what version ${version} would have shown. It isn't a record of what was filed.`;
-  const first =
-    "If this return isn't filed yet, use the new figures. If it is, compare them with the return that was filed: if these invoices were added by hand then, there may be nothing left to correct.";
+function changesMessage(c: Omit<VatReturnChanges, 'message'>): string {
+  const { period, version, amount, recorded } = c;
+  const causes = c.causes.map(causeWords).join('; ');
+  const what = recorded
+    ? `${recordedWords(
+        recorded
+      )} It counts invoices that earlier versions left out or put on other lines, which can be why: ${causes}.`
+    : `This version counts invoices that earlier versions left out or put on other lines, so ${period} has changed: ${causes}. "Before" is what version ${version} would have shown. It isn't a record of what was filed.`;
+  const first = recorded
+    ? ''
+    : "If this return isn't filed yet, use the new figures. If it is, compare them with the return that was filed: if these invoices were added by hand then, there may be nothing left to correct.";
   const then = {
     tooLittle: `If they were missing, ${String(
       amount
@@ -168,11 +178,12 @@ function messageOf(c: Omit<VatReturnChanges, 'message'>): string {
     both: 'This period has changes in both sales and purchase VAT, and they may have to be corrected in different returns. If it is filed, ask the accountant how to correct each.',
   };
   const earlier = `[22] from the books has changed too, because of an earlier period: see ${EARLIER_PERIOD_CHANGED}. What follows is about ${period} alone.`;
+  const other = recorded?.as === 'other';
   return [
     what,
-    first,
+    ...(first ? [first] : []),
     ...(c.carriedForwardChanged ? [earlier] : []),
-    ...(c.effect ? [then[c.effect]] : []),
+    ...(other ? [ASK_WHAT_TO_CORRECT] : c.effect ? [then[c.effect]] : []),
     ...(c.otherChanges
       ? [
           'This period has other changes too, and each may have to be corrected in a different return. If it is filed, ask the accountant soon.',
@@ -255,7 +266,8 @@ export const was22Words = (
   now: string,
   higher: boolean,
   reasons: Was22Reason[],
-  money: (v: Units) => string
+  money: (v: Units) => string,
+  recorded?: RecordedBeside
 ) => {
   const said = reasons.map((r) => {
     const x = money(r.amount);
@@ -276,9 +288,14 @@ export const was22Words = (
         return `They took off ${x} of VAT on suppliers' credit notes twice: until the supplier pays the company back, it waits on an account that counts in [22] itself, such as 1331-01.`;
     }
   });
-  return `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(
+  const what = `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(
     ' '
-  )} "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
+  )}`;
+  if (recorded)
+    return `${what} ${recordedWords(
+      recorded
+    )} Ask the accountant soon whether it needs a supplementary return, the first such period first. If one has been filed since, record that too.`;
+  return `${what} "Before" isn't a record of what was filed, so ask the owner. If this period was filed with the ${
     higher
       ? 'higher figure, too little VAT may have been paid, or too much carried forward: ask the accountant soon'
       : 'lower figure, too much VAT may have been paid, or too little carried forward: ask the accountant'
@@ -409,7 +426,17 @@ export function vatReturnChanges(
       ? { carried: { before: money(before.v43), now: money(own.v43) } }
       : {}),
   };
-  return { ...out, message: messageOf(out) };
+  return { ...out, message: changesMessage(out) };
+}
+
+/** The same for a period recorded as filed, in its own words. */
+export function withRecord(
+  { message, ...changes }: VatReturnChanges,
+  recorded: RecordedBeside | null
+): VatReturnChanges {
+  if (!recorded) return { ...changes, message };
+  const out = { ...changes, recorded };
+  return { ...out, message: changesMessage(out) };
 }
 
 /** The moment this file began to count by `rules`, or null. */
@@ -440,7 +467,8 @@ export function shownUntil(
 
 /**
  * That day for this file. Null: none, as the file was made with these rules
- * (nothing was posted before they came).
+ * (nothing was posted before they came), or its accounts for VAT got their
+ * numbers later (issue 419).
  */
 export async function shownBeforeUntil(
   fyo: Fyo,
@@ -456,6 +484,9 @@ export async function shownBeforeUntil(
     limit: 1,
   })) as { created?: string }[];
   if (!first?.created || !(new Date(first.created) < updated)) return null;
+  // Nor had a version before a return to show, without the accounts for it.
+  const possible = await returnPossibleSince(fyo);
+  if (possible && possible >= updated) return null;
   const { timeZone } = await companyTimeZone(fyo);
   return shownUntil(updated, timeZone, quarterly);
 }
