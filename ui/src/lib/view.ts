@@ -996,6 +996,12 @@ export interface Batch extends RulesView {
     name: string;
     countsAsPaid: CountsAsPaid;
   }[];
+  /** Issue 420: display only. */
+  heldTaxNotesIn?: {
+    schemaName: string;
+    name: string;
+    heldTaxNotes: HeldTaxNotes;
+  }[];
   /** Issue 432: display only. */
   foreignPaidBefores?: {
     schemaName: string;
@@ -1302,6 +1308,14 @@ export interface CountsAsPaid {
   date: string;
   earlierMonth: boolean;
   needs: string | null;
+  note: string;
+}
+/** Issue 420: a settlement of invoices whose tax waited for the payment. */
+export interface HeldTaxNotes {
+  back: { amount: string; from: string; to: string }[];
+  invoices: { schemaName: string; name: string }[];
+  date: string;
+  unknown: { schemaName: string; name: string; payments: string[] }[];
   note: string;
 }
 /** Issue 432: foreign invoices with a payment that Frappe Books recorded. */
@@ -1789,6 +1803,8 @@ export interface Approval extends RulesView {
   countsAsPaid?: CountsAsPaid;
   /** Issue 432: display only. */
   foreignPaidBefore?: ForeignPaidBefore;
+  /** Issue 420: display only. */
+  heldTaxNotes?: HeldTaxNotes;
   depreciationLeftOut?: DepreciationLeftOut;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];

@@ -1328,6 +1328,8 @@ export interface ApprovalView extends RulesView {
   countsAsPaid?: CountsAsPaidView;
   /** Issue 432: Frappe Books recorded a payment on its foreign invoice. Display only. */
   foreignPaidBefore?: ForeignPaidBeforeView;
+  /** Issue 420: tax that comes back, or that Pacioli can't tell. */
+  heldTaxNotes?: HeldTaxNotesView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
   /**
@@ -2033,6 +2035,18 @@ export interface WriteOffOntoView {
   amount: string;
   /** The account would show too much by `amount`; false: too little. */
   tooHigh: boolean;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 420: a settlement of invoices whose tax waited for the payment. */
+export interface HeldTaxNotesView {
+  /** Tax it moves back, as earlier payments moved too much, for `invoices`. */
+  back: { amount: string; from: string; to: string }[];
+  invoices: { schemaName: string; name: string }[];
+  date: string;
+  /** How much still waits isn't known: `payments` settled several together. */
+  unknown: { schemaName: string; name: string; payments: string[] }[];
   /** For the agent. */
   note: string;
 }

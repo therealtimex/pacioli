@@ -11762,6 +11762,26 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'heldTaxNotes.back.title':
+      'This also moves tax back',
+    'heldTaxNotes.back.line':
+      '{invoices}: earlier payments moved too much tax, so this moves tax back on {date}: {moves}.',
+    'heldTaxNotes.back.next':
+      'Look at the tax return for the month in which too much was moved.',
+    'heldTaxNotes.back.filed':
+      'Filed with that amount: ask your accountant before you approve this. That return may have to be corrected.',
+    'heldTaxNotes.back.without':
+      'Filed without it: the amount moved back doesn’t belong on a return either. Show it to your accountant.',
+    'heldTaxNotes.back.notFiled':
+      'Not filed yet: leave both amounts in. If both are in the same return, they cancel out.',
+    'heldTaxNotes.back.corrected':
+      'If your accountant has corrected it already with an entry that isn’t linked to the invoice, don’t approve this. That entry has to be cancelled first, or reversed if its month is locked, and made again with the link.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli can’t tell how much tax still waits',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: several invoices were paid together with {payments}, and nothing says how much tax was moved for which.',
+    'heldTaxNotes.unknown.next':
+      'So this may move too much or too little tax. Ask your accountant to compare the invoice with its payments before you file the tax return for the month of this payment.',
     'countsAsPaid.one.less':
       '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
     'countsAsPaid.many.less':

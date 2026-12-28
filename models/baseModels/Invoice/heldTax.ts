@@ -53,6 +53,7 @@ import {
 import { JournalReferenceError } from '../JournalEntry/journalReference';
 import type { Invoice } from './Invoice';
 import { foreignBaseAmounts, foreignInvoicePosition } from './foreignInvoice';
+import { leftBesideOldPayments } from './oldForeignPayments';
 import { vatInCostOf } from './vatInCost';
 
 export type HeldTaxMove = {
@@ -356,17 +357,66 @@ const isSelf = (self: SettlingDoc, schemaName: string, name: unknown) =>
   !!self.name && self.schemaName === schemaName && self.name === name;
 
 /**
+ * What each old payment moved, by its name: for one reading of many invoices,
+ * as each of its invoices needs all of them (`wholeForEach`).
+ */
+export type OldPaymentsRead = Map<string, Map<string, HeldTaxMove[]> | null>;
+
+/**
+ * Issue 420: what a payment moved for each of its invoices, by
+ * `schemaName:name`, that doesn't name them on its tax rows (`own`). Frappe Books moved the whole tax
+ * of each invoice of a payment, however little it paid. Pacioli, before its
+ * rows named the invoice, moved shares, never more than the whole. So where the
+ * rows come to the whole tax of all its invoices, each moved its own whole tax,
+ * whoever made it. Null where they don't: then its part isn't known.
+ */
+async function wholeForEach(
+  fyo: Fyo,
+  own: Row[],
+  settles: Row[]
+): Promise<Map<string, HeldTaxMove[]> | null> {
+  const left = new Map<string, Money>();
+  const less = (paymentAccount: unknown, account: unknown, amount: Money) => {
+    const key = heldTaxPairKey(String(paymentAccount), String(account));
+    left.set(key, (left.get(key) ?? fyo.pesa(0)).sub(amount));
+  };
+  const each = new Map<string, HeldTaxMove[]>();
+  for (const row of settles) {
+    const [schemaName, name] = [
+      String(row.referenceType),
+      String(row.referenceName),
+    ];
+    if (!(await fyo.db.exists(schemaName, name))) return null;
+    const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+    const moves = await heldTaxMovesOf(fyo, doc);
+    for (const move of moves)
+      less(move.payment_account, move.account, move.amount);
+    const key = `${schemaName}:${name}`;
+    each.set(key, [...(each.get(key) ?? []), ...moves]);
+  }
+  for (const r of own)
+    less(r.account, r.from_account, money(fyo, r.amount).neg());
+  // An invoice's tax is rounded in the books, and Frappe Books' rows weren't.
+  return [...left.values()].every((m) =>
+    atMostHalfAUnit(fyo, m.div(settles.length))
+  )
+    ? each
+    : null;
+}
+
+/**
  * What the invoice's live settlements other than `self` moved, and the entries
  * that correct them (issue 353), per (payment account, tax account), posted
  * and pending in a batch; `moves` is what settling it in full moves. Null when
- * a payment posted before issue 229 settles it with other invoices, so its
- * part isn't known.
+ * a payment posted before issue 229 settles it with other invoices, and
+ * `wholeForEach` can't tell its part.
  */
 export async function heldTaxMoved(
   fyo: Fyo,
   invoice: { schemaName: string; name: string },
   self: SettlingDoc,
-  moves: HeldTaxMove[]
+  moves: HeldTaxMove[],
+  read: OldPaymentsRead = new Map()
 ): Promise<Map<string, Money> | null> {
   const moved = new Map<string, Money>();
   const add = (paymentAccount: string, account: string, amount: Money) => {
@@ -433,7 +483,19 @@ export async function heldTaxMoved(
               )
           );
           if (settles.size !== 1) {
-            return null;
+            const each = read.has(name)
+              ? read.get(name)!
+              : await wholeForEach(
+                  fyo,
+                  own,
+                  fors.filter((f) => f.parent === name)
+                );
+            read.set(name, each);
+            if (!each) return null;
+            for (const m of each.get(`${invoice.schemaName}:${invoice.name}`) ??
+              [])
+              add(m.payment_account, m.account, m.amount);
+            break;
           }
         }
         add(String(r.account), String(r.from_account), money(fyo, r.amount));
@@ -564,7 +626,10 @@ export async function settledBefore(
         : undefined,
       pendingSettlements(fyo)
     );
-    const owed = position ? position.foreign : total;
+    // Issue 432: what Frappe Books' payments settled isn't in the position, and
+    // without it no payment would be the last.
+    const left = await leftBesideOldPayments(fyo, schemaName, name, position);
+    const owed = left?.foreign ?? position?.foreign ?? total;
     const before = total.sub(owed);
     return { total, before: before.isNegative() ? zero : before };
   }
@@ -592,6 +657,26 @@ export function atMostHalfAUnit(
   if (decimals === undefined) return rest.isZero();
   const unit = fyo.pesa(1).div(10 ** decimals);
   return !rest.abs().mul(2).gt(unit);
+}
+
+/**
+ * The pairs of accounts (`heldTaxPairKey`) on which the document's own held
+ * tax is below zero, as for tax withheld or a credit note. Its settlement
+ * moves an amount below zero there, and one above zero takes tax back.
+ */
+export async function heldTaxBelowZero(
+  fyo: Fyo,
+  { schemaName, name }: { schemaName: string; name: string }
+): Promise<Set<string>> {
+  const own = new Map<string, Money>();
+  if (await fyo.db.exists(schemaName, name)) {
+    const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+    for (const move of await heldTaxMovesOf(fyo, doc)) {
+      const key = heldTaxPairKey(move.payment_account, move.account);
+      own.set(key, (own.get(key) ?? fyo.pesa(0)).add(move.amount));
+    }
+  }
+  return new Set([...own].filter(([, m]) => m.isNegative()).map(([k]) => k));
 }
 
 /** `share`, but no more than `waits` of a tax, which may be below zero. */
