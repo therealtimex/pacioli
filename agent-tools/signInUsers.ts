@@ -9,12 +9,19 @@
  * (signInsBeside.ts): an older row put back has a good signature too.
  *
  * In a copy of a company nobody's password counts, and no browser's key.
+ *
+ * An approver's account counts for nothing before the owner said that it is
+ * them (`waitingOf`): their browser's key opens one answer, whether it still
+ * waits. Asked at every lookup from memory, and at deciding and posting from
+ * the file (`waitingInFile`).
  */
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { companyCopy } from './companyCopy';
-import { withTheQueue } from './lastRead';
+import { passkeyMode } from './approvalRules';
+import { AgentToolError } from './errors';
+import { lastRead, withTheQueue } from './lastRead';
 import { principalKey } from './selfApproval';
 import { rowSignature, sameSignature } from './signInRow';
 import {
@@ -90,8 +97,32 @@ export const browserRows = async (fyo: Fyo, id?: string) =>
 
 export const userSignature = (key: string, row: UserRow): string =>
   rowSignature(key, 'sign-in-user-1', USER_FIELDS, row);
-export const browserSignature = (key: string, row: BrowserRow): string =>
-  rowSignature(key, 'sign-in-browser-1', BROWSER_FIELDS, row);
+/**
+ * Issue 414 (339177b3's S2-1): an approver's browser is signed under a tag of
+ * its own. Versions 0.4.76 and 0.4.77 take a browser of any role and would let
+ * one that waits for the owner's tap decide; with this tag they refuse it. The
+ * owner's, a viewer's and a cashier's browsers keep the tag they had.
+ */
+export const browserSignature = (
+  key: string,
+  row: BrowserRow,
+  isApprovers = false
+): string =>
+  rowSignature(
+    key,
+    isApprovers ? 'sign-in-approver-browser-1' : 'sign-in-browser-1',
+    BROWSER_FIELDS,
+    row
+  );
+
+/** The sign-ins (APC-…) of approvers, as the file says now. */
+export async function approverSignIns(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+    fields: ['name'],
+    filters: { credentialKind: 'approver' },
+  })) as { name: unknown }[];
+  return new Set(rows.map((r) => String(r.name)));
+}
 
 /** Whether this key signed the row as it stands. */
 export const isUserSigned = (key: string, row: UserRow): boolean =>
@@ -117,14 +148,17 @@ export const ENDING_ACTS = [
 
 const KEEPS_APPROVED = new Set(['user_password_set', 'user_passphrase']);
 
+const actsOf = async (fyo: Fyo, actions: string[]) =>
+  (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['action', 'detail'],
+    filters: { action: ['in', actions] },
+  })) as { action: string; detail: unknown }[];
+
 /** What the acts say ended, and of it what the owner ended (`lapsing`). */
 async function recordedEnds(
   fyo: Fyo
 ): Promise<{ ended: Set<string>; lapsing: Set<string> }> {
-  const acts = (await fyo.db.getAllRaw('ApproverAction', {
-    fields: ['action', 'detail'],
-    filters: { action: ['in', ENDING_ACTS] },
-  })) as { action: string; detail: unknown }[];
+  const acts = await actsOf(fyo, ENDING_ACTS);
   const ended = new Set<string>();
   const lapsing = new Set<string>();
   for (const { action, detail } of acts)
@@ -132,6 +166,7 @@ async function recordedEnds(
       const its = JSON.parse(String(detail)) as {
         ended?: unknown;
         isOwnSignOut?: unknown;
+        isNotThem?: unknown;
         signedOut?: unknown;
       };
       // Signed out before the account was made anew: ended already.
@@ -141,8 +176,12 @@ async function recordedEnds(
       for (const id of its.ended) {
         ended.add(String(id));
         // Neither the person's own sign-out nor their own new password; nor a
-        // forgotten one, for which the owner gave a new passphrase.
-        if (!KEEPS_APPROVED.has(action) && its.isOwnSignOut !== true)
+        // forgotten one, for which the owner gave a new passphrase: unless
+        // somebody else had that sign-in.
+        if (
+          its.isNotThem === true ||
+          (!KEEPS_APPROVED.has(action) && its.isOwnSignOut !== true)
+        )
           lapsing.add(String(id));
       }
     } catch {
@@ -151,12 +190,59 @@ async function recordedEnds(
   return { ended, lapsing };
 }
 
+/** Once the owner has seen the number on that person's screen. */
+export const USER_CONFIRM = 'user_confirm';
+/** How long an approver's first sign-in waits for the owner. */
+export const TAP_LIVES = 24 * 3_600_000;
+
+/** What binds the owner's "Yes" to an account; a new passphrase makes another. */
+const confirmKey = (of: { name: unknown; signIn: unknown; keyId: unknown }) =>
+  [of.name, of.signIn, of.keyId].map(String).join('\n');
+
+/**
+ * The accounts that these acts confirm as an approver's. That the owner has
+ * seen a viewer's or cashier's first sign-in (`seen`) confirms nobody.
+ */
+function confirmsIn(acts: { detail: unknown }[]): Set<string> {
+  const out = new Set<string>();
+  for (const { detail } of acts)
+    try {
+      const recorded = JSON.parse(String(detail)) as Record<string, unknown>;
+      if (recorded.role !== 'approver' || recorded.seen !== undefined) continue;
+      const { user, signIn, keyId } = recorded;
+      if (user && signIn && keyId)
+        out.add(confirmKey({ name: user, signIn, keyId }));
+    } catch {
+      // Damaged: it confirms nobody.
+    }
+  return out;
+}
+
+/** The sign-ins whose long key an act ended, whoever recorded it. */
+function keyEndsIn(acts: { detail: unknown }[]): Set<string> {
+  const out = new Set<string>();
+  for (const { detail } of acts)
+    try {
+      const { signIn } = JSON.parse(String(detail)) as { signIn?: unknown };
+      if (typeof signIn === 'string') out.add(signIn);
+    } catch {
+      // Damaged: the list beside the file still ends it.
+    }
+  return out;
+}
+
 interface Loaded {
   users: Map<string, UserRow>;
   browsers: Map<string, BrowserRow>;
   ended: Set<string>;
   lapsing: Set<string>;
+  confirmed: Set<string>;
+  keyEnds: Set<string>;
   isCopy: boolean;
+  /** Asked each time, as `isCopy`: before a passkey of the owner's nobody's. */
+  passkeysOn: boolean;
+  /** Asked each time too: whose browsers are signed as an approver's. */
+  approverSignIns: Set<string>;
 }
 const loaded = new WeakMap<Fyo, Loaded>();
 
@@ -175,12 +261,34 @@ export async function loadUsers(fyo: Fyo): Promise<void> {
         users: byId(await userRows(fyo)),
         browsers: byId(await browserRows(fyo)),
         ...(await recordedEnds(fyo)),
+        confirmed: confirmsIn(await actsOf(fyo, [USER_CONFIRM])),
+        keyEnds: keyEndsIn(await actsOf(fyo, ['own_key_end'])),
         isCopy: true,
+        passkeysOn: true,
+        approverSignIns: new Set(),
       });
     });
   const state = await companyCopy(fyo);
-  loaded.get(fyo)!.isCopy = !!state.mark || !!state.undecided;
+  const l = loaded.get(fyo)!;
+  l.isCopy = !!state.mark || !!state.undecided;
+  // Only an approver's password asks for it: without one, no reading.
+  const hasApprover =
+    l.confirmed.size > 0 || [...l.users.values()].some((r) => r.checkNumber);
+  // From the queue, or as read last (refreshed after every write): a sign-in
+  // runs beside the queue.
+  l.passkeysOn =
+    hasApprover && (await lastRead(fyo, 'passkeyMode', () => passkeyMode(fyo)));
+  l.approverSignIns = await lastRead(fyo, 'approverSignIns', () =>
+    approverSignIns(fyo)
+  );
 }
+
+/** Signed by this key as it stands, under the tag of its person's role. */
+const isBrowserSigned = (l: Loaded, key: string, row: BrowserRow): boolean =>
+  sameSignature(
+    browserSignature(key, row, l.approverSignIns.has(String(row.signIn))),
+    row.signature
+  );
 
 /** As they are stored now, after an act of this program. */
 export function noteUser(fyo: Fyo, row: UserRow): void {
@@ -199,6 +307,27 @@ export function noteEnded(fyo: Fyo, ids: string[], isEnded = true): void {
 /** Of these, those that hadn't ended yet: what a failed write puts back. */
 export const notEndedYet = (fyo: Fyo, ids: string[]): string[] =>
   ids.filter((id) => !loaded.get(fyo)?.ended.has(id));
+
+/** The owner said that it is them, as it is written now. */
+export function noteConfirmed(fyo: Fyo, row: UserRow): void {
+  loaded.get(fyo)?.confirmed.add(confirmKey(row));
+}
+/** The long key of this sign-in ends; `isEnded` false: the write failed. */
+export function noteKeyEnd(fyo: Fyo, signIn: string, isEnded = true): void {
+  const list = loaded.get(fyo)?.keyEnds;
+  if (isEnded) list?.add(signIn);
+  else list?.delete(signIn);
+}
+/** Whether an act ended this sign-in's long key, from memory. */
+export const isKeyEndNoted = (fyo: Fyo, signIn: string): boolean =>
+  !!loaded.get(fyo)?.keyEnds.has(signIn);
+/** The same as the file says it now, or said it when it was read. */
+export const isKeyEndRecorded = async (
+  fyo: Fyo,
+  signIn: string
+): Promise<boolean> =>
+  isKeyEndNoted(fyo, signIn) ||
+  keyEndsIn(await actsOf(fyo, ['own_key_end'])).has(signIn);
 
 /** The owner ended these: what was approved there and hasn't posted lapses. */
 export function noteLapsing(fyo: Fyo, browsers: string[]): void {
@@ -249,7 +378,7 @@ export async function droppedBrowser(
       row.signIn === (a.approverCredential ?? OWNER_SIGN_IN) &&
       madeTime(row) <= decidedAt &&
       verifiesWith(String(row.name)) &&
-      sameSignature(browserSignature(key, row), row.signature)
+      isBrowserSigned(l, key, row)
   );
   if (fits.length !== 1) return null;
   const found = String(fits[0].name);
@@ -293,6 +422,95 @@ export function accountOf(
   return all.length === 1 ? all[0] : null;
 }
 
+/**
+ * Why an approver who signs in with a password still waits for the owner:
+ * - `tap`: nobody has said yet that it is them.
+ * - `peopleConfirmed`: with passkeys on, the owner's passkey has to stand
+ *   behind each person.
+ */
+export interface Waiting {
+  /**
+   * `tap`: the owner's Yes to their sign-in (or a new password not chosen
+   * yet); `noPassword`: they have none now (after the owner's No, or in a copy
+   * of the company), so nothing can be confirmed until they get a new one;
+   * `peopleConfirmed`: passkeys are on, which this version can't confirm.
+   */
+  why: 'tap' | 'peopleConfirmed' | 'noPassword';
+  user: string;
+  /** Four digits, on their screen and on the owner's page; nowhere else. */
+  number: string | null;
+  since: string | null;
+  /** Then it ends by itself. */
+  until: string | null;
+}
+
+const isConfirmed = (row: UserRow, confirms: Set<string>): boolean =>
+  !row.isTemporary && !!row.confirmedAt && confirms.has(confirmKey(row));
+
+/** What an account waits for: it has a password, so never `noPassword`. */
+export type AccountWaiting = Waiting & {
+  why: Exclude<Waiting['why'], 'noPassword'>;
+};
+function waitingBy(
+  row: UserRow,
+  confirms: Set<string>,
+  passkeysOn: boolean
+): AccountWaiting | null {
+  const isTapped = isConfirmed(row, confirms);
+  if (isTapped && !passkeysOn) return null;
+  const at = new Date(String(row.setAt)).getTime();
+  const isRead = !Number.isNaN(at);
+  return {
+    why: passkeysOn ? 'peopleConfirmed' : 'tap',
+    user: String(row.name),
+    number: !passkeysOn && row.checkNumber ? String(row.checkNumber) : null,
+    since: isRead ? new Date(at).toISOString() : null,
+    // A time that can't be read has passed.
+    until: isTapped
+      ? null
+      : new Date((isRead ? at : 0) + TAP_LIVES).toISOString(),
+  };
+}
+
+/** Whether this approver's account waits, from memory. `loadUsers` first. */
+export function waitingOf(fyo: Fyo, account: UserRow): AccountWaiting | null {
+  const l = loaded.get(fyo);
+  // Not read: then nobody has said anything.
+  return waitingBy(account, l?.confirmed ?? new Set(), l?.passkeysOn ?? true);
+}
+/** Nobody answered in its 24 hours: it ends, and a new passphrase is needed. */
+export const isTapLate = (w: Waiting | null, now = Date.now()): boolean =>
+  !!w?.until && !(Date.parse(w.until) > now);
+
+/**
+ * The same, from the file as it is now, for deciding and posting. Without one
+ * account that counts they wait too: for a new one, and its tap.
+ */
+export async function waitingInFile(
+  fyo: Fyo,
+  key: string,
+  signIn: string
+): Promise<Waiting | null> {
+  const rows = (await userRows(fyo)).filter(
+    (r) => r.signIn === signIn && !r.endedAt && isUserSigned(key, r)
+  );
+  // 339177b3's S3-6: no password now, after a No or in a copy: no number
+  // can come for it, so it isn't `tap`.
+  if (rows.length !== 1)
+    return {
+      why: (await passkeyMode(fyo)) ? 'peopleConfirmed' : 'noPassword',
+      user: '',
+      number: null,
+      since: null,
+      until: null,
+    };
+  return waitingBy(
+    rows[0],
+    confirmsIn(await actsOf(fyo, [USER_CONFIRM])),
+    await passkeyMode(fyo)
+  );
+}
+
 /** The browsers in which this user is signed in now, the newest first. */
 export function browsersOf(
   fyo: Fyo,
@@ -321,7 +539,7 @@ function browserStands(
   return (
     !row.endedAt &&
     !l.ended.has(String(row.name)) &&
-    sameSignature(browserSignature(key, row), row.signature) &&
+    isBrowserSigned(l, key, row) &&
     !isKeptAsEnded(String(row.tokenDigest)) &&
     // A time that can't be read compares as false: it doesn't count.
     now - seenAt(row, now) < BROWSER_LIVES
@@ -439,4 +657,24 @@ function browserWith(
     signIn,
     signedInAt: madeTime(found),
   };
+}
+
+/**
+ * Issue 414 (339177b3's S2-2, Lead): with passkeys on, this version can't
+ * confirm an approver who signs in with a password (that is U3.2), so none is
+ * made or given one: they would wait, and could neither read nor approve.
+ */
+export const APPROVER_PASSWORD_PASSKEYS = 'APPROVER_PASSWORD_PASSKEYS';
+export async function refuseApproverPassword(
+  fyo: Fyo,
+  name: string | null
+): Promise<void> {
+  if (!(await passkeyMode(fyo))) return;
+  throw new AgentToolError(
+    'CONFLICT',
+    `Passkeys are on in this company, and this version of Pacioli can't yet confirm an approver who signs in with a password: ${
+      name ?? 'they'
+    } would sign in and wait, and could neither read nor approve. Nothing was made. Give them a long key instead.`,
+    { reason: APPROVER_PASSWORD_PASSKEYS }
+  );
 }

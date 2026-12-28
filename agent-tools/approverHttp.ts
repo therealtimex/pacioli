@@ -2978,7 +2978,8 @@ async function listAll(
  */
 export type ApproverWho =
   | { kind: 'owner'; browser?: OwnerBrowser }
-  | { kind: 'approver'; id: string; fullName: string };
+  /** Issue 414: `browser` (SIB-…) if they gave their password there. */
+  | { kind: 'approver'; id: string; fullName: string; browser?: string };
 export type ReaderWho =
   | ApproverWho
   | { kind: 'viewer'; id: string; fullName: string };
@@ -3221,9 +3222,14 @@ export function authorizeCredential(headers: IncomingMessage['headers']): {
             "This approver sign-in was revoked or isn't known: ask the owner for a new one."
           );
     }
+    const { kind, id, fullName } = person;
+    const browser = found?.browser;
     return {
       token,
-      who: { kind: person.kind, id: person.id, fullName: person.fullName },
+      who:
+        kind === 'approver' && browser
+          ? { kind, id, fullName, browser }
+          : { kind, id, fullName },
     };
   }
 
@@ -3470,7 +3476,11 @@ export function credentialOf(who: ReaderWho): string {
 }
 /** Issue 414: the browser (SIB-…) it is done in, if they gave a password. */
 export const deviceOf = (who: ReaderWho): string | null =>
-  who.kind === 'owner' ? who.browser?.id ?? null : null;
+  who.kind === 'owner'
+    ? who.browser?.id ?? null
+    : who.kind === 'approver'
+    ? who.browser ?? null
+    : null;
 
 export async function handleApprovalsRequest(
   request: ApprovalsRequest,

@@ -27,6 +27,7 @@ import type {
   Counted,
   Together,
 } from '../../agent-tools/viewTypes';
+import type { WaitsForOwner } from '../src/lib/view';
 import type { RefusedFile } from '../../server/companies';
 import type { RuleNote } from '../src/lib/approvalRules';
 import type { personShapeOf } from '../src/lib/credentials';
@@ -66,6 +67,12 @@ function listIn(file: string, before: string): string[] {
 
 /** Key prefix → every value it is built with. */
 const SETS: Record<string, string[]> = {
+  // Issue 414 U3.1: whom an approval waits for, and why.
+  'approval.waitsForOwner.': every<WaitsForOwner['why']>({
+    tap: true,
+    peopleConfirmed: true,
+    noPassword: true,
+  }),
   'rules.request.counted.': every<Counted['what']>({
     total: true,
     payment: true,

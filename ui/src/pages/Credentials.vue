@@ -388,10 +388,14 @@ const lapsesText = computed(() => {
       ? t('credentials.lapsedAlready', { name: c.fullName })
       : '';
   return l.ids.length
-    ? tn('credentials.revokeLapses', l.ids.length, {
-        name: c.fullName,
-        ids: l.ids.join(', '),
-      })
+    ? tn(
+        longKey.value ? 'credentials.longKeyLapses' : 'credentials.revokeLapses',
+        l.ids.length,
+        {
+          name: c.fullName,
+          ids: l.ids.join(', '),
+        }
+      )
     : t('credentials.revokeLapsesNone', { name: c.fullName });
 });
 /** Issue 359: the approval rules that name them, and those left with nobody. */
@@ -413,7 +417,17 @@ function readsOf(signIn: string) {
   if (c) openReads(c);
 }
 const again = () => void Promise.all([list.load(), left.load()]);
-function askRevoke(c: Credential, renew = false) {
+/**
+ * The Lead's V1: from a person's row on Users, a long key in place of their
+ * password: the same step as "Make a new one", in its own words.
+ */
+const longKey = ref(false);
+function giveLongKey(signIn: string) {
+  const c = credentials.value.find((x) => x.id === signIn);
+  if (c) askRevoke(c, true, true);
+}
+function askRevoke(c: Credential, renew = false, isLongKey = false) {
+  longKey.value = isLongKey;
   renews.value = renew;
   revoking.value = c;
   revokeReason.value = '';
@@ -630,6 +644,7 @@ const queryText = (q: Record<string, unknown> | null) =>
         typeof route.query.person === 'string' ? route.query.person : undefined
       "
       @reads="(u) => readsOf(u.signIn)"
+      @long-key="giveLongKey"
       @approver="focusAfter('#credentials-make-title, #credentials-name')"
       @changed="again"
     />
@@ -1016,9 +1031,14 @@ const queryText = (q: Record<string, unknown> | null) =>
     >
       <template #title>{{
         revoking
-          ? t(renews ? 'credentials.renewTitle' : 'credentials.revokeTitle', {
-              name: revoking.fullName,
-            })
+          ? t(
+              longKey
+                ? 'credentials.longKeyTitle'
+                : renews
+                ? 'credentials.renewTitle'
+                : 'credentials.revokeTitle',
+              { name: revoking.fullName }
+            )
           : ''
       }}</template>
       <template #description>
@@ -1026,6 +1046,8 @@ const queryText = (q: Record<string, unknown> | null) =>
           {{
             !revoking
               ? ''
+              : longKey
+              ? t('credentials.longKeyWhat', { name: revoking.fullName })
               : renews
               ? t('credentials.renewWhat', { name: revoking.fullName })
               : t(`credentials.revokeWhat.${revoking.kind}`)
@@ -1102,7 +1124,15 @@ const queryText = (q: Record<string, unknown> | null) =>
           :loading="revokeSending"
           data-test="credentials-revoke-send"
           @click="sendRevoke"
-          >{{ t(renews ? 'credentials.renew' : 'credentials.revoke') }}</Button
+          >{{
+            t(
+              longKey
+                ? 'users.do.long-key'
+                : renews
+                ? 'credentials.renew'
+                : 'credentials.revoke'
+            )
+          }}</Button
         >
       </template>
     </Dialog>

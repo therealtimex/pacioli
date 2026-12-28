@@ -4,11 +4,13 @@ import type { UserView } from '../../src/lib/users';
 import { as, SIGNED_IN, steps } from '../as';
 import { LONG_WORD } from '../demo';
 import {
+  APPROVER,
   BOTH,
   CHANGED,
   IN,
   KEY_ONLY,
   LATE,
+  NEW_APPROVER,
   NEW_IN,
   PASSPHRASE,
   UNSIGNED,
@@ -16,6 +18,7 @@ import {
   WAITS,
 } from '../sample/users';
 import { answered, refused, WAITING } from '../sampleApi';
+import { STATES_OFF, STATES_ON } from '../sample/usersStates414';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
 
@@ -29,10 +32,11 @@ const page =
       props?: Record<string, unknown>;
       isCopy?: boolean;
       lang?: 'vi' | 'pl';
+      route?: string;
     } = {}
   ) =>
   () =>
-    as({ ...SIGNED_IN.owner, lang: more.lang }, () =>
+    as({ ...SIGNED_IN.owner, lang: more.lang, route: more.route }, () =>
       answered(
         {
           ...USERS(users, more.isCopy),
@@ -47,7 +51,7 @@ const row = (u: UserView, act: string) =>
 
 export default defineEntry({
   id: 'users-people',
-  title: 'Users: viewers and cashiers',
+  title: 'Users: people with a password',
   group: 'Setup',
   source: 'UsersPeople.vue',
   about:
@@ -58,6 +62,20 @@ export default defineEntry({
       kind: 'default',
       label: 'Six people',
       render: page(ALL),
+      alone: true,
+    },
+    {
+      id: 'states-off',
+      kind: 'other',
+      label: 'Every approver state, as the server says it (passkeys off)',
+      render: page(STATES_OFF.users, { answers: { users: STATES_OFF } }),
+      alone: true,
+    },
+    {
+      id: 'states-on',
+      kind: 'other',
+      label: 'Every approver state, as the server says it (passkeys on)',
+      render: page(STATES_ON.users, { answers: { users: STATES_ON } }),
       alone: true,
     },
     {
@@ -108,6 +126,24 @@ export default defineEntry({
       kind: 'other',
       label: 'Sign-ins that the owner’s key hasn’t signed',
       render: page([UNSIGNED, CHANGED]),
+      alone: true,
+    },
+    {
+      id: 'approvers',
+      kind: 'other',
+      label: 'Approvers with a password: one waits for the owner’s tap',
+      render: page([NEW_APPROVER, APPROVER, WAITS]),
+      alone: true,
+    },
+    {
+      id: 'not-them',
+      kind: 'other',
+      label: '“It wasn’t them” from Home: what they approved lapses',
+      render: page([APPROVER, WAITS], {
+        props: { person: APPROVER.signIn },
+        route: `/settings/sign-ins?person=${APPROVER.signIn}&why=notThem`,
+        presses: [row(APPROVER, 'passphrase')],
+      }),
       alone: true,
     },
     {

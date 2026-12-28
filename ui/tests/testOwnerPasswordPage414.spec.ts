@@ -336,6 +336,30 @@ test('414 page: the owner makes their password with the key', async (t) => {
   }
 });
 
+test('414 page: making the name says first what it changes for the key (CH)', async (t) => {
+  for (const lang of LANGS) {
+    for (const name of [null, 'Sample Owner']) {
+      const { page } = await ownerSection(
+        KEY,
+        { ownerAccount: { ...ACCOUNT, name } },
+        lang
+      );
+      await page.click('owner-account-open');
+      const said = page.byTest('owner-account-name-sets');
+      t.deepEqual(
+        [said.length, said.length ? page.text('owner-account-name-sets') : ''],
+        name ? [0, ''] : [1, translate(lang, 'ownerAccount.nameSets')],
+        `${lang}: ${
+          name
+            ? 'a name recorded: nothing changes'
+            : 'no name yet: said before saving'
+        }`
+      );
+      page.unmount();
+    }
+  }
+});
+
 test('414 page: a refused password stands at its field', async (t) => {
   for (const [reason, key] of [
     ['short', 'password.short'],

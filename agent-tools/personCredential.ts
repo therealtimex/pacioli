@@ -33,7 +33,16 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { withTheQueue } from './lastRead';
 import { isKeptAsEnded } from './signInsBeside';
-import { personBrowserOf } from './signInUsers';
+import { AgentToolError } from './errors';
+import {
+  accountOf,
+  isKeyEndNoted,
+  isTapLate,
+  personBrowserOf,
+  AccountWaiting,
+  Waiting,
+  waitingOf,
+} from './signInUsers';
 import {
   SignInRow,
   recordedRevokes,
@@ -132,12 +141,38 @@ export function signInOf(
   fyo: Fyo | null | undefined,
   bearer: string | null | undefined,
   key: string | null | undefined
-): {
+): FoundSignIn | null {
+  const found = foundSignIn(fyo, bearer, key);
+  if (found?.waiting)
+    throw new AgentToolError(
+      'APPROVER_NOT_CONFIRMED',
+      notConfirmedWords(found.waiting)
+    );
+  return found;
+}
+
+export interface FoundSignIn {
   person: PersonIdentity;
   isSigned: boolean;
   /** Issue 414: signed in with a password, in this browser (SIB-…). */
   browser?: string;
-} | null {
+}
+
+export const notConfirmedWords = ({ why }: Pick<Waiting, 'why'>): string =>
+  why === 'tap'
+    ? "The owner hasn't confirmed yet that this sign-in is yours: they compare the number on your screen with the one on their Home. Until then nothing opens here."
+    : "Passkeys are on in this company, and the owner's passkey hasn't confirmed who approves with a password. Until then nothing opens here. A key of your own goes on, if you have one.";
+
+/**
+ * Issue 414: the same, telling also of an approver's browser that waits for the
+ * owner. Only for the one answer that such a browser gets, and for telling
+ * whose company it is of: every other caller asks `signInOf`, which refuses it.
+ */
+export function foundSignIn(
+  fyo: Fyo | null | undefined,
+  bearer: string | null | undefined,
+  key: string | null | undefined
+): (FoundSignIn & { waiting?: AccountWaiting }) | null {
   const shape = personShapeOf(bearer);
   if (!fyo || !bearer || !shape) return null;
   const list = loaded.get(fyo);
@@ -151,7 +186,7 @@ export function signInOf(
       e.digest.length === digest.length && timingSafeEqual(e.digest, digest);
     if (!same || e.revoked || e.kind !== shape || isSigned) continue;
     // Issue 414: the owner ended this key; an older file doesn't bring it back.
-    if (isKeptAsEnded(hex)) continue;
+    if (isKeptAsEnded(hex) || isKeyEndNoted(fyo, e.id)) continue;
     // Of two with one digest, the one the owner made: nobody can shut a
     // person out by adding a row like theirs.
     const signed = !!key && signInVerifies(key, e.row);
@@ -164,11 +199,19 @@ export function signInOf(
       list.find((e) => e.id === id && !e.revoked && e.kind === shape) ?? null;
     isSigned = !!found && !!key && signInVerifies(key, found.row);
   }
+  // A viewer waits for nobody; the kind is the person's own signed row's.
+  const account =
+    browser && isSigned && found?.kind === 'approver'
+      ? accountOf(fyo, key, browser.signIn)
+      : null;
+  const waiting = account && waitingOf(fyo, account);
+  if (isTapLate(waiting)) return null;
   return found
     ? {
         person: { id: found.id, kind: found.kind, fullName: found.fullName },
         isSigned,
         ...(browser ? { browser: browser.id } : {}),
+        ...(waiting ? { waiting } : {}),
       }
     : null;
 }

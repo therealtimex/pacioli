@@ -30,7 +30,8 @@ import {
 } from '../agent-tools/cashierCredential';
 import {
   SIGN_IN_UNVERIFIED_WORDS,
-  signInOf,
+  foundSignIn,
+  notConfirmedWords,
   loadPersonCredentials,
   personShapeOf,
 } from '../agent-tools/personCredential';
@@ -447,7 +448,7 @@ export function resolveCompany(
   const personHits = personShape
     ? all.map((c) =>
         runInCompany(c, () =>
-          signInOf(c.fyo(), given, c.approverToken()?.trim())
+          foundSignIn(c.fyo(), given, c.approverToken()?.trim())
         )
       )
     : null;
@@ -472,7 +473,16 @@ export function resolveCompany(
         OWNER_SIGN_IN_ENDED_WORDS
       );
   } else if (personHits) {
-    company = all[personHits.findIndex((hit) => hit?.isSigned)];
+    const at = personHits.findIndex((hit) => hit?.isSigned);
+    company = all[at];
+    // Issue 414: of this company, but the owner hasn't said yet that it is them.
+    const waiting = personHits[at]?.waiting;
+    if (waiting)
+      throw new CompanyError(
+        403,
+        'approver_not_confirmed',
+        notConfirmedWords(waiting)
+      );
     // Issue 365: known, but the owner's key didn't sign it.
     if (!company && personHits.some((hit) => hit))
       throw new CompanyError(

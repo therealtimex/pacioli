@@ -244,12 +244,14 @@ import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, recordPricesPaid } from './approvalEvents';
 import {
-  APPROVER_BROWSER_ENDED,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   UnverifiedLapse,
   assertCredentialLive,
+  isWayEnded,
   lapseNow,
+  WaitsForOwner,
+  waitsForOwner,
 } from './signInEnd';
 import { droppedBrowser } from './signInUsers';
 import {
@@ -2696,6 +2698,11 @@ export async function describeBatch(
         )
       : null
   );
+  // Issue 414: approved, and the owner has to say first that it was them.
+  const waits =
+    events.lapsed || posted + elsewhere.size === items.length
+      ? null
+      : await waitsForOwner(fyo, batch);
   let effectiveStatus: string = batch.status;
   if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
@@ -2895,6 +2902,7 @@ export async function describeBatch(
         }
       : null,
     lapsed: events.lapsed,
+    ...(waits ? { waitsForOwner: waits } : {}),
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(couponsShort.length
@@ -5161,8 +5169,10 @@ export async function findBatchItemFor(
   lapsed: string[];
   /** #95: those of `lapsed` whose named approver was revoked before posting. */
   approverRevoked: string[];
-  /** Issue 414: those whose approver's browser the owner ended. */
-  browserEnded: string[];
+  /** Issue 414: those whose approver's browser or long key the owner ended. */
+  wayEnded: { id: string; code: string }[];
+  /** Issue 414: approved by somebody whom the owner has to confirm first. */
+  waiting: { id: string; waits: WaitsForOwner }[];
   /** Issue 365: approved with a sign-in that the owner's key didn't sign. */
   unverified: UnverifiedLapse[];
   /** Task lp1 (#182): those lapsed because the approver key was replaced. */
@@ -5197,7 +5207,8 @@ export async function findBatchItemFor(
   const stale: string[] = [];
   const lapsed: string[] = [];
   const approverRevoked: string[] = [];
-  const browserEnded: string[] = [];
+  const wayEnded: { id: string; code: string }[] = [];
+  const waiting: { id: string; waits: WaitsForOwner }[] = [];
   const unverified: UnverifiedLapse[] = [];
   const keyReplaced: string[] = [];
   const postsDifferently: {
@@ -5228,7 +5239,8 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
-      browserEnded,
+      wayEnded,
+      waiting,
       unverified,
       keyReplaced,
       postsDifferently,
@@ -5257,7 +5269,8 @@ export async function findBatchItemFor(
     if (lapse) {
       lapsed.push(batch.id);
       if (lapse.code === APPROVER_REVOKED) approverRevoked.push(batch.id);
-      if (lapse.code === APPROVER_BROWSER_ENDED) browserEnded.push(batch.id);
+      if (isWayEnded(lapse.code))
+        wayEnded.push({ id: batch.id, code: lapse.code });
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
         unverified.push({ id: batch.id, words: lapse.message });
       if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
@@ -5360,6 +5373,11 @@ export async function findBatchItemFor(
       overruled ??= blocked;
       continue;
     }
+    const waits = await waitsForOwner(fyo, batch);
+    if (waits) {
+      waiting.push({ id: batch.id, waits });
+      continue;
+    }
     await assertSelfApprovalAllowed(
       fyo,
       batch,
@@ -5400,7 +5418,8 @@ export async function findBatchItemFor(
       stale,
       lapsed,
       approverRevoked,
-      browserEnded,
+      wayEnded,
+      waiting,
       unverified,
       keyReplaced,
       postsDifferently,
@@ -5419,7 +5438,8 @@ export async function findBatchItemFor(
     stale,
     lapsed,
     approverRevoked,
-    browserEnded,
+    wayEnded,
+    waiting,
     unverified,
     keyReplaced,
     postsDifferently,
