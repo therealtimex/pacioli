@@ -147,7 +147,6 @@ interface Issue {
   overAtMost?: unknown;
   over?: unknown;
   in38High?: unknown;
-  overHigh?: unknown;
   amountHigh?: unknown;
   period?: string;
   periods?: FiledSnapshot['named'];
@@ -365,7 +364,6 @@ async function snapshotOf(
       ? { importsBackAsked: String(before.overAtMost) }
       : {}),
     ...(before?.in38High ? { importsHigh: String(before.in38High) } : {}),
-    ...(before?.overHigh ? { importsBackHigh: String(before.overHigh) } : {}),
     importsBack: money(u(before?.over) + above(-back)),
     ...(booksAt && declared ? { declared } : {}),
     ...(left?.length

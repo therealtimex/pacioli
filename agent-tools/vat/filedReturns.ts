@@ -69,9 +69,8 @@ export interface FiledSnapshot {
    */
   importsAsked?: string;
   importsBackAsked?: string;
-  /** Of these, the same as `favourHigh`. */
+  /** Of `imports`, the same as `favourHigh`. */
   importsHigh?: string;
-  importsBackHigh?: string;
   /** Slips of declared imports that it named as left out, for [38]; by paper. */
   importsLeft?: { slip: string; vat: string; high?: string }[];
   /** The same, of slips that Pacioli couldn't tell the return of. */

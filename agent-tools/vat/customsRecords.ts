@@ -87,16 +87,15 @@ export interface FiledImports {
   /** What its [38] has of VAT on imports, and what its [37] took back. */
   more?: Units;
   back?: Units;
+  /** Of `more`, what was named for imports without a declaration. */
+  moreOthers?: Units;
   /**
-   * Of a slip, what its return only asked about, as a return before can have
-   * had it: of what it has of the slips, this comes last.
+   * What its [38] has that Pacioli hadn't named: it can be of something that
+   * is entered since (filedHigh.ts). From then on each later return has the
+   * slips that it was told of: `told`, without what was only asked about.
    */
-  last?: Map<string, Units>;
-  /**
-   * The same of imports without a declaration, as far as it filed nothing for
-   * it: what it has more is of the slips, though these came before.
-   */
-  open?: Units;
+  higher?: Units;
+  told?: Map<string, Units>;
   /**
    * The slips whose VAT is in its [22]: that came from the books, and their
    * entry was in these before anybody declared the import.
@@ -177,7 +176,9 @@ export function placeSlips(
   let beyond = ZERO;
   /** What of it is missing for imports without a declaration: below zero. */
   let owed = ZERO;
-  /** Of `owed`, what was only asked about: the slips don't wait for it. */
+  /** What the returns so far have in [38] that nobody had named. */
+  let higher = ZERO;
+  /** Of `owed`, what can be in that: the slips don't wait for it. */
   let aside = ZERO;
   /** What an [24a] has that is of no slip: a [37] takes this back first. */
   let spare = ZERO;
@@ -281,10 +282,10 @@ export function placeSlips(
     const free = above(own) - (none ? ZERO : least(above(own), all));
     const more38 = f.more ?? ZERO;
     const lacks = owed + above(-own);
-    const open = least(lacks, f.open ?? ZERO);
+    higher += f.higher ?? ZERO;
+    aside = least(above(lacks - (f.moreOthers ?? ZERO)), higher);
     owed = above(lacks - above(more38) - free);
-    if (open > owed) owed = open;
-    aside = least(owed, aside > open ? aside : open);
+    if (aside > owed) owed = aside;
     beyond += least(own, ZERO) + free + more38;
     for (const s of theirOwn) {
       const vat = answered.get(s.name);
@@ -336,14 +337,16 @@ export function placeSlips(
       ) - sum(left, hadOf);
     // Just what one of them has, or lacks: that one.
     const sureOf = (x: typeof left[number]) =>
-      above(roomOf(x) - (f.last?.get(x.name) ?? ZERO));
+      f.told && higher > ZERO
+        ? least(roomOf(x), f.told.get(x.name) ?? ZERO)
+        : roomOf(x);
     const one = left.find(
       (x) => change === (change > ZERO ? sureOf(x) : -hadOf(x))
     );
     const next = change > ZERO ? left : [...left].reverse();
     // First what the return was sure of, then what it only asked about.
     const parts = (one ? [one] : next).map((x) => ({ x, of: sureOf }));
-    if (change > ZERO && !one && f.last?.size)
+    if (change > ZERO && !one)
       parts.push(...next.map((x) => ({ x, of: roomOf })));
     for (const { x, of } of parts) {
       const vat =

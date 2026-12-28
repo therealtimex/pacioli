@@ -648,6 +648,76 @@ test('403: two asked about, and one that isn’t', async (t) => {
   t.end();
 });
 
+test('403: what is filed beside it is just as much', async (t) => {
+  // The bill is asked about; a slip of 4 and an import of 3 are on none.
+  for (const asked of ['document', 'import'] as const) {
+    const c = await company(MONTHLY);
+    const save = saver(t, c);
+    await bill(c, 300, '2026-07-03');
+    await save('2026-07', { ...of(300), '24a': 0 });
+    await save('2026-08', { '38': 7, ...of(307), '24a': 0 });
+    await enterLate(c, asked, '38', 7, '2026-07-20', 1);
+    await enterLate(c, 'papers', '38', 4, '2026-08-20', 2);
+    const other = asked === 'import' ? 'document' : 'import';
+    await enterLate(c, other, '38', 3, '2026-08-21', 3);
+    await save('2026-09', { '38': 7, ...of(314), '24a': 0 });
+    const oct = await read(t, c, '2026-10');
+    t.deepEqual([oct.whole, oct.none], [1, 0], `${asked}: ${oct.text}`);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('403: of two slips of a month, the one that it can be', async (t) => {
+  const c = await company(MONTHLY);
+  const save = saver(t, c);
+  await bill(c, 300, '2026-07-03');
+  await save('2026-07', { ...of(300), '24a': 0 });
+  await save('2026-08', { '38': 7, ...of(307), '24a': 0 });
+  await enterLate(c, 'papers', '38', 3, '2026-07-19', 1);
+  await enterLate(c, 'papers', '38', 7, '2026-07-20', 2);
+  t.deepEqual((await read(t, c, '2026-09')).part, [[7, 3]]);
+  await save('2026-09', { '38': 3, ...of(310), '24a': 0 });
+  const oct = await read(t, c, '2026-10');
+  t.match(
+    oct.text,
+    /^7m of VAT paid at customs for 2026-07 isn’t on the return/
+  );
+  t.deepEqual([oct.whole, oct.none], [1, 0]);
+  await closeAll();
+  t.end();
+});
+
+test('403: entered after a later return has what it was told of', async (t) => {
+  for (const what of ['import', 'papers'] as const) {
+    const c = await company(MONTHLY);
+    const save = saver(t, c);
+    await bill(c, 300, '2026-07-03');
+    await save('2026-07', { ...of(300), '24a': 0 });
+    await save('2026-08', { '38': 7, ...of(307), '24a': 0 });
+    await enterLate(c, 'papers', '38', 3, '2026-08-19', 1);
+    await enterLate(c, 'papers', '38', 11, '2026-08-20', 2);
+    await save('2026-09', { '38': 14, ...of(321), '24a': 0 });
+    t.equal((await read(t, c, '2026-10')).text, '', 'all are on one');
+    // What August had first is entered now.
+    await enterLate(c, what, '38', 7, '2026-07-20', 3);
+    for (const period of ['2026-10', '2026-11']) {
+      const its = await read(t, c, period);
+      t.deepEqual(its.high, [['38', '2026-08', 7]], `${what}, ${period}`);
+      t.deepEqual([its.whole, its.part, its.none], [1, [], 0], its.text);
+      if (period === '2026-10')
+        await save('2026-10', { '38': 0, ...of(321), '24a': 0 });
+    }
+    // One more that is on none is asked for, once.
+    await enterLate(c, 'import', '38', 5, '2026-08-25', 4);
+    const nov = await read(t, c, '2026-11');
+    t.equal(nov.whole, 1, nov.text);
+    t.match(nov.text, /The other 5m is on no filed|leave out 5m of VAT/);
+  }
+  await closeAll();
+  t.end();
+});
+
 test('403: a record of before the question is shared out as it was', async (t) => {
   for (const what of ['document', 'papers'] as const) {
     const c = await company(MONTHLY);

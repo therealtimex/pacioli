@@ -545,9 +545,7 @@ function told(filed: Pick<FiledReturn, 'last'>) {
           way === 'favour'
             ? u(snapshot?.imports) + u(snapshot?.importsAsked)
             : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
-        high: u(
-          way === 'favour' ? snapshot?.importsHigh : snapshot?.importsBackHigh
-        ),
+        high: way === 'favour' ? u(snapshot?.importsHigh) : ZERO,
       },
     ].map((x) => ({ ...x, sure: x.all - least(x.all, x.high), had: ZERO }));
     const of = (kind: Kind) => want.filter((x) => x.kind === kind);
@@ -573,11 +571,9 @@ function told(filed: Pick<FiledReturn, 'last'>) {
     return {
       periods,
       declared,
-      imports: {
-        all: imports.all + asked,
-        had: imports.had + asked,
-        high: imports.high,
-      },
+      imports: { all: imports.all + asked, had: imports.had + asked },
+      /** Of these, of imports without a declaration. */
+      others: imports.had,
       /** Of nothing that Pacioli named. */
       above: room - asked,
     };
@@ -659,19 +655,20 @@ export function importsFiled(filed: FiledReturn, all: FiledReturns): Units {
   return lineOr0(filed.last, '24a') + more - back;
 }
 /**
- * The part in [38], and the part in [37]; `open`: what it only asked about of
- * imports without a declaration, and has nothing for.
+ * The part in [38], and the part in [37]; and of the first, what was named for
+ * imports without a declaration, and what [38] has that wasn't named at all.
  */
 export function importsMoved(filed: FiledReturn, all: FiledReturns) {
   const { favour, against } = importsIn(filed);
-  const { imports } = told(filed).favour;
+  const { others, above: higher } = told(filed).favour;
   const twice = movedTwice(all).filter((x) => x.by.period === filed.period);
   const of = (way: Way) =>
     sum(twice.filter((x) => x.way === way).map((x) => x.amount));
   return {
     more: favour - of('favour'),
     back: against - of('against'),
-    open: least(imports.high, imports.all - imports.had),
+    moreOthers: others,
+    higher: filed.last.snapshot && higher >= ROUNDING ? higher : ZERO,
   };
 }
 

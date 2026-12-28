@@ -435,12 +435,12 @@ export async function importVatIssues(
     const over = p.given43 && older.over > ZERO && !p.filed;
     const doubtful =
       p.after && (in38 || over) ? p.notKnown(in38 ? since : undefined) : false;
-    const asked = { favour: ZERO, against: ZERO };
+    let asked38 = ZERO;
     const higher = (way: 'favour' | 'against', amount: Units) => {
       // What the books don't have any more has no day.
       const day = way === 'favour' ? since : '';
       const high = p.higher(way, { from: day, to: day }, amount);
-      if (high) asked[way] += high.fits;
+      if (high && way === 'favour') asked38 += high.fits;
       return high;
     };
     /** Says what is left of an earlier return's part; gives what isn't. */
@@ -512,10 +512,7 @@ export async function importVatIssues(
               ...(p.after && in38
                 ? { [doubtful ? 'in38AtMost' : 'in38']: money(left) }
                 : {}),
-              ...(asked.favour > ZERO ? { in38High: money(asked.favour) } : {}),
-              ...(asked.against > ZERO
-                ? { overHigh: money(asked.against) }
-                : {}),
+              ...(asked38 > ZERO ? { in38High: money(asked38) } : {}),
               amount: money(
                 left + inDong.sum(open.filter((x) => x.date < p.from))
               ),
