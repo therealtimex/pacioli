@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a filed [37] or [38] that is higher than what Pacioli named is said once** (Refs #403). The return after it names the period and the amount, and what to do if you don't know what it was for: with [37] you may have paid too much, with [38] that return may have been too low. It goes into no figure and is asked for nowhere. If a supplementary return brought it, it is said for as long as Pacioli names what that return changed in [43]. When you record a filed return, the form asks at once whether that is what you filed. Not for a return whose [22] came from the books, such as the first one you record, and not in books in another currency.
