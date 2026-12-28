@@ -292,13 +292,18 @@ test('issue 419 ui: what else the check says', async (t) => {
   await toCheck(root);
   t.match(said(root, 'vat-numbers-replaces'), /so it is deleted/);
   t.match(said(root, 'vat-numbers-liability'), /negative liability/);
+  t.ok(
+    said(root, 'vat-numbers-same-code').includes(
+      `1331 only in their names: 1331 - Old (sample). What is posted on them stays there. But from then on, 1331 alone means ${INPUT.account},`
+    )
+  );
   t.match(
     said(root, 'vat-numbers-not-deducted'),
     /2 of these bills.*1[.,]000[.,]000.*PINV-1003/
   );
   const usual = await show(NUMBERS);
   await toCheck(usual.root);
-  for (const name of ['replaces', 'liability', 'not-deducted'])
+  for (const name of ['replaces', 'liability', 'not-deducted', 'same-code'])
     t.equal(all(usual.root, `vat-numbers-${name}`).length, 0, `no ${name}`);
   t.end();
 });

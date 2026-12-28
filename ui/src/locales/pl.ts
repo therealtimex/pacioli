@@ -4390,6 +4390,7 @@ export default language({
     'vatNumbers.replaces': '{account} ma teraz numer {number}. Nic nigdy nie używało tego konta, więc zostanie usunięte.',
     'vatNumbers.changes': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej (wiersze 181 i 313) mają ten VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
     'vatNumbers.changesBack': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej nie mają już tego VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
+    'vatNumbers.sameCode': 'Te konta mają {number} tylko w nazwie: {others}. To, co na nich zaksięgowano, zostaje. Ale od tej chwili samo {number} oznacza {account}, na przykład gdy agent tworzy zapis lub importuje plik.',
     'vatNumbers.intoCost': 'Obecnie nie możesz odliczać VAT od zakupów. Dlatego od tej chwili VAT z nowej faktury zakupu trafia do jej kosztu, a nie na {account}.',
     'vatNumbers.intoCostBack': 'Obecnie nie możesz odliczać VAT od zakupów. Dopóki konto ma numer, ten VAT trafia do kosztu nowej faktury zakupu. Od tej chwili znów trafia na {account}.',
     'vatNumbers.askAgain': 'Zatwierdzone, ale jeszcze niezaksięgowane, więc wymagają ponownego zatwierdzenia: {documents}.',

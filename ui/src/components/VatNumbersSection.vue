@@ -616,6 +616,21 @@ const shown = computed(
           t(body?.takeBack ? 'vatNumbers.changesBack' : 'vatNumbers.changes')
         }}
       </p>
+      <p
+        v-for="n in preview.sameCodeInName"
+        :key="n.number"
+        data-test="vat-numbers-same-code"
+      >
+        {{
+          t('vatNumbers.sameCode', {
+            number: n.number,
+            account:
+              preview.accounts.find((a) => a.number === n.number)?.account ??
+              '',
+            others: n.accounts.join(', '),
+          })
+        }}
+      </p>
       <p v-if="preview.intoCost" data-test="vat-numbers-into-cost">
         {{
           t(

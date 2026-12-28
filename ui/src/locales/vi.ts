@@ -4052,6 +4052,7 @@ export default language({
     'vatNumbers.replaces': '{account} đang mang số hiệu {number}. Tài khoản đó chưa từng được dùng nên sẽ bị xóa.',
     'vatNumbers.changes': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính (mã số 181 và 313) đều có số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
     'vatNumbers.changesBack': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính không còn số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
+    'vatNumbers.sameCode': 'Các tài khoản này chỉ có {number} trong tên: {others}. Những gì đã ghi vào đó vẫn giữ nguyên. Nhưng từ lúc đó, chỉ ghi {number} nghĩa là {account}, ví dụ khi agent của bạn lập bút toán hoặc nhập một tệp.',
     'vatNumbers.intoCost': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Vì vậy từ lúc đó, thuế GTGT của hóa đơn mua vào mới được tính vào chi phí, không ghi vào {account}.',
     'vatNumbers.intoCostBack': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Khi tài khoản còn mang số hiệu, thuế đó được tính vào chi phí của hóa đơn mua vào mới. Từ lúc gỡ số hiệu, thuế đó lại được ghi vào {account}.',
     'vatNumbers.askAgain': 'Đã được duyệt nhưng chưa ghi sổ, nên phải duyệt lại: {documents}.',

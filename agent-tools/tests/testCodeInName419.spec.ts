@@ -43,6 +43,14 @@ const refused = async (tool: string, input: Any, where = fyo) => {
   }
   return 'accepted';
 };
+const FILE = [
+  'Số hiệu tài khoản,Tên tài khoản,Số dư đầu kỳ,,Số phát sinh trong kỳ,,Số dư cuối kỳ,',
+  ',,Nợ,Có,Nợ,Có,Nợ,Có',
+  'A,B,1,2,3,4,5,6',
+  '3337,Nhóm,,900,,,,900',
+  '33371,Cũ,,400,,,,400',
+  '33372,Mới,,500,,,,500',
+].join('\n');
 const NEW_OUT = 'VAT on sales';
 const NEW_IN = 'VAT on purchases';
 const sale = { parentAccount: 'Duties and Taxes', isGroup: false };
@@ -209,6 +217,7 @@ test('who reads a code: a new reader has to be looked at', (t) => {
       'agent-tools/tools/trialBalanceImports.ts',
       'agent-tools/tools/tt200Opening.ts',
       'agent-tools/tools/vatInvoiceImports.ts',
+      'agent-tools/vat/vatNumbers.ts', // The page names the others.
     ],
     'the index'
   );
@@ -257,6 +266,22 @@ test('accounts under an older group keep it when a trial balance is read', async
   const index = await loadAccountIndex(fyo);
   const under = index.all.get('33371 - Under it');
   t.equal(index.all.get(under?.parentAccount ?? '')?.code, '3337');
+  // A new one in the file goes under the one with the number.
+  const [planned] = (
+    await run('import_chart_from_trial_balance', {
+      content: FILE,
+      dryRun: true,
+    })
+  ).planned;
+  t.deepEqual([planned.code, planned.parent], ['33372', '3337']);
+  const made = await run('import_chart_from_trial_balance', {
+    content: FILE,
+  });
+  t.equal(made.created.length, 1, 'only the new one');
+  t.equal(
+    await fyo.getValue('Account', made.created[0].account, 'parentAccount'),
+    'With the number'
+  );
   t.end();
 });
 

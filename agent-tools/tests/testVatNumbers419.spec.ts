@@ -225,6 +225,28 @@ test('the yes is for what was shown', async (t) => {
   t.equal(await numberOf(OUT), null, 'nothing saved');
   t.notEqual(await ledger(), was, '(it was)');
 
+  // Another account has the code in its name only: the page and the yes name it.
+  const before = await preview(choice);
+  t.deepEqual(before.sameCodeInName, [], 'none so far');
+  const named = '1331 - Cũ hơn';
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: named,
+      rootType: 'Asset',
+      parentAccount: 'Tax Assets',
+      accountType: 'Tax',
+    })
+    .sync();
+  t.equal(
+    why(await give({ ...choice, state: before.state })),
+    'STATE_CHANGED',
+    'nor for a code that means another account'
+  );
+  t.deepEqual((await preview(choice)).sameCodeInName, [
+    { number: '1331', accounts: [named] },
+  ]);
+  await (await fyo.doc.getDoc('Account', named)).delete();
+
   const again = await preview(choice);
   const other = { ...JUNE, figures: { '43': '60000' } };
   t.equal(

@@ -57,6 +57,8 @@ export interface VatNumbersPreview {
   beforeFirst: { from: string; sales: string; purchases: string } | null;
   /** Approved bills that aren't posted yet: they need another approval. */
   askAgain: string[];
+  /** Others with the code only in the name: it no longer means them. */
+  sameCodeInName: { number: VatNumber; accounts: string[] }[];
   state: string;
 }
 

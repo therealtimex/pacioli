@@ -26,6 +26,7 @@ import {
   FieldIssue,
   validationError,
 } from '../errors';
+import { loadAccountIndex } from '../imports/accounts';
 import { dateToISO } from '../money';
 import {
   APPROVER_ACTION,
@@ -525,7 +526,28 @@ interface Brings {
   beforeFirst: VatBeforeFirst | null;
   /** Approved, not posted: they post otherwise then, so they are refused. */
   askAgain: string[];
+  /** Others with the code only in the name: it no longer means them. */
+  sameCodeInName: { number: VatNumber; accounts: string[] }[];
 }
+
+async function sameCodeInName(
+  fyo: Fyo,
+  chosen: Chosen[]
+): Promise<Brings['sameCodeInName']> {
+  const all = [...(await loadAccountIndex(fyo)).all.values()];
+  return chosen
+    .map(({ number, account }) => ({
+      number,
+      accounts: all
+        .filter(
+          (a) => a.code === number && !a.hasNumber && a.name !== account.name
+        )
+        .map((a) => a.name)
+        .sort(),
+    }))
+    .filter((n) => n.accounts.length);
+}
+
 async function bringsOf(
   fyo: Fyo,
   chosen: Chosen[],
@@ -544,6 +566,8 @@ async function bringsOf(
     cost,
     beforeFirst: first ? await vatBeforeFirst(fyo, accounts, first) : null,
     askAgain: cost ? await askedAgain(fyo, chosen) : [],
+    // Taken back, the code means what it did before.
+    sameCodeInName: input.takeBack ? [] : await sameCodeInName(fyo, chosen),
   };
 }
 
@@ -735,6 +759,7 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     /** The oldest Pacioli that opens the company afterwards. */
     needs: VAT_NUMBERS_NEED,
     askAgain: brings.askAgain,
+    sameCodeInName: brings.sameCodeInName,
     state: stateOf(chosen, input, brings),
   };
 }
@@ -773,6 +798,7 @@ export async function giveVatNumbers(
         account: c.account.name,
       })),
       filedReturn: filed?.actionId ?? null,
+      sameCodeInName: brings.sameCodeInName,
     };
   });
 }
