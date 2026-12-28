@@ -139,13 +139,18 @@ test('a company that can’t deduct VAT', async (t) => {
 });
 
 test('the method is changed while the page is open', async (t) => {
-  const { state } = await preview({ numbers: BOTH });
   await save({
     vatMethod: { method: 'deduction', effectiveFrom: '2026-02-01' },
   });
-  const out = await give({ numbers: BOTH, state });
+  const shown = await preview({ numbers: BOTH });
+  t.equal(shown.intoCost, false);
+  // After every bill: only the VAT of new ones goes elsewhere.
+  await save({ vatMethod: { method: 'direct', effectiveFrom: '2026-11-01' } });
+  const out = await give({ numbers: BOTH, state: shown.state });
   t.equal(why(out), 'STATE_CHANGED', 'the yes was for something else');
-  t.equal((await preview({ numbers: BOTH })).intoCost, false);
+  const now = await preview({ numbers: BOTH });
+  t.equal(now.intoCost, true);
+  t.deepEqual(now.accounts, shown.accounts, 'and only that changed');
   t.end();
 });
 
