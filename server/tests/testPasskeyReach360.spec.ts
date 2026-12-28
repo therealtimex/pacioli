@@ -254,8 +254,9 @@ const CALLERS: Record<string, string[]> = {
   confirmRulesHere: ['server/routes/approvalRules.ts'],
   goOnWithOlderFile: ['server/credentials.ts'],
   recordRevoke: ['server/credentials.ts'],
-  makeCredential: ['server/routes/credentials.ts'],
-  revokeCredential: ['server/routes/credentials.ts'],
+  // Issue 414, people.ts: viewers only, from a route that waits for a passkey.
+  makeCredential: ['server/people.ts', 'server/routes/credentials.ts'],
+  revokeCredential: ['server/people.ts', 'server/routes/credentials.ts'],
   addPasskey: ['agent-tools/passkeyCeremonies.ts'],
   recordPasskeyAct: ['agent-tools/passkeyCeremonies.ts'],
   askDevice: [

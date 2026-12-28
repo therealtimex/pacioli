@@ -96,8 +96,11 @@ async function run(user: UserView, act: 'confirm' | 'end') {
               size="sm"
               variant="outline"
               :to="{ name: 'credentials', query: { person: u.signIn } }"
+              class="max-w-full whitespace-normal"
               data-test="first-not-them"
-              >{{ t('users.home.notThem', { name: u.name }) }}</Button
+              ><span class="min-w-0 break-words">{{
+                t('users.home.notThem', { name: u.name })
+              }}</span></Button
             >
             <Button
               v-if="u.browsers.length"

@@ -557,6 +557,15 @@ test('task ga5 (Product/UX ga5 Q3): "Add a person" over the list goes to the for
       ? { cashiers, oldUntil: '2027-01-15' }
       : call === 'users'
       ? { users, isCopy: false }
+      : call === 'ownerAccount'
+      ? {
+          exists: false,
+          isCopy: false,
+          name: 'Lan Sample',
+          openApprovals: [],
+          browsers: [],
+          signedOut: [],
+        }
       : call === 'credentials'
       ? { credentials: [] }
       : call === 'agentAccess'
@@ -604,7 +613,10 @@ test('task ga5 (Product/UX ga5 Q3): "Add a person" over the list goes to the for
       ['CSH-1025', 'CSH-1026'],
       'the page the person is on'
     );
-    t.ok(focused.includes('[data-id="CSH-1026"] button'), 'at their row');
+    t.ok(
+      focused.includes('[data-id="CSH-1026"] [data-test="user-passphrase"]'),
+      'at their row'
+    );
   } finally {
     last.unmount();
   }
