@@ -4,7 +4,7 @@ import { parseCalendarDate } from 'utils/dates';
 import { MONTHLY } from './carCompany381';
 import { Any, make } from './vatCompany287';
 import { file } from './vatFiled403';
-import { at, unpaidAt } from './vatReturnMoment';
+import { at, carriedAt, on1331At, unpaidAt, waitsAt } from './vatReturnMoment';
 
 const LOW = 'UNPAID_VAT_IN_22';
 const ADDED = 'UNPAID_VAT_NOT_IN_22';
@@ -18,7 +18,8 @@ export async function start(filing: Any = MONTHLY) {
   const c = (await make('tt133', filing, false)) as Any;
   const { fyo } = c;
   // A new company: no earlier version ever had its books.
-  await unpaidAt(fyo, '2026-12-19T03:00:00.000Z');
+  for (const rule of [carriedAt, on1331At, waitsAt, unpaidAt])
+    await rule(fyo, '2026-12-19T03:00:00.000Z');
   for (const [name, account] of [
     ['Bán', '33311'],
     ['Mua', '1331'],

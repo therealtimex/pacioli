@@ -1884,6 +1884,28 @@ export const getVatReturnTool: ReadTool & {
     const carOff22 = carLimits?.off22 ?? ZERO;
     const booked22 = net22 + adjusted22 - carOff22;
     if (given22 === null) readOf(ctx).net22.set(args.period, booked22);
+    const importsBackOf = async (from: Units) =>
+      foreignBooks
+        ? null
+        : importVatTakenBack(
+            fyo,
+            { from: p.fromDate, to: p.toDate, inputs },
+            from
+          );
+    const refundOff = (
+      from: Units,
+      back: Awaited<ReturnType<typeof importVatTakenBack>>
+    ) =>
+      refundIn22(
+        fyo,
+        accounts,
+        allContractors,
+        contractorBillsTo,
+        p,
+        from,
+        st[42] ?? ZERO,
+        back
+      );
     /** What VAT of earlier periods, still unpaid, takes off [22]. */
     const earlier22 = periodsBefore(p.fromDate, periodStart);
     const withoutPaid =
@@ -1901,20 +1923,24 @@ export const getVatReturnTool: ReadTool & {
     const unpaid22 = unpaidIn22(withoutPaid, booked22);
     // Issue 435: that is no less credit. Added only where the returns prove it,
     // and not where another rule since changed [22] too: that has its notices.
-    const isOther22 = [twice22, added22, adjusted22].some((n) => n !== ZERO);
+    const isOther22 = async () => {
+      if ([twice22, added22, adjusted22].some((n) => n !== ZERO)) return true;
+      const back = await importsBackOf(booked22);
+      const refund = back && (await refundOff(booked22, back));
+      return !!refund && refund.off > ZERO;
+    };
     const canBeProved =
       unpaid22 > ZERO &&
       !readOf(ctx).unpaidIsNamed &&
       !customs &&
       !theirVat?.entriesOwe(p.fromDate) &&
       !(
-        isOther22 &&
         p.fromDate <
           ((await shownBeforeUntil(
             fyo,
             args.period.includes('Q'),
             VAT_WAITS_RULES
-          )) ?? '')
+          )) ?? '') && (await isOther22())
       );
     const updated435 = canBeProved
       ? await countsSince(fyo, VAT_UNPAID_RULES)
@@ -1930,24 +1956,7 @@ export const getVatReturnTool: ReadTool & {
       : 'notProved';
     // Below zero, the books take off more than the credit: all of it comes back.
     const whole22 = proved22 === 'proved' ? unpaid22 + above(-booked22) : ZERO;
-    const importsBack = foreignBooks
-      ? null
-      : await importVatTakenBack(
-          fyo,
-          { from: p.fromDate, to: p.toDate, inputs },
-          booked22 + whole22
-        );
-    const refundOff = (from: Units, back: NonNullable<typeof importsBack>) =>
-      refundIn22(
-        fyo,
-        accounts,
-        allContractors,
-        contractorBillsTo,
-        p,
-        from,
-        st[42] ?? ZERO,
-        back
-      );
+    const importsBack = await importsBackOf(booked22 + whole22);
     const refund22 = importsBack
       ? await refundOff(booked22 + whole22, importsBack)
       : null;
@@ -1962,6 +1971,8 @@ export const getVatReturnTool: ReadTool & {
     const v22 = st[22] ?? fromLedger22;
     // Issue 381: as [22] is without a car's VAT, which has words of its own.
     const plain22 = st[22] ?? by22(net22, ZERO);
+    // Issue 435: and with the unpaid VAT that is added.
+    const all22 = st[22] ?? by22(net22 + whole22, ZERO);
     const others22 =
       foreignBooks || st[22] !== null
         ? []
@@ -2622,9 +2633,9 @@ export const getVatReturnTool: ReadTool & {
       const parts = theirVat.parts.theirs.filter((x) => x.date < p.fromDate);
       const most =
         net22 + adjusted22 + parts.reduce((n, x) => n + x.amount, ZERO);
-      if (parts.length && most > plain22) {
+      if (parts.length && most > all22) {
         const entries = parts.map((x) => x.name);
-        const amount = money(most - plain22);
+        const amount = money(most - all22);
         issues.push({
           code: 'CONTRACTOR_TAX_PAYMENT_UNNAMED',
           entries,
@@ -2635,7 +2646,7 @@ export const getVatReturnTool: ReadTool & {
     }
     // Bills of before the form: no count goes by them. Their VAT stays on 1331
     // until the bill is corrected, so [22] can hold it.
-    if (!foreignBooks && st[22] === null && plain22 > ZERO) {
+    if (!foreignBooks && st[22] === null && all22 > ZERO) {
       const most = await contractorVatBefore(
         fyo,
         inUse,
@@ -2646,9 +2657,9 @@ export const getVatReturnTool: ReadTool & {
       if (most > ZERO)
         issues.push({
           code: 'CONTRACTOR_VAT_IN_22',
-          vat: money(most < plain22 ? most : plain22),
+          vat: money(most < all22 ? most : all22),
           message: `[22] comes from the books. It can still hold VAT from bills of foreign contractors of before July 2026, which the return leaves out of [24]: up to ${money(
-            most < plain22 ? most : plain22
+            most < all22 ? most : all22
           )}. If the return for the period just before this one is filed, use its [43], as first filed (carriedForwardIn).`,
         });
     }

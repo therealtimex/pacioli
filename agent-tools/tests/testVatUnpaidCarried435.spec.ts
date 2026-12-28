@@ -8,7 +8,7 @@
 import test from 'tape';
 import { MONTHLY } from './carCompany381';
 import { Any, closeAll } from './vatCompany287';
-import { at, unpaidAt } from './vatReturnMoment';
+import { at, on1331At, unpaidAt, waitsAt } from './vatReturnMoment';
 import { Company, Rows, start, thousand } from './vatUnpaid435';
 
 /** October 500 to pay; November 1,200 less 300. */
@@ -180,6 +180,17 @@ test('a refund booked in the period goes off the whole credit', async (t) => {
     ]);
     t.equal((await shown(c))[0], want, `${amount} paid back`);
   }
+  // In a period of before the refund's own rule, that one's notice says what
+  // [22] was and is: as it was, with the unpaid VAT named beside it.
+  const old = await start();
+  await autumn(old);
+  await old.entry('2026-12-10', [
+    ['1121', 100],
+    ['1331', -100],
+  ]);
+  await on1331At(old.fyo);
+  await waitsAt(old.fyo);
+  t.deepEqual(await shown(old), [300, ['low', 500]]);
   t.end();
 });
 
