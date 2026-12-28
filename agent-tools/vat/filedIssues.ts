@@ -8,6 +8,7 @@ import { formatUnits, Units, ZERO } from '../decimal';
 import { HeldPlace, lineOf } from './filedAnswers';
 import {
   Cause,
+  countedFor,
   FiledLater,
   Higher,
   isNoDocument,
@@ -127,6 +128,16 @@ const W: Record<string, Words> = {
     en: '{amount} for {period} was given back twice: in [37] of the return filed for {record}, and in the return recorded for {period} after that. Ask your accountant about [38] of the return being made.',
     vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
     pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  counted: {
+    en: '{line} of the return for {period} is exactly what Pacioli had named, so its {amount} are counted for {documents}. If that was for something else, change it on the VAT return page.',
+    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho {documents}. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
+    pl: 'Pole {line} deklaracji za {period} jest dokładnie takie, jak podał Pacioli, więc {amount} zaliczono na {documents}. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
+  },
+  countedAll: {
+    en: '{line} of the return for {period} is exactly what Pacioli had named, so its {amount} are counted for all of that. If that was for something else, change it on the VAT return page.',
+    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho tất cả các khoản đó. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
+    pl: 'Pole {line} deklaracji za {period} jest dokładnie takie, jak podał Pacioli, więc {amount} zaliczono na to wszystko. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
   },
   notThere: {
     en: 'By the figures that you recorded, the return for {period} doesn’t have {document}. Look at the return once more.',
@@ -280,6 +291,7 @@ export interface FiledIssue {
     | 'FILED_SUPPLEMENTARY'
     | 'FILED_LATER'
     | 'FILED_HIGHER'
+    | 'FILED_COUNTED_FOR'
     | 'FILED_DIFFERS';
   say: Said[];
   message: string;
@@ -798,6 +810,40 @@ export function higherIssues(
           line,
           amount: money(amount),
         })),
+      }),
+    ];
+  });
+}
+
+/**
+ * A figure that was exactly what Pacioli had named counts without a question.
+ * By chance it can have been for something else, and only the owner can see
+ * that: so the next return says once what it counts for.
+ */
+export function countedIssues(
+  filed: FiledReturns,
+  before: string
+): FiledIssue[] {
+  const last = filed.all[filed.all.length - 1];
+  if (!last || last.to >= before) return [];
+  return countedFor(last).flatMap(({ line, amount, said: by, open, parts }) => {
+    if (by || open > ZERO || !parts.length) return [];
+    const documents = parts.filter((x) => x.of.includes('/'));
+    // Beside others, what has no document has no name in the sentence.
+    const all =
+      documents.length === parts.length &&
+      !documents.some((x) => isNoDocument(x.of));
+    const names = {
+      line: `[${line}]`,
+      period: last.period,
+      documents: documents.map((x) => nameOf(x.of)).join(', '),
+    };
+    const say = [said(all ? W.counted : W.countedAll, names, { amount })];
+    return [
+      issue('FILED_COUNTED_FOR', say, {
+        period: last.period,
+        line,
+        parts,
       }),
     ];
   });

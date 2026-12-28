@@ -135,6 +135,7 @@ import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
 import {
   carriedIssues,
+  countedIssues,
   differsIssue,
   higherIssues,
   laterIssues,
@@ -2665,6 +2666,7 @@ export const getVatReturnTool: ReadTool & {
                 books: foreignBooks ? null : fromLedger22,
               }),
               ...laterIssues(later),
+              ...countedIssues(filed, p.fromDate),
               ...(foreignBooks
                 ? []
                 : higherIssues(filed, p.fromDate, higher, later)),

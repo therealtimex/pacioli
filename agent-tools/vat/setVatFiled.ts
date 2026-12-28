@@ -59,7 +59,7 @@ import {
   SlipAnswer,
   slipsKnown,
 } from './filedReturns';
-import { mostNamed, returnLines, ReturnRead } from './filedLater';
+import { countedFor, mostNamed, returnLines, ReturnRead } from './filedLater';
 import { speaksAgainst } from './filedIssues';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
@@ -611,6 +611,15 @@ export async function vatFiledPage(
       ? { net: money(d.net), imports: money(d.imports), rest: money(d.rest) }
       : null,
   };
+  const counted = g.record ? countedFor(g.record) : [];
+  if (counted.length)
+    Object.assign(recorded, {
+      countedFor: counted.map((x) => ({
+        ...x,
+        amount: money(x.amount),
+        open: money(x.open),
+      })),
+    });
   const against = speaksAgainst(period, notOnRecord(g));
   if (against.length) Object.assign(recorded, { speaksAgainst: against });
   const slips = g.record ? await slipsOf(fyo, g, false) : [];

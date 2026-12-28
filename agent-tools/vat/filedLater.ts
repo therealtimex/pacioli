@@ -918,7 +918,13 @@ export const ROUNDING = parseUnits(1000) ?? ZERO;
 
 export interface Higher {
   /** What an amount of a period can be on already; undefined: nothing. */
-  (way: Way, of: { from: string; to: string }, amount: Units): High | undefined;
+  (
+    way: Way,
+    of: { from: string; to: string },
+    amount: Units,
+    /** Its period, where it was named to a return already, which didn't have it. */
+    named?: string
+  ): High | undefined;
   /** The other line's amounts without an answer, for one filed net. */
   net: (way: Way, of: { from: string; to: string }) => Unanswered[];
   /** What a return has more that no such amount was found for. */
@@ -969,10 +975,17 @@ export function higherOf(filed: FiledReturns): Higher {
   const find = (
     way: Way,
     of: { from: string; to: string },
-    amount: Units
+    amount: Units,
+    named?: string
   ): High | undefined => {
     if (amount <= ZERO) return undefined;
-    const its = after(way, of).filter((y) => y.amount >= ROUNDING);
+    // Whoever said "something else" had the list with what was named then: it
+    // isn't that, so only what came later is asked about.
+    const isNew = (y: typeof all[number]) => {
+      const then = named && told(y.x)[way].periods.get(named);
+      return !then || amount - (then.all - then.had) >= ROUNDING;
+    };
+    const its = after(way, of).filter((y) => y.amount >= ROUNDING && isNew(y));
     const open = unanswered(way, of);
     if (!its.length && !open.length) return undefined;
     // As much of what has no answer is asked about beside this amount.
@@ -1016,6 +1029,35 @@ export function higherOf(filed: FiledReturns): Higher {
           beside: openAsked > ZERO,
           changed: least(changed, open - openAsked),
         })),
+  });
+}
+
+/**
+ * What a record's [37] and [38] count for, and what of them nobody said. By
+ * the owner's answers, or without them because it was exactly what was named.
+ */
+export function countedFor(filed: Standing) {
+  const by = told(filed);
+  return ASKED_LINES.flatMap((line) => {
+    const one = by[wayOf(line)];
+    if (one.filed === ZERO) return [];
+    const said = !!filed.last.answers?.[line];
+    const customs = [
+      [IMPORTS, one.imports.had],
+      [SLIPS, one.declared.had],
+    ] as const;
+    const parts = said
+      ? filed.last.answers?.[line] ?? []
+      : [
+          ...one.parts,
+          ...customs
+            .filter(([, vat]) => vat > ZERO)
+            .map(([of, vat]) => ({
+              ...{ of, period: '', way: wayOf(line) },
+              vat: formatUnits(vat),
+            })),
+        ];
+    return [{ line, amount: one.filed, said, open: one.open, parts }];
   });
 }
 
@@ -1074,7 +1116,12 @@ function withHigher(
     const known = part > ZERO ? [{ ...c, amount: part }] : [];
     const amount = c.amount - part;
     if (amount === ZERO) return known;
-    const high = higher?.(c.way, of, amount);
+    const high = higher?.(
+      c.way,
+      of,
+      amount,
+      c.kind === 'rest' ? later.period : undefined
+    );
     const net = higher?.net(c.way, of) ?? [];
     if (c.way === 'favour' && high?.open.length) waiting += amount;
     return [

@@ -415,6 +415,49 @@ for (const line of ['38', '37'] as const)
     ]);
   });
 
+for (const line of ['38', '37'] as const) {
+  test(`403 later, [${line}]: counted for, said once`, async (t) => {
+    const s = await begin(t, line);
+    const said = async (period: string) =>
+      (await s.c.read(period)).issue('FILED_COUNTED_FOR') as Any;
+    await s.late(3, '2026-07-10');
+    t.notOk(await said('2026-08'), 'nothing is filed for it yet');
+    const [d] = (await s.read('2026-08')).docs;
+    await s.month('2026-08', 3);
+    const its = await said('2026-09');
+    const no = d.of.split('/')[1];
+    t.ok(its?.message.includes(`counted for ${no}.`), its?.message);
+    const page = (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
+    const [on] = page.countedFor;
+    t.deepEqual([on.said, Number(on.open), on.parts[0].of], [false, 0, d.of]);
+    await s.month('2026-09', 0);
+    t.notOk(await said('2026-10'), 'once');
+    // By the owner's word it needs no such sentence.
+    const u = await begin(t, line);
+    await u.late(3, '2026-07-10');
+    const [e] = (await u.read('2026-08')).docs;
+    const answers = { [line]: [u.part(e, 3)] };
+    await u.month('2026-08', 3, { answers });
+    t.notOk((await u.c.read('2026-09')).issue('FILED_COUNTED_FOR'));
+  });
+
+  test(`403 later, [${line}]: something else, and was it that?`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(4, '2026-07-10');
+    const other = { of: 'else', period: '', way: wayOf(line), vat: M(3) };
+    // The one of 4 was on the list, and it wasn't that.
+    await s.month('2026-08', 3, { answers: { [line]: [other] } });
+    const one = await s.read('2026-09');
+    t.equal(one.named, 4);
+    t.notOk(/Was that for this/.test(one.text), one.text);
+    // One that came later can be it.
+    await s.late(3, '2026-07-11');
+    const two = await s.read('2026-09');
+    t.equal(two.named, 7);
+    t.equal(two.text.split('Was that for this').length, 2, two.text);
+  });
+}
+
 test('403 later: each contractor by name, with its own voucher', async (t) => {
   const s = await begin(t, '38');
   const add = async (schemaName: string, values: Any) => {
