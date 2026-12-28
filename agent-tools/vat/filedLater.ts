@@ -140,7 +140,7 @@ export interface LateItem {
   none?: true;
 }
 /** What of a period no document says: a supplementary return, a rounding. */
-const REST_OF = 'rest/';
+export const REST_OF = 'rest/';
 /** What a supplementary return changed in [43], by its period. */
 const SUPPLEMENTARY_OF = 'supplementary/';
 /** What a [22] from the books had too low or too high, by its return. */
@@ -202,7 +202,7 @@ const sum = (all: Units[]) => all.reduce((n, x) => n + x, ZERO);
 const none = (): Both => ({ favour: ZERO, against: ZERO });
 
 /** A document as entered now, with the ones that it stands for. */
-interface OnePaper {
+export interface OnePaper {
   /** Of the document that is in the books, else of the one taken back. */
   of: string;
   /** All of its names: an answer can have an older one. */
@@ -229,7 +229,7 @@ interface Entered {
 /** At most this many names in one question to the database. */
 const NAMES = 500;
 const LEDGER = ModelNameEnum.AccountingLedgerEntry;
-const INVOICES: string[] = [
+export const INVOICES: string[] = [
   ModelNameEnum.PurchaseInvoice,
   ModelNameEnum.SalesInvoice,
 ];
@@ -253,7 +253,7 @@ async function takenBackAfter(fyo: Fyo, after: number): Promise<TakenBack> {
  * computer's clock can go back. A cancel dates its rows on its own day, so it
  * is found by the rows it takes back. Posted and cancelled in between: nothing.
  */
-async function enteredBetween(
+export async function enteredBetween(
   fyo: Fyo,
   span: { from: string; to: string },
   after: number,
@@ -323,7 +323,7 @@ async function enteredBetween(
  * it again: of the same party with the same printed number, or without one on
  * the same day, the two are one document, and only the difference counts.
  */
-async function byPaper(
+export async function byPaper(
   fyo: Fyo,
   entered: Entered[]
 ): Promise<{ input: Units[]; output: Units[]; papers: OnePaper[] }> {
@@ -457,7 +457,7 @@ interface Since extends Both {
 }
 const NOW = Infinity;
 /** Bills and sales whose own VAT is on a return. */
-const onReturns = (all: Entered[], billVatLeftOut: string[]) =>
+export const onReturns = (all: Entered[], billVatLeftOut: string[]) =>
   all.filter(
     (x) =>
       INVOICES.includes(x.type) &&
@@ -632,7 +632,7 @@ interface Taken {
  * Any other figure has no answer (`open`) and counts for nothing.
  */
 const HIGH = { favour: 'favourHigh', against: 'againstHigh' } as const;
-function told(filed: Standing, row: FiledRow = filed.last): Told {
+export function told(filed: Standing, row: FiledRow = filed.last): Told {
   const { standing } = filed;
   const at = standing.findIndex((x) => x.number === row.number);
   const before = standing.slice(0, Math.max(at, 0));
@@ -901,7 +901,7 @@ export function importsPartly(all: FiledReturn[], before: string) {
  * The last return after a period whose [22] came from the books: it took in all
  * that was in them then.
  */
-function resetAfter(records: FiledReturn[], to: string) {
+export function resetAfter(records: FiledReturn[], to: string) {
   const x = records
     .filter((r) => r.from > to && r.first.snapshot?.booksAt)
     .sort((a, b) => a.from.localeCompare(b.from))
@@ -929,6 +929,8 @@ export interface Higher {
   ): High | undefined;
   /** The other line's amounts without an answer, for one filed net. */
   net: (way: Way, of: { from: string; to: string }) => Unanswered[];
+  /** Whether a return has a figure that the owner hasn't said the use of. */
+  isOpen: (period: string) => boolean;
   /** What a return has more that no such amount was found for. */
   unasked: (period: string) => {
     way: Way;
@@ -1019,6 +1021,8 @@ export function higherOf(filed: FiledReturns): Higher {
   return Object.assign(find, {
     net: (way: Way, of: { from: string; to: string }) =>
       unanswered(otherWay(way), of),
+    isOpen: (period: string) =>
+      all.some((y) => y.x.period === period && y.open >= ROUNDING),
     // What the owner says is something else needs no question of its own.
     unasked: (period: string) =>
       all
@@ -1450,7 +1454,11 @@ const byPeriod = (a: { period: string }, b: { period: string }) =>
   vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate);
 
 /** Whether `none` still holds: these returns are as they were then. */
-const stillNone = (x: HeldPlace, open: Unanswered[], filed: FiledReturns) =>
+export const stillNone = (
+  x: HeldPlace,
+  open: Unanswered[],
+  filed: FiledReturns
+) =>
   open.every(({ period }) => {
     const was = x.seen.find((s) => s.period === period);
     const now = filed.all.find((r) => r.period === period)?.last;
@@ -1461,7 +1469,10 @@ const stillNone = (x: HeldPlace, open: Unanswered[], filed: FiledReturns) =>
     );
   });
 
-const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
+export const twoWays = (x: Units): Both => ({
+  favour: above(x),
+  against: above(-x),
+});
 /** By how much a record says more tax than Pacioli's own had, or less. */
 const restOf = (row: FiledRow) => twoWays(filedBeside(row)?.rest ?? ZERO);
 

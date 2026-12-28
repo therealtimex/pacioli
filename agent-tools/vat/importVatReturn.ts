@@ -298,6 +298,8 @@ export interface ReturnPeriod {
   notKnown: (since?: string) => { period: string | null } | false;
   /** What a filed return can have of such VAT already (filedHigh.ts). */
   higher: Higher;
+  /** Gets what no filed return has, and what they have too much. */
+  older?: (x: { left: Units; over: Units }) => void;
   /** The last filed return that has only a part of what it was told. */
   partly: { in38: Partly; in37: Partly } | null;
   /** Of such VAT booked before: what is in [22], and in no figure so far. */
@@ -325,6 +327,7 @@ export async function importVatIssues(
     const open = vat.unpaidOn(p.to);
     // [22] first: VAT that was booked before and is paid now can be in it.
     const older = await vatBefore(p, vat, inDong);
+    if (!older.unknown) p.older?.({ left: older.left, over: older.over });
     const early = least(
       older.in22,
       inDong.sum(open.filter((x) => x.date < p.from))

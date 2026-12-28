@@ -15,6 +15,7 @@ import {
   LateItem,
   ROUNDING,
 } from './filedLater';
+import type { Gone, GoneItem, GonePart } from './filedGone';
 import { High, highSaid, netSaid, openSaid } from './filedHigh';
 import {
   filedDifference,
@@ -670,6 +671,13 @@ export const lateSaid = ({
   ...(none ? { none } : {}),
 });
 
+/** What is gone since a return was filed, for the same list. */
+export const goneSaid = ({ of, period, way, vat, why }: GoneItem) => ({
+  ...{ of, period, way, vat: money(vat), left: money(ZERO) },
+  on: why === 'own' ? [{ period, line: lineOf(way), vat: money(vat) }] : [],
+  gone: true as const,
+});
+
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {
   if (!later.length) return [];
@@ -739,7 +747,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
 }
 
 const HIGHER: Record<
-  'beside' | 'can' | 'then37' | 'then38' | 'changed' | 'part',
+  'beside' | 'can' | 'then37' | 'then38' | 'thenBoth' | 'changed' | 'part',
   Words
 > = {
   beside: {
@@ -762,6 +770,11 @@ const HIGHER: Record<
     vi: 'Nếu không rõ đó là khoản nào, hãy sớm hỏi kế toán: tờ khai đó có thể đã khai thiếu, khi đó cần khai bổ sung, kèm tiền chậm nộp nếu có thuế phải nộp. Đừng tự sửa tờ khai đang lập vì khoản này.',
     pl: 'Jeśli nie wiesz, o co chodziło, jak najszybciej zapytaj księgowego: tamta deklaracja mogła być za niska, a wtedy potrzebna jest korekta, z odsetkami, jeśli był podatek do zapłaty. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
   },
+  thenBoth: {
+    en: 'If you don’t know what it was for, ask your accountant soon: that return may have been too high or too low. If it was too low, it needs a supplementary return, with interest if tax was due. Don’t change the return being made for it by yourself.',
+    vi: 'Nếu không rõ đó là khoản nào, hãy sớm hỏi kế toán: tờ khai đó có thể đã khai thừa hoặc khai thiếu. Nếu khai thiếu thì phải khai bổ sung, kèm tiền chậm nộp nếu có thuế phải nộp. Đừng tự sửa tờ khai đang lập vì khoản này.',
+    pl: 'Jeśli nie wiesz, o co chodziło, jak najszybciej zapytaj księgowego: ta deklaracja mogła być za wysoka albo za niska. Jeśli była za niska, wymaga korekty, z odsetkami, jeśli należał się podatek. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+  },
   changed: {
     en: 'The same amount is in what the supplementary return changed in [43], named here as well. If you don’t know what it was for, ask your accountant before it goes into {line} of the return being made.',
     vi: 'Số này cũng nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ đó là khoản nào, hãy hỏi kế toán trước khi ghi vào chỉ tiêu {line} của tờ khai đang lập.',
@@ -773,12 +786,77 @@ const HIGHER: Record<
     pl: 'Z tego {part} jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, czego dotyczyło {amount}, zapytaj księgowego, zanim jakakolwiek część trafi do pola {line} sporządzanej deklaracji.',
   },
 };
+const GONE: Record<
+  'own38' | 'own37' | 'cancelled' | 'other' | 'imports' | 'net' | 'say',
+  Words
+> = {
+  own38: {
+    en: 'The return for {period} was recorded after that, so Pacioli takes {documents} ({amount}) to be on it. If that is right, and it or a part of it was in this [38] as well, it was deducted twice.',
+    vi: 'Tờ khai kỳ {period} được ghi nhận sau đó, nên Pacioli coi như tờ khai này đã có {documents} ({amount}). Nếu đúng vậy, và khoản này hoặc một phần của nó cũng nằm trong chỉ tiêu [38] này, thì đã được khấu trừ hai lần.',
+    pl: 'Deklarację za {period} zapisano później, więc Pacioli przyjmuje, że obejmuje {documents} ({amount}). Jeśli tak jest i to lub część tego było także w tym polu [38], odliczono to dwa razy.',
+  },
+  own37: {
+    en: 'The return for {period} was recorded after that, so Pacioli takes {documents} ({amount}) to be on it. If that is right, and it or a part of it was in this [37] as well, it was given back twice.',
+    vi: 'Tờ khai kỳ {period} được ghi nhận sau đó, nên Pacioli coi như tờ khai này đã có {documents} ({amount}). Nếu đúng vậy, và khoản này hoặc một phần của nó cũng nằm trong chỉ tiêu [37] này, thì đã bị điều chỉnh giảm hai lần.',
+    pl: 'Deklarację za {period} zapisano później, więc Pacioli przyjmuje, że obejmuje {documents} ({amount}). Jeśli tak jest i to lub część tego było także w tym polu [37], oddano to dwa razy.',
+  },
+  cancelled: {
+    en: 'Cancelled since then: {documents} ({amount}). If that or a part of it was in this {line}, the figure was too high by it.',
+    vi: 'Đã hủy sau đó: {documents} ({amount}). Nếu khoản này hoặc một phần của nó nằm trong chỉ tiêu {line} này thì số đã khai cao hơn thực tế đúng phần đó.',
+    pl: 'Anulowano od tego czasu: {documents} ({amount}). Jeśli to lub część tego było w tym polu {line}, kwota była o tyle za wysoka.',
+  },
+  other: {
+    en: 'Of what Pacioli named for {period} then, {amount} no longer has to go on a return: another one has it, or it was taken back in the books. If that or a part of it was in this {line}, the figure was too high by it.',
+    vi: 'Trong số Pacioli đã nêu cho kỳ {period} lúc đó, {amount} không còn để khai nữa: tờ khai khác đã có khoản này, hoặc khoản này đã bị hủy hay điều chỉnh giảm trong sổ sách. Nếu khoản này hoặc một phần của nó nằm trong chỉ tiêu {line} này thì số đã khai cao hơn thực tế đúng phần đó.',
+    pl: 'Z tego, co Pacioli podał wtedy za {period}, {amount} nie jest już do wykazania: ma to inna deklaracja albo cofnięto to w księgach. Jeśli to lub część tego było w tym polu {line}, kwota była o tyle za wysoka.',
+  },
+  imports: {
+    en: 'Of the VAT on imports that Pacioli named then, {amount} no longer has to go on a return: another one has it, or it was taken back in the books. If that or a part of it was in this {line}, the figure was too high by it.',
+    vi: 'Trong số thuế GTGT hàng nhập khẩu Pacioli đã nêu lúc đó, {amount} không còn để khai nữa: tờ khai khác đã có khoản này, hoặc khoản này đã bị hủy hay điều chỉnh giảm trong sổ sách. Nếu khoản này hoặc một phần của nó nằm trong chỉ tiêu {line} này thì số đã khai cao hơn thực tế đúng phần đó.',
+    pl: 'Z VAT od importu, który Pacioli podał wtedy, {amount} nie jest już do wykazania: ma to inna deklaracja albo cofnięto to w księgach. Jeśli to lub część tego było w tym polu {line}, kwota była o tyle za wysoka.',
+  },
+  net: {
+    en: 'If {documents} ({amount}) or a part of it was taken off this [37], the figure was too low by it: Pacioli takes it to be on another return, or it was taken back in the books.',
+    vi: 'Nếu chỉ tiêu [37] này đã trừ {documents} ({amount}) hoặc một phần của khoản đó thì số đã khai thấp hơn thực tế đúng phần đó: Pacioli coi như tờ khai khác đã có khoản này, hoặc khoản này đã bị hủy hay điều chỉnh giảm trong sổ sách.',
+    pl: 'Jeśli od tego pola [37] odjęto {documents} ({amount}) lub część tego, kwota była o tyle za niska: Pacioli przyjmuje, że ma to inna deklaracja, albo cofnięto to w księgach.',
+  },
+  say: {
+    en: 'Say on the VAT return page what the figure was for.',
+    vi: 'Hãy cho biết số này là của khoản nào trên trang tờ khai thuế GTGT.',
+    pl: 'Zaznacz na stronie deklaracji VAT, czego dotyczyła ta kwota.',
+  },
+};
+/** A [37] that a bill was taken off can have been too low, not only too high. */
+const thenOf = (line: '37' | '38', parts: GonePart[]) => {
+  const net = parts.some((x) => x.why === 'net');
+  if (line === '37' && net && parts.some((x) => x.why !== 'net'))
+    return HIGHER.thenBoth;
+  return line === '38' || net ? HIGHER.then38 : HIGHER.then37;
+};
+/** What the figure can have had, and that is gone since: each with its why. */
+const goneWords = (parts: GonePart[]): Said[] =>
+  parts.map(({ line, why, period, amount, of }) =>
+    said(
+      GONE[why === 'own' ? (`own${line}` as const) : why],
+      {
+        line: `[${line}]`,
+        period,
+        documents: of.map(nameOf).join(', '),
+      },
+      { amount }
+    )
+  );
+
 export function higherIssues(
   filed: FiledReturns,
   before: string,
   higher: Higher,
   /** What is named beside it. */
-  later: FiledLater[]
+  later: FiledLater[],
+  /** What such a figure can have had: asked on every return until it is said. */
+  gone: Gone[] = [],
+  /** Books in another currency: only what is gone is asked about. */
+  onlyGone = false
 ): FiledIssue[] {
   const earlier = filed.all.filter((x) => x.to < before && x.last.snapshot);
   const last = filed.all[filed.all.length - 1];
@@ -794,38 +872,64 @@ export function higherIssues(
     const open = higher.unasked(period);
     const its = (['37', '38'] as const).flatMap((line) => {
       const way = line === '38' ? 'favour' : 'against';
-      const one = open.find((y) => y.way === way);
-      if (!one) return [];
+      const parts =
+        gone
+          .find((y) => y.period === period)
+          ?.parts.filter((y) => y.line === line) ?? [];
+      const one = onlyGone ? undefined : open.find((y) => y.way === way);
+      const figure = higher
+        .net(way === 'favour' ? 'against' : 'favour', { from: '', to: '' })
+        .find((y) => y.period === period)?.amount;
+      const asked = {
+        ...{ line, amount: figure ?? ZERO, beside: false, part: ZERO },
+        ...{ then: thenOf(line, parts), parts, once: false },
+      };
+      if (!one) return parts.length ? [asked] : [];
       const { amount, beside } = one;
       const part = causes.some((c) => c.way === way && c.amount >= one.changed)
         ? one.changed
         : ZERO;
       const changed = part >= ROUNDING;
-      if (!changed && x !== last) return [];
+      if (!changed && x !== last) return parts.length ? [asked] : [];
       const then = !changed
-        ? HIGHER[`then${line}`]
+        ? thenOf(line, parts)
         : part < amount
         ? HIGHER.part
         : HIGHER.changed;
-      return [{ line, amount, beside, part, then }];
+      return [
+        parts.length
+          ? { ...asked, part, then, once: true }
+          : { ...asked, amount, beside, part, then, once: true },
+      ];
     });
     if (!its.length) return [];
-    const say = its.flatMap(({ line, amount, beside, part, then }) => {
+    const say = its.flatMap((y) => {
+      const { line, amount, beside, part, then, parts, once } = y;
       const [first] = beside
         ? [said(HIGHER.beside, { line: `[${line}]`, period }, { amount })]
         : openSaid([{ line, period, amount }]);
       return [
         { ...first, apart: true as const },
-        said(HIGHER.can, {}),
+        ...(once ? [said(HIGHER.can, {})] : []),
+        ...goneWords(parts),
+        ...(parts.length ? [said(GONE.say, {})] : []),
         said(then, { line: `[${line}]` }, { amount, part }),
       ];
     });
     return [
       issue('FILED_HIGHER', say, {
         period,
-        higher: its.map(({ line, amount }) => ({
+        higher: its.map(({ line, amount, parts }) => ({
           line,
           amount: money(amount),
+          ...(parts.length
+            ? {
+                gone: parts.map(({ why, period, amount, of }) => ({
+                  ...{ why, ...(period ? { period } : {}) },
+                  ...{ amount: money(amount), documents: of.map(nameOf) },
+                })),
+              }
+            : {}),
         })),
       }),
     ];

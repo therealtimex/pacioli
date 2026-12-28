@@ -290,6 +290,8 @@ export interface LateDocument {
   on: { period: string; at?: string }[];
   /** On none of the returns recorded when the owner said so. */
   none?: true;
+  /** On no list of what is late: only what the return can have had. */
+  gone?: true;
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -826,7 +828,7 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
     [SLIPS, slipsIn],
   ] as const;
   return [
-    ...late.map(({ of, period, way, vat, left, on, none }) => ({
+    ...late.map(({ of, period, way, vat, left, on, none, gone }) => ({
       of,
       period,
       way,
@@ -834,6 +836,7 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
       left: money(u(left)),
       on,
       ...(none ? { none } : {}),
+      ...(gone ? { gone } : {}),
     })),
     ...customs.flatMap(([of, its]) =>
       (['favour', 'against'] as const).flatMap((way) => {

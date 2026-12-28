@@ -92,7 +92,9 @@ async function endedPeriods(
   );
 }
 
-export async function listed<T extends { of: string; period: string }>(
+export async function listed<
+  T extends { of: string; period: string; gone?: true }
+>(
   fyo: Fyo,
   g: {
     period: string;
@@ -118,6 +120,8 @@ export async function listed<T extends { of: string; period: string }>(
   return items.map((x) => {
     if (!its.includes(x)) return x;
     const paper = papers.get(x.of);
+    // What is gone is on no list of late documents: only a figure can have it.
+    if (x.gone) return { ...x, ...(paper ? { paper } : {}) };
     const own = g.records.find((r) => r.period === x.period);
     const { fromDate } = vatPeriod(x.period);
     const unrecorded = free.filter((p) => vatPeriod(p).toDate >= fromDate);

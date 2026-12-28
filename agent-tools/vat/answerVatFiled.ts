@@ -98,7 +98,7 @@ function checkedPlace(
   const its = late.find(
     (d) => d.of === x.of && d.period === x.period && d.way === x.way
   );
-  if (!its || isNoDocument(its.of))
+  if (!its || its.gone || isNoDocument(its.of))
     throw refuse(
       'places',
       `${x.of} isn't a document that can be said of here. Open the page again.`,

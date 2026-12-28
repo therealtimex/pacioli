@@ -6,6 +6,7 @@
 import test from 'tape';
 import { handleApprovalsRequest } from '../approverHttp';
 import { dateFromISO } from '../money';
+import { laterAnswerIn } from '../vat/filedAnswers';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { company, MONTHLY } from './carCompany381';
@@ -696,5 +697,84 @@ for (const line of ['38', '37'] as const)
     await s.month('2026-07', 0);
     t.equal(await named(), 0, 'the late one is taken as filed');
   });
+
+for (const line of ['38', '37'] as const)
+  test(`403 later: a word holds as long as its record, [${line}]`, async (t) => {
+    for (const at of ['own', 'supplementary'] as const) {
+      const s = await begin(t, line);
+      const undo = async (record: number) =>
+        ok(
+          t,
+          await file(s.c, '2026-08', {}, {
+            ...{ kind: 'undone', record, filedOn: null },
+            ...{ figures: null, shown: null },
+          } as Any),
+          `record ${record} taken back`
+        );
+      const named = async () => {
+        const r = await s.read('2026-10');
+        return r.named + r.waits;
+      };
+      await s.month('2026-08', 0);
+      await s.month('2026-09', 0);
+      await s.month('2026-08', 0, {
+        ...{ kind: 'supplementary', record: 2, filedOn: '2026-11-02' },
+      });
+      await s.late(5, '2026-08-20');
+      t.equal(await named(), 5);
+      const [d] = (await s.read('2026-10')).docs;
+      const places = [s.place(d, at)];
+      ok(t, await s.say({ period: '2026-09', places }), at);
+      t.equal(await named(), 0, 'nothing is left of it');
+      await undo(4);
+      // "As first filed" goes by the first record, "supplementary" by the last.
+      t.equal(await named(), at === 'own' ? 0 : 5, `${at}: one taken back`);
+      await undo(2);
+      t.equal(await named(), 5, 'until its record is taken back');
+    }
+  });
+
+test('403 later: a kind of answer that this version doesn’t know', (t) => {
+  // Of a newer Pacioli: it says nothing here, and what is beside it counts.
+  const d = { period: '2026-07', way: 'favour', vat: M(5) };
+  const known = { ...d, of: 'PurchaseInvoice/PINV-1', at: 'own', root: 1 };
+  const answered = {
+    period: '2026-08',
+    newer: { months: ['2026-07'], said: 'all' },
+    places: [{ ...d, of: 'PurchaseInvoice/PINV-2', at: 'newer' }, known],
+  };
+  const read = laterAnswerIn({ answered });
+  t.deepEqual(read?.places, [{ ...known, seen: [] }]);
+  t.equal(read?.answers, undefined);
+  const alone = laterAnswerIn({ answered: { newer: answered.newer } });
+  t.deepEqual([alone?.places, alone?.answers], [[], undefined], 'and alone');
+  t.end();
+});
+
+test('403 later: an answer is for the record it was given for', async (t) => {
+  const s = await begin(t, '38');
+  await s.late(3, '2026-07-10');
+  await s.late(5, '2026-07-11');
+  await s.month('2026-08', 5);
+  const { docs } = await s.read('2026-09');
+  const answers = { '38': [s.part(docs[1], 5)] };
+  ok(t, await s.say({ period: '2026-08', record: 2, answers }), 'answered');
+  t.equal((await s.read('2026-09')).waits, 0);
+  const back = await file(s.c, '2026-08', {}, {
+    ...{ kind: 'undone', record: 2, filedOn: null },
+    ...{ figures: null, shown: null },
+  } as Any);
+  ok(t, back, 'taken back');
+  const f = { '40': 0, '43': 105, '37': 0, '38': 5 };
+  ok(t, await file(s.c, '2026-08', f), 'recorded anew');
+  t.equal((await s.read('2026-09')).waits, 8, 'nothing is said of that one');
+  // One for the supplementary return isn't for the first one.
+  const more = {
+    ...{ kind: 'supplementary', record: 4, filedOn: '2026-11-02' },
+  };
+  ok(t, await file(s.c, '2026-08', f, more), 'supplementary');
+  ok(t, await s.say({ period: '2026-08', record: 5, answers }), 'answered');
+  t.equal((await s.read('2026-09')).waits, 0, 'that one counts');
+});
 
 test.onFinish(() => void closeAll());
