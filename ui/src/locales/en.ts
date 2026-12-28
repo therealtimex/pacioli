@@ -128,6 +128,11 @@ export default language({
     'till.who.signOutOf': 'Sign out {name}',
     'device.change.passphrase':
       'Done. This is the temporary passphrase, shown once: write it down and give it to the person, in person or by phone. It works once, for 24 hours. Never give it to an agent.',
+    'device.change.whose':
+      'Whose: {name} ({id}). Confirm only if this is the person who asked you for a new passphrase.',
+    'device.change.whoseNone':
+      'Whose: {id}. Pacioli finds nobody with this number now: don’t confirm.',
+    'device.change.passphraseFor': 'For: {name} ({id})',
     'passkeys.what.user': 'A new viewer with a password',
     'passkeys.what.passphrase': 'A new temporary passphrase for a viewer',
     'users.list': 'Viewers and cashiers',

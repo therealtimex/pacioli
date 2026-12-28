@@ -127,6 +127,11 @@ export default language({
     'till.who.signOutOf': 'Đăng xuất {name}',
     'device.change.passphrase':
       'Đã xong. Đây là cụm mật khẩu tạm, chỉ hiện một lần: hãy ghi lại và đưa cho người đó, trực tiếp hoặc qua điện thoại. Cụm này dùng được một lần, trong 24 giờ. Đừng bao giờ đưa cho agent.',
+    'device.change.whose':
+      'Của ai: {name} ({id}). Chỉ xác nhận nếu đúng là người đã xin bạn cụm mật khẩu mới.',
+    'device.change.whoseNone':
+      'Của ai: {id}. Pacioli không còn thấy ai có số này: đừng xác nhận.',
+    'device.change.passphraseFor': 'Người nhận: {name} ({id})',
     'passkeys.what.user': 'Người xem mới có mật khẩu',
     'passkeys.what.passphrase': 'Cụm mật khẩu tạm mới cho người xem',
     'users.list': 'Người xem và thu ngân',

@@ -1,4 +1,5 @@
 import { confirmInvoiceNowLegacyIdentity } from './invoiceNowLegacy';
+import { assertOwnerNameFree } from './ownerNameFree';
 import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
 /**
  * Approver surface: the only place an approval can be decided.
@@ -4050,6 +4051,13 @@ async function handleDrafting(
       timeZone === undefined
         ? null
         : await setCompanyTimeZone(fyo, { value: timeZone, ...who });
+    // Issue 414: not a name that a viewer or cashier signs in with.
+    if (typeof input.ownerApproverName === 'string')
+      await assertOwnerNameFree(
+        fyo,
+        input.ownerApproverName,
+        'ownerApproverName'
+      );
     const ownerName =
       input.ownerApproverName === undefined
         ? null

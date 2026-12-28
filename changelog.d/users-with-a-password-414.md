@@ -5,5 +5,6 @@
   - **A cashier signs out at the till in one press,** and the next one signs in there. The open session and its sales stay with the cashier who made them.
   - **Nobody has to change anything.** The long keys that people have go on working. You can give such a person a password, and end their old key when they have used it.
   - **What was approved in a browser that has signed out since** is listed on the same page while it still posts, and you can take it back.
+  - **With passkeys on, a viewer's new passphrase waits for yours,** and your phone shows whose it is, by name and number, before you confirm. Your name can't be set to that of a viewer or cashier who signs in with a password: one name signs in one person.
   - **If your agent ever sends a cashier's or a viewer's key,** Pacioli refuses it, as before, and now tells you on Home what to end.
   - Another approver still signs in with a key of their own. Your agent can't make, read or change a user, a passphrase or a password, and never asks for one.

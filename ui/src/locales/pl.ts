@@ -137,6 +137,11 @@ export default language({
     'till.who.signOutOf': 'Wyloguj: {name}',
     'device.change.passphrase':
       'Gotowe. To hasło tymczasowe, pokazane tylko raz: zapisz je i przekaż tej osobie osobiście lub przez telefon. Działa raz, przez 24 godziny. Nigdy nie podawaj go agentowi.',
+    'device.change.whose':
+      'Czyje: {name} ({id}). Potwierdź tylko, jeśli to ta osoba poprosiła Cię o nowe hasło tymczasowe.',
+    'device.change.whoseNone':
+      'Czyje: {id}. Pacioli nie znajduje już nikogo z tym numerem: nie potwierdzaj.',
+    'device.change.passphraseFor': 'Osoba: {name} ({id})',
     'passkeys.what.user': 'Nowy przeglądający z hasłem',
     'passkeys.what.passphrase': 'Nowe hasło tymczasowe dla przeglądającego',
     'users.list': 'Przeglądający i kasjerzy',

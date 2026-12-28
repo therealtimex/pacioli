@@ -50,6 +50,7 @@ import { passkeyState } from '../../agent-tools/passkeyState';
 import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
 import { RouteContext, Router, sendJson } from '../http';
+import { personShown } from '../people';
 import { performer, refusalOf } from '../passkeyGuard';
 
 type Body = Record<string, unknown>;
@@ -61,6 +62,12 @@ type Body = Record<string, unknown>;
  */
 export async function withPerson<T extends object>(fyo: Fyo, answer: T) {
   const { statement } = answer as { statement?: ChangeStatement };
+  // Issue 414: whose passphrase it is, by name too.
+  const passphrase = /^POST \/api\/users\/([^/]+)\/passphrase$/.exec(
+    statement?.route ?? ''
+  );
+  if (passphrase)
+    return { ...answer, user: await personShown(fyo, passphrase[1]) };
   if (statement?.route !== 'POST /api/asking/approve') return answer;
   const { contact } = statement.new as { contact?: unknown };
   return { ...answer, person: await enteredPerson(fyo, String(contact)) };

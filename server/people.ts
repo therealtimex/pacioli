@@ -291,6 +291,19 @@ export async function makeUser(
   const ready = await readyPassphrase(fyo);
   const replaces =
     input.replaces === undefined ? undefined : String(input.replaces);
+  // The till's own check says 400 only on its own route; here it would be 500.
+  if (
+    kind === 'cashier' &&
+    replaces !== undefined &&
+    !liveCashiers(fyo, ready.key).some(
+      (c) => c.id === replaces && samePrincipal(c.fullName, name)
+    )
+  )
+    throw refusedField(
+      'replaces',
+      `${replaces} isn't a sign-in of ${name}'s that is still there; nothing was made`,
+      'cashier_replaces'
+    );
   await assertFree(fyo, ready.key, name, { without: replaces, others: true });
   let expiresAt = '';
   const withUser = async (signIn: string) => {
@@ -329,6 +342,26 @@ interface Person {
   fullName: string;
   isSigned: boolean;
 }
+/**
+ * Whose a passphrase that waits for the owner's passkey is, for the device to
+ * show before it signs: the route names the sign-in only by its number. Null:
+ * nobody live has that number now, and the change then fails by itself.
+ */
+export async function personShown(
+  fyo: Fyo,
+  id: string
+): Promise<{ id: string; kind: PersonWithPassword; name: string } | null> {
+  await loadPeople(fyo);
+  const key = ownerKey(fyo)?.token;
+  if (!key) return null;
+  try {
+    const { kind, fullName } = personHere(fyo, key, id);
+    return { id, kind, name: fullName };
+  } catch {
+    return null;
+  }
+}
+
 /** A live viewer or cashier, as the lists in memory have them. */
 function personHere(fyo: Fyo, key: string, id: string): Person {
   const cashier = liveCashiers(fyo, key).find((c) => c.id === id);

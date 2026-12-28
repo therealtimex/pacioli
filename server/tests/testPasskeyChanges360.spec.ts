@@ -48,6 +48,7 @@ import { companyById, companyFyo } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { OWNER_KEY_ALONE, performer } from '../passkeyGuard';
 import { PASSKEYS_FILE, RULES_FILE } from '../rulesMemory';
+import { withPerson } from '../routes/device';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -406,7 +407,18 @@ test('414: a passphrase is made only once the passkey is given', async (t) => {
   const signIn = (password: string) =>
     call('POST', '/api/sign-in', { name: 'Una (synthetic)', password }, '');
   t.equal((await signIn(first)).status, 200, 'the first one still works');
-  const next = await finish(await start(again.change));
+  // Whose it is, by name, before the passkey signs (339177b3's S3).
+  const shownAgain = (await withPerson(fyo, await start(again.change))) as Any;
+  t.deepEqual(shownAgain.user, {
+    id: una.signIn,
+    kind: 'viewer',
+    name: 'Una (synthetic)',
+  });
+  const nobody = (await withPerson(fyo, {
+    statement: { route: 'POST /api/users/APC-NOBODY/passphrase' },
+  })) as Any;
+  t.equal(nobody.user, null, 'a number nobody has: no name');
+  const next = await finish(shownAgain);
   const second = (next.payload as Any).passphrase as string;
   t.equal((await signIn(first)).status, 401, 'now it doesn’t');
   t.equal((await signIn(second)).status, 200);
@@ -414,7 +426,10 @@ test('414: a passphrase is made only once the passkey is given', async (t) => {
     await rowsOf('ApproverChange', ['*']),
     await rowsOf('ApproverAction', ['*']),
   ]);
-  t.notOk([first, second].some((p) => kept.includes(p)), 'neither is kept');
+  t.notOk(
+    [first, second].some((p) => kept.includes(p)),
+    'neither is kept'
+  );
 
   // What only takes away doesn't wait.
   const seen = await post(`/api/users/${una.signIn}/confirm`, {});

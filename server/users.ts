@@ -9,6 +9,7 @@
  * - Every answer to a sign-in that fails is the same, in words and in time.
  * - A browser's key is answered once, after its row is in the file.
  */
+import { assertOwnerNameFree } from '../agent-tools/ownerNameFree';
 import { randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -172,11 +173,11 @@ export async function setOwnerAccount(
     fyo,
     ended,
     async () => {
-      if (input.fullName !== undefined)
-        await setOwnerApproverName(fyo, {
-          ...who,
-          value: textOf(input.fullName, 'fullName'),
-        });
+      if (input.fullName !== undefined) {
+        const value = textOf(input.fullName, 'fullName');
+        await assertOwnerNameFree(fyo, value, 'fullName');
+        await setOwnerApproverName(fyo, { ...who, value });
+      }
       const name = await ownerApproverName(fyo);
       if (!name)
         throw refusedField('fullName', "the owner's name, to sign in with");

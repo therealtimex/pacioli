@@ -288,6 +288,40 @@ test('414 users: one name, one person', async (t) => {
   t.equal(mine.status, 201, 'in place of the one before');
   t.equal((await signIn('Hoa Sample', cashier.passphrase)).status, 401);
   t.equal((await signIn('Hoa Sample', mine.json.passphrase)).status, 200);
+
+  // Another's sign-in is no cashier's to replace: 400, not 500 (339177b3's S4).
+  // Nor does the owner's name become a user's (339177b3's S3): in Settings,
+  // or when the owner's account is made anew.
+  const reasonOf = (r: Any) => [
+    r.status,
+    r.json?.error?.details?.reason ?? r.json?.details?.reason,
+  ];
+  const wrong = await make('cashier', 'Hoa Sample', { replaces: old.id });
+  t.deepEqual(reasonOf(wrong), [400, 'cashier_replaces']);
+  const settings = await call('POST', '/api/approvals/settings', KEY, {
+    ...act,
+    ownerApproverName: 'hoa  SAMPLE',
+  });
+  t.deepEqual(reasonOf(settings), [400, 'taken'], 'not in Settings');
+  const { json: ready } = await call(
+    'POST',
+    '/api/owner-account/prepare',
+    KEY,
+    {
+      password: PASSWORD,
+      fullName: 'Hoa Sample',
+    }
+  );
+  const anew = await call('POST', '/api/owner-account', KEY, {
+    ...act,
+    ticket: ready?.ticket,
+    fullName: 'Hoa Sample',
+  });
+  t.deepEqual(reasonOf(anew), [400, 'taken'], 'nor for the account');
+  t.notEqual(
+    (await call('GET', '/api/approvals/settings', KEY)).json?.ownerApproverName,
+    'hoa  SAMPLE'
+  );
   await does(old.id, 'remove');
   await does(mine.json.signIn, 'remove');
 });
