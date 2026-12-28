@@ -21,7 +21,8 @@
  *   `failing:` lines and the failures' names read as with one process.
  * - **A shard that crashes or is killed** (a signal, or an exit without a
  *   failing test, or no closing plan) is a failing test of its own,
- *   `shard N crashed`, naming its files; the run exits non-zero.
+ *   `shard N crashed`, naming the file it was in and all of its files; the
+ *   run exits non-zero.
  * - Each shard's time and peak memory (its process tree's resident memory,
  *   sampled every 2 s) are printed after the run, on stderr.
  *
@@ -272,6 +273,24 @@ function treeRss(rootPid) {
   }
 }
 
+/** The file a shard was in when it ended (tests/harness/isolate.ts). */
+function readAt(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Where a shard crashed, in words. */
+function whereOf({ at, shard }) {
+  if (!at) return 'before finishing its files';
+  const nth = shard.files.indexOf(at.file) + 1;
+  return `while ${at.step} ${at.file}${
+    nth ? ` (file ${nth} of ${shard.files.length})` : ''
+  }`;
+}
+
 function runShard(index, shard, timesFile, nodeOptions) {
   return new Promise((resolve) => {
     const pty = fs.mkdtempSync(
@@ -282,6 +301,7 @@ function runShard(index, shard, timesFile, nodeOptions) {
       PACIOLI_TEST_SHARD: String(index + 1),
       REALTIMEX_PTY_HOLDER_DIR: pty,
       PACIOLI_TEST_TIMES: timesFile,
+      PACIOLI_TEST_AT: path.join(pty, 'at.json'),
       NODE_OPTIONS: nodeOptions,
     };
     const started = Date.now();
@@ -315,6 +335,7 @@ function runShard(index, shard, timesFile, nodeOptions) {
       clearInterval(sampler);
       children.delete(child);
       if (partial) process.stderr.write(`[shard ${index + 1}] ${partial}\n`);
+      const at = readAt(path.join(pty, 'at.json'));
       fs.rmSync(pty, { recursive: true, force: true });
       const seconds = (Date.now() - started) / 1000;
       log(
@@ -330,6 +351,7 @@ function runShard(index, shard, timesFile, nodeOptions) {
         tap: Buffer.concat(out).toString('utf8'),
         seconds,
         peak,
+        at,
       });
     });
   });
@@ -386,9 +408,7 @@ function joinTap(results) {
       const how = r.signal ? `signal ${r.signal}` : `exit code ${r.code}`;
       lines.push(`# shard ${r.index + 1} crashed`);
       lines.push(
-        `not ok ${n} shard ${
-          r.index + 1
-        } crashed (${how}) before finishing its files`
+        `not ok ${n} shard ${r.index + 1} crashed (${how}) ${whereOf(r)}`
       );
       // tap-spec prints a failure only from a block like tape's own.
       lines.push('  ---');

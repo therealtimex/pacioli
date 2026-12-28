@@ -43,6 +43,27 @@ const fromTape = (parent: unknown) =>
 const rel = (file: string) => path.relative(root, file);
 
 /* ------------------------------------------------------------------ */
+/* Where the run is                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * With PACIOLI_TEST_AT set (scripts/testShards.js sets it), the file that the
+ * run is loading or testing now, written at once. A shard that dies prints
+ * nothing any more, so this is how the run says where. Not for the processes
+ * that a spec starts.
+ */
+const atFile = process.env.PACIOLI_TEST_AT;
+delete process.env.PACIOLI_TEST_AT;
+function noteAt(step: 'loading' | 'testing', file: string) {
+  if (!atFile) return;
+  try {
+    fs.writeFileSync(atFile, JSON.stringify({ step, file: rel(file) }));
+  } catch {
+    // it only helps to read a crash
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* The run's own temp folder                                           */
 /* ------------------------------------------------------------------ */
 
@@ -606,6 +627,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
 
   test(`[file] ${rel(file)}`, (t) => {
     startedAt = realMs();
+    noteAt('testing', file);
     setEnv({ ...baseline.env, ...setup.env });
     process.umask(setup.umask);
     process.chdir(setup.cwd);
@@ -621,6 +643,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
   });
 
   const loadStart = realMs();
+  noteAt('loading', file);
   try {
     return loadFile();
   } finally {
