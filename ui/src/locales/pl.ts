@@ -14308,7 +14308,7 @@ export default language({
     'customs.place.due':
       'Termin deklaracji za {period} minął, a w Pacioli nie zapisano złożonej. {rest} nie jest w żadnej deklaracji.',
     'customs.place.left':
-      'Złożona deklaracja za {period} to pominęła. {rest} nie jest w żadnej deklaracji.',
+      'Złożona deklaracja za {period} to pominęła. Zanim wykażesz {rest}, sprawdź złożone deklaracje.',
     'customs.place.asks':
       'Ze złożonej deklaracji za {period} nie wynika, czy ma ten dowód. Odpowiedz tam.',
     'customs.place.unsaid':

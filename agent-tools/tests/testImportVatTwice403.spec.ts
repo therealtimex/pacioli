@@ -61,7 +61,7 @@ for (const kind of KINDS) {
     await save('2026-08', { '37': 6, '40': 0, '43': 4, '24a': 0 });
     t.match(
       (await named(c, '2026-09')).words,
-      /The other 4000000\.00 is on no/
+      /before you file the other 4000000\.00\./
     );
     await again('2026-07', { '40': 0, '43': 0, '24a': 0 }, july, '2026-09-25');
     t.equal((await named(c, '2026-09')).all, -4, 'the rest, once');

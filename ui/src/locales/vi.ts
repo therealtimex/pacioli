@@ -13435,7 +13435,7 @@ export default language({
     'customs.place.due':
       'Tờ khai thuế kỳ {period} đã đến hạn và Pacioli chưa ghi nhận tờ khai đã nộp. {rest} chưa nằm trên tờ khai nào.',
     'customs.place.left':
-      'Tờ khai thuế kỳ {period} đã nộp bỏ sót khoản này. {rest} chưa nằm trên tờ khai nào.',
+      'Tờ khai thuế kỳ {period} đã nộp bỏ sót khoản này. Hãy xem lại các tờ khai đã nộp trước khi khai {rest}.',
     'customs.place.asks':
       'Không xác định được từ tờ khai thuế kỳ {period} đã nộp giấy nộp tiền này có trong đó hay không. Hãy trả lời tại đó.',
     'customs.place.unsaid':

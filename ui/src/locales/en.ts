@@ -13682,7 +13682,7 @@ export default language({
     'customs.place.due':
       'The return for {period} was due, and no filed return is recorded in Pacioli. {rest} is on no return.',
     'customs.place.left':
-      'The return filed for {period} left it out. {rest} is on no return.',
+      'The return filed for {period} left it out. Look at the returns you filed before you file {rest}.',
     'customs.place.asks':
       'The filed return for {period} doesn’t tell whether it has this slip. Say it there.',
     'customs.place.unsaid':

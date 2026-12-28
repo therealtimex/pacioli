@@ -6,13 +6,14 @@
  * that it is on no return: it asks the owner to look at the filed ones first.
  * Million đồng; synthetic (shared rule 9).
  */
+import { readFileSync } from 'fs';
 import test from 'tape';
 import { company, MONTHLY } from './carCompany381';
 import { Any, closeAll } from './vatCompany287';
 import { file } from './vatFiled403';
 
 const of = (n: number) => ({ '40': Math.max(-n, 0), '43': Math.max(n, 0) });
-const FLAT = /on none|no filed return has it/;
+const FLAT = /on none|no filed return/;
 
 /** The first late one is on September's return, and asked about in October. */
 async function begin(t: test.Test, line: '38' | '37') {
@@ -72,7 +73,33 @@ for (const line of ['38', '37'] as const)
         [['2026-09', n]],
         'the same amount, for the same month'
       );
+
+      // The owner looks, finds it there and gives 0: it isn't said again.
+      await s.filed('2026-11', 100 + s.sign * (1 + n));
+      const next = await s.read('2026-12');
+      t.doesNotMatch(next.text, FLAT, 'nor by the return after that');
+      t.match(
+        next.text,
+        n > 1
+          ? /before you file the other \d+m\./
+          : /0\.00 of it was filed there\. Look at the returns you filed before you file the other 1m\./,
+        'it asks to look first there too'
+      );
       t.end();
     });
+
+test('403: no sentence says flatly that no filed return has it', (t) => {
+  // Only the owner knows what a filed figure was for.
+  const flat =
+    /The other \{rest\} is on|no filed return has (it|that)\b|nor on a later one|returns you filed leave out/g;
+  for (const file of [
+    'agent-tools/vat/filedIssues.ts',
+    'agent-tools/vat/filedHigh.ts',
+    'agent-tools/vat/importVatReturn.ts',
+    'agent-tools/vat/customsIssues.ts',
+  ])
+    t.deepEqual(readFileSync(file, 'utf8').match(flat), null, file);
+  t.end();
+});
 
 test.onFinish(() => void closeAll());

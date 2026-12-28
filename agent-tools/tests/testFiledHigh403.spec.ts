@@ -58,7 +58,7 @@ async function read(t: test.Test, c: Company, period: string) {
     ].map(([, p]) => p),
     /** What would have it filed a second time. */
     none: count(
-      /before you file it\.|no filed return has that yet|is on no filed return/g
+      /before you file (it|that amount)\.|filed there\. Look at the returns/g
     ),
     agent: its.flatMap((x) =>
       ((x.periods ?? []) as Any[]).flatMap((p) => p.filedHigher ?? [])
@@ -150,7 +150,11 @@ for (const line of ['38', '37'] as const)
         t.deepEqual(after.figures, oct.figures);
         t.deepEqual(after.high, [], `${name}: it is counted now`);
         if (late > 3)
-          t.match(after.text, /The other 2m is on no filed return/, 'the rest');
+          t.match(
+            after.text,
+            /Look at the returns you filed before you file the other 2m\./,
+            'the rest'
+          );
         else t.equal(after.text, '', 'and nothing is left');
         await closeAll();
       }
@@ -469,7 +473,7 @@ test('403: VAT paid at customs, without papers and with them', async (t) => {
       t.deepEqual(sep.high, [['38', '2026-08', 3]], name);
       t.deepEqual([sep.whole, sep.part], late > 3 ? [0, [[3, 2]]] : [1, []]);
       t.equal(sep.none, 0);
-      t.doesNotMatch(sep.text, /nor on a later one|leave out/);
+      t.doesNotMatch(sep.text, /before you file it\.|leave out/);
       await save('2026-09', { '38': 1, ...of(14), '24a': 0 });
       const oct = await read(t, c, '2026-10');
       t.deepEqual(oct.high, [['38', '2026-08', 3]], `${name}: 1 filed`);
@@ -737,7 +741,10 @@ test('403: entered after a later return has what it was told of', async (t) => {
     await enterLate(c, 'import', '38', 5, '2026-08-25', 4);
     const nov = await read(t, c, '2026-11');
     t.equal(nov.whole, 1, nov.text);
-    t.match(nov.text, /The other 5m is on no filed|leave out 5m of VAT/);
+    t.match(
+      nov.text,
+      /before you file the other 5m\.|have 5m of VAT paid at customs/
+    );
   }
   await closeAll();
   t.end();
@@ -829,7 +836,10 @@ test('403: a record of before the question is shared out as it was', async (t) =
     t.ok(taken > 0, `${what}: a record of now says it`);
     const oct = await read(t, c, '2026-10');
     t.deepEqual(oct.high, [], `${what}: the oldest first`);
-    t.match(oct.text, /The other 7m is on no filed return/);
+    t.match(
+      oct.text,
+      /Look at the returns you filed before you file the other 7m\./
+    );
   }
   await closeAll();
   t.end();
