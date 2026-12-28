@@ -28,6 +28,7 @@ import type {
   BilledAgainView,
   BilledTwiceView,
   ExemptionMovedView,
+  ExemptTaxedView,
   MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
@@ -177,7 +178,11 @@ import {
   exemptionStopError,
   noteExemptions,
 } from './exemptionMoved';
-import { leftOutRefusal, taxLeftOutViews } from './taxLeftOut';
+import {
+  exemptTaxedViews,
+  leftOutRefusal,
+  taxLeftOutViews,
+} from './taxLeftOut';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { cancelBackNote } from './enteredAgain';
 import { goodsBackNote } from './goodsBackNote';
@@ -2012,6 +2017,7 @@ export async function describeApproval(
           await taxLeftOutViews(fyo, a.id, [a], a.status === 'pending')
         ).get(a.name)
       : undefined;
+  let exemptTaxed: ExemptTaxedView | undefined;
   let goodsBack: GoodsBackView | null = null;
   let fctGoods: FctGoodsNoteView | null = null;
   // Issue 264: goods that left at 8 %, on lines at 10 % (display only too).
@@ -2170,6 +2176,14 @@ export async function describeApproval(
     // It says how to decide, so not once that is done.
     if (open && a.status === 'pending')
       exemptionMoved = await exemptionMovedNote(doc);
+    // Not exempt any more: that note says so, and the tax may be right.
+    if (
+      open &&
+      a.action === 'submit' &&
+      a.status === 'pending' &&
+      exemptionMoved?.kind !== 'removed'
+    )
+      exemptTaxed = (await exemptTaxedViews(fyo, [a])).get(a.name);
     if (open && a.action === 'submit') goodsBack = await goodsBackNote(doc);
     // Issue 380: whether the goods return is right, before it is cancelled.
     if (
@@ -2392,6 +2406,7 @@ export async function describeApproval(
     ...(maybeTwice ? { maybeTwice } : {}),
     ...(exemptionMoved ? { exemptionMoved } : {}),
     ...(taxLeftOut ? { taxLeftOut } : {}),
+    ...(exemptTaxed ? { exemptTaxed } : {}),
     ...(goodsBack ? { goodsBack } : {}),
     ...(fctGoods ? { fctGoods } : {}),
     ...(cutLeft ? { vatCutLeft: cutLeft } : {}),

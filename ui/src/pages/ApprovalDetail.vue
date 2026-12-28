@@ -1374,6 +1374,12 @@ const ratesAbove = computed(
               :notes="[approval.taxLeftOut]"
               :decided="!!approval.decision"
             />
+            <!-- Issue 407: its lines with sales tax, though it is exempt. -->
+            <TaxLeftOutNotice
+              v-if="!approval.decision && approval.exemptTaxed"
+              :notes="[approval.exemptTaxed]"
+              taxed
+            />
             <!-- Task small75: with its invoice's date, as nobody gave one. -->
             <DatedAsInvoiceNote
               v-if="!approval.decision && approval.datedAsInvoice"
@@ -1739,6 +1745,12 @@ const ratesAbove = computed(
               :title="t('taxLeftOut.title')"
               :text="t('taxLeftOut.above')"
               target="tax-left-out-heading"
+            />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.exemptTaxed"
+              :title="t('exemptTaxed.title')"
+              :text="t('exemptTaxed.above')"
+              target="exempt-taxed-heading"
             />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove

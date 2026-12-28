@@ -20,7 +20,7 @@ import { AGENT_APPROVAL_EVENT, recordApprovalEvent } from './approvalEvents';
 import { documentContentOf } from './approvals';
 import { AgentToolError } from './errors';
 import { inParts } from './salesAcrossPeriods';
-import type { TaxLeftOutView } from './viewTypes';
+import type { ExemptTaxedView, TaxLeftOutView } from './viewTypes';
 
 const KIND = 'taxLeftOut';
 type Content = Record<string, unknown>;
@@ -65,17 +65,22 @@ async function defaultTaxes(fyo: Fyo, items: string[]) {
       text(r.tax) || (ofGroup.get(text(r.itemGroup)) ?? ''),
     ])
   );
+  const charging = await chargingOf(fyo, taxes.values());
+  return new Map([...taxes].filter(([, tax]) => charging.has(tax)));
+}
+
+/** Of these tax templates, those that charge something. */
+async function chargingOf(fyo: Fyo, taxes: Iterable<string>) {
   const details = await inParts(
     fyo,
     'TaxDetail',
     ['parent', 'rate'],
     'parent',
-    taxes.values()
+    taxes
   );
-  const charging = new Set(
+  return new Set(
     details.filter((d) => Number(d.rate) !== 0).map((d) => text(d.parent))
   );
-  return new Map([...taxes].filter(([, tax]) => charging.has(tax)));
 }
 
 /** The content of an exempt sale; null of any other, and of a credit note. */
@@ -213,6 +218,43 @@ export async function taxLeftOutViews(
       certificate: exemptionIn(c)?.certificate ?? null,
       lines,
     });
+  }
+  return out;
+}
+
+/**
+ * The other way round: the lines of an exempt sale that do charge sales tax.
+ * Right where the certificate doesn't cover the goods, too much where it does,
+ * and only the agent was told. For the page while it waits, by sale; it
+ * decides nothing. A Delegate can approve such a sale: the books have the tax
+ * as owed, so nothing is declared too low, and a credit note puts it right.
+ * Tax left out would be the company's own debt: there only a person may.
+ */
+export async function exemptTaxedViews(
+  fyo: Fyo,
+  sales: Sale[]
+): Promise<Map<string, ExemptTaxedView>> {
+  const taxed = sales.flatMap((sale) => {
+    const c = exemptContent(sale);
+    const lines = ((c?.items ?? []) as Content[]).flatMap((row, i) =>
+      row.tax ? [{ line: i + 1, item: text(row.item), tax: text(row.tax) }] : []
+    );
+    return c && lines.length ? [{ name: sale.name, c, lines }] : [];
+  });
+  const out = new Map<string, ExemptTaxedView>();
+  if (!taxed.length) return out;
+  const charging = await chargingOf(
+    fyo,
+    new Set(taxed.flatMap(({ lines }) => lines.map((l) => l.tax)))
+  );
+  for (const { name, c, lines } of taxed) {
+    const its = lines.filter((l) => charging.has(l.tax));
+    if (its.length)
+      out.set(name, {
+        customer: text(c.party),
+        certificate: exemptionIn(c)?.certificate ?? null,
+        lines: its,
+      });
   }
   return out;
 }

@@ -18,10 +18,13 @@ const NOTE: TaxLeftOut = {
 };
 const BARE: TaxLeftOut = { ...NOTE, certificate: null };
 const shown =
-  (notes: TaxLeftOut[], more: { decided?: boolean; lang?: 'vi' } = {}) =>
+  (
+    notes: TaxLeftOut[],
+    more: { decided?: boolean; taxed?: boolean; lang?: 'vi' | 'pl' } = {}
+  ) =>
   (): VNodeChild =>
     as({ ...SIGNED_IN.vnOwner, lang: more.lang }, () =>
-      h(TaxLeftOutNotice, { notes, decided: more.decided })
+      h(TaxLeftOutNotice, { notes, decided: more.decided, taxed: more.taxed })
     );
 
 export default defineEntry({
@@ -30,7 +33,7 @@ export default defineEntry({
   group: 'Document',
   source: 'TaxLeftOutNotice.vue',
   about:
-    'United States (issue 407): a customer is marked as exempt from sales tax, and lines of the sale have no tax though their item usually has one. The page names the lines and the tax, and what a person has to check, as only a person can approve it. After the decision only the facts stay.',
+    'United States (issue 407): a customer is marked as exempt from sales tax, and lines of the sale have no tax though their item usually has one. The page names the lines and the tax, and what a person has to check, as only a person can approve it. After the decision only the facts stay. The other way round, lines that do have sales tax, it asks whether the certificate covers the goods; that one stands only before the decision, and a Delegate may approve it.',
   states: [
     {
       id: 'default',
@@ -69,6 +72,46 @@ export default defineEntry({
       kind: 'other',
       label: 'After the decision',
       render: shown([NOTE], { decided: true }),
+    },
+    {
+      id: 'taxed',
+      kind: 'other',
+      label: 'The other way round: lines that have sales tax',
+      render: shown([{ ...NOTE, lines: [line(1), line(2, 'Shelf')] }], {
+        taxed: true,
+      }),
+    },
+    {
+      id: 'taxed-bare',
+      kind: 'other',
+      label: 'Lines that have sales tax, no certificate recorded',
+      render: shown([BARE], { taxed: true }),
+    },
+    {
+      id: 'taxed-batch',
+      kind: 'other',
+      label: 'Lines that have sales tax, in a batch',
+      render: shown(
+        [
+          { ...NOTE, schemaName: 'SalesInvoice', name: 'SINV-1021' },
+          { ...BARE, schemaName: 'SalesInvoice', name: 'SINV-1024' },
+        ],
+        { taxed: true }
+      ),
+    },
+    {
+      id: 'taxed-vi',
+      kind: 'other',
+      label: 'Lines that have sales tax, in Vietnamese',
+      alone: true,
+      render: shown([NOTE], { taxed: true, lang: 'vi' }),
+    },
+    {
+      id: 'taxed-pl',
+      kind: 'other',
+      label: 'Lines that have sales tax, in Polish',
+      alone: true,
+      render: shown([NOTE], { taxed: true, lang: 'pl' }),
     },
     {
       id: 'long',

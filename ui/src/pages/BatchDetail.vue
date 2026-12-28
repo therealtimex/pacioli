@@ -1479,6 +1479,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :notes="batch.taxesLeftOut"
             :decided="!!batch.decision"
           />
+          <!-- Issue 407: exempt sales with lines that have sales tax. -->
+          <TaxLeftOutNotice
+            v-if="!batch.decision && batch.exemptsTaxed?.length"
+            :notes="batch.exemptsTaxed"
+            taxed
+          />
           <!-- Task small75: with its invoice's date, as nobody gave one. -->
           <DatedAsInvoiceNote
             v-if="!batch.decision && batch.datedAsInvoices"
@@ -2267,6 +2273,17 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('taxLeftOut.title')"
               :text="t('taxLeftOut.aboveBatch')"
               target="tax-left-out-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.exemptsTaxed?.length
+              "
+              :title="t('exemptTaxed.title')"
+              :text="t('exemptTaxed.aboveBatch')"
+              target="exempt-taxed-heading"
             />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove

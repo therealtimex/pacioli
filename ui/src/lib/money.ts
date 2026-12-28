@@ -55,6 +55,13 @@ export function unitsToString(units: bigint, minDecimals = 2): string {
   return negative && units !== 0n ? `-${out}` : out;
 }
 
+/** Units rounded, half away from zero, to so many decimals. */
+export function roundUnits(units: bigint, decimals: number): bigint {
+  const step = 10n ** BigInt(Math.max(SCALE - decimals, 0));
+  const half = units < 0n ? -step / 2n : step / 2n;
+  return ((units + half) / step) * step;
+}
+
 export function sumUnits(values: unknown[]): bigint {
   let total = 0n;
   for (const v of values) {

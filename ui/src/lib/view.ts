@@ -682,6 +682,12 @@ export type ExemptionMoved =
     name?: string;
   };
 /** Issue 407; in a batch, with the document it is about. */
+export type ExemptTaxed =
+  import('../../../agent-tools/viewTypes').ExemptTaxedView & {
+    schemaName?: string;
+    name?: string;
+  };
+/** Issue 407; in a batch, with the document it is about. */
 export type TaxLeftOut =
   import('../../../agent-tools/viewTypes').TaxLeftOutView & {
     schemaName?: string;
@@ -992,6 +998,8 @@ export interface Batch extends RulesView {
   exemptionsMoved?: ExemptionMoved[];
   /** Issue 407: as taxLeftOut, each with its document. */
   taxesLeftOut?: TaxLeftOut[];
+  /** Issue 407: as exemptTaxed, each with its document. */
+  exemptsTaxed?: ExemptTaxed[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
   /** Issue 382: as fctGoods, each with its journal entry. */
@@ -1585,6 +1593,8 @@ export interface Approval extends RulesView {
   exemptionMoved?: ExemptionMoved;
   /** Issue 407: lines of an exempt sale without their item's usual tax. */
   taxLeftOut?: TaxLeftOut;
+  /** Issue 407: lines of an exempt sale with sales tax all the same. */
+  exemptTaxed?: ExemptTaxed;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
   /** Issue 382: agent-tools/fct/fctDraftNote.ts. */

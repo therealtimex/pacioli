@@ -86,6 +86,41 @@ test('the notice, in three languages', async (t) => {
   session.lang = was;
 });
 
+test('lines that do have sales tax, in three languages', async (t) => {
+  const was = session.lang;
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    session.lang = lang;
+    const say = (key: string) => translate(lang, `exemptTaxed.${key}`);
+    const html = async (notes: unknown[]) => {
+      const file = path.resolve(
+        __dirname,
+        '../src/components/TaxLeftOutNotice.vue'
+      );
+      return (await renderSfc(file, { notes, taxed: true }))
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+    };
+    const one = await html([NOTE]);
+    for (const x of ['Buyer', 'EX-1', 'Bolts', 'FL 6%', say('check')])
+      t.ok(one.includes(x), `${lang}: ${x}`);
+    t.ok(one.includes(say('title')), 'its own title');
+    t.notOk(
+      one.includes(translate(lang, 'taxLeftOut.owed')),
+      'nobody owes tax that is charged'
+    );
+    const bare = await html([{ ...NOTE, certificate: null }]);
+    t.ok(bare.includes(say('checkBare')) && !bare.includes(say('check')));
+    const two = await html([
+      { ...NOTE, name: 'SINV-1021' },
+      { ...NOTE, lines: [line(1), line(2)], name: 'SINV-1024' },
+    ]);
+    t.ok(two.includes('SINV-1021') && two.includes('SINV-1024'), 'a batch');
+    t.notOk(/[{}]|exemptTaxed\./.test(one + bare + two), 'nothing left open');
+  }
+  session.lang = was;
+});
+
 test('a Delegate isn’t offered Approve, and is told why', async (t) => {
   const was = session.lang;
   session.lang = 'en';

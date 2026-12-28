@@ -1,5 +1,12 @@
 /** Display helpers bound to the session's language and company currency. */
-import { currencyDecimals, formatAmount, formatNumber, toUnits } from './money';
+import {
+  currencyDecimals,
+  formatAmount,
+  formatNumber,
+  roundUnits,
+  toUnits,
+  unitsToString,
+} from './money';
 import { session, t } from './session';
 import { formatDay } from './i18n';
 import { shownZone, zonedParts, zoneLabel } from './zone';
@@ -21,6 +28,18 @@ export function amt(
 ) {
   const code = currency ?? session.company?.currency ?? null;
   return formatAmount(value, decimalsFor(code), session.lang, { blankZero });
+}
+
+/**
+ * A price for each that was divided out, such as 105714.28571428571: two
+ * decimals more than the currency has. One that somebody typed stays exact.
+ */
+export function amtEach(value: unknown, currency?: string | null) {
+  const units = toUnits(value);
+  const frac = String(value ?? '').split('.')[1] ?? '';
+  if (units === null || frac.length <= 6) return amt(value, currency);
+  const code = currency ?? session.company?.currency ?? null;
+  return amt(unitsToString(roundUnits(units, decimalsFor(code) + 2)), currency);
 }
 
 /** `amt`, naming the currency when it isn't the books' own (issue 318). */

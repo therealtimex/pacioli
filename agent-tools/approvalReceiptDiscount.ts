@@ -373,7 +373,12 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
       ...(own && !otherLine.isZero()
         ? {
-            ownCost: moneyToString((own.isBare ? out : went).sub(otherLine)),
+            // Prices for each, times the units: 329,999.99999999998 is 330,000.
+            ownCost: moneyToString(
+              fyo.pesa(
+                (own.isBare ? out : went).sub(otherLine).round(decimalsOf(fyo))
+              )
+            ),
             ...(own.isBare ? { ownOut: moneyToString(out) } : {}),
             ...(own.isBare && own.isAverage
               ? { atAverage: true as const }
