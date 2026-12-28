@@ -375,6 +375,46 @@ for (const line of ['38', '37'] as const)
     t.notOk(/By your answers/.test((await s.read('2026-09')).text));
   });
 
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: a supplementary return is a line of its own`, async (t) => {
+    const s = await begin(t, line);
+    const sign = line === '38' ? 1 : -1;
+    await s.month('2026-08', 0);
+    // July's credit was changed by the 3 that was entered for it.
+    await s.late(3, '2026-07-10');
+    const r = await file(
+      s.c,
+      '2026-07',
+      { '40': 0, '43': 100 + 3 * sign },
+      { kind: 'supplementary', record: 1, filedOn: '2026-09-25' }
+    );
+    ok(t, r, 'supplementary');
+    await s.late(5, '2026-07-12');
+    const one = await s.read('2026-09');
+    t.equal(one.named, 8, 'what it changed, and the later one');
+    const its = one.docs
+      .filter((d) => Number(d.left))
+      .map((d) => [d.of.split('-')[0], Number(d.left) / 1e6]);
+    t.deepEqual(its, [
+      [line === '38' ? 'PurchaseInvoice/PINV' : 'SalesInvoice/SINV', 5],
+      ['supplementary/2026', 3],
+    ]);
+    const change = one.docs.find((d) => d.of === 'supplementary/2026-07');
+    const own = [s.place(change, 'own')];
+    t.match(
+      (await s.say({ period: '2026-09', places: own })).payload?.error,
+      /isn't a document/
+    );
+    const answers = { [line]: [s.part(change, 3)] };
+    await s.month('2026-09', 3, { answers });
+    const two = await s.read('2026-10');
+    t.equal(two.named, 5, 'September has the change');
+    t.deepEqual(two.on.sort(), [
+      [0, `2026-09 ${line}`],
+      [5, ''],
+    ]);
+  });
+
 test('403 later: each contractor by name, with its own voucher', async (t) => {
   const s = await begin(t, '38');
   const add = async (schemaName: string, values: Any) => {

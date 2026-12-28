@@ -4,3 +4,4 @@
   - You pick from a list of the late bills and sales, or say that it was for something that isn't in Pacioli, or that you don't know. If the figure is exactly what Pacioli had named, nothing is asked.
   - For each late bill or sale you can say which return has it: its own month's, a supplementary one, one that isn't recorded here, or none. For a bill you can also say that its VAT can't be deducted.
   - No figure of a return changes by an answer, only what Pacioli names for the next one.
+  - If you go back to an older Pacioli, don't file from it: it doesn't read your answers and guesses again. They are still there when you open the file with this version or a later one.

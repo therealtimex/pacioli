@@ -11,6 +11,7 @@ import { formatUnits } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
+import { isNoDocument } from './filedLater';
 import { vatPeriod } from '../tools/taxPeriod';
 import {
   ANSWER_VAT_FILED,
@@ -97,7 +98,7 @@ function checkedPlace(
   const its = late.find(
     (d) => d.of === x.of && d.period === x.period && d.way === x.way
   );
-  if (!its || its.of.startsWith('rest/'))
+  if (!its || isNoDocument(its.of))
     throw refuse(
       'places',
       `${x.of} isn't a document that can be said of here. Open the page again.`,

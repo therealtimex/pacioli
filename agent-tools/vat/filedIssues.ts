@@ -6,7 +6,14 @@
 import { least } from '../contractorTaxPaid';
 import { formatUnits, Units, ZERO } from '../decimal';
 import { HeldPlace, lineOf } from './filedAnswers';
-import { Cause, FiledLater, Higher, LateItem, ROUNDING } from './filedLater';
+import {
+  Cause,
+  FiledLater,
+  Higher,
+  isNoDocument,
+  LateItem,
+  ROUNDING,
+} from './filedLater';
 import { High, highSaid, netSaid, openSaid } from './filedHigh';
 import {
   filedDifference,
@@ -365,7 +372,7 @@ const H: Record<string, Words> = {
 function documentsOf(x: FiledLater, c: Cause): string {
   const its = x.items.filter((i) => i.way === c.way);
   if (x.causes.some((o) => o !== c && o.way === c.way)) return '';
-  return its.some((i) => i.of.startsWith('rest/'))
+  return its.some((i) => isNoDocument(i.of))
     ? ''
     : its.map((i) => nameOf(i.of)).join(', ');
 }

@@ -139,6 +139,13 @@ export interface LateItem {
 }
 /** What of a period no document says: a supplementary return, a rounding. */
 const REST_OF = 'rest/';
+/** What a supplementary return changed in [43], by its period. */
+const SUPPLEMENTARY_OF = 'supplementary/';
+/** What a [22] from the books had too low or too high, by its return. */
+const BOOKS_OF = 'books/';
+/** A line of the owner's list that isn't a document, nor a contractor's. */
+export const isNoDocument = (of: string) =>
+  [REST_OF, SUPPLEMENTARY_OF, BOOKS_OF].some((x) => of.startsWith(x));
 
 /** The indicators of a return, by line. */
 export type ReturnLines = Record<string, string>;
@@ -1480,11 +1487,17 @@ export async function laterOf(
     root: last.root,
     less: filedNet(first) - filedNet(last),
   });
+  // A line of its own for what no document explains, so it can be ticked.
+  const of = reset ? `${BOOKS_OF}${reset.period}` : SUPPLEMENTARY_OF + period;
+  const change: OnePaper = {
+    ...{ of, names: [of], date: one.to },
+    ...{ input: supplementary.favour, output: supplementary.against },
+  };
   const every: LateItem[] = [];
   const items = itemsLeft(
     period,
     left,
-    since?.papers ?? [],
+    [...(since?.papers ?? []), ...(changed === ZERO ? [] : [change])],
     [...partsHad(filed.all), ...parts],
     every
   );
