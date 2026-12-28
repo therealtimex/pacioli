@@ -1182,6 +1182,9 @@ export async function vietnam(
       /** [22] of the next return by the returns; null: by the books. */
       let chain: Units | null = null;
       const numbers = await vatNumbersGiven(fyo);
+      /** The last period that is over, or else the one that runs. */
+      const askedAt =
+        [...periods].reverse().find((p) => p.to <= asOf) ?? periods[0];
       /** The return just before is recorded: its [43] is without refunds. */
       let straight = false;
       /** Asked for in [42] of recorded returns, and not booked yet. */
@@ -1331,8 +1334,14 @@ export async function vietnam(
           } else {
             prevNet = null;
             due = null;
-            // Before a recorded one: filed too, so there is nothing to say.
-            if (filed.some((x) => x.from > p.to)) continue;
+            // Before a recorded one: filed too, so there is nothing to say. Nor
+            // before the first. And one answer does for all: asked once.
+            if (
+              filed.some((x) => x.from > p.to) ||
+              p.from < (numbers.firstReturnFrom ?? '') ||
+              p !== askedAt
+            )
+              continue;
             withImports(p, null, ZERO);
             asked.again();
             items.push(
