@@ -51,6 +51,7 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
       code: number | null;
       signal: string | null;
       tap: string;
+      at?: { step: string; file: string } | null;
     }[]
   ) => { text: string; failed: number; crashed: number };
   shardCount: (
@@ -267,6 +268,7 @@ test('the joined TAP: numbered again; a crashed shard is a failing test', (t) =>
       code: null,
       signal: 'SIGKILL',
       tap: tap(['ok'], false),
+      at: { step: 'testing', file: 'four' },
     },
   ]);
   const lines = j.text.split('\n');
@@ -294,9 +296,9 @@ test('the joined TAP: numbered again; a crashed shard is a failing test', (t) =>
   );
   t.ok(
     lines.includes(
-      'not ok 6 shard 3 crashed (signal SIGKILL) before finishing its files'
+      'not ok 6 shard 3 crashed (signal SIGKILL) while testing four (file 2 of 2)'
     ) && lines.includes('    at: shard 3 (three, four)'),
-    'the killed shard: a failing test naming its files'
+    'the killed shard: a failing test naming the file it was in, and all'
   );
   t.deepEqual(
     [j.failed, j.crashed],
@@ -503,6 +505,36 @@ test('test.sh --shards 2: a shard whose process is killed fails the run', (t) =>
     'suite has failures',
     "push-gated's checks: not pushed"
   );
+  t.end();
+});
+
+test('test.sh: a shard that dies names the file it was in', (t) => {
+  // A spec of the repo, killed as it starts loading or testing.
+  const file = 'tests/testArabicLocaleFormatting.spec.ts';
+  for (const step of ['loading', 'testing']) {
+    const kill = path.join(dir, `kill-${step}.cjs`);
+    fs.writeFileSync(
+      kill,
+      `const fs = require('fs');
+const at = process.env.PACIOLI_TEST_AT;
+const write = fs.writeFileSync;
+if (at)
+  fs.writeFileSync = function (file, text, ...more) {
+    write.call(this, file, text, ...more);
+    if (file === at && JSON.parse(text).step === '${step}')
+      process.kill(process.pid, 'SIGKILL');
+  };
+`
+    );
+    const out = testSh(['--shards', '1', '--part', '1/1', file], undefined, {
+      NODE_OPTIONS: `--require ${kill}`,
+    });
+    t.equal(out.status, 1, 'exit 1');
+    t.ok(
+      out.stdout.includes(`while ${step} ${file} (file 1 of 1)`),
+      /✖ .*crashed.*/.exec(out.stdout)?.[0] ?? out.stderr.slice(-300)
+    );
+  }
   t.end();
 });
 
