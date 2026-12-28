@@ -477,6 +477,36 @@ test('VAT in the cost: the price, and no word on what is owed', async (t) => {
   t.end();
 });
 
+test('VAT in the cost until August, deducted from September: each bill by its own', async (t) => {
+  const c = await company('micro', {}, group(1));
+  const rows: Rows = [
+    ['1331', 8],
+    ['IN', 2],
+  ];
+  const first = await c.bill([[rows]], '2026-08-05');
+  await c.set(group(3, '2026-09-01'));
+  const second = await c.bill([[rows]], '2026-09-05');
+  const { vatElsewhere } = await c.read('get_vat_invoice_list', {
+    kind: 'purchase',
+    fromDate: '2026-08-01',
+    toDate: '2026-09-30',
+  });
+  t.deepEqual(
+    vatElsewhere.invoices.map((r: Any) => [r.invoice, r.vatInCost ?? false]),
+    [
+      [first.name, true],
+      [second.name, false],
+    ]
+  );
+  t.ok(
+    vatElsewhere.note.includes(`can't deduct the VAT of ${first.name}:`) &&
+      !vatElsewhere.note.includes(second.name) &&
+      vatElsewhere.note.includes('or the return is filed'),
+    'only the first belongs in the cost'
+  );
+  t.end();
+});
+
 test('each line has its own VAT beside one that is owed on 33311', async (t) => {
   const own: Rows = [
     ['1331', 10],
