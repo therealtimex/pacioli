@@ -93,6 +93,10 @@ export const userSignature = (key: string, row: UserRow): string =>
 export const browserSignature = (key: string, row: BrowserRow): string =>
   rowSignature(key, 'sign-in-browser-1', BROWSER_FIELDS, row);
 
+/** Whether this key signed the row as it stands. */
+export const isUserSigned = (key: string, row: UserRow): boolean =>
+  sameSignature(userSignature(key, row), row.signature);
+
 export const sha256 = (text: string): string =>
   createHash('sha256').update(text).digest('hex');
 
@@ -261,7 +265,7 @@ export const isCopyOfCompany = (fyo: Fyo): boolean =>
 const userStands = (l: Loaded, key: string, row: UserRow): boolean =>
   !row.endedAt &&
   !l.ended.has(String(row.name)) &&
-  sameSignature(userSignature(key, row), row.signature) &&
+  isUserSigned(key, row) &&
   !isKeptAsEnded(sha256(String(row.secretHash ?? '')));
 
 /** The owner's account that counts in this company, or null. */

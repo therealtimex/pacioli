@@ -86,7 +86,10 @@ onMounted(async () => {
       await router.replace({
         query: pageQuery(route.query, Math.floor(at / PAGE_SIZE) + 1),
       });
-    await focusAfter(`[data-id="${people.value[at].signIn}"] button`);
+    // It wasn't them: on the new passphrase, never on "Seen".
+    await focusAfter(
+      `[data-id="${people.value[at].signIn}"] [data-test="user-passphrase"]`
+    );
   } else if (props.cashiers)
     await focusAfter(
       groups.value.some((g) => g.role === 'cashier')

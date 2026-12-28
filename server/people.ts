@@ -35,8 +35,9 @@ import {
   recordApproverAction,
   samePrincipal,
 } from '../agent-tools/selfApproval';
-import { signInRows } from '../agent-tools/signInRow';
+import { signInRows, signInVerifies } from '../agent-tools/signInRow';
 import {
+  isCashierSigned,
   ownerKey,
   signCashier,
   signSignIn,
@@ -79,6 +80,7 @@ import {
   newId,
   refusedField,
   refuseInCopy,
+  signedUser,
   signUser,
   USER,
   writeRow,
@@ -406,6 +408,8 @@ export async function noteSeenByOwner(
     return { seenAt: new Date(String(account.confirmedAt)).toISOString() };
   const at = new Date();
   const row = await withDbTransaction(fyo, async () => {
+    if (!(await signedUser(fyo, key, String(account.name))))
+      throw makeNewOne(user.name);
     await writeRow(fyo, USER, String(account.name), {
       confirmedAt: at,
       confirmedBy: who.approverId,
@@ -451,11 +455,16 @@ export async function endOldKey(
     );
   const nobodys = createHash('sha256').update(randomBytes(32)).digest('hex');
   const isCashier = person.kind === 'cashier';
-  const [before] = isCashier
-    ? await cashierRows(fyo, id)
-    : await signInRows(fyo, id);
-  const digest = String(before.tokenDigest);
+  let digest = '';
   await withDbTransaction(fyo, async () => {
+    // As the file has it now: a row changed there is never signed with this.
+    const [cashier] = isCashier ? await cashierRows(fyo, id) : [];
+    const [viewer] = isCashier ? [] : await signInRows(fyo, id);
+    const isSigned = isCashier
+      ? await isCashierSigned(fyo, id)
+      : !!viewer && signInVerifies(key, viewer);
+    if (!isSigned) throw makeNewOne(person.fullName);
+    digest = String((cashier ?? viewer).tokenDigest);
     if (!isCashier) {
       await writeRow(fyo, ModelNameEnum.ApproverCredential, id, {
         tokenDigest: nobodys,

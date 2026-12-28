@@ -75,6 +75,7 @@ import {
   refusedField,
   refuseInCopy,
   signBrowser,
+  signedUser,
   signUser,
   textOf,
   USER,
@@ -446,7 +447,7 @@ async function openBrowser(
   const { browser, row } = await withDbTransaction(fyo, async () => {
     // The password was changed, or the person removed, while it was checked.
     const still = (await usersOf(fyo, key)).find((u) => u.signIn === signIn);
-    const [inFile] = await userRows(fyo, userId);
+    const inFile = await signedUser(fyo, key, userId);
     if (
       still?.account.signature !== account.signature ||
       inFile?.signature !== account.signature ||
@@ -575,6 +576,8 @@ export async function changeOwnPassword(
     const ended = idsOf(browsers);
     const row = await ending(fyo, ended, async () => {
       const by = name ?? signIn;
+      if (!(await signedUser(fyo, key, user)))
+        throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
       await endRows(fyo, key, { browsers }, by, 'new password');
       await writeRow(fyo, USER, user, { secretHash, setAt: new Date() });
       const row = await signUser(fyo, key, user);

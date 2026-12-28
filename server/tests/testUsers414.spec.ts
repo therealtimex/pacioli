@@ -370,25 +370,89 @@ for (const kind of ['viewer', 'cashier'] as const)
     await does(old.id, 'remove');
   });
 
-test('414 users: an older file brings nobody back', async (t) => {
-  const old = await longKey('cashier', 'Older File');
-  const { json } = await does(old.id, 'passphrase');
-  const { token } = (await signIn('Older File', json.passphrase, PASSWORD))
-    .json;
+/** The company file as it is now; what comes back puts it in its place. */
+const fileNow = async () => {
   await stop();
   const copy = fs.readFileSync(dbPath);
   await start();
-  await does(old.id, 'end-old-key');
-  await does(old.id, 'passphrase');
-  t.notOk(await alive(token));
+  return async () => {
+    await stop();
+    for (const end of ['-wal', '-shm'])
+      fs.rmSync(`${dbPath}${end}`, { force: true });
+    fs.writeFileSync(dbPath, copy);
+    await start();
+  };
+};
+
+test('414 users: an older file brings nobody back', async (t) => {
+  const people = [];
+  for (const kind of ['viewer', 'cashier'] as const) {
+    const old = await longKey(kind, `Older File ${kind}`);
+    const { json } = await does(old.id, 'passphrase');
+    const { token } = (
+      await signIn(`Older File ${kind}`, json.passphrase, PASSWORD)
+    ).json;
+    t.ok((await alive(old.token)) && (await alive(token)), kind);
+    people.push({ kind, old, token });
+  }
+  const putBack = await fileNow();
+  for (const { old, token } of people) {
+    await does(old.id, 'end-old-key');
+    await does(old.id, 'passphrase');
+    t.notOk(await alive(token));
+  }
+  await putBack();
+  for (const { kind, old, token } of people) {
+    t.notOk(await alive(old.token), `${kind}: not the long key that was ended`);
+    t.notOk(await alive(token), 'nor the browser');
+    t.equal(
+      (await signIn(`Older File ${kind}`, PASSWORD)).status,
+      401,
+      'nor a password'
+    );
+  }
+});
+
+/** A viewer and a cashier, each signed in with a password. */
+async function bothIn(t: test.Test, called: string) {
+  const people: { kind: string; name: string; id: string; token: string }[] =
+    [];
+  for (const kind of ['viewer', 'cashier']) {
+    const name = `${called} ${kind}`;
+    const { signIn: id, passphrase } = (await make(kind, name)).json;
+    const { token } = (await signIn(name, passphrase, PASSWORD)).json;
+    t.ok(await alive(token), kind);
+    people.push({ kind, name, id, token });
+  }
+  const nobodyIsIn = async (why: string) => {
+    for (const { kind, name, token } of people) {
+      t.notOk(await alive(token), `${why}: ${kind}, not the browser`);
+      t.notEqual(
+        (await signIn(name, PASSWORD)).status,
+        200,
+        'nor the password'
+      );
+    }
+  };
+  return { people, nobodyIsIn };
+}
+
+test('414 users: ended by a Pacioli that knows no passwords', async (t) => {
+  const { people, nobodyIsIn } = await bothIn(t, 'Elsewhere');
+  // It records the act; the account and its browser it can't end.
   await stop();
-  for (const end of ['-wal', '-shm'])
-    fs.rmSync(`${dbPath}${end}`, { force: true });
-  fs.writeFileSync(dbPath, copy);
+  for (const { kind, id } of people)
+    change(
+      `INSERT INTO "ApproverAction" ("name", "action", "detail", "approverId", "approverKind", "reason", "created", "createdBy", "modified", "modifiedBy")
+       VALUES (?, ?, ?, 'Sample Owner', 'human', 'synthetic', ?, 'x', ?, 'x')`,
+      `elsewhere-${kind}`,
+      kind === 'viewer' ? 'credential_revoke' : 'cashier_revoke',
+      JSON.stringify({ [kind === 'viewer' ? 'credential' : 'cashier']: id }),
+      '2026-01-01T00:00:00.000Z',
+      '2026-01-01T00:00:00.000Z'
+    );
   await start();
-  t.notOk(await alive(old.token), 'not the long key that was ended');
-  t.notOk(await alive(token), 'nor the browser');
-  t.equal((await signIn('Older File', PASSWORD)).status, 401, 'nor a password');
+  await nobodyIsIn('revoked there');
 });
 
 test("414 users: what the owner's key hasn't signed gets no password", async (t) => {
@@ -413,6 +477,79 @@ test("414 users: what the owner's key hasn't signed gets no password", async (t)
       (await signIn(`Unsigned ${kind}`, made.json.passphrase)).status,
       200
     );
+  }
+});
+
+test('414 users: what another program wrote into the open file is never signed', async (t) => {
+  /** One field of a row, changed while Pacioli runs, and what it was. */
+  const changed = async (
+    [table, by, id, field, value]: [string, string, string, string, string],
+    then: () => Promise<{ told: string }>
+  ) => {
+    const file = new BetterSQLite3(dbPath);
+    const read = () =>
+      file
+        .prepare(
+          `SELECT "${field}" AS v, "signature" AS s FROM "${table}" WHERE "${by}" = ?`
+        )
+        .get(id) as { v: string; s: string };
+    const write = (v: string) =>
+      file
+        .prepare(`UPDATE "${table}" SET "${field}" = ? WHERE "${by}" = ?`)
+        .run(v, id);
+    const before = read();
+    write(value);
+    const { told } = await then();
+    const after = read();
+    write(before.v);
+    file.close();
+    return [told, after.v === value && after.s === before.s];
+  };
+  for (const [kind, table] of [
+    ['viewer', 'ApproverCredential'],
+    ['cashier', 'TillCashier'],
+  ] as const) {
+    const old = await longKey(kind, `Changed ${kind}`);
+    const { passphrase } = (await does(old.id, 'passphrase')).json;
+    const mine = ['SignInUser', 'signIn', old.id] as const;
+    t.deepEqual(
+      await changed([...mine, 'expiresAt', '2099-01-01T00:00:00.000Z'], () =>
+        signIn(`Changed ${kind}`, passphrase, PASSWORD)
+      ),
+      ['401 SIGN_IN_REFUSED', true],
+      `${kind}: the first sign-in`
+    );
+    const { token } = (await signIn(`Changed ${kind}`, passphrase, PASSWORD))
+      .json;
+    t.ok(token, 'as it was, it lets them in');
+    t.deepEqual(
+      await changed([...mine, 'madeBy', 'Somebody Else'], () =>
+        does(old.id, 'confirm')
+      ),
+      ['409 CONFLICT', true],
+      '"Seen"'
+    );
+    t.deepEqual(
+      await changed([...mine, 'madeBy', 'Somebody Else'], () =>
+        call('POST', '/api/my-sign-in/change-password', token, {
+          present: PASSWORD,
+          password: 'another one of twelve',
+        })
+      ),
+      ['401 SIGN_IN_REFUSED', true],
+      'their own new password'
+    );
+    t.deepEqual(
+      await changed([table, 'name', old.id, 'fullName', 'Sample Owner'], () =>
+        does(old.id, 'end-old-key')
+      ),
+      ['409 CONFLICT', true],
+      'the end of their old key'
+    );
+    t.ok(await alive(old.token), 'which goes on');
+    for (const what of ['confirm', 'end-old-key'])
+      t.equal((await does(old.id, what)).status, 200, `as it was: ${what}`);
+    t.ok(await alive(token), 'and so do they');
   }
 });
 
@@ -445,6 +582,18 @@ test('414 users: signed no longer, or by another key: the browser is out too', a
   await start();
   t.ok(await alive(token), 'and back with the key that signed it');
   await does(id, 'remove');
+});
+
+// Marked for good: nothing but the last test comes after it.
+test('414 users: in a copy nobody signs in with a password', async (t) => {
+  const { nobodyIsIn } = await bothIn(t, 'Copied');
+  const marked = await call('POST', '/api/company-copy/mark', KEY, {
+    ...act,
+    name: 'Test copy',
+    documents: 'try',
+  });
+  t.equal(marked.status, 200, marked.text.slice(0, 200));
+  await nobodyIsIn('a copy');
 });
 
 test('414 users: nothing secret is left anywhere', async (t) => {

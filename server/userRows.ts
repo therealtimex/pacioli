@@ -25,6 +25,7 @@ import {
   browserRows,
   browserSignature,
   isCopyOfCompany,
+  isUserSigned,
   noteEnded,
   notEndedYet,
   OWNER_SIGN_IN,
@@ -96,6 +97,20 @@ export async function writeRow(
   const doc = await fyo.doc.getDoc(table, id, { skipDocumentCache: true });
   await doc.setMultiple(values);
   await doc.sync();
+}
+
+/**
+ * The user's row in the file, if today's key signed it as it stands there. Asked
+ * before a change signs it again: what another program wrote into the file while
+ * it was open must not be signed with it.
+ */
+export async function signedUser(
+  fyo: Fyo,
+  key: string,
+  id: string
+): Promise<UserRow | null> {
+  const [row] = await userRows(fyo, id);
+  return row && isUserSigned(key, row) ? row : null;
 }
 
 /** As it is stored, then signed over just that, in this transaction. */

@@ -106,7 +106,14 @@ const made = (name: string, kind = 'viewer') => ({
 async function mount(
   file: string,
   answers: Any,
-  { lang = 'en' as Lang, props = {}, route = '/', who = 'owner' } = {}
+  {
+    lang = 'en' as Lang,
+    props = {},
+    route = '/',
+    who = 'owner',
+    /** Where focus was put, if asked for. */
+    focused = null as string[] | null,
+  } = {}
 ) {
   forgetCompiled();
   ses().signOut();
@@ -150,6 +157,14 @@ async function mount(
         token: () => ses().session.token,
         handleError: (e: Any) => `said: ${String(e.code)}`,
       },
+      ...(focused
+        ? {
+            'lib/focusHeading': {
+              focusAfter: (sel: string) =>
+                Promise.resolve(focused.push(sel) > 0),
+            },
+          }
+        : {}),
     } as Any,
   });
   await settle();
@@ -339,6 +354,24 @@ test('414 users: an old key goes on; a password in use is asked about first', as
   await page.click('users-asked-yes');
   await settle();
   t.deepEqual(did('userAct')[0].slice(2, 4), ['APC-2', 'end-old-key']);
+  page.unmount();
+});
+
+test('414 users: from Home, "It wasn\'t them" is one step from a new passphrase', async (t) => {
+  const focused: string[] = [];
+  const { page } = await mount(
+    'components/UsersPeople.vue',
+    people([
+      person('APC-1', 'Vy Sample', { isSeen: false }),
+      person('CSH-1', 'Lan Sample', { isSeen: false }),
+    ]),
+    { props: { person: 'CSH-1' }, focused }
+  );
+  t.equal(focused.length, 1);
+  t.ok(focused[0].includes('[data-id="CSH-1"]'), 'their row');
+  t.ok(focused[0].includes('user-passphrase'), 'on the new passphrase');
+  t.notOk(focused[0].includes('confirm'), 'never on "Seen"');
+  t.equal(page.byTest('user-passphrase').length, 2, 'which is there');
   page.unmount();
 });
 
