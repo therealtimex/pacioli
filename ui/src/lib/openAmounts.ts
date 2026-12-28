@@ -1,0 +1,129 @@
+/**
+ * Issue 416: the words for an invoice from Frappe Books that showed another
+ * amount open than was owed (agent-tools/openAmountsList.ts has the rules, and
+ * the same words in English for the agent).
+ */
+import type { OpenAmountOnList } from '../../../agent-tools/viewTypes';
+import { amtNamed, day } from './format';
+import { t } from './session';
+
+export type { OpenAmountOnList };
+
+/** What the owner can say of one, as the server takes it. */
+export const OPEN_AMOUNT_ANSWERS: Record<
+  OpenAmountOnList['state'],
+  readonly string[]
+> = {
+  putRight: ['seen'],
+  paidTooLittle: ['cameIn', 'stillOwed', 'letGo'],
+  paidTooMuch: ['cameIn', 'lessCameIn'],
+  unclear: ['seen'],
+};
+
+function valuesOf(its: OpenAmountOnList) {
+  const say = (amount: string | null | undefined) =>
+    amtNamed(amount ?? '0', its.currency);
+  const last = its.settledBy[its.settledBy.length - 1];
+  return {
+    name: its.name,
+    party: its.party,
+    shown: say(its.shown),
+    open: say(its.open),
+    over: say(its.over),
+    owed: say(its.owed),
+    recorded: say(its.asks?.recorded ?? last?.amount),
+    other: say(its.asks?.other),
+    payment: its.asks?.payment ?? last?.name ?? '',
+  };
+}
+
+/** The same word means another thing where too much or too little was paid. */
+const keyOf = (its: OpenAmountOnList, answer: string) =>
+  answer === 'cameIn'
+    ? its.state === 'paidTooMuch'
+      ? 'allCameIn'
+      : 'restCameIn'
+    : answer;
+
+/** The answer as a button says it. */
+export const answerWords = (its: OpenAmountOnList, answer: string) =>
+  t(
+    answer === 'seen'
+      ? 'openAmounts.answer.seen'
+      : `openAmounts.answer.${keyOf(its, answer)}.${its.schemaName}`,
+    valuesOf(its)
+  );
+
+/** What the answer does, before it is saved, and what is left to do after. */
+export function meansWords(its: OpenAmountOnList, answer: string): string {
+  if (answer === 'seen' || answer === 'open')
+    return t(`openAmounts.means.${answer}`);
+  const key = keyOf(its, answer);
+  const values = valuesOf(its);
+  // The rest may be in the books already: then nobody enters it again.
+  const there = its.onAccount?.entry ?? its.withoutParty[0];
+  if (key === 'restCameIn' && there)
+    return t(
+      `openAmounts.means.${
+        its.onAccount?.entry ? 'restOnAccount' : 'restNameless'
+      }.${its.schemaName}`,
+      { ...values, entry: there.name, date: day(there.date) }
+    );
+  return t(`openAmounts.means.${key}.${its.schemaName}`, values);
+}
+
+/** Under the buttons, where none fits. */
+export const onlyPartWords = (its: OpenAmountOnList) =>
+  t(`openAmounts.onlyPart.${its.schemaName}`);
+
+export function openAmountWords(its: OpenAmountOnList): string[] {
+  const side = its.schemaName;
+  const values = valuesOf(its);
+  const say = (amount: string) => amtNamed(amount, its.currency);
+  const out = [
+    t(
+      `openAmounts.${its.atNextStart ? 'atNextStart' : its.state}.${side}`,
+      values
+    ),
+  ];
+  if (its.asks) out.push(t(`openAmounts.asks.${its.state}.${side}`, values));
+  else if (its.state === 'paidTooMuch') out.push(t('openAmounts.asks.none'));
+  if (
+    its.state === 'unclear' &&
+    its.settledBy.some(({ schemaName }) => schemaName !== 'Payment')
+  )
+    out.push(t('openAmounts.onlyToClear'));
+  if (its.onAccount?.entry)
+    out.push(
+      t('openAmounts.onAccount.entry', {
+        ...values,
+        date: day(its.onAccount.entry.date),
+        entry: its.onAccount.entry.name,
+      })
+    );
+  else if (its.onAccount)
+    out.push(
+      t('openAmounts.onAccount.some', {
+        ...values,
+        amount: say(its.onAccount.amount),
+      })
+    );
+  for (const { name, date, account } of its.withoutParty)
+    out.push(
+      t(`openAmounts.withoutParty.${side}`, {
+        ...values,
+        entry: name,
+        date: day(date),
+        account,
+      })
+    );
+  for (const { name, amount } of its.waiting)
+    out.push(
+      t(`openAmounts.waiting.${side}`, {
+        ...values,
+        draft: name,
+        amount: say(amount),
+      })
+    );
+  return out;
+}

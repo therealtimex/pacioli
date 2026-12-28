@@ -1162,6 +1162,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'changed-invoices': 'changedInvoices.title',
   'recurring-open': 'recurringOpen.title',
   'note-totals': 'noteTotals.title',
+  'open-amounts': 'openAmounts.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
   loyalty: 'loyalty.title',
@@ -1348,6 +1349,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'changed-invoices': '48',
   'recurring-open': '48',
   'note-totals': '48',
+  'open-amounts': '48',
   // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
   'stock-tie': '48',
   'till-cashiers': '48',

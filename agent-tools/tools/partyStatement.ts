@@ -29,7 +29,7 @@
  * `partyStatement` builds the model; `statementCsv` serialises it. A
  * printed statement (PDF, with the print code) takes the same model.
  */
-import { notesInDoubt } from '../noteTotals';
+import { balancesInDoubt } from '../openAmountsList';
 import { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
@@ -771,8 +771,8 @@ export const getPartyStatementTool: ReadTool = {
       ctx.fyo,
       input as { party: string; fromDate: string; toDate: string; side?: Side }
     );
-    // Issue 413: a note from Frappe Books that this balance may be wrong by.
-    const doubt = await notesInDoubt(ctx.fyo, st.toDate, st.party, st.side);
+    // Issues 413, 416: what came from Frappe Books and may be wrong in it.
+    const doubt = await balancesInDoubt(ctx.fyo, st.toDate, st.party, st.side);
     if (input.format === 'csv') {
       const { lines: _lines, ...rest } = statementJson(st);
       void _lines;
@@ -868,7 +868,7 @@ export const listOverdueTool: ReadTool = {
       minDaysOverdue: min,
       count: out.length,
       parties: out,
-      ...(await notesInDoubt(fyo, input.asOf, undefined, side)),
+      ...(await balancesInDoubt(fyo, input.asOf, undefined, side)),
     };
   },
 };

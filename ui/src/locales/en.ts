@@ -12534,6 +12534,139 @@ export default language({
       'This balance doesn’t include the correction of {date} for {notes}.',
     'noteTotals.doubt.print':
       'Until then, a printed statement says that the balance is under review.',
+    'openAmounts.title': 'Open amounts from Frappe Books',
+    'openAmounts.intro':
+      'Frappe Books sometimes showed a wrong amount still open on an invoice or bill. Pacioli puts these right when it opens the file. How much money really moved, only you can say.',
+    'openAmounts.none':
+      'No invoice from Frappe Books shows a wrong open amount.',
+    'openAmounts.counts':
+      'To settle: {open}. Put right, to look at: {putRight}.',
+    'openAmounts.allAnswered': 'Every invoice is answered.',
+    'openAmounts.group.open': 'To settle',
+    'openAmounts.group.putRight': 'Put right when the file was opened',
+    'openAmounts.shown': 'Open in Frappe Books',
+    'openAmounts.now': 'Open now',
+    'openAmounts.compare':
+      'Look at the payment first, and compare it with your bank or cash:',
+    'openAmounts.toDo': 'You said: {answer}. Still to do:',
+    'openAmounts.putRight.SalesInvoice':
+      'Invoice {name} showed {shown} open in Frappe Books. {open} is open now, as its entries and payments say. Nothing posted has changed.',
+    'openAmounts.putRight.PurchaseInvoice':
+      'Bill {name} showed {shown} open in Frappe Books. {open} is open now, as its entries and payments say. Nothing posted has changed.',
+    'openAmounts.paidTooLittle.SalesInvoice':
+      'Invoice {name} counted as paid in Frappe Books, but {open} is still open by its entries and payments, because Frappe Books proposed too little.',
+    'openAmounts.paidTooLittle.PurchaseInvoice':
+      'Bill {name} counted as paid in Frappe Books, but {open} is still open by its entries and payments, because Frappe Books proposed too little.',
+    'openAmounts.paidTooMuch.SalesInvoice':
+      'Invoice {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
+    'openAmounts.paidTooMuch.PurchaseInvoice':
+      'Bill {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
+    'openAmounts.unclear.SalesInvoice':
+      'Invoice {name} shows {open} open, but its total less what settled it leaves {owed}. Pacioli can’t tell why, so nothing has been changed. Go by the customer’s statement, and show this to your accountant.',
+    'openAmounts.unclear.PurchaseInvoice':
+      'Bill {name} shows {open} open, but its total less what settled it leaves {owed}. Pacioli can’t tell why, so nothing has been changed. Go by the supplier’s statement, and show this to your accountant.',
+    'openAmounts.atNextStart.SalesInvoice':
+      'Invoice {name} shows {open} open, but {owed} is right. Pacioli puts it right the next time it starts. Until then, enter no payment of the amount shown.',
+    'openAmounts.atNextStart.PurchaseInvoice':
+      'Bill {name} shows {open} open, but {owed} is right. Pacioli puts it right the next time it starts. Until then, enter no payment of the amount shown.',
+    'openAmounts.asks.paidTooLittle.SalesInvoice':
+      'Did {recorded} come in with {payment}, or {other}? Compare before you ask {party} for money.',
+    'openAmounts.asks.paidTooLittle.PurchaseInvoice':
+      'Did {recorded} go out with {payment}, or {other}? Compare before you pay {party} again.',
+    'openAmounts.asks.paidTooMuch.SalesInvoice':
+      'Did {recorded} come in with {payment}, or {other}?',
+    'openAmounts.asks.paidTooMuch.PurchaseInvoice':
+      'Did {recorded} go out with {payment}, or {other}?',
+    'openAmounts.asks.none':
+      'Compare its payments with your bank or cash: did all of it move?',
+    'openAmounts.onlyToClear':
+      'Something other than a payment settled part of it. Was that for goods or a discount, or only to clear the invoice? If only to clear it, ask your accountant.',
+    'openAmounts.onAccount.entry':
+      '{open} stands on account for {party} since {date} ({entry}). Is it for this invoice? Then ask your agent to settle it from there, and ask for no more money.',
+    'openAmounts.onAccount.some':
+      '{party} has {amount} on account that names no invoice.',
+    'openAmounts.withoutParty.SalesInvoice':
+      'An entry of {open} without a customer is on {account} since {date} ({entry}). Was it for this invoice? If so, show it to your accountant.',
+    'openAmounts.withoutParty.PurchaseInvoice':
+      'An entry of {open} without a supplier is on {account} since {date} ({entry}). Was it for this bill? If so, show it to your accountant.',
+    'openAmounts.waiting.SalesInvoice':
+      '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
+    'openAmounts.waiting.PurchaseInvoice':
+      '{draft} waits with {amount}. If that is what really went out, leave it as it is. If it was another amount, or nothing has gone out yet, ask your agent to draft it again.',
+    'openAmounts.onlyPart.SalesInvoice':
+      'If only a part came in, enter that first. Then answer for what is left.',
+    'openAmounts.onlyPart.PurchaseInvoice':
+      'If only a part went out, enter that first. Then answer for what is left.',
+    'openAmounts.showAll': 'Show all {count} invoices',
+    'openAmounts.seenAll': 'Mark all {count} as seen',
+    'openAmounts.several': '{count} invoices',
+    'openAmounts.answered': 'Answered: {count}',
+    'openAmounts.takeBack': 'Take back',
+    'openAmounts.takeBackOf': 'Take back the answer: {name}',
+    'openAmounts.reason': 'Reason (kept with the answer)',
+    'openAmounts.needReason': 'Say why.',
+    'openAmounts.changed':
+      'This has changed in the meantime, so nothing was saved. Here is the list as it is now.',
+    'openAmounts.save': 'Save',
+    'openAmounts.settingsValue':
+      'Invoices that showed a wrong amount, and what you answered',
+    'openAmounts.answer.seen': 'Seen',
+    'openAmounts.answer.allCameIn.SalesInvoice': '{recorded} came in',
+    'openAmounts.answer.allCameIn.PurchaseInvoice': '{recorded} went out',
+    'openAmounts.answer.lessCameIn.SalesInvoice': 'Less came in',
+    'openAmounts.answer.lessCameIn.PurchaseInvoice': 'Less went out',
+    'openAmounts.answer.restCameIn.SalesInvoice':
+      'The other {open} came in too',
+    'openAmounts.answer.restCameIn.PurchaseInvoice':
+      'The other {open} went out too',
+    'openAmounts.answer.stillOwed.SalesInvoice': '{open} is still owed',
+    'openAmounts.answer.stillOwed.PurchaseInvoice': 'We still owe {open}',
+    'openAmounts.answer.letGo.SalesInvoice': 'We let {open} go',
+    'openAmounts.answer.letGo.PurchaseInvoice': 'The supplier lets {open} go',
+    'openAmounts.means.seen':
+      'This only takes it off your list. Nothing is posted.',
+    'openAmounts.means.open':
+      'It goes back on the list as a question. Nothing posted changes.',
+    'openAmounts.means.allCameIn.SalesInvoice':
+      'Then {over} belongs to {party}: give it back, or take it off their next invoice. If you have done that already, don’t do it twice: check that it is in your books. Your books say so already. Nothing is posted by this answer.',
+    'openAmounts.means.allCameIn.PurchaseInvoice':
+      'Then {party} owes you {over}: ask for it, or take it off their next bill. If you have done that already, don’t do it twice: check that it is in your books. Your books say so already. Nothing is posted by this answer.',
+    'openAmounts.means.lessCameIn.SalesInvoice':
+      'Then {payment} is recorded too high, and so is your bank or cash. Ask your accountant how to correct it, and give nothing back before that. The invoice stays on this list until it is corrected.',
+    'openAmounts.means.lessCameIn.PurchaseInvoice':
+      'Then {payment} is recorded too high, and your bank or cash too low. Ask your accountant how to correct it, and ask for nothing back before that. The bill stays on this list until it is corrected.',
+    'openAmounts.means.restCameIn.SalesInvoice':
+      'Then {open} is missing in your books, unless it was entered as something else, as income for example. Look there first. If you find it, don’t enter it again: show it to your accountant. If not, enter it as a payment with its real date, or ask your agent to draft it. If that year is closed, ask your accountant. The invoice stays on this list until it is settled.',
+    'openAmounts.means.restCameIn.PurchaseInvoice':
+      'Then {open} is missing in your books, unless it was entered as something else, as an expense for example. Look there first. If you find it, don’t enter it again: show it to your accountant. If not, enter it as a payment with its real date, or ask your agent to draft it. If that year is closed, ask your accountant. The bill stays on this list until it is settled.',
+    'openAmounts.means.restOnAccount.SalesInvoice':
+      'Then it is most likely {entry}, which is in your books already. Don’t enter it a second time: ask your agent to settle the invoice from there, and approve that. The invoice stays on this list until then.',
+    'openAmounts.means.restOnAccount.PurchaseInvoice':
+      'Then it is most likely {entry}, which is in your books already. Don’t enter it a second time: ask your agent to settle the bill from there, and approve that. The bill stays on this list until then.',
+    'openAmounts.means.restNameless.SalesInvoice':
+      'Then it is most likely {entry} of {date}, which is in your books already, only without the customer’s name. Don’t enter it a second time: show it to your accountant. The invoice stays on this list until it is settled.',
+    'openAmounts.means.restNameless.PurchaseInvoice':
+      'Then it is most likely {entry} of {date}, which is in your books already, only without the supplier’s name. Don’t enter it a second time: show it to your accountant. The bill stays on this list until it is settled.',
+    'openAmounts.means.stillOwed.SalesInvoice':
+      'The invoice stays open with {open}, as the statement of {party} says. Pacioli stops warning about it. Nothing is posted.',
+    'openAmounts.means.stillOwed.PurchaseInvoice':
+      'The bill stays open with {open}, as the statement of {party} says. Pacioli stops warning about it. Nothing is posted.',
+    'openAmounts.means.letGo.SalesInvoice':
+      'Ask your accountant first which account it goes to, and about its tax. Then ask your agent to draft the write-off of {open}, and approve it. The invoice stays on this list until it is posted.',
+    'openAmounts.means.letGo.PurchaseInvoice':
+      'Only if {party} has said so, best in writing. Ask your accountant first which account it goes to, and about its tax. Then ask your agent to draft the entry that clears {open}, and approve it. The bill stays on this list until it is posted.',
+    'openAmounts.notice.open':
+      'Open amounts from Frappe Books to settle: {count}',
+    'openAmounts.notice.openText':
+      'Frappe Books proposed wrong amounts for these invoices, so more or less money may have moved than is recorded. Look at them before you ask for money, pay or give money back.',
+    'openAmounts.notice.putRight':
+      'Open amounts from Frappe Books put right: {count}',
+    'openAmounts.notice.putRightText':
+      'The invoices now show what is owed, as the statements did already.',
+    'openAmounts.notice.look': 'Look at the invoices',
+    'openAmounts.doubt.title': 'Compare the payments first',
+    'openAmounts.doubt.text':
+      'Frappe Books proposed a wrong amount for {invoices}, so more or less money may have moved than is recorded. The owner settles that before anybody asks for money, pays or gives money back.',
     'changedInvoices.title': 'Changed invoices',
     'changedInvoices.intro':
       'Earlier versions of Pacioli (up to 0.4.57) changed the lines of these invoices after they had posted, when their goods were sent or received. Their totals and the books stayed right. But a return for a part of one would give back a wrong amount. Where the lines can be put back, do that first.',
@@ -15377,6 +15510,8 @@ export default language({
     'settings.log.action.unmark_company_copy': 'Made the books',
     'settings.log.action.tables_taken_back': 'Tables of a cut-off update taken back',
     'settings.log.action.answer_note_total': 'Note from Frappe Books answered: {name}',
+    'settings.log.action.answer_open_amount':
+      'Open amount from Frappe Books answered: {name}',
     'settings.log.action.ledger_record_on': 'Ledger record turned on',
     'settings.log.action.ledger_record_documents': 'Documents added to the ledger record',
     'settings.log.action.ledger_record_off': 'Ledger record turned off',

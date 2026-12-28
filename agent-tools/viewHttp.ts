@@ -245,6 +245,7 @@ import {
   serializeJournalEntry,
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
+import { invoiceInDoubt } from './openAmountsList';
 import { incomeDistributionPage } from './incomeDistributionPage';
 import { memberAgreementsView } from './splitQuestions';
 import { AGENT_TOOL_CALL } from './store';
@@ -4887,6 +4888,8 @@ async function documentView(
         asOf,
         loyaltyValue: await loyaltyValueOf(fyo, doc),
       })),
+      // Issue 416: it isn't certain how much money moved for it.
+      ...(await invoiceInDoubt(fyo, doc as Invoice)),
       // #10: the party's and the company's contact details as the invoice
       // shows them. Current values: an invoice keeps no copy of an address.
       contacts: {

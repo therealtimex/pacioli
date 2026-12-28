@@ -36,6 +36,7 @@ import {
   renderStatement,
   statementPrintModel,
 } from '../print/statementPdf';
+import { openAmountsInDoubt } from '../openAmountsList';
 import { fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -329,9 +330,15 @@ export const printPartyStatementTool: ReadTool = {
   name: 'print_party_statement',
   kind: 'read',
   description:
-    "A customer's or supplier's statement of account (#45) as an A4 PDF: the statement get_party_statement gives (unchanged), drawn with the company and the party, the period, the opening balance, each line with its running balance (a payment with a write-off, #262, is two lines: the money, then \"Difference closed\"), the closing balance, the open items by due date (date, due date, days overdue, outstanding; their total is the ageing total) and the ageing table. en/vi/pl, in the company's number format. Returns pdfBase64 with fileName, bytes, pages and sha256, and the print model. Where `statement.underReview` names notes, their total is wrong or unknown (get_note_totals) and the paper says that the balance may change; `statement.correctedLater` names those corrected after toDate, whose correction the balance doesn't have, and the paper says that too. Tell the Human before it is sent. Nothing is stored or posted. Refusals as get_party_statement's (an unknown party NOT_FOUND), and FONT_MISSING for text the fonts cannot draw.",
+    "A customer's or supplier's statement of account (#45) as an A4 PDF: the statement get_party_statement gives (unchanged), drawn with the company and the party, the period, the opening balance, each line with its running balance (a payment with a write-off, #262, is two lines: the money, then \"Difference closed\"), the closing balance, the open items by due date (date, due date, days overdue, outstanding; their total is the ageing total) and the ageing table. en/vi/pl, in the company's number format. Returns pdfBase64 with fileName, bytes, pages and sha256, and the print model. Where `statement.underReview` names notes, their total is wrong or unknown (get_note_totals) and the paper says that the balance may change; `statement.correctedLater` names those corrected after toDate, whose correction the balance doesn't have, and the paper says that too. Tell the Human before it is sent. With `openAmountsInDoubt` (get_open_amounts) the paper says nothing, but tell the Human its words before it is sent. Nothing is stored or posted. Refusals as get_party_statement's (an unknown party NOT_FOUND), and FONT_MISSING for text the fonts cannot draw.",
   input: statementInput,
   async run(ctx, i: InferShape<typeof statementInput.shape>) {
-    return statementPdf(ctx.fyo, i);
+    const printed = await statementPdf(ctx.fyo, i);
+    // Issue 416: beside the paper, whose figures are right, and not on it.
+    const { party, toDate } = printed.statement;
+    return {
+      ...printed,
+      ...(await openAmountsInDoubt(ctx.fyo, toDate, party.name, i.side)),
+    };
   },
 };

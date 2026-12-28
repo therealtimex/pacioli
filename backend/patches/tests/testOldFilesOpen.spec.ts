@@ -74,6 +74,9 @@ const plain = (table: string, rows: Row[]) =>
         delete kept[field];
       if (table === 'SingleValue') delete kept.name;
       if (table === 'PatchRun') delete kept.version;
+      // A reversal was dated some milliseconds before its row was made, and
+      // after an update that was cut off only the latter is known.
+      if (kept.reverts) kept.date = String(kept.date).slice(0, 10);
       const text = JSON.stringify(kept, Object.keys(kept).sort());
       // Its name and run have the time of the opening in them.
       return table === 'AuditRecord'
@@ -114,18 +117,29 @@ for (const name of ['v042', 'v70', 'v160', 'v190', 'v201-east'])
       );
     t.equal(total('debit'), total('credit'), 'the ledger balances');
     t.ok(total('debit') > 0, 'and is not empty');
-    const dates = new Map(
+    const ledger = tables.AccountingLedgerEntry;
+    const day = (row: Row) => String(row.date).slice(0, 10);
+    const days = new Map(
       [...DOCUMENTS, 'JournalEntry'].flatMap((table) =>
-        tables[table].map((doc) => [doc.name, String(doc.date).slice(0, 10)])
+        tables[table].map((doc) => [doc.name, day(doc)])
       ) as [unknown, string][]
     );
     t.deepEqual(
-      tables.AccountingLedgerEntry.filter(
+      ledger.filter(
         (row) =>
-          row.date !== `${dates.get(row.referenceName) ?? ''}T00:00:00.000Z`
+          !row.reverts &&
+          row.date !== `${days.get(row.referenceName) ?? ''}T00:00:00.000Z`
       ),
       [],
       "each ledger row has its document's day"
+    );
+    // v0.4 didn't say which row reverses which.
+    const reversals = ledger.filter(({ reverts }) => reverts);
+    t.equal(reversals.length, name === 'v042' ? 0 : 16, 'the reversals');
+    t.deepEqual(
+      reversals.filter((row) => day(row) !== String(row.created).slice(0, 10)),
+      [],
+      'each has the day of the cancellation'
     );
     t.deepEqual(
       tables.Payment.filter(
@@ -155,6 +169,62 @@ for (const name of ['v042', 'v160', 'v190'])
     });
     t.deepEqual(differ, [], 'and all that is in them');
   });
+
+// v201-east was made at +07:00: there the day of a document began at 17:00Z of
+// the day before, and its ledger rows said so.
+for (const name of ['v160', 'v201-east'])
+  test(`${name}: a cancellation keeps its own moment`, async (t) => {
+    // Half past midnight on 15 December, at +07:00.
+    const cancelled = '2022-12-14T17:30:00.000Z';
+    const { tables } = await open(name, 1, (db) => {
+      db.prepare(
+        `update AccountingLedgerEntry set date = ? where reverts is not null`
+      ).run(cancelled);
+    });
+    const documents = new Map(
+      [...DOCUMENTS, 'JournalEntry'].flatMap((table) =>
+        tables[table].map((doc) => [doc.name, String(doc.date).slice(0, 10)])
+      ) as [unknown, string][]
+    );
+    const rows = tables.AccountingLedgerEntry.filter(
+      ({ reverted }) => reverted
+    );
+    const [reversals, reversed] = [true, false].map((reversal) =>
+      rows.filter(({ reverts }) => !!reverts === reversal)
+    );
+    t.deepEqual(
+      [...new Set(reversals.map(({ date }) => date))],
+      [cancelled],
+      'the reversals'
+    );
+    t.equal(reversed.length, reversals.length);
+    t.ok(
+      reversed.every(
+        ({ date, referenceName }) =>
+          date === `${documents.get(referenceName) ?? ''}T00:00:00.000Z`
+      ),
+      'what they reverse is on the day of its document'
+    );
+  });
+
+test('a file that is in use keeps the days that it shows', async (t) => {
+  const moved = (tables: Tables) =>
+    tables.AccountingLedgerEntry.filter(
+      ({ reverts, date }) => reverts && String(date).startsWith('2022-')
+    ).length;
+  // As v0.4.75 left it: the reversals on their document's day. Pacioli writes
+  // the version of Frappe Books that it comes from into the file.
+  const { tables } = await open('v190-cut-off', 1, (db) => {
+    db.prepare(
+      `update SingleValue set value = '0.37.0'
+        where parent = 'SystemSettings' and fieldname = 'version'`
+    ).run();
+    db.prepare(
+      `update PatchRun set failed = 0 where name = 'fixLedgerDateTime'`
+    ).run();
+  });
+  t.equal(moved(tables), 16, 'its reversals stay where they were');
+});
 
 test("India's fields of a file from v0.4", async (t) => {
   const { tables } = await open('v042');

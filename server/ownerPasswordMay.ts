@@ -103,6 +103,7 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/approvals/old-books-again': may(BOOKS),
   'POST /api/card-clearing/payout': may(BOOKS),
   'POST /api/note-totals/answer': may(BOOKS),
+  'POST /api/open-amounts/answer': may(BOOKS),
   'POST /api/ui/drafts/fund-transfer': may(BOOKS),
   'POST /api/ui/drafts/journal-entry': may(BOOKS),
   'POST /api/ui/drafts/journal-entry-links': may(BOOKS),
@@ -161,6 +162,7 @@ export const OWNER_PASSWORD_READS: ReadonlySet<string> = new Set([
   '/api/companies',
   '/api/company-copy',
   '/api/note-totals',
+  '/api/open-amounts',
   '/api/owner-account',
   '/api/till/cashiers',
 ]);

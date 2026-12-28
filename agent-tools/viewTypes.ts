@@ -1436,6 +1436,16 @@ export interface NotesInDoubt {
 
 export type NoteSchema = 'SalesInvoice' | 'PurchaseInvoice';
 
+/** Issue 416: with a balance, the invoices whose payments must be looked at. */
+export interface OpenAmountsInDoubt {
+  invoices: Pick<
+    OpenAmountOnList,
+    'schemaName' | 'name' | 'party' | 'state' | 'words'
+  >[];
+  /** For the agent: what not to do before each is settled. */
+  note: string;
+}
+
 export interface NoteOnList {
   schemaName: NoteSchema;
   note: string;
@@ -1477,6 +1487,56 @@ export interface NoteOnList {
   entry: NoteEntry | null;
   /** Corrected on this day: only for a balance as at an earlier one. */
   correctedOn?: string;
+  /** What the owner said of it: only with `answered`. */
+  answer?: { answer: string; by: string; reason: string; on: string };
+}
+
+/**
+ * Issue 416: an invoice from Frappe Books that showed another amount open than
+ * was owed (agent-tools/openAmountsList.ts). Amounts in the company's currency.
+ */
+export interface OpenAmountOnList {
+  schemaName: NoteSchema;
+  name: string;
+  party: string;
+  date: string;
+  currency: string;
+  /**
+   * putRight: the open amount was changed when the file was opened, and nothing
+   * is asked. paidTooLittle: it showed 0, or was paid down to 0, and something
+   * is owed. paidTooMuch: more was paid than it asks for. unclear: named only.
+   */
+  state: 'putRight' | 'paidTooLittle' | 'paidTooMuch' | 'unclear';
+  /** What Frappe Books showed as open, and what is open now. */
+  shown: string;
+  open: string;
+  /** By how much it was paid too much. */
+  over: string | null;
+  /** unclear: what its total and its payments, notes and entries leave. */
+  owed: string | null;
+  /** The question: did `recorded` come in or go out, or `other`? */
+  asks: { payment: string; recorded: string; other: string } | null;
+  /** unclear, but only until the next start, which puts it right. */
+  atNextStart?: boolean;
+  /** What settled it, newest last: look at each before you answer. */
+  settledBy: {
+    schemaName: string;
+    name: string;
+    date: string;
+    amount: string;
+  }[];
+  /** Payments not posted yet, at another amount than is open now. */
+  waiting: { schemaName: string; name: string; amount: string }[];
+  /** What the party has on account, and the entry for exactly the open amount. */
+  onAccount: {
+    amount: string;
+    entry: { name: string; date: string } | null;
+  } | null;
+  /** Entries of the open amount on its account that name nobody. */
+  withoutParty: { name: string; date: string; account: string }[];
+  /** What is left to do after the owner's answer. */
+  toDo: string | null;
+  words: string;
   /** What the owner said of it: only with `answered`. */
   answer?: { answer: string; by: string; reason: string; on: string };
 }

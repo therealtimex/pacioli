@@ -79,6 +79,7 @@ import { discountOnOpen } from './discountOnOpen';
 import { vatInCostOnOpen } from './vatInCostOnOpen';
 import { foreignRestOnOpen } from './foreignRestOnOpen';
 import { yearMovesOnOpen } from './yearMovesOnOpen';
+import { openAmountsOnOpen } from './openAmountsOnOpen';
 import { setupCurrencyRefusal } from './setupCurrency';
 
 /** Options for a company created on first start. All optional. */
@@ -413,6 +414,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   await discountOnOpen(fyo, dbPath);
   // Issue 301: the entries that move a late bill's part, the same.
   await yearMovesOnOpen(fyo, dbPath);
+  // Issue 416: invoices from Frappe Books that show a wrong amount still open,
+  // after the repairs above. Never stops the open.
+  await openAmountsOnOpen(fyo, dbPath);
   // Issue 231 part 2: attached source files missing from sources/ come
   // back from the backups. Never stops the open.
   await sourcesOnOpen(fyo, dbPath);

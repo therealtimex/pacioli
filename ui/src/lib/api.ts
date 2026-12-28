@@ -1003,6 +1003,26 @@ export function createApi(
         'api/note-totals/answer',
         body
       ),
+    /** Issue 416: open amounts from Frappe Books; the owner's. */
+    openAmounts: (token: string) =>
+      call<{ invoices: import('./openAmounts').OpenAmountOnList[] }>(
+        token,
+        'GET',
+        'api/open-amounts'
+      ),
+    answerOpenAmounts: (
+      token: string,
+      body: OwnerActBody & {
+        invoices: { schemaName: string; name: string; state: string }[];
+        answer: string;
+      }
+    ) =>
+      call<{ invoices: import('./openAmounts').OpenAmountOnList[] }>(
+        token,
+        'POST',
+        'api/open-amounts/answer',
+        body
+      ),
     /** Issue 376: this company file is a copy, or the books. */
     companyFile: (token: string) =>
       call<import('./companyCopy').CompanyFileView>(

@@ -12309,6 +12309,138 @@ export default language({
       'Số dư này chưa gồm phần điều chỉnh ngày {date} cho {notes}.',
     'noteTotals.doubt.print':
       'Cho đến lúc đó, bảng kê in ra sẽ ghi là số dư đang được kiểm tra.',
+    'openAmounts.title': 'Số tiền còn nợ từ Frappe Books',
+    'openAmounts.intro':
+      'Frappe Books đôi khi hiển thị sai số tiền còn nợ trên hóa đơn. Pacioli sửa lại cho đúng khi mở tệp. Còn thực tế đã thu hoặc đã trả bao nhiêu thì chỉ bạn mới biết.',
+    'openAmounts.none':
+      'Không có hóa đơn nào từ Frappe Books hiển thị sai số tiền còn nợ.',
+    'openAmounts.counts':
+      'Cần xử lý: {open}. Đã sửa đúng, cần xem: {putRight}.',
+    'openAmounts.allAnswered': 'Mọi hóa đơn đều đã có câu trả lời.',
+    'openAmounts.group.open': 'Cần xử lý',
+    'openAmounts.group.putRight': 'Đã sửa đúng khi mở tệp',
+    'openAmounts.shown': 'Còn nợ theo Frappe Books',
+    'openAmounts.now': 'Hiện còn nợ',
+    'openAmounts.compare':
+      'Trước tiên hãy xem khoản thanh toán và so với sao kê ngân hàng hoặc tiền mặt:',
+    'openAmounts.toDo': 'Bạn đã trả lời: {answer}. Việc còn lại:',
+    'openAmounts.putRight.SalesInvoice':
+      'Hóa đơn {name} hiển thị còn nợ {shown} trong Frappe Books. Hiện còn nợ {open}, đúng theo bút toán và các khoản thanh toán. Những gì đã ghi sổ không thay đổi.',
+    'openAmounts.putRight.PurchaseInvoice':
+      'Hóa đơn mua {name} hiển thị còn nợ {shown} trong Frappe Books. Hiện còn nợ {open}, đúng theo bút toán và các khoản thanh toán. Những gì đã ghi sổ không thay đổi.',
+    'openAmounts.paidTooLittle.SalesInvoice':
+      'Hóa đơn {name} được coi là đã thu đủ trong Frappe Books, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}, vì Frappe Books đề xuất số tiền quá thấp.',
+    'openAmounts.paidTooLittle.PurchaseInvoice':
+      'Hóa đơn mua {name} được coi là đã trả đủ trong Frappe Books, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}, vì Frappe Books đề xuất số tiền quá thấp.',
+    'openAmounts.paidTooMuch.SalesInvoice':
+      'Hóa đơn {name} đang ghi nhận thu thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
+    'openAmounts.paidTooMuch.PurchaseInvoice':
+      'Hóa đơn mua {name} đang ghi nhận trả thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
+    'openAmounts.unclear.SalesInvoice':
+      'Hóa đơn {name} hiển thị còn nợ {open}, nhưng tổng tiền trừ các khoản đã thanh toán thì còn {owed}. Pacioli không biết vì sao nên chưa thay đổi gì. Hãy căn cứ vào bảng kê công nợ của khách hàng và cho kế toán xem.',
+    'openAmounts.unclear.PurchaseInvoice':
+      'Hóa đơn mua {name} hiển thị còn nợ {open}, nhưng tổng tiền trừ các khoản đã thanh toán thì còn {owed}. Pacioli không biết vì sao nên chưa thay đổi gì. Hãy căn cứ vào bảng kê công nợ của nhà cung cấp và cho kế toán xem.',
+    'openAmounts.atNextStart.SalesInvoice':
+      'Hóa đơn {name} hiển thị còn nợ {open}, nhưng số đúng là {owed}. Pacioli sẽ sửa lại vào lần khởi động tới. Trước đó, đừng nhập khoản thanh toán theo số đang hiển thị.',
+    'openAmounts.atNextStart.PurchaseInvoice':
+      'Hóa đơn mua {name} hiển thị còn nợ {open}, nhưng số đúng là {owed}. Pacioli sẽ sửa lại vào lần khởi động tới. Trước đó, đừng nhập khoản thanh toán theo số đang hiển thị.',
+    'openAmounts.asks.paidTooLittle.SalesInvoice':
+      'Với {payment}, thực tế đã thu {recorded} hay {other}? Hãy so lại trước khi nhắc nợ {party}.',
+    'openAmounts.asks.paidTooLittle.PurchaseInvoice':
+      'Với {payment}, thực tế đã trả {recorded} hay {other}? Hãy so lại trước khi trả thêm cho {party}.',
+    'openAmounts.asks.paidTooMuch.SalesInvoice':
+      'Với {payment}, thực tế đã thu {recorded} hay {other}?',
+    'openAmounts.asks.paidTooMuch.PurchaseInvoice':
+      'Với {payment}, thực tế đã trả {recorded} hay {other}?',
+    'openAmounts.asks.none':
+      'Hãy so các khoản thanh toán với sao kê ngân hàng hoặc tiền mặt: thực tế có đủ số tiền đó không?',
+    'openAmounts.onlyToClear':
+      'Một phần được cấn trừ không phải bằng thanh toán. Đó là do trả hàng, giảm giá, hay chỉ để xóa số còn nợ? Nếu chỉ để xóa số còn nợ, hãy hỏi kế toán.',
+    'openAmounts.onAccount.entry':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu hay trả thêm.',
+    'openAmounts.onAccount.some':
+      '{party} đang có {amount} chưa gắn với hóa đơn nào.',
+    'openAmounts.withoutParty.SalesInvoice':
+      'Có một bút toán {open} không ghi khách hàng trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.withoutParty.PurchaseInvoice':
+      'Có một bút toán {open} không ghi nhà cung cấp trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.waiting.SalesInvoice':
+      '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
+    'openAmounts.waiting.PurchaseInvoice':
+      '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực trả, hãy để nguyên. Nếu thực trả số khác hoặc chưa trả, hãy nhờ agent soạn lại.',
+    'openAmounts.onlyPart.SalesInvoice':
+      'Nếu chỉ thu được một phần, hãy nhập phần đó trước, rồi trả lời cho số còn lại.',
+    'openAmounts.onlyPart.PurchaseInvoice':
+      'Nếu chỉ trả một phần, hãy nhập phần đó trước, rồi trả lời cho số còn lại.',
+    'openAmounts.showAll': 'Hiển thị tất cả {count} hóa đơn',
+    'openAmounts.seenAll': 'Đánh dấu đã xem cả {count}',
+    'openAmounts.several': '{count} hóa đơn',
+    'openAmounts.answered': 'Đã trả lời: {count}',
+    'openAmounts.takeBack': 'Rút lại',
+    'openAmounts.takeBackOf': 'Rút lại câu trả lời: {name}',
+    'openAmounts.reason': 'Lý do (lưu cùng câu trả lời)',
+    'openAmounts.needReason': 'Hãy nêu lý do.',
+    'openAmounts.changed':
+      'Nội dung này vừa thay đổi nên chưa lưu gì. Đây là danh sách hiện tại.',
+    'openAmounts.save': 'Lưu',
+    'openAmounts.settingsValue':
+      'Hóa đơn từng hiển thị sai số tiền và câu trả lời của bạn',
+    'openAmounts.answer.seen': 'Đã xem',
+    'openAmounts.answer.allCameIn.SalesInvoice': 'Đã thu đủ {recorded}',
+    'openAmounts.answer.allCameIn.PurchaseInvoice': 'Đã trả đủ {recorded}',
+    'openAmounts.answer.lessCameIn.SalesInvoice': 'Thực thu ít hơn',
+    'openAmounts.answer.lessCameIn.PurchaseInvoice': 'Thực trả ít hơn',
+    'openAmounts.answer.restCameIn.SalesInvoice': 'Đã thu cả {open} còn lại',
+    'openAmounts.answer.restCameIn.PurchaseInvoice': 'Đã trả cả {open} còn lại',
+    'openAmounts.answer.stillOwed.SalesInvoice': 'Vẫn còn nợ {open}',
+    'openAmounts.answer.stillOwed.PurchaseInvoice':
+      'Chúng tôi vẫn còn nợ {open}',
+    'openAmounts.answer.letGo.SalesInvoice': 'Chúng tôi bỏ qua {open}',
+    'openAmounts.answer.letGo.PurchaseInvoice': 'Nhà cung cấp bỏ qua {open}',
+    'openAmounts.means.seen':
+      'Việc này chỉ đưa hóa đơn ra khỏi danh sách. Không ghi sổ gì.',
+    'openAmounts.means.open':
+      'Hóa đơn trở lại danh sách để trả lời. Những gì đã ghi sổ không thay đổi.',
+    'openAmounts.means.allCameIn.SalesInvoice':
+      'Khi đó {over} là của {party}: hãy trả lại hoặc trừ vào hóa đơn sau. Nếu bạn đã làm việc này rồi thì đừng làm lần thứ hai: hãy kiểm tra xem đã ghi sổ chưa. Sổ sách đã ghi đúng như vậy. Câu trả lời này không ghi sổ gì.',
+    'openAmounts.means.allCameIn.PurchaseInvoice':
+      'Khi đó {party} còn nợ bạn {over}: hãy yêu cầu họ trả hoặc trừ vào hóa đơn mua sau. Nếu bạn đã làm việc này rồi thì đừng làm lần thứ hai: hãy kiểm tra xem đã ghi sổ chưa. Sổ sách đã ghi đúng như vậy. Câu trả lời này không ghi sổ gì.',
+    'openAmounts.means.lessCameIn.SalesInvoice':
+      'Khi đó {payment} đang ghi cao hơn thực tế, và số dư ngân hàng hoặc tiền mặt cũng vậy. Hãy hỏi kế toán cách điều chỉnh, và đừng trả lại tiền trước đó. Hóa đơn ở lại danh sách này cho đến khi được điều chỉnh.',
+    'openAmounts.means.lessCameIn.PurchaseInvoice':
+      'Khi đó {payment} đang ghi cao hơn thực tế, còn số dư ngân hàng hoặc tiền mặt thì thấp hơn. Hãy hỏi kế toán cách điều chỉnh, và đừng đòi lại tiền trước đó. Hóa đơn ở lại danh sách này cho đến khi được điều chỉnh.',
+    'openAmounts.means.restCameIn.SalesInvoice':
+      'Khi đó sổ sách còn thiếu {open}, trừ khi khoản này đã được ghi thành khoản khác, ví dụ như doanh thu. Hãy tìm trước. Nếu thấy, đừng nhập lại mà hãy cho kế toán xem. Nếu không thấy, hãy nhập khoản thu này với đúng ngày thực tế hoặc nhờ agent soạn. Nếu năm đó đã khóa sổ, hãy hỏi kế toán. Hóa đơn ở lại danh sách này cho đến khi được xử lý xong.',
+    'openAmounts.means.restCameIn.PurchaseInvoice':
+      'Khi đó sổ sách còn thiếu {open}, trừ khi khoản này đã được ghi thành khoản khác, ví dụ như chi phí. Hãy tìm trước. Nếu thấy, đừng nhập lại mà hãy cho kế toán xem. Nếu không thấy, hãy nhập khoản chi này với đúng ngày thực tế hoặc nhờ agent soạn. Nếu năm đó đã khóa sổ, hãy hỏi kế toán. Hóa đơn ở lại danh sách này cho đến khi được xử lý xong.',
+    'openAmounts.means.restOnAccount.SalesInvoice':
+      'Khi đó rất có thể đó là {entry}, đã có trong sổ. Đừng nhập lần thứ hai: hãy nhờ agent cấn trừ hóa đơn từ khoản đó rồi duyệt. Hóa đơn ở lại danh sách này cho đến lúc đó.',
+    'openAmounts.means.restOnAccount.PurchaseInvoice':
+      'Khi đó rất có thể đó là {entry}, đã có trong sổ. Đừng nhập lần thứ hai: hãy nhờ agent cấn trừ hóa đơn từ khoản đó rồi duyệt. Hóa đơn ở lại danh sách này cho đến lúc đó.',
+    'openAmounts.means.restNameless.SalesInvoice':
+      'Khi đó rất có thể đó là {entry} ngày {date}, đã có trong sổ nhưng không ghi tên khách hàng. Đừng nhập lần thứ hai: hãy cho kế toán xem. Hóa đơn ở lại danh sách này cho đến khi được xử lý xong.',
+    'openAmounts.means.restNameless.PurchaseInvoice':
+      'Khi đó rất có thể đó là {entry} ngày {date}, đã có trong sổ nhưng không ghi tên nhà cung cấp. Đừng nhập lần thứ hai: hãy cho kế toán xem. Hóa đơn ở lại danh sách này cho đến khi được xử lý xong.',
+    'openAmounts.means.stillOwed.SalesInvoice':
+      'Hóa đơn vẫn còn nợ {open}, đúng như bảng kê công nợ của {party}. Pacioli không cảnh báo nữa. Không ghi sổ gì.',
+    'openAmounts.means.stillOwed.PurchaseInvoice':
+      'Hóa đơn mua vẫn còn nợ {open}, đúng như bảng kê công nợ của {party}. Pacioli không cảnh báo nữa. Không ghi sổ gì.',
+    'openAmounts.means.letGo.SalesInvoice':
+      'Trước tiên hãy hỏi kế toán khoản này ghi vào tài khoản nào và về phần thuế. Sau đó nhờ agent soạn bút toán xóa nợ {open} rồi duyệt. Hóa đơn ở lại danh sách này cho đến khi đã ghi sổ.',
+    'openAmounts.means.letGo.PurchaseInvoice':
+      'Chỉ khi {party} đã đồng ý, tốt nhất bằng văn bản. Trước tiên hãy hỏi kế toán khoản này ghi vào tài khoản nào và về phần thuế. Sau đó nhờ agent soạn bút toán xóa {open} rồi duyệt. Hóa đơn ở lại danh sách này cho đến khi đã ghi sổ.',
+    'openAmounts.notice.open':
+      'Số tiền còn nợ từ Frappe Books cần xử lý: {count}',
+    'openAmounts.notice.openText':
+      'Frappe Books đề xuất sai số tiền cho các hóa đơn này, nên số thực thu hoặc thực trả có thể khác số đã ghi. Hãy xem lại trước khi nhắc nợ, trả tiền hoặc hoàn tiền.',
+    'openAmounts.notice.putRight':
+      'Số tiền còn nợ từ Frappe Books đã sửa đúng: {count}',
+    'openAmounts.notice.putRightText':
+      'Các hóa đơn giờ hiển thị đúng số còn nợ, như bảng kê công nợ vốn đã ghi.',
+    'openAmounts.notice.look': 'Xem các hóa đơn',
+    'openAmounts.doubt.title': 'Hãy so lại các khoản thanh toán trước',
+    'openAmounts.doubt.text':
+      'Frappe Books đề xuất sai số tiền cho {invoices}, nên số thực thu hoặc thực trả có thể khác số đã ghi. Chủ doanh nghiệp cần xử lý trước khi nhắc nợ, trả tiền hoặc hoàn tiền.',
     'changedInvoices.title': 'Hóa đơn bị thay đổi',
     'changedInvoices.intro':
       'Các phiên bản Pacioli trước đây (đến 0.4.57) đã thay đổi các dòng của những hóa đơn này sau khi ghi sổ, lúc xuất hoặc nhận hàng. Tổng tiền và sổ sách vẫn đúng. Nhưng nếu trả lại một phần, số tiền hoàn sẽ sai. Hóa đơn nào khôi phục được thì hãy khôi phục các dòng trước.',
@@ -15090,6 +15222,8 @@ export default language({
     'settings.log.action.unmark_company_copy': 'Đã đặt làm sổ chính thức',
     'settings.log.action.tables_taken_back': 'Đã lấy lại các bảng của lần cập nhật bị ngắt',
     'settings.log.action.answer_note_total': 'Đã trả lời về giấy ghi có hoặc ghi nợ từ Frappe Books: {name}',
+    'settings.log.action.answer_open_amount':
+      'Đã trả lời về số tiền còn nợ từ Frappe Books: {name}',
     'settings.log.action.ledger_record_on': 'Đã bật bản ghi đối chiếu sổ cái',
     'settings.log.action.ledger_record_documents': 'Đã thêm chứng từ vào bản ghi đối chiếu sổ cái',
     'settings.log.action.ledger_record_off': 'Đã tắt bản ghi đối chiếu sổ cái',

@@ -482,6 +482,7 @@ import {
 } from './tools/stockLinks';
 
 import { getNoteTotalsTool } from './tools/noteTotals';
+import { getOpenAmountsTool } from './tools/openAmounts';
 import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
 import { setShippingBill } from './tools/exports';
 
@@ -694,6 +695,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listOverdueTool,
     // Issue 413: notes whose total Frappe Books worked out.
     getNoteTotalsTool,
+    getOpenAmountsTool,
     getSetupStatusTool,
     getKnownLimitsTool,
     getTrialBalance,
@@ -980,6 +982,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // Issue 413: the owner's word on a note from Frappe Books.
   answer_note_total:
     'answer_note_total is not an agent tool: only the owner says that a note is settled, or that its total is right (POST /api/note-totals/answer). Read the notes with get_note_totals, and tell the owner their words.',
+  // Issue 416: the owner's word on an open amount from Frappe Books.
+  answer_open_amount:
+    'answer_open_amount is not an agent tool: only the owner says how much money really came in or went out for an invoice from Frappe Books (POST /api/open-amounts/answer). Read them with get_open_amounts, and tell the owner their words.',
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",

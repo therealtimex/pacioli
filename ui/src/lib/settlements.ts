@@ -14,6 +14,7 @@ import type {
   DocumentApprovalRow,
   DocumentBatchRow,
   HistoryEventView,
+  OpenAmountsInDoubt,
   SettlementView,
   WaitingSettlementView,
 } from '../../../agent-tools/viewTypes';
@@ -85,6 +86,8 @@ export interface Settlements {
   /** false: the rows don't add up to what is still owed (said, not hidden). */
   owedTies: boolean | null;
   daysOverdue: number | null;
+  /** Issue 416: it isn't certain how much money moved for it. */
+  inDoubt: OpenAmountsInDoubt | null;
   dueDate: string | null;
   /** A credit note: what it took off its original; what it owes is owed back. */
   creditNote: { original: string; applied: string } | null;
@@ -136,6 +139,7 @@ export function settlementsOf(
       typeof doc.daysOverdue === 'number' && doc.daysOverdue > 0
         ? doc.daysOverdue
         : null,
+    inDoubt: (doc.openAmountsInDoubt as OpenAmountsInDoubt) ?? null,
     dueDate: str(doc.dueDate),
     creditNote:
       applied && str(applied.name) && str(applied.amount)

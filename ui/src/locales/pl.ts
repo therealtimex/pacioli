@@ -13107,6 +13107,138 @@ export default language({
       'To saldo nie obejmuje poprawki z {date} dotyczącej {notes}.',
     'noteTotals.doubt.print':
       'Do tego czasu drukowany wyciąg podaje, że saldo jest sprawdzane.',
+    'openAmounts.title': 'Kwoty do zapłaty z Frappe Books',
+    'openAmounts.intro':
+      'Frappe Books czasem pokazywał złą kwotę pozostałą do zapłaty na fakturze. Pacioli poprawia to przy otwarciu pliku. Ile pieniędzy naprawdę wpłynęło lub wyszło, wiesz tylko Ty.',
+    'openAmounts.none':
+      'Żadna faktura z Frappe Books nie pokazuje złej kwoty do zapłaty.',
+    'openAmounts.counts':
+      'Do wyjaśnienia: {open}. Poprawione, do obejrzenia: {putRight}.',
+    'openAmounts.allAnswered': 'Na wszystkie faktury jest już odpowiedź.',
+    'openAmounts.group.open': 'Do wyjaśnienia',
+    'openAmounts.group.putRight': 'Poprawione przy otwarciu pliku',
+    'openAmounts.shown': 'Do zapłaty według Frappe Books',
+    'openAmounts.now': 'Do zapłaty teraz',
+    'openAmounts.compare':
+      'Najpierw obejrzyj płatność i porównaj ją z wyciągiem bankowym lub kasą:',
+    'openAmounts.toDo': 'Twoja odpowiedź: {answer}. Pozostało do zrobienia:',
+    'openAmounts.putRight.SalesInvoice':
+      'Faktura {name} pokazywała w Frappe Books {shown} do zapłaty. Teraz do zapłaty jest {open}, zgodnie z księgowaniami i płatnościami. Zaksięgowane zapisy się nie zmieniły.',
+    'openAmounts.putRight.PurchaseInvoice':
+      'Faktura zakupu {name} pokazywała w Frappe Books {shown} do zapłaty. Teraz do zapłaty jest {open}, zgodnie z księgowaniami i płatnościami. Zaksięgowane zapisy się nie zmieniły.',
+    'openAmounts.paidTooLittle.SalesInvoice':
+      'Faktura {name} uchodziła w Frappe Books za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}, bo Frappe Books zaproponował za małą kwotę.',
+    'openAmounts.paidTooLittle.PurchaseInvoice':
+      'Faktura zakupu {name} uchodziła w Frappe Books za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}, bo Frappe Books zaproponował za małą kwotę.',
+    'openAmounts.paidTooMuch.SalesInvoice':
+      'Faktura {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
+    'openAmounts.paidTooMuch.PurchaseInvoice':
+      'Faktura zakupu {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
+    'openAmounts.unclear.SalesInvoice':
+      'Faktura {name} pokazuje {open} do zapłaty, ale jej suma po odjęciu rozliczeń daje {owed}. Pacioli nie wie dlaczego, więc nic nie zmieniono. Kieruj się wyciągiem rozrachunków klienta i pokaż to księgowemu.',
+    'openAmounts.unclear.PurchaseInvoice':
+      'Faktura zakupu {name} pokazuje {open} do zapłaty, ale jej suma po odjęciu rozliczeń daje {owed}. Pacioli nie wie dlaczego, więc nic nie zmieniono. Kieruj się wyciągiem rozrachunków dostawcy i pokaż to księgowemu.',
+    'openAmounts.atNextStart.SalesInvoice':
+      'Faktura {name} pokazuje {open} do zapłaty, ale prawidłowa kwota to {owed}. Pacioli poprawi to przy następnym uruchomieniu. Do tego czasu nie wprowadzaj płatności na pokazaną kwotę.',
+    'openAmounts.atNextStart.PurchaseInvoice':
+      'Faktura zakupu {name} pokazuje {open} do zapłaty, ale prawidłowa kwota to {owed}. Pacioli poprawi to przy następnym uruchomieniu. Do tego czasu nie wprowadzaj płatności na pokazaną kwotę.',
+    'openAmounts.asks.paidTooLittle.SalesInvoice':
+      'Czy z {payment} wpłynęło {recorded}, czy {other}? Porównaj to, zanim poprosisz {party} o pieniądze.',
+    'openAmounts.asks.paidTooLittle.PurchaseInvoice':
+      'Czy z {payment} wyszło {recorded}, czy {other}? Porównaj to, zanim znów zapłacisz {party}.',
+    'openAmounts.asks.paidTooMuch.SalesInvoice':
+      'Czy z {payment} wpłynęło {recorded}, czy {other}?',
+    'openAmounts.asks.paidTooMuch.PurchaseInvoice':
+      'Czy z {payment} wyszło {recorded}, czy {other}?',
+    'openAmounts.asks.none':
+      'Porównaj jej płatności z wyciągiem bankowym lub kasą: czy cała kwota naprawdę przeszła?',
+    'openAmounts.onlyToClear':
+      'Część rozliczono inaczej niż płatnością. Czy chodziło o towar lub rabat, czy tylko o zamknięcie faktury? Jeśli tylko o zamknięcie, zapytaj księgowego.',
+    'openAmounts.onAccount.entry':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej ani nie płać więcej.',
+    'openAmounts.onAccount.some':
+      'Na koncie {party} jest {amount} bez wskazanej faktury.',
+    'openAmounts.withoutParty.SalesInvoice':
+      'Na koncie {account} jest od {date} zapis {open} bez klienta ({entry}). Czy to za tę fakturę? Jeśli tak, pokaż go księgowemu.',
+    'openAmounts.withoutParty.PurchaseInvoice':
+      'Na koncie {account} jest od {date} zapis {open} bez dostawcy ({entry}). Czy to za tę fakturę zakupu? Jeśli tak, pokaż go księgowemu.',
+    'openAmounts.waiting.SalesInvoice':
+      '{draft} czeka z kwotą {amount}. Jeśli tyle naprawdę wpłynęło, zostaw to bez zmian. Jeśli wpłynęła inna kwota albo jeszcze nic, poproś agenta o nowy szkic.',
+    'openAmounts.waiting.PurchaseInvoice':
+      '{draft} czeka z kwotą {amount}. Jeśli tyle naprawdę zapłacono, zostaw to bez zmian. Jeśli zapłacono inną kwotę albo jeszcze nic, poproś agenta o nowy szkic.',
+    'openAmounts.onlyPart.SalesInvoice':
+      'Jeśli wpłynęła tylko część, najpierw ją wpisz. Potem odpowiedz co do reszty.',
+    'openAmounts.onlyPart.PurchaseInvoice':
+      'Jeśli zapłacono tylko część, najpierw ją wpisz. Potem odpowiedz co do reszty.',
+    'openAmounts.showAll': 'Pokaż wszystkie faktury ({count})',
+    'openAmounts.seenAll': 'Oznacz wszystkie jako obejrzane ({count})',
+    'openAmounts.several': 'Faktury: {count}',
+    'openAmounts.answered': 'Z odpowiedzią: {count}',
+    'openAmounts.takeBack': 'Cofnij',
+    'openAmounts.takeBackOf': 'Cofnij odpowiedź: {name}',
+    'openAmounts.reason': 'Powód (zapisany z odpowiedzią)',
+    'openAmounts.needReason': 'Podaj powód.',
+    'openAmounts.changed':
+      'W międzyczasie coś się tu zmieniło, więc nic nie zapisano. Oto aktualna lista.',
+    'openAmounts.save': 'Zapisz',
+    'openAmounts.settingsValue':
+      'Faktury ze złą kwotą do zapłaty i Twoje odpowiedzi',
+    'openAmounts.answer.seen': 'Obejrzane',
+    'openAmounts.answer.allCameIn.SalesInvoice': 'Wpłynęło {recorded}',
+    'openAmounts.answer.allCameIn.PurchaseInvoice': 'Wyszło {recorded}',
+    'openAmounts.answer.lessCameIn.SalesInvoice': 'Wpłynęło mniej',
+    'openAmounts.answer.lessCameIn.PurchaseInvoice': 'Wyszło mniej',
+    'openAmounts.answer.restCameIn.SalesInvoice':
+      'Pozostałe {open} też wpłynęło',
+    'openAmounts.answer.restCameIn.PurchaseInvoice':
+      'Pozostałe {open} też wyszło',
+    'openAmounts.answer.stillOwed.SalesInvoice': '{open} jest nadal do zapłaty',
+    'openAmounts.answer.stillOwed.PurchaseInvoice':
+      'Nadal mamy do zapłaty {open}',
+    'openAmounts.answer.letGo.SalesInvoice': 'Rezygnujemy z {open}',
+    'openAmounts.answer.letGo.PurchaseInvoice': 'Dostawca rezygnuje z {open}',
+    'openAmounts.means.seen':
+      'To tylko usuwa pozycję z listy. Nic nie zostanie zaksięgowane.',
+    'openAmounts.means.open':
+      'Pozycja wróci na listę jako pytanie. Zaksięgowane zapisy się nie zmienią.',
+    'openAmounts.means.allCameIn.SalesInvoice':
+      'Wtedy {over} należy się {party}: zwróć to albo odlicz od następnej faktury. Jeśli to już zrobiono, nie rób tego drugi raz: sprawdź, czy jest to w księgach. Księgi już to pokazują. Ta odpowiedź niczego nie księguje.',
+    'openAmounts.means.allCameIn.PurchaseInvoice':
+      'Wtedy {party} jest Ci winien {over}: poproś o zwrot albo odlicz od następnej faktury zakupu. Jeśli to już zrobiono, nie rób tego drugi raz: sprawdź, czy jest to w księgach. Księgi już to pokazują. Ta odpowiedź niczego nie księguje.',
+    'openAmounts.means.lessCameIn.SalesInvoice':
+      'Wtedy płatność {payment} jest zapisana za wysoko, a z nią bank lub kasa. Zapytaj księgowego, jak to poprawić, i niczego przedtem nie zwracaj. Faktura zostanie na tej liście, aż to poprawisz.',
+    'openAmounts.means.lessCameIn.PurchaseInvoice':
+      'Wtedy płatność {payment} jest zapisana za wysoko, a bank lub kasa za nisko. Zapytaj księgowego, jak to poprawić, i przedtem nie proś o zwrot. Faktura zostanie na tej liście, aż to poprawisz.',
+    'openAmounts.means.restCameIn.SalesInvoice':
+      'W takim razie w księgach brakuje {open}, chyba że zapisano to jako coś innego, na przykład jako przychód. Najpierw sprawdź. Jeśli to znajdziesz, nie wpisuj tego ponownie: pokaż to księgowemu. Jeśli nie, wpisz płatność z jej prawdziwą datą albo poproś agenta o szkic. Jeśli tamten rok jest zamknięty, zapytaj księgowego. Faktura zostaje na tej liście, dopóki nie zostanie rozliczona.',
+    'openAmounts.means.restCameIn.PurchaseInvoice':
+      'W takim razie w księgach brakuje {open}, chyba że zapisano to jako coś innego, na przykład jako koszt. Najpierw sprawdź. Jeśli to znajdziesz, nie wpisuj tego ponownie: pokaż to księgowemu. Jeśli nie, wpisz płatność z jej prawdziwą datą albo poproś agenta o szkic. Jeśli tamten rok jest zamknięty, zapytaj księgowego. Faktura zostaje na tej liście, dopóki nie zostanie rozliczona.',
+    'openAmounts.means.restOnAccount.SalesInvoice':
+      'W takim razie to najpewniej {entry}, które już jest w księgach. Nie wpisuj tego drugi raz: poproś agenta, by rozliczył z tego fakturę, i zatwierdź to. Do tego czasu faktura zostaje na tej liście.',
+    'openAmounts.means.restOnAccount.PurchaseInvoice':
+      'W takim razie to najpewniej {entry}, które już jest w księgach. Nie wpisuj tego drugi raz: poproś agenta, by rozliczył z tego fakturę, i zatwierdź to. Do tego czasu faktura zostaje na tej liście.',
+    'openAmounts.means.restNameless.SalesInvoice':
+      'W takim razie to najpewniej {entry} z {date}, które już jest w księgach, tylko bez nazwy klienta. Nie wpisuj tego drugi raz: pokaż to księgowemu. Faktura zostaje na tej liście, dopóki nie zostanie rozliczona.',
+    'openAmounts.means.restNameless.PurchaseInvoice':
+      'W takim razie to najpewniej {entry} z {date}, które już jest w księgach, tylko bez nazwy dostawcy. Nie wpisuj tego drugi raz: pokaż to księgowemu. Faktura zostaje na tej liście, dopóki nie zostanie rozliczona.',
+    'openAmounts.means.stillOwed.SalesInvoice':
+      'Na fakturze pozostaje {open} do zapłaty, tak jak na wyciągu rozrachunków {party}. Pacioli przestanie ostrzegać. Nic nie zostanie zaksięgowane.',
+    'openAmounts.means.stillOwed.PurchaseInvoice':
+      'Na fakturze zakupu pozostaje {open} do zapłaty, tak jak na wyciągu rozrachunków {party}. Pacioli przestanie ostrzegać. Nic nie zostanie zaksięgowane.',
+    'openAmounts.means.letGo.SalesInvoice':
+      'Najpierw zapytaj księgowego, na jakie konto to trafia i co z podatkiem. Potem poproś agenta o szkic odpisu {open} i zatwierdź go. Faktura zostanie na tej liście, aż odpis będzie zaksięgowany.',
+    'openAmounts.means.letGo.PurchaseInvoice':
+      'Tylko jeśli {party} to potwierdzi, najlepiej na piśmie. Najpierw zapytaj księgowego, na jakie konto to trafia i co z podatkiem. Potem poproś agenta o szkic zapisu, który zamknie {open}, i zatwierdź go. Faktura zostanie na tej liście, aż będzie zaksięgowany.',
+    'openAmounts.notice.open': 'Kwoty z Frappe Books do wyjaśnienia: {count}',
+    'openAmounts.notice.openText':
+      'Dla tych faktur Frappe Books zaproponował złe kwoty, więc mogło przejść więcej lub mniej pieniędzy, niż zapisano. Obejrzyj je, zanim poprosisz o pieniądze, zapłacisz lub coś zwrócisz.',
+    'openAmounts.notice.putRight': 'Poprawione kwoty z Frappe Books: {count}',
+    'openAmounts.notice.putRightText':
+      'Faktury pokazują teraz, ile jest do zapłaty, tak jak wcześniej wyciągi rozrachunków.',
+    'openAmounts.notice.look': 'Obejrzyj faktury',
+    'openAmounts.doubt.title': 'Najpierw porównaj płatności',
+    'openAmounts.doubt.text':
+      'Frappe Books zaproponował złą kwotę dla {invoices}, więc mogło przejść więcej lub mniej pieniędzy, niż zapisano. Właściciel wyjaśnia to, zanim ktoś poprosi o pieniądze, zapłaci lub coś zwróci.',
     'changedInvoices.title': 'Zmienione faktury',
     'changedInvoices.intro':
       'Wcześniejsze wersje Pacioli (do 0.4.57) zmieniły pozycje tych faktur po zaksięgowaniu, przy wydaniu lub przyjęciu towaru. Ich sumy i księgi pozostały prawidłowe. Zwrot części takiej faktury oddałby jednak złą kwotę. Tam, gdzie pozycje da się przywrócić, najpierw je przywróć.',
@@ -16076,6 +16208,8 @@ export default language({
     'settings.log.action.unmark_company_copy': 'Uznano za księgi',
     'settings.log.action.tables_taken_back': 'Odzyskano tabele z przerwanej aktualizacji',
     'settings.log.action.answer_note_total': 'Odpowiedź w sprawie noty z Frappe Books: {name}',
+    'settings.log.action.answer_open_amount':
+      'Odpowiedź w sprawie kwoty do zapłaty z Frappe Books: {name}',
     'settings.log.action.ledger_record_on': 'Włączono zapis kontrolny księgi',
     'settings.log.action.ledger_record_documents': 'Dodano dokumenty do zapisu kontrolnego księgi',
     'settings.log.action.ledger_record_off': 'Wyłączono zapis kontrolny księgi',
