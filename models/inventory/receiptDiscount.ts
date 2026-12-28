@@ -621,6 +621,35 @@ export async function askedAtPrices(
     });
 }
 
+/**
+ * Issue 253: the lines of `invoice` for `key` at a price that the receipt
+ * doesn't have, without their VAT or with it, whichever fits more of them.
+ */
+export async function linesAtNoPrice(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<{ price: number; units: number }[]> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return [];
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const least = 10 ** -decimalsOf(fyo);
+  const prices = byPrice(received, least);
+  const lines = (await linesAt(invoice, account, key)).filter((l) => l.units);
+  const [net, withVat] = (['net', 'withVat'] as Way[]).map((way) =>
+    lines.filter(
+      (l) =>
+        !prices.some(
+          (p) =>
+            isAtPrice(p.price, priceOf[way](l), p.told, least) ||
+            isAtPrice(p.price, priceOf[way](l), l.units, least)
+        )
+    )
+  );
+  return withVat.length < net.length ? withVat : net;
+}
+
 /** A bill's lines of `key`, with their VAT, in the company's currency. */
 async function linesAt(
   invoice: Invoice,

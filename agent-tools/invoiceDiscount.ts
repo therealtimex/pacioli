@@ -44,6 +44,7 @@ import { s } from './spec';
 export type DiscountRefusal =
   | 'DISCOUNT_SALES_ONLY'
   | 'DISCOUNT_CONTRACTOR_BILL'
+  | 'DISCOUNT_PAST_RECEIPT'
   | 'DISCOUNT_AFTER_TAX_NOT_HERE'
   | 'DISCOUNT_BOTH_GIVEN'
   | 'DISCOUNTING_OFF'
@@ -76,6 +77,10 @@ export const discountInput = {
   ),
   discountAfterTax: s.optional(s.boolean(DISCOUNT_HELP.afterTax)),
 };
+
+/** The input that a refusal of the discount names. */
+export const discountField = (discount?: InvoiceDiscount) =>
+  discount?.amount !== undefined ? 'discountAmount' : 'discountPercent';
 
 /** The discount in a tool's parsed input, or undefined. */
 export function discountFrom(
@@ -132,8 +137,7 @@ export async function discountIssues(
 ): Promise<FieldIssue[]> {
   const issues: FieldIssue[] = [];
   const discount = input.discount;
-  const field =
-    discount?.amount !== undefined ? 'discountAmount' : 'discountPercent';
+  const field = discountField(discount);
   if (input.discountAfterTax === true) {
     issues.push(
       refusal(

@@ -25,6 +25,7 @@ import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { anotherBillProblem, furtherBillProblem } from './billedAgain';
+import { discountPastReceipt } from './discountPastReceipt';
 import { dimensionKey } from './lineAllocation';
 import { isShort, leftToTransfer } from './quantities';
 
@@ -183,7 +184,8 @@ export const invoiceDraftProblem = async (
   doc: Doc
 ): Promise<string | null> =>
   (await furtherBillProblem(fyo, doc as Invoice)) ??
-  (await invoiceSourceProblem(fyo, doc));
+  (await invoiceSourceProblem(fyo, doc)) ??
+  (await discountPastReceipt(fyo, doc as Invoice));
 
 /** An invoice made from a receipt or shipment that is no longer posted. */
 export async function invoiceSourceProblem(
