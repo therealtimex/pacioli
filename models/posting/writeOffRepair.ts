@@ -429,6 +429,7 @@ export async function repairWriteOffPostings(
         name: party,
         outstandingAmount: await doc.outstandingAmountNow(),
       });
+      fyo.doc.removeFromCache(ModelNameEnum.Party, party);
     }
 
     return migration.run;

@@ -13,6 +13,7 @@ import { partyStatement } from 'agent-tools/tools/partyStatement';
 import { fromAccount } from 'agent-tools/tools/settlement';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { foreignInvoicePosition } from 'models/baseModels/Invoice/foreignInvoice';
 import { WHOLE_CENT_NEED } from 'models/needVersion';
 import { unallocatedPayments } from 'models/baseModels/JournalEntry/journalParty';
 import { mostThatPays, roundingOf } from 'models/baseModels/Payment/paidInFull';
@@ -20,7 +21,7 @@ import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { planWriteOffRepair } from 'models/posting/writeOffRepair';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import test from 'tape';
+import test, { Test } from 'tape';
 import {
   invoiceOf,
   open,
@@ -753,6 +754,78 @@ test('a bill: the bank pays 177.87 or 177.88, and the rest has its own side', as
     }
   });
 });
+
+for (const [rate, difference] of [
+  ['83.21', -0.2282275],
+  ['84.5', 308.2617725],
+] as const)
+  test(`dollars at ${rate}: the whole cent pays them in full`, async (t) => {
+    const file = unpack('v120', `dollars at ${rate}`);
+    await open(file, async () => undefined);
+    await work(file, (fyo) => dollars(t, fyo, rate, difference));
+  });
+
+async function dollars(t: Test, fyo: Fyo, rate: string, difference: number) {
+  const invoice = await invoiceOf(fyo, 'dollars');
+  const books = settings(fyo);
+  for (const [key, rootType] of [
+    ['exchangeGainAccount', 'Income'],
+    ['exchangeLossAccount', 'Expense'],
+  ]) {
+    const [account] = (await fyo.db.getAllRaw('Account', {
+      filters: { rootType, isGroup: false },
+    })) as Row[];
+    await books.setAndSync(key, account.name);
+  }
+  await books.setAndSync('enablePartialPayment', false);
+  // What Frappe Books had recorded as paid.
+  const [{ parent }] = (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['parent'],
+    filters: { referenceName: invoice.name! },
+  })) as Row[];
+  await (await fyo.doc.getDoc('Payment', String(parent))).cancel();
+  const state = async () => {
+    const { foreign } = (await foreignInvoicePosition(
+      fyo,
+      invoice.schemaName,
+      invoice.name!
+    ))!;
+    return [
+      Number(String(foreign)),
+      Number(await openOn(fyo, invoice)),
+      ...(await party(fyo, 'dollars')).map(Number),
+    ];
+  };
+  const all = [239.14, ...Array<number>(3).fill(19899.0682275)];
+  t.deepEqual(await state(), all, '239.14275 dollars are open');
+  const paying = (amount: string) =>
+    pays(invoice, amount, { exchangeRate: rate });
+  for (const amount of ['239.13', '239.15'])
+    t.ok(
+      /less than the outstanding|exceeds the outstanding/.test(
+        await refused(fyo, 'create_draft_payment', paying(amount))
+      ),
+      `${amount}: a real cent is refused`
+    );
+
+  const { journalEntry } = await tool(
+    fyo,
+    'create_draft_payment',
+    paying('239.14')
+  );
+  t.equal(Number(journalEntry.exchangeDifference), difference, 'the rest');
+  const entry = await fyo.doc.getDoc('JournalEntry', journalEntry.name);
+  await entry.submit();
+  t.deepEqual(await state(), [0, 0, 0, 0], 'nothing stays open');
+  const posted = await postedBy(fyo, journalEntry.name);
+  t.equal(posted.length, 3, posted.join(', '));
+  t.notOk(
+    posted.some((row) => row.startsWith(String(books.roundOffAccount))),
+    'an exchange difference, not a round-off'
+  );
+  await entry.cancel();
+  t.deepEqual(await state(), all, 'a cancel takes it back');
+}
 
 /** No company: only its currency. */
 const inRupees = () => {

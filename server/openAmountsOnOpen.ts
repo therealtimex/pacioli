@@ -69,6 +69,9 @@ async function write(fyo: Fyo, wrong: OpenAmount[], backupPath: string) {
     note: object
   ) => {
     await fyo.db.update(schemaName, { name, outstandingAmount: after });
+    // Reading what waits for an invoice (readOpenAmounts) kept it in memory
+    // with the old amount, and a payment is checked against that one.
+    fyo.doc.removeFromCache(schemaName, name);
     await fyo.doc
       .getNewDoc(ModelNameEnum.AuditRecord, {
         name: `${run}#${String(++count).padStart(5, '0')}`,

@@ -5,6 +5,8 @@
  * (tests/fixtures/open-amounts/generate.ts): goods for 233.31 and 10% tax,
  * mostly less 7.5%, and 61.27 paid. Synthetic (rule 9).
  */
+import { decideApproval } from 'agent-tools/approvals';
+import { invokeAgentTool } from 'agent-tools/invoke';
 import {
   amountsInMemory,
   OpenAmount,
@@ -20,6 +22,7 @@ import test from 'tape';
 import { booksProblems } from 'tests/booksSound';
 import {
   cents,
+  draft,
   entry,
   invoices,
   open,
@@ -322,6 +325,69 @@ test('a write that fails halfway leaves nothing, and is tried again', async (t) 
   t.equal(records(file).length, 0, 'and no record stands');
   Party.prototype.outstandingAmountNow = outstandingAmountNow;
   t.equal((await open(file, readOpenAmounts)).length, 1, 'put right after it');
+});
+
+test('payments approved before: checked against the right amount at once', async (t) => {
+  const token = 'test-approver-token-open-amounts-416';
+  const before = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  let seq = 0;
+  const tool = async (fyo: Fyo, name: string, input: object) =>
+    (
+      await invokeAgentTool(fyo, name, {
+        idempotencyKey: `open-amounts-416-${++seq}`,
+        agentId: 'agent-books',
+        reason: 'issue 416',
+        schemaName: 'Payment',
+        ...input,
+      })
+    ).result as { approval: { id: string } };
+  const file = unpack('v370', 'approved before');
+  const names: string[] = [];
+  // As proposed then: 195.37 shown, 177.87 owed.
+  await work(file, async (fyo) => {
+    for (const sum of ['10', '185.37']) {
+      const name = (await draft(fyo, 'part 1', sum)).name!;
+      const { approval } = await tool(fyo, 'request_approval', { name });
+      await decideApproval(
+        fyo,
+        approval.id,
+        {
+          decision: 'approve',
+          approverId: 'owner',
+          approverKind: 'human',
+          reason: 'as proposed',
+        },
+        token
+      );
+      names.push(name);
+    }
+  });
+  await open(file, async (fyo) => {
+    for (const schema of ['SalesInvoice', 'PurchaseInvoice', 'Party'])
+      for (const row of (await fyo.db.getAllRaw(schema, {
+        fields: ['name', 'outstandingAmount'],
+      })) as { name: string; outstandingAmount: string }[]) {
+        const doc = await fyo.doc.getDoc(schema, row.name);
+        const kept = Number(String(doc.outstandingAmount ?? 0));
+        if (kept !== Number(row.outstandingAmount ?? 0))
+          t.fail(`${row.name}: ${kept} in memory, not in the file`);
+      }
+    await tool(fyo, 'submit_document', { name: names[0] });
+    try {
+      await tool(fyo, 'submit_document', { name: names[1] });
+      t.fail('more than is owed was posted');
+    } catch (error) {
+      t.match(String(error), /more than its outstanding/, 'refused');
+    }
+  });
+  const [{ open: left }] = rows(
+    file,
+    `select outstandingAmount as open from Party where name = 'part 1'`
+  );
+  t.equal(cents(left), 167.87275, 'the rest stays open');
+  if (before === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = before;
 });
 
 test('a return is not looked at', async (t) => {

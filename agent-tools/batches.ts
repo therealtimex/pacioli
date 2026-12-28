@@ -2069,23 +2069,45 @@ type PlannedItem = {
   posting: PostingLine[];
 };
 
-/** A stored value as plain JSON: money exactly, dates as ISO strings. */
-function plainValue(value: unknown): unknown {
+/** A stored value that says nothing: what a new column holds in an old row. */
+const isEmptyValue = (value: unknown): boolean =>
+  isPesa(value)
+    ? value.isZero()
+    : !value || (Array.isArray(value) && !value.length);
+
+/**
+ * A stored value as plain JSON: money exactly, dates as ISO strings. Without
+ * the fields that `leaveOut` names.
+ */
+function plainValue(
+  value: unknown,
+  leaveOut: (fieldname: string, value: unknown) => boolean
+): unknown {
   if (isPesa(value)) return value.store;
   if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map(plainValue);
+  if (Array.isArray(value)) return value.map((v) => plainValue(v, leaveOut));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       // Save times change on a save that changes nothing else.
       if (['created', 'createdBy', 'modified', 'modifiedBy'].includes(k))
         continue;
-      out[k] = plainValue(v);
+      if (leaveOut(k, v)) continue;
+      out[k] = plainValue(v, leaveOut);
     }
     return out;
   }
   return value ?? null;
 }
+
+const hashOfRows = (
+  schemaName: string,
+  rows: unknown,
+  leaveOut: (fieldname: string, value: unknown) => boolean
+) =>
+  createHash('sha256')
+    .update(canonical({ schemaName, rows: plainValue(rows, leaveOut) }))
+    .digest('hex');
 
 /**
  * A hash of a document's stored rows (its fields and child rows, as saved,
@@ -2093,6 +2115,9 @@ function plainValue(value: unknown): unknown {
  * request, the draft was not edited. It is not the content hash: that one
  * re-applies formulas and master data, and stays the authority at decision
  * and posting. Null when the document does not exist.
+ *
+ * Issue 133: what is empty isn't in it. So a column that a later version (or
+ * a custom field) adds doesn't make every waiting draft look edited.
  */
 export async function sourceHashOf(
   fyo: Fyo,
@@ -2101,9 +2126,32 @@ export async function sourceHashOf(
 ): Promise<string | null> {
   if (!(await fyo.db.exists(schemaName, name))) return null;
   const rows = await fyo.db.get(schemaName, name);
-  return createHash('sha256')
-    .update(canonical({ schemaName, rows: plainValue(rows) }))
-    .digest('hex');
+  return hashOfRows(schemaName, rows, (_, value) => isEmptyValue(value));
+}
+
+/**
+ * Columns that v0.4.77 added to documents that can wait in a batch. Hashes up
+ * to then have every column in them, also the empty ones. A later column needs
+ * no line here.
+ */
+const ADDED_IN_0477: Record<string, string[]> = { Payment: ['roundOff'] };
+
+/** The hashes that versions up to v0.4.77 stored for these same rows. */
+async function olderSourceHashesOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string[]> {
+  const rows = await fyo.db.get(schemaName, name);
+  const added = ADDED_IN_0477[schemaName] ?? [];
+  return [
+    hashOfRows(schemaName, rows, () => false),
+    hashOfRows(
+      schemaName,
+      rows,
+      (fieldname, value) => added.includes(fieldname) && isEmptyValue(value)
+    ),
+  ];
 }
 
 async function writeMissingItems(
@@ -2556,7 +2604,7 @@ export async function describeBatch(
         (!documentContentOf(i.snapshot)?.returnAgainst || alone.has(i.id)) &&
         // #21: a stock document's cost depends on the ledger too.
         !STOCK_SCHEMAS.includes(i.schemaName) &&
-        (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
+        (await rowsUnchanged(fyo, i))
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
         projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
@@ -4995,9 +5043,12 @@ export async function rowsUnchanged(
   fyo: Fyo,
   item: Pick<BatchItem, 'schemaName' | 'name' | 'sourceHash'>
 ): Promise<boolean> {
-  if (!item.sourceHash) return false;
-  return (
-    (await sourceHashOf(fyo, item.schemaName, item.name)) === item.sourceHash
+  const { schemaName, name, sourceHash } = item;
+  if (!sourceHash) return false;
+  const now = await sourceHashOf(fyo, schemaName, name);
+  if (now === null || now === sourceHash) return now !== null;
+  return (await olderSourceHashesOf(fyo, schemaName, name)).includes(
+    sourceHash
   );
 }
 

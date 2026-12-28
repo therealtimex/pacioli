@@ -214,6 +214,10 @@ test('a debit note puts it back where its bill took it from', async (t) => {
     await note.submit();
     return posted(fyo, note.name!);
   };
+  // In the session that marks the bill, too: it was in memory without it.
+  await fyo.db.update(PI, { name: names.used, discountPostedTo: null });
+  fyo.doc.removeFromCache(PI, names.used);
+  t.deepEqual(await restoreDiscountOnGoods(fyo), [names.used], 'marked again');
   t.deepEqual(await noteOn(names.used), {
     331: 900000,
     3389: -940000,
