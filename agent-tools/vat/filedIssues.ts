@@ -75,9 +75,9 @@ const W: Record<string, Words> = {
     pl: 'Pole [22] deklaracji złożonej za {record} pochodziło z ksiąg. Według deklaracji za {period} zapisanej później było o {amount} za wysokie, a nie ma tego jeszcze w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego o pole [37] sporządzanej deklaracji. To podgląd.',
   },
   tooMuchCredit: {
-    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period, and no filed return has it. The credit on that return was too high by it: ask your accountant soon about a supplementary return for {period} and [37] of the return being made.',
-    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}, và chưa tờ khai đã nộp nào có khoản này. Số thuế chuyển kỳ sau trên tờ khai đó cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period} và chỉ tiêu [37] của tờ khai đang lập.',
-    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Nadwyżka w tamtej deklaracji była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {period} i pole [37] sporządzanej deklaracji.',
+    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period. Look at the returns you filed before you file it. The credit on the return for {period} was too high by that amount: ask your accountant soon about a supplementary return for {period} and [37] of the return being made.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Số thuế chuyển kỳ sau trên tờ khai kỳ {period} cao hơn thực tế đúng số này: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period} và chỉ tiêu [37] của tờ khai đang lập.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres. Zanim to wykażesz, sprawdź złożone deklaracje. Nadwyżka w deklaracji za {period} była o tyle za wysoka: jak najszybciej zapytaj księgowego o korektę za {period} i pole [37] sporządzanej deklaracji.',
   },
   askFavour: {
     en: 'Entered for {period} after the return for {record} was recorded: {favour} less VAT to pay. No return is recorded for {period}. Was it on the return you filed then? If not, ask your accountant about [38] of the return being made.',
@@ -125,14 +125,14 @@ const W: Record<string, Words> = {
     pl: 'Nie wiadomo, ile w dongach wynosi VAT z {documents} za {period}, więc nie ma go w żadnej kwocie tutaj. Zapytaj księgowego, do której deklaracji należy.',
   },
   favour: {
-    en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period, and no filed return has it. Ask your accountant about [38] of the return being made.',
-    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
-    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+    en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period. Look at the returns you filed before you file it. Ask your accountant about [38] of the return being made.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres. Zanim to wykażesz, sprawdź złożone deklaracje. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
   },
   against: {
-    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period, and no filed return has it. That return was too low: ask your accountant soon about a supplementary return for {period}, with interest for late payment.',
-    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}, và chưa tờ khai đã nộp nào có khoản này. Tờ khai đó đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period}, kèm tiền chậm nộp.',
-    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Tamta deklaracja była za niska: jak najszybciej zapytaj księgowego o korektę za {period} i odsetki za zwłokę.',
+    en: 'Entered after the return for {period} was filed: {against} more VAT to pay for that period. Look at the returns you filed before you file it. The return for {period} was too low: ask your accountant soon about a supplementary return for {period}, with interest for late payment.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {against}. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Tờ khai kỳ {period} đã khai thiếu: hãy sớm hỏi kế toán về việc khai bổ sung cho kỳ {period}, kèm tiền chậm nộp.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {against} więcej VAT do zapłaty za ten okres. Zanim to wykażesz, sprawdź złożone deklaracje. Deklaracja za {period} była za niska: jak najszybciej zapytaj księgowego o korektę za {period} i odsetki za zwłokę.',
   },
   theirs: {
     en: '{theirs} of it is VAT withheld for a foreign contractor. You can deduct it only with the voucher for paying it to the state. If you haven’t declared and paid it yet, do that first: it can be overdue.',

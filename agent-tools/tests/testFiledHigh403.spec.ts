@@ -47,7 +47,7 @@ async function read(t: test.Test, c: Company, period: string) {
     whole: count(/enter 0 for it, and don’t file it a second time/g),
     part: [
       ...text.matchAll(
-        /Then (\S+)m of it is on a return already: don’t file that a second time\. The other (\S+)m is on none/g
+        /Then (\S+)m of it is on a return already: don’t file that a second time\. Look at the returns you filed before you file the other (\S+)m\./g
       ),
     ].map(([, a, b]) => [Number(a), Number(b)]),
     again: count(/count it only once/g),
@@ -57,7 +57,9 @@ async function read(t: test.Test, c: Company, period: string) {
       ),
     ].map(([, p]) => p),
     /** What would have it filed a second time. */
-    none: count(/no filed return has (it|that yet)|is on no filed return/g),
+    none: count(
+      /before you file it\.|no filed return has that yet|is on no filed return/g
+    ),
     agent: its.flatMap((x) =>
       ((x.periods ?? []) as Any[]).flatMap((p) => p.filedHigher ?? [])
     ),
@@ -505,7 +507,10 @@ test('403: a slip that Pacioli only asked about is nothing higher', async (t) =>
   await bill(c, 5, '2026-07-20');
   const sep = await read(t, c, '2026-09');
   t.deepEqual(sep.high, [], 'its [38] was for a slip');
-  t.match(sep.text, /5m less VAT to pay for that period, and no filed return/);
+  t.match(
+    sep.text,
+    /5m less VAT to pay for that period\. Look at the returns you filed/
+  );
   await closeAll();
   t.end();
 });
