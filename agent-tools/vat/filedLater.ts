@@ -42,6 +42,7 @@ import type { High, Unanswered } from './filedHigh';
 import { importVatOf } from './importVat';
 import {
   AnswerPart,
+  HeldPlace,
   ASKED_LINES,
   ELSE,
   IMPORTS,
@@ -122,8 +123,13 @@ export interface LateItem {
   /** What it counts on the return, and what of it no filed return has. */
   vat: Units;
   left: Units;
-  /** The filed returns that it counts on; not said where none can tell. */
-  on: { period: string; way: Way; vat: Units }[];
+  /**
+   * The filed returns that it counts on; not said where none can tell. With
+   * `at`, by which return has it as the owner says (filedAnswers.ts).
+   */
+  on: { period: string; way: Way; vat: Units; at?: string }[];
+  /** On none of the returns recorded when the owner said so. */
+  none?: true;
 }
 /** What of a period no document says: a supplementary return, a rounding. */
 const REST_OF = 'rest/';
@@ -970,17 +976,46 @@ export const mostNamed = (snapshot: FiledSnapshot) => {
 function withHigher(
   of: { from: string; to: string },
   later: Omit<FiledLater, 'waiting'>,
-  { higher }: VatBooks
+  { higher }: VatBooks,
+  filed: FiledReturns
 ): FiledLater {
   let waiting = ZERO;
-  for (const c of later.causes) {
-    const high = higher?.(c.way, of, c.amount);
-    if (high) c.high = high;
-    const net = higher?.net(c.way, of) ?? [];
-    if (net.length) c.net = net;
-    if (c.way === 'favour' && high?.open.length) waiting += c.amount;
+  /** By way, what the owner says is on none of the returns that can have it. */
+  const free = none();
+  for (const way of WAYS) {
+    const open = [
+      ...(higher?.net(otherWay(way), of) ?? []),
+      ...(higher?.net(way, of) ?? []),
+    ];
+    for (const x of filed.places ?? []) {
+      const item = later.items.find((i) => i.of === x.of && i.way === way);
+      if (x.at !== 'none' || x.way !== way || !item) continue;
+      if (!stillNone(x, open, filed)) continue;
+      item.none = true;
+      free[way] += item.left;
+    }
   }
-  return { ...later, favour: later.favour - waiting, waiting };
+  const causes = later.causes.flatMap((c): Cause[] => {
+    const part = least(free[c.way], c.amount);
+    free[c.way] -= part;
+    // Of that nothing has to be asked: it is named as it is.
+    const known = part > ZERO ? [{ ...c, amount: part }] : [];
+    const amount = c.amount - part;
+    if (amount === ZERO) return known;
+    const high = higher?.(c.way, of, amount);
+    const net = higher?.net(c.way, of) ?? [];
+    if (c.way === 'favour' && high?.open.length) waiting += amount;
+    return [
+      ...known,
+      {
+        ...c,
+        amount,
+        ...(high ? { high } : {}),
+        ...(net.length ? { net } : {}),
+      },
+    ];
+  });
+  return { ...later, causes, favour: later.favour - waiting, waiting };
 }
 
 function takenBy(
@@ -1109,7 +1144,12 @@ export function itemsLeft(
       const one = its.find((x) => x.names.includes(part.of));
       if (!one) continue;
       one.left = above(one.left - vatOf(part));
-      one.on.push({ period: part.in, way, vat: vatOf(part) });
+      one.on.push({
+        period: part.in,
+        way,
+        vat: vatOf(part),
+        ...(part.at ? { at: part.at } : {}),
+      });
     }
     let over = above(sum(its.map((x) => x.left)) - left[way]);
     for (const x of its) {
@@ -1140,13 +1180,64 @@ export function itemsLeft(
   });
 }
 /** A part, and the return that it is on. */
-type PartOn = AnswerPart & { in: string };
+type PartOn = AnswerPart & { in: string; at?: string };
 /** What the filed returns had, by document. */
 const partsHad = (all: FiledReturn[]): PartOn[] =>
   all.flatMap((x) => {
     const by = told(x);
     return WAYS.flatMap((way) =>
       by[way].parts.map((part) => ({ ...part, in: x.period }))
+    );
+  });
+
+/**
+ * A period's documents that the owner says are on a return of its own, or
+ * can't be deducted: nothing of them is left to name.
+ */
+function placed(
+  period: string,
+  papers: OnePaper[],
+  filed: FiledReturns
+): { parts: PartOn[]; settled: Both } {
+  const settled = none();
+  const ticked = partsHad(filed.all);
+  const parts = (filed.places ?? []).flatMap((x): PartOn[] => {
+    if (x.period !== period || x.at === 'none') return [];
+    const paper = papers.find((p) => p.names.includes(x.of));
+    if (!paper) return [];
+    // Said to be in a [38] after that: then it was deducted.
+    if (
+      x.at === 'cannot' &&
+      ticked.some((p) => p.way === x.way && paper.names.includes(p.of))
+    )
+      return [];
+    const most = twoWays(paper.input - paper.output)[x.way];
+    const vat = least(vatOf(x), most);
+    if (vat === ZERO) return [];
+    settled[x.way] += vat;
+    return [
+      {
+        of: x.of,
+        period,
+        way: x.way,
+        vat: x.vat,
+        in: x.at === 'own' || x.at === 'supplementary' ? period : '',
+        at: x.at,
+      },
+    ];
+  });
+  return { parts, settled };
+}
+
+/** Whether `none` still holds: these returns are as they were then. */
+const stillNone = (x: HeldPlace, open: Unanswered[], filed: FiledReturns) =>
+  open.every(({ period }) => {
+    const was = x.seen.find((s) => s.period === period);
+    const now = filed.all.find((r) => r.period === period)?.last;
+    return (
+      !!was &&
+      !!now &&
+      ASKED_LINES.every((line) => u(was[line]) === lineOr0(now, line))
     );
   });
 
@@ -1222,7 +1313,9 @@ export async function laterOf(
       unread: true,
     };
   const entered = none();
-  for (const way of WAYS) entered[way] = since?.[way] ?? ZERO;
+  const { parts, settled } = placed(period, since?.papers ?? [], filed);
+  for (const way of WAYS)
+    entered[way] = above((since?.[way] ?? ZERO) - settled[way]);
   let changed = ZERO;
   if (!reset) {
     // [43] alone: what more is refunded doesn't go on.
@@ -1287,10 +1380,10 @@ export async function laterOf(
     period,
     left,
     since?.papers ?? [],
-    partsHad(filed.all),
+    [...partsHad(filed.all), ...parts],
     books.late
   );
-  const later = withHigher(one, { ...base, ...left, items }, books);
+  const later = withHigher(one, { ...base, ...left, items }, books, filed);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -1344,8 +1437,15 @@ async function unrecordedLater(
           to: end > to ? to : end,
         };
         const since = await byRows(fyo, part, base.ledgerUpTo, NOW, books);
+        const { parts, settled } = placed(key, since.papers, filed);
         const left = leftToName(
-          { entered: since, supplementary: none() },
+          {
+            entered: {
+              favour: above(since.favour - settled.favour),
+              against: above(since.against - settled.against),
+            },
+            supplementary: none(),
+          },
           takenBy(all, { period: key, from: start }, base.root),
           { root: 0, less: ZERO }
         );
@@ -1353,7 +1453,7 @@ async function unrecordedLater(
           key,
           left,
           since.papers,
-          partsHad(all),
+          [...partsHad(all), ...parts],
           books.late
         );
         if (left.causes.length || since.noDong)
@@ -1371,7 +1471,8 @@ async function unrecordedLater(
                 ...left,
                 items,
               },
-              books
+              books,
+              filed
             )
           );
       }

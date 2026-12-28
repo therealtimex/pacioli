@@ -79,7 +79,7 @@ const KEY = 'vatFiled';
 const NOTHING = 'Nothing was saved.';
 const figure = () => s.optional(s.nullable(s.string({ min: 1, max: 20 })));
 
-const answerParts = () =>
+export const answerParts = () =>
   s.optional(
     s.nullable(
       s.array(
@@ -210,7 +210,7 @@ interface Ground {
   before: string | null;
 }
 
-async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
+export async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
   if (
     fyo.singles.SystemSettings?.countryCode !== 'vn' ||
     !fyo.schemaMap[VAT_RETURN_FILING]
@@ -271,11 +271,12 @@ interface OwnReturn extends ReturnRead {
   /** The documents that its [37] and [38] can be for (filedIssues.ts). */
   lateDocuments?: LateDocument[];
 }
-interface LateDocument {
+export interface LateDocument {
   of: string;
   period: string;
   way: string;
   vat: string;
+  on: { period: string; at?: string }[];
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -319,7 +320,7 @@ function askedOf<T extends { period: string; rest: Units }>(
 }
 
 /** Pacioli's own return now, as if this period had no record. */
-async function snapshotOf(
+export async function snapshotOf(
   fyo: Fyo,
   g: Ground,
   given: FiledSnapshot['given'],
@@ -331,6 +332,7 @@ async function snapshotOf(
     {
       all: g.filed.all.filter((x) => x.period !== g.period),
       leftOut: g.filed.leftOut,
+      ...(g.filed.places ? { places: g.filed.places } : {}),
       ...(g.record ? { own: g.record } : {}),
     }
   );
@@ -761,8 +763,8 @@ function checkPart(
  * What the owner says [37] and [38] were for: with the figure they have to come
  * to it, less a car's part. "I don't know" is no answer, so it isn't given.
  */
-function checkedAnswers(
-  input: VatFiledInput,
+export function checkedAnswers(
+  input: Pick<VatFiledInput, 'answers' | 'kind'>,
   row: { figures: FiledFigures; snapshot: FiledSnapshot | null },
   follows: FiledRow | null,
   late: LateDocument[]

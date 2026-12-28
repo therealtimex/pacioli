@@ -69,3 +69,81 @@ export const sumOf = (line: AskedLine, parts: AnswerPart[]): Units =>
     (n, x) => (x.way === wayOf(line) ? n + vatOf(x) : n - vatOf(x)),
     ZERO
   );
+
+/** The owner's later answer, an approver action of its own. */
+export const ANSWER_VAT_FILED = 'answer_vat_filed';
+
+/**
+ * Which return has a document, where no [37] or [38] does:
+ * - `own`: its own period's, in the ordinary lines, as first filed;
+ * - `supplementary`: a supplementary return for its own period;
+ * - `unrecorded`: a filed return that isn't recorded in Pacioli;
+ * - `none`: none of the returns that were recorded when it was said;
+ * - `cannot`: a bill's VAT that can't be deducted at all;
+ * - `open`: an earlier answer is taken back.
+ */
+export const PLACES = [
+  'own',
+  'supplementary',
+  'unrecorded',
+  'none',
+  'cannot',
+  'open',
+] as const;
+export type PlaceAt = typeof PLACES[number];
+export interface AnswerPlace {
+  of: string;
+  period: string;
+  way: Way;
+  vat: string;
+  at: PlaceAt;
+  /** For `own` and `supplementary`: that period's record of then. */
+  root?: number;
+}
+/** [37] and [38] of a return that was recorded when `none` was said. */
+export interface SeenReturn {
+  period: string;
+  '37': string;
+  '38': string;
+}
+/** A place that holds, with the returns it was said about. */
+export interface HeldPlace extends AnswerPlace {
+  seen: SeenReturn[];
+}
+
+export interface LaterAnswer {
+  /** The return that `answers` is about, and the number of its record. */
+  period: string;
+  record: number;
+  answers?: FiledAnswers;
+  places: HeldPlace[];
+}
+
+/** What a later answer's detail says; null: nothing that can be read here. */
+export function laterAnswerIn(detail: unknown): LaterAnswer | null {
+  const x = (detail as { answered?: Record<string, unknown> } | null)?.answered;
+  if (!x || typeof x !== 'object') return null;
+  const seen = Array.isArray(x.seen) ? (x.seen as SeenReturn[]) : [];
+  const places = (Array.isArray(x.places) ? x.places : []).flatMap(
+    (p: unknown): HeldPlace[] => {
+      const { at, root } = (p ?? {}) as Record<string, unknown>;
+      const part = partOf(p);
+      return part && (PLACES as readonly unknown[]).includes(at)
+        ? [
+            {
+              ...part,
+              at: at as PlaceAt,
+              ...(typeof root === 'number' ? { root } : {}),
+              seen,
+            },
+          ]
+        : [];
+    }
+  );
+  return {
+    period: String(x.period ?? ''),
+    record: Number(x.record ?? 0),
+    answers: answersIn(x),
+    places,
+  };
+}

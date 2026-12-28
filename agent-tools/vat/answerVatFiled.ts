@@ -1,0 +1,217 @@
+/**
+ * What a filed [37] or [38] was for, said after the return was recorded (issue
+ * 403): POST /api/approvals/settings `vatAnswered`, an approver action
+ * `answer_vat_filed`. The owner's only, as a Human; no agent tool does it. It
+ * posts nothing and changes no record: what it says is in the signed act.
+ */
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { requireApproverToken } from '../approvals';
+import { formatUnits } from '../decimal';
+import { AgentToolError, fieldError } from '../errors';
+import { nextActionId, recordApproverAction } from '../selfApproval';
+import { s } from '../spec';
+import {
+  ANSWER_VAT_FILED,
+  AnswerPlace,
+  AskedLine,
+  PlaceAt,
+  PLACES,
+  SeenReturn,
+  Way,
+} from './filedAnswers';
+import { lineOr0 } from './filedReturns';
+import {
+  answerParts,
+  checkedAnswers,
+  groundOf,
+  LateDocument,
+  snapshotOf,
+} from './setVatFiled';
+
+const KEY = 'vatAnswered';
+const NOTHING = 'Nothing was saved.';
+
+export const vatAnsweredInput = s.object({
+  period: s.string({
+    min: 7,
+    max: 7,
+    description: 'The return: YYYY-MM or YYYY-Qn.',
+  }),
+  /** Its record, as the page showed it: for `answers`. */
+  record: s.optional(s.nullable(s.int({ min: 1 }))),
+  answers: s.optional(
+    s.nullable(s.object({ '37': answerParts(), '38': answerParts() }))
+  ),
+  /** Which return has a document of a period before. */
+  places: s.optional(
+    s.nullable(
+      s.array(
+        s.object({
+          of: s.string({ min: 1, max: 300 }),
+          period: s.string({ min: 7, max: 7 }),
+          way: s.enum(['favour', 'against'] as const),
+          at: s.enum(PLACES),
+        }),
+        { max: 500 }
+      )
+    )
+  ),
+});
+
+export interface VatAnsweredInput {
+  period: string;
+  record?: number | null;
+  answers?: Partial<Record<AskedLine, unknown[] | null>> | null;
+  places?: { of: string; period: string; way: Way; at: PlaceAt }[] | null;
+}
+
+const refuse = (
+  field: string,
+  message: string,
+  code:
+    | 'VALIDATION_ERROR'
+    | 'BUSINESS_RULE_VIOLATION'
+    | 'CONFLICT' = 'VALIDATION_ERROR',
+  extra: Record<string, unknown> = {}
+) => fieldError(`${KEY}.${field}`, `${message} ${NOTHING}`, code, extra);
+type Ground = Awaited<ReturnType<typeof groundOf>>;
+
+/** One place, against the documents and the records there are. */
+function checkedPlace(
+  g: Ground,
+  x: NonNullable<VatAnsweredInput['places']>[number],
+  late: LateDocument[]
+): AnswerPlace {
+  const its = late.find(
+    (d) => d.of === x.of && d.period === x.period && d.way === x.way
+  );
+  if (!its || its.of.startsWith('rest/'))
+    throw refuse(
+      'places',
+      `${x.of} isn't a document that can be said of here. Open the page again.`,
+      'CONFLICT',
+      { reason: 'ANSWER_NOT_KNOWN', of: x.of }
+    );
+  const place: AnswerPlace = {
+    of: x.of,
+    period: x.period,
+    way: x.way,
+    vat: its.vat.replace(/\.\d+$/, ''),
+    at: x.at,
+  };
+  if (x.at === 'open' || x.at === 'unrecorded') return place;
+  if (x.at === 'none' || x.at === 'cannot') {
+    if (x.at === 'cannot' && !x.of.startsWith('PurchaseInvoice/'))
+      throw refuse(
+        'places',
+        `${x.of} isn't a bill, so its VAT has to be declared.`
+      );
+    // The later answer counts, but never without a word.
+    const on = its.on.filter((o) => !o.at).map((o) => o.period);
+    if (on.length)
+      throw refuse(
+        'places',
+        `${x.of} is counted on the return for ${on.join(
+          ', '
+        )}: change what that return was for first.`,
+        'CONFLICT',
+        { reason: 'ANSWER_ON_RETURN', of: x.of, on }
+      );
+    return place;
+  }
+  const own = [...g.filed.all, ...(g.record ? [g.record] : [])].find(
+    (r) => r.period === x.period
+  );
+  if (!own || (x.at === 'supplementary' && own.first === own.last))
+    throw refuse(
+      'places',
+      `No ${x.at === 'supplementary' ? 'supplementary ' : ''}return for ${
+        x.period
+      } is recorded.`,
+      'CONFLICT',
+      { reason: 'RETURN_NOT_RECORDED', period: x.period }
+    );
+  return { ...place, root: (x.at === 'own' ? own.first : own.last).root };
+}
+
+export async function answerVatFiled(
+  fyo: Fyo,
+  input: VatAnsweredInput,
+  who: {
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  },
+  /** Asked again where it is written: a sign-in can have ended by then. */
+  stillOwner: () => void = () => undefined
+) {
+  if (who.approverKind !== 'human')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      `${KEY}: only the owner says what a filed return had, with the owner's approver key as a Human; a Delegate can't. ${NOTHING}`,
+      { field: 'approverKind' }
+    );
+  return withDbTransaction(fyo, async () => {
+    stillOwner();
+    const { period } = input;
+    const g = await groundOf(fyo, period);
+    const last = g.record?.last;
+    const says = !!input.answers?.['37'] || !!input.answers?.['38'];
+    if (!says && !input.places?.length)
+      throw refuse('answers', 'No answer is given.');
+    if (says && (!last || last.number !== input.record))
+      throw refuse(
+        'record',
+        `The record for ${period} changed since the page showed it. Open the page again.`,
+        'CONFLICT'
+      );
+    const { late } = await snapshotOf(fyo, g, {});
+    const answers =
+      says && last
+        ? checkedAnswers(
+            { kind: 'first', answers: input.answers },
+            { figures: last.figures, snapshot: last.snapshot },
+            null,
+            late
+          )
+        : {};
+    const places = (input.places ?? []).map((x) => checkedPlace(g, x, late));
+    if (new Set(places.map((x) => `${x.of}/${x.way}`)).size < places.length)
+      throw refuse('places', 'One document is given twice.');
+    const seen: SeenReturn[] = g.filed.all.map((r) => ({
+      period: r.period,
+      '37': whole(r.last, '37'),
+      '38': whole(r.last, '38'),
+    }));
+    const actionId = await recordApproverAction(
+      fyo,
+      {
+        action: ANSWER_VAT_FILED,
+        ...who,
+        detail: {
+          answered: {
+            period,
+            ...(says && last ? { record: last.number, answers } : {}),
+            ...(places.length ? { places } : {}),
+            ...(places.some((x) => x.at === 'none') ? { seen } : {}),
+          },
+        },
+      },
+      {
+        id: await nextActionId(fyo),
+        token: requireApproverToken(fyo),
+        rulesVersion: null,
+        rulesHash: null,
+      }
+    );
+    return {
+      period,
+      actionId,
+      words: `Answered: what filed VAT returns had. Recorded as ${actionId}.`,
+    };
+  });
+}
+
+const whole = (row: Parameters<typeof lineOr0>[0], line: AskedLine) =>
+  formatUnits(lineOr0(row, line)).replace(/\.\d+$/, '');

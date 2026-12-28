@@ -1,0 +1,206 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 403 (Vietnam): the owner says later what a filed [37] or [38] was for,
+ * or which return has a late document. Million đồng; synthetic (shared rule 9).
+ */
+import test from 'tape';
+import { handleApprovalsRequest } from '../approverHttp';
+import { company, MONTHLY } from './carCompany381';
+import { Any, closeAll, TOKEN } from './vatCompany287';
+import { file } from './vatFiled403';
+
+type Line = '37' | '38';
+const wayOf = (line: Line) => (line === '38' ? 'favour' : 'against');
+const M = (n: number) => String(n * 1e6);
+
+async function begin(t: test.Test, line: Line) {
+  const c = await company(MONTHLY);
+  const sign = line === '38' ? 1 : -1;
+  await c.buy([[1000, 1, '6422']], '2026-07-02');
+  const say = async (vatAnswered: Any, more: Any = {}) =>
+    (await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        query: {},
+        body: {
+          vatAnswered,
+          approverId: 'Chủ',
+          approverKind: 'human',
+          reason: 'test',
+          ...more,
+        },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => c.fyo } as Any
+    )) as Any;
+  /** Files a month with `n` in the line; the credit goes on from there. */
+  let credit = 100;
+  const month = async (period: string, n: number, more: Any = {}) => {
+    credit += n * sign;
+    const f = { '40': 0, '43': credit, '37': 0, '38': 0, [line]: n };
+    const r = await file(c, period, f, more);
+    t.equal(r.status, 200, `${period} recorded ${r.payload?.error ?? ''}`);
+  };
+  const late = async (n: number, day: string) => {
+    await (line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day));
+  };
+  /** Each late document: [left, what counts it], and what is named. */
+  const read = async (period: string) => {
+    const r = await c.read(period);
+    const x = r.issue('FILED_LATER');
+    const sum = (key: string) =>
+      ((x?.periods ?? []) as Any[]).reduce(
+        (n, p) => n + Number(p[key] ?? 0) / 1e6,
+        0
+      );
+    return {
+      docs: (r.ret.lateDocuments ?? []) as Any[],
+      on: ((r.ret.lateDocuments ?? []) as Any[]).map((d) => [
+        Number(d.left) / 1e6,
+        d.on.map((o: Any) => `${o.period} ${o.at ?? o.line}`).join(),
+      ]),
+      named: sum(wayOf(line)),
+      waits: sum('waiting'),
+      other: sum(line === '38' ? 'against' : 'favour'),
+      text: String(x?.message ?? '').replace(/000000\.00/g, 'm'),
+    };
+  };
+  const part = (d: Any, n: number) => ({
+    of: d.of,
+    period: d.period,
+    way: d.way,
+    vat: M(n),
+  });
+  const place = (d: Any, at: string) => ({
+    of: d.of,
+    period: d.period,
+    way: d.way,
+    at,
+  });
+  await month('2026-07', 0);
+  return { c, say, month, late, read, part, place };
+}
+const ok = (t: test.Test, r: Any, what: string) =>
+  t.equal(r.status, 200, `${what} ${r.payload?.error ?? ''}`);
+
+for (const line of ['38', '37'] as const) {
+  const name = `403 later, [${line}]`;
+  const bill = line === '38';
+
+  test(`${name}: said after the return was recorded`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    await s.late(5, '2026-07-11');
+    await s.month('2026-08', 5);
+    const before = await s.read('2026-09');
+    t.deepEqual([before.named, before.waits], bill ? [0, 8] : [8, 0]);
+    const answers = { [line]: [s.part(before.docs[1], 5)] };
+    const body = { period: '2026-08', record: 2, answers };
+    t.notEqual((await s.say({ ...body, record: 1 })).status, 200, 'another');
+    const agent = await s.say(body, { approverKind: 'delegate' });
+    t.equal(agent.payload?.code ?? agent.payload?.error?.code, 'OWNER_ONLY');
+    ok(t, await s.say(body), 'answered');
+    const after = await s.read('2026-09');
+    t.deepEqual([after.named, after.waits], [3, 0], 'the other one is left');
+    t.deepEqual(after.on, [
+      [3, ''],
+      [0, `2026-08 ${line}`],
+    ]);
+    // Said otherwise: the last word counts.
+    const first = {
+      [line]: [
+        s.part(before.docs[0], 3),
+        { of: 'else', period: '', way: wayOf(line), vat: M(2) },
+      ],
+    };
+    ok(t, await s.say({ ...body, answers: first }), 'changed');
+    t.deepEqual((await s.read('2026-09')).on, [
+      [0, `2026-08 ${line}`],
+      [5, ''],
+    ]);
+  });
+
+  test(`${name}: counted because it was exact, and then for another`, async (t) => {
+    // 9097690a's S2-2: one figure can't quiet two documents.
+    const s = await begin(t, line);
+    await s.late(1, '2026-07-10');
+    await s.month('2026-08', 1);
+    t.equal((await s.read('2026-09')).named, 0, 'counted');
+    await s.late(1, '2026-07-12');
+    const [, b] = (await s.read('2026-09')).docs;
+    const answers = { [line]: [s.part(b, 1)] };
+    ok(t, await s.say({ period: '2026-08', record: 2, answers }), 'answered');
+    const { named, on } = await s.read('2026-09');
+    t.equal(named, 1, 'the first one is open again');
+    t.deepEqual(on, [
+      [1, ''],
+      [0, `2026-08 ${line}`],
+    ]);
+  });
+
+  test(`${name}: which return has it`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    const { docs } = await s.read('2026-08');
+    const said = (at: string) =>
+      s.say({ period: '2026-08', places: [s.place(docs[0], at)] });
+    for (const [at, on] of [
+      ['own', '2026-07 own'],
+      ['unrecorded', ' unrecorded'],
+      ...(bill ? [['cannot', ' cannot']] : []),
+    ]) {
+      ok(t, await said(at), at);
+      const r = await s.read('2026-08');
+      t.deepEqual([r.named, r.on], [0, [[0, on]]], at);
+      ok(t, await said('open'), 'taken back');
+      t.equal((await s.read('2026-08')).named, 3, 'named again');
+    }
+    if (!bill) t.match((await said('cannot')).payload?.error, /isn't a bill/);
+    t.match(
+      (await said('supplementary')).payload?.error,
+      /No supplementary return for 2026-07/
+    );
+  });
+
+  test(`${name}: none ends with the returns it was said about`, async (t) => {
+    // finance-architect's S2 on "none that I filed".
+    const s = await begin(t, line);
+    await s.late(5, '2026-07-10');
+    // Not the 5 that was named.
+    await s.month('2026-08', 4);
+    const { docs } = await s.read('2026-09');
+    const none = () =>
+      s.say({ period: '2026-09', places: [s.place(docs[0], 'none')] });
+    ok(t, await none(), 'none');
+    const one = await s.read('2026-09');
+    t.deepEqual([one.named, one.waits], [5, 0], 'offered');
+    t.notOk(/haven’t said/.test(one.text), 'and nothing is asked');
+    await s.month('2026-09', 9);
+    const two = await s.read('2026-10');
+    t.deepEqual([two.named, two.waits], bill ? [0, 5] : [5, 0], 'can have it');
+    t.match(two.text, new RegExp(`\\[${line}\\] of the return for 2026-09`));
+    ok(t, await none(), 'said again');
+    t.deepEqual((await s.read('2026-10')).named, 5, 'of both');
+    // Sent again with another figure, September can have it once more.
+    await s.month('2026-09', 1, { kind: 'resent', record: 3 });
+    const three = await s.read('2026-10');
+    t.deepEqual([three.named, three.waits], bill ? [0, 5] : [5, 0], 'again');
+    t.match(three.text, /haven’t said/);
+  });
+}
+
+test('403 later: a document that a return counts', async (t) => {
+  const s = await begin(t, '38');
+  await s.late(3, '2026-07-10');
+  const { docs } = await s.read('2026-08');
+  await s.month('2026-08', 3);
+  const none = await s.say({
+    period: '2026-09',
+    places: [s.place(docs[0], 'none')],
+  });
+  t.match(none.payload?.error, /is counted on the return for 2026-08/);
+  t.equal((await s.read('2026-09')).named, 0, 'nothing changed');
+});
+
+test.onFinish(() => void closeAll());

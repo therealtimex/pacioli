@@ -27,7 +27,15 @@ import {
   APPROVER_ACTION,
 } from '../selfApproval';
 import { vatPeriod } from '../tools/taxPeriod';
-import { answersIn, FiledAnswers, Way } from './filedAnswers';
+import {
+  ANSWER_VAT_FILED,
+  answersIn,
+  FiledAnswers,
+  HeldPlace,
+  LaterAnswer,
+  laterAnswerIn,
+  Way,
+} from './filedAnswers';
 
 export const SET_VAT_FILED = 'set_vat_filed';
 
@@ -156,6 +164,8 @@ export interface FiledReturns {
   leftOut: { period: string; why: LeftOutWhy }[];
   /** Left out of `all` as its return is worked out without it. */
   own?: FiledReturn;
+  /** Which return has a document, as the owner said it last. */
+  places?: HeldPlace[];
 }
 
 export const NONE_FILED: FiledReturns = { all: [], leftOut: [] };
@@ -404,11 +414,54 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
   return checked;
 }
 
+/** The owner's later answers that verify, in the order they were given. */
+async function laterAnswers(fyo: Fyo): Promise<LaterAnswer[]> {
+  const token = approverToken();
+  if (!token) return [];
+  const acts = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ACTION_SIGNED_FIELDS,
+    filters: { action: ANSWER_VAT_FILED },
+  })) as Raw[];
+  return acts
+    .filter((a) => a.approverKind === 'human' && actionRowVerifies(token, a))
+    .sort((a, b) => actNumber(str(a.name)) - actNumber(str(b.name)))
+    .flatMap((a) => {
+      try {
+        return laterAnswerIn(JSON.parse(str(a.detail))) ?? [];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/** The last word on each document, while the record it goes by stands. */
+function placesOf(later: LaterAnswer[], all: FiledReturn[]): HeldPlace[] {
+  const last = new Map<string, HeldPlace>();
+  for (const x of later.flatMap(({ places }) => places))
+    last.set(JSON.stringify([x.of, x.way]), x);
+  return [...last.values()].filter(
+    ({ at, root, period }) =>
+      at !== 'open' &&
+      (root === undefined ||
+        all.some(
+          (x) => x.period === period && x.standing.some((r) => r.root === root)
+        ))
+  );
+}
+
 /** The records that count. None: every figure is as without them. */
 export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
   if (!fyo.schemaMap[VAT_RETURN_FILING]) return NONE_FILED;
   const rows = await checkedRows(fyo);
   if (!rows.length) return NONE_FILED;
+  // Answered later: as if it had been said with the record.
+  const later = await laterAnswers(fyo);
+  for (const { record, period, answers } of later) {
+    const row = rows.find(
+      (x) => !x.why && x.row?.number === record && x.period === period
+    )?.row;
+    if (row && answers) row.answers = { ...row.answers, ...answers };
+  }
   const byPeriod = new Map<string, FiledRow[]>();
   const bad = new Map<string, LeftOutWhy>();
   for (const { period, row, why } of rows) {
@@ -431,8 +484,10 @@ export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
     all.push({ period, from, to, ...counts });
   }
   all.sort((a, b) => a.from.localeCompare(b.from));
+  const places = placesOf(later, all);
   return {
     all,
+    ...(places.length ? { places } : {}),
     leftOut: [...bad]
       .map(([period, why]) => ({ period, why }))
       .sort((a, b) => a.period.localeCompare(b.period)),
