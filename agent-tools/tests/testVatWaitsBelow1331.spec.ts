@@ -79,6 +79,20 @@ async function pay(c: Company, bill: Any, date: string) {
   await p.submit();
 }
 
+/** VAT that the tax office paid back, in thousands. */
+async function refunded(c: Company, date: string, amount: number) {
+  const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    accounts: [
+      { account: c.acc('1121'), debit: c.fyo.pesa(amount * 1000) },
+      { account: c.acc('1331'), credit: c.fyo.pesa(amount * 1000) },
+    ],
+  });
+  await doc.sync();
+  await doc.submit();
+}
+
 const thousands = (v: unknown) => Number(v ?? 0) / 1000;
 async function returnOf(c: Company, period: string) {
   const r = await c.read('get_vat_return', { period });
@@ -175,6 +189,54 @@ test('what earlier versions had in [22] is said where they showed it', async (t)
     [[200, 100]]
   );
   t.match(old[0].message, /^Versions 0\.4\.62 and earlier .*twice/);
+  t.end();
+});
+
+test('a refund of then came off the [22] of then', async (t) => {
+  for (const [refund, was, now] of [
+    [100, 200, 100],
+    // Then 250 came off 300; now 200 is all there is.
+    [250, 50, 0],
+    [300, 0, 0],
+  ]) {
+    const c = await company(true);
+    await invoice(c, '2026-10-04', 1, false);
+    await pay(c, await invoice(c, '2026-10-05', 1, false), '2026-10-20');
+    await refunded(c, '2026-11-10', refund);
+    await waitsAt(c.fyo);
+    const november = await returnOf(c, '2026-11');
+    t.equal(november.lines[22], now, `${refund} refunded: [22]`);
+    t.deepEqual(
+      november.was.map((i) => [thousands(i.before), thousands(i.now)]),
+      was === now ? [] : [[was, now]],
+      'and what it was, if it was another'
+    );
+  }
+  t.end();
+});
+
+test('a credit note for a bill that was paid was taken off twice', async (t) => {
+  const c = await company(true);
+  await pay(c, await invoice(c, '2026-10-04', 3, false), '2026-10-10');
+  const bill = await invoice(c, '2026-10-05', 1, false);
+  await pay(c, bill, '2026-10-12');
+  const note = (await bill.getReturnDoc()) as Any;
+  await note.set('date', parseCalendarDate('2026-10-20'));
+  await note.set('returnReason', 'Hàng trả lại (mẫu)');
+  await note.sync();
+  await note.submit();
+  await waitsAt(c.fyo);
+  const [it, ...more] = (await returnOf(c, '2026-11')).was;
+  t.deepEqual(
+    [thousands(it.before), thousands(it.now), it.higher, more],
+    [200, 300, undefined, []],
+    '[22] was too low'
+  );
+  t.deepEqual(
+    it.reasons.map((r: Any) => [r.why, thousands(r.amount)]),
+    [['twiceOff', 100]]
+  );
+  t.match(it.message, /took off 100000\.00 of VAT on suppliers' credit notes/);
   t.end();
 });
 

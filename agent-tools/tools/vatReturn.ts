@@ -1842,17 +1842,19 @@ export const getVatReturnTool: ReadTool & {
           { from: p.fromDate, to: p.toDate, inputs },
           booked22
         );
+    const refundOff = (from: Units, back: NonNullable<typeof importsBack>) =>
+      refundIn22(
+        fyo,
+        accounts,
+        allContractors,
+        contractorBillsTo,
+        p,
+        from,
+        st[42] ?? ZERO,
+        back
+      );
     const refund22 = importsBack
-      ? await refundIn22(
-          fyo,
-          accounts,
-          allContractors,
-          contractorBillsTo,
-          p,
-          booked22,
-          st[42] ?? ZERO,
-          importsBack
-        )
+      ? await refundOff(booked22, importsBack)
       : null;
     /** What VAT of earlier periods, still unpaid, takes off [22]. */
     const unpaid22 = () => {
@@ -2442,6 +2444,10 @@ export const getVatReturnTool: ReadTool & {
       const older = carriedUntil && p.fromDate < carriedUntil;
       const only390 = by390 !== without22;
       // What each rule changed; without the clip at zero they add up.
+      const byTwice: Was22Reason[] = [
+        { why: 'twice', amount: twice22 },
+        { why: 'twiceOff', amount: -twice22 },
+      ];
       const reasons391: Was22Reason[] = [
         {
           why: 'notBooked',
@@ -2452,7 +2458,7 @@ export const getVatReturnTool: ReadTool & {
           amount: (in22?.notDeducted ?? ZERO) - (theirs22 - added22),
         },
         { why: 'refund', amount: refund22?.off ?? ZERO },
-        { why: 'twice', amount: twice22 },
+        ...byTwice,
       ];
       const was22 = (before: Units, version: string, all: Was22Reason[]) => {
         const higher = plain22 < before;
@@ -2492,7 +2498,24 @@ export const getVatReturnTool: ReadTool & {
           ]),
         });
       // Neither of the two: the file had both rules, and this one not yet.
-      const byWaits = by22(net22 + twice22, ZERO);
+      // A refund came off the [22] of then, so more of it could.
+      const booked = booked22 + twice22;
+      const refundThen =
+        refund22 && twice22 !== ZERO
+          ? await refundOff(
+              booked,
+              await importVatTakenBack(
+                fyo,
+                { from: p.fromDate, to: p.toDate, inputs },
+                booked
+              )
+            )
+          : refund22;
+      const byWaits = foreignBooks
+        ? ZERO
+        : above(
+            above(net22 + twice22 + adjusted22) - (refundThen?.off ?? ZERO)
+          );
       const waitsUntil =
         byWaits !== plain22 &&
         !issues.some((i) => WAS_IN_22.has(String(i.code)))
@@ -2505,9 +2528,7 @@ export const getVatReturnTool: ReadTool & {
       if (waitsUntil && p.fromDate < waitsUntil)
         issues.push({
           code: 'VAT_ON_1331_WAS_IN_22',
-          ...was22(byWaits, VAT_WAITS_BEFORE, [
-            { why: 'twice', amount: twice22 },
-          ]),
+          ...was22(byWaits, VAT_WAITS_BEFORE, byTwice),
         });
       issues.push(
         ...unnamedVatIssues(in22?.asks ?? [], money, '22'),

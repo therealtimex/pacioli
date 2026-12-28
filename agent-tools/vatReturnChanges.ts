@@ -232,7 +232,14 @@ export const contractorChangeWords = (
 
 /** Why [22] from the books was another figure in earlier versions. */
 export interface Was22Reason {
-  why: 'unpaid' | 'paid' | 'notBooked' | 'notDeducted' | 'refund' | 'twice';
+  why:
+    | 'unpaid'
+    | 'paid'
+    | 'notBooked'
+    | 'notDeducted'
+    | 'refund'
+    | 'twice'
+    | 'twiceOff';
   amount: Units;
 }
 
@@ -265,6 +272,8 @@ export const was22Words = (
         return `They kept ${x} of a refund booked in this period.`;
       case 'twice':
         return `They counted ${x} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.`;
+      case 'twiceOff':
+        return `They took off ${x} of VAT on suppliers' credit notes twice: it waits for the refund on an account that counts in [22] itself, such as 1331-01.`;
     }
   });
   return `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(
