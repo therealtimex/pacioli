@@ -4,7 +4,8 @@
  * than their held tax (agent-tools/heldTaxWrong.ts). First those paid in full,
  * each with the entry that puts it right when no payment can, and right under
  * them what to do. Then, without those steps, the ones that the last payment
- * puts right, and the ones that Pacioli can't read. With more than one of the
+ * puts right, and the ones that Pacioli can't read. Each invoice is one point of
+ * the list, its taxes under it, as the counts are of invoices. With more than one of the
  * three each has its heading, and a long list shows its first invoices. It
  * stops nothing.
  */
@@ -22,36 +23,43 @@ const tax = computed(() =>
 );
 const nameOf = (x: HeldTaxWrong) => `${x.schemaName}:${x.name}`;
 const money = (amount?: string) => amt(amount ?? '0', props.currency);
-const line = (x: HeldTaxWrong) => {
-  const words = {
-    invoice: x.name,
-    tax: tax.value,
-    held: x.held,
-    account: x.account,
-  };
-  if (x.kind === 'unknown')
-    return t(
-      x.hasNote ? 'close.heldVat.unknownNote' : 'close.heldVat.unknown',
-      words
-    );
-  const figures = {
-    ...words,
-    moved: money(x.moved),
-    right: money(x.right),
-    amount: money(x.amount),
-  };
-  return x.kind === 'open'
-    ? t('close.heldVat.open', figures)
-    : t('close.heldVat.row', {
-        ...figures,
-        debit: x.debit ?? '',
-        credit: x.credit ?? '',
-      });
+const wordsOf = (x: HeldTaxWrong) => ({
+  invoice: x.name,
+  tax: tax.value,
+  held: x.held,
+  account: x.account,
+  moved: money(x.moved),
+  right: money(x.right),
+  amount: money(x.amount),
+  debit: x.debit ?? '',
+  credit: x.credit ?? '',
+});
+/** By kind: one tax in a sentence; more: the head, a line each, the end. */
+const WORDS = {
+  paid: { one: 'row', many: 'rows', ask: '' },
+  open: { one: 'open', many: 'opens', ask: 'opensAsk' },
+  unknown: { one: 'unknown', many: 'unknowns', ask: 'unknownsAsk' },
 };
+const say = (key: string, x: HeldTaxWrong) =>
+  t(`close.heldVat.${key}`, wordsOf(x));
+/** An invoice with its taxes: `parts` only when it has more than one. */
+function pointOf(rows: HeldTaxWrong[]) {
+  const [x] = rows;
+  const { one, many, ask } = WORDS[x.kind];
+  const note = x.kind === 'unknown' && x.hasNote ? 'Note' : '';
+  const several = rows.length > 1;
+  return {
+    key: nameOf(x),
+    documents: [x, ...rows.flatMap((row) => row.settledBy)],
+    text: say(several ? many : `${one}${note}`, x),
+    parts: several ? rows.map((row) => say(`${many}Part`, row)) : [],
+    ask: several && ask ? say(`${ask}${note}`, x) : '',
+  };
+}
 /** The invoices of a kind that are shown before the button. */
 const FIRST = 3;
 const open = ref<Partial<Record<HeldTaxWrong['kind'], boolean>>>({});
-/** Each kind with its lines; an invoice's lines stay together. */
+/** Each kind with its invoices. */
 const groups = computed(() =>
   (['paid', 'open', 'unknown'] as const)
     .map((kind) => {
@@ -61,9 +69,9 @@ const groups = computed(() =>
       return {
         kind,
         count: names.length,
-        rows: names
+        points: names
           .filter((name) => shown.has(name))
-          .flatMap((name) => rows.filter((x) => nameOf(x) === name)),
+          .map((name) => pointOf(rows.filter((x) => nameOf(x) === name))),
       };
     })
     .filter(({ count }) => count)
@@ -103,8 +111,14 @@ const totals = computed(() =>
         </p>
       </template>
       <ul class="list-disc space-y-1 pl-5">
-        <li v-for="x in g.rows" :key="`${nameOf(x)}-${x.held}-${x.account}`">
-          <LinkedText :text="line(x)" :documents="[x, ...x.settledBy]" />
+        <li v-for="x in g.points" :key="x.key">
+          <LinkedText :text="x.text" :documents="x.documents" />
+          <ul v-if="x.parts.length" class="mt-1 space-y-1 pl-5">
+            <li v-for="part in x.parts" :key="part">
+              <LinkedText :text="part" :documents="[]" />
+            </li>
+          </ul>
+          <p v-if="x.ask" class="mt-1">{{ x.ask }}</p>
         </li>
       </ul>
       <Button

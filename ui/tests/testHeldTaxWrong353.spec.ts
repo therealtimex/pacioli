@@ -102,6 +102,35 @@ test('420: the steps stand under the paid ones, the others have none', async (t)
   t.notOk(rest.includes('held-vat-steps'), 'no paid one: no steps');
 });
 
+test('420: an invoice with two taxes is one point, its name once', async (t) => {
+  const { html, links } = await rendered(HELD_MANY, 'INR');
+  const invoices = (kind: string) => {
+    const from = html.slice(html.indexOf(`data-test="held-vat-${kind}"`));
+    const section = from.slice(0, from.indexOf('</section>'));
+    const text = section.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    t.notOk(/[{}]/.test(text), `${kind}: every word is filled in`);
+    return { text, points: section.split('<li').length - 1 };
+  };
+  t.equal(links.length, new Set(links).size, 'each invoice is named once');
+  const paid = invoices('paid');
+  t.equal(paid.points, 3 + 6, 'three invoices, two taxes under each');
+  t.equal(paid.text.match(/debit IGST, credit [CS]GST/g)?.length, 6);
+  const open = invoices('open');
+  t.equal(open.points, 1 + 2);
+  t.ok(/SINV-1009 isn’t paid in full yet/.test(open.text), open.text);
+  t.equal(
+    open.text.match(
+      /23\.34 was moved from [CS]GST to IGST, but the whole tax is 11\.67/g
+    )?.length,
+    2,
+    'each tax, all that was moved and all that is right'
+  );
+  t.equal(open.text.match(/Has a return been filed/g)?.length, 1, 'once');
+  const { text } = invoices('unknown');
+  t.ok(/its credit note\. Don’t cancel/.test(text), text);
+  t.ok(/From CGST to IGST\. *From SGST to IGST\./.test(text), text);
+});
+
 test('420: of twenty invoices three are shown, with both their taxes', async (t) => {
   const page = await mountPage(
     path.resolve(__dirname, '../src/components/HeldTaxWrongNotice.vue'),
@@ -111,8 +140,7 @@ test('420: of twenty invoices three are shown, with both their taxes', async (t)
   const names = (kind: string) =>
     textOf(page.one(`held-vat-${kind}`)).match(/SINV-\d+(?=:)/g) ?? [];
   const three = ['SINV-1101', 'SINV-1102', 'SINV-1103'];
-  const twice = (all: string[]) => all.flatMap((name) => [name, name]);
-  t.deepEqual(names('paid'), twice(three));
+  t.deepEqual(names('paid'), three);
   const button = () => page.one('held-vat-all-paid');
   t.equal(textOf(button()).trim(), 'Show all 20 invoices');
   t.ok(page.one('held-vat-steps'), 'the steps stay');
@@ -122,10 +150,10 @@ test('420: of twenty invoices three are shown, with both their taxes', async (t)
     await settle();
   };
   await click();
-  t.equal(names('paid').length, 40, 'all of them');
+  t.equal(names('paid').length, 20, 'all of them');
   t.equal(textOf(button()).trim(), 'Show fewer invoices');
   await click();
-  t.deepEqual(names('paid'), twice(three), 'and back');
+  t.deepEqual(names('paid'), three, 'and back');
 });
 
 test('353: a month with such an invoice is no all clear', (t) => {
