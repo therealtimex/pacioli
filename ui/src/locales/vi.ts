@@ -3836,6 +3836,10 @@ export default language({
     'vatFiled.leftOut':
       'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai.',
     'vatFiled.reason': 'Tờ khai đã nộp, trên trang tờ khai thuế GTGT',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế bạn phải tự nộp cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]; chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên đừng trừ số thuế này khỏi [23]. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế ở tài khoản {account}: {vat}. Đây là loại thuế bạn phải tự nộp cho cơ quan thuế, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Chỉ tiêu [24], [25] và [28] không bị trừ số này; chỉ tiêu [23] giảm theo số nhà cung cấp trả lại. Chúng trả lại hàng của hóa đơn kỳ khác, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

@@ -4146,6 +4146,10 @@ export default language({
     'vatFiled.leftOut':
       'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie.',
     'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28], a [23] to kwota, którą dostaje dostawca, więc nie odejmuj tego podatku od [23]. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'Te korekty zakupu cofają podatek na koncie {account}: {vat}. Taki podatek firma sama musiała zapłacić urzędowi skarbowemu, a ta deklaracja nie odczytuje VAT z jego kont. Od [24], [25] ani [28] nic za niego nie odjęto, a [23] jest niższe o kwotę, którą zwraca dostawca. Dotyczą faktur z innego okresu, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':

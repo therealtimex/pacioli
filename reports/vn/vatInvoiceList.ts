@@ -543,6 +543,7 @@ export async function getVatInvoiceList(
     // Issue 291: the bill's VAT on 1332, or held until it is paid; and the
     // VAT a reverse charge owes on it, which the supplier isn't paid.
     let owed = zero();
+    let owedOn = new Set<string>();
     if (otherVatOf && (now || vatInCost)) {
       const other = await otherVatOf(invoice, record, ledger, figure);
       for (const { account, amount, held } of other.vat) {
@@ -559,6 +560,7 @@ export async function getVatInvoiceList(
           });
       }
       owed = other.owed;
+      owedOn = other.owedOn;
       const more = other.vat.reduce((n, v) => n.add(v.amount), zero());
       const newly =
         !vatInCost && !more.isZero() && !other.onOutput.isZero()
@@ -610,7 +612,7 @@ export async function getVatInvoiceList(
       if (!own.isZero())
         importVat.push({ invoice: record.name, vat: out(own) });
     }
-    const elsewhere =
+    const unreadOf = async (owes = false) =>
       input.mayBeVat && !vatInCost
         ? await unreadTaxesOf(
             fyo,
@@ -619,15 +621,25 @@ export async function getVatInvoiceList(
             ledger,
             figure,
             async (account) =>
-              !readHere.has(account) && (await input.mayBeVat!(account))
+              !readHere.has(account) &&
+              !(owes && owedOn.has(account)) &&
+              (await input.mayBeVat!(account)),
+            owes
           )
         : new Map<string, Money>();
+    const elsewhere = await unreadOf();
     for (const [account, amount] of elsewhere)
       unread.push({ invoice: record.name, account, vat: out(amount) });
-    const net = [...elsewhere.values()].reduce(
-      (n, amount) => n.sub(amount),
-      gross.sub(vat).add(owed)
-    );
+    // What a bill's company owes itself of it, the supplier isn't paid.
+    const owes =
+      sales || !elsewhere.size
+        ? new Map<string, Money>()
+        : await unreadOf(true);
+    const sumOf = (of: Map<string, Money>) =>
+      [...of.values()].reduce((n, amount) => n.add(amount), zero());
+    const [other, own] = [sumOf(elsewhere), sumOf(owes).neg()];
+    const paid = own.abs().lt(other.abs()) ? other.sub(own) : zero();
+    const net = gross.sub(vat).add(owed).sub(paid);
     if (vatInCost) {
       inCost.invoices += 1;
       inCost.net = inCost.net.add(net);
@@ -642,7 +654,8 @@ export async function getVatInvoiceList(
       onInputVat,
       !now,
       sales && now ? vatAccounts : undefined,
-      elsewhere
+      elsewhere,
+      owes
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
     // apart, so the sale's other lines are what they are. On Pacioli's own
@@ -896,7 +909,8 @@ function inListMoney(
 
 /**
  * An invoice's taxes on the accounts that `isUnread` says, as posted: below
- * zero on a note, and never a row the company owes itself or withholds.
+ * zero on a note. Only rows above zero, or with `owes` only those below zero,
+ * which the company owes itself or withholds.
  */
 async function unreadTaxesOf(
   fyo: Fyo,
@@ -904,7 +918,8 @@ async function unreadTaxesOf(
   record: InvoiceRecord,
   ledger: LedgerSides,
   figure: DocumentVnd | undefined,
-  isUnread: (account: string) => Promise<boolean>
+  isUnread: (account: string) => Promise<boolean>,
+  owes = false
 ): Promise<Map<string, Money>> {
   const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
   const posted = invoice.isMultiCurrency
@@ -913,7 +928,8 @@ async function unreadTaxesOf(
   const taxes = new Map<string, Money>();
   for (const [j, row] of ((invoice.taxes ?? []) as Doc[]).entries()) {
     const account = String(row.account);
-    if (!(Number(row.rate) > 0) || !(await isUnread(account))) continue;
+    const rate = Number(row.rate);
+    if (!(owes ? rate < 0 : rate > 0) || !(await isUnread(account))) continue;
     const amount =
       posted?.[j] ?? inBooks(row.amount as Money, record.exchangeRate || 1);
     if (!amount.isZero())
@@ -1021,6 +1037,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
         )
           add(move.account, move.amount, true);
     let owed = zero;
+    const owedOn = new Set<string>();
     let onOutput = zero;
     let credited = zero;
     // As posted: each row of a bill in another currency is rounded.
@@ -1035,6 +1052,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
       const booked = inBooks(row.amount as Money, record.exchangeRate || 1);
       const amount = inList(account, booked);
       owed = owed.sub(amount);
+      owedOn.add(account);
       if (!reverse) continue;
       onOutput = onOutput.sub(amount);
       credited = credited.sub(posted?.[j] ?? booked);
@@ -1042,6 +1060,7 @@ async function inputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     return {
       vat,
       owed,
+      owedOn,
       onOutput,
       credited,
       ...(onOutput.isZero()
@@ -1248,7 +1267,9 @@ async function categoryParts(
    */
   vatOn?: Set<string>,
   /** Accounts whose tax is in neither figure (VatListInput.mayBeVat). */
-  elsewhere?: Map<string, unknown>
+  elsewhere?: Map<string, unknown>,
+  /** The same for tax below zero, which the company owes itself. */
+  owes?: Map<string, unknown>
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
@@ -1291,7 +1312,8 @@ async function categoryParts(
         }
 
         const { account, payment_account: later } = taxItem.details;
-        if (elsewhere?.has(account) && taxItem.details.rate > 0) continue;
+        if ((taxItem.details.rate > 0 ? elsewhere : owes)?.has(account))
+          continue;
         const at = rowKey(account, taxItem.details.rate);
         partsOf.set(at, (partsOf.get(at) ?? new Set()).add(key));
         if (

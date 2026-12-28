@@ -14,6 +14,8 @@
  *   charge): in [24], not in [28] (issue 297).
  * - Bills with tax on an account that can be VAT, though its number doesn't
  *   say so (issue 419): in [23] as goods and not in [24]. Contractors' too.
+ *   Those the company owes itself, on such accounts, have a code of their own:
+ *   the supplier isn't paid that tax, so it isn't in [23].
  * - Sales whose VAT is on an input VAT account.
  * - Sales on the company's own template, when its rate or account doesn't make
  *   the line clear: in no line. The others are counted (issue 289,
@@ -32,6 +34,8 @@ import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   accountSideOf,
+  IMPORT_VAT_ACCOUNT,
+  isUnderCode,
   taxSideOf,
   wrongAccountOf,
 } from 'models/baseModels/Tax/taxSide';
@@ -52,6 +56,7 @@ export type VatSideCode =
   | 'BILLS_VAT_MOVED_WRONG'
   | 'BILLS_OWE_VAT'
   | 'BILLS_ON_UNKNOWN_ACCOUNT'
+  | 'BILLS_OWE_UNKNOWN_VAT'
   | 'CONTRACTOR_BILL_VAT'
   | 'CONTRACTOR_VAT_INVOICE'
   | 'CONTRACTOR_OWN_VAT'
@@ -149,6 +154,10 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
       return notes
         ? `${who} take back tax on ${account}, and this return doesn't read VAT from there: ${vat}. It is taken off [23] as part of the price, and nothing is taken off [24] and [25]. They return bills of another period: if the VAT of those bills was deducted, this has to be taken off [24] and [25]. Ask your accountant before changing anything.`
         : `${who} have tax on ${account}, and this return doesn't read VAT from there: ${vat}. It is in [23] as part of the price, and not in [24] or [25]. Ask your accountant whether it is VAT that can be deducted. If it is, take it off [23] and add it to [24] and [25] before you file. The Human then records the return as they filed it on the VAT return page, so that the next one starts from its [43].`;
+    case 'BILLS_OWE_UNKNOWN_VAT':
+      return notes
+        ? `${who} take back tax on ${account}: ${vat}. The company had to pay such tax to the tax office itself, and this return doesn't read VAT from its accounts. Nothing is taken off [24], [25] or [28] for it, and [23] is lowered by what the supplier gives back. They return bills of another period, so ask your accountant before changing anything.`
+        : `${who} have tax on ${account}: ${vat}. The company has to pay such tax to the tax office itself, as on a service from abroad, and this return doesn't read VAT from its accounts. None of it is in [24], [25] or [28], and [23] is what the supplier is paid, so don't take this tax off [23]. If it is VAT, it can be deducted only if the company has declared and paid it. Ask your accountant before the return is filed.`;
     case 'CONTRACTOR_BILL_VAT':
       return notes
         ? `${who} take back VAT on bills of foreign contractors: ${vat}. Pacioli leaves the VAT of those bills out of the return, so it isn't taken off [24] or [25] either. They return bills of another period: if that period's return is filed and deducted it, ask the accountant.`
@@ -308,6 +317,17 @@ async function effectOf(
       : [{ code: 'SALES_WITH_CHARGE', on }];
   }
   const out: Effect[] = [];
+  // Issue 419: tax the company owes itself, on such an account as well.
+  let owes = false;
+  for (const { account, rate } of rows)
+    if (
+      Number(rate) < 0 &&
+      (await mayBeVat(fyo, account)) &&
+      // The list has this one back in the amount before tax.
+      !(await isUnderCode(fyo, account, IMPORT_VAT_ACCOUNT))
+    )
+      owes = true;
+  const code = owes ? 'BILLS_OWE_UNKNOWN_VAT' : 'BILLS_ON_UNKNOWN_ACCOUNT';
   for (const { account, payment_account: later, rate } of rows)
     if (
       Number(rate) > 0 &&
@@ -316,7 +336,7 @@ async function effectOf(
       !(later && (await accountSideOf(fyo, later))) &&
       (await mayBeVat(fyo, account))
     )
-      out.push({ code: 'BILLS_ON_UNKNOWN_ACCOUNT', account, on: [account] });
+      out.push({ code, account, on: [account] });
   return out;
 }
 
@@ -434,6 +454,12 @@ async function contractorRowsOf(
 const refKeyOf = (invoice: string, tax: string) =>
   JSON.stringify([invoice, tax]);
 
+/** Issue 419: for tax on an account that the return doesn't read. */
+const UNKNOWN: VatSideCode[] = [
+  'BILLS_ON_UNKNOWN_ACCOUNT',
+  'BILLS_OWE_UNKNOWN_VAT',
+];
+
 const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_OWN_TEMPLATE',
@@ -486,9 +512,7 @@ async function rowsOf(
       .filter((tax) => !counted289.has(refKeyOf(document, tax)))
       .flatMap((tax) => (effects.get(tax) ?? []).map((e) => ({ ...e, tax })))
       // A contractor's is handled by itself, but its [23] is as any bill's.
-      .filter(
-        (e) => !theirs.has(document) || e.code === 'BILLS_ON_UNKNOWN_ACCOUNT'
-      );
+      .filter((e) => !theirs.has(document) || UNKNOWN.includes(e.code));
     if (!own.length) continue;
     const invoice = (await fyo.doc.getDoc(schemaName, document)) as Invoice;
     const of = (invoice.returnAgainst as string) || document;
@@ -528,7 +552,14 @@ async function rowsOf(
         );
     const till = sales && !!invoice.tillSession;
     const counted = new Set<string>();
-    for (const { tax, code: found, account, on, unread = [] } of own) {
+    // Beside other tax on the same account: named once, for all of it.
+    const owed = own.filter((e) => e.code === 'BILLS_OWE_UNKNOWN_VAT');
+    for (const effect of own) {
+      const { tax, account, on, unread = [] } = effect;
+      const found =
+        UNKNOWN.includes(effect.code) && owed.some((e) => e.account === account)
+          ? 'BILLS_OWE_UNKNOWN_VAT'
+          : effect.code;
       const late =
         found === 'SALES_ON_OWN_TEMPLATE' && cut?.ended && at8?.has(tax);
       const code = late ? 'SALES_ON_OWN_CUT_TEMPLATE' : found;

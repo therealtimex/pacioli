@@ -523,6 +523,99 @@ test('419: tax on accounts whose number doesn’t say that it is VAT', async (t)
   );
 });
 
+test('419: such tax that the company owes itself', async (t) => {
+  for (const [name, rows] of [
+    [
+      'Self, old',
+      [
+        ['Old input tax', 10],
+        ['Old output tax', -10],
+      ],
+    ],
+    [
+      'Self, old in',
+      [
+        ['Old input tax', 10],
+        [accountName('33311'), -10],
+      ],
+    ],
+    [
+      'Self, import',
+      [
+        ['Old input tax', 10],
+        [accountName('33312'), -10],
+      ],
+    ],
+  ] as [string, [string, number][]][])
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rows.map(([account, rate]) => ({ account, rate })),
+      })
+      .sync();
+  const named = (issues: Any[]) =>
+    issues
+      .filter((i) => /UNKNOWN_(ACCOUNT|VAT)$/.test(i.code))
+      .map((i) => [i.code, i.documents, Number(i.vat), !!i.notes]);
+  const lines = (r: Any) => ['23', '24', '25', '28'].map((n) => r.line(n));
+  const start = await read('2026-10');
+  const self = await post('PurchaseInvoice', '2026-10-10', [
+    ['Self, old', 1000000],
+  ]);
+  // The same account twice: named once, as the supplier isn't paid all of it.
+  const both = await post('PurchaseInvoice', '2026-10-11', [
+    ['Self, old', 1000000],
+    ['Old in', 500000],
+  ]);
+  const plain = await post('PurchaseInvoice', '2026-10-12', [
+    ['Self, old in', 200000],
+  ]);
+  const customs = await post('PurchaseInvoice', '2026-10-13', [
+    ['Self, import', 300000],
+  ]);
+  const october = await read('2026-10');
+  t.deepEqual(
+    lines(october).map((v, i) => v - lines(start)[i]),
+    [1000000 + 1550000 + 220000 + 330000, 0, 0, 0],
+    'no line is another than before'
+  );
+  t.deepEqual(named(october.issues), [
+    ['BILLS_OWE_UNKNOWN_VAT', [self, both], 250000, false],
+    ['BILLS_ON_UNKNOWN_ACCOUNT', [plain, customs], 50000, false],
+  ]);
+  says(
+    t,
+    october.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
+    [
+      /have tax on Old input tax: 250000\.00\./,
+      /None of it is in \[24\], \[25\] or \[28\]/,
+      /don't take this tax off \[23\]/,
+      /only if the company has declared and paid it/,
+    ],
+    /add it to/
+  );
+  const back = await note('PurchaseInvoice', self, '2026-11-15');
+  const november = await read('2026-11');
+  t.deepEqual(named(november.issues), [
+    ['BILLS_OWE_UNKNOWN_VAT', [back], 100000, true],
+  ]);
+  says(
+    t,
+    november.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
+    [/take back tax/, /Nothing is taken off \[24\], \[25\] or \[28\]/]
+  );
+  const theirs = (
+    await invokeAgentTool(fyo, 'get_vat_return', {
+      period: '2026-10',
+      fctContractors: [{ party: 'Supplier A' }],
+    })
+  ).result as Any;
+  t.ok(
+    named(theirs.issues).some((i) => i[0] === 'BILLS_OWE_UNKNOWN_VAT'),
+    'a foreign contractor’s too'
+  );
+});
+
 test('261 D: cleanup', async (t) => {
   if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
   else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;

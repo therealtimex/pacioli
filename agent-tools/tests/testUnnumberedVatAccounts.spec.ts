@@ -395,6 +395,134 @@ test('beside VAT that the list reads, and on a credit note', async (t) => {
   t.end();
 });
 
+test('a bill whose tax the company owes itself: its net is what the supplier is paid', async (t) => {
+  const IMPORT = 'Thuế GTGT hàng nhập khẩu (mẫu)';
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: IMPORT,
+      accountNumber: '33312',
+      rootType: 'Liability',
+      parentAccount: 'Duties and Taxes',
+      accountType: 'Tax',
+    })
+    .sync();
+  for (const [name, rows] of [
+    [
+      'Tự nộp cũ',
+      [
+        [IN, 10],
+        [OUT, -10],
+      ],
+    ],
+    [
+      'Tự nộp một nửa',
+      [
+        [IN, 10],
+        [OUT, -5],
+      ],
+    ],
+    [
+      'Cũ vào, mới ra',
+      [
+        [IN, 10],
+        [NEW[0], -10],
+      ],
+    ],
+    [
+      'Cũ vào, nhập khẩu',
+      [
+        [IN, 10],
+        [IMPORT, -10],
+      ],
+    ],
+    ['VAT 10 mua mới', [[NEW[1], 10]]],
+  ] as [string, [string, number][]][])
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rows.map(([account, rate]) => ({ account, rate })),
+      })
+      .sync();
+  const bill = async (day: string, taxes: (string | null)[]) => {
+    const doc = fyo.doc.getNewDoc('PurchaseInvoice', {
+      party: 'Khách Mẫu',
+      account: 'Creditors',
+      date: parseCalendarDate(day),
+      items: taxes.map((tax) => ({
+        item: 'Việc PurchaseInvoice',
+        account: 'Marketing Expenses',
+        quantity: 1,
+        rate: fyo.pesa(1_000_000),
+        tax,
+      })),
+    });
+    await doc.runFormulas();
+    await doc.sync();
+    await doc.submit();
+    return doc as Any;
+  };
+  const december = async () =>
+    (await read('get_vat_invoice_list', {
+      kind: 'purchase',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+    })) as Any;
+  const of = (l: Any, name: string) =>
+    figures(l).filter((r: Any) => r[0] === name);
+  const old = await bill('2026-12-02', ['Tự nộp cũ']);
+  t.equal(old.grandTotal.float, 1_000_000, 'the supplier gets no tax');
+  const half = await bill('2026-12-03', ['Tự nộp một nửa']);
+  const newOut = await bill('2026-12-04', ['Cũ vào, mới ra']);
+  const customs = await bill('2026-12-04', ['Cũ vào, nhập khẩu']);
+  const mixed = await bill('2026-12-05', [
+    'Tự nộp cũ',
+    'VAT 10 mua mới',
+    'VAT 10 mua',
+  ]);
+  let l = await december();
+  t.deepEqual(
+    [old, half, newOut, customs].map((d) =>
+      of(l, d.name).map((r: Any) => r.slice(2))
+    ),
+    Array(4).fill([['1000000', '0']]),
+    'none of its tax comes off the amount before tax'
+  );
+  t.deepEqual(
+    of(l, mixed.name).map((r: Any) => r.slice(2)),
+    [
+      ['1000000', '0'],
+      ['1000000', '100000'],
+      ['1000000', '0'],
+    ],
+    'nor beside other lines'
+  );
+  t.deepEqual(
+    l.vatElsewhere.invoices.map((r: Any) => [r.invoice, r.account, r.vat]),
+    [
+      [old.name, IN, '100000'],
+      [half.name, IN, '100000'],
+      [newOut.name, IN, '100000'],
+      [customs.name, IN, '100000'],
+      [mixed.name, IN, '200000'],
+    ],
+    'the tax is named as before'
+  );
+  const before = [l.total.net, l.total.vat];
+  const extra = await bill('2026-12-06', ['Tự nộp cũ']);
+  const note = (await extra.getReturnDoc()) as Any;
+  await note.set('date', parseCalendarDate('2026-12-07'));
+  await note.set('returnReason', 'Hàng trả lại (mẫu)');
+  await note.sync();
+  await note.submit();
+  l = await december();
+  t.deepEqual(
+    [l.total.net, l.total.vat],
+    before,
+    'its debit note takes all of it back'
+  );
+  t.end();
+});
+
 test('no number and no tax on the invoices: the list answers', async (t) => {
   await number(NEW[0], null);
   await number(NEW[1], null);

@@ -3924,6 +3924,10 @@ export default language({
     'vatFiled.leftOut':
       'The record saved before can’t be used any more. Record the return again.',
     'vatFiled.reason': 'A filed return, on the VAT return page',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'These bills have tax on {account}: {vat}. You have to pay such tax to the tax office yourself, as on a service from abroad, and this return doesn’t read VAT from its accounts. None of it is in [24], [25] or [28], and [23] is what the supplier is paid, so don’t take this tax off [23]. If it is VAT, it can be deducted only if you have declared and paid it. Ask your accountant before you file.',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'These debit notes take back tax on {account}: {vat}. You had to pay such tax to the tax office yourself, and this return doesn’t read VAT from its accounts. Nothing is taken off [24], [25] or [28] for it, and [23] is lowered by what the supplier gives back. They return bills of another period, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
