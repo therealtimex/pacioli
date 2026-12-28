@@ -356,8 +356,14 @@ const isSelf = (self: SettlingDoc, schemaName: string, name: unknown) =>
   !!self.name && self.schemaName === schemaName && self.name === name;
 
 /**
- * Issue 420: what a payment moved for `invoice` that settled others with it and
- * doesn't name them on its tax rows (`own`). Frappe Books moved the whole tax
+ * What each old payment moved, by its name: for one reading of many invoices,
+ * as each of its invoices needs all of them (`wholeForEach`).
+ */
+export type OldPaymentsRead = Map<string, Map<string, HeldTaxMove[]> | null>;
+
+/**
+ * Issue 420: what a payment moved for each of its invoices, by
+ * `schemaName:name`, that doesn't name them on its tax rows (`own`). Frappe Books moved the whole tax
  * of each invoice of a payment, however little it paid. Pacioli, before its
  * rows named the invoice, moved shares, never more than the whole. So where the
  * rows come to the whole tax of all its invoices, each moved its own whole tax,
@@ -365,16 +371,15 @@ const isSelf = (self: SettlingDoc, schemaName: string, name: unknown) =>
  */
 async function wholeForEach(
   fyo: Fyo,
-  invoice: { schemaName: string; name: string },
   own: Row[],
   settles: Row[]
-): Promise<HeldTaxMove[] | null> {
+): Promise<Map<string, HeldTaxMove[]> | null> {
   const left = new Map<string, Money>();
   const less = (paymentAccount: unknown, account: unknown, amount: Money) => {
     const key = heldTaxPairKey(String(paymentAccount), String(account));
     left.set(key, (left.get(key) ?? fyo.pesa(0)).sub(amount));
   };
-  const its: HeldTaxMove[] = [];
+  const each = new Map<string, HeldTaxMove[]>();
   for (const row of settles) {
     const [schemaName, name] = [
       String(row.referenceType),
@@ -382,11 +387,11 @@ async function wholeForEach(
     ];
     if (!(await fyo.db.exists(schemaName, name))) return null;
     const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
-    for (const move of await heldTaxMovesOf(fyo, doc)) {
+    const moves = await heldTaxMovesOf(fyo, doc);
+    for (const move of moves)
       less(move.payment_account, move.account, move.amount);
-      if (schemaName === invoice.schemaName && name === invoice.name)
-        its.push(move);
-    }
+    const key = `${schemaName}:${name}`;
+    each.set(key, [...(each.get(key) ?? []), ...moves]);
   }
   for (const r of own)
     less(r.account, r.from_account, money(fyo, r.amount).neg());
@@ -394,7 +399,7 @@ async function wholeForEach(
   return [...left.values()].every((m) =>
     atMostHalfAUnit(fyo, m.div(settles.length))
   )
-    ? its
+    ? each
     : null;
 }
 
@@ -409,7 +414,8 @@ export async function heldTaxMoved(
   fyo: Fyo,
   invoice: { schemaName: string; name: string },
   self: SettlingDoc,
-  moves: HeldTaxMove[]
+  moves: HeldTaxMove[],
+  read: OldPaymentsRead = new Map()
 ): Promise<Map<string, Money> | null> {
   const moved = new Map<string, Money>();
   const add = (paymentAccount: string, account: string, amount: Money) => {
@@ -476,14 +482,18 @@ export async function heldTaxMoved(
               )
           );
           if (settles.size !== 1) {
-            const each = await wholeForEach(
-              fyo,
-              invoice,
-              own,
-              fors.filter((f) => f.parent === name)
-            );
+            const each = read.has(name)
+              ? read.get(name)!
+              : await wholeForEach(
+                  fyo,
+                  own,
+                  fors.filter((f) => f.parent === name)
+                );
+            read.set(name, each);
             if (!each) return null;
-            for (const m of each) add(m.payment_account, m.account, m.amount);
+            for (const m of each.get(`${invoice.schemaName}:${invoice.name}`) ??
+              [])
+              add(m.payment_account, m.account, m.amount);
             break;
           }
         }
