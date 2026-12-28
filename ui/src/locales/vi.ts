@@ -11540,7 +11540,7 @@ export default language({
     'heldTaxNotes.back.title':
       'Bút toán này cũng chuyển trả lại tiền thuế',
     'heldTaxNotes.back.line':
-      '{invoices}: các lần thanh toán trước đã chuyển thừa tiền thuế, nên lần này chuyển trả lại {amount} từ {from} sang {to}, vào ngày {date}.',
+      '{invoices}: các lần thanh toán trước đã chuyển thừa tiền thuế, nên lần này chuyển trả lại tiền thuế vào ngày {date}: {moves}.',
     'heldTaxNotes.back.next':
       'Số tiền chuyển thừa đã có trên tờ khai thuế nào chưa? Nếu có, hãy hỏi kế toán trước khi phê duyệt: có thể phải khai bổ sung tờ khai đó. Nếu chưa, số chuyển trả lại cũng không thuộc tờ khai nào: hãy đưa cho kế toán xem.',
     'heldTaxNotes.back.corrected':

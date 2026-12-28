@@ -26,14 +26,21 @@ const groups = computed(() => {
   return [
     {
       kind: 'back',
-      lines: props.documents.flatMap(({ schemaName, name, heldTaxNotes: x }) =>
-        x.back.map(({ amount, from, to }) => {
+      lines: props.documents
+        .filter(({ heldTaxNotes }) => heldTaxNotes.back.length)
+        .map(({ schemaName, name, heldTaxNotes: x }) => {
           const text = t('heldTaxNotes.back.line', {
             invoices: x.invoices.map((one) => one.name).join(', '),
-            amount: amt(amount, currency),
-            from,
-            to,
             date: day(x.date),
+            moves: x.back
+              .map(({ amount, from, to }) =>
+                t('countsAsPaid.taxMove', {
+                  amount: amt(amount, currency),
+                  from,
+                  to,
+                })
+              )
+              .join('; '),
           });
           return {
             text: name ? `${name}: ${text}` : text,
@@ -42,8 +49,7 @@ const groups = computed(() => {
               ...x.invoices,
             ],
           };
-        })
-      ),
+        }),
     },
     {
       kind: 'unknown',

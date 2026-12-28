@@ -12329,7 +12329,7 @@ export default language({
     'heldTaxNotes.back.title':
       'Ten zapis przenosi też podatek z powrotem',
     'heldTaxNotes.back.line':
-      '{invoices}: wcześniejsze płatności przeniosły za dużo podatku, więc ta przenosi {amount} z powrotem z konta {from} na konto {to}, z datą {date}.',
+      '{invoices}: wcześniejsze płatności przeniosły za dużo podatku, więc ta przenosi podatek z powrotem z datą {date}: {moves}.',
     'heldTaxNotes.back.next':
       'Czy nadwyżka była w deklaracji podatkowej? Jeśli tak, zapytaj księgowego, zanim to zatwierdzisz: może trzeba skorygować tamtą deklarację. Jeśli nie, kwota przeniesiona z powrotem też nie należy do żadnej deklaracji: pokaż ją księgowemu.',
     'heldTaxNotes.back.corrected':

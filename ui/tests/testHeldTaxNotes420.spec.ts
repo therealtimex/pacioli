@@ -41,7 +41,10 @@ async function shown(documents: object[]) {
 test('420: tax that comes back, and tax nobody can tell', async (t) => {
   const back = await shown([{ heldTaxNotes: MOVES_BACK }]);
   t.ok(back.text.includes('This also moves tax back'), back.text);
-  t.ok(/166\.65.* back from IGST to CGST/.test(back.text), 'how much');
+  t.ok(
+    /166\.65.* from IGST to CGST; 166\.65.* from IGST to SGST/.test(back.text),
+    'how much'
+  );
   t.ok(back.text.includes('on a tax return'), 'and what to ask');
   t.ok(back.text.includes('made again with the link first'));
   t.ok(back.links.includes('SINV-1013'), 'the invoice can be opened');
@@ -66,9 +69,7 @@ test('420: every sentence in every language', (t) => {
         invoices: 'A',
         invoice: 'A',
         payments: 'B',
-        amount: '1',
-        from: 'C',
-        to: 'D',
+        moves: '1',
         date: 'E',
       });
       t.ok(!words.startsWith('heldTaxNotes') && !words.includes('{'), words);

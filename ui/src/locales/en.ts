@@ -11765,7 +11765,7 @@ export default language({
     'heldTaxNotes.back.title':
       'This also moves tax back',
     'heldTaxNotes.back.line':
-      '{invoices}: earlier payments moved too much tax, so this moves {amount} back from {from} to {to}, on {date}.',
+      '{invoices}: earlier payments moved too much tax, so this moves tax back on {date}: {moves}.',
     'heldTaxNotes.back.next':
       'Was the amount that was too much on a tax return? If it was, ask your accountant before you approve this: that return may have to be corrected. If it wasn’t, the amount moved back doesn’t belong on a return either: show it to your accountant.',
     'heldTaxNotes.back.corrected':
