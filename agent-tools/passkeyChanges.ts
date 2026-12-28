@@ -68,6 +68,8 @@ interface Tried {
   does: RecordedAct[] | null;
   /** The next version of the approval rules, if it makes one. */
   version: VersionToSign | null;
+  /** It wrote something, whether or not it recorded it as an act. */
+  wrote: boolean;
 }
 
 class Undo extends Error {}
@@ -109,6 +111,7 @@ async function tryIt(
       answer: { status: 200, payload: null },
       does: null,
       version: null,
+      wrote: false,
     };
   const tried: { version: VersionToSign | null } = { version: null };
   const passkey: SignedOnDevice = {
@@ -119,14 +122,17 @@ async function tryIt(
     },
   };
   let found: { result: Answer; does: RecordedAct[] } | null = null;
+  let wrote = false;
   try {
     await undone(
       fyo,
       async () => {
+        const before = await fyo.db.rowsWritten();
         found = await whatIsRecorded(
           () => perform(asked, { who, passkey }),
           at
         );
+        wrote = (await fyo.db.rowsWritten()) !== before;
       },
       'Nothing was changed.'
     );
@@ -136,12 +142,23 @@ async function tryIt(
   const { result, does } = found!;
   // It stopped at the signature, so everything before it was in order.
   return tried.version
-    ? { answer: { status: 200, payload: null }, does: null, ...tried }
-    : { answer: result, does, version: null };
+    ? { answer: { status: 200, payload: null }, does: null, ...tried, wrote }
+    : { answer: result, does, version: null, wrote };
 }
 
-const saysUnchanged = (payload: unknown) =>
-  (payload as { changed?: unknown } | null)?.changed === false;
+/**
+ * Whether the try is the whole answer: refused, or with nothing to change.
+ *
+ * What the route says of itself isn't enough: four settings said "unchanged"
+ * though they had recorded an act, so the owner read "Recorded", and the try
+ * had been undone. So whatever recorded or wrote anything waits for the
+ * passkey, like every other change. The device shows what it does.
+ */
+const nothingToDo = ({ answer, does, wrote }: Tried) =>
+  answer.status >= 400 ||
+  ((answer.payload as { changed?: unknown } | null)?.changed === false &&
+    !does?.length &&
+    !wrote);
 
 interface ChangeRow {
   name: string;
@@ -239,15 +256,9 @@ export async function proposeChange(
   return inOneTurn(async () => {
     const credential = credentialOf(who);
     await assertCanConfirm(fyo, credential, now);
-    const { answer, does } = await tryIt(
-      fyo,
-      asked,
-      who,
-      now.toISOString(),
-      perform
-    );
-    if (answer.status >= 400 || saysUnchanged(answer.payload))
-      return { answer };
+    const tried = await tryIt(fyo, asked, who, now.toISOString(), perform);
+    if (nothingToDo(tried)) return { answer: tried.answer };
+    const { does } = tried;
 
     const row = {
       route: `${asked.method} ${asked.path}`,
@@ -438,15 +449,9 @@ export async function startChange(
     });
     const times = statementTimes(nowOf(here));
     const asked = askedOf(row);
-    const { answer, does, version } = await tryIt(
-      fyo,
-      asked,
-      who,
-      times.issuedAt,
-      perform
-    );
-    if (answer.status >= 400 || saysUnchanged(answer.payload))
-      return { answer };
+    const tried = await tryIt(fyo, asked, who, times.issuedAt, perform);
+    if (nothingToDo(tried)) return { answer: tried.answer };
+    const { does, version } = tried;
     // Under another name no passkey works, and only the code registers one
     // there. So whoever moves it shows that they have it; it isn't used up.
     if (does?.some(renames)) (await rightCode(here, typed)).fill(0);

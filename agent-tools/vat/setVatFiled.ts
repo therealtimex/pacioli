@@ -30,6 +30,7 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { dateToISO } from '../money';
 import { returnDeadline } from '../returnDeadline';
+import { timeOfAct } from '../recordedAct';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
 import { AgentCallStore } from '../store';
@@ -243,7 +244,7 @@ async function keptNow(fyo: Fyo): Promise<KeptAt> {
   })) as { name: unknown }[];
   return {
     v: 1,
-    at: new Date().toISOString(),
+    at: timeOfAct(),
     pacioli: packageJson.pacioliVersion,
     ledgerUpTo: Number(last?.name ?? 0),
   };
@@ -852,7 +853,13 @@ export async function setVatFiled(
         actionId,
       })
       .sync();
-    return { period, kind, actionId, words: savedWords(input, actionId) };
+    return {
+      changed: true,
+      period,
+      kind,
+      actionId,
+      words: savedWords(input, actionId),
+    };
   });
 }
 

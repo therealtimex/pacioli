@@ -575,10 +575,13 @@ export class LedgerRecord {
         // The link that takes them in may have another shape, by theirs only.
         if (shapeOf(db, LEDGER_TABLES).shape !== record.#last()?.shape)
           throw new Error(TABLES_CHANGED);
+        // One of its own, as for the other acts: with a passkey this is tried
+        // and undone first, and then the record that was in use goes on.
+        const next = new LedgerRecord(db, 'main');
         record.#detach();
-        record.#takesDocuments(reason);
-        record.#attach();
-        return record;
+        next.#takesDocuments(reason);
+        next.#attach();
+        return next;
       }
       const documents =
         act === 'start' || !hasLinks(db, 'main') || hasDocuments(db, 'main');
