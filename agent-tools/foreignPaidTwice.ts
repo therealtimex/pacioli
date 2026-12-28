@@ -6,7 +6,7 @@
  * an entry that puts it right on the invoice (money back) takes it off the list.
  *
  * What the old payment paid is known in the company's currency only. If it paid
- * the whole invoice, everything paid after it is too much. If it paid a part,
+ * the whole invoice, less what was sent back, everything paid after it is too much. If it paid a part,
  * its share is an estimate at the invoice's rate, so a small excess can be only
  * another rate on the day of that payment: up to a tenth of that share is named
  * on the invoice's own page only, with the rate that would explain it.
@@ -107,9 +107,11 @@ export async function foreignPaidTwice(
       const over = paidForeign.sub(before.foreign);
       const tooMuch = over.gt(ours) ? ours : over;
       const sentBack = total.foreign.sub(comesTo).round(decimalsOf(position));
-      const exact = paid.gte(total.base);
       const { currency } = position;
       const decimals = decimalsOf(position);
+      // All that it comes to, less its notes, as amounts are shown.
+      const exact =
+        Number(paidForeign.round(decimals)) >= Number(comesTo.round(decimals));
       const none = fyo.pesa(0);
       const least = exact || only ? none : paidForeign.mul(0.1);
       if (!tooMuch.gt(least) || !Number(tooMuch.round(decimals))) continue;

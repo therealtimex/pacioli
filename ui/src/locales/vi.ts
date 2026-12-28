@@ -9272,7 +9272,7 @@ export default language({
     'close.paidTwice.lessSentBack':
       '{total}, không tính {sentBack} đã trả lại',
     'close.paidTwice.rate':
-      'Số này chỉ đúng nếu tỷ giá vào ngày của {payments} là khoảng {needed}, chứ không phải {invoice}.',
+      'Nếu tỷ giá vào ngày của {payments} là khoảng {needed}, chứ không phải {invoice}, thì không có khoản nào thừa.',
     'close.paidTwice.next':
       'Hãy kiểm tra sao kê ngân hàng hoặc hỏi bên kia. Nếu đã thanh toán hai lần, hãy thỏa thuận trả lại tiền hoặc tính cho hóa đơn khác, và cho kế toán xem. Pacioli không tự thay đổi gì.',
     'close.heldVat.title': 'Số hóa đơn có {tax} chờ thanh toán đã hoặc có thể đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',

@@ -675,17 +675,25 @@ test('goods that were sent back aren’t a second payment', async (t) => {
       t.notOk(await listed(name), `${schemaName}: ${part} back, ${old} paid`);
     }
     // A note and a second payment: only what was paid again.
-    for (const [old, usd, tooMuch] of [
-      [6416000, '64.16', '64.16'],
-      [3208000, '192.48', '128.32'],
+    for (const [back, old, usd, tooMuch] of [
+      [0.25, 6416000, '64.16', '64.16'],
+      [0.25, 3208000, '192.48', '128.32'],
+      // Paid before, less the note: all of it, however little it is.
+      [0.5, 4812000, '10.00', '10.00'],
     ] as const) {
       const name = await invoice(schemaName);
-      await sendBack(schemaName, name, 0.25);
+      await sendBack(schemaName, name, back);
       const { name: entry } = (await draft(schemaName, name, usd)).journalEntry;
       await post(ENTRY, entry);
       await oldPayment([{ schemaName, name, amount: old }]);
       const { total, sentBack, entries, ...x } = (await listed(name)) ?? {};
-      t.deepEqual([total, sentBack], ['192.48', '64.16'], 'less the note');
+      const half = back === 0.5;
+      t.deepEqual(
+        [total, sentBack],
+        half ? ['128.32', '128.32'] : ['192.48', '64.16'],
+        'less the note'
+      );
+      t.equal(x.exact, old !== 3208000, 'paid all of it before');
       t.deepEqual([entries, x.paid, x.tooMuch], [[entry], usd, tooMuch]);
     }
   }

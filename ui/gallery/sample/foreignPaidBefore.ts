@@ -104,7 +104,7 @@ export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
       name: 'SINV-1007',
       party: 'Sample Customer',
       currency: 'USD',
-      payments: ['PAY-1009'],
+      payments: ['PAY-1011'],
       cancelled: true,
       owed: '256.64',
       gain: '128320',

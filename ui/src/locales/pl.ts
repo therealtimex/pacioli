@@ -9959,7 +9959,7 @@ export default language({
     'close.paidTwice.lessSentBack':
       '{total}, bez zwróconych {sentBack}',
     'close.paidTwice.rate':
-      'Zgadza się to tylko wtedy, gdy kurs w dniu {payments} wynosił około {needed}, a nie {invoice}.',
+      'Jeśli kurs w dniu {payments} wynosił około {needed}, a nie {invoice}, nic nie zapłacono za dużo.',
     'close.paidTwice.next':
       'Sprawdź wyciąg bankowy albo zapytaj drugą stronę. Jeśli zapłacono dwa razy, ustal, czy pieniądze wrócą, czy zostaną zaliczone na inną fakturę, i pokaż to księgowemu. Pacioli sam niczego nie zmienia.',
     'close.heldVat.title': 'Faktury, w których płatności przeniosły lub mogły przenieść błędną kwotę {tax} czekającego na zapłatę: {count}. Niczego tu nie blokuje.',

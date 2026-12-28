@@ -31,7 +31,7 @@ export default defineEntry({
     {
       id: 'rates',
       kind: 'long',
-      label: 'Year-end rates: four invoices for the first time, one left out',
+      label: 'Year-end rates: five invoices for the first time, one left out',
       render: show(RATES_WITH_OLD_PAYMENTS),
     },
     {

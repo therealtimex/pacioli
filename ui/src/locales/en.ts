@@ -9468,7 +9468,7 @@ export default language({
     'close.paidTwice.lessSentBack':
       '{total}, without the {sentBack} that was sent back',
     'close.paidTwice.rate':
-      'That is right only if the rate on the day of {payments} was about {needed}, and not {invoice}.',
+      'If the rate on the day of {payments} was about {needed}, and not {invoice}, nothing is too much.',
     'close.paidTwice.next':
       'Check your bank statement, or ask the other side. If it was paid twice, agree whether the money comes back or counts for another invoice, and show this to your accountant. Pacioli changes nothing by itself.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
