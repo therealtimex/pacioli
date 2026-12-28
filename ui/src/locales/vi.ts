@@ -1229,6 +1229,8 @@ export default language({
       'Thuế GTGT của {count} hóa đơn này, tổng cộng {amount}, được tính vào chi phí hoặc giá gốc.',
     'vatInCost.priceMore':
       '{item}: hóa đơn này, gồm cả thuế GTGT, cao hơn phiếu nhập kho {receipts} là {amount}. Số này sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp và bảo trợ lý sửa chứng từ sai. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
+    'vatInCost.priceUnits':
+      '{item}: hóa đơn này có đơn giá khác với phiếu nhập kho {receipts} và có nhiều đơn vị hơn. Một khoản chênh lệch sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp. Đơn giá trên phiếu nhập kho bị sai, hoặc nhà cung cấp đã đổi giá? Nếu đúng, hãy bảo trợ lý sửa phiếu nhập kho trước, rồi lập hóa đơn từ phiếu mới. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
     'vatInCost.priceLess':
       '{item}: hóa đơn này, gồm cả thuế GTGT, thấp hơn phiếu nhập kho {receipts} là {amount}. Số này sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Hãy đối chiếu cả hai với hóa đơn của nhà cung cấp và bảo trợ lý sửa chứng từ sai. Nếu đã bán một phần hàng, hãy hỏi kế toán trước.',
     'vatInCost.otherReceipt':
@@ -1253,6 +1255,10 @@ export default language({
       '{item}: hóa đơn này cho thấy đơn giá trên phiếu nhập kho {receipts} đã gồm thuế GTGT. {bills} đã coi đó là giá chưa có thuế, nên {amount} thuế GTGT bị tính hai lần. Hãy hủy {bills}, ghi sổ hóa đơn này, rồi bảo trợ lý nhập lại {bills}. Nếu không hủy được, hãy hỏi kế toán: ghi Nợ 3389 và Có 632 số tiền {amount}, và ghi số phiếu {receipts} vào phần diễn giải.',
     'vatInCost.pricesBack':
       '{item}: hóa đơn này cho thấy đơn giá trên phiếu nhập kho {receipts} đã gồm thuế GTGT. {bills} đã coi đó là giá chưa có thuế, nên thuế GTGT bị tính hai lần. Từ đó đến nay đã có hàng trả lại nhà cung cấp, nên không thể chỉ hủy {bills}. Hãy hỏi kế toán số thuế GTGT bị tính hai lần là bao nhiêu và nhờ lập bút toán: ghi Nợ 3389 và Có 632, và ghi số phiếu {receipts} vào phần diễn giải.',
+    'vatInCost.toCome':
+      '{item}: {units} đơn vị trên hóa đơn này chưa nhập kho. Khi hàng về, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này. Nếu lập phiếu nhập kho riêng, {amount} thuế GTGT sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389) và không được tính vào giá gốc của hàng.',
+    'vatInCost.toComeOther':
+      '{item}: {units} đơn vị trên hóa đơn này không có trong phiếu nhập kho của hóa đơn. Số hàng này đã nhập kho theo {receipts} phải không? Nếu đúng, đừng phê duyệt hóa đơn này: hãy bảo trợ lý lập cho mỗi phiếu nhập kho một hóa đơn, cùng ghi số hóa đơn của nhà cung cấp. Nếu chỉ dùng một hóa đơn này, {amount} thuế GTGT sẽ nằm lại ở hàng đã nhận chưa có hóa đơn (3389).',
     'vatInCost.earlierYear':
       '{amount} thuế GTGT là của hàng đã xuất kho trong năm tài chính trước. Hóa đơn này sẽ tính số đó vào chi phí năm nay. Hãy hỏi kế toán trước khi ghi sổ.',
     'vatInCost.reject':
@@ -12695,6 +12701,9 @@ export default language({
     'returnNote.title': 'Hãy kiểm tra số tiền của phiếu trả này',
     'returnNote.above':
       'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
+    'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
+    'freeGoods.left':
+      'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',
     'keptVat.title': 'Thuế GTGT của hóa đơn đã hủy',
     'beforeItsBill.title': 'Có ngày trước hóa đơn đã nhập trước đó',
     'beforeItsBill.titlePassed': 'Có ngày trước lần xuất hoặc trả lại hàng đã ghi sổ trước đó',

@@ -15,7 +15,12 @@ import type {
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { AllocationsView } from './assets';
-import type { LateBill, ReturnedMonths, WrongAmountList } from './view';
+import type {
+  FreeGoods,
+  LateBill,
+  ReturnedMonths,
+  WrongAmountList,
+} from './view';
 
 export interface PeriodLockChange {
   auditRecord: string;
@@ -197,6 +202,8 @@ export interface PeriodCloseCheck {
   backsWithoutNote?: BacksWithoutNote;
   /** Issue 355: receipts whose bills left VAT there; a reminder. */
   openAfterBills?: OpenAfterReturns;
+  /** Issue 422: free goods that a bill left out; a reminder. */
+  freeGoods?: { count: number; bills: FreeGoods[] };
   /** Issue 369: returns posted the wrong way round; a reminder. */
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
@@ -322,6 +329,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.wrongAmounts?.count ||
     !!c.openAfterReturns?.count ||
     !!c.openAfterBills?.count ||
+    !!c.freeGoods?.count ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
     notes.length + ask.length > 0

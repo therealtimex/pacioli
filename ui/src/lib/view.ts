@@ -303,6 +303,14 @@ export interface ContractorVat {
   schemaName?: string;
   name?: string;
 }
+/** Issue 422: agent-tools/viewTypes.ts FreeGoodsView; Month end's bills too. */
+export interface FreeGoods {
+  schemaName?: string;
+  name?: string;
+  documents: { schemaName: string; name: string }[];
+  words: { en: string; vi: string; pl: string };
+}
+
 /** Issue 330: agent-tools/viewTypes.ts KeptVatView. */
 export interface KeptVat {
   bills: string[];
@@ -959,6 +967,7 @@ export interface Batch extends RulesView {
   /** Issue 340: its VAT invoices entered in parts; display only. */
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
+  freeGoodsOf?: FreeGoods[];
   /** Issue 298: VAT on foreign contractors' bills; display only. */
   contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
@@ -1373,8 +1382,12 @@ export interface VatInCost {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'toCome'
       | 'notReceived';
-    /** `noted`: units a debit note took off (issue 343). */
+    /**
+     * `noted`: units a debit note took off (issue 343). `toCome`: units that
+     * the bill's receipt doesn't have (issue 421).
+     */
     units?: number;
     /** `pricesOther`: bills posted before this one (issue 355). */
     bills?: string[];
@@ -1560,6 +1573,7 @@ export interface Approval extends RulesView {
   vatInCost?: VatInCost;
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
+  freeGoods?: FreeGoods;
   /** Issue 298: VAT on a foreign contractor's bill; display only. */
   contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;

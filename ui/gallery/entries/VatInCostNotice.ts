@@ -72,6 +72,20 @@ const EVERY: Partial<VatInCost> = {
       bills: ['PINV-1003'],
       amount: null,
     }),
+    left({
+      item: 'Hojicha',
+      kind: 'toCome',
+      units: 9,
+      receipts: [],
+      amount: '90000.00',
+    }),
+    left({
+      item: 'Rooibos',
+      kind: 'toCome',
+      units: 4,
+      receipts: ['PREC-1004'],
+      amount: '64000.00',
+    }),
   ],
   earlierYear: '480000.00',
 };
@@ -95,6 +109,12 @@ export default defineEntry({
       kind: 'other',
       label: 'The receipt has another price',
       render: show([{ left: [left()] }]),
+    },
+    {
+      id: 'price-units',
+      kind: 'other',
+      label: 'Another price, and more units than came',
+      render: show([{ left: [left({ amount: null })] }]),
     },
     {
       id: 'self-owed',

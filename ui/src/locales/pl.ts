@@ -1436,6 +1436,8 @@ export default language({
       'VAT z tych faktur ({count}), razem {amount}, jest częścią kosztu.',
     'vatInCost.priceMore':
       '{item}: ta faktura z VAT jest o {amount} wyższa niż przyjęcie {receipts}. Ta kwota zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy i poproś agenta o poprawienie błędnego. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
+    'vatInCost.priceUnits':
+      '{item}: ta faktura ma inne ceny niż przyjęcie {receipts} i więcej sztuk. Różnica zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy. Cena na przyjęciu jest błędna albo dostawca ją zmienił? Wtedy poproś agenta, aby najpierw poprawił przyjęcie, a potem utworzył fakturę z nowego. Jeśli część towaru jest już sprzedana, najpierw zapytaj księgowego.',
     'vatInCost.priceLess':
       '{item}: ta faktura z VAT jest o {amount} niższa niż przyjęcie {receipts}. Ta kwota zostałaby na towarach otrzymanych, a niezafakturowanych (3389). Porównaj oba dokumenty z fakturą dostawcy i poproś agenta o poprawienie błędnego. Jeśli część towarów już sprzedano, najpierw zapytaj księgowego.',
     'vatInCost.otherReceipt':
@@ -1460,6 +1462,10 @@ export default language({
       '{item}: ta faktura pokazuje, że ceny na przyjęciu {receipts} zawierają VAT. {bills}: tam przyjęto je jako ceny bez VAT, więc {amount} VAT policzono dwa razy. Anuluj {bills}, zaksięguj tę fakturę, a potem poproś agenta o ponowne wprowadzenie {bills}. Jeśli nie da się anulować, zapytaj księgowego: strona Wn 3389 i strona Ma 632 na kwotę {amount}, z numerem {receipts} w opisie.',
     'vatInCost.pricesBack':
       '{item}: ta faktura pokazuje, że ceny na przyjęciu {receipts} zawierają VAT. {bills}: tam przyjęto je jako ceny bez VAT, więc VAT policzono dwa razy. Od tego czasu część towaru wróciła do dostawcy, więc samo anulowanie {bills} nie wystarczy. Zapytaj księgowego, ile VAT policzono dwa razy, i poproś o zapis: strona Wn 3389 i strona Ma 632, z numerem {receipts} w opisie.',
+    'vatInCost.toCome':
+      '{item}: {units} szt. z tej faktury jeszcze nie przyszło. Gdy przyjdą, poproś agenta o przyjęcie ich z tej faktury. Jeśli dostaną osobne przyjęcie, {amount} VAT zostanie na towarach otrzymanych, a niezafakturowanych (3389) i zabraknie go w ich koszcie.',
+    'vatInCost.toComeOther':
+      '{item}: {units} szt. z tej faktury nie ma na jej przyjęciu. Czy przyszły z {receipts}? Jeśli tak, nie zatwierdzaj tej faktury: poproś agenta o wprowadzenie osobnej faktury do każdego przyjęcia, obu z numerem faktury dostawcy. Przy tej jednej fakturze {amount} VAT zostałoby na towarach otrzymanych, a niezafakturowanych (3389).',
     'vatInCost.earlierYear':
       '{amount} VAT dotyczy towarów, które opuściły magazyn we wcześniejszym roku obrotowym. Ta faktura ujęłaby tę kwotę w kosztach bieżącego roku. Zapytaj księgowego, zanim zostanie zaksięgowana.',
     'vatInCost.reject':
@@ -13513,6 +13519,9 @@ export default language({
     'returnNote.title': 'Sprawdź kwotę tego zwrotu',
     'returnNote.above':
       'Pozycje faktury, której dotyczy zwrot, zmieniono po jej zaksięgowaniu, więc kwota zwrotu może być zła. Przeczytaj uwagę, zanim zdecydujesz.',
+    'freeGoods.title': 'Towar gratis, którego nie ma na fakturze',
+    'freeGoods.left':
+      'Faktury bez towaru, który przyszedł gratis: {count}. Niczego tu nie blokuje.',
     'keptVat.title': 'VAT z anulowanej faktury',
     'beforeItsBill.title': 'Data wcześniejsza niż faktura wprowadzona wcześniej',
     'beforeItsBill.titlePassed': 'Data wcześniejsza niż ruch towaru wprowadzony wcześniej',

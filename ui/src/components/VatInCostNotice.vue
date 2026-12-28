@@ -80,6 +80,12 @@ function leftText(l: Left): string {
   // again at another price.
   if (l.kind === 'billed') return t('vatInCost.billed', words);
   if (l.kind === 'noted') return t('vatInCost.noted', words);
+  // Issue 421: `receipts` are others they may have come in with.
+  if (l.kind === 'toCome')
+    return t(
+      l.receipts.length ? 'vatInCost.toComeOther' : 'vatInCost.toCome',
+      words
+    );
   if (l.kind === 'priceAgain') return t('vatInCost.priceAgain', words);
   // Issue 355: whether the receipt's prices have the VAT.
   if (l.kind === 'pricesAssumed') return t('vatInCost.pricesAssumed', words);
@@ -90,7 +96,11 @@ function leftText(l: Left): string {
     );
   if (l.kind === 'price')
     return t(
-      l.amount?.startsWith('-') ? 'vatInCost.priceLess' : 'vatInCost.priceMore',
+      l.amount === null
+        ? 'vatInCost.priceUnits'
+        : l.amount.startsWith('-')
+        ? 'vatInCost.priceLess'
+        : 'vatInCost.priceMore',
       words
     );
   if (l.check) return t('vatInCost.receiptsFit', words);
