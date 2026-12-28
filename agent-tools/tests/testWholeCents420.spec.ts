@@ -133,6 +133,15 @@ test('177.87 pays 177.87275 in full, and a cancel takes it back', async (t) => {
     );
     t.ok(/Give it as 177\.87, which pays .* in full/.test(says), says);
 
+    await settings(fyo).setAndSync('roundOffAccount', null);
+    t.ok(
+      /has no round-off account.*roundOffAccount/.test(
+        await refused(fyo, 'create_draft_payment', pays(invoice, '177.87'))
+      ),
+      'without the account it says what to set'
+    );
+    await settings(fyo).setAndSync('roundOffAccount', roundOff);
+
     const { name } = (
       await tool(fyo, 'create_draft_payment', pays(invoice, '177.87'))
     ).payment;
@@ -549,6 +558,45 @@ test('with a write-off too: the start has nothing to repair', async (t) => {
       [plan.repaired.length, plan.changes.length, plan.notRepaired.length],
       [0, 0, old]
     );
+  });
+});
+
+test('only a rounding counts as one, not all that uses the account', async (t) => {
+  const file = unpack('v370', 'whole');
+  await open(file, async () => undefined);
+  await work(file, async (fyo) => {
+    const invoice = await invoiceOf(fyo, 'part 1');
+    /** An entry that settles the invoice with this much money. */
+    const said = async (cash: string) => {
+      const all = fyo.pesa(await openOn(fyo, invoice));
+      const zero = fyo.pesa(0);
+      const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+        entryType: 'Journal Entry',
+        date: new Date(DAY),
+        accounts: [
+          { account: 'Cash', debit: fyo.pesa(cash), credit: zero },
+          {
+            account: settings(fyo).roundOffAccount as string,
+            debit: all.sub(fyo.pesa(cash)),
+            credit: zero,
+          },
+          {
+            account: 'Debtors',
+            debit: zero,
+            credit: all,
+            party: 'part 1',
+            referenceType: invoice.schemaName,
+            referenceName: invoice.name,
+          },
+        ],
+      });
+      await entry.sync();
+      const { schemaName, name } = entry;
+      return await countsAsPaid(fyo, { schemaName, name: name! });
+    };
+    t.deepEqual((await said('177.87'))?.invoices, [invoice.name]);
+    t.equal(await said('172.87'), null, '5.00 more on the account: no note');
+    t.equal(await said('177.86'), null, 'a cent more: no note either');
   });
 });
 
