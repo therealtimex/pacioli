@@ -79,7 +79,7 @@ async function whyPast(fyo: Fyo, bill: Invoice): Promise<string | null> {
   return at.length
     ? `it has a discount, and other prices than ${receipt}: ${list(
         at
-      )}. ${WRONG_COST}. Check both against the supplier's invoice. The bill is wrong: correct it. The receipt is wrong: with the Human's go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's prices, and make the bill from the new receipt. ${SOLD}`
+      )}. ${WRONG_COST}. Check both against the supplier's invoice. The bill is wrong: correct it. The receipt is wrong: with the Human's go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's prices, before the discount and without VAT, and make the bill from the new receipt. ${SOLD}`
     : null;
 }
 

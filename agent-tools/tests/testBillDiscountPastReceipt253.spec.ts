@@ -344,7 +344,24 @@ test('a receipt with the VAT in its prices', async (t) => {
     [b, 1, 80000],
   ];
   // Its VAT is that of the price after the discount, so it fits neither way.
-  t.equal((await refusal(() => change(h, name, net, OFF)))?.code, CODE);
+  const no = await refusal(() => change(h, name, net, OFF));
+  t.equal(no?.code, CODE);
+  t.ok(no?.message.includes('before the discount and without VAT'));
+
+  // Its way out: the goods received at the invoice's prices without VAT.
+  const again = await h.receive(
+    rows([
+      [b, 2, 90000],
+      [b, 1, 80000],
+    ]),
+    '2026-12-02'
+  );
+  const right = await draftOf(h, again);
+  await change(h, right, net, OFF);
+  const before = (await h.books())[3389];
+  await h.post(PI, right);
+  // Only the first receipt's goods stay there.
+  t.deepEqual([before, (await h.books())[3389]], [-546000, -286000]);
 });
 
 test('as many at other prices: the receipt corrected; one gone at its price', async (t) => {
