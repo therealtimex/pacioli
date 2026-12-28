@@ -21,16 +21,19 @@ export function paymentMoneyOf(p: {
   /** Decimal strings (moneyToString), never a Money: tsc refuses one. */
   amount: string | null | undefined;
   writeoff: string | null | undefined;
+  /** Issue 420: what the bank moved more (below 0: less) by rounding only. */
+  roundOff?: string | null;
 }): PaymentMoney | null {
   const { paymentType } = p;
   if (paymentType !== 'Receive' && paymentType !== 'Pay') return null;
-  const settled = parseUnits(p.amount);
+  const amount = parseUnits(p.amount);
+  const roundOff = parseUnits(p.roundOff ?? '0');
   const writtenOff = parseUnits(p.writeoff);
-  if (settled === null || !writtenOff) return null;
+  if (amount === null || roundOff === null || !writtenOff) return null;
   return {
     paymentType,
-    moved: formatUnits(settled - writtenOff),
+    moved: formatUnits(amount - writtenOff),
     writtenOff: formatUnits(writtenOff),
-    settled: formatUnits(settled),
+    settled: formatUnits(amount - roundOff),
   };
 }

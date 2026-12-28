@@ -287,6 +287,39 @@ test('416: Home and the balance say it, to the right person', async (t) => {
   t.equal(nothing.whole().trim(), '');
 });
 
+test('416 page: paid in Pacioli, the rest on account: only the entry', async (t) => {
+  const here = { postedHere: true, shown: '172.04' };
+  const entry = { name: 'JV-1', date: '2025-12-03' };
+  const onAccount = { amount: '23.33', entry };
+  const s = await open(PAGE, [
+    tooLittle(1, { ...here, onAccount }),
+    tooLittle(2, here),
+    tooLittle(3, { onAccount }),
+  ]);
+  const cards = s.page
+    .byTest('open-amount')
+    .map((n) => textOf(n).replace(/\s+/g, ' '));
+  t.ok(/showed 172\.04 open.*After PAY-1, posted in Pacioli/.test(cards[0]));
+  t.ok(/JV-1.*Is it for this invoice\?/.test(cards[0]), 'the entry');
+  t.notOk(/Did|Compare|compare/.test(cards[0]), 'nothing to compare');
+  t.ok(/Did only 233\.31 come in with PAY-2, or 256\.64/.test(cards[1]));
+  t.ok(cards[1].includes('Look at the payment first'), 'compare this one');
+  t.ok(
+    /counted as paid in Frappe Books.*Did 233\.31.*JV-1/.test(cards[2]),
+    'a payment of Frappe Books: as before'
+  );
+  const bill = tooLittle(4, {
+    ...{ ...here, onAccount },
+    schemaName: 'PurchaseInvoice',
+  });
+  t.ok(
+    /Is it for this bill\? .*pay no more\.$/.test(
+      lib.openAmountWords(bill).join(' ')
+    ),
+    'of a bill nobody asks for money'
+  );
+});
+
 test('416: every sentence is whole in three languages', (t) => {
   const entry = { name: 'JV-1', date: '2025-12-03' };
   const states: Partial<OpenAmountOnList>[] = [
@@ -296,6 +329,12 @@ test('416: every sentence is whole in three languages', (t) => {
     { ...tooLittle(1), onAccount: { amount: '23.33', entry } },
     { ...tooLittle(1), onAccount: { amount: '40.00', entry: null } },
     { ...tooLittle(1), withoutParty: [{ ...entry, account: 'Debtors' }] },
+    { postedHere: true },
+    { ...tooLittle(1), postedHere: true },
+    {
+      ...{ ...tooLittle(1), postedHere: true },
+      onAccount: { amount: '23.33', entry },
+    },
     { waiting: [{ schemaName: 'Payment', name: 'PAY-9', amount: '172.04' }] },
     {
       state: 'unclear',

@@ -32,7 +32,7 @@
  * in every country, so with no rows it says nothing of Vietnam's rules.
  */
 import { computed } from 'vue';
-import { amt } from '../lib/format';
+import { amt, amtEach } from '../lib/format';
 import { sumUnits, unitsToString } from '../lib/money';
 import { t } from '../lib/session';
 import type { ReceiptDiscount } from '../lib/view';
@@ -104,6 +104,9 @@ const notExpense = computed(() => [
     )
   ),
 ]);
+/** A return's row names only the units there are: none "0 not yet invoiced". */
+const rowKey = (r: ReceiptDiscount['rows'][number]) =>
+  !r.unbilled ? 'returnRowBilled' : r.billed ? 'returnRow' : 'returnRowNotYet';
 /** Of a row's `sold`, what is on the cost of goods sold. */
 const soldOf = (r: ReceiptDiscount['rows'][number]) =>
   unitsToString(
@@ -237,12 +240,12 @@ const lead = computed(() => {
       >
         <li v-for="(r, i) in discount.rows" :key="i" class="break-words">
           {{
-            t('receiptDiscount.returnRow', {
+            t(`receiptDiscount.${rowKey(r)}`, {
               item: r.item,
               unbilled: r.unbilled ?? 0,
               billed: r.billed ?? 0,
-              rate: amt(r.rate ?? '0', currency),
-              net: amt(r.net ?? '0', currency),
+              rate: amtEach(r.rate ?? '0', currency),
+              net: amtEach(r.net ?? '0', currency),
             })
           }}
         </li>

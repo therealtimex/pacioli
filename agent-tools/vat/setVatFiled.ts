@@ -871,7 +871,13 @@ export async function setVatFiled(
         actionId,
       })
       .sync();
-    return { period, kind, actionId, words: savedWords(input, actionId) };
+    return {
+      changed: true,
+      period,
+      kind,
+      actionId,
+      words: savedWords(input, actionId),
+    };
   });
 }
 

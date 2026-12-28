@@ -1319,6 +1319,8 @@ export interface ApprovalView extends RulesView {
   cashCost?: CashCostView;
   /** Issue 245: its write-off posts onto cash or a party's account. Display only. */
   writeOffOnto?: WriteOffOntoView;
+  /** Issue 420: it pays an invoice in full but for a rounding. Display only. */
+  countsAsPaid?: CountsAsPaidView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
   /**
@@ -1400,6 +1402,8 @@ export interface ApprovalView extends RulesView {
   exemptionMoved?: ExemptionMovedView;
   /** Issue 407: its lines without their item's usual tax. */
   taxLeftOut?: TaxLeftOutView;
+  /** Issue 407: its lines with sales tax, though it is exempt. Display only. */
+  exemptTaxed?: ExemptTaxedView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -1518,6 +1522,11 @@ export interface OpenAmountOnList {
   owed: string | null;
   /** The question: did `recorded` come in or go out, or `other`? */
   asks: { payment: string; recorded: string; other: string } | null;
+  /**
+   * The payment asked about was posted in Pacioli, while the invoice still
+   * showed the amount of Frappe Books.
+   */
+  postedHere?: boolean;
   /** unclear, but only until the next start, which puts it right. */
   atNextStart?: boolean;
   /** What settled it, newest last: look at each before you answer. */
@@ -2000,6 +2009,31 @@ export interface WriteOffOntoView {
   amount: string;
   /** The account would show too much by `amount`; false: too little. */
   tooHigh: boolean;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 420: invoices that the nearest whole amount pays in full. */
+export interface CountsAsPaidView {
+  invoices: string[];
+  /** The rounding difference, and the account that it goes to. */
+  amount: string;
+  account: string;
+  /** More was paid than is open; false: less. */
+  more: boolean;
+  /**
+   * Tax that an entry without any money moves too, on `date`; `back`: earlier
+   * payments moved too much of it.
+   */
+  tax: { amount: string; from: string; to: string; back: boolean }[];
+  date: string;
+  /** It moves tax, and the last payment was in an earlier month. */
+  earlierMonth: boolean;
+  /**
+   * A payment: once posted, only this Pacioli or a later one opens the file.
+   * Null for an entry, and where the file needs that already.
+   */
+  needs: string | null;
   /** For the agent. */
   note: string;
 }
@@ -2773,6 +2807,17 @@ export interface ExemptionMovedView {
 }
 
 /**
+ * Issue 407 (United States): lines of an exempt sale that have sales tax all
+ * the same. Only while it waits, and display only.
+ */
+export interface ExemptTaxedView {
+  customer: string;
+  certificate: string | null;
+  /** `line` is 1-based. */
+  lines: { line: number; item: string; tax: string }[];
+}
+
+/**
  * Issue 407 (United States): lines of an exempt sale that have no tax, though
  * their item has a default one: only a person approves it. As the request
  * kept them, or as it is now.
@@ -3144,6 +3189,8 @@ export interface BatchView extends RulesView {
   } & ExemptionMovedView)[];
   /** Issue 407: as taxLeftOut, by document. */
   taxesLeftOut?: ({ schemaName: string; name: string } & TaxLeftOutView)[];
+  /** Issue 407: as exemptTaxed, by document. Display only. */
+  exemptsTaxed?: ({ schemaName: string; name: string } & ExemptTaxedView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */
@@ -3492,6 +3539,9 @@ export type TillSignedInView =
  * A till, as `GET /api/view/tills` gives it (read-80 note 7, lead r155):
  * a POSProfile, or with none set up the company's one till (`name: null`).
  */
+/** Who opened a till's open session, as a cashier asking reads it. */
+export type TillSessionOpenedBy = 'you' | 'yourself' | 'cashier' | 'owner';
+
 export interface TillView {
   name: string | null;
   location: string | null;
@@ -3517,6 +3567,14 @@ export interface TillView {
   cashOutAccounts: string[];
   /** The till's open session, if any. */
   openSession: string | null;
+  /**
+   * Customer check of v0.4.76, CL: for a cashier, who opened `openSession`:
+   * 'you', 'yourself' (with your earlier sign-in, issue 398), another
+   * 'cashier' or the 'owner'. The till page lands a cashier on their own,
+   * never on someone else's while another till is left (ui tillToShow).
+   * Absent for the approver and when no session is open.
+   */
+  openSessionBy?: TillSessionOpenedBy;
   /** #80: the unposted closing that blocks the next opening, or null. */
   waitingSession: TillWaitingSessionView | null;
   /** #73: the till's last posted or closed session (null: none yet). */

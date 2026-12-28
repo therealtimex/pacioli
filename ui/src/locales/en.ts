@@ -5455,7 +5455,7 @@ export default language({
     'invoiceNames.showAll': 'Show all {count} invoices',
     'invoiceNames.hide': 'Hide invoices',
     'gstF5.issue.taxableNoTax':
-      'No GST was posted on these invoices from Frappe Books with a discount after tax, though their lines have a rate. Ask your accountant whether GST was due. Their taxable amounts are shown in full. Pacioli showed them lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
+      'No GST was posted on these invoices and bills from Frappe Books, which have “Apply Discount After Tax” ticked, though their lines have a rate. Ask your accountant whether GST was due on your sales. Compare each bill with the supplier’s paper, and ask your accountant if the supplier charged GST. Their taxable amounts are shown in full. For some of them, Pacioli showed the taxable amount too low from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gstF5.issue.taxableRead':
       'The base is read from the GST that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s GST in all and its total are the same. Did you file a return with figures from Pacioli? Compare it with this one, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gstF5.issue.ledgerDiffers': 'The GST accounts don’t match the invoices’ GST. Boxes 6 and 7 are the accounts’ movements, so they include the entries named under the tie. If one isn’t GST of this period, your accountant takes it out of Box 6 or 7.',
@@ -11383,6 +11383,10 @@ export default language({
       "This return sent back goods received with {receipt}, whose invoice took a discount off what they cost. Units not yet invoiced went back first, at the receipt's price; then invoiced ones, at the price less their discount:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} not yet invoiced at {rate}, {billed} invoiced at {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} not yet invoiced at {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} invoiced at {net}',
     'receiptDiscount.back':
       "{back} of the discount is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.",
     'receiptDiscount.preview':
@@ -11690,6 +11694,23 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} count as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} counts as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} count as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.taxWaited':
+      'This settles the last of it, so it also moves tax that was still waiting, on {date}:',
+    'countsAsPaid.taxBack':
+      'Earlier payments moved too much tax, so this also moves tax back, on {date}:',
+    'countsAsPaid.taxMove': '{amount} from {from} to {to}',
+    'countsAsPaid.earlierMonth':
+      'The last payment was in an earlier month. If a tax return has been filed for it, ask your accountant first.',
+    'countsAsPaid.needs':
+      'Once it is posted, this company file opens only in Pacioli {needs} or later.',
     'writeOffOnto.title':
       'This write-off makes an account wrong',
     'writeOffOnto.cash.more':
@@ -11959,6 +11980,26 @@ export default language({
       'Sales in this batch leave out the usual sales tax. Read what to check before you decide.',
     'taxLeftOut.personOnly':
       'Only a person can approve this sale. It leaves out the usual sales tax because the customer is marked as exempt, and a person has to check that the exemption covers these goods.',
+    'exemptTaxed.title':
+      'Sales tax for an exempt customer',
+    'exemptTaxed.line':
+      'line {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} is marked as exempt from sales tax ({certificate}), but this line has sales tax: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} is marked as exempt from sales tax ({certificate}), but these lines have sales tax: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. This line has sales tax: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. These lines have sales tax: {lines}.',
+    'exemptTaxed.check':
+      'Is the certificate valid on the day of the sale and in this state, and does it cover these goods and what the customer buys them for? If so, the customer would pay too much: reject the sale and tell your agent which lines need no tax. If not, the tax is right.',
+    'exemptTaxed.checkBare':
+      'If the customer has no certificate for these goods, the tax is right. If they have one, reject the sale and give its details to your agent, and say which lines need no tax.',
+    'exemptTaxed.above':
+      'The customer is marked as exempt, but lines of this sale have sales tax. Read what to check before you decide.',
+    'exemptTaxed.aboveBatch':
+      'A sale in this batch has sales tax, but its customer is marked as exempt. Read what to check before you decide.',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
@@ -12881,6 +12922,18 @@ export default language({
       'Invoice {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Bill {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Did only {recorded} come in with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you ask {party} for money.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Did only {recorded} go out with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you pay {party} again.',
     'openAmounts.unclear.SalesInvoice':
       'Invoice {name} shows {open} open, but its total less what settled it leaves {owed}. Pacioli can’t tell why, so nothing has been changed. Go by the customer’s statement, and show this to your accountant.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12901,8 +12954,10 @@ export default language({
       'Compare its payments with your bank or cash: did all of it move?',
     'openAmounts.onlyToClear':
       'Something other than a payment settled part of it. Was that for goods or a discount, or only to clear the invoice? If only to clear it, ask your accountant.',
-    'openAmounts.onAccount.entry':
+    'openAmounts.onAccount.entry.SalesInvoice':
       '{open} stands on account for {party} since {date} ({entry}). Is it for this invoice? Then ask your agent to settle it from there, and ask for no more money.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{open} stands on account for {party} since {date} ({entry}). Is it for this bill? Then ask your agent to settle it from there, and pay no more.',
     'openAmounts.onAccount.some':
       '{party} has {amount} on account that names no invoice.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -14485,7 +14540,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full. Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare its taxable amount with this list and show your accountant the difference too: they decide whether the return has to be corrected.',
+      'this invoice from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full.',
+    'gst.issue.noTaxOnBill':
+      'this bill from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Compare it with the supplier’s paper, and ask your accountant if the supplier charged tax. Its taxable amount is shown in full.',
+    'gst.issue.noTaxWasLower':
+      'Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare its taxable amount with this list and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'the taxable value is read from the tax that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s tax in all and its total are the same. Did you file a return with figures from Pacioli? Compare its taxable values, and the tax for each rate, with this list, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',

@@ -159,6 +159,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -1479,6 +1480,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :notes="batch.taxesLeftOut"
             :decided="!!batch.decision"
           />
+          <!-- Issue 407: exempt sales with lines that have sales tax. -->
+          <TaxLeftOutNotice
+            v-if="!batch.decision && batch.exemptsTaxed?.length"
+            :notes="batch.exemptsTaxed"
+            taxed
+          />
           <!-- Task small75: with its invoice's date, as nobody gave one. -->
           <DatedAsInvoiceNote
             v-if="!batch.decision && batch.datedAsInvoices"
@@ -2268,6 +2275,17 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :text="t('taxLeftOut.aboveBatch')"
               target="tax-left-out-heading"
             />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.exemptsTaxed?.length
+              "
+              :title="t('exemptTaxed.title')"
+              :text="t('exemptTaxed.aboveBatch')"
+              target="exempt-taxed-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="
@@ -2409,6 +2427,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             />
             <!-- Issues 245, 250: display only, never part of what is signed. -->
             <template v-if="!batch.decision && !reader && !superseded">
+              <CountsAsPaidNotice
+                v-if="batch.countAsPaid?.length"
+                :documents="batch.countAsPaid"
+              />
               <WriteOffOntoNotice
                 v-if="batch.writeOffsOnto?.length"
                 :write-offs="batch.writeOffsOnto"

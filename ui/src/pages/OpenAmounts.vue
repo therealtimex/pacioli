@@ -24,6 +24,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { amt, amtNamed, day, num, when } from '../lib/format';
 import {
   answerWords,
+  asksOfPayment,
   meansWords,
   onlyPartWords,
   OPEN_AMOUNT_ANSWERS,
@@ -260,7 +261,9 @@ const names = (about: OpenAmountOnList[]) =>
                   {{ words }}
                 </p>
                 <div
-                  v-if="g.id === 'open' && n.settledBy.length"
+                  v-if="
+                    g.id === 'open' && n.settledBy.length && asksOfPayment(n)
+                  "
                   class="space-y-1"
                   data-test="open-amount-settled"
                 >

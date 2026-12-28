@@ -682,6 +682,12 @@ export type ExemptionMoved =
     name?: string;
   };
 /** Issue 407; in a batch, with the document it is about. */
+export type ExemptTaxed =
+  import('../../../agent-tools/viewTypes').ExemptTaxedView & {
+    schemaName?: string;
+    name?: string;
+  };
+/** Issue 407; in a batch, with the document it is about. */
 export type TaxLeftOut =
   import('../../../agent-tools/viewTypes').TaxLeftOutView & {
     schemaName?: string;
@@ -973,6 +979,12 @@ export interface Batch extends RulesView {
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   /** Issues 245, 250: display only. */
+  /** Issue 420: display only. */
+  countAsPaid?: {
+    schemaName: string;
+    name: string;
+    countsAsPaid: CountsAsPaid;
+  }[];
   writeOffsOnto?: {
     schemaName: string;
     name: string;
@@ -992,6 +1004,8 @@ export interface Batch extends RulesView {
   exemptionsMoved?: ExemptionMoved[];
   /** Issue 407: as taxLeftOut, each with its document. */
   taxesLeftOut?: TaxLeftOut[];
+  /** Issue 407: as exemptTaxed, each with its document. */
+  exemptsTaxed?: ExemptTaxed[];
   /** Issue 364: as goodsBack, each with its document. */
   goodsBacks?: GoodsBack[];
   /** Issue 382: as fctGoods, each with its journal entry. */
@@ -1258,6 +1272,19 @@ export interface NotByBank {
     at: string | null;
   }[];
   unread?: 'currency';
+  note: string;
+}
+/** Issue 420: invoices that the nearest whole amount pays in full. */
+export interface CountsAsPaid {
+  invoices: string[];
+  /** The rounding difference, and the account that it goes to. */
+  amount: string;
+  account: string;
+  more: boolean;
+  tax: { amount: string; from: string; to: string; back: boolean }[];
+  date: string;
+  earlierMonth: boolean;
+  needs: string | null;
   note: string;
 }
 /** Issue 245: a write-off onto cash or what a customer or supplier owes. */
@@ -1585,6 +1612,8 @@ export interface Approval extends RulesView {
   exemptionMoved?: ExemptionMoved;
   /** Issue 407: lines of an exempt sale without their item's usual tax. */
   taxLeftOut?: TaxLeftOut;
+  /** Issue 407: lines of an exempt sale with sales tax all the same. */
+  exemptTaxed?: ExemptTaxed;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBack;
   /** Issue 382: agent-tools/fct/fctDraftNote.ts. */
@@ -1710,6 +1739,8 @@ export interface Approval extends RulesView {
   cashCost?: CashCost;
   /** Issues 245, 250: display only. */
   writeOffOnto?: WriteOffOnto;
+  /** Issue 420: display only. */
+  countsAsPaid?: CountsAsPaid;
   depreciationLeftOut?: DepreciationLeftOut;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];

@@ -15,7 +15,11 @@ import { ModelNameEnum } from 'models/types';
 import { getMoneyMaker, Money } from 'pesa';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
+import {
+  getTestFyo,
+  getTestSetupWizardOptions,
+  withReturnReason,
+} from 'tests/helpers';
 import {
   getCurrencyMinorUnit,
   isWholeMinorUnits,
@@ -207,7 +211,7 @@ class Ctx {
   }
 
   async returnOf(invoice: Invoice): Promise<Invoice> {
-    const ret = (withReturnReason(await invoice.getReturnDoc())) as Invoice;
+    const ret = withReturnReason(await invoice.getReturnDoc()) as Invoice;
     await ret.runFormulas();
     await ret.sync();
     await ret.submit();
@@ -536,13 +540,33 @@ companyTests('United States', 'USD', 2, (ctx) => {
       'loaded submitted invoice keeps its amounts'
     );
     const payment = invoice.getPayment()!;
-    t.equal(
-      payment.amount!.round(4),
-      legacy.grand,
-      'pays the stored outstanding'
-    );
+    // Issue 420: no bank moves 10.7755, so the nearest whole cent pays it.
+    t.equal(payment.amount!.round(4), '10.7800', 'proposes the nearest cent');
     await payment.sync();
+    t.equal(
+      payment.for![0].amount!.round(4),
+      legacy.grand,
+      'settles the stored outstanding'
+    );
     await payment.submit();
+    const posted = (await ctx.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['account', 'debit', 'credit'],
+        filters: { referenceName: payment.name!, reverted: false },
+      }
+    )) as { account: string; debit: string; credit: string }[];
+    const moved = (account: unknown) =>
+      posted
+        .filter((e) => e.account === account)
+        .reduce((sum, e) => sum.add(e.debit).sub(e.credit), ctx.fyo.pesa(0))
+        .round(4);
+    const roundOff = ctx.fyo.singles.AccountingSettings!
+      .roundOffAccount as string;
+    t.equal(moved(payment.paymentAccount!), '10.7800', 'the bank: what it got');
+    t.equal(moved(payment.account!), '-10.7755', 'the customer: what was open');
+    t.equal(moved(roundOff), '-0.0045', 'the rest: the round-off account');
+    t.equal(posted.length, 3, 'and nothing else');
 
     t.equal(
       await storedAmounts(ctx, submitted),

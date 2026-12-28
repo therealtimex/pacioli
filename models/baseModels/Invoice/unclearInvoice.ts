@@ -48,6 +48,22 @@ async function isUnclear(ret: Invoice, original: Invoice): Promise<boolean> {
 }
 
 /**
+ * Whether what `ret` gave back can't be judged: its invoice, from another
+ * program, doesn't come to its posted amounts here, so the share of its goods
+ * worked out here isn't what was charged for them. A return of everything at
+ * once is measured by the invoice's own total, so that one can.
+ */
+export async function shareUnknown(
+  ret: Invoice,
+  original: Invoice
+): Promise<boolean> {
+  if ((await postedHere(original)) || (await comesToPosted(original)))
+    return false;
+  const others = await original.getSubmittedReturns(ret);
+  return others.length > 0 || !(await allTogether(ret, original));
+}
+
+/**
  * Whether `ret` takes all that is left, and it and the returns before it come
  * to the invoice's total and to each of its taxes: then nothing is misread.
  */

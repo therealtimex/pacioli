@@ -40,6 +40,8 @@ import {
   isStoredAsSubmitted,
 } from './paymentReferences';
 import { assertPaymentExact } from './moneyPrecision';
+import { mostThatPays, paysInFull, roundingOf } from './paidInFull';
+import { needVersion, WHOLE_CENT_NEED } from 'models/needVersion';
 import { assertRefundNotTied } from '../JournalEntry/journalRefunds';
 
 type AccountTypeMap = Record<AccountTypeEnum, string[] | undefined>;
@@ -49,6 +51,10 @@ export class Payment extends Transactional {
   party?: string;
   amount?: Money;
   writeoff?: Money;
+  /** Issue 420: `amount` less its rows, where that is only their rounding. */
+  roundOff?: Money;
+  /** The most that pays its invoices (`amount`'s validation). */
+  mostAmount?: Money;
   paymentType?: PaymentType;
   paymentMethod?: string;
   referenceType?: ModelNameEnum.SalesInvoice | ModelNameEnum.PurchaseInvoice;
@@ -67,7 +73,7 @@ export class Payment extends Transactional {
     }
 
     if (changed === 'amount') {
-      this.updateReferenceOnAmountUpdate();
+      await this.updateReferenceOnAmountUpdate();
     }
   }
 
@@ -109,13 +115,38 @@ export class Payment extends Transactional {
     }
   }
 
-  updateReferenceOnAmountUpdate() {
+  async updateReferenceOnAmountUpdate() {
     const forReferences = (this.for ?? []) as Doc[];
     if (forReferences.length !== 1) {
       return;
     }
 
-    forReferences[0].amount = this.amount;
+    // Issue 420: a whole amount that pays the invoice in full settles exactly
+    // what is open on it (./paidInFull.ts).
+    const [row] = forReferences;
+    const open =
+      row.referenceType && row.referenceName
+        ? (
+            (await this.fyo.getValue(
+              row.referenceType as string,
+              row.referenceName as string,
+              'outstandingAmount'
+            )) as Money | undefined
+          )?.abs()
+        : undefined;
+    row.amount =
+      open?.isPositive() && paysInFull(this.fyo, this.amount as Money, open)
+        ? open
+        : this.amount;
+  }
+
+  /** Issue 420: what it moves more or less than its rows, only by rounding. */
+  _rounding(): Money {
+    return roundingOf(
+      this.fyo,
+      this.amount as Money,
+      (this.for ?? []).map((row) => (row.amount as Money) ?? this.fyo.pesa(0))
+    );
   }
 
   async validate() {
@@ -269,7 +300,10 @@ export class Payment extends Transactional {
     // party's account moves by `amount`. References beyond `amount` would
     // take more off the invoices than off the party's account, so they are
     // refused whatever the write-off. Upstream allowed amount + writeoff.
-    if ((this.amount as Money).gte(referenceAmountTotal)) {
+    // Issue 420: less by its rounding only is right.
+    if (
+      (this.amount as Money).sub(this._rounding()).gte(referenceAmountTotal)
+    ) {
       return;
     }
 
@@ -478,8 +512,23 @@ export class Payment extends Transactional {
     const account = this.account as string;
     const amount = this.amount as Money;
 
-    await posting.debit(paymentAccount, amount);
-    await posting.credit(account, amount);
+    // Issue 420: the bank by what it moved, the party by what is settled, and
+    // the rounding difference to the round-off account.
+    const roundOff = this.roundOff ?? this.fyo.pesa(0);
+    const settled = amount.sub(roundOff);
+    const cash = roundOff.isZero()
+      ? 'paymentAccount'
+      : await writeOffCashSide(this.fyo, {
+          account,
+          paymentAccount,
+          paymentType: this.paymentType,
+        });
+    await posting.debit(
+      paymentAccount,
+      cash === 'paymentAccount' ? amount : settled
+    );
+    await posting.credit(account, cash === 'account' ? amount : settled);
+    if (!roundOff.isZero()) await posting.makeRoundOffEntry();
 
     // Pacioli (core-task r7, verifier-2 r8 P4): the transfer's direction
     // comes from the document, with the signed amount (a note's tax is
@@ -579,7 +628,7 @@ export class Payment extends Transactional {
 
     const amount = this.amount as Money;
 
-    if (amount.gt(0) && amount.lte(outstandingAmount)) {
+    if (amount.gt(0) && amount.sub(this._rounding()).lte(outstandingAmount)) {
       return;
     }
 
@@ -603,6 +652,8 @@ export class Payment extends Transactional {
     await super.afterSubmit();
     await this.updateReferenceDocOutstanding();
     await this.updatePartyOutstanding();
+    if (this.roundOff && !this.roundOff.isZero())
+      await needVersion(this.fyo, WHOLE_CENT_NEED);
   }
 
   async updateReferenceDocOutstanding() {
@@ -653,7 +704,7 @@ export class Payment extends Transactional {
     for (const row of this.for ?? []) {
       if (!this.fyo.singles.AccountingSettings?.enablePartialPayment) {
         const amount = (this.writeoff as Money).isZero()
-          ? (this.amount as Money)
+          ? (this.amount as Money).sub(this._rounding())
           : (this.amountPaid as Money);
 
         const totalAmount = this.totalAmount as Money;
@@ -917,6 +968,11 @@ export class Payment extends Transactional {
       formula: () => this.amount!.sub(this.writeoff!),
       dependsOn: ['amount', 'writeoff', 'for'],
     },
+    roundOff: {
+      formula: async () =>
+        (await isStoredAsSubmitted(this)) ? undefined : this._rounding(),
+      dependsOn: ['amount', 'for'],
+    },
     // Pacioli (#21, lead r13 item 2): the change given at the till, never
     // stored or posted.
     cashChange: {
@@ -970,19 +1026,23 @@ export class Payment extends Transactional {
 
       if (!this.totalAmount) {
         this.totalAmount = this.fyo.pesa(0);
+        const open: Money[] = [];
         for (const row of this.for ?? []) {
           const referenceDoc = (await this.fyo.doc.getDoc(
             row.referenceType as string,
             row.referenceName as string
           )) as Invoice;
 
+          open.push(referenceDoc.outstandingAmount?.abs() ?? this.fyo.pesa(0));
           this.totalAmount = (this.totalAmount as Money).add(
-            referenceDoc.outstandingAmount?.abs() ?? this.fyo.pesa(0)
+            open[open.length - 1]
           );
         }
+        // Issue 420: the bank may move the whole amount above it.
+        this.mostAmount = mostThatPays(this.fyo, open);
       }
 
-      if ((value as Money).gt(this.totalAmount as Money)) {
+      if ((value as Money).gt(this.mostAmount ?? (this.totalAmount as Money))) {
         this.amount = this.initialAmount;
         throw new ValidationError(
           this.fyo.t`Payment amount cannot exceed ${this.fyo.format(
@@ -1002,6 +1062,7 @@ export class Payment extends Transactional {
   };
 
   hidden: HiddenMap = {
+    roundOff: () => this.roundOff?.isZero() ?? true,
     amountPaid: () => this.writeoff?.isZero() ?? true,
     attachment: () =>
       !(this.attachment || !(this.isSubmitted || this.isCancelled)),

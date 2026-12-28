@@ -76,17 +76,34 @@ export function meansWords(its: OpenAmountOnList, answer: string): string {
 export const onlyPartWords = (its: OpenAmountOnList) =>
   t(`openAmounts.onlyPart.${its.schemaName}`);
 
+/** Paid here by the amount shown: with its rest on account, nothing to compare. */
+export const asksOfPayment = (its: OpenAmountOnList) =>
+  !(its.state === 'paidTooLittle' && its.postedHere && its.onAccount?.entry);
+
 export function openAmountWords(its: OpenAmountOnList): string[] {
   const side = its.schemaName;
   const values = valuesOf(its);
   const say = (amount: string) => amtNamed(amount, its.currency);
+  const here = its.postedHere && its.state.startsWith('paid') ? 'Here' : '';
   const out = [
     t(
-      `openAmounts.${its.atNextStart ? 'atNextStart' : its.state}.${side}`,
+      `openAmounts.${
+        its.atNextStart ? 'atNextStart' : its.state
+      }${here}.${side}`,
       values
     ),
   ];
-  if (its.asks) out.push(t(`openAmounts.asks.${its.state}.${side}`, values));
+  if (its.asks && !asksOfPayment(its)) {
+    // The entry below is the question.
+  } else if (its.asks)
+    out.push(
+      t(
+        `openAmounts.asks.${its.state}${
+          its.state === 'paidTooLittle' ? here : ''
+        }.${side}`,
+        values
+      )
+    );
   else if (its.state === 'paidTooMuch') out.push(t('openAmounts.asks.none'));
   if (
     its.state === 'unclear' &&
@@ -95,7 +112,7 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
     out.push(t('openAmounts.onlyToClear'));
   if (its.onAccount?.entry)
     out.push(
-      t('openAmounts.onAccount.entry', {
+      t(`openAmounts.onAccount.entry.${side}`, {
         ...values,
         date: day(its.onAccount.entry.date),
         entry: its.onAccount.entry.name,

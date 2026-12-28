@@ -534,6 +534,10 @@ export class DatabaseHandler extends DatabaseBase {
   async lastLedgerLink(): Promise<number | null> {
     return (await this.#askBespoke('lastLedgerLink')) as number | null;
   }
+  /** Rows written since the file was opened, also what was undone since. */
+  async rowsWritten(): Promise<number> {
+    return (await this.#askBespoke('rowsWritten')) as number;
+  }
   async quickCheck(table: string): Promise<string | null> {
     return (await this.#askBespoke('quickCheck', table)) as string | null;
   }

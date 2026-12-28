@@ -117,6 +117,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -1374,6 +1375,12 @@ const ratesAbove = computed(
               :notes="[approval.taxLeftOut]"
               :decided="!!approval.decision"
             />
+            <!-- Issue 407: its lines with sales tax, though it is exempt. -->
+            <TaxLeftOutNotice
+              v-if="!approval.decision && approval.exemptTaxed"
+              :notes="[approval.exemptTaxed]"
+              taxed
+            />
             <!-- Task small75: with its invoice's date, as nobody gave one. -->
             <DatedAsInvoiceNote
               v-if="!approval.decision && approval.datedAsInvoice"
@@ -1740,6 +1747,12 @@ const ratesAbove = computed(
               :text="t('taxLeftOut.above')"
               target="tax-left-out-heading"
             />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.exemptTaxed"
+              :title="t('exemptTaxed.title')"
+              :text="t('exemptTaxed.above')"
+              target="exempt-taxed-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.maybeTwice"
@@ -1843,6 +1856,10 @@ const ratesAbove = computed(
               target="rejected-before-heading"
             />
             <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <CountsAsPaidNotice
+              v-if="!approval.decision && !reader && approval.countsAsPaid"
+              :documents="[{ countsAsPaid: approval.countsAsPaid }]"
+            />
             <WriteOffOntoNotice
               v-if="!approval.decision && !reader && approval.writeOffOnto"
               :write-offs="[{ writeOffOnto: approval.writeOffOnto }]"

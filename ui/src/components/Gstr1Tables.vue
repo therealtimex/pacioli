@@ -11,7 +11,8 @@ import { computed, onMounted, watch } from 'vue';
 import {
   gstDocTo,
   gstExportKey,
-  gstIssueKey,
+  gstIssueKeys,
+  type GstIssue,
   gstr1TableKey,
   notFilledKey,
   stateKey,
@@ -61,10 +62,10 @@ const urTypeWords = (v: string) => {
 };
 const invoices = (table: typeof INVOICE_TABLES[number]): Gstr1Invoice[] =>
   g.data.value ? g.data.value[table] : [];
-const issueText = (i: { code: string; message: string }) => {
-  const k = gstIssueKey(i.code);
-  return k ? t(k) : i.message;
-};
+const issueText = (i: GstIssue) =>
+  gstIssueKeys(i)
+    .map((k) => t(k))
+    .join(' ') || i.message;
 const d = computed(() => g.data.value);
 /** A table not filled, in words (the server's reason for another). */
 const notFilledText = (n: { table: string; reason: string }) => {

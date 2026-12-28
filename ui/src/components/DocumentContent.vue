@@ -33,7 +33,7 @@ import {
   paymentTypeKey,
 } from '../lib/docTypes';
 import { lineRate, shownRate } from '../lib/bankRate';
-import { amt, day, num } from '../lib/format';
+import { amt, day, nonZero, num } from '../lib/format';
 import { chosenOnLine } from '../lib/taxChosen';
 import Alert from './ui/Alert.vue';
 import Icon from './ui/Icon.vue';
@@ -150,6 +150,10 @@ const linesInBatch = computed(
     view.value.partial === 'partial.discount' &&
     !view.value.balanced &&
     !props.warning
+);
+/** Not a goods return's own mark, of no units and no value (issue 337). */
+const stockEntries = computed(() =>
+  view.value.stockEntries.filter((e) => nonZero(e.quantity) || nonZero(e.value))
 );
 const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
 const hasParty = computed(() => view.value.lines.some((l) => l.party));
@@ -675,7 +679,7 @@ const isFigure = (key: string) =>
     </div>
 
     <!-- r22: a posted stock document's stock ledger entries. -->
-    <div v-if="view.stockEntries.length" data-test="stock-entries">
+    <div v-if="stockEntries.length" data-test="stock-entries">
       <h4 class="font-semibold mb-1">{{ t('stock.entries') }}</h4>
       <div class="overflow-x-auto">
         <table class="tbl tbl-cards" role="table">
@@ -692,7 +696,7 @@ const isFigure = (key: string) =>
             </tr>
           </thead>
           <tbody role="rowgroup">
-            <tr v-for="(e, i) in view.stockEntries" :key="i" role="row">
+            <tr v-for="(e, i) in stockEntries" :key="i" role="row">
               <td class="break-words" role="cell">{{ e.item }}</td>
               <td
                 class="break-words"

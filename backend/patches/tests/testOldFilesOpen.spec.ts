@@ -172,14 +172,19 @@ for (const name of ['v042', 'v160', 'v190'])
 
 // v201-east was made at +07:00: there the day of a document began at 17:00Z of
 // the day before, and its ledger rows said so.
-for (const name of ['v160', 'v201-east'])
+for (const [name, written] of [
+  ['v160', '2022-12-14T17:30:00.000Z'],
+  ['v201-east', '2022-12-14T17:30:00.000Z'],
+  // The same moment, written otherwise: it is stored as all others are.
+  ['v190', '2022-12-15T00:30:00.000+07:00'],
+])
   test(`${name}: a cancellation keeps its own moment`, async (t) => {
     // Half past midnight on 15 December, at +07:00.
     const cancelled = '2022-12-14T17:30:00.000Z';
     const { tables } = await open(name, 1, (db) => {
       db.prepare(
         `update AccountingLedgerEntry set date = ? where reverts is not null`
-      ).run(cancelled);
+      ).run(written);
     });
     const documents = new Map(
       [...DOCUMENTS, 'JournalEntry'].flatMap((table) =>

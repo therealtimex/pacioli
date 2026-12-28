@@ -131,6 +131,8 @@ test('every method that writes is counted', (t) => {
     // Issue 361: their own table alone, which no document reads.
     'beforeLedgerAct ledgerAct ledgerChecked ledgerSteps ledgerHistory hasLedgerRecord',
     'ledgerValues ledgerNames ledgerSays ledgerEnd lastLedgerLink quickCheck tablesOfFile',
+    // Issue 429: reads a counter of the file's connection.
+    'rowsWritten',
   ].join(' ');
   t.deepEqual(
     Object.getOwnPropertyNames(DatabaseHandler.prototype).sort(),

@@ -4574,7 +4574,7 @@ export default language({
     'invoiceNames.showAll': 'Hiện tất cả {count} hóa đơn',
     'invoiceNames.hide': 'Ẩn các hóa đơn',
     'gstF5.issue.taxableNoTax':
-      'Các hóa đơn này từ Frappe Books có chiết khấu sau thuế và không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu GST không. Giá trị tính thuế được hiển thị đầy đủ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
+      'Các hóa đơn bán và hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn bán có phải chịu GST không. Hãy so sánh từng hóa đơn mua với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính GST. Giá trị tính thuế được hiển thị đầy đủ. Với một số hóa đơn, từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị tính thuế quá thấp. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.taxableRead':
       'Giá trị tính thuế được đọc từ số GST mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số GST và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh với tờ khai này và cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.ledgerDiffers': 'Các tài khoản GST không khớp với GST trên hóa đơn. Ô 6 và 7 là số phát sinh của các tài khoản này, nên gồm cả các bút toán nêu ở phần đối chiếu. Nếu bút toán nào không phải GST của kỳ này, kế toán sẽ loại nó khỏi ô 6 hoặc 7.',
@@ -11159,6 +11159,10 @@ export default language({
       "Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã trừ chiết khấu vào giá trị hàng. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã trừ chiết khấu:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} chưa có hóa đơn theo giá {rate}, {billed} đã có hóa đơn theo giá {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} chưa có hóa đơn theo giá {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} đã có hóa đơn theo giá {net}',
     'receiptDiscount.back':
       "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.",
     'receiptDiscount.preview':
@@ -11465,6 +11469,23 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.taxWaited':
+      'Đây là lần thanh toán cuối cùng, nên bút toán này cũng chuyển tiền thuế còn chờ, vào ngày {date}:',
+    'countsAsPaid.taxBack':
+      'Các lần thanh toán trước đã chuyển thừa tiền thuế, nên bút toán này cũng chuyển trả lại tiền thuế, vào ngày {date}:',
+    'countsAsPaid.taxMove': '{amount} từ {from} sang {to}',
+    'countsAsPaid.earlierMonth':
+      'Lần thanh toán gần nhất thuộc tháng trước đó. Nếu đã nộp tờ khai thuế cho tháng đó, hãy hỏi kế toán trước.',
+    'countsAsPaid.needs':
+      'Sau khi ghi sổ, tệp của công ty này chỉ mở được bằng Pacioli {needs} trở lên.',
     'writeOffOnto.title':
       'Khoản xóa nợ này làm sai số dư một tài khoản',
     'writeOffOnto.cash.more':
@@ -11720,6 +11741,26 @@ export default language({
       'Có đơn bán trong lô này không tính thuế bán hàng thường áp dụng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'taxLeftOut.personOnly':
       'Chỉ một người thật mới duyệt được đơn bán này. Đơn không tính thuế bán hàng thường áp dụng vì khách hàng được đánh dấu miễn thuế, và cần có người kiểm tra việc miễn thuế có áp dụng cho số hàng này không.',
+    'exemptTaxed.title':
+      'Có thuế bán hàng cho khách được miễn thuế',
+    'exemptTaxed.line':
+      'dòng {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.check':
+      'Giấy chứng nhận có còn hiệu lực vào ngày bán và ở tiểu bang này không, và có áp dụng cho số hàng này và mục đích mua của khách không? Nếu có, khách sẽ phải trả thừa: hãy từ chối đơn bán và cho agent biết dòng nào không cần thuế. Nếu không, tính thuế là đúng.',
+    'exemptTaxed.checkBare':
+      'Nếu khách không có giấy chứng nhận cho số hàng này, tính thuế là đúng. Nếu có, hãy từ chối đơn bán, đưa thông tin của giấy cho agent và cho biết dòng nào không cần thuế.',
+    'exemptTaxed.above':
+      'Khách hàng được đánh dấu miễn thuế, nhưng có dòng trên đơn bán này tính thuế bán hàng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'exemptTaxed.aboveBatch':
+      'Có đơn bán trong lô này tính thuế bán hàng, nhưng khách hàng được đánh dấu miễn thuế. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
@@ -12640,6 +12681,18 @@ export default language({
       'Hóa đơn {name} đang ghi nhận thu thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Hóa đơn mua {name} đang ghi nhận trả thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã thu đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã trả đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận thu thừa {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận trả thừa {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Với {payment}, thực tế chỉ thu {recorded} hay đã thu {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi nhắc nợ {party}.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Với {payment}, thực tế chỉ trả {recorded} hay đã trả {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi trả thêm cho {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Hóa đơn {name} hiển thị còn nợ {open}, nhưng tổng tiền trừ các khoản đã thanh toán thì còn {owed}. Pacioli không biết vì sao nên chưa thay đổi gì. Hãy căn cứ vào bảng kê công nợ của khách hàng và cho kế toán xem.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12660,8 +12713,10 @@ export default language({
       'Hãy so các khoản thanh toán với sao kê ngân hàng hoặc tiền mặt: thực tế có đủ số tiền đó không?',
     'openAmounts.onlyToClear':
       'Một phần được cấn trừ không phải bằng thanh toán. Đó là do trả hàng, giảm giá, hay chỉ để xóa số còn nợ? Nếu chỉ để xóa số còn nợ, hãy hỏi kế toán.',
-    'openAmounts.onAccount.entry':
-      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu hay trả thêm.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu thêm.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng trả thêm.',
     'openAmounts.onAccount.some':
       '{party} đang có {amount} chưa gắn với hóa đơn nào.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -14218,7 +14273,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'hóa đơn này từ Frappe Books có chiết khấu sau thuế và không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh giá trị tính thuế với danh sách này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
+      'hóa đơn này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ.',
+    'gst.issue.noTaxOnBill':
+      'hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy so sánh với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính thuế. Giá trị tính thuế được hiển thị đầy đủ.',
+    'gst.issue.noTaxWasLower':
+      'Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh giá trị tính thuế với danh sách này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'giá trị tính thuế được đọc từ số thuế mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số thuế và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh giá trị tính thuế và số thuế của từng thuế suất với danh sách này, rồi cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.HSN_MISSING': 'có mặt hàng không có mã HSN hoặc SAC.',

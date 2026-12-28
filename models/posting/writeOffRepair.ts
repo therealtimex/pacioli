@@ -115,6 +115,7 @@ export async function planWriteOffRepair(
         'paymentAccount',
         'amount',
         'writeoff',
+        'roundOff',
         'cancelled',
       ],
       filters: { submitted: true },
@@ -150,7 +151,15 @@ export async function planWriteOffRepair(
  */
 function alreadyRight(
   rows: Row[],
-  p: { C: string; P: string; cashSide: Side; amount: Money; wo: Money }
+  p: {
+    C: string;
+    P: string;
+    cashSide: Side;
+    amount: Money;
+    /** Off the party's account: `amount`, less its rounding (issue 420). */
+    settled: Money;
+    wo: Money;
+  }
 ): boolean {
   const has = (account: string, expected: [Side, Money][]) => {
     const on = rows.filter((r) => r.account === account).map(sideOf);
@@ -163,7 +172,7 @@ function alreadyRight(
     );
   };
   return (
-    has(p.P, [[other(p.cashSide), p.amount]]) &&
+    has(p.P, [[other(p.cashSide), p.settled]]) &&
     (has(p.C, [[p.cashSide, p.amount.sub(p.wo)]]) ||
       has(p.C, [
         [p.cashSide, p.amount],
@@ -189,6 +198,7 @@ async function planPayment(
   const name = p.name as string;
   const amount = fyo.pesa((p.amount ?? 0) as string);
   const wo = fyo.pesa((p.writeoff ?? 0) as string);
+  const settled = amount.sub(fyo.pesa((p.roundOff ?? 0) as string));
 
   // Upstream allowed references up to amount + write-off (the write-off on
   // top of the money). The fixed posting moves the party's account by
@@ -200,7 +210,7 @@ async function planPayment(
       filters: { parent: name },
     })) as { amount?: string }[]
   ).reduce((a, r) => a.add(r.amount ?? 0), fyo.pesa(0));
-  if (references.gt(amount)) {
+  if (references.gt(settled)) {
     return (
       `its references (${references.round(2)}) exceed its amount ` +
       `(${amount.round(2)}): upstream counted the write-off ` +
@@ -241,7 +251,7 @@ async function planPayment(
     })
   );
   const originals = all.filter((r) => !r.reverts);
-  if (alreadyRight(originals, { C, P, cashSide, amount, wo })) {
+  if (alreadyRight(originals, { C, P, cashSide, amount, settled, wo })) {
     return [];
   }
 

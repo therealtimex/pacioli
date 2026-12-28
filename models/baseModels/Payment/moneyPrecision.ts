@@ -32,7 +32,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { isPesa } from 'fyo/utils';
 import type { Money } from 'pesa';
-import { getCurrencyMinorUnit } from 'utils/currency';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 
 export type MoneyPrecisionCode = 'AMOUNT_TOO_PRECISE' | 'WRITE_OFF_TOO_PRECISE';
 
@@ -111,6 +111,26 @@ export interface LegacyBalance {
    * entered as magnitudes (reading decision 2).
    */
   outstanding: string;
+  /** Issue 420: the whole amounts that pay it in full, the best first. */
+  whole: string[];
+}
+
+/**
+ * Issue 420: the whole amounts that pay `open` in full: the nearest one, and
+ * at exactly half both, first the one away from zero. `open` itself where it
+ * isn't finer than the currency; none where only 0 is as near.
+ */
+export function wholeAmounts(open: Money, decimals: number): Money[] {
+  const owed = open.abs();
+  if (!inexactAt(owed.store, decimals)) return [owed];
+  const smallest = owed
+    .sub(owed)
+    .add(1)
+    .div(10 ** decimals);
+  const away = roundHalfAwayFromZero(owed, decimals);
+  const all = [away];
+  if (away.sub(owed).mul(2).eq(smallest)) all.push(away.sub(smallest));
+  return all.filter((amount) => amount.isPositive());
 }
 
 /**
@@ -136,25 +156,33 @@ export function againstLegacy<T extends InexactValue>(
   };
   return {
     ...inexact,
-    nearest: partial ? inexact.nearest.filter(below) : [],
+    nearest: partial
+      ? inexact.nearest.filter((v) => below(v) && !legacy.whole.includes(v))
+      : [],
     legacy,
   };
 }
 
 /**
  * What to give instead, after "with" or "as": the exact values nearest it
- * ("29000 or 29001"); against a legacy balance, its full settlement first,
- * then any exact part of it ("exactly 1000000.5, the full balance of
- * SINV-1001, to settle it in full, or an exact part of
- * it, such as 999999 or 1000000, which leaves the rest outstanding"). The
- * words hold either way round: a return's balance is owed to the party.
+ * ("29000 or 29001"); against a legacy balance, first the whole amount that
+ * pays it in full (issue 420), then any exact part of it ("177.87, which pays
+ * SINV-1001 in full (177.8725 is open, and the rest is a rounding
+ * difference), or an exact part of it, such as 177.86, which leaves the rest
+ * outstanding"). The words hold either way round: a return's balance is owed
+ * to the party.
  */
 export function insteadWords(
   x: { nearest: string[]; legacy?: LegacyBalance; decimals: number },
   currency: string
 ): string {
   if (!x.legacy) return nearestWords(x as InexactValue, currency);
-  const full = `exactly ${x.legacy.outstanding}, the full balance of ${x.legacy.invoice}, to settle it in full`;
+  const { invoice, outstanding, whole } = x.legacy;
+  const full = whole.length
+    ? `${whole.join(
+        ' or '
+      )}, which pays ${invoice} in full (${outstanding} is open, and the rest is a rounding difference)`
+    : `exactly ${outstanding}, the full balance of ${invoice}, to settle it in full`;
   const [a, b] = x.nearest;
   if (!a) return full;
   return `${full}, or an exact part of it, such as ${
@@ -228,7 +256,13 @@ export function legacyOf(
   if (!invoice || !outstanding || !isPesa(outstanding)) return null;
   const inexact = inexactAt(outstanding.store, decimals);
   return inexact
-    ? { invoice, outstanding: inexact.value.replace(/^-/, '') }
+    ? {
+        invoice,
+        outstanding: inexact.value.replace(/^-/, ''),
+        whole: wholeAmounts(outstanding, decimals).map((amount) =>
+          amount.round(decimals)
+        ),
+      }
     : null;
 }
 

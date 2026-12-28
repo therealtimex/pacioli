@@ -188,6 +188,9 @@ export interface GstIssue {
     | 'TAXABLE_AMOUNT_READ'
     | 'TAXABLE_AMOUNT_NO_TAX';
   message: string;
+  /** TAXABLE_AMOUNT_NO_TAX only: a supplier's bill; its amount was lower. */
+  bill?: boolean;
+  wasLower?: boolean;
   /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
    * so a page can name them in its own words. */
   line?: number;
@@ -491,6 +494,8 @@ export async function getGstRegister(
         invoice: record.name,
         code: readAnew.code,
         message: `${record.name}: ${readAnew.note}`,
+        ...(readAnew.bill ? { bill: true } : {}),
+        ...(readAnew.wasLower ? { wasLower: true } : {}),
       });
     const parts = await categoryParts(fyo, invoice, record, headOf);
     const split = allocate(fyo, parts, net, heads, other, round);

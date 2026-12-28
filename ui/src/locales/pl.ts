@@ -4937,7 +4937,7 @@ export default language({
     'invoiceNames.showAll': 'Pokaż wszystkie faktury ({count})',
     'invoiceNames.hide': 'Ukryj faktury',
     'gstF5.issue.taxableNoTax':
-      'Te faktury z Frappe Books mają rabat po podatku i nie zaksięgowano na nich GST, choć ich pozycje mają stawkę. Zapytaj księgowego, czy GST był należny. Wartości podlegające opodatkowaniu są pokazane w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało je niższe, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj ją z tą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
+      'Te faktury sprzedaży i zakupu z Frappe Books mają zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na nich GST, choć ich pozycje mają stawkę. Zapytaj księgowego, czy GST był należny od sprzedaży. Porównaj każdą fakturę zakupu z dokumentem dostawcy i zapytaj księgowego, jeśli dostawca naliczył GST. Wartości podlegające opodatkowaniu są pokazane w całości. W przypadku niektórych z nich Pacioli pokazywało tę wartość za niską od v0.4.19 aż do tej poprawki. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj ją z tą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.taxableRead':
       'Podstawa jest odczytana z GST zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny GST i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj ją z tą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.ledgerDiffers': 'Konta GST nie zgadzają się z GST z faktur. Pola 6 i 7 to obroty tych kont, więc zawierają zapisy wymienione przy uzgodnieniu. Jeśli któryś z nich nie jest GST z tego okresu, księgowy wyłącza go z pola 6 lub 7.',
@@ -7348,7 +7348,7 @@ export default language({
     'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Właściciel może nadać temu kontu numer na stronie deklaracji VAT. Wtedy będzie można sporządzić tę listę i deklarację.',
     'vat.noAccount.give': 'Przejdź do deklaracji VAT',
     'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
-    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj ją do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
+    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj go do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
     'vat.elsewhereInCost': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy. Nie odliczasz VAT. Jeśli więc jest to VAT, należy do kosztu zakupu, a nie na to konto.',
     'vat.elsewhereInCostSome': 'Nie odliczasz VAT z {invoices}. Jeśli więc jest to VAT, z tych faktur należy on do kosztu zakupu, a nie na to konto.',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
@@ -11945,6 +11945,10 @@ export default language({
       "Ten zwrot odesłał towary otrzymane z {receipt}, których faktura odjęła rabat od ich kosztu. Najpierw wróciły jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie pomniejszonej o rabat:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} niezafakturowanych po {rate}, {billed} zafakturowanych po {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} niezafakturowanych po {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} zafakturowanych po {net}',
     'receiptDiscount.back':
       "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.",
     'receiptDiscount.preview':
@@ -12254,6 +12258,23 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.taxWaited':
+      'To ostatnie rozliczenie, więc przenosi też podatek, który jeszcze czekał, z datą {date}:',
+    'countsAsPaid.taxBack':
+      'Wcześniejsze płatności przeniosły za dużo podatku, więc ten zapis przenosi też podatek z powrotem, z datą {date}:',
+    'countsAsPaid.taxMove': '{amount} z konta {from} na konto {to}',
+    'countsAsPaid.earlierMonth':
+      'Ostatnia płatność była we wcześniejszym miesiącu. Jeśli deklaracja za ten miesiąc jest już złożona, najpierw zapytaj księgowego.',
+    'countsAsPaid.needs':
+      'Po zaksięgowaniu plik tej firmy otworzy się tylko w Pacioli {needs} lub nowszej.',
     'writeOffOnto.title':
       'Ten odpis zafałszuje saldo konta',
     'writeOffOnto.cash.more':
@@ -12551,6 +12572,26 @@ export default language({
       'Są tu sprzedaże bez zwykłego podatku od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'taxLeftOut.personOnly':
       'Tę sprzedaż może zatwierdzić tylko człowiek. Pomija zwykły podatek od sprzedaży, bo klient ma oznaczenie zwolnienia, a ktoś musi sprawdzić, czy zwolnienie obejmuje ten towar.',
+    'exemptTaxed.title':
+      'Podatek od sprzedaży dla klienta ze zwolnieniem',
+    'exemptTaxed.line':
+      'wiersz {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale te wiersze mają podatek: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Te wiersze mają podatek: {lines}.',
+    'exemptTaxed.check':
+      'Czy zaświadczenie jest ważne w dniu sprzedaży i w tym stanie oraz czy obejmuje ten towar i cel, w jakim klient go kupuje? Jeśli tak, klient zapłaciłby za dużo: odrzuć sprzedaż i powiedz agentowi, które wiersze mają być bez podatku. Jeśli nie, podatek jest prawidłowy.',
+    'exemptTaxed.checkBare':
+      'Jeśli klient nie ma zaświadczenia na ten towar, podatek jest prawidłowy. Jeśli je ma, odrzuć sprzedaż, podaj jego dane agentowi i powiedz, które wiersze mają być bez podatku.',
+    'exemptTaxed.above':
+      'Klient ma oznaczenie zwolnienia, ale są tu wiersze z podatkiem od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'exemptTaxed.aboveBatch':
+      'Jest tu sprzedaż z podatkiem od sprzedaży, choć klient ma oznaczenie zwolnienia. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',
@@ -13482,6 +13523,18 @@ export default language({
       'Faktura {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Faktura zakupu {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Czy z {payment} wpłynęło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim poprosisz {party} o pieniądze.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Czy z {payment} wyszło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim znów zapłacisz {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Faktura {name} pokazuje {open} do zapłaty, ale jej suma po odjęciu rozliczeń daje {owed}. Pacioli nie wie dlaczego, więc nic nie zmieniono. Kieruj się wyciągiem rozrachunków klienta i pokaż to księgowemu.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -13502,8 +13555,10 @@ export default language({
       'Porównaj jej płatności z wyciągiem bankowym lub kasą: czy cała kwota naprawdę przeszła?',
     'openAmounts.onlyToClear':
       'Część rozliczono inaczej niż płatnością. Czy chodziło o towar lub rabat, czy tylko o zamknięcie faktury? Jeśli tylko o zamknięcie, zapytaj księgowego.',
-    'openAmounts.onAccount.entry':
-      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej ani nie płać więcej.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej pieniędzy.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie płać więcej.',
     'openAmounts.onAccount.some':
       'Na koncie {party} jest {amount} bez wskazanej faktury.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -15150,7 +15205,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'ta faktura z Frappe Books ma rabat po podatku i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Zapytaj księgowego, czy podatek był należny. Wartość podlegająca opodatkowaniu jest pokazana w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj jej wartość z tą listą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
+      'ta faktura z Frappe Books ma zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Zapytaj księgowego, czy podatek był należny. Wartość podlegająca opodatkowaniu jest pokazana w całości.',
+    'gst.issue.noTaxOnBill':
+      'ta faktura zakupu z Frappe Books ma zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Porównaj ją z dokumentem dostawcy i zapytaj księgowego, jeśli dostawca naliczył podatek. Wartość podlegająca opodatkowaniu jest pokazana w całości.',
+    'gst.issue.noTaxWasLower':
+      'Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj jej wartość z tą listą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'wartość podlegająca opodatkowaniu jest odczytana z podatku zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny podatek i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj jej wartości i podatek przy każdej stawce z tą listą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
