@@ -45,8 +45,11 @@ test('420: tax that comes back, and tax nobody can tell', async (t) => {
     /166\.65.* from IGST to CGST; 166\.65.* from IGST to SGST/.test(back.text),
     'how much'
   );
-  t.ok(back.text.includes('on a tax return'), 'and what to ask');
-  t.ok(back.text.includes('made again with the link first'));
+  t.ok(
+    back.text.includes('Not filed yet: leave both amounts in'),
+    'the return'
+  );
+  t.ok(back.text.includes('cancelled first'), 'an entry without a link');
   t.ok(back.links.includes('SINV-1013'), 'the invoice can be opened');
   t.notOk(back.text.includes('can’t tell'), 'only what there is');
 
@@ -62,7 +65,15 @@ test('420: tax that comes back, and tax nobody can tell', async (t) => {
 test('420: every sentence in every language', (t) => {
   for (const lang of LANGS)
     for (const key of [
-      ...['title', 'line', 'next', 'corrected'].map((k) => `back.${k}`),
+      ...[
+        'title',
+        'line',
+        'next',
+        'filed',
+        'without',
+        'notFiled',
+        'corrected',
+      ].map((k) => `back.${k}`),
       ...['title', 'line', 'next'].map((k) => `unknown.${k}`),
     ]) {
       const words = translate(lang, `heldTaxNotes.${key}`, {

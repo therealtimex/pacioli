@@ -12331,15 +12331,21 @@ export default language({
     'heldTaxNotes.back.line':
       '{invoices}: wcześniejsze płatności przeniosły za dużo podatku, więc ta przenosi podatek z powrotem z datą {date}: {moves}.',
     'heldTaxNotes.back.next':
-      'Czy nadwyżka była w deklaracji podatkowej? Jeśli tak, zapytaj księgowego, zanim to zatwierdzisz: może trzeba skorygować tamtą deklarację. Jeśli nie, kwota przeniesiona z powrotem też nie należy do żadnej deklaracji: pokaż ją księgowemu.',
+      'Sprawdź deklarację podatkową za miesiąc, w którym przeniesiono za dużo.',
+    'heldTaxNotes.back.filed':
+      'Złożona z tą kwotą: zapytaj księgowego, zanim to zatwierdzisz. Może trzeba skorygować tamtą deklarację.',
+    'heldTaxNotes.back.without':
+      'Złożona bez niej: kwota przeniesiona z powrotem też nie należy do żadnej deklaracji. Pokaż ją księgowemu.',
+    'heldTaxNotes.back.notFiled':
+      'Jeszcze niezłożona: zostaw obie kwoty. Jeśli obie są w tej samej deklaracji, znoszą się.',
     'heldTaxNotes.back.corrected':
-      'Jeśli księgowy już to poprawił zapisem, który nie jest powiązany z fakturą, nie zatwierdzaj. Najpierw trzeba wprowadzić tamten zapis ponownie, z powiązaniem.',
+      'Jeśli księgowy już to poprawił zapisem, który nie jest powiązany z fakturą, nie zatwierdzaj. Tamten zapis trzeba najpierw anulować, albo odwrócić, jeśli jego miesiąc jest zamknięty, i wprowadzić ponownie z powiązaniem.',
     'heldTaxNotes.unknown.title':
       'Pacioli nie wie, ile podatku jeszcze czeka',
     'heldTaxNotes.unknown.line':
-      '{invoice}: {payments} opłaca kilka faktur razem i nie podaje, ile podatku przeniesiono dla której.',
+      '{invoice}: kilka faktur opłacono razem ({payments}) i nie zapisano, ile podatku przeniesiono dla której.',
     'heldTaxNotes.unknown.next':
-      'Dlatego ten zapis może przenieść za dużo albo za mało podatku. Poproś księgowego o porównanie faktury z jej płatnościami przed złożeniem deklaracji za ten miesiąc.',
+      'Dlatego ten zapis może przenieść za dużo albo za mało podatku. Poproś księgowego o porównanie faktury z jej płatnościami przed złożeniem deklaracji za miesiąc tej płatności.',
     'countsAsPaid.one.less':
       '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
     'countsAsPaid.many.less':

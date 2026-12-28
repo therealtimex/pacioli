@@ -11767,15 +11767,21 @@ export default language({
     'heldTaxNotes.back.line':
       '{invoices}: earlier payments moved too much tax, so this moves tax back on {date}: {moves}.',
     'heldTaxNotes.back.next':
-      'Was the amount that was too much on a tax return? If it was, ask your accountant before you approve this: that return may have to be corrected. If it wasn’t, the amount moved back doesn’t belong on a return either: show it to your accountant.',
+      'Look at the tax return for the month in which too much was moved.',
+    'heldTaxNotes.back.filed':
+      'Filed with that amount: ask your accountant before you approve this. That return may have to be corrected.',
+    'heldTaxNotes.back.without':
+      'Filed without it: the amount moved back doesn’t belong on a return either. Show it to your accountant.',
+    'heldTaxNotes.back.notFiled':
+      'Not filed yet: leave both amounts in. If both are in the same return, they cancel out.',
     'heldTaxNotes.back.corrected':
-      'If your accountant has corrected it already with an entry that isn’t linked to the invoice, don’t approve this. That entry has to be made again with the link first.',
+      'If your accountant has corrected it already with an entry that isn’t linked to the invoice, don’t approve this. That entry has to be cancelled first, or reversed if its month is locked, and made again with the link.',
     'heldTaxNotes.unknown.title':
       'Pacioli can’t tell how much tax still waits',
     'heldTaxNotes.unknown.line':
-      '{invoice}: {payments} paid several invoices together and doesn’t say how much tax it moved for which.',
+      '{invoice}: several invoices were paid together with {payments}, and nothing says how much tax was moved for which.',
     'heldTaxNotes.unknown.next':
-      'So this may move too much or too little tax. Ask your accountant to compare the invoice with its payments before you file the tax return for this month.',
+      'So this may move too much or too little tax. Ask your accountant to compare the invoice with its payments before you file the tax return for the month of this payment.',
     'countsAsPaid.one.less':
       '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
     'countsAsPaid.many.less':

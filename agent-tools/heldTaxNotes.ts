@@ -30,20 +30,17 @@ const noteOf = ({ back, date, unknown }: Omit<HeldTaxNotesView, 'note'>) =>
           `Earlier payments moved too much tax, so this also moves tax back, on ${date}: ${back
             .map((x) => `${x.amount} from ${x.from} to ${x.to}`)
             .join('; ')}.`,
-          'Was the amount that was too much on a tax return? If it was, ask your accountant before you approve this: that return may have to be corrected. If it was not, the amount moved back does not belong on a return either: show it to your accountant.',
-          'If your accountant has corrected it already with an entry that is not linked to the invoice, do not approve this: that entry has to be made again with the link first.',
+          'Look at the tax return for the month in which too much was moved. Filed with that amount: ask your accountant before you approve this, that return may have to be corrected. Filed without it: the amount moved back does not belong on a return either, show it to your accountant. Not filed yet: leave both amounts in; if both are in the same return, they cancel out.',
+          'If your accountant has corrected it already with an entry that is not linked to the invoice, do not approve this: that entry has to be cancelled first, or reversed if its month is locked, and made again with the link.',
         ]
       : []),
     ...unknown.map(
       (x) =>
-        `Pacioli can't tell how much tax of ${
-          x.name
-        } still waits: ${x.payments.join(
-          ', '
-        )} settled several invoices together and doesn't say how much tax it moved for which. So this may move too much or too little. Ask your accountant to compare the invoice with its payments before a return is filed for ${date.slice(
-          0,
-          7
-        )}.`
+        `Pacioli can't tell how much tax of ${x.name} still waits: several ` +
+        `invoices were paid together with ${x.payments.join(', ')}, and ` +
+        `nothing says how much tax was moved for which. So this may move too ` +
+        `much or too little. Ask your accountant to compare the invoice with ` +
+        `its payments before the return for ${date.slice(0, 7)} is filed.`
     ),
   ].join(' ');
 
