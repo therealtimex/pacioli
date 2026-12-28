@@ -43,6 +43,7 @@ export const SEVERAL_NOTES_COMPANY = {
 const DISCOUNTS: Record<string, { head?: Any; line?: Any }> = {
   'line, percentage': { line: { itemDiscountPercent: 7.5 } },
   'line, 5%': { line: { itemDiscountPercent: 5 } },
+  'line, 10%': { line: { itemDiscountPercent: 10 } },
   'line, amount': {
     line: { setItemDiscountAmount: true, itemDiscountAmount: 1.11 },
   },
@@ -170,7 +171,45 @@ export async function buildSeveralNotes(fyo: Fyo): Promise<SeveralNotes[]> {
     }
     out.push({ schemaName, name: doc.name, what: `${what} ${how}`, notes });
   };
-  for (const what of Object.keys(DISCOUNTS))
+  const nineBack = async () => {
+    const line = (quantity: number, rate: number) => ({
+      item: 'Cloth',
+      rate: fyo.pesa(rate),
+      quantity,
+      tax: 'T9 and 9',
+      itemDiscountPercent: 10,
+    });
+    const doc = make('SalesInvoice', {
+      party: 'Sample Shop',
+      account: 'Debtors',
+      date: at('03-02'),
+      items: [line(10, 3.35), line(1, 149.95)],
+    });
+    await doc.runFormulas();
+    await doc.sync();
+    await doc.submit();
+    const notes: string[] = [];
+    for (let n = 0; n < 9; n++) {
+      const sale = (await fyo.doc.getDoc('SalesInvoice', doc.name)) as Any;
+      const note = await sale.getReturnDoc();
+      note.date = at(`03-${10 + n}`);
+      note.returnReason = 'Goods returned (test)';
+      await note.remove('items', 1);
+      await note.items[0].set('quantity', -1);
+      await note.items[0].set('rate', fyo.pesa(3.35));
+      await note.runFormulas();
+      await note.sync();
+      await note.submit();
+      notes.push(note.name);
+    }
+    out.push({
+      schemaName: 'SalesInvoice',
+      name: doc.name,
+      what: 'nine',
+      notes,
+    });
+  };
+  for (const what of Object.keys(DISCOUNTS).filter((w) => w !== 'line, 10%'))
     for (const count of [2, 3, 4]) await one('SalesInvoice', what, count);
   for (const what of ['line, percentage', 'whole, amount'])
     await one('PurchaseInvoice', what, 2);
@@ -182,6 +221,14 @@ export async function buildSeveralNotes(fyo: Fyo): Promise<SeveralNotes[]> {
     }
   // Pacioli v0.4.18 gave the second note's discount up by itself.
   await one('PurchaseInvoice', 'line, 5%', 3, '', 149.95, 'T9 and 9');
+  // 33.33 less 10% is 29.997: two of them leave 29.99 for the last, once the
+  // first is rounded (issue 133).
+  for (const schema of ['SalesInvoice', 'PurchaseInvoice'])
+    for (const tax of ['T9 and 9', ''])
+      await one(schema, 'line, 10%', 2, '', 33.33, tax);
+  // Ten pieces and one of another price, nine back: the last note, with both
+  // lines, is for the spec to make.
+  await nineBack();
   // Frappe Books' last note gave its own lines, not what the first one left.
   for (const what of ['line, 5%', 'line, all of it'])
     for (const schemaName of ['SalesInvoice', 'PurchaseInvoice'])

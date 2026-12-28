@@ -2756,6 +2756,7 @@ export abstract class Invoice extends Transactional {
 
     // Worked out by nets (netsToReturn): there, also when it is 0.
     const byNets = completion.completion.stranded !== undefined;
+    if (!byNets && (await this.postedByItsOwnRows())) return null;
     const state = newAllocation(await basesAsLines(original));
     for (const ret of earlier) {
       allocateReturnLines(state, await basesAsLines(ret));
@@ -2850,6 +2851,22 @@ export abstract class Invoice extends Transactional {
       lines,
       carve: { discount: carve, loyalty: carveLoyalty },
     };
+  }
+
+  /**
+   * Issue 133: whether it was posted by its own lines, though it ends its
+   * invoice and what was left gives the same rows. Frappe Books never took the
+   * rest: what rounding the notes before it left isn't in its taxable amount.
+   * It didn't round either, which tells its notes here. One posted here can
+   * have taken the rest, on an invoice from there.
+   */
+  async postedByItsOwnRows(): Promise<boolean> {
+    if (!this.keepsStoredAmounts || this.redeemsPoints) return false;
+    const rounded = [
+      this.grandTotal,
+      ...(this.taxes ?? []).map((tax) => tax.amount),
+    ].every((amount) => !amount || amount.eq(this.roundToMinorUnit(amount)));
+    return !rounded && !(await postedHere(this));
   }
 
   /**
