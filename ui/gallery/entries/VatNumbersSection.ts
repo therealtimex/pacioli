@@ -186,8 +186,8 @@ export default defineEntry({
     },
     {
       id: 'vi',
-      kind: 'other',
-      label: 'In Vietnamese',
+      kind: 'long',
+      label: 'In Vietnamese, with nearly all that can be said',
       alone: true,
       render: section(NUMBERS, {
         act: CHECK,

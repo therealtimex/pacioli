@@ -102,7 +102,7 @@ import {
   lineOr0,
 } from '../../vat/filedReturns';
 import { vatBeforeFirst } from '../../vat/beforeFirst';
-import { vatNumbersGiven } from '../../vat/numbersGiven';
+import { isFirstReturn, vatNumbersGiven } from '../../vat/numbersGiven';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { inDayOrder } from '../../tools/taxLedger';
 import {
@@ -1187,6 +1187,13 @@ export async function vietnam(
       /** [22] of the next return by the returns; null: by the books. */
       let chain: Units | null = null;
       const numbers = await vatNumbersGiven(fyo);
+      // Issue 419: before the first return that is known here, a listed period
+      // has no figure. What was paid by then is for those, or can be: it must
+      // not settle the later ones. So these count what comes after the first
+      // period that has a figure.
+      let noFigureBefore = false;
+      let firstFigure: { key: string; to: string } | null = null;
+      let paidEarlier = ZERO;
       /** The last period that is over, or else the one that runs. */
       const askedAt =
         [...periods].reverse().find((p) => p.to <= asOf) ?? periods[0];
@@ -1364,11 +1371,21 @@ export async function vietnam(
           queue: 'vn-vat',
         };
         const date = ruleDate(await returnDeadline(fyo, p.kind, p.to));
+        const isFirst = !!numbers && isFirstReturn(numbers, p.from, filed);
+        if (
+          noFigureBefore &&
+          (chain !== null ||
+            isFirst ||
+            (record && ended && p.from >= VAT_RETURN_FORM_FROM))
+        )
+          firstFigure ??= p;
         // Issue 419: [22] by the returns only, and none is recorded yet.
         if (numbers && !foreign && chain === null) {
-          if (numbers.firstReturnFrom === p.from) chain = ZERO;
+          if (isFirst) chain = ZERO;
           else if (record && ended) {
             due = null;
+            // Only [43] is recorded of one before the form of July 2026.
+            if (p.from < VAT_RETURN_FORM_FROM) noFigureBefore = true;
             if (p.from >= VAT_RETURN_FORM_FROM)
               putFiled(
                 p,
@@ -1384,6 +1401,7 @@ export async function vietnam(
             }
             continue;
           } else {
+            noFigureBefore = true;
             prevNet = null;
             due = null;
             // One answer does for all periods, so it is asked for once. None is
@@ -1954,8 +1972,23 @@ export async function vietnam(
           : null;
       // Issue 391: the opening is the balance the day before, so it is
       // already without what was paid or corrected by then.
-      const paidSince = ownPayments.filter((x) => x.date >= start);
-      const correctedSince = ownCorrections.filter((x) => x.date >= start);
+      const countsFrom = !noFigureBefore
+        ? start
+        : firstFigure
+        ? dayAfter(firstFigure.to)
+        : null;
+      const counts = (x: { date: string }) =>
+        countsFrom !== null && x.date >= countsFrom;
+      const paidSince = ownPayments.filter(counts);
+      const correctedSince = ownCorrections.filter(counts);
+      if (noFigureBefore) {
+        const before = (x: { date: string }) => x.date >= start && !counts(x);
+        const paidBefore = ownPayments.filter(before);
+        // What was owed at the start comes first, as always.
+        allocate(opening, [], paidBefore, ownCorrections.filter(before));
+        paidEarlier =
+          sum(paidBefore.map((x) => x.amount)) - (opening?.paid ?? ZERO);
+      }
       if (foreign) {
         const { overpaid, noDong } = allocateInTwo(
           opening,
@@ -1980,6 +2013,21 @@ export async function vietnam(
         );
         if (overpaid > ZERO)
           ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
+        const open = items.find((o) => o.amount !== null && unpaidOf(o) > ZERO);
+        if (paidEarlier > ZERO && firstFigure && open)
+          open.extra = {
+            ...open.extra,
+            ask: [
+              ...((open.extra?.ask as string[] | undefined) ?? []),
+              `${money(paidEarlier)} of VAT paid from ${start} to ${
+                firstFigure.to
+              } isn't counted here. Pacioli has no figures for the VAT before ${
+                firstFigure.key
+              }, so it takes this as paid for those periods. If a part of it was for ${
+                firstFigure.key
+              } or later, less is unpaid than shown: the Human checks with the accountant before paying.`,
+            ],
+          };
       }
       // Issue 403: what was decided for a month is lost once it isn't listed.
       const importsBefore = sum(

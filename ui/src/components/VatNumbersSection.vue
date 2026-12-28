@@ -93,6 +93,7 @@ function said(err: unknown): string {
     holder: words('holder'),
     document: words('document'),
     template: words('template'),
+    period: d.period ? name(words('period')) : '',
   });
 }
 

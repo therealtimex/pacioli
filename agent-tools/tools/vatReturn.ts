@@ -138,8 +138,7 @@ import { importVatOf } from '../vat/importVat';
 import {
   BY_CREDIT_BEFORE,
   OWNER_GIVES_NUMBER,
-  vatNumbersGiven,
-} from '../vat/numbersGiven';
+  vatNumbersGiven, isFirstReturn } from '../vat/numbersGiven';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
@@ -1496,7 +1495,8 @@ export const getVatReturnTool: ReadTool & {
     const own22 =
       numbers &&
       (ownRecord ?? filed.own)?.first.snapshot?.given.carriedForwardIn;
-    const isFirst = numbers?.firstReturnFrom === p.fromDate;
+    const isFirst =
+      !!numbers && isFirstReturn(numbers, p.fromDate, filed.all);
     const creditNotKnown = !!numbers && !isFirst && !own22;
     // No return before it that could be recorded: the direct method then.
     const nothingBefore =

@@ -44,8 +44,8 @@ export const post = async (
   return doc.name as string;
 };
 
-/** Sets it up in `fyo`, a new one. */
-export async function unnumberedCompany(
+/** The company without any document, in `fyo`, a new one. */
+export async function emptyCompany(
   fyo: Fyo,
   { dbPath = ':memory:', ...options }: Any = {}
 ): Promise<void> {
@@ -89,6 +89,14 @@ export async function unnumberedCompany(
     expenseAccount: 'Marketing Expenses',
     unit: 'Unit',
   });
+}
+
+/** With its documents. */
+export async function unnumberedCompany(
+  fyo: Fyo,
+  options: Any = {}
+): Promise<void> {
+  await emptyCompany(fyo, options);
   await post(fyo, false, '2026-03-05', 700_000);
   for (const month of MONTHS) {
     await post(fyo, true, `${month}-10`, 200_000);

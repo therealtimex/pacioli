@@ -55,6 +55,8 @@ export const RECORDED_AS: Record<string, string> = {
   tellOwner: 'set_tell_owner',
   vatCarLimit: 'set_vat_car_limit',
   vatFiled: 'set_vat_filed',
+  // Or take_back_vat_account_numbers: its own words say which.
+  vatNumbers: 'give_vat_account_numbers',
   fctTaxForPayment: 'set_fct_tax_for_payment',
   goodsPricedApart: 'set_fct_goods_priced_apart',
   foreignContractorTerms: 'set_party_foreign_contractor',
@@ -191,6 +193,22 @@ export function actInWords(
           from: type(d.from),
           to: type(d.to),
         }),
+        all: false,
+      };
+    }
+    case 'give_vat_account_numbers':
+    case 'take_back_vat_account_numbers': {
+      const { numbers } = d as {
+        numbers?: { number: string; account: string }[];
+      };
+      const one = action.startsWith('give') ? 'gets' : 'loses';
+      return {
+        words: [
+          titleOf(action, t),
+          ...(numbers ?? []).map(({ number, account }) =>
+            t(`vatNumbers.${one}`, { number, account })
+          ),
+        ].join('\n'),
         all: false,
       };
     }

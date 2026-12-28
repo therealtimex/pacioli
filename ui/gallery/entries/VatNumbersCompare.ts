@@ -27,10 +27,23 @@ export default defineEntry({
       render: shown(true),
     },
     {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Keyboard focus on what opens the rest',
+      focus: 'summary',
+      render: shown(false),
+    },
+    {
       id: 'vi',
       kind: 'other',
       label: 'In Vietnamese',
       render: shown(true, 'vi'),
     },
   ],
+  notApplicable: {
+    disabled: 'It only opens and closes; it can always.',
+    loading: 'It asks for nothing, so it is there at once.',
+    error: 'It asks for nothing and saves nothing.',
+    long: 'Its words are always the same, and hold no name or amount.',
+  },
 });

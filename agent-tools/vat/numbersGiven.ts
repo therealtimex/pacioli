@@ -25,6 +25,9 @@ export interface VatNumbersGiven {
   numbers: { number: string; account: string }[];
 }
 
+/** What the act keeps of itself. */
+type Its = Partial<VatNumbersGiven> & { filedReturn?: string };
+
 /**
  * The last such act, or null; what an earlier one said holds until another
  * says otherwise. Read from the history without its signature: a row that
@@ -50,18 +53,30 @@ export async function vatNumbersGiven(
     numbers: [],
   };
   for (const row of rows) {
-    let its: Partial<VatNumbersGiven> | null = null;
+    let its: Its | null = null;
     try {
-      its = JSON.parse(row.detail ?? '{}') as Partial<VatNumbersGiven>;
+      its = JSON.parse(row.detail ?? '{}') as Its;
     } catch {
       // Not to be read: only that there was one.
     }
     if (typeof its?.firstReturnFrom === 'string')
       out.firstReturnFrom = its.firstReturnFrom;
+    // A last filed return was given with it: so there was one before.
+    else if (its?.filedReturn) out.firstReturnFrom = null;
     if (Array.isArray(its?.numbers)) out.numbers.push(...its!.numbers);
   }
   return out;
 }
+
+/**
+ * Whether the return from `from` on is the company's first, whose [22] is 0:
+ * as the owner said, and no earlier one is recorded as filed.
+ */
+export const isFirstReturn = (
+  numbers: Pick<VatNumbersGiven, 'firstReturnFrom'>,
+  from: string,
+  filed: { to: string }[]
+) => numbers.firstReturnFrom === from && !filed.some((x) => x.to < from);
 
 /** The lines that go by the credit from before. */
 export const BY_CREDIT_BEFORE = ['22', '40a', '40', '41', '43'];

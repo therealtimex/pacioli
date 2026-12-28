@@ -4616,6 +4616,7 @@ async function handleDrafting(
           filingFrequency?.changed ||
           fctTaxLink?.changed ||
           carLimit?.changed ||
+          vatNumbers?.changed ||
           fctTerms?.changed ||
           related?.changed ||
           vndRates?.changed ||
@@ -4676,6 +4677,7 @@ async function handleDrafting(
         fctChoices?.actionId ??
         fctByMonth?.actionId ??
         filingFrequency?.actionId ??
+        vatNumbers?.actionId ??
         fctTerms?.actionId ??
         related?.actionId ??
         statementRates?.actionId ??
@@ -4733,6 +4735,7 @@ async function handleDrafting(
         fctChoices?.actionId,
         fctByMonth?.actionId,
         filingFrequency?.actionId,
+        vatNumbers?.actionId,
         fctTerms?.actionId,
         related?.actionId,
         statementRates?.actionId,

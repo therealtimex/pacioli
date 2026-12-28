@@ -44,7 +44,13 @@ import {
 import { companyCopy, refuseReadOnlyCopy } from '../companyCopy';
 import { needVersion, VAT_NUMBERS_NEED } from '../needVersion';
 import { VatBeforeFirst, vatBeforeFirst } from './beforeFirst';
-import { setVatFiled, vatFiledInput, vatFiledPage } from './setVatFiled';
+import { filedReturns } from './filedReturns';
+import {
+  isOtherPeriod,
+  setVatFiled,
+  vatFiledInput,
+  vatFiledPage,
+} from './setVatFiled';
 
 const KEY = 'vatNumbers';
 const NOTHING = 'Nothing was saved.';
@@ -568,6 +574,7 @@ async function bringsOf(
   input: VatNumbersInput
 ): Promise<Brings> {
   const first = firstFrom(input);
+  await checkFirst(fyo, input);
   // With the account that has the other number already.
   const accounts = [
     ...chosen.map((c) => c.account.name),
@@ -624,6 +631,30 @@ function firstFrom(input: VatNumbersInput): string | null {
       'Give the last filed return, or say that none was filed, not both.'
     );
   return vatPeriod(input.firstReturn).fromDate;
+}
+
+/** "None was filed yet" has to fit what is saved here. */
+async function checkFirst(fyo: Fyo, input: VatNumbersInput): Promise<void> {
+  const period = input.firstReturn;
+  if (!period) return;
+  const { fromDate, toDate } = vatPeriod(period);
+  if (await isOtherPeriod(fyo, fromDate, toDate))
+    throw refuse(
+      'firstReturn',
+      'NOT_A_PERIOD',
+      `By the filing frequency that is saved, ${period} isn't a period this company files for.`,
+      { period }
+    );
+  const before = (await filedReturns(fyo)).all.filter((x) => x.to < fromDate);
+  if (before.length)
+    throw refuse(
+      'firstReturn',
+      'FILED_BEFORE',
+      `The return for ${
+        before[before.length - 1].period
+      } is recorded as filed, so ${period} isn't the first. Give the last filed return, or take that record back first if it is wrong.`,
+      { period: before[before.length - 1].period }
+    );
 }
 
 /** The accounts themselves, each by its own checks. */
@@ -817,6 +848,7 @@ export async function giveVatNumbers(
     // Not in the preview: that is undone, but not in the settings in memory.
     if (!input.takeBack) await needVersion(fyo, VAT_NUMBERS_NEED);
     return {
+      changed: true,
       actionId,
       numbers: chosen.map((c) => ({
         number: c.number,

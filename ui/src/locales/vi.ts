@@ -4090,6 +4090,8 @@ export default language({
     'vatNumbers.refused.REQUEST_WAITS': '{document} dùng tài khoản {account} và đang chờ duyệt. Hãy duyệt hoặc từ chối trước, rồi quay lại. Chưa có gì được lưu.',
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} mang số hiệu {number} và đang được dùng, mà hai tài khoản không thể có cùng một số hiệu. Hãy hỏi kế toán thuế GTGT nên ở tài khoản nào. Chưa có gì được lưu.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Mẫu thuế {template} chuyển thuế GTGT vào hoặc ra khỏi {account} khi hóa đơn được thanh toán. Việc gán số hiệu cho tài khoản như vậy chưa được thử. Hãy hỏi kế toán. Chưa có gì được lưu.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'Theo kỳ kê khai đã lưu, bạn không nộp tờ khai cho kỳ {period}. Hãy chọn tháng hoặc quý mà bạn kê khai. Chưa lưu gì.',
+    'vatNumbers.refused.FILED_BEFORE': 'Tờ khai kỳ {period} đã được ghi nhận là đã nộp, nên trước đó đã có tờ khai. Hãy cho biết tờ khai nộp gần nhất. Nếu ghi nhận đó sai, hãy hủy bản ghi đó trước, ở tờ khai của kỳ đó. Chưa lưu gì.',
     'vatNumbers.refused.STATE_CHANGED': 'Sổ đã thay đổi kể từ khi phần này được hiện. Phần dưới đã được đọc lại: hãy kiểm tra lần nữa rồi đồng ý. Chưa có gì được lưu.',
     'vatNumbers.refused.meanwhile': 'Số hiệu đã được thay đổi trong lúc đó, chẳng hạn ở một cửa sổ khác. Phần này hiện số hiệu đang có. Chưa có gì được lưu.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
@@ -15493,6 +15495,8 @@ export default language({
       'Đã ghi việc gia hạn thuế suất GTGT 8%',
     'settings.log.action.set_vat_car_limit':
       'Đã trả lời về ô tô vượt mức khấu trừ thuế GTGT',
+    'settings.log.action.give_vat_account_numbers': 'Đã gán số hiệu tài khoản thuế GTGT',
+    'settings.log.action.take_back_vat_account_numbers': 'Đã gỡ số hiệu tài khoản thuế GTGT',
     'settings.log.action.set_vat_filed': 'Đã ghi nhận tờ khai thuế GTGT như đã nộp',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',
     'settings.log.action.set_cooperative_revenue_choice': 'Đã lưu lựa chọn thuế TNDN trên doanh thu của hợp tác xã',

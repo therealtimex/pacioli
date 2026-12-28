@@ -4191,6 +4191,8 @@ export default language({
     'vatNumbers.refused.REQUEST_WAITS': '{document} uses {account} and waits for approval. Approve or reject it first, then come back. Nothing was saved.',
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} has the number {number} and is in use, and two accounts can’t have one number. Ask your accountant which of the two should have the VAT. Nothing was saved.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'The tax template {template} moves VAT to or from {account} when an invoice is paid. Giving such an account a number hasn’t been tried yet. Ask your accountant. Nothing was saved.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'By your saved filing frequency, you don’t file for {period}. Choose the month or quarter that you file for. Nothing was saved.',
+    'vatNumbers.refused.FILED_BEFORE': 'The return for {period} is recorded as filed, so there was one before. Say which return you filed last. If that record is wrong, take it back first on its return. Nothing was saved.',
     'vatNumbers.refused.STATE_CHANGED': 'The books changed since this was shown. It is read again below: check it once more, then say yes. Nothing was saved.',
     'vatNumbers.refused.meanwhile': 'The numbers were changed meanwhile, for example in another window. You see them here as they are now. Nothing was saved.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
@@ -15796,6 +15798,8 @@ export default language({
       '8% VAT rate extension recorded',
     'settings.log.action.set_vat_car_limit':
       'Answered about a car over the VAT limit',
+    'settings.log.action.give_vat_account_numbers': 'Gave accounts their numbers for VAT',
+    'settings.log.action.take_back_vat_account_numbers': 'Took the numbers for VAT back from accounts',
     'settings.log.action.set_vat_filed': 'Recorded a VAT return as filed',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',
     'settings.log.action.set_cooperative_revenue_choice': 'Cooperative revenue tax choices saved',

@@ -30,6 +30,7 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { dateToISO } from '../money';
 import { returnDeadline } from '../returnDeadline';
+import { timeOfAct } from '../recordedAct';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
 import { AgentCallStore } from '../store';
@@ -173,6 +174,23 @@ interface Ground {
   before: string | null;
 }
 
+type Stretches = Awaited<ReturnType<typeof savedFiling>>['stretches'];
+/** Whether the company files other periods then, by what is saved. */
+const otherPeriod = (stretches: Stretches, from: string, to: string) => {
+  const months = [from.slice(0, 7), to.slice(0, 7)] as const;
+  const saved = filingPeriods(stretches, ...months);
+  return (
+    !!stretchAt(stretches, months[0]) &&
+    !(
+      saved.length === 1 &&
+      saved[0].from === months[0] &&
+      saved[0].to === months[1]
+    )
+  );
+};
+export const isOtherPeriod = async (fyo: Fyo, from: string, to: string) =>
+  otherPeriod((await savedFiling(fyo)).stretches, from, to);
+
 async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
   if (
     fyo.singles.SystemSettings?.countryCode !== 'vn' ||
@@ -193,8 +211,6 @@ async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
   })) as { date: unknown }[];
   const booksFrom = first ? dateToISO(first.date) : null;
   const { stretches } = await savedFiling(fyo);
-  const months = [from.slice(0, 7), to.slice(0, 7)] as const;
-  const saved = filingPeriods(stretches, ...months);
   const eve = dayBefore(from);
   const [last] = filingPeriods(stretches, eve.slice(0, 7), eve.slice(0, 7));
   return {
@@ -210,13 +226,7 @@ async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
     overlaps:
       filed.all.find((x) => x.period !== period && x.from <= to && x.to >= from)
         ?.period ?? null,
-    notAPeriod:
-      !!stretchAt(stretches, months[0]) &&
-      !(
-        saved.length === 1 &&
-        saved[0].from === months[0] &&
-        saved[0].to === months[1]
-      ),
+    notAPeriod: otherPeriod(stretches, from, to),
     before:
       booksFrom && booksFrom <= eve
         ? (last ? last.months === 3 : kind === 'quarter')
@@ -243,7 +253,7 @@ async function keptNow(fyo: Fyo): Promise<KeptAt> {
   })) as { name: unknown }[];
   return {
     v: 1,
-    at: new Date().toISOString(),
+    at: timeOfAct(),
     pacioli: packageJson.pacioliVersion,
     ledgerUpTo: Number(last?.name ?? 0),
   };

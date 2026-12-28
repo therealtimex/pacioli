@@ -4437,6 +4437,8 @@ export default language({
     'vatNumbers.refused.REQUEST_WAITS': '{document} używa konta {account} i czeka na zatwierdzenie. Najpierw zatwierdź lub odrzuć ten dokument, potem wróć. Nic nie zapisano.',
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} ma numer {number} i jest w użyciu, a dwa konta nie mogą mieć jednego numeru. Zapytaj księgowego, na którym z nich ma być VAT. Nic nie zapisano.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Szablon podatku {template} przenosi VAT na konto {account} lub z niego, gdy faktura zostaje zapłacona. Nadawanie numeru takiemu kontu nie zostało jeszcze sprawdzone. Zapytaj księgowego. Nic nie zapisano.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'Według zapisanej częstotliwości nie składasz deklaracji za okres {period}. Wybierz miesiąc lub kwartał, za który składasz. Nic nie zapisano.',
+    'vatNumbers.refused.FILED_BEFORE': 'Deklaracja za okres {period} jest zapisana jako złożona, więc wcześniej jakaś była. Podaj ostatnią złożoną deklarację. Jeśli ten zapis jest błędny, najpierw cofnij go przy tej deklaracji. Nic nie zapisano.',
     'vatNumbers.refused.STATE_CHANGED': 'Księgi zmieniły się, odkąd to pokazano. Poniżej odczytano je ponownie: sprawdź jeszcze raz i potwierdź. Nic nie zapisano.',
     'vatNumbers.refused.meanwhile': 'Numery zmieniono w międzyczasie, na przykład w innym oknie. Tu widzisz je takie, jakie są teraz. Nic nie zapisano.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
@@ -16520,6 +16522,8 @@ export default language({
       'Zapisano przedłużenie stawki VAT 8%',
     'settings.log.action.set_vat_car_limit':
       'Odpowiedziano o samochodzie powyżej limitu odliczenia VAT',
+    'settings.log.action.give_vat_account_numbers': 'Nadano kontom numery VAT',
+    'settings.log.action.take_back_vat_account_numbers': 'Odebrano kontom numery VAT',
     'settings.log.action.set_vat_filed': 'Zapisano deklarację VAT tak, jak ją złożono',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
     'settings.log.action.set_cooperative_revenue_choice': 'Zapisano wybory dotyczące podatku dochodowego spółdzielni od przychodów',
