@@ -121,13 +121,10 @@ async function loadTrialBalance(
     );
   }
   const index = await loadAccountIndex(fyo);
-  const codeOfName = new Map<string, string>();
-  for (const [code, infos] of index.byCode)
-    for (const a of infos) codeOfName.set(a.name, code);
   const existing = new Map<string, string | null>();
   for (const [code, infos] of index.byCode) {
     const parent = infos[0].parentAccount;
-    existing.set(code, parent ? codeOfName.get(parent) ?? null : null);
+    existing.set(code, parent ? index.all.get(parent)?.code ?? null : null);
   }
   return {
     parsed,

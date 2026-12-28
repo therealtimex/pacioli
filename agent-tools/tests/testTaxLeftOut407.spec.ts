@@ -16,7 +16,7 @@
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import test from 'tape';
 import { decideBatch, describeBatch, getBatch } from '../batches';
-import { decideApproval } from '../approvals';
+import { decideApproval, describeApproval, getApproval } from '../approvals';
 import { noteExemptions } from '../exemptionMoved';
 import { invokeAgentTool } from '../invoke';
 import { company, DAY, refusal, rule, TOKEN } from './rulesCompany359';
@@ -829,5 +829,59 @@ test('a copy and a recurring sale: the usual tax; a line stored without one stay
   await c.decide(id);
   await c.post(name);
   t.deepEqual(await c.stored(name), [300, [null], true], 'posted as approved');
+  await c.fyo.close();
+});
+
+test('lines with sales tax are named too, and a Delegate may approve them', async (t) => {
+  const c = await us();
+  await c.mark(true, 'EX-1');
+  const see = async (id: string) =>
+    describeApproval(c.fyo, (await getApproval(c.fyo, id))!, {
+      checkCurrent: true,
+    } as Any) as Any;
+  const ITS = { customer: 'Buyer', certificate: 'EX-1' };
+  const bolts = { line: 1, item: 'Bolts', tax: 'FL 6%' };
+  const one = await c.draft(['Bolts', 'FL 6%'], ['Bare', null]);
+  const id = await c.ask(one);
+  t.deepEqual(
+    (await see(id)).exemptTaxed,
+    { ...ITS, lines: [bolts] },
+    'the line, its tax and the certificate'
+  );
+  t.notOk('taxLeftOut' in (await see(id)), 'nothing was left out');
+
+  const mixed = await c.draft(['Shelf', null], ['Bolts', 'FL 6%']);
+  const both = await see(await c.ask(mixed));
+  t.equal(both.taxLeftOut?.lines[0].line, 1, 'one line without its tax');
+  t.equal(both.exemptTaxed?.lines[0].line, 2, 'and one with it');
+
+  const zero = await see(await c.ask(await c.draft(['Zero', 'FL 0%'])));
+  t.notOk('exemptTaxed' in zero, 'at 0%: no tax is charged');
+
+  await c.mark(false);
+  const now = await see(id);
+  t.equal(now.effectiveStatus, 'stale', 'the page says that it is another now');
+  t.notOk('exemptTaxed' in now, 'not exempt any more: nothing about too much');
+  await c.mark(true, 'EX-1');
+
+  const names = [
+    await c.draft(['Bolts', 'FL 6%']),
+    await c.draft(['Bolts', 'FL 6%']),
+  ];
+  const batch = await c.batch(...names);
+  const page = async () =>
+    describeBatch(c.fyo, (await getBatch(c.fyo, batch))!, {
+      checkCurrent: true,
+    } as Any) as Any;
+  t.deepEqual(
+    (await page()).exemptsTaxed,
+    names.map((name) => ({
+      ...{ schemaName: SI, name },
+      ...{ ...ITS, lines: [bolts] },
+    })),
+    'in a batch, each by its sale'
+  );
+  t.equal((await c.decided(batch, 'delegate')).batch.status, 'approved');
+  t.notOk('exemptsTaxed' in (await page()), 'decided: nothing left to ask');
   await c.fyo.close();
 });

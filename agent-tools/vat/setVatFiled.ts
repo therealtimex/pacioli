@@ -220,6 +220,23 @@ interface Ground {
   before: string | null;
 }
 
+type Stretches = Awaited<ReturnType<typeof savedFiling>>['stretches'];
+/** Whether the company files other periods then, by what is saved. */
+const otherPeriod = (stretches: Stretches, from: string, to: string) => {
+  const months = [from.slice(0, 7), to.slice(0, 7)] as const;
+  const saved = filingPeriods(stretches, ...months);
+  return (
+    !!stretchAt(stretches, months[0]) &&
+    !(
+      saved.length === 1 &&
+      saved[0].from === months[0] &&
+      saved[0].to === months[1]
+    )
+  );
+};
+export const isOtherPeriod = async (fyo: Fyo, from: string, to: string) =>
+  otherPeriod((await savedFiling(fyo)).stretches, from, to);
+
 export async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
   if (
     fyo.singles.SystemSettings?.countryCode !== 'vn' ||
@@ -240,8 +257,6 @@ export async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
   })) as { date: unknown }[];
   const booksFrom = first ? dateToISO(first.date) : null;
   const { stretches } = await savedFiling(fyo);
-  const months = [from.slice(0, 7), to.slice(0, 7)] as const;
-  const saved = filingPeriods(stretches, ...months);
   const eve = dayBefore(from);
   const [last] = filingPeriods(stretches, eve.slice(0, 7), eve.slice(0, 7));
   return {
@@ -257,13 +272,7 @@ export async function groundOf(fyo: Fyo, period: string): Promise<Ground> {
     overlaps:
       filed.all.find((x) => x.period !== period && x.from <= to && x.to >= from)
         ?.period ?? null,
-    notAPeriod:
-      !!stretchAt(stretches, months[0]) &&
-      !(
-        saved.length === 1 &&
-        saved[0].from === months[0] &&
-        saved[0].to === months[1]
-      ),
+    notAPeriod: otherPeriod(stretches, from, to),
     before:
       booksFrom && booksFrom <= eve
         ? (last ? last.months === 3 : kind === 'quarter')
@@ -494,6 +503,8 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
   const most = companyCurrency(fyo) === 'VND' ? mostNamed(snapshot) : null;
   return {
     net: money(line('36') - line('22') - line('39a')),
+    /** [22] isn't known here (issue 419): the owner gives it; \`net\` is without. */
+    ...(snapshot.lines['22'] ? {} : { asks22: true }),
     /** Of it, VAT paid at customs that Pacioli's own [24a] has. */
     ...(line('24a') !== ZERO ? { own24a: money(line('24a')) } : {}),
     asks: await askedLines(fyo, g, snapshot),
@@ -1100,6 +1111,13 @@ export async function setVatFiled(
         snapshot = own?.snapshot ?? null;
         late = own?.late ?? [];
       }
+      if (snapshot && !snapshot.lines['22'])
+        throw refuse(
+          'carriedForwardIn',
+          "The books don't say what this return had in [22], as the accounts for VAT got their numbers late. Give [22] as filed, 0 if there was none.",
+          'VALIDATION_ERROR',
+          { reason: 'CREDIT_BEFORE_NOT_KNOWN' }
+        );
       // The same [24a] as before has the same slips, whatever came since.
       const known = follows && slipsKnown(follows);
       if (snapshot && known && figures['24a'] === follows?.figures['24a'])

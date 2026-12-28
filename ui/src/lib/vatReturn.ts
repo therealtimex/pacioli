@@ -19,8 +19,8 @@ export interface VatReturnIndicator {
   id: string;
   /** The form's printed label (Vietnamese). */
   label: string;
-  /** An amount as a decimal string; [21] is true/false. */
-  value: string | boolean;
+  /** An amount as a decimal string; [21] is true/false; null: not known. */
+  value: string | boolean | null;
   /** The printed formula, when the form computes the line. */
   formula?: string;
   /** [32]/[33]: "secondary" when 8% sales are in them (see reducedRate). */
@@ -336,7 +336,8 @@ export interface VatReturn extends VatFctPart {
   /** Issue 258: sales of two periods, and goods without an invoice. */
   salesAcross?: SalesAcrossPeriods;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
-  notFilled: { ids: string[]; why: string }[];
+  /** `nothingBefore`: no return before it that could be recorded (419). */
+  notFilled: { ids: string[]; why: string; nothingBefore?: boolean }[];
   ledger: VatReturnLedgerTie;
   issues: VatReturnIssue[];
   note?: string;
@@ -651,8 +652,11 @@ export const accountCodes = (account: string, others: string[] = []) =>
   [account, ...others].map(accountCode).join(' + ');
 
 /** A "not filled" entry's words, by its first indicator. */
-export const notFilledKey = (ids: string[]) =>
-  `vatReturn.notFilled.${ids[0] ?? ''}`;
+export const notFilledKey = (ids: string[], nothingBefore = false) =>
+  // Issue 419: with the lines that go by it.
+  ids[0] === '22' && ids.length > 1
+    ? `vatReturn.notFilled.${nothingBefore ? '22nothingBefore' : '22notKnown'}`
+    : `vatReturn.notFilled.${ids[0] ?? ''}`;
 
 /**
  * issue 128 (task fc1): a tie difference that credits 33311 on a
@@ -694,7 +698,7 @@ export function vatReturnCsv(r: VatReturn, notices: string[] = []): string {
     ...r.indicators.map((i) => [
       `[${i.id}]`,
       i.label,
-      typeof i.value === 'boolean' ? (i.value ? 'x' : '') : i.value,
+      typeof i.value === 'boolean' ? (i.value ? 'x' : '') : i.value ?? '',
       i.basis === 'secondary' ? 'secondary' : '',
     ]),
   ];

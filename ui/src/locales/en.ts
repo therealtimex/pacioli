@@ -3811,6 +3811,10 @@ export default language({
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
     "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
+    'vatReturn.notFilled.22notKnown':
+      "are empty: the accounts for VAT got their numbers late, so your books can't say what your last return had in [43]. Record the return for the period before this one as filed, then they are worked out.",
+    'vatReturn.notFilled.22nothingBefore': 'are empty: the accounts for VAT got their numbers late, so your books can’t say what goes into [22]. You weren’t on the deduction method in the period before this one, so there is no 01/GTGT return for it. Ask your accountant for [22]: usually it is 0.',
+    'vatReturn.notKnown': 'Not known yet',
     'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for [43] of the return for the period just before this one, as first filed, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
@@ -3826,6 +3830,7 @@ export default language({
       'From the ledger ({accounts} less {output} the day before the period)',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
     'vatReturn.source.ledger.owner': 'From your books, the day before the period',
+    'vatReturn.source.first': 'Your first return, so 0',
     'vatReturn.source.stated': 'As stated',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
@@ -3997,6 +4002,7 @@ export default language({
     'vatFiled.onAgain': 'Filed again on {date}',
     'vatFiled.first': 'First return, filed on {date}',
     'vatFiled.by': 'Recorded by {who}.',
+    'vatFiled.line.22': 'Brought forward [22]',
     'vatFiled.line.40': 'To pay [40]',
     'vatFiled.line.40b': 'Set off for an investment project [40b]',
     'vatFiled.line.43': 'Carried forward [43]',
@@ -4157,6 +4163,96 @@ export default language({
     'vatFiled.leftOut':
       'The record saved before can’t be used any more. Record the return again. Before that, write down what was entered or cancelled after it was filed, and which later return has it in [37] or [38], if any. Pacioli doesn’t name it any more afterwards. Show it to your accountant.',
     'vatFiled.reason': 'A filed return, on the VAT return page',
+    'vatNumbers.title': 'Your accounts for VAT',
+    'vatNumbers.ownerOnly': 'No account here has the number that Pacioli reads VAT from. The owner can give your accounts their numbers on this page.',
+    'vatNumbers.intro': 'Pacioli reads VAT from two accounts by their numbers: 33311 for VAT on sales, 1331 for VAT on purchases. Your VAT is on accounts without a number, as in a file from Frappe Books. Say which accounts they are, and the VAT lists and this return can be made. The names stay, and nothing is posted.',
+    'vatNumbers.introDirect': 'Pacioli reads VAT from two accounts by their numbers: 33311 for VAT on sales, 1331 for VAT on purchases. Your VAT is on accounts without a number, as in a file from Frappe Books. Say which accounts they are, and the VAT lists can be made. The names stay, and nothing is posted.',
+    'vatNumbers.start': 'Choose the accounts',
+    'vatNumbers.none': 'No account without a number has tax from a posted invoice or bill. So there is nothing to choose here.',
+    'vatNumbers.both': '{account} has the VAT of both sales and purchases. An account can have one number only, so it can’t get one here.',
+    'vatNumbers.bothWay': 'Ask your accountant for two new accounts with the numbers 33311 and 1331, and two new tax templates, used from the first day of a month, or of a quarter if you file by the quarter. Once the return for the period before that is filed, the accountant moves the credit in its [43] from {account} to the new 1331, or the tax it has to pay to the new 33311, dated the last day of that period.',
+    'vatNumbers.which.33311': 'Which account has the VAT on your sales? (33311)',
+    'vatNumbers.which.1331': 'Which account has the VAT on your purchases? (1331)',
+    'vatNumbers.noAccount.33311': 'No account without a number has tax on posted sales. Without an account with the number 33311 there is still no return.',
+    'vatNumbers.noAccount.1331': 'No account without a number has tax on posted bills. Without an account with the number 1331 there is still no return.',
+    'vatNumbers.choose': 'Choose…',
+    'vatNumbers.needed': 'Choose an account.',
+    'vatNumbers.sales.one': 'It has the tax of {count} posted sale.',
+    'vatNumbers.sales.other': 'It has the tax of {count} posted sales.',
+    'vatNumbers.bills.one': 'It has the tax of {count} posted bill.',
+    'vatNumbers.bills.other': 'It has the tax of {count} posted bills.',
+    'vatNumbers.others': 'It also has amounts that aren’t the tax of a sale or a bill, such as payments and journal entries:',
+    'vatNumbers.otherYear.one': '{year}: {count} document, {amount} (credit less debit)',
+    'vatNumbers.otherYear.other': '{year}: {count} documents, {amount} (credit less debit)',
+    'vatNumbers.allVat': 'Is all of this VAT? If import tax, special consumption tax or a penalty is there too, ask your accountant first.',
+    'vatNumbers.allVatOnly': 'Is all of this VAT, and not another tax, such as special consumption tax?',
+    'vatNumbers.next': 'Continue',
+    'vatNumbers.back': 'Back',
+    'vatNumbers.lastTitle': 'Your last filed VAT return',
+    'vatNumbers.last': 'Which VAT return (01/GTGT) did you file last?',
+    'vatNumbers.lastWhy': 'The next return starts from the credit in [43] of that one. Pacioli can’t take it from the books here: a refund, for example, can be on another account. It doesn’t matter which program it was made with.',
+    'vatNumbers.last.filed': 'I choose it and enter its figures',
+    'vatNumbers.last.none': 'None was ever filed, by anyone or with any program',
+    'vatNumbers.last.unknown': 'I don’t have it now. Leave [22], [40] and [43] empty',
+    'vatNumbers.neededLast': 'Choose one of these.',
+    'vatNumbers.lastPeriod': 'Period of that return',
+    'vatNumbers.firstPeriod': 'Period of your first return',
+    'vatNumbers.neededPeriod': 'Choose the period.',
+    'vatNumbers.formOf': 'The return for {period}, as you filed it:',
+    'vatNumbers.recorded': 'This return is recorded already, filed on {date}. So nothing more is needed about it.',
+    'vatNumbers.check': 'Check before you say yes',
+    'vatNumbers.checkBack': 'Check before you take the numbers back',
+    'vatNumbers.gets': '{account} gets the number {number}.',
+    'vatNumbers.loses': '{account} loses the number {number}.',
+    'vatNumbers.has': '{account} got the number {number} on this page.',
+    'vatNumbers.replaces': '{account} has the number {number} now. Nothing ever used that account, so it is deleted.',
+    'vatNumbers.changes': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position (lines 181 and 313) have this VAT, for every month at once. No posted document changes, and nothing is posted.',
+    'vatNumbers.changesBack': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position don’t have this VAT any more, for every month at once. No posted document changes, and nothing is posted.',
+    'vatNumbers.sameCode': 'These accounts have {number} only in their names: {others}. What is posted on them stays there. But from then on, {number} alone means {account}, for example when your agent makes an entry or imports a file.',
+    'vatNumbers.sameCodeBack': 'From then on, {number} alone no longer means {account}. These accounts have it in their names: {others}.',
+    'vatNumbers.notCounted': 'There is also tax from posted sales or bills on: {others}. Pacioli won’t count it as VAT, as these accounts get no number. If it is VAT, ask your accountant before you say yes.',
+    'vatNumbers.intoCost': 'You can’t deduct the VAT on what you buy now. So from then on, the VAT of a new bill goes into its cost, and not on {account}.',
+    'vatNumbers.intoCostBack': 'You can’t deduct the VAT on what you buy now. While the account has its number, that VAT goes into the cost of a new bill. From then on it goes on {account} again.',
+    'vatNumbers.askAgain': 'Approved, but not posted yet, so to be approved again: {documents}.',
+    'vatNumbers.withReturn': 'In the same step, your return for {period} is recorded as filed on {date}, with {amount} in [43]. The next return starts from it.',
+    'vatNumbers.withFirst': 'Your first return is for {period}, and its [22] is 0.',
+    'vatNumbers.beforeFirst': 'You say that {period} is your first return. The books have VAT before it: {sales} on sales, {bills} on purchases. A return is due for each of those periods too, also without tax to pay. Ask your accountant soon: tax can be missing, and interest runs for each day.',
+    'vatNumbers.withNothing': '[22], [40] and [43] stay empty in the return and the tax calendar until your last filed return is recorded.',
+    'vatNumbers.recordStays': 'The returns you recorded as filed stay recorded.',
+    'vatNumbers.months': 'VAT of posted sales and bills, by month (đồng)',
+    'vatNumbers.onSales': 'On sales',
+    'vatNumbers.onBills': 'On purchases',
+    'vatNumbers.notDeducted.one': '{count} of these bills is from a time when you couldn’t deduct its VAT: {amount}. That VAT belongs in the cost, and it is no part of your credit. Ask your accountant to move it.',
+    'vatNumbers.notDeducted.other': '{count} of these bills are from a time when you couldn’t deduct their VAT: {amount}. That VAT belongs in the cost, and it is no part of your credit. Ask your accountant to move it.',
+    'vatNumbers.liability': '{account} is among the liabilities. That is no obstacle: the lists, the return and line 181 are right. Only the ordinary balance sheet shows it as a negative liability.',
+    'vatNumbers.filedMonths': 'You may have filed returns for some of these months. The figures here are Pacioli’s, not what you filed.',
+    'vatNumbers.copyFirst': 'Before you begin, stop Pacioli, copy its whole data folder and start Pacioli again. Then come back to this page. Once the numbers are saved, older versions of Pacioli can’t open this company, and that copy is the only way back to one.',
+    'vatNumbers.compareAfter': 'After this, compare them with the returns you filed.',
+    'vatNumbers.compareHow': 'How to compare, and what to do if something is different',
+    'vatNumbers.compare': 'After this, open the return for each period since July 2026 and compare [23] to [36] with the one you filed. For earlier periods, compare the lists of sales and purchases. Is something different? Show it to your accountant before you change or file anything.',
+    'vatNumbers.compareNow': 'Open the return for each period since July 2026 and compare [23] to [36] with the one you filed. For earlier periods, compare the lists of sales and purchases. Is something different? Show it to your accountant before you change or file anything.',
+    'vatNumbers.compareLater': 'Compare with the returns you filed',
+    'vatNumbers.tooLittle': 'The return had too little tax to pay: ask soon. It usually needs a supplementary return for that period, and interest runs for each day.',
+    'vatNumbers.tooMuch': 'It had too much tax, or only the credit in [43] was wrong: that usually goes into a later return.',
+    'vatNumbers.same': 'If they are the same, there is nothing to do.',
+    'vatNumbers.olderVersion': 'After this, only Pacioli v{version} or later opens this company, also after you take the numbers back.',
+    'vatNumbers.give.one': 'Give it this number',
+    'vatNumbers.give.other': 'Give them these numbers',
+    'vatNumbers.takeBack.one': 'Take the number back',
+    'vatNumbers.takeBack.other': 'Take the numbers back',
+    'vatNumbers.saved': 'Saved. Nothing was posted.',
+    'vatNumbers.takenBack': 'Taken back. Nothing was posted.',
+    'vatNumbers.reason': 'Accounts for VAT, on the VAT return page',
+    'vatNumbers.cannot.VAT_METHOD_NOT_SAVED': 'Before you give your accounts their numbers, save your VAT method and the day it holds from. Whether the VAT of a bill can be deducted goes by it.',
+    'vatNumbers.cannot.OWN_VAT_RULE': 'This company pays VAT by the rule for its own kind, not by the method that these accounts are for. Giving them numbers here hasn’t been tried yet, so it isn’t offered.',
+    'vatNumbers.cannot.NOT_IN_DONG': 'These books aren’t in đồng. Giving accounts their numbers there hasn’t been tried yet, so it isn’t offered. Ask your accountant for two new accounts with the numbers 33311 and 1331, and two new tax templates, used from the first day of a month, or of a quarter if you file by the quarter. Once the return for the period before that is filed, the accountant moves the credit in its [43] from the old account to the new 1331, or the tax it has to pay to the new 33311, dated the last day of that period.',
+    'vatNumbers.refused.REQUEST_WAITS': '{document} uses {account} and waits for approval. Approve or reject it first, then come back. Nothing was saved.',
+    'vatNumbers.refused.NUMBER_IN_USE': '{holder} has the number {number} and is in use, and two accounts can’t have one number. Ask your accountant which of the two should have the VAT. Nothing was saved.',
+    'vatNumbers.refused.WAITS_FOR_PAYMENT': 'The tax template {template} moves VAT to or from {account} when an invoice is paid. Giving such an account a number hasn’t been tried yet. Ask your accountant. Nothing was saved.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'By your saved filing frequency, you don’t file for {period}. Choose the month or quarter that you file for. Nothing was saved.',
+    'vatNumbers.refused.FILED_BEFORE': 'The return for {period} is recorded as filed, so there was one before. Say which return you filed last. If that record is wrong, take it back first on its return. Nothing was saved.',
+    'vatNumbers.refused.STATE_CHANGED': 'The books changed since this was shown. It is read again below: check it once more, then say yes. Nothing was saved.',
+    'vatNumbers.refused.meanwhile': 'The numbers were changed meanwhile, for example in another window. You see them here as they are now. Nothing was saved.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'These bills have tax on {account}: {vat}. You have to pay such tax, or a part of it, to the tax office yourself, as on a service from abroad, and this return doesn’t read VAT from its accounts. None of it is in [24], [25] or [28]. [23] is what the supplier is paid, so take tax off [23] only as far as you paid it to the supplier: often that is none. If it is VAT, it can be deducted only if you have declared and paid it. Ask your accountant before you file. If they add it to [24] and [25], record the return as you filed it on the VAT return page, so that the next one starts from its [43].',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
@@ -4271,6 +4367,10 @@ export default language({
       'They counted {amount} of VAT you had paid for foreign contractors, beyond what was withheld by then, as if it were your company’s own.',
     'vatReturn.issue.was22.notDeducted':
       'They kept {amount} of foreign contractors’ VAT on 1331 that no return deducts, such as from their bills.',
+    'vatReturn.issue.was22.twice':
+      'They counted {amount} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.',
+    'vatReturn.issue.was22.twiceOff':
+      'They took off {amount} of VAT on suppliers’ credit notes twice: until the supplier pays you back, it waits on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
@@ -6921,8 +7021,9 @@ export default language({
     'vat.noVat.purchase':
       'The lines of these bills have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Bills from Frappe Books with a discount after tax can be like this. This list changes no figure for it. Look at each supplier’s invoice: if it has VAT, ask your accountant whether and how you can still deduct it. Cancel nothing before that.',
     'vat.accounts': 'VAT read from {accounts}',
-    'vat.noAccount.sales': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on sales from the account with the number 33311, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
-    'vat.noAccount.purchase': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on purchases from the account with the number 1331, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
+    'vat.noAccount.sales': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on sales from the account with the number 33311, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. The owner can give that account its number on the page of the VAT return. Then this list and the return can be made.",
+    'vat.noAccount.purchase': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on purchases from the account with the number 1331, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. The owner can give that account its number on the page of the VAT return. Then this list and the return can be made.",
+    'vat.noAccount.give': 'Go to the VAT return',
     'vat.noAccount.books': 'See the accounts in the trial balance',
     'vat.elsewhere': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list or file the return. If it is, add it to the VAT, here and on the return, and not to the amount before tax.",
     'vat.elsewhereInCost': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list. You can't deduct your VAT. So if this is VAT, it belongs in the cost of what you bought, and not on this account.",
@@ -10179,6 +10280,10 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
+    'forms.withoutNumber.one':
+      '{count} account has a balance and no number, so this statement can’t have it: {accounts}. It reads accounts by their number. Ask your accountant before you use or file it.',
+    'forms.withoutNumber.other':
+      '{count} accounts have a balance and no number, so this statement can’t have them: {accounts}. It reads accounts by their number. Ask your accountant before you use or file it.',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
     'forms.tie.line':
@@ -11340,6 +11445,10 @@ export default language({
       "This return sent back goods received with {receipt}, whose invoice took a discount off what they cost. Units not yet invoiced went back first, at the receipt's price; then invoiced ones, at the price less their discount:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} not yet invoiced at {rate}, {billed} invoiced at {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} not yet invoiced at {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} invoiced at {net}',
     'receiptDiscount.back':
       "{back} of the discount is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.",
     'receiptDiscount.preview':
@@ -11933,6 +12042,26 @@ export default language({
       'Sales in this batch leave out the usual sales tax. Read what to check before you decide.',
     'taxLeftOut.personOnly':
       'Only a person can approve this sale. It leaves out the usual sales tax because the customer is marked as exempt, and a person has to check that the exemption covers these goods.',
+    'exemptTaxed.title':
+      'Sales tax for an exempt customer',
+    'exemptTaxed.line':
+      'line {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} is marked as exempt from sales tax ({certificate}), but this line has sales tax: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} is marked as exempt from sales tax ({certificate}), but these lines have sales tax: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. This line has sales tax: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. These lines have sales tax: {lines}.',
+    'exemptTaxed.check':
+      'Is the certificate valid on the day of the sale and in this state, and does it cover these goods and what the customer buys them for? If so, the customer would pay too much: reject the sale and tell your agent which lines need no tax. If not, the tax is right.',
+    'exemptTaxed.checkBare':
+      'If the customer has no certificate for these goods, the tax is right. If they have one, reject the sale and give its details to your agent, and say which lines need no tax.',
+    'exemptTaxed.above':
+      'The customer is marked as exempt, but lines of this sale have sales tax. Read what to check before you decide.',
+    'exemptTaxed.aboveBatch':
+      'A sale in this batch has sales tax, but its customer is marked as exempt. Read what to check before you decide.',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',
@@ -12855,6 +12984,18 @@ export default language({
       'Invoice {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Bill {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Did only {recorded} come in with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you ask {party} for money.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Did only {recorded} go out with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you pay {party} again.',
     'openAmounts.unclear.SalesInvoice':
       'Invoice {name} shows {open} open, but its total less what settled it leaves {owed}. Pacioli can’t tell why, so nothing has been changed. Go by the customer’s statement, and show this to your accountant.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12875,8 +13016,10 @@ export default language({
       'Compare its payments with your bank or cash: did all of it move?',
     'openAmounts.onlyToClear':
       'Something other than a payment settled part of it. Was that for goods or a discount, or only to clear the invoice? If only to clear it, ask your accountant.',
-    'openAmounts.onAccount.entry':
+    'openAmounts.onAccount.entry.SalesInvoice':
       '{open} stands on account for {party} since {date} ({entry}). Is it for this invoice? Then ask your agent to settle it from there, and ask for no more money.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{open} stands on account for {party} since {date} ({entry}). Is it for this bill? Then ask your agent to settle it from there, and pay no more.',
     'openAmounts.onAccount.some':
       '{party} has {amount} on account that names no invoice.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -15776,6 +15919,8 @@ export default language({
       '8% VAT rate extension recorded',
     'settings.log.action.set_vat_car_limit':
       'Answered about a car over the VAT limit',
+    'settings.log.action.give_vat_account_numbers': 'Gave accounts their numbers for VAT',
+    'settings.log.action.take_back_vat_account_numbers': 'Took the numbers for VAT back from accounts',
     'settings.log.action.set_vat_filed': 'Recorded a VAT return as filed',
     'settings.log.action.answer_vat_filed': 'Said what a filed VAT return had',
     'settings.log.action.set_tax_filing_frequency': 'Tax filing frequency set',

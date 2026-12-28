@@ -258,6 +258,22 @@ test('376: marked, read only: what it refuses, and in which words', async (t) =>
       'in a person’s words, and without its name before the sign-in is known'
     );
   }
+  // Issue 419: that read tries the act, and undoes it.
+  const settings = (choice: string) =>
+    send(
+      'GET',
+      `/api/approvals/settings?vatNumbers=${encodeURIComponent(choice)}`,
+      keys.approverToken
+    );
+  const trial = await settings(
+    '{"numbers":[{"number":"1331","account":"Sample"}]}'
+  );
+  t.deepEqual(
+    [trial.status, trial.json.code],
+    [409, 'COMPANY_COPY_READ_ONLY'],
+    'nor is the numbers’ act tried'
+  );
+  t.equal((await settings('')).status, 200, 'its page is still read');
   t.equal(
     (
       await send('POST', '/api/agent-token', keys.approverToken, {

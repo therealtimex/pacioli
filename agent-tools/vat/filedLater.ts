@@ -168,7 +168,7 @@ export interface ReturnRead {
 /** One contractor's part of it, as a line's name and as an answer's. */
 const CONTRACTOR_OF = 'contractor/';
 export const returnLines = (ret: ReturnRead): ReturnLines => ({
-  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value)])),
+  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value ?? '')])),
   [CONTRACTORS]: ret.fctInput?.vat24 ?? '0',
   ...(ret.fctInput?.rows ?? []).reduce((all: ReturnLines, x) => {
     const key = `${CONTRACTOR_OF}${String(x.party)}`;

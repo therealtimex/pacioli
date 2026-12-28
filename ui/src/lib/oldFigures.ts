@@ -18,6 +18,7 @@ import { api, token } from './useApi';
 
 export const ASK_MS = 30_000;
 export const NOT_AGAIN_MS = 120_000;
+const WAIT_MS = 10_000;
 
 export const oldFigures = reactive({
   shown: false,
@@ -37,6 +38,8 @@ export const pageRound = ref(0);
 /** A large batch was posting when the page was read again. */
 let isPosting = false;
 let notBefore = 0;
+/** A part of the page has been loading since then. */
+let waitsSince = 0;
 let hasEnded = false;
 /** The marks that the figures had when Pacioli gave no answer. */
 let failedAt = '';
@@ -60,7 +63,16 @@ async function say(words: string) {
 
 /** The line comes, or goes: after each read of the page and each asking. */
 export function decide(): void {
-  if (oldFigures.reading) return;
+  if (oldFigures.reading) {
+    waitsSince = 0;
+    return;
+  }
+  // Of loads that are read again side by side, the last one to end decides;
+  // one that gets no answer doesn't keep the others from saying it for long.
+  if (openMarks().loading) {
+    waitsSince ||= Date.now();
+    if (Date.now() - waitsSince < WAIT_MS) return;
+  } else waitsSince = 0;
   const old = isOld();
   if (sayRead && openMarks().marks.length) {
     sayRead = false;
@@ -124,7 +136,7 @@ export function begin(): void {
     said: '',
   });
   isPosting = hasEnded = sayRead = false;
-  notBefore = 0;
+  notBefore = waitsSince = 0;
 }
 
 async function wasRead() {

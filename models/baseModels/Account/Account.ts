@@ -17,6 +17,7 @@ import {
   normaliseLabel,
 } from './accountLabel';
 import { QueryFilter } from 'utils/db/types';
+import { mayGetNumber } from './numberChange';
 import { AccountRootType, AccountRootTypeEnum, AccountType } from './types';
 import { assertDefaultCostCenter } from '../CostCenter/dimensions';
 import { accountFunds, listFunds, OPERATING } from 'models/fund/funds';
@@ -68,6 +69,7 @@ export class Account extends Doc {
     // enabled leaf.
     await assertDefaultCostCenter(this);
     await this.validateAccountNumber();
+    await this.validateNumberChange();
     await this.validateCurrencyChange();
     await this.validateFundChange();
     // Pacioli (#48): a label never names another account, ignoring case,
@@ -153,10 +155,21 @@ export class Account extends Doc {
       own ?? (parent ? before.get(parent) : undefined) ?? operating.name;
     const was = before.get(this.name) ?? operating.name;
     if (after === was) return;
+    const row = await this.postedHereOrUnder();
+    if (row)
+      throw new ValidationError(
+        t`${this.name} can't move from the ${was} to the ${after}: ${
+          row.account === this.name ? 'it has' : `${row.account}, under it, has`
+        } posted rows, which stay in the ${was}. Add a new account in the ${after} instead.`
+      );
+  }
+
+  /** A posted row of this account or of one under it, reverted ones too. */
+  private async postedHereOrUnder(): Promise<{ account: string } | undefined> {
     const tree = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name', 'parentAccount'],
     })) as { name: string; parentAccount: string | null }[];
-    const under = new Set<string>([this.name]);
+    const under = new Set<string>([this.name as string]);
     for (let grew = true; grew; ) {
       grew = false;
       for (const r of tree)
@@ -177,11 +190,31 @@ export class Account extends Doc {
         limit: 1,
       }
     )) as { account: string }[];
+    return row;
+  }
+
+  /**
+   * Issue 419: the number can't be set, changed or cleared once the account,
+   * or one under it, has posted rows. Compared as it is stored: reports look
+   * for exactly this number, so a blank more is another one.
+   */
+  async validateNumberChange() {
+    if (this.notInserted || !this.name) return;
+    // From the database: fyo.getValue would read this (edited) cached doc.
+    const [stored] = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['accountNumber'],
+      filters: { name: this.name },
+      limit: 1,
+    })) as { accountNumber?: string | null }[];
+    const number = (this.accountNumber as string) || null;
+    if (!stored || (stored.accountNumber || null) === number) return;
+    if (mayGetNumber(this, number)) return;
+    const row = await this.postedHereOrUnder();
     if (row)
       throw new ValidationError(
-        t`${this.name} can't move from the ${was} to the ${after}: ${
+        t`The number of ${this.name} can't change: ${
           row.account === this.name ? 'it has' : `${row.account}, under it, has`
-        } posted rows, which stay in the ${was}. Add a new account in the ${after} instead.`
+        } posted rows, and the reports and tax returns of every period go by the number, also those you have filed. In a company in Vietnam, the owner can give an account for VAT its number, 33311 or 1331, on the page of the VAT return.`
       );
   }
 

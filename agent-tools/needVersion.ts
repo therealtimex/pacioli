@@ -42,3 +42,10 @@ export const OTHER_EINVOICE_NEED = '0.4.68';
  * them: an older one would write a document without it.
  */
 export const DOCUMENTS_NEED = '0.4.70';
+
+/**
+ * Issue 419: the release that knows that an account got its number for VAT
+ * late. An older one would take [22] of the next return from the books. A test
+ * asks the changelog (testVatNumbers419).
+ */
+export const VAT_NUMBERS_NEED = '0.4.78';

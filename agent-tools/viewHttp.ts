@@ -222,6 +222,7 @@ import { householdTaxCard } from './householdTax';
 import { microRevenueTaxPage } from './microRevenueTaxPage';
 import { carLimitPage } from './carLimitPage';
 import { vatFiledPage } from './vat/setVatFiled';
+import { stillGiven } from './vat/vatNumbers';
 import { cooperativeRevenueTaxPage } from './cooperativeRevenueTaxPage';
 import { savedCoopRevenueChoice } from './cooperativeRevenueTax';
 import { landlordView } from './landlordTax';
@@ -3587,6 +3588,8 @@ const ROUTES: Record<
       vatReturn,
       ...(cars ? { carLimitPage: cars } : {}),
       ...(filed.ended ? { vatFiledPage: filed } : {}),
+      // Issue 419: the owner gave accounts their numbers, and can take them back.
+      ...((await stillGiven(fyo)).length ? { vatNumbersGiven: true } : {}),
     };
   },
 

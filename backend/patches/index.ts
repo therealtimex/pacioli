@@ -12,6 +12,7 @@ import vatReturnRules299 from './vatReturnRules299';
 import vatReturnRules390 from './vatReturnRules390';
 import vatReturnRules391 from './vatReturnRules391';
 import vatReturnRules423 from './vatReturnRules423';
+import vatReturnWaits from './vatReturnWaits';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import reversalDays from './v0_21_0/reversalDays';
@@ -157,5 +158,12 @@ export default [
     name: 'vatReturnRules423',
     version: '0.37.0',
     patch: vatReturnRules423,
+  },
+  {
+    // Pacioli: the time this file stopped counting VAT twice that waits on an
+    // account below 1331. Read and kept up like the ones above.
+    name: 'vatReturnWaits',
+    version: '0.37.0',
+    patch: vatReturnWaits,
   },
 ] as Patch[];

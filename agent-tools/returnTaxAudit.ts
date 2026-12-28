@@ -1,6 +1,7 @@
 /** #133: read-only review candidates; never repairs posted notes. */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { overpaidBy } from 'models/baseModels/Invoice/returnLimit';
+import { shareUnknown } from 'models/baseModels/Invoice/unclearInvoice';
 import {
   isVietnamCompany,
   taxRowKey,
@@ -14,7 +15,7 @@ export const getReturnTaxAuditTool: ReadTool = {
   name: 'get_return_tax_audit',
   kind: 'read',
   description:
-    'Read-only review of submitted, uncancelled credit/debit notes against their source invoice. Returns document identifiers and mismatch categories. GAVE_BACK_TOO_MUCH (issue 192): the note gave back more than was paid for its goods; `gaveBack`, `paid` and `tooMuch` say how much. Changed terms can be intentional; review candidates with the accountant. No posted document is changed.',
+    "Read-only review of submitted, uncancelled credit/debit notes against their source invoice. Returns document identifiers and mismatch categories. GAVE_BACK_TOO_MUCH (issue 192): the note gave back more than was paid for its goods; `gaveBack`, `paid` and `tooMuch` say how much. MAYBE_GAVE_BACK_TOO_MUCH: the same is possible, but the amounts on its invoice, from another program such as Frappe Books, can't be worked out again, so there is `gaveBack` only: it can be right. Ask nobody for money; the accountant compares it with the invoice. Changed terms can be intentional; review candidates with the accountant. No posted document is changed.",
   input: s.object({}),
   async run({ fyo }) {
     const candidates: {
@@ -36,7 +37,17 @@ export const getReturnTaxAuditTool: ReadTool = {
         if (!note.returnAgainst) continue;
         const categories = await note.getReturnTermsDifferences();
         const over = await overpaidBy(note);
-        if (over) categories.push('GAVE_BACK_TOO_MUCH');
+        // The share is worked out by today's terms: not a fact for each.
+        const unknown =
+          !!over &&
+          (await shareUnknown(
+            note,
+            (await fyo.doc.getDoc(schemaName, note.returnAgainst)) as Invoice
+          ));
+        if (over)
+          categories.push(
+            unknown ? 'MAYBE_GAVE_BACK_TOO_MUCH' : 'GAVE_BACK_TOO_MUCH'
+          );
         if (!categories.length) continue;
         const own = await note.computeTaxSummary();
         const totals = (
@@ -77,8 +88,12 @@ export const getReturnTaxAuditTool: ReadTool = {
           ...(over
             ? {
                 gaveBack: moneyToString(over.gives),
-                paid: moneyToString(over.paid),
-                tooMuch: moneyToString(over.gives.sub(over.paid)),
+                ...(unknown
+                  ? {}
+                  : {
+                      paid: moneyToString(over.paid),
+                      tooMuch: moneyToString(over.gives.sub(over.paid)),
+                    }),
               }
             : {}),
         });

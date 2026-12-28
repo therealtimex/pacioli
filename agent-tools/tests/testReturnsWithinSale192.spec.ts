@@ -17,6 +17,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { overpaidBy } from 'models/baseModels/Invoice/returnLimit';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
 import {
   Any,
   closingTest as test,
@@ -163,6 +164,135 @@ test('a line discount the owner raised stays; one taken off is refused', async (
         `${percent}% off: more than was paid, refused at the draft`
       );
     }
+  }
+  await c.fyo.close();
+});
+
+test('with a percentage off the whole invoice, one taken off is refused too', async (t) => {
+  // No tool or page makes such a draft, but a file from Frappe Books can hold
+  // one. The most was the goods' price before the 10%: 92.00, not 82.80.
+  for (const country of COUNTRIES) {
+    const c = await returnsCompany(country);
+    const rate = country === 'Vietnam' ? 100000 : 100;
+    for (const purchase of [false, true])
+      for (const tax of [null, c.taxes[1]]) {
+        const what = `${country}, ${purchase ? 'bill' : 'sale'}, ${String(
+          tax
+        )}`;
+        const sale = await c.post(
+          [
+            { quantity: 2, rate, tax, percent: 8 },
+            { item: 'Two', quantity: 1, rate: rate / 2, tax },
+          ],
+          { purchase, percent: 10 }
+        );
+        try {
+          await c.draftReturn(sale, [1, 0], async (d) => {
+            await d.items![0].set('itemDiscountPercent', 0);
+          });
+          t.fail(`${what}: refused`);
+        } catch (err) {
+          t.match(
+            (err as Error).message,
+            /gives back .* but .* was paid for these goods/,
+            `${what}: more than was paid, refused at the draft`
+          );
+        }
+        const right = await c.postReturn(sale, [1, 0]);
+        if (tax === null)
+          t.equal(given(right), rate * 0.828, 'its own share posts');
+        t.equal(await overpaidBy(right), null, 'and is not named');
+        const last = await c.postReturn(sale, null);
+        t.equal(total([right, last]), given(sale), 'then all of it, no more');
+      }
+    // One that posted before this was seen: the review names it.
+    const sale = await c.post([{ quantity: 2, rate, percent: 8 }], {
+      percent: 10,
+    });
+    const model = Invoice.prototype as Any;
+    const { getReturnTakes } = model;
+    let wrong: Invoice;
+    model.getReturnTakes = async () => [[]];
+    try {
+      wrong = await c.postReturn(sale, [1], async (d) => {
+        await d.items![0].set('itemDiscountPercent', 0);
+      });
+    } finally {
+      model.getReturnTakes = getReturnTakes;
+    }
+    const audit = await invokeAgentTool(c.fyo, 'get_return_tax_audit', {});
+    t.deepEqual(
+      ((audit.result as Any).candidates as Any[])
+        .filter((x) => x.categories.includes('GAVE_BACK_TOO_MUCH'))
+        .map((x) => [x.name, Number(x.gaveBack), Number(x.tooMuch)]),
+      [[wrong.name, rate * 0.9, Number((rate * 0.072).toFixed(2))]],
+      `${country}: a posted one is named, with what was too much`
+    );
+    await c.fyo.close();
+  }
+});
+
+test('one return of everything may give back what the invoice charged', async (t) => {
+  // An invoice from Frappe Books didn't always charge what its terms come to
+  // here. Made so in memory: it charged 1.00 more, and so does the return.
+  const c = await returnsCompany('Singapore');
+  const sale = await c.post([{ quantity: 2, rate: 100, percent: 8 }], {
+    percent: 10,
+  });
+  const all = await c.postReturn(sale, null);
+  const invoice = (await c.fyo.doc.getDoc(sale.schemaName, sale.name)) as Any;
+  const note = (await c.fyo.doc.getDoc(all.schemaName, all.name)) as Any;
+  const one = c.fyo.pesa(1);
+  note.grandTotal = note.grandTotal.sub(one);
+  t.ok(await overpaidBy(note), '1.00 more than was charged is too much');
+  invoice.grandTotal = invoice.grandTotal.add(one);
+  t.equal(await overpaidBy(note), null, 'what was charged is not');
+  note.grandTotal = note.grandTotal.sub(one);
+  t.ok(await overpaidBy(note), 'and 1.00 more than that is again');
+  await c.fyo.close();
+});
+
+test('one item on two lines, one without a discount: its right note is not named', async (t) => {
+  for (const country of ['Singapore', 'United States'] as const) {
+    const c = await returnsCompany(country);
+    for (const purchase of [false, true])
+      for (const first of [0, 1]) {
+        const lines = [
+          { quantity: 0.75, rate: 100 },
+          { quantity: 1, rate: 7.77, percent: 12.5 },
+        ];
+        const sale = await c.post(first ? lines : [...lines].reverse(), {
+          purchase,
+          percent: 7.5,
+        });
+        const note = await c.postReturn(sale, first ? [0.75, 0] : [0, 0.75]);
+        t.equal(given(note), 69.38, `${country}: 75.00 less 7.5%`);
+        const posted = await c.fyo.doc.getDoc(note.schemaName, note.name);
+        t.equal(await overpaidBy(posted as Invoice), null, 'as was paid');
+      }
+    await c.fyo.close();
+  }
+});
+
+test('a return keeps a line’s total before tax; one after tax is worked out', async (t) => {
+  const c = await returnsCompany('Singapore');
+  for (const afterTax of [false, true]) {
+    const field = afterTax ? 'itemTaxedTotal' : 'itemDiscountedTotal';
+    const sale = await c.post([{ quantity: 2, rate: 100, percent: 8 }], {
+      percent: 10,
+      afterTax,
+    });
+    const note = await c.draftReturn(sale, [1]);
+    const [line] = note.items!;
+    const right = line[field]!;
+    t.ok(right.isNegative(), `${field}: ${right.float}`);
+    const other = right.add(1);
+    line[field] = other;
+    await note.refreshLineTotals();
+    t.ok(line[field]!.eq(afterTax ? right : other), 'one that is there');
+    line[field] = c.fyo.pesa(0);
+    await note.refreshLineTotals();
+    t.ok(line[field]!.eq(right), 'none yet: worked out');
   }
   await c.fyo.close();
 });

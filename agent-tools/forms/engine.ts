@@ -78,6 +78,7 @@ import {
   TRANSLATION_DIFFERENCE_LINE,
 } from './translate';
 import type { Translator } from './translate';
+import { readsByNumber, withoutNumber } from './withoutNumber';
 import {
   INDETERMINATE_WORDS,
   INTERIM_READINGS,
@@ -1175,8 +1176,10 @@ export async function evaluateForm(
       : undefined;
     return term && rowValue(ctx, r, term, column);
   };
+  const ends: TbRow[] = [];
   for (const span of spans) {
     for (const r of await columnRows(span, false)) {
+      ends.push(r);
       if (!unmappedNames.has(r.account)) continue;
       const net =
         movedInNote(r, span.key) ??
@@ -1193,6 +1196,8 @@ export async function evaluateForm(
       }
     }
   }
+
+  const noNumber = readsByNumber(def.id) ? withoutNumber(ctx, ends) : [];
 
   // The form's own ties (e.g. B01a 200 = 500), per column: a page shows
   // them without a rule of its own.
@@ -1377,6 +1382,8 @@ export async function evaluateForm(
     coverage,
     /** Accounts in the coverage that no line takes but that have figures. */
     leftOut,
+    /** Issue 419: accounts with a balance that no line can have. */
+    ...(noNumber.length ? { withoutNumber: noNumber } : {}),
     /**
      * What the statements the form reads flag for the preparer, per column
      * (GSTR-3B: journal entries on the GST accounts, the register's issues);

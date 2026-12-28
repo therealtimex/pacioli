@@ -3715,6 +3715,10 @@ export default language({
     'vatReturn.ledgerCurrency': "Đối chiếu sổ bằng {currency}: so sánh hóa đơn đã ghi sổ với sổ cái. Tờ khai phía trên bằng VND.",
     'vatReturn.col.postedInvoices': "Hóa đơn đã ghi sổ",
     "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
+    'vatReturn.notFilled.22notKnown':
+      'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [43] của tờ khai gần nhất. Hãy ghi nhận tờ khai đã nộp của kỳ liền trước, rồi các số này sẽ được tính.',
+    'vatReturn.notFilled.22nothingBefore': 'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [22]. Ở kỳ liền trước bạn không theo phương pháp khấu trừ nên không có tờ khai 01/GTGT của kỳ đó. Hãy hỏi kế toán về chỉ tiêu [22]: thường là 0.',
+    'vatReturn.notKnown': 'Chưa biết',
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
@@ -3728,6 +3732,7 @@ export default language({
       'Theo sổ cái ({accounts} trừ {output} ngày trước kỳ)',
     'vatReturn.source.ledger': 'Theo sổ cái (1331 trừ 33311 ngày trước kỳ)',
     'vatReturn.source.ledger.owner': 'Theo sổ của bạn, ngày trước kỳ',
+    'vatReturn.source.first': 'Tờ khai đầu tiên của bạn, nên bằng 0',
     'vatReturn.source.stated': 'Theo số đã nhập',
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
     'vatReturn.secondary': 'Nguồn thứ cấp',
@@ -3898,6 +3903,7 @@ export default language({
     'vatFiled.onAgain': 'Nộp lại ngày {date}',
     'vatFiled.first': 'Tờ khai lần đầu, nộp ngày {date}',
     'vatFiled.by': 'Người ghi nhận: {who}.',
+    'vatFiled.line.22': 'Kỳ trước chuyển sang [22]',
     'vatFiled.line.40': 'Phải nộp [40]',
     'vatFiled.line.40b': 'Bù trừ cho dự án đầu tư [40b]',
     'vatFiled.line.43': 'Chuyển kỳ sau [43]',
@@ -4062,6 +4068,90 @@ export default language({
     'vatFiled.leftOut':
       'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai. Trước khi ghi lại, hãy ghi ra những gì được nhập hoặc hủy sau khi nộp tờ khai, và tờ khai nào sau đó đã khai khoản này ở chỉ tiêu [37] hoặc [38], nếu có. Sau đó Pacioli không nêu các khoản này nữa. Hãy đưa cho kế toán xem.',
     'vatFiled.reason': 'Tờ khai đã nộp, trên trang tờ khai thuế GTGT',
+    'vatNumbers.title': 'Tài khoản thuế GTGT của bạn',
+    'vatNumbers.ownerOnly': 'Ở đây chưa có tài khoản nào mang số hiệu mà Pacioli dùng để đọc thuế GTGT. Chủ sở hữu có thể gán số hiệu cho các tài khoản ngay trên trang này.',
+    'vatNumbers.intro': 'Pacioli đọc thuế GTGT từ hai tài khoản theo số hiệu: 33311 cho thuế đầu ra, 1331 cho thuế đầu vào. Thuế GTGT của bạn đang nằm ở các tài khoản không có số hiệu, như trong tệp từ Frappe Books. Hãy cho biết đó là những tài khoản nào, để lập được các bảng kê và tờ khai này. Tên tài khoản giữ nguyên và không có bút toán nào được ghi.',
+    'vatNumbers.introDirect': 'Pacioli đọc thuế GTGT từ hai tài khoản theo số hiệu: 33311 cho thuế đầu ra, 1331 cho thuế đầu vào. Thuế GTGT của bạn đang nằm ở các tài khoản không có số hiệu, như trong tệp từ Frappe Books. Hãy cho biết đó là những tài khoản nào, để lập được các bảng kê. Tên tài khoản giữ nguyên và không có bút toán nào được ghi.',
+    'vatNumbers.start': 'Chọn tài khoản',
+    'vatNumbers.none': 'Không có tài khoản nào thiếu số hiệu mà có thuế từ hóa đơn đã ghi sổ. Vì vậy ở đây không có gì để chọn.',
+    'vatNumbers.both': '{account} có cả thuế GTGT đầu ra lẫn đầu vào. Mỗi tài khoản chỉ mang được một số hiệu, nên không thể gán số hiệu cho tài khoản này ở đây.',
+    'vatNumbers.bothWay': 'Hãy nhờ kế toán mở hai tài khoản mới mang số hiệu 33311 và 1331, cùng hai mẫu thuế mới, dùng từ ngày đầu của một tháng, hoặc của một quý nếu bạn khai theo quý. Khi đã nộp tờ khai của kỳ liền trước, kế toán chuyển số thuế còn được khấu trừ ở [43] của tờ khai đó từ {account} sang tài khoản 1331 mới, hoặc số thuế phải nộp sang tài khoản 33311 mới, ghi ngày cuối của kỳ đó.',
+    'vatNumbers.which.33311': 'Tài khoản nào ghi thuế GTGT đầu ra của bạn? (33311)',
+    'vatNumbers.which.1331': 'Tài khoản nào ghi thuế GTGT đầu vào của bạn? (1331)',
+    'vatNumbers.noAccount.33311': 'Không có tài khoản nào thiếu số hiệu mà có thuế của hóa đơn bán ra đã ghi sổ. Khi chưa có tài khoản mang số hiệu 33311 thì vẫn chưa lập được tờ khai.',
+    'vatNumbers.noAccount.1331': 'Không có tài khoản nào thiếu số hiệu mà có thuế của hóa đơn mua vào đã ghi sổ. Khi chưa có tài khoản mang số hiệu 1331 thì vẫn chưa lập được tờ khai.',
+    'vatNumbers.choose': 'Chọn…',
+    'vatNumbers.needed': 'Hãy chọn một tài khoản.',
+    'vatNumbers.sales.other': 'Có thuế của {count} hóa đơn bán ra đã ghi sổ.',
+    'vatNumbers.bills.other': 'Có thuế của {count} hóa đơn mua vào đã ghi sổ.',
+    'vatNumbers.others': 'Tài khoản này còn có các khoản không phải thuế của hóa đơn bán ra hay mua vào, như thanh toán và bút toán:',
+    'vatNumbers.otherYear.other': '{year}: {count} chứng từ, {amount} (Có trừ Nợ)',
+    'vatNumbers.allVat': 'Tất cả các khoản này có phải là thuế GTGT không? Nếu có cả thuế nhập khẩu, thuế tiêu thụ đặc biệt hoặc tiền phạt, hãy hỏi kế toán trước.',
+    'vatNumbers.allVatOnly': 'Tất cả có phải là thuế GTGT không, hay có thuế khác, như thuế tiêu thụ đặc biệt?',
+    'vatNumbers.next': 'Tiếp tục',
+    'vatNumbers.back': 'Quay lại',
+    'vatNumbers.lastTitle': 'Tờ khai thuế GTGT đã nộp gần nhất',
+    'vatNumbers.last': 'Bạn đã nộp tờ khai thuế GTGT (01/GTGT) nào gần nhất?',
+    'vatNumbers.lastWhy': 'Tờ khai sau bắt đầu từ số thuế chuyển kỳ sau ở [43] của tờ khai đó. Ở đây Pacioli không lấy được số này từ sổ: ví dụ, tiền hoàn thuế có thể nằm ở tài khoản khác. Tờ khai đó được lập bằng phần mềm nào cũng được.',
+    'vatNumbers.last.filed': 'Tôi chọn tờ khai đó và nhập số liệu',
+    'vatNumbers.last.none': 'Chưa từng nộp tờ khai nào, kể cả do kế toán nộp hay bằng phần mềm khác',
+    'vatNumbers.last.unknown': 'Hiện tôi chưa có tờ khai đó. Để trống [22], [40] và [43]',
+    'vatNumbers.neededLast': 'Hãy chọn một mục.',
+    'vatNumbers.lastPeriod': 'Kỳ của tờ khai đó',
+    'vatNumbers.firstPeriod': 'Kỳ của tờ khai đầu tiên',
+    'vatNumbers.neededPeriod': 'Hãy chọn kỳ.',
+    'vatNumbers.formOf': 'Tờ khai kỳ {period}, đúng như bạn đã nộp:',
+    'vatNumbers.recorded': 'Tờ khai này đã được ghi nhận, nộp ngày {date}. Vì vậy không cần nhập thêm gì.',
+    'vatNumbers.check': 'Kiểm tra trước khi đồng ý',
+    'vatNumbers.checkBack': 'Kiểm tra trước khi gỡ số hiệu',
+    'vatNumbers.gets': '{account} được gán số hiệu {number}.',
+    'vatNumbers.loses': '{account} không còn mang số hiệu {number}.',
+    'vatNumbers.has': '{account} được gán số hiệu {number} trên trang này.',
+    'vatNumbers.replaces': '{account} đang mang số hiệu {number}. Tài khoản đó chưa từng được dùng nên sẽ bị xóa.',
+    'vatNumbers.changes': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính (mã số 181 và 313) đều có số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
+    'vatNumbers.changesBack': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính không còn số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
+    'vatNumbers.sameCode': 'Các tài khoản này chỉ có {number} trong tên: {others}. Những gì đã ghi vào đó vẫn giữ nguyên. Nhưng từ lúc đó, chỉ ghi {number} thì được hiểu là {account}, ví dụ khi agent của bạn lập bút toán hoặc nhập một tệp.',
+    'vatNumbers.sameCodeBack': 'Từ lúc đó, chỉ ghi {number} thì không còn được hiểu là {account}. Các tài khoản này có số đó trong tên: {others}.',
+    'vatNumbers.notCounted': 'Thuế của hóa đơn bán hàng hoặc mua hàng đã ghi sổ còn nằm ở: {others}. Các tài khoản này không được gán số, nên Pacioli không tính khoản đó là thuế GTGT. Nếu đó là thuế GTGT, hãy hỏi kế toán trước khi đồng ý.',
+    'vatNumbers.intoCost': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Vì vậy từ lúc đó, thuế GTGT của hóa đơn mua vào mới được tính vào chi phí, không ghi vào {account}.',
+    'vatNumbers.intoCostBack': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Khi tài khoản còn mang số hiệu, thuế đó được tính vào chi phí của hóa đơn mua vào mới. Từ lúc gỡ số hiệu, thuế đó lại được ghi vào {account}.',
+    'vatNumbers.askAgain': 'Đã được duyệt nhưng chưa ghi sổ, nên phải duyệt lại: {documents}.',
+    'vatNumbers.withReturn': 'Cùng lúc đó, tờ khai kỳ {period} được ghi nhận là đã nộp ngày {date}, với {amount} ở [43]. Tờ khai sau bắt đầu từ số này.',
+    'vatNumbers.withFirst': 'Tờ khai đầu tiên của bạn là kỳ {period}, với [22] bằng 0.',
+    'vatNumbers.beforeFirst': 'Bạn cho biết {period} là kỳ của tờ khai đầu tiên. Sổ sách có thuế GTGT trước kỳ đó: {sales} đầu ra, {bills} đầu vào. Các kỳ đó cũng phải nộp tờ khai, kể cả khi không có thuế phải nộp. Hãy sớm hỏi kế toán: có thể còn thiếu thuế, và tiền chậm nộp tính theo từng ngày.',
+    'vatNumbers.withNothing': '[22], [40] và [43] để trống trên tờ khai và lịch thuế cho đến khi tờ khai đã nộp gần nhất được ghi nhận.',
+    'vatNumbers.recordStays': 'Các tờ khai bạn đã ghi nhận là đã nộp vẫn được giữ.',
+    'vatNumbers.months': 'Thuế GTGT của hóa đơn đã ghi sổ, theo tháng (đồng)',
+    'vatNumbers.onSales': 'Đầu ra',
+    'vatNumbers.onBills': 'Đầu vào',
+    'vatNumbers.notDeducted.other': '{count} hóa đơn trong số này thuộc thời gian bạn không được khấu trừ thuế GTGT: {amount}. Số thuế đó phải tính vào chi phí hoặc giá gốc, và không thuộc số thuế còn được khấu trừ. Hãy nhờ kế toán chuyển.',
+    'vatNumbers.liability': '{account} đang nằm trong nhóm nợ phải trả. Điều này không cản trở gì: các bảng kê, tờ khai và mã số 181 vẫn đúng. Chỉ bảng cân đối kế toán thông thường hiện tài khoản này là nợ phải trả âm.',
+    'vatNumbers.filedMonths': 'Có thể bạn đã nộp tờ khai cho một số tháng này. Các số ở đây là của Pacioli, không phải số bạn đã nộp.',
+    'vatNumbers.copyFirst': 'Trước khi bắt đầu, hãy dừng Pacioli, sao chép toàn bộ thư mục dữ liệu rồi mở lại Pacioli. Sau đó quay lại trang này. Khi các số hiệu đã được lưu, các phiên bản Pacioli cũ không mở được công ty này nữa, và bản sao đó là cách duy nhất để quay lại phiên bản cũ.',
+    'vatNumbers.compareAfter': 'Sau bước này, hãy so các số đó với tờ khai bạn đã nộp.',
+    'vatNumbers.compareHow': 'Cách so, và làm gì khi có khác biệt',
+    'vatNumbers.compare': 'Sau bước này, hãy mở tờ khai của từng kỳ từ tháng 7/2026 và so các chỉ tiêu từ [23] đến [36] với tờ khai bạn đã nộp. Với các kỳ trước đó, hãy so bảng kê bán ra và mua vào. Có gì khác không? Hãy đưa kế toán xem trước khi sửa hoặc nộp bất cứ thứ gì.',
+    'vatNumbers.compareNow': 'Hãy mở tờ khai của từng kỳ từ tháng 7/2026 và so các chỉ tiêu từ [23] đến [36] với tờ khai bạn đã nộp. Với các kỳ trước đó, hãy so bảng kê bán ra và mua vào. Có gì khác không? Hãy đưa kế toán xem trước khi sửa hoặc nộp bất cứ thứ gì.',
+    'vatNumbers.compareLater': 'So với các tờ khai bạn đã nộp',
+    'vatNumbers.tooLittle': 'Tờ khai đã nộp có số thuế phải nộp quá ít: hãy hỏi sớm. Thường phải nộp tờ khai bổ sung cho kỳ đó, và tiền chậm nộp tính theo từng ngày.',
+    'vatNumbers.tooMuch': 'Số thuế đã khai quá nhiều, hoặc chỉ số còn được khấu trừ ở [43] bị sai: thường được đưa vào một tờ khai sau.',
+    'vatNumbers.same': 'Nếu giống nhau thì bạn không phải làm gì.',
+    'vatNumbers.olderVersion': 'Sau bước này, chỉ Pacioli từ phiên bản v{version} trở lên mới mở được công ty này, kể cả sau khi bạn gỡ các số hiệu.',
+    'vatNumbers.give.other': 'Gán số hiệu',
+    'vatNumbers.takeBack.other': 'Gỡ số hiệu',
+    'vatNumbers.saved': 'Đã lưu. Không có bút toán nào được ghi.',
+    'vatNumbers.takenBack': 'Đã gỡ. Không có bút toán nào được ghi.',
+    'vatNumbers.reason': 'Tài khoản thuế GTGT, trên trang tờ khai thuế GTGT',
+    'vatNumbers.cannot.VAT_METHOD_NOT_SAVED': 'Trước khi gán số hiệu cho tài khoản, hãy lưu phương pháp tính thuế GTGT và ngày áp dụng. Thuế GTGT của hóa đơn có được khấu trừ hay không là theo phương pháp đó.',
+    'vatNumbers.cannot.OWN_VAT_RULE': 'Công ty này nộp thuế GTGT theo quy định riêng cho loại hình của mình, không theo phương pháp mà các tài khoản này phục vụ. Việc gán số hiệu trong trường hợp này chưa được thử nên chưa có ở đây.',
+    'vatNumbers.cannot.NOT_IN_DONG': 'Sổ này không ghi bằng đồng. Việc gán số hiệu trong trường hợp này chưa được thử nên chưa có ở đây. Hãy nhờ kế toán mở hai tài khoản mới mang số hiệu 33311 và 1331, cùng hai mẫu thuế mới, dùng từ ngày đầu của một tháng, hoặc của một quý nếu bạn khai theo quý. Khi đã nộp tờ khai của kỳ liền trước, kế toán chuyển số thuế còn được khấu trừ ở [43] của tờ khai đó từ tài khoản cũ sang tài khoản 1331 mới, hoặc số thuế phải nộp sang tài khoản 33311 mới, ghi ngày cuối của kỳ đó.',
+    'vatNumbers.refused.REQUEST_WAITS': '{document} dùng tài khoản {account} và đang chờ duyệt. Hãy duyệt hoặc từ chối trước, rồi quay lại. Chưa có gì được lưu.',
+    'vatNumbers.refused.NUMBER_IN_USE': '{holder} mang số hiệu {number} và đang được dùng, mà hai tài khoản không thể có cùng một số hiệu. Hãy hỏi kế toán thuế GTGT nên ở tài khoản nào. Chưa có gì được lưu.',
+    'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Mẫu thuế {template} chuyển thuế GTGT vào hoặc ra khỏi {account} khi hóa đơn được thanh toán. Việc gán số hiệu cho tài khoản như vậy chưa được thử. Hãy hỏi kế toán. Chưa có gì được lưu.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'Theo kỳ kê khai đã lưu, bạn không nộp tờ khai cho kỳ {period}. Hãy chọn tháng hoặc quý mà bạn kê khai. Chưa lưu gì.',
+    'vatNumbers.refused.FILED_BEFORE': 'Tờ khai kỳ {period} đã được ghi nhận là đã nộp, nên trước đó đã có tờ khai. Hãy cho biết tờ khai nộp gần nhất. Nếu ghi nhận đó sai, hãy hủy bản ghi đó trước, ở tờ khai của kỳ đó. Chưa lưu gì.',
+    'vatNumbers.refused.STATE_CHANGED': 'Sổ đã thay đổi kể từ khi phần này được hiện. Phần dưới đã được đọc lại: hãy kiểm tra lần nữa rồi đồng ý. Chưa có gì được lưu.',
+    'vatNumbers.refused.meanwhile': 'Số hiệu đã được thay đổi trong lúc đó, chẳng hạn ở một cửa sổ khác. Phần này hiện số hiệu đang có. Chưa có gì được lưu.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế mà bạn phải tự nộp, toàn bộ hoặc một phần, cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]. Chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên chỉ trừ khỏi [23] phần thuế đã tính trong số phải trả đó: thường là không có. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán cộng số này vào [24] và [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
@@ -4176,6 +4266,10 @@ export default language({
       'Các phiên bản đó đã tính cả {amount} thuế GTGT bạn nộp thay nhà thầu nước ngoài vượt quá số đã giữ lại đến lúc đó, như thể đó là thuế GTGT của chính công ty bạn.',
     'vatReturn.issue.was22.notDeducted':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} thuế GTGT của nhà thầu nước ngoài trên 1331 mà không tờ khai nào khấu trừ, chẳng hạn từ hóa đơn của họ.',
+    'vatReturn.issue.was22.twice':
+      'Các phiên bản đó tính hai lần {amount} thuế GTGT của các hóa đơn mua chưa thanh toán: số thuế này chờ thanh toán trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
+    'vatReturn.issue.was22.twiceOff':
+      'Các phiên bản đó trừ hai lần {amount} thuế GTGT của các chứng từ trả lại hàng mua: khi nhà cung cấp chưa trả lại tiền, số thuế này chờ trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.refund':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
@@ -6772,8 +6866,9 @@ export default language({
     'vat.noVat.purchase':
       'Các dòng của những hóa đơn mua vào này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Bảng kê này không tự sửa số nào. Hãy xem hóa đơn của từng nhà cung cấp: nếu có thuế GTGT, hãy hỏi kế toán xem còn được khấu trừ không và khấu trừ thế nào. Trước đó đừng hủy hóa đơn nào.',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
-    'vat.noAccount.sales': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu ra từ tài khoản có số hiệu 33311, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
-    'vat.noAccount.purchase': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu vào từ tài khoản có số hiệu 1331, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
+    'vat.noAccount.sales': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu ra từ tài khoản có số hiệu 33311, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Chủ sở hữu có thể gán số hiệu cho tài khoản đó trên trang tờ khai thuế GTGT. Sau đó sẽ lập được bảng kê này và tờ khai.',
+    'vat.noAccount.purchase': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu vào từ tài khoản có số hiệu 1331, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Chủ sở hữu có thể gán số hiệu cho tài khoản đó trên trang tờ khai thuế GTGT. Sau đó sẽ lập được bảng kê này và tờ khai.',
+    'vat.noAccount.give': 'Đến tờ khai thuế GTGT',
     'vat.noAccount.books': 'Xem các tài khoản trong Bảng cân đối số phát sinh',
     'vat.elsewhere': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê hoặc nộp tờ khai. Nếu đúng, hãy cộng số này vào thuế GTGT, ở đây và trên tờ khai, không cộng vào giá trị chưa có thuế.',
     'vat.elsewhereInCost': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê. Bạn không được khấu trừ thuế GTGT. Vì vậy, nếu đây là thuế GTGT thì phải tính vào chi phí hoặc giá gốc của hàng đã mua, không để ở tài khoản này.',
@@ -9969,6 +10064,8 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
+    'forms.withoutNumber.other':
+      'Có {count} tài khoản có số dư nhưng không có số hiệu, nên báo cáo này không có số liệu của các tài khoản đó: {accounts}. Báo cáo đọc tài khoản theo số hiệu. Hãy hỏi kế toán trước khi dùng hoặc nộp.',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
@@ -11124,6 +11221,10 @@ export default language({
       "Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã trừ chiết khấu vào giá trị hàng. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã trừ chiết khấu:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} chưa có hóa đơn theo giá {rate}, {billed} đã có hóa đơn theo giá {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} chưa có hóa đơn theo giá {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} đã có hóa đơn theo giá {net}',
     'receiptDiscount.back':
       "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.",
     'receiptDiscount.preview':
@@ -11702,6 +11803,26 @@ export default language({
       'Có đơn bán trong lô này không tính thuế bán hàng thường áp dụng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'taxLeftOut.personOnly':
       'Chỉ một người thật mới duyệt được đơn bán này. Đơn không tính thuế bán hàng thường áp dụng vì khách hàng được đánh dấu miễn thuế, và cần có người kiểm tra việc miễn thuế có áp dụng cho số hàng này không.',
+    'exemptTaxed.title':
+      'Có thuế bán hàng cho khách được miễn thuế',
+    'exemptTaxed.line':
+      'dòng {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.check':
+      'Giấy chứng nhận có còn hiệu lực vào ngày bán và ở tiểu bang này không, và có áp dụng cho số hàng này và mục đích mua của khách không? Nếu có, khách sẽ phải trả thừa: hãy từ chối đơn bán và cho agent biết dòng nào không cần thuế. Nếu không, tính thuế là đúng.',
+    'exemptTaxed.checkBare':
+      'Nếu khách không có giấy chứng nhận cho số hàng này, tính thuế là đúng. Nếu có, hãy từ chối đơn bán, đưa thông tin của giấy cho agent và cho biết dòng nào không cần thuế.',
+    'exemptTaxed.above':
+      'Khách hàng được đánh dấu miễn thuế, nhưng có dòng trên đơn bán này tính thuế bán hàng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'exemptTaxed.aboveBatch':
+      'Có đơn bán trong lô này tính thuế bán hàng, nhưng khách hàng được đánh dấu miễn thuế. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',
@@ -12622,6 +12743,18 @@ export default language({
       'Hóa đơn {name} đang ghi nhận thu thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Hóa đơn mua {name} đang ghi nhận trả thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã thu đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã trả đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận thu thừa {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận trả thừa {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Với {payment}, thực tế chỉ thu {recorded} hay đã thu {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi nhắc nợ {party}.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Với {payment}, thực tế chỉ trả {recorded} hay đã trả {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi trả thêm cho {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Hóa đơn {name} hiển thị còn nợ {open}, nhưng tổng tiền trừ các khoản đã thanh toán thì còn {owed}. Pacioli không biết vì sao nên chưa thay đổi gì. Hãy căn cứ vào bảng kê công nợ của khách hàng và cho kế toán xem.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12642,8 +12775,10 @@ export default language({
       'Hãy so các khoản thanh toán với sao kê ngân hàng hoặc tiền mặt: thực tế có đủ số tiền đó không?',
     'openAmounts.onlyToClear':
       'Một phần được cấn trừ không phải bằng thanh toán. Đó là do trả hàng, giảm giá, hay chỉ để xóa số còn nợ? Nếu chỉ để xóa số còn nợ, hãy hỏi kế toán.',
-    'openAmounts.onAccount.entry':
-      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu hay trả thêm.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu thêm.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng trả thêm.',
     'openAmounts.onAccount.some':
       '{party} đang có {amount} chưa gắn với hóa đơn nào.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -15481,6 +15616,8 @@ export default language({
       'Đã ghi việc gia hạn thuế suất GTGT 8%',
     'settings.log.action.set_vat_car_limit':
       'Đã trả lời về ô tô vượt mức khấu trừ thuế GTGT',
+    'settings.log.action.give_vat_account_numbers': 'Đã gán số hiệu tài khoản thuế GTGT',
+    'settings.log.action.take_back_vat_account_numbers': 'Đã gỡ số hiệu tài khoản thuế GTGT',
     'settings.log.action.set_vat_filed': 'Đã ghi nhận tờ khai thuế GTGT như đã nộp',
     'settings.log.action.answer_vat_filed': 'Đã cho biết tờ khai thuế GTGT đã nộp có những khoản nào',
     'settings.log.action.set_tax_filing_frequency': 'Đã đặt tần suất kê khai thuế',

@@ -215,6 +215,12 @@ import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { setCarLimit, vatCarLimitInput } from './carLimitOwner';
 import { answerVatFiled, vatAnsweredInput } from './vat/answerVatFiled';
 import { setVatFiled, vatFiledInput } from './vat/setVatFiled';
+import {
+  giveVatNumbers,
+  refuseTrialToOthers,
+  vatNumbersAsked,
+  vatNumbersInput,
+} from './vat/vatNumbers';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import {
@@ -1726,6 +1732,8 @@ const settingsSpec = s.object({
   vatFiled: s.optional(vatFiledInput),
   // What its [37] and [38] were for, said later (vat/answerVatFiled.ts).
   vatAnswered: s.optional(vatAnsweredInput),
+  // Issue 419: an existing account gets its number for VAT.
+  vatNumbers: s.optional(vatNumbersInput),
   taxFilingFrequency: s.optional(
     s.object({
       stretches: s.array(
@@ -3492,6 +3500,9 @@ export async function handleApprovalsRequest(
     ) {
       authorizeOwner(request.headers, route);
     }
+    // Issue 419: with a choice this read tries the act, and undoes it.
+    if (request.method === 'GET' && request.action === 'settings')
+      refuseTrialToOthers(who.kind, request.query);
     const fyo = await options.getFyo();
     if (!fyo) {
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
@@ -3912,6 +3923,9 @@ async function handleDrafting(
             request.query,
             await companyToday(fyo)
           )),
+          // Issue 419: which accounts can get a number for VAT, or what the
+          // owner's choice would change (vatNumbers), nothing saved.
+          ...(await vatNumbersAsked(fyo, request.query)),
         })),
         // agent r208 (Product/UX r156 S3-3): party names for suggestions,
         // only when asked (?parties=<text>; empty text: the first names).
@@ -3995,6 +4009,12 @@ async function handleDrafting(
     throw new AgentToolError(
       'OWNER_ONLY',
       "vatAnswered: only the owner says what a filed return had, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
+  if (input.vatNumbers !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "vatNumbers: only the owner gives an account its number, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
   // Issue 265: which entry was the year's distribution is the owner's to say.
@@ -4305,6 +4325,13 @@ async function handleDrafting(
         : await answerVatFiled(fyo, input.vatAnswered, who, () => {
             authorizeOwner(request.headers, 'settings');
           });
+    // Issue 419: accounts get their numbers, and the last return its record.
+    const vatNumbers =
+      input.vatNumbers === undefined
+        ? null
+        : await giveVatNumbers(fyo, input.vatNumbers, who, () => {
+            authorizeOwner(request.headers, 'settings');
+          });
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -4542,6 +4569,7 @@ async function handleDrafting(
       ...(carLimit ? { vatCarLimitRequest: carLimit } : {}),
       ...(vatFiled ? { vatFiledRequest: vatFiled } : {}),
       ...(vatAnswered ? { vatAnsweredRequest: vatAnswered } : {}),
+      ...(vatNumbers ? { vatNumbersRequest: vatNumbers } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(goodsApart ? { goodsPricedApartRequest: goodsApart } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),
@@ -4612,6 +4640,7 @@ async function handleDrafting(
           splitSaved.length > 0 ||
           fctTaxLink?.changed ||
           carLimit?.changed ||
+          vatNumbers?.changed ||
           fctTerms?.changed ||
           related?.changed ||
           vndRates?.changed ||
@@ -4672,6 +4701,7 @@ async function handleDrafting(
         fctChoices?.actionId ??
         fctByMonth?.actionId ??
         filingFrequency?.actionId ??
+        vatNumbers?.actionId ??
         vatCutSet?.actionId ??
         vatFiled?.actionId ??
         vatAnswered?.actionId ??
@@ -4734,6 +4764,7 @@ async function handleDrafting(
         fctChoices?.actionId,
         fctByMonth?.actionId,
         filingFrequency?.actionId,
+        vatNumbers?.actionId,
         vatCutSet?.actionId,
         vatFiled?.actionId,
         vatAnswered?.actionId,

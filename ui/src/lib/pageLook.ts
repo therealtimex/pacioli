@@ -96,6 +96,7 @@ export const openMarks = () => ({
     x.shown() === null ? [] : [...(x.marks?.() ?? [])]
   ),
   drafts: SHOWS_DRAFTS.has(String(on?.name)),
+  loading: [...loads].some((x) => x.loading()),
 });
 
 const TYPED =

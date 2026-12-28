@@ -65,6 +65,7 @@ const changedRates = computed(() => (props.ret.vndFrom?.documents ?? []).filter(
 function shown(i: VatReturnIndicator) {
   if (typeof i.value === 'boolean')
     return i.value ? t('vatReturn.ticked') : t('vatReturn.notTicked');
+  if (i.value === null) return t('vatReturn.notKnown');
   return amt(i.value, props.ret.currency);
 }
 /** The printed label's words in the session's language (vi: none). */
@@ -82,6 +83,7 @@ function sourceWords(i: VatReturnIndicator) {
         })
       : t(key);
   }
+  if (i.source === 'first return') return t('vatReturn.source.first');
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -101,14 +103,14 @@ const secondary = computed(() =>
     .map((i) => `[${i.id}]`)
 );
 /** A not-filled entry in the session's words (the server's, if new). */
-function whyWords(n: { ids: string[]; why: string }) {
+function whyWords(n: VatReturn['notFilled'][number]) {
   // issue 128 (task fc1): the contractors' omission points at the section
   // when the page shows it (the owner chooses; others ask the owner).
   if (n.ids[0] === '23' && fctSection.value)
     return t(
       isOwnerSignIn() ? 'vatReturn.notFilled.23choose' : 'vatReturn.notFilled.23ask'
     );
-  const key = plain(notFilledKey(n.ids));
+  const key = plain(notFilledKey(n.ids, n.nothingBefore));
   const words = t(key);
   return words === key ? n.why : words;
 }

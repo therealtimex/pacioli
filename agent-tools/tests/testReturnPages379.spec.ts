@@ -348,6 +348,20 @@ test('a rounding at average cost is nothing to say', async (t) => {
   t.end();
 });
 
+test('three at the average, and what they had cost, to the đồng', async (t) => {
+  const c = await story('household', 'MovingAverage', 0, [
+    [5, 100],
+    [2, 120],
+  ]);
+  for (const step of ['bill 5,2', 'note 3@100', 'goods 1']) await c.go(step);
+  const [{ name, draft }] = c.backs;
+  for (const page of [draft, await c.page(name)])
+    t.equal(JSON.parse(page).ownCost, '330000.00', 'not 329,999.99999999998');
+  t.equal(await c.posts(name), 330000, 'as it posts');
+  await closeAll();
+  t.end();
+});
+
 test('all of them went back before a bill, at average cost: no bill is named', async (t) => {
   const c = await story(2, 'MovingAverage', 0, [
     [2, 100],

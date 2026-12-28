@@ -33,7 +33,10 @@
 import type { Fyo } from 'fyo';
 import type { Money } from 'pesa';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import {
+  heldBesides,
+  heldTaxRows,
+} from 'models/baseModels/Invoice/heldTaxRows';
 import { inputVatOn, vatInCostOf } from 'models/baseModels/Invoice/vatInCost';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { getPeriodLock } from 'models/closing/periodLock';
@@ -742,8 +745,8 @@ async function stoppedWithSomeLeft(fyo: Fyo, today: string, listed: Money) {
   const { ours } = await inputVatOn(fyo);
   const held = await heldTaxRows(fyo);
   const heldFor = (to: Set<string>, before?: string) =>
-    held
-      .filter((r) => to.has(r.releasedTo) && (!before || r.date < before))
+    heldBesides(held, to)
+      .filter((r) => !before || r.date < before)
       .reduce((a, r) => a.add(r.amount), fyo.pesa(0));
   const amount = (await balance(fyo, '133', day))
     .add(await balance(fyo, '33311', day))

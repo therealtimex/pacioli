@@ -38,6 +38,42 @@ export interface HeldTaxRow {
   correction?: true;
 }
 
+/**
+ * Of `rows`, what to add to the balances of these accounts: tax that waits for
+ * one of them. What waits on one of them too, such as 1331-01 for 1331, is in
+ * its balance already, and so is what a settlement moves between the two.
+ */
+export const heldBesides = (
+  rows: HeldTaxRow[],
+  accounts: Iterable<string>
+): HeldTaxRow[] => {
+  const read = new Set(accounts);
+  return rows.filter((r) => read.has(r.releasedTo) && !read.has(r.holding));
+};
+
+/**
+ * What still waits, by bill with its notes: the sum of those above zero, and
+ * of those below, such as a note for a bill that was paid. Null where a payment
+ * doesn't say whose tax it moved.
+ */
+export function heldBothWays(
+  rows: HeldTaxRow[]
+): { above: Money[]; below: Money[] } | null {
+  /** A note's own row has its bill, its refund has the note. */
+  const billOf = new Map(rows.map((r) => [r.name, r.invoice]));
+  const left = new Map<string, Money>();
+  for (const r of rows) {
+    if (r.invoice === null) return null;
+    const bill = billOf.get(r.invoice) ?? r.invoice;
+    left.set(bill, left.get(bill)?.add(r.amount) ?? r.amount);
+  }
+  const all = [...left.values()];
+  return {
+    above: all.filter((x) => x.isPositive()),
+    below: all.filter((x) => x.isNegative()).map((x) => x.neg()),
+  };
+}
+
 type Raw = Record<string, unknown>;
 
 /** The live ones among `names`, with their dates. */

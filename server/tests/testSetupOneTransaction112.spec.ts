@@ -293,6 +293,7 @@ async function digest(
           // Issue 418: its record only; a new file has no reversal to put right.
           'reversalDays',
           'vatReturnRules423',
+          'vatReturnWaits',
         ].includes(String(r.name))
       );
     });

@@ -63,6 +63,7 @@ import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 import CarLimitSection from '../components/CarLimitSection.vue';
 import VatFiledSection from '../components/VatFiledSection.vue';
+import VatNumbersSection from '../components/VatNumbersSection.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
 import type { CarLimitPage } from '../lib/carLimit';
 import type { VatFiledPage } from '../lib/vatFiled';
@@ -128,21 +129,21 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage } | { refused: string; group?: number; day?: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
+type Answer = { ret: VatReturn; cars?: CarLimitPage; filed?: VatFiledPage; numbers?: boolean } | { refused: string; numbers?: boolean; group?: number; day?: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
-    const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage; vatFiledPage?: VatFiledPage }>(
+    const out = await api.view<{ vatReturn: VatReturn; carLimitPage?: CarLimitPage; vatFiledPage?: VatFiledPage; vatNumbersGiven?: boolean }>(
       token(),
       'vat-return',
       { period: period.value }
     );
-    return { ret: out.vatReturn, cars: out.carLimitPage, filed: out.vatFiledPage };
+    return { ret: out.vatReturn, cars: out.carLimitPage, filed: out.vatFiledPage, numbers: out.vatNumbersGiven };
   } catch (err) {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { group?: number; day?: string; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
-      return { refused, group: details?.group, day: details?.day, documents: details?.documents ?? [], count: details?.count ?? 0 };
+      const details = (err as { details?: { numbersMissing?: boolean; group?: number; day?: string; documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, numbers: details?.numbersMissing, group: details?.group, day: details?.day, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -162,6 +163,8 @@ const filed = computed(() => {
   const p = a && 'ret' in a ? a.filed : null;
   return p && (p.record || !p.notAPeriod) ? p : null;
 });
+/** Issue 419: accounts for VAT without their numbers, or that got them here. */
+const numbers = computed(() => !!view.data.value?.numbers);
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
     ? view.data.value.refused
@@ -202,6 +205,9 @@ const fctSection = ref<InstanceType<typeof FctContractorsSection> | null>(
   null
 );
 const reloadKeeping = () => view.load({ keep: true });
+/** After an act that changes all figures: else the rest would count as old. */
+const reloadAll = () =>
+  Promise.all([view, filing, microGroup].map((x) => x.load({ keep: true })));
 useAnswerPurchase(reloadKeeping);
 
 function showChanges() {
@@ -561,6 +567,11 @@ watch(period, () => {
       :page="filed"
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
+    />
+    <VatNumbersSection
+      v-if="numbers"
+      :owner="isOwnerSignIn()"
+      :reload="reloadAll"
     />
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"

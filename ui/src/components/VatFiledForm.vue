@@ -16,6 +16,7 @@ import {
   typedDong,
   type FiledFigures,
   type FiledLine,
+  type VatFiledBody,
   type VatFiledPage,
 } from '../lib/vatFiled';
 import {
@@ -43,9 +44,12 @@ const props = defineProps<{
   page: VatFiledPage;
   /** The first record, a further return, or a mistake in the last record. */
   mode: 'first' | 'further' | 'corrected';
+  /** Issue 419: only gives the figures; another act saves them. */
+  collect?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'saved'): void;
+  (e: 'collected', body: VatFiledBody): void;
   (e: 'cancel'): void;
   /** The books changed meanwhile: read what stands beside again. */
   (e: 'changed'): void;
@@ -67,6 +71,8 @@ const text = reactive<Record<FiledLine, string>>({
 });
 for (const [line, v] of Object.entries(was?.figures ?? {}))
   text[line as FiledLine] = fmt(dongOf(v));
+/** [22] as filed, only where the books can't say it (issue 419). */
+const text22 = ref('');
 const filedOn = ref(was?.filedOn ?? '');
 const moved = ref(false);
 /** Lines that few returns have: asked for only when the owner says so. */
@@ -143,11 +149,23 @@ const typed = computed(
       lines.value.map((l) => [l, typedDong(text[l], l === '24a')])
     ) as Partial<Record<FiledLine, bigint | null>>
 );
-const own = computed(() =>
-  beside.value && !only43.value
-    ? besideFiled(beside.value.net, typed.value)
-    : null
+const asks22 = computed(() => !only43.value && !!beside.value?.asks22);
+const typed22 = computed(() => typedDong(text22.value));
+const wrong22 = computed(() =>
+  asks22.value && typed22.value === null
+    ? t(text22.value.trim() ? 'householdTax.amountBad' : 'vatFiled.needed')
+    : ''
 );
+const own = computed(() => {
+  if (!beside.value || only43.value) return null;
+  if (!asks22.value) return besideFiled(beside.value.net, typed.value);
+  // Nothing to compare before [22] is there.
+  if (typed22.value === null) return null;
+  return besideFiled(
+    String(dongOf(beside.value.net) - typed22.value),
+    typed.value
+  );
+});
 /** What Pacioli has beside a line; '' where it has nothing to compare. */
 function pacioli(l: FiledLine): string {
   if (l === '40' || l === '43') return own.value ? money(own.value[l]) : '';
@@ -264,6 +282,7 @@ async function save() {
   error.value = '';
   if (
     dayWrong.value ||
+    wrong22.value ||
     Object.keys(wrong.value).length ||
     unsaid.value.length
   ) {
@@ -273,23 +292,29 @@ async function save() {
   const figures: FiledFigures = {};
   for (const l of lines.value) figures[l] = String(typed.value[l]);
   const answers = answersNow();
+  const vatFiled: VatFiledBody = {
+    period: props.page.period,
+    kind: kind.value,
+    ...(props.page.record && props.mode !== 'first'
+      ? { record: props.page.record.record }
+      : {}),
+    filedOn: filedOn.value,
+    figures,
+    ...(own.value
+      ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
+      : {}),
+    ...(asks22.value ? { carriedForwardIn: String(typed22.value) } : {}),
+    ...(answers ? { answers } : {}),
+    ...(late.value && moved.value ? { dueDayMoved: true } : {}),
+  };
+  if (props.collect) {
+    emit('collected', vatFiled);
+    return;
+  }
   saving.value = true;
   try {
     await api.setApprovalSettings(token(), {
-      vatFiled: {
-        period: props.page.period,
-        kind: kind.value,
-        ...(props.page.record && props.mode !== 'first'
-          ? { record: props.page.record.record }
-          : {}),
-        filedOn: filedOn.value,
-        figures,
-        ...(own.value
-          ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
-          : {}),
-        ...(answers ? { answers } : {}),
-        ...(late.value && moved.value ? { dueDayMoved: true } : {}),
-      },
+      vatFiled,
       ...ownerAct(session.name, t('vatFiled.reason')),
     });
     emit('saved');
@@ -371,6 +396,25 @@ onMounted(async () => {
     <HelpText v-if="only43">{{ t('vatFiled.only43') }}</HelpText>
     <fieldset class="space-y-3">
       <legend class="font-medium">{{ t('vatFiled.asFiled') }}</legend>
+      <div
+        v-if="asks22"
+        class="max-w-xs space-y-1"
+        data-test="vat-filed-line"
+        data-line="22"
+      >
+        <Label :for="id('22')">{{ t('vatFiled.line.22') }}</Label>
+        <Input
+          :id="id('22')"
+          v-model="text22"
+          inputmode="numeric"
+          autocomplete="off"
+          :aria-invalid="tried && wrong22 ? 'true' : undefined"
+          data-test="vat-filed-figure"
+        />
+        <FieldError v-if="tried && wrong22" field="vatFiled">{{
+          wrong22
+        }}</FieldError>
+      </div>
       <template v-for="{ key, line: l, box } in rows" :key="key">
         <div
           v-if="l"
@@ -454,14 +498,14 @@ onMounted(async () => {
     }}</Alert>
     <div class="flex flex-wrap gap-2">
       <Button type="submit" :loading="saving" data-test="vat-filed-save">{{
-        t('vatFiled.save')
+        t(collect ? 'vatNumbers.next' : 'vatFiled.save')
       }}</Button>
       <Button
         type="button"
         variant="outline"
         data-test="vat-filed-cancel"
         @click="emit('cancel')"
-        >{{ t('householdTax.cancel') }}</Button
+        >{{ t(collect ? 'vatNumbers.back' : 'householdTax.cancel') }}</Button
       >
     </div>
   </form>

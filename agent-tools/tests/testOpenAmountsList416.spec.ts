@@ -19,6 +19,7 @@ import BetterSQLite3 from 'better-sqlite3';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import path from 'path';
+import type { Money } from 'pesa';
 import test from 'tape';
 import {
   draft,
@@ -467,6 +468,174 @@ test("v0.4.75's advice was followed: the invoice is settled from the entry", asy
     t.equal(now?.open ?? '0.00', '0.00', 'nothing is open any more');
     t.notOk(now?.onAccount, 'nor on account');
     t.notEqual(now?.state, 'unclear', 'and it is not named as unclear');
+  });
+});
+
+/** Paid in Pacioli before the open amounts were put right, as v0.4.75 did. */
+const paidHere = async (
+  as: string,
+  use: (fyo: Fyo) => Promise<unknown>,
+  [version, wrong]: [string, number] = ['v120', 19]
+) => {
+  const file = await openedOnly(version, as, wrong);
+  await work(file, async (fyo) => {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    await use(fyo);
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      false
+    );
+  });
+  return file;
+};
+
+test('paid here as shown, the rest on account: only the entry is asked about', async (t) => {
+  const who = 'no discount';
+  const file = await paidHere('here with entry', async (fyo) => {
+    await pay(fyo, who, '172.04');
+    await entry(fyo, who, '23.33');
+  });
+  let its: OpenAmountOnList;
+  await open(file, async (fyo) => {
+    its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(
+      [its.state, its.shown, its.open, its.postedHere],
+      ['paidTooLittle', '172.04', '23.33', true],
+      'what Frappe Books showed, not the 0 after our payment'
+    );
+    const { payment } = its.asks!;
+    t.ok(
+      its.words.startsWith(
+        `Frappe Books showed 172.04 INR open on invoice ${its.name}, which was too little. After ${payment}, posted in Pacioli, it counted as paid, but 23.33 INR is still open`
+      ),
+      its.words
+    );
+    t.ok(/on account .*Is it for this invoice\?/.test(its.words), 'the entry');
+    t.notOk(/Did /.test(its.words), 'no question about the payment');
+    await answer(fyo, its, 'cameIn');
+    const said = of(await openAmountsToLookAt(fyo), who);
+    t.ok(/most likely .*Don't enter it a second time/.test(said.toDo ?? ''));
+  });
+  const overdue = async (fyo: Fyo) =>
+    JSON.stringify(
+      (
+        await invokeAgentTool(fyo, 'list_overdue', {
+          side: 'receivable',
+          asOf: '2027-01-31',
+        })
+      ).result
+    ).includes(its.name);
+  await work(file, async (fyo) => {
+    t.notOk(fyo.singles.AccountingSettings!.enablePartialPayment);
+    t.ok(await overdue(fyo), 'overdue while it is open');
+    const { result } = await invokeAgentTool(fyo, 'create_draft_settlement', {
+      party: who,
+      date: '2026-11-06',
+      invoices: [{ schemaName: its.schemaName, name: its.name }],
+      idempotencyKey: 'rest-on-account',
+      agentId: 'sample-agent',
+      reason: 'the rest, entered as advised',
+    });
+    const { name } = result as { name: string };
+    await (await fyo.doc.getDoc('JournalEntry', name)).submit();
+    const paid = await invoiceOf(fyo, who);
+    t.ok(
+      (paid.outstandingAmount as Money).isZero(),
+      '23.33 settles 23.331 in full'
+    );
+    t.notOk(await overdue(fyo), 'no 0.001 stays overdue');
+  });
+  await open(file, async (fyo) => {
+    const now = of(await openAmountsToLookAt(fyo, { answered: true }), who);
+    t.deepEqual(
+      [now.state, now.shown, now.open],
+      ['putRight', '172.04', '0.00'],
+      'settled: nothing is asked any more'
+    );
+  });
+});
+
+test('paid here as shown, and nothing on account: did more come in?', async (t) => {
+  const who = 'no discount';
+  const file = await paidHere('here without entry', (fyo) =>
+    pay(fyo, who, '172.04')
+  );
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.ok(
+      /Did only 172\.04 INR come in with \S+, or 195\.37 INR\? Pacioli took no more than was shown then\./.test(
+        its.words
+      ),
+      its.words
+    );
+    t.notOk(/proposed|counted as paid in Frappe/.test(its.words));
+  });
+  await work(file, async (fyo) => {
+    const { asks } = of(await openAmountsToLookAt(fyo), who);
+    await (await fyo.doc.getDoc('Payment', asks!.payment)).cancel();
+  });
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(
+      [its.state, its.shown, its.asks, its.postedHere],
+      ['putRight', '172.04', null, false],
+      'cancelled since: Frappe Books still showed 172.04'
+    );
+  });
+});
+
+test('paid here in parts, one dated before: the last one posted is meant', async (t) => {
+  const who = 'part 1';
+  let last = '';
+  const file = await paidHere('here in parts', async (fyo) => {
+    await pay(fyo, 'part 2', '100');
+    await (await pay(fyo, 'part 3', '100')).cancel();
+    await pay(fyo, who, '100');
+    const payment = await draft(fyo, who, '72.04');
+    await payment.setAndSync('date', new Date('2026-01-02T12:00:00'));
+    await payment.submit();
+    last = payment.name!;
+  });
+  await open(file, async (fyo) => {
+    const list = await openAmountsToLookAt(fyo);
+    const its = of(list, who);
+    t.deepEqual(
+      [its.shown, its.asks],
+      ['172.04', { payment: last, recorded: '72.04', other: '77.87' }],
+      'the one that brought it to 0'
+    );
+    const part = of(list, 'part 2');
+    t.deepEqual(
+      [part.state, part.shown, part.open],
+      ['putRight', '172.04', '77.87'],
+      'a part only: what Frappe Books showed before it'
+    );
+    t.equal(of(list, 'part 3').shown, '172.04', 'one cancelled at once: none');
+  });
+});
+
+test('paid here as shown, which was too much', async (t) => {
+  const who = 'part 1';
+  const file = await paidHere(
+    'here too much',
+    (fyo) => pay(fyo, who, '195.371'),
+    ['v370', 15]
+  );
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(
+      [its.state, its.shown, its.over, its.postedHere],
+      ['paidTooMuch', '195.37', '17.50', true]
+    );
+    t.ok(
+      /which was too much\. After \S+, posted in Pacioli, it is recorded as paid 17\.50 INR too much\. Did 195\.37 INR come in/.test(
+        its.words
+      ),
+      its.words
+    );
   });
 });
 

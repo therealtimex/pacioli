@@ -37,10 +37,18 @@ interface AccountRow {
   accountNumber: string | null;
   parentAccount: string | null;
 }
-export const accountsOf = async (fyo: Fyo) =>
-  (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+/**
+ * Those with a number first. An older account can have the same code in its
+ * name (issue 419): the old program has one account for both, so they are
+ * added up, under the name of the one that has the number.
+ */
+export const accountsOf = async (fyo: Fyo) => {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountNumber', 'parentAccount'],
   })) as unknown as AccountRow[];
+  const numbered = (a: AccountRow) => !!a.accountNumber?.trim();
+  return [...rows.filter(numbered), ...rows.filter((a) => !numbered(a))];
+};
 /** As the imports find an account; one without a number is its name. */
 const codeOf = (a: AccountRow) =>
   a.accountNumber?.trim() || codeOfAccountName(a.name);
@@ -49,14 +57,13 @@ const codeOf = (a: AccountRow) =>
 export async function chartOf(fyo: Fyo): Promise<Map<string, string | null>> {
   const accounts = await accountsOf(fyo);
   const codes = new Map(accounts.map((a) => [a.name, codeOf(a)]));
-  return new Map(
-    accounts.flatMap((a) => {
-      const code = codeOf(a);
-      return code
-        ? [[code, codes.get(a.parentAccount ?? '') ?? null] as const]
-        : [];
-    })
-  );
+  const chart = new Map<string, string | null>();
+  for (const a of accounts) {
+    const code = codeOf(a);
+    if (code && !chart.has(code))
+      chart.set(code, codes.get(a.parentAccount ?? '') ?? null);
+  }
+  return chart;
 }
 
 export const dayOf = (date: unknown) => String(date).slice(0, 10);

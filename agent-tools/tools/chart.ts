@@ -456,13 +456,16 @@ function describeUsage(u: AccountUsage): string {
 
 /**
  * Refuses a code another account already has, as its number or as the code
- * in its name (`except`: the account being renamed).
+ * in its name (`except`: the account being renamed). `asNumber`: it will be
+ * the account's own number, and an account that has it only in its name
+ * doesn't stand in the way: every lookup then finds the one with the number.
  */
 async function assertCodeFree(
   fyo: Fyo,
   code: string,
   field: string,
-  except: string | null
+  except: string | null,
+  asNumber = false
 ) {
   // Without regard to letter case (verifier-2, tools-verify2 r2): 1113a and
   // 1113A would be two keys, but an agent or a reader could take one for the
@@ -471,7 +474,9 @@ async function assertCodeFree(
   const others = [...(await loadAccountIndex(fyo)).byCode.entries()]
     .filter(([c]) => c.toLowerCase() === key)
     .flatMap(([, accounts]) => accounts)
-    .filter((a) => a.name !== except);
+    .filter(
+      (a) => a.name !== except && !(asNumber && !a.hasNumber && a.code === code)
+    );
   const numbered = (
     (await fyo.db.getAllRaw(ACCOUNT, {
       fields: ['name', 'accountNumber'],
@@ -645,13 +650,41 @@ async function accountResult(
   };
 }
 
+/** Issue 419: older accounts that have the new one's number in their names. */
+async function sameCodeInName(fyo: Fyo, name: string) {
+  const { all } = await loadAccountIndex(fyo);
+  const its = all.get(name);
+  if (!its?.hasNumber) return {};
+  const older = [...all.values()].filter(
+    (a) => a.name !== name && a.code === its.code
+  );
+  if (!older.length) return {};
+  const names = older.map((a) => `"${a.name}"`).join(', ');
+  return {
+    sameCodeInName: {
+      accounts: older.map((a) => a.name),
+      message: `${names} ${older.length > 1 ? 'have' : 'has'} the code ${
+        its.code
+      } only in the name, not as a number. Nothing moves: what is posted there stays there, and drafts, tax templates, items and settings that name it go on using it. From now on the code ${
+        its.code
+      } means "${name}" everywhere; for the older account give its whole name. Tell the Human.`,
+    },
+  };
+}
+
 /** A resumed call whose change committed: report it from the audit record. */
-async function resumed(fyo: Fyo, key: string, name: string) {
+async function resumed(
+  fyo: Fyo,
+  key: string,
+  name: string,
+  more: Record<string, unknown> = {}
+) {
   const auditRecord = configAuditName(key, name);
   const changed = await fyo.db.exists(ModelNameEnum.AuditRecord, auditRecord);
   return accountResult(fyo, name, {
     changed,
     auditRecord: changed ? auditRecord : null,
+    ...more,
   });
 }
 
@@ -720,7 +753,7 @@ export const createAccountTool: WriteTool = {
   name: 'create_account',
   kind: 'write',
   description:
-    'Add an account under a group of the chart (a recorded configuration change, no approval: it posts nothing). Root type from the parent; accountType and currency from the parent unless given. Refuses a name or code already in the chart (CONFLICT, accountCode ACCOUNT_EXISTS), a leaf or disabled parent, and under a numbered parent an accountNumber that is missing or does not extend the parent number (VALIDATION_ERROR on accountNumber). Leaves an AuditRecord (AccountAdded). Returns the account.',
+    'Add an account under a group of the chart (a recorded configuration change, no approval: it posts nothing). Root type from the parent; accountType and currency from the parent unless given. Refuses a name or code already in the chart (CONFLICT, accountCode ACCOUNT_EXISTS); an accountNumber that so far is only a part of the name of an account without a number is taken, and `sameCodeInName` says which account that is and that it keeps its rows. Refuses a leaf or disabled parent, and under a numbered parent an accountNumber that is missing or does not extend the parent number (VALIDATION_ERROR on accountNumber). Leaves an AuditRecord (AccountAdded). Returns the account.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -730,7 +763,12 @@ export const createAccountTool: WriteTool = {
       (await fyo.db.exists(ACCOUNT, call.reference.name))
     ) {
       return {
-        result: await resumed(fyo, call.key, call.reference.name),
+        result: await resumed(
+          fyo,
+          call.key,
+          call.reference.name,
+          await sameCodeInName(fyo, call.reference.name)
+        ),
         reference: call.reference,
       };
     }
@@ -778,15 +816,16 @@ export const createAccountTool: WriteTool = {
       );
     }
     // The code lookups go by accountNumber, else by the code in the name:
-    // a second account with the same code would make every lookup of it
-    // ambiguous, the existing account's included.
+    // a second account with the same number, or two that have it only in
+    // their names, would make every lookup of it ambiguous.
     const code = accountNumber ?? nameCode;
     if (code)
       await assertCodeFree(
         fyo,
         code,
         accountNumber ? 'accountNumber' : 'name',
-        null
+        null,
+        !!accountNumber
       );
     // After the clash check: a code the chart has is the first problem.
     // Lead tools-task r6 (verifier-2, ui r22): a numbered chart stays
@@ -866,7 +905,11 @@ export const createAccountTool: WriteTool = {
       return record;
     });
     return {
-      result: await accountResult(fyo, name, { changed: true, auditRecord }),
+      result: await accountResult(fyo, name, {
+        changed: true,
+        auditRecord,
+        ...(await sameCodeInName(fyo, name)),
+      }),
       reference: { schemaName: ACCOUNT, name },
     };
   },
@@ -1419,6 +1462,34 @@ export const changeAccountTypeTool: WriteTool = {
 /* delete_account                                                      */
 /* ------------------------------------------------------------------ */
 
+/** Why an account can't be deleted; null: nothing ever used it. */
+export function whyInUse(
+  name: string,
+  usage: AccountUsage
+): { code: string; message: string } | null {
+  if (usage.ledgerEntries)
+    return {
+      code: 'ACCOUNT_HAS_ENTRIES',
+      message: `"${name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot be deleted. Disable it instead (set_account_disabled)`,
+    };
+  if (usage.children.length)
+    return {
+      code: 'ACCOUNT_HAS_CHILDREN',
+      message: `"${name}" has ${usage.children.length} sub-accounts; delete or move them first`,
+    };
+  return usage.drafts.length ||
+    usage.postedDocuments.length ||
+    usage.masters.length ||
+    usage.budgets.length ||
+    usage.bankStatements ||
+    usage.unreconciledBankLines
+    ? {
+        code: 'ACCOUNT_IN_USE',
+        message: `"${name}" is in use (${describeUsage(usage)})`,
+      }
+    : null;
+}
+
 const deleteInput = s.object({
   ...writeFields,
   account: accountRef('The account to delete, by name or code.'),
@@ -1457,37 +1528,11 @@ export const deleteAccountTool: WriteTool = {
       );
     }
     const usage = await accountUsage(fyo, account.name);
-    if (usage.ledgerEntries) {
-      throw refused(
-        'ACCOUNT_HAS_ENTRIES',
-        'account',
-        `"${account.name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot be deleted. Disable it instead (set_account_disabled)`,
-        { usage: usageForAgent(usage) }
-      );
-    }
-    if (usage.children.length) {
-      throw refused(
-        'ACCOUNT_HAS_CHILDREN',
-        'account',
-        `"${account.name}" has ${usage.children.length} sub-accounts; delete or move them first`,
-        { usage: usageForAgent(usage) }
-      );
-    }
-    if (
-      usage.drafts.length ||
-      usage.postedDocuments.length ||
-      usage.masters.length ||
-      usage.budgets.length ||
-      usage.bankStatements ||
-      usage.unreconciledBankLines
-    ) {
-      throw refused(
-        'ACCOUNT_IN_USE',
-        'account',
-        `"${account.name}" is in use (${describeUsage(usage)})`,
-        { usage: usageForAgent(usage) }
-      );
-    }
+    const why = whyInUse(account.name, usage);
+    if (why)
+      throw refused(why.code, 'account', why.message, {
+        usage: usageForAgent(usage),
+      });
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc: Doc = await fyo.doc.getDoc(ACCOUNT, account.name, {

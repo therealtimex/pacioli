@@ -1825,6 +1825,23 @@ watch(
 
             <!-- The form's own check does not tie: said before the form (shown
            only when there is something to say: FormTieAlert). -->
+            <!-- issue 419: accounts that this statement can't have. -->
+            <Notice
+              v-if="form.data.value.withoutNumber"
+              level="attention"
+              data-test="form-without-number"
+              >{{
+                tn(
+                  'forms.withoutNumber',
+                  form.data.value.withoutNumber.length,
+                  {
+                    accounts: form.data.value.withoutNumber
+                      .map((a) => a.label ?? a.account)
+                      .join(', '),
+                  }
+                )
+              }}</Notice
+            >
             <FormTieAlert
               :title="
                 ties.length ? t('forms.tie.title') : t('forms.tie.missing')

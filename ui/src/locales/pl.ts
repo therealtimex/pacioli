@@ -4037,6 +4037,10 @@ export default language({
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
     "vatReturn.notFilled.23": "VAT zagranicznych wykonawców nie jest uwzględniony bez ich danych. Poproś agenta lub księgowego o przygotowanie go z każdego dokumentu płatności w VND.",
+    'vatReturn.notFilled.22notKnown':
+      'są puste: konta VAT dostały numery późno, więc z ksiąg nie wynika, co ostatnia deklaracja miała w polu [43]. Zapisz deklarację za poprzedni okres jako złożoną, a kwoty zostaną obliczone.',
+    'vatReturn.notFilled.22nothingBefore': 'są puste: konta VAT dostały numery późno, więc z ksiąg nie wynika, co wpisać w pole [22]. W poprzednim okresie nie obowiązywała u Ciebie metoda odliczenia, więc nie ma za niego deklaracji 01/GTGT. Zapytaj księgowego o pole [22]: zwykle wynosi 0.',
+    'vatReturn.notKnown': 'Jeszcze nieznane',
     'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę z pola [43] pierwotnej deklaracji za poprzedni okres, a potem poproś agenta o uwzględnienie jej w podglądzie.",
     'vatReturn.refused.missingRates': "Te dokumenty ({count}) wymagają kursów VND: {documents}. Zapisz kurs i jego źródło dla każdego dokumentu przez set_vnd_rates, a potem otwórz deklarację ponownie.",
     'vatReturn.missingRates.fact.one': "Ten dokument ({count}) nie ma jeszcze kursu VND. Nie można wyświetlić deklaracji.",
@@ -4056,6 +4060,7 @@ export default language({
       'Z księgi ({accounts} minus {output} w dniu przed okresem)',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
     'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
+    'vatReturn.source.first': 'Twoja pierwsza deklaracja, więc 0',
     'vatReturn.source.stated': 'Jak podano',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
@@ -4227,6 +4232,7 @@ export default language({
     'vatFiled.onAgain': 'Złożona ponownie {date}',
     'vatFiled.first': 'Pierwsza deklaracja, złożona {date}',
     'vatFiled.by': 'Zapis: {who}.',
+    'vatFiled.line.22': 'Z poprzedniego okresu [22]',
     'vatFiled.line.40': 'Do zapłaty [40]',
     'vatFiled.line.40b': 'Rozliczono z projektem inwestycyjnym [40b]',
     'vatFiled.line.43': 'Do przeniesienia [43]',
@@ -4391,6 +4397,108 @@ export default language({
     'vatFiled.leftOut':
       'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie. Najpierw zapisz, co wpisano lub anulowano po jej złożeniu i która późniejsza deklaracja ma to w polu [37] lub [38], jeśli jakaś ma. Potem Pacioli nie będzie już tego wymieniać. Pokaż to księgowemu.',
     'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
+    'vatNumbers.title': 'Twoje konta VAT',
+    'vatNumbers.ownerOnly': 'Żadne konto nie ma tu numeru, z którego Pacioli odczytuje VAT. Właściciel może nadać kontom numery na tej stronie.',
+    'vatNumbers.intro': 'Pacioli odczytuje VAT z dwóch kont po ich numerach: 33311 dla VAT od sprzedaży i 1331 dla VAT od zakupów. Twój VAT jest na kontach bez numeru, jak w pliku z Frappe Books. Wskaż te konta, a będzie można sporządzić ewidencje VAT i tę deklarację. Nazwy zostają i nic nie jest księgowane.',
+    'vatNumbers.introDirect': 'Pacioli odczytuje VAT z dwóch kont po ich numerach: 33311 dla VAT od sprzedaży i 1331 dla VAT od zakupów. Twój VAT jest na kontach bez numeru, jak w pliku z Frappe Books. Wskaż te konta, a będzie można sporządzić listy VAT. Nazwy zostają i nic nie jest księgowane.',
+    'vatNumbers.start': 'Wybierz konta',
+    'vatNumbers.none': 'Żadne konto bez numeru nie ma podatku z zaksięgowanej faktury. Nie ma tu więc czego wybierać.',
+    'vatNumbers.both': '{account} ma VAT i od sprzedaży, i od zakupów. Konto może mieć tylko jeden numer, więc tu go nie dostanie.',
+    'vatNumbers.bothWay': 'Poproś księgowego o dwa nowe konta z numerami 33311 i 1331 oraz dwa nowe szablony podatku, używane od pierwszego dnia miesiąca, a przy deklaracjach kwartalnych – kwartału. Po złożeniu deklaracji za poprzedni okres księgowy przenosi z {account} kwotę z jej pola [43] na nowe 1331 albo podatek do zapłaty na nowe 33311, z datą ostatniego dnia tego okresu.',
+    'vatNumbers.which.33311': 'Na którym koncie jest VAT od Twojej sprzedaży? (33311)',
+    'vatNumbers.which.1331': 'Na którym koncie jest VAT od Twoich zakupów? (1331)',
+    'vatNumbers.noAccount.33311': 'Żadne konto bez numeru nie ma podatku od zaksięgowanej sprzedaży. Bez konta z numerem 33311 deklaracji nadal nie będzie.',
+    'vatNumbers.noAccount.1331': 'Żadne konto bez numeru nie ma podatku od zaksięgowanych zakupów. Bez konta z numerem 1331 deklaracji nadal nie będzie.',
+    'vatNumbers.choose': 'Wybierz…',
+    'vatNumbers.needed': 'Wybierz konto.',
+    'vatNumbers.sales.one': 'Jest na nim podatek z {count} zaksięgowanej sprzedaży.',
+    'vatNumbers.sales.few': 'Jest na nim podatek z {count} zaksięgowanych sprzedaży.',
+    'vatNumbers.sales.many': 'Jest na nim podatek z {count} zaksięgowanych sprzedaży.',
+    'vatNumbers.sales.other': 'Jest na nim podatek z {count} zaksięgowanej sprzedaży.',
+    'vatNumbers.bills.one': 'Jest na nim podatek z {count} zaksięgowanej faktury zakupu.',
+    'vatNumbers.bills.few': 'Jest na nim podatek z {count} zaksięgowanych faktur zakupu.',
+    'vatNumbers.bills.many': 'Jest na nim podatek z {count} zaksięgowanych faktur zakupu.',
+    'vatNumbers.bills.other': 'Jest na nim podatek z {count} zaksięgowanej faktury zakupu.',
+    'vatNumbers.others': 'Są na nim też kwoty, które nie są podatkiem ze sprzedaży ani z zakupu, na przykład płatności i zapisy w dzienniku:',
+    'vatNumbers.otherYear.one': '{year}: {count} dokument, {amount} (Ma minus Wn)',
+    'vatNumbers.otherYear.few': '{year}: {count} dokumenty, {amount} (Ma minus Wn)',
+    'vatNumbers.otherYear.many': '{year}: {count} dokumentów, {amount} (Ma minus Wn)',
+    'vatNumbers.otherYear.other': '{year}: {count} dokumentu, {amount} (Ma minus Wn)',
+    'vatNumbers.allVat': 'Czy to wszystko jest VAT? Jeśli jest tam też cło, akcyza albo kara, zapytaj najpierw księgowego.',
+    'vatNumbers.allVatOnly': 'Czy to wszystko jest VAT, a nie inny podatek, na przykład akcyza?',
+    'vatNumbers.next': 'Dalej',
+    'vatNumbers.back': 'Wstecz',
+    'vatNumbers.lastTitle': 'Ostatnio złożona deklaracja VAT',
+    'vatNumbers.last': 'Którą deklarację VAT (01/GTGT) złożono jako ostatnią?',
+    'vatNumbers.lastWhy': 'Następna deklaracja zaczyna się od kwoty z [43] tamtej deklaracji. Tutaj Pacioli nie weźmie jej z ksiąg: na przykład zwrot może być na innym koncie. Nie ma znaczenia, w jakim programie powstała.',
+    'vatNumbers.last.filed': 'Wskażę ją i wpiszę jej kwoty',
+    'vatNumbers.last.none': 'Nigdy żadnej nie złożono, także przez księgowego ani w innym programie',
+    'vatNumbers.last.unknown': 'Nie mam jej teraz. Zostaw [22], [40] i [43] puste',
+    'vatNumbers.neededLast': 'Wybierz jedną z odpowiedzi.',
+    'vatNumbers.lastPeriod': 'Okres tej deklaracji',
+    'vatNumbers.firstPeriod': 'Okres pierwszej deklaracji',
+    'vatNumbers.neededPeriod': 'Wybierz okres.',
+    'vatNumbers.formOf': 'Deklaracja za okres {period}, tak jak ją złożono:',
+    'vatNumbers.recorded': 'Ta deklaracja jest już zapisana, złożona {date}. Nic więcej o niej nie potrzeba.',
+    'vatNumbers.check': 'Sprawdź, zanim się zgodzisz',
+    'vatNumbers.checkBack': 'Sprawdź, zanim cofniesz numery',
+    'vatNumbers.gets': '{account} dostaje numer {number}.',
+    'vatNumbers.loses': '{account} traci numer {number}.',
+    'vatNumbers.has': '{account} ma numer {number} nadany na tej stronie.',
+    'vatNumbers.replaces': '{account} ma teraz numer {number}. Nic nigdy nie używało tego konta, więc zostanie usunięte.',
+    'vatNumbers.changes': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej (wiersze 181 i 313) mają ten VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
+    'vatNumbers.changesBack': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej nie mają już tego VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
+    'vatNumbers.sameCode': 'Te konta mają {number} tylko w nazwie: {others}. To, co na nich zaksięgowano, zostaje. Ale od tej chwili samo {number} oznacza {account}, na przykład gdy agent tworzy zapis lub importuje plik.',
+    'vatNumbers.sameCodeBack': 'Od tej chwili samo {number} nie oznacza już {account}. Te konta mają je w nazwie: {others}.',
+    'vatNumbers.notCounted': 'Podatek z zaksięgowanych faktur sprzedaży lub zakupu jest też na: {others}. Te konta nie dostają numeru, więc Pacioli nie policzy go jako VAT. Jeśli to VAT, zapytaj księgowego, zanim się zgodzisz.',
+    'vatNumbers.intoCost': 'Obecnie nie możesz odliczać VAT od zakupów. Dlatego od tej chwili VAT z nowej faktury zakupu trafia do jej kosztu, a nie na {account}.',
+    'vatNumbers.intoCostBack': 'Obecnie nie możesz odliczać VAT od zakupów. Dopóki konto ma numer, ten VAT trafia do kosztu nowej faktury zakupu. Od tej chwili znów trafia na {account}.',
+    'vatNumbers.askAgain': 'Zatwierdzone, ale jeszcze niezaksięgowane, więc wymagają ponownego zatwierdzenia: {documents}.',
+    'vatNumbers.withReturn': 'W tym samym kroku deklaracja za okres {period} zostaje zapisana jako złożona {date}, z kwotą {amount} w [43]. Następna deklaracja zaczyna się od niej.',
+    'vatNumbers.withFirst': 'Pierwsza deklaracja jest za okres {period}, a jej [22] wynosi 0.',
+    'vatNumbers.beforeFirst': 'Według Ciebie pierwsza deklaracja jest za okres {period}. W księgach jest VAT sprzed tego okresu: {sales} od sprzedaży, {bills} od zakupów. Za te okresy też składa się deklarację, nawet bez podatku do zapłaty. Jak najszybciej zapytaj księgowego: może brakować podatku, a odsetki rosną z każdym dniem.',
+    'vatNumbers.withNothing': '[22], [40] i [43] zostają puste w deklaracji i kalendarzu podatkowym, dopóki nie zapiszesz ostatnio złożonej deklaracji.',
+    'vatNumbers.recordStays': 'Deklaracje zapisane jako złożone zostają.',
+    'vatNumbers.months': 'VAT z zaksięgowanej sprzedaży i zakupów, według miesięcy (đồng)',
+    'vatNumbers.onSales': 'Od sprzedaży',
+    'vatNumbers.onBills': 'Od zakupów',
+    'vatNumbers.notDeducted.one': '{count} z tych faktur jest z czasu, gdy nie można było odliczyć VAT: {amount}. Ten VAT należy do kosztu i nie jest częścią kwoty do przeniesienia. Poproś księgowego o przeksięgowanie go do kosztu.',
+    'vatNumbers.notDeducted.few': '{count} z tych faktur są z czasu, gdy nie można było odliczyć VAT: {amount}. Ten VAT należy do kosztu i nie jest częścią kwoty do przeniesienia. Poproś księgowego o przeksięgowanie go do kosztu.',
+    'vatNumbers.notDeducted.many': '{count} z tych faktur jest z czasu, gdy nie można było odliczyć VAT: {amount}. Ten VAT należy do kosztu i nie jest częścią kwoty do przeniesienia. Poproś księgowego o przeksięgowanie go do kosztu.',
+    'vatNumbers.notDeducted.other': '{count} z tych faktur jest z czasu, gdy nie można było odliczyć VAT: {amount}. Ten VAT należy do kosztu i nie jest częścią kwoty do przeniesienia. Poproś księgowego o przeksięgowanie go do kosztu.',
+    'vatNumbers.liability': '{account} jest wśród zobowiązań. To nie przeszkadza: ewidencje, deklaracja i wiersz 181 są prawidłowe. Tylko zwykły bilans pokazuje je jako ujemne zobowiązanie.',
+    'vatNumbers.filedMonths': 'Za część tych miesięcy mogły już być złożone deklaracje. Kwoty tutaj są z Pacioli, a nie ze złożonych deklaracji.',
+    'vatNumbers.copyFirst': 'Zanim zaczniesz, zatrzymaj Pacioli, skopiuj cały folder danych i uruchom Pacioli ponownie. Potem wróć na tę stronę. Po zapisaniu numerów starsze wersje Pacioli nie otworzą tej firmy, a ta kopia to jedyna droga powrotu do starszej wersji.',
+    'vatNumbers.compareAfter': 'Po tym kroku porównaj je ze złożonymi deklaracjami.',
+    'vatNumbers.compareHow': 'Jak porównać i co zrobić, gdy coś się różni',
+    'vatNumbers.compare': 'Po tym kroku otwórz deklarację za każdy okres od lipca 2026 i porównaj pola od [23] do [36] ze złożoną. Za wcześniejsze okresy porównaj listy sprzedaży i zakupów. Coś się różni? Pokaż to księgowemu, zanim cokolwiek zmienisz lub złożysz.',
+    'vatNumbers.compareNow': 'Otwórz deklarację za każdy okres od lipca 2026 i porównaj pola od [23] do [36] ze złożoną. Za wcześniejsze okresy porównaj listy sprzedaży i zakupów. Coś się różni? Pokaż to księgowemu, zanim cokolwiek zmienisz lub złożysz.',
+    'vatNumbers.compareLater': 'Porównaj ze złożonymi deklaracjami',
+    'vatNumbers.tooLittle': 'W deklaracji było za mało podatku do zapłaty: jak najszybciej zapytaj księgowego. Zwykle potrzebna jest korekta deklaracji za ten okres, a odsetki rosną z każdym dniem.',
+    'vatNumbers.tooMuch': 'Było za dużo podatku albo błędna była tylko kwota w [43]: to zwykle trafia do późniejszej deklaracji.',
+    'vatNumbers.same': 'Jeśli są takie same, nie trzeba nic robić.',
+    'vatNumbers.olderVersion': 'Po tym kroku tę firmę otworzy tylko Pacioli v{version} lub nowsze, także po cofnięciu numerów.',
+    'vatNumbers.give.one': 'Nadaj ten numer',
+    'vatNumbers.give.few': 'Nadaj te numery',
+    'vatNumbers.give.many': 'Nadaj te numery',
+    'vatNumbers.give.other': 'Nadaj te numery',
+    'vatNumbers.takeBack.one': 'Cofnij numer',
+    'vatNumbers.takeBack.few': 'Cofnij numery',
+    'vatNumbers.takeBack.many': 'Cofnij numery',
+    'vatNumbers.takeBack.other': 'Cofnij numery',
+    'vatNumbers.saved': 'Zapisano. Nic nie zaksięgowano.',
+    'vatNumbers.takenBack': 'Cofnięto. Nic nie zaksięgowano.',
+    'vatNumbers.reason': 'Konta VAT, na stronie deklaracji VAT',
+    'vatNumbers.cannot.VAT_METHOD_NOT_SAVED': 'Zanim nadasz kontom numery, zapisz metodę VAT i dzień, od którego obowiązuje. Od niej zależy, czy VAT z zakupu można odliczyć.',
+    'vatNumbers.cannot.OWN_VAT_RULE': 'Ta firma płaci VAT według zasad dla swojego rodzaju, a nie metodą, do której służą te konta. Nadawanie numerów w takim przypadku nie zostało jeszcze sprawdzone, więc nie jest tu dostępne.',
+    'vatNumbers.cannot.NOT_IN_DONG': 'Te księgi nie są prowadzone w dongach. Nadawanie numerów w takim przypadku nie zostało jeszcze sprawdzone, więc nie jest tu dostępne. Poproś księgowego o dwa nowe konta z numerami 33311 i 1331 oraz dwa nowe szablony podatku, używane od pierwszego dnia miesiąca, a przy deklaracjach kwartalnych – kwartału. Po złożeniu deklaracji za poprzedni okres księgowy przenosi ze starego konta kwotę z jej pola [43] na nowe 1331 albo podatek do zapłaty na nowe 33311, z datą ostatniego dnia tego okresu.',
+    'vatNumbers.refused.REQUEST_WAITS': '{document} używa konta {account} i czeka na zatwierdzenie. Najpierw zatwierdź lub odrzuć ten dokument, potem wróć. Nic nie zapisano.',
+    'vatNumbers.refused.NUMBER_IN_USE': '{holder} ma numer {number} i jest w użyciu, a dwa konta nie mogą mieć jednego numeru. Zapytaj księgowego, na którym z nich ma być VAT. Nic nie zapisano.',
+    'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Szablon podatku {template} przenosi VAT na konto {account} lub z niego, gdy faktura zostaje zapłacona. Nadawanie numeru takiemu kontu nie zostało jeszcze sprawdzone. Zapytaj księgowego. Nic nie zapisano.',
+    'vatNumbers.refused.NOT_A_PERIOD': 'Według zapisanej częstotliwości nie składasz deklaracji za okres {period}. Wybierz miesiąc lub kwartał, za który składasz. Nic nie zapisano.',
+    'vatNumbers.refused.FILED_BEFORE': 'Deklaracja za okres {period} jest zapisana jako złożona, więc wcześniej jakaś była. Podaj ostatnią złożoną deklarację. Jeśli ten zapis jest błędny, najpierw cofnij go przy tej deklaracji. Nic nie zapisano.',
+    'vatNumbers.refused.STATE_CHANGED': 'Księgi zmieniły się, odkąd to pokazano. Poniżej odczytano je ponownie: sprawdź jeszcze raz i potwierdź. Nic nie zapisano.',
+    'vatNumbers.refused.meanwhile': 'Numery zmieniono w międzyczasie, na przykład w innym oknie. Tu widzisz je takie, jakie są teraz. Nic nie zapisano.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek, w całości lub w części, firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28]. [23] to kwota, którą dostaje dostawca, więc odejmij od [23] tylko tę część podatku, którą on dostał: często nie ma jej wcale. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem. Jeśli księgowy doda go do [24] i [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
@@ -4505,6 +4613,10 @@ export default language({
       'Zaliczały do pola [22] także {amount} VAT zapłaconego za zagranicznych wykonawców ponad kwotę potrąconą do tego czasu, jakby był to własny VAT firmy.',
     'vatReturn.issue.was22.notDeducted':
       'Zostawiały w polu [22] {amount} VAT zagranicznych wykonawców na 1331, którego nie odlicza żadna deklaracja, na przykład z ich faktur.',
+    'vatReturn.issue.was22.twice':
+      'Liczyły podwójnie {amount} VAT z niezapłaconych faktur: czeka on na zapłatę na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
+    'vatReturn.issue.was22.twiceOff':
+      'Odejmowały podwójnie {amount} VAT z korekt od dostawców: dopóki dostawca nie odda pieniędzy, czeka on na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
@@ -7294,8 +7406,9 @@ export default language({
     'vat.noVat.purchase':
       'Pozycje tych faktur zakupu mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta lista nie zmienia z tego powodu żadnej kwoty. Sprawdź fakturę każdego dostawcy: jeśli jest na niej VAT, zapytaj księgowego, czy i jak można go jeszcze odliczyć. Do tego czasu niczego nie anuluj.',
     'vat.accounts': 'VAT odczytany z {accounts}',
-    'vat.noAccount.sales': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od sprzedaży z konta o numerze 33311, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
-    'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
+    'vat.noAccount.sales': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od sprzedaży z konta o numerze 33311, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Właściciel może nadać temu kontu numer na stronie deklaracji VAT. Wtedy będzie można sporządzić tę listę i deklarację.',
+    'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Właściciel może nadać temu kontu numer na stronie deklaracji VAT. Wtedy będzie można sporządzić tę listę i deklarację.',
+    'vat.noAccount.give': 'Przejdź do deklaracji VAT',
     'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
     'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj go do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
     'vat.elsewhereInCost': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy. Nie odliczasz VAT. Jeśli więc jest to VAT, należy do kosztu zakupu, a nie na to konto.',
@@ -10692,6 +10805,14 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'Uproszczona faktura (Simplified Tax Invoice) nie wymaga adresu klienta: przycisk „Drukuj uproszczoną fakturę” wydrukuje ją od razu.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
+    'forms.withoutNumber.one':
+      '{count} konto ma saldo, ale nie ma numeru, więc to sprawozdanie go nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.few':
+      '{count} konta mają saldo, ale nie mają numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.many':
+      '{count} kont ma saldo, ale nie ma numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.other':
+      '{count} konta ma saldo, ale nie ma numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
     'forms.tie.line':
@@ -11886,6 +12007,10 @@ export default language({
       "Ten zwrot odesłał towary otrzymane z {receipt}, których faktura odjęła rabat od ich kosztu. Najpierw wróciły jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie pomniejszonej o rabat:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} niezafakturowanych po {rate}, {billed} zafakturowanych po {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} niezafakturowanych po {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} zafakturowanych po {net}',
     'receiptDiscount.back':
       "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.",
     'receiptDiscount.preview':
@@ -12509,6 +12634,26 @@ export default language({
       'Są tu sprzedaże bez zwykłego podatku od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'taxLeftOut.personOnly':
       'Tę sprzedaż może zatwierdzić tylko człowiek. Pomija zwykły podatek od sprzedaży, bo klient ma oznaczenie zwolnienia, a ktoś musi sprawdzić, czy zwolnienie obejmuje ten towar.',
+    'exemptTaxed.title':
+      'Podatek od sprzedaży dla klienta ze zwolnieniem',
+    'exemptTaxed.line':
+      'wiersz {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale te wiersze mają podatek: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Te wiersze mają podatek: {lines}.',
+    'exemptTaxed.check':
+      'Czy zaświadczenie jest ważne w dniu sprzedaży i w tym stanie oraz czy obejmuje ten towar i cel, w jakim klient go kupuje? Jeśli tak, klient zapłaciłby za dużo: odrzuć sprzedaż i powiedz agentowi, które wiersze mają być bez podatku. Jeśli nie, podatek jest prawidłowy.',
+    'exemptTaxed.checkBare':
+      'Jeśli klient nie ma zaświadczenia na ten towar, podatek jest prawidłowy. Jeśli je ma, odrzuć sprzedaż, podaj jego dane agentowi i powiedz, które wiersze mają być bez podatku.',
+    'exemptTaxed.above':
+      'Klient ma oznaczenie zwolnienia, ale są tu wiersze z podatkiem od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'exemptTaxed.aboveBatch':
+      'Jest tu sprzedaż z podatkiem od sprzedaży, choć klient ma oznaczenie zwolnienia. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',
@@ -13440,6 +13585,18 @@ export default language({
       'Faktura {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Faktura zakupu {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Czy z {payment} wpłynęło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim poprosisz {party} o pieniądze.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Czy z {payment} wyszło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim znów zapłacisz {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Faktura {name} pokazuje {open} do zapłaty, ale jej suma po odjęciu rozliczeń daje {owed}. Pacioli nie wie dlaczego, więc nic nie zmieniono. Kieruj się wyciągiem rozrachunków klienta i pokaż to księgowemu.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -13460,8 +13617,10 @@ export default language({
       'Porównaj jej płatności z wyciągiem bankowym lub kasą: czy cała kwota naprawdę przeszła?',
     'openAmounts.onlyToClear':
       'Część rozliczono inaczej niż płatnością. Czy chodziło o towar lub rabat, czy tylko o zamknięcie faktury? Jeśli tylko o zamknięcie, zapytaj księgowego.',
-    'openAmounts.onAccount.entry':
-      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej ani nie płać więcej.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej pieniędzy.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie płać więcej.',
     'openAmounts.onAccount.some':
       'Na koncie {party} jest {amount} bez wskazanej faktury.',
     'openAmounts.withoutParty.SalesInvoice':
@@ -16484,6 +16643,8 @@ export default language({
       'Zapisano przedłużenie stawki VAT 8%',
     'settings.log.action.set_vat_car_limit':
       'Odpowiedziano o samochodzie powyżej limitu odliczenia VAT',
+    'settings.log.action.give_vat_account_numbers': 'Nadano kontom numery VAT',
+    'settings.log.action.take_back_vat_account_numbers': 'Odebrano kontom numery VAT',
     'settings.log.action.set_vat_filed': 'Zapisano deklarację VAT tak, jak ją złożono',
     'settings.log.action.answer_vat_filed': 'Podano, co było w złożonej deklaracji VAT',
     'settings.log.action.set_tax_filing_frequency': 'Ustawiono częstotliwość składania deklaracji podatkowych',
