@@ -32,6 +32,7 @@ type Row = Record<string, unknown>;
 
 interface OwnTemplates {
   names: string[];
+  counts: { items: number; itemGroups: number; recurring: number };
   items: { name: string; tax: string; fromGroup: string | null }[];
   itemGroups: { name: string; tax: string }[];
   recurring: VatCutStatus['recurring'];
@@ -262,6 +263,9 @@ export async function vatCutStatus(
         });
     }
 
+  const ownItems = taxed.filter((i) => ownNames.has(i.tax));
+  const ownGroups = groups.filter((g) => ownNames.has(g.tax));
+
   return {
     today,
     inForce: now.inForce,
@@ -272,8 +276,13 @@ export async function vatCutStatus(
     ownTemplates: ownNames.size
       ? {
           names: [...ownNames].sort(),
-          items: taxed.filter((i) => ownNames.has(i.tax)),
-          itemGroups: groups.filter((g) => ownNames.has(g.tax)),
+          counts: {
+            items: ownItems.length,
+            itemGroups: ownGroups.length,
+            recurring: ownRecurring.length,
+          },
+          items: ownItems,
+          itemGroups: ownGroups,
           recurring: ownRecurring,
         }
       : null,
@@ -322,10 +331,22 @@ function whatToDo(v: VatCutStatus): string {
   const since = begun
     ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
     : '';
+  const ask =
+    'Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own.';
+  const change = v.inForce
+    ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
+    : 'Items still on 8% can be changed now (update_item tax).';
+  const periods = `Draft recurring periods up to ${v.through} before changing a recurring document's body, which its undrafted periods take too.`;
+  const extended =
+    "If the State has extended the rate, the owner records it in Settings; you can't.";
   const own = v.ownTemplates
     ? ` The company also has a tax template of its own at 8%: ${v.ownTemplates.names.join(
         ', '
-      )}. \`ownTemplates\` names the items, item groups and recurring documents on it, not its orders, quotes and drafts. A sale on it isn't refused after the rate ends, so tell the Human about them, and change them as the others.`
+      )}. \`ownTemplates\` names the items, item groups and recurring documents on it, not its orders, quotes and drafts. A sale on it isn't refused after the rate ends, so tell the Human about them${
+        anyAt8(v)
+          ? ', and change them as the others.'
+          : `. ${ask} ${change} A sale made later for goods delivered by ${v.through} needs both deliveredOn and that line's tax as the template at 8%, since the item now gives another rate. ${periods} ${extended}`
+      }`
     : '';
   if (!anyAt8(v))
     return `${when} ${
@@ -337,16 +358,11 @@ function whatToDo(v: VatCutStatus): string {
   const refused = next
     ? `after ${v.through} and before ${next.from}`
     : 'after it';
-  const change = v.inForce
-    ? `Change an item from the first day after ${v.through} (update_item tax), not before: until then 8% is right.`
-    : 'Items still on 8% can be changed now (update_item tax).';
   return `${when} Sales dated ${refused} are refused at 8% unless delivered by ${
     next ? v.through : 'then'
-  }; suppliers' bills are kept as issued. Before changing anything, ask the Human which rate each item takes: 10% is the usual one, and some goods have their own. ${change} A sale made later for goods delivered by ${
+  }; suppliers' bills are kept as issued. ${ask} ${change} A sale made later for goods delivered by ${
     v.through
-  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${
-    v.through
-  } before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${own}${since}`;
+  } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice. ${extended}${own}${since}`;
 }
 
 /** For get_company_context: the end, the counts and the first names. */
@@ -399,6 +415,7 @@ export const getVatCutStatusTool: ReadTool = {
       drafts: cut(v.drafts),
       ownTemplates: v.ownTemplates && {
         names: v.ownTemplates.names,
+        counts: v.ownTemplates.counts,
         items: cut(v.ownTemplates.items),
         itemGroups: cut(v.ownTemplates.itemGroups),
         recurring: cut(v.ownTemplates.recurring),

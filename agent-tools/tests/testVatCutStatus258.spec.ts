@@ -160,13 +160,30 @@ test('setup, and nothing on 8 % says nothing', async (t) => {
   await own('Phí 8%', accountName('5111'), 8);
   await own('Thuế riêng 10%', accountName('33311'), 10);
   const n = await read('get_vat_cut_status');
-  const none = { names: [OWN], items: [], itemGroups: [], recurring: [] };
+  const none = {
+    names: [OWN],
+    counts: { items: 0, itemGroups: 0, recurring: 0 },
+    items: [],
+    itemGroups: [],
+    recurring: [],
+  };
   t.deepEqual(n.ownTemplates, none, 'its own VAT template at 8% only');
   t.notOk(/Nothing here is on it/.test(n.whatToDo), 'not "nothing"');
   t.match(
     n.whatToDo,
     /Nothing here is on VAT-8-OUT or VAT-8-IN\. The company also has a tax template of its own at 8%: GTGT 8% \(riêng\)\./
   );
+  // The advice stands in full here too: nothing else in the answer gives it.
+  for (const said of [
+    /ask the Human which rate each item takes/,
+    n.inForce
+      ? /from the first day after 2026-12-31 \(update_item tax\), not before/
+      : /can be changed now \(update_item tax\)/,
+    /Draft recurring periods up to 2026-12-31 before changing/,
+    /the owner records it in Settings; you can't/,
+  ])
+    t.equal(n.whatToDo.split(said).length, 2, `said once: ${String(said)}`);
+  t.notOk(/as the others/.test(n.whatToDo), 'no others are explained');
   t.deepEqual(
     (await settings()).payload.settings.vatCut.ownTemplates,
     none,
@@ -270,6 +287,7 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
     s.ownTemplates,
     {
       names: [OWN],
+      counts: { items: 2, itemGroups: 1, recurring: 1 },
       items: [
         { name: 'Kệ nhóm riêng', tax: OWN, fromGroup: 'Đồ riêng' },
         { name: 'Đèn riêng', tax: OWN, fromGroup: null },
@@ -316,10 +334,22 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
     'the ordinary context says so too'
   );
   t.match(ctx.vatCut.message, /get_vat_cut_status/);
+  const { whatToDo } = await read('get_vat_cut_status');
   t.match(
-    (await read('get_vat_cut_status')).whatToDo,
-    /^8% VAT applies .*own at 8%: GTGT 8% \(riêng\)/,
+    whatToDo,
+    /^8% VAT (applies|ended) .*own at 8%: GTGT 8% \(riêng\).*change them as the others\./,
     'its own template is said beside the lists as well'
+  );
+  t.equal(
+    whatToDo.split('ask the Human which rate each item takes').length,
+    2,
+    'and the advice once'
+  );
+  const one = await read('get_vat_cut_status', { limit: 1 });
+  t.deepEqual(
+    [one.ownTemplates.items.length, one.ownTemplates.counts],
+    [1, { items: 2, itemGroups: 1, recurring: 1 }],
+    'the names by `limit`, the counts complete'
   );
   const card = await settings();
   t.deepEqual(
