@@ -1069,10 +1069,14 @@ test('issue 421: sent back a unit at a time', async (t) => {
   t.end();
 });
 
-// 3 at 10.10 dollars are 789,467, a dong less than the goods receipt has. All of
-// them came, so it is as any other bill at another price: its VAT waits.
+// 3 at 10.10 dollars are 789,467, a dong less than the goods receipt has, whose
+// price is rounded to whole dong. It is the bill's own price, so the goods have
+// its VAT (issue 434). At a price that isn't the bill's, the VAT waits on 3389.
 test('issue 421: nothing to come, at a price rounded', async (t) => {
-  for (const method of METHODS) {
+  for (const [method, rate, parts] of METHODS.flatMap((m) => [
+    [m, 263156, [[0, 3, -78947, -78947, 0, 0]]] as const,
+    [m, 263160, []] as const,
+  ])) {
     const g: Any = await goods(method, 'household');
     await g.fyo.doc
       .getNewDoc('Party', {
@@ -1086,7 +1090,7 @@ test('issue 421: nothing to come, at a price rounded', async (t) => {
     const receipt = await g.post(
       P,
       { party: 'Abroad', date: day('2026-11-02') },
-      [{ item, location: g.location, quantity: 3, rate: 263156 }]
+      [{ item, location: g.location, quantity: 3, rate }]
     );
     const bill = await g.post(
       PI,
@@ -1109,9 +1113,17 @@ test('issue 421: nothing to come, at a price rounded', async (t) => {
     );
     t.deepEqual(
       [await g.worth(item), await say(g, bill.name)],
-      [263156 * 3, []],
-      `${method}: the goods are worth what they came in at`
+      [rate * 3 + (parts.length ? 78947 : 0), parts],
+      `${method}, ${rate}: what the goods are worth`
     );
+    t.equal(
+      await net(g, '3389'),
+      789467 - rate * 3 + (parts.length ? 0 : 78947),
+      `${method}, ${rate}: what is left on 3389`
+    );
+    await g.ties(t, `${method}, ${rate}`);
+    if (parts.length)
+      t.deepEqual(await atMonthEnd(g), [], `${method}: nothing at Month end`);
     await closeAll();
   }
   t.end();

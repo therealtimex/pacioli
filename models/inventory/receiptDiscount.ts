@@ -340,6 +340,9 @@ const pricedLines = (
       units: Math.abs(Number(item.quantity ?? 0)),
       price: base(item.rate ?? zero).float,
       vat: (byIndex.get(index)?.vat ?? zero).abs().float,
+      ...(invoice.isMultiCurrency
+        ? { near: 0.5 * 10 ** -decimalsOf(invoice.fyo) + 1e-6 }
+        : {}),
     };
   });
 
@@ -964,7 +967,9 @@ async function openByGoods(
       at.each,
       pricedLines(invoice, byIndex, its.lines, base),
       // What others are for counts until it posts, not after.
-      isPosted ? null : () => billedAt(invoice, receipt, account, key)
+      isPosted ? null : () => billedAt(invoice, receipt, account, key),
+      // Issue 434: a price in dollars is rounded for each unit, not once.
+      byAverage === false && !!invoice.isMultiCurrency
     );
     its.isAtPrices = !!its.fits;
     // Of a posted one, its units have to be counted yet.

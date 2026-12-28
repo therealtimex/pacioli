@@ -39,6 +39,7 @@ import type { NoteSwap } from 'models/inventory/noteSwaps';
 import {
   BY_NOTES_NEED,
   BY_PRICE_NEED,
+  FOREIGN_BILL_NEED,
   INSTEAD_NEED,
   needVersion,
   NOTE_WAITS_NEED,
@@ -184,6 +185,8 @@ export class PurchaseInvoice extends Invoice {
     if (parts.some((p) => p.byPrice || p.vatByLine))
       await needVersion(this.fyo, BY_PRICE_NEED);
     if (isByPlace(this)) await needVersion(this.fyo, INSTEAD_NEED);
+    if (this.isMultiCurrency && parts.length)
+      await needVersion(this.fyo, FOREIGN_BILL_NEED);
   }
 
   /**
