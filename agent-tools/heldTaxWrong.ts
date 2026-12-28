@@ -12,8 +12,9 @@
  * takes the rest back by itself (heldTax.ts).
  * `unknown`: something doesn't add up, but no one amount is right: an invoice
  * with a credit note, whose settlements keep their share, or one that an old
- * payment settled together with others, which doesn't say what it moved for
- * which. One that adds up isn't named.
+ * payment settled together with others and moved something else than the whole
+ * tax of each (heldTax.ts), so nobody knows how much for which. One that adds
+ * up isn't named.
  *
  * What was moved is every live settlement's part and every linked correcting
  * entry's (models/baseModels/Invoice/heldTaxRows.ts), so an invoice leaves the
@@ -170,7 +171,10 @@ export async function heldTaxWrong(
         date,
       })),
     };
-    if (together) {
+    const moves = notes.length
+      ? null
+      : await heldTaxMoved(fyo, { schemaName, name }, { schemaName: '' }, []);
+    if (together && !moves) {
       // One payment that settled each in full moved the tax of each.
       if (!paid || by.length > 1)
         out.push({
@@ -207,14 +211,7 @@ export async function heldTaxWrong(
       continue;
     }
 
-    if (sum(by).isZero()) continue;
-    const moves = await heldTaxMoved(
-      fyo,
-      { schemaName, name },
-      { schemaName: '' },
-      []
-    );
-    if (!moves) continue;
+    if (!moves || (!together && sum(by).isZero())) continue;
     const sale = schemaName === ModelNameEnum.SalesInvoice;
     const right = sale ? row.amount.neg() : row.amount;
     const moved = moves.get(heldTaxPairKey(releasedTo, holding)) ?? fyo.pesa(0);

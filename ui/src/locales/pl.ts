@@ -12326,6 +12326,20 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'heldTaxNotes.back.title':
+      'Ten zapis przenosi też podatek z powrotem',
+    'heldTaxNotes.back.line':
+      '{invoices}: wcześniejsze płatności przeniosły za dużo podatku, więc ta przenosi {amount} z powrotem z konta {from} na konto {to}, z datą {date}.',
+    'heldTaxNotes.back.next':
+      'Czy nadwyżka była w deklaracji podatkowej? Jeśli tak, zapytaj księgowego, zanim to zatwierdzisz: może trzeba skorygować tamtą deklarację. Jeśli nie, kwota przeniesiona z powrotem też nie należy do żadnej deklaracji: pokaż ją księgowemu.',
+    'heldTaxNotes.back.corrected':
+      'Jeśli księgowy już to poprawił zapisem, który nie jest powiązany z fakturą, nie zatwierdzaj. Najpierw trzeba wprowadzić tamten zapis ponownie, z powiązaniem.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli nie wie, ile podatku jeszcze czeka',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: {payments} opłaca kilka faktur razem i nie podaje, ile podatku przeniesiono dla której.',
+    'heldTaxNotes.unknown.next':
+      'Dlatego ten zapis może przenieść za dużo albo za mało podatku. Poproś księgowego o porównanie faktury z jej płatnościami przed złożeniem deklaracji za ten miesiąc.',
     'countsAsPaid.one.less':
       '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
     'countsAsPaid.many.less':

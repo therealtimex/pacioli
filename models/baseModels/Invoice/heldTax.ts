@@ -53,6 +53,7 @@ import {
 import { JournalReferenceError } from '../JournalEntry/journalReference';
 import type { Invoice } from './Invoice';
 import { foreignBaseAmounts, foreignInvoicePosition } from './foreignInvoice';
+import { leftBesideOldPayments } from './oldForeignPayments';
 import { vatInCostOf } from './vatInCost';
 
 export type HeldTaxMove = {
@@ -356,11 +357,54 @@ const isSelf = (self: SettlingDoc, schemaName: string, name: unknown) =>
   !!self.name && self.schemaName === schemaName && self.name === name;
 
 /**
+ * Issue 420: what a payment moved for `invoice` that settled others with it and
+ * doesn't name them on its tax rows (`own`). Frappe Books moved the whole tax
+ * of each invoice of a payment, however little it paid. Pacioli, before its
+ * rows named the invoice, moved shares, never more than the whole. So where the
+ * rows come to the whole tax of all its invoices, each moved its own whole tax,
+ * whoever made it. Null where they don't: then its part isn't known.
+ */
+async function wholeForEach(
+  fyo: Fyo,
+  invoice: { schemaName: string; name: string },
+  own: Row[],
+  settles: Row[]
+): Promise<HeldTaxMove[] | null> {
+  const left = new Map<string, Money>();
+  const less = (paymentAccount: unknown, account: unknown, amount: Money) => {
+    const key = heldTaxPairKey(String(paymentAccount), String(account));
+    left.set(key, (left.get(key) ?? fyo.pesa(0)).sub(amount));
+  };
+  const its: HeldTaxMove[] = [];
+  for (const row of settles) {
+    const [schemaName, name] = [
+      String(row.referenceType),
+      String(row.referenceName),
+    ];
+    if (!(await fyo.db.exists(schemaName, name))) return null;
+    const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+    for (const move of await heldTaxMovesOf(fyo, doc)) {
+      less(move.payment_account, move.account, move.amount);
+      if (schemaName === invoice.schemaName && name === invoice.name)
+        its.push(move);
+    }
+  }
+  for (const r of own)
+    less(r.account, r.from_account, money(fyo, r.amount).neg());
+  // An invoice's tax is rounded in the books, and Frappe Books' rows weren't.
+  return [...left.values()].every((m) =>
+    atMostHalfAUnit(fyo, m.div(settles.length))
+  )
+    ? its
+    : null;
+}
+
+/**
  * What the invoice's live settlements other than `self` moved, and the entries
  * that correct them (issue 353), per (payment account, tax account), posted
  * and pending in a batch; `moves` is what settling it in full moves. Null when
- * a payment posted before issue 229 settles it with other invoices, so its
- * part isn't known.
+ * a payment posted before issue 229 settles it with other invoices, and
+ * `wholeForEach` can't tell its part.
  */
 export async function heldTaxMoved(
   fyo: Fyo,
@@ -433,7 +477,15 @@ export async function heldTaxMoved(
               )
           );
           if (settles.size !== 1) {
-            return null;
+            const each = await wholeForEach(
+              fyo,
+              invoice,
+              own,
+              fors.filter((f) => f.parent === name)
+            );
+            if (!each) return null;
+            for (const m of each) add(m.payment_account, m.account, m.amount);
+            break;
           }
         }
         add(String(r.account), String(r.from_account), money(fyo, r.amount));
@@ -564,7 +616,10 @@ export async function settledBefore(
         : undefined,
       pendingSettlements(fyo)
     );
-    const owed = position ? position.foreign : total;
+    // Issue 432: what Frappe Books' payments settled isn't in the position, and
+    // without it no payment would be the last.
+    const left = await leftBesideOldPayments(fyo, schemaName, name, position);
+    const owed = left?.foreign ?? position?.foreign ?? total;
     const before = total.sub(owed);
     return { total, before: before.isNegative() ? zero : before };
   }

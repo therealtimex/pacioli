@@ -8,7 +8,8 @@
  *   node -r ts-node/register -r tsconfig-paths/register generate.ts <file>
  *
  * v310-held is by v0.31.0 with `held` after <file>, for issue 420: its tax waits
- * on CGST and SGST for the payment, which moves it to IGST.
+ * on CGST and SGST for the payment, which moves it to IGST. v310-together is by
+ * v0.31.0 too, with `together` instead: payments for several invoices at once.
  *
  * Each case has a customer or supplier of its own, named after it. It is paid
  * in the same session, as the wrong amount was only in memory.
@@ -23,7 +24,7 @@ const BEFORE = { discountAfterTax: false, discountPercent: 7.5 };
 const AFTER = { discountAfterTax: true, discountPercent: 7.5 };
 const LINE = { itemDiscountPercent: 12.5 };
 
-async function main(file: string, held: boolean) {
+async function main(file: string, held: boolean, together: boolean) {
   const fyo: Any = new Fyo({
     DatabaseDemux: DatabaseManager,
     AuthDemux: DummyAuthDemux,
@@ -117,6 +118,105 @@ async function main(file: string, held: boolean) {
     await doc.sync();
     return doc;
   };
+  /**
+   * Invoices of one party, each payment for all of them, for sales and bills
+   * alike. `Cloth Y` has a tax on accounts of its own.
+   */
+  const several = async () => {
+    const { parentAccount } = accounts.find((a) => a.name === 'CGST');
+    for (const name of ['Held Y', 'Due Y'])
+      await make('Account', {
+        name,
+        rootType: 'Liability',
+        accountType: 'Tax',
+        parentAccount,
+      });
+    await make('Tax', {
+      name: 'GST Y',
+      details: [{ account: 'Held Y', rate: 8, payment_account: 'Due Y' }],
+    });
+    await make('Item', {
+      name: 'Cloth Y',
+      tax: 'GST Y',
+      for: 'Both',
+      itemType: 'Service',
+      rate: fyo.pesa(33.33),
+      incomeAccount: under('Income'),
+      expenseAccount: under('Expense'),
+    });
+    const two = ['Cloth', 'Cloth'];
+    for (const bill of [false, true])
+      for (const [what, items, payments] of [
+        ['two', two, [[1000, 1000]]],
+        ['three', [...two, 'Cloth'], [[500, 700, 900]]],
+        ['mixed', ['Cloth', 'Cloth untaxed', 'Cloth Y'], [[1000, 1000, 1000]]],
+        [
+          'twice',
+          two,
+          [
+            [1000, 1000],
+            [500, 500],
+          ],
+        ],
+        [
+          'twice more',
+          two,
+          [
+            [1000, 1000],
+            [500, 500],
+          ],
+        ],
+        ['returned', two, [[1000, 1000]]],
+        ['cancelled', two, [[1000, 1000]]],
+        ['shares', two, [[1000, 1000]]],
+        ['corrected', two, [[1000, 1000]]],
+        [
+          'dollars',
+          ['Cloth USD', 'Cloth USD'],
+          [
+            [4321.09, 4321.09],
+            [100, 100],
+          ],
+        ],
+      ] as [string, string[], number[][]][]) {
+        const schema = bill ? 'PurchaseInvoice' : 'SalesInvoice';
+        const party = `${bill ? 'bills' : 'sales'} ${what}`;
+        await make('Party', {
+          name: party,
+          role: bill ? 'Supplier' : 'Customer',
+          ...(what === 'dollars' ? { currency: 'USD' } : {}),
+        });
+        const docs: Any[] = [];
+        for (const item of items) {
+          const quantity = item === 'Cloth USD' ? 7 : 100;
+          const doc = await entered(schema, party, {}, { quantity }, item);
+          await doc.submit();
+          docs.push(doc);
+        }
+        const [account, cash] = [
+          of(bill ? 'Payable' : 'Receivable'),
+          of('Cash'),
+        ];
+        for (const sums of payments) {
+          const payment: Any = fyo.doc.getNewDoc('Payment', {
+            party,
+            date: DATE,
+            paymentType: bill ? 'Pay' : 'Receive',
+            account: bill ? cash : account,
+            paymentAccount: bill ? account : cash,
+            amount: fyo.pesa(sums.reduce((a, b) => a + b)),
+            for: docs.map((doc, i) => ({
+              referenceType: schema,
+              referenceName: doc.name,
+              amount: fyo.pesa(sums[i]),
+            })),
+          });
+          await payment.set('paymentMethod', 'Cash');
+          await payment.sync();
+          await payment.submit();
+        }
+      }
+  };
   const parties = new Set<string>();
 
   /** One invoice, from a quote where there are quotes, else a copy. */
@@ -177,6 +277,10 @@ async function main(file: string, held: boolean) {
     }
   };
 
+  if (together) {
+    await several();
+    return await fyo.close();
+  }
   // Several alike: each is used for something else in Pacioli afterwards.
   for (const n of [1, 2, 3, 4, 5, 6])
     await invoice(`part ${n}`, BEFORE, [61.27]);
@@ -199,7 +303,8 @@ async function main(file: string, held: boolean) {
   await fyo.close();
 }
 
-main(process.argv[2], process.argv[3] === 'held').then(
+const kind = process.argv[3];
+main(process.argv[2], !!kind, kind === 'together').then(
   () => console.log('error TS0 FINISHED'),
   (error) => {
     console.log('error TS0 FAILED', String(error?.stack ?? error));

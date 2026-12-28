@@ -11537,6 +11537,20 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'heldTaxNotes.back.title':
+      'Bút toán này cũng chuyển trả lại tiền thuế',
+    'heldTaxNotes.back.line':
+      '{invoices}: các lần thanh toán trước đã chuyển thừa tiền thuế, nên lần này chuyển trả lại {amount} từ {from} sang {to}, vào ngày {date}.',
+    'heldTaxNotes.back.next':
+      'Số tiền chuyển thừa đã có trên tờ khai thuế nào chưa? Nếu có, hãy hỏi kế toán trước khi phê duyệt: có thể phải khai bổ sung tờ khai đó. Nếu chưa, số chuyển trả lại cũng không thuộc tờ khai nào: hãy đưa cho kế toán xem.',
+    'heldTaxNotes.back.corrected':
+      'Nếu kế toán đã điều chỉnh bằng một bút toán không liên kết với hóa đơn, đừng phê duyệt. Trước hết phải lập lại bút toán đó có liên kết.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli không biết còn bao nhiêu tiền thuế đang chờ',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: {payments} đã thanh toán nhiều hóa đơn cùng lúc và không ghi đã chuyển bao nhiêu tiền thuế cho hóa đơn nào.',
+    'heldTaxNotes.unknown.next':
+      'Vì vậy lần này có thể chuyển thừa hoặc thiếu tiền thuế. Hãy nhờ kế toán đối chiếu hóa đơn với các lần thanh toán trước khi nộp tờ khai thuế của tháng này.',
     'countsAsPaid.one.less':
       '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
     'countsAsPaid.many.less':

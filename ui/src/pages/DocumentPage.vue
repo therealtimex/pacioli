@@ -32,6 +32,7 @@ import {
   type DepreciationLeftOut,
   type CountsAsPaid,
   type ForeignPaidBefore,
+  type HeldTaxNotes,
   type WriteOffOnto,
   type VatOnDirectSale,
   type VatCutNote,
@@ -114,6 +115,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
+import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
 import { isVietnam } from '../lib/vatReturn';
@@ -161,6 +163,9 @@ const countsAsPaid = computed(
 const foreignPaidBefore = computed(
   () =>
     doc.data.value?.document?.foreignPaidBefore as ForeignPaidBefore | undefined
+);
+const heldTaxNotes = computed(
+  () => doc.data.value?.document?.heldTaxNotes as HeldTaxNotes | undefined
 );
 const writeOffOnto = computed(
   () => doc.data.value?.document?.writeOffOnto as WriteOffOnto | undefined
@@ -681,6 +686,10 @@ const printing = printState();
       <ForeignPaidBeforeNotice
         v-if="state === 'draft' && foreignPaidBefore"
         :entries="[{ foreignPaidBefore }]"
+      />
+      <HeldTaxNotesNotice
+        v-if="state === 'draft' && heldTaxNotes"
+        :documents="[{ heldTaxNotes }]"
       />
       <WriteOffOntoNotice
         v-if="state === 'draft' && writeOffOnto"

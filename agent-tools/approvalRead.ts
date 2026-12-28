@@ -46,6 +46,7 @@ import {
   batchForeignPaidBefore,
   withForeignPaidBefore,
 } from './foreignPaidBefore';
+import { batchHeldTaxNotes, withHeldTaxNotes } from './heldTaxNotes';
 
 /** One approval, with all that stands beside what is signed. */
 export async function approvalRead(
@@ -80,6 +81,7 @@ export async function approvalRead(
     ...(await withWriteOffOnto(fyo, record)),
     ...(await withCountsAsPaid(fyo, record)),
     ...(await withForeignPaidBefore(fyo, record)),
+    ...(await withHeldTaxNotes(fyo, record)),
     ...(await withDepreciationLeftOut(fyo, record)),
     // Issue 221: why a purchase invoice posts to stock and 632.
     ...(await withReceiptDiscount(fyo, record)),
@@ -159,6 +161,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     await batchWriteOffsOnto(fyo, all, status),
     await batchCountAsPaid(fyo, all, status),
     await batchForeignPaidBefore(fyo, all, status),
+    await batchHeldTaxNotes(fyo, all, status),
     await batchDepreciationsLeftOut(fyo, all, status)
   );
   const dated = await datedAsInvoice(fyo, all);
