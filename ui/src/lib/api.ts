@@ -201,7 +201,8 @@ export function createApi(
       );
     }
 
-    if (method !== 'GET') written();
+    // A view that has a lot to say is asked for by POST: that is no change.
+    if (method !== 'GET' && !path.startsWith('api/view/')) written();
     return json as T;
   }
 

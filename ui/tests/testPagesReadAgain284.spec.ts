@@ -676,6 +676,15 @@ test('saved by a button that submits no form', async (t) => {
     formSaved();
     t.equal(await reads(), 1, 'saved, once its question was answered');
 
+    type(rate);
+    o.fire('click', show);
+    o.fire('click', save);
+    formSaved();
+    t.equal(await reads(), 0, 'refused, and another button pressed');
+    o.fire('click', show);
+    formSaved();
+    t.equal(await reads(), 1);
+
     type(why);
     type(other);
     o.fire('click', save);
@@ -758,6 +767,8 @@ test('the page’s own API tells of each change that was taken', async (t) => {
   );
   await api.view('synthetic-key', 'company', {});
   t.equal(told, 0, 'a read is no change');
+  await api.viewPost('synthetic-key', 'fct-return', {});
+  t.equal(told, 0, 'also one that is sent');
   t.end();
 });
 
@@ -781,6 +792,25 @@ test('an answer that refuses is shown; no answer leaves the page as it is', asyn
     t.match(words(), /100/, 'asked again the next time');
     t.doesNotMatch(words(), /the answer is no/);
   });
+  t.end();
+});
+
+test('an error under what is shown goes, also with the same answer', async (t) => {
+  signedIn();
+  const { useLoad } = await import('../src/lib/useLoad');
+  let fails = false;
+  const list = useLoad(async () => {
+    if (fails) throw new ApiError(500, 'INTERNAL', 'no answer');
+    return { figure: 100 };
+  });
+  await list.load();
+  fails = true;
+  await list.load({ keep: true });
+  t.ok(list.error.value && list.data.value, 'an error, and what was there');
+  fails = false;
+  (await list.again())?.();
+  t.equal(list.error.value, '');
+  t.deepEqual(list.data.value, { figure: 100 });
   t.end();
 });
 
@@ -824,6 +854,18 @@ test('the CIT return: its fields and its figures are of one moment', async (t) =
     t.equal(x.returns, n + 1);
     t.equal(field('cit-return-rate'), '15', 'saved in another tab');
     t.equal(field('cit-true-up-amount'), '6000000', 'the true-up too');
+
+    // Something of theirs in the form, whatever the page thinks is open.
+    const rate = o.p.one('cit-return-rate')!.props;
+    for (const f of [rate.onInput].flat() as Any[])
+      f({ target: { value: '18' } });
+    await settle(4);
+    t.equal(field('cit-return-rate'), '18');
+    saved.rate.value = '20';
+    const m = x.returns;
+    await o.back();
+    t.equal(x.returns, m + 1, 'read');
+    t.equal(field('cit-return-rate'), '18', 'and what they chose stays');
   });
   t.end();
 });
