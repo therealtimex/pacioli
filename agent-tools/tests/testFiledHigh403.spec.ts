@@ -688,6 +688,26 @@ test('403: of two slips of a month, the one that it can be', async (t) => {
   t.end();
 });
 
+test('403: with nothing higher, slips are placed as before', async (t) => {
+  const c = await company(MONTHLY);
+  const save = saver(t, c);
+  await bill(c, 300, '2026-07-03');
+  await save('2026-07', { ...of(300), '24a': 0 });
+  await enterLate(c, 'papers', '38', 10, '2026-07-19', 1);
+  await save('2026-08', { '38': 7, ...of(307), '24a': 0 });
+  // Exactly what August has: it goes by the amount, though this one was
+  // entered after August's return. What is left is 10 either way.
+  await enterLate(c, 'papers', '38', 7, '2026-07-20', 2);
+  const sep = await read(t, c, '2026-09');
+  t.match(
+    sep.text,
+    /^10m of VAT paid at customs for 2026-07 isn’t on the return.*107000000001\.$/
+  );
+  t.deepEqual([sep.high, sep.whole, sep.part, sep.none], [[], 0, [], 0]);
+  await closeAll();
+  t.end();
+});
+
 test('403: entered after a later return has what it was told of', async (t) => {
   for (const what of ['import', 'papers'] as const) {
     const c = await company(MONTHLY);
