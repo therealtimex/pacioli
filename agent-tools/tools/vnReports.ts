@@ -38,6 +38,7 @@ import { ReadTool } from '../types';
 import { listedImports } from '../vat/customsList';
 import type { ListedImports } from '../viewTypes';
 import { filedReturns } from '../vat/filedReturns';
+import { OWNER_GIVES_NUMBER } from '../vat/numbersGiven';
 import { vatMethodNotSaved } from '../vatMethod';
 import { mayBeSalesVat, mayBeVat } from '../vatReturnSides';
 
@@ -231,7 +232,7 @@ function refuseWithoutVatAccount(
       ...new Set(unread.map((r) => r.account)),
     ].join(
       ', '
-    )}: read it there (get_trial_balance, get_general_ledger) and tell the Human. A new account with the number doesn't move what is posted. The VAT return 01/GTGT refuses this company for the same reason.`,
+    )}: read it there (get_trial_balance, get_general_ledger) and tell the Human. A new account with the number doesn't move what is posted. ${OWNER_GIVES_NUMBER} The VAT return 01/GTGT refuses this company for the same reason.`,
     { field: 'kind', reason: VAT_LIST_NO_ACCOUNT, account }
   );
 }

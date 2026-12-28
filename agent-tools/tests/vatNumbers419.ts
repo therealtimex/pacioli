@@ -8,6 +8,7 @@ import type { Fyo } from 'fyo';
 import setupInstance from 'setup/setupInstance';
 import { getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { handleApprovalsRequest } from '../approverHttp';
 
 type Any = any;
 export const OUT = '33311 - Thuế GTGT đầu ra';
@@ -44,7 +45,10 @@ export const post = async (
 };
 
 /** Sets it up in `fyo`, a new one. */
-export async function unnumberedCompany(fyo: Fyo): Promise<void> {
+export async function unnumberedCompany(
+  fyo: Fyo,
+  options: Any = {}
+): Promise<void> {
   await setupInstance(
     ':memory:',
     {
@@ -56,6 +60,7 @@ export async function unnumberedCompany(fyo: Fyo): Promise<void> {
       fiscalYearStart: '2026-01-01',
       fiscalYearEnd: '2026-12-31',
       chartOfAccounts: 'Standard Chart of Accounts',
+      ...options,
     },
     fyo
   );
@@ -89,4 +94,53 @@ export async function unnumberedCompany(fyo: Fyo): Promise<void> {
     await post(fyo, true, `${month}-10`, 200_000);
     await post(fyo, false, `${month}-12`, 300_000);
   }
+}
+
+export const BOTH = [
+  { number: '33311', account: OUT },
+  { number: '1331', account: IN },
+];
+export const JUNE = {
+  period: '2026-06',
+  kind: 'first',
+  filedOn: '2026-07-20',
+  figures: { '43': '50000' },
+};
+export const why = (r: Any) => r.details?.reason ?? r.code;
+
+/** The owner's calls, as the page makes them. */
+export function owner(fyo: Fyo) {
+  const ask = async (method: string, more: Any) => {
+    const { status, payload } = (await handleApprovalsRequest(
+      {
+        method,
+        action: 'settings',
+        query: {},
+        headers: { authorization: `Bearer ${TOKEN}` },
+        ...more,
+      } as Any,
+      { getFyo: () => fyo } as Any
+    )) as Any;
+    return { status, ...payload } as Any;
+  };
+  const get = async (choice?: Any) =>
+    ask('GET', {
+      query: { vatNumbers: choice ? JSON.stringify(choice) : '' },
+    });
+  const page = async () => (await get()).settings.vatNumbers;
+  const preview = async (choice: Any) =>
+    (await get(choice)).settings?.vatNumbersPreview;
+  const save = (body: Any, more: Any = {}) =>
+    ask('POST', {
+      body: {
+        approverId: 'Chủ',
+        approverKind: 'human',
+        reason: 'our VAT accounts',
+        ...body,
+        ...more,
+      },
+    });
+  const give = (choice: Any, more: Any = {}) =>
+    save({ vatNumbers: choice }, more);
+  return { get, page, preview, save, give };
 }

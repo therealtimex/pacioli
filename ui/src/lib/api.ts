@@ -62,7 +62,12 @@ import type {
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import type { CarLimitBody } from './carLimit';
-import type { VatFiledBody } from './vatFiled';
+import type { VatFiledBody, VatFiledPage } from './vatFiled';
+import type {
+  VatNumbersBody,
+  VatNumbersPage,
+  VatNumbersPreview,
+} from './vatNumbers';
 import { dispositionName, sourceState } from './sources';
 import type { TellChoice, TellLanguage, TellOwner } from './tellOwner';
 import type {
@@ -1660,6 +1665,19 @@ export function createApi(
         )}&vatMethodFrom=${encodeURIComponent(v.effectiveFrom)}`
       ),
 
+    /** Issue 419: what the page starts from, or what a choice would do. */
+    vatNumbers: (
+      token: string,
+      choice?: VatNumbersBody & { lastPeriod?: string }
+    ) =>
+      call<{ settings: ApprovalSettings }>(
+        token,
+        'GET',
+        `api/approvals/settings?vatNumbers=${
+          choice ? encodeURIComponent(JSON.stringify(choice)) : ''
+        }`
+      ),
+
     /**
      * ui r180 (agent r208; Product/UX r156 S3-3): the company's party names
      * matching `text` (anywhere, any case; empty: the first ones), for the
@@ -1909,6 +1927,8 @@ export function createApi(
         vatCarLimit?: CarLimitBody;
         /** issue 403: a VAT return as the owner filed it. */
         vatFiled?: VatFiledBody;
+        /** issue 419: accounts get their number for VAT, or lose it again. */
+        vatNumbers?: VatNumbersBody;
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
@@ -3019,6 +3039,10 @@ export interface ApprovalSettings {
   /** Issue 287: absent where the type or the tax group decides. */
   vatMethod?: VatMethodSettings;
   vatMethodPreview?: VatMethodPreview;
+  /** Issue 419: only when asked (`vatNumbers`). */
+  vatNumbers?: VatNumbersPage;
+  vatNumbersPreview?: VatNumbersPreview;
+  vatNumbersFiled?: VatFiledPage;
   inputVatChange?: InputVatChange;
   /** Issue 258: Vietnam's 8 % VAT rate; absent elsewhere. */
   vatCut?: VatCutSettings;

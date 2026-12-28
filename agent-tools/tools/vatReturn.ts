@@ -135,7 +135,11 @@ import {
 } from '../vatCarriedIn';
 import { contractorVatBooked } from '../contractorVatBooked';
 import { importVatOf } from '../vat/importVat';
-import { BY_CREDIT_BEFORE, vatNumbersGiven } from '../vat/numbersGiven';
+import {
+  BY_CREDIT_BEFORE,
+  OWNER_GIVES_NUMBER,
+  vatNumbersGiven,
+} from '../vat/numbersGiven';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
@@ -1407,7 +1411,9 @@ export const getVatReturnTool: ReadTool & {
         'BUSINESS_RULE_VIOLATION',
         `The VAT return 01/GTGT is for a Vietnamese company whose chart has 1331 and 33311 (Circular 133 or Circular 99); this company is in ${
           country ?? 'an unknown country'
-        }${outAccount && inAccount ? '' : ' without those accounts'}.`,
+        }${outAccount && inAccount ? '' : ' without those accounts'}.${
+          country === 'Vietnam' ? ` ${OWNER_GIVES_NUMBER}` : ''
+        }`,
         {
           field: 'period',
           reason: 'VAT_RETURN_NOT_VIETNAM_TT133',

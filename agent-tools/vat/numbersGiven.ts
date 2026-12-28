@@ -11,6 +11,9 @@ import { APPROVER_ACTION } from '../selfApproval';
 
 /** The owner's act that gives accounts their numbers. */
 export const GIVE_VAT_NUMBERS = 'give_vat_account_numbers';
+/** The way on, in the refusals that a missing number brings. */
+export const OWNER_GIVES_NUMBER =
+  'An account from another program that already has this VAT, as in a file from Frappe Books, can get the number: the owner does that on the page of the VAT return (Reports), not you.';
 /** And the one that takes them back; what is said here stays. */
 export const TAKE_BACK_VAT_NUMBERS = 'take_back_vat_account_numbers';
 

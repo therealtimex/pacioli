@@ -16,6 +16,7 @@ import {
   typedDong,
   type FiledFigures,
   type FiledLine,
+  type VatFiledBody,
   type VatFiledPage,
 } from '../lib/vatFiled';
 import Alert from './ui/Alert.vue';
@@ -30,9 +31,12 @@ const props = defineProps<{
   page: VatFiledPage;
   /** The first record, a further return, or a mistake in the last record. */
   mode: 'first' | 'further' | 'corrected';
+  /** Issue 419: only gives the figures; another act saves them. */
+  collect?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'saved'): void;
+  (e: 'collected', body: VatFiledBody): void;
   (e: 'cancel'): void;
   /** The books changed meanwhile: read what stands beside again. */
   (e: 'changed'): void;
@@ -227,23 +231,28 @@ async function save() {
   }
   const figures: FiledFigures = {};
   for (const l of lines.value) figures[l] = String(typed.value[l]);
+  const vatFiled: VatFiledBody = {
+    period: props.page.period,
+    kind: kind.value,
+    ...(props.page.record && props.mode !== 'first'
+      ? { record: props.page.record.record }
+      : {}),
+    filedOn: filedOn.value,
+    figures,
+    ...(own.value
+      ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
+      : {}),
+    ...(asks22.value ? { carriedForwardIn: String(typed22.value) } : {}),
+    ...(late.value && moved.value ? { dueDayMoved: true } : {}),
+  };
+  if (props.collect) {
+    emit('collected', vatFiled);
+    return;
+  }
   saving.value = true;
   try {
     await api.setApprovalSettings(token(), {
-      vatFiled: {
-        period: props.page.period,
-        kind: kind.value,
-        ...(props.page.record && props.mode !== 'first'
-          ? { record: props.page.record.record }
-          : {}),
-        filedOn: filedOn.value,
-        figures,
-        ...(own.value
-          ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
-          : {}),
-        ...(asks22.value ? { carriedForwardIn: String(typed22.value) } : {}),
-        ...(late.value && moved.value ? { dueDayMoved: true } : {}),
-      },
+      vatFiled,
       ...ownerAct(session.name, t('vatFiled.reason')),
     });
     emit('saved');
@@ -404,14 +413,14 @@ onMounted(async () => {
     }}</Alert>
     <div class="flex flex-wrap gap-2">
       <Button type="submit" :loading="saving" data-test="vat-filed-save">{{
-        t('vatFiled.save')
+        t(collect ? 'vatNumbers.next' : 'vatFiled.save')
       }}</Button>
       <Button
         type="button"
         variant="outline"
         data-test="vat-filed-cancel"
         @click="emit('cancel')"
-        >{{ t('householdTax.cancel') }}</Button
+        >{{ t(collect ? 'vatNumbers.back' : 'householdTax.cancel') }}</Button
       >
     </div>
   </form>

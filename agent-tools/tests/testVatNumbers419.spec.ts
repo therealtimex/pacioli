@@ -10,58 +10,24 @@ import { checkLedgerNow } from 'backend/database/ledgerCheck';
 import { readdirSync, readFileSync } from 'fs';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { listApproverActions } from '../selfApproval';
-import { IN, OUT, post, TOKEN, unnumberedCompany } from './vatNumbers419';
+import {
+  BOTH,
+  IN,
+  JUNE,
+  OUT,
+  owner,
+  post,
+  TOKEN,
+  unnumberedCompany,
+  why,
+} from './vatNumbers419';
 
 type Any = any;
 const fyo = getTestFyo();
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
-const BOTH = [
-  { number: '33311', account: OUT },
-  { number: '1331', account: IN },
-];
-const JUNE = {
-  period: '2026-06',
-  kind: 'first',
-  filedOn: '2026-07-20',
-  figures: { '43': '50000' },
-};
-
-const ask = async (method: string, more: Any) => {
-  const { status, payload } = (await handleApprovalsRequest(
-    {
-      method,
-      action: 'settings',
-      query: {},
-      headers: { authorization: `Bearer ${TOKEN}` },
-      ...more,
-    } as Any,
-    { getFyo: () => fyo } as Any
-  )) as Any;
-  return { status, ...payload } as Any;
-};
-const get = async (choice?: Any) =>
-  ask('GET', {
-    query: { vatNumbers: choice ? JSON.stringify(choice) : '' },
-  });
-const page = async () => (await get()).settings.vatNumbers;
-const preview = async (choice: Any) =>
-  (await get(choice)).settings?.vatNumbersPreview;
-const save = (body: Any, more: Any = {}) =>
-  ask('POST', {
-    body: {
-      approverId: 'Chủ',
-      approverKind: 'human',
-      reason: 'our VAT accounts',
-      ...body,
-      ...more,
-    },
-  });
-const give = (choice: Any, more: Any = {}) =>
-  save({ vatNumbers: choice }, more);
-const why = (r: Any) => r.details?.reason ?? r.code;
+const { get, page, preview, save, give } = owner(fyo);
 const numberOf = async (name: string) =>
   (
     (await fyo.db.getAllRaw('Account', {

@@ -40,7 +40,7 @@ import {
   TAKE_BACK_VAT_NUMBERS,
   vatNumbersGiven,
 } from './numbersGiven';
-import { setVatFiled, vatFiledInput } from './setVatFiled';
+import { setVatFiled, vatFiledInput, vatFiledPage } from './setVatFiled';
 
 const KEY = 'vatNumbers';
 const NOTHING = 'Nothing was saved.';
@@ -63,6 +63,13 @@ export const vatNumbersInput = s.object({
   firstReturn: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
   /** What the page showed. */
   state: s.optional(s.nullable(s.string({ min: 64, max: 64 }))),
+});
+
+/** What the page asks before that. */
+const askedInput = s.object({
+  ...vatNumbersInput.shape,
+  /** Only the form for this filed return, as it is with the numbers. */
+  lastPeriod: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
 });
 
 export interface VatNumbersInput {
@@ -290,13 +297,17 @@ export async function vatNumbersPage(fyo: Fyo) {
 }
 
 /** The numbers that this gave and that the accounts still have. */
-async function stillGiven(fyo: Fyo) {
+export async function stillGiven(fyo: Fyo) {
+  const numbers = (await vatNumbersGiven(fyo))?.numbers ?? [];
+  if (!numbers.length) return [];
   const accounts = await accountsOf(fyo);
-  return ((await vatNumbersGiven(fyo))?.numbers ?? [])
-    .filter((n) =>
-      accounts.some((a) => a.name === n.account && a.number === n.number)
-    )
-    .map(({ number, account }) => ({ number, account }));
+  return VAT_NUMBERS.flatMap((number) => {
+    const account = accounts.find((a) => a.number === number)?.name;
+    return account &&
+      numbers.some((n) => n.number === number && n.account === account)
+      ? [{ number, account }]
+      : [];
+  });
 }
 const only = (looks: VatAccountLook[]) =>
   looks.length === 1 && !(looks[0].sales && looks[0].purchases)
@@ -395,7 +406,8 @@ async function look(fyo: Fyo, input: VatNumbersInput): Promise<Chosen[]> {
       throw refuse(
         'numbers',
         'NUMBER_IN_USE',
-        `${holder.name} has the number ${number} and is in use: ${why.message}. Two accounts can't have one number.`
+        `${holder.name} has the number ${number} and is in use: ${why.message}. Two accounts can't have one number.`,
+        { holder: holder.name, number }
       );
     chosen.push({
       number,
@@ -422,7 +434,8 @@ async function refuseWaiting(fyo: Fyo, name: string) {
       'WAITS_FOR_PAYMENT',
       `The tax template ${str(
         held.parent
-      )} moves VAT to or from ${name} when it is paid, and giving a number there hasn't been tried yet. Ask the accountant.`
+      )} moves VAT to or from ${name} when it is paid, and giving a number there hasn't been tried yet. Ask the accountant.`,
+      { template: held.parent, account: name }
     );
   const drafts = (await accountUsage(fyo, name)).drafts.map(
     (d) => `${d.schemaName} ${d.name}`
@@ -453,7 +466,7 @@ async function refuseWaiting(fyo: Fyo, name: string) {
       `${str(
         waiting.referenceName
       )} uses ${name} and waits for approval. Approve or reject it first.`,
-      { document: waiting.referenceName }
+      { document: waiting.referenceName, account: name }
     );
 }
 
@@ -487,6 +500,22 @@ function firstFrom(input: VatNumbersInput): string | null {
   return vatPeriod(input.firstReturn).fromDate;
 }
 
+/** The accounts themselves, each by its own checks. */
+async function writeNumbers(
+  fyo: Fyo,
+  chosen: Chosen[],
+  input: VatNumbersInput
+) {
+  for (const c of chosen) {
+    if (c.replaces)
+      await (await fyo.doc.getDoc(ModelNameEnum.Account, c.replaces)).delete();
+    await syncWithNumber(
+      await fyo.doc.getDoc(ModelNameEnum.Account, c.account.name),
+      input.takeBack ? null : c.number
+    );
+  }
+}
+
 /** Writes all of it, in the transaction that is open. */
 async function write(
   fyo: Fyo,
@@ -495,14 +524,7 @@ async function write(
   who: Who
 ) {
   const firstReturnFrom = firstFrom(input);
-  for (const { number, account, replaces } of chosen) {
-    if (replaces)
-      await (await fyo.doc.getDoc(ModelNameEnum.Account, replaces)).delete();
-    await syncWithNumber(
-      await fyo.doc.getDoc(ModelNameEnum.Account, account.name),
-      input.takeBack ? null : number
-    );
-  }
+  await writeNumbers(fyo, chosen, input);
   const filed = input.lastReturn
     ? await setVatFiled(fyo, input.lastReturn, who)
     : null;
@@ -563,6 +585,25 @@ async function write(
 }
 
 const UNDO = new Error('only tried');
+
+/** The form for the last filed return, by the books with the numbers. */
+async function lastReturnPage(
+  fyo: Fyo,
+  input: VatNumbersInput,
+  period: string
+) {
+  let page: Awaited<ReturnType<typeof vatFiledPage>> | null = null;
+  try {
+    await withDbTransaction(fyo, async () => {
+      await writeNumbers(fyo, await look(fyo, input), input);
+      page = await vatFiledPage(fyo, period);
+      throw UNDO;
+    });
+  } catch (e) {
+    if (e !== UNDO) throw e;
+  }
+  return page;
+}
 
 /**
  * What the yes would do, with `state` for it. All of it is tried and undone,
@@ -653,9 +694,14 @@ export async function vatNumbersAsked(
     throw validationError([{ field: KEY, message: 'JSON, as for the save' }]);
   }
   const issues: FieldIssue[] = [];
-  const input = vatNumbersInput.parse(choice, KEY, issues);
-  if (issues.length) throw validationError(issues);
+  const parsed = askedInput.parse(choice, KEY, issues);
+  if (!parsed || issues.length) throw validationError(issues);
+  const { lastPeriod, ...input } = parsed as VatNumbersInput & {
+    lastPeriod?: string | null;
+  };
+  if (lastPeriod)
+    return { vatNumbersFiled: await lastReturnPage(fyo, input, lastPeriod) };
   return {
-    vatNumbersPreview: await vatNumbersPreview(fyo, input as VatNumbersInput),
+    vatNumbersPreview: await vatNumbersPreview(fyo, input),
   };
 }
