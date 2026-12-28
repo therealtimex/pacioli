@@ -649,6 +649,26 @@ export function atMostHalfAUnit(
   return !rest.abs().mul(2).gt(unit);
 }
 
+/**
+ * The pairs of accounts (`heldTaxPairKey`) on which the document's own held
+ * tax is below zero, as for tax withheld or a credit note. Its settlement
+ * moves an amount below zero there, and one above zero takes tax back.
+ */
+export async function heldTaxBelowZero(
+  fyo: Fyo,
+  { schemaName, name }: { schemaName: string; name: string }
+): Promise<Set<string>> {
+  const own = new Map<string, Money>();
+  if (await fyo.db.exists(schemaName, name)) {
+    const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+    for (const move of await heldTaxMovesOf(fyo, doc)) {
+      const key = heldTaxPairKey(move.payment_account, move.account);
+      own.set(key, (own.get(key) ?? fyo.pesa(0)).add(move.amount));
+    }
+  }
+  return new Set([...own].filter(([, m]) => m.isNegative()).map(([k]) => k));
+}
+
 /** `share`, but no more than `waits` of a tax, which may be below zero. */
 function atMost(share: Money, waits: Money, tax: Money): Money {
   if (tax.isNegative())

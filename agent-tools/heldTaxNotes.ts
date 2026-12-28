@@ -9,8 +9,10 @@
  */
 import type { Fyo } from 'fyo';
 import {
+  heldTaxBelowZero,
   heldTaxMoved,
   heldTaxMovesOf,
+  heldTaxPairKey,
 } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
@@ -44,37 +46,49 @@ const noteOf = ({ back, date, unknown }: Omit<HeldTaxNotesView, 'note'>) =>
     ),
   ].join(' ');
 
-/** The tax a draft's content moves back, per pair of accounts. */
-function movedBack(fyo: Fyo, content: Row) {
+/**
+ * The tax a draft's content moves back, per pair of accounts: what goes
+ * against the invoice's own tax there, which may be below zero itself.
+ */
+async function movedBack(fyo: Fyo, content: Row) {
   const money = (value: unknown) => fyo.pesa(String(value || 0));
-  const back = new Map<string, { from: string; to: string; amount: Money }>();
-  const invoices = new Map<string, { schemaName: string; name: string }>();
-  const add = (row: Row, paid: unknown, held: unknown, amount: Money) => {
-    if (!amount.isPositive()) return;
-    const [from, to] = [String(paid), String(held)];
-    const key = `${from}\u0000${to}`;
-    const sum = back.get(key)?.amount ?? fyo.pesa(0);
-    back.set(key, { from, to, amount: sum.add(amount) });
-    const of = {
-      schemaName: String(row.heldTaxOfType),
-      name: String(row.heldTaxOf),
-    };
-    invoices.set(`${of.schemaName}:${of.name}`, of);
-  };
+  const moves: { row: Row; paid: string; held: string; amount: Money }[] = [];
+  const add = (row: Row, paid: unknown, held: unknown, amount: Money) =>
+    moves.push({ row, paid: String(paid), held: String(held), amount });
   if (content.schemaName === ModelNameEnum.Payment)
     for (const row of (content.taxes ?? []) as Row[]) {
       if (row.heldTaxOf)
-        add(row, row.account, row.from_account, money(row.amount).neg());
+        add(row, row.account, row.from_account, money(row.amount));
     }
   // An entry's lines come in pairs: the one on the payment account says it. A
   // sale's tax reaches that account by a credit, a bill's by a debit.
   else
     for (const row of (content.accounts ?? []) as Row[]) {
       if (!row.heldTaxOf || row.account === row.heldTaxFrom) continue;
-      const net = money(row.debit).sub(money(row.credit));
+      const net = money(row.credit).sub(money(row.debit));
       const sales = row.heldTaxOfType === ModelNameEnum.SalesInvoice;
       add(row, row.account, row.heldTaxFrom, sales ? net : net.neg());
     }
+
+  const back = new Map<string, { from: string; to: string; amount: Money }>();
+  const invoices = new Map<string, { schemaName: string; name: string }>();
+  const ownBelow = new Map<string, Set<string>>();
+  for (const { row, paid, held, amount } of moves) {
+    const of = {
+      schemaName: String(row.heldTaxOfType),
+      name: String(row.heldTaxOf),
+    };
+    const invoice = `${of.schemaName}:${of.name}`;
+    const own = ownBelow.get(invoice) ?? (await heldTaxBelowZero(fyo, of));
+    ownBelow.set(invoice, own);
+    const below = own.has(heldTaxPairKey(paid, held));
+    if (amount.isZero() || amount.isNegative() === below) continue;
+    const [from, to] = below ? [held, paid] : [paid, held];
+    const key = heldTaxPairKey(from, to);
+    const sum = back.get(key)?.amount ?? fyo.pesa(0);
+    back.set(key, { from, to, amount: sum.add(amount.abs()) });
+    invoices.set(invoice, of);
+  }
   return { back: [...back.values()], invoices: [...invoices.values()] };
 }
 
@@ -149,7 +163,7 @@ async function heldTaxNotes(fyo: Fyo, contents: Row[]) {
       }
       if (!known.get(key)) unknown.push({ ...of, payments });
     }
-    const { back, invoices } = movedBack(fyo, content);
+    const { back, invoices } = await movedBack(fyo, content);
     // An entry without money that also rounds says this in its own notice.
     const said =
       back.length > 0 &&
