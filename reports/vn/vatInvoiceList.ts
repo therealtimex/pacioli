@@ -102,8 +102,6 @@ export interface VatListInput {
    * was in earlier versions.
    */
   asBefore?: boolean;
-  /** By the rule before `notPaid`: the amount before tax without it. */
-  asBeforeNotPaid?: boolean;
   fromDate: string;
   toDate: string;
   kind: VatListKind;
@@ -425,9 +423,7 @@ export async function getVatInvoiceList(
       ? null
       : await inputVatOf(fyo, vatAccounts);
   const notPaidOf =
-    sales || !now || input.asBeforeNotPaid || !isVietnamCompany(fyo)
-      ? null
-      : taxNotPaidOf(fyo);
+    sales || !now || !isVietnamCompany(fyo) ? null : taxNotPaidOf(fyo);
   const notPaid: { invoice: string; net: string }[] = [];
   const mayOwe: { invoice: string; account: string; vat: string }[] = [];
   const importVatOf = sales ? null : importVatIn(fyo, vatAccounts, now);
@@ -632,7 +628,7 @@ export async function getVatInvoiceList(
         importVat.push({ invoice: record.name, vat: out(own) });
     }
     const unreadOf = async (owes = false) =>
-      input.mayBeVat && !vatInCost
+      input.mayBeVat
         ? await unreadTaxesOf(
             fyo,
             invoice,
@@ -715,7 +711,7 @@ export async function getVatInvoiceList(
       !now,
       sales && now ? vatAccounts : undefined,
       elsewhere,
-      owes,
+      new Set([...owes.keys(), ...owedOn]),
       apart?.aside
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
@@ -1336,8 +1332,8 @@ async function categoryParts(
   vatOn?: Set<string>,
   /** Accounts whose tax is in neither figure (VatListInput.mayBeVat). */
   elsewhere?: Map<string, unknown>,
-  /** The same for tax below zero, which the company owes itself. */
-  owes?: Map<string, unknown>,
+  /** The accounts of tax below zero that the company owes itself. */
+  owes?: Set<string>,
   /** The accounts of a line whose tax below zero isn't VAT (taxNotPaid.ts). */
   aside?: Map<number, Set<string>>
 ): Promise<Part[]> {
