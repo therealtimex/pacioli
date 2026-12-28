@@ -214,6 +214,11 @@ import {
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { setCarLimit, vatCarLimitInput } from './carLimitOwner';
 import { setVatFiled, vatFiledInput } from './vat/setVatFiled';
+import {
+  giveVatNumbers,
+  vatNumbersAsked,
+  vatNumbersInput,
+} from './vat/vatNumbers';
 import { vatCutSettings } from './vatCutStatus';
 import { setFctTaxForPayment } from './fctTaxForPayment';
 import {
@@ -1722,6 +1727,8 @@ const settingsSpec = s.object({
   vatCarLimit: s.optional(vatCarLimitInput),
   // Issue 403: a VAT return as the owner filed it (agent-tools/vat/setVatFiled.ts).
   vatFiled: s.optional(vatFiledInput),
+  // Issue 419: an existing account gets its number for VAT.
+  vatNumbers: s.optional(vatNumbersInput),
   taxFilingFrequency: s.optional(
     s.object({
       stretches: s.array(
@@ -3907,6 +3914,9 @@ async function handleDrafting(
             request.query,
             await companyToday(fyo)
           )),
+          // Issue 419: which accounts can get a number for VAT, or what the
+          // owner's choice would change (vatNumbers), nothing saved.
+          ...(await vatNumbersAsked(fyo, request.query)),
         })),
         // agent r208 (Product/UX r156 S3-3): party names for suggestions,
         // only when asked (?parties=<text>; empty text: the first names).
@@ -3984,6 +3994,12 @@ async function handleDrafting(
     throw new AgentToolError(
       'OWNER_ONLY',
       "vatFiled: only the owner records what was filed, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
+  if (input.vatNumbers !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "vatNumbers: only the owner gives an account its number, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
   // Issue 265: which entry was the year's distribution is the owner's to say.
@@ -4287,6 +4303,13 @@ async function handleDrafting(
         : await setVatFiled(fyo, input.vatFiled, who, () => {
             authorizeOwner(request.headers, 'settings');
           });
+    // Issue 419: accounts get their numbers, and the last return its record.
+    const vatNumbers =
+      input.vatNumbers === undefined
+        ? null
+        : await giveVatNumbers(fyo, input.vatNumbers, who, () => {
+            authorizeOwner(request.headers, 'settings');
+          });
     // #109/#111 (task vn11): which payment a contractor's tax entry is for.
     const fctTaxLink =
       input.fctTaxForPayment === undefined
@@ -4523,6 +4546,7 @@ async function handleDrafting(
       ...(vatCutSet ? { vatCutExtensionsRequest: vatCutSet } : {}),
       ...(carLimit ? { vatCarLimitRequest: carLimit } : {}),
       ...(vatFiled ? { vatFiledRequest: vatFiled } : {}),
+      ...(vatNumbers ? { vatNumbersRequest: vatNumbers } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(goodsApart ? { goodsPricedApartRequest: goodsApart } : {}),
       ...(fctTerms ? { foreignContractorTermsRequest: fctTerms } : {}),

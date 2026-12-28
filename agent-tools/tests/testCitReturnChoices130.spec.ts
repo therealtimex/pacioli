@@ -745,6 +745,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('goodsPricedApart') &&
       named.includes('vatCarLimit') &&
       named.includes('vatFiled') &&
+      named.includes('vatNumbers') &&
       named.includes('companyTaxCode') &&
       named.includes('companyContact'),
     'every setting named'

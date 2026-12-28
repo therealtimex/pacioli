@@ -8,25 +8,17 @@
  */
 import { syncWithNumber } from 'models/baseModels/Account/numberChange';
 import { withDbTransaction } from 'models/dbTransaction';
-import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import {
-  closeTestFyo,
-  getTestFyo,
-  getTestSetupWizardOptions,
-} from 'tests/helpers';
-import { parseCalendarDate } from 'utils/dates';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { recordApproverAction } from '../selfApproval';
 import { GIVE_VAT_NUMBERS } from '../vat/numbersGiven';
 import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
+import { IN, MONTHS, OUT, TOKEN, unnumberedCompany } from './vatNumbers419';
 
 type Any = any;
 const fyo = getTestFyo();
-const OUT = '33311 - Thuế GTGT đầu ra';
-const IN = '1331 - Thuế GTGT được khấu trừ';
-const MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10'];
 const WHO = {
   approverId: 'Chủ',
   approverKind: 'human' as const,
@@ -34,25 +26,6 @@ const WHO = {
 };
 const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
 
-const post = async (sale: boolean, date: string, vat: number) => {
-  const doc = fyo.doc.getNewDoc(sale ? 'SalesInvoice' : 'PurchaseInvoice', {
-    party: 'Khách Mẫu',
-    account: sale ? 'Debtors' : 'Creditors',
-    date: parseCalendarDate(date),
-    items: [
-      {
-        item: 'Việc',
-        account: sale ? 'Sales' : 'Marketing Expenses',
-        quantity: 1,
-        rate: fyo.pesa(vat * 10),
-        tax: sale ? 'VAT ra' : 'VAT vào',
-      },
-    ],
-  }) as Any;
-  await doc.runFormulas();
-  await doc.sync();
-  await doc.submit();
-};
 const read = async (name: string, input: Any) =>
   (await invokeAgentTool(fyo, name, input)).result as Any;
 /** [22], [24], [40] and [43], in thousands. */
@@ -117,51 +90,8 @@ const asGiven = async (
 };
 
 test('setup: VAT on two accounts without a number', async (t) => {
-  process.env.PACIOLI_APPROVER_TOKEN = 'test-approver-token-419-0123456789';
-  await setupInstance(
-    ':memory:',
-    {
-      ...getTestSetupWizardOptions(),
-      companyName: 'Công ty TNHH Mẫu Thử',
-      country: 'Vietnam',
-      currency: 'VND',
-      bankName: 'Ngân hàng Mẫu',
-      fiscalYearStart: '2026-01-01',
-      fiscalYearEnd: '2026-12-31',
-      chartOfAccounts: 'Standard Chart of Accounts',
-    },
-    fyo
-  );
-  const add = (schema: string, values: Any) =>
-    fyo.doc.getNewDoc(schema, values).sync();
-  await add('Account', {
-    name: OUT,
-    rootType: 'Liability',
-    parentAccount: 'Duties and Taxes',
-    accountType: 'Tax',
-  });
-  await add('Account', {
-    name: IN,
-    rootType: 'Asset',
-    parentAccount: 'Tax Assets',
-    accountType: 'Tax',
-  });
-  await add('Tax', { name: 'VAT ra', details: [{ account: OUT, rate: 10 }] });
-  await add('Tax', { name: 'VAT vào', details: [{ account: IN, rate: 10 }] });
-  await add('Party', { name: 'Khách Mẫu', role: 'Both' });
-  await add('Item', {
-    name: 'Việc',
-    itemType: 'Service',
-    rate: fyo.pesa(1),
-    incomeAccount: 'Sales',
-    expenseAccount: 'Marketing Expenses',
-    unit: 'Unit',
-  });
-  await post(false, '2026-03-05', 700_000);
-  for (const month of MONTHS) {
-    await post(true, `${month}-10`, 200_000);
-    await post(false, `${month}-12`, 300_000);
-  }
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  await unnumberedCompany(fyo);
   t.end();
 });
 

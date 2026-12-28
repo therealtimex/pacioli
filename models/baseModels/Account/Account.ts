@@ -214,7 +214,7 @@ export class Account extends Doc {
       throw new ValidationError(
         t`The number of ${this.name} can't change: ${
           row.account === this.name ? 'it has' : `${row.account}, under it, has`
-        } posted rows, and the reports and tax returns of every period go by the number, also those you have filed.`
+        } posted rows, and the reports and tax returns of every period go by the number, also those you have filed. In a company in Vietnam, the owner can give an account for VAT its number, 33311 or 1331, on the page of the VAT return.`
       );
   }
 

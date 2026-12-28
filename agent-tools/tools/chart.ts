@@ -1419,6 +1419,34 @@ export const changeAccountTypeTool: WriteTool = {
 /* delete_account                                                      */
 /* ------------------------------------------------------------------ */
 
+/** Why an account can't be deleted; null: nothing ever used it. */
+export function whyInUse(
+  name: string,
+  usage: AccountUsage
+): { code: string; message: string } | null {
+  if (usage.ledgerEntries)
+    return {
+      code: 'ACCOUNT_HAS_ENTRIES',
+      message: `"${name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot be deleted. Disable it instead (set_account_disabled)`,
+    };
+  if (usage.children.length)
+    return {
+      code: 'ACCOUNT_HAS_CHILDREN',
+      message: `"${name}" has ${usage.children.length} sub-accounts; delete or move them first`,
+    };
+  return usage.drafts.length ||
+    usage.postedDocuments.length ||
+    usage.masters.length ||
+    usage.budgets.length ||
+    usage.bankStatements ||
+    usage.unreconciledBankLines
+    ? {
+        code: 'ACCOUNT_IN_USE',
+        message: `"${name}" is in use (${describeUsage(usage)})`,
+      }
+    : null;
+}
+
 const deleteInput = s.object({
   ...writeFields,
   account: accountRef('The account to delete, by name or code.'),
@@ -1457,37 +1485,11 @@ export const deleteAccountTool: WriteTool = {
       );
     }
     const usage = await accountUsage(fyo, account.name);
-    if (usage.ledgerEntries) {
-      throw refused(
-        'ACCOUNT_HAS_ENTRIES',
-        'account',
-        `"${account.name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot be deleted. Disable it instead (set_account_disabled)`,
-        { usage: usageForAgent(usage) }
-      );
-    }
-    if (usage.children.length) {
-      throw refused(
-        'ACCOUNT_HAS_CHILDREN',
-        'account',
-        `"${account.name}" has ${usage.children.length} sub-accounts; delete or move them first`,
-        { usage: usageForAgent(usage) }
-      );
-    }
-    if (
-      usage.drafts.length ||
-      usage.postedDocuments.length ||
-      usage.masters.length ||
-      usage.budgets.length ||
-      usage.bankStatements ||
-      usage.unreconciledBankLines
-    ) {
-      throw refused(
-        'ACCOUNT_IN_USE',
-        'account',
-        `"${account.name}" is in use (${describeUsage(usage)})`,
-        { usage: usageForAgent(usage) }
-      );
-    }
+    const why = whyInUse(account.name, usage);
+    if (why)
+      throw refused(why.code, 'account', why.message, {
+        usage: usageForAgent(usage),
+      });
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc: Doc = await fyo.doc.getDoc(ACCOUNT, account.name, {

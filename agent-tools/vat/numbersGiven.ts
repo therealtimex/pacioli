@@ -11,40 +11,50 @@ import { APPROVER_ACTION } from '../selfApproval';
 
 /** The owner's act that gives accounts their numbers. */
 export const GIVE_VAT_NUMBERS = 'give_vat_account_numbers';
+/** And the one that takes them back; what is said here stays. */
+export const TAKE_BACK_VAT_NUMBERS = 'take_back_vat_account_numbers';
 
 export interface VatNumbersGiven {
   actionId: string;
   /** Never filed one: the first day of the first return, whose [22] is 0. */
   firstReturnFrom: string | null;
+  /** Every number given so far, whether the account still has it or not. */
+  numbers: { number: string; account: string }[];
 }
 
 /**
- * The last such act, or null. Read from the history without its signature: a
- * row that isn't genuine can only take figures away here.
+ * The last such act, or null; what an earlier one said holds until another
+ * says otherwise. Read from the history without its signature: a row that
+ * isn't genuine can only take figures away here.
  */
 export async function vatNumbersGiven(
   fyo: Fyo
 ): Promise<VatNumbersGiven | null> {
   if (fyo.singles.SystemSettings?.countryCode !== 'vn') return null;
-  const [row] = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
     fields: ['name', 'detail'],
     filters: { action: GIVE_VAT_NUMBERS },
     orderBy: 'name',
-    order: 'desc',
-    limit: 1,
+    order: 'asc',
   })) as { name: string; detail?: string | null }[];
-  if (!row) return null;
-  let first: unknown;
-  try {
-    first = (JSON.parse(row.detail ?? '{}') as Record<string, unknown>)
-      .firstReturnFrom;
-  } catch {
-    first = null;
-  }
-  return {
-    actionId: row.name,
-    firstReturnFrom: typeof first === 'string' ? first : null,
+  if (!rows.length) return null;
+  const out: VatNumbersGiven = {
+    actionId: rows[rows.length - 1].name,
+    firstReturnFrom: null,
+    numbers: [],
   };
+  for (const row of rows) {
+    let its: Partial<VatNumbersGiven> | null = null;
+    try {
+      its = JSON.parse(row.detail ?? '{}') as Partial<VatNumbersGiven>;
+    } catch {
+      // Not to be read: only that there was one.
+    }
+    if (typeof its?.firstReturnFrom === 'string')
+      out.firstReturnFrom = its.firstReturnFrom;
+    if (Array.isArray(its?.numbers)) out.numbers.push(...its!.numbers);
+  }
+  return out;
 }
 
 /** The lines that go by the credit from before. */
