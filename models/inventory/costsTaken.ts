@@ -56,8 +56,8 @@ import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import {
   discountGoes,
-  hasDiscountBeforeTax,
-  withDiscountBeforeTax,
+  losesDiscount,
+  withLostDiscount,
 } from './billDiscount';
 import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
@@ -980,10 +980,10 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     : [];
   // Issue 335: a discount that can't be entered again, on this bill or on one
   // of those to cancel first.
-  const ownDiscount = hasDiscountBeforeTax(doc);
+  const ownDiscount = await losesDiscount(doc);
   const discounts = [
     ...(ownDiscount ? [String(doc.name)] : []),
-    ...(await withDiscountBeforeTax(
+    ...(await withLostDiscount(
       doc.fyo,
       cancelFirst.filter(isBillStep).map((d) => d.referenceName)
     )),

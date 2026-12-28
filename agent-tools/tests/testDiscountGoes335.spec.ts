@@ -1,14 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return */
 /**
  * Issue 335: a supplier's bill with a discount before tax can't be made again
- * as it was, because that discount can't be entered yet. The agent is told at
- * the request, in get_approval and in a refusal, the owner on the approval;
- * nothing is refused for it. No tool can enter such a discount, so the bills
- * here are made with the core. Synthetic (shared rule 9).
+ * as it was, where that discount can't be entered yet: on a line, and outside
+ * Vietnam on the whole bill (issue 253). The agent is told at the request, in
+ * get_approval and in a refusal, the owner on the approval; nothing is refused
+ * for it. The bills here are made with the core. Synthetic (shared rule 9).
  */
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
-import { hasDiscountBeforeTax } from 'models/inventory/billDiscount';
+import {
+  hasDiscountBeforeTax,
+  losesDiscount,
+} from 'models/inventory/billDiscount';
 import { LaterDocumentsError } from 'models/inventory/stockWorth';
 import { ModelNameEnum } from 'models/types';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
@@ -135,7 +138,7 @@ test('which bills: a discount before tax, on a line or on the whole bill', async
   });
   t.ok((await ask(g, amount.name!)).discountGoes, 'an amount on a line');
 
-  const make = async (head: Any) => {
+  const make = async (head: Any, line: Any = {}) => {
     const doc = g.fyo.doc.getNewDoc(PI, {
       party: 'NCC',
       date: new Date('2026-12-08T00:00:00'),
@@ -146,6 +149,7 @@ test('which bills: a discount before tax, on a line or on the whole bill', async
       quantity: 1,
       rate: g.fyo.pesa(1000000),
       account: g.acc('6422'),
+      ...line,
     });
     await doc.setMultiple(head);
     await doc.sync();
@@ -155,10 +159,18 @@ test('which bills: a discount before tax, on a line or on the whole bill', async
   };
   // A service has no receipt: the words say "if it has one".
   const whole = await make({ discountPercent: 10 });
+  t.notOk(
+    (await ask(g, whole.name!)).discountGoes,
+    'on the whole bill: the tools enter it again in Vietnam (issue 253)'
+  );
+  const lineToo = await make(
+    { discountPercent: 10 },
+    { itemDiscountPercent: 5 }
+  );
   t.equal(
-    (await ask(g, whole.name!)).discountGoes?.note,
-    words(whole.name!),
-    'on the whole bill'
+    (await ask(g, lineToo.name!)).discountGoes?.note,
+    words(lineToo.name!),
+    'on the whole bill and on a line'
   );
   const after = await make({ discountPercent: 10, discountAfterTax: true });
   t.ok((await fresh(g, PI, after.name!)).discountAfterTax);
@@ -168,7 +180,7 @@ test('which bills: a discount before tax, on a line or on the whole bill', async
     'enableDiscounting',
     false
   );
-  t.ok((await ask(g, whole.name!)).discountGoes, 'discounts switched off');
+  t.ok((await ask(g, amount.name!)).discountGoes, 'discounts switched off');
 });
 
 test('nothing for its debit note, or for another document', async (t) => {
@@ -257,6 +269,7 @@ test('in every country', async (t) => {
   await bill.sync();
   await bill.submit();
   t.ok(hasDiscountBeforeTax(bill));
+  t.ok(await losesDiscount(bill), 'outside Vietnam also on the whole bill');
   await bill.cancel();
   t.notOk(hasDiscountBeforeTax(bill), 'not once it is cancelled');
 });

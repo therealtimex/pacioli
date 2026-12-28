@@ -2289,6 +2289,7 @@ export default language({
     'amounts.discountsAfterLess': 'Rabaty po podatku, bez zawartego w nich podatku',
     'amounts.discountAfterFull': 'Rabat po podatku',
     'amounts.taxOnFull': 'Podatek jest liczony od ceny przed tym rabatem.',
+    'amounts.offCost': 'Ten rabat obniża koszt pozycji, każdej o jej część.',
     'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
     'amounts.discountsBothPercent':
       'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',

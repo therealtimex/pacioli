@@ -2012,6 +2012,7 @@ export default language({
     'amounts.discountsAfterLess': 'Các khoản chiết khấu sau thuế, đã trừ phần thuế trong đó',
     'amounts.discountAfterFull': 'Chiết khấu sau thuế',
     'amounts.taxOnFull': 'Thuế được tính trên giá trước khi trừ khoản chiết khấu này.',
+    'amounts.offCost': 'Khoản chiết khấu này được phân bổ cho các dòng theo tỷ lệ giá trị và làm giảm giá mua của từng dòng.',
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',

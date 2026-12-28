@@ -2094,6 +2094,7 @@ export default language({
     'amounts.discountsAfterLess': 'Discounts after tax, less the tax in them',
     'amounts.discountAfterFull': 'Discount after tax',
     'amounts.taxOnFull': 'The tax is on the price before this discount.',
+    'amounts.offCost': 'This discount is taken off what the lines cost, each by its share.',
     'amounts.discountsLines': 'Discounts on the lines, before tax',
     'amounts.discountsBothPercent':
       'Discounts before tax: on the lines, and {percent}% off the whole invoice',

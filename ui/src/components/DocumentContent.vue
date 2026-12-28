@@ -399,6 +399,13 @@ const isFigure = (key: string) =>
       >
         {{ t('amounts.taxOnFull') }}
       </p>
+      <p
+        v-if="view.amounts.offCost"
+        class="text-sm"
+        data-test="doc-amounts-off-cost"
+      >
+        {{ t('amounts.offCost') }}
+      </p>
       <p class="text-sm text-text-muted" data-test="doc-amounts-caption">
         {{ t(view.amounts.worked ? 'amounts.workedOut' : 'amounts.asEntered') }}
       </p>

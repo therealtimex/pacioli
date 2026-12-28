@@ -19,14 +19,21 @@
  * Lead's decision (12-20): before tax only in this round. A discount after
  * tax is refused (DISCOUNT_AFTER_TAX_NOT_HERE); an invoice that has one can be
  * returned (issue 133, returns.ts).
- * Purchase bills are refused too (DISCOUNT_SALES_ONLY): which account a
- * discount received posts to, and a Vietnamese bill's stock cost (issue
- * 221), are still to decide.
+ *
+ * Issue 253: a supplier's bill takes one too in Vietnam, where it comes off the
+ * lines, so off what the goods cost, also when their receipt was first (issue
+ * 221). Not a foreign contractor's (DISCOUNT_CONTRACTOR_BILL): nobody has
+ * decided yet what the tax withheld is worked out on. Elsewhere a bill's
+ * discount is refused (DISCOUNT_SALES_ONLY): the core posts it to the one
+ * discount account and leaves the cost at the price before it, and whether
+ * that is right is still to decide. A bill from Frappe Books that has one
+ * posts as before.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { isContractorOn } from 'models/inventory/billDiscount';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -36,6 +43,7 @@ import { s } from './spec';
 
 export type DiscountRefusal =
   | 'DISCOUNT_SALES_ONLY'
+  | 'DISCOUNT_CONTRACTOR_BILL'
   | 'DISCOUNT_AFTER_TAX_NOT_HERE'
   | 'DISCOUNT_BOTH_GIVEN'
   | 'DISCOUNTING_OFF'
@@ -53,8 +61,8 @@ const ENABLE =
   'update_accounting_settings { enableDiscounting: true, discountAccount }';
 
 export const DISCOUNT_HELP = {
-  amount: `Issue 245, sales invoices: a discount off the whole invoice, before tax, as an amount in the invoice's currency (no more decimals than the currency has), e.g. "50.00". It comes off the lines' total after their own discounts and must be less than it; the tax is worked out on what is left. Give discountAmount or discountPercent, not both. Needs discounts on for the company (${ENABLE}); refused otherwise (DISCOUNTING_OFF, DISCOUNT_ACCOUNT_MISSING). Signed with the approval: changing it after the request makes the approval stale. The answer's \`discount\` shows it and what it took off.`,
-  percent: `Issue 245, sales invoices: a discount off the whole invoice, before tax, as a percentage of the lines' total after their own discounts: a decimal string above 0 and below 100, at most 4 decimals, e.g. "10" or "2.5". Give discountPercent or discountAmount, not both. Same rules as discountAmount.`,
+  amount: `Issue 245, sales invoices, and issue 253, a supplier's bill of a company in Vietnam: a discount off the whole invoice, before tax, as an amount in the invoice's currency (no more decimals than the currency has), e.g. "50.00". It comes off the lines' total after their own discounts and must be less than it; the tax is worked out on what is left. Give discountAmount or discountPercent, not both. Needs discounts on for the company (${ENABLE}); refused otherwise (DISCOUNTING_OFF, DISCOUNT_ACCOUNT_MISSING). Signed with the approval: changing it after the request makes the approval stale. The answer's \`discount\` shows it and what it took off. On a bill it lowers what the lines cost, each by its share, also goods whose receipt was first; as the supplier printed it, never one you worked out. Only a discount that the supplier's invoice takes off before VAT. A discount for paying early isn't one: ask the accountant. Compare the VAT at each rate with the supplier's invoice: Pacioli spreads the discount over all lines by their amounts. If the VAT differs, leave the discount out and enter each line at its price after the discount. Not on a foreign contractor's bill (DISCOUNT_CONTRACTOR_BILL), or on a bill in another country (DISCOUNT_SALES_ONLY): there, give each line its price after the discount.`,
+  percent: `Issue 245, sales invoices, and issue 253, a supplier's bill of a company in Vietnam: a discount off the whole invoice, before tax, as a percentage of the lines' total after their own discounts: a decimal string above 0 and below 100, at most 4 decimals, e.g. "10" or "2.5". Give discountPercent or discountAmount, not both. Same rules as discountAmount.`,
   afterTax:
     "Issue 245: only false. A discount after tax can't be entered through the tools (DISCOUNT_AFTER_TAX_NOT_HERE): give it before tax. Invoices that already have one (a till sale, an import, a file from Frappe Books) keep it, and can be returned.",
 };
@@ -117,6 +125,7 @@ export async function discountIssues(
   schemaName: string,
   input: {
     party: string;
+    date: string;
     discount?: InvoiceDiscount;
     discountAfterTax?: boolean;
   }
@@ -137,14 +146,26 @@ export async function discountIssues(
   if (!discount) return issues;
 
   if (schemaName !== ModelNameEnum.SalesInvoice) {
-    issues.push(
-      refusal(
-        field,
-        'DISCOUNT_SALES_ONLY',
-        "a discount on the whole bill can't be entered on a purchase invoice yet. Enter the bill's lines as the supplier printed them."
-      )
-    );
-    return issues;
+    if (!isVietnamCompany(fyo)) {
+      issues.push(
+        refusal(
+          field,
+          'DISCOUNT_SALES_ONLY',
+          "a discount on the whole bill can be entered on a supplier's bill only for a company in Vietnam: elsewhere it isn't decided yet whether it lowers what the goods cost or posts to an account of its own. Enter each line at its price after the discount. A bill made in Frappe Books that already has a discount posts as before"
+        )
+      );
+      return issues;
+    }
+    if (await isContractorOn(fyo, input.party, input.date)) {
+      issues.push(
+        refusal(
+          field,
+          'DISCOUNT_CONTRACTOR_BILL',
+          `${input.party} is a foreign contractor, and a contractor's bill takes no discount through the tools yet: enter each line at its price after the discount`
+        )
+      );
+      return issues;
+    }
   }
   if (discount.amount !== undefined && discount.percent !== undefined) {
     issues.push(

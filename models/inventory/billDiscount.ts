@@ -1,14 +1,20 @@
 /**
- * Issue 335: a supplier's bill with a discount before tax, in every country.
- * No tool can enter such a discount on a bill yet (issue 245: sales invoices
- * only), so once it is cancelled the bill can only be made again at the price
+ * Issue 335: a supplier's bill with a discount before tax that no tool can
+ * enter, so once it is cancelled the bill can only be made again at the price
  * after the discount. It is said, never refused: a bill entered by mistake
  * has to be cancellable. Read-only.
+ *
+ * Issue 253: in Vietnam the tools do enter a discount on the whole bill, but
+ * not on a foreign contractor's. One on a line they enter nowhere.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { hasFctFields } from 'models/regionalModels/vn/fctParty';
+import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
 import { ModelNameEnum } from 'models/types';
+import { toCalendarDate } from 'utils/dates';
 import { list } from './stockWorth';
 
 /** A posted bill, not a debit note, with a discount on it or on its lines. */
@@ -24,8 +30,42 @@ export function hasDiscountBeforeTax(doc: Doc): boolean {
   return !bill.discountAfterTax && !bill.getTotalDiscount().isZero();
 }
 
-/** Those of `bills` that have one. */
-export async function withDiscountBeforeTax(
+/**
+ * Whether this company withholds tax from a supplier, as the checks on
+ * contractors see it: marked so, or on the owner's list for the day's year.
+ */
+export async function isContractorOn(
+  fyo: Fyo,
+  party: string,
+  date: string
+): Promise<boolean> {
+  if (!hasFctFields(fyo) || !party) return false;
+  if (await fyo.getValue(ModelNameEnum.Party, party, 'foreignContractor'))
+    return true;
+  const { fctContractors } = await savedFctChoices(fyo, date.slice(0, 4));
+  return Boolean(fctContractors?.value.includes(party));
+}
+
+/** Whether cancelling this bill loses a discount that can't be entered again. */
+export async function losesDiscount(doc: Doc): Promise<boolean> {
+  if (!hasDiscountBeforeTax(doc)) return false;
+  const bill = doc as Invoice;
+  const isOnTheWhole = bill
+    .getTotalDiscount()
+    .eq(bill.getInvoiceDiscountAmount());
+  return !(
+    isOnTheWhole &&
+    isVietnamCompany(doc.fyo) &&
+    !(await isContractorOn(
+      doc.fyo,
+      String(bill.party),
+      toCalendarDate(bill.date as Date | string) ?? ''
+    ))
+  );
+}
+
+/** Those of `bills` that lose one. */
+export async function withLostDiscount(
   fyo: Fyo,
   bills: string[]
 ): Promise<string[]> {
@@ -34,7 +74,7 @@ export async function withDiscountBeforeTax(
     const bill = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name, {
       skipDocumentCache: true,
     });
-    if (hasDiscountBeforeTax(bill)) out.push(name);
+    if (await losesDiscount(bill)) out.push(name);
   }
   return out;
 }

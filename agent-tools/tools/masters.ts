@@ -1208,7 +1208,7 @@ const settingsInput = s.object({
   ),
   enableDiscounting: s.optional(
     s.boolean(
-      "Let discounts take effect: a line's (a percentage or amount pricing rule needs it) and a sales invoice's discount off the whole invoice (issue 245, create_draft_sales_invoice discountAmount / discountPercent). Needs a discountAccount (a Vietnamese company's discount before tax goes into the lines instead)."
+      "Let discounts take effect: a line's (a percentage or amount pricing rule needs it) and a sales invoice's discount off the whole invoice (issue 245, create_draft_sales_invoice discountAmount / discountPercent; issue 253, a supplier's bill in Vietnam). Needs a discountAccount (a Vietnamese company's discount before tax goes into the lines instead)."
     )
   ),
   discountAccount: s.optional(

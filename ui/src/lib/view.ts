@@ -3238,6 +3238,11 @@ export interface DocumentAmounts {
   unchecked: boolean;
   /** Issue 133: the tax is on the price before a discount after tax. */
   taxOnFull?: boolean;
+  /**
+   * Issue 253: a supplier's bill whose discount has no account to post to: it
+   * comes off what its lines cost (Vietnam).
+   */
+  offCost?: boolean;
 }
 
 /** Exact units of a figure that must be there: missing or '' is unreadable. */
@@ -3332,6 +3337,10 @@ function invoiceAmounts(
   const sign = c.isReturn ? -1n : 1n;
   if (d * sign <= 0n) return asEntered('mismatch');
 
+  // An approval from before the account was in the content says nothing.
+  const account = page ? page.account : c.discountAccount;
+  const offCost =
+    c.schemaName === 'PurchaseInvoice' && !c.isReturn && account === null;
   const linesDiscounted = rowsOf(c.items).some((r) =>
     page
       ? Boolean(r.discount)
@@ -3381,6 +3390,7 @@ function invoiceAmounts(
     ],
     fallback: null,
     unchecked: false,
+    ...(offCost ? { offCost } : {}),
   };
 }
 
