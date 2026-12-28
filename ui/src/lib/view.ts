@@ -240,6 +240,11 @@ export interface ReceiptDiscount {
   carriedOff?: true;
   /** Issue 337: other goods went back than a note names: what the rest change by. */
   otherLine?: string;
+  /** Issue 379: with it, what a return posts for these goods: their own cost. */
+  ownCost?: string;
+  /** Some have no row: what all of them left the stock at. */
+  ownOut?: string;
+  atAverage?: true;
   rows: {
     item: string;
     location: string;
@@ -262,6 +267,8 @@ export interface ReceiptDiscount {
     unbilled?: number;
     billed?: number;
     rate?: string;
+    /** Issue 379: what each left the stock at, not the receipt's price. */
+    leftAt?: 'average' | 'stock';
     net?: string;
   }[];
 }

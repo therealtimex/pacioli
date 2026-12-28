@@ -17,6 +17,13 @@ import { linesOf as notedLines, movedBy } from './noteSwaps';
 import { postedAt } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
+import {
+  billsOf,
+  delivered,
+  isLinked,
+  rowsBy,
+  withDeliveries,
+} from './deliveries';
 import type { Took } from './tookSince';
 import { decimalsOf } from './valuation';
 
@@ -177,15 +184,13 @@ async function allPapers(fyo: Fyo, toDate: string): Promise<Papers | null> {
     })
   );
   if (!receipts.size) return null;
-  const bills = new Map(credited.map((b) => [b.name, b]));
-  const all = [...receipts.values()];
-  for (const filter of [
-    { backReference: ['in', named(all, 'name')] },
-    { name: ['in', named(all, 'backReference')] },
-  ])
-    for (const b of await live(PurchaseInvoice, filter))
-      if (!b.returnAgainst) bills.set(b.name, b);
-  return { receipts: all, bills: [...bills.values()], notes, backs };
+  const near = await withDeliveries(live, [...receipts.values()]);
+  const bills = new Map([...credited, ...near.bills].map((b) => [b.name, b]));
+  return {
+    receipts: near.receipts,
+    bills: [...bills.values()],
+    ...{ notes, backs },
+  };
 }
 
 /** What waits on each receipt, up to a day. */
@@ -239,25 +244,28 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
   const values = await valuesOn(fyo, account, [...papers, ...backs]);
   const least = 10 ** -decimalsOf(fyo);
   const moved = await movedBy(fyo, PurchaseInvoice, named(papers, 'name'));
+  const billsOn = billsOf(bills);
+  const notesOn = rowsBy(notes, 'returnAgainst');
+  const backsOn = rowsBy(backs, 'returnAgainst');
   const partOf = await partsOf();
 
   const at = (p: Paper) => `${posted.get(p.name) ?? dayOf(p)} ${p.name}`;
-  const of = (r: Paper) => {
-    const own = bills.filter(
-      (b) => b.backReference === r.name || r.backReference === b.name
-    );
+  const of = (group: Paper[]) => {
+    const own = billsOn(group);
     const events = [
       ...own.map((paper) => ({ kind: 'bill' as Kind, paper })),
-      ...notes
-        .filter((n) => own.some((b) => b.name === n.returnAgainst))
-        .map((paper) => ({ kind: 'note' as Kind, paper })),
-      ...backs
-        .filter((b) => b.returnAgainst === r.name)
-        .map((paper) => ({ kind: 'back' as Kind, paper })),
+      ...notesOn(named(own, 'name')).map((paper) => ({
+        kind: 'note' as Kind,
+        paper,
+      })),
+      ...backsOn(named(group, 'name')).map((paper) => ({
+        kind: 'back' as Kind,
+        paper,
+      })),
     ].sort((a, b) => (at(a.paper) < at(b.paper) ? -1 : 1));
     const read = (last: string) =>
       walk(
-        came.get(r.name) ?? [],
+        group.flatMap((r) => came.get(r.name) ?? []),
         events.filter((e) => dayOf(e.paper) <= last),
         (e) => (e.kind === 'back' ? sent : invoiced).get(e.paper.name) ?? [],
         values,
@@ -267,7 +275,25 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
       );
     return { its: own, events, read };
   };
-  return { of, least };
+  /**
+   * Of the group's receipts, the one that a debit note's goods came on: at
+   * their price, and with the most of them that haven't gone back.
+   */
+  const receiptOf = (group: Paper[], { key }: Open) => {
+    const here = (r: Paper) => {
+      const isIts = (l: Row) =>
+        key === goodsOf(l) || key === `${goodsOf(l)}\u0000${Number(l.rate)}`;
+      const back = backsOn([r.name]);
+      const units = (papers: Paper[], by: Map<string, Row[]>) =>
+        papers
+          .flatMap((p) => by.get(p.name) ?? [])
+          .filter(isIts)
+          .reduce((a, l) => a + unitsOf(l), 0);
+      return units([r], came) - units(back, sent);
+    };
+    return group.reduce((a, r) => (here(r) > here(a) ? r : a));
+  };
+  return { of, least, receiptOf };
 
   /**
    * By line of a debit note: the VAT in its goods' cost less their discount,
@@ -285,15 +311,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
       });
     };
     const those = all.filter(isSeveral);
-    const from = new Set(
-      bills
-        .filter((b) =>
-          those.some(
-            (r) => b.backReference === r.name || r.backReference === b.name
-          )
-        )
-        .map((b) => b.name)
-    );
+    const from = new Set(billsOn(those).map((b) => b.name));
     for (const { name, returnAgainst } of notes) {
       if (!from.has(String(returnAgainst))) continue;
       const note = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
@@ -320,9 +338,9 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   const account = receivedNotBilledAccount(fyo);
   const papers = account && (await allPapers(fyo, toDate));
   if (!papers) return out;
-  const { of: onReceipt, least } = await reader(fyo, account, papers);
-  for (const r of papers.receipts) {
-    const { its, events, read } = onReceipt(r);
+  const { of: on, least, receiptOf } = await reader(fyo, account, papers);
+  for (const group of delivered(papers.receipts, papers.bills)) {
+    const { its, events, read } = on(group);
     const then = read(toDate);
     if (![...then.notes, ...then.backs].some((o) => o.value > least)) continue;
     const now = events.some((e) => dayOf(e.paper) > toDate)
@@ -334,7 +352,9 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
         name: paper.name,
         date: dayOf(paper),
         party: String(paper.party ?? ''),
-        receipt: r.name,
+        receipt:
+          group.find((r) => r.name === paper.returnAgainst)?.name ??
+          receiptOf(group, of[0]).name,
         goods: goodsIn(of),
         amount: fyo.pesa(
           of.reduce((a, o) => a + o.value, 0).toFixed(decimalsOf(fyo))
@@ -419,22 +439,29 @@ export async function onReceipt(
   const live = liveIn(fyo);
   const [receipt] = account ? await live(PurchaseReceipt, { name }) : [];
   if (!account || !receipt || receipt.returnAgainst) return null;
-  const bills = [
-    ...(await live(PurchaseInvoice, { backReference: name })),
-    ...(receipt.backReference
-      ? await live(PurchaseInvoice, { name: receipt.backReference })
-      : []),
-  ].filter((b) => !b.returnAgainst);
-  const against = ['in', bills.map((b) => b.name)];
+  // Issue 415: with the other deliveries of its bills, as Month end reads it.
+  const { receipts, bills } = await withDeliveries(live, [receipt]);
+  const [group] = delivered(receipts, bills);
+  const against = [
+    'in',
+    named(
+      bills.filter((b) => isLinked(receipt, b)),
+      'name'
+    ),
+  ];
   const { of } = await reader(fyo, account, {
-    receipts: [receipt],
+    receipts: group,
     bills,
     notes: bills.length
-      ? await live(PurchaseInvoice, { returnAgainst: against })
+      ? await live(PurchaseInvoice, {
+          returnAgainst: ['in', named(bills, 'name')],
+        })
       : [],
-    backs: await live(PurchaseReceipt, { returnAgainst: name }),
+    backs: await live(PurchaseReceipt, {
+      returnAgainst: ['in', named(group, 'name')],
+    }),
   });
-  const { notes, backs, free, open, keyOf } = of(receipt).read('9999-12-31');
+  const { notes, backs, free, open, keyOf } = of(group).read('9999-12-31');
   return {
     keyOf,
     open,
@@ -660,6 +687,12 @@ function walk(
       // As the postings match them: at its own price first, then at another.
       const [waiting, own] = kind === 'note' ? [backs, notes] : [notes, backs];
       const isOwn = (k: string, o?: Open) => isIts(k) && !o?.maybe;
+      // A goods return first with the debit note it was entered for: by price
+      // alone it can meet two notes, and the next return then has none left.
+      // Its own note, also where a bill could still say otherwise (`maybe`).
+      const isFor = (k: string, o?: Open) =>
+        kind === 'back' && isIts(k) && o?.paper.name === paper.backReference;
+      left = settle(waiting, isFor, paper, left, out);
       left = settle(waiting, isOwn, paper, left, out);
       const maybe: NonNullable<Open['maybe']> = [];
       if (kind === 'note')

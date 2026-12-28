@@ -4,7 +4,7 @@
  * back to the supplier in the books (models/inventory/waitingNotes.ts). Often
  * nothing is wrong, so it asks what happened. It stops nothing.
  */
-import { amt, day } from '../lib/format';
+import { amt, day, when } from '../lib/format';
 import type { WaitingNotes } from '../lib/periodClose';
 import { t } from '../lib/session';
 import LinkedText from './LinkedText.vue';
@@ -54,8 +54,21 @@ const other = (x: Row, o: Other): string[] => {
   const { of, isMany } = namesOf(x, o);
   if (o.isSame) return [t('close.waiting.samePrice', of)];
   const ask = t('close.waiting.otherPrice', of);
-  if (!o.since) return [`${ask} ${t('close.waiting.sameGoods', of)}`];
-  return [ask, t(`close.waiting.${isMany ? 'sinceMany' : 'since'}`, of)];
+  const by = o.approved && {
+    ...of,
+    person: o.approved.person,
+    when: when(o.approved.decidedAt),
+  };
+  const known = by ? [t('close.waiting.approved', by)] : [];
+  if (!o.since) {
+    const then = t('close.waiting.sameGoods', of);
+    return known.length ? [ask, ...known, then] : [`${ask} ${then}`];
+  }
+  return [
+    ask,
+    ...known,
+    t(`close.waiting.${isMany ? 'sinceMany' : 'since'}`, of),
+  ];
 };
 /** For those with documents since: they are cancelled before that return. */
 const steps = (x: Row, o: Other): string[] => {

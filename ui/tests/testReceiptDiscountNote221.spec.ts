@@ -512,3 +512,61 @@ test('issue 358: with only a difference in price, nothing of Vietnamese rules', 
         }
       }
 });
+
+test('issue 379: goods that went back at their own price', async (t) => {
+  const back = (extra: object, rows: object[]) =>
+    ({
+      receipt: 'PREC-SYN-1',
+      posted: false,
+      kind: 'return',
+      vat: true,
+      ...extra,
+      rows: rows.map((r) => ({
+        ...{ ...row, units: 2, left: 0, unbilled: 1, billed: 1 },
+        ...{ discount: '0', inStock: '0', sold: '0', ...r },
+      })),
+    } as ReceiptDiscount);
+  const each = { rate: '108000.00', net: '108000.00' };
+  const average = { ...each, leftAt: 'average' };
+  const own = { otherLine: '-36000.00', ownCost: '252000.00' };
+  for (const posted of [false, true]) {
+    const text = await said(back({ ...own, posted }, [average]));
+    t.match(text, posted ? /^This return sent back/ : /^This return sends/);
+    t.match(text, /At average cost, each unit (left|leaves) the stock at the/);
+    t.match(text, /1 not yet invoiced at .*108,000.*, 1 invoiced at .*108,000/);
+    t.match(text, /posts what these goods .* cost, .*252,000.*36,000.* less/);
+    t.notOk(/debit note|receipt’s price/.test(text), 'no other reason');
+  }
+  const plus = { otherLine: '8000.00', ownCost: '80000.00' };
+  t.match(await said(back(plus, [average])), /80,000.*8,000.* more\.$/);
+  const bare = { otherLine: '20000.00', ownCost: '80000.00' };
+  for (const [extra, words] of [
+    [{ atAverage: true }, /At average cost, these goods leave the stock at /],
+    [{ atAverage: true, posted: true }, /At average cost, these goods left /],
+    [{}, /\. These goods leave the stock at /],
+    [{ posted: true }, /\. These goods left the stock at /],
+  ] as [object, RegExp][]) {
+    const its = back({ ...bare, ...extra, ownOut: '100000.00' }, []);
+    const text = await said(its);
+    t.match(text, words);
+    t.match(text, /100,000.*posts what they .* cost, .*80,000.*20,000.* more/);
+    t.notOk(/debit note/.test(text), 'no debit note is blamed');
+    for (const lang of ['vi', 'pl'] as const)
+      t.notOk(/\{\w+\}|receiptDiscount\./.test(await said(its, lang)), lang);
+  }
+  const mixed = [
+    [average, { rate: '100000.00', net: '110000.00' }],
+    [{ ...each, leftAt: 'stock' }],
+  ];
+  for (const rows of mixed)
+    t.match(
+      await said(back({}, rows)),
+      /^This return sends back goods received with PREC-SYN-1\. Synthetic tea/,
+      'neither the receipt’s price nor the average for all'
+    );
+  for (const lang of ['vi', 'pl'] as const) {
+    const text = await said(back(own, [average]), lang);
+    t.notOk(/\{\w+\}|receiptDiscount\./.test(text), `${lang} is whole`);
+  }
+  t.end();
+});

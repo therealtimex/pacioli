@@ -9458,12 +9458,14 @@ export default language({
       'Dostawca tylko obniżył cenę, a towar zostaje? Zapytaj księgowego: ten towar kosztuje w księgach za dużo o tę kwotę.',
     'close.waiting.otherPrice':
       '{item}, {units}: wróciło po {rate} ({back}), a żadna faktura tego nie obejmowała. Czy to ten sam towar?',
+    'close.waiting.approved':
+      '{note}: zatwierdzone przez {person}, {when}, gdy {back} było już zaksięgowane. Jeśli już wtedy sprawdzono, że to inny towar, zostaw {back} bez zmian. Na pytania poniżej nadal trzeba odpowiedzieć.',
     'close.waiting.sameGoods':
-      'Jeśli tak, poproś agenta o anulowanie {back}. Jeśli Pacioli poprosi o wcześniejsze anulowanie {note}, poproś też o to, a gdy oba są anulowane, o ponowne wprowadzenie {note} z tą samą datą i numerem. Potem poproś o ponowne wprowadzenie zwrotu towaru, z dniem, w którym towar wrócił, w wierszu towaru, który był na fakturze.',
+      'Jeśli to ten sam towar, poproś agenta o anulowanie {back}. Jeśli Pacioli poprosi o wcześniejsze anulowanie {note}, poproś też o to, a gdy oba są anulowane, o ponowne wprowadzenie {note} z tą samą datą i numerem. Potem poproś o ponowne wprowadzenie zwrotu towaru, z dniem, w którym towar wrócił, w wierszu towaru, który był na fakturze.',
     'close.waiting.since':
-      'Jeśli tak, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
     'close.waiting.sinceMany':
-      'Jeśli tak, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names} i jeszcze {more}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names} i jeszcze {more}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
     'close.waiting.step.cancel':
       'Poproś agenta o anulowanie: {names}, zaczynając od wprowadzonego jako ostatni.',
     'close.waiting.step.cancelMany':
@@ -9502,6 +9504,8 @@ export default language({
       '{receipt} ({party}), {items}: towary zatrzymane, sprzedane lub zużyte kosztują za mało o {amount}.',
     'close.openAfterReturns.less':
       '{receipt} ({party}), {items}: towary zatrzymane, sprzedane lub zużyte kosztują za dużo o {amount}.',
+    'close.openAfterReturns.redo':
+      'Czy przyczyną jest zwrot towaru do faktury korygującej, w którym liczba sztuk po każdej cenie nie zgadza się z tą fakturą? Jeśli od tego czasu nic z tych towarów nie sprzedano ani nie zużyto, zwrot można jeszcze anulować, a księgowy nie zrobił zapisu w tej sprawie, poproś agenta, żeby anulował ten zwrot i przygotował go ponownie z tą samą datą. Zanim zatwierdzisz nowy, sprawdź liczbę sztuk po każdej cenie. To wystarczy, zapis nie jest potrzebny.',
     'close.openAfterReturns.ask':
       'Poproś księgowego o jeden zapis dla każdego przyjęcia i przekaż szczegóły poniżej. Jeśli zapis już jest, trzeba go sprawdzić, zanim powstanie kolejny.',
     'close.openAfterReturns.details': 'Szczegóły dla księgowego',
@@ -11529,6 +11533,26 @@ export default language({
       'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
     'receiptDiscount.returnLineLess':
       'Korekta dotyczyła towarów z innej pozycji faktury, a tutaj nie było ich już wystarczająco dużo na stanie. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
+    'receiptDiscount.returnAtAverage':
+      'Ten zwrot odsyła towary otrzymane z {receipt}. Przy średniej ważonej każda sztuka wychodzi z magazynu po średniej cenie, niezależnie od tego, czy była zafakturowana:',
+    'receiptDiscount.returnAtAveragePosted':
+      'Ten zwrot odesłał towary otrzymane z {receipt}. Przy średniej ważonej każda sztuka wyszła z magazynu po średniej cenie, niezależnie od tego, czy była zafakturowana:',
+    'receiptDiscount.ownCostMore':
+      'Zwrot księguje jednak to, ile kosztował ten właśnie towar: {posted}. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
+    'receiptDiscount.ownCostLess':
+      'Zwrot księguje jednak to, ile kosztował ten właśnie towar: {posted}. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
+    'receiptDiscount.ownOutAverage':
+      'Przy średniej ważonej towar wychodzi z magazynu za {out}, ale zwrot księguje to, ile kosztował ten właśnie towar: {posted}.',
+    'receiptDiscount.ownOutAveragePosted':
+      'Przy średniej ważonej towar wyszedł z magazynu za {out}, ale zwrot księguje to, ile kosztował ten właśnie towar: {posted}.',
+    'receiptDiscount.ownOutStock':
+      'Towar wychodzi z magazynu za {out}, ale zwrot księguje to, ile kosztował ten właśnie towar: {posted}.',
+    'receiptDiscount.ownOutStockPosted':
+      'Towar wyszedł z magazynu za {out}, ale zwrot księguje to, ile kosztował ten właśnie towar: {posted}.',
+    'receiptDiscount.keptMore':
+      'Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
+    'receiptDiscount.keptLess':
+      'Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} mniej.',
     'receiptDiscount.returnFor':
       'Ten zwrot odsyła towary otrzymane z {receipt}.',
     'receiptDiscount.returnForPosted':

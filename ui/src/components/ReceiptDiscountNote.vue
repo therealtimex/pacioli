@@ -123,6 +123,15 @@ const lead = computed(() => {
     return t(`receiptDiscount.${props.discount.kind ?? 'bill'}For${posted()}`, {
       receipt: props.discount.receipt,
     });
+  // Issue 379: at what they left the stock, not the receipt's price.
+  const leftAt = props.discount.rows.map((r) => r.leftAt);
+  if (leftAt.some((x) => x))
+    return t(
+      `receiptDiscount.${
+        leftAt.every((x) => x === 'average') ? 'returnAtAverage' : 'returnFor'
+      }${posted()}`,
+      { receipt: props.discount.receipt }
+    );
   if (props.discount.kind === 'return')
     return t(
       `receiptDiscount.${
@@ -239,20 +248,50 @@ const lead = computed(() => {
         </li>
       </ul>
       <p
-        v-if="discount.otherLine"
+        v-if="discount.otherLine && discount.ownOut"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-own-out"
+      >
+        {{
+          t(
+            `receiptDiscount.${
+              discount.atAverage ? 'ownOutAverage' : 'ownOutStock'
+            }${posted()}`,
+            {
+              out: amt(discount.ownOut, currency),
+              posted: amt(discount.ownCost ?? '0', currency),
+            }
+          )
+        }}
+        {{
+          t(
+            `receiptDiscount.kept${
+              discount.otherLine.startsWith('-') ? 'Less' : 'More'
+            }`,
+            { amount: amt(discount.otherLine.replace(/^-/, ''), currency) }
+          )
+        }}
+      </p>
+      <p
+        v-else-if="discount.otherLine"
         class="mt-1 text-sm"
         data-test="receipt-discount-other-line"
       >
         {{
           t(
             `receiptDiscount.${
-              discount.kind === 'return'
+              discount.ownCost
+                ? 'ownCost'
+                : discount.kind === 'return'
                 ? 'returnLine'
                 : discount.kind === 'note'
                 ? 'otherLine'
                 : 'billLine'
             }${discount.otherLine.startsWith('-') ? 'Less' : 'More'}`,
-            { amount: amt(discount.otherLine.replace(/^-/, ''), currency) }
+            {
+              amount: amt(discount.otherLine.replace(/^-/, ''), currency),
+              posted: amt(discount.ownCost ?? '0', currency),
+            }
           )
         }}
       </p>

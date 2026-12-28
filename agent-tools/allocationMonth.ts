@@ -28,6 +28,7 @@ import { amountIn, dayIn } from 'models/fixedAssets/reconciliation';
 import { monthEndOf } from 'models/schedules/monthRoom';
 import { ModelNameEnum } from 'models/types';
 import { listApprovalRecords } from './approvals';
+import type { ApprovalRecord } from './approvals';
 import {
   AGENT_APPROVAL_BATCH_ITEM,
   ITEM_FIELDS,
@@ -53,11 +54,14 @@ function monthAt(start: string, n: number): string {
   return `${Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Who approved the source's posting, and why it was asked for. */
-async function sourceApproval(
+type SourceApproval = NonNullable<AllocationMonthView['sourceApproval']>;
+type Decider = Pick<ApprovalRecord, 'approverKind' | 'approverCredential'>;
+
+/** Who approved the posting of a document that is posted, alone or in a batch. */
+export async function postingApproval(
   fyo: Fyo,
   source: { schemaName: string; name: string }
-): Promise<AllocationMonthView['sourceApproval'] | null> {
+): Promise<(SourceApproval & Decider) | null> {
   const own = (
     await listApprovalRecords(fyo, {
       ...source,
@@ -67,6 +71,8 @@ async function sourceApproval(
   ).find((a) => a.consumedAt);
   if (own)
     return {
+      approverKind: own.approverKind,
+      approverCredential: own.approverCredential,
       approverId: own.approverId,
       decidedAt: own.decidedAt,
       requestReason: own.requestReason,
@@ -84,6 +90,8 @@ async function sourceApproval(
     const batch = await getBatch(fyo, item.batch);
     if (batch?.status === 'approved')
       return {
+        approverKind: batch.approverKind,
+        approverCredential: batch.approverCredential,
         approverId: batch.approverId,
         decidedAt: batch.decidedAt,
         requestReason: batch.requestReason,
@@ -91,6 +99,17 @@ async function sourceApproval(
       };
   }
   return null;
+}
+
+/** Who approved the source's posting, and why it was asked for. */
+async function sourceApproval(
+  fyo: Fyo,
+  source: { schemaName: string; name: string }
+): Promise<SourceApproval | null> {
+  const by = await postingApproval(fyo, source);
+  if (!by) return null;
+  const { approverKind: _kind, approverCredential: _credential, ...its } = by;
+  return its;
 }
 
 async function monthOf(
