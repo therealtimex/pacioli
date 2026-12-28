@@ -115,9 +115,7 @@ function bodyOf(decl: ts.Node): ts.SignatureDeclaration | null {
   let fn: ts.Node = decl;
   if (ts.isVariableDeclaration(decl) && decl.initializer) fn = decl.initializer;
   if (!ts.isFunctionLike(fn) || !ours(fn.getSourceFile())) return null;
-  return (fn as ts.FunctionLikeDeclaration).body
-    ? (fn as ts.SignatureDeclaration)
-    : null;
+  return (fn as ts.FunctionLikeDeclaration).body ? fn : null;
 }
 
 /** Each project function, with the calls made to it (for its parameters). */
