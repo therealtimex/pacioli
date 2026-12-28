@@ -169,6 +169,8 @@ const refuse = (
 
 const money = (x: Units) => formatUnits(x);
 const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
+/** Whole đồng of a formatted amount, as an answer has it. */
+const dongIn = (v: string) => v.replace(/\.\d+$/, '');
 
 interface Issue {
   code: string;
@@ -381,12 +383,21 @@ async function snapshotOf(
     car37: money(in37.reduce((n, c) => n + u(c.amount), ZERO)),
     lines: returnLines(ret),
     named: (issue('FILED_LATER')?.periods ?? []).map(
-      ({ period, favour, against, favourHigh, againstHigh }) => ({
+      ({ period, favour, against, favourHigh, againstHigh, items }) => ({
         period,
         favour,
         against,
         ...(favourHigh ? { favourHigh } : {}),
         ...(againstHigh ? { againstHigh } : {}),
+        ...(items?.length
+          ? {
+              items: items.map(({ of, way, vat }) => ({
+                of,
+                way,
+                vat: dongIn(vat),
+              })),
+            }
+          : {}),
       })
     ),
     imports: String(before?.in38 ?? '0'),

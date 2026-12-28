@@ -27,7 +27,7 @@ import {
   APPROVER_ACTION,
 } from '../selfApproval';
 import { vatPeriod } from '../tools/taxPeriod';
-import { answersIn, FiledAnswers } from './filedAnswers';
+import { answersIn, FiledAnswers, Way } from './filedAnswers';
 
 export const SET_VAT_FILED = 'set_vat_filed';
 
@@ -61,6 +61,8 @@ export interface FiledSnapshot {
      */
     favourHigh?: string;
     againstHigh?: string;
+    /** What they were made of, by document. Not in records of before that. */
+    items?: { of: string; way: Way; vat: string }[];
   }[];
   /** VAT on imports that it named as in no return, for [38]. */
   imports: string;

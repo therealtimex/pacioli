@@ -102,7 +102,22 @@ export interface FiledLater {
   unrecorded?: string;
   /** Their VAT isn't known in đồng, so it is in no amount here. */
   noDong?: string[];
+  /** What `favour` and `against` are made of, for the owner to tick. */
+  items: LateItem[];
 }
+
+/** One thing that a line of a later return can be for. */
+export interface LateItem {
+  /** `PurchaseInvoice/PI-0001`, or `rest/2026-08` for what has no document. */
+  of: string;
+  period: string;
+  way: Way;
+  /** What it counts on the return, and what of it no filed return has. */
+  vat: Units;
+  left: Units;
+}
+/** What of a period no document says: a supplementary return, a rounding. */
+const REST_OF = 'rest/';
 
 /** The indicators of a return, by line. */
 export type ReturnLines = Record<string, string>;
@@ -142,6 +157,18 @@ type TakenBack = Map<string, number>;
 const u = (v: unknown): Units => parseUnits(v ?? 0) ?? ZERO;
 const sum = (all: Units[]) => all.reduce((n, x) => n + x, ZERO);
 const none = (): Both => ({ favour: ZERO, against: ZERO });
+
+/** A document as entered now, with the ones that it stands for. */
+interface OnePaper {
+  /** Of the document that is in the books, else of the one taken back. */
+  of: string;
+  /** All of its names: an answer can have an older one. */
+  names: string[];
+  date: string;
+  input: Units;
+  output: Units;
+}
+const refOf = (x: { type: string; name: string }) => `${x.type}/${x.name}`;
 
 /** One document's VAT that came in, or went out, between two moments. */
 interface Entered {
@@ -256,7 +283,7 @@ async function enteredBetween(
 async function byPaper(
   fyo: Fyo,
   entered: Entered[]
-): Promise<{ input: Units[]; output: Units[] }> {
+): Promise<{ input: Units[]; output: Units[]; papers: OnePaper[] }> {
   const paper = new Map<Entered, string>();
   if (entered.some((x) => x.gone) && entered.some((x) => !x.gone))
     for (const type of INVOICES) {
@@ -297,19 +324,32 @@ async function byPaper(
     const key = paper.get(x) ?? String(k);
     groups.set(key, [...(groups.get(key) ?? []), x]);
   }
-  const input: Units[] = [];
-  const output: Units[] = [];
+  const papers: OnePaper[] = [];
   for (const its of groups.values()) {
     const parts =
       its.some((x) => x.gone) && its.some((x) => !x.gone)
         ? [its]
         : its.map((x) => [x]);
     for (const part of parts) {
-      input.push(sum(part.map((x) => x.input)));
-      output.push(sum(part.map((x) => x.output)));
+      const shown = part.find((x) => !x.gone) ?? part[0];
+      papers.push({
+        of: refOf(shown),
+        names: part.map(refOf),
+        date: shown.date,
+        input: sum(part.map((x) => x.input)),
+        output: sum(part.map((x) => x.output)),
+      });
     }
   }
-  return { input, output };
+  // The oldest first, as the owner has them.
+  papers.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.of.localeCompare(b.of)
+  );
+  return {
+    input: papers.map((x) => x.input),
+    output: papers.map((x) => x.output),
+    papers,
+  };
 }
 
 /** A line's change in two parts by document, and what none of them explains. */
@@ -368,6 +408,7 @@ interface Since extends Both {
   other: Units;
   documents: string[];
   lines: string[];
+  papers: OnePaper[];
   unread?: true;
   noDong?: string[];
 }
@@ -415,7 +456,7 @@ async function byRows(
     }
     all = inDong;
   }
-  const { input, output } = await byPaper(fyo, all);
+  const { input, output, papers } = await byPaper(fyo, all);
   const i = explained(sum(input), input);
   const o = explained(sum(output), output);
   return {
@@ -424,6 +465,7 @@ async function byRows(
     other: ZERO,
     documents,
     lines: [],
+    papers,
     ...(noDong.length ? { noDong: noDong.sort() } : {}),
   };
 }
@@ -450,6 +492,7 @@ async function sinceFiled(
       other: ZERO,
       documents: namesOf(since),
       lines: [],
+      papers: [],
       unread: true,
     };
   const its = returnLines(now);
@@ -493,6 +536,8 @@ async function sinceFiled(
         (withheld !== ZERO && theirs.includes(x))
     ),
     lines,
+    // Not in đồng there, so no document has an amount.
+    papers: books.foreign ? [] : paper.papers,
   };
 }
 
@@ -557,6 +602,7 @@ function told(filed: Standing, row: FiledRow = filed.last): Told {
 /** Counts one part of an answer. What was named since then can be less. */
 function take(to: TookIn, x: AnswerPart) {
   const vat = vatOf(x);
+  to.parts.push(x);
   const its =
     x.of === IMPORTS
       ? to.imports
@@ -588,6 +634,8 @@ interface TookIn {
   above: Units;
   /** Of that, what the owner hasn't said. */
   open: Units;
+  /** What it had, by document as far as that is known. */
+  parts: AnswerPart[];
 }
 type Told = Record<Way, TookIn>;
 
@@ -625,6 +673,7 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     others: ZERO,
     above: ZERO,
     open: ZERO,
+    parts: [],
   };
   const answers = row.answers?.[line];
   if (answers) {
@@ -648,7 +697,8 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     // An import can have got its papers since, or lost them.
     keep(declared, kept.declared.had);
     keep(imports, kept.imports.had);
-    return { ...out, others: kept.others, above: kept.above, open: kept.open };
+    const { others, above, open, parts } = kept;
+    return { ...out, others, above, open, parts };
   }
   const all = [...periods.values(), declared, imports];
   if (
@@ -656,7 +706,13 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     all.every((x) => x.high === ZERO)
   ) {
     for (const x of all) x.had = x.all;
-    return { ...out, others: imports.had };
+    // All that was named: the record kept which documents that was.
+    const parts = (snapshot?.named ?? []).flatMap((x) =>
+      (x.items ?? [])
+        .filter((y) => y.way === way)
+        .map(({ of, vat }) => ({ of, period: x.period, way, vat }))
+    );
+    return { ...out, others: imports.had, parts };
   }
   return { ...out, above: room, open: room };
 }
@@ -1020,6 +1076,54 @@ export function leftToName(
   return { ...left, causes };
 }
 
+/**
+ * What is left of a period, by document: each less what the filed returns had
+ * of it. What they had without saying of which is taken off the oldest, and
+ * what no document explains is one line for the period, so that the lines come
+ * to what is named.
+ */
+export function itemsLeft(
+  period: string,
+  left: Both,
+  papers: OnePaper[],
+  parts: AnswerPart[]
+): LateItem[] {
+  return WAYS.flatMap((way) => {
+    const its = papers.flatMap((x): (LateItem & { names: string[] })[] => {
+      const vat = twoWays(x.input - x.output)[way];
+      return vat > ZERO
+        ? [{ of: x.of, names: x.names, period, way, vat, left: vat }]
+        : [];
+    });
+    for (const part of parts) {
+      if (part.way !== way || part.period !== period) continue;
+      const one = its.find((x) => x.names.includes(part.of));
+      if (one) one.left = above(one.left - vatOf(part));
+    }
+    let over = above(sum(its.map((x) => x.left)) - left[way]);
+    for (const x of its) {
+      const less = least(over, x.left);
+      x.left -= less;
+      over -= less;
+    }
+    const rest = left[way] - sum(its.map((x) => x.left));
+    return [
+      ...its
+        .filter((x) => x.left > ZERO)
+        .map(({ of, vat, left }) => ({ of, period, way, vat, left })),
+      ...(rest > ZERO
+        ? [{ of: `${REST_OF}${period}`, period, way, vat: rest, left: rest }]
+        : []),
+    ];
+  });
+}
+/** What the filed returns had, by document. */
+const partsHad = (all: FiledReturn[]) =>
+  all.flatMap((x) => {
+    const by = told(x);
+    return WAYS.flatMap((way) => by[way].parts);
+  });
+
 const twoWays = (x: Units): Both => ({ favour: above(x), against: above(-x) });
 /** By how much a record says more tax than Pacioli's own had, or less. */
 const restOf = (row: FiledRow) => twoWays(filedBeside(row)?.rest ?? ZERO);
@@ -1082,7 +1186,8 @@ export async function laterOf(
     v43: { first: lineOr0(first, '43'), last: lineOr0(last, '43') },
     ...(since?.noDong ? { noDong: since.noDong } : {}),
   };
-  if (since?.unread) return { ...base, ...none(), causes: [], unread: true };
+  if (since?.unread)
+    return { ...base, ...none(), causes: [], items: [], unread: true };
   const entered = none();
   for (const way of WAYS) entered[way] = since?.[way] ?? ZERO;
   let changed = ZERO;
@@ -1145,7 +1250,19 @@ export async function laterOf(
       if (theirs === entered.favour) c.theirs = c.amount;
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
-  const later = await withHigher(fyo, filed, one, { ...base, ...left }, books);
+  const items = itemsLeft(
+    period,
+    left,
+    since?.papers ?? [],
+    partsHad(filed.all)
+  );
+  const later = await withHigher(
+    fyo,
+    filed,
+    one,
+    { ...base, ...left, items },
+    books
+  );
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -1219,6 +1336,7 @@ async function unrecordedLater(
                 unrecorded: next.period,
                 ...(since.noDong ? { noDong: since.noDong } : {}),
                 ...left,
+                items: itemsLeft(key, left, since.papers, partsHad(all)),
               },
               books
             )

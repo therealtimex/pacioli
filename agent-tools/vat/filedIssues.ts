@@ -504,6 +504,12 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         against: money(x.against),
         other: money(x.other),
         documents: x.documents,
+        items: x.items.map(({ of, way, vat, left }) => ({
+          of,
+          way,
+          vat: money(left),
+          ...(vat === left ? {} : { all: money(vat) }),
+        })),
         lines: x.lines,
         ...(x.unread ? { unread: true } : {}),
         ...(x.unrecorded ? { recordedAfter: x.unrecorded } : {}),

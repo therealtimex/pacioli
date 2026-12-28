@@ -113,6 +113,47 @@ for (const line of ['38', '37'] as const) {
   });
 }
 
+for (const line of ['38', '37'] as const)
+  test(`403 answers, [${line}]: the documents that it can be for`, async (t) => {
+    const s = await begin(t, line);
+    const items = async (period: string) => {
+      const x = (await s.c.read(period)).issue('FILED_LATER');
+      return ((x?.periods ?? []) as Any[]).flatMap((p) =>
+        p.items.map((i: Any) => [
+          i.of,
+          Number(i.vat) / 1e6,
+          ...(i.all ? [Number(i.all) / 1e6] : []),
+        ])
+      );
+    };
+    await s.late(3, '2026-07-10');
+    await s.late(5, '2026-07-11');
+    const [[a], [b]] = await items('2026-08');
+    t.match(a, line === '38' ? /^PurchaseInvoice\// : /^SalesInvoice\//);
+    t.notEqual(a, b, 'two documents');
+    // A part of the second, and nothing of the first.
+    await s.ok(
+      '2026-08',
+      100 + 2 * s.sign,
+      { [line]: 2 },
+      { answers: { [line]: [part(line, '2026-07', 2, b)] } }
+    );
+    t.deepEqual(await items('2026-09'), [
+      [a, 3],
+      [b, 3, 5],
+    ]);
+    // Exactly what is named: both are filed, and a later one isn't.
+    await s.ok('2026-09', 100 + 8 * s.sign, { [line]: 6 });
+    t.deepEqual(await items('2026-10'), []);
+    await s.late(1, '2026-07-12');
+    const more = await items('2026-10');
+    t.deepEqual(
+      more.map(([, n]: Any) => n),
+      [1]
+    );
+    t.notOk([a, b].includes(more[0][0]), 'only the third');
+  });
+
 test('403 answers: a bill less a sale, filed net in [38]', async (t) => {
   const s = await begin(t, '38');
   await s.late(5, '2026-07-10');
