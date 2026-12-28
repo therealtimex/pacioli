@@ -378,6 +378,14 @@ export function companyHoldingToken(token: string | null): string | null {
   return null;
 }
 
+/** Whether `token` is an open company's agent key (compared in constant time). */
+export function isAgentKey(token: string | null): boolean {
+  if (!token) return false;
+  let found = false;
+  for (const c of companies()) if (same(c.agentToken(), token)) found = true;
+  return found;
+}
+
 function tokenRequired(refusal: TokenRefusal): CompanyError {
   const e = new CompanyError(
     401,
