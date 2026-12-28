@@ -352,7 +352,7 @@ test('books that begin in July, a credit nobody booked: the amounts can be right
   t.equal(now.told[0]?.[0], 700);
   t.match(
     now.told[0]?.[1] ?? '',
-    /^By the VAT accounts, 1500000\.00 is to pay\. By the periods listed here, 800000\.00 is to pay\. .*can be right, if the credit in the \[43\] of an earlier return was never booked on 1331/
+    /^By the VAT accounts, 1500000\.00 is to pay\. By the periods listed here, 800000\.00 is to pay\. .*can be right: the credit in \[43\] of an earlier return may never have been booked on 1331.*doesn't let an overdue amount wait/
   );
   t.end();
 });
