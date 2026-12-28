@@ -128,9 +128,11 @@ async function clickIn(
   id: string,
   test: string
 ): Promise<void> {
+  // Issue 414: a viewer who is here stands above the approvers.
   const row = allNodes(page.root).find(
     (n) =>
-      n.props['data-test'] === 'credentials-row' && n.props['data-id'] === id
+      /^(credentials|user)-row$/.test(String(n.props['data-test'])) &&
+      n.props['data-id'] === id
   );
   const b = row
     ? allNodes(row).find(
@@ -162,6 +164,32 @@ const LIST = [
   cred('APC-0003', 'approver', 'Sample Approver'),
   cred('APC-0005', 'viewer', 'Sample Viewer'),
 ];
+/** Issue 414: what the Users page asks for beside the list above. */
+const PEOPLE = {
+  users: async () => ({
+    isCopy: false,
+    users: [
+      {
+        signIn: 'APC-0005',
+        kind: 'viewer',
+        name: 'Sample Viewer',
+        madeAt: '2026-12-01T01:00:00Z',
+        madeBy: 'Sample Owner',
+        password: 'none',
+        expiresAt: null,
+        hasOldKey: true,
+        makeNew: false,
+        firstSignInAt: null,
+        isSeen: false,
+        wrongTries: 0,
+        browsers: [],
+        openSession: null,
+      },
+    ],
+  }),
+  cashiers: async () => ({ cashiers: [], oldUntil: '2027-01-15' }),
+  agentAccess: async () => ({ company: { keyInUseAt: null } }),
+};
 const read = (
   i: number,
   route: string,
@@ -264,6 +292,7 @@ for (const server of ['r94', 'before r94'] as const)
       const page = await mountPage(path.join(pages, 'Credentials.vue'), {
         route: '/settings/sign-ins',
         mocks: mocks({
+          ...PEOPLE,
           credentials: async () => ({ credentials: LIST }),
           approvalSettings: async () => ({
             settings: { requireSecondApprover: false, agentDraftsFor: null },
@@ -294,7 +323,8 @@ for (const server of ['r94', 'before r94'] as const)
       });
       try {
         await until(() => page.byTest('credentials-row').length > 0);
-        await clickIn(page, 'APC-0005', 'credentials-reads');
+        await until(() => page.byTest('user-row').length > 0);
+        await clickIn(page, 'APC-0005', 'user-reads');
         await until(
           () => page.where('data-test', 'credentials-read').length > 0
         );
@@ -777,6 +807,7 @@ function revokeApi(o: { open?: string[]; rows?: Record<string, Any[]> }) {
     o.open && c.kind === 'approver' ? { ...c, openApprovals: o.open } : c
   );
   const api = {
+    ...PEOPLE,
     credentials: async () => ({ credentials: list }),
     approvalSettings: async () => ({
       settings: { requireSecondApprover: false, agentDraftsFor: null },
@@ -807,12 +838,17 @@ async function revokeDialog(
     mocks: mocks(api),
   });
   await until(() => page.byTest('credentials-row').length > 0);
-  await clickIn(page, id, 'credentials-revoke');
+  await until(() => page.byTest('user-row').length > 0);
+  const isViewer = id === 'APC-0005';
+  await clickIn(page, id, isViewer ? 'user-remove' : 'credentials-revoke');
   await until(
     () => page.where('data-test', 'credentials-revoke-lapses').length > 0,
     10
   );
   const out = {
+    asked: isViewer
+      ? page.byTest('users-asked').length
+      : page.byTest('credentials-revoke-confirm').length,
     lapses: flat(page.where('data-test', 'credentials-revoke-lapses')[0]),
     lookup: page.where('data-test', 'credentials-revoke-lapses-lookup').length,
   };
@@ -831,7 +867,7 @@ test('#95 r139 S4 4: the revoke dialog names what lapses before you confirm', as
     const server = revokeApi({ open: ['APB-0002', 'APR-0007'] });
     t.deepEqual(
       await revokeDialog(server.api, 'APC-0003', lang),
-      { lapses: said, lookup: 0 },
+      { asked: 1, lapses: said, lookup: 0 },
       `${lang}: the server's list, before confirming`
     );
     t.equal(server.asked.length, 0, `${lang}: nothing else asked`);
@@ -847,7 +883,7 @@ test('#95 r139 S4 4: the revoke dialog names what lapses before you confirm', as
     });
     t.deepEqual(
       await revokeDialog(look.api, 'APC-0003', lang),
-      { lapses: said, lookup: 1 },
+      { asked: 1, lapses: said, lookup: 1 },
       `${lang}: before r94, Sample Approver's two, looked up (said so)`
     );
     t.deepEqual(
@@ -873,7 +909,7 @@ test('#95 r139 S4 4: the revoke dialog names what lapses before you confirm', as
   const viewer = revokeApi({ rows: {} });
   t.deepEqual(
     await revokeDialog(viewer.api, 'APC-0005'),
-    { lapses: '', lookup: 0 },
+    { asked: 1, lapses: '', lookup: 0 },
     'a viewer’s sign-in: nothing lapses, no line'
   );
   t.equal(viewer.asked.length, 0, 'a viewer: nothing asked');

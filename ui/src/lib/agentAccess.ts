@@ -20,6 +20,9 @@ export const REFUSAL_REASONS = [
   'approver_key',
   // Issue 414: the key of a browser that the owner signed in with a password.
   'owner_key',
+  // Issue 414: a cashier's or a viewer's key.
+  'cashier_key',
+  'viewer_key',
   'remote_bad_key',
   'no_key',
   'unknown_key',
@@ -139,6 +142,8 @@ export function reasonAction(reason: RefusalReason): AccessAction {
     reason === 'agent_key_always' ||
     reason === 'approver_key' ||
     reason === 'owner_key' ||
+    reason === 'cashier_key' ||
+    reason === 'viewer_key' ||
     reason === 'remote_bad_key'
     ? 'agent-key'
     : 'companies';
@@ -270,6 +275,7 @@ export const keyedSince = (keyInUseAt: string | null, at: string): boolean =>
  */
 const KEPT_TIERS: readonly (readonly RefusalReason[])[] = [
   ['approver_key', 'owner_key'],
+  ['cashier_key', 'viewer_key'],
   ['workspace_mismatch', 'workspace_has_company'],
 ];
 

@@ -200,7 +200,7 @@ async function session(ctx: RouteContext) {
         return {
           company: await describeWithZone(c.id, c.fyo()),
           role: 'cashier',
-          cashier: who.cashier,
+          cashier: { id: who.cashier.id, fullName: who.cashier.fullName },
         };
       }
     }

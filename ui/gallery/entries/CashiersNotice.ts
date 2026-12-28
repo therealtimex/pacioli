@@ -50,7 +50,7 @@ export default defineEntry({
     {
       id: 'page',
       kind: 'other',
-      label: 'On the Cashiers page',
+      label: 'On the Users page',
       render: () =>
         as(SIGNED_IN.vnOwner, () =>
           h(CashiersNotice, { cashiers: TWO, oldUntil: '2027-01-15' })
@@ -72,7 +72,7 @@ export default defineEntry({
   ],
   notApplicable: {
     focus: 'Its one control is a Button, shown there.',
-    disabled: 'Its one control always opens the Cashiers page.',
+    disabled: 'Its one control always opens the Users page.',
     loading: 'The page reads the cashiers and gives them to it.',
     error: 'The page says what it couldn’t check.',
   },

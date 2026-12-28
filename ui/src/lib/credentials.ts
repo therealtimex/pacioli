@@ -306,6 +306,7 @@ export const CREDENTIAL_REFUSALS: Record<string, string> = {
   SIGN_IN_REFUSED: 'signin.password.refused',
   OWNER_SIGN_IN_ENDED: 'password.refused.ended',
   owner_sign_in_ended: 'password.refused.ended',
+  sign_in_ended: 'password.refused.ended',
   KEY_ITSELF: 'password.refused.keyItself',
   PASSWORD_AGAIN: 'password.refused.again',
 };
@@ -314,7 +315,7 @@ export const credentialRefusalKey = (code: string | null | undefined) =>
 /** A named approver's or viewer's sign-in refused: sign out, with words. */
 export const isCredentialTokenInvalid = (code: string | null | undefined) =>
   !!code &&
-  /^((viewer|approver)_token_invalid|sign_in_unverified|owner_sign_in_ended)$/i.test(
+  /^((viewer|approver)_token_invalid|sign_in_unverified|(owner_)?sign_in_ended)$/i.test(
     code
   );
 

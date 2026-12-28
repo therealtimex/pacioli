@@ -30,7 +30,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'SignInsNotice.vue',
   about:
-    'For the owner only (issue 365): named approvers and viewers who can’t get in any more, because the owner’s key hasn’t signed their sign-in, with what to do. On Home it has a button to the Sign-ins page; at the top of that page it has none, since each row has its own. Nothing shows when every sign-in counts. On Home it stands under “Needs you”, whose “Nothing needs you right now.” then doesn’t show.',
+    'For the owner only (issue 365): named approvers and viewers who can’t get in any more, because the owner’s key hasn’t signed their sign-in, with what to do. On Home it has a button to the Users page; at the top of that page it has none, since each row has its own. Nothing shows when every sign-in counts. On Home it stands under “Needs you”, whose “Nothing needs you right now.” then doesn’t show.',
   states: [
     {
       id: 'default',
@@ -41,7 +41,7 @@ export default defineEntry({
     {
       id: 'page',
       kind: 'other',
-      label: 'On the Sign-ins page',
+      label: 'On the Users page',
       render: () =>
         as(SIGNED_IN.vnOwner, () => h(SignInsNotice, { credentials: TWO })),
     },
@@ -66,7 +66,7 @@ export default defineEntry({
   ],
   notApplicable: {
     focus: 'Its one control is a Button, shown there.',
-    disabled: 'Its one control always opens the Sign-ins page.',
+    disabled: 'Its one control always opens the Users page.',
     loading: 'The page reads the sign-ins and gives them to it.',
     error: 'The page says what it couldn’t check.',
   },

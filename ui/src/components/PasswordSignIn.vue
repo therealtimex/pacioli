@@ -3,12 +3,17 @@
  * Issue 414: sign in with your own name and password. A refusal never says
  * which of the two was wrong, and after too many tries the wait is shown. The
  * form is one a browser's password manager can fill. The password leaves this
- * page once, in the request, and is dropped when it fits.
+ * page once, in the request, and is dropped when it fits. With a temporary
+ * passphrase the person chooses their own password here, and is in.
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
-import { waitOf } from '../lib/ownerAccount';
-import type { PasswordSignIn, WhichCompany } from '../lib/ownerAccount';
+import { fieldRefusal, PASSWORD_MIN, waitOf } from '../lib/ownerAccount';
+import type {
+  ChoosePassword,
+  PasswordSignIn,
+  WhichCompany,
+} from '../lib/ownerAccount';
 import { t } from '../lib/session';
 import { api, handleError } from '../lib/useApi';
 import PasswordField from './PasswordField.vue';
@@ -29,6 +34,10 @@ const busy = ref(false);
 const error = ref('');
 const missing = ref<'name' | 'password' | null>(null);
 const choose = ref<WhichCompany | null>(null);
+/** The first sign-in: the passphrase fits, and they choose their own. */
+const first = ref<ChoosePassword | null>(null);
+const own = ref('');
+const ownError = ref('');
 
 /** Seconds until the next try; the server counts, this only shows it. */
 const left = ref(0);
@@ -75,19 +84,35 @@ async function submit(company?: string) {
       name: name.value.trim(),
       password: password.value,
       ...(company ? { company } : {}),
+      ...(first.value ? { newPassword: own.value } : {}),
     });
+    if ('choosePassword' in answer) {
+      choose.value = null;
+      first.value = answer;
+      void focusAfter('#signin-own');
+      return;
+    }
     if ('chooseFrom' in answer) {
       choose.value = answer;
       void focusAfter('#signin-which');
       return;
     }
-    password.value = '';
+    password.value = own.value = '';
+    first.value = null;
     emit('signed-in', {
       ...answer,
       wrongTries: answer.wrongTries + (choose.value?.wrongTries ?? 0),
     });
   } catch (err) {
     choose.value = null;
+    const at = first.value && fieldRefusal(err);
+    if (at) {
+      ownError.value = t(at.key, at.params);
+      void focusAfter('#signin-own');
+      return;
+    }
+    // Late, or used by somebody else in between: from the start again.
+    if (first.value && !waitOf(err)) back();
     const seconds = waitOf(err);
     if (seconds) {
       wait(seconds);
@@ -100,9 +125,17 @@ async function submit(company?: string) {
     busy.value = false;
   }
 }
+function saveOwn() {
+  ownError.value = own.value ? '' : t('signin.password.need');
+  if (ownError.value) {
+    void focusAfter('#signin-own');
+    return;
+  }
+  void submit(first.value?.company);
+}
 function back() {
-  choose.value = null;
-  password.value = '';
+  choose.value = first.value = null;
+  password.value = own.value = ownError.value = '';
   void focusAfter('#signin-password');
 }
 </script>
@@ -121,9 +154,7 @@ function back() {
           :data-company="c.id"
           data-test="signin-company"
           @click="submit(c.id)"
-          ><span class="min-w-0 break-words">{{
-            c.name || c.id
-          }}</span></Button
+          ><span class="min-w-0 break-words">{{ c.name || c.id }}</span></Button
         >
       </li>
     </ul>
@@ -131,6 +162,60 @@ function back() {
       t('signin.password.another')
     }}</Button>
   </div>
+  <form
+    v-else-if="first"
+    class="space-y-4"
+    novalidate
+    autocomplete="on"
+    data-test="signin-first"
+    @submit.prevent="saveOwn"
+  >
+    <div class="space-y-1">
+      <h2 class="font-semibold break-words">
+        {{ t('signin.first.title', { name: first.name }) }}
+      </h2>
+      <p v-if="first.companyName" class="break-words text-text-muted">
+        {{ first.companyName }}
+      </p>
+      <p>{{ t('signin.first.what') }}</p>
+    </div>
+    <!-- For a password manager: whose password this is. -->
+    <input
+      type="text"
+      name="username"
+      autocomplete="username"
+      :value="first.name"
+      readonly
+      hidden
+    />
+    <PasswordField
+      id="signin-own"
+      v-model="own"
+      :label="t('ownerAccount.new')"
+      autocomplete="new-password"
+      :help="t('password.rule', { n: PASSWORD_MIN })"
+      :error="ownError"
+    />
+    <p class="text-sm">{{ t('password.ownBrowser') }}</p>
+    <Alert v-if="error" tone="error" data-test="signin-first-error">{{
+      error
+    }}</Alert>
+    <Button
+      type="submit"
+      class="w-full"
+      :loading="busy"
+      :disabled="left > 0"
+      data-test="signin-first-save"
+      >{{
+        left > 0
+          ? t('signin.password.waitButton', { n: left })
+          : t('signin.first.save')
+      }}</Button
+    >
+    <Button variant="link" size="sm" :disabled="busy" @click="back">{{
+      t('signin.password.another')
+    }}</Button>
+  </form>
   <form
     v-else
     class="space-y-4"
@@ -185,6 +270,7 @@ function back() {
     >
     <div class="space-y-1 text-sm text-text-muted">
       <p>{{ t('signin.password.session') }}</p>
+      <p data-test="signin-ask-owner">{{ t('signin.password.askOwner') }}</p>
       <div class="flex flex-wrap items-center gap-x-4">
         <p>{{ t('signin.password.forgotten') }}</p>
         <Button

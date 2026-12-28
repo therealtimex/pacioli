@@ -101,6 +101,8 @@ export const RECORDED_AS: Record<string, string> = {
 /** The other routes that can wait, after `/api/`. */
 export const OTHER_ROUTES: Record<string, string> = {
   'approvals/credentials': 'signIn',
+  users: 'user',
+  'users/:id/passphrase': 'passphrase',
   'approvals/rules': 'rules',
   'approvals/rules/confirm': 'rulesConfirm',
   'approvals/rules/confirm-here': 'rulesHere',
@@ -143,7 +145,9 @@ export function waitingWhat(
   c: { route: string; member: string },
   t: Tr
 ): string {
-  const path = c.route.replace(/^\S+ \/api\//, '');
+  const path = c.route
+    .replace(/^\S+ \/api\//, '')
+    .replace(/^users\/[^/]+/, 'users/:id');
   const other = OTHER_ROUTES[path];
   if (other) return t(`passkeys.what.${other}`);
   const members = c.member.split(', ');

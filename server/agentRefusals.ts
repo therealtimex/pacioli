@@ -50,6 +50,10 @@ export type RefusalReason =
   | 'approver_key'
   /** Issue 414: 403: the key of the owner's signed-in browser was. */
   | 'owner_key'
+  /** Issue 414: 403 CASHIER_NOT_ALLOWED: a cashier's key was. */
+  | 'cashier_key'
+  /** Issue 414: 403 VIEWER_NOT_ALLOWED: a viewer's key was. */
+  | 'viewer_key'
   /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
   | 'remote_bad_key'
   /** 401 company_token_required: no key sent. */
@@ -73,6 +77,8 @@ const REASONS: Record<RefusalReason, string> = {
   agent_key_always: 'UNAUTHORIZED',
   approver_key: 'FORBIDDEN',
   owner_key: 'FORBIDDEN',
+  cashier_key: 'CASHIER_NOT_ALLOWED',
+  viewer_key: 'VIEWER_NOT_ALLOWED',
   remote_bad_key: 'UNAUTHORIZED',
   no_key: 'company_token_required',
   unknown_key: 'company_token_required',
@@ -83,15 +89,24 @@ const REASONS: Record<RefusalReason, string> = {
   workspace_has_company: 'workspace_has_company',
 };
 
+/** The key of a person's sign-in, sent to the agent tools. */
+const PERSON_KEYS: readonly RefusalReason[] = [
+  'approver_key',
+  'owner_key',
+  'cashier_key',
+  'viewer_key',
+];
+export const isPersonKey = (reason: unknown): reason is RefusalReason =>
+  (PERSON_KEYS as readonly unknown[]).includes(reason);
+
 /**
  * Reasons whose run stays up until dismissed: a key where it shouldn't be
- * (the approver key with the agent, lead r94; #83: the company's agent key
+ * (a person's key with the agent, lead r94; #83: the company's agent key
  * used from another workspace, or without one once bound). The agent's own
  * good call says nothing about where else that key is.
  */
 const STAY_UNTIL_DISMISSED: readonly RefusalReason[] = [
-  'approver_key',
-  'owner_key',
+  ...PERSON_KEYS,
   'workspace_required',
   'workspace_mismatch',
   'workspace_has_company',
@@ -679,8 +694,8 @@ export function dismissAgentRefusals(scopeId: string): string {
  * Unlink or Link on a company closes that company's workspace alert, as a
  * new approver key closes #68's (`key_replaced`): the act is what the alert
  * asked for. Recorded like a dismissal (dismissedAt, by the act). Only an
- * open episode with a workspace refusal and no approver_key one: a leaked
- * approver key is fixed by neither a new agent key nor a link. A later
+ * open episode with a workspace refusal and no person's key in it: a leaked
+ * one is fixed by neither a new agent key nor a link. A later
  * refusal starts a new episode, so the alert opens again. Never throws (the
  * act is done already). True when it closed it.
  */
@@ -694,7 +709,7 @@ export function closeWorkspaceAlert(
     if (!isOpen(scopeId, s, now())) return false;
     if (!s.buckets.some((b) => WORKSPACE_REFUSALS.includes(b.reason)))
       return false;
-    if (s.buckets.some((b) => b.reason === 'approver_key')) return false;
+    if (s.buckets.some((b) => isPersonKey(b.reason))) return false;
     s.dismissedAt = stampAfterRefusals(s);
     s.dismissedBy = by;
     console.log(

@@ -178,7 +178,7 @@ To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 
 With one such company and no sign-ins, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in these cases, and an agent that sends no token is refused from then on:
 - **You turn on "Agents always need their key"** (the Connect your agent page; Settings shows it too). Without the token a call gets 401 `UNAUTHORIZED`.
-- **You add a cashier** (the Cashiers page). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
+- **You add a cashier** (Settings, Users). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
 - **You add a second company** (the Companies page). Every agent must then send its own company's agent token, your first company's agent too: without one, a call gets 401 `company_token_required`. The new company's tokens are shown when you make it.
 
 An agent that sends its token from the start, as `tool()` above does, carries on as before. **Does one of yours call without it?** Connect your agent says when a call last came without the key, and whether Pacioli answered or refused it. With several companies, a call that names no company isn't counted there; Home shows it.
@@ -200,7 +200,7 @@ More: [`docs/several-companies.md`](several-companies.md).
 Replace it when someone else may have it: for example when your agent was given it. Home then says so ("Your agent sent your approver key"). Pacioli refuses that key on the agent tools, but whoever holds it can approve.
 
 1. Take the approver key out of your agent, and give the agent its agent key (**Connect your agent**).
-2. **Named approvers and viewers all need a new sign-in afterwards:** the new key hasn't signed theirs. Settings, **Sign-ins** says how many people that is. Post what they approved first: what isn't posted by then has to be approved again. Then stop the server.
+2. **Named approvers and viewers all need a new sign-in afterwards:** the new key hasn't signed theirs. Settings, **Users** says how many people that is. Post what they approved first: what isn't posted by then has to be approved again. Then stop the server.
 3. Move the key's file aside. Keep it until the new key works.
    - Your first company: the data folder's `approver.token` (`.pacioli/` if you started as in §3; the file `PACIOLI_APPROVER_TOKEN_FILE` names, if you set it). In RealTimeX (the Local App), also move `approver.claimed` from the data folder, so the setup page shows the new key once.
    - A further company: `.pacioli/companies/<id>/approver.token`. It isn't made again on its own, so write a new one: `openssl rand -hex 32 > .pacioli/companies/<id>/approver.token`, then `chmod 600` it.

@@ -303,8 +303,12 @@ test('414: at the till, no other name opens, discards or closes', async (t) => {
     });
   t.equal((await close(browser, OTHER)).told, refusedName, 'closes');
 
-  const own = await close(browser, NAME);
+  const own = await close(browser, ` ${NAME.toUpperCase()} `);
   t.equal(own.status, 200, 'under their own name it closes');
+  const kept = (
+    await call('GET', `/api/view/till-sessions/${session}`, browser)
+  ).json;
+  t.equal(kept.session.closedBy, NAME, 'kept as Settings has it');
   const approve = (token: string, id: string) =>
     call('POST', `/api/approvals/${id}/decide`, token, {
       ...act,

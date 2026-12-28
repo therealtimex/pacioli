@@ -2,7 +2,7 @@
 /**
  * Issue 414: on Home, for the owner who signed in with the approver key and
  * has no password yet: the way to make it. Gone once there is one. A read
- * that fails says nothing here: the Sign-ins page says it.
+ * that fails says nothing here: the Users page says it.
  */
 import { onMounted } from 'vue';
 import { isPrivate } from '../lib/ownerAccount';

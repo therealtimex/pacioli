@@ -21,12 +21,21 @@ export const PASSWORD_MIN = 12;
 
 export interface PasswordSignIn {
   company: string;
-  kind: 'owner';
+  kind: 'owner' | 'viewer' | 'cashier';
+  /** `owner`, APC-… or CSH-…. */
+  signIn: string;
   name: string;
   browser: string;
   token: string;
   /** How many wrong tries there were for this name before this one. */
   wrongTries: number;
+}
+/** The temporary passphrase fits: now they choose their own password. */
+export interface ChoosePassword {
+  choosePassword: true;
+  company: string;
+  companyName: string | null;
+  name: string;
 }
 /** The same name and password fit in more than one company here. */
 export interface WhichCompany {
@@ -40,6 +49,14 @@ export interface OwnerBrowserView {
   seenAt: string;
   isThis: boolean;
   /** Approved there and not posted yet: these lapse when the owner ends it. */
+  openApprovals: string[];
+}
+/** Signed out since, and what was approved there still posts. */
+export interface SignedOutBrowserView {
+  id: string;
+  madeAt: string;
+  /** Null: not used for a day, so it ended by itself. */
+  endedAt: string | null;
   openApprovals: string[];
 }
 export interface OwnerAccountView {
@@ -58,6 +75,7 @@ export interface OwnerAccountView {
    */
   openApprovals: string[];
   browsers: OwnerBrowserView[];
+  signedOut: SignedOutBrowserView[];
 }
 
 export interface Words {
@@ -86,12 +104,15 @@ const FIELD_REASONS: Record<string, string> = {
   long: 'password.long',
   guessable: 'password.guessable',
   wrong: 'password.wrong',
+  same: 'password.same',
 };
 /** A refusal that belongs at a field: which one, and its words. */
 export function fieldRefusal(
   err: unknown
 ): (Words & { field: 'present' | 'password' }) | null {
-  const { field, reason } = detailsOf(err);
+  const { reason, ...at } = detailsOf(err);
+  // The first sign-in calls the person's own one `newPassword`.
+  const field = at.field === 'newPassword' ? 'password' : at.field;
   const key = FIELD_REASONS[reason ?? ''];
   if (!key || (field !== 'present' && field !== 'password')) return null;
   return { field, key, params: { n: PASSWORD_MIN } };

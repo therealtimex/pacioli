@@ -847,6 +847,43 @@ test('360 device: a change is read before it is signed', async (t) => {
   t.end();
 });
 
+test('414 device: whose new passphrase it is, before and after', async (t) => {
+  const route = 'POST /api/users/APC-000007/passphrase';
+  const una = { id: 'APC-000007', kind: 'viewer', name: 'Una Sample' };
+  for (const user of [una, null]) {
+    const { page, fire } = await part(
+      CHANGE,
+      { change: { ...waits, route }, by: 'PK-1', mine: true },
+      {
+        startChange: [{ ...shownAs({ does: null, new: {} }), user }],
+        confirmChange: [{ passphrase: 'abcd-efgh-ijkl-mnop-qrst' }],
+      }
+    );
+    try {
+      await fire('change-look', 'onClick');
+      const whose = words(page, 'change-whose');
+      t.ok(
+        user
+          ? whose.includes('Una Sample (APC-000007)')
+          : whose.includes('APC-000007') && whose.includes('don’t confirm'),
+        whose
+      );
+      await fire('change-confirm', 'onClick');
+      t.equal(words(page, 'new-token'), 'abcd-efgh-ijkl-mnop-qrst');
+      if (user)
+        t.equal(
+          words(page, 'new-token-for'),
+          'For: Una Sample (APC-000007)',
+          'beside the passphrase'
+        );
+      else t.equal(page.byTest('new-token-for').length, 0);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('360 device: what a change does, when it can’t be tried', async (t) => {
   for (const [statement, id, said] of [
     [{ does: null, new: { x: 'y1' } }, 'change-shown', 'couldn’t try'],

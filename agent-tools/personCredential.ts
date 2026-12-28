@@ -22,11 +22,18 @@
  * asked at every lookup: with another key, nobody gets in with an old one.
  * A row changed in the file while it is open isn't seen here before the file
  * is opened again; deciding and posting read it from the file (signInEnd.ts).
+ *
+ * Issue 414: a person's browser, signed in with a name and a password, holds a
+ * key of the same shape. It counts with the person's row, read as here: whoever
+ * is revoked is out in every way. Lookups ask what is kept beside the file, so
+ * they run as a request of the company (`runInCompany`).
  */
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { withTheQueue } from './lastRead';
+import { isKeptAsEnded } from './signInsBeside';
+import { personBrowserOf } from './signInUsers';
 import {
   SignInRow,
   recordedRevokes,
@@ -125,27 +132,43 @@ export function signInOf(
   fyo: Fyo | null | undefined,
   bearer: string | null | undefined,
   key: string | null | undefined
-): { person: PersonIdentity; isSigned: boolean } | null {
+): {
+  person: PersonIdentity;
+  isSigned: boolean;
+  /** Issue 414: signed in with a password, in this browser (SIB-…). */
+  browser?: string;
+} | null {
   const shape = personShapeOf(bearer);
   if (!fyo || !bearer || !shape) return null;
   const list = loaded.get(fyo);
   if (!list) return null;
   const digest = createHash('sha256').update(bearer).digest();
+  const hex = digest.toString('hex');
   let found: Entry | null = null;
   let isSigned = false;
   for (const e of list) {
     const same =
       e.digest.length === digest.length && timingSafeEqual(e.digest, digest);
     if (!same || e.revoked || e.kind !== shape || isSigned) continue;
+    // Issue 414: the owner ended this key; an older file doesn't bring it back.
+    if (isKeptAsEnded(hex)) continue;
     // Of two with one digest, the one the owner made: nobody can shut a
     // person out by adding a row like theirs.
     const signed = !!key && signInVerifies(key, e.row);
     if (!found || signed) [found, isSigned] = [e, signed];
   }
+  const browser = found ? null : personBrowserOf(fyo, bearer, key);
+  if (browser) {
+    const id = browser.signIn;
+    found =
+      list.find((e) => e.id === id && !e.revoked && e.kind === shape) ?? null;
+    isSigned = !!found && !!key && signInVerifies(key, found.row);
+  }
   return found
     ? {
         person: { id: found.id, kind: found.kind, fullName: found.fullName },
         isSigned,
+        ...(browser ? { browser: browser.id } : {}),
       }
     : null;
 }
@@ -189,6 +212,15 @@ export function livePersonNames(
 ): string[] {
   return livePersons(fyo, kind, without).map((p) => p.fullName);
 }
+
+/** Those that nobody revoked and whose row today's key signed. */
+export const signedPersons = (
+  fyo: Fyo,
+  key: string | null | undefined
+): PersonIdentity[] =>
+  (loaded.get(fyo) ?? [])
+    .filter((e) => !e.revoked && !!key && signInVerifies(key, e.row))
+    .map(({ id, kind, fullName }) => ({ id, kind, fullName }));
 
 /** The same, each with its id. */
 export function livePersons(

@@ -9,6 +9,7 @@ import { bearerOf, handleAgentToolsRequest } from '../../agent-tools/http';
 import { agentToken, tokensEqual } from '../../agent-tools/approvals';
 import { currentCompany } from '../../agent-tools/companyContext';
 import {
+  isPersonKey,
   recordAgentRefusal,
   recordCallWithoutKey,
   recordAgentSuccess,
@@ -105,15 +106,10 @@ function noteForOwner(
       why === 'agent_key_always'
         ? why
         : 'remote_bad_key';
-  else if (
-    p.code === 'FORBIDDEN' &&
-    (why === 'approver_key' || why === 'owner_key')
-  )
-    reason = why;
+  else if (NOT_LET_IN.has(String(p.code)) && isPersonKey(why)) reason = why;
   if (!reason) return;
   if (keylessList) return;
-  if (reason !== 'approver_key' && reason !== 'owner_key')
-    recordCallWithoutKey(company.id, false);
+  if (!isPersonKey(reason)) recordCallWithoutKey(company.id, false);
   recordAgentRefusal(company.id, {
     reason,
     // '' is the manifest; 'invoke' names its tool in the body, unread here.

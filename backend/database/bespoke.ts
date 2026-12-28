@@ -215,6 +215,21 @@ export class BespokeQueries {
       .update({ ...values, modified: new Date().toISOString() });
   }
 
+  /**
+   * Issue 414: sets `values` in the row that is still as `where` says, in one
+   * statement; how many rows that hit (fyo/core/dbHandler.ts `updateIfStill`).
+   */
+  static async updateIfStill(
+    db: DatabaseCore,
+    schemaName: string,
+    where: Record<string, string | number>,
+    values: Record<string, string | number>
+  ): Promise<number> {
+    return await db.knex!(schemaName)
+      .where(where)
+      .update({ ...values, modified: new Date().toISOString() });
+  }
+
   static async getLastInserted(
     db: DatabaseCore,
     schemaName: string

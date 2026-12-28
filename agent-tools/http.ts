@@ -98,7 +98,8 @@ function authorize(
   if (isCashierShaped(bearer)) {
     return new AgentToolError(
       'CASHIER_NOT_ALLOWED',
-      "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential."
+      "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential.",
+      { reason: 'cashier_key' }
     );
   }
   // Issue 414: nor the browser that the owner signed in to with a password.

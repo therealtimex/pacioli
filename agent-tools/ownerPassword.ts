@@ -24,5 +24,7 @@ export const admittedOwnerBrowser = (
 
 export const KEY_ITSELF_WORDS =
   "This needs the approver key itself, not the owner's password: showing or making keys, the owner's account, passkeys, and going on with an older company file. Nothing was changed. Sign in with the approver key for it.";
+export const BROWSER_ENDED_WORDS =
+  'You are signed out in this browser. Sign in again with your name and password.';
 export const OWNER_SIGN_IN_ENDED_WORDS =
   "The owner's sign-in in this browser has ended. Sign in again with your name and password, or with the approver key.";

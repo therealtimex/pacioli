@@ -46,6 +46,8 @@ export interface ChangeToSign {
   };
   /** Issue 310: whom it approves, as shown when they were entered. */
   person?: EnteredPerson;
+  /** Issue 414: whose new passphrase it is; null: nobody has that number now. */
+  user?: { id: string; kind: string; name: string } | null;
 }
 
 export const DEVICE_HOME = 'device';

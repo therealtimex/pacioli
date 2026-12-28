@@ -98,6 +98,7 @@ import Select from '../components/ui/Select.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Icon from '../components/ui/Icon.vue';
 import Textarea from '../components/ui/Textarea.vue';
+import TillWho from '../components/till/TillWho.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
 import CountTable from '../components/till/CountTable.vue';
@@ -1057,6 +1058,7 @@ const payWords = computed(() => {
       </template>
     </PageHeader>
     <OwnerRunLine />
+    <TillWho v-if="session.role === 'cashier'" />
     <!-- Task ga5 (Product/UX ga5 Q5, named gap 5): the wait is the page's
          one stop, with its two actions: the way to settle it and Try
          again. -->

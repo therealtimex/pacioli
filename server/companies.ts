@@ -34,11 +34,15 @@ import {
   loadPersonCredentials,
   personShapeOf,
 } from '../agent-tools/personCredential';
-import { OWNER_SIGN_IN_ENDED_WORDS } from '../agent-tools/ownerPassword';
+import {
+  BROWSER_ENDED_WORDS,
+  OWNER_SIGN_IN_ENDED_WORDS,
+} from '../agent-tools/ownerPassword';
 import {
   isOwnerBrowserShaped,
   loadUsers,
   ownerBrowserOf,
+  wasBrowserKey,
 } from '../agent-tools/signInUsers';
 import { getFyo, isCoreReady } from './core';
 import { WhatIfFileError } from '../agent-tools/whatif/check';
@@ -346,9 +350,10 @@ export async function readCashiersFor(
       // Not read (the file still opening, or failing): its cashiers don't
       // match, so their sign-ins are refused: closed, not open.
       if (!fyo) return;
-      if (owner)
-        await runInCompany(c, () => loadUsers(fyo)).catch(() => undefined);
-      else if (person) await loadPersonCredentials(fyo).catch(() => undefined);
+      // Issue 414: a person's browser has a key of their long key's shape.
+      await runInCompany(c, () => loadUsers(fyo)).catch(() => undefined);
+      if (owner) return;
+      if (person) await loadPersonCredentials(fyo).catch(() => undefined);
       else await loadCashiers(fyo).catch(() => undefined);
     })
   );
@@ -429,14 +434,28 @@ export function resolveCompany(
   // company (every company's cashiers compared), or refused, whatever the
   // company count: never taken as main's.
   const cashierHits = isCashierShaped(given)
-    ? all.map((c) => liveCashierOf(c.fyo(), given) !== null)
+    ? all.map((c) =>
+        runInCompany(
+          c,
+          () => liveCashierOf(c.fyo(), given, c.approverToken()?.trim()) !== null
+        )
+      )
     : null;
   // #95 (plan-95 §2): a named approver's or a viewer's bearer, the same:
   // a live credential of one open company, or refused.
   const personShape = personShapeOf(given);
   const personHits = personShape
-    ? all.map((c) => signInOf(c.fyo(), given, c.approverToken()?.trim()))
+    ? all.map((c) =>
+        runInCompany(c, () =>
+          signInOf(c.fyo(), given, c.approverToken()?.trim())
+        )
+      )
     : null;
+  /** Issue 414: it was a browser's key, so signing in again is enough. */
+  const assertNotBrowser = () => {
+    if (all.some((c) => wasBrowserKey(c.fyo(), given)))
+      throw new CompanyError(401, 'sign_in_ended', BROWSER_ENDED_WORDS);
+  };
   let company: CompanyContext | undefined;
   if (isOwnerBrowserShaped(given)) {
     // Issue 414: the same for the owner's browser, compared in every company.
@@ -461,6 +480,7 @@ export function resolveCompany(
         'sign_in_unverified',
         SIGN_IN_UNVERIFIED_WORDS
       );
+    if (!company) assertNotBrowser();
     if (!company)
       throw new CompanyError(
         401,
@@ -473,6 +493,7 @@ export function resolveCompany(
       );
   } else if (cashierHits) {
     company = all[cashierHits.indexOf(true)];
+    if (!company) assertNotBrowser();
     if (!company)
       throw new CompanyError(
         401,

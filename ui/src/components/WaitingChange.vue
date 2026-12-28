@@ -90,7 +90,9 @@ const confirm = () =>
         await signOnDevice(options)
       );
       rememberUsed(props.by);
-      newToken.value = result.token ?? '';
+      isPassphrase.value = !!result.passphrase;
+      newFor.value = shown.value?.user ?? null;
+      newToken.value = result.passphrase ?? result.token ?? '';
     } catch (err) {
       emit('hold', false);
       throw err;
@@ -99,6 +101,14 @@ const confirm = () =>
   });
 /** A new sign-in's token: only this answer has it. */
 const newToken = ref('');
+/** Issue 414: a user's temporary passphrase instead. */
+const isPassphrase = ref(false);
+/** Issue 414: whose it is, as the device showed before it signed. */
+const newFor = ref<ChangeToSign['user']>(null);
+/** Issue 414: the route names a sign-in by its number only. */
+const passphraseOf = computed(() =>
+  /^POST \/api\/users\/([^/]+)\/passphrase$/.exec(props.change.route)?.[1]
+);
 const discard = () =>
   run(async () => {
     await api.discardChanges(token(), {
@@ -182,7 +192,16 @@ const nameOf = (id: string) => {
       </p>
     </div>
     <template v-if="newToken">
-      <Alert tone="ok">{{ t('device.change.token') }}</Alert>
+      <Alert tone="ok">{{
+        t(isPassphrase ? 'device.change.passphrase' : 'device.change.token')
+      }}</Alert>
+      <p
+        v-if="isPassphrase && newFor"
+        class="font-medium break-words"
+        data-test="new-token-for"
+      >
+        {{ t('device.change.passphraseFor', newFor) }}
+      </p>
       <p class="id break-all" data-test="new-token">{{ newToken }}</p>
       <Button
         size="sm"
@@ -193,6 +212,17 @@ const nameOf = (id: string) => {
     </template>
     <template v-else>
       <div v-if="shown" class="space-y-3" data-test="change-shown">
+        <p
+          v-if="passphraseOf"
+          class="font-medium break-words"
+          data-test="change-whose"
+        >
+          {{
+            shown.user
+              ? t('device.change.whose', shown.user)
+              : t('device.change.whoseNone', { id: passphraseOf })
+          }}
+        </p>
         <p class="font-medium">{{ t('device.change.does') }}</p>
         <template v-if="rules">
           <div class="space-y-2" data-test="change-rules">

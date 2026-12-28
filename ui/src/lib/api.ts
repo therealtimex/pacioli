@@ -34,7 +34,9 @@ import type { PersonToEnter } from './asking';
 import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
+import type { MadeUser, UsersAnswer } from './users';
 import type {
+  ChoosePassword,
   OwnerAccountView,
   PasswordSignIn,
   WhichCompany,
@@ -558,8 +560,51 @@ export function createApi(
       name: string;
       password: string;
       company?: string;
+      newPassword?: string;
     }) =>
-      call<PasswordSignIn | WhichCompany>(null, 'POST', 'api/sign-in', body),
+      call<PasswordSignIn | WhichCompany | ChoosePassword>(
+        null,
+        'POST',
+        'api/sign-in',
+        body
+      ),
+    /** Issue 414: viewers, cashiers and approvers, for the owner. */
+    users: (token: string) => call<UsersAnswer>(token, 'GET', 'api/users'),
+    newUser: (
+      token: string,
+      body: OwnerActBody & {
+        kind: 'viewer' | 'cashier';
+        fullName: string;
+        replaces?: string;
+      }
+    ) => call<MadeUser>(token, 'POST', 'api/users', body),
+    /** One person: `passphrase` answers the new one, once. */
+    userPassphrase: (token: string, id: string, body: OwnerActBody) =>
+      call<MadeUser>(token, 'POST', `api/users/${encodeURIComponent(id)}/passphrase`, body),
+    userAct: (
+      token: string,
+      id: string,
+      act: 'confirm' | 'end-old-key' | 'remove',
+      body: OwnerActBody
+    ) =>
+      call<Record<string, unknown>>(
+        token,
+        'POST',
+        `api/users/${encodeURIComponent(id)}/${act}`,
+        body
+      ),
+    changeMyPassword: (
+      token: string,
+      body: { present: string; password: string }
+    ) =>
+      call<{ endedBrowsers: number }>(
+        token,
+        'POST',
+        'api/my-sign-in/change-password',
+        body
+      ),
+    signOutMine: (token: string) =>
+      call<{ ended: string[] }>(token, 'POST', 'api/my-sign-in/sign-out', {}),
     ownerAccount: (token: string) =>
       call<OwnerAccountView>(token, 'GET', 'api/owner-account'),
     prepareOwnerAccount: (
@@ -1281,7 +1326,7 @@ export function createApi(
       ceremony: string,
       signature: DeviceSignature
     ) =>
-      call<{ token?: string }>(
+      call<{ token?: string; passphrase?: string }>(
         token,
         'POST',
         `api/device/changes/signed/${encodeURIComponent(ceremony)}`,

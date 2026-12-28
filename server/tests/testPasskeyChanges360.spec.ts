@@ -48,6 +48,7 @@ import { companyById, companyFyo } from '../companies';
 import { setBackupAppRoot } from '../companyArchive';
 import { OWNER_KEY_ALONE, performer } from '../passkeyGuard';
 import { PASSKEYS_FILE, RULES_FILE } from '../rulesMemory';
+import { withPerson } from '../routes/device';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -382,6 +383,60 @@ test('365: a new sign-in in place of an old one waits too', async (t) => {
   t.equal(await canNot(), true, 'none of the owner’s passkeys is there');
   await knex('ApproverPasskey').insert(keys);
   t.equal(await canNot(), undefined);
+});
+
+test('414: a passphrase is made only once the passkey is given', async (t) => {
+  const users = async () =>
+    ((await call('GET', '/api/users')).json.users as Any[]).filter(
+      (u) => u.name === 'Una (synthetic)'
+    );
+  const asked = await waits(t, '/api/users', {
+    kind: 'viewer',
+    fullName: 'Una (synthetic)',
+  });
+  t.equal(asked.does, null, 'not tried first: it would make one');
+  t.deepEqual(await users(), [], 'nobody is let in');
+  const made = await finish(await start(asked.change));
+  t.equal(made.status, 201, JSON.stringify(made.payload).slice(0, 80));
+  const first = (made.payload as Any).passphrase as string;
+  t.match(first, /^[a-z]{4}(-[a-z]{4}){4}$/, 'shown where it was confirmed');
+  const [una] = await users();
+  t.equal(una.password, 'waits');
+
+  const again = await waits(t, `/api/users/${una.signIn}/passphrase`, {});
+  const signIn = (password: string) =>
+    call('POST', '/api/sign-in', { name: 'Una (synthetic)', password }, '');
+  t.equal((await signIn(first)).status, 200, 'the first one still works');
+  // Whose it is, by name, before the passkey signs (339177b3's S3).
+  const shownAgain = (await withPerson(fyo, await start(again.change))) as Any;
+  t.deepEqual(shownAgain.user, {
+    id: una.signIn,
+    kind: 'viewer',
+    name: 'Una (synthetic)',
+  });
+  const nobody = (await withPerson(fyo, {
+    statement: { route: 'POST /api/users/APC-NOBODY/passphrase' },
+  })) as Any;
+  t.equal(nobody.user, null, 'a number nobody has: no name');
+  const next = await finish(shownAgain);
+  const second = (next.payload as Any).passphrase as string;
+  t.equal((await signIn(first)).status, 401, 'now it doesn’t');
+  t.equal((await signIn(second)).status, 200);
+  const kept = JSON.stringify([
+    await rowsOf('ApproverChange', ['*']),
+    await rowsOf('ApproverAction', ['*']),
+  ]);
+  t.notOk(
+    [first, second].some((p) => kept.includes(p)),
+    'neither is kept'
+  );
+
+  // What only takes away doesn't wait.
+  const seen = await post(`/api/users/${una.signIn}/confirm`, {});
+  t.notEqual(seen.status, 202, 'nor does Seen');
+  const gone = await post(`/api/users/${una.signIn}/remove`, {});
+  t.equal(gone.status, 200, JSON.stringify(gone.json).slice(0, 120));
+  t.deepEqual(await users(), []);
 });
 
 test('360: agents always need their key', async (t) => {

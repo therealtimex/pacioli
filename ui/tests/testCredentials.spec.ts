@@ -207,6 +207,29 @@ function credentialsApi(
       note('credentials', ...a);
       return { credentials: list };
     },
+    // Issue 414: a viewer who is here stands with the cashiers, above.
+    users: async () => ({
+      isCopy: false,
+      users: list
+        .filter((c) => c.kind === 'viewer' && !c.revokedAt)
+        .map((c) => ({
+          signIn: c.id,
+          kind: 'viewer',
+          name: c.fullName,
+          madeAt: c.madeAt,
+          madeBy: c.madeBy,
+          password: 'none',
+          expiresAt: null,
+          hasOldKey: true,
+          makeNew: false,
+          firstSignInAt: null,
+          isSeen: false,
+          wrongTries: 0,
+          browsers: [],
+          openSession: null,
+        })),
+    }),
+    cashiers: async () => ({ cashiers: [], oldUntil: '2027-01-15' }),
     approvalSettings: async () => ({ settings: { ...settings } }),
     setApprovalSettings: async (...a: Any[]) => {
       note('setApprovalSettings', ...a);
@@ -446,7 +469,7 @@ test('#95: every key in en, vi and pl, with the same placeholders', (t) => {
 });
 
 for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
-  test(`#95: Settings → Sign-ins, the owner's, in ${lang}`, async (t) => {
+  test(`#95: Settings → Users, the owner's, in ${lang}`, async (t) => {
     const m = words(lang);
     as('owner', lang, 'Sample Owner');
     calls.length = 0;
@@ -466,21 +489,25 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const rows = page.byTest('credentials-row');
       t.deepEqual(
         rows.map((r) => r.props['data-id']),
-        ['CRED-0005', 'CRED-0002', 'CRED-0003'],
-        'oldest first'
+        ['CRED-0005', 'CRED-0003'],
+        'oldest first: approvers, and whoever left'
       );
       const state = page.byTest('credentials-state').map(flat);
       t.ok(state[0].includes('Left the board (synthetic)'), 'why revoked');
       t.equal(state[1], m['credentials.active']);
       t.deepEqual(page.byTest('credentials-kind').map(flat), [
         m['credentials.kind.viewer'],
-        m['credentials.kind.viewer'],
         m['credentials.kind.approver'],
       ]);
+      t.deepEqual(
+        page.byTest('user-row').map((r) => r.props['data-id']),
+        ['CRED-0002'],
+        'the viewer who is here: above, once'
+      );
       t.equal(
         page.byTest('credentials-revoke').length,
-        2,
-        'Revoke on the two still active, not the revoked one'
+        1,
+        'Revoke on the one still active, not the revoked one'
       );
       t.notOk(
         flat(page.root).includes('pacioli-'),
@@ -512,11 +539,6 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         byId('credentials-reason'),
         'Reads the books for the audit (synthetic)'
       );
-      const viewerRadio = page.one('credentials-kind-viewer');
-      fire(viewerRadio ?? undefined, 'viewer');
-      (viewerRadio?.props.onChange as ((e: unknown) => void) | undefined)?.({
-        target: { checked: true, value: 'viewer' },
-      });
       await settle();
       await submit(page.one('credentials-new'));
       const made = calls.find((c) => c.what === 'newCredential');
@@ -530,7 +552,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
         },
         {
           token: OWNER_TOKEN,
-          kind: 'viewer',
+          kind: 'approver',
           fullName: 'Sample Treasurer',
           approverId: 'Sample Owner',
           reason: 'Reads the books for the audit (synthetic)',
@@ -550,9 +572,9 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       );
       t.equal(
         page.text('credentials-notice'),
-        fill(m['credentials.made.added.viewer'], { name: 'Sample Treasurer' })
+        fill(m['credentials.made.added.approver'], { name: 'Sample Treasurer' })
       );
-      t.equal(page.byTest('credentials-row').length, 4, 'listed');
+      t.equal(page.byTest('credentials-row').length, 3, 'listed');
 
       // Revoke: a reason first; then the lapsed requests, each linked.
       await page.clickWhere('data-test', 'credentials-revoke');
@@ -569,14 +591,14 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const rv = calls.find((c) => c.what === 'revokeCredential');
       t.deepEqual(
         rv && [rv.args[1], rv.args[2].reason, rv.args[2].approverId],
-        ['CRED-0002', 'Left the company (synthetic)', 'Sample Owner'],
-        'POST …/CRED-0002/revoke with the reason, as the owner'
+        ['CRED-0003', 'Left the company (synthetic)', 'Sample Owner'],
+        'POST …/CRED-0003/revoke with the reason, as the owner'
       );
       t.ok(
         page
           .text('credentials-lapsed')
           .startsWith(
-            fill(m['credentials.lapsed'], { name: 'Sample Auditor' })
+            fill(m['credentials.lapsed'], { name: 'Sample Approver' })
           ),
         'These requests need a new decision'
       );

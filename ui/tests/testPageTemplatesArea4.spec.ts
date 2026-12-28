@@ -161,9 +161,9 @@ const PAGES: {
     title: () => en('cardClearing.title'),
   },
   {
-    file: 'Cashiers.vue',
+    file: 'Credentials.vue',
     route: '/till/cashiers',
-    title: () => en('cashiers.title'),
+    title: () => en('credentials.title'),
   },
   { file: 'Till.vue', route: '/till', title: () => en('till.title') },
   {
@@ -529,52 +529,96 @@ test('task ga5: an invoice opened from a till session goes back to it, named as 
   );
 });
 
-test('task ga5 (Product/UX ga5 Q3): "Add a cashier" in the header goes to the form’s name field; the list 25 a page with its count', async (t) => {
+test('task ga5 (Product/UX ga5 Q3): "Add a person" over the list goes to the form’s name field; the list 25 a page with its count; from Home, the person’s page', async (t) => {
   signIn();
   const cashiers = Array.from({ length: 27 }, (_, i) => ({
     id: `CSH-${1000 + i}`,
     fullName: `Sample Cashier ${i}`,
-    createdAt: '2026-11-20T02:00:00.000Z',
-    createdBy: 'Lan Sample',
-    lastUsedAt: null,
   }));
+  const users = cashiers.map((c) => ({
+    signIn: c.id,
+    kind: 'cashier',
+    name: c.fullName,
+    madeAt: '2026-11-20T02:00:00.000Z',
+    madeBy: 'Lan Sample',
+    password: 'own',
+    expiresAt: null,
+    hasOldKey: false,
+    makeNew: false,
+    firstSignInAt: '2026-11-20T03:00:00.000Z',
+    isSeen: true,
+    wrongTries: 0,
+    browsers: [],
+    openSession: null,
+  }));
+  const focused: string[] = [];
   const { api } = stubApi((call) =>
     call === 'cashiers'
-      ? { cashiers }
+      ? { cashiers, oldUntil: '2027-01-15' }
+      : call === 'users'
+      ? { users, isCopy: false }
+      : call === 'ownerAccount'
+      ? {
+          exists: false,
+          isCopy: false,
+          name: 'Lan Sample',
+          openApprovals: [],
+          browsers: [],
+          signedOut: [],
+        }
+      : call === 'credentials'
+      ? { credentials: [] }
       : call === 'agentAccess'
       ? { keyInUseAt: null, tokens: [] }
       : {}
   );
-  const focused: string[] = [];
-  const m = await mountPage(path.join(pages, 'Cashiers.vue'), {
-    route: '/till/cashiers',
-    mocks: mocks(api),
-  });
-  const doc = (globalThis as Any).document;
-  const originalGet = doc.getElementById;
-  doc.getElementById = (id: string) => ({
-    focus: () => focused.push(id),
-  });
+  const open = (route: string) =>
+    mountPage(path.join(pages, 'Credentials.vue'), {
+      route,
+      mocks: {
+        ...mocks(api),
+        'lib/focusHeading': {
+          ...realFocus,
+          focusAfter: async (sel: string) => focused.push(sel) > 0,
+        },
+      },
+    });
+  const m = await open('/till/cashiers');
   try {
     await waitFor(() => m.byTest('pager-count').length > 0);
     t.deepEqual(
       [
-        m.byTest('cashiers-row').length,
+        m.byTest('user-row').length,
         m.text('pager-count'),
-        m.one('cashiers-to-form')?.props['data-variant'],
+        m.one('users-to-form')?.props['data-variant'],
       ],
       [
         25,
-        `${en('cashiers.count.other', { count: 27 })} · Showing 1–25`,
+        `${en('users.count.other', { count: 27 })} · Showing 1–25`,
         'outline',
       ],
-      'page 1 of 27 cashiers; Add is not filled (Product/UX ga5 S4-3)'
+      'page 1 of 27; Add is not filled (Product/UX ga5 S4-3)'
     );
-    await m.click('cashiers-to-form');
-    t.deepEqual(focused, ['cashiers-name'], 'focus to the name field');
+    focused.length = 0;
+    await m.click('users-to-form');
+    t.deepEqual(focused, ['#users-name'], 'focus to the name field');
   } finally {
-    doc.getElementById = originalGet;
     m.unmount();
+  }
+  const last = await open('/settings/sign-ins?person=CSH-1026');
+  try {
+    await waitFor(() => last.byTest('user-row').length === 2);
+    t.deepEqual(
+      last.byTest('user-row').map((r) => r.props['data-id']),
+      ['CSH-1025', 'CSH-1026'],
+      'the page the person is on'
+    );
+    t.ok(
+      focused.includes('[data-id="CSH-1026"] [data-test="user-passphrase"]'),
+      'at their row'
+    );
+  } finally {
+    last.unmount();
   }
 });
 
