@@ -451,7 +451,8 @@ test('a bill whose tax the company owes itself: its net is what the supplier is 
       items: taxes.map((tax) => ({
         item: 'Việc PurchaseInvoice',
         account: 'Marketing Expenses',
-        quantity: 1,
+        // Larger than the others, so that no rest hides on it.
+        quantity: tax === 'VAT 10 mua mới' ? 3 : 1,
         rate: fyo.pesa(1_000_000),
         tax,
       })),
@@ -491,7 +492,7 @@ test('a bill whose tax the company owes itself: its net is what the supplier is 
     of(l, mixed.name).map((r: Any) => r.slice(2)),
     [
       ['1000000', '0'],
-      ['1000000', '100000'],
+      ['3000000', '300000'],
       ['1000000', '0'],
     ],
     'nor beside other lines'

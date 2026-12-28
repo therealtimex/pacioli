@@ -15,7 +15,7 @@
  * - Bills with tax on an account that can be VAT, though its number doesn't
  *   say so (issue 419): in [23] as goods and not in [24]. Contractors' too.
  *   Those the company owes itself, on such accounts, have a code of their own:
- *   the supplier isn't paid that tax, so it isn't in [23].
+ *   [23] has only what the supplier is paid of it.
  * - Sales whose VAT is on an input VAT account.
  * - Sales on the company's own template, when its rate or account doesn't make
  *   the line clear: in no line. The others are counted (issue 289,
@@ -157,7 +157,7 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
     case 'BILLS_OWE_UNKNOWN_VAT':
       return notes
         ? `${who} take back tax on ${account}: ${vat}. The company had to pay such tax to the tax office itself, and this return doesn't read VAT from its accounts. Nothing is taken off [24], [25] or [28] for it, and [23] is lowered by what the supplier gives back. They return bills of another period, so ask your accountant before changing anything.`
-        : `${who} have tax on ${account}: ${vat}. The company has to pay such tax to the tax office itself, as on a service from abroad, and this return doesn't read VAT from its accounts. None of it is in [24], [25] or [28], and [23] is what the supplier is paid, so don't take this tax off [23]. If it is VAT, it can be deducted only if the company has declared and paid it. Ask your accountant before the return is filed.`;
+        : `${who} have tax on ${account}: ${vat}. The company has to pay such tax, or a part of it, to the tax office itself, as on a service from abroad, and this return doesn't read VAT from its accounts. None of it is in [24], [25] or [28]. [23] is what the supplier is paid, so take tax off [23] only as far as the supplier was paid it: often that is none. If it is VAT, it can be deducted only if the company has declared and paid it. Ask your accountant before the return is filed. If they add it to [24] and [25], the Human records the return as they filed it on the VAT return page, so that the next one starts from its [43].`;
     case 'CONTRACTOR_BILL_VAT':
       return notes
         ? `${who} take back VAT on bills of foreign contractors: ${vat}. Pacioli leaves the VAT of those bills out of the return, so it isn't taken off [24] or [25] either. They return bills of another period: if that period's return is filed and deducted it, ask the accountant.`

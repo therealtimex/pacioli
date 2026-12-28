@@ -540,6 +540,13 @@ test('419: such tax that the company owes itself', async (t) => {
       ],
     ],
     [
+      'Part withheld',
+      [
+        ['Old input tax', 10],
+        ['Old output tax', -5],
+      ],
+    ],
+    [
       'Self, import',
       [
         ['Old input tax', 10],
@@ -573,26 +580,29 @@ test('419: such tax that the company owes itself', async (t) => {
   const customs = await post('PurchaseInvoice', '2026-10-13', [
     ['Self, import', 300000],
   ]);
+  const withheld = await post('PurchaseInvoice', '2026-10-14', [
+    ['Part withheld', 1000000],
+  ]);
   const october = await read('2026-10');
   t.deepEqual(
     lines(october).map((v, i) => v - lines(start)[i]),
-    [1000000 + 1550000 + 220000 + 330000, 0, 0, 0],
+    [1000000 + 1550000 + 220000 + 330000 + 1050000, 0, 0, 0],
     'no line is another than before'
   );
   t.deepEqual(named(october.issues), [
-    ['BILLS_OWE_UNKNOWN_VAT', [self, both], 250000, false],
+    ['BILLS_OWE_UNKNOWN_VAT', [self, both, withheld], 350000, false],
     ['BILLS_ON_UNKNOWN_ACCOUNT', [plain, customs], 50000, false],
   ]);
   says(
     t,
     october.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
     [
-      /have tax on Old input tax: 250000\.00\./,
-      /None of it is in \[24\], \[25\] or \[28\]/,
-      /don't take this tax off \[23\]/,
+      /have tax on Old input tax: 350000\.00\./,
+      /None of it is in \[24\], \[25\] or \[28\]\./,
+      /take tax off \[23\] only as far as the supplier was paid it/,
       /only if the company has declared and paid it/,
-    ],
-    /add it to/
+      /records the return as they filed it .* starts from its \[43\]/,
+    ]
   );
   const back = await note('PurchaseInvoice', self, '2026-11-15');
   const november = await read('2026-11');
