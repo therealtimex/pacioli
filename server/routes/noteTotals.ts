@@ -10,6 +10,7 @@
  * Nothing is posted by it. The rules are in agent-tools/noteTotalsOwner.ts.
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
+import { BOOKS_MARK_HEADER, booksMark } from '../../agent-tools/booksMark';
 import { validationError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
 import { NoteOnList, notesToLookAt } from '../../agent-tools/noteTotals';
@@ -23,7 +24,10 @@ const owners =
   async (ctx: RouteContext) => {
     try {
       authorizeOwner(ctx.req.headers, 'note-totals');
-      sendJson(ctx.res, 200, { success: true, notes: await run(ctx) });
+      const mark = booksMark(ctx.fyo);
+      const notes = await run(ctx);
+      ctx.res.setHeader(BOOKS_MARK_HEADER, mark);
+      sendJson(ctx.res, 200, { success: true, notes });
     } catch (error) {
       const { status, payload } = refusalOf(error);
       sendJson(ctx.res, status, payload);

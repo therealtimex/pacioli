@@ -9,8 +9,11 @@
  * question, a field they are in or have changed, or lines they unfolded. The
  * page then stays as it is, until they come back with nothing open. A form
  * that was saved isn't open any more.
+ *
+ * While the person looks at it, the page only says that its figures may be old
+ * (lib/oldFigures.ts); `readNow` is what they press then.
  */
-import { getCurrentInstance, inject, onScopeDispose, watch } from 'vue';
+import { getCurrentInstance, inject, onScopeDispose, ref, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import { isAsking, NOT_BEFORE_MS } from './lookAgain';
 import type { Read } from './lookAgain';
@@ -55,11 +58,29 @@ export const STAYS: ReadonlySet<string> = new Set([
   ...['einvoices', 'einvoice', 'statutory-forms', 'shareholders', 'partners'],
 ]);
 
+/** Looks by itself on a return; what may be old there is the form shown. */
+const FORMS = 'statutory-forms';
+/** Whether a page of this name can say that its figures are old. */
+export const hasFigures = (name: unknown): boolean =>
+  READ_AGAIN.has(String(name)) || name === FORMS;
+/** These show documents that aren't posted, too. */
+export const SHOWS_DRAFTS: ReadonlySet<string> = new Set([
+  ...['home', 'document', 'bank', 'card-clearing', 'month-end'],
+  ...['recurring-open', 'quotes', 'quote', 'orders', 'order'],
+  ...['received-not-billed', 'restrictions', 'assessments'],
+  ...['gst-f5-return', 'income-distribution'],
+]);
+
 interface Shown {
   /** What the page shows of this load; null before its first answer. */
   shown: () => unknown;
   loading: () => boolean;
   again: Read;
+  /** Of the books when it was read (lib/booksMark.ts); not where a load beside
+   * it, read at the same time, has them. */
+  marks?: () => ReadonlySet<string>;
+  /** Only its marks count here; the page reads it again by itself. */
+  figures?: boolean;
 }
 const loads = new Set<Shown>();
 let last = 0;
@@ -67,6 +88,13 @@ let last = 0;
 let looking: object | null = null;
 /** The page that the loads are of. */
 let on: { route: unknown; name: unknown } | null = null;
+export const pageOpened = () => on;
+/** Counts the reads of the page. */
+export const pageReads = ref(0);
+export const openMarks = () => ({
+  marks: [...loads].flatMap((x) => [...(x.marks?.() ?? [])]),
+  drafts: SHOWS_DRAFTS.has(String(on?.name)),
+});
 
 const TYPED =
   'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])';
@@ -100,15 +128,19 @@ const isOpenFold = (x: Element) =>
   (x.getAttribute('aria-expanded') === 'true' ||
     Boolean(x.closest('summary')?.closest('details')?.open));
 
-/** Whether the person has something open here that has to stay as it is. */
-export function isInUse(): boolean {
-  if (isAsking()) return true;
+/** Whether they typed or chose something that isn't saved or asked for. */
+export function hasTyped(): boolean {
   for (const x of changed)
     if (!x.isConnected || (isTyped(x) && stood.get(x) === rawOf(x)))
       changed.delete(x);
+  return changed.size > 0;
+}
+/** Whether the person has something open here that has to stay as it is. */
+export function isInUse(): boolean {
+  if (isAsking()) return true;
   const at = document.activeElement;
   return (
-    changed.size > 0 ||
+    hasTyped() ||
     [...folds].some(isOpenFold) ||
     // A form they opened, also with nothing filled in yet.
     (before !== null && fields().some((x) => !before?.has(x))) ||
@@ -178,6 +210,8 @@ export const formSaved = () => forgetSent();
 function onPress(e: Event) {
   before ??= new Set(fields());
   const at = e.target as Element | null;
+  // It sends nothing of the page.
+  if (at?.closest?.('[data-read-again]')) return;
   if (isTyped(at)) settled = null;
   const fold = at?.closest?.('summary, [aria-expanded]');
   if (fold) folds.add(fold);
@@ -210,14 +244,22 @@ async function look() {
   if (document.visibilityState !== 'visible' || looking) return;
   if (Date.now() - last < NOT_BEFORE_MS || slowAnswer.busy) return;
   if (isInUse() || [...loads].some((x) => x.loading())) return;
+  await readAll(
+    [...loads].filter((x) => !x.figures),
+    isInUse
+  );
+}
+const onReturn = () => void look();
+
+async function readAll(all: Shown[], isOpen: () => boolean) {
   const mine = (looking = {});
   try {
     const answers = await Promise.all(
-      [...loads]
+      all
         .filter((x) => x.shown() !== null)
         .map(async (x) => ({ x, was: x.shown(), show: await x.again() }))
     );
-    if (looking !== mine || isInUse()) return;
+    if (looking !== mine || isOpen()) return;
     for (const { x, was, show } of answers)
       if (loads.has(x) && x.shown() === was) show?.();
     before = null;
@@ -225,10 +267,12 @@ async function look() {
     if (looking === mine) {
       last = Date.now();
       looking = null;
+      pageReads.value++;
     }
   }
 }
-const onReturn = () => void look();
+/** The person asks for it: all of the page, now. What they typed stays. */
+export const readNow = () => readAll([...loads], hasTyped);
 
 /**
  * The page has just read: the next look is 15 seconds away. Read once more
@@ -237,6 +281,7 @@ const onReturn = () => void look();
 export function justRead(isReload: boolean) {
   last = Date.now();
   if (isReload) before = null;
+  pageReads.value++;
 }
 
 const listen = (on: 'addEventListener' | 'removeEventListener') => {
@@ -252,7 +297,11 @@ const listen = (on: 'addEventListener' | 'removeEventListener') => {
 /** In a page's (or its part's) setup: this is read again on a return. */
 export function usePageLook(load: Shown) {
   const route = getCurrentInstance() ? inject(routeLocationKey, null) : null;
-  if (!route || !READ_AGAIN.has(String(route.name))) return;
+  if (!route) return;
+  if (
+    load.figures ? !hasFigures(route.name) : !READ_AGAIN.has(String(route.name))
+  )
+    return;
   if (typeof document === 'undefined') return;
   if (!loads.size || on?.route !== route || on.name !== route.name) {
     on = { route, name: route.name };

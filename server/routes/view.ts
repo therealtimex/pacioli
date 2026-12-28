@@ -9,8 +9,10 @@ import {
   handleStatutoryFormPdfRequest,
   handleAccountingBookPdfRequest,
   handleViewRequest,
+  TILL_VIEWS,
   ViewRoute,
 } from '../../agent-tools/viewHttp';
+import { BOOKS_MARK_HEADER, booksMark } from '../../agent-tools/booksMark';
 import { fyoOrSetupRequired } from '../companySetup';
 import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
@@ -22,6 +24,9 @@ const options = {
 
 function respond(route: ViewRoute) {
   return async (ctx: RouteContext) => {
+    // Issue 284: as it is before the figures are read, never after.
+    const open = TILL_VIEWS.includes(route) ? null : companyFyo();
+    const mark = open && booksMark(open);
     const out = await handleViewRequest(
       {
         method: ctx.method,
@@ -34,6 +39,8 @@ function respond(route: ViewRoute) {
       },
       options
     );
+    if (mark && out.status === 200)
+      ctx.res.setHeader(BOOKS_MARK_HEADER, mark);
     sendJson(ctx.res, out.status, out.payload);
   };
 }

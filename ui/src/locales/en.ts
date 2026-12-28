@@ -6953,6 +6953,18 @@ export default language({
       'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. If not, the owner revokes it.',
     'lapsed.unverifiedTill':
       'If the owner knows the person, they make them a new sign-in under Settings, Sign-ins. The till session’s page says whether the session can be finished.',
+    'oldFigures.line':
+      'These figures may be out of date. Read again to see the latest.',
+    'oldFigures.cue': 'Figures may be out of date',
+    'oldFigures.again': 'Read again',
+    'oldFigures.read': 'Read just now.',
+    'oldFigures.failed':
+      'Pacioli gave no answer. The figures are as they were.',
+    'oldFigures.typed.title': 'Drop your answers and read again?',
+    'oldFigures.typed.what':
+      'What you entered on this page and didn’t save goes when it is read again. Page filters may go back to their start, too.',
+    'oldFigures.typed.keep': 'Keep editing',
+    'oldFigures.typed.go': 'Discard answers and read again',
     'lookAgain.changed':
       'This request has changed. It is now: {status}',
     'lapsed.againHere':

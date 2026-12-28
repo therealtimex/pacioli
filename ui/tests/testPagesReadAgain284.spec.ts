@@ -114,10 +114,18 @@ async function open(
     doc: Any;
     fields: El[];
     listening: () => number;
+    /** How often the focus was sent to the title. */
+    focused: () => number;
+    /** The page is made anew, as App.vue does it. */
+    anew: () => Promise<Awaited<ReturnType<typeof mountPage>>>;
   }) => Promise<void>
 ) {
+  let focused = 0;
   const mocks = {
-    'lib/focusHeading': { ...focusHeading, focusAfter: async () => true },
+    'lib/focusHeading': {
+      ...focusHeading,
+      focusAfter: async () => !!++focused,
+    },
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': {
       api,
@@ -146,7 +154,7 @@ async function open(
   g.window = Object.assign(Object.create(window), target);
   let ahead = 0;
   Date.now = () => realNow.call(Date) + ahead;
-  const p = await mountPage(page(name), { route, mocks });
+  let p = await mountPage(page(name), { route, mocks });
   try {
     await settle(12);
     await see({
@@ -161,6 +169,13 @@ async function open(
       fire: (type, el) =>
         [...(on.get(type) ?? [])].forEach((f) => f({ target: el })),
       listening: () => on.get('visibilitychange')?.size ?? 0,
+      focused: () => focused,
+      anew: async () => {
+        p.unmount();
+        p = await mountPage(page(name), { route, mocks });
+        await settle(12);
+        return p;
+      },
     });
   } finally {
     p.unmount();
@@ -758,7 +773,7 @@ test('typed and taken out again: nothing is open', async (t) => {
 
 test('the page’s own API tells of each change that was taken', async (t) => {
   const code = fs.readFileSync(path.join(src, 'lib/useApi.ts'), 'utf8');
-  t.match(code, /createApi\('', patientFetch, formSaved\)/);
+  t.match(code, /createApi\('', patientFetch, formSaved, markFor\)/);
   let told = 0;
   const api = createApi(
     '',
@@ -1032,6 +1047,318 @@ test('a foundation’s page: a refusal, and an old error once it is read', async
     status = 404;
     await o.back();
     t.match(words(), /the answer is no/, 'refused: said at that part');
+  });
+  t.end();
+});
+
+/** A trial balance, with the books' mark and whoever asks for it. */
+async function marked() {
+  const { markFor, known } = await import('../src/lib/booksMark');
+  const old = await import('../src/lib/oldFigures');
+  const look = await import('../src/lib/pageLook');
+  known.latest = '';
+  const { x, api } = trialBalance();
+  const b = { mark: 'a.a', asked: 0, busy: false, refuses: 0, x, old, look };
+  const view = api.view;
+  return {
+    b,
+    api: {
+      ...api,
+      view: async (key: string, name: string) => {
+        const [mark, marked] = [b.mark, markFor()];
+        const out = await view(key, name);
+        if (name === 'trial-balance') marked(mark);
+        return out;
+      },
+      booksMark: async () => {
+        b.asked++;
+        if (b.refuses) throw new ApiError(b.refuses, 'SAMPLE', 'no');
+        return { mark: b.mark };
+      },
+      health: async () => ({ status: 'ok', busy: b.busy }),
+    },
+  };
+}
+const LINE = /These figures may be out of date/;
+
+test('the agent posts while the page is looked at: it says so, and no figure moves', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick, readAgain, oldFigures, NOT_AGAIN_MS } = b.old;
+    const shown = () => textOf(o.p.root);
+    const line = () => o.p.one('old-figures');
+    await tick();
+    t.deepEqual([b.asked, !!line()], [1, false], 'asked: nothing changed');
+    b.mark = 'a.b';
+    await tick();
+    t.notOk(line(), 'a draft: it is in no figure of this page');
+    [b.mark, b.x.figure] = ['b.c', '170.00'];
+    await tick();
+    await settle(12);
+    t.match(textOf(line()!), LINE);
+    t.match(textOf(o.p.one('old-figures-said')!), LINE, 'said once');
+    t.match(shown(), /100/, 'the figures stay');
+    t.equal(b.x.reads, 1);
+    const { asked } = b;
+    b.mark = 'c.d';
+    await tick();
+    t.equal(b.asked, asked, 'more postings: no more to ask, nor to say');
+
+    await readAgain();
+    await settle(12);
+    t.match(shown(), /170/, 'read again when the person wants');
+    t.deepEqual([b.x.reads, !!line()], [2, false]);
+    t.equal(oldFigures.said, 'Read just now.');
+    b.mark = 'd.e';
+    await tick();
+    t.notOk(line(), 'not at once again');
+    await o.back(NOT_AGAIN_MS / 1000 + 1, 'no event');
+    await tick();
+    await settle(12);
+    t.ok(line(), 'after two minutes');
+
+    b.x.figure = '222.00';
+    await o.p.push('/tb?from=2026-01-01&to=2026-06-30');
+    await settle(12);
+    t.match(shown(), /222/);
+    t.notOk(line(), 'another period was read: that is new');
+    await o.back(600, 'no event');
+    b.mark = 'e.f';
+    await o.back(20);
+    t.notOk(line(), 'back at the tab it reads by itself');
+    t.equal(b.old.oldFigures.shown, false);
+  });
+  t.end();
+});
+
+test('who asks for the mark, and when not', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick } = b.old;
+    o.doc.visibilityState = 'hidden';
+    b.mark = 'b.b';
+    await tick();
+    t.equal(b.asked, 0, 'no request while the tab is hidden');
+    o.doc.visibilityState = 'visible';
+    b.refuses = 0;
+    api.booksMark = async () => {
+      b.asked++;
+      throw new ApiError(0, 'NETWORK', 'gone');
+    };
+    await tick();
+    await tick();
+    t.equal(b.asked, 2, 'no answer: asked again the next time');
+    api.booksMark = async () => {
+      b.asked++;
+      throw new ApiError(401, 'UNAUTHORIZED', 'ended');
+    };
+    await tick();
+    await tick();
+    t.equal(b.asked, 3, 'an ended sign-in: not any more');
+    t.notOk(o.p.one('old-figures'));
+  });
+  const { SHOWS_DRAFTS, READ_AGAIN, hasFigures } = b.look;
+  t.deepEqual(
+    [...SHOWS_DRAFTS].filter((n) => !READ_AGAIN.has(n)),
+    []
+  );
+  t.deepEqual(
+    ['statutory-forms', 'home', 'till', 'approval', 'list'].map(hasFigures),
+    [true, true, false, false, false],
+    'not on the till, nor on the approvals, which have their own'
+  );
+  const { isOther } = await import('../src/lib/booksMark');
+  t.deepEqual(
+    [isOther('a.a', 'a.b', true), isOther('a.a', 'a.b', false)],
+    [true, false],
+    'a draft: only where drafts are shown'
+  );
+  t.end();
+});
+
+test('where there was nothing to say, that is read again too', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  let notices = 0;
+  api.booksChanged = async () => {
+    notices++;
+    return { booksCheck: null };
+  };
+  await open('TrialBalance', '/tb', api, async (o) => {
+    t.equal(notices, 1);
+    await b.old.readAgain();
+    t.equal(notices, 2, 'a notice may have come');
+    await o.back();
+    t.equal(notices, 3, 'on a return too');
+  });
+  t.end();
+});
+
+test('something typed: asked before it goes', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick, readAgain, discardAndRead, oldFigures, pageRound } = b.old;
+    [b.mark, b.x.figure] = ['b.b', '170.00'];
+    const field = element('text', 'half');
+    o.fire('focusin', field);
+    field.value = 'half typed';
+    o.fire('input', field);
+    await tick();
+    await settle(12);
+    t.ok(o.p.one('old-figures'), 'the line comes, and takes nothing');
+    await readAgain();
+    await settle(12);
+    t.deepEqual([oldFigures.asks, b.x.reads], [true, 1], 'the question first');
+    oldFigures.asks = false;
+    await settle(12);
+    t.deepEqual(
+      [b.x.reads, field.value, !!o.p.one('old-figures')],
+      [1, 'half typed', true],
+      'Keep editing: all as it was'
+    );
+    const round = pageRound.value;
+    await discardAndRead();
+    t.equal(pageRound.value, round + 1, 'the page is made anew');
+    t.deepEqual([oldFigures.asks, oldFigures.shown], [false, false]);
+    const p = await o.anew();
+    t.match(textOf(p.root), /170/, 'the figures of now');
+    t.equal(oldFigures.said, 'Read just now.');
+    b.mark = 'c.c';
+    await tick();
+    await settle(12);
+    t.notOk(p.one('old-figures'), 'read just now: not at once again');
+  });
+  await open('TrialBalance', '/tb', api, async (o) => {
+    t.equal(b.old.oldFigures.said, '', 'opened later: nothing of before');
+    b.mark = 'd.d';
+    await b.old.tick();
+    await settle(12);
+    t.ok(o.p.one('old-figures'), 'and told as any other');
+  });
+  const app = fs.readFileSync(path.join(src, 'App.vue'), 'utf8');
+  t.match(app, /<router-view :key="pageRound" \/>/);
+  t.end();
+});
+
+test('scrolled past the line: said at the window’s end too, for the eye only', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  const seen: { see?: (x: Any[]) => void; of: unknown[]; ended: number } = {
+    of: [],
+    ended: 0,
+  };
+  g.IntersectionObserver = class {
+    constructor(see: (x: Any[]) => void) {
+      seen.see = see;
+    }
+    observe(x: unknown) {
+      seen.of.push(x);
+    }
+    disconnect() {
+      seen.ended++;
+    }
+  };
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick, oldFigures } = b.old;
+    const cue = await mountPage(
+      path.join(src, 'components/OldFiguresCue.vue'),
+      { route: '/tb', mocks: { 'lib/useApi': { api, token: () => 'k' } } }
+    );
+    const line = async (isIntersecting: boolean) => {
+      seen.see!([{ isIntersecting: !isIntersecting }, { isIntersecting }]);
+      await settle(12);
+      return cue.one('old-figures-cue');
+    };
+    t.equal(seen.of.length, 1, 'watched from the start');
+    t.notOk(await line(false), 'nothing to say yet');
+    b.mark = 'b.b';
+    await tick();
+    await settle(12);
+    t.ok(o.p.one('old-figures'), 'the line is there');
+    const shown = cue.one('old-figures-cue')!;
+    t.match(textOf(shown), /Figures may be out of date\s*Read again/);
+    t.equal(shown.props['aria-hidden'], 'true', 'said once to a screen reader');
+    const again = cue.one('old-figures-cue-again')!;
+    t.equal(again.props.tabindex, '-1', 'one stop for the keyboard');
+    t.notOk(await line(true), 'the line is in view: not twice');
+    t.ok(await line(false));
+    await cue.click('old-figures-cue-again');
+    await settle(12);
+    t.deepEqual(
+      [b.x.reads, !!cue.one('old-figures-cue'), oldFigures.said, o.focused()],
+      [2, false, 'Read just now.', 0],
+      'read, and the page stays where it is'
+    );
+    b.mark = 'c.c';
+    await o.back(200, 'none');
+    await tick();
+    await settle(12);
+    await o.p.click('old-figures-again');
+    await settle(12);
+    t.deepEqual([b.x.reads, o.focused()], [3, 1], 'the line: to the title');
+    cue.unmount();
+  });
+  delete g.IntersectionObserver;
+  t.equal(seen.ended, 1);
+  t.equal(b.old.oldFigures.outOfView, false);
+  t.match(
+    fs.readFileSync(path.join(src, 'components/AppShell.vue'), 'utf8'),
+    /<BusyBand :busy="slowAnswer.busy"><OldFiguresCue \/><\/BusyBand>/,
+    'the page makes room for it'
+  );
+  t.end();
+});
+
+test('a large batch is posting: one line, and once more when it has ended', async (t) => {
+  signedIn();
+  for (const postsMore of [true, false]) {
+    const { b, api } = await marked();
+    await open('TrialBalance', '/tb', api, async (o) => {
+      const { tick, readAgain, oldFigures } = b.old;
+      const line = () => !!o.p.one('old-figures');
+      [b.mark, b.busy] = ['b.b', true];
+      await tick();
+      await settle(12);
+      t.ok(line());
+      await readAgain();
+      await settle(12);
+      t.deepEqual(
+        [b.x.reads, line(), oldFigures.said],
+        [2, true, 'Read just now.'],
+        'read; the line stays, as more is coming'
+      );
+      if (postsMore) b.mark = 'c.c';
+      await tick();
+      await settle(12);
+      t.equal(oldFigures.said, 'Read just now.', 'nothing new is said');
+      b.busy = false;
+      await tick();
+      await settle(12);
+      t.equal(line(), postsMore, postsMore ? 'ended: old' : 'ended: not old');
+      if (postsMore) t.match(oldFigures.said, LINE, 'said once more');
+    });
+  }
+  t.end();
+});
+
+test('no answer when it is read again: the line says so and stays', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  await open('TrialBalance', '/tb', api, async (o) => {
+    b.mark = 'b.b';
+    await b.old.tick();
+    b.x.fails = 500;
+    await b.old.readAgain();
+    await settle(12);
+    t.match(textOf(o.p.one('old-figures')!), /gave no answer/);
+    t.match(textOf(o.p.root), /100/, 'the figures too');
+    b.x.fails = 0;
+    await b.old.readAgain();
+    await settle(12);
+    t.notOk(o.p.one('old-figures'), 'pressed once more');
   });
   t.end();
 });

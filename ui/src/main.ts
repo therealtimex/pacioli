@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import { checkBuild, watchBuild } from './lib/build';
+import { watchOldFigures } from './lib/oldFigures';
 import { router } from './router';
 import { applyTheme, storedTheme } from './lib/theme';
 import { watchScrolling } from './lib/scrollReveal';
@@ -13,6 +14,8 @@ applyTheme(storedTheme());
 // comes back into view and every minute (lib/build.ts).
 router.afterEach(() => void checkBuild());
 watchBuild();
+// Whether the figures on the page may be out of date (lib/oldFigures.ts).
+watchOldFigures();
 
 // Scrollbars hidden until needed show while they scroll (lib/scrollReveal.ts).
 watchScrolling();

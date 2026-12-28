@@ -1123,7 +1123,7 @@ const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
  * (authorizeTill); every other view stays the approver's (a cashier: 403
  * CASHIER_NOT_ALLOWED).
  */
-const TILL_VIEWS: readonly ViewRoute[] = [
+export const TILL_VIEWS: readonly ViewRoute[] = [
   'tills',
   'till-items',
   'till-sessions',

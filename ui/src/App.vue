@@ -25,6 +25,7 @@ import {
   storedSidebarHidden,
 } from './lib/sidebar';
 import { waiting, waitingShown } from './lib/waiting';
+import { pageRound } from './lib/oldFigures';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
 import AppShell from './components/AppShell.vue';
@@ -275,7 +276,7 @@ onBeforeUnmount(() => {
     @sign-out="out"
     @reload="reload"
   >
-    <router-view />
+    <router-view :key="pageRound" />
   </AppShell>
   <PasswordAgain />
 </template>

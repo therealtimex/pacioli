@@ -23,6 +23,7 @@ import {
   isQueueHeld,
 } from '../agent-tools/writeQueue';
 import { noteEnd } from '../agent-tools/ledgerEnd';
+import { noteBooksWrite } from '../agent-tools/booksMark';
 import { keepLastRead, readAgain } from '../agent-tools/lastRead';
 import { giveMoments, inOnePiece, moment } from '../agent-tools/moments';
 import { companies } from './companies';
@@ -79,6 +80,7 @@ export function watchWrites(): void {
     })
   );
   DatabaseHandler.touching = refuseOutside;
+  DatabaseHandler.written = noteBooksWrite;
   DatabaseHandler.pausing = () => (hasAnyWriteQueue() ? moment() : undefined);
 }
 

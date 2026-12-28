@@ -2,6 +2,7 @@
 import { ApiError, createApi, isTokenRefusal, patientFetch } from './api';
 import type { Api } from './api';
 import { askingRefusal } from './asking';
+import { markFor } from './booksMark';
 import { cashierRefusalKey } from './cashiers';
 import { COPY_REFUSALS } from './companyCopy';
 import {
@@ -18,7 +19,7 @@ import { session, signOut, t } from './session';
 import { DeviceError } from './webauthn';
 import { router } from '../router';
 
-const asked = createApi('', patientFetch, formSaved);
+const asked = createApi('', patientFetch, formSaved, markFor);
 /** Issue 414: these ask a password sign-in for the password once more. */
 export const api: Api = {
   ...asked,

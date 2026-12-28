@@ -33,6 +33,8 @@ interface May {
   why: string;
   /** It lasts longer than the sign-in: the password was given just now. */
   recent?: true;
+  /** The page asks by itself: that doesn't keep a sign-in from lapsing. */
+  quiet?: true;
 }
 const may = (why: string): May => ({ why });
 const recent = (why: string): May => ({ why, recent: true });
@@ -158,18 +160,24 @@ export const OWNER_PASSWORD_READS: ReadonlySet<string> = new Set([
   '/api/asking/entered/:id',
   '/api/asking/switch',
   '/api/books-check',
+  '/api/books-mark',
   '/api/companies',
   '/api/company-copy',
   '/api/note-totals',
   '/api/owner-account',
   '/api/till/cashiers',
 ]);
+/** Asked without anybody doing something (issue 284). */
+const QUIET: ReadonlySet<string> = new Set(['/api/books-mark']);
 const VIEWS = /^\/api\/(view|till|device|ui)\//;
 
 export function ownerPasswordMay(method: string, pattern: string): May | null {
   if (method === 'GET' || method === 'HEAD')
     return OWNER_PASSWORD_READS.has(pattern) || VIEWS.test(pattern)
-      ? may('It only reads.')
+      ? {
+          why: 'It only reads.',
+          ...(QUIET.has(pattern) ? { quiet: true } : {}),
+        }
       : null;
   return OWNER_PASSWORD_MAY[`${method} ${pattern}`] ?? null;
 }
@@ -223,7 +231,7 @@ export async function admitOwnersPassword(
       'Type your password again for this: it lasts longer than your sign-in. Nothing was changed.'
     );
   await assertAsOwner(fyo, ctx.body);
-  noteSeen(browser.id, now);
+  if (!listed.quiet) noteSeen(browser.id, now);
   admitOwnerBrowser(ctx.req.headers, browser);
 }
 

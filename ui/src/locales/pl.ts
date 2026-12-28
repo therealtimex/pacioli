@@ -7324,6 +7324,18 @@ export default language({
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Jeśli nie, właściciel go cofa.',
     'lapsed.unverifiedTill':
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Loginy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
+    'oldFigures.line':
+      'Te kwoty mogą być nieaktualne. Odczytaj ponownie, aby zobaczyć najnowsze.',
+    'oldFigures.cue': 'Kwoty mogą być nieaktualne',
+    'oldFigures.again': 'Odczytaj ponownie',
+    'oldFigures.read': 'Odczytano przed chwilą.',
+    'oldFigures.failed': 'Pacioli nie odpowiada. Kwoty pozostały bez zmian.',
+    'oldFigures.typed.title':
+      'Porzucić wpisane odpowiedzi i odczytać ponownie?',
+    'oldFigures.typed.what':
+      'To, co wpisano na tej stronie i czego nie zapisano, zniknie po ponownym odczytaniu. Filtry strony też mogą wrócić do ustawień początkowych.',
+    'oldFigures.typed.keep': 'Edytuj dalej',
+    'oldFigures.typed.go': 'Porzuć odpowiedzi i odczytaj ponownie',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':

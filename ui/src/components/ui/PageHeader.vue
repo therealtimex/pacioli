@@ -31,12 +31,23 @@
  * The h1 is what focusHeading focuses after navigation (`main h1`), so the
  * component goes inside the page's `main`.
  *
- * It has no words of its own: the page passes them, translated.
+ * It has no words of its own: the page passes them, translated. On a page with
+ * figures it has the line that they may be old (issue 284, OldFigures).
  */
-import { onBeforeUnmount, onMounted, onUpdated, ref, shallowRef } from 'vue';
-import { useRouter } from 'vue-router';
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  onUpdated,
+  ref,
+  shallowRef,
+} from 'vue';
+import { routeLocationKey, useRouter } from 'vue-router';
 import type { RouteLocationRaw } from 'vue-router';
 import { focusAfterIfStill } from '../../lib/focusHeading';
+import { hasFigures } from '../../lib/pageLook';
+import OldFigures from '../OldFigures.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +60,8 @@ const props = withDefaults(
 );
 
 const router = useRouter();
+const route = inject(routeLocationKey, null);
+const figures = computed(() => hasFigures(route?.name));
 
 /**
  * Task gp1 (Product/UX gp1 Q2): one action alone is one control the owner
@@ -173,6 +186,7 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
         <slot name="actions" />
       </div>
     </div>
+    <OldFigures v-if="figures" />
   </div>
 </template>
 

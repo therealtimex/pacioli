@@ -25,6 +25,7 @@ import {
   TotalCreditAndDebit,
   TotalOutstanding,
 } from 'utils/db/types';
+import { isFileBusy } from 'utils/sqlError';
 import { schemaTranslateables } from 'utils/translationHelpers';
 import { LanguageMap } from 'utils/types';
 import { Converter } from './converter';
@@ -44,6 +45,13 @@ export class DatabaseHandler extends DatabaseBase {
   static touching: ((fyo: Fyo, what: string) => void) | null = null;
   /** Issue 303: what a statement waits for first, if anything. */
   static pausing: (() => Promise<void> | undefined) | null = null;
+  /**
+   * Issue 284: told after each write to a table, with the row or its name if
+   * there is one. `table` null: another program was using the file.
+   */
+  static written:
+    | ((fyo: Fyo, table: string | null, row?: unknown) => void)
+    | null = null;
 
   /* eslint-disable @typescript-eslint/no-floating-promises */
   #fyo: Fyo;
@@ -189,25 +197,36 @@ export class DatabaseHandler extends DatabaseBase {
       await wait;
       DatabaseHandler.touching?.(this.#fyo, what);
     }
-    return await call();
+    try {
+      return await call();
+    } catch (error) {
+      if (isFileBusy(error)) DatabaseHandler.written?.(this.#fyo, null);
+      throw error;
+    }
   }
 
   async #write(
     method: 'insert' | 'rename' | 'update' | 'delete' | 'deleteAll',
     ...args: unknown[]
   ): Promise<unknown> {
-    return this.#counted(args[0], () => this.#ask(method, ...args));
+    return this.#counted(
+      args[0],
+      () => this.#ask(method, ...args),
+      method === 'rename' ? undefined : args[1]
+    );
   }
 
   async #counted(
     schemaName: unknown,
-    write: () => Promise<unknown>
+    write: () => Promise<unknown>,
+    row?: unknown
   ): Promise<unknown> {
     this.#countWrite(schemaName);
     try {
       return await write();
     } finally {
       this.#countWrite(schemaName);
+      DatabaseHandler.written?.(this.#fyo, String(schemaName), row);
     }
   }
 

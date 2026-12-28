@@ -36,7 +36,8 @@ import type {
 } from '../lib/foundation';
 import { today } from '../lib/format';
 import { isRefusal } from '../lib/apiError';
-import { usePageLook } from '../lib/pageLook';
+import { withMarks } from '../lib/booksMark';
+import { justRead, usePageLook } from '../lib/pageLook';
 import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -154,11 +155,18 @@ async function orRefused<T>(read: Promise<T>): Promise<[T | null, string]> {
 }
 /** Issue 284: which reading is the newest. */
 let latest = 0;
+/** Issue 284: the marks of the books that it was read at. */
+let marks: ReadonlySet<string> = new Set();
 async function load() {
-  latest++;
+  const mine = ++latest;
   loading.value = true;
-  const fiscalYear = year.value;
-  await Promise.all([
+  const read = await withMarks(() => readParts(year.value));
+  if (mine === latest) marks = read.marks;
+  loading.value = false;
+  justRead(mine > 1);
+}
+const readParts = (fiscalYear: string) =>
+  Promise.all([
     attempt(
       () => readDistribution(fiscalYear),
       (v) => (distribution.value = v),
@@ -184,20 +192,25 @@ async function load() {
       }
     ),
   ]);
-  loading.value = false;
-}
 usePageLook({
   shown: () => (pageState.value === 'ready' ? latest : null),
   loading: () => loading.value,
+  marks: () => marks,
   async again() {
     const fiscalYear = year.value;
     try {
-      const [d, v, g] = await Promise.all([
-        orRefused(readDistribution(fiscalYear)),
-        orRefused(readValues(fiscalYear)),
-        orRefused(readGrants()),
-      ]);
+      const {
+        out: [d, v, g],
+        marks: read,
+      } = await withMarks(() =>
+        Promise.all([
+          orRefused(readDistribution(fiscalYear)),
+          orRefused(readValues(fiscalYear)),
+          orRefused(readGrants()),
+        ])
+      );
       return () => {
+        marks = read;
         [distribution.value, distributionError.value] = d;
         [values.value, valuesError.value] = v;
         [grants.value, grantsError.value] = g;
