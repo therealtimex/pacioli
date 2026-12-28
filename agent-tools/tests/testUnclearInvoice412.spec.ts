@@ -10,6 +10,7 @@
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { exemptBooksRule } from 'tests/booksSound';
 import { invokeAgentTool } from '../invoke';
 import { openSession, recordReturn } from '../till/tillWrites';
@@ -362,7 +363,15 @@ for (const [country, tool, input] of LISTS)
     const itsNote = await c.postReturn(posted, [1]);
     const untaxed = await stored(c, posted, 115.4467875, []);
     const back3 = await stored(c, itsNote, -28.861696875, []);
-    await c.post([{ ...line, tax: null }], after);
+    // Its total isn't rounded either, but no line has a rate, or only a free one.
+    await stored(c, await c.post([{ ...line, tax: null }], after), 116.655, []);
+    const free = { ...line, rate: 0 };
+    await stored(
+      c,
+      await c.post([{ ...line, tax: null }, free], after),
+      116.655,
+      []
+    );
     // Never lower than now: named too, without a word of what it showed.
     const inFull = await stored(
       c,
@@ -397,6 +406,10 @@ for (const [country, tool, input] of LISTS)
       t.ok(free.customerTaxExempt && !free.taxes?.length, 'exempt, no tax');
       t.equal(await free.taxBaseWay(), 'spread', 'and reads as before');
     }
+    untaxed.submitted = false;
+    t.notOk(await untaxed.leftUntaxed(), 'a draft is not');
+    untaxed.submitted = true;
+    t.ok(await untaxed.leftUntaxed(), 'a posted one is');
     const { issues } = (await invokeAgentTool(c.fyo, tool, input))
       .result as Any;
     const of = (code: string, name: string) =>
@@ -463,8 +476,28 @@ for (const [country, tool, input] of LISTS.slice(1))
     t.deepEqual([its?.name ?? its?.invoice, more], [bill.name, undefined]);
     t.match(String(its?.message), /this bill .* if the supplier charged tax/);
     t.notOk(/whether tax was due/.test(its?.message), 'not what a sale asks');
-    if (country === 'India')
+    if (country === 'India') {
       t.deepEqual([its.bill, its.wasLower], [true, true], 'for the page');
+      const sale = await stored(
+        c,
+        await c.post([line], { percent: 12.5, afterTax: true }),
+        115.4467875,
+        []
+      );
+      const told = (all: Any[]) =>
+        all
+          .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
+          .map((i) => [i.invoice, i.bill, i.wasLower]);
+      const ours = [sale.name, undefined, true];
+      const gstr1 = await invokeAgentTool(c.fyo, 'get_gstr1', PERIOD);
+      t.deepEqual(told((gstr1.result as Any).issues), [ours], 'GSTR-1');
+      const { warnings } = await getGstr3bFigures(
+        c.fyo,
+        PERIOD.fromDate,
+        PERIOD.toDate
+      );
+      t.deepEqual(told(warnings), [ours, [bill.name, true, true]], 'GSTR-3B');
+    }
     await c.fyo.close();
     t.end();
   });
@@ -481,6 +514,13 @@ test("issue 133: Vietnam's list is the ledger's, and reads as before", async (t)
   ]);
   t.equal(await sale.taxBaseWay(), 'spread', 'its discount in its lines');
   t.notOk(await sale.readsByRounding(), 'and not named');
+  const untaxed = await stored(
+    c,
+    await c.post(lines, { ...terms, afterTax: true }),
+    145005.4125,
+    []
+  );
+  t.notOk(await untaxed.leftUntaxed(), 'nor is one without tax');
   await c.fyo.close();
   t.end();
 });
