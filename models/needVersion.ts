@@ -60,7 +60,7 @@ export const INSTEAD_NEED = '0.4.78';
  * on goods that came at its price, rounded. An older one finds no such price,
  * and would read those goods as if nothing had moved.
  */
-export const FOREIGN_BILL_NEED = '0.4.79';
+export const FOREIGN_BILL_NEED = '0.4.80';
 
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
