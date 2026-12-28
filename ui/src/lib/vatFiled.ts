@@ -33,6 +33,8 @@ export interface FiledAsks {
 export interface FiledBeside {
   net: string;
   asks: FiledAsks;
+  /** All that Pacioli has for them; not given where it can't tell. */
+  most?: { '37': string; '38': string };
 }
 
 export interface FiledRecord {

@@ -424,6 +424,48 @@ test('410: insurance, and a benefit for the staff', async (t) => {
   t.end();
 });
 
+test('410: the union fee is due on the last day of the next month', async (t) => {
+  const c = await company(MONTHLY);
+  // Decree 105/2026 is in force from 16 May 2026: March's fee was due before.
+  for (const m of ['03', '04', '10', '11'])
+    await wages(c, `2026-${m}-28`, 0, 0, 2);
+  let r = await read(c, '2026-12-31');
+  t.deepEqual(r.open, [
+    ['trade-union-2026-03', 2, null],
+    ['trade-union-2026-04', 2, '2026-05-31'],
+    ['trade-union-2026-10', 2, '2026-11-30'],
+    ['trade-union-2026-11', 2, '2026-12-31'],
+  ]);
+  const of = (m: string) => r.by(`vn-trade-union-2026-${m}`);
+  t.deepEqual(
+    ['03', '04', '10', '11'].map((m) => of(m).status),
+    ['unpaid', 'overdue', 'overdue', 'unpaid'],
+    'on its last day it isn’t late yet'
+  );
+  t.deepEqual(
+    ['03', '04', '11'].map((m) => [of(m).date.basis, !!of(m).date.onWeekend]),
+    [
+      ['none', false],
+      ['rule', true],
+      ['rule', false],
+    ],
+    '31 May 2026 is a Sunday: not moved, but said'
+  );
+  t.match(of('11').date.source, /^Decree 105\/2026\/NĐ-CP Art\. 4\(2\)\(a\)/);
+  t.match(
+    of('11').date.note,
+    /can be fined.*ask the union.*every three months/
+  );
+  t.match(of('03').date.reason, /its time has passed.*pay it before the later/);
+  t.equal(r.overdue, 4);
+  await pay(c, '3382', 6, '2027-01-02');
+  r = await read(c, '2027-01-02');
+  t.deepEqual(r.open, [['trade-union-2026-11', 2, '2026-12-31']]);
+  t.deepEqual([r.overdue, r.ties], [2, true], 'late a day after');
+  await closeAll();
+  t.end();
+});
+
 test('410: the union fee in an entry of its own, and support from the union', async (t) => {
   const c = await company(MONTHLY);
   await c.entry('2026-10-31', [
@@ -431,14 +473,18 @@ test('410: the union fee in an entry of its own, and support from the union', as
     ['3382', -3],
   ]);
   let r = await read(c, '2026-11-01');
-  t.deepEqual(r.open, [['trade-union-2026-10', 3, null]]);
+  t.deepEqual(r.open, [['trade-union-2026-10', 3, '2026-11-30']]);
   await c.entry('2026-11-05', [
     ['1121', 2],
     ['3382', -2],
   ]);
   await pay(c, '3382', 2, '2026-11-10');
   r = await read(c, '2026-11-20');
-  t.deepEqual(r.open, [['trade-union-2026-10', 3, null]], 'support spent');
+  t.deepEqual(
+    r.open,
+    [['trade-union-2026-10', 3, '2026-11-30']],
+    'support spent'
+  );
   await pay(c, '3382', 3, '2026-11-21');
   r = await read(c, '2026-11-30');
   t.deepEqual([r.open, r.over, r.ties], [[], [], true], 'paid, not too much');
@@ -712,7 +758,7 @@ test('410: an opening balance in one entry, and payments a little off', async (t
       ['pit-opening', 6, null],
       ['trade-union-opening', 2, null],
     ],
-    'December’s; no day for tax of 2025 (vnTaxDeadlines.ts)'
+    'December’s; no day for tax of 2025 (vnTaxDeadlines.ts), nor for that fee'
   );
   t.equal(
     r.by('vn-insurance-opening').label,

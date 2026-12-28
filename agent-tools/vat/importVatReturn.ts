@@ -47,14 +47,14 @@ export interface Said {
 /** What an earlier return was told and has only a part of (issue 403). */
 export const REST: Record<'favour' | 'against', Words> = {
   favour: {
-    en: 'Pacioli named {all} for [38] of the return for {period}, and {had} was filed there. The other {rest} is on no filed return. If your accountant left it out because it can’t be deducted, leave it out here too.',
-    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [38] của tờ khai kỳ {period}, và tờ khai đã nộp có {had}. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Nếu kế toán đã bỏ ra vì không được khấu trừ thì ở đây cũng không ghi.',
-    pl: 'Pacioli podał {all} dla pola [38] deklaracji za {period}, a złożono tam {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jeśli księgowy pominął tę kwotę, bo nie podlega odliczeniu, pomiń ją także tutaj.',
+    en: 'Pacioli named {all} for [38] of the return for {period}, and {had} of it was filed there. The other {rest} is on no filed return. If your accountant left it out because it can’t be deducted, leave it out here too.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [38] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Nếu kế toán đã bỏ ra vì không được khấu trừ thì ở đây cũng không ghi.',
+    pl: 'Pacioli podał {all} dla pola [38] deklaracji za {period}, a złożono tam z tego {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jeśli księgowy pominął tę kwotę, bo nie podlega odliczeniu, pomiń ją także tutaj.',
   },
   against: {
-    en: 'Pacioli named {all} for [37] of the return for {period}, and {had} was filed there. The other {rest} is on no filed return. Ask your accountant soon.',
-    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [37] của tờ khai kỳ {period}, và tờ khai đã nộp có {had}. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Hãy sớm hỏi kế toán.',
-    pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego.',
+    en: 'Pacioli named {all} for [37] of the return for {period}, and {had} of it was filed there. The other {rest} is on no filed return. Ask your accountant soon.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [37] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Hãy sớm hỏi kế toán.',
+    pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam z tego {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego.',
   },
 };
 /** The same, where a filed return can have the rest already (filedHigh.ts). */

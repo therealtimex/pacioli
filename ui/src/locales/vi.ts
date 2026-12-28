@@ -3752,6 +3752,8 @@ export default language({
     'vatFiled.then': 'Lúc đó Pacioli có',
     'vatFiled.named':
       'Pacioli đã nêu {amount} cho chỉ tiêu này. Nhập 0 nếu tờ khai không có.',
+    'vatFiled.higher':
+      'Chỉ tiêu {line} cao hơn số Pacioli đã nêu {amount}. Tờ khai đã nộp có đúng số này không?',
     'vatFiled.needed': 'Nhập số tiền như đã nộp, nhập 0 nếu không có.',
     'vatFiled.both':
       'Tờ khai chỉ có thuế phải nộp hoặc thuế còn được khấu trừ, không có cả hai.',

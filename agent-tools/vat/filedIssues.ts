@@ -4,7 +4,7 @@
  * languages, `message` is the English for the agent.
  */
 import { formatUnits, Units, ZERO } from '../decimal';
-import { Cause, FiledLater } from './filedLater';
+import { Cause, FiledLater, Higher, ROUNDING } from './filedLater';
 import { High, highSaid } from './filedHigh';
 import {
   filedDifference,
@@ -219,6 +219,7 @@ export interface FiledIssue {
     | 'FILED_RETURN_MISSING'
     | 'FILED_SUPPLEMENTARY'
     | 'FILED_LATER'
+    | 'FILED_HIGHER'
     | 'FILED_DIFFERS';
   say: Said[];
   message: string;
@@ -511,6 +512,104 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
       })),
     }),
   ];
+}
+
+const HIGHER: Record<
+  'higher' | 'beside' | 'can' | 'then37' | 'then38' | 'changed' | 'part',
+  Words
+> = {
+  higher: {
+    en: '{line} of the return filed for {period} is {amount} higher than what Pacioli named for it.',
+    vi: 'Chỉ tiêu {line} của tờ khai đã nộp kỳ {period} cao hơn số Pacioli đã nêu {amount}.',
+    pl: 'Pole {line} deklaracji złożonej za {period} jest o {amount} wyższe niż kwota, którą Pacioli dla niego podał.',
+  },
+  beside: {
+    en: '{line} of the return filed for {period} is {amount} higher than what Pacioli named for it, beside what is asked about above.',
+    vi: 'Chỉ tiêu {line} của tờ khai đã nộp kỳ {period} cao hơn số Pacioli đã nêu {amount}, chưa kể khoản được hỏi ở trên.',
+    pl: 'Pole {line} deklaracji złożonej za {period} jest o {amount} wyższe niż kwota, którą Pacioli dla niego podał, oprócz tego, o co pytamy wyżej.',
+  },
+  can: {
+    en: 'If that was for something that isn’t in Pacioli, it can be right. If you enter that later, don’t file it a second time.',
+    vi: 'Nếu đó là khoản chưa có trong Pacioli thì có thể đúng. Nếu sau này bạn ghi khoản đó vào sổ, đừng khai lại lần nữa.',
+    pl: 'Jeśli chodziło o coś, czego nie ma w Pacioli, może to być prawidłowe. Jeśli wprowadzisz to później, nie wykazuj tego w deklaracji drugi raz.',
+  },
+  then37: {
+    en: 'If you don’t know what it was for, ask your accountant: you may have paid too much. Don’t change the return being made for it by yourself.',
+    vi: 'Nếu không rõ đó là khoản nào, hãy hỏi kế toán: có thể bạn đã nộp thừa. Đừng tự sửa tờ khai đang lập vì khoản này.',
+    pl: 'Jeśli nie wiesz, o co chodziło, zapytaj księgowego: być może zapłacono za dużo. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+  },
+  then38: {
+    en: 'If you don’t know what it was for, ask your accountant soon: that return may have been too low, and then it needs a supplementary return, with interest if tax was due. Don’t change the return being made for it by yourself.',
+    vi: 'Nếu không rõ đó là khoản nào, hãy sớm hỏi kế toán: tờ khai đó có thể đã khai thiếu, khi đó cần khai bổ sung, kèm tiền chậm nộp nếu có thuế phải nộp. Đừng tự sửa tờ khai đang lập vì khoản này.',
+    pl: 'Jeśli nie wiesz, o co chodziło, jak najszybciej zapytaj księgowego: tamta deklaracja mogła być za niska, a wtedy potrzebna jest korekta, z odsetkami, jeśli był podatek do zapłaty. Nie zmieniaj z tego powodu samodzielnie sporządzanej deklaracji.',
+  },
+  changed: {
+    en: 'The same amount is in what the supplementary return changed in [43], named here as well. If you don’t know what it was for, ask your accountant before it goes into {line} of the return being made.',
+    vi: 'Số này cũng nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ đó là khoản nào, hãy hỏi kế toán trước khi ghi vào chỉ tiêu {line} của tờ khai đang lập.',
+    pl: 'Ta sama kwota jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, o co chodziło, zapytaj księgowego, zanim trafi do pola {line} sporządzanej deklaracji.',
+  },
+  part: {
+    en: '{part} of it is in what the supplementary return changed in [43], named here as well. If you don’t know what the {amount} was for, ask your accountant before any of it goes into {line} of the return being made.',
+    vi: 'Trong đó, {part} nằm trong phần tờ khai bổ sung đã thay đổi ở chỉ tiêu [43], cũng được nêu ở đây. Nếu không rõ {amount} là khoản nào, hãy hỏi kế toán trước khi ghi bất kỳ phần nào vào chỉ tiêu {line} của tờ khai đang lập.',
+    pl: 'Z tego {part} jest w tym, co korekta zmieniła w polu [43]; podano to także tutaj. Jeśli nie wiesz, czego dotyczyło {amount}, zapytaj księgowego, zanim jakakolwiek część trafi do pola {line} sporządzanej deklaracji.',
+  },
+};
+export function higherIssues(
+  filed: FiledReturns,
+  before: string,
+  higher: Higher,
+  /** What is named beside it. */
+  later: FiledLater[]
+): FiledIssue[] {
+  const earlier = filed.all.filter((x) => x.to < before && x.last.snapshot);
+  const last = filed.all[filed.all.length - 1];
+  return earlier.flatMap((x) => {
+    // On the first record Pacioli couldn't have named anything.
+    if (x.last.snapshot?.booksAt) return [];
+    const { period } = x;
+    // Named by what its supplementary return changed, for as long as that is.
+    const causes = later
+      .filter((y) => y.period === period)
+      .flatMap((y) => y.causes)
+      .filter((c) => c.kind === 'supplementary' && !c.record);
+    const open = higher.unasked(period);
+    const its = (['37', '38'] as const).flatMap((line) => {
+      const way = line === '38' ? 'favour' : 'against';
+      const one = open.find((y) => y.way === way);
+      if (!one) return [];
+      const { amount, beside } = one;
+      const part = causes.some((c) => c.way === way && c.amount >= one.changed)
+        ? one.changed
+        : ZERO;
+      const changed = part >= ROUNDING;
+      if (!changed && x !== last) return [];
+      const then = !changed
+        ? HIGHER[`then${line}`]
+        : part < amount
+        ? HIGHER.part
+        : HIGHER.changed;
+      return [{ line, amount, beside, part, then }];
+    });
+    if (!its.length) return [];
+    const say = its.flatMap(({ line, amount, beside, part, then }) => {
+      const first = beside ? HIGHER.beside : HIGHER.higher;
+      const names = { line: `[${line}]`, period };
+      return [
+        { ...said(first, names, { amount }), apart: true as const },
+        said(HIGHER.can, {}),
+        said(then, { line: `[${line}]` }, { amount, part }),
+      ];
+    });
+    return [
+      issue('FILED_HIGHER', say, {
+        period,
+        higher: its.map(({ line, amount }) => ({
+          line,
+          amount: money(amount),
+        })),
+      }),
+    ];
+  });
 }
 
 /** [22] and the record of the return right before this one. */

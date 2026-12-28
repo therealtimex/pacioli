@@ -347,7 +347,7 @@ test('403: a part in [38] or [37] counts as far as it goes', async (t) => {
     );
     t.ok(
       oct.message.includes(
-        `named 10000000.00 for [${line}] of the return for 2026-09, and ${had}000000.00 was filed there. The other ${rest}000000.00`
+        `named 10000000.00 for [${line}] of the return for 2026-09, and ${had}000000.00 of it was filed there. The other ${rest}000000.00`
       ),
       oct.message
     );
@@ -380,7 +380,7 @@ test('403: the oldest first, and VAT at customs last', async (t) => {
   t.deepEqual(oct.later, [], '20 for the two bills');
   t.ok(
     oct.imports.includes(
-      'named 33000000.00 for [38] of the return for 2026-09, and 5000000.00 was filed there. The other 28000000.00'
+      'named 33000000.00 for [38] of the return for 2026-09, and 5000000.00 of it was filed there. The other 28000000.00'
     ),
     oct.imports
   );

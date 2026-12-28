@@ -186,7 +186,11 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     );
   }
 
-  const order = (o: Obligation) => o.date.used ?? '9999-99-99';
+  // A union fee without a day is of before April 2026: its time has passed.
+  const order = (o: Obligation) =>
+    o.date.used ??
+    (o.kind === 'trade-union fee' ? o.period?.to : null) ??
+    '9999-99-99';
   const all = [...ans.obligations].sort(
     (a, b) =>
       order(a).localeCompare(order(b)) ||

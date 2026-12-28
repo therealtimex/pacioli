@@ -194,6 +194,43 @@ test('issue 403 ui: the first record', async (t) => {
   t.end();
 });
 
+test('issue 403 ui: [37] or [38] higher than what Pacioli named', async (t) => {
+  const now = FILED_BEFORE_MISSING.now!;
+  const most = { '37': '0.00', '38': '30000000.00' };
+  const { root } = await show({
+    ...FILED_BEFORE_MISSING,
+    now: { ...now, most },
+  });
+  await click(root, 'vat-filed-record');
+  const asked = () => all(root, 'vat-filed-higher').map(flat);
+  await type(root, '38', '30.000.999');
+  t.deepEqual(asked(), [], 'rounding');
+  await type(root, '38', '33.000.000');
+  t.equal(asked().length, 1);
+  t.match(
+    asked()[0],
+    /^\[38\] is 3[.,]000[.,]000.* higher than what Pacioli named\. Is that what you filed\?$/
+  );
+  await tick(root, 'vat-filed-has-earlier');
+  await type(root, '37', '5.000.000');
+  t.equal(asked().length, 2, 'both lines');
+  await type(root, '40', '0');
+  await type(root, '43', '40.000.000');
+  t.doesNotMatch(difference(root), /match/, 'not that all is the same');
+  await onDay(root, '2026-09-18');
+  await type(root, '24a', '0');
+  await type(root, '40', '0');
+  await type(root, '43', '40.000.000');
+  await submit(root);
+  t.equal(sent.length, 1, 'it only asks');
+
+  const without = await show(FILED_BEFORE_MISSING);
+  await click(without.root, 'vat-filed-record');
+  await type(without.root, '38', '33.000.000');
+  t.deepEqual(all(without.root, 'vat-filed-higher'), [], 'it can’t tell');
+  t.end();
+});
+
 test('issue 403 ui: a refund, a project, and the lines Pacioli named', async (t) => {
   const { root } = await show(FILED_BEFORE_MISSING);
   t.match(flat(all(root, 'vat-filed-before')[0]), /July 2026/);

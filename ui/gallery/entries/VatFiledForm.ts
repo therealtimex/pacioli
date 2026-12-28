@@ -5,6 +5,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import {
   FILED,
   FILED_BEFORE_MISSING,
+  FILED_HIGHER,
   FILED_NONE,
   FILED_ONLY_43,
   FILED_WRONG,
@@ -62,6 +63,12 @@ export default defineEntry({
           '[data-test=vat-filed-has-project]',
         ],
       }),
+    },
+    {
+      id: 'higher',
+      kind: 'other',
+      label: '[38] corrected: higher than what Pacioli named',
+      render: form(FILED_HIGHER, 'corrected'),
     },
     {
       id: 'only-43',

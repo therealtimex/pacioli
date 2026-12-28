@@ -133,6 +133,8 @@ export interface FiledReturn {
   last: FiledRow;
   /** From the first to the last, in the order in which they were saved. */
   rows: FiledRow[];
+  /** All that stand, also those before a return that was sent again. */
+  standing: FiledRow[];
   /**
    * When its [22] was read: the record of then, and the last ledger entry.
    * Sent again it keeps that [22], and what was entered since isn't in it.
@@ -252,7 +254,7 @@ export function slipsKnown({
  */
 export function foldFilings(
   rows: FiledRow[]
-): Pick<FiledReturn, 'first' | 'last' | 'rows' | 'base'> | null {
+): Pick<FiledReturn, 'first' | 'last' | 'rows' | 'standing' | 'base'> | null {
   const standing: { as: VatFilingKind; row: FiledRow }[] = [];
   for (const row of rows) {
     if (row.kind !== 'corrected' && row.kind !== 'undone') {
@@ -288,6 +290,7 @@ export function foldFilings(
     first,
     last,
     rows: counted,
+    standing: standing.map((x) => x.row),
     base: { root: read.root, ledgerUpTo: booksAt ?? read.ledgerUpTo },
   };
 }

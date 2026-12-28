@@ -8,6 +8,7 @@ import path from 'path';
 import test from 'tape';
 import { onSupplierWords } from 'models/baseModels/Tax/importVat';
 import {
+  VAT_RETURN_FILED_HIGHER,
   VAT_RETURN_FILED_LATER,
   VAT_RETURN_IMPORTS,
 } from '../gallery/sample/vatReturn';
@@ -97,6 +98,12 @@ test('403: what no filed return has, each month and reason by itself', async (t)
       ['PINV-1007', '4', '33', 'PINV-1012'],
       `${lang}: four paragraphs`
     );
+  }
+  for (const lang of LANGS) {
+    const text = await sheet(lang, 'tt133', VAT_RETURN_FILED_HIGHER);
+    t.notOk(/\{\w+\}/.test(text), `${lang}: every amount is filled in`);
+    t.equal(lines.length, 2, `${lang}: the question, then the notice`);
+    t.ok(/PINV-1007/.test(lines[0]) && /\D4[,.\s]000[,.\s]000/.test(lines[1]));
   }
   await sheet('en', 'tt133', VAT_RETURN_FILED_LATER);
   t.ok(
