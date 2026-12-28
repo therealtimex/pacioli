@@ -24,14 +24,21 @@ const storage = {
   setItem: () => undefined,
   removeItem: () => undefined,
 };
-define('navigator', { language: 'en' });
-define('window', {
-  addEventListener() {},
-  removeEventListener() {},
-  matchMedia: () => ({ matches: false }),
-  sessionStorage: storage,
-  localStorage: storage,
-});
+/**
+ * While this file loads, another one of the shard can have its own window up,
+ * which is gone before these tests: so each opening asks again (isolate.ts).
+ */
+function browser() {
+  define('navigator', { language: 'en' });
+  define('window', {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    sessionStorage: storage,
+    localStorage: storage,
+  });
+}
+browser();
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const ses =
   require('../src/lib/session') as typeof import('../src/lib/session');
@@ -103,6 +110,7 @@ async function open(
     refused = false,
   } = {}
 ) {
+  browser();
   ses.signIn('synthetic-key', 'Sample Owner', 'approver', null, credential);
   Object.assign(ses.session, {
     ...{ lang, companyView: null, zoneLoading: false, companyLoading: false },
