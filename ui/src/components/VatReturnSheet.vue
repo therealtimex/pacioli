@@ -741,6 +741,17 @@ onBeforeUnmount(() => {
               >{{ d.name }}</router-link
             >
           </span>
+          <router-link
+            v-if="i.code === 'FILED_WITH_OLDER_22' && i.period"
+            :to="{ name: 'vat-return', query: { period: i.period } }"
+            class="link mt-1 block"
+            data-test="vat-return-issue-open"
+            >{{
+              t('vatReturn.issue.openReturn', {
+                period: periodName(i.period, session.lang, t),
+              })
+            }}</router-link
+          >
           <!-- Issue 298: the lines as earlier versions showed them, and now. -->
           <table
             v-if="i.earlier"

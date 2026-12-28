@@ -254,6 +254,27 @@ export interface Was22Reason {
   amount: Units;
 }
 
+/** Why, as the versions of then had it. */
+export const was22Why = (why: string, x: string): string => {
+  switch (why) {
+    case 'unpaid':
+      return `They took off ${x} of VAT withheld for foreign contractors and not yet paid.`;
+    case 'notBooked':
+      return `They left out ${x} of VAT withheld for foreign contractors that a return deducts and that wasn't on 1331 when this period began.`;
+    case 'paid':
+      return `They counted ${x} of VAT paid for foreign contractors, beyond what was withheld by then, as the company's own.`;
+    case 'notDeducted':
+      return `They kept ${x} of foreign contractors' VAT on 1331 that no return deducts, such as from their bills.`;
+    case 'refund':
+      return `They kept ${x} of a refund booked in this period.`;
+    case 'twice':
+      return `They counted ${x} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.`;
+    case 'twiceOff':
+      return `They took off ${x} of VAT on suppliers' credit notes twice: until the supplier pays the company back, it waits on an account that counts in [22] itself, such as 1331-01.`;
+  }
+  return '';
+};
+
 /**
  * Issues 390 and 391: what earlier versions had in [22] from the books. A file
  * can come from versions without either change, and then both can be the reason:
@@ -269,25 +290,7 @@ export const was22Words = (
   money: (v: Units) => string,
   recorded?: RecordedBeside
 ) => {
-  const said = reasons.map((r) => {
-    const x = money(r.amount);
-    switch (r.why) {
-      case 'unpaid':
-        return `They took off ${x} of VAT withheld for foreign contractors and not yet paid.`;
-      case 'notBooked':
-        return `They left out ${x} of VAT withheld for foreign contractors that a return deducts and that wasn't on 1331 when this period began.`;
-      case 'paid':
-        return `They counted ${x} of VAT paid for foreign contractors, beyond what was withheld by then, as the company's own.`;
-      case 'notDeducted':
-        return `They kept ${x} of foreign contractors' VAT on 1331 that no return deducts, such as from their bills.`;
-      case 'refund':
-        return `They kept ${x} of a refund booked in this period.`;
-      case 'twice':
-        return `They counted ${x} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.`;
-      case 'twiceOff':
-        return `They took off ${x} of VAT on suppliers' credit notes twice: until the supplier pays the company back, it waits on an account that counts in [22] itself, such as 1331-01.`;
-    }
-  });
+  const said = reasons.map((r) => was22Why(r.why, money(r.amount)));
   const what = `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(
     ' '
   )}`;

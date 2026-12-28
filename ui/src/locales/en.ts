@@ -4379,6 +4379,10 @@ export default language({
       'They took off {amount} of VAT on suppliers’ credit notes twice: until the supplier pays you back, it waits on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'The difference in [22] begins with the return for {period}. It was filed with {before} in [22], as earlier versions of Pacioli showed it; it is {now} now. {why} Open that return first, and ask your accountant whether it needs a supplementary return. [22] here stays as it is: [43] of the return right before this one, as you first filed it.',
+    'vatReturn.issue.openReturn':
+      'Open the return for {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':

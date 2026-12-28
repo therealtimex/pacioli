@@ -70,4 +70,64 @@ test('[22] with VAT counted twice, by what was recorded', async (t) => {
   t.end();
 });
 
+test('the next month names the return where it began', async (t) => {
+  const OLDER = 'FILED_WITH_OLDER_22';
+  const c = await recordedCompany();
+  await c.bill('2026-09-05', 300);
+  for (const m of ['10', '11']) await c.sale(`2026-${m}-05`, 50);
+  // Another notice, which comes before those about records.
+  await c.saleWithoutVat('2026-11-07');
+  await waitsAt(c.fyo);
+  const older = (r: Any) => r.issues.filter((i: Any) => i.code === OLDER);
+  const calendar = async () =>
+    older(
+      await c.calendar({ asOf: '2026-12-28', vatFrequency: 'monthly' })
+    ).map((i: Any) => i.period);
+  t.deepEqual(older(await c.read('2026-11')), [], 'nothing recorded');
+  await c.filed('2026-10', 0, 550);
+
+  const november = await c.read('2026-11');
+  const [first] = november.issues;
+  t.deepEqual(
+    [first.code, first.period, first.before, first.now].map(String),
+    [OLDER, '2026-10', '600000.00', '300000.00'],
+    'first of all, October'
+  );
+  t.ok(
+    november.issues.some((i: Any) => i.code === 'SALES_WITHOUT_VAT_CATEGORY'),
+    'before another one'
+  );
+  t.match(first.message, /300000\.00 of VAT on unpaid bills twice/, 'and why');
+  t.match(first.message, /Look at the return for 2026-10 first/);
+  t.deepEqual(await calendar(), ['2026-10'], 'the calendar too');
+  t.deepEqual(older(await c.read('2026-10')), [], 'not on its own page');
+
+  await c.filed('2026-11', 0, 500);
+  t.deepEqual(
+    older(await c.read('2026-12')).map((i: Any) => i.period),
+    ['2026-10'],
+    'two months later still October, where it began'
+  );
+  t.end();
+});
+
+test('nothing is named where it was filed with another figure', async (t) => {
+  for (const [on, what] of [
+    [250, 'the right one'],
+    [400, 'one that no version showed'],
+  ] as const) {
+    const c = await recordedCompany();
+    await c.bill('2026-10-05', 300);
+    await c.sale('2026-11-05', 50);
+    await waitsAt(c.fyo);
+    await c.filed('2026-11', 0, on);
+    if (on === 250) await c.sale('2026-11-06', 20);
+    const { issues } = await c.read('2026-12');
+    const codes = issues.map((i: Any) => i.code);
+    t.ok(codes.includes('FILED_22_NOT_BOOKS'), `${what}: the books differ`);
+    t.notOk(codes.includes('FILED_WITH_OLDER_22'), 'for another reason');
+  }
+  t.end();
+});
+
 test('close', closeAll);

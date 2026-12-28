@@ -4278,10 +4278,14 @@ export default language({
       'Các phiên bản đó trừ hai lần {amount} thuế GTGT của các chứng từ trả lại hàng mua: khi nhà cung cấp chưa trả lại tiền, số thuế này chờ trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.refund':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'Chênh lệch ở chỉ tiêu [22] bắt đầu từ tờ khai kỳ {period}. Tờ khai đó đã nộp với {before} ở chỉ tiêu [22], như các phiên bản Pacioli trước ghi; nay là {now}. {why} Hãy mở tờ khai đó trước và hỏi kế toán có cần khai bổ sung không. Chỉ tiêu [22] ở đây giữ nguyên: đó là chỉ tiêu [43] của tờ khai ngay trước kỳ này, như bạn đã nộp lần đầu.',
+    'vatReturn.issue.openReturn':
+      'Mở tờ khai kỳ {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số thấp hơn, có thể bạn đã nộp thừa thuế GTGT hoặc chuyển sang kỳ sau quá ít: hãy hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
-      'Các phiên bản Pacioli trước đây hiển thị {before} ở chỉ tiêu [22]; nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số cao hơn, có thể bạn đã nộp thiếu thuế GTGT hoặc chuyển sang kỳ sau quá nhiều: hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4299,7 +4303,7 @@ export default language({
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số thấp hơn, có thể bạn đã nộp thừa thuế GTGT hoặc chuyển sang kỳ sau quá ít: hãy hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
-      'Các phiên bản Pacioli trước đây hiển thị {before} ở chỉ tiêu [22]; nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số cao hơn, có thể bạn đã nộp thiếu thuế GTGT hoặc chuyển sang kỳ sau quá nhiều: hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':

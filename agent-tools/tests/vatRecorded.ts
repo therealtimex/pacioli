@@ -37,7 +37,12 @@ export async function recordedCompany() {
         details: [{ account, payment_account, rate: 10 }],
       } as Any)
       .sync();
-  const post = async (out: boolean, date: string, vat: number) => {
+  const post = async (
+    out: boolean,
+    date: string,
+    vat: number,
+    tax: string | null = out ? 'Bán' : 'Mua chờ'
+  ) => {
     const doc = fyo.doc.getNewDoc(out ? 'SalesInvoice' : 'PurchaseInvoice', {
       party: out ? 'KH' : 'NCC',
       account: c.acc(out ? '131' : '331'),
@@ -46,7 +51,7 @@ export async function recordedCompany() {
         {
           ...{ item: 'Dịch vụ', quantity: 1, rate: fyo.pesa(vat * 10_000) },
           account: c.acc(out ? '5113' : '6422'),
-          tax: out ? 'Bán' : 'Mua chờ',
+          ...(tax ? { tax } : {}),
         },
       ],
     }) as Any;
@@ -57,9 +62,13 @@ export async function recordedCompany() {
   return {
     fyo,
     sale: (date: string, vat: number) => post(true, date, vat),
+    /** Without any VAT template: the return asks about it. */
+    saleWithoutVat: (date: string) => post(true, date, 1, null),
     bill: (date: string, vat: number) => post(false, date, vat),
     read: (period: string): Promise<Any> =>
       c.read('get_vat_return', { period }),
+    calendar: (more: Any): Promise<Any> =>
+      c.read('get_tax_calendar', { horizon: '13weeks', ...more }),
     /** In thousands. */
     filed: async (period: string, to: number, on: number, more = {}) => {
       const figures = { '40': to / 1000, '43': on / 1000, ...more };

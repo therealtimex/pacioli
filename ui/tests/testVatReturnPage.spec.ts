@@ -1333,6 +1333,28 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
       p.unmount();
     }
   }
+  // The return where the difference begins, with a link to it.
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    issues: [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-08',
+        before: '4100000.00',
+        now: '1100000.00',
+        reasons: [{ why: 'twice', amount: '3000000.00' }],
+        message: 'from the server',
+      },
+    ],
+  });
+  t.match(p.text('vat-return-issue-open'), /Open the return for August 2026/);
+  t.match(
+    JSON.stringify(p.one('vat-return-issue-open')!.props),
+    /vat-return.*2026-08/,
+    'to its page'
+  );
+  p.unmount();
+
   // Recorded as filed with other figures: the record is said, no version.
   for (const lang of ['en', 'vi', 'pl'] as Lang[])
     for (const as of ['before', 'other'] as const) {

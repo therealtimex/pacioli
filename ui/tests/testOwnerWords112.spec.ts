@@ -439,6 +439,16 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       },
       /1[.,]510[.,]000 in \[22\]; it is 1[.,]310[.,]000 now.*higher figure/,
     ],
+    [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-11',
+        before: '4100000',
+        now: '1100000',
+        reasons: [{ why: 'twice', amount: '3000000' }],
+      },
+      /begins with the return for November 2026\. It was filed with 4[.,]100[.,]000.*1[.,]100[.,]000 now\. They counted 3[.,]000[.,]000.*Open that return first/,
+    ],
     // Recorded as filed: its figures, and nothing is asked about them.
     [
       {
