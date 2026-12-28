@@ -440,12 +440,25 @@ test('VAT in the cost: the price, and no word on what is owed', async (t) => {
     ],
     '2026-08-06'
   );
+  // Held on an old account until payment: VAT too, and not what is owed.
+  await c.bill(
+    [
+      [
+        [
+          ['IN', 10, '1331'],
+          ['OUT', -10],
+        ],
+      ],
+    ],
+    '2026-08-07'
+  );
   const { rows, elsewhere, note } = await c.list('08');
   t.deepEqual(
     rows,
     [
       [1_000_000, 100_000],
       [1_000_000, 80_000],
+      [1_000_000, 100_000],
     ],
     'each has its price, also with tax on the old 1331'
   );

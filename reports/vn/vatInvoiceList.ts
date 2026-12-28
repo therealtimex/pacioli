@@ -526,10 +526,11 @@ export async function getVatInvoiceList(
     // Issue 287: nothing went to 133, nor is held for it; the VAT is what the
     // bill's own rows say.
     const vatInCost = record.vatPostedTo === 'Cost';
+    let inLines = new Set<number>();
     if (vatInCost) {
-      const rows = (await vatInCostOf(invoice))?.rows ?? new Set<number>();
+      inLines = (await vatInCostOf(invoice))?.rows ?? inLines;
       vat = ((invoice.taxes ?? []) as Doc[])
-        .filter((_, i) => rows.has(i))
+        .filter((_, i) => inLines.has(i))
         .reduce((sum, row) => {
           const amount = row.amount as Money;
           return sum.add(
@@ -641,7 +642,8 @@ export async function getVatInvoiceList(
               !readHere.has(account) &&
               !(owes && owedOn.has(account)) &&
               (await input.mayBeVat!(account)),
-            owes
+            owes,
+            inLines
           )
         : new Map<string, Money>();
     const elsewhere = await unreadOf();
@@ -989,7 +991,9 @@ async function unreadTaxesOf(
   ledger: LedgerSides,
   figure: DocumentVnd | undefined,
   isUnread: (account: string) => Promise<boolean>,
-  owes = false
+  owes = false,
+  /** Tax rows that are in the bill's lines, by index: read already. */
+  inLines = new Set<number>()
 ): Promise<Map<string, Money>> {
   const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
   const posted = invoice.isMultiCurrency
@@ -997,6 +1001,7 @@ async function unreadTaxesOf(
     : null;
   const taxes = new Map<string, Money>();
   for (const [j, row] of ((invoice.taxes ?? []) as Doc[]).entries()) {
+    if (inLines.has(j)) continue;
     const account = String(row.account);
     const rate = Number(row.rate);
     if (!(owes ? rate < 0 : rate > 0) || !(await isUnread(account))) continue;
