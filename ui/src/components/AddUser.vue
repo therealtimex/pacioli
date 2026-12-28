@@ -7,13 +7,13 @@
  * viewer nor a cashier through.
  */
 import { computed, ref } from 'vue';
+import { isCloudHost } from '../lib/cloudHost';
 import { ownerAct } from '../lib/companies';
 import { NAME_MAX, nameIssue } from '../lib/credentials';
 import { focusAfter } from '../lib/focusHeading';
 import { detailsOf } from '../lib/ownerAccount';
 import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t } from '../lib/session';
-import { placeOf } from '../lib/signin';
 import { api, handleError, token } from '../lib/useApi';
 import type { MadeUser, PasswordRole, UserRole } from '../lib/users';
 import Alert from './ui/Alert.vue';
@@ -48,12 +48,7 @@ const nameError = computed(() => {
   const key = tried.value ? nameIssue(fullName.value) : null;
   return key ? t(key) : isTaken.value ? t('users.add.taken') : '';
 });
-const isCloud = computed(
-  () =>
-    placeOf(
-      props.hostname ?? globalThis.window?.location?.hostname ?? 'localhost'
-    ) === 'cloud'
-);
+const isCloud = computed(() => isCloudHost(props.hostname));
 
 async function add() {
   if (busy.value || role.value === 'approver') return;

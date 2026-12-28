@@ -260,6 +260,8 @@ export const WHO = [
   'closedBy',
   'discardedBy',
 ];
+/** Kept on a till session as it is sent: there as Settings has it. */
+const KEPT_AT_TILL = ['openedBy', 'closedBy', 'discardedBy'];
 
 /** Who acts is the owner in person: no Delegate, and nobody else's name. */
 async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {
@@ -276,8 +278,10 @@ async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {
   );
   if (!given.length) return;
   const name = await ownerName(fyo);
-  if (given.every((v) => typeof v === 'string' && samePrincipal(name, v)))
+  if (given.every((v) => typeof v === 'string' && samePrincipal(name, v))) {
+    for (const field of KEPT_AT_TILL) if (its[field]) its[field] = name;
     return;
+  }
   const error = new AgentToolError(
     'APPROVER_NAME_MISMATCH',
     `This browser is signed in as ${

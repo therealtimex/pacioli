@@ -5,9 +5,9 @@
  * it is read out in person or by phone; there is no button that copies it.
  */
 import { computed } from 'vue';
+import { isCloudHost } from '../lib/cloudHost';
 import { when } from '../lib/format';
 import { t } from '../lib/session';
-import { placeOf } from '../lib/signin';
 import type { MadeUser } from '../lib/users';
 import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
@@ -16,12 +16,7 @@ import Notice from './ui/Notice.vue';
 const props = defineProps<{ made: MadeUser | null; hostname?: string }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
 const blocks = computed(() => props.made?.passphrase.split('-') ?? []);
-const isCloud = computed(
-  () =>
-    placeOf(
-      props.hostname ?? globalThis.window?.location?.hostname ?? 'localhost'
-    ) === 'cloud'
-);
+const isCloud = computed(() => isCloudHost(props.hostname));
 </script>
 
 <template>

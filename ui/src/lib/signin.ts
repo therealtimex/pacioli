@@ -1,3 +1,5 @@
+import { isCloudHost } from './cloudHost';
+
 /**
  * Where the approver token is, for the sign-in page (GET /api/sign-in-help).
  * The server names the token FILE it read, never the token. The page shows
@@ -33,7 +35,7 @@ export type SignInPlace = 'here' | 'cloud' | 'elsewhere';
 export function placeOf(hostname: string): SignInPlace {
   if (/^(localhost|.+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/i.test(hostname))
     return 'here';
-  return /.\.cloud\.realtimex\.ai$/i.test(hostname) ? 'cloud' : 'elsewhere';
+  return isCloudHost(hostname) ? 'cloud' : 'elsewhere';
 }
 
 export type ClipboardOs = 'macos' | 'linux' | 'windows';
