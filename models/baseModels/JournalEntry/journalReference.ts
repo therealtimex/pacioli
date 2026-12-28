@@ -74,6 +74,10 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { foreignInvoicePosition } from '../Invoice/foreignInvoice';
 import {
+  leftBesideOldPayments,
+  paidByOld,
+} from '../Invoice/oldForeignPayments';
+import {
   ExceedsOutstanding,
   outstandingKey,
   PendingOutstanding,
@@ -553,6 +557,28 @@ export async function validateJournalReferences(
     const owed = position?.foreign ?? fyo.pesa(0);
     const label = `${entry.name ?? 'Journal entry'}: its lines against ${name}`;
     const currency = position?.currency ?? '';
+    // Issue 432: paid in Frappe Books, which the position doesn't count. Only
+    // one with nothing left is refused: what is left of one paid in part is an
+    // estimate.
+    const old = await leftBesideOldPayments(fyo, schemaName, name, position);
+    if (owed.isPositive() && old?.foreign.isZero()) {
+      const error = new JournalReferenceError(
+        'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
+        `${label} settle ${currency} ${amount.round(2)}, but ` +
+          `${paidByOld(fyo, name, old)}.`
+      );
+      error.exceeds = {
+        invoice: name,
+        amount: `${currency} ${amount.round(2)}`,
+        owes: `${currency} ${old.foreign.round(2)}`,
+        nothingLeft: true,
+        oldPayments: old.payments,
+        currency,
+        takes: amount.store,
+        left: old.foreign.store,
+      };
+      throw error;
+    }
     if (!owed.isPositive() || amount.gt(owed)) {
       const error = new JournalReferenceError(
         'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
@@ -570,11 +596,14 @@ export async function validateJournalReferences(
       };
       throw error;
     }
-    if (!partial && amount.lt(owed)) {
+    // What is left beside old payments settles it too.
+    if (!partial && amount.lt(old?.foreign ?? owed)) {
       throw new JournalReferenceError(
         'JOURNAL_REFERENCE_PARTIAL',
         `${label} settle ${currency} ${amount.round(2)}, less than its ` +
-          `outstanding ${currency} ${owed.round(2)}, and partial payments ` +
+          `outstanding ${currency} ${(old?.foreign ?? owed).round(
+            2
+          )}, and partial payments ` +
           `are off. Settle the outstanding exactly, or enable partial payments.`
       );
     }

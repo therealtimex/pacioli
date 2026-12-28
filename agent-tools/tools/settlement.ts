@@ -63,6 +63,7 @@ import {
 import { InferShape, s, writeFields } from '../spec';
 import { moneyTooPrecise } from '../paymentPrecision';
 import { requireRoundOffAccount, withCountsAsPaid } from '../countsAsPaid';
+import { withForeignPaidBefore } from '../foreignPaidBefore';
 import { atMostHalfAUnit } from 'models/baseModels/Invoice/heldTax';
 import {
   paysInFull,
@@ -511,6 +512,10 @@ export const createDraftSettlementTool: WriteTool = {
       result: {
         ...(await serializeJournalEntry(fyo, doc)),
         ...(await withCountsAsPaid(fyo, { schemaName: JOURNAL_ENTRY, name })),
+        ...(await withForeignPaidBefore(fyo, {
+          schemaName: JOURNAL_ENTRY,
+          name,
+        })),
         settles: settles.map((x) => ({
           schemaName: x.schemaName,
           name: x.name,

@@ -41,6 +41,7 @@ import {
 import { Fyo } from 'fyo';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { leftOutViews } from '../foreignPaidBefore';
 import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { RevaluationRate } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -807,7 +808,7 @@ export const createDraftRevaluationTool: WriteTool = {
   name: 'create_draft_revaluation',
   kind: 'write',
   description:
-    "Create the DRAFT year-end revaluation of foreign-currency accounts and, with invoices: true, of open foreign-currency invoices (core's revalueForeignCurrencyAccounts): for each account with a balance (and each invoice with something owed at the date), round(foreign amount × closing rate for its side) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. The core rebuilds the draft at submit: if the books moved since it was drafted (another revaluation, a receipt or payment on the account), it is refused as stale (BUSINESS_RULE_VIOLATION, fxCode REVALUATION_STALE) and stays a draft; then draft it again with a new idempotencyKey and approve the new draft. See JOURNAL_RECIPES.md.",
+    "Create the DRAFT year-end revaluation of foreign-currency accounts and, with invoices: true, of open foreign-currency invoices (core's revalueForeignCurrencyAccounts): for each account with a balance (and each invoice with something owed at the date), round(foreign amount × closing rate for its side) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). `leftOut` (only when there are any, also without a draft) lists invoices with a payment that Frappe Books recorded without the foreign amount: the draft has no line for them; tell the Human each `note`, for their accountant. Posts nothing: request_approval, then submit_document. The core rebuilds the draft at submit: if the books moved since it was drafted (another revaluation, a receipt or payment on the account), it is refused as stale (BUSINESS_RULE_VIOLATION, fxCode REVALUATION_STALE) and stays a draft; then draft it again with a new idempotencyKey and approve the new draft. See JOURNAL_RECIPES.md.",
   input: revaluationInput,
   async run(ctx, args: RevaluationArgs, call) {
     const { fyo } = ctx;
@@ -898,6 +899,7 @@ export const createDraftRevaluationTool: WriteTool = {
             ...vndRateView(fyo, l.currency, l.rate),
           })),
           net: out.net,
+          ...leftOutViews(fyo, out.leftOut),
           drafts: [],
         },
         reference: null,
@@ -918,6 +920,7 @@ export const createDraftRevaluationTool: WriteTool = {
           ...vndRateView(fyo, l.currency, l.rate),
         })),
         net: out.net,
+        ...leftOutViews(fyo, out.leftOut),
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },

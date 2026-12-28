@@ -10002,6 +10002,8 @@ export default language({
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
+    'close.rates.accountant': 'Faktury do pokazania księgowemu: {count}. Przeszacowanie je pomija, a lista podaje powód przy każdej. Nie proś agenta o ich przeszacowanie.',
+    'close.rates.forTheRest': 'Dla pozostałych pozycji na liście:',
     'close.rates.owes': '{amount} długu',
     'close.rates.locked': 'Księgi są zamknięte do {lock}, więc teraz nie można zaksięgować niczego z datą {date}.',
     'close.rates.helpLocked': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie otwórz księgi ponownie do daty sprzed {date}, na dole tej strony, a potem poproś agenta o przeszacowanie.',
@@ -12353,6 +12355,42 @@ export default language({
       '{amount} odpisuje się na konto {account}, więc księgi pokażą, że firma jest winna innym o tyle mniej, niż jest naprawdę.',
     'writeOffOnto.next':
       'Zanim zatwierdzisz, zapytaj księgowego, którego konta kosztów lub przychodów użyć. Agent je ustawi i ponownie poprosi o zatwierdzenie.',
+    'foreignPaidBefore.tooMuch.title':
+      'To może być więcej, niż pozostało do zapłaty',
+    'foreignPaidBefore.tooMuch.line':
+      'Na {invoice} pozostało około {left} według kursu faktury: Frappe Books zapisał {payments} bez kwoty w {currency}. Ta płatność jest o {more} wyższa.',
+    'foreignPaidBefore.tooMuch.next':
+      'Zatwierdź tylko wtedy, gdy bank lub druga strona potwierdza, że tyle jeszcze pozostało do zapłaty.',
+    'foreignPaidBefore.leftOut.title':
+      'Ta wycena pomija niektóre faktury',
+    'foreignPaidBefore.leftOut.part':
+      '{invoice}: Frappe Books zapisał {payments} bez kwoty w {currency}. Pozostało około {left}, a w księgach jest {bookValue}.',
+    'foreignPaidBefore.leftOut.paid':
+      '{invoice} jest zapłacona.',
+    'foreignPaidBefore.counted.gain':
+      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo zysku.',
+    'foreignPaidBefore.counted.loss':
+      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo straty.',
+    'foreignPaidBefore.later.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
+    'foreignPaidBefore.later.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
+    'foreignPaidBefore.mixed.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
+    'foreignPaidBefore.mixed.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
+    'foreignPaidBefore.atRates.gain':
+      'Przy tych kursach to około {amount} zysku.',
+    'foreignPaidBefore.atRates.loss':
+      'Przy tych kursach to około {amount} straty.',
+    'foreignPaidBefore.inAll.gain':
+      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} zysku.',
+    'foreignPaidBefore.inAll.loss':
+      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} straty.',
+    'foreignPaidBefore.leftOut.next':
+      'Pokaż to księgowemu przed zamknięciem roku.',
+    'foreignPaidBefore.close':
+      'Wycena ją pomija. Pokaż to księgowemu.',
     'depreciationLeftOut.title':
       'Ta amortyzacja pomija część środków trwałych',
     'depreciationLeftOut.missing':

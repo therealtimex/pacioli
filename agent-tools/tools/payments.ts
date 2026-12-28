@@ -43,6 +43,7 @@ import { documentHash } from '../approvals';
 import { withCashCost } from '../notByBank';
 import { withWriteOffOnto } from '../writeOffOnto';
 import { requireRoundOffAccount, withCountsAsPaid } from '../countsAsPaid';
+import { withForeignPaidBefore } from '../foreignPaidBefore';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { paysInFull } from 'models/baseModels/Payment/paidInFull';
 import {
@@ -81,6 +82,7 @@ import {
   isForeignCurrencyDoc,
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
+import { leftBesideOldPayments, paidByOld } from 'models/baseModels/Invoice/oldForeignPayments';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import {
   remarkAmount,
@@ -1020,6 +1022,8 @@ async function foreignDraftResult(fyo: Fyo, doc: Doc, args: Input) {
       outstandingAmount: moneyToString(fyo.pesa(String(invoice?.outstandingAmount ?? 0))),
       foreignOutstanding: position ? moneyToString(position.foreign) : null,
     },
+    // Issue 432: more than about what is left; never a refusal.
+    ...(await withForeignPaidBefore(fyo, { schemaName: JOURNAL_ENTRY, name: doc.name as string })),
     postedToLedger: false,
   };
 }
@@ -1060,15 +1064,21 @@ async function foreignSettlement(
   }
   const position = await foreignInvoicePosition(fyo, args.invoiceType, args.invoice);
   if (position && invoice.submitted && !invoice.cancelled) {
+    // Issue 432: a payment from Frappe Books isn't in the position. Paid in
+    // full, nothing is owed; paid in part, what is left is an estimate, so it
+    // is no limit.
+    const old = await leftBesideOldPayments(fyo, args.invoiceType, args.invoice, position);
     const owed = position.foreign;
-    if (!owed.isPositive()) {
+    if (owed.isPositive() && old?.foreign.isZero()) {
+      issues.push({ field: 'invoice', message: `${paidByOld(fyo, args.invoice, old)}; nothing is left to pay` });
+    } else if (!owed.isPositive()) {
       issues.push({ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" has nothing outstanding` });
     } else if (amount.gt(owed)) {
       issues.push({ field: 'amount', message: `${currency} ${args.amount} exceeds the outstanding ${currency} ${moneyToString(owed)} of ${args.invoice}` });
-    } else if (amount.lt(owed) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
+    } else if (amount.lt(old?.foreign ?? owed) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
       issues.push({
         field: 'amount',
-        message: `${currency} ${args.amount} is less than the outstanding ${currency} ${moneyToString(owed)} (a partial payment) but partial payments are disabled; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding`,
+        message: `${currency} ${args.amount} is less than the outstanding ${currency} ${moneyToString(old?.foreign ?? owed)} (a partial payment) but partial payments are disabled; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding`,
       });
     }
   }

@@ -118,7 +118,13 @@ function leftWords(r: {
   owes: string;
   isReturn?: boolean;
   refund?: boolean;
+  oldPayments?: string[];
 }): string {
+  if (r.oldPayments)
+    return (
+      'which owes nothing more, with what Frappe Books recorded on it ' +
+      `(${r.oldPayments.join(', ')})`
+    );
   if (r.refund)
     return r.nothingLeft
       ? 'of which nothing is left to tie'

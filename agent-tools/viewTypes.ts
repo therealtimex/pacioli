@@ -1321,6 +1321,8 @@ export interface ApprovalView extends RulesView {
   writeOffOnto?: WriteOffOntoView;
   /** Issue 420: it pays an invoice in full but for a rounding. Display only. */
   countsAsPaid?: CountsAsPaidView;
+  /** Issue 432: Frappe Books recorded a payment on its foreign invoice. Display only. */
+  foreignPaidBefore?: ForeignPaidBeforeView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
   /**
@@ -2011,6 +2013,42 @@ export interface WriteOffOntoView {
   tooHigh: boolean;
   /** For the agent. */
   note: string;
+}
+
+/** Issue 432: foreign invoices with a payment that Frappe Books recorded. */
+export interface ForeignPaidBeforeView {
+  /** The entry pays more than about what is left, in `currency`. */
+  tooMuch: {
+    schemaName: string;
+    name: string;
+    currency: string;
+    payments: string[];
+    left: string;
+    more: string;
+    /** For the agent. */
+    note: string;
+  }[];
+  /** Year-end rates have no line for these. */
+  leftOut: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    payments: string[];
+    /** About what is owed in `currency`; 0 when paid. */
+    owed: string;
+    bookValue: string;
+    /** What a line would book: a gain positive. */
+    gain?: string;
+    /** Rates posted before that counted what was paid. */
+    countedBefore?: {
+      dates: string[];
+      tooMuchGain: string;
+      paid: 'before' | 'after' | 'mixed';
+      payments: string[];
+    };
+    note: string;
+  }[];
 }
 
 /** Issue 420: invoices that the nearest whole amount pays in full. */

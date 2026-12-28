@@ -9315,6 +9315,8 @@ export default language({
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
     'close.rates.see': 'Xem danh sách',
     'close.rates.help': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy nhờ agent của bạn đánh giá lại.',
+    'close.rates.accountant': 'Số hóa đơn cần cho kế toán xem: {count}. Đánh giá lại bỏ qua các hóa đơn này, và danh sách nêu lý do cho từng hóa đơn. Đừng nhờ agent đánh giá lại chúng.',
+    'close.rates.forTheRest': 'Với các mục còn lại trong danh sách:',
     'close.rates.owes': '{amount} còn nợ',
     'close.rates.locked': 'Sổ đã khóa đến hết ngày {lock}, nên hiện không thể ghi sổ bút toán nào ngày {date}.',
     'close.rates.helpLocked': 'Không tìm thấy bút toán đánh giá lại ngày {date} cho các số dư này, hoặc chúng đã thay đổi sau bút toán đó. Nếu tỷ giá không thay đổi thì không cần làm gì. Nếu có, hãy mở lại sổ về một ngày trước {date} ở cuối trang này, rồi nhờ agent của bạn đánh giá lại.',
@@ -11564,6 +11566,42 @@ export default language({
       '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ người khác ít hơn thực tế đúng bằng số này.',
     'writeOffOnto.next':
       'Trước khi duyệt, hãy hỏi kế toán nên dùng tài khoản chi phí hay thu nhập nào. Trợ lý sẽ đặt tài khoản đó rồi xin bạn duyệt lại.',
+    'foreignPaidBefore.tooMuch.title':
+      'Khoản này có thể nhiều hơn số còn nợ',
+    'foreignPaidBefore.tooMuch.line':
+      '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Khoản này vượt số đó {more}.',
+    'foreignPaidBefore.tooMuch.next':
+      'Chỉ duyệt nếu ngân hàng hoặc bên kia cho thấy vẫn còn nợ đúng số này.',
+    'foreignPaidBefore.leftOut.title':
+      'Lần đánh giá lại này bỏ qua một số hóa đơn',
+    'foreignPaidBefore.leftOut.part':
+      '{invoice}: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Còn khoảng {left} chưa thanh toán, và trên sổ đang ghi {bookValue}.',
+    'foreignPaidBefore.leftOut.paid':
+      '{invoice} đã được thanh toán.',
+    'foreignPaidBefore.counted.gain':
+      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} lãi chênh lệch tỷ giá.',
+    'foreignPaidBefore.counted.loss':
+      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} lỗ chênh lệch tỷ giá.',
+    'foreignPaidBefore.later.gain':
+      'Sổ sách vẫn còn {amount} lãi chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} trả sau đó. Khoản này thuộc về năm thanh toán.',
+    'foreignPaidBefore.later.loss':
+      'Sổ sách vẫn còn {amount} lỗ chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} trả sau đó. Khoản này thuộc về năm thanh toán.',
+    'foreignPaidBefore.mixed.gain':
+      'Sổ sách vẫn còn {amount} lãi chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} đã trả. Hãy so các ngày: khoản này có thể thuộc về nhiều năm.',
+    'foreignPaidBefore.mixed.loss':
+      'Sổ sách vẫn còn {amount} lỗ chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} đã trả. Hãy so các ngày: khoản này có thể thuộc về nhiều năm.',
+    'foreignPaidBefore.atRates.gain':
+      'Theo tỷ giá này, lãi chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.atRates.loss':
+      'Theo tỷ giá này, lỗ chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.inAll.gain':
+      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lãi chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.inAll.loss':
+      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lỗ chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.leftOut.next':
+      'Hãy cho kế toán xem trước khi khóa sổ năm.',
+    'foreignPaidBefore.close':
+      'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'depreciationLeftOut.title':
       'Bút toán khấu hao này còn thiếu tài sản',
     'depreciationLeftOut.missing':

@@ -48,6 +48,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { atStoredRate, divisorOf, rateString, toBooks } from './bookRate';
+import { leftBesideOldPayments } from './oldForeignPayments';
 
 export class ForeignInvoiceError extends ValidationError {
   code: string;
@@ -343,6 +344,27 @@ export async function validateForeignInvoice(doc: InvoiceLike) {
       ].join(', ')} already settled in part or revalued. A credit note on ` +
         `a foreign invoice is possible only before any settlement or ` +
         `revaluation; settle the rest instead.`
+    );
+  }
+
+  // Issue 432: one that Frappe Books recorded has settled it too.
+  const old = await leftBesideOldPayments(
+    fyo,
+    doc.schemaName,
+    against,
+    await foreignInvoicePosition(fyo, doc.schemaName, against)
+  );
+  if (old) {
+    throw new ForeignInvoiceError(
+      'FOREIGN_RETURN_AFTER_SETTLEMENT',
+      `${label} returns ${against}, on which Frappe Books recorded a ` +
+        `payment (${old.payments.join(', ')}). A credit note on a foreign ` +
+        `invoice is possible only before any payment. ${
+          old.foreign.isZero()
+            ? 'Ask the accountant how to record the return.'
+            : 'Settle the rest instead, or ask the accountant how to record ' +
+              'the return.'
+        }`
     );
   }
 }

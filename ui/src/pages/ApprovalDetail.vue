@@ -118,6 +118,7 @@ import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
+import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -1859,6 +1860,12 @@ const ratesAbove = computed(
             <CountsAsPaidNotice
               v-if="!approval.decision && !reader && approval.countsAsPaid"
               :documents="[{ countsAsPaid: approval.countsAsPaid }]"
+            />
+            <ForeignPaidBeforeNotice
+              v-if="
+                !approval.decision && !reader && approval.foreignPaidBefore
+              "
+              :entries="[{ foreignPaidBefore: approval.foreignPaidBefore }]"
             />
             <WriteOffOntoNotice
               v-if="!approval.decision && !reader && approval.writeOffOnto"

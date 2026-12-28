@@ -11,10 +11,12 @@ import { computed, nextTick, ref } from 'vue';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
+import { leftOutLine } from '../lib/foreignPaidBefore';
 import type { PeriodCloseCheck } from '../lib/periodClose';
 import { isNamedApprover, t } from '../lib/session';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
+import LinkedText from './LinkedText.vue';
 import WholeText from './WholeText.vue';
 
 type List = 'accounts' | 'invoices';
@@ -32,6 +34,13 @@ const props = defineProps<{
 }>();
 const accounts = computed(() => props.yearEnd.foreignAccountsNotRevalued ?? []);
 const invoices = computed(() => props.yearEnd.foreignInvoicesNotRevalued ?? []);
+/** Issue 432: rates leave these out, so they go to the accountant instead. */
+const leftOut = computed(
+  () => invoices.value.filter((one) => one.leftOut).length
+);
+const others = computed(
+  () => accounts.value.length + invoices.value.length - leftOut.value
+);
 const all = ref({ accounts: false, invoices: false });
 const few = accounts.value.length + invoices.value.length <= FEW;
 const opened = ref({ accounts: few, invoices: few });
@@ -101,10 +110,20 @@ const entry = (schemaName: string, name: string) => ({
       <p v-if="lockedTo" class="text-sm" data-test="year-end-locked">
         <WholeText :text="t('close.rates.locked', vars)" />
       </p>
-      <p class="text-sm">
+      <p v-if="leftOut" class="text-sm" data-test="year-end-accountant">
+        {{ t('close.rates.accountant', { count: String(leftOut) }) }}
+      </p>
+      <p v-if="others" class="text-sm" data-test="year-end-help">
+        <template v-if="leftOut">{{
+          `${t('close.rates.forTheRest')} `
+        }}</template>
         <WholeText :text="t(help, vars)" />
       </p>
-      <p v-if="closedEntries" class="text-sm" data-test="year-end-closed">
+      <p
+        v-if="closedEntries && others"
+        class="text-sm"
+        data-test="year-end-closed"
+      >
         {{ t('close.rates.closingAgain') }}
       </p>
     </div>
@@ -213,6 +232,14 @@ const entry = (schemaName: string, name: string) => ({
               :data-label="t('doc.col.party')"
             >
               {{ i.party }}
+              <p
+                v-if="i.leftOut"
+                class="mt-1 text-sm"
+                data-test="year-end-left-out"
+              >
+                <LinkedText v-bind="leftOutLine(i.leftOut, currency, t)" />
+                {{ t('foreignPaidBefore.close') }}
+              </p>
             </td>
             <td class="num" role="cell" :data-label="t('close.rates.owed')">
               {{ amt(i.owed, i.currency) }} {{ i.currency }}

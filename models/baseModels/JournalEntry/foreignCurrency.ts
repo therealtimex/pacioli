@@ -54,10 +54,16 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { inRequest, keptInRequest } from 'models/requestReads';
 import {
   foreignInvoicePosition,
+  InvoicePosition,
   isForeignCurrencyDoc,
   laterDocumentsOf,
   PendingSettlement,
 } from 'models/baseModels/Invoice/foreignInvoice';
+import {
+  leftBesideOldPayments,
+  oldForeignPayments,
+  revaluationsOf,
+} from 'models/baseModels/Invoice/oldForeignPayments';
 import {
   atStoredRate,
   divisorOf,
@@ -1497,7 +1503,40 @@ export interface RevaluationLine {
   difference: string;
 }
 
+/**
+ * Issue 432: an open foreign invoice that year-end rates leave out, as Frappe
+ * Books recorded a payment on it without the foreign amount. The accountant
+ * decides about it; the figures are for them, at the invoice's own rate.
+ */
+export interface LeftOutInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  currency: string;
+  /** The payments Frappe Books recorded, by name. */
+  payments: string[];
+  /** About what is still owed at the date, in its currency; 0 when paid. */
+  owed: string;
+  /** The book value left at the date, positive while owed. */
+  bookValue: string;
+  /** With the rates given: what a line would book, a gain positive. */
+  gain?: string;
+  /**
+   * What rates posted before still have in the books for the part paid by
+   * `payments`. `paid` before those rates: they counted it as open; after
+   * them: they were right on their day; `mixed`: neither for all of them.
+   */
+  countedBefore?: {
+    dates: string[];
+    tooMuchGain: string;
+    paid: 'before' | 'after' | 'mixed';
+    payments: string[];
+  };
+}
+
 export interface RevaluationResult {
+  /** Issue 432: not in the draft; absent with none. */
+  leftOut?: LeftOutInvoice[];
   /** The draft journal entry, or null when nothing changes. */
   journalEntry: string | null;
   lines: RevaluationLine[];
@@ -1521,11 +1560,16 @@ export async function revalueForeignCurrencyAccounts(
   fyo: Fyo,
   input: RevaluationInput
 ): Promise<RevaluationResult> {
-  const { date, lines, rows, net } = await buildRevaluation(fyo, input);
+  const { date, lines, rows, net, leftOut } = await buildRevaluation(
+    fyo,
+    input
+  );
   const base = companyCurrency(fyo);
+  const beside = leftOut.length ? { leftOut } : {};
   if (!rows.length) {
     return {
       journalEntry: null,
+      ...beside,
       lines,
       net: net.round(currencyDecimals(base)),
     };
@@ -1576,6 +1620,7 @@ export async function revalueForeignCurrencyAccounts(
   await entry.sync();
   return {
     journalEntry: entry.name!,
+    ...beside,
     lines,
     net: net.round(currencyDecimals(base)),
   };
@@ -1936,6 +1981,8 @@ export interface UnrevaluedInvoice {
   currency: string;
   /** Still owed at the date, in its currency. */
   owed: string;
+  /** Issue 432: rates leave it out; what to tell the accountant. */
+  leftOut?: LeftOutInvoice;
 }
 
 /**
@@ -1977,9 +2024,20 @@ export async function foreignInvoicesNotRevalued(
     }
   }
 
-  const out: UnrevaluedInvoice[] = [];
+  const leftOut = await leftOutOfRevaluation(fyo, { date });
+  const out: UnrevaluedInvoice[] = leftOut.told.map((one) => ({
+    schemaName: one.schemaName,
+    name: one.name,
+    party: one.party,
+    currency: one.currency,
+    owed: one.owed,
+    leftOut: one,
+  }));
   for (const invoice of await openForeignInvoices(fyo, date, base)) {
-    if (named.has(invoice.name)) {
+    if (
+      named.has(invoice.name) ||
+      leftOut.names.has(`${invoice.schemaName}:${invoice.name}`)
+    ) {
       continue;
     }
     const position = await foreignInvoicePosition(
@@ -2010,6 +2068,110 @@ export async function foreignInvoicesNotRevalued(
   return out;
 }
 
+/** What to tell of an invoice left out; null when there is nothing to. */
+async function leftOutInvoice(
+  fyo: Fyo,
+  invoice: { schemaName: string; name: string; party: string },
+  position: InvoicePosition,
+  date: string,
+  rate?: string | number
+): Promise<LeftOutInvoice | null> {
+  const { schemaName, name, party } = invoice;
+  const all = await oldForeignPayments(fyo, schemaName, name);
+  const left = await leftBesideOldPayments(
+    fyo,
+    schemaName,
+    name,
+    position,
+    date
+  );
+  const foreign = left?.foreign ?? position.foreign;
+  const book = left?.base ?? position.base;
+  const decimals = currencyDecimals(companyCurrency(fyo));
+  const sales = schemaName === ModelNameEnum.SalesInvoice;
+  const gain = (m: Money) => (sales ? m : m.neg()).round(decimals);
+  const tooMuch = roundHalfAwayFromZero(
+    left?.revaluedTooMuch ?? fyo.pesa(0),
+    decimals
+  );
+  if (foreign.isZero() && tooMuch.isZero()) {
+    return null;
+  }
+  const dates = tooMuch.isZero()
+    ? []
+    : await revaluationsOf(fyo, schemaName, name, date);
+  const days = left?.days ?? [];
+  return {
+    schemaName,
+    name,
+    party,
+    currency: position.currency,
+    payments: all!.payments,
+    owed: foreign.round(currencyDecimals(position.currency)),
+    bookValue: book.round(decimals),
+    ...(rate !== undefined && Number(rate) > 0 && !foreign.isZero()
+      ? { gain: gain(toBooks(foreign, rate, decimals).sub(book)) }
+      : {}),
+    ...(tooMuch.isZero()
+      ? {}
+      : {
+          countedBefore: {
+            dates,
+            tooMuchGain: gain(tooMuch),
+            paid:
+              days[days.length - 1] <= dates[0]
+                ? 'before'
+                : days[0] > dates[dates.length - 1]
+                ? 'after'
+                : 'mixed',
+            payments: left!.payments,
+          },
+        }),
+  };
+}
+
+/**
+ * The open foreign invoices that year-end rates leave out: those with a
+ * payment from Frappe Books, also one dated after `date`, as it can't be
+ * cancelled and posted again. `told`: those there is something to say of.
+ */
+export async function leftOutOfRevaluation(
+  fyo: Fyo,
+  input: { date: string; rates?: RevaluationInput['rates'] }
+): Promise<{ names: Set<string>; told: LeftOutInvoice[] }> {
+  const { date } = input;
+  const names = new Set<string>();
+  const told: LeftOutInvoice[] = [];
+  for (const invoice of await openForeignInvoices(
+    fyo,
+    date,
+    companyCurrency(fyo)
+  )) {
+    const { schemaName, name } = invoice;
+    if (!(await oldForeignPayments(fyo, schemaName, name))) {
+      continue;
+    }
+    names.add(`${schemaName}:${name}`);
+    const position = await foreignInvoicePosition(
+      fyo,
+      schemaName,
+      name,
+      undefined,
+      [],
+      date
+    );
+    if (!position) {
+      continue;
+    }
+    const side =
+      schemaName === ModelNameEnum.SalesInvoice ? 'receivable' : 'payable';
+    const rate = rateFor(input.rates?.[position.currency], side);
+    const one = await leftOutInvoice(fyo, invoice, position, date, rate);
+    if (one) told.push(one);
+  }
+  return { names, told };
+}
+
 async function buildRevaluation(
   fyo: Fyo,
   input: RevaluationInput,
@@ -2019,6 +2181,7 @@ async function buildRevaluation(
   lines: RevaluationLine[];
   rows: DocValueMap[];
   net: Money;
+  leftOut: LeftOutInvoice[];
 }> {
   const date = toCalendarDate(input.date);
   if (!date) {
@@ -2077,6 +2240,7 @@ async function buildRevaluation(
   }
 
   const lines: RevaluationLine[] = [];
+  const leftOut: LeftOutInvoice[] = [];
   const rows: DocValueMap[] = [];
   let net = fyo.pesa(0);
   for (const account of targets) {
@@ -2137,7 +2301,12 @@ async function buildRevaluation(
   // does not. Signed like an account (debit positive), so the rest is the
   // account revaluation's.
   if (input.invoices) {
+    const out = await leftOutOfRevaluation(fyo, { date, rates: input.rates });
+    leftOut.push(...out.told);
     for (const invoice of await openForeignInvoices(fyo, date, base)) {
+      if (out.names.has(`${invoice.schemaName}:${invoice.name}`)) {
+        continue;
+      }
       const sales = invoice.schemaName === ModelNameEnum.SalesInvoice;
       const position = await foreignInvoicePosition(
         fyo,
@@ -2230,7 +2399,7 @@ async function buildRevaluation(
   }
 
   if (!rows.length) {
-    return { date, lines, rows, net };
+    return { date, lines, rows, net, leftOut };
   }
 
   // Close this revaluation's 4131 into 515 / 635.
@@ -2264,5 +2433,5 @@ async function buildRevaluation(
     );
   }
 
-  return { date, lines, rows, net };
+  return { date, lines, rows, net, leftOut };
 }

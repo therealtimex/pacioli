@@ -9511,6 +9511,8 @@ export default language({
     'close.rates.title': 'Balances in another currency to check: {count}',
     'close.rates.see': 'See them',
     'close.rates.help': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, ask your agent to revalue them.',
+    'close.rates.accountant': 'Invoices to show your accountant: {count}. Rates leave them out, and the list says why for each. Don’t ask your agent to revalue them.',
+    'close.rates.forTheRest': 'For everything else in the list:',
     'close.rates.owes': '{amount} owed',
     'close.rates.locked': 'The books are closed up to {lock}, so nothing dated {date} can be posted now.',
     'close.rates.helpLocked': 'No revaluation dated {date} was found for these, or they changed after it. If an exchange rate hasn’t changed, there’s nothing to do. Otherwise, reopen the books to a date before {date}, at the bottom of this page, then ask your agent to revalue them.',
@@ -11789,6 +11791,42 @@ export default language({
       '{amount} is written off onto {account}, so you would seem to owe others that much less than you do.',
     'writeOffOnto.next':
       'Before you approve, ask your accountant which expense or income account to use. Your agent sets it and asks you again.',
+    'foreignPaidBefore.tooMuch.title':
+      'This may be more than is still owed',
+    'foreignPaidBefore.tooMuch.line':
+      'About {left} is still open on {invoice}, at the invoice’s own rate: Frappe Books recorded {payments} without the amount in {currency}. This pays {more} more.',
+    'foreignPaidBefore.tooMuch.next':
+      'Approve it only if your bank or the other side shows that so much is still owed.',
+    'foreignPaidBefore.leftOut.title':
+      'These rates leave invoices out',
+    'foreignPaidBefore.leftOut.part':
+      '{invoice}: Frappe Books recorded {payments} without the amount in {currency}. About {left} is still open, and {bookValue} is in the books for it.',
+    'foreignPaidBefore.leftOut.paid':
+      '{invoice} is paid.',
+    'foreignPaidBefore.counted.gain':
+      'The rates of {dates} counted what was already paid, so {amount} of gain too much is in the books.',
+    'foreignPaidBefore.counted.loss':
+      'The rates of {dates} counted what was already paid, so {amount} of loss too much is in the books.',
+    'foreignPaidBefore.later.gain':
+      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
+    'foreignPaidBefore.later.loss':
+      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
+    'foreignPaidBefore.mixed.gain':
+      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
+    'foreignPaidBefore.mixed.loss':
+      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
+    'foreignPaidBefore.atRates.gain':
+      'At these rates it is about {amount} of gain.',
+    'foreignPaidBefore.atRates.loss':
+      'At these rates it is about {amount} of loss.',
+    'foreignPaidBefore.inAll.gain':
+      'With that put right, it is about {amount} of gain in all at these rates.',
+    'foreignPaidBefore.inAll.loss':
+      'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.leftOut.next':
+      'Show this to your accountant before you close the year.',
+    'foreignPaidBefore.close':
+      'Rates leave it out. Show your accountant.',
     'depreciationLeftOut.title':
       'Some assets are left out of this depreciation',
     'depreciationLeftOut.missing':
