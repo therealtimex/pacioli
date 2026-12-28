@@ -34,6 +34,13 @@ export const NOTE_WAITS_NEED = '0.4.72';
  */
 export const BY_NOTES_NEED = '0.4.74';
 
+/**
+ * Issue 379: the release that gives a receipt's units to a bill's lines by
+ * their price, at average cost. An older one would read them in the lines'
+ * order, and go on from there.
+ */
+export const BY_PRICE_NEED = '0.4.76';
+
 /** Never lowered: what was decided under the newer rules stays. */
 export async function needVersion(fyo: Fyo, release: string): Promise<void> {
   const rows = await fyo.db.getSingleValues({

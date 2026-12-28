@@ -260,6 +260,11 @@ export interface LotPart {
   inOrder?: true;
   /** Issue 346: the bill's line, on a bill beside another of its receipt. */
   line?: string;
+  /**
+   * Issue 379: on a bill's row: its lines were given their units by price. A
+   * bill without this, at average cost, gave them out in the lines' order.
+   */
+  byPrice?: true;
   /** Issue 337: a debit note's row that only moves value (noteSwaps.ts). */
   swap?: SwapMark;
   /** Issue 404: on a goods return's row with 0 units (averageRest.ts). */

@@ -54,15 +54,20 @@ const hasPart = async (invoice: Invoice, key: string) =>
 interface Prices {
   each: number[];
   units: number[];
-  /** Units of the line that told the price: its value was rounded once. */
+  /** The fewest units of a line at the price: its value was rounded once. */
   told?: number[];
 }
 
 const pricesOf = (lines: AverageLine[], came: Came[]): Prices => ({
   each: lines.map((l) => l.price),
   units: lines.map((l) => l.units),
-  told: lines.map(
-    (l) => came.find((c) => c.price === l.price)?.units ?? l.units
+  told: lines.map((l) =>
+    Math.min(
+      l.units,
+      ...came.flatMap((c) =>
+        c.price === l.price && c.units > 0 ? c.units : []
+      )
+    )
   ),
 });
 
