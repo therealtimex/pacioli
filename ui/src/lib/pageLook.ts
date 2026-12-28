@@ -33,6 +33,7 @@ export const READ_AGAIN: ReadonlySet<string> = new Set([
   ...['unit-ledger', 'assessments', 'delinquent-units', 'coop-members'],
   // Taxes
   ...['vat', 'purchase-vat', 'vat-return', 'gst-register', 'gst-f5-return'],
+  ...['customs', 'customs-declaration'],
   ...['pit-return', 'cit-quarters', 'cit-return', 'household'],
   ...['household-methods', 'revenue-tax', 'cooperative-revenue-tax'],
   ...['landlord', 'member-business', 'income-distribution', 'payroll-taxes'],
