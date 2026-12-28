@@ -116,6 +116,8 @@ export interface FiledLater {
   noDong?: string[];
   /** What `favour` and `against` are made of, for the owner to tick. */
   items: LateItem[];
+  /** On another return by the owner's answers, or never to be deducted. */
+  settled?: Both;
 }
 
 /** One thing that a line of a later return can be for. */
@@ -1504,7 +1506,12 @@ export async function laterOf(
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
   left.causes = onTwo(left.causes, every, filed);
-  const later = withHigher(one, { ...base, ...left, items }, books, filed);
+  const later = withHigher(
+    one,
+    { ...base, ...left, items, settled },
+    books,
+    filed
+  );
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -1594,6 +1601,7 @@ async function unrecordedLater(
                 ...(since.noDong ? { noDong: since.noDong } : {}),
                 ...left,
                 items,
+                settled,
               },
               books,
               filed

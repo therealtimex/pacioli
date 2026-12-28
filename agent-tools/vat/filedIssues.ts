@@ -3,6 +3,7 @@
  * recorded as filed (issue 403). `say` has the sentences for the page in its
  * languages, `message` is the English for the agent.
  */
+import { least } from '../contractorTaxPaid';
 import { formatUnits, Units, ZERO } from '../decimal';
 import { HeldPlace, lineOf } from './filedAnswers';
 import { Cause, FiledLater, Higher, LateItem, ROUNDING } from './filedLater';
@@ -120,15 +121,31 @@ const W: Record<string, Words> = {
     vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
     pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
   },
-  notThere37: {
-    en: 'By the figures that you recorded, the return for {period} doesn’t have this sale: {document}. Look at the return once more. If it isn’t there, ask your accountant soon.',
-    vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có khoản bán hàng này: {document}. Hãy xem lại tờ khai. Nếu không có, hãy sớm hỏi kế toán.',
-    pl: 'Według zapisanych kwot deklaracja za {period} nie zawiera tej sprzedaży: {document}. Sprawdź deklarację jeszcze raz. Jeśli jej tam nie ma, jak najszybciej zapytaj księgowego.',
+  notThere: {
+    en: 'By the figures that you recorded, the return for {period} doesn’t have {document}. Look at the return once more.',
+    vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có {document}. Hãy xem lại tờ khai.',
+    pl: 'Według zapisanych kwot w deklaracji za {period} nie ma {document}. Sprawdź deklarację jeszcze raz.',
   },
-  notThere38: {
-    en: 'By the figures that you recorded, the return for {period} doesn’t have this bill: {document}. Look at the return once more. If it isn’t there, change your answer.',
-    vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có hóa đơn mua hàng này: {document}. Hãy xem lại tờ khai. Nếu không có, hãy sửa câu trả lời.',
-    pl: 'Według zapisanych kwot deklaracja za {period} nie zawiera tej faktury zakupu: {document}. Sprawdź deklarację jeszcze raz. Jeśli jej tam nie ma, zmień odpowiedź.',
+  // Only the answer is wrong; and with more tax to pay, that return as well.
+  change38: {
+    en: 'If it isn’t there, change your answer.',
+    vi: 'Nếu không có, hãy sửa câu trả lời.',
+    pl: 'Jeśli tego tam nie ma, zmień odpowiedź.',
+  },
+  change37: {
+    en: 'If it isn’t there, change your answer and ask your accountant soon.',
+    vi: 'Nếu không có, hãy sửa câu trả lời và sớm hỏi kế toán.',
+    pl: 'Jeśli tego tam nie ma, zmień odpowiedź i jak najszybciej zapytaj księgowego.',
+  },
+  settled38: {
+    en: 'By your answers, another {settled} is on another return already, or can’t be deducted.',
+    vi: 'Theo câu trả lời của bạn, {settled} nữa đã có trên một tờ khai khác hoặc không được khấu trừ.',
+    pl: 'Według Twoich odpowiedzi kolejne {settled} jest już w innej deklaracji albo nie podlega odliczeniu.',
+  },
+  settled37: {
+    en: 'By your answers, another {settled} is on another return already.',
+    vi: 'Theo câu trả lời của bạn, {settled} nữa đã có trên một tờ khai khác.',
+    pl: 'Według Twoich odpowiedzi kolejne {settled} jest już w innej deklaracji.',
   },
   both38: {
     en: '{amount} for {period} was deducted twice: {document} is on the return for {first} and again on the return for {record}.',
@@ -359,10 +376,8 @@ function documentsOf(x: FiledLater, c: Cause): string {
 export function speaksAgainst(period: string, places: HeldPlace[]) {
   return places.map(({ of, way, vat, at }) => {
     const say = [
-      said(way === 'against' ? W.notThere37 : W.notThere38, {
-        period,
-        document: nameOf(of),
-      }),
+      said(W.notThere, { period, document: nameOf(of) }),
+      said(way === 'against' ? W.change37 : W.change38, {}),
     ];
     return { of, way, vat, at, say, message: saidInEnglish(say) };
   });
@@ -383,12 +398,16 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
       return [...bothSaid(x, c), ...highSaid(high, 'thenAsk')];
     case 'rest':
       return [
-        ...restSaid(c.way, {
-          period: record,
-          all: c.all ?? ZERO,
-          had: c.had ?? ZERO,
-          open: amount,
-        }),
+        ...withSettled(
+          restSaid(c.way, {
+            period: record,
+            all: c.all ?? ZERO,
+            had: c.had ?? ZERO,
+            open: amount,
+          }),
+          x,
+          c
+        ),
         ...highSaid(high, up ? then : 'thenAsk', '', documents),
         ...(up ? [said(NOT_DEDUCTIBLE, {})] : []),
       ];
@@ -469,6 +488,26 @@ function bothSaid(x: FiledLater, c: Cause): Said[] {
       ];
 }
 
+/**
+ * What was named, less what was filed of it, is more than what is left where
+ * the owner said that some is on another return: then that is said as well.
+ */
+function withSettled([first, ...more]: Said[], x: FiledLater, c: Cause) {
+  const gap = (c.all ?? ZERO) - (c.had ?? ZERO) - c.amount;
+  const settled = least(gap, x.settled?.[c.way] ?? ZERO);
+  if (settled <= ZERO) return [first, ...more];
+  const add = c.way === 'favour' ? W.settled38 : W.settled37;
+  // Right after the first sentence, which has the two amounts.
+  const into = (lang: 'en' | 'vi' | 'pl') =>
+    first.words[lang].replace('. ', `. ${add[lang]} `);
+  const one: Said = {
+    ...first,
+    words: { en: into('en'), vi: into('vi'), pl: into('pl') },
+    amounts: { ...first.amounts, settled: money(settled) },
+  };
+  return [one, ...more];
+}
+
 /** Why an amount is named, in its own sentence. */
 function causeSaid(x: FiledLater, c: Cause): Said[] {
   if (c.high) return causeWithHigh(x, c, c.high);
@@ -480,13 +519,17 @@ function causeSaid(x: FiledLater, c: Cause): Said[] {
     case 'both':
       return bothSaid(x, c);
     case 'rest':
-      return [
-        said(
-          REST[way],
-          { period: record },
-          { all: c.all ?? ZERO, had: c.had ?? ZERO, rest: amount }
-        ),
-      ];
+      return withSettled(
+        [
+          said(
+            REST[way],
+            { period: record },
+            { all: c.all ?? ZERO, had: c.had ?? ZERO, rest: amount }
+          ),
+        ],
+        x,
+        c
+      );
     case 'gone':
     case 'twice': {
       const by =

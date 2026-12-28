@@ -313,8 +313,8 @@ for (const line of ['38', '37'] as const)
     t.match(
       x.message,
       line === '37'
-        ? /return for 2026-08 doesn’t have this sale: SINV-.* accountant soon/
-        : /return for 2026-08 doesn’t have this bill: PINV-.* change your answer/
+        ? /return for 2026-08 doesn’t have SINV-.* change your answer and ask your accountant soon/
+        : /return for 2026-08 doesn’t have PINV-.* change your answer\.$/
     );
     for (const lang of ['en', 'vi', 'pl'])
       t.notOk(/\{\w+\}/.test(filled(x.say, lang)), `${lang}: all is filled in`);
@@ -342,6 +342,38 @@ const filled = (say: Any[], lang: string) =>
       )
     )
     .join(' ');
+
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: what is named adds up for the reader`, async (t) => {
+    const s = await begin(t, line);
+    for (const [vat, day] of [
+      [2, '2026-07-12'],
+      [3, '2026-07-13'],
+      [5, '2026-07-15'],
+    ] as const)
+      await s.late(vat, day);
+    const { docs } = await s.read('2026-08');
+    const of = (vat: number) =>
+      docs.find((d) => Number(d.vat) === vat * 1e6) as Any;
+    await s.month('2026-08', 5, { answers: { [line]: [s.part(of(5), 5)] } });
+    const places = [s.place(of(3), 'own')];
+    ok(t, await s.say({ period: '2026-09', places }), 'July has the 3');
+    const { text } = await s.read('2026-09');
+    const end = line === '38' ? ', or can’t be deducted' : '';
+    t.ok(
+      text.startsWith(
+        `Pacioli named 10m for [${line}] of the return for 2026-08, and 5m of it was filed there. By your answers, another 3m is on another return already${end}. Look at the returns you filed before you file the other 2m.`
+      ),
+      text
+    );
+    // A bill that is gone is no answer of the owner's.
+    ok(
+      t,
+      await s.say({ period: '2026-09', places: [s.place(of(3), 'open')] }),
+      'taken back'
+    );
+    t.notOk(/By your answers/.test((await s.read('2026-09')).text));
+  });
 
 test('403 later: each contractor by name, with its own voucher', async (t) => {
   const s = await begin(t, '38');
