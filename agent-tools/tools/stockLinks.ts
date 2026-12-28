@@ -558,16 +558,18 @@ function priceNoteOf(doc: Doc): { priceNote?: string } {
   if (!isForeignCurrencyDoc(fyo, doc.currency)) return {};
   const receipt = doc.schemaName === PURCHASE_INVOICE;
   const { vndRate } = vndRateView(fyo, doc.currency, doc.exchangeRate);
+  const books = companyCurrency(fyo);
+  const from = String(doc.backReference);
+  // Corrected on the bill only, a household's VAT misses the goods (issue 434).
+  const differs = receipt
+    ? `the supplier's invoice. Does a price differ, also by very little? Check the rate first. If it is right, ${from} has another price or was entered at another rate: don't correct the price on the bill only, or VAT that can't be deducted, and the difference, stay on goods received, not yet invoiced. Tell the owner; with their go-ahead discard this draft (discard_draft), cancel ${from}, receive the goods again with their old date at the invoice's price in ${books} at the bill's rate, not rounded, and draft the bill from the new receipt. If some of the goods are billed, sold, used or moved already, or the month is closed, the owner asks the accountant first. Is the bill for fewer units? Correct the quantity with update_draft_invoice.`
+    : 'what was agreed with the customer, and correct what differs with update_draft_invoice.';
   return {
     priceNote: `This draft is in ${String(
       doc.currency
-    )}, and the prices of ${String(doc.backReference)} are in ${companyCurrency(
-      fyo
-    )}. Pacioli worked the prices out, at the rate you gave (${
+    )}, and the prices of ${from} are in ${books}. Pacioli worked the prices out, at the rate you gave (${
       vndRate ?? rateString(doc.exchangeRate)
-    }) or from the order. Compare every price and the total with ${
-      receipt ? "the supplier's invoice" : 'what was agreed with the customer'
-    }, and correct what differs with update_draft_invoice.`,
+    }) or from the order. Compare every price and the total with ${differs}`,
   };
 }
 

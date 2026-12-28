@@ -20,8 +20,8 @@ const refused = async (run: () => Promise<unknown>) => {
   return null;
 };
 
-async function trade(currency = 'USD', setup: Any = {}) {
-  const c = await make('tt133', undefined, true, setup);
+async function trade(currency = 'USD', setup: Any = {}, type = 'tt133') {
+  const c = await make(type, undefined, true, setup);
   for (const [name, role, account] of [
     ['Abroad', 'Supplier', '331'],
     ['Buyer', 'Customer', '131'],
@@ -107,6 +107,49 @@ test('the price: exact, too small for cents, and in the books’ own currency', 
   const made = await bill(own);
   t.deepEqual(await shown(c, PI, made.name), ['VND', 1, 222739, 2227390]);
   t.notOk('priceNote' in made, 'and nothing is said');
+  await closeAll();
+  t.end();
+});
+
+test('the receipt has another price: the note’s way is right', async (t) => {
+  const { c, receive, bill } = await trade('USD', {}, 'household');
+  const left = async () => (await c.balances('3389'))['3389'];
+  const made = await bill(await receive('222740'), { exchangeRate: '25340' });
+  t.equal((await shown(c, PI, made.name))[2], 8.79006, 'a little off');
+  for (const words of [
+    /differ, also by very little\? Check the rate first/,
+    /don't correct the price on the bill only/,
+    /discard this draft \(discard_draft\), cancel PREC-1001/,
+    /price in VND at the bill's rate, not rounded/,
+    /asks the accountant first/,
+    /fewer units\? Correct the quantity with update_draft_invoice/,
+  ])
+    t.ok(words.test(made.priceNote), String(words));
+  await c.discard(made.name);
+  await c.post('PurchaseReceipt', 'PREC-1001', 'cancel');
+  t.equal(await left(), 0, 'nothing is left of the first receipt');
+  const again = await bill(await receive('222738.6'), {
+    exchangeRate: '25340',
+  });
+  t.equal((await shown(c, PI, again.name))[2], 8.79, 'as the supplier has it');
+  const asked = await c.post(PI, again.name);
+  t.deepEqual(asked.vatInCost?.left, [], 'the approval has nothing to say');
+  t.ok(Math.abs(await left()) <= 5, 'the VAT is on the goods');
+
+  const was = await left();
+  const only = await bill(await receive('222740'), { exchangeRate: '25340' });
+  await c.write('update_draft_invoice', {
+    ...{ schemaName: PI, name: only.name, party: 'Abroad' },
+    ...{ date: '2026-08-03', exchangeRate: '25340' },
+    items: [{ item: 'Hàng', quantity: 10, rate: '8.79', tax: 'VAT-10-IN' }],
+  });
+  const warned = await c.post(PI, only.name);
+  t.equal(warned.vatInCost?.left?.[0]?.kind, 'price', 'the approval names it');
+  t.equal(
+    Math.round((await left()) - was),
+    222725,
+    'corrected on the bill only: its VAT waits'
+  );
   await closeAll();
   t.end();
 });
@@ -199,6 +242,7 @@ test('an invoice from a shipment for a customer in dollars', async (t) => {
   const made = await sell({ exchangeRate: '25340' });
   t.deepEqual(await shown(c, SI, made.name), ['USD', 25340, 12, 24]);
   t.ok(/agreed with the customer/.test(made.priceNote));
+  t.notOk(/receive the goods again/.test(made.priceNote), 'no receipt here');
   await closeAll();
   t.end();
 });
