@@ -4078,6 +4078,8 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn trước tháng 7/2026 của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai cho kỳ liền trước, hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Chỉ tiêu [22] lấy từ sổ sách của bạn, và tờ khai này không đọc tài khoản {account}. Nếu số thuế ghi ở đó trước kỳ này là thuế GTGT của hàng bán ra thì [22] cao hơn số đúng tối đa {vat}. Bạn đã nộp tờ khai kỳ liền trước, trong đó có số thuế này? Hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó. Nếu tờ khai đã nộp không có số thuế này thì chỉ tiêu [43] của nó cũng quá cao: hãy hỏi kế toán trước khi nộp tờ khai này.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài mà đầu kỳ này không có trên 1331. Tờ khai của các tháng đó có khấu trừ số thuế này, nên Pacioli cộng vào chỉ tiêu [22]. Như vậy chỉ đúng nếu bạn đã nộp các tờ khai đó với số thuế này ở chỉ tiêu [24]. Nếu bạn chỉ chọn nhà thầu cho tờ khai thuế GTGT sau khi đã nộp, hãy dùng chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':

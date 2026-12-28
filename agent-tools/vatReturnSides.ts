@@ -40,6 +40,7 @@ import {
   IMPORT_VAT_ACCOUNT,
   isNotVat,
   isUnderCode,
+  mayBeSalesVat,
   mayBeVat,
   taxSideOf,
   wrongAccountOf,
@@ -55,7 +56,7 @@ import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { heldTaxWrong } from './heldTaxWrong';
 import { ContractorBill, isVietnamVatInvoice } from './vatContractorBills';
 
-export { mayBeVat };
+export { mayBeSalesVat, mayBeVat };
 
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
@@ -211,13 +212,16 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
 
 /**
  * The accounts that tax templates post to and that can be VAT, though nothing
- * says so by number, with money on them at the end of `asOf` (debit less
- * credit). Not those in `read`.
+ * says so by number, or are for VAT on sales by their number, such as
+ * 33311-01, with money on them at the end of `asOf` (debit less credit). Not
+ * those in `read`. What waits on another account for a payment (`held`) counts
+ * where it goes then.
  */
 export async function unreadTaxAccounts(
   fyo: Fyo,
   asOf: string,
-  read: Set<string>
+  read: Set<string>,
+  held: HeldTaxRow[] = []
 ): Promise<{ account: string; balance: Units }[]> {
   const details = (await fyo.db.getAllRaw('TaxDetail', {
     fields: ['account', 'payment_account', 'rate'],
@@ -228,10 +232,18 @@ export async function unreadTaxAccounts(
       .filter((d) => Number(d.rate) > 0 && !read.has(d.payment_account ?? ''))
       .map((d) => d.account)
   );
+  // Also what the company owes itself there (below zero), and what a payment
+  // moves there.
+  const forSales = new Set<string>();
+  for (const { account, payment_account: later, rate } of details)
+    for (const at of Number(rate) ? [account, later] : [])
+      if (at && !read.has(at) && (await accountSideOf(fyo, at)) === 'sales')
+        forSales.add(at);
+  for (const at of forSales) accounts.add(at);
   const out: { account: string; balance: Units }[] = [];
   for (const account of [...accounts].sort()) {
-    if (!account || read.has(account) || !(await mayBeVat(fyo, account)))
-      continue;
+    if (!account || read.has(account)) continue;
+    if (!forSales.has(account) && !(await mayBeVat(fyo, account))) continue;
     const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
       fields: ['date', 'debit', 'credit'],
       filters: { account, reverted: false },
@@ -239,7 +251,11 @@ export async function unreadTaxAccounts(
     const balance = rows
       .filter((r) => (calendarDateString(r.date) ?? '') <= asOf)
       .reduce((n, r) => n + u(r.debit) - u(r.credit), ZERO);
-    if (balance !== ZERO) out.push({ account, balance });
+    const waiting = held
+      .filter((r) => r.releasedTo === account && r.date <= asOf)
+      .reduce((n, r) => n + u(r.amount), ZERO);
+    if (balance + waiting !== ZERO)
+      out.push({ account, balance: balance + waiting });
   }
   return out;
 }
@@ -286,8 +302,14 @@ async function effectOf(
     const own = side === 'sales' || !rows.length;
     if (own) {
       const unread: string[] = [];
-      for (const account of on)
-        if (!vatAccounts.includes(account) && (await mayBeVat(fyo, account)))
+      const isUnread = async (account: string) =>
+        !vatAccounts.includes(account) && (await mayBeSalesVat(fyo, account));
+      // Held until payment, it is VAT by where it goes then.
+      for (const { account, payment_account: later } of rows)
+        if (
+          !unread.includes(account) &&
+          ((await isUnread(account)) || (later && (await isUnread(later))))
+        )
           unread.push(account);
       return [{ code: 'SALES_ON_OWN_TEMPLATE', on, unread }];
     }

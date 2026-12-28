@@ -111,7 +111,8 @@ export interface VatListInput {
   only?: Set<string>;
   /**
    * For the lists: whether a tax on this account can be VAT though the list
-   * doesn't read it, such as one without a number in a file from Frappe Books.
+   * doesn't read it, such as one without a number in a file from Frappe Books,
+   * or 33311-01 for sales.
    * It is then named in `unread`, and isn't part of the amount before tax. The
    * return names such invoices by its own codes.
    */
@@ -430,7 +431,21 @@ export async function getVatInvoiceList(
   const mayOwe: { invoice: string; account: string; vat: string }[] = [];
   const importVatOf = sales ? null : importVatIn(fyo, vatAccounts, now);
   const heldVatOf =
-    sales && now ? await heldOutputVatOf(fyo, vatAccounts) : null;
+    sales && now
+      ? await heldOutputVatOf(fyo, vatAccounts, (a) =>
+          Promise.resolve(vatAccounts.has(a))
+        )
+      : null;
+  // The same, for one that the list doesn't read, such as 33311-01.
+  const { mayBeVat } = input;
+  const heldElsewhereOf =
+    sales && now && mayBeVat
+      ? await heldOutputVatOf(
+          fyo,
+          vatAccounts,
+          async (a) => !vatAccounts.has(a) && (await mayBeVat(a))
+        )
+      : null;
   const heldOn = new Set<string>();
   const otherInputVat: OtherInputVat[] = [];
   let selfPaid = zero();
@@ -647,6 +662,15 @@ export async function getVatInvoiceList(
           )
         : new Map<string, Money>();
     const elsewhere = await unreadOf();
+    // By its own number it is there already.
+    for (const { account, amount } of (await heldElsewhereOf?.(
+      invoice,
+      record,
+      ledger,
+      figure
+    )) ?? [])
+      if (!(await mayBeVat!(account)))
+        elsewhere.set(account, (elsewhere.get(account) ?? zero()).add(amount));
     for (const [account, amount] of elsewhere)
       unread.push({
         invoice: record.name,
@@ -1022,10 +1046,14 @@ async function unreadTaxesOf(
 
 /**
  * Issue 296: a sale's VAT that its template holds on another account until
- * the sale is paid, and then moves to one of `vatAccounts`. A credit note's is
- * below zero.
+ * the sale is paid, and then moves to one that `goesTo` says. A credit note's
+ * is below zero.
  */
-async function heldOutputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
+async function heldOutputVatOf(
+  fyo: Fyo,
+  vatAccounts: Set<string>,
+  goesTo: (account: string) => Promise<boolean>
+) {
   const holding = await holdingTemplates(fyo);
   return async (
     invoice: Invoice,
@@ -1044,9 +1072,9 @@ async function heldOutputVatOf(fyo: Fyo, vatAccounts: Set<string>) {
     // Issue 299: its own VAT, also beside a charge below zero on that account.
     for (const move of await heldTaxMovesOf(fyo, invoice, !own))
       if (
-        vatAccounts.has(move.payment_account) &&
         !vatAccounts.has(move.account) &&
-        !move.amount.isZero()
+        !move.amount.isZero() &&
+        (await goesTo(move.payment_account))
       )
         out.push({
           account: move.account,

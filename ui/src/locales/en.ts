@@ -4173,6 +4173,8 @@ export default language({
       'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       '[22] comes from your books. It can still hold VAT from bills of foreign contractors from before July 2026, which Pacioli leaves out of [24]: up to {vat}. If you have filed the return for the period just before this one, use its [43], as you first filed it.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      "[22] comes from your books, and this return doesn't read {account}. If the tax that stood there before this period is VAT on sales, [22] is up to {vat} too high. Have you filed the return for the period just before this one with that VAT in it? Then use its [43], as you first filed it. If you filed it without that VAT, its [43] is too high too: ask your accountant before you file this return.",
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':

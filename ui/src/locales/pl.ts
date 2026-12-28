@@ -4407,6 +4407,8 @@ export default language({
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Kwota w polu [22] pochodzi z ksiąg, a ta deklaracja nie odczytuje konta {account}. Jeśli podatek zapisany na nim przed tym okresem to VAT od sprzedaży, kwota w polu [22] jest za wysoka o maksymalnie {vat}. Czy deklaracja za poprzedni okres jest już złożona i zawiera ten VAT? Użyj pola [43] jej pierwotnej wersji. Jeśli złożono ją bez tego VAT, jej pole [43] też jest za wysokie: zapytaj księgowego przed złożeniem tej deklaracji.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':

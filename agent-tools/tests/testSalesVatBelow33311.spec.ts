@@ -1,0 +1,255 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * VAT on sales on an account below 33311, such as 33311-01 (issue 427): the lists, the
+ * return and the calendar read 33311 itself, so the sale stood in the list with
+ * VAT 0, the calendar had nothing for the month, and neither said so. They name
+ * it now, and the return has its right amounts.
+ * Synthetic companies (shared rule 9).
+ */
+import test from 'tape';
+import { parseCalendarDate } from 'utils/dates';
+import { AgentToolError } from '../errors';
+import { Any, closeAll, Company, make } from './vatCompany287';
+
+const OCTOBER = { fromDate: '2026-10-01', toDate: '2026-10-31' };
+const BELOW = '33311-01 - VAT chi nhánh';
+const HELD = '3387-VAT - Thuế chờ thu tiền';
+
+async function company(): Promise<Company> {
+  const c = await make('tt133', undefined, false);
+  const { fyo } = c;
+  const parentOf = async (code: string) =>
+    (await fyo.getValue('Account', c.acc(code), 'parentAccount')) as string;
+  for (const [name, accountNumber, parentAccount, rootType] of [
+    [BELOW, '33311-01', await parentOf('33311'), 'Liability'],
+    [HELD, '3387-VAT', await parentOf('33311'), 'Liability'],
+    ['1331-01 - VAT chi nhánh', '1331-01', await parentOf('1331'), 'Asset'],
+  ])
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        accountNumber,
+        parentAccount,
+        rootType,
+        accountType: 'Tax',
+      })
+      .sync();
+  for (const [name, details] of Object.entries({
+    'Bán 10': [{ account: BELOW, rate: 10 }],
+    'Bán chờ 10': [{ account: HELD, payment_account: BELOW, rate: 10 }],
+    'Bán đúng 10': [{ account: c.acc('33311'), rate: 10 }],
+    'Bán chờ đúng 10': [
+      { account: HELD, payment_account: c.acc('33311'), rate: 10 },
+    ],
+    'Mua 10': [{ account: '1331-01 - VAT chi nhánh', rate: 10 }],
+    'Mua nước ngoài': [
+      { account: c.acc('1331'), rate: 10 },
+      { account: BELOW, rate: -10 },
+    ],
+  }))
+    await fyo.doc.getNewDoc('Tax', { name, details }).sync();
+  return c;
+}
+
+async function post(
+  c: Company,
+  schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+  taxes: string[],
+  date = '2026-10-05'
+): Promise<Any> {
+  const sales = schemaName === 'SalesInvoice';
+  const doc = c.fyo.doc.getNewDoc(schemaName, {
+    party: sales ? 'KH' : 'NCC',
+    account: c.acc(sales ? '131' : '331'),
+    date: parseCalendarDate(date),
+    items: taxes.map((tax) => ({
+      item: 'Dịch vụ',
+      account: c.acc(sales ? '5113' : '6422'),
+      quantity: 1,
+      rate: c.fyo.pesa(1_000_000),
+      tax,
+    })),
+  }) as Any;
+  await doc.runFormulas();
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+
+const listOf = (c: Company, kind = 'sales', more = {}) =>
+  c.read('get_vat_invoice_list', { kind, ...OCTOBER, ...more });
+const rowsOf = (list: Any) => list.rows.map((r: Any) => [r.net, r.vat]);
+const named = (list: Any) =>
+  (list.vatElsewhere?.invoices ?? []).map((r: Any) => [r.account, r.vat]);
+const returnOf = async (c: Company, period = '2026-10') => {
+  const r = await c.read('get_vat_return', { period });
+  const line = (id: string) =>
+    Number(r.indicators.find((i: Any) => i.id === id)?.value ?? 0);
+  return {
+    line,
+    issues: r.issues.map((i: Any) => [i.code, i.net ?? null, i.vat ?? null]),
+  };
+};
+const calendarOf = async (c: Company, asOf = '2026-10-31') => {
+  const cal = await c.read('get_tax_calendar', {
+    asOf,
+    horizon: '13weeks',
+    vatFrequency: 'monthly',
+  });
+  const issue = cal.issues.find((i: Any) => i.code === 'TAX_ON_OTHER_ACCOUNTS');
+  return {
+    accounts: issue?.accounts ?? [],
+    message: String(issue?.message ?? ''),
+    unknown: cal.unknown.some((o: Any) => o.id === 'vn-vat-elsewhere'),
+  };
+};
+const LEFT = ['SALES_ON_OWN_TEMPLATE', '1000000.00', '100000.00'];
+
+test('a sale with VAT on 33311-01 is named, with its right amounts', async (t) => {
+  const c = await company();
+  const sale = await post(c, 'SalesInvoice', ['Bán 10']);
+  const list = await listOf(c);
+  t.deepEqual(rowsOf(list), [['1000000', '0']], 'its price without the VAT');
+  t.deepEqual(named(list), [[BELOW, '100000']], 'and the VAT is named');
+  t.ok(
+    list.vatElsewhere.note.includes('exactly the number 33311'),
+    'with why it isn’t read'
+  );
+  const { csv } = await listOf(c, 'sales', { format: 'csv' });
+  t.ok(csv.includes(`Chưa gồm thuế 100.000 hạch toán ở tài khoản`), 'CSV too');
+  const back = await returnOf(c);
+  t.deepEqual(back.issues, [LEFT], 'the return has both amounts');
+  t.equal(back.line('28'), 0, 'and leaves them out, as it says');
+  const cal = await calendarOf(c);
+  t.deepEqual([cal.accounts, cal.unknown], [[BELOW], true], 'the calendar');
+  t.ok(cal.message.includes('exactly the number 33311'));
+  t.deepEqual((await calendarOf(c, '2026-10-04')).accounts, [], 'not before');
+
+  const note = (await sale.getReturnDoc()) as Any;
+  await note.set('date', parseCalendarDate('2026-10-06'));
+  await note.set('returnReason', 'Hàng trả lại (mẫu)');
+  await note.sync();
+  await note.submit();
+  const after = await listOf(c);
+  t.deepEqual(
+    [after.total.net, after.vatElsewhere.vat],
+    ['0', '0.00'],
+    'a credit note takes all of it back'
+  );
+  t.deepEqual((await returnOf(c)).issues, [], 'nothing is left to name');
+  t.deepEqual((await calendarOf(c)).accounts, []);
+  t.end();
+});
+
+test('the month after: [22] doesn’t count it, and says so', async (t) => {
+  const c = await company();
+  await post(c, 'SalesInvoice', ['Bán 10']);
+  await post(c, 'PurchaseInvoice', ['Mua 10', 'Mua 10', 'Mua 10']);
+  const next = await returnOf(c, '2026-11');
+  t.equal(next.line('22'), 300_000, 'from the books');
+  t.deepEqual(next.issues, [['SALES_VAT_NOT_IN_22', null, '100000.00']]);
+  const stated = await c.read('get_vat_return', {
+    period: '2026-11',
+    carriedForwardIn: '200000',
+  });
+  t.deepEqual(stated.issues, [], 'not when it is stated');
+  t.end();
+});
+
+test('beside VAT on 33311, each line has its own', async (t) => {
+  const c = await company();
+  await post(c, 'SalesInvoice', ['Bán đúng 10', 'Bán 10']);
+  const list = await listOf(c);
+  t.deepEqual(
+    [rowsOf(list), named(list)],
+    [
+      [
+        ['1000000', '100000'],
+        ['1000000', '0'],
+      ],
+      [[BELOW, '100000']],
+    ]
+  );
+  const back = await returnOf(c);
+  t.deepEqual(back.issues, [LEFT]);
+  t.deepEqual([back.line('32'), back.line('33')], [1_000_000, 100_000]);
+  t.end();
+});
+
+test('VAT that waits for the payment, to go to 33311-01 then', async (t) => {
+  const c = await company();
+  const sale = await post(c, 'SalesInvoice', ['Bán chờ 10']);
+  const look = async (when: string) => {
+    const list = await listOf(c);
+    t.deepEqual(rowsOf(list), [['1000000', '0']], `${when}: the list`);
+    t.deepEqual(named(list), [[HELD, '100000']], `${when}: named`);
+    t.deepEqual((await returnOf(c)).issues, [LEFT], `${when}: the return`);
+    t.deepEqual(
+      (await calendarOf(c)).accounts,
+      [BELOW],
+      `${when}: the calendar`
+    );
+  };
+  await look('unpaid');
+  const pay = sale.getPayment() as Any;
+  await pay.set('date', parseCalendarDate('2026-10-20'));
+  await pay.set('referenceId', 'mẫu-1');
+  await pay.set('clearanceDate', parseCalendarDate('2026-10-20'));
+  await pay.sync();
+  await pay.submit();
+  await look('paid');
+  t.end();
+});
+
+test('VAT that the company owes itself there', async (t) => {
+  const c = await company();
+  await post(c, 'PurchaseInvoice', ['Mua nước ngoài']);
+  t.deepEqual((await calendarOf(c)).accounts, [BELOW], 'the calendar names it');
+  t.end();
+});
+
+test('what the list reads isn’t named', async (t) => {
+  const c = await company();
+  await post(c, 'SalesInvoice', ['Bán đúng 10']);
+  await post(c, 'SalesInvoice', ['Bán chờ đúng 10']);
+  await post(c, 'PurchaseInvoice', ['Mua 10']);
+  const [sales, bills] = [await listOf(c), await listOf(c, 'purchase')];
+  t.deepEqual(rowsOf(sales), [
+    ['1000000', '100000'],
+    ['1000000', '100000'],
+  ]);
+  t.deepEqual(rowsOf(bills), [['1000000', '100000']], 'a bill on 1331-01');
+  t.deepEqual([named(sales), named(bills)], [[], []]);
+  const back = await returnOf(c);
+  t.deepEqual(back.issues, []);
+  t.deepEqual(
+    [back.line('24'), back.line('28'), back.line('40')],
+    [100_000, 200_000, 100_000]
+  );
+  t.deepEqual((await calendarOf(c)).accounts, []);
+  t.end();
+});
+
+test('without an account 33311 at all, the list refuses', async (t) => {
+  const c = await company();
+  const { fyo } = c;
+  await post(c, 'SalesInvoice', ['Bán 10']);
+  // As in a file from Frappe Books: none of Pacioli's templates either.
+  for (const { name } of (await fyo.db.getAllRaw('Tax', {
+    fields: ['name'],
+  })) as { name: string }[])
+    if (name.startsWith('VAT-')) await fyo.db.delete('Tax', name);
+  await fyo.db.update('Account', { name: c.acc('33311'), accountNumber: '' });
+  let refused: Any = null;
+  try {
+    await listOf(c);
+  } catch (e) {
+    refused = e;
+  }
+  t.ok(refused instanceof AgentToolError, 'instead of VAT 0');
+  t.equal(refused?.details?.reason, 'VAT_LIST_NO_ACCOUNT');
+  t.ok(String(refused?.message).includes(BELOW), 'and says where the tax is');
+  t.end();
+});
+
+test('close', closeAll);
