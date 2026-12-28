@@ -47,7 +47,7 @@ const HABITS: Record<string, Rows> = {
   ],
 };
 /** After these the lists alone don't say what was filed. */
-const OPEN = ['hand', 'tooMuch', 'refund', 'cost', 'credit', 'owed'];
+const OPEN = ['hand', 'tooMuch', 'cost', 'credit', 'owed'];
 
 const randomOf = (seed: number) => () => {
   seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -103,16 +103,37 @@ async function book(t: test.Test, seed: number, count: Record<string, number>) {
       books.push(move);
       story.push(`${date} ${act} ${amount}`);
     }
-  const habit = chance(0.5)
+  // By the form: each period's [22], and a refund that the one before asked for.
+  const net = (p: typeof periods[0]) =>
+    before(lists, p.next) - before(lists, p.from);
+  const rolled = (asked?: { day: string; amount: number }) => {
+    let credit = 0;
+    return periods.map((p) => {
+      const its = asked && p.from <= asked.day && asked.day < p.next;
+      const in22 = credit - (its ? asked.amount : 0);
+      credit = Math.max(in22 + net(p), 0);
+      return in22;
+    });
+  };
+  let right = rolled();
+  let habit = chance(0.5)
     ? Object.keys(HABITS)[Math.floor(next() * Object.keys(HABITS).length)]
     : '';
+  const opening = habit === 'owed' || habit === 'credit';
+  const day = opening
+    ? chance(0.5)
+      ? '2026-06-30'
+      : '2026-07-01'
+    : `${MONTHS[1 + Math.floor(next() * 5)]}-15`;
+  if (habit === 'refund') {
+    right = rolled({ day, amount: 110 });
+    // Nobody is paid back a credit that they didn't have.
+    if (Math.min(...right) < 0) {
+      right = rolled();
+      habit = '';
+    }
+  }
   if (habit) {
-    const opening = habit === 'owed' || habit === 'credit';
-    const day = opening
-      ? chance(0.5)
-        ? '2026-06-30'
-        : '2026-07-01'
-      : `${MONTHS[1 + Math.floor(next() * 5)]}-15`;
     await c.entry(day, HABITS[habit]);
     const amount = HABITS[habit]
       .filter(([a]) => a === '1331' || a === '33311')
@@ -120,32 +141,27 @@ async function book(t: test.Test, seed: number, count: Record<string, number>) {
     books.push({ date: day, amount });
     story.push(`${day} ${habit}`);
   }
-  // By the form, and what is paid of it: in time, half, late or never.
-  let credit = 0;
-  const right: number[] = [];
-  for (const p of periods) {
-    right.push(credit);
-    const end = credit + before(lists, p.next) - before(lists, p.from);
-    credit = Math.max(end, 0);
-    if (end >= 0 || p.next > '2027-01-31') continue;
+  // What is paid of each: in time, half, late or never.
+  for (const [i, p] of periods.entries()) {
+    const due = -right[i] - net(p);
+    if (due <= 0 || p.next > '2027-01-31') continue;
     const how = Math.floor(next() * 4);
     if (how === 3) continue;
     const date = how === 2 ? '2027-01-25' : `${p.next.slice(0, 7)}-18`;
-    const amount = how === 1 ? -end / 2 : -end;
+    const amount = how === 1 ? due / 2 : due;
     await c.pay(date, amount);
     books.push({ date, amount });
     story.push(`${date} pays ${amount} of ${p.key}`);
   }
   const updated = chance(0.4) ? `2027-0${chance(0.5) ? 1 : 2}-10` : null;
   if (updated) await unpaidAt(c.fyo, `${updated}T03:00:00.000Z`);
-  const record =
-    !habit && chance(0.3)
-      ? { i: Math.floor(next() * (periods.length - 2)), as: chance(0.6) }
-      : null;
+  const i = Math.floor(next() * (periods.length - 2));
+  // Of a period before the books began only [43] can be recorded.
+  const inIts = lists.some((m) => m.date < periods[i].next);
+  const record = !habit && inIts && chance(0.3) ? { i, as: chance(0.6) } : null;
   if (record) {
     const { i, as } = record;
-    const net = before(lists, periods[i].next) - before(lists, periods[i].from);
-    const its = right[i] + net;
+    const its = right[i] + net(periods[i]);
     const kept = Math.max(its, 0) + (as ? 0 : 50);
     await at('2027-04-20T03:00:00.000Z', () =>
       c.filed(periods[i].key, {
@@ -156,8 +172,7 @@ async function book(t: test.Test, seed: number, count: Record<string, number>) {
     let now = kept;
     for (let k = i + 1; k < periods.length; k++) {
       right[k] = now;
-      const p = periods[k];
-      now = Math.max(now + before(lists, p.next) - before(lists, p.from), 0);
+      now = Math.max(now + net(periods[k]), 0);
     }
     story.push(`recorded ${periods[i].key} [43] ${kept}`);
   }
@@ -190,7 +205,6 @@ async function book(t: test.Test, seed: number, count: Record<string, number>) {
       add('added');
       if (v !== right[i]) wrong.push(`${p.key}: added, not right`);
       if (shownLow) wrong.push(`${p.key}: added over a low one`);
-      // A refund is off [22] of the period it is booked in, by its own rule.
     } else if (!isNext && v !== inBooks[i] && habit !== 'refund')
       wrong.push(`${p.key}: neither the books nor added`);
     else if (isNext && v !== right[i]) wrong.push(`${p.key}: not its [43]`);

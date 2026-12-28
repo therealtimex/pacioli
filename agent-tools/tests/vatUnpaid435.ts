@@ -72,7 +72,7 @@ export async function start(filing: Any = MONTHLY) {
     calendar: (asOf: string) =>
       c.read('get_tax_calendar', { asOf, horizon: '13weeks' }),
     filed: async (period: string, f: Record<string, number>) => {
-      const out = (await file(c, period, f)) as Any;
+      const out = await file(c, period, f);
       if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
     },
   };
