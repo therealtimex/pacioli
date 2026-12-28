@@ -13,7 +13,7 @@ import { inputVatChange } from '../purchaseVatCheck';
 import { MONTHLY } from './carCompany381';
 import { Any, closeAll, Company, make } from './vatCompany287';
 import { file } from './vatFiled403';
-import { on1331At, waitsAt } from './vatReturnMoment';
+import { at, on1331At, waitsAt } from './vatReturnMoment';
 
 const WAITS = '1331-01 - VAT chờ thanh toán';
 
@@ -167,10 +167,20 @@ test('what earlier versions had in [22] is said where they showed it', async (t)
     [[200, 100]]
   );
   t.match(old[0].message, /^Versions 0\.4\.62 and earlier .*twice/);
-  // Only what an earlier version can have shown.
-  await on1331At(c.fyo, '2026-10-15T05:00:00.000Z');
+  t.end();
+});
+
+test('only for a month that an earlier version can have shown', async (t) => {
+  const c = await company(true);
+  // Its file had the rules of issue 391 before the bill.
+  await on1331At(c.fyo, '2026-09-01T05:00:00.000Z');
+  await at('2026-10-04T05:00:00.000Z', () =>
+    invoice(c, '2026-10-04', 1, false)
+  );
+  await waitsAt(c.fyo, '2026-11-10T05:00:00.000Z');
+  t.equal((await returnOf(c, '2026-11')).was.length, 1, 'begun before it');
   await waitsAt(c.fyo, '2026-10-15T05:00:00.000Z');
-  t.deepEqual((await returnOf(c, '2026-11')).was, []);
+  t.deepEqual((await returnOf(c, '2026-11')).was, [], 'begun after it');
   t.end();
 });
 
