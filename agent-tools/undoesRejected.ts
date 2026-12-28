@@ -22,7 +22,7 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { lapseNow } from './signInEnd';
+import { lapseNow, waitsForOwner } from './signInEnd';
 import type { ApprovalRecord } from './approvals';
 import {
   AGENT_APPROVAL,
@@ -109,11 +109,14 @@ const approvedByPerson = (a: ApprovalRecord): boolean =>
 
 /**
  * Whether that yes could still cancel the document, as the gate would judge
- * it: not lapsed, its sign-in not revoked since, and the rules in force (a
- * passkey they ask for too) met. Rules that can't be read are not met.
+ * it: not lapsed, its sign-in not revoked since, not waiting for the owner to
+ * confirm whoever gave it (issue 414: it cancels nothing until then), and the
+ * rules in force (a passkey they ask for too) met. Rules that can't be read
+ * are not met.
  */
 async function usable(fyo: Fyo, a: ApprovalRecord): Promise<boolean> {
   if (await lapseNow(fyo, a)) return false;
+  if (await waitsForOwner(fyo, a)) return false;
   try {
     const rules = await rulesInForce(fyo);
     return !rules || !(await refusalUnder(fyo, rules, [judgedApproval(a)], a));

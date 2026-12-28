@@ -185,6 +185,26 @@ export default defineEntry({
       render: () => sheet(VAT_RETURN_TOO_LITTLE),
     },
     {
+      id: 'older-22',
+      kind: 'other',
+      label:
+        'An earlier return was filed with the [22] of an older version (431)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          issues: [
+            {
+              code: 'FILED_WITH_OLDER_22',
+              period: '2026-08',
+              before: '4100000.00',
+              now: '1100000.00',
+              reasons: [{ why: 'twice', amount: '3000000.00' }],
+              message: 'from the server',
+            },
+          ],
+        }),
+    },
+    {
       id: 'usd-fct',
       kind: 'other',
       label:

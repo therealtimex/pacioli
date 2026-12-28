@@ -134,6 +134,11 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/users': recent(PEOPLE),
   'POST /api/users/:id/passphrase': recent(PEOPLE),
   'POST /api/users/:id/confirm': may('It lets nobody in.'),
+  // Issue 414 U3: Yes lets an approver in, as making them did.
+  'POST /api/users/:id/tap-yes': recent(
+    'Somebody who approves: the owner compared the number with their screen.'
+  ),
+  'POST /api/users/:id/tap-no': may(LESS),
   'POST /api/users/:id/end-old-key': may(LESS),
   'POST /api/users/:id/remove': may(LESS),
 
@@ -179,6 +184,8 @@ export const OWNER_PASSWORD_READS: ReadonlySet<string> = new Set([
   '/api/owner-account',
   '/api/till/cashiers',
   '/api/users',
+  // Issue 414 U3: the number of an approver who waits, for the owner's tap.
+  '/api/users/:id/tap',
 ]);
 /** Asked without anybody doing something (issue 284). */
 const QUIET: ReadonlySet<string> = new Set(['/api/books-mark']);
@@ -232,7 +239,9 @@ export async function admitOwnersPassword(
     if (isCashierShaped(bearer) || personShapeOf(bearer)) {
       const key = company?.approverToken()?.trim();
       const theirs = personBrowserOf(fyo, bearer, key, now);
-      if (theirs) noteSeen(theirs.id, now);
+      if (!theirs) return;
+      if (personShapeOf(bearer) === 'approver') assertNoDelegate(ctx.body);
+      noteSeen(theirs.id, now);
     }
     return;
   }
@@ -273,16 +282,22 @@ export const WHO = [
 /** Kept on a till session as it is sent: there as Settings has it. */
 const KEPT_AT_TILL = ['openedBy', 'closedBy', 'discardedBy'];
 
-/** Who acts is the owner in person: no Delegate, and nobody else's name. */
-async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {
+/** Whoever types a password is a person: the owner's and an approver's. */
+function assertNoDelegate(body: unknown): void {
   if (!body || typeof body !== 'object') return;
-  const its = body as Record<string, unknown>;
-  const { approverKind } = its;
+  const { approverKind } = body as Record<string, unknown>;
   if (approverKind !== undefined && approverKind !== 'human')
     throw refuse(
       'FORBIDDEN',
-      "The owner's password is a person's sign-in: nobody acts as a Delegate with it. Nothing was changed."
+      "A password is a person's sign-in: nobody acts as a Delegate with it. Nothing was changed."
     );
+}
+
+/** Who acts is the owner in person: no Delegate, and nobody else's name. */
+async function assertAsOwner(fyo: Fyo, body: unknown): Promise<void> {
+  if (!body || typeof body !== 'object') return;
+  assertNoDelegate(body);
+  const its = body as Record<string, unknown>;
   const given = WHO.map((field) => its[field]).filter(
     (v) => v !== undefined && v !== null && v !== ''
   );

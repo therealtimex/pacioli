@@ -38,6 +38,7 @@ import type { ApprovalAction, ApproverKind } from './approvals';
 import { documentContentOf } from './approvals';
 import { parseUnits } from './decimal';
 import { AgentToolError } from './errors';
+import { waitsForTapNow } from './signInEnd';
 import {
   DecisionToCheck,
   NoPasskey,
@@ -283,6 +284,10 @@ export async function judge(
     { id: OWNER, name: inForce.ownerName },
     ...inForce.people.filter((p) => p.signIn === 'same'),
   ];
+  // Issue 414 U3: named, but not able to sign in until the owner's tap.
+  const waitsForTap = new Set<string>();
+  for (const { id } of people)
+    if (await waitsForTapNow(fyo, id)) waitsForTap.add(id);
   return judged.map(({ d, counted, covering, byRule, foreign }) => {
     const applies = covering.flatMap((r): RuleApplied[] => {
       const { id: rule, above, approvers, passkey, deviceBound } = r;
@@ -309,7 +314,11 @@ export async function judge(
       applies,
       whoCanApprove: people
         .filter(({ id }) => applies.every((r) => r.approvers.includes(id)))
-        .map(({ id, name }) => ({ id, name })),
+        .map(({ id, name }) => ({
+          id,
+          name,
+          ...(waitsForTap.has(id) ? { waitsForTap: true as const } : {}),
+        })),
       signInsChanged: inForce.people
         .filter((p) => p.signIn === 'changed')
         .filter((p) => applies.some((r) => r.approvers.includes(p.id)))
@@ -487,6 +496,21 @@ const countedWords = (fyo: Fyo, j: Judgement) => {
 };
 const labelOf = (j: Judgement) => `${j.of.schemaName} ${j.of.name}`;
 
+const canSignIn = (p: PersonRef) => !p.waitsForTap;
+/** Issue 414 U3: those named who wait for the owner's tap, said once. */
+const tapWords = (j: Judgement) => {
+  const names = j.whoCanApprove
+    .filter((p) => p.waitsForTap)
+    .map((p) => p.name ?? p.id);
+  return names.length
+    ? // 339177b3's V3: not every one of them signed in, and with passkeys on
+      // nothing is on Home: the place that always says why is Users.
+      ` ${names.join(
+        ', '
+      )} can't sign in to approve yet: Settings, Users says why.`
+    : '';
+};
+
 /** Who can approve all of these. */
 export const whoCanApproveAll = (js: Judgement[]) =>
   (js[0]?.whoCanApprove ?? []).filter((p) =>
@@ -507,8 +531,9 @@ export function assertSomebodyCanApprove(
   field: 'name' | 'documents',
   till = false
 ) {
-  const none = js.find((j) => !j.whoCanApprove.length);
-  if (!none && (!js.length || whoCanApproveAll(js).length)) return;
+  // Issue 414 U3: one who waits for the owner's tap can't approve yet.
+  const none = js.find((j) => !j.whoCanApprove.some(canSignIn));
+  if (!none && (!js.length || whoCanApproveAll(js).some(canSignIn))) return;
   const judged = js.filter((j) => j.applies.length);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
@@ -518,7 +543,9 @@ export function assertSomebodyCanApprove(
           none
         )} under ${rulesWords([
           none,
-        ])}: no person who can sign in now is in every list. Tell the owner${
+        ])}: no person who can sign in now is in every list.${tapWords(
+          none
+        )} Tell the owner${
           helpWithoutRate(none)
             ? `: ${helpWithoutRate(none)!}`
             : ', who has to change the rules'

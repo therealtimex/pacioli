@@ -11,6 +11,7 @@
  *   POST /api/users/:id/remove
  *   POST /api/my-sign-in/change-password    { present, password }  a viewer or cashier
  *   POST /api/my-sign-in/sign-out           {}
+ *   POST /api/my-sign-in/waiting/sign-out   {}  a browser that waits for the owner
  *   GET  /api/owner-account                 whether there is one, its browsers
  *   POST /api/owner-account/prepare         { password, fullName? }  the key itself
  *   POST /api/owner-account                 { ticket, fullName?, approverId, reason }  the key itself
@@ -22,11 +23,13 @@
  * A password is only ever in a request's body, and in no answer, act, stored
  * request or log.
  */
+import { passkeyMode } from '../../agent-tools/approvalRules';
 import type { Fyo } from 'fyo';
 import { authorizeOwner } from '../../agent-tools/approverHttp';
 import { requireApproverToken } from '../../agent-tools/approvals';
 import { liveCashierOf } from '../../agent-tools/cashierCredential';
 import { AgentToolError } from '../../agent-tools/errors';
+import { bearerOf } from '../../agent-tools/http';
 import { serialized } from '../../agent-tools/invoke';
 import {
   admittedOwnerBrowser,
@@ -49,20 +52,25 @@ import { companyCard, ownerName } from '../lastRead';
 import type { ApproverAct } from '../cashiers';
 import { bearerIn, notePasswordGiven } from '../ownerPasswordMay';
 import {
+  confirmApprover,
   endOldKey,
   givePassphrase,
   listUsers,
   makeUser,
   noteSeenByOwner,
+  notThem,
   removeUser,
+  toConfirm,
 } from '../people';
 import {
   assertOwnPassword,
   changeOwnPassword,
   endBrowsers,
+  myWait,
   prepareOwnerPassword,
   setOwnerAccount,
   signInWithPassword,
+  signOutWaiting,
 } from '../users';
 import { wouldLapse } from '../userRows';
 import { actOf, answer, bodyOf, fieldRefused, onlyKnown } from './credentials';
@@ -148,7 +156,29 @@ export function register(router: Router) {
         }),
       };
     }),
+    // fromHere: before anything is counted, a page of another address may not.
+    { ...SMALL, noCompany: true, concurrent: true, fromHere: true }
+  );
+
+  // Issue 414 U3: the one thing an approver's browser may ask before the
+  // owner's tap. Not a company route: every other one refuses that browser.
+  router.get(
+    '/api/my-sign-in/waiting',
+    answer(async (ctx) => ({
+      body: await myWait(companies(), bearerOf(ctx.req.headers)),
+    })),
     { ...SMALL, noCompany: true, concurrent: true }
+  );
+  // Issue 414 (339177b3's S3-1): and signs out by itself; nothing else.
+  router.post(
+    '/api/my-sign-in/waiting/sign-out',
+    answer(async (ctx) => {
+      onlyKnown(bodyOf(ctx), []);
+      return {
+        body: await signOutWaiting(companies(), bearerOf(ctx.req.headers)),
+      };
+    }),
+    { ...SMALL, noCompany: true }
   );
 
   router.get(
@@ -159,6 +189,9 @@ export function register(router: Router) {
         body: await serialized(async () => ({
           users: await listUsers(fyo),
           isCopy: isCopyOfCompany(fyo),
+          // 339177b3's N3: an approver gets no password while passkeys are
+          // on, so the page offers none (and a long key instead).
+          passkeysOn: await passkeyMode(fyo),
         })),
       };
     })
@@ -194,7 +227,52 @@ export function register(router: Router) {
       }),
       SMALL
     );
-  act('passphrase', givePassphrase);
+  router.post(
+    '/api/users/:id/passphrase',
+    answer(async (ctx) => {
+      const { fyo, body } = await here(ctx);
+      onlyKnown(body, [...ACT, 'isNotThem']);
+      const who = actOf(body);
+      const isNotThem = body.isNotThem === true;
+      return {
+        body: await serialized(() =>
+          givePassphrase(fyo, ctx.params.id, who, { isNotThem })
+        ),
+      };
+    }),
+    SMALL
+  );
+  // Issue 414 U3: the owner's tap on an approver's first sign-in. The page
+  // sends back the number it showed; nothing is typed.
+  router.get(
+    '/api/users/:id/tap',
+    answer(async (ctx) => {
+      const { fyo } = await here(ctx);
+      return { body: await serialized(() => toConfirm(fyo, ctx.params.id)) };
+    })
+  );
+  const TAPS: [
+    string,
+    (fyo: Fyo, id: string, shown: unknown, who: ApproverAct) => Promise<object>
+  ][] = [
+    ['tap-yes', confirmApprover],
+    ['tap-no', notThem],
+  ];
+  for (const [what, does] of TAPS)
+    router.post(
+      `/api/users/:id/${what}`,
+      answer(async (ctx) => {
+        const { fyo, body } = await here(ctx);
+        onlyKnown(body, [...ACT, 'number']);
+        const who = actOf(body);
+        return {
+          body: await serialized(() =>
+            does(fyo, ctx.params.id, body.number, who)
+          ),
+        };
+      }),
+      SMALL
+    );
   act('confirm', noteSeenByOwner);
   act('end-old-key', endOldKey);
   act('remove', removeUser);

@@ -547,6 +547,8 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
   sign_in_unverified: 'credentials.refused.signInUnverified',
+  // Issue 414: an approver's password, before the owner said it is them.
+  approver_not_confirmed: 'credentials.refused.notConfirmed',
   owner_sign_in_ended: 'password.refused.ended',
   sign_in_ended: 'password.refused.ended',
   // #83: a company and its RealTimeX workspace. workspace_required and

@@ -97,6 +97,7 @@ test('414 till: setup', async (t) => {
   t.equal(item.status, 200, JSON.stringify(item.json).slice(0, 160));
 });
 
+let lanBatch = '';
 test('414 till: signed out in the middle of the day', async (t) => {
   const people: Record<string, { id: string; password: string }> = {};
   const first: Record<string, string> = {};
@@ -157,6 +158,7 @@ test('414 till: signed out in the middle of the day', async (t) => {
   });
   const batch = closed.json.batch?.id as string;
   t.ok(batch, JSON.stringify(closed.json).slice(0, 200));
+  lanBatch = batch;
 
   const { id } = people['Lan Sample'];
   const seen = (await call('GET', `/api/approvals/${batch}`, KEY)).json
@@ -182,6 +184,61 @@ test('414 till: signed out in the middle of the day', async (t) => {
       'not the next one’s, and nothing of a browser'
     );
   }
+});
+
+test('414 till: a session’s batch, approved before a forgotten password, waits for the owner and then posts (Lead, U3.1 point 3)', async (t) => {
+  const made = await call('POST', '/api/users', KEY, {
+    ...act,
+    kind: 'approver',
+    fullName: 'Hanh Sample',
+  });
+  const id = made.json.signIn as string;
+  const waiting = (token: string) =>
+    call('GET', '/api/my-sign-in/waiting', token);
+  const yes = async (token: string) =>
+    call('POST', `/api/users/${id}/tap-yes`, KEY, {
+      ...act,
+      number: (await waiting(token)).json.number,
+    });
+  const hanh = await signIn(
+    'Hanh Sample',
+    made.json.passphrase,
+    'hanh at the till by noon'
+  );
+  t.equal((await yes(hanh)).status, 200, 'Hanh: Yes');
+  // Lan's session, closed above: its batch waits for a decision.
+  const batch = lanBatch;
+  t.ok(batch, 'a till session’s batch');
+  const approved = await call('POST', `/api/approvals/${batch}/decide`, hanh, {
+    reason: 'synthetic',
+    decision: 'approve',
+  });
+  t.equal(approved.status, 200, JSON.stringify(approved.json).slice(0, 200));
+  const given = await call('POST', `/api/users/${id}/passphrase`, KEY, act);
+  t.equal(given.status, 200, 'Hanh forgot: a new passphrase');
+  // A till's batch is posted from the page, as a person made its drafts.
+  const submit = () =>
+    call('POST', `/api/approvals/${batch}/post`, KEY, {
+      postedBy: 'Sample Owner',
+    });
+  const refused = await submit();
+  t.deepEqual(
+    [refused.status, refused.json.error?.code ?? refused.json.code],
+    [409, 'APPROVAL_WAITS_FOR_OWNER'],
+    `the session’s batch waits: ${JSON.stringify(refused.json).slice(0, 200)}`
+  );
+  const back = await signIn(
+    'Hanh Sample',
+    given.json.passphrase,
+    'hanh again at the till'
+  );
+  t.equal((await yes(back)).status, 200, 'Hanh again: Yes');
+  const posted = await submit();
+  t.equal(
+    posted.status,
+    200,
+    `then it posts: ${JSON.stringify(posted.json).slice(0, 200)}`
+  );
 });
 
 test('414 till: end', async (t) => {

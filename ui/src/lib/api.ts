@@ -34,7 +34,7 @@ import type { PersonToEnter } from './asking';
 import { WAITS_FOR_PASSKEY } from './passkeyWords';
 import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
-import type { MadeUser, UsersAnswer } from './users';
+import type { MadeUser, MyWait, ToConfirm, UsersAnswer } from './users';
 import type {
   ChoosePassword,
   OwnerAccountView,
@@ -594,13 +594,17 @@ export function createApi(
     newUser: (
       token: string,
       body: OwnerActBody & {
-        kind: 'viewer' | 'cashier';
+        kind: 'viewer' | 'cashier' | 'approver';
         fullName: string;
         replaces?: string;
       }
     ) => call<MadeUser>(token, 'POST', 'api/users', body),
     /** One person: `passphrase` answers the new one, once. */
-    userPassphrase: (token: string, id: string, body: OwnerActBody) =>
+    userPassphrase: (
+      token: string,
+      id: string,
+      body: OwnerActBody & { isNotThem?: boolean }
+    ) =>
       call<MadeUser>(token, 'POST', `api/users/${encodeURIComponent(id)}/passphrase`, body),
     userAct: (
       token: string,
@@ -614,6 +618,29 @@ export function createApi(
         `api/users/${encodeURIComponent(id)}/${act}`,
         body
       ),
+    /** Issue 414 U3: the owner's tap page: whom, and which number. */
+    userTap: (token: string, id: string) =>
+      call<ToConfirm>(
+        token,
+        'GET',
+        `api/users/${encodeURIComponent(id)}/tap`
+      ),
+    /** Yes or No, for the number the page showed. */
+    userTapAnswer: (
+      token: string,
+      id: string,
+      answer: 'tap-yes' | 'tap-no',
+      body: OwnerActBody & { number: string }
+    ) =>
+      call<Record<string, unknown>>(
+        token,
+        'POST',
+        `api/users/${encodeURIComponent(id)}/${answer}`,
+        body
+      ),
+    /** Issue 414 U3: an approver's own browser: do I still wait? */
+    myWait: (token: string) =>
+      call<MyWait>(token, 'GET', 'api/my-sign-in/waiting'),
     changeMyPassword: (
       token: string,
       body: { present: string; password: string }
@@ -623,6 +650,14 @@ export function createApi(
         'POST',
         'api/my-sign-in/change-password',
         body
+      ),
+    /** Issue 414: a browser that waits for the owner signs out by itself. */
+    signOutWaiting: (token: string) =>
+      call<{ ended: string[] }>(
+        token,
+        'POST',
+        'api/my-sign-in/waiting/sign-out',
+        {}
       ),
     signOutMine: (token: string) =>
       call<{ ended: string[] }>(token, 'POST', 'api/my-sign-in/sign-out', {}),

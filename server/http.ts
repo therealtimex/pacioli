@@ -44,15 +44,17 @@ import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import {
   CompanyError,
   companiesOpening,
+  isAgentKey,
   mainCompany,
   readCashiersFor,
   mainRefusal,
   resolveCompany,
 } from './companies';
+import { assertOwnPage, assertSignInNotFromAnotherSite } from './ownPage';
 import { companySetupPending } from './companySetup';
 import { INSTALLATION, recordAgentRefusal } from './agentRefusals';
 import { isArchived } from './companyFolders';
-import { AGENT_TOOLS_PREFIX } from '../agent-tools/http';
+import { AGENT_TOOLS_PREFIX, bearerOf } from '../agent-tools/http';
 import { AgentToolError, httpStatusFor } from '../agent-tools/errors';
 import { inOneTurn } from '../agent-tools/invoke';
 
@@ -91,6 +93,12 @@ export interface RouteOptions {
    * (server/agentRefusals.ts); the answer doesn't change.
    */
   agentSurface?: boolean;
+  /**
+   * The sign-in: answers without a key and counts, so it asks
+   * server/ownPage.ts first, before the body is read, by its own rule (the
+   * first-run claim asks by its own, in its own words).
+   */
+  fromHere?: boolean;
 }
 
 /**
@@ -273,6 +281,14 @@ export class Router {
       }
 
       const { route, params } = match;
+      // The agent's tools: a page of another address is refused before
+      // anything is recorded or run; the right agent key, under any name.
+      if (route.options.agentSurface)
+        assertOwnPage(req, 'notFromAnotherSite', {
+          anyHost: isAgentKey(bearerOf(req.headers)),
+          hostOnlyForBrowsers: true,
+        });
+      else if (route.options.fromHere) assertSignInNotFromAnotherSite(req);
       // #46 P1: the company this request is for, from its token.
       let company: CompanyContext;
       // #65: a cashier's sign-in is looked up in every open company's
@@ -587,6 +603,13 @@ function recordTokenRefusal(
   });
 }
 
+/**
+ * `application/json`, with parameters such as a charset or none: the type as
+ * a browser reads it (`text/plain; x=application/json` is text/plain).
+ */
+export const isJsonType = (header: string): boolean =>
+  header.split(';')[0].trim().toLowerCase() === 'application/json';
+
 function compilePattern(pattern: string): { regex: RegExp; keys: string[] } {
   const keys: string[] = [];
   const source = pattern
@@ -679,16 +702,21 @@ class Upload {
       this.#hold(size - UPLOADS.small - this.#held);
       chunks.push(chunk);
     }
-    if (size === 0) return undefined;
-
-    const contentType = this.#req.headers['content-type'] ?? '';
-    if (!contentType.includes('application/json')) {
+    // The type itself, as a browser reads it: any other is one a page of
+    // another address may send without asking first. A type that is there
+    // and isn't this one is refused also with no body; none at all, with no
+    // body, is a program's empty POST (a browser sends its Origin with it).
+    const isGet = ['GET', 'HEAD'].includes(this.#req.method ?? 'GET');
+    const contentType = this.#req.headers['content-type'];
+    if (size === 0 && (isGet || contentType === undefined)) return undefined;
+    if (!isJsonType(contentType ?? '')) {
       throw new HttpError(
         415,
         'unsupported_media_type',
         'Request body must be application/json'
       );
     }
+    if (size === 0) return undefined;
     try {
       return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
     } catch {

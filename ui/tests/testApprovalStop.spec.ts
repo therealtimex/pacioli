@@ -275,6 +275,7 @@ test('os1 1: the order, most serious first; the decide panel’s reasons no item
       'unbalanced',
       'unbalancedDocs',
       'lapsed',
+      'waitsForOwner',
       'superseded',
       'vatWrongSide',
       'changed',
@@ -690,6 +691,80 @@ for (const lang of LANGS) {
       t.ok(
         whole.includes('JV-3001') && isoIn.every((d) => whole.includes(d)),
         `the document number and any ISO date whole: ${JSON.stringify(whole)}`
+      );
+    } finally {
+      m.unmount();
+    }
+    t.end();
+  });
+
+  test(`414 (${lang}): approved, and waits for the owner: its own stop, on both pages; a lapse says only the lapse`, async (t) => {
+    const decision = {
+      decision: 'approve',
+      approverId: 'Mai Sample',
+      approverKind: 'human',
+      reason: 'ok (sample)',
+      decidedAt: '2026-06-04T03:00:00.000Z',
+      signatureValid: true,
+    };
+    for (const [file, id, row] of [
+      ['ApprovalDetail.vue', 'APR-0301', single],
+      ['BatchDetail.vue', 'APB-0201', batch],
+    ] as const)
+      for (const why of ['tap', 'peopleConfirmed'] as const) {
+        const m = await mount(
+          file,
+          id,
+          () =>
+            row({
+              status: 'approved',
+              effectiveStatus: 'approved',
+              decision,
+              waitsForOwner: { approver: 'Mai Sample', since: null, why },
+            }),
+          lang
+        );
+        try {
+          const stops = stopsOn(m);
+          t.deepEqual(
+            stops.map((s) => s.props['data-reasons']),
+            ['waitsForOwner'],
+            `${file} ${why}: one stop`
+          );
+          t.equal(m.one('waits-for-owner')?.props['data-why'], why);
+          t.ok(
+            flat(m.one('waits-for-owner')!).includes(
+              T(`approval.waitsForOwner.${why}`, { approver: 'Mai Sample' })
+            ),
+            `${file} ${why}: in a person's words`
+          );
+        } finally {
+          m.unmount();
+        }
+      }
+    const m = await mount(
+      'ApprovalDetail.vue',
+      'APR-0301',
+      () =>
+        single({
+          status: 'approved',
+          effectiveStatus: 'lapsed',
+          decision,
+          lapsed: {
+            code: 'APPROVER_BROWSER_ENDED',
+            at: '2026-06-05T03:00:00.000Z',
+            by: 'Sample Owner',
+            discarded: { schemaName: 'JournalEntry', name: 'JV-3001' },
+          },
+          waitsForOwner: { approver: null, since: null, why: 'tap' },
+        }),
+      lang
+    );
+    try {
+      t.deepEqual(
+        stopsOn(m).map((s) => s.props['data-reasons']),
+        ['lapsed'],
+        'lapsed: the lapse alone'
       );
     } finally {
       m.unmount();

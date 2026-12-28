@@ -4,7 +4,8 @@
  * and no passphrase is kept here.
  */
 export type UserRole = 'approver' | 'viewer' | 'cashier';
-export type PasswordRole = 'viewer' | 'cashier';
+/** Issue 414 U3: an approver too. */
+export type PasswordRole = 'viewer' | 'cashier' | 'approver';
 
 export interface UserView {
   /** APC-… or CSH-…. */
@@ -19,18 +20,86 @@ export interface UserView {
   hasOldKey: boolean;
   /** The owner's key hasn't signed it: it can only be made new. */
   makeNew: boolean;
+  /** The first sign-in of this person, with whichever password. */
   firstSignInAt: string | null;
+  /** N2: the first sign-in with the password they have now, and whether it is again. */
+  signedInAt?: string | null;
+  isAgain?: boolean;
+  /** 339177b3's V5: the owner said No to their sign-in, then (it ended). */
+  refusedAt?: string | null;
+  /** The Lead's V4 rule: what Remove lapses, and what ending the old key does. */
+  openApprovals?: string[];
+  keyApprovals?: string[];
   isSeen: boolean;
   wrongTries: number;
-  browsers: { id: string; madeAt: string; seenAt: string }[];
+  /** `openApprovals`: approved there and not posted yet. */
+  browsers: {
+    id: string;
+    madeAt: string;
+    seenAt: string;
+    openApprovals?: string[];
+  }[];
+  /**
+   * Issue 414: signed out since, and what was approved there still waits or
+   * posts: the owner can take it back, as for their own browsers.
+   */
+  signedOut?: {
+    id: string;
+    madeAt: string;
+    endedAt: string | null;
+    openApprovals: string[];
+  }[];
+  /**
+   * Issue 414 U3: an approver who waits for the owner. `tap`: for the owner to
+   * compare the number; `peopleConfirmed`: passkeys are on, and this version
+   * can't confirm a password then. `isLate`: nobody answered within 24 hours.
+   */
+  waits?: {
+    why: 'tap' | 'peopleConfirmed';
+    until: string | null;
+    isLate: boolean;
+  } | null;
   /** A cashier's till session that isn't posted yet. */
   openSession: string | null;
 }
 export interface UsersAnswer {
   users: UserView[];
   isCopy: boolean;
+  /** 339177b3's N3: no approver gets a password while passkeys are on. */
+  passkeysOn?: boolean;
 }
 /** The passphrase in it is shown once, and kept nowhere. */
+/**
+ * Issue 414 U3: an approver whose first sign-in waits for the owner's tap, as
+ * the owner's page reads it (GET /api/users/:id/tap). The number is read here
+ * and on that person's own screen only.
+ */
+export interface ToConfirm {
+  signIn: string;
+  name: string;
+  number: string;
+  since: string | null;
+  until: string | null;
+  /** The owner said yes to this person before: a forgotten password. */
+  again?: boolean;
+  /** Approved by them before, waiting for this Yes to post. */
+  waitingApprovals?: string[];
+}
+
+/** Issue 414 U3: what an approver's own browser reads while it waits. */
+export type MyWait =
+  | {
+      waits: true;
+      name: string;
+      why: 'tap' | 'peopleConfirmed';
+      number: string | null;
+      since: string | null;
+      until: string | null;
+      company: string | null;
+      owner: string | null;
+    }
+  | { waits: false; name: string };
+
 export interface MadeUser {
   signIn: string;
   kind: PasswordRole;
@@ -51,9 +120,31 @@ export const byRole = (users: UserView[]) =>
   })).filter((g) => g.users.length);
 
 /** The first sign-ins that the owner hasn't looked at, the oldest first. */
+/**
+ * Issue 414 U3: whether this approver waits for the owner, and for what. An
+ * answer from before `waits` was sent: an approver not seen waits for the tap.
+ */
+export const waitsOf = (u: UserView): UserView['waits'] =>
+  u.waits !== undefined
+    ? u.waits
+    : u.kind === 'approver' && u.password === 'own' && !u.isSeen
+    ? { why: 'tap', until: null, isLate: false }
+    : null;
+/** The owner's tap is there to be made: Home and Users offer it. */
+export const toTap = (u: UserView): boolean => {
+  const w = waitsOf(u);
+  return w?.why === 'tap' && !w.isLate;
+};
+
 export const toSee = (users: UserView[]): UserView[] =>
   users
-    .filter((u) => u.kind !== 'approver' && u.password === 'own' && !u.isSeen)
+    // Issue 414 U3: an approver's "seen" is the owner's tap.
+    // An approver's tap that came too late stays, to say that it ended.
+    .filter((u) =>
+      u.kind === 'approver'
+        ? waitsOf(u)?.why === 'tap'
+        : u.password === 'own' && !u.isSeen
+    )
     .sort((a, b) =>
       (a.firstSignInAt ?? '').localeCompare(b.firstSignInAt ?? '')
     );
@@ -61,6 +152,7 @@ export const toSee = (users: UserView[]): UserView[] =>
 export type UserAct =
   | 'make-new'
   | 'passphrase'
+  | 'long-key'
   | 'end-old-key'
   | 'confirm'
   | 'remove';
@@ -68,19 +160,39 @@ export type UserAct =
  * What the owner can do with this person now, the likeliest first. `isChanged`:
  * the row was changed after the owner's key signed it, so removing comes first.
  */
-export function actsFor(u: UserView, isChanged = false): UserAct[] {
-  // An approver keeps a key of their own; their row is the list's below.
-  if (u.kind === 'approver') return [];
+export function actsFor(
+  u: UserView,
+  isChanged = false,
+  passkeysOn = false
+): UserAct[] {
   if (u.makeNew)
     return isChanged ? ['remove', 'make-new'] : ['make-new', 'remove'];
   const isIn = u.password === 'own';
+  const isApprover = u.kind === 'approver';
+  // 339177b3's N3: with passkeys on Pacioli refuses an approver a password.
+  const noPassword = isApprover && passkeysOn;
   return [
-    ...(isIn && !u.isSeen ? (['confirm'] as const) : []),
-    'passphrase',
+    // Issue 414 U3: an approver's "seen" is the owner's tap (its own page).
+    ...(isIn && !u.isSeen && !isApprover ? (['confirm'] as const) : []),
+    ...(noPassword ? [] : (['passphrase'] as const)),
+    // The Lead's V1: what the words say lets them in, as a button: the long
+    // key in place of the password, in one step.
+    ...(isApprover && !u.hasOldKey ? (['long-key'] as const) : []),
     ...(isIn && u.hasOldKey ? (['end-old-key'] as const) : []),
     'remove',
   ];
 }
+
+/**
+ * 339177b3's S2-4, V5: an approver with no password is listed with the others
+ * only after the owner's No, or with something approved still open; one with
+ * a long key alone is in the keys' list below.
+ */
+export const listedWithPassword = (u: UserView): boolean =>
+  u.kind !== 'approver' ||
+  u.password !== 'none' ||
+  !!u.refusedAt ||
+  !!u.signedOut?.length;
 
 /** The word for a new passphrase: the first, one more, or a forgotten one. */
 export const passphraseWord = (u: UserView): string =>

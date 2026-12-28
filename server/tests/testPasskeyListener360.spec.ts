@@ -606,6 +606,38 @@ test('360: both ways in take their turn in one queue', async (t) => {
 
 let phone: Device;
 let code = '';
+// Issue 414 U3.1 (Lead, 339177b3's S2-2): with passkeys on, no approver is
+// made with a password; one made before waits. Made here, before the first.
+const lan = { name: 'Lan Sample (synthetic)', signIn: '', browser: '' };
+test('414 U3: an approver with a password, made before passkeys', async (t) => {
+  const made = await call('POST', '/api/users', {
+    ...act,
+    kind: 'approver',
+    fullName: lan.name,
+  });
+  t.equal(made.status, 201, `made: ${JSON.stringify(made.json).slice(0, 160)}`);
+  lan.signIn = made.json.signIn;
+  const inside = await call(
+    'POST',
+    '/api/sign-in',
+    {
+      name: lan.name,
+      password: made.json.passphrase,
+      newPassword: 'lanterns over the quiet harbour',
+    },
+    ''
+  );
+  lan.browser = inside.json?.token as string;
+  t.ok(lan.browser, `signed in: ${JSON.stringify(inside.json).slice(0, 160)}`);
+  const waits = await call(
+    'GET',
+    '/api/my-sign-in/waiting',
+    undefined,
+    lan.browser
+  );
+  t.deepEqual([waits.json?.waits, waits.json?.why], [true, 'tap'], 'it waits');
+});
+
 test('360: the first passkey, an approval and a change', async (t) => {
   const made = await first(t);
   [phone, code] = [made.phone, made.code];
@@ -721,6 +753,72 @@ test('360: a named approver on their own device', async (t) => {
     way
   );
   t.deepEqual(codeOf(back), [403, 'OWNER_ONLY']);
+});
+
+test('414 U3: an approver with a password decides nothing at the listener while passkeys are on', async (t) => {
+  const leafOf = async (rootType: string) =>
+    (
+      (await companyFyo()!.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false } as Any,
+        orderBy: 'name',
+      })) as Any[]
+    )[0].name as string;
+  const { name, browser } = lan;
+  const another = await call('POST', '/api/users', {
+    ...act,
+    kind: 'approver',
+    fullName: 'Kim Sample (synthetic)',
+  });
+  t.deepEqual(
+    [another.status, another.json?.details?.reason],
+    [409, 'APPROVER_PASSWORD_PASSKEYS'],
+    `passkeys on: no new approver with a password (${JSON.stringify(
+      another.json
+    ).slice(0, 120)})`
+  );
+  const still = await call(
+    'GET',
+    '/api/my-sign-in/waiting',
+    undefined,
+    browser
+  );
+  t.deepEqual(
+    [still.json?.waits, still.json?.why, still.json?.number],
+    [true, 'peopleConfirmed', null],
+    'passkeys on: the one from before waits, with no number'
+  );
+
+  const draft = await tool('create_draft_journal_entry', {
+    date: new Date().toISOString().slice(0, 10),
+    lines: [
+      { account: await leafOf('Expense'), debit: '120' },
+      { account: await leafOf('Income'), credit: '120' },
+    ],
+  });
+  const asked = await tool('request_approval', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  const id = (asked.approval?.id ?? asked.id) as string;
+  const read = await device('GET', `/api/approvals/${id}`);
+  const start = await device(
+    'POST',
+    `/api/device/approvals/${id}/start`,
+    {
+      by: name,
+      reason: 'checked on my phone',
+      notesShown: read.json?.approval?.notesShown,
+    },
+    { token: browser }
+  );
+  t.deepEqual(
+    codeOf(start),
+    [403, 'approver_not_confirmed'],
+    `refused there: ${JSON.stringify(start.json).slice(0, 200)}`
+  );
+  const after = await call('GET', `/api/approvals/${id}`);
+  t.equal(after.json?.approval?.status, 'pending', 'nothing decided');
 });
 
 test('360: a text where a list is expected, and other kinds', async (t) => {
