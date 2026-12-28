@@ -1035,7 +1035,7 @@ test('the same in a batch: what was approved together posts', async (t) => {
   t.equal(stoppedAt?.outdated?.[0]?.staleCause, 'LESS_LEFT_POSTED', 'why');
   t.deepEqual(stoppedAt?.outdated?.[0]?.staleLeft?.by, [between]);
   t.deepEqual([await isPosted(fine), await isPosted(more)], [true, false]);
-  const { batch } = await read('get_batch_approval', { batchId: id });
+  const { batch } = await read('get_batch_approval', { id });
   t.equal(batch.staleCauses?.[0]?.cause, 'LESS_LEFT_POSTED', 'its page too');
   t.equal(batch.staleCauses?.[0]?.left?.now, '104.64');
   // Asked for alone, it posts, and the batch is done.
