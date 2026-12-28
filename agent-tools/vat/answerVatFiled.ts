@@ -135,7 +135,7 @@ function checkedPlace(
     if (x.at === 'cannot' && !x.of.startsWith('PurchaseInvoice/'))
       throw refuse(
         'places',
-        `${x.of} isn't a bill, so its VAT has to be declared.`
+        `${x.of} isn't a bill: only a bill's VAT can be said not to be deductible.`
       );
     // The later answer counts, but never without a word.
     const on = its.on.filter((o) => !o.at).map((o) => o.period);

@@ -838,7 +838,7 @@ test('403: VAT withheld for a contractor, entered late, says its documents', asy
   // Nor is it asked about for a month without a record.
   await own('2026-07-26');
   t.deepEqual((await read(c, '2026-09')).later, [['2026-08', 0, 10, 0]]);
-  // A part of it filed: nobody can tell whose part that was.
+  // A part of it filed: the owner says whose that was.
   await theirs([
     ['331', 100],
     ['1121', -100],
@@ -854,7 +854,8 @@ test('403: VAT withheld for a contractor, entered late, says its documents', asy
   saved(t, await file(c, '2026-09', { '40': 31, '43': 0, '37': 10, '38': 9 }));
   const oct = await read(c, '2026-10');
   t.deepEqual(oct.later, [['2026-08', 6, 0, 0]]);
-  t.doesNotMatch(oct.message, /withheld/);
+  // The 9 were the bill's, so the contractor's part is left, and its voucher.
+  t.match(oct.message, /5000000\.00 of it is VAT withheld/);
   await closeAll();
   t.end();
 });

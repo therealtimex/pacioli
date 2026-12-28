@@ -60,6 +60,7 @@ import {
   slipsKnown,
 } from './filedReturns';
 import { mostNamed, returnLines, ReturnRead } from './filedLater';
+import { speaksAgainst } from './filedIssues';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
 import {
@@ -69,6 +70,7 @@ import {
   AskedLine,
   ELSE,
   FiledAnswers,
+  HeldPlace,
   IMPORTS,
   SLIPS,
   sumOf,
@@ -565,6 +567,16 @@ async function slipsOf(
     .filter((x) => all || asks.has(x.slip) || x.answer !== null);
 }
 
+/**
+ * Said to be on this return, but its figures are Pacioli's own without it.
+ */
+const notOnRecord = (g: Ground): HeldPlace[] =>
+  (g.filed.places ?? []).filter((x) => {
+    if (x.period !== g.period || x.root === undefined) return false;
+    const by = g.record?.standing.filter((r) => r.root === x.root).pop();
+    return !!by?.snapshot && !filedDifference(by)?.rest;
+  });
+
 /** What the page shows of one period's filing (GET view `vat-filed`). */
 export async function vatFiledPage(
   fyo: Fyo,
@@ -599,6 +611,8 @@ export async function vatFiledPage(
       ? { net: money(d.net), imports: money(d.imports), rest: money(d.rest) }
       : null,
   };
+  const against = speaksAgainst(period, notOnRecord(g));
+  if (against.length) Object.assign(recorded, { speaksAgainst: against });
   const slips = g.record ? await slipsOf(fyo, g, false) : [];
   if (slips.length) Object.assign(recorded, { slips });
   if (!ended || g.only43 || g.overlaps || g.notAPeriod)

@@ -147,11 +147,22 @@ const CONTRACTORS = 'contractors';
 export interface ReturnRead {
   indicators: { id: string; value: unknown }[];
   /** `billVatLeftOut`: contractors whose bills' own VAT isn't in [24]. */
-  fctInput: { vat24: string; billVatLeftOut: string[] } | null;
+  fctInput: {
+    vat24: string;
+    billVatLeftOut: string[];
+    /** By contractor and month. */
+    rows?: Record<string, unknown>[];
+  } | null;
 }
+/** One contractor's part of it, as a line's name and as an answer's. */
+const CONTRACTOR_OF = 'contractor/';
 export const returnLines = (ret: ReturnRead): ReturnLines => ({
   ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value)])),
   [CONTRACTORS]: ret.fctInput?.vat24 ?? '0',
+  ...(ret.fctInput?.rows ?? []).reduce((all: ReturnLines, x) => {
+    const key = `${CONTRACTOR_OF}${String(x.party)}`;
+    return { ...all, [key]: formatUnits(u(all[key]) + u(x.vat)) };
+  }, {}),
 });
 
 export interface VatBooks {
@@ -532,6 +543,17 @@ async function sinceFiled(
     [...x.parties].some((p) => parties.has(p))
   );
   const withheld = theirs.length ? change(CONTRACTORS) : ZERO;
+  // Each contractor's, with its own voucher; not known in an older record.
+  const names = [...Object.keys(its), ...Object.keys(snapshot.lines)].filter(
+    (x) => x.startsWith(CONTRACTOR_OF)
+  );
+  const byName = [...new Set(names)].sort().map(
+    (of): OnePaper => ({
+      ...{ of, names: [of], date: filed.to },
+      ...{ input: change(of), output: ZERO },
+    })
+  );
+  const known = sum(byName.map((x) => x.input)) === withheld;
   const parts = (line: string, side: 'input' | 'output') => {
     const x = change(line);
     if (books.foreign && since.length) return explained(x, [x]);
@@ -558,7 +580,12 @@ async function sinceFiled(
     ),
     lines,
     // Not in đồng there, so no document has an amount.
-    papers: books.foreign ? [] : paper.papers,
+    papers: books.foreign
+      ? []
+      : [
+          ...paper.papers,
+          ...(known ? byName.filter((x) => x.input !== ZERO) : []),
+        ],
   };
 }
 
@@ -1451,16 +1478,6 @@ export async function laterOf(
     root: last.root,
     less: filedNet(first) - filedNet(last),
   });
-  const theirs = since?.theirs ?? ZERO;
-  for (const c of left.causes)
-    if (c.kind === 'supplementary') c.record = reset?.period;
-    else if (theirs > ZERO && c.way === 'favour') {
-      if (c.kind !== 'entered' && c.kind !== 'rest') continue;
-      // Once a return took a part in, nobody can tell which part that was.
-      const taking = taken.some((x) => x.way === 'favour');
-      if (theirs === entered.favour) c.theirs = c.amount;
-      else if (!taking) c.theirs = least(c.amount, theirs);
-    }
   const every: LateItem[] = [];
   const items = itemsLeft(
     period,
@@ -1470,6 +1487,22 @@ export async function laterOf(
     every
   );
   books.late?.push(...every);
+  const theirs = since?.theirs ?? ZERO;
+  const byName = every.filter((x) => x.of.startsWith(CONTRACTOR_OF));
+  let named = sum(byName.filter((x) => x.way === 'favour').map((x) => x.left));
+  for (const c of left.causes)
+    if (c.kind === 'supplementary') c.record = reset?.period;
+    else if (theirs > ZERO && c.way === 'favour') {
+      if (c.kind !== 'entered' && c.kind !== 'rest') continue;
+      // Once a return took a part in, nobody can tell which part that was.
+      const taking = taken.some((x) => x.way === 'favour');
+      if (byName.length) {
+        const part = least(c.amount, named);
+        named -= part;
+        if (part > ZERO) c.theirs = part;
+      } else if (theirs === entered.favour) c.theirs = c.amount;
+      else if (!taking) c.theirs = least(c.amount, theirs);
+    }
   left.causes = onTwo(left.causes, every, filed);
   const later = withHigher(one, { ...base, ...left, items }, books, filed);
   const any =

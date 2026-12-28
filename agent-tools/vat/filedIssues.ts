@@ -4,7 +4,7 @@
  * languages, `message` is the English for the agent.
  */
 import { formatUnits, Units, ZERO } from '../decimal';
-import { lineOf } from './filedAnswers';
+import { HeldPlace, lineOf } from './filedAnswers';
 import { Cause, FiledLater, Higher, LateItem, ROUNDING } from './filedLater';
 import { High, highSaid, netSaid, openSaid } from './filedHigh';
 import {
@@ -119,6 +119,16 @@ const W: Record<string, Words> = {
     en: '{amount} for {period} was given back twice: in [37] of the return filed for {record}, and in the return recorded for {period} after that. Ask your accountant about [38] of the return being made.',
     vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
     pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  notThere37: {
+    en: 'By the figures that you recorded, the return for {period} doesn’t have this sale: {document}. Look at the return once more. If it isn’t there, ask your accountant soon.',
+    vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có khoản bán hàng này: {document}. Hãy xem lại tờ khai. Nếu không có, hãy sớm hỏi kế toán.',
+    pl: 'Według zapisanych kwot deklaracja za {period} nie zawiera tej sprzedaży: {document}. Sprawdź deklarację jeszcze raz. Jeśli jej tam nie ma, jak najszybciej zapytaj księgowego.',
+  },
+  notThere38: {
+    en: 'By the figures that you recorded, the return for {period} doesn’t have this bill: {document}. Look at the return once more. If it isn’t there, change your answer.',
+    vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có hóa đơn mua hàng này: {document}. Hãy xem lại tờ khai. Nếu không có, hãy sửa câu trả lời.',
+    pl: 'Według zapisanych kwot deklaracja za {period} nie zawiera tej faktury zakupu: {document}. Sprawdź deklarację jeszcze raz. Jeśli jej tam nie ma, zmień odpowiedź.',
   },
   both38: {
     en: '{amount} for {period} was deducted twice: {document} is on the return for {first} and again on the return for {record}.',
@@ -341,6 +351,21 @@ function documentsOf(x: FiledLater, c: Cause): string {
   return its.some((i) => i.of.startsWith('rest/'))
     ? ''
     : its.map((i) => nameOf(i.of)).join(', ');
+}
+/**
+ * The recorded [40] and [43] are Pacioli's own without a document that the
+ * owner says is on that return: then it isn't there.
+ */
+export function speaksAgainst(period: string, places: HeldPlace[]) {
+  return places.map(({ of, way, vat, at }) => {
+    const say = [
+      said(way === 'against' ? W.notThere37 : W.notThere38, {
+        period,
+        document: nameOf(of),
+      }),
+    ];
+    return { of, way, vat, at, say, message: saidInEnglish(say) };
+  });
 }
 /** `PINV-0001` of `PurchaseInvoice/PINV-0001`. */
 const nameOf = (of: string) => of.slice(of.indexOf('/') + 1);

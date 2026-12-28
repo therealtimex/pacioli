@@ -5,6 +5,8 @@
  */
 import test from 'tape';
 import { handleApprovalsRequest } from '../approverHttp';
+import { dateFromISO } from '../money';
+import { vatFiledPage } from '../vat/setVatFiled';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { company, MONTHLY } from './carCompany381';
 import { Any, closeAll, TOKEN } from './vatCompany287';
@@ -164,7 +166,8 @@ for (const line of ['38', '37'] as const) {
       ['2026-06', /can't have a document of 2026-07/],
     ] as const)
       t.match((await said('unrecorded', by)).payload?.error, why);
-    if (!bill) t.match((await said('cannot')).payload?.error, /isn't a bill/);
+    if (!bill)
+      t.match((await said('cannot')).payload?.error, /isn't a bill: only/);
     t.match(
       (await said('supplementary')).payload?.error,
       /No supplementary return for 2026-07/
@@ -293,6 +296,128 @@ test('403 later: a return that is recorded after the answer', async (t) => {
   // Recorded with nothing in [38]: it doesn't have it.
   await s.month('2026-08', 0);
   t.equal((await s.read('2026-09')).named, 3, 'named again');
+});
+
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: the record speaks against the answer`, async (t) => {
+    const s = await begin(t, line);
+    await s.month('2026-08', 0);
+    await s.late(3, '2026-08-10');
+    const { docs } = await s.read('2026-09');
+    const page = async () => (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
+    t.equal((await page()).speaksAgainst, undefined, 'nothing is said yet');
+    const places = [s.place(docs[0], 'own')];
+    ok(t, await s.say({ period: '2026-09', places }), 'it is saved');
+    const [x, ...more] = (await page()).speaksAgainst as Any[];
+    t.deepEqual([x.of, x.at, more], [docs[0].of, 'own', []]);
+    t.match(
+      x.message,
+      line === '37'
+        ? /return for 2026-08 doesn’t have this sale: SINV-.* accountant soon/
+        : /return for 2026-08 doesn’t have this bill: PINV-.* change your answer/
+    );
+    for (const lang of ['en', 'vi', 'pl'])
+      t.notOk(/\{\w+\}/.test(filled(x.say, lang)), `${lang}: all is filled in`);
+    const taken = [s.place(docs[0], 'open')];
+    ok(t, await s.say({ period: '2026-09', places: taken }), 'taken back');
+    t.equal((await page()).speaksAgainst, undefined);
+    // Filed with other figures than Pacioli's: then it can be there.
+    const n = 100 + (line === '38' ? 3 : -3);
+    const corrected = {
+      kind: 'corrected',
+      record: 2,
+      filedOn: '2026-10-20',
+      shown: { '40': '0', '43': M(100) },
+    };
+    ok(t, await file(s.c, '2026-08', { '40': 0, '43': n }, corrected), 'typed');
+    ok(t, await s.say({ period: '2026-09', places }), 'said again');
+    t.equal((await page()).speaksAgainst, undefined, 'the figures have it');
+  });
+const filled = (say: Any[], lang: string) =>
+  say
+    .map((x) =>
+      String(x.words[lang]).replace(
+        /\{(\w+)\}/g,
+        (all, key: string) => x.names?.[key] ?? x.amounts?.[key] ?? all
+      )
+    )
+    .join(' ');
+
+test('403 later: each contractor by name, with its own voucher', async (t) => {
+  const s = await begin(t, '38');
+  const add = async (schemaName: string, values: Any) => {
+    const doc = s.c.fyo.doc.getNewDoc(schemaName, values) as Any;
+    await doc.sync();
+    return doc;
+  };
+  for (const name of ['Alpha', 'Beta'])
+    await add('Party', {
+      name,
+      role: 'Supplier',
+      defaultAccount: s.c.acc('331'),
+      foreignContractor: true,
+      fctVatGroup: 'services',
+      fctCitLine: 'services',
+      fctPriceIncludesTax: 'includes',
+    });
+  await add('FctReturnChoice', {
+    choice: 'fctContractors',
+    year: '2026',
+    value: JSON.stringify(['Alpha', 'Beta']),
+    approverId: 'Owner',
+    reason: 'test',
+    actionId: 'z',
+  });
+  /** 5% of what is paid is the VAT withheld. */
+  const paid = async (party: string, vat: number, day: string) => {
+    const amount = s.c.fyo.pesa(vat * 20e6);
+    const doc = await add('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: dateFromISO(day),
+      accounts: [
+        { account: s.c.acc('331'), party, debit: amount },
+        { account: s.c.acc('1121'), credit: amount },
+      ],
+    });
+    await doc.submit();
+  };
+  // One before the return is recorded, so that it is on it.
+  await paid('Alpha', 1, '2026-08-05');
+  await file(s.c, '2026-08', { '40': 0, '43': 101 });
+  await paid('Alpha', 3, '2026-08-10');
+  await paid('Beta', 4, '2026-08-11');
+  await s.late(5, '2026-08-12');
+  const one = await s.read('2026-09');
+  t.equal(one.named, 12);
+  t.deepEqual(
+    one.docs.map((d) => [d.of, Number(d.left) / 1e6]).slice(1),
+    [
+      ['contractor/Alpha', 3],
+      ['contractor/Beta', 4],
+    ],
+    'after the bill'
+  );
+  t.match(one.text, /7m of it is VAT withheld for a foreign contractor/);
+  const beta = { answers: { '38': [s.part(one.docs[2], 4)] } };
+  const r = await file(
+    s.c,
+    '2026-09',
+    { '37': 0, '38': 4, '40': 0, '43': 105 },
+    beta
+  );
+  ok(t, r, 'September has Beta’s');
+  const two = await s.read('2026-10');
+  t.equal(two.named, 8);
+  t.deepEqual(
+    two.on,
+    [
+      [5, ''],
+      [3, ''],
+      [0, '2026-09 38'],
+    ],
+    'Alpha’s is left'
+  );
+  t.match(two.text, /3m of it is VAT withheld .* the voucher/, 'and its part');
 });
 
 test('403 later: only the owner’s own word counts', async (t) => {

@@ -2680,7 +2680,10 @@ export const getVatReturnTool: ReadTool & {
         () =>
           Promise.resolve({
             indicators,
-            fctInput: { vat24: money(fctVat), billVatLeftOut },
+            fctInput: {
+              ...{ vat24: money(fctVat), billVatLeftOut },
+              rows: fctRows,
+            },
           }),
         true
       ));
