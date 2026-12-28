@@ -283,7 +283,7 @@ export function placeSlips(
     const more38 = f.more ?? ZERO;
     const lacks = owed + above(-own);
     higher += f.higher ?? ZERO;
-    aside = least(above(lacks - (f.moreOthers ?? ZERO)), higher);
+    aside = least(above(lacks - (f.moreOthers ?? ZERO) - free), higher);
     owed = above(lacks - above(more38) - free);
     if (aside > owed) owed = aside;
     beyond += least(own, ZERO) + free + more38;

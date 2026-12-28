@@ -11,7 +11,7 @@ import { pinClock } from 'tests/pinClock';
 import { getVatReturnTool } from '../tools/vatReturn';
 import { Any, closeAll } from './vatCompany287';
 import { company, MONTHLY } from './carCompany381';
-import { book, declare, imported, slip } from './customsPapers403';
+import { again, book, declare, imported, slip } from './customsPapers403';
 import { Company, customs, file } from './vatFiled403';
 
 const QUARTERLY = {
@@ -714,6 +714,52 @@ test('403: entered after a later return has what it was told of', async (t) => {
     t.equal(nov.whole, 1, nov.text);
     t.match(nov.text, /The other 5m is on no filed|leave out 5m of VAT/);
   }
+  await closeAll();
+  t.end();
+});
+
+test('403: an import asked about doesn’t hide what a return has more', async (t) => {
+  for (const late of [true, false]) {
+    const c = await company(MONTHLY);
+    const save = saver(t, c);
+    const codes = async (period: string) => {
+      const { ret } = await c.read(period);
+      return (ret.issues as Any[])
+        .filter((x) => /^IMPORT_VAT_(LEFT_OUT|WHICH_RETURN)$/.test(x.code))
+        .map((x) => [x.code, x.period, Number(x.amount) / 1e6]);
+    };
+    await bill(c, 300, '2026-07-03');
+    await save('2026-07', { ...of(300), '24a': 0 });
+    await save('2026-08', { '38': 11, ...of(311), '24a': 0 });
+    const gone = await enterLate(c, 'papers', '38', 11, '2026-08-20', 1);
+    await save('2026-09', { '38': 11, ...of(322), '24a': 0 });
+    if (late) await enterLate(c, 'import', '38', 11, '2026-07-20', 2);
+    t.deepEqual(await codes('2026-10'), [], 'on the return for September');
+    // Its papers are taken back: 11 of that [38] is of nothing known.
+    await again(c, gone, null);
+    await enterLate(c, 'papers', '38', 5, '2026-10-20', 3);
+    await save('2026-10', { '37': 0, '38': 0, ...of(322), '24a': 0 });
+    t.deepEqual(
+      await codes('2026-11'),
+      [['IMPORT_VAT_WHICH_RETURN', '2026-10', 5]],
+      `${late ? 'with' : 'without'} it: a return can have this one`
+    );
+  }
+  await closeAll();
+  t.end();
+});
+
+test('403: more in [24a] than its slips is of the import asked about', async (t) => {
+  const c = await company(MONTHLY);
+  const save = saver(t, c);
+  await bill(c, 300, '2026-07-03');
+  await save('2026-07', { ...of(300), '24a': 0 });
+  await save('2026-08', { '38': 7, ...of(307), '24a': 0 });
+  await enterLate(c, 'import', '38', 7, '2026-07-20', 1);
+  await enterLate(c, 'papers', '38', 11, '2026-08-20', 2);
+  // It wasn't for this, and the accountant put it in [24a].
+  await save('2026-09', { '38': 11, ...of(325), '24a': 7 });
+  t.equal((await read(t, c, '2026-10')).text, '', 'all are on one');
   await closeAll();
   t.end();
 });
