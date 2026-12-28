@@ -1329,23 +1329,66 @@ export interface ForeignPaidBefore {
     more: string;
     note: string;
   }[];
+  /** It pays the last of an invoice: the exchange line is only a rounding. */
+  rounding?: {
+    schemaName: string;
+    name: string;
+    currency: string;
+    payments: string[];
+    /** In the company's currency; below 0 a loss. */
+    amount: string;
+    /** The smallest amount in `currency`: it is less than this. */
+    unit: string;
+    note: string;
+  }[];
+  /** Year-end rates have no line for these: a payment is dated after them. */
   leftOut: {
     schemaName: string;
     name: string;
     party: string;
     currency: string;
+    /** The payments after the day of the rates. */
     payments: string[];
+    /** About what is owed on that day, in `currency`. */
     owed: string;
     bookValue: string;
+    note: string;
+  }[];
+  /** Year-end rates have a line for these for the first time. */
+  first?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    payments: string[];
+    /** About what is owed in `currency`; 0 when paid. */
+    owed: string;
+    /** What the line books: a gain positive. */
     gain?: string;
-    countedBefore?: {
+    /** With `earlier`: what is right in all. */
+    right?: string;
+    /** What rates posted before booked, taking all of it for open. */
+    earlier?: {
       dates: string[];
-      tooMuchGain: string;
+      gain: string;
+      counted: string;
       paid: 'before' | 'after' | 'mixed';
-      payments: string[];
+      /** Fiscal years, when those rates are in an earlier one. */
+      years?: { booked: string; now: string };
     };
     note: string;
   }[];
+  /** With `first`: entries that can be such a line, booked by hand. */
+  byHand?: {
+    entries: {
+      name: string;
+      date: string;
+      when: 'before' | 'sameDay';
+      takenBackBy?: { name: string; date: string };
+      invoices: { schemaName: string; name: string }[];
+    }[];
+    note: string;
+  };
 }
 /** Issue 245: a write-off onto cash or what a customer or supplier owes. */
 export interface WriteOffOnto {

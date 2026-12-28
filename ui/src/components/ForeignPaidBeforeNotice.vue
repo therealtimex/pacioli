@@ -2,11 +2,18 @@
 /**
  * Issue 432: Frappe Books recorded a payment on a foreign invoice without the
  * foreign amount (agent-tools/foreignPaidBefore.ts). An entry may then pay more
- * than is owed, or year-end rates leave the invoice out. Above the decision on
- * an approval or a batch, and on the draft's own page. It never refuses.
+ * than is owed, or leave a rounding on the exchange line; year-end rates have
+ * the invoice for the first time, or leave it out. Above the decision on an
+ * approval or a batch, and on the draft's own page. It never refuses.
  */
 import { computed } from 'vue';
-import { leftOutLine, tooMuchLine } from '../lib/foreignPaidBefore';
+import {
+  byHandLines,
+  firstLine,
+  leftOutLine,
+  roundingLine,
+  tooMuchLine,
+} from '../lib/foreignPaidBefore';
 import { session, t } from '../lib/session';
 import type { ForeignPaidBefore } from '../lib/view';
 import FirstFive from './FirstFive.vue';
@@ -24,12 +31,28 @@ const groups = computed(() => {
     {
       kind: 'tooMuch',
       lines: all.flatMap((x) => x.tooMuch.map((one) => tooMuchLine(one, t))),
+      next: [{ text: t('foreignPaidBefore.tooMuch.next'), documents: [] }],
+    },
+    {
+      kind: 'rounding',
+      lines: all.flatMap((x) =>
+        (x.rounding ?? []).map((one) => roundingLine(one, currency, t))
+      ),
+      next: [],
+    },
+    {
+      kind: 'first',
+      lines: all.flatMap((x) =>
+        (x.first ?? []).map((one) => firstLine(one, currency, t))
+      ),
+      next: all.flatMap((x) => (x.byHand ? byHandLines(x.byHand, t) : [])),
     },
     {
       kind: 'leftOut',
       lines: all.flatMap((x) =>
         x.leftOut.map((one) => leftOutLine(one, currency, t))
       ),
+      next: [{ text: t('foreignPaidBefore.leftOut.next'), documents: [] }],
     },
   ].filter(({ lines }) => lines.length);
 });
@@ -37,9 +60,9 @@ const groups = computed(() => {
 
 <template>
   <Notice
-    v-for="{ kind, lines } in groups"
+    v-for="{ kind, lines, next } in groups"
     :key="kind"
-    level="attention"
+    :level="kind === 'rounding' ? 'note' : 'attention'"
     :title="t(`foreignPaidBefore.${kind}.title`)"
     :data-test="`foreign-paid-before-${kind}`"
   >
@@ -49,6 +72,8 @@ const groups = computed(() => {
     <FirstFive v-else :items="lines">
       <template #default="{ item }"><LinkedText v-bind="item" /></template>
     </FirstFive>
-    <p class="mt-2">{{ t(`foreignPaidBefore.${kind}.next`) }}</p>
+    <p v-for="(line, n) in next" :key="n" class="mt-2 break-words">
+      <LinkedText v-bind="line" />
+    </p>
   </Notice>
 </template>

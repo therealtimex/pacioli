@@ -4,17 +4,19 @@ import type { ForeignPaidBefore } from './view';
 type T = (key: string, params?: Record<string, string>) => string;
 type LeftOut = ForeignPaidBefore['leftOut'][number];
 type TooMuch = ForeignPaidBefore['tooMuch'][number];
+type Rounding = NonNullable<ForeignPaidBefore['rounding']>[number];
+type First = NonNullable<ForeignPaidBefore['first']>[number];
+type ByHand = NonNullable<ForeignPaidBefore['byHand']>;
 interface Line {
   text: string;
   documents: { schemaName: string; name: string }[];
 }
 
-const documents = (one: LeftOut | TooMuch) => [
+type Named = { schemaName: string; name: string };
+const documents = (one: Named & { payments: string[] }) => [
   { schemaName: one.schemaName, name: one.name },
   ...one.payments.map((name) => ({ schemaName: 'Payment', name })),
 ];
-/** By when it was paid: before the rates that were posted, or after them. */
-const COUNTED = { before: 'counted', after: 'later', mixed: 'mixed' };
 /** `loss` for a figure below 0, which is then shown without its minus. */
 const result = (figure: string, currency: string) => ({
   way: figure.startsWith('-') ? 'loss' : 'gain',
@@ -33,34 +35,87 @@ export const tooMuchLine = (one: TooMuch, t: T): Line => ({
   documents: documents(one),
 });
 
-/** Issue 432: an invoice that year-end rates leave out, and its figures. */
-export function leftOutLine(one: LeftOut, currency: string, t: T): Line {
-  const paid = !Number(one.owed);
-  const before = one.countedBefore;
-  const lines = [
-    t(`foreignPaidBefore.leftOut.${paid ? 'paid' : 'part'}`, {
+/** Issue 432: the last payment, whose exchange line is only a rounding. */
+export function roundingLine(one: Rounding, currency: string, t: T): Line {
+  const { way, amount } = result(one.amount, currency);
+  return {
+    text: t(`foreignPaidBefore.rounding.${way}`, {
       invoice: one.name,
+      amount,
+      unit: `${amt(one.unit, one.currency)} ${one.currency}`,
       payments: one.payments.join(', '),
       currency: one.currency,
+    }),
+    documents: documents(one),
+  };
+}
+
+/** Issue 432: an invoice that rates leave out, with a payment after them. */
+export const leftOutLine = (one: LeftOut, currency: string, t: T): Line => ({
+  text: t('foreignPaidBefore.leftOut.line', {
+    invoice: one.name,
+    payments: one.payments.join(', '),
+    left: `${amt(one.owed, one.currency)} ${one.currency}`,
+    bookValue: `${amt(one.bookValue, currency)} ${currency}`,
+  }),
+  documents: documents(one),
+});
+
+/** Issue 432: one that rates count for the first time by what is open. */
+export function firstLine(one: First, currency: string, t: T): Line {
+  const { earlier } = one;
+  const paid = !Number(one.owed);
+  const payments = one.payments.join(', ');
+  const say = (key: string, params: Record<string, string> = {}) =>
+    t(`foreignPaidBefore.first.${key}`, params);
+  const figure = (key: string, value: string, more = {}) => {
+    const { way, amount } = result(value, currency);
+    return say(`${key}.${way}`, { amount, ...more });
+  };
+  const lines = [
+    say(paid ? 'paid' : 'open', {
+      invoice: one.name,
       left: `${amt(one.owed, one.currency)} ${one.currency}`,
-      bookValue: `${amt(one.bookValue, currency)} ${currency}`,
     }),
   ];
-  if (before) {
-    const { way, amount } = result(before.tooMuchGain, currency);
+  if (!earlier)
+    lines.push(say('recorded', { payments, currency: one.currency }));
+  else
     lines.push(
-      t(`foreignPaidBefore.${COUNTED[before.paid]}.${way}`, {
-        dates: before.dates.map((date) => day(date)).join(', '),
-        amount,
-        payments: before.payments.join(', '),
+      figure(earlier.paid === 'before' ? 'counted' : 'still', earlier.gain, {
+        dates: earlier.dates.map((date) => day(date)).join(', '),
+        counted: `${amt(earlier.counted, one.currency)} ${one.currency}`,
       })
     );
-  }
-  if (one.gain) {
-    const { way, amount } = result(one.gain, currency);
-    lines.push(
-      t(`foreignPaidBefore.${before ? 'inAll' : 'atRates'}.${way}`, { amount })
-    );
-  }
+  if (one.right && !paid) lines.push(figure('right', one.right));
+  if (one.gain) lines.push(figure('books', one.gain));
+  if (earlier?.years) lines.push(say('years', earlier.years));
+  if (earlier?.paid === 'after') lines.push(say('after', { payments }));
+  if (earlier?.paid === 'mixed') lines.push(say('mixed'));
   return { text: lines.join(' '), documents: documents(one) };
+}
+
+/** Issue 432: entries that rates would count twice, or that none is found. */
+export function byHandLines({ entries }: ByHand, t: T): Line[] {
+  const say = (key: string, params?: Record<string, string>) =>
+    t(`foreignPaidBefore.byHand.${key}`, params);
+  if (!entries.length) return [{ text: say('none'), documents: [] }];
+  return entries.map(({ name, date, when, takenBackBy, invoices }) => ({
+    text: [
+      say(when === 'sameDay' && takenBackBy ? 'sameDayBack' : when, {
+        entry: name,
+        date: day(date),
+        invoices: invoices.map((i) => i.name).join(', '),
+        back: takenBackBy?.name ?? '',
+      }),
+      say('closed'),
+    ].join(' '),
+    documents: [
+      { schemaName: 'JournalEntry', name },
+      ...invoices,
+      ...(takenBackBy
+        ? [{ schemaName: 'JournalEntry', name: takenBackBy.name }]
+        : []),
+    ],
+  }));
 }

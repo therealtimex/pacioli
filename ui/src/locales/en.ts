@@ -11821,36 +11821,60 @@ export default language({
       'About {left} is still open on {invoice}, at the invoice’s own rate: Frappe Books recorded {payments} without the amount in {currency}. This pays {more} more.',
     'foreignPaidBefore.tooMuch.next':
       'Approve it only if your bank or the other side shows that so much is still owed.',
+    'foreignPaidBefore.rounding.title':
+      'The exchange line here is only a rounding',
+    'foreignPaidBefore.rounding.gain':
+      'This settles {invoice}. {amount} of gain on the exchange line is a rounding of less than {unit}, not a change of the exchange rate: Frappe Books recorded {payments} without the amount in {currency}.',
+    'foreignPaidBefore.rounding.loss':
+      'This settles {invoice}. {amount} of loss on the exchange line is a rounding of less than {unit}, not a change of the exchange rate: Frappe Books recorded {payments} without the amount in {currency}.',
     'foreignPaidBefore.leftOut.title':
       'These rates leave invoices out',
-    'foreignPaidBefore.leftOut.part':
-      '{invoice}: Frappe Books recorded {payments} without the amount in {currency}. About {left} is still open, and {bookValue} is in the books for it.',
-    'foreignPaidBefore.leftOut.paid':
-      '{invoice} is paid.',
-    'foreignPaidBefore.counted.gain':
-      'The rates of {dates} counted what was already paid, so {amount} of gain too much is in the books.',
-    'foreignPaidBefore.counted.loss':
-      'The rates of {dates} counted what was already paid, so {amount} of loss too much is in the books.',
-    'foreignPaidBefore.later.gain':
-      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
-    'foreignPaidBefore.later.loss':
-      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
-    'foreignPaidBefore.mixed.gain':
-      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
-    'foreignPaidBefore.mixed.loss':
-      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
-    'foreignPaidBefore.atRates.gain':
-      'At these rates it is about {amount} of gain.',
-    'foreignPaidBefore.atRates.loss':
-      'At these rates it is about {amount} of loss.',
-    'foreignPaidBefore.inAll.gain':
-      'With that put right, it is about {amount} of gain in all at these rates.',
-    'foreignPaidBefore.inAll.loss':
-      'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.leftOut.line':
+      '{invoice}: {payments}, which Frappe Books recorded, is dated after these rates. About {left} was open on their day, and {bookValue} is in the books for it.',
     'foreignPaidBefore.leftOut.next':
       'Show this to your accountant before you close the year.',
     'foreignPaidBefore.close':
       'Rates leave it out. Show your accountant.',
+    'foreignPaidBefore.first.title':
+      'For the first time in the rates with what is really open',
+    'foreignPaidBefore.first.open':
+      '{invoice}: about {left} is open, at the invoice’s own rate.',
+    'foreignPaidBefore.first.recorded':
+      'Frappe Books recorded {payments} without the amount in {currency}.',
+    'foreignPaidBefore.first.paid':
+      '{invoice} is paid.',
+    'foreignPaidBefore.first.counted.gain':
+      'The rates of {dates} counted all {counted} as open, {amount} of gain.',
+    'foreignPaidBefore.first.counted.loss':
+      'The rates of {dates} counted all {counted} as open, {amount} of loss.',
+    'foreignPaidBefore.first.still.gain':
+      '{amount} of gain from the rates of {dates} is still in the books.',
+    'foreignPaidBefore.first.still.loss':
+      '{amount} of loss from the rates of {dates} is still in the books.',
+    'foreignPaidBefore.first.right.gain':
+      '{amount} of gain is right.',
+    'foreignPaidBefore.first.right.loss':
+      '{amount} of loss is right.',
+    'foreignPaidBefore.first.books.gain':
+      'This books {amount} of gain.',
+    'foreignPaidBefore.first.books.loss':
+      'This books {amount} of loss.',
+    'foreignPaidBefore.first.years':
+      'The earlier rates were booked in {booked} and are put right in {now}. If {booked} isn’t closed or filed, ask your accountant whether to correct it there.',
+    'foreignPaidBefore.first.after':
+      'What {payments} paid belongs in the year of that payment.',
+    'foreignPaidBefore.first.mixed':
+      'Compare the dates of the payments: it can belong in more than one year.',
+    'foreignPaidBefore.byHand.none':
+      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: one on another account or without a party isn’t found.',
+    'foreignPaidBefore.byHand.before':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, on the day after it: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDay':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDayBack':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, and {back}, which took it back, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.closed':
+      'If its year is closed, ask your accountant.',
     'depreciationLeftOut.title':
       'Some assets are left out of this depreciation',
     'depreciationLeftOut.missing':

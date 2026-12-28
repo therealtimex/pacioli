@@ -2052,8 +2052,11 @@ export interface ForeignPaidBeforeView {
     schemaName: string;
     name: string;
     currency: string;
+    payments: string[];
     /** In the company's currency; below 0 a loss. */
     amount: string;
+    /** The smallest amount in `currency`: it is less than this. */
+    unit: string;
     note: string;
   }[];
   /** Year-end rates have no line for these: a payment is dated after them. */

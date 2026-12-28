@@ -150,7 +150,11 @@ export interface PeriodCloseCheck {
       owed: string;
       /** Issue 432: rates leave it out; what to show the accountant. */
       leftOut?: ForeignPaidBefore['leftOut'][number];
+      /** Issue 432: rates would have it for the first time. */
+      first?: NonNullable<ForeignPaidBefore['first']>[number];
     }[];
+    /** Issue 432: entries that rates of the ones with `first` count twice. */
+    foreignRatesByHand?: ForeignPaidBefore['byHand'];
     /** Issue 186: the accounts; changedSince names the revaluation. */
     foreignAccountsNotRevalued?: {
       account: string;

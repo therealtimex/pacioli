@@ -15,9 +15,25 @@ export const PAYS_TOO_MUCH: ForeignPaidBefore = {
   ],
   leftOut: [],
 };
-export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
+export const ONLY_A_ROUNDING: ForeignPaidBefore = {
   tooMuch: [],
-  leftOut: [
+  rounding: [
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1002',
+      currency: 'USD',
+      payments: ['PAY-1001'],
+      amount: '-112',
+      unit: '0.01',
+      note: '',
+    },
+  ],
+  leftOut: [],
+};
+/** Rates of 31 December 2026 at 25,500, invoices at 25,000. */
+export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
+  tooMuch: [],
+  first: [
     {
       schemaName: 'SalesInvoice',
       name: 'SINV-1002',
@@ -25,7 +41,6 @@ export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
       currency: 'USD',
       payments: ['PAY-1001'],
       owed: '204.71',
-      bookValue: '5117750',
       gain: '102355',
       note: '',
     },
@@ -36,13 +51,13 @@ export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
       currency: 'USD',
       payments: ['PAY-1006', 'PAY-1007'],
       owed: '192.69',
-      bookValue: '4913595',
-      gain: '31940',
-      countedBefore: {
+      gain: '6311',
+      right: '-96345',
+      earlier: {
         dates: ['2026-11-30'],
-        tooMuchGain: '-31975',
+        gain: '-102656',
+        counted: '256.64',
         paid: 'before',
-        payments: ['PAY-1006', 'PAY-1007'],
       },
       note: '',
     },
@@ -53,13 +68,55 @@ export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
       currency: 'USD',
       payments: ['PAY-1004'],
       owed: '0.00',
-      bookValue: '128320',
-      countedBefore: {
+      gain: '-128320',
+      right: '0',
+      earlier: {
         dates: ['2026-11-30'],
-        tooMuchGain: '128320',
+        gain: '128320',
+        counted: '320.80',
         paid: 'after',
-        payments: ['PAY-1004'],
       },
+      note: '',
+    },
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1006',
+      party: 'Sample Customer',
+      currency: 'USD',
+      payments: ['PAY-1008'],
+      owed: '0.00',
+      gain: '-40000',
+      right: '0',
+      earlier: {
+        dates: ['2025-12-31'],
+        gain: '40000',
+        counted: '100.00',
+        paid: 'before',
+        years: { booked: '2025', now: '2026' },
+      },
+      note: '',
+    },
+  ],
+  byHand: {
+    entries: [
+      {
+        name: 'JV-1010',
+        date: '2026-11-30',
+        when: 'before',
+        invoices: [{ schemaName: 'SalesInvoice', name: 'SINV-1002' }],
+      },
+    ],
+    note: '',
+  },
+  leftOut: [
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1005',
+      party: 'Sample Customer',
+      currency: 'USD',
+      payments: ['PAY-1009'],
+      owed: '256.64',
+      bookValue: '6416000',
       note: '',
     },
   ],

@@ -12385,36 +12385,60 @@ export default language({
       'Na {invoice} pozostało około {left} według kursu faktury: Frappe Books zapisał {payments} bez kwoty w {currency}. Ta płatność jest o {more} wyższa.',
     'foreignPaidBefore.tooMuch.next':
       'Zatwierdź tylko wtedy, gdy bank lub druga strona potwierdza, że tyle jeszcze pozostało do zapłaty.',
+    'foreignPaidBefore.rounding.title':
+      'Różnica kursowa jest tu tylko zaokrągleniem',
+    'foreignPaidBefore.rounding.gain':
+      'To rozlicza {invoice}. {amount} zysku w wierszu różnic kursowych to zaokrąglenie mniejsze niż {unit}, a nie zmiana kursu: Frappe Books zapisał {payments} bez kwoty w {currency}.',
+    'foreignPaidBefore.rounding.loss':
+      'To rozlicza {invoice}. {amount} straty w wierszu różnic kursowych to zaokrąglenie mniejsze niż {unit}, a nie zmiana kursu: Frappe Books zapisał {payments} bez kwoty w {currency}.',
     'foreignPaidBefore.leftOut.title':
       'Ta wycena pomija niektóre faktury',
-    'foreignPaidBefore.leftOut.part':
-      '{invoice}: Frappe Books zapisał {payments} bez kwoty w {currency}. Pozostało około {left}, a w księgach jest {bookValue}.',
-    'foreignPaidBefore.leftOut.paid':
-      '{invoice} jest zapłacona.',
-    'foreignPaidBefore.counted.gain':
-      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo zysku.',
-    'foreignPaidBefore.counted.loss':
-      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo straty.',
-    'foreignPaidBefore.later.gain':
-      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
-    'foreignPaidBefore.later.loss':
-      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
-    'foreignPaidBefore.mixed.gain':
-      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
-    'foreignPaidBefore.mixed.loss':
-      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
-    'foreignPaidBefore.atRates.gain':
-      'Przy tych kursach to około {amount} zysku.',
-    'foreignPaidBefore.atRates.loss':
-      'Przy tych kursach to około {amount} straty.',
-    'foreignPaidBefore.inAll.gain':
-      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} zysku.',
-    'foreignPaidBefore.inAll.loss':
-      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} straty.',
+    'foreignPaidBefore.leftOut.line':
+      '{invoice}: płatność z Frappe Books ({payments}) ma datę późniejszą niż ta wycena. W dniu wyceny pozostawało około {left}, a w księgach jest {bookValue}.',
     'foreignPaidBefore.leftOut.next':
       'Pokaż to księgowemu przed zamknięciem roku.',
     'foreignPaidBefore.close':
       'Wycena ją pomija. Pokaż to księgowemu.',
+    'foreignPaidBefore.first.title':
+      'Pierwszy raz w wycenie z tym, co naprawdę pozostało',
+    'foreignPaidBefore.first.open':
+      '{invoice}: pozostało około {left} według kursu faktury.',
+    'foreignPaidBefore.first.recorded':
+      'Frappe Books zapisał {payments} bez kwoty w {currency}.',
+    'foreignPaidBefore.first.paid':
+      '{invoice} jest zapłacona.',
+    'foreignPaidBefore.first.counted.gain':
+      'Wycena z dnia {dates} objęła całe {counted} jako niezapłacone: {amount} zysku.',
+    'foreignPaidBefore.first.counted.loss':
+      'Wycena z dnia {dates} objęła całe {counted} jako niezapłacone: {amount} straty.',
+    'foreignPaidBefore.first.still.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates}.',
+    'foreignPaidBefore.first.still.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates}.',
+    'foreignPaidBefore.first.right.gain':
+      'Prawidłowo jest {amount} zysku.',
+    'foreignPaidBefore.first.right.loss':
+      'Prawidłowo jest {amount} straty.',
+    'foreignPaidBefore.first.books.gain':
+      'Ten zapis księguje {amount} zysku.',
+    'foreignPaidBefore.first.books.loss':
+      'Ten zapis księguje {amount} straty.',
+    'foreignPaidBefore.first.years':
+      'Wcześniejszą wycenę zaksięgowano w roku {booked}, a poprawka przypada na rok {now}. Jeśli rok {booked} nie jest zamknięty ani rozliczony, zapytaj księgowego, czy poprawić to tam.',
+    'foreignPaidBefore.first.after':
+      'To, co zapłacono przez {payments}, należy do roku tej płatności.',
+    'foreignPaidBefore.first.mixed':
+      'Porównaj daty płatności: może to należeć do więcej niż jednego roku.',
+    'foreignPaidBefore.byHand.none':
+      'Jeśli księgowy ręcznie zaksięgował zysk lub stratę dla tych faktur, wycena policzy to dwa razy. Pacioli nie znalazł takiego zapisu, ale nie ma pewności: zapis na innym koncie lub bez kontrahenta nie zostanie znaleziony.',
+    'foreignPaidBefore.byHand.before':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, najpierw zleć jego odwrócenie z datą następnego dnia po nim: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDay':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDayBack':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu oraz {back}, który go odwrócił, albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.closed':
+      'Jeśli rok tego zapisu jest zamknięty, zapytaj księgowego.',
     'depreciationLeftOut.title':
       'Ta amortyzacja pomija część środków trwałych',
     'depreciationLeftOut.missing':

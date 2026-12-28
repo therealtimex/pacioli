@@ -360,7 +360,9 @@ async function roundingOf(
       schemaName,
       name,
       currency,
+      payments: position.old.payments,
       amount,
+      unit: String(1 / 10 ** currencyDecimals(currency)),
       note:
         `This settles ${name}. ${resultIn(base)(
           amount
