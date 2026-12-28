@@ -22,7 +22,7 @@ export const NOT_AGAIN_MS = 120_000;
 export const oldFigures = reactive({
   shown: false,
   reading: false,
-  /** Pacioli gave no answer when it was read again. */
+  /** Pacioli gave no answer when it was read again: the figures stayed. */
   failed: false,
   /** The question before typed answers are dropped. */
   asks: false,
@@ -132,17 +132,24 @@ export async function readAgain(stays = false): Promise<void> {
     return;
   }
   const at = page;
+  let old = false;
   oldFigures.reading = true;
   try {
-    await readNow();
+    const answered = await readNow();
     if (at !== page) return;
-    oldFigures.failed = isOld();
-    if (!oldFigures.failed) await wasRead();
+    old = isOld();
+    oldFigures.failed = old && !answered;
+    if (!old) await wasRead();
   } finally {
     if (at === page) oldFigures.reading = false;
   }
   if (at !== page) return;
-  if (oldFigures.failed) return void say(t('oldFigures.failed'));
+  // Also read, and something was posted between two of its answers; or they
+  // typed meanwhile, and what they typed stayed.
+  if (old)
+    return void say(
+      t(oldFigures.failed ? 'oldFigures.failed' : 'oldFigures.line')
+    );
   oldFigures.shown = isPosting;
   void say(t('oldFigures.read'));
   if (!stays) void focusAfter('main h1');

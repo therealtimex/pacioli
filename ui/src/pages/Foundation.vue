@@ -218,6 +218,7 @@ usePageLook({
       };
     } catch (err) {
       handleError(err);
+      return false;
     }
   },
 });

@@ -348,6 +348,8 @@ const VIEWER_ALLOWED = new Set([
   'GET /api/approvals',
   'GET /api/approvals/:id',
   'GET /api/approvals/whoami',
+  // Issue 284: says only that the books changed.
+  'GET /api/books-mark',
   ...[
     'company',
     'trial-balance',

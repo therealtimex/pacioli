@@ -26,8 +26,8 @@
  *
  * Issue 284: `again()` reads the same once more for a person who comes back
  * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
- * where nothing changed, where Pacioli gave no answer (what is shown stays,
- * without a word), and where a load began meanwhile, which is the newer one.
+ * where nothing changed, `false` where Pacioli gave no answer (what is shown
+ * stays, without a word), and where a load began meanwhile, which is the newer one.
  * An answer that refuses it, such as not found, is shown as a load does, and
  * what is shown as an error is asked again on the next return. On a page
  * with figures (lib/pageLook.ts) every load is read again like this; not one
@@ -46,6 +46,7 @@ import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
 import { isRefusal } from './apiError';
 import { withMarks } from './booksMark';
+import type { Read } from './lookAgain';
 import { justRead, usePageLook } from './pageLook';
 import { session } from './session';
 import { handleError } from './useApi';
@@ -155,7 +156,7 @@ export function useLoad<T>(
     }
   }
   let looks = 0;
-  async function again(): Promise<(() => void) | undefined> {
+  async function again(): ReturnType<Read> {
     if (route && route.name !== ownRoute) return;
     if (gone || companyPending() || loading.value) return;
     const [seq, look, was] = [latest, ++looks, JSON.stringify(data.value)];
@@ -177,7 +178,7 @@ export function useLoad<T>(
     } catch (err) {
       // A 401 signs out; no answer is asked for again on the next return.
       const message = handleError(err);
-      if (!isRefusal(err) || tillWaitOf(err)) return;
+      if (!isRefusal(err) || tillWaitOf(err)) return false;
       return () => {
         if (!newest()) return;
         marks = new Set();

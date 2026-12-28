@@ -65,7 +65,7 @@ export const hasFigures = (name: unknown): boolean =>
   READ_AGAIN.has(String(name)) || name === FORMS;
 /** These show documents that aren't posted, too. */
 export const SHOWS_DRAFTS: ReadonlySet<string> = new Set([
-  ...['home', 'document', 'bank', 'card-clearing', 'month-end'],
+  ...['home', 'document', 'bank', 'card-clearing', 'month-end', 'collections'],
   ...['recurring-open', 'quotes', 'quote', 'orders', 'order'],
   ...['received-not-billed', 'restrictions', 'assessments'],
   ...['gst-f5-return', 'income-distribution'],
@@ -92,7 +92,9 @@ export const pageOpened = () => on;
 /** Counts the reads of the page. */
 export const pageReads = ref(0);
 export const openMarks = () => ({
-  marks: [...loads].flatMap((x) => [...(x.marks?.() ?? [])]),
+  marks: [...loads].flatMap((x) =>
+    x.shown() === null ? [] : [...(x.marks?.() ?? [])]
+  ),
   drafts: SHOWS_DRAFTS.has(String(on?.name)),
 });
 
@@ -251,18 +253,26 @@ async function look() {
 }
 const onReturn = () => void look();
 
-async function readAll(all: Shown[], isOpen: () => boolean) {
+/** Whether Pacioli answered for any of the figures, changed or not. */
+async function readAll(all: Shown[], isOpen: () => boolean): Promise<boolean> {
   const mine = (looking = {});
   try {
     const answers = await Promise.all(
       all
         .filter((x) => x.shown() !== null)
-        .map(async (x) => ({ x, was: x.shown(), show: await x.again() }))
+        .map(async (x) => ({
+          x,
+          was: x.shown(),
+          figures: Boolean(x.marks?.().size),
+          show: await x.again(),
+        }))
     );
-    if (looking !== mine || isOpen()) return;
+    const answered = answers.some((a) => a.figures && a.show !== false);
+    if (looking !== mine || isOpen()) return answered;
     for (const { x, was, show } of answers)
-      if (loads.has(x) && x.shown() === was) show?.();
+      if (show && loads.has(x) && x.shown() === was) show();
     before = null;
+    return answered;
   } finally {
     if (looking === mine) {
       last = Date.now();

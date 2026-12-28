@@ -24,6 +24,7 @@ import {
 } from '../../agent-tools/booksMark';
 import { runBooksCheck } from '../../agent-tools/booksCheck';
 import { MARK_OF } from '../../agent-tools/booksMarkTables';
+import { TILL_VIEWS } from '../../agent-tools/viewHttp';
 import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/writeQueue';
 import { lookForDueChecks } from '../booksChecks';
@@ -127,6 +128,21 @@ test('284: what is saved moves it, and only that', async (t) => {
     await entry.cancel();
     t.equal(moved(), 'posted', 'taken back');
 
+    const draft = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: new Date(),
+      accounts: [
+        { account: accounts[0].name, debit: 10, credit: 0 },
+        { account: sales[0].name, debit: 0, credit: 10 },
+      ],
+    });
+    await draft.sync();
+    moved();
+    await fyo.db.rename('JournalEntry', draft.name!, 'SAMPLE-1');
+    t.equal(moved(), 'posted', 'renamed: it may be one that is posted');
+    await fyo.db.delete('JournalEntry', 'SAMPLE-1');
+    t.equal(moved(), 'drafts', 'deleted: only a draft can be');
+
     const settings = fyo.singles.AccountingSettings!;
     await settings.setAndSync('fullname', 'Sample Owner');
     t.equal(moved(), 'posted', 'a setting of the books');
@@ -146,6 +162,26 @@ test('284: what is saved moves it, and only that', async (t) => {
   } finally {
     DatabaseHandler.written = before;
     await fyo.db.close();
+  }
+});
+
+test('284: another program has the file: its rows may have changed', async (t) => {
+  const before = DatabaseHandler.written;
+  const told: unknown[] = [];
+  DatabaseHandler.written = (_, table) => void told.push(table);
+  const Busy = class {
+    call() {
+      return Promise.reject(
+        Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })
+      );
+    }
+  };
+  try {
+    const db = new DatabaseHandler(getTestFyo(), Busy as Any);
+    await db.exists('Party', 'Sample').catch(() => undefined);
+    t.deepEqual(told, [null], 'said with a reading, too');
+  } finally {
+    DatabaseHandler.written = before;
   }
 });
 
@@ -211,9 +247,15 @@ test('284: through the server', async (t) => {
   t.ok(no.status >= 400 && no.mark === null, 'a refusal brings none');
 
   const statuses = new Set<number>();
-  for (const p of Object.values(VIEW_PATHS))
-    if (!p.includes(':')) statuses.add((await call('GET', p)).status);
+  const tills = new Set<string | null>();
+  for (const [route, p] of Object.entries(VIEW_PATHS)) {
+    if (p.includes(':')) continue;
+    const { status, mark } = await call('GET', p);
+    statuses.add(status);
+    if (TILL_VIEWS.includes(route as Any) && status === 200) tills.add(mark);
+  }
   t.ok(statuses.has(200));
+  t.deepEqual([...tills], [null], 'the till has none');
   t.equal(await asked(), first, 'every view was read: nothing changed');
 
   await tool('create_party', { name: 'Sample Customer', role: 'Customer' });

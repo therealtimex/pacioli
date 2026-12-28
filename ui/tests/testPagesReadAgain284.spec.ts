@@ -823,7 +823,8 @@ test('an error under what is shown goes, also with the same answer', async (t) =
   await list.load({ keep: true });
   t.ok(list.error.value && list.data.value, 'an error, and what was there');
   fails = false;
-  (await list.again())?.();
+  const show = await list.again();
+  if (show) show();
   t.equal(list.error.value, '');
   t.deepEqual(list.data.value, { figure: 100 });
   t.end();
@@ -1058,7 +1059,17 @@ async function marked() {
   const look = await import('../src/lib/pageLook');
   known.latest = '';
   const { x, api } = trialBalance();
-  const b = { mark: 'a.a', asked: 0, busy: false, refuses: 0, x, old, look };
+  const b = {
+    mark: 'a.a',
+    asked: 0,
+    busy: false,
+    refuses: 0,
+    x,
+    old,
+    look,
+    /** What happens while the page is being read. */
+    meanwhile: null as (() => void) | null,
+  };
   const view = api.view;
   return {
     b,
@@ -1068,6 +1079,7 @@ async function marked() {
         const [mark, marked] = [b.mark, markFor()];
         const out = await view(key, name);
         if (name === 'trial-balance') marked(mark);
+        b.meanwhile?.();
         return out;
       },
       booksMark: async () => {
@@ -1297,7 +1309,7 @@ test('scrolled past the line: said at the window’s end too, for the eye only',
     await tick();
     await settle(12);
     await o.p.click('old-figures-again');
-    await settle(12);
+    for (let i = 0; i < 20 && !o.focused(); i++) await settle(12);
     t.deepEqual([b.x.reads, o.focused()], [3, 1], 'the line: to the title');
     cue.unmount();
   });
@@ -1359,6 +1371,139 @@ test('no answer when it is read again: the line says so and stays', async (t) =>
     await b.old.readAgain();
     await settle(12);
     t.notOk(o.p.one('old-figures'), 'pressed once more');
+  });
+  t.end();
+});
+
+test('read again, and it is old already or was typed in: not that no answer came', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  const { known } = await import('../src/lib/booksMark');
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick, readAgain, oldFigures } = b.old;
+    const line = () => textOf(o.p.one('old-figures')!);
+    [b.mark, b.x.figure] = ['b.b', '170.00'];
+    await tick();
+    // Something is posted, and another answer of the page has its mark.
+    b.meanwhile = () => (known.latest = 'c.c');
+    await readAgain();
+    await settle(12);
+    t.match(textOf(o.p.root), /170/, 'the figures that came are shown');
+    t.match(line(), LINE, 'they may be old: the plain line');
+    t.match(oldFigures.said, LINE, 'said too');
+    t.equal(oldFigures.failed, false);
+
+    const field = element('text', 'half');
+    [b.mark, b.x.figure] = ['d.d', '222.00'];
+    b.meanwhile = () => {
+      o.fire('focusin', field);
+      field.value = 'half typed';
+      o.fire('input', field);
+    };
+    await readAgain();
+    await settle(12);
+    t.deepEqual(
+      [field.value, /222/.test(textOf(o.p.root))],
+      ['half typed', false],
+      'typed meanwhile: that stays, and so do the figures'
+    );
+    t.match(line(), LINE, 'and the line, without a word of no answer');
+  });
+  t.end();
+});
+
+test('which mark counts: the newest one, and none once Pacioli refuses', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  const { known } = await import('../src/lib/booksMark');
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const { tick, readAgain } = b.old;
+    let answer = () => {};
+    const slow = new Promise<void>((done) => (answer = done));
+    const { booksMark } = api;
+    api.booksMark = async () => {
+      const old = await booksMark();
+      await slow;
+      return old;
+    };
+    b.mark = 'b.b';
+    const asking = tick();
+    [b.mark, b.x.figure] = ['c.c', '170.00'];
+    await readAgain();
+    answer();
+    await asking;
+    await settle(12);
+    t.equal(known.latest, 'c.c', 'a slow answer is older than the figures');
+    t.notOk(o.p.one('old-figures'), 'which are those of now');
+
+    b.x.fails = 404;
+    await readAgain();
+    await settle(12);
+    t.match(textOf(o.p.root), /the answer is no/);
+    api.booksMark = booksMark;
+    b.mark = 'd.d';
+    await o.back(200, 'none');
+    await tick();
+    await settle(12);
+    t.notOk(o.p.one('old-figures'), 'no figures are there any more');
+  });
+  t.end();
+});
+
+test('a foundation’s page has the marks of what it read last', async (t) => {
+  signedIn('United States', 'private-foundation');
+  const { markFor, known } = await import('../src/lib/booksMark');
+  const old = await import('../src/lib/oldFigures');
+  known.latest = '';
+  let mark = 'a.a';
+  const api = {
+    view: async (_: string, name: string) => {
+      markFor()(mark);
+      return name === 'form-990pf-distribution'
+        ? { distribution: FOUNDATION_DISTRIBUTION }
+        : name === 'grants'
+        ? { grants: FOUNDATION_GRANTS }
+        : { investmentValues: FOUNDATION_VALUES };
+    },
+    booksMark: async () => ({ mark }),
+    health: async () => ({ status: 'ok', busy: false }),
+  };
+  await open('Foundation', '/foundation', api, async (o) => {
+    mark = 'b.b';
+    await old.tick();
+    await settle(12);
+    t.ok(o.p.one('old-figures'));
+    await old.readAgain();
+    await settle(12);
+    t.notOk(o.p.one('old-figures'), 'read again');
+    await o.back(200, 'none');
+    await old.tick();
+    await settle(12);
+    t.notOk(o.p.one('old-figures'), 'and not old after two minutes');
+  });
+  t.end();
+});
+
+test('a page that shows none of what it asked for: no line', async (t) => {
+  signedIn('United States', 'c-corporation');
+  const { markFor, known } = await import('../src/lib/booksMark');
+  const old = await import('../src/lib/oldFigures');
+  known.latest = '';
+  const api = {
+    view: async () => {
+      // An answer beside it, which every load that waits is told of.
+      markFor()('a.a');
+      await Promise.resolve();
+      throw new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'the answer is no');
+    },
+    booksMark: async () => ({ mark: 'b.b' }),
+    health: async () => ({ status: 'ok', busy: false }),
+  };
+  await open('Foundation', '/foundation', api, async (o) => {
+    t.match(textOf(o.p.root), /the answer is no/);
+    await old.tick();
+    await settle(12);
+    t.notOk(o.p.one('old-figures'), 'there is nothing here to be old');
   });
   t.end();
 });
