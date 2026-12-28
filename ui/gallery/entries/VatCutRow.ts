@@ -112,6 +112,32 @@ export default defineEntry({
     },
     { id: 'none', kind: 'other', label: 'Nothing on 8%', render: row(NONE) },
     {
+      id: 'own-template',
+      kind: 'other',
+      label: 'Only the company’s own template at 8%',
+      render: row({
+        ...NONE,
+        ownTemplates: {
+          names: ['GTGT 8% (riêng)'],
+          items: [{ name: 'Bàn gỗ' }, { name: 'Ghế gỗ' }],
+          recurring: [{ name: 'Thuê thiết bị' }],
+        },
+      }),
+    },
+    {
+      id: 'own-template-too',
+      kind: 'other',
+      label: 'Two of its own beside what is listed',
+      render: row({
+        ...ENDED,
+        ownTemplates: {
+          names: ['GTGT 8% (riêng)', 'Thuế bán lẻ 8% cửa hàng Mẫu'],
+          items: names(12, 'Tủ hồ sơ gỗ sồi cỡ lớn số'),
+          recurring: [],
+        },
+      }),
+    },
+    {
       id: 'ended',
       kind: 'other',
       label: 'Ended, with a draft dated after it',

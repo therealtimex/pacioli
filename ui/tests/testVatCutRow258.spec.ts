@@ -130,6 +130,41 @@ test('the row: the last day, and what is still on 8 % by name', async (t) => {
     counts: { items: 0, recurring: 0, orders: 0, quotes: 0, drafts: 0 },
   });
   t.equal(p.text('vat-cut-none'), w('vatCutRow.none'));
+  t.notOk(p.one('vat-cut-own-templates'), 'no template of its own to name');
+  p.unmount();
+  const ownTemplates = {
+    names: ['GTGT 8% (riêng)', 'Thuế 8% mẫu'],
+    items: names(11, 'Đèn'),
+    recurring: [{ name: 'Thuê đèn' }],
+  };
+  const own = w('vatCutRow.own', { names: ownTemplates.names.join(', ') });
+  p = await row({
+    ...VALUE,
+    ownTemplates,
+    counts: { items: 0, recurring: 0, orders: 0, quotes: 0, drafts: 0 },
+  });
+  t.equal(p.text('vat-cut-own-templates'), own, 'its own templates by name');
+  t.notOk(p.one('vat-cut-none'), 'and never "nothing uses 8%" beside them');
+  const ownItems = p.text('vat-cut-still-ownItems');
+  t.ok(ownItems.includes(w('vatCutRow.list.ownItems', { n: '11' })));
+  t.ok(ownItems.includes('Đèn 10') && !ownItems.includes('Đèn 11'));
+  t.ok(p.one('vat-cut-toggle-ownItems'), 'the rest by a button');
+  t.ok(p.text('vat-cut-still-ownRecurring').includes('Thuê đèn'));
+  p.unmount();
+  p = await row({
+    ...VALUE,
+    ownTemplates: { names: ['Thuế 8% mẫu'], items: [], recurring: [] },
+    counts: { items: 0, recurring: 0, orders: 0, quotes: 0, drafts: 0 },
+  });
+  t.deepEqual(
+    ['own-templates', 'still', 'none'].map((x) => !!p.one(`vat-cut-${x}`)),
+    [true, false, false],
+    'an own template that no item uses is named, not "nothing"'
+  );
+  p.unmount();
+  p = await row({ ...VALUE, ownTemplates });
+  t.equal(p.text('vat-cut-own-templates'), own, 'also above the lists');
+  t.ok(p.one('vat-cut-still-items'), 'which stay');
   p.unmount();
   p = await row(VALUE, false);
   t.equal(p.one('setting-change'), null, "changing is the owner's only");

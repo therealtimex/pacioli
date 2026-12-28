@@ -12,6 +12,7 @@
 import type { Fyo } from 'fyo';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { companyToday } from 'models/companyTimeZone';
+import { ownCutTemplates } from 'models/regionalModels/vn/ownSalesTax';
 import {
   VatCutSpan,
   isVatCutTemplate,
@@ -29,6 +30,13 @@ import type { ReadTool } from './types';
 
 type Row = Record<string, unknown>;
 
+interface OwnTemplates {
+  names: string[];
+  items: { name: string; tax: string; fromGroup: string | null }[];
+  itemGroups: { name: string; tax: string }[];
+  recurring: VatCutStatus['recurring'];
+}
+
 export interface VatCutStatus {
   today: string;
   /** Whether 8 % applies today. */
@@ -42,6 +50,11 @@ export interface VatCutStatus {
   url: string;
   /** The extensions the owner recorded. */
   recorded: VatCutSpan[];
+  /**
+   * The company's own sales templates at 8 % (`ownCutTemplates`) and what uses
+   * them, apart from the lists and counts. Null when it has none.
+   */
+  ownTemplates: OwnTemplates | null;
   counts: {
     items: number;
     itemGroups: number;
@@ -125,14 +138,14 @@ export async function vatCutStatus(
       if (x.from === addDays(now.through, 1))
         Object.assign(now, { through: x.through, basis: x.basis });
 
-  const itemGroups = (
+  const groups = (
     (await fyo.db.getAllRaw(ModelNameEnum.ItemGroup, {
       fields: ['name', 'tax'],
     })) as Row[]
   )
-    .filter((g) => isVatCutTemplate(g.tax))
-    .map((g) => ({ name: String(g.name), tax: String(g.tax) }))
+    .map((g) => ({ name: String(g.name), tax: String(g.tax ?? '') }))
     .sort(byName);
+  const itemGroups = groups.filter((g) => isVatCutTemplate(g.tax));
   const taxes = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as Row[]
@@ -142,8 +155,9 @@ export async function vatCutStatus(
     const usual = usualTemplate(tax);
     return usual && taxes.has(usual) ? usual : null;
   };
-  const groupTax = new Map(itemGroups.map((g) => [g.name, g.tax]));
-  const items = (
+  const ownNames = await ownCutTemplates(fyo, [...taxes]);
+  const groupTax = new Map(groups.map((g) => [g.name, g.tax]));
+  const taxed = (
     (await fyo.db.getAllRaw(ModelNameEnum.Item, {
       fields: ['name', 'tax', 'itemGroup'],
     })) as Row[]
@@ -153,26 +167,27 @@ export async function vatCutStatus(
       tax: i.tax ? String(i.tax) : groupTax.get(String(i.itemGroup)) ?? '',
       fromGroup: i.tax || !i.itemGroup ? null : String(i.itemGroup),
     }))
-    .filter((i) => isVatCutTemplate(i.tax))
-    .map((i) => ({ ...i, usual: usualOf(i.tax) }))
     .sort(byName);
+  const items = taxed
+    .filter((i) => isVatCutTemplate(i.tax))
+    .map((i) => ({ ...i, usual: usualOf(i.tax) }));
 
   const recurring: VatCutStatus['recurring'] = [];
+  const ownRecurring: VatCutStatus['recurring'] = [];
   for (const name of await listTemplates(fyo)) {
     const t = await loadTemplate(fyo, name);
     if (!t || t.disabled) continue;
     const next = nextDue(t);
     if (!next) continue;
-    const lines = ((t.body.items ?? []) as Row[]).flatMap((l, i) =>
-      isVatCutTemplate(l?.tax) ? [i + 1] : []
-    );
-    if (lines.length)
-      recurring.push({
-        name,
-        documentType: t.documentType,
-        nextDue: next,
-        lines,
-      });
+    const linesOn = (at8: (tax: unknown) => boolean) =>
+      ((t.body.items ?? []) as Row[]).flatMap((l, i) =>
+        at8(l?.tax) ? [i + 1] : []
+      );
+    const its = { name, documentType: t.documentType, nextDue: next };
+    const lines = linesOn(isVatCutTemplate);
+    if (lines.length) recurring.push({ ...its, lines });
+    const own = linesOn((tax) => ownNames.has(String(tax)));
+    if (own.length) ownRecurring.push({ ...its, lines: own });
   }
 
   const orders: VatCutStatus['orders'] = [];
@@ -254,6 +269,14 @@ export async function vatCutStatus(
     basis: now.basis,
     url: VN_VAT_CUT.url,
     recorded: spans.slice(1),
+    ownTemplates: ownNames.size
+      ? {
+          names: [...ownNames].sort(),
+          items: taxed.filter((i) => ownNames.has(i.tax)),
+          itemGroups: groups.filter((g) => ownNames.has(g.tax)),
+          recurring: ownRecurring,
+        }
+      : null,
     counts: {
       items: items.length,
       itemGroups: itemGroups.length,
@@ -299,7 +322,17 @@ function whatToDo(v: VatCutStatus): string {
   const since = begun
     ? ` The owner recorded 8% VAT from ${begun.from} to ${begun.through} (${begun.basis}). Pacioli hasn't read that text. Items moved to 10% stay there until you change them: ask the Human which go back. Sales since ${begun.from} may have been invoiced at 10%. Under the last decree (174/2025 Art. 1(5)) such an invoice was corrected first, and then seller and buyer adjusted their VAT. Ask the accountant what the new text says before you change any.`
     : '';
-  if (!anyAt8(v)) return `${when} Nothing here is on it.${since}`;
+  const own = v.ownTemplates
+    ? ` The company also has a tax template of its own at 8%: ${v.ownTemplates.names.join(
+        ', '
+      )}. \`ownTemplates\` names the items, item groups and recurring documents on it, not its orders, quotes and drafts. A sale on it isn't refused after the rate ends, so tell the Human about them, and change them as the others.`
+    : '';
+  if (!anyAt8(v))
+    return `${when} ${
+      own
+        ? 'Nothing here is on VAT-8-OUT or VAT-8-IN.'
+        : 'Nothing here is on it.'
+    }${own}${since}`;
   // With another one to come, "it" would be read as its first day.
   const refused = next
     ? `after ${v.through} and before ${next.from}`
@@ -313,7 +346,7 @@ function whatToDo(v: VatCutStatus): string {
     v.through
   } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. Draft recurring periods up to ${
     v.through
-  } before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${since}`;
+  } before changing a recurring document's body, which its undrafted periods take too. An order or a quote needs no change: give lineTaxes when you make its invoice. If the State has extended the rate, the owner records it in Settings; you can't.${own}${since}`;
 }
 
 /** For get_company_context: the end, the counts and the first names. */
@@ -349,7 +382,7 @@ export const getVatCutStatusTool: ReadTool = {
   name: 'get_vat_cut_status',
   kind: 'read',
   description:
-    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count, not the company's own. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
+    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count; `ownTemplates` names the company's own sales templates at 8% and the items, item groups and recurring documents on them; it is null when there are none. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
   input,
   async run(ctx, { limit = 100 }: { limit?: number }) {
     const v = await vatCutStatus(ctx.fyo);
@@ -364,6 +397,12 @@ export const getVatCutStatusTool: ReadTool = {
       orders: cut(v.orders),
       quotes: cut(v.quotes),
       drafts: cut(v.drafts),
+      ownTemplates: v.ownTemplates && {
+        names: v.ownTemplates.names,
+        items: cut(v.ownTemplates.items),
+        itemGroups: cut(v.ownTemplates.itemGroups),
+        recurring: cut(v.ownTemplates.recurring),
+      },
       whatToDo: whatToDo(v),
     };
   },

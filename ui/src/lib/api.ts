@@ -2831,6 +2831,12 @@ export interface VatCutSettings {
   through: string;
   basis: string;
   recorded: { from: string; through: string; basis: string }[];
+  /** The company's own sales templates at 8 %, and what uses them. */
+  ownTemplates?: {
+    names: string[];
+    items: { name: string }[];
+    recurring: { name: string }[];
+  } | null;
   counts: {
     items: number;
     recurring: number;

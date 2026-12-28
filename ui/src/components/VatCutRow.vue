@@ -51,9 +51,13 @@ const again = computed(() => {
       })
     : '';
 });
+/** The company's own templates at 8 %. */
+const ownNames = computed(() =>
+  (props.value.ownTemplates?.names ?? []).join(', ')
+);
 const lists = computed(() => {
   const v = props.value;
-  const { counts } = v;
+  const { counts, ownTemplates: own } = v;
   return [
     { key: 'items', n: counts.items, names: v.items.map((x) => x.name) },
     {
@@ -61,6 +65,11 @@ const lists = computed(() => {
       n: counts.recurring,
       names: v.recurring.map((x) => x.name),
     },
+    ...(['items', 'recurring'] as const).map((of) => ({
+      key: of === 'items' ? 'ownItems' : 'ownRecurring',
+      n: own?.[of].length ?? 0,
+      names: (own?.[of] ?? []).map((x) => x.name),
+    })),
     { key: 'orders', n: counts.orders, names: v.orders.map((x) => x.name) },
     { key: 'quotes', n: counts.quotes, names: v.quotes.map((x) => x.name) },
     { key: 'drafts', n: counts.drafts, names: v.drafts.map((x) => x.name) },
@@ -194,10 +203,21 @@ async function save(reason: string) {
   >
     <template #body>
       <p v-if="again" class="text-sm" data-test="vat-cut-again">{{ again }}</p>
-      <p v-if="!lists.length" class="text-sm" data-test="vat-cut-none">
+      <p
+        v-if="ownNames"
+        class="wrap-anywhere text-sm"
+        data-test="vat-cut-own-templates"
+      >
+        {{ t('vatCutRow.own', { names: ownNames }) }}
+      </p>
+      <p
+        v-if="!lists.length && !ownNames"
+        class="text-sm"
+        data-test="vat-cut-none"
+      >
         {{ t('vatCutRow.none') }}
       </p>
-      <template v-else>
+      <template v-if="lists.length">
         <p class="text-sm font-medium">{{ t('vatCutRow.still') }}</p>
         <ul class="list-disc pl-5 text-sm" data-test="vat-cut-still">
           <li

@@ -1217,6 +1217,12 @@ export default language({
       'After that day, new sales at 8% are refused unless the goods or service were delivered by then. Suppliers’ bills are kept as issued.',
     'vatCutRow.none':
       'Nothing in the books uses 8%.',
+    'vatCutRow.own':
+      'Your own tax template at 8%: {names}. Sales on it aren’t refused after the last day. Orders, quotes and drafts on it aren’t listed here.',
+    'vatCutRow.list.ownItems':
+      'Items on your own template ({n}):',
+    'vatCutRow.list.ownRecurring':
+      'Recurring documents on your own template ({n}):',
     'vatCutRow.still':
       'Still on 8%:',
     'vatCutRow.list.items':

@@ -1172,6 +1172,12 @@ export default language({
       'Sau ngày đó, hóa đơn bán mới ở mức 8% bị từ chối, trừ khi hàng hoặc dịch vụ đã giao trong thời gian áp dụng. Hóa đơn của nhà cung cấp được giữ nguyên.',
     'vatCutRow.none':
       'Không có gì trên sổ đang dùng mức 8%.',
+    'vatCutRow.own':
+      'Mẫu thuế riêng của công ty ở mức 8%: {names}. Hóa đơn bán dùng mẫu này không bị từ chối sau ngày cuối cùng. Đơn hàng, báo giá và bản nháp dùng mẫu này không được liệt kê ở đây.',
+    'vatCutRow.list.ownItems':
+      'Mặt hàng dùng mẫu thuế riêng ({n}):',
+    'vatCutRow.list.ownRecurring':
+      'Chứng từ định kỳ dùng mẫu thuế riêng ({n}):',
     'vatCutRow.still':
       'Vẫn đang dùng mức 8%:',
     'vatCutRow.list.items':

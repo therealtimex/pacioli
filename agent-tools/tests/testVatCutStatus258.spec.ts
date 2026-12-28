@@ -32,6 +32,7 @@ const twice = firstOfEach();
 type Any = any;
 const TOKEN = 'test-approver-token-vat-cut-258-02';
 const CUSTOMER = 'Khách Mẫu';
+const OWN = 'GTGT 8% (riêng)';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
 
@@ -151,14 +152,37 @@ test('setup, and nothing on 8 % says nothing', async (t) => {
     [s.applies, s.counts.items, /Nothing here is on it/.test(s.whatToDo)],
     [true, 0, true]
   );
+  t.equal(s.ownTemplates, null);
+  // The bookkeeper's finding on v0.4.74: "nothing uses 8%" beside an own one.
+  const own = (name: string, account: string, rate: number) =>
+    fyo.doc.getNewDoc('Tax', { name, details: [{ account, rate }] }).sync();
+  await own(OWN, accountName('33311'), 8);
+  await own('Phí 8%', accountName('5111'), 8);
+  await own('Thuế riêng 10%', accountName('33311'), 10);
+  const n = await read('get_vat_cut_status');
+  const none = { names: [OWN], items: [], itemGroups: [], recurring: [] };
+  t.deepEqual(n.ownTemplates, none, 'its own VAT template at 8% only');
+  t.notOk(/Nothing here is on it/.test(n.whatToDo), 'not "nothing"');
+  t.match(
+    n.whatToDo,
+    /Nothing here is on VAT-8-OUT or VAT-8-IN\. The company also has a tax template of its own at 8%: GTGT 8% \(riêng\)\./
+  );
+  t.deepEqual(
+    (await settings()).payload.settings.vatCut.ownTemplates,
+    none,
+    'in the owner’s Settings too'
+  );
   await write('create_party', { name: CUSTOMER, role: 'Customer' });
   await fyo.doc
     .getNewDoc('ItemGroup', { name: 'Đồ gỗ', tax: 'VAT-8-OUT' })
     .sync();
+  await fyo.doc.getNewDoc('ItemGroup', { name: 'Đồ riêng', tax: OWN }).sync();
   for (const [name, more] of [
     ['Bàn 8', { tax: 'VAT-8-OUT' }],
     ['Ghế nhóm', { itemGroup: 'Đồ gỗ' }],
     ['Tủ 10', { tax: 'VAT-10-OUT', itemGroup: 'Đồ gỗ' }],
+    ['Đèn riêng', { tax: OWN }],
+    ['Kệ nhóm riêng', { itemGroup: 'Đồ riêng' }],
   ] as const)
     await fyo.doc
       .getNewDoc('Item', {
@@ -180,17 +204,21 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
     { item: 'Tủ 10', quantity: 1, rate: '100000', tax: 'VAT-10-OUT' },
     { item: 'Bàn 8', quantity: 1, rate: '100000', tax: 'VAT-8-OUT' },
   ];
-  const template = (name: string) =>
+  const template = (name: string, lines: unknown[] = items) =>
     write('create_recurring_template', {
       name,
       documentType: 'SalesInvoice',
-      body: { party: CUSTOMER, items },
+      body: { party: CUSTOMER, items: lines },
       frequency: 'monthly',
       dayOfMonth: 1,
       startDate: '2026-12-01',
     });
   await template('Thuê bàn');
   await template('Đã tắt');
+  await template('Thuê đèn', [
+    items[0],
+    { item: 'Đèn riêng', quantity: 1, rate: '100000', tax: OWN },
+  ]);
   await write('set_recurring_template_disabled', {
     name: 'Đã tắt',
     disabled: true,
@@ -239,6 +267,26 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
   ]);
   t.deepEqual(s.itemGroups, [{ name: 'Đồ gỗ', tax: 'VAT-8-OUT' }]);
   t.deepEqual(
+    s.ownTemplates,
+    {
+      names: [OWN],
+      items: [
+        { name: 'Kệ nhóm riêng', tax: OWN, fromGroup: 'Đồ riêng' },
+        { name: 'Đèn riêng', tax: OWN, fromGroup: null },
+      ],
+      itemGroups: [{ name: 'Đồ riêng', tax: OWN }],
+      recurring: [
+        {
+          name: 'Thuê đèn',
+          documentType: 'SalesInvoice',
+          nextDue: '2026-12-01',
+          lines: [2],
+        },
+      ],
+    },
+    'what is on its own template, apart from the lists and counts'
+  );
+  t.deepEqual(
     s.recurring.map((r) => [r.name, r.nextDue, r.lines]),
     [['Thuê bàn', '2026-12-01', [2]]],
     'a disabled one is left out'
@@ -268,6 +316,11 @@ test('the list: items, their group, recurring, orders, quotes, drafts', async (t
     'the ordinary context says so too'
   );
   t.match(ctx.vatCut.message, /get_vat_cut_status/);
+  t.match(
+    (await read('get_vat_cut_status')).whatToDo,
+    /^8% VAT applies .*own at 8%: GTGT 8% \(riêng\)/,
+    'its own template is said beside the lists as well'
+  );
   const card = await settings();
   t.deepEqual(
     [card.payload.settings.vatCut.counts.items, card.status],
