@@ -15,7 +15,10 @@ import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { linesOf as notedLines, movedBy } from './noteSwaps';
 import { postedAt } from './receiptBilling';
-import { receivedNotBilledAccount } from './receiptDiscount';
+import {
+  receiptLineAmounts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
 import {
   billsOf,
@@ -243,6 +246,10 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
   }
   const values = await valuesOn(fyo, account, [...papers, ...backs]);
   const least = 10 ** -decimalsOf(fyo);
+  const atBill = await billPrices(fyo, all, bills, came, least);
+  for (const r of all) atBill(r.name, came.get(r.name) ?? []);
+  for (const b of backs)
+    atBill(String(b.returnAgainst), sent.get(b.name) ?? []);
   const moved = await movedBy(fyo, PurchaseInvoice, named(papers, 'name'));
   const billsOn = billsOf(bills);
   const notesOn = rowsBy(notes, 'returnAgainst');
@@ -293,7 +300,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
     };
     return group.reduce((a, r) => (here(r) > here(a) ? r : a));
   };
-  return { of, least, receiptOf };
+  return { of, least, receiptOf, atBill };
 
   /**
    * By line of a debit note: the VAT in its goods' cost less their discount,
@@ -411,7 +418,9 @@ export interface OnReceipt {
     item: string,
     batch: string,
     rate: number,
-    units: number
+    units: number,
+    /** Of a goods return: the receipt that its goods came on. */
+    receipt?: string
   ) => string | null;
   /** Came in and are here, with no bill for them, by that key. */
   open: Map<string, number>;
@@ -449,7 +458,7 @@ export async function onReceipt(
       'name'
     ),
   ];
-  const { of } = await reader(fyo, account, {
+  const { of, atBill } = await reader(fyo, account, {
     receipts: group,
     bills,
     notes: bills.length
@@ -461,7 +470,12 @@ export async function onReceipt(
       returnAgainst: ['in', named(group, 'name')],
     }),
   });
-  const { notes, backs, free, open, keyOf } = of(group).read('9999-12-31');
+  const { notes, backs, free, open, ...its } = of(group).read('9999-12-31');
+  const keyOf: OnReceipt['keyOf'] = (item, batch, rate, units, from) => {
+    const row: Row = { item, batch, rate, quantity: units };
+    if (from) atBill(from, [row]);
+    return its.keyOf(item, batch, Number(row.rate), units);
+  };
   return {
     keyOf,
     open,
@@ -502,10 +516,78 @@ export async function onReceipt(
       const paper = papers.get(String(l.parent))!;
       const units = unitsOf(l);
       const [item, batch] = [String(l.item), String(l.batch ?? '')];
-      const key = keyOf(item, batch, rateOf(paper, l), units);
+      const from =
+        schemaName === PurchaseReceipt
+          ? String(paper.returnAgainst)
+          : undefined;
+      const key = keyOf(item, batch, rateOf(paper, l), units, from);
       return key ? [{ name: paper.name, key, units }] : [];
     });
   }
+}
+
+/**
+ * Issue 428: a goods receipt made from a bill has the bill's own cost of each unit: with
+ * its VAT when that can't be deducted, and less its discount. The bill and its
+ * debit notes say the price without them, and so does another receipt of the
+ * same bill. For the lines of such a receipt, or of its goods returns: the
+ * bill's price, and what theirs was as `paid`. Not for a receipt with a line at
+ * none of the bill's costs: what it was changed to isn't known.
+ *
+ * What this returns changes the rows that it is given: everything that reads
+ * them here compares one price. They are this reader's own, not a document's.
+ */
+async function billPrices(
+  fyo: Fyo,
+  receipts: Paper[],
+  bills: Paper[],
+  came: Map<string, Row[]>,
+  least: number
+) {
+  type At = { goods: string; price: number; paid: number };
+  const isAt = (l: Row) => (x: At) =>
+    x.goods === goodsOf(l) &&
+    isPrice(x.paid, Number(l.rate ?? 0), unitsOf(l), least);
+  const of = new Map<string, At[]>();
+  const known = new Set(named(bills, 'name'));
+  const from = receipts.filter((r) => known.has(String(r.backReference)));
+  for (const name of named(from, 'backReference')) {
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+    const posted = new Map(
+      (await receiptLineAmounts(bill)).map((x) => [x.row, x.posted.float])
+    );
+    const by = Number(bill.exchangeRate ?? 1) || 1;
+    const its = (bill.items ?? []).flatMap((l): At[] => {
+      const units = Number(l.quantity ?? 0);
+      if (!units) return [];
+      const price = (l.rate?.float ?? 0) * by;
+      // The receipt has it rounded to whole đồng, and no document says by how
+      // much: goods of a bill in dollars stay as they were read before.
+      const isRounded =
+        Math.abs(price - Math.round(price / least) * least) > 1e-6;
+      if (by !== 1 && isRounded) return [];
+      // Only lines that post other than their price have an amount there.
+      const amount = posted.get(l.name!) ?? price * units;
+      const goods = goodsOf(l as unknown as Row);
+      return [{ goods, price, paid: amount / units }];
+    });
+    for (const r of from)
+      if (r.backReference === name) {
+        const lines = came.get(r.name) ?? [];
+        if (lines.every((l) => its.some(isAt(l)))) of.set(r.name, its);
+      }
+  }
+  return (receipt: string, lines: Row[]) => {
+    for (const l of lines) {
+      // Read before: `rate` is the bill's already.
+      if (l.paid !== undefined) continue;
+      const its = (of.get(receipt) ?? []).filter(isAt(l));
+      const prices = new Set(its.map((x) => x.price));
+      // Lines at several prices can cost the same: then it stays as it is.
+      if (prices.size === 1)
+        Object.assign(l, { rate: its[0].price, paid: l.rate });
+    }
+  };
 }
 
 /** The papers of one receipt in the order they posted. */
@@ -731,7 +813,7 @@ function walk(
       const units = kind === 'back' ? Math.min(left, never) : 0;
       if (units > 0) {
         const { name } = paper;
-        const rate = Number(l.rate ?? 0);
+        const rate = Number(l.paid ?? l.rate ?? 0);
         open.set(key, near(never - units));
         left = near(left - units);
         settled += units * worth.get(key)!;
@@ -761,9 +843,21 @@ function walk(
       const swapped = moved.get(paper.name) ?? 0;
       // The bill's VAT in the cost, or its discount, on goods that are gone is
       // on the account too: their debit note takes it off again.
+      // Not where a price is known from the receipt for the rest alone (issue
+      // 428): then the VAT or discount of those is on the account as well.
+      const cameAt = (l: Row, rate: number) =>
+        came.some(
+          (x) =>
+            goodsOf(x) === goodsOf(l) &&
+            isSame(Number(x.paid ?? x.rate ?? 0), rate, unitsOf(l))
+        );
       const isAtPrices = lines.every((l) => {
         const [price, rate] = [worth.get(keyFor(paper, l)), rateOf(paper, l)];
-        return price !== undefined && isSame(price, rate, unitsOf(l));
+        return (
+          price !== undefined &&
+          isSame(price, rate, unitsOf(l)) &&
+          cameAt(l, rate)
+        );
       });
       const asked = lines.reduce(
         (a, l) => a + unitsOf(l) * rateOf(paper, l),

@@ -483,17 +483,23 @@ export async function periodCloseCheck(
     if (isNew(x) && !openAfter.some((y) => y.receipt === x.receipt))
       (isBack ? openAfter : afterBills).push(x);
   // Issue 379: not a receipt that a list above gives an amount for.
-  const isSaid = (receipt: string) =>
+  // Issue 428: one at another price can't be checked, so for a debit note that
+  // waits its amount says nothing.
+  const isSaid = (receipt: string, isNote = false) =>
     named.includes(receipt) ||
     [...openAfter, ...afterBills].some((x) => x.receipt === receipt) ||
     !!wrong?.lines.some(
-      (l) => l.state !== 'cantTell' && l.receipts.includes(receipt)
+      (l) =>
+        l.state !== 'cantTell' &&
+        !(isNote && ['price', 'open'].includes(l.state)) &&
+        l.receipts.includes(receipt)
     );
   const waiting = await waitingNotes(fyo, args.toDate);
   const waitingList = <T extends { receipt: string; amount: Money }>(
-    all: T[]
+    all: T[],
+    isNote = false
   ) => {
-    const list = all.filter((x) => !isSaid(x.receipt));
+    const list = all.filter((x) => !isSaid(x.receipt, isNote));
     return list.length
       ? {
           count: list.length,
@@ -519,7 +525,7 @@ export async function periodCloseCheck(
       })),
     });
   }
-  const waitingFor = waitingList(waits);
+  const waitingFor = waitingList(waits, true);
   const withoutNote = waitingList(
     waiting.backs.map(({ open, ...x }) => ({
       ...x,

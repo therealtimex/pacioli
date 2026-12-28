@@ -256,7 +256,8 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
     const had = mine.get(key)?.units ?? 0;
     mine.set(key, { key, item, units: near(had + units) });
   }
-  const money = (n: number) => amountIn(fyo, fyo.pesa(n));
+  // Digits written out: pesa can't read 2.9e-7, what is left of nothing.
+  const money = (n: number) => amountIn(fyo, fyo.pesa(n.toFixed(6)));
   const drafted = isNote
     ? []
     : on.drafts.notes.map((d) => ({ ...d, units: waitsFor(on, d) }));
