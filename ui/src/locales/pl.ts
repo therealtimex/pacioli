@@ -13449,19 +13449,19 @@ export default language({
     'openAmounts.withoutParty.PurchaseInvoice':
       'Na koncie {account} jest od {date} zapis {open} bez dostawcy ({entry}). Czy to za tę fakturę zakupu? Jeśli tak, pokaż go księgowemu.',
     'openAmounts.settling.SalesInvoice':
-      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, poproś agenta o jego usunięcie.',
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, odrzuć go, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
     'openAmounts.settling.PurchaseInvoice':
-      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę zakupu po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, poproś agenta o jego usunięcie.',
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę zakupu po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, odrzuć go, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
     'openAmounts.notForIt.SalesInvoice': 'To nie dotyczy tej faktury',
     'openAmounts.notForIt.PurchaseInvoice': 'To nie dotyczy tej faktury zakupu',
     'openAmounts.draft.rejected':
       '{draft} na kwotę {amount} został odrzucony, ale nadal istnieje. Poproś agenta o jego usunięcie.',
     'openAmounts.draft.answer':
-      '{draft} czeka z kwotą {amount}, ale nie pasuje do Twojej odpowiedzi. Nie pozwól go zaksięgować: poproś agenta o jego usunięcie albo cofnij odpowiedź.',
+      '{draft} czeka z kwotą {amount}, ale nie pasuje do Twojej odpowiedzi. Jeśli Twoja odpowiedź jest właściwa, odrzuć szkic, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie. Jeśli właściwy jest szkic, cofnij odpowiedź.',
     'openAmounts.draft.writeOff':
       '{draft} czeka i odpuszcza {amount}. Najpierw odpowiedz tutaj: dopiero wtedy wiadomo, czy jest właściwy.',
     'openAmounts.draft.second':
-      '{draft} też czeka z kwotą {amount}. Tylko jeden z nich może być właściwy: poproś agenta o usunięcie drugiego.',
+      '{draft} też czeka z kwotą {amount}. Tylko jeden z nich może być właściwy: odrzuć drugi, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} czeka z kwotą {amount}. Jeśli tyle naprawdę wpłynęło, zostaw to bez zmian. Jeśli wpłynęła inna kwota albo jeszcze nic, poproś agenta o nowy szkic.',
     'openAmounts.waiting.PurchaseInvoice':
