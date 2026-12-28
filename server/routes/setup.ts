@@ -41,6 +41,7 @@ import { approverToken } from 'agent-tools/approvals';
 import { runInCompany } from 'agent-tools/companyContext';
 import { mainCompany } from '../companies';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
+import { assertOwnPage } from '../ownPage';
 
 const PAGE_DIR = path.resolve(__dirname, '..', 'setup');
 const FILES: Record<string, string> = {
@@ -174,8 +175,6 @@ function state() {
   return { ...setupState()!, dataDir: tildeHome(path.dirname(file)) };
 }
 
-const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
-
 /** Only a script on this server's own page, in a browser, may claim. */
 function assertSameOriginBrowser(ctx: RouteContext) {
   const { headers } = ctx.req;
@@ -187,20 +186,14 @@ function assertSameOriginBrowser(ctx: RouteContext) {
     );
   }
 
-  const host = headers.host ?? '';
-  const site = headers['sec-fetch-site'];
-  const origin = headers.origin;
-  if (
-    !LOOPBACK_HOST.test(host) ||
-    site !== 'same-origin' ||
-    origin !== `http://${host}`
-  ) {
-    throw new HttpError(
+  // The same check as the sign-in's and the agent's tools' (server/ownPage.ts).
+  assertOwnPage(ctx.req, 'browserOnly', {
+    refused: new HttpError(
       403,
       'setup_browser_only',
       'Open Pacioli in RealTimeX (or at /setup in a browser) on the computer that runs Pacioli to see the approver token.'
-    );
-  }
+    ),
+  });
 }
 
 function claim(ctx: RouteContext) {
