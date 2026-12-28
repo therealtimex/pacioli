@@ -1,5 +1,5 @@
 /**
- * Company files from Frappe Books v0.4 to v0.20 open, at the first start and
+ * Company files from Frappe Books v0.4 to v0.21.0 open, at the first start and
  * with every step of their update done. Three steps asked for a table or a
  * column that such a file never had, and one of them waited for nothing: its
  * error ended Pacioli in the middle of the update, at every start for a file
@@ -25,10 +25,19 @@ const FOLDER = path.join(__dirname, '../../../tests/fixtures/old-files');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-files-'));
 
 /** Its tables after so many openings, and the steps that failed meanwhile. */
-async function open(name: string, times = 1) {
+async function open(
+  name: string,
+  times = 1,
+  before?: (db: BetterSQLite3.Database) => void
+) {
   const file = path.join(tmp, `${name}-${times}.books.db`);
   const packed = fs.readFileSync(path.join(FOLDER, `${name}.books.db.gz`));
   fs.writeFileSync(file, gunzipSync(packed));
+  if (before) {
+    const db = new BetterSQLite3(file);
+    before(db);
+    db.close();
+  }
   const errors: string[] = [];
   const heard = (error: Error) => errors.push(error.message);
   const event = CUSTOM_EVENTS.MAIN_PROCESS_ERROR as unknown as 'exit';
@@ -74,7 +83,7 @@ const plain = (table: string, rows: Row[]) =>
 
 const DOCUMENTS = ['SalesInvoice', 'PurchaseInvoice', 'Payment'];
 
-for (const name of ['v042', 'v70', 'v160', 'v190'])
+for (const name of ['v042', 'v70', 'v160', 'v190', 'v201-east'])
   test(`${name}: opens at the first start, with nothing lost`, async (t) => {
     const { tables, errors } = await open(name);
     t.deepEqual(errors, [], 'no step failed');
@@ -145,6 +154,60 @@ for (const name of ['v042', 'v160', 'v190'])
     });
     t.deepEqual(differ, [], 'and all that is in them');
   });
+
+test('a payment without an invoice stays as it is', async (t) => {
+  const { tables } = await open('v190-cut-off', 1, (db) => {
+    const row = db
+      .prepare(`select * from Payment where paymentType = 'Receive' limit 1`)
+      .get() as Row;
+    const fields = Object.keys(row);
+    db.prepare(
+      `insert into Payment (${fields.join()}) values (${fields
+        .map(() => '?')
+        .join()})`
+    ).run(
+      fields.map((field) => (field === 'name' ? 'on account' : row[field]))
+    );
+  });
+  const type = (name: string) =>
+    tables.Payment.find((payment) => payment.name === name)?.referenceType;
+  t.equal(type('on account'), null, 'its tax would change sides');
+  t.equal(
+    tables.Payment.filter(({ referenceType }) => !referenceType).length,
+    1,
+    'the others say what they are for'
+  );
+});
+
+test('a sale and a purchase with one name keep their own days', async (t) => {
+  const { tables } = await open('v160', 1, (db) => {
+    db.pragma('foreign_keys = off');
+    for (const [table, field] of [
+      ['SalesInvoice', 'name'],
+      ['PurchaseInvoice', 'name'],
+      ['AccountingLedgerEntry', 'referenceName'],
+    ])
+      db.prepare(
+        `update ${table} set ${field} = 'INV-1' where ${field} in ('SINV-1001', 'PINV-1002')`
+      ).run();
+  });
+  const days = (type: string, table = 'AccountingLedgerEntry') => [
+    ...new Set(
+      tables[table]
+        .filter((row) =>
+          table === type
+            ? row.name === 'INV-1'
+            : row.referenceName === 'INV-1' && row.referenceType === type
+        )
+        .map(({ date }) => String(date).slice(0, 10))
+    ),
+  ];
+  const [sale, purchase] = ['SalesInvoice', 'PurchaseInvoice'].map((type) => {
+    t.deepEqual(days(type), days(type, type), type);
+    return days(type)[0];
+  });
+  t.ok(sale && purchase && sale !== purchase, 'two different days');
+});
 
 test('a step that failed once is not run at every opening', async (t) => {
   const once = await open('v190-cut-off');

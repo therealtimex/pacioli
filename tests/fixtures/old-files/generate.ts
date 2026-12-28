@@ -4,7 +4,8 @@
  * stand-ins for electron and electron-store, and run there. That app writes its
  * version into the file at its start; here it is set afterwards.
  *
- * v70, v160 and v190: made by v0.7.0, v0.16.0 and v0.19.0. v042: v0.4.2 can't
+ * v70, v160 and v190: made by v0.7.0, v0.16.0 and v0.19.0. v201-east: by
+ * v0.20.1 with TZ=Asia/Ho_Chi_Minh, where each ledger row got the day before. v042: v0.4.2 can't
  * be run any more, so its file is built: v0.4.2's own tables and columns
  * (models/doctype), with the rows of one made by v0.5.0-beta.0 under the names
  * they had then (customer, supplier, creation, owner, parenttype ...).

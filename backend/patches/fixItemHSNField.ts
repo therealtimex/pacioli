@@ -7,7 +7,7 @@ async function execute(dm: DatabaseManager) {
   const { type } = (await knex('Item').columnInfo('hsnCode')) as unknown as {
     type?: string;
   };
-  if (!type || type === 'text') return;
+  if (!type || /^text$/i.test(type)) return;
 
   await knex.schema.alterTable('Item', (table) => {
     table.text('hsnCode').alter();
