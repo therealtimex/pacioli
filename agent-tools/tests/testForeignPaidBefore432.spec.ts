@@ -9,6 +9,7 @@
  */
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
+import { foreignInvoicePosition } from 'models/baseModels/Invoice/foreignInvoice';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -19,6 +20,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { invoiceSettlements } from '../invoiceSettlements';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 
@@ -414,6 +416,173 @@ for (const schemaName of [SALE, BILL]) {
     );
   });
 }
+
+for (const schemaName of [SALE, BILL]) {
+  const what = `${schemaName}, counted`;
+  const sales = schemaName === SALE;
+  /** What is left: [in dollars, in the books, open in the books]. */
+  const left = async (name: string, asOf?: string) => {
+    const at = await foreignInvoicePosition(
+      fyo,
+      schemaName,
+      name,
+      undefined,
+      [],
+      asOf
+    );
+    const open = await fyo.getValue(schemaName, name, 'outstandingAmount');
+    return [at!.foreign, at!.base, open as Any].map((m) => m.float);
+  };
+  const pays = async (name: string, amount: string, rate: string) => {
+    const { journalEntry } = await write('create_draft_payment', {
+      ...paying(schemaName, name, amount),
+      exchangeRate: rate,
+    });
+    await post(ENTRY, journalEntry.name);
+    // The exchange line: [account, gain or loss], a gain positive.
+    const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['account', 'debit', 'credit', 'isExchangeDifference'],
+      filters: { parent: journalEntry.name },
+    })) as Any[];
+    return rows
+      .filter((r) => r.isExchangeDifference)
+      .map((r) => [r.account, Number(r.credit) - Number(r.debit)]);
+  };
+
+  test(`${what}: the last payment leaves exactly nothing`, async (t) => {
+    const roundOff = await fyo.getValue(
+      'AccountingSettings',
+      'roundOffAccount'
+    );
+    // USD 49.38, 49.38, 44.44 twice (one rounding) and 104.00 are paid.
+    for (const [amounts, rest] of [
+      [[1234567], '207.26'],
+      [[1234450], '207.26'],
+      [[1111111, 1111111], '167.75'],
+      [[1300000, 1300000], '152.64'],
+    ] as const) {
+      const name = await invoice(schemaName);
+      for (const amount of amounts)
+        await oldPayment([{ schemaName, name, amount }]);
+      const paidBefore = amounts.reduce((a, b) => a + b, 0);
+      t.deepEqual(
+        await left(name),
+        [Number(rest), 6416000 - paidBefore, 6416000 - paidBefore],
+        `${amounts.join(' and ')}: what is left`
+      );
+      const off = Math.round(Number(rest) * 25000) - (6416000 - paidBefore);
+      const line = await pays(name, rest, '25000');
+      t.deepEqual(await left(name), [0, 0, 0], 'and nothing after');
+      t.deepEqual(
+        line,
+        off ? [[roundOff, sales ? off : -off]] : [],
+        'the same rate: no gain or loss, at most a rounding'
+      );
+    }
+  });
+
+  test(`${what}: the estimate gives way to what is paid`, async (t) => {
+    // 5,116,000 is left in the books, and about USD 204.64.
+    for (const [amount, usd] of [
+      ['204.64', 0],
+      ['210', 0],
+      ['200', 4.64],
+    ] as const) {
+      const { name } = await paid(schemaName, 1300000);
+      const [[account, gain]] = await pays(name, amount, '25100');
+      const taken = usd ? 5000000 : 5116000;
+      t.deepEqual(
+        await left(name),
+        [usd, 5116000 - taken, 5116000 - taken],
+        `USD ${amount}: what is left`
+      );
+      const more = Number(amount) * 25100 - taken;
+      t.equal(gain, sales ? more : -more, 'against what is in the books');
+      t.equal(account, acc(sales ? '515' : '635'), 'a gain or a loss');
+      if (usd) {
+        await pays(name, '4.64', '25100');
+        t.deepEqual(await left(name), [0, 0, 0], 'then the rest of it');
+      }
+    }
+  });
+
+  test(`${what}: by its day, and what is listed adds up`, async (t) => {
+    const name = await invoice(schemaName);
+    const other = await invoice(schemaName);
+    const both = await oldPayment([
+      { schemaName, name, amount: 1234567 },
+      { schemaName, name: other, amount: 1111111 },
+    ]);
+    const later = await oldPayment([{ schemaName, name, amount: 1111111 }], {
+      date: '2026-12-05',
+    });
+    t.deepEqual(
+      (await left(name, '2026-11-14')).slice(0, 2),
+      [256.64, 6416000],
+      'the day before it'
+    );
+    t.deepEqual(
+      (await left(name, '2026-11-15')).slice(0, 2),
+      [207.26, 5181433],
+      'on its day'
+    );
+    const { settlements, owedTies } = await invoiceSettlements(
+      fyo,
+      schemaName,
+      name
+    );
+    t.deepEqual(
+      settlements.map((x) => [x.name, x.foreignAmount]),
+      [
+        [both, '49.38'],
+        [later, '44.45'],
+      ],
+      'each payment: together 93.83'
+    );
+    t.equal(owedTies, true, 'the list gives what is left');
+    t.deepEqual((await left(name)).slice(0, 1), [162.81]);
+  });
+}
+
+test('the books of debts in a foreign currency count them too', async (t) => {
+  const { books } = await read('list_accounting_books', {});
+  const ids = (books as Any[])
+    .map((b) => b.id as string)
+    .filter((id) => /^VN-S(13-DNN|32-DN|33-DN)$/.test(id));
+  let seen = 0;
+  for (const book of ids) {
+    let out: Any;
+    try {
+      out = await read('get_accounting_book', {
+        book,
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      });
+    } catch (err) {
+      t.comment(`${book}: ${(err as Error).message}`);
+      continue;
+    }
+    const rows = (out.sections as Any[]).flatMap((s) => s.rows as Any[]);
+    const old = rows.filter((r) =>
+      String(r.reference?.referenceName).startsWith('PAY-OLD')
+    );
+    seen += old.length;
+    t.ok(
+      old.every((r) => r.foreignFrom === 'oldPayment' && !r.foreignMissing),
+      `${book}: ${old.length} payments, each with its dollars`
+    );
+    for (const check of out.checks as Any[])
+      if (!check.ties)
+        t.comment(
+          `${book} ${check.id}: ${JSON.stringify(check).slice(0, 900)}`
+        );
+    const diffs = (out.checks as Any[]).filter((c) =>
+      /open invoices/.test(JSON.stringify(c.differences ?? []))
+    );
+    t.deepEqual(diffs, [], 'the balance is what the open invoices owe');
+  }
+  t.ok(seen > 0, 'such payments are in the books');
+});
 
 test('year-end rates leave them out and name them', async (t) => {
   // Counted as open by rates that were posted before.
