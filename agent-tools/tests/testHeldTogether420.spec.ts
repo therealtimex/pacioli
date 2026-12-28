@@ -334,6 +334,36 @@ test('420: too much already, by an earlier version, corrected or not', async (t)
   });
 });
 
+test('420: Month end reads each old payment once', async (t) => {
+  await inCompany('once', async (fyo) => {
+    const settled = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+      fields: ['referenceName'],
+    })) as Row[];
+    const times = new Map<string, number>();
+    const { getDoc } = fyo.doc;
+    fyo.doc.getDoc = function (this: Any, ...args: Any[]) {
+      if (/Invoice$/.test(args[0]))
+        times.set(args[1], (times.get(args[1]) ?? 0) + 1);
+      return getDoc.apply(this, args as Any);
+    } as Any;
+    try {
+      await heldTaxWrong(fyo, '2027-12-31');
+    } finally {
+      fyo.doc.getDoc = getDoc;
+    }
+    t.ok(times.size > 10, `${times.size} invoices of such payments`);
+    const more = [...times].filter(
+      ([name, n]) =>
+        n > 1 + settled.filter((r) => r.referenceName === name).length
+    );
+    t.deepEqual(
+      more,
+      [],
+      'none more often than once, and once for each payment'
+    );
+  });
+});
+
 test('420: a tax below zero that waits: only what goes back is said', async (t) => {
   await inCompany('below', async (fyo) => {
     await fyo.doc

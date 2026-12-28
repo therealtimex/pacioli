@@ -30,6 +30,7 @@ import {
   atMostHalfAUnit,
   heldTaxMoved,
   heldTaxPairKey,
+  OldPaymentsRead,
 } from 'models/baseModels/Invoice/heldTax';
 import { HeldTaxRow, heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { ModelNameEnum } from 'models/types';
@@ -129,6 +130,7 @@ export async function heldTaxWrong(
   const open = await stillOpen(fyo);
   const isPaid = (r: HeldTaxRow) => !open.has(`${r.schemaName} ${r.name}`);
   const out: HeldTaxWrong[] = [];
+  const read: OldPaymentsRead = new Map();
 
   for (const row of rows) {
     if (!INVOICES.includes(row.schemaName)) continue;
@@ -173,7 +175,13 @@ export async function heldTaxWrong(
     };
     const moves = notes.length
       ? null
-      : await heldTaxMoved(fyo, { schemaName, name }, { schemaName: '' }, []);
+      : await heldTaxMoved(
+          fyo,
+          { schemaName, name },
+          { schemaName: '' },
+          [],
+          read
+        );
     if (together && !moves) {
       // One payment that settled each in full moved the tax of each.
       if (!paid || by.length > 1)

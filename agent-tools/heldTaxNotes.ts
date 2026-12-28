@@ -13,6 +13,7 @@ import {
   heldTaxMoved,
   heldTaxMovesOf,
   heldTaxPairKey,
+  OldPaymentsRead,
 } from 'models/baseModels/Invoice/heldTax';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
@@ -128,6 +129,7 @@ async function settledTogether(fyo: Fyo): Promise<Map<string, string[]>> {
 async function heldTaxNotes(fyo: Fyo, contents: Row[]) {
   const together = await settledTogether(fyo);
   const known = new Map<string, boolean>();
+  const read: OldPaymentsRead = new Map();
   const found = [];
   for (const content of contents) {
     const [schemaName, name] = [
@@ -158,7 +160,7 @@ async function heldTaxNotes(fyo: Fyo, contents: Row[]) {
         known.set(
           key,
           !moves.length ||
-            !!(await heldTaxMoved(fyo, of, { schemaName: '' }, moves))
+            !!(await heldTaxMoved(fyo, of, { schemaName: '' }, moves, read))
         );
       }
       if (!known.get(key)) unknown.push({ ...of, payments });
