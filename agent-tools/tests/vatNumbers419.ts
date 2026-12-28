@@ -47,10 +47,10 @@ export const post = async (
 /** Sets it up in `fyo`, a new one. */
 export async function unnumberedCompany(
   fyo: Fyo,
-  options: Any = {}
+  { dbPath = ':memory:', ...options }: Any = {}
 ): Promise<void> {
   await setupInstance(
-    ':memory:',
+    dbPath,
     {
       ...getTestSetupWizardOptions(),
       companyName: 'Công ty TNHH Mẫu Thử',
