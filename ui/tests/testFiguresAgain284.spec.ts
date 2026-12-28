@@ -595,5 +595,109 @@ test('the CIT return: choices read before a save and answered after it don’t c
   t.end();
 });
 
+/** 2026 with a rate of 17 %, 2027 with 15 %; each reading of choices waits. */
+async function twoYears() {
+  const c = await citServer();
+  const rates: Any = { 2026: '17', 2027: '15' };
+  const waits: { year: string; give: () => void }[] = [];
+  let held = false;
+  const { view } = c.api;
+  c.api.view = async (token: string, name: string, q: Any) => {
+    if (name !== 'cit-return-choices') return view(token, name, q);
+    const rate = rates[q.year];
+    if (held)
+      await new Promise<void>((give) => waits.push({ year: q.year, give }));
+    return {
+      citReturnChoices: {
+        rate: rate ? { value: rate, actionId: 'APA-1' } : null,
+      },
+      cooperativeRevenueMethodAttested: false,
+    };
+  };
+  const p = await openCit('/cit-return?year=2026', c.api);
+  const input = (field: string) =>
+    allNodes(p.root).find((n) => n.props.id === `cit-return-${field}`) ?? null;
+  return {
+    ...c,
+    p,
+    waits,
+    hold: () => (held = true),
+    rate: () => input('rate')?.props.value,
+    type: (v: string) =>
+      fire(input('rate'), 'onInput', { target: { value: v } }),
+    pick: (v: string) =>
+      fire(input('year'), 'onChange', { target: { value: v } }),
+    show: () => fire(p.one('cit-return-show'), 'onClick'),
+  };
+}
+
+for (const order of ['first to last', 'last to first'])
+  test(`the CIT return: Show right after another year is picked saves nothing of the old one (${order})`, async (t) => {
+    signedIn();
+    const c = await twoYears();
+    try {
+      t.equal(c.rate(), '17');
+      c.hold();
+      await c.pick('2027');
+      await c.show();
+      await c.show();
+      for (let n = 0; n < 9 && c.waits.length; n++) {
+        const at = order === 'first to last' ? 0 : c.waits.length - 1;
+        c.waits.splice(at, 1)[0].give();
+        await settle(12);
+      }
+      t.deepEqual(c.saves, [], 'nothing was changed, so nothing is saved');
+      t.equal(c.p.route().query.year, '2027');
+      t.equal(c.rate(), '15', 'the year’s own rate');
+    } finally {
+      c.p.unmount();
+    }
+    t.end();
+  });
+
+test('the CIT return: a rate typed before the year’s own came is kept, and saved once', async (t) => {
+  signedIn();
+  const c = await twoYears();
+  try {
+    c.hold();
+    await c.pick('2027');
+    await c.type('20');
+    await c.show();
+    await c.show();
+    for (let n = 0; n < 9 && c.waits.length; n++) {
+      c.waits.shift()?.give();
+      await settle(12);
+    }
+    t.deepEqual(c.saves, [{ year: '2027', rate: '20' }]);
+  } finally {
+    c.p.unmount();
+  }
+  t.end();
+});
+
+test('the CIT return: Show with nothing changed reads it again, and a typed true-up stays', async (t) => {
+  signedIn();
+  const c = await citServer();
+  c.saved.yearEndTrueUp = { value: '5000000', actionId: 'APA-1' };
+  const p = await openCit('/cit-return', c.api);
+  try {
+    const amount = () => p.one('cit-true-up-amount');
+    t.equal(amount()?.props.value, '5000000');
+    let n = c.returns();
+    await fire(p.one('cit-return-show'), 'onClick');
+    t.equal(c.returns() - n, 1, 'read once more, at the first press');
+    await fire(amount(), 'onInput', { target: { value: '7000000' } });
+    await tick(p, 'interestAccounts', '635');
+    n = c.returns();
+    await fire(p.one('cit-return-show'), 'onClick');
+    t.deepEqual(c.saved.interestAccounts.value, ['635']);
+    t.equal(c.returns() - n, 1);
+    t.equal(amount()?.props.value, '7000000', 'typed and not saved yet');
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));

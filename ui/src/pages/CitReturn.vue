@@ -268,24 +268,43 @@ const linkWords = computed(() =>
 const savedNotice = ref(false);
 const saveFailed = ref('');
 const saving = ref(false);
-/** A year picked in the form: its own saved rate and Q1 amount. */
+/**
+ * A year picked in the form: its own saved rate and Q1 amount, but not over
+ * what was typed while they were on their way.
+ */
+async function fillYear(y: string) {
+  const { rate, priorYearInQ1 } = form.value;
+  await loadSaved(y);
+  if (form.value.year !== y) return;
+  const from =
+    y === fromAddress().year
+      ? applied.value
+      : citReturnFormOf(y, savedOf(y), {});
+  const now = form.value;
+  form.value = {
+    ...now,
+    rate: now.rate === rate ? from.rate : now.rate,
+    priorYearInQ1:
+      now.priorYearInQ1 === priorYearInQ1
+        ? from.priorYearInQ1
+        : now.priorYearInQ1,
+  };
+}
+/** Issue 284: Show waits for it: until then the form has another year's. */
+let filled: Promise<void> | null = null;
 watch(
   () => form.value.year,
-  async (y, before) => {
-    if (!before || y === before || !readableYear(y)) return;
-    await loadSaved(y);
-    if (form.value.year !== y) return;
-    const from =
-      y === fromAddress().year
-        ? applied.value
-        : citReturnFormOf(y, savedOf(y), {});
-    form.value = {
-      ...form.value,
-      rate: from.rate,
-      priorYearInQ1: from.priorYearInQ1,
-    };
+  (y, before) => {
+    if (before && readableYear(y)) filled = fillYear(y);
   }
 );
+async function yearFilled() {
+  await nextTick();
+  for (let f = filled; f; f = filled) {
+    await f;
+    if (f === filled) filled = null;
+  }
+}
 const problems = ref<Partial<Record<keyof CitReturnInputs, string>>>({});
 /** A non-deductible account the view refused, by its code. */
 const refusedCode = ref('');
@@ -533,6 +552,7 @@ async function show() {
   // Product/UX set2 S3-2: the button stays focusable while saving
   // (aria-disabled), so a second press is ignored here.
   if (saving.value) return;
+  await yearFilled();
   const q = citReturnQuery(form.value);
   if ('problems' in q) {
     problems.value = q.problems;
@@ -553,6 +573,7 @@ async function show() {
     return void router.replace({ query: only });
   }
   await loadSaved(y);
+  if (saving.value) return;
   let next: Record<string, string> | null = null;
   if (owner.value) {
     const body = citChoicesToSave(form.value, savedOf(y));
@@ -565,9 +586,6 @@ async function show() {
         });
         await loadSaved(y, true);
         savedNotice.value = true;
-        // Issue 284: a year that only joins the address asks the same again,
-        // but of the new choices.
-        lastAsked = null;
       } catch (err) {
         const at = citSaveFieldProblem(err, form.value);
         if (at) {
@@ -586,6 +604,8 @@ async function show() {
   if (JSON.stringify(next) === JSON.stringify(route.query))
     return void view.load();
   typedSince = JSON.stringify(form.value) !== pressed;
+  // Issue 284: Show reads, also where only the year joins the address.
+  lastAsked = null;
   void router.replace({ query: next });
 }
 
