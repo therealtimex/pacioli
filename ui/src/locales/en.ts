@@ -4532,8 +4532,14 @@ export default language({
       'They took off {amount} of VAT on suppliers’ credit notes twice: until the supplier pays you back, it waits on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'The difference in [22] begins with the return for {period}. It was filed with {before} in [22], as earlier versions of Pacioli showed it; it is {now} now. {why} Open that return first, and ask your accountant whether it needs a supplementary return. [22] here stays as it is: [43] of the return right before this one, as you first filed it.',
+    'vatReturn.issue.openReturn':
+      'Open the return for {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. Ask your accountant soon whether it needs a supplementary return. If you have filed one since, record that too.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4550,6 +4556,8 @@ export default language({
       'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. Ask your accountant soon whether it needs a supplementary return. If you have filed one since, record that too.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
@@ -4570,6 +4578,10 @@ export default language({
       'other terms: {parties}',
     'vatReturn.changes.what':
       'This version counts invoices that earlier versions left out or put on other lines, so {period} has changed. “Before” is what version {version} would have shown. It isn’t a record of what you filed.',
+    'vatReturn.changes.recorded':
+      'You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. It counts invoices that earlier versions left out or put on other lines, and that can be why:',
+    'vatReturn.changes.compare':
+      'Compare these invoices with the return you filed, and ask your accountant soon what has to be corrected, before the tax office announces an inspection.',
     'vatReturn.changes.filedOrNot':
       'If this return isn’t filed yet, use the new figures. If you filed it, compare them with the return you filed: if you added these invoices by hand then, there may be nothing left to correct.',
     'vatReturn.changes.tooLittle':

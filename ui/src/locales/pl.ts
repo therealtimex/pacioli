@@ -4794,8 +4794,14 @@ export default language({
       'Odejmowały podwójnie {amount} VAT z korekt od dostawców: dopóki dostawca nie odda pieniędzy, czeka on na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'Różnica w polu [22] zaczyna się od deklaracji za {period}. Złożono ją z kwotą {before} w polu [22], jak podawały wcześniejsze wersje Pacioli; teraz jest to {now}. {why} Najpierw otwórz tamtą deklarację i zapytaj księgowego, czy trzeba ją skorygować. Pole [22] tutaj zostaje bez zmian: to pole [43] deklaracji tuż przed tą, tak jak złożono ją pierwszy raz.',
+    'vatReturn.issue.openReturn':
+      'Otwórz deklarację za {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Zapytaj wkrótce księgowego, czy potrzebna jest korekta. Jeśli została już złożona, zapisz także ją.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4812,6 +4818,8 @@ export default language({
       'Te faktury pochodzą od dostawców oznaczonych jako zagraniczni wykonawcy: {vat}. Ich VAT jest w [24] i [25], bo pole „Wpisz VAT zagranicznych wykonawców do [23] i [24]” jest wyłączone. Jeśli firma potrąca VAT tym dostawcom, VAT z ich faktur nie podlega odliczeniu: zaznacz to pole na stronie deklaracji VAT. Jeśli wystawili wietnamską fakturę VAT i nie potrąca się im VAT, poproś agenta o ustawienie ich VAT na „Nie podlega temu VAT”. Jeśli nie masz pewności albo ten okres jest już złożony, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Zapytaj wkrótce księgowego, czy potrzebna jest korekta. Jeśli została już złożona, zapisz także ją.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
@@ -4832,6 +4840,10 @@ export default language({
       'inne warunki: {parties}',
     'vatReturn.changes.what':
       'Ta wersja liczy faktury, które wcześniejsze wersje pomijały lub ujmowały w innych polach, więc {period} się zmienił. „Przedtem” to kwoty, które pokazałaby wersja {version}, a nie zapis tego, co złożono.',
+    'vatReturn.changes.recorded':
+      'Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Uwzględnia faktury, które wcześniejsze wersje pomijały lub umieszczały w innych polach, i to może być powód:',
+    'vatReturn.changes.compare':
+      'Porównaj te faktury ze złożoną deklaracją i zapytaj wkrótce księgowego, co trzeba poprawić, zanim urząd skarbowy zapowie kontrolę.',
     'vatReturn.changes.filedOrNot':
       'Jeśli ta deklaracja nie jest jeszcze złożona, użyj nowych kwot. Jeśli jest, porównaj je ze złożoną deklaracją: jeśli te faktury dodano wtedy ręcznie, być może nie ma już czego poprawiać.',
     'vatReturn.changes.tooLittle':
