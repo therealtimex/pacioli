@@ -95,6 +95,10 @@ export type AgentToolErrorCode =
   | 'VIEWER_NOT_ALLOWED'
   | 'VIEWER_TOKEN_INVALID'
   | 'APPROVER_TOKEN_INVALID'
+  // Issue 414: an approver's browser before the owner said that it is them; and
+  // at the post, what such a person approved before.
+  | 'APPROVER_NOT_CONFIRMED'
+  | 'APPROVAL_WAITS_FOR_OWNER'
   // Issue 365: a person's sign-in that the owner's key didn't sign.
   | 'SIGN_IN_UNVERIFIED'
   // Issue 414: a name and a password that don't fit, or too many tries; the
@@ -220,6 +224,8 @@ const APPROVAL_CODES = [
   'APPROVAL_INVALID',
   'APPROVAL_RULES_UNVERIFIED',
   'APPROVAL_RULES_NOT_MET',
+  // Issue 414: approved, and it waits for the owner to confirm the approver.
+  'APPROVAL_WAITS_FOR_OWNER',
   'PASSKEY_REQUIRED',
   'APPROVER_SURFACE_DISABLED',
   'SECOND_APPROVER_REQUIRED',
@@ -249,6 +255,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'KEY_ITSELF':
     case 'PASSWORD_AGAIN':
     case 'APPROVER_NAME_MISMATCH':
+    case 'APPROVER_NOT_CONFIRMED':
       return 403;
     case 'TOOL_NOT_FOUND':
     case 'NOT_FOUND':
@@ -278,6 +285,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'IDEMPOTENCY_IN_PROGRESS':
     case 'IDEMPOTENCY_INCOMPLETE':
     case 'APPROVAL_PENDING':
+    case 'APPROVAL_WAITS_FOR_OWNER':
     case 'APPROVAL_REJECTED':
     case 'APPROVAL_STALE':
     case 'APPROVAL_RULES_NOT_MET':

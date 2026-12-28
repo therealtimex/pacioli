@@ -18,6 +18,8 @@ export const STOP_ORDER = [
   'unbalancedDocs',
   /** It posts nothing, whatever is fixed. */
   'lapsed',
+  /** Issue 414: it posts nothing until the owner confirms its approver. */
+  'waitsForOwner',
   /** A newer request replaced the batch. */
   'superseded',
   /** A line is on the other side's VAT template. */

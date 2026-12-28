@@ -1333,6 +1333,63 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
       p.unmount();
     }
   }
+  // The return where the difference begins, with a link to it.
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    issues: [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-08',
+        before: '4100000.00',
+        now: '1100000.00',
+        reasons: [{ why: 'twice', amount: '3000000.00' }],
+        message: 'from the server',
+      },
+    ],
+  });
+  t.match(p.text('vat-return-issue-open'), /Open the return for August 2026/);
+  t.match(
+    JSON.stringify(p.one('vat-return-issue-open')!.props),
+    /vat-return.*2026-08/,
+    'to its page'
+  );
+  p.unmount();
+
+  // Recorded as filed with other figures: the record is said, no version.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[])
+    for (const as of ['before', 'other'] as const) {
+      p = await sheet(
+        {
+          ...VAT_RETURN_TOO_LITTLE,
+          changes: {
+            ...VAT_RETURN_TOO_LITTLE.changes!,
+            recorded: {
+              as,
+              filed: { 40: '1234567.00', 43: '0.00' },
+              now: { 40: '7654321.00', 43: '0.00' },
+            },
+          },
+        },
+        lang
+      );
+      const said = p.text('vat-return-changes');
+      t.match(
+        said,
+        /1[.,\s]234[.,\s]567.*7[.,\s]654[.,\s]321/s,
+        `${lang} ${as}`
+      );
+      t.doesNotMatch(
+        said,
+        /0\.4\.42|[{}]|vatReturn\./,
+        'no version, whole words'
+      );
+      t.equal(p.one('vat-return-changes-lines'), null, 'no lines of a version');
+      const now = p.text('vat-return-changes-now');
+      if (lang === 'en')
+        t.match(now, as === 'other' ? /Compare these/ : /too little VAT/);
+      t.ok(now, 'what to do');
+      p.unmount();
+    }
   const v = await import('../src/lib/vatReturn');
   t.equal(
     v.vatReturnCsv(VAT_RETURN_CHANGED),

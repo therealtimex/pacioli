@@ -869,6 +869,12 @@ export interface Together {
 export interface PersonRef {
   id: string;
   name: string | null;
+  /**
+   * Issue 414 U3: in `whoCanApprove`, an approver whose only way in is a
+   * password the owner hasn't confirmed yet. Named by the rules, not counted
+   * when asking: with nobody else it is NOBODY_CAN_APPROVE.
+   */
+  waitsForTap?: true;
 }
 
 /** What asking for an approval, and reading one, says about the rules. */

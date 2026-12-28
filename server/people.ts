@@ -19,6 +19,10 @@ import { ModelNameEnum } from 'models/types';
 import { liveCashiers, noteCashier } from '../agent-tools/cashierCredential';
 import { cashierRows } from '../agent-tools/cashierRow';
 import { cashierStates } from '../agent-tools/cashierSignIns';
+import {
+  openApprovalsByBrowser,
+  openApprovalsOf,
+} from '../agent-tools/openApprovals';
 import { AgentToolError } from '../agent-tools/errors';
 import {
   hashPassword,
@@ -45,6 +49,7 @@ import {
 import {
   keepEndedBrowsers,
   keepEndedKey,
+  keepLapsing,
   keepEndedPassword,
   triesFor,
 } from '../agent-tools/signInsBeside';
@@ -56,10 +61,18 @@ import {
   nameCode,
   noteEnded,
   noteUser,
+  isTapLate,
+  noteConfirmed,
+  noteKeyEnd,
+  noteLapsing,
   OWNER_SIGN_IN,
   sha256,
+  USER_CONFIRM,
   UserRow,
   userRows,
+  refuseApproverPassword,
+  Waiting,
+  waitingOf,
 } from '../agent-tools/signInUsers';
 import { ApproverAct, makeCashier, revokeCashier } from './cashiers';
 import {
@@ -90,7 +103,7 @@ const HOUR = 3_600_000;
 /** How long a temporary passphrase can be used. */
 export const PASSPHRASE_LIVES = 24 * HOUR;
 
-export type PersonWithPassword = 'viewer' | 'cashier';
+export type PersonWithPassword = 'approver' | 'viewer' | 'cashier';
 
 const notFound = (id: string) =>
   new AgentToolError(
@@ -274,22 +287,21 @@ export interface MadeUser {
   agentTokenNote?: string;
 }
 
-/** A new viewer or cashier with a temporary passphrase. */
+/**
+ * A new approver, viewer or cashier with a temporary passphrase. Issue 414
+ * U3: an approver's password counts only once the owner has said, on their
+ * first sign-in, that it is them (`confirmApprover`).
+ */
 export async function makeUser(
   fyo: Fyo,
   input: { kind: unknown; fullName: unknown; replaces?: unknown },
   who: ApproverAct
 ): Promise<MadeUser> {
   const { kind } = input;
-  if (kind === 'approver')
-    throw refusedField(
-      'kind',
-      'an approver still gets a key of their own (Users, "Make a key"); nothing was made',
-      'approver_key'
-    );
-  if (kind !== 'viewer' && kind !== 'cashier')
-    throw refusedField('kind', 'viewer or cashier');
+  if (kind !== 'approver' && kind !== 'viewer' && kind !== 'cashier')
+    throw refusedField('kind', 'approver, viewer or cashier');
   const name = personName(input.fullName, 'fullName');
+  if (kind === 'approver') await refuseApproverPassword(fyo, name);
   const ready = await readyPassphrase(fyo);
   const replaces =
     input.replaces === undefined ? undefined : String(input.replaces);
@@ -367,18 +379,21 @@ export async function personShown(
   }
 }
 
-/** A live viewer or cashier, as the lists in memory have them. */
+/** A live approver, viewer or cashier, as the lists in memory have them. */
 function personHere(fyo: Fyo, key: string, id: string): Person {
   const cashier = liveCashiers(fyo, key).find((c) => c.id === id);
   if (cashier) return { ...cashier, kind: 'cashier' };
-  const viewer = livePersons(fyo, 'viewer').find((p) => p.id === id);
-  if (!viewer) throw notFound(id);
-  return {
-    id,
-    kind: 'viewer',
-    fullName: viewer.fullName,
-    isSigned: signedPersons(fyo, key).some((p) => p.id === id),
-  };
+  for (const kind of ['approver', 'viewer'] as const) {
+    const person = livePersons(fyo, kind).find((p) => p.id === id);
+    if (person)
+      return {
+        id,
+        kind,
+        fullName: person.fullName,
+        isSigned: signedPersons(fyo, key).some((p) => p.id === id),
+      };
+  }
+  throw notFound(id);
 }
 
 /**
@@ -389,12 +404,18 @@ function personHere(fyo: Fyo, key: string, id: string): Person {
 export async function givePassphrase(
   fyo: Fyo,
   id: string,
-  who: ApproverAct
+  who: ApproverAct,
+  /**
+   * Issue 414 U3: somebody else had that sign-in, so what was approved there
+   * lapses; a forgotten password keeps it.
+   */
+  { isNotThem = false }: { isNotThem?: boolean } = {}
 ): Promise<MadeUser> {
   const ready = await readyPassphrase(fyo);
   const { key } = ready;
   const person = personHere(fyo, key, id);
   const { kind, fullName: name } = person;
+  if (kind === 'approver') await refuseApproverPassword(fyo, name);
   // From memory: this act signs only the new row that it writes itself.
   if (!person.isSigned) throw makeNewOne(name);
   await assertFree(fyo, key, name, { without: id, others: false });
@@ -414,19 +435,215 @@ export async function givePassphrase(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { user: ready.user, signIn: id, fullName: name, ended, ...made },
+      detail: {
+        user: ready.user,
+        signIn: id,
+        fullName: name,
+        ended,
+        ...made,
+        ...(isNotThem ? { isNotThem: true } : {}),
+      },
     });
     await atTheEnd(fyo, (saved) => {
       if (saved) keepEndedOf(users, browsers);
     });
     return made.expiresAt;
   });
+  if (isNotThem) lapsesThere(fyo, browsers);
   return { signIn: id, kind, name, passphrase: ready.passphrase, expiresAt };
+}
+
+/**
+ * Issue 414 U3: an approver who waits for the owner's tap, as the owner's page
+ * shows them: the number is read here and on their own screen only.
+ */
+export interface ToConfirm {
+  signIn: string;
+  name: string;
+  number: string;
+  since: string | null;
+  until: string | null;
+  /** The owner said yes to this person before: a forgotten password. */
+  again: boolean;
+  /** Approved by them before, waiting for this Yes to post. */
+  waitingApprovals: string[];
+}
+
+/** The approver behind `id` whose first sign-in waits for the tap, or why not. */
+async function waitingApprover(fyo: Fyo, id: string) {
+  await loadPeople(fyo);
+  const key = ownerKey(fyo)?.token ?? '';
+  const user = (await usersOf(fyo, key)).find(
+    (u) => u.signIn === id && u.kind === 'approver'
+  );
+  if (!user) throw notFound(id);
+  const { account } = user;
+  if (account.isTemporary)
+    throw new AgentToolError(
+      'CONFLICT',
+      `${user.name} hasn't signed in yet. Nothing was changed.`
+    );
+  const waiting = waitingOf(fyo, account);
+  if (!waiting || waiting.why !== 'tap' || !waiting.number)
+    throw new AgentToolError(
+      'CONFLICT',
+      `${user.name} doesn't wait for your answer. Nothing was changed.`,
+      { reason: 'not_waiting' }
+    );
+  if (isTapLate(waiting))
+    throw new AgentToolError(
+      'CONFLICT',
+      `Nobody answered for ${user.name} in 24 hours, so that sign-in ended. Make a new passphrase. Nothing was changed.`,
+      { reason: 'late' }
+    );
+  return {
+    key,
+    user,
+    account,
+    waiting: { ...waiting, number: waiting.number },
+  };
+}
+
+/** What the owner's page shows before Yes or No. */
+export async function toConfirm(fyo: Fyo, id: string): Promise<ToConfirm> {
+  const { user, waiting } = await waitingApprover(fyo, id);
+  const { number, since, until } = waiting;
+  // 339177b3's S3-3: after a forgotten password it isn't the first time, and
+  // the Yes lets post what they approved before, which the page names.
+  const again = await tappedBefore(fyo, id);
+  const waitingApprovals = again
+    ? (await openApprovalsOf(fyo, id)).map((a) => a.id)
+    : [];
+  return {
+    ...{ signIn: id, name: user.name, number, since, until },
+    ...{ again, waitingApprovals },
+  };
+}
+
+/** The owner's tap said yes to an account of this person's before. */
+async function tappedBefore(fyo: Fyo, signIn: string): Promise<boolean> {
+  const acts = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail'],
+    filters: { action: 'user_confirm' },
+  })) as { detail: unknown }[];
+  return acts.some(({ detail }) => {
+    try {
+      const d = JSON.parse(String(detail)) as {
+        signIn?: unknown;
+        seen?: unknown;
+      };
+      return d.signIn === signIn && d.seen === undefined;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The number the page was shown, sent back with the answer: of a sign-in that
+ * a new passphrase has replaced since, the answer is refused.
+ */
+const sameNumber = (shown: unknown, number: string, name: string) => {
+  if (shown !== number)
+    throw new AgentToolError(
+      'CONFLICT',
+      `${name}'s sign-in has changed since this page was opened. Open it again. Nothing was changed.`,
+      { reason: 'changed' }
+    );
+};
+
+/**
+ * "Yes, it's them": the owner compared the number. Recorded with what it
+ * binds (core-dev C1): a new passphrase makes another account and needs
+ * another tap; the person's own new password doesn't.
+ */
+export async function confirmApprover(
+  fyo: Fyo,
+  id: string,
+  shown: unknown,
+  who: ApproverAct
+): Promise<{ confirmedAt: string }> {
+  const { key, user, account, waiting } = await waitingApprover(fyo, id);
+  sameNumber(shown, waiting.number, user.name);
+  const at = new Date();
+  const row = await withDbTransaction(fyo, async () => {
+    const inFile = await signedUser(fyo, key, String(account.name));
+    if (inFile?.signature !== account.signature) throw makeNewOne(user.name);
+    await writeRow(fyo, USER, String(account.name), {
+      confirmedAt: at,
+      confirmedBy: who.approverId,
+      checkNumber: null,
+    });
+    await recordApproverAction(fyo, {
+      action: USER_CONFIRM,
+      approverId: who.approverId,
+      approverKind: who.approverKind,
+      reason: who.reason,
+      detail: {
+        user: account.name,
+        signIn: id,
+        fullName: user.name,
+        role: 'approver',
+        keyId: account.keyId,
+        secret: sha256(String(account.secretHash)),
+        setAt: account.setAt,
+        number: waiting.number,
+      },
+    });
+    return await signUser(fyo, key, String(account.name));
+  });
+  noteUser(fyo, row);
+  noteConfirmed(fyo, row);
+  return { confirmedAt: at.toISOString() };
+}
+
+/**
+ * "No: end it": somebody else had that sign-in. Their password and browsers
+ * end, and what was approved there lapses (`isNotThem`, unlike a forgotten
+ * password). The owner then makes a new passphrase.
+ */
+export async function notThem(
+  fyo: Fyo,
+  id: string,
+  shown: unknown,
+  who: ApproverAct
+): Promise<{ ended: string[] }> {
+  const { key, user, waiting } = await waitingApprover(fyo, id);
+  sameNumber(shown, waiting.number, user.name);
+  const { users, browsers } = await openAccounts(fyo, id);
+  const ended = [...idsOf(users), ...idsOf(browsers)];
+  await ending(fyo, ended, async () => {
+    await endRows(fyo, key, { users, browsers }, who.approverId, who.reason);
+    await recordApproverAction(fyo, {
+      action: 'user_end',
+      approverId: who.approverId,
+      approverKind: who.approverKind,
+      reason: who.reason,
+      detail: { signIn: id, fullName: user.name, ended, isNotThem: true },
+    });
+    await atTheEnd(fyo, (saved) => {
+      if (saved) keepEndedOf(users, browsers);
+    });
+  });
+  lapsesThere(fyo, browsers);
+  return { ended };
+}
+
+/**
+ * Somebody else had that sign-in: what was approved in its browsers and hasn't
+ * posted lapses (APPROVER_BROWSER_ENDED), from now on in memory and beside the
+ * file, as the owner's ending of a browser (server/users.ts).
+ */
+function lapsesThere(fyo: Fyo, browsers: BrowserRow[]): void {
+  const ids = idsOf(browsers);
+  noteLapsing(fyo, ids);
+  keepBeside(() => keepLapsing(ids));
 }
 
 /**
  * The owner has seen that this person signed in for the first time. It lets
  * nobody in and keeps nobody out: no lookup of a viewer or cashier asks for it.
+ * An approver's first sign-in is answered with the tap instead.
  */
 export async function noteSeenByOwner(
   fyo: Fyo,
@@ -437,6 +654,12 @@ export async function noteSeenByOwner(
   const key = ownerKey(fyo)?.token ?? '';
   const user = (await usersOf(fyo, key)).find((u) => u.signIn === id);
   if (!user || user.kind === 'owner') throw notFound(id);
+  if (user.kind === 'approver')
+    throw new AgentToolError(
+      'CONFLICT',
+      `${user.name} is an approver: compare the number on their screen, and answer Yes or No. Nothing was changed.`,
+      { reason: 'tap' }
+    );
   const { account } = user;
   if (account.isTemporary)
     throw new AgentToolError(
@@ -474,7 +697,10 @@ export async function noteSeenByOwner(
 /**
  * The long key of somebody who signs in with a password now. Its digest gives
  * way to one that no key has, so an older Pacioli refuses it too; the digest
- * itself stands beside the file, for an older file put back.
+ * itself stands beside the file, for an older file put back. An approver's
+ * row keeps its digest (issue 414 U3, #359: the rules know it): the act and
+ * the list beside the file end the key, and an older Pacioli still takes it
+ * (the page and APPROVALS.md say so).
  */
 export async function endOldKey(
   fyo: Fyo,
@@ -509,7 +735,11 @@ export async function endOldKey(
       : !!viewer && signInVerifies(key, viewer);
     if (!isSigned) throw makeNewOne(person.fullName);
     digest = String((cashier ?? viewer).tokenDigest);
-    if (!isCashier) {
+    // Issue 414 U3 (plan 7, #359): an approver's row keeps its digest, which
+    // the rules know; the act and the list beside the file end the key.
+    if (person.kind === 'approver') {
+      // Nothing in the row.
+    } else if (!isCashier) {
       await writeRow(fyo, ModelNameEnum.ApproverCredential, id, {
         tokenDigest: nobodys,
       });
@@ -534,6 +764,7 @@ export async function endOldKey(
   });
   if (isCashier) noteCashier(fyo, (await cashierRows(fyo, id))[0]);
   else notePersonCredential(fyo, (await signInRows(fyo, id))[0]);
+  noteKeyEnd(fyo, id);
   keepBeside(() => keepEndedKey(digest));
   return { signIn: id };
 }
@@ -572,9 +803,38 @@ async function withoutOldKey(fyo: Fyo): Promise<Set<string>> {
   return out;
 }
 
+/**
+ * 339177b3's V5: when the owner said "No: it wasn't them" to the sign-in a
+ * person has now, by sign-in. Only the last of making, a new passphrase and
+ * that No counts: a passphrase after it is a new start.
+ */
+async function refusals(fyo: Fyo): Promise<Map<string, string>> {
+  const acts = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['action', 'detail', 'created'],
+    filters: { action: ['in', ['user_create', 'user_passphrase', 'user_end']] },
+    orderBy: 'created',
+    order: 'asc',
+  })) as { action: unknown; detail: unknown; created: unknown }[];
+  const out = new Map<string, string>();
+  for (const { action, detail, created } of acts)
+    try {
+      const d = JSON.parse(String(detail)) as {
+        signIn?: unknown;
+        isNotThem?: unknown;
+      };
+      if (typeof d.signIn !== 'string') continue;
+      if (action === 'user_end' && d.isNotThem === true)
+        out.set(d.signIn, isoOf(created) ?? '');
+      else if (action !== 'user_end') out.delete(d.signIn);
+    } catch {
+      // Damaged: then nothing is said of a No.
+    }
+  return out;
+}
+
 export interface UserView {
   signIn: string;
-  kind: 'approver' | PersonWithPassword;
+  kind: PersonWithPassword;
   name: string;
   madeAt: string | null;
   madeBy: string | null;
@@ -585,13 +845,43 @@ export interface UserView {
   hasOldKey: boolean;
   /** Today's key hasn't signed it: it gets no password, and is made new. */
   makeNew: boolean;
+  /** The first sign-in of this person, whichever password it was with. */
   firstSignInAt: string | null;
+  /**
+   * The first sign-in with the password they have now (Home's time), and
+   * whether they signed in before it with another (N2: "again").
+   */
+  signedInAt: string | null;
+  isAgain: boolean;
+  /** 339177b3's V5: the owner said No to their sign-in (it ended then). */
+  refusedAt: string | null;
+  /**
+   * The Lead's V4 rule: what Remove would lapse (all they approved that hasn't
+   * posted), and what ending their old key would (approved with that key).
+   */
+  openApprovals: string[];
+  keyApprovals: string[];
   /** The owner said that they saw it. */
   isSeen: boolean;
   wrongTries: number;
-  browsers: { id: string; madeAt: string; seenAt: string }[];
+  /** Signed in now; `openApprovals`: approved there, not posted yet. */
+  browsers: OpenBrowser[];
+  /**
+   * Issue 414 (339177b3's way out): signed out, or ended by a new password,
+   * and what was approved there still waits or posts: the owner can take it
+   * back (POST /api/owner-account/browsers/end), as for their own.
+   */
+  signedOut: (Omit<OpenBrowser, 'seenAt'> & { endedAt: string | null })[];
+  /** An approver who waits for the owner; `isLate`: nobody answered in time. */
+  waits: { why: Waiting['why']; until: string | null; isLate: boolean } | null;
   /** A cashier's till session that isn't posted yet. */
   openSession: string | null;
+}
+interface OpenBrowser {
+  id: string;
+  madeAt: string;
+  seenAt: string;
+  openApprovals: string[];
 }
 
 const isoOf = (v: unknown): string | null => {
@@ -608,17 +898,41 @@ export async function listUsers(
   const key = ownerKey(fyo)?.token ?? '';
   const noOldKey = await withoutOldKey(fyo);
   const allBrowsers = await browserRows(fyo);
+  const byBrowser = await openApprovalsByBrowser(fyo);
+  const refused = await refusals(fyo);
+  const inBrowsers = new Set(
+    [...byBrowser.values()].flatMap((l) => l.map((o) => o.id))
+  );
+  const openIn = (id: string) => (byBrowser.get(id) ?? []).map((o) => o.id);
   const view = (
     p: Pick<UserView, 'signIn' | 'kind' | 'name' | 'madeAt' | 'madeBy'>,
-    { makeNew, openSession }: Pick<UserView, 'makeNew' | 'openSession'>
+    {
+      makeNew,
+      openSession,
+      openApprovals = [],
+    }: Pick<UserView, 'makeNew' | 'openSession'> & { openApprovals?: string[] }
   ): UserView => {
     const account = accountOf(fyo, key, p.signIn);
     const user = account && String(account.name);
     const expiresAt = account?.isTemporary ? isoOf(account.expiresAt) : null;
-    const first = allBrowsers
-      .filter((b) => user && b.user === user)
-      .map((b) => isoOf(b.madeAt) ?? '')
-      .sort()[0];
+    const signedIn = user ? browsersOf(fyo, key, user, now) : [];
+    const isIn = new Set(signedIn.map(({ row }) => String(row.name)));
+    const inFile =
+      p.kind === 'approver' && account ? waitingOf(fyo, account) : null;
+    // 339177b3's S2-3: before a password of their own nobody signed in, so
+    // nothing waits for the owner's tap and nothing is late. With passkeys
+    // on, nobody can confirm them (it waits on, and isn't late). What their
+    // approvals wait for is unchanged (waitingInFile).
+    const waiting =
+      inFile?.why === 'peopleConfirmed'
+        ? { ...inFile, until: null }
+        : inFile && account?.isTemporary
+        ? null
+        : inFile;
+    const theirs = allBrowsers.filter((b) => b.signIn === p.signIn);
+    const firstOf = (rows: typeof allBrowsers) =>
+      rows.map((b) => isoOf(b.madeAt) ?? '').sort()[0] || null;
+    const ownNow = user ? theirs.filter((b) => b.user === user) : [];
     return {
       ...p,
       password: !account
@@ -631,16 +945,38 @@ export async function listUsers(
       expiresAt,
       hasOldKey: !noOldKey.has(p.signIn),
       makeNew,
-      firstSignInAt: first || null,
+      firstSignInAt: firstOf(theirs),
+      signedInAt: firstOf(ownNow),
+      isAgain: theirs.some((b) => b.user !== user),
+      refusedAt: !account ? refused.get(p.signIn) || null : null,
+      openApprovals,
+      keyApprovals: openApprovals.filter((id) => !inBrowsers.has(id)),
       isSeen: !!account?.confirmedAt,
       wrongTries: account ? triesFor(nameCode(key, p.name)) : 0,
-      browsers: (user ? browsersOf(fyo, key, user, now) : []).map(
-        ({ row, seenAt }) => ({
-          id: String(row.name),
-          madeAt: isoOf(row.madeAt) ?? '',
-          seenAt: new Date(seenAt).toISOString(),
-        })
-      ),
+      browsers: signedIn.map(({ row, seenAt }) => ({
+        id: String(row.name),
+        madeAt: isoOf(row.madeAt) ?? '',
+        seenAt: new Date(seenAt).toISOString(),
+        openApprovals: openIn(String(row.name)),
+      })),
+      signedOut: allBrowsers
+        .filter((b) => b.signIn === p.signIn)
+        .filter(
+          (b) => !isIn.has(String(b.name)) && openIn(String(b.name)).length
+        )
+        .map((b) => ({
+          id: String(b.name),
+          madeAt: isoOf(b.madeAt) ?? '',
+          endedAt: isoOf(b.endedAt),
+          openApprovals: openIn(String(b.name)),
+        })),
+      waits: waiting
+        ? {
+            why: waiting.why,
+            until: waiting.until,
+            isLate: isTapLate(waiting, now),
+          }
+        : null,
       openSession,
     };
   };
@@ -652,7 +988,11 @@ export async function listUsers(
           ...{ signIn: c.id, kind: c.kind, name: c.fullName },
           ...{ madeAt: c.madeAt, madeBy: c.madeBy },
         },
-        { makeNew: c.doesNotCount === 'unverified', openSession: null }
+        {
+          makeNew: c.doesNotCount === 'unverified',
+          openSession: null,
+          openApprovals: c.openApprovals,
+        }
       )
     );
   const cashiers = (await cashierStates(fyo))

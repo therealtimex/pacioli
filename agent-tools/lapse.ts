@@ -78,7 +78,7 @@ import {
 } from './postingPreview';
 import { currentOrigin, originOf } from './selfApproval';
 import {
-  APPROVER_BROWSER_ENDED,
+  isWayEnded,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   keepUnverifiedLapse,
@@ -191,7 +191,7 @@ export async function recordSubmitRefusal(
   const e = error instanceof AgentToolError ? error : toAgentToolError(error);
   if (
     e.details?.lapseCode === APPROVER_SIGN_IN_UNVERIFIED ||
-    e.details?.lapseCode === APPROVER_BROWSER_ENDED
+    isWayEnded(e.details?.lapseCode as string)
   )
     return keepUnverified(fyo, doc.schemaName, doc.name as string);
   if (!SUBMIT_REFUSAL_CODES.includes(e.code)) return;

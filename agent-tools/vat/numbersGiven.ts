@@ -7,6 +7,7 @@
  * no value.
  */
 import type { Fyo } from 'fyo';
+import { INPUT_VAT_ACCOUNT, OUTPUT_VAT_ACCOUNT } from 'regional/vn';
 import { APPROVER_ACTION } from '../selfApproval';
 
 /** The owner's act that gives accounts their numbers. */
@@ -66,6 +67,34 @@ export async function vatNumbersGiven(
     if (Array.isArray(its?.numbers)) out.numbers.push(...its!.numbers);
   }
   return out;
+}
+
+/**
+ * When the owner's act first gave this company the two accounts that a return
+ * needs; null: no act gave either. No version showed a return before.
+ */
+export async function returnPossibleSince(fyo: Fyo): Promise<Date | null> {
+  if (fyo.singles.SystemSettings?.countryCode !== 'vn') return null;
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ['created', 'detail'],
+    filters: { action: GIVE_VAT_NUMBERS },
+  })) as { created?: string; detail?: string | null }[];
+  const first = new Map<string, number>();
+  for (const row of rows) {
+    const at = new Date(row.created ?? '').getTime();
+    let its: Its = {};
+    try {
+      its = JSON.parse(row.detail ?? '{}') as Its;
+    } catch {
+      // Not to be read: it takes no notice away.
+    }
+    if (!Number.isNaN(at) && Array.isArray(its.numbers))
+      for (const { number } of its.numbers)
+        if (number === INPUT_VAT_ACCOUNT || number === OUTPUT_VAT_ACCOUNT)
+          first.set(number, Math.min(at, first.get(number) ?? at));
+  }
+  // Both, where both were missing; taken back and given again, the first time.
+  return first.size ? new Date(Math.max(...first.values())) : null;
 }
 
 /**

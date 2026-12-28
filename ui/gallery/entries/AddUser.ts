@@ -28,7 +28,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'AddUser.vue',
   about:
-    'Issue 414: a role and a name; the passphrase comes next. An approver still gets a key, and at a RealTimeX cloud address neither a viewer nor a cashier gets in: both are said before anything is filled in.',
+    'Issue 414: a role and a name; the passphrase comes next. An approver (U3) is told they approve at this computer until a passkey or a long key, and that the owner checks their number; at a RealTimeX cloud address nobody gets in with a password. Both are said before anything is filled in.',
   states: [
     {
       id: 'default',
@@ -48,7 +48,7 @@ export default defineEntry({
     {
       id: 'approver',
       kind: 'other',
-      label: 'An approver: a key, not a password',
+      label: 'An approver: at this computer, and the owner’s tap',
       render: form({ role: 'approver' }),
       alone: true,
     },

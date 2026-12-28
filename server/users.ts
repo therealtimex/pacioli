@@ -10,13 +10,15 @@
  * - A browser's key is answered once, after its row is in the file.
  */
 import { assertOwnerNameFree } from '../agent-tools/ownerNameFree';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { keyIdFor } from '../agent-tools/approvals';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import { AgentToolError } from '../agent-tools/errors';
 import { serialized } from '../agent-tools/invoke';
+import { BROWSER_ENDED_WORDS } from '../agent-tools/ownerPassword';
+import { foundSignIn } from '../agent-tools/personCredential';
 import {
   hashPassword,
   passphraseOf,
@@ -421,6 +423,104 @@ export async function signInWithPassword(
   return 'choosePassword' in signedIn ? signedIn : { ...signedIn, wrongTries };
 }
 
+/** Issue 414 U3: what an approver's browser that waits for the owner is told. */
+export type MyWait =
+  | {
+      waits: true;
+      name: string;
+      why: 'tap' | 'peopleConfirmed';
+      /** On this screen only, and on the owner's page. */
+      number: string | null;
+      since: string | null;
+      until: string | null;
+      /** Whose company, and who confirms: the screen names them. */
+      company: string | null;
+      owner: string | null;
+    }
+  | { waits: false; name: string };
+
+/**
+ * The one answer that an approver's browser gets before the owner said that it
+ * is them: whether it still waits, and with which number. Every open company's
+ * sign-ins are compared, as at every other route. Ended, late or unknown: 401.
+ */
+export async function myWait(
+  all: CompanyContext[],
+  given: string | null
+): Promise<MyWait> {
+  // A route of no company: nothing has read the people yet (after a restart,
+  // the first question a waiting browser asks is this one), as the company
+  // routes' readCashiersFor does. Not read: closed, never open.
+  await Promise.all(
+    all.map(async (c) => {
+      const fyo = c.fyo();
+      if (fyo)
+        await runInCompany(c, () => loadUsers(fyo)).catch(() => undefined);
+    })
+  );
+  const hits = all.map((c) =>
+    runInCompany(c, () => ({
+      c,
+      hit: foundSignIn(c.fyo(), given, c.approverToken()?.trim()),
+    }))
+  );
+  const found = hits.find(({ hit: h }) => h?.isSigned && h.browser);
+  if (!found) throw new AgentToolError('SIGN_IN_REFUSED', BROWSER_ENDED_WORDS);
+  const { c, hit } = found;
+  const name = hit!.person.fullName;
+  if (!hit!.waiting) return { waits: false, name };
+  const { why, number, since, until } = hit!.waiting;
+  const fyo = c.fyo()!;
+  const [card, owner] = await runInCompany(c, () =>
+    Promise.all([companyCard(fyo), ownerName(fyo)])
+  );
+  return {
+    waits: true,
+    ...{ name, why, number, since, until },
+    company: card.name,
+    owner,
+  };
+}
+
+/**
+ * Issue 414 (339177b3's S3-1): a browser that waits for the owner signs out
+ * by itself. The company routes refuse it, so it is found as for `myWait`;
+ * nothing it approved is touched, as for anybody's own sign-out.
+ */
+export async function signOutWaiting(
+  all: CompanyContext[],
+  given: string | null
+): Promise<{ ended: string[] }> {
+  await myWait(all, given);
+  for (const c of all) {
+    const key = c.approverToken()?.trim();
+    const fyo = c.fyo();
+    if (!fyo || !key) continue;
+    const hit = runInCompany(c, () => foundSignIn(fyo, given, key));
+    if (!hit?.isSigned || !hit.browser) continue;
+    const { browser, person } = hit;
+    return await runInCompany(c, () =>
+      serialized(() =>
+        endBrowsers(
+          fyo,
+          key,
+          [browser],
+          {
+            approverId: person.fullName,
+            approverKind: 'human',
+            reason: 'Signed out',
+          },
+          { isOwnSignOut: true }
+        )
+      )
+    );
+  }
+  throw new AgentToolError('SIGN_IN_REFUSED', BROWSER_ENDED_WORDS);
+}
+
+/** Four digits, each as likely as the next. */
+const checkNumber = (): string => String(randomInt(0, 10_000)).padStart(4, '0');
+
 /**
  * A temporary passphrase that nobody used in its 24 hours. `now` is when the
  * sign-in was sent: a queue of hashes before it doesn't make it late.
@@ -469,6 +569,10 @@ async function openBrowser(
       await writeRow(fyo, USER, userId, {
         setAt: new Date(now),
         expiresAt: null,
+        // Issue 414 U3: an approver waits for the owner, who compares this
+        // number with the one on their screen. From the server's random source;
+        // emptied by the owner's answer.
+        ...(kind === 'approver' ? { checkNumber: checkNumber() } : {}),
       });
       row = await signUser(fyo, key, userId);
       await recordApproverAction(fyo, {

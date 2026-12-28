@@ -19,6 +19,10 @@ import {
 import { inOneTurn, serialized } from '../agent-tools/invoke';
 import { Answer, Perform, proposeChange } from '../agent-tools/passkeyChanges';
 import { purchaseOrderApprovalAbove } from '../agent-tools/selfApproval';
+import {
+  approverSignIns,
+  refuseApproverPassword,
+} from '../agent-tools/signInUsers';
 import { headersOfSigned } from '../agent-tools/signedRequest';
 import { getPeriodLock } from '../models/closing/periodLock';
 import { companyFyo } from './companies';
@@ -35,6 +39,8 @@ const membersOf = (ctx: RouteContext) =>
 export interface Alone {
   why: string;
   when?: (ctx: RouteContext) => Promise<boolean>;
+  /** Refused at once with passkeys on, before anything waits for a device. */
+  refuse?: (ctx: RouteContext) => Promise<void>;
 }
 
 const AGENT =
@@ -222,12 +228,30 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/users': {
     why: 'A cashier never decides. A viewer waits, as with a long key.',
     when: (ctx) => Promise.resolve(bodyOf(ctx).kind === 'cashier'),
+    // Issue 414 (339177b3's S2-2): no approver gets a password with passkeys
+    // on; said before the owner confirms a change that would then fail.
+    refuse: async (ctx) => {
+      if (bodyOf(ctx).kind === 'approver')
+        await refuseApproverPassword(ctx.fyo, null);
+    },
   },
   'POST /api/users/:id/passphrase': {
     why: 'A cashier never decides. A viewer waits, as with a long key.',
     when: (ctx) => Promise.resolve(/^CSH-/.test(ctx.params.id)),
+    refuse: async (ctx) => {
+      if ((await approverSignIns(ctx.fyo)).has(ctx.params.id))
+        await refuseApproverPassword(ctx.fyo, null);
+    },
   },
   'POST /api/users/:id/confirm': { why: 'It lets nobody in.' },
+  // Issue 414 U3: with passkeys on an approver's password waits for the
+  // owner's passkey behind the person (U3.2), whatever the tap said.
+  'POST /api/users/:id/tap-yes': {
+    why: 'With passkeys on, the approver waits for the owner’s passkey as well.',
+  },
+  'POST /api/users/:id/tap-no': {
+    why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
   'POST /api/users/:id/end-old-key': {
     why: 'A sign-in that ends only refuses more, and never waits for a device.',
   },
@@ -239,6 +263,9 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   },
   'POST /api/my-sign-in/sign-out': {
     why: 'A sign-in that ends only refuses more, and never waits for a device.',
+  },
+  'POST /api/my-sign-in/waiting/sign-out': {
+    why: 'A waiting browser ending itself only refuses more, and never waits for a device.',
   },
 
   /* The till. */
@@ -345,6 +372,7 @@ async function waitsFor(
   // Whoever may not make it is told so by the route, as always.
   const { who } = authorizeApproverWho(ctx.req.headers, ctx.path);
   if (await alone?.when?.(ctx)) return null;
+  if (alone?.refuse) await serialized(() => alone.refuse!(ctx));
   const proposed = await proposeChange(
     fyo,
     { method, path: ctx.path, body: bodyOf(ctx) },
