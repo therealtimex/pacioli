@@ -457,6 +457,27 @@ export interface CountAtPrice {
   noted: number;
 }
 
+/**
+ * Which of a receipt's prices `price` is. In dollars it is rounded for each unit
+ * (`near`), so a receipt at the exact price is a little apart: the nearest one.
+ */
+const priceIn = <T extends { price: number; told: number }>(
+  list: T[],
+  price: number,
+  units: number,
+  least: number,
+  near = 0
+): T | undefined => {
+  const off = (p: T) => Math.abs(p.price - price);
+  return (
+    list.find(
+      (p) =>
+        isAtPrice(p.price, price, p.told, least) ||
+        isAtPrice(p.price, price, units, least)
+    ) ?? list.filter((p) => off(p) <= near).sort((a, b) => off(a) - off(b))[0]
+  );
+};
+
 /** What `openAtPrices` counts; `except`: a bill to leave out. */
 async function countAtPrices(
   fyo: Fyo,
@@ -479,13 +500,10 @@ async function countAtPrices(
   const take = (
     price: number,
     units: number,
-    as: 'back' | 'billed' | 'noted'
+    as: 'back' | 'billed' | 'noted',
+    near?: number
   ) => {
-    const its = open.find(
-      (p) =>
-        isAtPrice(p.price, price, p.told, least) ||
-        isAtPrice(p.price, price, units, least)
-    );
+    const its = priceIn(open, price, units, least, near);
     if (its) its[as] += units;
     return Boolean(its);
   };
@@ -558,7 +576,8 @@ async function countAtPrices(
           !take(
             priceOf[way ?? only](l),
             l.units,
-            doc.isReturn ? 'noted' : 'billed'
+            doc.isReturn ? 'noted' : 'billed',
+            l.near
           )
         )
           return null;
@@ -588,11 +607,7 @@ export async function askedAtPrices(
     .map((way) => {
       const at = counts.map((x) => ({ ...x, asked: 0 }));
       for (const l of lines) {
-        const its = at.find(
-          (p) =>
-            isAtPrice(p.price, priceOf[way](l), p.told, least) ||
-            isAtPrice(p.price, priceOf[way](l), l.units, least)
-        );
+        const its = priceIn(at, priceOf[way](l), l.units, least, l.near);
         if (its) its.asked += l.units;
       }
       return at;

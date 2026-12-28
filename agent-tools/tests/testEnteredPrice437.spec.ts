@@ -24,7 +24,12 @@ const company = async (type: string, method: string) => {
 };
 
 /** Goods of one item, received on one receipt: `lines` are [units, price]. */
-async function receive(c: Any, lines: [number, string][], unit?: string) {
+async function receive(
+  c: Any,
+  lines: [number, string][],
+  unit?: string,
+  party = 'NCC'
+) {
   const item = `Hàng 437-${++count}`;
   await c.write('create_item', {
     name: item,
@@ -37,7 +42,7 @@ async function receive(c: Any, lines: [number, string][], unit?: string) {
   });
   const was = await c.balances('3389', '156', '1331');
   const receipt = await c.write('create_draft_purchase_receipt', {
-    party: 'NCC',
+    party,
     date: '2026-08-01',
     items: lines.map(([quantity, rate]) => ({
       item,
@@ -47,10 +52,11 @@ async function receive(c: Any, lines: [number, string][], unit?: string) {
     })),
   });
   await c.post(PR, receipt.name);
-  const draft = () =>
+  const draft = (more: Any = {}) =>
     c.write('draft_invoice_from_receipt', {
       receipt: receipt.name,
       date: '2026-08-03',
+      ...more,
     });
   const edit = (name: string, its: [number, string][]) =>
     c.write('update_draft_invoice', {
@@ -247,6 +253,66 @@ test('issue 437: units that the next draft leaves out are named', async (t) => {
   await closeAll();
   t.end();
 });
+
+/** What the draft of a bill in dollars is asked with. */
+const AT_RATE = {};
+/** Of a supplier in dollars, billed in two parts: the receipt's prices. */
+const DOLLARS: [string, string[]][] = [
+  ['as exact as the bill', ['222738.6', '80074.4']],
+  ['rounded to whole đồng', ['222739', '80074']],
+];
+
+for (const type of ['household', 'tt133'])
+  test(`issue 437: two prices in dollars, ${type}`, async (t) => {
+    const c = await company(type, 'FIFO');
+    await c.fyo.doc
+      .getNewDoc('Party', {
+        name: 'Abroad',
+        role: 'Supplier',
+        currency: 'USD',
+        defaultAccount: c.acc('331'),
+      })
+      .sync();
+    for (const [what, prices] of DOLLARS) {
+      const lines = prices.map((p): [number, string] => [10, p]);
+      const g = await receive(c, lines, undefined, 'Abroad');
+      for (const its of [
+        [6, 5],
+        [4, 5],
+      ]) {
+        const d = await g.draft(AT_RATE);
+        await c.write('update_draft_invoice', {
+          schemaName: PI,
+          name: d.name,
+          party: 'Abroad',
+          date: '2026-08-03',
+          exchangeRate: '25340',
+          items: its.map((quantity, i) => ({
+            item: g.item,
+            quantity,
+            rate: ['8.79', '3.16'][i],
+            tax: 'VAT-10-IN',
+          })),
+        });
+        await c.post(PI, d.name);
+        if (its[0] === 4) continue;
+        const next = await g.draft(AT_RATE);
+        t.deepEqual(
+          next.items.map((l: Any) => Number(l.quantity)),
+          [4, 5],
+          `${what}: the next draft has the rest`
+        );
+        await c.discard(next.name);
+      }
+      const at = await g.moved();
+      t.ok(near(at('3389'), 0, 10), `${what}: nothing waits any more`);
+      const all = (10 * 8.79 + 10 * 3.16) * 25340;
+      const goods = type === 'household' ? all * 1.1 : all;
+      t.ok(near(at('156'), goods, 150), `${what}: the goods`);
+    }
+    await closeAll();
+    t.end();
+  });
 
 test('issue 437: another price is still another price', async (t) => {
   const c = await company('household', 'FIFO');
