@@ -147,6 +147,7 @@ import {
   importsFiled,
   higherOf,
   importsPartly,
+  twiceBeforeBooks,
   LateItem,
   laterOf,
   ReturnRead,
@@ -2540,6 +2541,17 @@ export const getVatReturnTool: ReadTool & {
       importsFiled(x, filed) - declaredIn(x.period);
     // What the filed returns have in [37] and [38] that Pacioli didn't name.
     const higher = higherOf(filed);
+    // Issue 403: what the owner recorded as filed, beside the books.
+    const vatBooks = {
+      output: [outAccount.name, ...heldOut.map((r) => r.holding)],
+      inputs: [...inputs, ...held.map((r) => r.holding)],
+      foreign: foreignBooks,
+      billVatLeftOut,
+      periodStart,
+      declaredIn,
+      higher,
+      late: [] as LateItem[],
+    };
     // Issue 403: VAT paid at customs, which no line of this return has.
     if (customs)
       issues.push(
@@ -2605,7 +2617,7 @@ export const getVatReturnTool: ReadTool & {
             );
           read.paid.set(partsTo, paid);
           const toPay = periodToPay(ctx, inForce(carHistory));
-          return importVatBefore(vat, {
+          const its = await importVatBefore(vat, {
             periods: periodsBefore(p.fromDate, periodStart).map((x) => {
               const its = filed.all.find((f) => f.period === x.key);
               return {
@@ -2629,20 +2641,24 @@ export const getVatReturnTool: ReadTool & {
             ...(await paid),
             opening: await openingHasInputVat(fyo, inputs),
           });
+          const net =
+            its.left -
+            its.over +
+            (await twiceBeforeBooks(
+              fyo,
+              filed,
+              p.fromDate,
+              undeclaredFiled,
+              vatBooks
+            ));
+          return {
+            ...its,
+            left: net > ZERO ? net : ZERO,
+            over: net < ZERO ? -net : ZERO,
+          };
         },
       }))
     );
-    // Issue 403: what the owner recorded as filed, beside the books.
-    const vatBooks = {
-      output: [outAccount.name, ...heldOut.map((r) => r.holding)],
-      inputs: [...inputs, ...held.map((r) => r.holding)],
-      foreign: foreignBooks,
-      billVatLeftOut,
-      periodStart,
-      declaredIn,
-      higher,
-      late: [] as LateItem[],
-    };
     // [22] from the books has what was entered late already.
     const chained = foreignBooks || st[22] !== null;
     const lastPeriod = periodStart(dayBefore(p.fromDate));

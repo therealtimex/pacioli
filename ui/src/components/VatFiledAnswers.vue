@@ -5,6 +5,7 @@
  * and the figures stay as they were filed.
  */
 import { computed, nextTick, reactive, ref } from 'vue';
+import { periodName } from '../lib/carLimit';
 import { ownerAct } from '../lib/companies';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -13,6 +14,7 @@ import {
   dongText,
   emptyFor,
   keyOf,
+  nameOfItem,
   sumsOf,
   toExplain,
   type AskedLine,
@@ -37,13 +39,21 @@ const saving = ref(false);
 const error = ref('');
 const target = (x: FiledCounted) =>
   toExplain(x.line, dongOf(x.amount), props.page.then);
+/** The names in the server's sentence, as the lists on this page have them. */
+type Against = NonNullable<VatFiledPage['speaksAgainst']>[number];
+const nameIn = ({ of, paper }: Against, key: string, name?: string) => {
+  if (key === 'period' && name) return periodName(name, session.lang, t);
+  return key === 'document' && paper
+    ? nameOfItem({ of, period: '', way: 'favour', paper }, session.lang, t)
+    : name;
+};
 const against = computed(() =>
   (props.page.speaksAgainst ?? []).map((x) =>
     x.say
       .map((s) => {
         const words = s.words[session.lang ] ?? s.words.en;
         return words.replace(/\{(\w+)\}/g, (m, k: string) =>
-          s.amounts?.[k] ? dongText(dongOf(s.amounts[k])) : s.names?.[k] ?? m
+          s.amounts?.[k] ? dongText(dongOf(s.amounts[k])) : nameIn(x, k, s.names?.[k]) ?? m
         );
       })
       .join(' ')

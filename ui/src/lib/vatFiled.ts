@@ -102,6 +102,7 @@ export interface VatFiledPage {
   /** Answers that the record of this return speaks against. */
   speaksAgainst?: {
     of: string;
+    paper?: FiledCanBe['paper'];
     say: {
       words: { en: string; vi: string; pl: string };
       names?: Record<string, string>;

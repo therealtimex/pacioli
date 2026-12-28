@@ -23,6 +23,9 @@ const n = (x: unknown) => Math.round(Number(x ?? 0)) / M;
 const MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
 /** More of them: SEEDS=7,8,9 KINDS=gaps. */
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5').split(',').map(Number);
+/** Kept, as it found something: the same import on two returns before a gap. */
+const seedsOf = (kind: string) =>
+  kind === 'gapcus' && !process.env.SEEDS ? [...SEEDS, 302] : SEEDS;
 const KINDS = (
   process.env.KINDS ??
   'all,gaps,only43,customs,gapcus,contractors,declared,reenter,papers'
@@ -519,7 +522,7 @@ async function play(
 for (const kind of KINDS)
   test(`403: the credit is the filed [43] and what is named: ${kind}`, async (t) => {
     let same = 0;
-    for (const seed of SEEDS) {
+    for (const seed of seedsOf(kind)) {
       for (const silent of SILENT) {
         same += await play(t, kind, seed, silent);
         await closeAll();

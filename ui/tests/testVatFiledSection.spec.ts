@@ -573,6 +573,10 @@ test('issue 403 ui: what a [38] was for is asked, never guessed', async (t) => {
   await tickOf(root, BILL(1));
   await amountOf(root, BILL(1), '5.000.000');
   await click(root, 'vat-filed-for-off');
+  t.match(
+    flat(itemOf(root, 'PurchaseInvoice/PINV-1021')),
+    /Makes \[38\] smaller: Credit note 0000009/
+  );
   await tickOf(root, 'SalesInvoice/SINV-1020');
   t.match(flat(all(root, 'vat-filed-for-sums')[0]), /Left ?0/);
   await submit(root);
@@ -647,7 +651,11 @@ test('issue 403 ui: said later, and which return has one', async (t) => {
   });
 
   const said = (await show(FILED_SAID)).root;
-  t.match(flat(all(said, 'vat-filed-against')[0]), /change your answer/);
+  t.match(
+    flat(all(said, 'vat-filed-against')[0]),
+    /return for July 2026 doesn’t have Bill 1C26TCL 0000131 · Cuu Long.*change your answer/,
+    'named as in the lists'
+  );
   t.match(
     flat(all(said, 'vat-filed-place-said')[0]),
     /0000131.*as first filed/

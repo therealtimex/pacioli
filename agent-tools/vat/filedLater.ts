@@ -21,6 +21,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { dayBefore } from 'models/vatMethod';
 import { vatPeriod } from '../tools/taxPeriod';
 import { above, least } from '../contractorTaxPaid';
 import { abs, formatUnits, parseUnits, Units, ZERO } from '../decimal';
@@ -1494,6 +1495,57 @@ async function importsSince(
     has,
     above(sum(since.filter((x) => booked.has(x.name)).map((x) => x.input)))
   );
+}
+
+/**
+ * VAT on imports that returns had twice before a [22] from the books: that [22]
+ * has it once, so it takes nothing off what was booked since. `undeclared` is
+ * what a return has of it now, without what is of declared imports. A figure of
+ * then that was explained only later was filed then all the same.
+ */
+export async function twiceBeforeBooks(
+  fyo: Fyo,
+  filed: FiledReturns,
+  before: string,
+  undeclared: (x: FiledReturn) => Units,
+  books: Pick<VatBooks, 'inputs' | 'output' | 'takenBack' | 'declaredIn'>
+): Promise<Units> {
+  const reset = resetAfter(
+    filed.all.filter((x) => x.to < before),
+    ''
+  );
+  if (!reset) return ZERO;
+  const had = sum(
+    filed.all
+      .filter((x) => x.to < reset.from)
+      .map((x) => {
+        const then = x.standing.filter((r) => r.root < reset.root).pop();
+        if (!then) return ZERO;
+        const { favour, against } = importsIn(x, then);
+        const was =
+          lineOr0(then, '24a') +
+          favour +
+          told(x, then).favour.open -
+          against -
+          (books.declaredIn?.(x.period) ?? ZERO);
+        return least(was, undeclared(x));
+      })
+  );
+  if (had <= ZERO) return ZERO;
+  const span = { from: '', to: dayBefore(reset.from) };
+  const booked = new Set(
+    (await importVatOf(fyo, span.to))?.booked.map((x) => x.entry)
+  );
+  const vat = async (after: number, upTo: number) =>
+    sum(
+      (await enteredBetween(fyo, span, after, upTo, books))
+        .filter((x) => booked.has(x.name))
+        .map((x) => x.input)
+    );
+  // With none booked since, what was had twice stays a question.
+  return (await vat(reset.ledgerUpTo, NOW)) > ZERO
+    ? above(had - (await vat(0, reset.ledgerUpTo)))
+    : ZERO;
 }
 
 /** What one filed period's return lacks, and no filed return has. */

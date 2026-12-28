@@ -142,8 +142,8 @@ export const vatFiledInput = s.object({
     )
   ),
   /**
-   * What the filed [37] and [38] were for, as the owner says it. Left out, or
-   * null for a line: not answered; a corrected record keeps its answers.
+   * What the filed [37] and [38] were for, as the owner says it. Left out: not
+   * asked, and a corrected record keeps its answers. Null: "I don't know".
    */
   answers: s.optional(
     s.nullable(s.object({ '37': answerParts(), '38': answerParts() }))
@@ -635,7 +635,14 @@ export async function vatFiledPage(
       })),
     });
   const against = speaksAgainst(period, notOnRecord(g));
-  if (against.length) Object.assign(recorded, { speaksAgainst: against });
+  if (against.length) {
+    // Of this period itself, so on no list of the page: named as there.
+    const its = against.map((x) => ({ ...x, period }));
+    const papers = await listed(fyo, { ...g, records: [] }, its);
+    Object.assign(recorded, {
+      speaksAgainst: against.map((x, k) => ({ ...x, paper: papers[k].paper })),
+    });
+  }
   const slips = g.record ? await slipsOf(fyo, g, false) : [];
   if (slips.length) Object.assign(recorded, { slips });
   if (!ended || g.only43 || g.overlaps || g.notAPeriod)
@@ -877,7 +884,7 @@ function checkPart(
 
 /**
  * What the owner says [37] and [38] were for: with the figure they have to come
- * to it, less a car's part. "I don't know" is no answer, so it isn't given.
+ * to it, less a car's part. "I don't know", null, says that it's open.
  */
 export function checkedAnswers(
   input: Pick<VatFiledInput, 'answers' | 'kind'>,
@@ -888,6 +895,12 @@ export function checkedAnswers(
   const out: FiledAnswers = {};
   for (const line of ASKED_LINES) {
     const given = input.answers?.[line];
+    // "I don't know" is kept as an answer that names nothing: also where the
+    // figure would have counted without a question.
+    if (given === null && row.snapshot && lineOr0(row, line) !== ZERO) {
+      out[line] = [];
+      continue;
+    }
     if (!given) {
       // The same figure in a corrected record was for the same.
       const kept = follows?.answers?.[line];

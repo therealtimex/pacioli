@@ -149,7 +149,9 @@ const left = computed(() => sums.value.target - sums.value.said);
           />
           <span class="wrap-anywhere min-w-0">
             {{
-              takenOff ? t('vatFiled.for.off', { name: nameOf(x) }) : nameOf(x)
+              takenOff
+                ? t('vatFiled.for.off', { line: `[${line}]`, name: nameOf(x) })
+                : nameOf(x)
             }}
             <span
               v-if="x.of !== ELSE"

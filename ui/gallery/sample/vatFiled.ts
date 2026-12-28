@@ -187,6 +187,12 @@ const SALE = doc(
     places: { can: ['own', 'unrecorded', 'none'], unrecorded: ['2026-09'] },
   }
 );
+/** A supplier's credit note: it makes [38] smaller, as a sale does. */
+const NOTE = doc(21, '0000009', 'An Phat', '2026-07-29', 500000, {
+  of: 'PurchaseInvoice/PINV-1021',
+  way: 'against',
+  paper: { no: '0000009', party: 'An Phat', day: '2026-07-29', note: true },
+});
 const THREE = [
   doc(1, '1C26TAP 0000123', 'An Phat', '2026-07-14', 5000000),
   doc(2, '1C26TBM 0000130', 'Binh Minh', '2026-07-20', 4000000),
@@ -198,7 +204,7 @@ export const FILED_FOR: VatFiledPage = {
   now: {
     net: '50000000.00',
     asks: { '24a': false, '37': null, '38': '12000000.00' },
-    canBe: [...THREE, SALE],
+    canBe: [...THREE, SALE, NOTE],
     unasked: [
       {
         line: '38',
@@ -280,6 +286,7 @@ export const FILED_SAID: VatFiledPage = {
   speaksAgainst: [
     {
       of: THREE[2].of,
+      paper: THREE[2].paper,
       say: [
         {
           words: {

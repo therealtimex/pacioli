@@ -460,6 +460,31 @@ for (const line of ['38', '37'] as const) {
     t.notOk((await u.c.read('2026-09')).issue('FILED_COUNTED_FOR'));
   });
 
+  test(`403 later, [${line}]: "I don't know" is an answer, and takes one back`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    const [d] = (await s.read('2026-08')).docs;
+    // Exactly what was named, but the owner isn't sure: it isn't counted.
+    await s.month('2026-08', 3, { answers: { [line]: null } });
+    const waits = async (what: string) => {
+      const x = await s.read('2026-09');
+      if (line === '38') t.deepEqual([x.named, x.waits], [0, 3], what);
+      else t.deepEqual([x.named, x.waits], [3, 0], what);
+      t.notOk((await s.c.read('2026-09')).issue('FILED_COUNTED_FOR'));
+    };
+    await waits('not known when it was recorded');
+    const say = async (part: Any) => {
+      const page = (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
+      const answers = { [line]: part };
+      const { record } = page.record;
+      return s.say({ period: '2026-08', record, answers });
+    };
+    ok(t, await say([s.part(d, 3)]), 'known now');
+    t.equal((await s.read('2026-09')).named, 0);
+    ok(t, await say(null), 'taken back');
+    await waits('not known any more');
+  });
+
   test(`403 later, [${line}]: an answer put right after the next return`, async (t) => {
     const s = await begin(t, line);
     await s.late(3, '2026-07-10');

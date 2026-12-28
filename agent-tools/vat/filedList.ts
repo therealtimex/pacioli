@@ -20,6 +20,8 @@ export interface ListedPaper {
   no: string;
   party: string;
   day: string;
+  /** A credit note, the customer's or the supplier's. */
+  note?: true;
 }
 export interface ListedPlaces {
   /** What the owner can say of it, but for taking an answer back. */
@@ -36,7 +38,14 @@ async function papersOf(fyo: Fyo, all: string[]) {
       .map((of) => of.slice(type.length + 1));
     for (let i = 0; i < names.length; i += AT_ONCE)
       for (const r of (await fyo.db.getAllRaw(type, {
-        fields: ['name', 'party', 'date', 'invoiceSeries', 'invoiceNumber'],
+        fields: [
+          'name',
+          'party',
+          'date',
+          'invoiceSeries',
+          'invoiceNumber',
+          'returnAgainst',
+        ],
         filters: { name: ['in', names.slice(i, i + AT_ONCE)] },
       })) as Record<string, unknown>[]) {
         const no = String(r.invoiceNumber ?? '').trim();
@@ -45,6 +54,7 @@ async function papersOf(fyo: Fyo, all: string[]) {
           no: no ? [series, no].filter(Boolean).join(' ') : String(r.name),
           party: String(r.party ?? ''),
           day: dateToISO(r.date) ?? '',
+          ...(r.returnAgainst ? { note: true as const } : {}),
         });
       }
   }

@@ -38,7 +38,8 @@ export interface FiledCanBe {
   left: string;
   on: { period: string; at?: FiledPlace }[];
   none?: true;
-  paper?: { no: string; party: string; day: string };
+  /** `note`: a credit note, the customer's or the supplier's. */
+  paper?: { no: string; party: string; day: string; note?: true };
   places?: { can: FiledPlace[]; unrecorded: string[] };
 }
 export interface FiledCounted {
@@ -179,12 +180,13 @@ export function nameOfItem(
     return t('vatFiled.for.contractor', { party: name, period });
   if (['rest', 'supplementary', 'books'].includes(kind))
     return t(`vatFiled.for.${kind}`, { period });
-  const type =
-    kind === 'SalesInvoice'
-      ? 'sale'
-      : kind === 'PurchaseInvoice'
-      ? 'bill'
-      : 'paper';
+  const type = x.paper?.note
+    ? 'note'
+    : kind === 'SalesInvoice'
+    ? 'sale'
+    : kind === 'PurchaseInvoice'
+    ? 'bill'
+    : 'paper';
   return [
     t(`vatFiled.for.${type}`, { no: x.paper?.no ?? name }),
     x.paper?.party,

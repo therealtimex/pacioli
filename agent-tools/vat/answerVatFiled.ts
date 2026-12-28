@@ -188,7 +188,9 @@ export async function answerVatFiled(
     const { period } = input;
     const g = await groundOf(fyo, period);
     const last = g.record?.last;
-    const says = !!input.answers?.['37'] || !!input.answers?.['38'];
+    // Null takes an answer back: "I don't know".
+    const { '37': a37, '38': a38 } = input.answers ?? {};
+    const says = a37 !== undefined || a38 !== undefined;
     if (!says && !input.places?.length)
       throw refuse('answers', 'No answer is given.');
     if (says && (!last || last.number !== input.record))
