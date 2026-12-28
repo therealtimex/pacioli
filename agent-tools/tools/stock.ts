@@ -63,6 +63,7 @@ import { openingStockView } from '../openings';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
+import { freeGoodsField } from '../freeGoodsNote';
 import { goodsBackField, returnedField } from '../goodsBackNote';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
 import { beforeItsBillIn } from '../beforeItsBill';
@@ -748,6 +749,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           // Issue 364: what went back, by line; a return, what it takes.
           ...(await returnedField(doc)),
           ...(await goodsBackField(doc)),
+          // Issue 422: free goods that its bill leaves out.
+          ...(await freeGoodsField(doc)),
         }),
     items: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,

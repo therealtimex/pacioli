@@ -12591,6 +12591,9 @@ export default language({
     'returnNote.title': 'Check the amount of this return',
     'returnNote.above':
       'The lines of an invoice returned here were changed after it had posted, so the amount of the return can be wrong. Read the notice before you decide.',
+    'freeGoods.title': 'Free goods that aren’t on the bill',
+    'freeGoods.left':
+      'Bills without the goods that came free: {count}. It stops nothing here.',
     'keptVat.title': 'VAT of a cancelled bill',
     'beforeItsBill.title': 'Dated before a bill that was entered earlier',
     'beforeItsBill.titlePassed': 'Dated before goods that were entered earlier',

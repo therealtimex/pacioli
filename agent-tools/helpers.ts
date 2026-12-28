@@ -36,6 +36,7 @@ import { billedAgainField } from './billedAgainNote';
 import { billedTwiceField } from './billedTwice';
 import { goodsBackField } from './goodsBackNote';
 import { contractorVatField } from './contractorVatNote';
+import { freeGoodsField } from './freeGoodsNote';
 import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
 import { partOfInvoiceField } from './partOfInvoice';
@@ -421,6 +422,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await vatOnDirectSaleField(doc)),
     // Issue 330: VAT that a sale kept from its receipt's cancelled bill.
     ...(await keptVatField(doc)),
+    // Issue 422: free goods that the bill leaves out.
+    ...(await freeGoodsField(doc)),
     // Issue 298: VAT on a foreign contractor's bill.
     ...(await contractorVatField(doc)),
     // Issue 343: units billed again after a debit note.

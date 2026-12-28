@@ -18,6 +18,7 @@ import {
   type BilledTwice,
   type GoodsBack,
   type ContractorVat,
+  type FreeGoods,
   type KeptVat,
   type CostsNothingRow,
   type PointsBack,
@@ -103,6 +104,7 @@ import type {
   ReturnNoteView,
 } from '../../../agent-tools/viewTypes';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
+import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -184,6 +186,9 @@ const pointsSpent = computed(
     doc.data.value?.document.loyaltyPointsSpent as PointsSpent | undefined
 );
 /** Issue 330: VAT a sale kept from its receipt's cancelled bill. */
+const freeGoods = computed(
+  () => doc.data.value?.document.freeGoods as FreeGoods | undefined
+);
 const keptVat = computed(
   () => doc.data.value?.document.keptVat as KeptVat | undefined
 );
@@ -586,6 +591,11 @@ const printing = printState();
       />
       <!-- Issue 330: VAT a sale kept from a cancelled bill. -->
       <KeptVatNotice v-if="state === 'draft' && keptVat" :notes="[keptVat]" />
+      <!-- Issue 422: free goods that the bill leaves out. -->
+      <FreeGoodsNotice
+        v-if="state === 'draft' && freeGoods"
+        :notes="[freeGoods]"
+      />
       <!-- Issue 298: VAT on a foreign contractor's bill. -->
       <ContractorVatNotice
         v-if="state === 'draft' && contractorVat"

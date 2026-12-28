@@ -34,6 +34,7 @@ import type {
   FctGoodsNoteView,
   GoodsBackView,
   ContractorVatView,
+  FreeGoodsView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -333,6 +334,7 @@ import { leftOutRefusal, taxLeftOutViews } from './taxLeftOut';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
+import { freeGoodsNote } from './freeGoodsNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -2347,6 +2349,9 @@ export async function describeBatch(
   } & ReturnedMonthsView)[] = [];
   // Issue 330: as the single approval's keptVat.
   const keptVats: ({ schemaName: string; name: string } & KeptVatView)[] = [];
+  // Issue 422: as the single approval's freeGoods.
+  const freeGoodsOf: ({ schemaName: string; name: string } & FreeGoodsView)[] =
+    [];
   // Issue 298: as the single approval's contractorVat.
   const contractorVats: ({
     schemaName: string;
@@ -2460,6 +2465,8 @@ export async function describeBatch(
         returnedMonths.push({ schemaName, name, ...m });
       const kept = await keptVatNote(doc);
       if (kept) keptVats.push({ schemaName, name, ...kept });
+      const free = await freeGoodsNote(doc);
+      if (free) freeGoodsOf.push({ schemaName, name, ...free });
       const theirs = await contractorVatNote(doc);
       if (theirs) contractorVats.push({ schemaName, name, ...theirs });
       const again = await billedAgainNote(doc);
@@ -2858,6 +2865,7 @@ export async function describeBatch(
     ...(allocationMonths.length ? { allocationMonths } : {}),
     ...(returnedMonths.length ? { returnedMonths } : {}),
     ...(keptVats.length ? { keptVats } : {}),
+    ...(freeGoodsOf.length ? { freeGoodsOf } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),

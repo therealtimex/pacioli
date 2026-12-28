@@ -106,6 +106,8 @@ export interface ReceiptLineDiscount {
   came?: number;
   /** Issue 421: how many of its units the receipt doesn't have, if any. */
   toCome?: number;
+  /** Issue 422: posted before `came` was counted, though it can be. */
+  isUncounted?: true;
   /**
    * Issue 287: what stays on the account for the goods, over all lines of the
    * same item and batch, as the receipt came in at a price that is neither
@@ -289,6 +291,7 @@ async function raiseByVat(
     for (const index of x.lines) {
       const line = byIndex.get(index);
       if (!line) continue;
+      if (x.counted) line.isUncounted = true;
       if (x.priced) line.priced = x.priced;
       if (!x.raises) line.open = { receipt, amount: x.amount };
       else if (!line.vat.isZero() && (!x.own || x.own.get(index)))

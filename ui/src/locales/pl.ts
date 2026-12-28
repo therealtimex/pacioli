@@ -13166,6 +13166,9 @@ export default language({
     'returnNote.title': 'Sprawdź kwotę tego zwrotu',
     'returnNote.above':
       'Pozycje faktury, której dotyczy zwrot, zmieniono po jej zaksięgowaniu, więc kwota zwrotu może być zła. Przeczytaj uwagę, zanim zdecydujesz.',
+    'freeGoods.title': 'Towar gratis, którego nie ma na fakturze',
+    'freeGoods.left':
+      'Faktury bez towaru, który przyszedł gratis: {count}. Niczego tu nie blokuje.',
     'keptVat.title': 'VAT z anulowanej faktury',
     'beforeItsBill.title': 'Data wcześniejsza niż faktura wprowadzona wcześniej',
     'beforeItsBill.titlePassed': 'Data wcześniejsza niż ruch towaru wprowadzony wcześniej',

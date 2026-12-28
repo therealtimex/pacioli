@@ -12367,6 +12367,9 @@ export default language({
     'returnNote.title': 'Hãy kiểm tra số tiền của phiếu trả này',
     'returnNote.above':
       'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
+    'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
+    'freeGoods.left':
+      'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',
     'keptVat.title': 'Thuế GTGT của hóa đơn đã hủy',
     'beforeItsBill.title': 'Có ngày trước hóa đơn đã nhập trước đó',
     'beforeItsBill.titlePassed': 'Có ngày trước lần xuất hoặc trả lại hàng đã ghi sổ trước đó',
