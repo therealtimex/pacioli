@@ -4312,7 +4312,7 @@ export default language({
     'vatReturn.issue.was22.twice':
       'They counted {amount} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.twiceOff':
-      'They took off {amount} of VAT on suppliers’ credit notes twice: it waits for the refund on an account that counts in [22] itself, such as 1331-01.',
+      'They took off {amount} of VAT on suppliers’ credit notes twice: until the supplier pays you back, it waits on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

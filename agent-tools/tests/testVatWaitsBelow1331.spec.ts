@@ -74,7 +74,9 @@ async function pay(c: Company, bill: Any, date: string) {
   const p = bill.getPayment() as Payment;
   await p.set('date', parseCalendarDate(date));
   await p.set('paymentMethod', 'Cash');
-  await p.set('account', c.acc('1111'));
+  // A credit note's payment comes in.
+  const side = p.paymentType === 'Receive' ? 'paymentAccount' : 'account';
+  await p.set(side, c.acc('1111'));
   await p.sync();
   await p.submit();
 }
@@ -237,6 +239,33 @@ test('a credit note for a bill that was paid was taken off twice', async (t) => 
     [['twiceOff', 100]]
   );
   t.match(it.message, /took off 100000\.00 of VAT on suppliers' credit notes/);
+
+  // Beside an unpaid bill, each has its own amount.
+  await invoice(c, '2026-10-21', 4, false);
+  const [both] = (await returnOf(c, '2026-11')).was;
+  t.deepEqual(
+    [
+      thousands(both.before),
+      thousands(both.now),
+      both.reasons.map((r: Any) => [r.why, thousands(r.amount)]),
+    ],
+    [
+      1000,
+      700,
+      [
+        ['twice', 400],
+        ['twiceOff', 100],
+      ],
+    ]
+  );
+  // The supplier paid the note back: nothing of it waits any more.
+  await pay(c, note, '2026-11-10');
+  t.deepEqual(
+    (await returnOf(c, '2026-12')).was.map((i) =>
+      i.reasons.map((r: Any) => [r.why, thousands(r.amount)])
+    ),
+    [[['twice', 400]]]
+  );
   t.end();
 });
 

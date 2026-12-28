@@ -60,6 +60,7 @@ import {
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import {
   heldBesides,
+  heldBothWays,
   HeldTaxRow,
   heldTaxRows,
 } from 'models/baseModels/Invoice/heldTaxRows';
@@ -1635,12 +1636,11 @@ export const getVatReturnTool: ReadTool & {
     const besides = heldBesides(allHeld, [outAccount.name, ...inputs]);
     // Up to 0.4.77, what waits on one of these accounts was added to it.
     const read = new Set([outAccount.name, ...inputs]);
-    const twice22 = allHeld
-      .filter(
-        (r) =>
-          read.has(r.releasedTo) && read.has(r.holding) && r.date < p.fromDate
-      )
-      .reduce((n, r) => n + u(r.amount), ZERO);
+    const waited = allHeld.filter(
+      (r) =>
+        read.has(r.releasedTo) && read.has(r.holding) && r.date < p.fromDate
+    );
+    const twice22 = waited.reduce((n, r) => n + u(r.amount), ZERO);
     const held = besides.filter((r) => r.releasedTo !== outAccount.name);
     // Issue 296: and the sales' VAT held for 33311.
     const heldOut = besides.filter((r) => r.releasedTo === outAccount.name);
@@ -2444,9 +2444,12 @@ export const getVatReturnTool: ReadTool & {
       const older = carriedUntil && p.fromDate < carriedUntil;
       const only390 = by390 !== without22;
       // What each rule changed; without the clip at zero they add up.
+      const waits = heldBothWays(waited);
+      const total = (all: unknown[]) =>
+        all.reduce<Units>((n, x) => n + u(x), ZERO);
       const byTwice: Was22Reason[] = [
-        { why: 'twice', amount: twice22 },
-        { why: 'twiceOff', amount: -twice22 },
+        { why: 'twice', amount: waits ? total(waits.above) : twice22 },
+        { why: 'twiceOff', amount: waits ? total(waits.below) : -twice22 },
       ];
       const reasons391: Was22Reason[] = [
         {

@@ -273,7 +273,7 @@ export const was22Words = (
       case 'twice':
         return `They counted ${x} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.`;
       case 'twiceOff':
-        return `They took off ${x} of VAT on suppliers' credit notes twice: it waits for the refund on an account that counts in [22] itself, such as 1331-01.`;
+        return `They took off ${x} of VAT on suppliers' credit notes twice: until the supplier pays the company back, it waits on an account that counts in [22] itself, such as 1331-01.`;
     }
   });
   return `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(

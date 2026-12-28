@@ -4211,7 +4211,7 @@ export default language({
     'vatReturn.issue.was22.twice':
       'Các phiên bản đó tính hai lần {amount} thuế GTGT của các hóa đơn mua chưa thanh toán: số thuế này chờ thanh toán trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.twiceOff':
-      'Các phiên bản đó trừ hai lần {amount} thuế GTGT của các hóa đơn điều chỉnh giảm, trả lại hàng của nhà cung cấp: số thuế này chờ hoàn tiền trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
+      'Các phiên bản đó trừ hai lần {amount} thuế GTGT của các chứng từ trả lại hàng mua: khi nhà cung cấp chưa trả lại tiền, số thuế này chờ trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.refund':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

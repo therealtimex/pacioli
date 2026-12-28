@@ -4558,7 +4558,7 @@ export default language({
     'vatReturn.issue.was22.twice':
       'Liczyły podwójnie {amount} VAT z niezapłaconych faktur: czeka on na zapłatę na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.twiceOff':
-      'Odejmowały podwójnie {amount} VAT z korekt od dostawców: czeka on na zwrot na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
+      'Odejmowały podwójnie {amount} VAT z korekt od dostawców: dopóki dostawca nie odda pieniędzy, czeka on na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
