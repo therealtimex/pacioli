@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** Issue 303: why an answer takes so long (lib/slowAnswer). */
+/**
+ * Issue 303: why an answer takes so long (lib/slowAnswer). What else is said
+ * at the window's end comes into it, too.
+ */
 import { useBandHeight } from '../lib/bandHeight';
 import { t } from '../lib/session';
 
@@ -8,8 +11,11 @@ const band = useBandHeight('--busy-band');
 </script>
 
 <template>
-  <div ref="band" class="busy-band" role="status" data-test="busy-band">
-    <p v-if="busy">{{ t('app.busy') }}</p>
+  <div ref="band" class="busy-band">
+    <div role="status" data-test="busy-band">
+      <p v-if="busy">{{ t('app.busy') }}</p>
+    </div>
+    <slot />
   </div>
 </template>
 

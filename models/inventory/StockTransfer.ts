@@ -215,11 +215,18 @@ export abstract class StockTransfer extends Transfer {
 
     // Issue 287: VAT that is in the bill's lines is in these rows already.
     const inCost = await vatInCostOf(invoice);
-    return (invoice.taxes ?? [])
+    const beside = (invoice.taxes ?? [])
       .map((doc, j) => posted?.taxes[j] ?? (doc.amount as Money))
       .filter((_, j) => !inCost?.rows.has(j))
-      .reduce((a, b) => a.add(b), this.getNetTotal() as Money)
+      .reduce((a, b) => a.add(b), this.fyo.pesa(0))
       .sub(discount);
+    // Goods that go back take their tax and discount back with them. A note's
+    // are below zero already, so what goes back of a note's goes the same way.
+    const below = (rows: { quantity?: number }[] = []) =>
+      rows.some((row) => (row.quantity ?? 0) < 0);
+    const isBack = below(this.items) !== below(invoice.items);
+    const net = this.getNetTotal() as Money;
+    return isBack ? net.sub(beside) : net.add(beside);
   }
 
   formulas: FormulaMap = {

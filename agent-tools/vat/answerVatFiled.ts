@@ -240,6 +240,8 @@ export async function answerVatFiled(
     );
     return {
       period,
+      // As the other settings say it: with passkeys the route goes by it.
+      changed: true,
       actionId,
       words: `Answered: what filed VAT returns had. Recorded as ${actionId}.`,
     };

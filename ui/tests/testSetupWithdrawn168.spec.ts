@@ -313,6 +313,8 @@ test('issue 168: the setup page shows a refused BGN at the currency field, in th
           },
           '../lib/setupGate': { setupFinished: () => undefined },
           '../components/ui/Dialog.vue': DialogStub,
+          // Its line on old figures brings the router, and so every page.
+          '../components/ui/PageHeader.vue': { default: () => null },
         }
       );
       await flush();

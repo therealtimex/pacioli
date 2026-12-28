@@ -146,6 +146,20 @@ test('420: what a cancelled payment moved waits again', async (t) => {
   });
 });
 
+test('420: only the last payment gives back what was too much', async (t) => {
+  await inCompany('last', async (fyo) => {
+    await partial(fyo);
+    const twice = 'two payments';
+    await pay(fyo, twice, '10');
+    await pay(fyo, twice, await wholeCents(fyo, twice));
+    t.deepEqual(
+      (await moved(fyo, twice)).map(round),
+      [23.33, 23.33, 0, -23.33],
+      'the last does'
+    );
+  });
+});
+
 test('420: more than the whole tax was moved, and some is still open', async (t) => {
   await inCompany('open', async (fyo) => {
     await partial(fyo);

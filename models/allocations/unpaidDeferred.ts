@@ -167,7 +167,14 @@ export async function unpaidByInvoice(
   if (!foreign) {
     const payments = (
       (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-        fields: ['name', 'date', 'account', 'paymentAccount', 'amount'],
+        fields: [
+          'name',
+          'date',
+          'account',
+          'paymentAccount',
+          'amount',
+          'roundOff',
+        ],
         filters: { party, submitted: true, cancelled: false },
       })) as Raw[]
     ).filter((p) => inTime(p.date));
@@ -186,7 +193,7 @@ export async function unpaidByInvoice(
         : 0;
       const amount = m(p.amount).abs();
       if (!sign || amount.isZero()) continue;
-      let left = amount;
+      let left = amount.sub(m(p.roundOff));
       for (const r of rows.filter((x) => x.parent === p.name)) {
         const own = r.referenceType === SI;
         if (own && later.has(String(r.referenceName))) continue;

@@ -37,7 +37,7 @@ const m = (v: unknown): Money =>
 const HELD = 'Test Tax Held';
 const DUE = 'Test Tax Due';
 
-async function invoice(rate: number, quantity: number) {
+async function invoice(rate: number, quantity: number, tax = 'Test Tax 12') {
   const sinv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     account: 'Debtors',
     date: '2026-05-10',
@@ -47,7 +47,7 @@ async function invoice(rate: number, quantity: number) {
     item: 'Tax Gadget',
     rate: fyo.pesa(rate),
     quantity,
-    tax: 'Test Tax 12',
+    tax,
   });
   await sinv.sync();
   await sinv.submit();
@@ -326,6 +326,47 @@ test('P3: two partial payments move 6.00 + 6.00 and leave the tax account at zer
       `${p.name!}: no negative ledger amount`
     );
   }
+});
+
+test('420: with a whole cent still open, it is not the last payment', async (t) => {
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Tax, {
+      name: 'Test Tax 120',
+      details: [{ account: HELD, payment_account: DUE, rate: 120 }],
+    })
+    .sync();
+  const sinv = await invoice(100, 1, 'Test Tax 120'); // 220, tax 120
+  const first = await receive(sinv.name!, '219.99');
+  t.deepEqual(transfer(first), ['119.99'], 'its share, 119.9945');
+  const last = await receive(sinv.name!, '0.01');
+  t.deepEqual(transfer(last), ['0.01'], 'the last one takes the rest');
+});
+
+test('420: a tax below zero: no payment moves more than still waits', async (t) => {
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Tax, {
+      name: 'Test Tax less 12',
+      details: [{ account: HELD, payment_account: DUE, rate: -12 }],
+    })
+    .sync();
+  const sinv = await invoice(100, 1, 'Test Tax less 12'); // 88, tax -12
+  const first = await receive(sinv.name!, '44');
+  t.deepEqual(transfer(first), ['-6.00'], 'its share');
+  // As if it had moved all of it, as Frappe Books did.
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+    fields: ['name'],
+    filters: { parent: first.name! },
+  })) as { name: string }[];
+  await fyo.db.update(ModelNameEnum.TaxSummary, {
+    name: row.name,
+    amount: fyo.pesa(-12),
+  });
+  t.deepEqual(transfer(await receive(sinv.name!, '20')), [], 'none is left');
+  t.deepEqual(transfer(await receive(sinv.name!, '24')), [], 'nor at the end');
+  await fyo.db.update(ModelNameEnum.TaxSummary, {
+    name: row.name,
+    amount: fyo.pesa(-6),
+  });
 });
 
 test('P3: a cancelled partial payment keeps its transfer; the next one takes it up', async (t) => {

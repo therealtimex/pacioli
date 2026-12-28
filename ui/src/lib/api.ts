@@ -138,11 +138,17 @@ export const patientFetch: Fetch = (...asked) =>
     }
   );
 
-/** `written`: told of each change that Pacioli took. */
+/**
+ * `written`: told of each change that Pacioli took; `marking`: asked as
+ * a request starts, and told of the mark that its answer brings
+ * (lib/booksMark.ts).
+ */
 export function createApi(
   base = '',
   fetchImpl: Fetch = (...a) => fetch(...a),
-  written: () => void = () => undefined
+  written: () => void = () => undefined,
+  marking: () => (mark: string | null | undefined) => void = () => () =>
+    undefined
 ) {
   async function call<T>(
     token: string | null,
@@ -150,6 +156,7 @@ export function createApi(
     path: string,
     body?: unknown
   ): Promise<T> {
+    const marked = marking();
     const headers: Record<string, string> = {};
     if (token) headers.authorization = `Bearer ${token}`;
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -203,6 +210,7 @@ export function createApi(
       );
     }
 
+    marked(res.headers?.get?.('x-pacioli-books'));
     // A view that has a lot to say is asked for by POST: that is no change.
     if (method !== 'GET' && !path.startsWith('api/view/')) written();
     return json as T;
@@ -551,6 +559,10 @@ export function createApi(
       }
     },
     health: () => call<Health>(null, 'GET', 'api/health'),
+
+    /** Issue 284: the mark of the books as they are now. */
+    booksMark: (token: string) =>
+      call<{ mark: string }>(token, 'GET', 'api/books-mark'),
 
     /** Where the approver token is (its file path, never the token). */
     signInHelp: () => call<SignInHelp>(null, 'GET', 'api/sign-in-help'),

@@ -42,13 +42,29 @@ export const BY_NOTES_NEED = '0.4.74';
  */
 export const BY_PRICE_NEED = '0.4.76';
 
-/** Never lowered: what was decided under the newer rules stays. */
-export async function needVersion(fyo: Fyo, release: string): Promise<void> {
+/**
+ * Issue 420: the release that knows a payment's rounding difference. An older
+ * one would count it as money on account, and one with a write-off as posted
+ * wrongly.
+ */
+export const WHOLE_CENT_NEED = '0.4.77';
+
+async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
     fieldname: MIN_APP_VERSION,
     parent: ModelNameEnum.SystemSettings,
   });
-  const had = rows[0]?.value ? String(rows[0].value) : '0.0.0';
+  return rows[0]?.value ? String(rows[0].value) : '0.0.0';
+}
+
+/** Whether nothing older than `release` opens the file now. */
+export async function alreadyNeeds(fyo: Fyo, release: string) {
+  return !Version.gt(release, await neededNow(fyo));
+}
+
+/** Never lowered: what was decided under the newer rules stays. */
+export async function needVersion(fyo: Fyo, release: string): Promise<void> {
+  const had = await neededNow(fyo);
   // Before the release is numbered, this very version has to open it again.
   const needs = Version.gt(release, RUNNING) ? RUNNING : release;
   if (!Version.gt(needs, had)) return;

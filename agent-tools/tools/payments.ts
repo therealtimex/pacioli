@@ -42,7 +42,9 @@ import { Money } from 'pesa';
 import { documentHash } from '../approvals';
 import { withCashCost } from '../notByBank';
 import { withWriteOffOnto } from '../writeOffOnto';
+import { requireRoundOffAccount, withCountsAsPaid } from '../countsAsPaid';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { paysInFull } from 'models/baseModels/Payment/paidInFull';
 import {
   AgentToolError,
   FX_CODES,
@@ -271,6 +273,11 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
       schemaName: PAYMENT,
       name: payment.name as string,
     })),
+    // Issue 420: what the nearest whole amount leaves to rounding.
+    ...(await withCountsAsPaid(fyo, {
+      schemaName: PAYMENT,
+      name: payment.name as string,
+    })),
     // Issue 245: the account isn't one for costs or income; never a refusal.
     ...(await withWriteOffOnto(fyo, {
       schemaName: PAYMENT,
@@ -373,7 +380,7 @@ export const createDraftPayment: WriteTool = {
   name: 'create_draft_payment',
   kind: 'write',
   description:
-    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Issue 317: `invoice` can be a credit or debit note that still owes a refund: a credit note (SalesInvoice) pays the customer back, a debit note (PurchaseInvoice) receives the money back from the supplier; refused when nothing is left (NOTE_NOTHING_LEFT), for more than is left (NOTE_AMOUNT_TOO_HIGH), and for a part while partial payments are off (NOTE_PART_NOT_ALLOWED). If the refund is already posted and names no note, don\'t draft it again: tie it with create_draft_settlement { refund }. `warnings` name every other refund that could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED): tell the owner and ask before request_approval, never decide it yourself. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate. Issue 389: if a person rejected cancelling the invoice, only a person can approve a payment of it with a `writeoff`: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first. Issue 245: `writeOffOnto`, when the write-off posts onto a cash, bank, customer\'s or supplier\'s account: as request_approval describes it.',
+    'Create a DRAFT payment against one submitted invoice: invoiceType SalesInvoice receives money from the customer, PurchaseInvoice pays the supplier. Issue 317: `invoice` can be a credit or debit note that still owes a refund: a credit note (SalesInvoice) pays the customer back, a debit note (PurchaseInvoice) receives the money back from the supplier; refused when nothing is left (NOTE_NOTHING_LEFT), for more than is left (NOTE_AMOUNT_TOO_HIGH), and for a part while partial payments are off (NOTE_PART_NOT_ALLOWED). If the refund is already posted and names no note, don\'t draft it again: tie it with create_draft_settlement { refund }. `warnings` name every other refund that could be this one (MAYBE_REFUNDED_ALREADY, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED): tell the owner and ask before request_approval, never decide it yourself. Posts nothing and leaves the outstanding amount unchanged until it is approved and posted with submit_document. Partial amounts need enablePartialPayment. Issue 245: `writeoff` settles part of `amount` without money (a fee taken off, a small balance let go): the invoice is settled by `amount`, the money moved is `amount` − `writeoff` (`amountPaid` in the answer), and the rest posts to the writeOffAccount. Vietnam (#111 P4, preview): paying a supplier marked as a foreign contractor (set_party_foreign_contractor) drafts ONE journal entry holding the payment and the foreign contractor tax withheld (Dr payable `amount` / Cr cash, Cr 3331 VAT, Cr 3334 CIT; a price that excludes the taxes is grossed up, base / (1 − VAT% − CIT%), and the tax this company bears is debited to the party\'s account), so neither posts without the other; `payment` is null, `journalEntry` the voucher, and `fct` the figures with `summary` lines. When the tax can\'t be drafted without guessing (a default missing, books not in VND, paid from a foreign-currency account, a date before the rates, no 3331/3334 account), the payment is drafted alone and `fct.drafted` is false with `reason` and `message`. A foreign invoice\'s tax is in VND at exchangeRate. Issue 389: if a person rejected cancelling the invoice, only a person can approve a payment of it with a `writeoff`: `undoes` in the answer says so ([{ schemaName, name, rejected, at, by, reason, words }]: the document, and the request that was rejected); tell the Human first. Issue 245: `writeOffOnto`, when the write-off posts onto a cash, bank, customer\'s or supplier\'s account: as request_approval describes it. Issue 420: an invoice of an old file that is open by a fraction of a cent (177.87275) is paid in full by the nearest whole amount (177.87); `countsAsPaid`, as request_approval describes it.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -442,6 +449,9 @@ export const createDraftPayment: WriteTool = {
 
     const outstanding = invoice.outstandingAmount as Money;
     const amount = fyo.pesa(args.amount);
+    // Issue 420: the nearest whole amount pays an old file's 177.8725 in full.
+    const settles = paysInFull(fyo, amount, outstanding) ? outstanding : amount;
+    if (!settles.eq(amount)) requireRoundOffAccount(fyo);
     // Issue 245 round 3: finer than the company currency, it would be
     // signed rounded and posted exactly; its size isn't compared then.
     const amountTooPrecise = moneyTooPrecise(
@@ -466,15 +476,15 @@ export const createDraftPayment: WriteTool = {
             party: String(invoice.party),
             owed: parseUnits(moneyToString(outstanding))!,
           },
-          parseUnits(args.amount)!
+          parseUnits(moneyToString(settles))!
         );
         if (issue) issues.push(issue);
-      } else if (amount.gt(outstanding)) {
+      } else if (settles.gt(outstanding)) {
         issues.push({
           field: 'amount',
           message: `${args.amount} exceeds the outstanding amount ${moneyToString(outstanding)} of ${args.invoice}`,
         });
-      } else if (amount.lt(outstanding) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
+      } else if (settles.lt(outstanding) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
         issues.push({
           field: 'amount',
           message: `${args.amount} is less than the outstanding ${moneyToString(outstanding)} (a partial payment) but partial payments are disabled; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding`,
@@ -601,7 +611,7 @@ export const createDraftPayment: WriteTool = {
     await payment.set('account', fromAccount);
     await payment.set('paymentAccount', toAccount);
     await payment.set('for', [
-      { referenceType: args.invoiceType, referenceName: args.invoice, amount },
+      { referenceType: args.invoiceType, referenceName: args.invoice, amount: settles },
     ]);
     await payment.set('amount', amount);
     // Issue 245: part of the amount, after it (an amount set later would
@@ -616,7 +626,7 @@ export const createDraftPayment: WriteTool = {
       const forRows = (doc.for as Doc[]) ?? [];
       if (doc.paymentType !== (pay ? 'Pay' : 'Receive')) problems.push(`paymentType is ${String(doc.paymentType)}`);
       if (!(doc.amount as Money).eq(amount)) problems.push(`amount is ${moneyToString(doc.amount)}`);
-      if (forRows.length !== 1 || !(forRows[0].amount as Money).eq(amount)) problems.push('allocation to the invoice differs from amount');
+      if (forRows.length !== 1 || !(forRows[0].amount as Money).eq(settles)) problems.push('allocation to the invoice differs from amount');
       if (!((doc.writeoff as Money | undefined) ?? fyo.pesa(0)).eq(writeoff))
         problems.push(`writeoff is ${moneyToString(doc.writeoff)}`);
       if (doc.account !== fromAccount) problems.push(`account is ${String(doc.account)}`);

@@ -18369,6 +18369,24 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
     [[], [], [], null, null],
     'each issue, table not filled and GSTR-1 table in words; another code keeps the server’s'
   );
+  const noTax = { code: 'TAXABLE_AMOUNT_NO_TAX' };
+  t.deepEqual(
+    [
+      g.gstIssueKeys(noTax),
+      g.gstIssueKeys({ ...noTax, wasLower: true }),
+      g.gstIssueKeys({ ...noTax, bill: true, wasLower: true }),
+      g.gstIssueKeys({ code: 'HSN_MISSING' }),
+      g.gstIssueKeys({ code: 'SOMETHING_NEW' }),
+    ],
+    [
+      ['gst.issue.TAXABLE_AMOUNT_NO_TAX'],
+      ['gst.issue.TAXABLE_AMOUNT_NO_TAX', 'gst.issue.noTaxWasLower'],
+      ['gst.issue.noTaxOnBill', 'gst.issue.noTaxWasLower'],
+      ['gst.issue.HSN_MISSING'],
+      [],
+    ],
+    'issue 133: without tax: a sale, one shown lower before, and a bill'
+  );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'gst.col.afterTax')),
     ['After-tax adjustment', 'Điều chỉnh sau thuế', 'Korekta po podatku'],
@@ -37765,7 +37783,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       // #95: the page (and a viewer's banner above it) in the v-else.
       /v-if="\s*session\.token && \(session\.zoneLoading \|\| session\.companyLoading\)\s*"[\s\S]*?<template v-else>[\s\S]*?<slot \/>\s*<\/template>/.test(
         shellSrc
-      ) && /<AppShell[\s\S]*?>\s*<router-view \/>\s*<\/AppShell>/.test(appSrc),
+      ) && /<AppShell[\s\S]*?>\s*<router-view :key="pageRound" \/>\s*<\/AppShell>/.test(appSrc),
       'App.vue shows the page only once the zone is known (or given up on)'
     );
     ses.signIn(APPROVER_TOKEN, 'Zone Owner');

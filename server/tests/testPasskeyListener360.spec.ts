@@ -152,6 +152,8 @@ function device(
       },
       (res) => {
         let text = '';
+        // A letter can be in two pieces of the answer.
+        res.setEncoding('utf8');
         res.on('data', (d) => (text += String(d)));
         res.on('end', () => {
           let json: Any = null;

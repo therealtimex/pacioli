@@ -107,6 +107,7 @@ import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
 import { Payment } from '../Payment/Payment';
+import { wholeAmountsFor } from '../Payment/paidInFull';
 import { Tax } from '../Tax/Tax';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { ReturnDocItem } from 'models/inventory/types';
@@ -2274,6 +2275,39 @@ export abstract class Invoice extends Transactional {
     }
   }
 
+  /**
+   * Issue 133: whether Frappe Books posted no tax on it, though its lines have
+   * a rate: it left the tax out wherever "Apply Discount After Tax" was ticked,
+   * also without a discount. Not in Vietnam, whose list is the ledger's.
+   */
+  async leftUntaxed(): Promise<boolean> {
+    if (!this.submitted || isVietnamCompany(this.fyo)) return false;
+    const loaded = this._taxBase;
+    this._taxBase = undefined;
+    try {
+      return await this.lacksItsTax();
+    } finally {
+      this._taxBase = loaded;
+    }
+  }
+
+  /** The option after tax, a rate, and no tax row. */
+  async lacksItsTax(): Promise<boolean> {
+    if (!this.discountAfterTax || this.taxes?.length) return false;
+    const rates = await this.lineTaxRates();
+    const items = this.items ?? [];
+    if (!items.some((l, i) => rates[i] !== 0 && !l.amount?.isZero()))
+      return false;
+    // A tax that rounds to nothing has no row here either: only the total,
+    // which Frappe Books didn't round, tells whose invoice it is.
+    const total = this.grandTotal ?? this.fyo.pesa(0);
+    if (!total.eq(this.roundToMinorUnit(total))) return true;
+    const rows = await this.taxRowsOn(
+      this.basesOf(await this.computeTaxBase('spread'))
+    );
+    return [...rows.values()].some((amount) => !amount.isZero());
+  }
+
   /** storedTaxBaseWay, worked out: it reads its invoice, and can read its
    * ledger rows and the returns before it. `exactly`: as before issue 133. */
   async wayItsRowsTell(exactly = false): Promise<TaxBaseState['way']> {
@@ -2321,11 +2355,12 @@ export abstract class Invoice extends Transactional {
     const oldRows = await this.taxRowsOn(this.basesOf(this.zeroTaxBase()));
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
-    // Frappe Books posted no tax with a discount after tax, whatever the rate.
-    const noTaxAfter = !stored.size && !!this.discountAfterTax;
+    // Frappe Books posted no tax with a discount after tax, whatever the rate:
+    // such an invoice was never less than its lines.
+    if (!exactly && !perRate && (await this.lacksItsTax())) return 'old';
     // Neither way gives the tax that was posted, or none was: it reads as it
     // always did.
-    const byRounding = unrounded && (spreadMatch || oldMatch || noTaxAfter);
+    const byRounding = unrounded && (spreadMatch || oldMatch);
     if (!byRounding)
       for (const [key, amount] of asStored) stored.set(key, amount);
     // #181: a return is worked out as its invoice was (taxBaseWay). One that
@@ -5959,7 +5994,10 @@ export abstract class Invoice extends Transactional {
     }
     // Pacioli (Spike 03 / WP1.1): a refund pays the magnitude still owed on
     // the return (its outstanding amount is <= 0).
-    const paymentAmount = outstandingAmount?.abs();
+    // Issue 420: an old file's 177.8725 is paid by the whole 177.87.
+    const open = outstandingAmount.abs();
+    const [whole] = this.isMultiCurrency ? [] : wholeAmountsFor(this.fyo, open);
+    const paymentAmount = whole ?? open;
 
     const data = {
       party: this.party,

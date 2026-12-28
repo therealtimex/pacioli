@@ -170,6 +170,7 @@ import { lateBillOf } from './lateBills';
 import { withDepreciationLeftOut } from './depreciationLeftOut';
 import { payByBankNow, withCashCost } from './notByBank';
 import { withWriteOffOnto } from './writeOffOnto';
+import { withCountsAsPaid } from './countsAsPaid';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
@@ -1124,7 +1125,7 @@ const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
  * (authorizeTill); every other view stays the approver's (a cashier: 403
  * CASHIER_NOT_ALLOWED).
  */
-const TILL_VIEWS: readonly ViewRoute[] = [
+export const TILL_VIEWS: readonly ViewRoute[] = [
   'tills',
   'till-items',
   'till-sessions',
@@ -3370,7 +3371,13 @@ const ROUTES: Record<
             cashier: { id: cred.cashier.id, fullName: cred.cashier.fullName },
           };
     return {
-      ...(await serializedRead(() => tillsView(fyo, cred.kind === 'approver'))),
+      ...(await serializedRead(() =>
+        tillsView(
+          fyo,
+          cred.kind === 'approver',
+          cred.kind === 'cashier' ? cred.cashier.id : undefined
+        )
+      )),
       signedIn,
     };
   },
@@ -4929,6 +4936,7 @@ async function documentView(
   Object.assign(
     document,
     await withWriteOffOnto(fyo, { schemaName, name }),
+    await withCountsAsPaid(fyo, { schemaName, name }),
     await withDepreciationLeftOut(fyo, { schemaName, name })
   );
   // Issue 310: what people answered about one that posted, perhaps too late.

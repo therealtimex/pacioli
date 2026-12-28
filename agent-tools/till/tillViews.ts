@@ -47,6 +47,7 @@ import {
 } from '../batches';
 import { discardedPointsReturns, outsideBooksOf } from '../redeemedReturn';
 import { mustAskAgain } from './askAgain';
+import { sessionLogin, sessionOpener } from './tillCashier';
 import {
   changedDrafts,
   changedReturnCash,
@@ -64,6 +65,7 @@ import { moneyToString } from '../money';
 import type {
   TillLastCloseView,
   TillOpeningView,
+  TillSessionOpenedBy,
   TillTakingsView,
   TillView,
   TillWaitingSessionView,
@@ -100,6 +102,16 @@ const m = (fyo: Fyo, v: unknown) =>
   moneyToString(fyo.pesa((v as string | number | undefined) ?? 0));
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 
+/** Who opened `session`, for the cashier `asking` (CL). */
+async function openedBy(
+  fyo: Fyo,
+  session: string,
+  asking: string
+): Promise<TillSessionOpenedBy> {
+  if ((await sessionLogin(fyo, session)) === asking) return 'you';
+  return (await sessionOpener(fyo, session, asking))?.kind ?? 'owner';
+}
+
 async function balanceOf(fyo: Fyo, account: string) {
   const rows = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
@@ -116,7 +128,9 @@ async function balanceOf(fyo: Fyo, account: string) {
 
 export async function tillsView(
   fyo: Fyo,
-  includeWaitingBatch = false
+  includeWaitingBatch = false,
+  /** The cashier asking (CL): each open session says whose it is. */
+  cashier?: string
 ): Promise<{ tills: TillView[] }> {
   const pos = fyo.singles.POSSettings as PosSettings;
   const profiles = await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
@@ -217,6 +231,9 @@ export async function tillsView(
         : null,
       cashOutAccounts,
       openSession: open?.name ?? null,
+      ...(open && cashier
+        ? { openSessionBy: await openedBy(fyo, open.name, cashier) }
+        : {}),
       waitingSession,
       // #73: the till's last close; its `expected` is the cash the next
       // opening count is measured against (null: the till's first).

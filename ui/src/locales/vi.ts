@@ -4087,9 +4087,9 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Lượt bán tại quầy thì không hủy được. Nếu chưa hết kỳ khai thuế, hãy nhận trả lại tại quầy rồi nhập lại lượt bán đó. Nếu đã hết kỳ, hãy hỏi kế toán.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào, bổ sung trước khi nộp và tính lại chỉ tiêu [40] và [43]. Sau đó hãy ghi nhận tờ khai đúng như bạn đã nộp, để tờ khai kỳ sau bắt đầu từ chỉ tiêu [43] của nó.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một thuế suất 10%, 8% hoặc 5% ghi vào thuế GTGT bán ra, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một thuế suất 10%, 8% hoặc 5% ghi vào thuế GTGT bán ra, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào, bổ sung trước khi nộp và tính lại chỉ tiêu [40] và [43]. Sau đó hãy ghi nhận tờ khai đúng như bạn đã nộp, để tờ khai kỳ sau bắt đầu từ chỉ tiêu [43] của nó.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
@@ -4140,6 +4140,10 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn trước tháng 7/2026 của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai cho kỳ liền trước, hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Chỉ tiêu [22] lấy từ sổ sách của bạn, và tờ khai này không đọc tài khoản {account}. Nếu số thuế ghi ở đó trước kỳ này là thuế GTGT của hàng bán ra thì [22] cao hơn số đúng tối đa {vat}. Bạn đã nộp tờ khai kỳ liền trước, trong đó có số thuế này? Hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó, kể cả khi bằng 0. Nếu tờ khai đã nộp không có số thuế này thì chỉ tiêu [43] của nó quá cao và có thể còn thiếu thuế của kỳ đó: hãy hỏi kế toán sớm, trước khi nộp tờ khai này. Nếu bạn chưa nộp tờ khai kỳ đó thì hãy làm tờ khai đó trước.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_FILED':
+      'Tờ khai bạn đã ghi nhận cho {period} có thể chưa có {vat} thuế GTGT của hàng bán ra, ghi ở tài khoản {account}. Tờ khai bạn đã nộp có số thuế này chưa? Nếu có thì bạn không phải làm gì. Nếu chưa thì chỉ tiêu [43] của tờ khai đó, tức là chỉ tiêu [22] ở đây, quá cao, hoặc kỳ đó còn thiếu thuế: hãy hỏi kế toán sớm, trước khi nộp tờ khai này.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài mà đầu kỳ này không có trên 1331. Tờ khai của các tháng đó có khấu trừ số thuế này, nên Pacioli cộng vào chỉ tiêu [22]. Như vậy chỉ đúng nếu bạn đã nộp các tờ khai đó với số thuế này ở chỉ tiêu [24]. Nếu bạn chỉ chọn nhà thầu cho tờ khai thuế GTGT sau khi đã nộp, hãy dùng chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
@@ -4536,7 +4540,7 @@ export default language({
     'invoiceNames.showAll': 'Hiện tất cả {count} hóa đơn',
     'invoiceNames.hide': 'Ẩn các hóa đơn',
     'gstF5.issue.taxableNoTax':
-      'Các hóa đơn này từ Frappe Books có chiết khấu sau thuế và không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu GST không. Giá trị tính thuế được hiển thị đầy đủ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
+      'Các hóa đơn bán và hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn bán có phải chịu GST không. Hãy so sánh từng hóa đơn mua với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính GST. Giá trị tính thuế được hiển thị đầy đủ. Với một số hóa đơn, từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị tính thuế quá thấp. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.taxableRead':
       'Giá trị tính thuế được đọc từ số GST mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số GST và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh với tờ khai này và cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.ledgerDiffers': 'Các tài khoản GST không khớp với GST trên hóa đơn. Ô 6 và 7 là số phát sinh của các tài khoản này, nên gồm cả các bút toán nêu ở phần đối chiếu. Nếu bút toán nào không phải GST của kỳ này, kế toán sẽ loại nó khỏi ô 6 hoặc 7.',
@@ -6770,6 +6774,8 @@ export default language({
     'vat.noAccount.purchase': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu vào từ tài khoản có số hiệu 1331, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
     'vat.noAccount.books': 'Xem các tài khoản trong Bảng cân đối số phát sinh',
     'vat.elsewhere': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê hoặc nộp tờ khai. Nếu đúng, hãy cộng số này vào thuế GTGT, ở đây và trên tờ khai, không cộng vào giá trị chưa có thuế.',
+    'vat.elsewhereInCost': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê. Bạn không được khấu trừ thuế GTGT. Vì vậy, nếu đây là thuế GTGT thì phải tính vào chi phí hoặc giá gốc của hàng đã mua, không để ở tài khoản này.',
+    'vat.elsewhereInCostSome': 'Bạn không được khấu trừ thuế GTGT của {invoices}. Vì vậy, nếu đây là thuế GTGT thì phần của các hóa đơn đó phải tính vào chi phí hoặc giá gốc của hàng đã mua, không để ở tài khoản này.',
     'vat.inCostAll': 'Công ty không được khấu trừ khoản thuế GTGT này. Thuế đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostSome': 'Công ty không được khấu trừ {amount} trong số thuế GTGT này. Khoản đó đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostRow': 'đã tính vào chi phí hoặc giá gốc',
@@ -7038,6 +7044,17 @@ export default language({
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.unverifiedTill':
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
+    'oldFigures.line':
+      'Các số liệu này có thể đã cũ. Hãy đọc lại để xem số liệu mới nhất.',
+    'oldFigures.cue': 'Số liệu có thể đã cũ',
+    'oldFigures.again': 'Đọc lại',
+    'oldFigures.read': 'Vừa đọc lại xong.',
+    'oldFigures.failed': 'Pacioli không trả lời. Các số liệu vẫn như trước.',
+    'oldFigures.typed.title': 'Bỏ những gì bạn đã nhập và đọc lại?',
+    'oldFigures.typed.what':
+      'Những gì bạn đã nhập trên trang này mà chưa lưu sẽ mất khi trang được đọc lại. Các bộ lọc của trang cũng có thể trở về ban đầu.',
+    'oldFigures.typed.keep': 'Tiếp tục nhập',
+    'oldFigures.typed.go': 'Bỏ phần đã nhập và đọc lại',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':
@@ -11411,6 +11428,23 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.taxWaited':
+      'Đây là lần thanh toán cuối cùng, nên bút toán này cũng chuyển tiền thuế còn chờ, vào ngày {date}:',
+    'countsAsPaid.taxBack':
+      'Các lần thanh toán trước đã chuyển thừa tiền thuế, nên bút toán này cũng chuyển trả lại tiền thuế, vào ngày {date}:',
+    'countsAsPaid.taxMove': '{amount} từ {from} sang {to}',
+    'countsAsPaid.earlierMonth':
+      'Lần thanh toán gần nhất thuộc tháng trước đó. Nếu đã nộp tờ khai thuế cho tháng đó, hãy hỏi kế toán trước.',
+    'countsAsPaid.needs':
+      'Sau khi ghi sổ, tệp của công ty này chỉ mở được bằng Pacioli {needs} trở lên.',
     'writeOffOnto.title':
       'Khoản xóa nợ này làm sai số dư một tài khoản',
     'writeOffOnto.cash.more':
@@ -14164,7 +14198,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'hóa đơn này từ Frappe Books có chiết khấu sau thuế và không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh giá trị tính thuế với danh sách này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
+      'hóa đơn này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ.',
+    'gst.issue.noTaxOnBill':
+      'hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy so sánh với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính thuế. Giá trị tính thuế được hiển thị đầy đủ.',
+    'gst.issue.noTaxWasLower':
+      'Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh giá trị tính thuế với danh sách này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'giá trị tính thuế được đọc từ số thuế mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số thuế và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh giá trị tính thuế và số thuế của từng thuế suất với danh sách này, rồi cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.HSN_MISSING': 'có mặt hàng không có mã HSN hoặc SAC.',

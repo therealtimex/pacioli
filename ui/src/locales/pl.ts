@@ -4416,9 +4416,9 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, dodaj je przed złożeniem i ponownie oblicz pola [40] i [43]. Potem zapisz deklarację tak, jak została złożona, aby następna zaczynała się od jej pola [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, dodaj je przed złożeniem i ponownie oblicz pola [40] i [43]. Potem zapisz deklarację tak, jak została złożona, aby następna zaczynała się od jej pola [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
@@ -4469,6 +4469,10 @@ export default language({
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Kwota w polu [22] pochodzi z ksiąg, a ta deklaracja nie odczytuje konta {account}. Jeśli podatek zapisany na nim przed tym okresem to VAT od sprzedaży, kwota w polu [22] jest za wysoka o maksymalnie {vat}. Czy deklaracja za poprzedni okres jest już złożona i zawiera ten VAT? Użyj pola [43] jej pierwotnej wersji, także gdy wynosi 0. Jeśli złożono ją bez tego VAT, jej pole [43] jest za wysokie i może w niej brakować podatku: zapytaj księgowego jak najszybciej, przed złożeniem tej deklaracji. Jeśli jeszcze jej nie złożono, najpierw zajmij się nią.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_FILED':
+      'W deklaracji zapisanej jako złożona za {period} może brakować {vat} VAT od sprzedaży, zapisanego na koncie {account}. Czy był w złożonej deklaracji? Wtedy nie trzeba nic robić. Jeśli nie, jej pole [43], czyli tutaj [22], jest za wysokie albo brakuje w niej podatku: zapytaj księgowego jak najszybciej, przed złożeniem tej deklaracji.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
@@ -4881,7 +4885,7 @@ export default language({
     'invoiceNames.showAll': 'Pokaż wszystkie faktury ({count})',
     'invoiceNames.hide': 'Ukryj faktury',
     'gstF5.issue.taxableNoTax':
-      'Te faktury z Frappe Books mają rabat po podatku i nie zaksięgowano na nich GST, choć ich pozycje mają stawkę. Zapytaj księgowego, czy GST był należny. Wartości podlegające opodatkowaniu są pokazane w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało je niższe, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj ją z tą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
+      'Te faktury sprzedaży i zakupu z Frappe Books mają zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na nich GST, choć ich pozycje mają stawkę. Zapytaj księgowego, czy GST był należny od sprzedaży. Porównaj każdą fakturę zakupu z dokumentem dostawcy i zapytaj księgowego, jeśli dostawca naliczył GST. Wartości podlegające opodatkowaniu są pokazane w całości. W przypadku niektórych z nich Pacioli pokazywało tę wartość za niską od v0.4.19 aż do tej poprawki. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj ją z tą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.taxableRead':
       'Podstawa jest odczytana z GST zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny GST i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj ją z tą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gstF5.issue.ledgerDiffers': 'Konta GST nie zgadzają się z GST z faktur. Pola 6 i 7 to obroty tych kont, więc zawierają zapisy wymienione przy uzgodnieniu. Jeśli któryś z nich nie jest GST z tego okresu, księgowy wyłącza go z pola 6 lub 7.',
@@ -7291,7 +7295,9 @@ export default language({
     'vat.noAccount.sales': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od sprzedaży z konta o numerze 33311, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
     'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
     'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
-    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj ją do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
+    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj go do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
+    'vat.elsewhereInCost': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy. Nie odliczasz VAT. Jeśli więc jest to VAT, należy do kosztu zakupu, a nie na to konto.',
+    'vat.elsewhereInCostSome': 'Nie odliczasz VAT z {invoices}. Jeśli więc jest to VAT, z tych faktur należy on do kosztu zakupu, a nie na to konto.',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
     'vat.inCostSome': 'Firma nie odlicza {amount} z tego VAT. Ta kwota jest ujęta w koszcie.',
     'vat.inCostRow': 'w koszcie',
@@ -7571,6 +7577,18 @@ export default language({
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Jeśli nie, właściciel go cofa.',
     'lapsed.unverifiedTill':
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
+    'oldFigures.line':
+      'Te kwoty mogą być nieaktualne. Odczytaj ponownie, aby zobaczyć najnowsze.',
+    'oldFigures.cue': 'Kwoty mogą być nieaktualne',
+    'oldFigures.again': 'Odczytaj ponownie',
+    'oldFigures.read': 'Odczytano przed chwilą.',
+    'oldFigures.failed': 'Pacioli nie odpowiada. Kwoty pozostały bez zmian.',
+    'oldFigures.typed.title':
+      'Porzucić wpisane odpowiedzi i odczytać ponownie?',
+    'oldFigures.typed.what':
+      'To, co wpisano na tej stronie i czego nie zapisano, zniknie po ponownym odczytaniu. Filtry strony też mogą wrócić do ustawień początkowych.',
+    'oldFigures.typed.keep': 'Edytuj dalej',
+    'oldFigures.typed.go': 'Porzuć odpowiedzi i odczytaj ponownie',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':
@@ -12175,6 +12193,23 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.taxWaited':
+      'To ostatnie rozliczenie, więc przenosi też podatek, który jeszcze czekał, z datą {date}:',
+    'countsAsPaid.taxBack':
+      'Wcześniejsze płatności przeniosły za dużo podatku, więc ten zapis przenosi też podatek z powrotem, z datą {date}:',
+    'countsAsPaid.taxMove': '{amount} z konta {from} na konto {to}',
+    'countsAsPaid.earlierMonth':
+      'Ostatnia płatność była we wcześniejszym miesiącu. Jeśli deklaracja za ten miesiąc jest już złożona, najpierw zapytaj księgowego.',
+    'countsAsPaid.needs':
+      'Po zaksięgowaniu plik tej firmy otworzy się tylko w Pacioli {needs} lub nowszej.',
     'writeOffOnto.title':
       'Ten odpis zafałszuje saldo konta',
     'writeOffOnto.cash.more':
@@ -15071,7 +15106,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'ta faktura z Frappe Books ma rabat po podatku i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Zapytaj księgowego, czy podatek był należny. Wartość podlegająca opodatkowaniu jest pokazana w całości. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj jej wartość z tą listą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
+      'ta faktura z Frappe Books ma zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Zapytaj księgowego, czy podatek był należny. Wartość podlegająca opodatkowaniu jest pokazana w całości.',
+    'gst.issue.noTaxOnBill':
+      'ta faktura zakupu z Frappe Books ma zaznaczoną opcję „Apply Discount After Tax” (rabat po podatku) i nie zaksięgowano na niej podatku, choć jej pozycje mają stawkę. Porównaj ją z dokumentem dostawcy i zapytaj księgowego, jeśli dostawca naliczył podatek. Wartość podlegająca opodatkowaniu jest pokazana w całości.',
+    'gst.issue.noTaxWasLower':
+      'Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą, po rabacie. Jeśli deklaracja z danymi z Pacioli jest już złożona, porównaj jej wartość z tą listą i pokaż księgowemu także różnicę: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'wartość podlegająca opodatkowaniu jest odczytana z podatku zaksięgowanego przez Frappe Books. Od v0.4.19 aż do tej poprawki Pacioli pokazywało ją niższą. Łączny podatek i suma faktury są takie same. Czy deklaracja z danymi z Pacioli jest już złożona? Porównaj jej wartości i podatek przy każdej stawce z tą listą i pokaż różnicę księgowemu: księgowy decyduje, czy trzeba ją skorygować.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',

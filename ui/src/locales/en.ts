@@ -4182,9 +4182,9 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'A sale made at the till can’t be cancelled. If its period isn’t over, return it at the till and ring it up again. If it is over, ask your accountant.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, add them before you file, and work out [40] and [43] again. Then record the return as you filed it, so that the next one starts from its [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, and add them before you file.',
+      'These sales use a tax template of the company’s own that doesn’t show which line they belong on, so this return leaves them out: {net} before tax and {vat} VAT. A template is clear only with one rate, 10%, 8% or 5%, that goes to the VAT on sales, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines they belong on, add them before you file, and work out [40] and [43] again. Then record the return as you filed it, so that the next one starts from its [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'These credit notes use the company’s own tax template, so this return doesn’t take them off: {net} before tax and {vat} VAT. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don’t cancel them. Ask your accountant which lines to take them off before you file.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
@@ -4235,6 +4235,10 @@ export default language({
       'These debit notes take back VAT on bills of foreign contractors for whom no VAT is withheld: {vat}. It is taken off [24] and [25]. That is right only if you deducted the VAT of those bills. Ask your accountant if you aren’t sure.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       '[22] comes from your books. It can still hold VAT from bills of foreign contractors from before July 2026, which Pacioli leaves out of [24]: up to {vat}. If you have filed the return for the period just before this one, use its [43], as you first filed it.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      "[22] comes from your books, and this return doesn't read {account}. If the tax that stood there before this period is VAT on sales, [22] is up to {vat} too high. Have you filed the return for the period just before this one with that VAT in it? Then use its [43], as you first filed it, also if it is 0. If you filed it without that VAT, its [43] is too high and tax can be missing there: ask your accountant soon, and before you file this return. If you haven't filed it yet, do that one first.",
+    'vatReturn.issue.SALES_VAT_NOT_IN_FILED':
+      'The return that you recorded for {period} may be without {vat} of VAT on sales, which is on {account}. Was it in what you filed? Then there is nothing to do. If not, its [43], which is [22] here, is too high, or tax is missing there: ask your accountant soon, and before you file this return.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'You withheld {amount} of VAT for foreign contractors that wasn’t on 1331 when this period began. The returns of those months deduct it, so Pacioli adds it to [22]. That is right only if you filed them with it in [24]. If you chose a contractor for the VAT return only after you had filed, use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
@@ -5411,7 +5415,7 @@ export default language({
     'invoiceNames.showAll': 'Show all {count} invoices',
     'invoiceNames.hide': 'Hide invoices',
     'gstF5.issue.taxableNoTax':
-      'No GST was posted on these invoices from Frappe Books with a discount after tax, though their lines have a rate. Ask your accountant whether GST was due. Their taxable amounts are shown in full. Pacioli showed them lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
+      'No GST was posted on these invoices and bills from Frappe Books, which have “Apply Discount After Tax” ticked, though their lines have a rate. Ask your accountant whether GST was due on your sales. Compare each bill with the supplier’s paper, and ask your accountant if the supplier charged GST. Their taxable amounts are shown in full. For some of them, Pacioli showed the taxable amount too low from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare it with this one and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gstF5.issue.taxableRead':
       'The base is read from the GST that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s GST in all and its total are the same. Did you file a return with figures from Pacioli? Compare it with this one, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gstF5.issue.ledgerDiffers': 'The GST accounts don’t match the invoices’ GST. Boxes 6 and 7 are the accounts’ movements, so they include the entries named under the tie. If one isn’t GST of this period, your accountant takes it out of Box 6 or 7.',
@@ -6919,6 +6923,8 @@ export default language({
     'vat.noAccount.purchase': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on purchases from the account with the number 1331, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
     'vat.noAccount.books': 'See the accounts in the trial balance',
     'vat.elsewhere': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list or file the return. If it is, add it to the VAT, here and on the return, and not to the amount before tax.",
+    'vat.elsewhereInCost': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list. You can't deduct your VAT. So if this is VAT, it belongs in the cost of what you bought, and not on this account.",
+    'vat.elsewhereInCostSome': "You can't deduct the VAT of {invoices}. So if this is VAT, theirs belongs in the cost of what you bought, and not on this account.",
     'vat.inCostAll': 'This company can’t deduct this VAT. It is in the cost.',
     'vat.inCostSome': 'This company can’t deduct {amount} of this VAT. It is in the cost.',
     'vat.inCostRow': 'in the cost',
@@ -7188,6 +7194,18 @@ export default language({
       'If the owner knows the person, they make them a new sign-in under Settings, Users. If not, the owner revokes it.',
     'lapsed.unverifiedTill':
       'If the owner knows the person, they make them a new sign-in under Settings, Users. The till session’s page says whether the session can be finished.',
+    'oldFigures.line':
+      'These figures may be out of date. Read again to see the latest.',
+    'oldFigures.cue': 'Figures may be out of date',
+    'oldFigures.again': 'Read again',
+    'oldFigures.read': 'Read just now.',
+    'oldFigures.failed':
+      'Pacioli gave no answer. The figures are as they were.',
+    'oldFigures.typed.title': 'Drop your answers and read again?',
+    'oldFigures.typed.what':
+      'What you entered on this page and didn’t save goes when it is read again. Page filters may go back to their start, too.',
+    'oldFigures.typed.keep': 'Keep editing',
+    'oldFigures.typed.go': 'Discard answers and read again',
     'lookAgain.changed':
       'This request has changed. It is now: {status}',
     'lapsed.againHere':
@@ -11627,6 +11645,23 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} count as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} counts as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} count as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.taxWaited':
+      'This settles the last of it, so it also moves tax that was still waiting, on {date}:',
+    'countsAsPaid.taxBack':
+      'Earlier payments moved too much tax, so this also moves tax back, on {date}:',
+    'countsAsPaid.taxMove': '{amount} from {from} to {to}',
+    'countsAsPaid.earlierMonth':
+      'The last payment was in an earlier month. If a tax return has been filed for it, ask your accountant first.',
+    'countsAsPaid.needs':
+      'Once it is posted, this company file opens only in Pacioli {needs} or later.',
     'writeOffOnto.title':
       'This write-off makes an account wrong',
     'writeOffOnto.cash.more':
@@ -14422,7 +14457,11 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'this invoice from Frappe Books has a discount after tax, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full. Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare its taxable amount with this list and show your accountant the difference too: they decide whether the return has to be corrected.',
+      'this invoice from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Ask your accountant whether tax was due. Its taxable amount is shown in full.',
+    'gst.issue.noTaxOnBill':
+      'this bill from Frappe Books has “Apply Discount After Tax” ticked, and no tax was posted on it, though its lines have a rate. Compare it with the supplier’s paper, and ask your accountant if the supplier charged tax. Its taxable amount is shown in full.',
+    'gst.issue.noTaxWasLower':
+      'Pacioli showed it lower, after the discount, from v0.4.19 on, until this was put right. Did you file a return with figures from Pacioli? Compare its taxable amount with this list and show your accountant the difference too: they decide whether the return has to be corrected.',
     'gst.issue.TAXABLE_AMOUNT_READ':
       'the taxable value is read from the tax that Frappe Books posted. Pacioli showed it lower from v0.4.19 on, until this was put right. The invoice’s tax in all and its total are the same. Did you file a return with figures from Pacioli? Compare its taxable values, and the tax for each rate, with this list, and show your accountant the difference: they decide whether the return has to be corrected.',
     'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',

@@ -14,6 +14,13 @@ const root = path.resolve(__dirname, '..', '..');
 const src = path.join(root, 'ui/src');
 const navBar = path.join(src, 'components/NavBar.vue');
 const sectionPage = path.join(src, 'components/SectionPage.vue');
+/**
+ * Issue 284: a page's title brings the line that its figures may be old, and
+ * that one the API, whose module imports the router and so every page.
+ */
+const mocks = {
+  'lib/useApi': { api: {}, token: () => 'k', handleError: String },
+};
 
 const words = (code: string) =>
   LANGUAGES.find((l) => l.code === code)!.messages as Record<string, string>;
@@ -101,6 +108,7 @@ test('G3 S6: the section pages list what the menu listed, under their headings, 
     ]) {
       const page = await mountPage(sectionPage, {
         route,
+        mocks,
         props: { section },
       });
       seen[`${company} ${route}`] = page.byTest('section-page')[0]
@@ -164,6 +172,7 @@ test('G3 S6: the section pages list what the menu listed, under their headings, 
   await asOwnerOf('vn');
   const page = await mountPage(sectionPage, {
     route: '/reports',
+    mocks,
     props: { section: 'nav.reports' },
   });
   const pl = allNodes(page.root).find(
@@ -317,6 +326,7 @@ test('G3 S6: Reports’ and Lists’ pages: a heading and a line, then their lin
     ]) {
       const page = await mountPage(path.join(src, 'pages', file), {
         route,
+        mocks,
       });
       const h1 = allNodes(page.root).filter((n) => n.tag === 'h1');
       seen.push([

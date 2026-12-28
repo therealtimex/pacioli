@@ -9,6 +9,9 @@
  *
  * What the note beside the file found (ledgerEnd.ts) is accepted with the
  * record, or by itself: also where the record is off or was never on.
+ *
+ * None of them changes a ledger or stock row. One that did would have to call
+ * `renewBooksMark` (issue 284), or an open page keeps the old figures unsaid.
  */
 import type { OwnerAct } from 'backend/database/ledgerRecord';
 import type { Fyo } from 'fyo';

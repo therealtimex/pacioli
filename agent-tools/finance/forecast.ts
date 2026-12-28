@@ -1039,7 +1039,9 @@ async function runRateOf(
         (a, f) => a.add(fyo.pesa(String(f.amount || 0))),
         zero
       );
-      const rest = amount.sub(allocated);
+      const rest = amount
+        .sub(fyo.pesa(String(p.roundOff || 0)))
+        .sub(allocated);
       if (!rest.isPositive()) continue;
       count(e, 'advances', e.cash.isPositive() ? rest : rest.neg());
     }

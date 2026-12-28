@@ -130,6 +130,13 @@
       "section": "Amounts"
     },
     {
+      "fieldname": "roundOff",
+      "label": "Rounding Difference",
+      "fieldtype": "Currency",
+      "readOnly": true,
+      "section": "Amounts"
+    },
+    {
       "fieldname": "taxes",
       "label": "Taxes",
       "fieldtype": "Table",

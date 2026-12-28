@@ -10,6 +10,7 @@
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { exemptBooksRule } from 'tests/booksSound';
 import { invokeAgentTool } from '../invoke';
 import { openSession, recordReturn } from '../till/tillWrites';
@@ -210,7 +211,7 @@ test('issue 133: what is posted reads as its tax was charged', async (t) => {
     ],
     // Its total tells only with the tax as it was stored, not rounded.
     ['a tax nearer the full', { percent: 12.5 }, 154.7025, [11.6125], 'old'],
-    ['after tax, none posted', after, 143.08875, [], 'spread'],
+    ['after tax, none posted', after, 143.08875, [], 'old'],
   ] as [string, SaleTerms, number, number[], string][]) {
     const lines = [
       { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' },
@@ -290,6 +291,7 @@ test('issue 133: a discount after tax, and no tax posted: v0.37', async (t) => {
     for (const [what, items, terms, total] of [
       ['off the whole', lines, { percent: 12.5 }, 141.606759375],
       ['off one line', line, {}, 152.8060725],
+      ['no discount', lines, {}, 163.53],
     ] as [string, Any[], SaleTerms, number][]) {
       const its = await stored(
         c,
@@ -305,17 +307,20 @@ test('issue 133: a discount after tax, and no tax posted: v0.37', async (t) => {
         'a part of it stays refused'
       );
     }
-  // A total that is the discounted price's keeps its discount.
-  const other = await stored(
-    c,
-    await c.post(lines, { percent: 12.5, afterTax: true }),
-    143.08875,
-    []
-  );
-  t.deepEqual(
-    (await other.postedBases()).map((base) => base.float),
-    [116.66, 26.43]
-  );
+  // Whatever its total is: also in whole cents, or as if its tax was posted.
+  for (const total of [143.08875, 141.61, 163.53]) {
+    const other = await stored(
+      c,
+      await c.post(lines, { percent: 12.5, afterTax: true }),
+      total,
+      []
+    );
+    t.deepEqual(
+      (await other.postedBases()).map((base) => base.float),
+      [133.32, 30.21],
+      `in full with a total of ${total}`
+    );
+  }
   await c.fyo.close();
   t.end();
 });
@@ -358,7 +363,53 @@ for (const [country, tool, input] of LISTS)
     const itsNote = await c.postReturn(posted, [1]);
     const untaxed = await stored(c, posted, 115.4467875, []);
     const back3 = await stored(c, itsNote, -28.861696875, []);
-    await c.post([{ ...line, tax: null }], after);
+    // Its total isn't rounded either, but no line has a rate, or only a free one.
+    await stored(c, await c.post([{ ...line, tax: null }], after), 116.655, []);
+    const free = { ...line, rate: 0 };
+    await stored(
+      c,
+      await c.post([{ ...line, tax: null }, free], after),
+      116.655,
+      []
+    );
+    // Never lower than now: named too, without a word of what it showed.
+    const inFull = await stored(
+      c,
+      await c.post([line], { amount: 5, afterTax: true }),
+      128.32,
+      []
+    );
+    // The option ticked and no discount at all: v0.37 left the tax out, too.
+    const ticked = await stored(
+      c,
+      await c.post([line], { afterTax: true }),
+      133.32,
+      []
+    );
+    // A tax that rounds to 0.00: the total, not rounded, says whose it is.
+    const small = { ...line, quantity: 1, rate: 0.05 };
+    const tiny = await stored(c, await c.post([small], after), 0.04375, []);
+    await c.post([small], after);
+    // Not one whose discount comes off before its tax.
+    const before = await stored(
+      c,
+      await c.post([line], { percent: 12.5 }),
+      116.655,
+      []
+    );
+    t.equal(await before.taxBaseWay(), 'spread', 'before tax: as it was');
+    // Nor a sale made here to a customer who is exempt.
+    if (country === 'United States') {
+      const exempt = await c.fyo.doc.getDoc('Party', 'Buyer');
+      await exempt.setAndSync('salesTaxExempt', true);
+      const free = await c.post([{ ...line, tax: null }], after);
+      t.ok(free.customerTaxExempt && !free.taxes?.length, 'exempt, no tax');
+      t.equal(await free.taxBaseWay(), 'spread', 'and reads as before');
+    }
+    untaxed.submitted = false;
+    t.notOk(await untaxed.leftUntaxed(), 'a draft is not');
+    untaxed.submitted = true;
+    t.ok(await untaxed.leftUntaxed(), 'a posted one is');
     const { issues } = (await invokeAgentTool(c.fyo, tool, input))
       .result as Any;
     const of = (code: string, name: string) =>
@@ -370,15 +421,23 @@ for (const [country, tool, input] of LISTS)
         .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
         .map((i) => i.name ?? i.invoice)
         .sort(),
-      [untaxed.name, back3.name].sort(),
-      'one without tax and its note, by a name of its own'
+      [untaxed, back3, inFull, ticked, tiny].map((d) => d.name).sort(),
+      'each one without tax and its note, by a name of its own'
     );
     t.match(
       String(of('TAXABLE_AMOUNT_NO_TAX', untaxed.name!)[0]?.message),
       /no tax was posted on it, though its lines have a rate/
     );
+    const lower = (name: string) =>
+      /showed it lower/.test(of('TAXABLE_AMOUNT_NO_TAX', name)[0]?.message);
+    t.deepEqual(
+      [lower(untaxed.name!), lower(inFull.name!)],
+      [true, false],
+      'which of them was shown lower'
+    );
     t.notOk(
-      of('AFTER_TAX_REDUCTION', untaxed.name!).length,
+      of('AFTER_TAX_REDUCTION', untaxed.name!).length ||
+        of('AFTER_TAX_REDUCTION', inFull.name!).length,
       'nothing of a tax that was charged'
     );
     if (country === 'Singapore')
@@ -399,6 +458,50 @@ for (const [country, tool, input] of LISTS)
     t.end();
   });
 
+for (const [country, tool, input] of LISTS.slice(1))
+  test(`issue 133: a bill without tax in ${country}`, async (t) => {
+    const c = await company(country);
+    const line = { item: 'One', quantity: 4, rate: 33.33, tax: 'ONE' };
+    const terms = { percent: 12.5, afterTax: true, purchase: true };
+    const bill = await stored(c, await c.post([line], terms), 115.4467875, []);
+    const { issues } = (
+      await invokeAgentTool(c.fyo, tool, {
+        ...input,
+        ...(country === 'India' ? { kind: 'purchase' } : {}),
+      })
+    ).result as Any;
+    const [its, more] = (issues as Any[]).filter(
+      (i) => i.code === 'TAXABLE_AMOUNT_NO_TAX'
+    );
+    t.deepEqual([its?.name ?? its?.invoice, more], [bill.name, undefined]);
+    t.match(String(its?.message), /this bill .* if the supplier charged tax/);
+    t.notOk(/whether tax was due/.test(its?.message), 'not what a sale asks');
+    if (country === 'India') {
+      t.deepEqual([its.bill, its.wasLower], [true, true], 'for the page');
+      const sale = await stored(
+        c,
+        await c.post([line], { percent: 12.5, afterTax: true }),
+        115.4467875,
+        []
+      );
+      const told = (all: Any[]) =>
+        all
+          .filter((i) => i.code === 'TAXABLE_AMOUNT_NO_TAX')
+          .map((i) => [i.invoice, i.bill, i.wasLower]);
+      const ours = [sale.name, undefined, true];
+      const gstr1 = await invokeAgentTool(c.fyo, 'get_gstr1', PERIOD);
+      t.deepEqual(told((gstr1.result as Any).issues), [ours], 'GSTR-1');
+      const { warnings } = await getGstr3bFigures(
+        c.fyo,
+        PERIOD.fromDate,
+        PERIOD.toDate
+      );
+      t.deepEqual(told(warnings), [ours, [bill.name, true, true]], 'GSTR-3B');
+    }
+    await c.fyo.close();
+    t.end();
+  });
+
 test("issue 133: Vietnam's list is the ledger's, and reads as before", async (t) => {
   const c = await company('Vietnam');
   const terms = { percent: 12.5 };
@@ -411,6 +514,13 @@ test("issue 133: Vietnam's list is the ledger's, and reads as before", async (t)
   ]);
   t.equal(await sale.taxBaseWay(), 'spread', 'its discount in its lines');
   t.notOk(await sale.readsByRounding(), 'and not named');
+  const untaxed = await stored(
+    c,
+    await c.post(lines, { ...terms, afterTax: true }),
+    145005.4125,
+    []
+  );
+  t.notOk(await untaxed.leftUntaxed(), 'nor is one without tax');
   await c.fyo.close();
   t.end();
 });

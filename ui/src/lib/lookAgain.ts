@@ -29,7 +29,8 @@ export function changedWords(was: State | null, is: State): string {
 export const isAsking = () =>
   Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 
-export type Read = () => Promise<(() => void) | undefined>;
+/** What shows the answer; `false`: Pacioli gave none. */
+export type Read = () => Promise<(() => void) | false | undefined>;
 /**
  * `shown`: what the page shows. `read` gives what shows the new answer; that is
  * left out where a question was opened, or the page changed, meanwhile.
@@ -37,7 +38,7 @@ export type Read = () => Promise<(() => void) | undefined>;
 export async function lookOnce(shown: () => unknown, read: Read) {
   const was = shown();
   const show = await read();
-  if (shown() === was && !isAsking()) show?.();
+  if (show && shown() === was && !isAsking()) show();
 }
 
 export function useLookAgain(

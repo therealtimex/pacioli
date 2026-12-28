@@ -1180,6 +1180,10 @@ function legacyBlock(
   f: {
     rate: string;
     grand: string;
+    /** Issue 420: the whole amounts that pay it in full, the best first. */
+    whole: string[];
+    /** What the round-off account gets then (debit above zero). */
+    rounding: string;
     part: string;
     rest: string;
     other: string;
@@ -1205,6 +1209,15 @@ function legacyBlock(
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   OPEN.push(fyo);
   const T = tools(fyo, `legacy-${label}`);
+  const roundOff = () =>
+    String(fyo.singles.AccountingSettings!.roundOffAccount);
+  const cents = (amount: string) =>
+    amount.includes('.') ? amount : `${amount}.00`;
+  /** What the words name first: the whole amount that pays it in full. */
+  const inFull = (name: string) =>
+    `${f.whole.join(' or ')}, which pays ${name} in full (${
+      f.grand
+    } is open, and the rest is a rounding difference)`;
   const { tool, refused, issueOf, approve, count, ledger, allLedger } = T;
   let c: Awaited<ReturnType<typeof company>>;
 
@@ -1366,8 +1379,8 @@ function legacyBlock(
     const doc = await fyo.doc.getDoc('Payment', pay);
     t.equal(
       exact((doc.amount as Any).store),
-      exact(f.grand),
-      'pays it exactly'
+      exact(f.whole[0]),
+      'pays it in full by a whole amount'
     );
     const approval = await approve('Payment', pay);
     t.equal(
@@ -1377,24 +1390,36 @@ function legacyBlock(
     );
     t.deepEqual(
       T.net(approval.posting),
-      { [c.cash]: f.shown, [c.receivable]: `-${f.shown}` },
-      'the signed posting rounds it, as before this round (the one exception, follow-ups)'
+      { [c.cash]: cents(f.whole[0]), [c.receivable]: `-${f.shown}` },
+      'signed: the bank by what it moves, the invoice rounded'
     );
     const side = (k: 'debit' | 'credit') =>
       (approval.posting as Any[]).reduce(
         (sum: bigint, l: Any) => sum + (parseUnits(String(l[k])) ?? 0n),
         0n
       );
+    // At exactly half a unit the two round to neighbours: said beside it.
+    const apart = side('debit') - side('credit');
     t.equal(
-      side('debit'),
-      side('credit'),
-      'with no write-off the signed posting balances'
+      apart,
+      parseUnits(f.whole[0])! - parseUnits(f.shown)!,
+      'the signed rows: apart by no more than that'
+    );
+    const read = await T.read('get_approval', { id: approval.id });
+    t.equal(
+      Number((read.approval ?? read).roundedApart?.difference ?? 0),
+      Number(f.whole[0]) - Number(f.shown),
+      'and the approval says that it is rounding'
     );
     await tool('submit_document', { schemaName: 'Payment', name: pay });
     t.deepEqual(
       await ledger(pay),
-      { [c.cash]: exact(f.grand), [c.receivable]: `-${exact(f.grand)}` },
-      'posted exactly what the invoice owed'
+      {
+        [c.cash]: exact(f.whole[0]),
+        [c.receivable]: `-${exact(f.grand)}`,
+        [roundOff()]: f.rounding,
+      },
+      'the invoice by exactly what it owed, the bank by what it moved'
     );
     t.equal(await owed(name), exact('0'), 'settled to exactly zero');
     t.equal(await stored(name), before, 'lines, totals and ledger unchanged');
@@ -1424,7 +1449,7 @@ function legacyBlock(
         name: r.payment.name,
       });
     }
-    const full = `exactly ${f.grand}, the full balance of ${name}, to settle it in full`;
+    const full = inFull(name);
     const parts = (p: string[]) =>
       p.length
         ? `${full}, or an exact part of it, such as ${p.join(
@@ -1625,9 +1650,9 @@ function legacyBlock(
   test(`legacy ${label}: a partial draft is refused at request and decision naming the full settlement`, async (t) => {
     const name = await legacy();
     const partial = await draft(name, f.rest, [f.rest]);
-    const full = `exactly ${
-      f.grand
-    }, the full balance of ${name}, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+    const full = `${inFull(
+      name
+    )}, or an exact part of it, such as ${f.restParts.join(
       ' or '
     )}, which leaves the rest outstanding`;
     const one = await refused(() =>
@@ -1735,11 +1760,9 @@ function legacyBlock(
         f.rest
       } has more decimals than ${f.currency} has (${
         f.decimals
-      }), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${
-        f.grand
-      }, the full balance of ${
+      }), so this payment can't post exactly. Discard it (discard_draft) and draft it again with ${inFull(
         note.name
-      }, to settle it in full, or an exact part of it, such as ${f.restParts.join(
+      )}, or an exact part of it, such as ${f.restParts.join(
         ' or '
       )}, which leaves the rest outstanding. No approval was requested.`,
       'the words name the balance as a positive amount, the full settlement first'
@@ -1757,15 +1780,19 @@ function legacyBlock(
     const full = await refund();
     t.equal(
       exact(((await fyo.doc.getDoc('Payment', full)) as Any).amount),
-      exact(f.grand),
-      'the refund in full: exactly the magnitude'
+      exact(f.whole[0]),
+      'the refund in full: a whole amount'
     );
     await approve('Payment', full);
     await tool('submit_document', { schemaName: 'Payment', name: full });
     t.deepEqual(
       await ledger(full),
-      { [c.cash]: `-${exact(f.grand)}`, [c.receivable]: exact(f.grand) },
-      'refunded exactly'
+      {
+        [c.cash]: `-${exact(f.whole[0])}`,
+        [c.receivable]: exact(f.grand),
+        [roundOff()]: f.rounding.slice(1),
+      },
+      'refunded in full'
     );
     t.equal(
       await owed(note.name),
@@ -1886,7 +1913,13 @@ function legacyBlock(
     t.equal(r.details?.outstanding, f.grand, 'the row names what is owed');
     t.ok(
       r.message.includes(
-        `The amount ${f.grand} allocated to ${name} has more decimals than ${f.currency} has (${f.decimals}), so this payment can't post exactly. Discard it (discard_draft) and draft it again with exactly ${f.grand}, the full balance of ${name}, to settle it in full`
+        `The amount ${f.grand} allocated to ${name} has more decimals than ${
+          f.currency
+        } has (${
+          f.decimals
+        }), so this payment can't post exactly. Discard it (discard_draft) and draft it again with ${inFull(
+          name
+        )}`
       ),
       'the row: the full settlement named'
     );
@@ -2020,6 +2053,8 @@ legacyBlock(
   {
     rate: '10.78',
     grand: '10.7755',
+    whole: ['10.78'],
+    rounding: '-0.0045',
     part: '5.00',
     rest: '5.7755',
     other: '10.7745',
@@ -2050,6 +2085,8 @@ legacyBlock(
   {
     rate: '1000001',
     grand: '1000000.5',
+    whole: ['1000001', '1000000'],
+    rounding: '-0.50',
     part: '400000',
     rest: '600000.5',
     other: '999999.5',
@@ -2059,7 +2096,7 @@ legacyBlock(
     currency: 'VND',
     decimals: 0,
     restParts: ['600000', '600001'],
-    otherParts: ['999999', '1000000'],
+    otherParts: ['999999'],
     above: '1000001.5',
     twoRows: ['1000000.5', '0.5'],
     twoAmount: '1000001',

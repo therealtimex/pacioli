@@ -127,6 +127,16 @@ export class BespokeQueries {
     return Promise.resolve(lastLinkOf(db.connection!));
   }
 
+  /**
+   * How many rows were written since the file was opened. An undo doesn't take
+   * it back, so it shows that something wrote, also in a transaction undone.
+   */
+  static async rowsWritten(db: DatabaseCore): Promise<number> {
+    return Promise.resolve(
+      db.connection!.prepare('select total_changes()').pluck().get() as number
+    );
+  }
+
   /** SQLite's own look at one table: null, or what it says is wrong. */
   static async quickCheck(
     db: DatabaseCore,

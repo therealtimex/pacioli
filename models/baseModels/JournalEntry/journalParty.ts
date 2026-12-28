@@ -614,13 +614,14 @@ export async function unallocatedPayments(
   party: string
 ): Promise<{ receivable: Money; payable: Money }> {
   const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name', 'account', 'paymentAccount', 'amount'],
+    fields: ['name', 'account', 'paymentAccount', 'amount', 'roundOff'],
     filters: { party, submitted: true, cancelled: false },
   })) as {
     name: string;
     account: string;
     paymentAccount: string;
     amount?: string;
+    roundOff?: string | null;
   }[];
 
   let receivable = fyo.pesa(0);
@@ -641,7 +642,11 @@ export async function unallocatedPayments(
   }
 
   for (const p of payments) {
-    const left = fyo.pesa(p.amount ?? 0).sub(allocated.get(p.name) ?? 0);
+    // Issue 420: a rounding difference is on no party's account.
+    const left = fyo
+      .pesa(p.amount ?? 0)
+      .sub(p.roundOff ?? 0)
+      .sub(allocated.get(p.name) ?? 0);
     if (!left.isPositive()) {
       continue;
     }
