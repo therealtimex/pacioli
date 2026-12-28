@@ -26,7 +26,7 @@ const lineHasDiscount = (line: InvoiceItem) =>
 
 /**
  * Whether `invoice` has no tax though its lines have a rate and a price: from
- * June 2025 Frappe Books worked out none once a discount was after tax. The
+ * June 2025 Frappe Books worked out none once its option after tax was ticked. The
  * core can't tell it from one that was taxed, so a return of it would give
  * back a tax nobody was charged.
  */

@@ -290,6 +290,7 @@ test('issue 133: a discount after tax, and no tax posted: v0.37', async (t) => {
     for (const [what, items, terms, total] of [
       ['off the whole', lines, { percent: 12.5 }, 141.606759375],
       ['off one line', line, {}, 152.8060725],
+      ['no discount', lines, {}, 163.53],
     ] as [string, Any[], SaleTerms, number][]) {
       const its = await stored(
         c,

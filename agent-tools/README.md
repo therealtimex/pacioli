@@ -1420,7 +1420,7 @@ An invoice, a note and an approval of one give `afterTaxDiscount` (`agent-tools/
 
 On an approval it is unsigned, read from the document only while that has the tax that was signed. The Amounts box is worked out with it (`ui/src/lib/view.ts`), and is as entered without it.
 
-From June 2025 Frappe Books worked out no tax at all once an invoice's discount was after tax: its lines have a rate, and it has no tax row. The core's return works out the lines' tax anew, so it would give back tax that was never charged. `create_draft_credit_note` refuses it (`RETURN_UNTAXED_INVOICE`).
+From June 2025 Frappe Books worked out no tax at all once "Apply Discount After Tax" was ticked, also without a discount: its lines have a rate, and it has no tax row. The core's return works out the lines' tax anew, so it would give back tax that was never charged. `create_draft_credit_note` refuses it (`RETURN_UNTAXED_INVOICE`).
 
 Its versions also stored amounts that aren't whole cents, took some discounts another way, and gave some returns another share or the wrong sign. Issue 412: the core refuses a return where the total and the taxes of such an invoice, or of a posted return of it, don't come out again to within a rounding (`models/baseModels/Invoice/unclearInvoice.ts`), for this tool (`RETURN_UNCLEAR_INVOICE`), at the till (`RETURN_NOT_EXACT`) and for a draft that Frappe Books left.
 

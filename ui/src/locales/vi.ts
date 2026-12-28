@@ -4480,7 +4480,7 @@ export default language({
     'invoiceNames.showAll': 'Hiện tất cả {count} hóa đơn',
     'invoiceNames.hide': 'Ẩn các hóa đơn',
     'gstF5.issue.taxableNoTax':
-      'Các hóa đơn bán và hóa đơn mua này từ Frappe Books được chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) và không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn bán có phải chịu GST không. Hãy so sánh từng hóa đơn mua với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính GST. Giá trị tính thuế được hiển thị đầy đủ. Với một số hóa đơn, từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị tính thuế quá thấp. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
+      'Các hóa đơn bán và hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản GST nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn bán có phải chịu GST không. Hãy so sánh từng hóa đơn mua với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính GST. Giá trị tính thuế được hiển thị đầy đủ. Với một số hóa đơn, từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị tính thuế quá thấp. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh với tờ khai này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.taxableRead':
       'Giá trị tính thuế được đọc từ số GST mà Frappe Books đã ghi sổ. Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn. Tổng số GST và tổng tiền của hóa đơn không đổi. Bạn đã nộp tờ khai với số liệu từ Pacioli chưa? Nếu rồi, hãy so sánh với tờ khai này và cho kế toán xem phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gstF5.issue.ledgerDiffers': 'Các tài khoản GST không khớp với GST trên hóa đơn. Ô 6 và 7 là số phát sinh của các tài khoản này, nên gồm cả các bút toán nêu ở phần đối chiếu. Nếu bút toán nào không phải GST của kỳ này, kế toán sẽ loại nó khỏi ô 6 hoặc 7.',
@@ -14125,9 +14125,9 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
     'gst.issue.TAXABLE_AMOUNT_NO_TAX':
-      'hóa đơn này từ Frappe Books được chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) và không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ.',
+      'hóa đơn này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy hỏi kế toán xem hóa đơn có phải chịu thuế không. Giá trị tính thuế được hiển thị đầy đủ.',
     'gst.issue.noTaxOnBill':
-      'hóa đơn mua này từ Frappe Books được chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) và không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy so sánh với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính thuế. Giá trị tính thuế được hiển thị đầy đủ.',
+      'hóa đơn mua này từ Frappe Books có bật tùy chọn “Apply Discount After Tax” (áp dụng chiết khấu sau thuế) nhưng không ghi sổ khoản thuế nào, dù các dòng hàng có thuế suất. Hãy so sánh với hóa đơn của nhà cung cấp, và hỏi kế toán nếu nhà cung cấp có tính thuế. Giá trị tính thuế được hiển thị đầy đủ.',
     'gst.issue.noTaxWasLower':
       'Từ v0.4.19 cho đến khi được sửa, Pacioli hiển thị giá trị thấp hơn, đã trừ chiết khấu. Nếu đã nộp tờ khai với số liệu từ Pacioli, hãy so sánh giá trị tính thuế với danh sách này và cho kế toán xem cả phần chênh lệch: kế toán quyết định có cần khai bổ sung hay không.',
     'gst.issue.TAXABLE_AMOUNT_READ':
