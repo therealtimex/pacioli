@@ -225,6 +225,12 @@ test('a party that today’s checks refuse doesn’t keep the file shut', async 
     ['broken', 0],
     'its balance is written, and nothing else'
   );
+  const party = await getFyo().doc.getDoc(ModelNameEnum.Party, 'Khach Le');
+  t.equal(
+    Number(String(party.outstandingAmount)),
+    0,
+    'and none is kept in memory'
+  );
   t.equal((await runs()).length, 1);
   await closeCore();
 });

@@ -3179,11 +3179,14 @@ export async function restoreDiscountOnGoods(fyo: Fyo): Promise<string[]> {
   }
   if (names.length)
     await withDbTransaction(fyo, async () => {
-      for (const name of names)
+      for (const name of names) {
         await fyo.db.update(PurchaseInvoice, {
           name,
           discountPostedTo: 'Goods',
         });
+        // Read above, so kept in memory without the mark.
+        fyo.doc.removeFromCache(PurchaseInvoice, name);
+      }
     });
   return names;
 }
