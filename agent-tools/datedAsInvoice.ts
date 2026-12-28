@@ -23,9 +23,9 @@ export const dateNoteOf = (date: string, receipt: boolean): string =>
     receipt ? 'bill' : 'invoice'
   }, because no date was given. Ask the Human on which day the goods ${
     receipt ? 'came in' : 'leave or left'
-  }. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with its ${
+  }. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document before request_approval: its \`party\` (the ${
     receipt ? 'supplier' : 'customer'
-  }, all its lines as they are and the new day, before request_approval.`;
+  }), the new \`date\`, and as \`items\` all its lines, of each only \`item\`, \`quantity\`, \`location\` and \`rate\`, and \`batch\`, \`serialNumbers\`, \`costCenter\` and \`project\` where it has them.`;
 
 /** One that can't be read takes the note from its own shipment only. */
 function answerOf(response: unknown): Record<string, unknown> | null {

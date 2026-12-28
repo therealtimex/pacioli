@@ -114,7 +114,7 @@ test('no date: the agent is told, and the approval says so', async (t) => {
   t.equal(drafted.date, '2026-03-05');
   t.equal(
     drafted.dateNote,
-    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with its customer, all its lines as they are and the new day, before request_approval.'
+    'Dated 2026-03-05, as the invoice, because no date was given. Ask the Human on which day the goods leave or left. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document before request_approval: its `party` (the customer), the new `date`, and as `items` all its lines, of each only `item`, `quantity`, `location` and `rate`, and `batch`, `serialNumbers`, `costCenter` and `project` where it has them.'
   );
   t.ok(drafted.next.startsWith('ask the Human the day (dateNote)'), 'next');
   t.equal(
@@ -138,17 +138,31 @@ test('a date that was given, also the invoice’s own: nothing is said', async (
   }
 });
 
+/** Exactly what the note says, from what the draft answered. */
+const redate = (drafted: Any, date: string) => {
+  const said = String(drafted.dateNote).split('of each only ')[1];
+  const fields = [...said.matchAll(/`(\w+)`/g)].map((m) => m[1]);
+  return write('update_draft_stock_document', {
+    schemaName: drafted.schemaName,
+    name: drafted.name,
+    party: drafted.party,
+    date,
+    items: drafted.items.map((line: Any) =>
+      Object.fromEntries(
+        fields.filter((f) => f in line).map((f) => [f, line[f]])
+      )
+    ),
+  });
+};
+
 test('another date later: the note goes', async (t) => {
   const drafted = await ship(await invoice('2026-03-05'));
-  const doc = await fyo.doc.getDoc(SHIPMENT, drafted.name);
-  // As the agent is told to: its customer, its lines and the new day.
-  await write('update_draft_stock_document', {
-    schemaName: SHIPMENT,
-    name: drafted.name,
-    party: doc.party,
-    date: '2026-03-09',
-    items: [{ item: 'Ghế', quantity: 1, rate: '1000000', location: LOCATION }],
-  });
+  const changed = await redate(drafted, '2026-03-09');
+  t.deepEqual(
+    [changed.date, changed.items],
+    ['2026-03-09', drafted.items],
+    'as the note says, the first time: only the day is another'
+  );
   t.notOk((await page(await askFor(drafted.name))).datedAsInvoice);
 });
 
@@ -228,7 +242,13 @@ test('a receipt from a bill: the agent is told', async (t) => {
   });
   t.equal(
     receipt.dateNote,
-    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with its supplier, all its lines as they are and the new day, before request_approval.'
+    'Dated 2026-03-10, as the bill, because no date was given. Ask the Human on which day the goods came in. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document before request_approval: its `party` (the supplier), the new `date`, and as `items` all its lines, of each only `item`, `quantity`, `location` and `rate`, and `batch`, `serialNumbers`, `costCenter` and `project` where it has them.'
+  );
+  const changed = await redate(receipt, '2026-03-11');
+  t.deepEqual(
+    [changed.date, changed.items],
+    ['2026-03-11', receipt.items],
+    'done as it says, the first time'
   );
 });
 
