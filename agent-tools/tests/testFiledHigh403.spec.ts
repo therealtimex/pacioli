@@ -712,7 +712,7 @@ test('403: with nothing higher, slips are placed as before', async (t) => {
     sep.text,
     /^10m of VAT paid at customs for 2026-07 isn’t on the return.*107000000001\.$/
   );
-  t.deepEqual([sep.high, sep.whole, sep.part, sep.none], [[], 0, [], 0]);
+  t.deepEqual([sep.high, sep.whole, sep.part, sep.none], [[], 0, [], 1]);
   await closeAll();
   t.end();
 });

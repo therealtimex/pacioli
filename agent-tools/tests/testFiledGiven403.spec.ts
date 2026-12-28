@@ -13,7 +13,7 @@ import { Any, closeAll } from './vatCompany287';
 import { file } from './vatFiled403';
 
 const of = (n: number) => ({ '40': Math.max(-n, 0), '43': Math.max(n, 0) });
-const FLAT = /on none|no filed return/;
+const FLAT = /on none|on no filed return|no filed return has (it|that)/;
 
 /** The first late one is on September's return, and asked about in October. */
 async function begin(t: test.Test, line: '38' | '37') {
