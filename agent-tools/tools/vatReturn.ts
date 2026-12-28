@@ -58,7 +58,11 @@ import {
   withoutTheirs,
 } from '../ownDeclaration';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
-import { HeldTaxRow, heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import {
+  heldBesides,
+  HeldTaxRow,
+  heldTaxRows,
+} from 'models/baseModels/Invoice/heldTaxRows';
 import { accountSideOf } from 'models/baseModels/Tax/taxSide';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { companyTodaySync } from 'models/companyTimeZone';
@@ -103,6 +107,8 @@ import {
   VAT_CONTRACTOR_RULES,
   VAT_NOT_PAID_RULES,
   VAT_SPLIT_RULES,
+  VAT_WAITS_BEFORE,
+  VAT_WAITS_RULES,
   billsPriceAnew,
   vatReturnChanges,
   VAT_CARRIED_BEFORE,
@@ -488,6 +494,12 @@ async function otherInputsBefore(
   return [...found].sort();
 }
 
+/** Notices that [22] from the books was another figure in earlier versions. */
+const WAS_IN_22 = new Set([
+  'VAT_ON_1331_WAS_IN_22',
+  'CONTRACTOR_TAX_WAS_IN_22',
+]);
+
 /**
  * The chart's input VAT accounts, 1331 first: 1332 (fixed assets) and any
  * account below them too (issue 291).
@@ -758,7 +770,8 @@ export async function ledgerTie(
       });
       outputLedger -= outNet;
       inputLedger -= inNet;
-    } else differences.push(row);
+      // What only moves from one of these accounts to another is no difference.
+    } else if (outNet !== ZERO || inNet !== ZERO) differences.push(row);
   }
   const others = [
     ...new Set([
@@ -1619,9 +1632,18 @@ export const getVatReturnTool: ReadTool & {
     // Issue 291: the input VAT accounts, and the tax rows held for them.
     const inputs = await inputVatAccounts(fyo, inAccount.name);
     const allHeld = await heldTaxRows(fyo);
-    const held = allHeld.filter((r) => inputs.includes(r.releasedTo));
+    const besides = heldBesides(allHeld, [outAccount.name, ...inputs]);
+    // Up to 0.4.77, what waits on one of these accounts was added to it.
+    const read = new Set([outAccount.name, ...inputs]);
+    const twice22 = allHeld
+      .filter(
+        (r) =>
+          read.has(r.releasedTo) && read.has(r.holding) && r.date < p.fromDate
+      )
+      .reduce((n, r) => n + u(r.amount), ZERO);
+    const held = besides.filter((r) => r.releasedTo !== outAccount.name);
     // Issue 296: and the sales' VAT held for 33311.
-    const heldOut = allHeld.filter((r) => r.releasedTo === outAccount.name);
+    const heldOut = besides.filter((r) => r.releasedTo === outAccount.name);
 
     // Issue 390: what is withheld for contractors isn't the company's own.
     const named = contractorsInUse(
@@ -1680,7 +1702,7 @@ export const getVatReturnTool: ReadTool & {
         );
     const theirs22 = theirVat?.before(p.fromDate) ?? ZERO;
     const added22 = theirs22 - (theirVat?.parts.paidTwice(p.fromDate) ?? ZERO);
-    const without22 = !foreignBooks && net22 > ZERO ? net22 : ZERO;
+    const without22 = foreignBooks ? ZERO : above(net22 + twice22);
     // The contractors' VAT that is on 1331 and in no return, or in one and not
     // on 1331; then what a refund booked in the period takes off.
     const accounts = { output: outAccount.name, inputs };
@@ -1863,8 +1885,7 @@ export const getVatReturnTool: ReadTool & {
         ? ZERO
         : above(above(net + adjusted22 - carOff) - (refund22?.off ?? ZERO));
     /** By the rules of 0.4.59 to 0.4.62 (issue 390 alone). */
-    const by390 =
-      !foreignBooks && net22 + added22 > ZERO ? net22 + added22 : ZERO;
+    const by390 = foreignBooks ? ZERO : above(net22 + twice22 + added22);
     const fromLedger22 = by22(net22);
     const v22 = st[22] ?? fromLedger22;
     // Issue 381: as [22] is without a car's VAT, which has words of its own.
@@ -2338,7 +2359,7 @@ export const getVatReturnTool: ReadTool & {
         { purchases, sales },
         money,
         fctNamed,
-        held,
+        allHeld.filter((r) => inputs.includes(r.releasedTo)),
         theirs
       ))
     );
@@ -2431,6 +2452,7 @@ export const getVatReturnTool: ReadTool & {
           amount: (in22?.notDeducted ?? ZERO) - (theirs22 - added22),
         },
         { why: 'refund', amount: refund22?.off ?? ZERO },
+        { why: 'twice', amount: twice22 },
       ];
       const was22 = (before: Units, version: string, all: Was22Reason[]) => {
         const higher = plain22 < before;
@@ -2467,6 +2489,24 @@ export const getVatReturnTool: ReadTool & {
             { why: 'unpaid', amount: added22 },
             { why: 'paid', amount: -added22 },
             ...reasons391,
+          ]),
+        });
+      // Neither of the two: the file had both rules, and this one not yet.
+      const byWaits = by22(net22 + twice22, ZERO);
+      const waitsUntil =
+        byWaits !== plain22 &&
+        !issues.some((i) => WAS_IN_22.has(String(i.code)))
+          ? await shownBeforeUntil(
+              fyo,
+              args.period.includes('Q'),
+              VAT_WAITS_RULES
+            )
+          : null;
+      if (waitsUntil && p.fromDate < waitsUntil)
+        issues.push({
+          code: 'VAT_ON_1331_WAS_IN_22',
+          ...was22(byWaits, VAT_WAITS_BEFORE, [
+            { why: 'twice', amount: twice22 },
           ]),
         });
       issues.push(

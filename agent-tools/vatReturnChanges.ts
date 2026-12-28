@@ -57,6 +57,11 @@ export const VAT_ON_1331_BEFORE = '0.4.62';
 /** And by issue 423's: tax the supplier isn't paid doesn't lower [23]. */
 export const VAT_NOT_PAID_RULES = 'vatReturnRules423';
 
+/** And by this: VAT that waits on an account read with 1331 counts once. */
+export const VAT_WAITS_RULES = 'vatReturnWaits';
+/** The last version that had it twice in [22]. Only named to the owner. */
+export const VAT_WAITS_BEFORE = '0.4.77';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as first filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. Ask the owner whether a supplementary return has been filed since. If so, the accountant decides [22], [37] and [38] first.';
@@ -227,7 +232,7 @@ export const contractorChangeWords = (
 
 /** Why [22] from the books was another figure in earlier versions. */
 export interface Was22Reason {
-  why: 'unpaid' | 'paid' | 'notBooked' | 'notDeducted' | 'refund';
+  why: 'unpaid' | 'paid' | 'notBooked' | 'notDeducted' | 'refund' | 'twice';
   amount: Units;
 }
 
@@ -258,6 +263,8 @@ export const was22Words = (
         return `They kept ${x} of foreign contractors' VAT on 1331 that no return deducts, such as from their bills.`;
       case 'refund':
         return `They kept ${x} of a refund booked in this period.`;
+      case 'twice':
+        return `They counted ${x} of VAT on unpaid bills twice: it waits for the payment on an account that counts in [22] itself, such as 1331-01.`;
     }
   });
   return `Versions ${version} and earlier of Pacioli showed another [22] from the books: ${before} before, ${now} now. ${said.join(

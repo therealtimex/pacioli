@@ -4208,6 +4208,8 @@ export default language({
       'Các phiên bản đó đã tính cả {amount} thuế GTGT bạn nộp thay nhà thầu nước ngoài vượt quá số đã giữ lại đến lúc đó, như thể đó là thuế GTGT của chính công ty bạn.',
     'vatReturn.issue.was22.notDeducted':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} thuế GTGT của nhà thầu nước ngoài trên 1331 mà không tờ khai nào khấu trừ, chẳng hạn từ hóa đơn của họ.',
+    'vatReturn.issue.was22.twice':
+      'Các phiên bản đó tính hai lần {amount} thuế GTGT của các hóa đơn mua chưa thanh toán: số thuế này chờ thanh toán trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.refund':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

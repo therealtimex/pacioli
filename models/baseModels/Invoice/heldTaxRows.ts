@@ -38,6 +38,19 @@ export interface HeldTaxRow {
   correction?: true;
 }
 
+/**
+ * Of `rows`, what to add to the balances of these accounts: tax that waits for
+ * one of them. What waits on one of them too, such as 1331-01 for 1331, is in
+ * its balance already, and so is what a settlement moves between the two.
+ */
+export const heldBesides = (
+  rows: HeldTaxRow[],
+  accounts: Iterable<string>
+): HeldTaxRow[] => {
+  const read = new Set(accounts);
+  return rows.filter((r) => read.has(r.releasedTo) && !read.has(r.holding));
+};
+
 type Raw = Record<string, unknown>;
 
 /** The live ones among `names`, with their dates. */

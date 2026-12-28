@@ -24,7 +24,10 @@
  */
 import type { Fyo } from 'fyo';
 import { companyTodaySync } from 'models/companyTimeZone';
-import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
+import {
+  heldBesides,
+  heldTaxRows,
+} from 'models/baseModels/Invoice/heldTaxRows';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
@@ -543,7 +546,9 @@ export async function vietnam(
   // ledger reads count the tax rows held for 33311 and 1331 with them. The
   // rows, not the account: 1388 holds other receivables too (issue 291).
   const allHeld = await heldTaxRows(fyo);
-  const heldRows = allHeld.filter(
+  const heldRows = heldBesides(allHeld, [...(out ? [out] : []), ...inputs]);
+  /** To list what waits, also on an account that is read anyway. */
+  const waiting = allHeld.filter(
     (r) => r.releasedTo === out || inputs.includes(r.releasedTo)
   );
   /** Debit less credit of the held rows dated in `from`..`to`. */
@@ -2133,12 +2138,12 @@ export async function vietnam(
     for (const p of await heldTaxPairs(fyo))
       if (p.releasedTo === out || inputs.includes(p.releasedTo))
         holdings.set(p.holding, p.releasedTo);
-    for (const r of heldRows) holdings.set(r.holding, r.releasedTo);
+    for (const r of waiting) holdings.set(r.holding, r.releasedTo);
     for (const [holding, releasedTo] of [...holdings].sort(([a], [b]) =>
       a.localeCompare(b)
     )) {
       ans.coveredAccounts.push(holding);
-      const rows = heldRows.filter(
+      const rows = waiting.filter(
         (r) => r.holding === holding && r.date <= asOf
       );
       const output = releasedTo === out;

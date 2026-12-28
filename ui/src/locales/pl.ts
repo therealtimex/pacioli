@@ -4555,6 +4555,8 @@ export default language({
       'Zaliczały do pola [22] także {amount} VAT zapłaconego za zagranicznych wykonawców ponad kwotę potrąconą do tego czasu, jakby był to własny VAT firmy.',
     'vatReturn.issue.was22.notDeducted':
       'Zostawiały w polu [22] {amount} VAT zagranicznych wykonawców na 1331, którego nie odlicza żadna deklaracja, na przykład z ich faktur.',
+    'vatReturn.issue.was22.twice':
+      'Liczyły podwójnie {amount} VAT z niezapłaconych faktur: czeka on na zapłatę na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
