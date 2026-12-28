@@ -334,6 +334,106 @@ test('420: too much already, by an earlier version, corrected or not', async (t)
   });
 });
 
+test('420: a tax below zero that waits: only what goes back is said', async (t) => {
+  await inCompany('below', async (fyo) => {
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name: 'Less withheld',
+        details: [
+          { account: 'CGST', payment_account: 'IGST', rate: 5 },
+          { account: 'SGST', payment_account: 'Due Y', rate: -2 },
+        ],
+      })
+      .sync();
+    for (const [side, schemaName, make] of [
+      ['sales', 'SalesInvoice', 'create_draft_sales_invoice'],
+      ['bills', 'PurchaseInvoice', 'create_draft_purchase_invoice'],
+    ]) {
+      const [like] = await invoicesOf(fyo, `${side} two`);
+      const doc = await fyo.doc.getDoc(like.schemaName, like.name);
+      const invoice = async () => {
+        const { name } = await tool(fyo, make, {
+          party: `${side} two`,
+          date: DATE,
+          items: [
+            {
+              item: (doc.items as Any[])[0].item,
+              quantity: 1,
+              rate: '1000',
+              tax: 'Less withheld',
+            },
+          ],
+        });
+        const of = { schemaName, name: String(name) };
+        await approve(fyo, of);
+        await tool(fyo, 'submit_document', of);
+        return of;
+      };
+      const plain = await invoice();
+      for (const amount of ['400', '630']) {
+        const part = await draft(fyo, plain, amount);
+        t.notOk(part.notes, `${side}: ${amount} moves it as it should`);
+        t.ok((await post(fyo, part.ref, plain)) > 0);
+      }
+      t.equal(await owed(fyo, plain), '0.00');
+
+      // 7.77 of it moved with a part, then an entry moved all 20.00: 7.77 is back.
+      const wrong = await invoice();
+      const lines = [
+        { account: 'SGST', credit: '20' },
+        { account: 'Due Y', debit: '20' },
+      ].map((l) =>
+        side === 'sales'
+          ? l
+          : { account: l.account, debit: l.credit, credit: l.debit }
+      );
+      const first = await draft(fyo, wrong, '400');
+      t.notOk(first.notes, 'a part takes nothing back');
+      await post(fyo, first.ref, wrong);
+      const more = await tool(fyo, 'create_draft_journal_entry', {
+        date: DATE,
+        lines,
+        links: [wrong],
+      });
+      await post(
+        fyo,
+        {
+          schemaName: 'JournalEntry',
+          name: (more.journalEntry ?? more).name,
+        },
+        wrong
+      );
+      const last = await draft(fyo, wrong, '630');
+      t.deepEqual(
+        last.notes?.back,
+        [{ amount: '7.77', from: 'SGST', to: 'Due Y' }],
+        'the last one says what comes back'
+      );
+
+      // A credit note's refund moves the note's own tax back, at rates above
+      // and below zero: right, and nothing to say. In whole and in parts.
+      for (const amounts of [['1030'], ['400', '630']]) {
+        const paid = await invoice();
+        await pay(fyo, paid, '1030');
+        const { name: note } = await tool(fyo, 'create_draft_credit_note', {
+          invoiceType: schemaName,
+          invoice: paid.name,
+          date: DATE,
+          returnReason: 'sent back',
+        });
+        const back = { schemaName, name: String(note) };
+        await approve(fyo, back);
+        await tool(fyo, 'submit_document', back);
+        for (const amount of amounts) {
+          const refund = await draft(fyo, back, amount);
+          t.notOk(refund.notes, `a refund of ${amount} of ${String(amounts)}`);
+          t.ok((await post(fyo, refund.ref, paid)) < 0, 'and the tax moves');
+        }
+      }
+    }
+  });
+});
+
 test('420: rows that aren’t the whole tax of all: it says it can’t tell', async (t) => {
   await forBoth(t, 'shares', async (fyo, [one, other]) => {
     const [{ parent }] = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {

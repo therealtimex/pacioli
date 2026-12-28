@@ -7,7 +7,11 @@
  */
 import type { Fyo } from 'fyo';
 import { inexactAt } from 'models/baseModels/Payment/moneyPrecision';
-import { atMostHalfAUnit } from 'models/baseModels/Invoice/heldTax';
+import {
+  atMostHalfAUnit,
+  heldTaxBelowZero,
+  heldTaxPairKey,
+} from 'models/baseModels/Invoice/heldTax';
 import { alreadyNeeds, WHOLE_CENT_NEED } from 'models/needVersion';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -136,10 +140,23 @@ export async function countsAsPaid(
         from: String(row.account),
         to: String(other.account),
         // A sale's tax leaves the account it waits on by a debit, a bill's by
-        // a credit.
+        // a credit. A tax below zero goes the other way (heldTaxNotes.ts).
         back:
-          (row.heldTaxOfType === ModelNameEnum.SalesInvoice) !==
-          (row.account === row.heldTaxFrom),
+          ((row.heldTaxOfType === ModelNameEnum.SalesInvoice) !==
+            (row.account === row.heldTaxFrom)) !==
+          (
+            await heldTaxBelowZero(fyo, {
+              schemaName: String(row.heldTaxOfType),
+              name: String(row.heldTaxOf),
+            })
+          ).has(
+            heldTaxPairKey(
+              String(
+                row.account === row.heldTaxFrom ? other.account : row.account
+              ),
+              String(row.heldTaxFrom)
+            )
+          ),
       });
     }
   }
