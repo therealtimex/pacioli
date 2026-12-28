@@ -1417,6 +1417,8 @@ export const getVatReturnTool: ReadTool & {
         {
           field: 'period',
           reason: 'VAT_RETURN_NOT_VIETNAM_TT133',
+          // Issue 419: the page then has the owner's way to give them.
+          ...(country === 'Vietnam' ? { numbersMissing: true } : {}),
           preview: VAT_RETURN_PREVIEW_NOTE,
         }
       );

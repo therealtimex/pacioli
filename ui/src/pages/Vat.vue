@@ -176,6 +176,15 @@ watch([kind, period], () => void vat.load());
     />
     <Notice v-if="noAccount" level="attention" data-test="vat-no-account">
       <p>{{ t(`vat.noAccount.${kind}`) }}</p>
+      <!-- issue 419: where the owner gives the account its number. -->
+      <p>
+        <router-link
+          :to="{ name: 'vat-return' }"
+          class="link"
+          data-test="vat-no-account-give"
+          >{{ t('vat.noAccount.give') }}</router-link
+        >
+      </p>
       <p>
         <router-link
           :to="{
