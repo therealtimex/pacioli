@@ -11,7 +11,7 @@ import { again, book, declare, numbered, slip } from './customsPapers403';
 import { paperOf } from '../vat/customsRecords';
 import { Any, closeAll } from './vatCompany287';
 import { vatFiledPage } from '../vat/setVatFiled';
-import { Company, customs, file } from './vatFiled403';
+import { Company, customs, fileSaid as file } from './vatFiled403';
 
 // August's and September's returns were due, October's is being made.
 const CLOCK = '2026-11-05T03:00:00Z';
@@ -417,10 +417,10 @@ test('403: a [38] that is exactly one of the things named is that one', async (t
 
 test('403: which thing a [38] was, where it can be more than one', async (t) => {
   for (const [undeclared, declared, left] of [
-    // Without papers, as before: the late bill first, then the import.
-    [33, 0, 10],
-    // Exactly the declared one and exactly the other: that doesn’t tell.
-    [33, 33, 43],
+    // The owner says that it was the import, though the bill is named as well.
+    [33, 0, 0],
+    // And of two, that it was the one without papers.
+    [33, 33, 33],
   ] as const) {
     const c = await company(MONTHLY);
     await c.sell(90, '2026-08-20');
@@ -436,9 +436,9 @@ test('403: which thing a [38] was, where it can be more than one', async (t) => 
     t.equal(
       (await c.read('2026-10')).ret.issues.find(
         (i: Any) => i.code === 'FILED_LATER'
-      ),
-      undefined,
-      'the late bill had its part first'
+      )?.periods[0].favour,
+      '10000000.00',
+      'the late bill is named'
     );
     const { says } = await read(c, '2026-10');
     t.equal(

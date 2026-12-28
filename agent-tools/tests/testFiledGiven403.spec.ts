@@ -10,7 +10,7 @@ import { readFileSync } from 'fs';
 import test from 'tape';
 import { company, MONTHLY } from './carCompany381';
 import { Any, closeAll } from './vatCompany287';
-import { file } from './vatFiled403';
+import { fileSaid as file } from './vatFiled403';
 
 const of = (n: number) => ({ '40': Math.max(-n, 0), '43': Math.max(n, 0) });
 const FLAT = /on none|on no filed return|no filed return has (it|that)/;

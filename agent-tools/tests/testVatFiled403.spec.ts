@@ -13,7 +13,7 @@ import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
 import { company, dong, MONTHLY } from './carCompany381';
 import { knexOf } from './dbFailures';
 import { Any, closeAll, TOKEN } from './vatCompany287';
-import { Company, customs, file, save } from './vatFiled403';
+import { Company, customs, fileSaid as file, save } from './vatFiled403';
 
 const M = 1e6;
 

@@ -11,7 +11,7 @@ import { company, MONTHLY } from './carCompany381';
 import { book, declare, slip } from './customsPapers403';
 import { Any, closeAll } from './vatCompany287';
 import { vatFiledPage } from '../vat/setVatFiled';
-import { Company, file } from './vatFiled403';
+import { Company, fileSaid as file } from './vatFiled403';
 
 const VAT = 33;
 type Papers = 'none' | 'before' | 'after';

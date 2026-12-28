@@ -16,7 +16,7 @@ import {
   company as dollarCompany,
 } from './taxCalendar393Kit';
 import { Any, closeAll, TOKEN } from './vatCompany287';
-import { Company, customs, file, pay, save } from './vatFiled403';
+import { Company, customs, fileSaid as file, pay, save } from './vatFiled403';
 
 const M = 1e6;
 const n = (x: unknown) => Number(x ?? 0) / M;

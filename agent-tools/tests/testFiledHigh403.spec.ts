@@ -12,7 +12,7 @@ import { getVatReturnTool } from '../tools/vatReturn';
 import { Any, closeAll } from './vatCompany287';
 import { company, MONTHLY } from './carCompany381';
 import { again, book, declare, imported, slip } from './customsPapers403';
-import { Company, customs, file } from './vatFiled403';
+import { Company, customs, fileSaid as file } from './vatFiled403';
 
 const QUARTERLY = {
   taxFilingFrequency: { stretches: [{ from: '2026-07', months: 3 }] },
@@ -51,11 +51,8 @@ async function read(t: test.Test, c: Company, period: string) {
       ),
     ].map(([, a, b]) => [Number(a), Number(b)]),
     again: count(/count it only once/g),
-    end: [
-      ...text.matchAll(
-        /take the record of the return for (\S+) back and record it again/g
-      ),
-    ].map(([, p]) => p),
+    /** Taking the record back is no way to say it any more. */
+    end: count(/take the record of the return for/g),
     /** What would have it filed a second time. */
     none: count(
       /before you file (it|that amount)\.|filed there\. Look at the returns/g
@@ -121,7 +118,7 @@ for (const line of ['38', '37'] as const)
         );
         t.equal(sep.none, 0, `${name}: not that no return has it`);
         t.equal(sep.again, 0);
-        t.deepEqual(sep.end, ['2026-08'], `${name}: and how to end it`);
+        t.equal(sep.end, 0);
         t.deepEqual(sep.agent, [
           { line, period: '2026-08', amount: '3000000.00' },
         ]);
@@ -142,7 +139,7 @@ for (const line of ['38', '37'] as const)
         t.equal(oct.none, 0);
         if (line === '37')
           t.match(oct.text, /no filed return has, ask your accountant soon\./);
-        t.deepEqual(oct.end, ['2026-08']);
+        t.equal(oct.end, 0);
 
         await takeBack(save, '2026-08', record);
         await save('2026-08', august);
@@ -174,7 +171,7 @@ test('403: filed first, and entered three periods later', async (t) => {
   await bill(c, 1, '2026-11-05');
   const nov = await read(t, c, '2026-11');
   t.deepEqual(nov.high, [['38', '2026-08', 3]]);
-  t.deepEqual([nov.whole, nov.none, nov.end], [1, 0, ['2026-08']]);
+  t.deepEqual([nov.whole, nov.none, nov.end], [1, 0, 0]);
   // Deducted for something else after all: then it is on a return, by itself.
   await save('2026-11', { '38': 3, ...of(17) });
   t.equal((await read(t, c, '2026-12')).text, '');
@@ -182,7 +179,7 @@ test('403: filed first, and entered three periods later', async (t) => {
   await bill(c, 3, '2026-07-21');
   const dec = await read(t, c, '2026-12');
   t.deepEqual(dec.high, [['38', '2026-08', 3]]);
-  t.deepEqual(dec.end, ['2026-08']);
+  t.equal(dec.end, 0);
   await takeBack(save, '2026-08', record);
   await save('2026-08', { '38': 3, ...of(13) });
   t.equal((await read(t, c, '2026-12')).text, '', 'each return has one');
@@ -204,7 +201,7 @@ test('403: more than one amount, and more than one return', async (t) => {
     ['38', '2026-09', 3],
     ['38', '2026-09', 3],
   ]);
-  t.deepEqual([oct.whole, oct.again, oct.end], [2, 1, []], 'only once');
+  t.deepEqual([oct.whole, oct.again, oct.end], [2, 1, 0], 'only once');
 
   const d = await company(MONTHLY);
   const next = saver(t, d);
@@ -214,7 +211,7 @@ test('403: more than one amount, and more than one return', async (t) => {
   await next('2026-09', { '38': 2, ...of(13) });
   await bill(d, 4, '2026-07-20');
   const one = await read(t, d, '2026-10');
-  t.deepEqual([one.part, one.end], [[[3, 1]], []], 'one of two returns');
+  t.deepEqual([one.part, one.end], [[[3, 1]], 0], 'one of two returns');
   await bill(d, 7, '2026-08-20');
   const both = await read(t, d, '2026-10');
   t.deepEqual(both.high, [
@@ -275,7 +272,7 @@ test('403: a car’s own part of [37] is nothing higher', async (t) => {
     const oct = await read(t, c, '2026-10');
     t.deepEqual(oct.high, more ? [['37', '2026-09', 5]] : []);
     t.equal(oct.none, more ? 0 : 1);
-    t.deepEqual(oct.end, [], 'its record can’t be taken back');
+    t.equal(oct.end, 0, 'its record can’t be taken back');
   }
   await closeAll();
   t.end();
@@ -325,7 +322,7 @@ test('403: what a supplementary return changed can be on one already', async (t)
       sep.text,
       line === '38' ? /raised the credit in \[43\]/ : /lowered the credit in/
     );
-    t.deepEqual(sep.end, [], 'nothing was entered');
+    t.equal(sep.end, 0, 'nothing was entered');
   }
   await closeAll();
   t.end();
@@ -345,7 +342,7 @@ test('403: when taking the record back is no way to end it', async (t) => {
   await bill(two.c, 3, '2026-07-20');
   await two.c.sell(2, '2026-07-21');
   const both = await read(t, two.c, '2026-09');
-  t.deepEqual([both.high, both.end], [[['38', '2026-08', 3]], []]);
+  t.deepEqual([both.high, both.end], [[['38', '2026-08', 3]], 0]);
 
   // Its first record would stand again.
   const sent = await start();
@@ -359,7 +356,7 @@ test('403: when taking the record back is no way to end it', async (t) => {
   await bill(sent.c, 3, '2026-07-20');
   const later = await read(t, sent.c, '2026-09');
   t.deepEqual(later.high, [['38', '2026-08', 3]]);
-  t.deepEqual(later.end, [], 'a supplementary return');
+  t.equal(later.end, 0, 'a supplementary return');
 
   // Filed too low for July, and put right in both ways: nothing was entered.
   const own = await start();
@@ -371,7 +368,7 @@ test('403: when taking the record back is no way to end it', async (t) => {
     filedOn: '2026-10-20',
   });
   const sep = await read(t, own.c, '2026-09');
-  t.deepEqual([sep.high, sep.end], [[['38', '2026-08', 3]], ['2026-08']]);
+  t.deepEqual([sep.high, sep.end], [[['38', '2026-08', 3]], 0]);
   await takeBack(own.save, '2026-08', august);
   await own.save('2026-08', { '38': 3, ...of(10) });
   t.equal((await read(t, own.c, '2026-09')).text, '', 'and that ends it');
@@ -440,7 +437,7 @@ test('403: quarters', async (t) => {
   await bill(c, 3, '2026-08-20');
   const next = await read(t, c, '2027-Q1');
   t.deepEqual(next.high, [['38', '2026-Q4', 3]]);
-  t.deepEqual([next.whole, next.none, next.end], [1, 0, ['2026-Q4']]);
+  t.deepEqual([next.whole, next.none, next.end], [1, 0, 0]);
   await closeAll();
   t.end();
 });
@@ -554,6 +551,10 @@ const enterLate = (
     ? bill(c, vat, date)
     : c.sell(vat, date);
 
+/** How the owner's answer names it (vatFiled403.ts). */
+const nameOf = (what: Late, period: string) =>
+  ({ document: period, import: 'imports', papers: 'slips' }[what]);
+
 test('403: another late one beside it, filed as the sentence says', async (t) => {
   type Case = [
     line: '37' | '38',
@@ -610,7 +611,12 @@ test('403: another late one beside it, filed as the sentence says', async (t) =>
     t.deepEqual(sep.high[0], [line, '2026-08', early], `${name}: asked`);
 
     // It was for this: 0 for that, and the rest of it and the other one.
-    await save('2026-09', next(late - early + second));
+    await save('2026-09', next(late - early + second), {
+      on: [
+        [nameOf(first, '2026-07'), late - early],
+        [nameOf(other, '2026-08'), second],
+      ],
+    });
     for (const [period, after] of [
       ['2026-10', 'filed as it says'],
       ['2026-11', 'and 0 again'],
@@ -669,7 +675,16 @@ test('403: what is filed beside it is just as much', async (t) => {
     await enterLate(c, 'papers', '38', 4, '2026-08-20', 2);
     const other = asked === 'import' ? 'document' : 'import';
     await enterLate(c, other, '38', 3, '2026-08-21', 3);
-    await save('2026-09', { '38': 7, ...of(314), '24a': 0 });
+    await save(
+      '2026-09',
+      { '38': 7, ...of(314), '24a': 0 },
+      {
+        on: [
+          ['slips', 4],
+          [nameOf(other, '2026-08'), 3],
+        ],
+      }
+    );
     const oct = await read(t, c, '2026-10');
     t.deepEqual([oct.whole, oct.none], [1, 0], `${asked}: ${oct.text}`);
   }
@@ -804,8 +819,14 @@ test('403: more in [24a] than its slips is of the import asked about', async (t)
   t.end();
 });
 
-test('403: a record of before the question is shared out as it was', async (t) => {
-  for (const what of ['document', 'papers'] as const) {
+test('403: a record of before the question, and nobody said', async (t) => {
+  // Exactly what was named then counts; of anything else nobody knows.
+  for (const [what, exact] of [
+    ['document', false],
+    ['document', true],
+    ['papers', false],
+    ['papers', true],
+  ] as const) {
     const c = await company(MONTHLY);
     const save = saver(t, c);
     const papers = what === 'papers' ? { '24a': 0 } : {};
@@ -829,17 +850,19 @@ test('403: a record of before the question is shared out as it was', async (t) =
       return ret;
     };
     try {
-      await save('2026-09', { '38': late + 4, ...of(311 + late), ...papers });
+      const n = late + (exact ? 11 : 4);
+      const f = { '38': n, ...of(307 + n), ...papers };
+      await save('2026-09', f, { answers: {} });
     } finally {
       getVatReturnTool.run = run;
     }
     t.ok(taken > 0, `${what}: a record of now says it`);
     const oct = await read(t, c, '2026-10');
-    t.deepEqual(oct.high, [], `${what}: the oldest first`);
-    t.match(
-      oct.text,
-      /Look at the returns you filed before you file the other 7m\./
-    );
+    const asks = `[38] of the return for 2026-09 has ${
+      late + 4
+    }m, and you haven’t said what it was for.`;
+    t.equal(oct.text.includes(asks), !exact, `${what}: ${oct.text}`);
+    if (exact) t.doesNotMatch(oct.text, /2026-09 has|isn’t on the return/);
   }
   await closeAll();
   t.end();

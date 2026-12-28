@@ -73,8 +73,9 @@ for (const line of ['37', '38'] as const)
       const form = (await vatFiledPage(c.fyo, '2026-09')) as Any;
       t.equal(
         form.now.asks[line],
-        filed < named ? `${named - filed}000000.00` : null,
-        `${name}: nothing is asked for it`
+        // Not said what it was for: a sale stays named, a bill waits.
+        named && named !== filed && line === '37' ? `${named}000000.00` : null,
+        name
       );
       t.deepEqual((await read(c, '2026-08')).higher, [], 'not on its own');
       if (higher)
@@ -84,7 +85,12 @@ for (const line of ['37', '38'] as const)
             ? /it can be right\..*you may have paid too much\. Don’t change/
             : /it can be right\..*accountant soon: that return may have been too low/
         );
-      t.deepEqual((await read(c, '2026-10')).higher, all, 'until the next one');
+      // With no record for September, October names nothing it could be for.
+      t.deepEqual(
+        (await read(c, '2026-10')).higher,
+        filed === named ? [] : [['2026-08', line, filed]],
+        'all of it, until the next one'
+      );
       await save('2026-09', {
         [line]: Math.max(named - filed, 0),
         ...of(credit),
@@ -107,7 +113,10 @@ test('403: a [37] or [38] that is asked about isn’t named twice', async (t) =>
   ]);
   await bill(c, 3, '2026-07-20');
   const sep = await read(c, '2026-09');
-  t.match(sep.later, /\[38\] of the return filed for 2026-08 was 3000000\.00/);
+  t.match(
+    sep.later,
+    /\[38\] of the return for 2026-08 has 3000000\.00, and you haven’t said/
+  );
   t.deepEqual(sep.higher, [['2026-08', '37', 4]], 'the other line still is');
   await closeAll();
   t.end();

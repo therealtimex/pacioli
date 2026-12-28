@@ -23,7 +23,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { vatPeriod } from '../tools/taxPeriod';
 import { above, least } from '../contractorTaxPaid';
-import { abs, parseUnits, Units, ZERO } from '../decimal';
+import { abs, formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { dongFigures } from '../finance/tax/dong';
 import { addDays, dateToISO, ledgerDateToISO } from '../money';
 import {
@@ -718,8 +718,25 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     // An import can have got its papers since, or lost them.
     keep(declared, kept.declared.had);
     keep(imports, kept.imports.had);
-    const { others, above, open, parts } = kept;
-    return { ...out, others, above, open, parts };
+    const { others, above: more, open, parts } = kept;
+    const same = { ...out, others, above: more, open, parts };
+    const its = [...periods.values(), declared, imports];
+    const over = above(sum(its.map((x) => x.had)) - room);
+    if (over === ZERO) return same;
+    // A car's part is in the figure since: one thing has less of it.
+    const [one, ...besides] = its.filter((x) => x.had > ZERO);
+    if (!besides.length) {
+      one.had -= over;
+      return {
+        ...same,
+        others: imports.had,
+        parts:
+          parts.length === 1
+            ? [{ ...parts[0], vat: formatUnits(one.had) }]
+            : [],
+      };
+    }
+    for (const x of its) x.had = ZERO;
   }
   const all = [...periods.values(), declared, imports];
   if (
@@ -872,6 +889,8 @@ export interface Higher {
   unasked: (period: string) => {
     way: Way;
     amount: Units;
+    /** A part of it is asked about. */
+    beside: boolean;
     /** As much of it as came with a supplementary return. */
     changed: Units;
   }[];
@@ -892,7 +911,10 @@ export function higherOf(filed: FiledReturns): Higher {
       const changed = above(more - (first?.[way].above ?? ZERO));
       // What the owner says is something else, and what isn't said.
       const amount = more - open;
-      return { x, way, amount, open, changed, asked: ZERO, named: false };
+      return {
+        ...{ x, way, amount, open, changed },
+        ...{ asked: ZERO, openAsked: ZERO, named: false },
+      };
     });
   });
   const after = (way: Way, of: { from: string; to: string }) => {
@@ -917,6 +939,13 @@ export function higherOf(filed: FiledReturns): Higher {
     const its = after(way, of).filter((y) => y.amount >= ROUNDING);
     const open = unanswered(way, of);
     if (!its.length && !open.length) return undefined;
+    // As much of what has no answer is asked about beside this amount.
+    let beside = amount;
+    for (const y of after(way, of).filter((y) => y.open >= ROUNDING)) {
+      const part = least(beside, y.open - y.openAsked);
+      y.openAsked += part;
+      beside -= part;
+    }
     const fits = least(amount, sum(its.map((y) => y.amount)));
     const again = its.some((y) => y.named);
     let left = fits;
@@ -942,11 +971,14 @@ export function higherOf(filed: FiledReturns): Higher {
     // What the owner says is something else needs no question of its own.
     unasked: (period: string) =>
       all
-        .filter((y) => y.x.period === period && y.open >= ROUNDING)
-        .map(({ way, open, changed }) => ({
+        .filter(
+          (y) => y.x.period === period && y.open - y.openAsked >= ROUNDING
+        )
+        .map(({ way, open, openAsked, changed }) => ({
           way,
-          amount: open,
-          changed: least(changed, open),
+          amount: open - openAsked,
+          beside: openAsked > ZERO,
+          changed: least(changed, open - openAsked),
         })),
   });
 }
@@ -1026,11 +1058,17 @@ function takenBy(
   all: FiledReturn[],
   of: { period: string; from: string },
   /** Those saved before this one don't count. */
-  since: number
+  since: number,
+  /** The return whose [22] is the books' of then, by its first record. */
+  reset: number
 ): Taken[] {
   const out: Taken[] = [];
   for (const later of all) {
-    if (later.from <= of.from || later.last.root <= since) continue;
+    if (later.from <= of.from) continue;
+    // Its [22] doesn't have what was entered later. All that the owner says it
+    // has in [37] or [38] was: nothing before it is named there.
+    const said = later.last.root === reset && !!later.last.answers;
+    if (later.last.root <= since && !said) continue;
     const by = told(later);
     for (const way of WAYS) {
       const its = by[way].periods.get(of.period);
@@ -1407,7 +1445,7 @@ export async function laterOf(
         root: by.last.root,
         credit: lineOr0(by.last, '43'),
       })),
-    ...takenBy(filed.all, one, Math.max(from, complete ? 0 : first.root)),
+    ...takenBy(filed.all, one, Math.max(from, complete ? 0 : first.root), from),
   ];
   const left = leftToName({ entered, supplementary }, taken, {
     root: last.root,
@@ -1496,7 +1534,7 @@ async function unrecordedLater(
             },
             supplementary: none(),
           },
-          takenBy(all, { period: key, from: start }, base.root),
+          takenBy(all, { period: key, from: start }, base.root, base.root),
           { root: 0, less: ZERO }
         );
         const every: LateItem[] = [];

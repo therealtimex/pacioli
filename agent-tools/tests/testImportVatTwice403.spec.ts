@@ -10,7 +10,7 @@ import test from 'tape';
 import { company, MONTHLY } from './carCompany381';
 import { importOf, KINDS, named } from './importTwice403';
 import { Any, closeAll } from './vatCompany287';
-import { file } from './vatFiled403';
+import { fileSaid as file } from './vatFiled403';
 
 type Figures = Record<string, number>;
 

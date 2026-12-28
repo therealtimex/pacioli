@@ -9,7 +9,7 @@ import { vatFiledPage } from '../vat/setVatFiled';
 import { company, MONTHLY } from './carCompany381';
 import { importOf, Kind, KINDS, M, named } from './importTwice403';
 import { Any, closeAll } from './vatCompany287';
-import { file } from './vatFiled403';
+import { fileSaid as file } from './vatFiled403';
 
 pinClock('2027-07-15T03:00:00Z');
 

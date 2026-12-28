@@ -483,6 +483,8 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
     /** Of it, VAT paid at customs that Pacioli's own [24a] has. */
     ...(line('24a') !== ZERO ? { own24a: money(line('24a')) } : {}),
     asks: await askedLines(fyo, g, snapshot),
+    /** Of [37], a car's part over the limit: it needs no answer. */
+    ...(u(snapshot.car37) !== ZERO ? { car37: snapshot.car37 } : {}),
     /** All that Pacioli has for [37] and [38]: more is asked about. */
     ...(most
       ? { most: { '37': money(most['37']), '38': money(most['38']) } }

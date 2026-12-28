@@ -259,6 +259,30 @@ test('403 later: the return for the later month was too low', async (t) => {
   t.notOk(/supplementary return for 2026-07/.test(x?.message), 'July is right');
 });
 
+test('403 later: on a return whose [22] came from the books', async (t) => {
+  // July has a record, August has none, so September's [22] is by the books.
+  const s = await begin(t, '38');
+  await s.month('2026-09', 0);
+  await s.late(3, '2026-07-10');
+  await s.late(4, '2026-08-10');
+  const at = { kind: 'corrected', record: 2, filedOn: '2026-10-20' };
+  const { docs, named } = await s.read('2026-10');
+  t.equal(named, 7, 'both are named');
+  docs.sort((x, y) => (x.period < y.period ? -1 : 1));
+  await s.month('2026-09', 7, {
+    ...at,
+    answers: { '38': [s.part(docs[0], 3), s.part(docs[1], 4)] },
+  });
+  const r = await s.read('2026-10');
+  t.deepEqual([r.named, r.waits, r.other], [0, 0, 0], 'September has them');
+  t.deepEqual(r.on, [
+    [0, '2026-09 38'],
+    [0, '2026-09 38'],
+  ]);
+  await s.late(2, '2026-07-12');
+  t.equal((await s.read('2026-10')).named, 2, 'a further one is named');
+});
+
 test('403 later: a return that is recorded after the answer', async (t) => {
   const s = await begin(t, '38');
   await s.late(3, '2026-07-10');

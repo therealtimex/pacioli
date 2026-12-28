@@ -12,7 +12,7 @@ import { importsMoved } from '../vat/filedLater';
 import { company, MONTHLY } from './carCompany381';
 import { importOf, KINDS } from './importTwice403';
 import { Any, closeAll } from './vatCompany287';
-import { Company, file } from './vatFiled403';
+import { Company, fileSaid as file } from './vatFiled403';
 
 type Figures = Record<string, number>;
 const AGAIN: Record<string, string> = {
@@ -153,7 +153,12 @@ test('403 again: an import that got its papers since keeps its [38]', async (t) 
   await plain.cancel();
   await importOf(c, 'declared', 1, '2026-07-10');
   await bill(c, 10);
-  const more = { kind: 'supplementary', record: 2, filedOn: '2026-09-25' };
+  const more = {
+    kind: 'supplementary',
+    record: 2,
+    filedOn: '2026-09-25',
+    first: 'customs',
+  };
   await save('2026-08', f, more);
   t.deepEqual(await says(c, '2026-09'), {
     later: [['2026-07', 10, 0]],
@@ -233,7 +238,12 @@ test('403 again: only what is left of an import counts for an exact amount', asy
     await save('2026-08', { ...f, '43': 4, '38': 4 });
     await bill(c, 7);
     // 6 more: the rest of the import, not 6 of 10 of anything.
-    const more = { kind: again, record: 2, filedOn };
+    const more = {
+      kind: again,
+      record: 2,
+      filedOn,
+      first: 'customs',
+    };
     await save('2026-08', { ...f, '43': 10, '38': 10 }, more);
     t.deepEqual(
       await says(c, '2026-09'),
@@ -261,7 +271,7 @@ test('403 again: with less than before, it is read as new', async (t) => {
   await save(
     '2026-08',
     { ...f, '43': 7, '38': 7 },
-    { kind: 'supplementary', record: 2, filedOn: '2026-09-25' }
+    { kind: 'supplementary', record: 2, filedOn: '2026-09-25', first: 'bills' }
   );
   const { later, imports } = await says(c, '2026-09');
   t.notOk(
@@ -289,7 +299,8 @@ const AGAINS: [again: number[], of: [bill: number, rest: number]][] = [
   // Less, and not just the bill's: as much of the import as fits.
   [[9.9], [7, 0.1]],
   [[8], [7, 2]],
-  [[7], [0, 10]],
+  // The owner says so, also where it is exactly the bill's.
+  [[7], [7, 3]],
 ];
 for (const kind of KINDS)
   test(`403 again, ${kind}: recorded once or twice more`, async (t) => {
@@ -308,6 +319,7 @@ for (const kind of KINDS)
             kind: 'supplementary',
             record: (record += 1),
             filedOn: '2026-09-25',
+            first: 'customs',
           }
         );
       const { ret } = await c.read('2026-09');
@@ -340,7 +352,12 @@ test('403 again: with less, just an import that is new is taken for it', async (
   await save(
     '2026-08',
     { '40': 0, '43': 11, '24a': 0, '38': 10 },
-    { kind: 'supplementary', record: 2, filedOn: '2026-09-25' }
+    {
+      kind: 'supplementary',
+      record: 2,
+      filedOn: '2026-09-25',
+      first: 'customs',
+    }
   );
   const { later, imports } = await says(c, '2026-09');
   t.deepEqual(
