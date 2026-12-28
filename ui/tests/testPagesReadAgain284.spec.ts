@@ -1385,6 +1385,31 @@ test('no answer when it is read again: the line says so and stays', async (t) =>
   t.end();
 });
 
+test('no answer, and read since: not any more that the figures are as they were', async (t) => {
+  signedIn();
+  const { b, api } = await marked();
+  const { known } = await import('../src/lib/booksMark');
+  await open('TrialBalance', '/tb', api, async (o) => {
+    const line = () => textOf(o.p.one('old-figures')!);
+    b.mark = 'b.b';
+    await b.old.tick();
+    b.x.fails = 500;
+    await b.old.readAgain();
+    await o.back(200);
+    t.match(line(), /gave no answer/, 'back again, and still no answer');
+    t.match(textOf(o.p.root), /100/);
+    b.x.fails = 0;
+    [b.mark, b.x.figure] = ['c.c', '170.00'];
+    // Something is posted, and another answer of the page has its mark.
+    b.meanwhile = () => (known.latest = 'd.d');
+    await o.back(200);
+    t.match(textOf(o.p.root), /170/, 'read, as they came back');
+    t.match(line(), LINE, 'they may be old, and that is all');
+    t.match(b.old.oldFigures.said, LINE, 'said too');
+  });
+  t.end();
+});
+
 test('read again, and it is old already or was typed in: not that no answer came', async (t) => {
   signedIn();
   const { b, api } = await marked();

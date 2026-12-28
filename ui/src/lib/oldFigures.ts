@@ -38,6 +38,8 @@ export const pageRound = ref(0);
 let isPosting = false;
 let notBefore = 0;
 let hasEnded = false;
+/** The marks that the figures had when Pacioli gave no answer. */
+let failedAt = '';
 let page: unknown = null;
 let sayRead = false;
 /** The page that comes next is this one, made anew. */
@@ -49,6 +51,7 @@ const isOld = () => {
     !!known.latest && marks.some((mark) => isOther(mark, known.latest, drafts))
   );
 };
+const marksNow = () => String(openMarks().marks);
 async function say(words: string) {
   oldFigures.said = '';
   await nextTick();
@@ -65,6 +68,11 @@ export function decide(): void {
   }
   if (oldFigures.shown) {
     if (!old && !isPosting) oldFigures.shown = oldFigures.failed = false;
+    else if (oldFigures.failed && failedAt !== marksNow()) {
+      // Read since, on a return: they aren't as they were.
+      oldFigures.failed = false;
+      void say(t('oldFigures.line'));
+    }
   } else if (old && Date.now() >= notBefore) {
     oldFigures.shown = true;
     void say(t('oldFigures.line'));
@@ -139,6 +147,7 @@ export async function readAgain(stays = false): Promise<void> {
     if (at !== page) return;
     old = isOld();
     oldFigures.failed = old && !answered;
+    failedAt = marksNow();
     if (!old) await wasRead();
   } finally {
     if (at === page) oldFigures.reading = false;
