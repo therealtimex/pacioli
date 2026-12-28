@@ -38,7 +38,10 @@ import {
   lineView,
   waysOut,
 } from 'models/inventory/stockReturn';
+import { rateString } from 'models/baseModels/Invoice/bookRate';
+import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
@@ -71,6 +74,13 @@ import { withControlFindings } from '../controls/findings';
 import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
+import type { RatesGiven } from '../vndRate';
+import {
+  documentRate,
+  dongOnForeignBooks,
+  vndRateInput,
+  vndRateView,
+} from '../vndRate';
 import {
   assertVatInvoiceOnce,
   partOfInvoiceInput,
@@ -86,6 +96,8 @@ const LINK_CODES: Record<string, AgentToolErrorCode> = {
   NOTHING_TO_TRANSFER: 'BUSINESS_RULE_VIOLATION',
   NOTHING_TO_INVOICE: 'BUSINESS_RULE_VIOLATION',
   LOCATION_REQUIRED: 'VALIDATION_ERROR',
+  EXCHANGE_RATE_REQUIRED: 'VALIDATION_ERROR',
+  RATE_NOT_TAKEN: 'VALIDATION_ERROR',
   VALIDATION_ERROR: 'BUSINESS_RULE_VIOLATION',
   // #61 part 2: a note's goods return.
   ALREADY_RETURNED: 'CONFLICT',
@@ -145,9 +157,11 @@ const fromInvoiceInput = (what: string, invoiceLabel: string) =>
       }".`,
     }),
     date: s.optional(
-      s.date(`The ${what}'s date, YYYY-MM-DD. Default: the invoice's date; then \`dateNote\` says so. Ask the Human on which day the goods ${
-        what === 'receipt' ? 'came in' : 'leave or left'
-      }.`)
+      s.date(
+        `The ${what}'s date, YYYY-MM-DD. Default: the invoice's date; then \`dateNote\` says so. Ask the Human on which day the goods ${
+          what === 'receipt' ? 'came in' : 'leave or left'
+        }.`
+      )
     ),
     location: s.optional(
       s.string({
@@ -175,7 +189,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
     } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
       receipt ? 'received' : 'shipped'
     } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). Without \`date\` it takes the invoice's, and \`dateNote\` says so: do as it says before request_approval${
-      receipt ? '' : ", and the approval page shows it too (`datedAsInvoice`)"
+      receipt ? '' : ', and the approval page shows it too (`datedAsInvoice`)'
     }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
       receipt
         ? ''
@@ -246,9 +260,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
 async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
   // Issue 405: goods that were shipped on their own already.
   const maybe =
-    doc.schemaName === PURCHASE_RECEIPT
-      ? null
-      : await maybeShipped(doc);
+    doc.schemaName === PURCHASE_RECEIPT ? null : await maybeShipped(doc);
   const made = await serializeStockDocument(fyo, doc);
   // Task small75: nobody said that it is this day.
   const dateNote =
@@ -281,6 +293,17 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
         }. The lines keep the ${what}'s rates.`
       )
     ),
+    exchangeRate: s.optional(
+      s.money({
+        positive: true,
+        description: `Only for a party whose currency is not the company's, and then required: the company-currency amount of one unit of the party's currency, as the Human has it (${
+          what === 'receipt'
+            ? "the rate on the supplier's invoice or the customs declaration"
+            : 'the rate on the contract or the invoice'
+        }). Pacioli never picks a rate. The ${what}'s prices are in the company's currency: the draft has them at this rate, or the order's price when the goods came from an order in the party's currency.`,
+      })
+    ),
+    ...vndRateInput('an invoice'),
     lineTaxes: lineTaxesSpec(
       `the ${what}'s lines with an item and a quantity, in order`,
       "takes its order line's tax, else the item's, for this side"
@@ -318,11 +341,13 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       receipt ? 'purchase' : 'sales'
     } invoice for a posted ${
       receipt ? 'purchase receipt' : 'shipment'
-    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists${
+    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, EXCHANGE_RATE_REQUIRED (a party in another currency: ask the Human for the invoice's rate), ALREADY_LINKED (made from an invoice, or one exists${
       receipt
         ? "; the message says when some of it can or can't be billed again"
         : ''
-    }), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). Issues 256 and 261: goods that came from an order take its line's tax, not the item's. An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases; a tax for ${
+    }), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account). For a party in another currency \`priceNote\` says that the prices were worked out: compare each with the ${
+      receipt ? "supplier's" : 'agreed'
+    } one before request_approval. Issues 256 and 261: goods that came from an order take its line's tax, not the item's. An item has one tax template, and in Vietnam and Singapore a template is for sales or for purchases; a tax for ${
       receipt ? 'sales' : 'purchases'
     } is replaced by the one ${
       receipt ? 'purchase' : 'sales'
@@ -390,6 +415,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         );
         if (issues.length) throw validationError(issues);
       }
+      const exchangeRate = await rateGiven(fyo, transferType, source, raw);
       const { deliveredOn } = raw;
       const dayIssues = await deliveredOnIssues(fyo, {
         schemaName: invoiceType,
@@ -415,6 +441,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
                   lineTaxes,
                   deliveredOn,
                   vatInvoice,
+                  exchangeRate,
                   microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
                 }),
               field
@@ -469,9 +496,7 @@ async function fromTransferResult(
 ) {
   // Issue 405: an invoice of its own may be for the same goods already.
   const maybe =
-    doc.schemaName === PURCHASE_INVOICE
-      ? null
-      : await maybeInvoiced(doc);
+    doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc);
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),
@@ -480,13 +505,69 @@ async function fromTransferResult(
     // Issue 258: goods that left at 8 %, taking the usual rate now.
     ...(await vatCutShipped(doc, lineTaxes)),
     ...datedBeforeInvoice(doc),
+    ...priceNoteOf(doc),
     next: `${
+      isForeignCurrencyDoc(fyo, doc.currency)
+        ? 'compare the prices (priceNote), then '
+        : ''
+    }${
       doc.fieldMap.invoiceSeries &&
       doc.schemaName === PURCHASE_INVOICE &&
       !doc.invoiceNumber
         ? ASK_VAT_INVOICE
         : ''
     }request_approval { schemaName, name }, then submit_document once approved`,
+  };
+}
+
+/** The rate to store; one that is missing is the core's to refuse. */
+async function rateGiven(
+  fyo: Fyo,
+  transferType: string,
+  source: string,
+  given: RatesGiven
+): Promise<number | undefined> {
+  const row = await loadRaw(fyo, transferType, source);
+  const company = fyo.singles.SystemSettings?.currency as string;
+  const currency =
+    ((await fyo.getValue('Party', String(row?.party ?? ''), 'currency')) as
+      | string
+      | null) || company;
+  // A receipt or shipment that isn't there is the core's to refuse too.
+  if (
+    row &&
+    (given.vndRate !== undefined || dongOnForeignBooks(fyo, currency))
+  ) {
+    const { exchangeRate, issue } = documentRate(
+      fyo,
+      currency,
+      given,
+      `Party "${String(row.party)}" is in ${currency}, so the invoice is too`
+    );
+    if (issue) throw validationError([issue]);
+    return Number(exchangeRate);
+  }
+  return given.exchangeRate === undefined
+    ? undefined
+    : Number(given.exchangeRate);
+}
+
+/** Prices nobody typed: worked out from goods in the company's currency. */
+function priceNoteOf(doc: Doc): { priceNote?: string } {
+  const { fyo } = doc;
+  if (!isForeignCurrencyDoc(fyo, doc.currency)) return {};
+  const receipt = doc.schemaName === PURCHASE_INVOICE;
+  const { vndRate } = vndRateView(fyo, doc.currency, doc.exchangeRate);
+  return {
+    priceNote: `This draft is in ${String(
+      doc.currency
+    )}, and the prices of ${String(doc.backReference)} are in ${companyCurrency(
+      fyo
+    )}. Pacioli worked the prices out, at the rate you gave (${
+      vndRate ?? rateString(doc.exchangeRate)
+    }) or from the order. Compare every price and the total with ${
+      receipt ? "the supplier's invoice" : 'what was agreed with the customer'
+    }, and correct what differs with update_draft_invoice.`,
   };
 }
 
