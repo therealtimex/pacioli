@@ -44,7 +44,7 @@ interface Books {
   /** The last month that was paid. */
   paidTo: number;
   quarterly?: boolean;
-  /** VAT of December 2025, paid in January. */
+  /** VAT of November 2025, before the listed periods, paid in December. */
   before?: boolean;
   /** Paid besides. */
   more?: [string, number][];
@@ -61,8 +61,8 @@ async function company(numbered: boolean, books: Books) {
     vatMethod: { method: 'deduction', effectiveFrom: '2025-01-01' },
   });
   if (books.before) {
-    await post(fyo, true, '2025-12-10', 700_000);
-    await pay(fyo, '2026-01-19', 700_000);
+    await post(fyo, true, '2025-11-10', 700_000);
+    await pay(fyo, '2025-12-19', 700_000);
   }
   for (let m = 1; m <= 11; m++) {
     await post(fyo, true, `${mm(m)}-10`, 500_000);
