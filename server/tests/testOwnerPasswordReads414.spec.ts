@@ -23,7 +23,7 @@ bank/lines batch books-check budget-variance budgets card-clearing cash-bridge
 cash-flow changed-invoices changes-in-equity cit-quarters cit-return
 cit-return-choices collections collections-party company contacts
 contractor-goods control-findings coop-members cooperative-revenue-tax
-coupon-codes csv-imports customer-loyalty/:party delinquent-units
+coupon-codes csv-imports customer-loyalty/:party customs delinquent-units
 deposit-schedule dimensions document/:schemaName/:name donor-check
 donor-restrictions donors einvoices expense-claims fct-return
 fixed-asset-matches fixed-assets foreign-contractors foreign-sale-points
