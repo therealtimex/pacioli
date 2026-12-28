@@ -454,6 +454,75 @@ test('year-end rates count them, and say what is new', async (t) => {
   });
 });
 
+test('Month end names one that was paid again in Pacioli', async (t) => {
+  const listed = async (year = '2026') =>
+    new Map(
+      (
+        ((
+          await read('get_period_close_check', {
+            fromDate: `${year}-01-01`,
+            toDate: `${year}-12-31`,
+          })
+        ).foreignPaidTwice?.invoices ?? []) as Any[]
+      ).map((x) => [x.name, x])
+    );
+  const before = new Set((await listed()).keys());
+  // Paid with 256.64 and 205.00 in Pacioli, as older versions let it; then
+  // Frappe Books' 1,300,000 of 6,416,000 VND, about 52.00 USD.
+  const [all, little, inFull] = [
+    await invoice(SALE),
+    await invoice(SALE),
+    await invoice(BILL),
+  ];
+  const entries: string[] = [];
+  for (const [schemaName, name, amount, old] of [
+    [SALE, all, '256.64', 1300000],
+    [SALE, little, '205.00', 1300000],
+    [BILL, inFull, '100.00', 6416000],
+  ] as const) {
+    const { name: entry } = (await draft(schemaName, name, amount))
+      .journalEntry;
+    await post(ENTRY, entry);
+    entries.push(entry);
+    await oldPayment([{ schemaName, name, amount: old }]);
+  }
+  const now = await listed();
+  const { payments, ...one } = now.get(all) ?? {};
+  t.equal(payments?.length, 1);
+  t.deepEqual(one, {
+    schemaName: SALE,
+    name: all,
+    party: one.party,
+    currency: 'USD',
+    total: '256.64',
+    old: '52.00',
+    entries: [entries[0]],
+    paid: '256.64',
+    tooMuch: '52.00',
+    exact: false,
+  });
+  t.notOk(now.has(little), '0.36 more can be the rate of that day');
+  const { tooMuch, exact, old } = now.get(inFull) ?? {};
+  t.deepEqual([old, tooMuch, exact], ['256.64', '100.00', true], 'all before');
+  t.equal(now.size, before.size + 2, 'and no other');
+  t.equal((await listed('2025')).size, 0, 'not in the year before');
+
+  // The money comes back: off the list, once the entry is on the invoice.
+  const { approval } = await write('request_approval', {
+    schemaName: ENTRY,
+    name: entries[2],
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    approval.id,
+    { ...REJECT, decision: 'approve' as const, reason: 'undo' },
+    TOKEN
+  );
+  await write('cancel_document', { schemaName: ENTRY, name: entries[2] });
+  t.notOk((await listed()).has(inFull), 'cancelled: not named any more');
+});
+
 test('paid in full: what earlier rates left goes, however little', async (t) => {
   // 128 and 513 VND in the books at 25,000.5 and 25,002; a cent is 250 VND.
   for (const [rate, amount] of [
