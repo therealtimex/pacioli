@@ -11282,6 +11282,10 @@ export default language({
       "This return sent back goods received with {receipt}, whose invoice took a discount off what they cost. Units not yet invoiced went back first, at the receipt's price; then invoiced ones, at the price less their discount:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} not yet invoiced at {rate}, {billed} invoiced at {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} not yet invoiced at {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} invoiced at {net}',
     'receiptDiscount.back':
       "{back} of the discount is on units already sent back to the supplier: it stays on goods received not yet invoiced until the debit note takes them back.",
     'receiptDiscount.preview':
@@ -11875,6 +11879,26 @@ export default language({
       'Sales in this batch leave out the usual sales tax. Read what to check before you decide.',
     'taxLeftOut.personOnly':
       'Only a person can approve this sale. It leaves out the usual sales tax because the customer is marked as exempt, and a person has to check that the exemption covers these goods.',
+    'exemptTaxed.title':
+      'Sales tax for an exempt customer',
+    'exemptTaxed.line':
+      'line {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} is marked as exempt from sales tax ({certificate}), but this line has sales tax: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} is marked as exempt from sales tax ({certificate}), but these lines have sales tax: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. This line has sales tax: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} is marked as exempt from sales tax, but no certificate is recorded. These lines have sales tax: {lines}.',
+    'exemptTaxed.check':
+      'Is the certificate valid on the day of the sale and in this state, and does it cover these goods and what the customer buys them for? If so, the customer would pay too much: reject the sale and tell your agent which lines need no tax. If not, the tax is right.',
+    'exemptTaxed.checkBare':
+      'If the customer has no certificate for these goods, the tax is right. If they have one, reject the sale and give its details to your agent, and say which lines need no tax.',
+    'exemptTaxed.above':
+      'The customer is marked as exempt, but lines of this sale have sales tax. Read what to check before you decide.',
+    'exemptTaxed.aboveBatch':
+      'A sale in this batch has sales tax, but its customer is marked as exempt. Read what to check before you decide.',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',

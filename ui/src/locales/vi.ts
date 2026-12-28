@@ -11066,6 +11066,10 @@ export default language({
       "Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}, mà hóa đơn của nó đã trừ chiết khấu vào giá trị hàng. Hàng chưa có hóa đơn được trả trước, theo giá của phiếu nhập; sau đó đến hàng đã có hóa đơn, theo giá đã trừ chiết khấu:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} chưa có hóa đơn theo giá {rate}, {billed} đã có hóa đơn theo giá {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} chưa có hóa đơn theo giá {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} đã có hóa đơn theo giá {net}',
     'receiptDiscount.back':
       "{back} của khoản chiết khấu là trên hàng đã trả lại nhà cung cấp: khoản này nằm lại ở hàng đã nhận chưa có hóa đơn cho đến khi chứng từ trả lại hàng mua nhận lại số hàng đó.",
     'receiptDiscount.preview':
@@ -11644,6 +11648,26 @@ export default language({
       'Có đơn bán trong lô này không tính thuế bán hàng thường áp dụng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'taxLeftOut.personOnly':
       'Chỉ một người thật mới duyệt được đơn bán này. Đơn không tính thuế bán hàng thường áp dụng vì khách hàng được đánh dấu miễn thuế, và cần có người kiểm tra việc miễn thuế có áp dụng cho số hàng này không.',
+    'exemptTaxed.title':
+      'Có thuế bán hàng cho khách được miễn thuế',
+    'exemptTaxed.line':
+      'dòng {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} được đánh dấu miễn thuế bán hàng ({certificate}), nhưng các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} được đánh dấu miễn thuế bán hàng, nhưng chưa ghi giấy chứng nhận nào. Các dòng này có thuế bán hàng: {lines}.',
+    'exemptTaxed.check':
+      'Giấy chứng nhận có còn hiệu lực vào ngày bán và ở tiểu bang này không, và có áp dụng cho số hàng này và mục đích mua của khách không? Nếu có, khách sẽ phải trả thừa: hãy từ chối đơn bán và cho agent biết dòng nào không cần thuế. Nếu không, tính thuế là đúng.',
+    'exemptTaxed.checkBare':
+      'Nếu khách không có giấy chứng nhận cho số hàng này, tính thuế là đúng. Nếu có, hãy từ chối đơn bán, đưa thông tin của giấy cho agent và cho biết dòng nào không cần thuế.',
+    'exemptTaxed.above':
+      'Khách hàng được đánh dấu miễn thuế, nhưng có dòng trên đơn bán này tính thuế bán hàng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'exemptTaxed.aboveBatch':
+      'Có đơn bán trong lô này tính thuế bán hàng, nhưng khách hàng được đánh dấu miễn thuế. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',

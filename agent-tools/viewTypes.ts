@@ -1402,6 +1402,8 @@ export interface ApprovalView extends RulesView {
   exemptionMoved?: ExemptionMovedView;
   /** Issue 407: its lines without their item's usual tax. */
   taxLeftOut?: TaxLeftOutView;
+  /** Issue 407: its lines with sales tax, though it is exempt. Display only. */
+  exemptTaxed?: ExemptTaxedView;
   /** Issue 364: goods that go back, or went back before this bill. */
   goodsBack?: GoodsBackView;
   /** Issue 382: a foreign contractor's tax on a drafted payment. Display only. */
@@ -2805,6 +2807,17 @@ export interface ExemptionMovedView {
 }
 
 /**
+ * Issue 407 (United States): lines of an exempt sale that have sales tax all
+ * the same. Only while it waits, and display only.
+ */
+export interface ExemptTaxedView {
+  customer: string;
+  certificate: string | null;
+  /** `line` is 1-based. */
+  lines: { line: number; item: string; tax: string }[];
+}
+
+/**
  * Issue 407 (United States): lines of an exempt sale that have no tax, though
  * their item has a default one: only a person approves it. As the request
  * kept them, or as it is now.
@@ -3176,6 +3189,8 @@ export interface BatchView extends RulesView {
   } & ExemptionMovedView)[];
   /** Issue 407: as taxLeftOut, by document. */
   taxesLeftOut?: ({ schemaName: string; name: string } & TaxLeftOutView)[];
+  /** Issue 407: as exemptTaxed, by document. Display only. */
+  exemptsTaxed?: ({ schemaName: string; name: string } & ExemptTaxedView)[];
   /** Issue 364: as goodsBack, by document. Display only. */
   goodsBacks?: ({ schemaName: string; name: string } & GoodsBackView)[];
   /** Issue 382: as fctGoods, by journal entry. Display only. */

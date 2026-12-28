@@ -11828,6 +11828,10 @@ export default language({
       "Ten zwrot odesłał towary otrzymane z {receipt}, których faktura odjęła rabat od ich kosztu. Najpierw wróciły jednostki jeszcze niezafakturowane, po cenie z przyjęcia; potem zafakturowane, po cenie pomniejszonej o rabat:",
     'receiptDiscount.returnRow':
       "{item}: {unbilled} niezafakturowanych po {rate}, {billed} zafakturowanych po {net}",
+    'receiptDiscount.returnRowNotYet':
+      '{item}: {unbilled} niezafakturowanych po {rate}',
+    'receiptDiscount.returnRowBilled':
+      '{item}: {billed} zafakturowanych po {net}',
     'receiptDiscount.back':
       "{back} rabatu dotyczy jednostek już odesłanych do dostawcy: zostaje na towarach otrzymanych, a niezafakturowanych, aż faktura korygująca zakupu przyjmie je z powrotem.",
     'receiptDiscount.preview':
@@ -12451,6 +12455,26 @@ export default language({
       'Są tu sprzedaże bez zwykłego podatku od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'taxLeftOut.personOnly':
       'Tę sprzedaż może zatwierdzić tylko człowiek. Pomija zwykły podatek od sprzedaży, bo klient ma oznaczenie zwolnienia, a ktoś musi sprawdzić, czy zwolnienie obejmuje ten towar.',
+    'exemptTaxed.title':
+      'Podatek od sprzedaży dla klienta ze zwolnieniem',
+    'exemptTaxed.line':
+      'wiersz {line}, {item} ({tax})',
+    'exemptTaxed.factLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.factLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży ({certificate}), ale te wiersze mają podatek: {lines}.',
+    'exemptTaxed.bareLine':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Ten wiersz ma podatek: {lines}.',
+    'exemptTaxed.bareLines':
+      '{customer} ma oznaczenie zwolnienia z podatku od sprzedaży, ale nie zapisano zaświadczenia. Te wiersze mają podatek: {lines}.',
+    'exemptTaxed.check':
+      'Czy zaświadczenie jest ważne w dniu sprzedaży i w tym stanie oraz czy obejmuje ten towar i cel, w jakim klient go kupuje? Jeśli tak, klient zapłaciłby za dużo: odrzuć sprzedaż i powiedz agentowi, które wiersze mają być bez podatku. Jeśli nie, podatek jest prawidłowy.',
+    'exemptTaxed.checkBare':
+      'Jeśli klient nie ma zaświadczenia na ten towar, podatek jest prawidłowy. Jeśli je ma, odrzuć sprzedaż, podaj jego dane agentowi i powiedz, które wiersze mają być bez podatku.',
+    'exemptTaxed.above':
+      'Klient ma oznaczenie zwolnienia, ale są tu wiersze z podatkiem od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'exemptTaxed.aboveBatch':
+      'Jest tu sprzedaż z podatkiem od sprzedaży, choć klient ma oznaczenie zwolnienia. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',

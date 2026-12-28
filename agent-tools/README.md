@@ -2011,7 +2011,9 @@ What stops a tie comes from the core with its own code in `details.coreCode`: `J
   drafted from an order, a quote or a shipment. A line that says nothing keeps
   the default, as at the till. Only a person approves such a sale
   (`TAX_LEFT_OUT_NEEDS_PERSON`), and `taxLeftOut` on the approval names the
-  lines. An order, a quote, an imported or a recurring sale, and a draft older than
+  lines. While it waits, `exemptTaxed` names the lines of an exempt sale that do
+  have sales tax: display only, and a Delegate can approve them, as the books
+  have that tax as owed and a credit note puts it right. An order, a quote, an imported or a recurring sale, and a draft older than
   the customer's mark, still refuse `null` (`ITEM_DEFAULT_TAX_EXEMPT`) and say what
   to do. Not a 0% template: the sales tax report counts such a line as taxable
   (`exemptAtZero`), not as exempt; the draft's answer asks about one

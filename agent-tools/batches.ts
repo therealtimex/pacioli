@@ -331,7 +331,11 @@ import {
   exemptionStops,
   noteExemptions,
 } from './exemptionMoved';
-import { leftOutRefusal, taxLeftOutViews } from './taxLeftOut';
+import {
+  exemptTaxedViews,
+  leftOutRefusal,
+  taxLeftOutViews,
+} from './taxLeftOut';
 import { fctGoodsNote } from './fct/fctDraftNote';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
@@ -2378,6 +2382,16 @@ export async function describeBatch(
     name,
     ...v,
   }));
+  // Issue 407: as the single approval's exemptTaxed.
+  const taxedAll = [
+    ...(options.checkCurrent === true && batch.status === 'pending'
+      ? await exemptTaxedViews(fyo, items)
+      : []),
+  ].map(([name, v]) => ({
+    schemaName: ModelNameEnum.SalesInvoice as string,
+    name,
+    ...v,
+  }));
   // Issue 407: as the single approval's exemptionMoved.
   const exemptionsMoved: ({
     schemaName: string;
@@ -2500,6 +2514,11 @@ export async function describeBatch(
           ...(sale.nothingIn ? { nothingIn: sale.nothingIn } : {}),
         });
     }
+  // As on the page of one: not of a customer who isn't exempt any more.
+  const exemptsTaxed = taxedAll.filter(
+    ({ name }) =>
+      !exemptionsMoved.some((x) => x.name === name && x.kind === 'removed')
+  );
   // Issue 215: only these can be refused now though the request took them.
   const moved =
     (options.checkCurrent || options.checkDisabled) &&
@@ -2874,6 +2893,7 @@ export async function describeBatch(
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(exemptionsMoved.length ? { exemptionsMoved } : {}),
+    ...(exemptsTaxed.length ? { exemptsTaxed } : {}),
     ...(taxesLeftOut.length ? { taxesLeftOut } : {}),
     ...(elsewhere.size ? { postedElsewhere: elsewhere.size } : {}),
     ...(goodsBacks.length ? { goodsBacks } : {}),

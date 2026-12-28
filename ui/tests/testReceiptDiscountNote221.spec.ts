@@ -513,6 +513,58 @@ test('issue 358: with only a difference in price, nothing of Vietnamese rules', 
       }
 });
 
+test('issue 379: only the units there are, at a price one can read', async (t) => {
+  const back = (r: object) =>
+    ({
+      ...{ receipt: 'PREC-SYN-1', posted: true, kind: 'return', vat: true },
+      rows: [
+        {
+          ...{ ...row, units: 1, left: 0, discount: '0', inStock: '0' },
+          ...{ sold: '0', unbilled: 0, billed: 1, ...r },
+        },
+      ],
+    } as ReceiptDiscount);
+  const long = { rate: '105714.28571428571', net: '132000.00' };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const billed = await said(back(long), lang);
+    t.notOk(/105.?714/.test(billed), `${lang}: none that no bill was for`);
+    t.ok(/132.?000/.test(billed), 'the one that was invoiced');
+    const never = await said(back({ ...long, unbilled: 1, billed: 0 }), lang);
+    t.ok(/105.?714[.,]29(?!\d)/.test(never), 'two decimals more than đồng');
+    t.notOk(/132.?000/.test(never), 'and nothing of an invoiced one');
+    const both = await said(back({ ...long, unbilled: 1 }), lang);
+    t.ok(/105.?714[.,]29(?!\d)/.test(both) && /132.?000/.test(both), 'both');
+    t.notOk(/\{\w+\}|receiptDiscount\./.test(billed + never + both), lang);
+  }
+  t.match(
+    await said(back({ ...long, net: '0.012345' })),
+    /0\.012345/,
+    'a price that somebody typed stays exact'
+  );
+});
+
+test('issue 379: the page has no stock entry of no units and no value', async (t) => {
+  const page = path.resolve(__dirname, '../src/components/DocumentContent.vue');
+  const entries = async (rows: [number, string][]) =>
+    (
+      await renderSfc(page, {
+        snapshot: {
+          ...{ schemaName: 'PurchaseReceipt', name: 'PREC-SYN-2' },
+          stockLedgerEntries: rows.map(([quantity, value]) => ({
+            ...{ item: 'Synthetic tea', location: 'Shop', quantity, value },
+          })),
+        },
+        lines: false,
+      })
+    ).split('Synthetic tea').length - 1;
+  const its: [number, string][] = [
+    [-2, '-250000.00'],
+    [0, '-50000.00'],
+  ];
+  t.equal(await entries([[0, '0.00'], ...its]), 2, 'only those that say it');
+  t.equal(await entries([[0, '0.00']]), 0, 'no list of nothing');
+});
+
 test('issue 379: goods that went back at their own price', async (t) => {
   const back = (extra: object, rows: object[]) =>
     ({
