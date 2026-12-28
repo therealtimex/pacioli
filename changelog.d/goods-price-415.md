@@ -1,0 +1,8 @@
+### Fixed
+
+- **Goods go back to the supplier, and come in, at the price of their own line** (#415). If a bill has one item at two prices, Pacioli could draft the goods return, or the bill's next receipt, at the wrong one of them. The value of the stock was then wrong, and an amount stayed on goods received, not yet invoiced (3389 in Vietnam).
+  - **The return for a debit note** goes by the line that the debit note is for: also where the receipt was made from the bill and has VAT that you can't deduct or a discount in its prices, where the bill has other prices than the receipt, where the goods came in two deliveries, and where they go back in more than one trip.
+  - **The next receipt of a bill** that is delivered in parts has what hasn't come yet, at its own price. It could have the price of the line that had come already. The same goes for the receipt that Pacioli posts with a bill, if you have that turned on.
+  - **Nothing that is posted changes.** A goods return or receipt that is still a draft keeps its prices: have your agent discard it and draft it again.
+  - **You have posted a goods return at the wrong price?** Cancel it and have it drafted again for the same debit note; the stock and the account are then right. If some of the goods were sold or used since, the month is closed, or your accountant has made an entry for it already, don't cancel anything: ask your accountant first.
+  - **As before:** where the bill has other prices than the receipt, and other quantities or another order of its lines as well, Pacioli can't tell which line is which, and takes the last line's goods first. Look at how many go back at each price before you approve.

@@ -52,6 +52,8 @@ export interface SourceHead {
 
 export interface Source extends SourceHead {
   lines: SourceLine[];
+  /** Made from the invoice that the goods go back for. */
+  isOfBill?: boolean;
 }
 
 /** Whether a return is one of `except`. */
