@@ -1225,7 +1225,7 @@ function placed(
         period,
         way: x.way,
         vat: x.vat,
-        in: x.at === 'own' || x.at === 'supplementary' ? period : '',
+        in: x.at === 'cannot' ? '' : x.in ?? period,
         at: x.at,
       },
     ];
@@ -1234,6 +1234,9 @@ function placed(
 }
 
 /**
+ * `record` is the return for the later period, not the one filed later: a
+ * document belongs on its own period's.
+ *
  * What two returns have by the owner's answers isn't gone from the books: it
  * was deducted, or declared, twice.
  */
@@ -1263,7 +1266,8 @@ function onTwo(causes: Cause[], every: LateItem[], filed: FiledReturns) {
         document: x.of,
         first: first.period,
         record,
-        credit: by ? lineOr0(by.last, '43') : ZERO,
+        // One that isn't recorded: nobody knows whether it had a credit.
+        ...(by ? { credit: lineOr0(by.last, '43') } : {}),
       });
     }
     return amount > ZERO ? [...out, { ...c, amount }] : out;

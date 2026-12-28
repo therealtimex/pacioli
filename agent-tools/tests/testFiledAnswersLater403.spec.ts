@@ -73,7 +73,8 @@ async function begin(t: test.Test, line: Line) {
     way: d.way,
     vat: M(n),
   });
-  const place = (d: Any, at: string) => ({
+  const place = (d: Any, at: string, by?: string) => ({
+    ...(by ? { in: by } : {}),
     of: d.of,
     period: d.period,
     way: d.way,
@@ -144,19 +145,25 @@ for (const line of ['38', '37'] as const) {
     const s = await begin(t, line);
     await s.late(3, '2026-07-10');
     const { docs } = await s.read('2026-08');
-    const said = (at: string) =>
-      s.say({ period: '2026-08', places: [s.place(docs[0], at)] });
-    for (const [at, on] of [
+    const said = (at: string, by?: string) =>
+      s.say({ period: '2026-08', places: [s.place(docs[0], at, by)] });
+    for (const [at, on, by] of [
       ['own', '2026-07 own'],
-      ['unrecorded', ' unrecorded'],
+      ['unrecorded', '2026-08 unrecorded', '2026-08'],
       ...(bill ? [['cannot', ' cannot']] : []),
     ]) {
-      ok(t, await said(at), at);
+      ok(t, await said(at, by), at);
       const r = await s.read('2026-08');
       t.deepEqual([r.named, r.on], [0, [[0, on]]], at);
       ok(t, await said('open'), 'taken back');
       t.equal((await s.read('2026-08')).named, 3, 'named again');
     }
+    for (const [by, why] of [
+      [undefined, /Give the period/],
+      ['2026-07', /is recorded: say what/],
+      ['2026-06', /can't have a document of 2026-07/],
+    ] as const)
+      t.match((await said('unrecorded', by)).payload?.error, why);
     if (!bill) t.match((await said('cannot')).payload?.error, /isn't a bill/);
     t.match(
       (await said('supplementary')).payload?.error,
@@ -228,7 +235,41 @@ for (const line of ['38', '37'] as const)
       )
     );
     t.notOk(/don’t have any more/.test(r.text), r.text);
+    t.match(r.text, /Look at both returns first: .* change your answer/);
   });
+
+test('403 later: the return for the later month was too low', async (t) => {
+  // July has 50 to pay, and its bill of 3 is in August's [38].
+  const c = await company(MONTHLY);
+  await c.sell(50, '2026-07-02');
+  const save = async (period: string, f: Any, more: Any = {}) =>
+    ok(t, await file(c, period, f, more), period);
+  await save('2026-07', { '40': 50, '43': 0 });
+  await c.buy([[30, 1, '6422']], '2026-07-10');
+  await save('2026-08', { '40': 0, '43': 3, '38': 3 });
+  // Its own return has it as well, and that was recorded after August's.
+  await save(
+    '2026-07',
+    { '40': 47, '43': 0 },
+    { kind: 'supplementary', record: 1, filedOn: '2026-09-25' }
+  );
+  const x = (await c.read('2026-09')).issue('FILED_LATER');
+  t.equal(Number(x?.periods[0].against), 3e6, 'too much was deducted');
+  t.match(x?.message, /deducted twice.*supplementary return for 2026-08/);
+  t.notOk(/supplementary return for 2026-07/.test(x?.message), 'July is right');
+});
+
+test('403 later: a return that is recorded after the answer', async (t) => {
+  const s = await begin(t, '38');
+  await s.late(3, '2026-07-10');
+  const [d] = (await s.read('2026-08')).docs;
+  const places = [s.place(d, 'unrecorded', '2026-08')];
+  ok(t, await s.say({ period: '2026-08', places }), 'on August’s');
+  t.equal((await s.read('2026-09')).named, 0, 'nothing is left');
+  // Recorded with nothing in [38]: it doesn't have it.
+  await s.month('2026-08', 0);
+  t.equal((await s.read('2026-09')).named, 3, 'named again');
+});
 
 test('403 later: only the owner’s own word counts', async (t) => {
   const s = await begin(t, '38');

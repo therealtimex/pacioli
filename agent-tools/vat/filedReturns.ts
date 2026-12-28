@@ -440,8 +440,9 @@ function placesOf(later: LaterAnswer[], all: FiledReturn[]): HeldPlace[] {
   for (const x of later.flatMap(({ places }) => places))
     last.set(JSON.stringify([x.of, x.way]), x);
   return [...last.values()].filter(
-    ({ at, root, period }) =>
+    ({ at, root, period, in: by }) =>
       at !== 'open' &&
+      !all.some((x) => x.period === by) &&
       (root === undefined ||
         all.some(
           (x) => x.period === period && x.standing.some((r) => r.root === root)

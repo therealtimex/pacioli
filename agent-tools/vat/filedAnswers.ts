@@ -77,7 +77,8 @@ export const ANSWER_VAT_FILED = 'answer_vat_filed';
  * Which return has a document, where no [37] or [38] does:
  * - `own`: its own period's, in the ordinary lines, as first filed;
  * - `supplementary`: a supplementary return for its own period;
- * - `unrecorded`: a filed return that isn't recorded in Pacioli;
+ * - `unrecorded`: a filed return that isn't recorded in Pacioli, by its
+ *   period; it ends once that one is recorded;
  * - `none`: none of the returns that were recorded when it was said;
  * - `cannot`: a bill's VAT that can't be deducted at all;
  * - `open`: an earlier answer is taken back.
@@ -99,6 +100,8 @@ export interface AnswerPlace {
   at: PlaceAt;
   /** For `own` and `supplementary`: that period's record of then. */
   root?: number;
+  /** For `unrecorded`: the period of that return. */
+  in?: string;
 }
 /** [37] and [38] of a return that was recorded when `none` was said. */
 export interface SeenReturn {
@@ -126,14 +129,17 @@ export function laterAnswerIn(detail: unknown): LaterAnswer | null {
   const seen = Array.isArray(x.seen) ? (x.seen as SeenReturn[]) : [];
   const places = (Array.isArray(x.places) ? x.places : []).flatMap(
     (p: unknown): HeldPlace[] => {
-      const { at, root } = (p ?? {}) as Record<string, unknown>;
+      const { at, root, in: by } = (p ?? {}) as Record<string, unknown>;
       const part = partOf(p);
-      return part && (PLACES as readonly unknown[]).includes(at)
+      return part &&
+        (PLACES as readonly unknown[]).includes(at) &&
+        (at === 'unrecorded') === (typeof by === 'string' && PERIOD.test(by))
         ? [
             {
               ...part,
               at: at as PlaceAt,
               ...(typeof root === 'number' ? { root } : {}),
+              ...(at === 'unrecorded' ? { in: String(by) } : {}),
               seen,
             },
           ]

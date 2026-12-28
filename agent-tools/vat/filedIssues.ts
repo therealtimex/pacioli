@@ -126,9 +126,24 @@ const W: Record<string, Words> = {
     pl: '{amount} za {period} odliczono dwa razy: {document} jest w deklaracji za {first} i ponownie w deklaracji za {record}.',
   },
   both37: {
-    en: '{amount} for {period} was declared twice: {document} is on the return for {first} and again on the return for {record}. Ask your accountant about [38] of the return being made.',
-    vi: '{amount} của kỳ {period} đã được khai hai lần: {document} có trên tờ khai kỳ {first} và lại có trên tờ khai kỳ {record}. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
-    pl: '{amount} za {period} wykazano dwa razy: {document} jest w deklaracji za {first} i ponownie w deklaracji za {record}. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+    en: '{amount} for {period} was declared twice: {document} is on the return for {first} and again on the return for {record}.',
+    vi: '{amount} của kỳ {period} đã được khai hai lần: {document} có trên tờ khai kỳ {first} và lại có trên tờ khai kỳ {record}.',
+    pl: '{amount} za {period} wykazano dwa razy: {document} jest w deklaracji za {first} i ponownie w deklaracji za {record}.',
+  },
+  both37Then: {
+    en: 'Ask your accountant about [38] of the return being made.',
+    vi: 'Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+    pl: 'Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+  },
+  lookAtBoth: {
+    en: 'Look at both returns first: if one of them doesn’t have it, change your answer on the VAT return page.',
+    vi: 'Trước hết hãy xem lại cả hai tờ khai: nếu một tờ khai không có khoản này, hãy sửa câu trả lời trên trang tờ khai thuế GTGT.',
+    pl: 'Najpierw sprawdź obie deklaracje: jeśli w jednej z nich tego nie ma, zmień odpowiedź na stronie deklaracji VAT.',
+  },
+  recordUnknown: {
+    en: 'That return was too low, or its credit too high: ask your accountant soon.',
+    vi: 'Tờ khai đó đã khai thiếu, hoặc số thuế chuyển kỳ sau cao hơn thực tế: hãy sớm hỏi kế toán.',
+    pl: 'Tamta deklaracja była za niska albo jej nadwyżka za wysoka: jak najszybciej zapytaj księgowego.',
   },
   noDong: {
     en: 'The VAT of {documents} for {period} isn’t known in đồng, so it is in no amount here. Ask your accountant which return it belongs on.',
@@ -413,12 +428,19 @@ function bothSaid(x: FiledLater, c: Cause): Said[] {
   };
   const { amount } = c;
   return c.way === 'favour'
-    ? [said(W.both37, names, { amount })]
+    ? [
+        said(W.both37, names, { amount }),
+        said(W.lookAtBoth, {}),
+        said(W.both37Then, {}),
+      ]
     : [
         said(W.both38, names, { amount }),
-        said((c.credit ?? ZERO) >= amount ? W.recordCredit : W.recordTooLow, {
-          record,
-        }),
+        said(W.lookAtBoth, {}),
+        c.credit === undefined
+          ? said(W.recordUnknown, {})
+          : said(c.credit >= amount ? W.recordCredit : W.recordTooLow, {
+              record,
+            }),
       ];
 }
 

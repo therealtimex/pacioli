@@ -11,6 +11,7 @@ import { formatUnits } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
+import { vatPeriod } from '../tools/taxPeriod';
 import {
   ANSWER_VAT_FILED,
   AnswerPlace,
@@ -52,6 +53,8 @@ export const vatAnsweredInput = s.object({
           period: s.string({ min: 7, max: 7 }),
           way: s.enum(['favour', 'against'] as const),
           at: s.enum(PLACES),
+          /** For `unrecorded`: the period of that return. */
+          in: s.optional(s.nullable(s.string({ min: 7, max: 7 }))),
         }),
         { max: 500 }
       )
@@ -63,7 +66,15 @@ export interface VatAnsweredInput {
   period: string;
   record?: number | null;
   answers?: Partial<Record<AskedLine, unknown[] | null>> | null;
-  places?: { of: string; period: string; way: Way; at: PlaceAt }[] | null;
+  places?:
+    | {
+        of: string;
+        period: string;
+        way: Way;
+        at: PlaceAt;
+        in?: string | null;
+      }[]
+    | null;
 }
 
 const refuse = (
@@ -100,7 +111,26 @@ function checkedPlace(
     vat: its.vat.replace(/\.\d+$/, ''),
     at: x.at,
   };
-  if (x.at === 'open' || x.at === 'unrecorded') return place;
+  if (x.at === 'open') return place;
+  if (x.at === 'unrecorded') {
+    if (!x.in)
+      throw refuse('places', 'Give the period of the return that has it.');
+    // Neither before the document's own period, nor one that isn't over.
+    const by = vatPeriod(x.in);
+    if (by.toDate < vatPeriod(x.period).fromDate || by.toDate >= g.today)
+      throw refuse(
+        'places',
+        `A return for ${x.in} can't have a document of ${x.period}.`
+      );
+    if ([...g.filed.all, g.record].some((r) => r?.period === x.in))
+      throw refuse(
+        'places',
+        `The return for ${x.in} is recorded: say what its [37] or [38] was for.`,
+        'CONFLICT',
+        { reason: 'RETURN_IS_RECORDED', period: x.in }
+      );
+    return { ...place, in: x.in };
+  }
   if (x.at === 'none' || x.at === 'cannot') {
     if (x.at === 'cannot' && !x.of.startsWith('PurchaseInvoice/'))
       throw refuse(
