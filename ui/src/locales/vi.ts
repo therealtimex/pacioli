@@ -4031,9 +4031,9 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Lượt bán tại quầy thì không hủy được. Nếu chưa hết kỳ khai thuế, hãy nhận trả lại tại quầy rồi nhập lại lượt bán đó. Nếu đã hết kỳ, hãy hỏi kế toán.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào, bổ sung trước khi nộp và tính lại chỉ tiêu [40] và [43]. Sau đó hãy ghi nhận tờ khai đúng như bạn đã nộp, để tờ khai kỳ sau bắt đầu từ chỉ tiêu [43] của nó.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một thuế suất 10%, 8% hoặc 5% ghi vào thuế GTGT bán ra, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
+      'Các hóa đơn bán này dùng mẫu thuế riêng của công ty, và mẫu không cho biết chúng thuộc chỉ tiêu nào, nên tờ khai này chưa tính: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một thuế suất 10%, 8% hoặc 5% ghi vào thuế GTGT bán ra, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào, bổ sung trước khi nộp và tính lại chỉ tiêu [40] và [43]. Sau đó hãy ghi nhận tờ khai đúng như bạn đã nộp, để tờ khai kỳ sau bắt đầu từ chỉ tiêu [43] của nó.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế riêng của công ty nên tờ khai này chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Mẫu chỉ rõ khi có đúng một dòng ghi thuế vào 33311, ngay hoặc khi khách hàng thanh toán hóa đơn, thuế suất 10%, 8% hoặc 5%, trong đó 8% chỉ vào những ngày được áp dụng. Các hóa đơn này đã đúng trên sổ, nên đừng hủy. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
@@ -4084,6 +4084,10 @@ export default language({
       'Các chứng từ trả lại hàng mua này ghi giảm thuế GTGT trên hóa đơn của các nhà thầu nước ngoài mà bạn không nộp thay thuế GTGT: {vat}. Số này được trừ khỏi [24] và [25]. Điều đó chỉ đúng nếu bạn đã khấu trừ thuế của các hóa đơn đó. Nếu không chắc, hãy hỏi kế toán.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Chỉ tiêu [22] lấy từ sổ sách của bạn. Trong đó có thể vẫn còn thuế GTGT trên hóa đơn trước tháng 7/2026 của nhà thầu nước ngoài mà Pacioli không tính vào chỉ tiêu [24]: tối đa {vat}. Nếu bạn đã nộp tờ khai cho kỳ liền trước, hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Chỉ tiêu [22] lấy từ sổ sách của bạn, và tờ khai này không đọc tài khoản {account}. Nếu số thuế ghi ở đó trước kỳ này là thuế GTGT của hàng bán ra thì [22] cao hơn số đúng tối đa {vat}. Bạn đã nộp tờ khai kỳ liền trước, trong đó có số thuế này? Hãy dùng chỉ tiêu [43] của tờ khai lần đầu của kỳ đó, kể cả khi bằng 0. Nếu tờ khai đã nộp không có số thuế này thì chỉ tiêu [43] của nó quá cao và có thể còn thiếu thuế của kỳ đó: hãy hỏi kế toán sớm, trước khi nộp tờ khai này. Nếu bạn chưa nộp tờ khai kỳ đó thì hãy làm tờ khai đó trước.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_FILED':
+      'Tờ khai bạn đã ghi nhận cho {period} có thể chưa có {vat} thuế GTGT của hàng bán ra, ghi ở tài khoản {account}. Tờ khai bạn đã nộp có số thuế này chưa? Nếu có thì bạn không phải làm gì. Nếu chưa thì chỉ tiêu [43] của tờ khai đó, tức là chỉ tiêu [22] ở đây, quá cao, hoặc kỳ đó còn thiếu thuế: hãy hỏi kế toán sớm, trước khi nộp tờ khai này.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Bạn đã giữ lại {amount} thuế GTGT của nhà thầu nước ngoài mà đầu kỳ này không có trên 1331. Tờ khai của các tháng đó có khấu trừ số thuế này, nên Pacioli cộng vào chỉ tiêu [22]. Như vậy chỉ đúng nếu bạn đã nộp các tờ khai đó với số thuế này ở chỉ tiêu [24]. Nếu bạn chỉ chọn nhà thầu cho tờ khai thuế GTGT sau khi đã nộp, hãy dùng chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
@@ -6714,6 +6718,8 @@ export default language({
     'vat.noAccount.purchase': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu vào từ tài khoản có số hiệu 1331, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
     'vat.noAccount.books': 'Xem các tài khoản trong Bảng cân đối số phát sinh',
     'vat.elsewhere': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê hoặc nộp tờ khai. Nếu đúng, hãy cộng số này vào thuế GTGT, ở đây và trên tờ khai, không cộng vào giá trị chưa có thuế.',
+    'vat.elsewhereInCost': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê. Bạn không được khấu trừ thuế GTGT. Vì vậy, nếu đây là thuế GTGT thì phải tính vào chi phí hoặc giá gốc của hàng đã mua, không để ở tài khoản này.',
+    'vat.elsewhereInCostSome': 'Bạn không được khấu trừ thuế GTGT của {invoices}. Vì vậy, nếu đây là thuế GTGT thì phần của các hóa đơn đó phải tính vào chi phí hoặc giá gốc của hàng đã mua, không để ở tài khoản này.',
     'vat.inCostAll': 'Công ty không được khấu trừ khoản thuế GTGT này. Thuế đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostSome': 'Công ty không được khấu trừ {amount} trong số thuế GTGT này. Khoản đó đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostRow': 'đã tính vào chi phí hoặc giá gốc',
@@ -6982,6 +6988,17 @@ export default language({
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.unverifiedTill':
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
+    'oldFigures.line':
+      'Các số liệu này có thể đã cũ. Hãy đọc lại để xem số liệu mới nhất.',
+    'oldFigures.cue': 'Số liệu có thể đã cũ',
+    'oldFigures.again': 'Đọc lại',
+    'oldFigures.read': 'Vừa đọc lại xong.',
+    'oldFigures.failed': 'Pacioli không trả lời. Các số liệu vẫn như trước.',
+    'oldFigures.typed.title': 'Bỏ những gì bạn đã nhập và đọc lại?',
+    'oldFigures.typed.what':
+      'Những gì bạn đã nhập trên trang này mà chưa lưu sẽ mất khi trang được đọc lại. Các bộ lọc của trang cũng có thể trở về ban đầu.',
+    'oldFigures.typed.keep': 'Tiếp tục nhập',
+    'oldFigures.typed.go': 'Bỏ phần đã nhập và đọc lại',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':

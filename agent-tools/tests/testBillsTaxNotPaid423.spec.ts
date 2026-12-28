@@ -7,12 +7,13 @@
  */
 import test from 'tape';
 import { parseCalendarDate } from 'utils/dates';
-import { Any, closeAll, make } from './vatCompany287';
-import { notPaidAt, updatedAt } from './vatReturnMoment';
+import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
+import { Any, closeAll, group, make } from './vatCompany287';
+import { at, notPaidAt, updatedAt } from './vatReturnMoment';
 
 const OUT = '33311 - Thuế cũ ra';
 const IN = '1331 - Thuế cũ vào';
-type Rows = [account: string, rate: number][];
+type Rows = [account: string, rate: number, onPayment?: string][];
 const S: Rows = [
   ['1331', 10],
   ['OUT', -10],
@@ -24,8 +25,8 @@ const BOTH: Rows = [
 const PLAIN: Rows = [['1331', 10]];
 
 /** A company with the two old accounts, and `bill` with a line per template. */
-async function company(kind = 'tt133', setup: Any = {}) {
-  const c: Any = await make(kind as Any, undefined, false, setup);
+async function company(kind = 'tt133', setup: Any = {}, settings?: Any) {
+  const c: Any = await make(kind as Any, settings, false, setup);
   const { fyo } = c;
   const all = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'isGroup', 'parentAccount', 'rootType'],
@@ -44,7 +45,7 @@ async function company(kind = 'tt133', setup: Any = {}) {
         accountType: 'Tax',
       })
       .sync();
-  const at = (n: string) =>
+  const account = (n: string) =>
     n === 'OUT'
       ? OUT
       : n === 'IN'
@@ -67,12 +68,16 @@ async function company(kind = 'tt133', setup: Any = {}) {
       await fyo.doc
         .getNewDoc('Tax', {
           name: tax,
-          details: rows.map(([a, rate]) => ({ account: at(a), rate })),
+          details: rows.map(([a, rate, later]) => ({
+            account: account(a),
+            rate,
+            ...(later ? { payment_account: account(later) } : {}),
+          })),
         })
         .sync();
       items.push({
         item: 'Dịch vụ',
-        account: at('642'),
+        account: account('642'),
         quantity: 1,
         rate: fyo.pesa(price),
         tax,
@@ -80,7 +85,7 @@ async function company(kind = 'tt133', setup: Any = {}) {
     }
     const doc = fyo.doc.getNewDoc('PurchaseInvoice', {
       party: 'NCC',
-      account: at('331'),
+      account: account('331'),
       date: parseCalendarDate(day),
       items,
       ...more,
@@ -99,7 +104,7 @@ async function company(kind = 'tt133', setup: Any = {}) {
     return back as Any;
   };
   const list = async (month = '09') => {
-    const { rows, total } = await c.read('get_vat_invoice_list', {
+    const { rows, total, vatElsewhere } = await c.read('get_vat_invoice_list', {
       kind: 'purchase',
       fromDate: `2026-${month}-01`,
       toDate: `2026-${month}-30`,
@@ -107,6 +112,9 @@ async function company(kind = 'tt133', setup: Any = {}) {
     return {
       rows: rows.map((r: Any) => [Number(r.net), Number(r.vat)]),
       net: Number(total.net),
+      vat: Number(total.vat),
+      elsewhere: (vatElsewhere?.invoices ?? []).map((r: Any) => Number(r.vat)),
+      note: vatElsewhere?.note,
     };
   };
   const vatReturn = async (month = '09') => {
@@ -139,6 +147,23 @@ const CASES: [
     1e6,
     [1e6, 1e5],
     [[MAY, 1e5]],
+  ],
+  [
+    'VAT that goes to 1331 on payment, the debt on an old account',
+    [
+      [
+        [
+          ['1388', 10, '1331'],
+          ['OUT', -10],
+        ],
+      ],
+    ],
+    1e6,
+    [1e6, 1e5],
+    [
+      ['BILLS_VAT_HELD', 1e5],
+      [MAY, 1e5],
+    ],
   ],
   [
     'half of it owed',
@@ -401,6 +426,108 @@ test('a household has the price in its list too', async (t) => {
   t.end();
 });
 
+test('VAT in the cost: the price, and no word on what is owed', async (t) => {
+  const c = await company('micro', {}, group(1));
+  await c.bill([[S]], '2026-08-05');
+  await c.bill(
+    [
+      [
+        [
+          ['1331', 8],
+          ['IN', 2],
+        ],
+      ],
+    ],
+    '2026-08-06'
+  );
+  // Held on an old account until payment: VAT too, and not what is owed.
+  await c.bill(
+    [
+      [
+        [
+          ['IN', 10, '1331'],
+          ['OUT', -10],
+        ],
+      ],
+    ],
+    '2026-08-07'
+  );
+  const { rows, elsewhere, note } = await c.list('08');
+  t.deepEqual(
+    rows,
+    [
+      [1_000_000, 100_000],
+      [1_000_000, 80_000],
+      [1_000_000, 100_000],
+    ],
+    'each has its price, also with tax on the old 1331'
+  );
+  t.deepEqual(elsewhere, [20_000], 'which is named');
+  t.ok(
+    note.includes("can't deduct its VAT: so if this is VAT, it belongs in") &&
+      !note.includes('return is filed'),
+    'with where it belongs, and no word of a return'
+  );
+  const list = await getVatInvoiceList(c.fyo, {
+    kind: 'purchase',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  });
+  t.equal(list.mayOwe, undefined, 'nothing is deducted, so nothing is asked');
+  t.end();
+});
+
+test('VAT in the cost until August, deducted from September: each bill by its own', async (t) => {
+  const c = await company('micro', {}, group(1));
+  const rows: Rows = [
+    ['1331', 8],
+    ['IN', 2],
+  ];
+  const first = await c.bill([[rows]], '2026-08-05');
+  await c.set(group(3, '2026-09-01'));
+  const second = await c.bill([[rows]], '2026-09-05');
+  const { vatElsewhere } = await c.read('get_vat_invoice_list', {
+    kind: 'purchase',
+    fromDate: '2026-08-01',
+    toDate: '2026-09-30',
+  });
+  t.deepEqual(
+    vatElsewhere.invoices.map((r: Any) => [r.invoice, r.vatInCost ?? false]),
+    [
+      [first.name, true],
+      [second.name, false],
+    ]
+  );
+  t.ok(
+    vatElsewhere.note.includes(`can't deduct the VAT of ${first.name}:`) &&
+      !vatElsewhere.note.includes(second.name) &&
+      vatElsewhere.note.includes('or the return is filed'),
+    'only the first belongs in the cost'
+  );
+  t.end();
+});
+
+test('each line has its own VAT beside one that is owed on 33311', async (t) => {
+  const own: Rows = [
+    ['1331', 10],
+    ['33311', -10],
+  ];
+  const c = await company();
+  await c.bill([[[['1331', 8]], 3_000_000], [own, 2_000_000], [[['IN', 10]]]]);
+  const { rows, net, vat, elsewhere } = await c.list();
+  t.deepEqual(
+    rows,
+    [
+      [3_000_000, 240_000],
+      [2_000_000, 200_000],
+      [1_000_000, 0],
+    ],
+    'by template'
+  );
+  t.deepEqual([net, vat, elsewhere], [6_000_000, 440_000, [100_000]]);
+  t.end();
+});
+
 test('a period shown before the update says what changed', async (t) => {
   const c = await company();
   const doc = await c.bill([[S]]);
@@ -452,6 +579,18 @@ test('a period shown before the update says what changed', async (t) => {
     'a file older than issue 289 has it among its changes'
   );
   t.notOk(both.issue('BILLS_PRICE_ANEW'), 'and not twice');
+  t.end();
+});
+
+test('a bill entered before the update, of a month after it', async (t) => {
+  const c = await company();
+  // Its file had the rules of issue 289 from the start.
+  await updatedAt(c.fyo, '2026-07-01T05:00:00.000Z');
+  await at('2026-07-20T05:00:00.000Z', () => c.bill([[S]]));
+  await notPaidAt(c.fyo, '2026-10-02T05:00:00.000Z');
+  t.ok((await c.vatReturn()).issue('BILLS_PRICE_ANEW'), 'shown before it');
+  await notPaidAt(c.fyo, '2026-08-01T05:00:00.000Z');
+  t.notOk((await c.vatReturn()).issue('BILLS_PRICE_ANEW'), 'never shown');
   t.end();
 });
 

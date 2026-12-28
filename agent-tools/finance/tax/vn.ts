@@ -422,7 +422,7 @@ const above = (v: Units) => (v > ZERO ? v : ZERO);
 const NO_TAX_ACCOUNT =
   'Pacioli finds the tax accounts by their number in the chart, and this one isn’t there';
 const NOT_READ =
-  'Pacioli reads VAT from the accounts with the numbers 33311 and 133, and this tax is on another one';
+  'Pacioli reads VAT on sales only from the account with exactly the number 33311, and VAT on bills from the accounts under 133, and this tax is on another one';
 
 const taxAccountsNotFound = (numbers: string[]) =>
   `The calendar can’t see all of the company’s tax: Pacioli finds the tax accounts by their number, and the chart has no account with the number ${numbers.join(
@@ -432,7 +432,7 @@ const taxAccountsNotFound = (numbers: string[]) =>
 const taxElsewhere = (accounts: string[]) =>
   `Invoices put tax on ${accounts.join(
     ', '
-  )}, and the calendar doesn’t read it: it reads VAT from the accounts with the numbers 33311 and 133. What stands there can be VAT that is owed or can be deducted. Tell the Human the accounts and their balances, and have the accountant say what it is.`;
+  )}, and the calendar doesn’t read it: it reads VAT on sales only from the account with exactly the number 33311, and VAT on bills from the accounts under 133. What stands there can be VAT that is owed or can be deducted. Tell the Human the accounts and their balances, and have the accountant say what it is.`;
 /** Of what an entry pays and corrects, this much: from the payment first. */
 const dayAfter = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
@@ -502,7 +502,8 @@ export async function vietnam(
   // settled. [40] and [24] count it on the invoice's own date, so the
   // ledger reads count the tax rows held for 33311 and 1331 with them. The
   // rows, not the account: 1388 holds other receivables too (issue 291).
-  const heldRows = (await heldTaxRows(fyo)).filter(
+  const allHeld = await heldTaxRows(fyo);
+  const heldRows = allHeld.filter(
     (r) => r.releasedTo === out || inputs.includes(r.releasedTo)
   );
   /** Debit less credit of the held rows dated in `from`..`to`. */
@@ -577,11 +578,12 @@ export async function vietnam(
       );
   }
   // The numbers can be on newer accounts, with the invoices' tax still on the
-  // ones without.
+  // ones without. VAT on sales can also be on an account below 33311.
   const elsewhere = await unreadTaxAccounts(
     fyo,
     asOf,
-    new Set([...(out ? [out] : []), ...inputs])
+    new Set([...(out ? [out] : []), ...inputs]),
+    allHeld
   );
   if (elsewhere.length && out && inp) {
     const accounts = elsewhere.map((e) => e.account);

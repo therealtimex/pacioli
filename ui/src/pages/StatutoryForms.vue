@@ -758,7 +758,8 @@ const readingText = (r: { question: string; words: { local: string; en: string }
     : session.lang === 'en' || !READING_KEYS[r.question]
     ? r.words.en
     : t(`forms.interim.reading.${READING_KEYS[r.question]}`);
-const form = useLoad(async () => {
+const form = useLoad(readForm, undefined, { figures: true });
+async function readForm() {
   const f = chosen.value;
   if (!f || f.id === GSTR1_ID) return null;
   if (interimOff.value) return null;
@@ -776,7 +777,7 @@ const form = useLoad(async () => {
     if (words) throw new Error(words);
     throw err;
   }
-});
+}
 // Issue 284: something can be posted while the form is open. The figures only:
 // what is typed or ticked on the page is its own, and stays.
 useLookAgain(

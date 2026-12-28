@@ -15,6 +15,7 @@ import * as cashiers from './cashiers';
 import * as einvoice from './einvoice';
 import * as companies from './companies';
 import * as booksCheck from './booksCheck';
+import * as booksMark from './booksMark';
 import * as noteTotals from './noteTotals';
 import * as openAmounts from './openAmounts';
 import * as companyCopy from './companyCopy';
@@ -37,6 +38,8 @@ export function registerRoutes(router: Router) {
   agentAccess.register(router);
   // Issue 376: this company file is a copy, or the books.
   booksCheck.register(router);
+  // Issue 284: whether the figures of an open page may be old.
+  booksMark.register(router);
   noteTotals.register(router);
   openAmounts.register(router);
   companyCopy.register(router);

@@ -15,6 +15,13 @@ const src = path.join(root, 'ui/src');
 const navBar = path.join(src, 'components/NavBar.vue');
 const reports = path.join(src, 'pages/Reports.vue');
 const lists = path.join(src, 'pages/Lists.vue');
+/**
+ * Issue 284: a page's title brings the line that its figures may be old, and
+ * that one the API, whose module imports the router and so every page.
+ */
+const mocks = {
+  'lib/useApi': { api: {}, token: () => 'k', handleError: String },
+};
 
 const nodes = (n: TestNode | null | undefined) => (n ? allNodes(n) : []);
 const flat = (n: TestNode | null | undefined) =>
@@ -59,7 +66,7 @@ async function reached() {
     [reports, '/reports'],
     [lists, '/lists'],
   ] as const) {
-    const p = await mountPage(file, { route });
+    const p = await mountPage(file, { route, mocks });
     for (const h of hrefs(p.byTest('section-page')[0])) out.add(h);
     p.unmount();
   }
@@ -216,7 +223,7 @@ test('vn12 piece 7: Reports’ address is the accountant’s page for these owne
     ['c-corp', 'c-corp', {}, 'United States'],
   ] as const) {
     await as(type, who as Who, country);
-    const page = await mountPage(reports, { route: '/reports' });
+    const page = await mountPage(reports, { route: '/reports', mocks });
     const bar = await mountPage(navBar, { route: '/' });
     seen[name] = [
       flat(nodes(page.root).find((n) => n.tag === 'h1')),
@@ -287,7 +294,7 @@ test('vn12 piece 7: every page on the accountant’s page is under a heading, wi
     const ses = await as(kind);
     for (const { code, messages } of LANGUAGES) {
       ses.session.lang = code as never;
-      const page = await mountPage(reports, { route: '/reports' });
+      const page = await mountPage(reports, { route: '/reports', mocks });
       await settle();
       // The section's links (the header's "New journal entry" button, Product/UX
       // follow-up, has no line of its own).

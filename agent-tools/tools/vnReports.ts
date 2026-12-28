@@ -39,7 +39,7 @@ import { listedImports } from '../vat/customsList';
 import type { ListedImports } from '../viewTypes';
 import { filedReturns } from '../vat/filedReturns';
 import { vatMethodNotSaved } from '../vatMethod';
-import { mayBeVat } from '../vatReturnSides';
+import { mayBeSalesVat, mayBeVat } from '../vatReturnSides';
 
 /** The refusal's reason; the page has its own words for it. */
 export const VAT_LIST_NO_ACCOUNT = 'VAT_LIST_NO_ACCOUNT';
@@ -237,10 +237,27 @@ function refuseWithoutVatAccount(
 }
 
 /** Tax on an account that the list doesn't read: named, in neither column. */
-const vatElsewhereNote = (accounts: string[]) =>
+const vatElsewhereNote = (
+  sales: boolean,
+  accounts: string[],
+  inCost: string[],
+  all: boolean
+) =>
   `These invoices have tax on ${accounts.join(
     ', '
-  )}, and this list doesn't read VAT from there: it finds the VAT accounts by their number. That tax is in none of the list's figures: not in the VAT, and not in the amount before tax. A number that is only part of an account's name doesn't count. Tell the Human the invoices and the amounts, and have the accountant say whether it is VAT, before the list is used or the return is filed. Don't cancel or correct one before that.`;
+  )}, and this list doesn't read VAT from there: it reads ${
+    sales
+      ? 'VAT on sales only from the account with exactly the number 33311'
+      : 'VAT on bills only from the accounts under 133, by their number'
+  }. That tax is in none of the list's figures: not in the VAT, and not in the amount before tax. A number that is only part of an account's name doesn't count. Tell the Human the invoices and the amounts, and have the accountant say whether it is VAT, before the list is used${
+    all ? '' : ' or the return is filed'
+  }. Don't cancel or correct one before that.${
+    inCost.length
+      ? ` The company can't deduct ${
+          all ? 'its VAT' : `the VAT of ${inCost.join(', ')}`
+        }: so if this is VAT, it belongs in the cost of what was bought, and not on this account. The accountant decides.`
+      : ''
+  }`;
 const VAT_ELSEWHERE_CSV = (rows: UnreadTax[]) =>
   rows
     .map(
@@ -305,12 +322,19 @@ export const getVatInvoiceListTool: ReadTool = {
         fromDate: args.fromDate,
         toDate: args.toDate,
         ...(isVietnamCompany(ctx.fyo)
-          ? { mayBeVat: (account: string) => mayBeVat(ctx.fyo, account) }
+          ? {
+              mayBeVat: (account: string) =>
+                (args.kind === 'sales' ? mayBeSalesVat : mayBeVat)(
+                  ctx.fyo,
+                  account
+                ),
+            }
           : {}),
       })
     );
     refuseWithoutVatAccount(args.kind, list.vatAccounts, unread);
     const elsewhere = [...new Set(unread.map((r) => r.account))];
+    const notDeducted = unread.filter((r) => r.vatInCost);
     // Issue 258: 8 % invoices dated after the rate ended, by name.
     const afterCut = await vatCutListed(ctx.fyo, args.kind, list.rows);
     // Issue 388: invoices whose sums at each rate are wrong, by name.
@@ -335,7 +359,12 @@ export const getVatInvoiceListTool: ReadTool = {
       ...(unread.length
         ? {
             vatElsewhere: {
-              note: vatElsewhereNote(elsewhere),
+              note: vatElsewhereNote(
+                args.kind === 'sales',
+                elsewhere,
+                [...new Set(notDeducted.map((r) => r.invoice))],
+                notDeducted.length === unread.length
+              ),
               vat: formatUnits(
                 unread.reduce((n, r) => n + (parseUnits(r.vat) ?? ZERO), ZERO)
               ),

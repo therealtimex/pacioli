@@ -13,6 +13,7 @@ import { session, t } from '../lib/session';
 import { slowAnswer } from '../lib/slowAnswer';
 import AccountMenu from './AccountMenu.vue';
 import BusyBand from './BusyBand.vue';
+import OldFiguresCue from './OldFiguresCue.vue';
 import CopyBand from './CopyBand.vue';
 import MenuDrawer from './MenuDrawer.vue';
 import ShellNav from './ShellNav.vue';
@@ -86,7 +87,7 @@ function closeBlocked() {
     <div class="shell-main">
       <!-- Issue 376: a copy says so on every page. -->
       <CopyBand />
-      <BusyBand :busy="slowAnswer.busy" />
+      <BusyBand :busy="slowAnswer.busy"><OldFiguresCue /></BusyBand>
       <!-- Below 1024 px, or with the sidebar hidden: one row, Menu ·
            Pacioli · company. Signed out and for a cashier: the account
            menu here instead. -->

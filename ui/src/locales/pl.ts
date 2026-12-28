@@ -4360,9 +4360,9 @@ export default language({
     'vatReturn.issue.saleAtTill':
       'Sprzedaży z kasy nie można anulować. Jeśli jej okres jeszcze trwa, przyjmij zwrot w kasie i nabij ją ponownie. Jeśli się skończył, zapytaj księgowego.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, dodaj je przed złożeniem i ponownie oblicz pola [40] i [43]. Potem zapisz deklarację tak, jak została złożona, aby następna zaczynała się od jej pola [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.owner':
-      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
+      'Te faktury sprzedaży używają własnego szablonu podatku firmy, z którego nie wynika, do których pozycji należą, więc ta deklaracja je pomija: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jedną stawką 10%, 8% lub 5%, która trafia do VAT od sprzedaży, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, do których pozycji należą, dodaj je przed złożeniem i ponownie oblicz pola [40] i [43]. Potem zapisz deklarację tak, jak została złożona, aby następna zaczynała się od jej pola [43].',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes':
       'Te korekty sprzedaży używają własnego szablonu podatku firmy, więc ta deklaracja ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Szablon jest jasny tylko z jednym wierszem, z którego VAT trafia na 33311, od razu albo po zapłacie faktury, ze stawką 10%, 8% lub 5%, przy czym 8% tylko w dniach, gdy obowiązywała. W księgach są poprawne, więc ich nie anuluj. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
     'vatReturn.issue.SALES_ON_OWN_TEMPLATE.notes.owner':
@@ -4413,6 +4413,10 @@ export default language({
       'Te korekty zakupu cofają VAT z faktur zagranicznych wykonawców, którym firma nie potrąca VAT: {vat}. Odjęto go od [24] i [25]. To prawidłowe tylko wtedy, gdy VAT z tych faktur odliczono. W razie wątpliwości zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_IN_22':
       'Kwota w polu [22] pochodzi z ksiąg. Może nadal zawierać VAT z faktur zagranicznych wykonawców sprzed lipca 2026 r., którego Pacioli nie wlicza do [24]: do {vat}. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_22':
+      'Kwota w polu [22] pochodzi z ksiąg, a ta deklaracja nie odczytuje konta {account}. Jeśli podatek zapisany na nim przed tym okresem to VAT od sprzedaży, kwota w polu [22] jest za wysoka o maksymalnie {vat}. Czy deklaracja za poprzedni okres jest już złożona i zawiera ten VAT? Użyj pola [43] jej pierwotnej wersji, także gdy wynosi 0. Jeśli złożono ją bez tego VAT, jej pole [43] jest za wysokie i może w niej brakować podatku: zapytaj księgowego jak najszybciej, przed złożeniem tej deklaracji. Jeśli jeszcze jej nie złożono, najpierw zajmij się nią.',
+    'vatReturn.issue.SALES_VAT_NOT_IN_FILED':
+      'W deklaracji zapisanej jako złożona za {period} może brakować {vat} VAT od sprzedaży, zapisanego na koncie {account}. Czy był w złożonej deklaracji? Wtedy nie trzeba nic robić. Jeśli nie, jej pole [43], czyli tutaj [22], jest za wysokie albo brakuje w niej podatku: zapytaj księgowego jak najszybciej, przed złożeniem tej deklaracji.',
     'vatReturn.issue.CONTRACTOR_VAT_ADDED_TO_22':
       'Zagranicznym wykonawcom potrącono {amount} VAT, który na początku tego okresu nie był zaksięgowany na 1331. Deklaracje za te miesiące go odliczają, więc Pacioli dodaje go do pola [22]. Jest to poprawne tylko wtedy, gdy złożono je z tą kwotą w polu [24]. Jeśli wykonawcę wybrano do deklaracji VAT dopiero po jej złożeniu, użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.CONTRACTOR_VAT_NOT_IN_22':
@@ -7236,6 +7240,8 @@ export default language({
     'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
     'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
     'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, dodaj ją do VAT, tutaj i w deklaracji, a nie do kwoty przed podatkiem.',
+    'vat.elsewhereInCost': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy. Nie odliczasz VAT. Jeśli więc jest to VAT, należy do kosztu zakupu, a nie na to konto.',
+    'vat.elsewhereInCostSome': 'Nie odliczasz VAT z {invoices}. Jeśli więc jest to VAT, z tych faktur należy on do kosztu zakupu, a nie na to konto.',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
     'vat.inCostSome': 'Firma nie odlicza {amount} z tego VAT. Ta kwota jest ujęta w koszcie.',
     'vat.inCostRow': 'w koszcie',
@@ -7515,6 +7521,18 @@ export default language({
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Jeśli nie, właściciel go cofa.',
     'lapsed.unverifiedTill':
       'Jeśli właściciel zna tę osobę, tworzy jej nowy login w Ustawieniach, w części Użytkownicy. Strona zmiany kasowej mówi, czy tę zmianę można zakończyć.',
+    'oldFigures.line':
+      'Te kwoty mogą być nieaktualne. Odczytaj ponownie, aby zobaczyć najnowsze.',
+    'oldFigures.cue': 'Kwoty mogą być nieaktualne',
+    'oldFigures.again': 'Odczytaj ponownie',
+    'oldFigures.read': 'Odczytano przed chwilą.',
+    'oldFigures.failed': 'Pacioli nie odpowiada. Kwoty pozostały bez zmian.',
+    'oldFigures.typed.title':
+      'Porzucić wpisane odpowiedzi i odczytać ponownie?',
+    'oldFigures.typed.what':
+      'To, co wpisano na tej stronie i czego nie zapisano, zniknie po ponownym odczytaniu. Filtry strony też mogą wrócić do ustawień początkowych.',
+    'oldFigures.typed.keep': 'Edytuj dalej',
+    'oldFigures.typed.go': 'Porzuć odpowiedzi i odczytaj ponownie',
     'lookAgain.changed':
       'Ta prośba się zmieniła. Teraz jej stan to: {status}',
     'lapsed.againHere':

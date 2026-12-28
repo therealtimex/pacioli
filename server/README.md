@@ -378,6 +378,7 @@ Pacioli stops with Ctrl+C in its window. Then delete the folder.
 - `GET /` and `GET /assets/<file>` → the approval UI (static files from `PACIOLI_UI_DIR`; see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` → a JSON index, `GET /api/health` → the Local App health check (`local-app/README.md`).
 - Several companies, the agent's refused calls (`GET /api/agent-access`) and showing an agent token (`POST /api/agent-token`): `docs/several-companies.md`.
 - What another program changed in the ledger (`/api/books-check`, the owner's): `docs/changes-outside.md`.
+- Whether the figures of an open page may be old (`GET /api/books-mark`, for whoever reads views): a value made at random that is another one after each change that was saved. Views bring the one their figures were read at in the header `x-pacioli-books`. A new table has to be sorted in `agent-tools/booksMarkTables.ts`.
 - Errors: `{ "error": { "code", "message" } }` with status from `HttpError` or the fyo error's `statusCode` (e.g. `ValidationError` → 417, `NotFoundError` → 404).
 
 ## Adding routes (stable module boundaries)

@@ -40,6 +40,7 @@ import {
   IMPORT_VAT_ACCOUNT,
   isNotVat,
   isUnderCode,
+  mayBeSalesVat,
   mayBeVat,
   taxSideOf,
   wrongAccountOf,
@@ -49,13 +50,18 @@ import { ownCutTemplates } from 'models/regionalModels/vn/ownSalesTax';
 import { vatCutDay, vatCutSpans } from 'models/regionalModels/vn/vatCut';
 import { refKey } from 'models/regionalModels/vn/vndFigures';
 import { parseVatTemplateName } from 'regional/vn';
-import { vatPartsOf, VatListResult } from 'reports/vn/vatInvoiceList';
+import {
+  getVatInvoiceList,
+  vatPartsOf,
+  VatListResult,
+  VatVndMissingError,
+} from 'reports/vn/vatInvoiceList';
 import { toCalendarDate } from 'utils/dates';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import { heldTaxWrong } from './heldTaxWrong';
 import { ContractorBill, isVietnamVatInvoice } from './vatContractorBills';
 
-export { mayBeVat };
+export { mayBeSalesVat, mayBeVat };
 
 export type VatSideCode =
   | 'BILLS_ON_SALES_VAT'
@@ -125,6 +131,9 @@ const FIX_CONTRACTOR =
   "First ask the Human whether one of them is a Vietnamese VAT invoice. Such a bill keeps its VAT; it lacks the invoice's series and number. If this period isn't filed yet: a bill that isn't paid is cancelled and recorded again without the VAT. For a paid bill, its payment is cancelled first, with an approval of its own, then the bill, and both are recorded again: the tax withheld changes too, as it was worked out on the price with that VAT. If the period is filed, or the tax withheld is already paid to the tax office, ask the accountant before anything is cancelled.";
 const FIX_SALE =
   "If it isn't filed yet and no e-invoice was issued for them, have them cancelled and recorded again with a sales tax. If one is paid, its payments are cancelled first and recorded again after. If the return is filed, the month is closed or an e-invoice was issued, ask your accountant before you file or change anything.";
+/** What follows when the accountant adds sales by hand. */
+const RECORD =
+  'Then the Human records the return as they filed it on the VAT return page, so that the next one starts from its [43].';
 /** A till's sale can't be cancelled, and its return is dated today. */
 const AT_TILL =
   "A sale made at the till can't be cancelled. If its period isn't over, return it at the till and ring it up again. If it is over, ask your accountant.";
@@ -189,7 +198,11 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
         notes ? NOTES : fixSale
       }`;
     case 'SALES_ON_OWN_TEMPLATE':
-      return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${add}`;
+      return `${who} use a tax template of the company's own that doesn't show which line they belong on, so ${left}. A template is clear only with one row whose VAT goes to 33311, at once or when the invoice is paid, at 10%, 8% or 5%, and 8% only on days when it applied. They are right in the books, so don't cancel them. ${
+        notes
+          ? add
+          : `${add.slice(0, -1)}, and work out [40] and [43] again. ${RECORD}`
+      }`;
     case 'SALES_ON_OWN_CUT_TEMPLATE':
       return notes
         ? `${who} are credit notes that use the company's own 8% tax template and are dated after ${last}, the last day of that rate, so this return doesn't take them off: ${net} before tax and ${vat} VAT. For a sale made while 8% applied, 8% is right. Ask your accountant which line they lower before you file.`
@@ -211,27 +224,51 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
 
 /**
  * The accounts that tax templates post to and that can be VAT, though nothing
- * says so by number, with money on them at the end of `asOf` (debit less
- * credit). Not those in `read`.
+ * says so by number, or are for VAT on sales by their number, such as
+ * 33311-01. Not those in `read`.
+ */
+export async function otherTaxAccounts(
+  fyo: Fyo,
+  read: Set<string>
+): Promise<string[]> {
+  const details = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['account', 'payment_account', 'rate'],
+  })) as { account: string; payment_account?: string | null; rate: unknown }[];
+  const others = new Set<string>();
+  for (const { account, payment_account: later, rate } of details) {
+    // One that is held until payment is read where it moves to.
+    if (
+      Number(rate) > 0 &&
+      account &&
+      !read.has(account) &&
+      !read.has(later ?? '') &&
+      (await mayBeVat(fyo, account))
+    )
+      others.add(account);
+    // Also what the company owes itself there (below zero), and what a payment
+    // moves there.
+    for (const at of Number(rate) ? [account, later] : [])
+      if (at && !read.has(at) && (await accountSideOf(fyo, at)) === 'sales')
+        others.add(at);
+  }
+  return [...others].sort();
+}
+
+/**
+ * Those with money on them at the end of `asOf` (debit less credit). What waits
+ * on an account for a payment (`held`) counts where it goes then, and not there,
+ * unless nothing looks at where it goes.
  */
 export async function unreadTaxAccounts(
   fyo: Fyo,
   asOf: string,
-  read: Set<string>
+  read: Set<string>,
+  held: HeldTaxRow[] = []
 ): Promise<{ account: string; balance: Units }[]> {
-  const details = (await fyo.db.getAllRaw('TaxDetail', {
-    fields: ['account', 'payment_account', 'rate'],
-  })) as { account: string; payment_account?: string | null; rate: unknown }[];
-  const accounts = new Set(
-    details
-      // One that is held until payment is read where it moves to.
-      .filter((d) => Number(d.rate) > 0 && !read.has(d.payment_account ?? ''))
-      .map((d) => d.account)
-  );
   const out: { account: string; balance: Units }[] = [];
-  for (const account of [...accounts].sort()) {
-    if (!account || read.has(account) || !(await mayBeVat(fyo, account)))
-      continue;
+  const others = await otherTaxAccounts(fyo, read);
+  const seen = new Set([...read, ...others]);
+  for (const account of others) {
     const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
       fields: ['date', 'debit', 'credit'],
       filters: { account, reverted: false },
@@ -239,9 +276,50 @@ export async function unreadTaxAccounts(
     const balance = rows
       .filter((r) => (calendarDateString(r.date) ?? '') <= asOf)
       .reduce((n, r) => n + u(r.debit) - u(r.credit), ZERO);
-    if (balance !== ZERO) out.push({ account, balance });
+    const waiting = held
+      .filter((r) => r.date <= asOf)
+      .reduce(
+        (n, r) =>
+          n +
+          (r.releasedTo === account ? u(r.amount) : ZERO) -
+          (r.holding === account && seen.has(r.releasedTo)
+            ? u(r.amount)
+            : ZERO),
+        ZERO
+      );
+    if (balance + waiting !== ZERO)
+      out.push({ account, balance: balance + waiting });
   }
   return out;
+}
+
+/**
+ * Issue 427: the VAT on sales of a period that is on such accounts, by account:
+ * a return filed as Pacioli showed it is without it. None where a document has
+ * no VND figures: that period's own return says so.
+ */
+export async function salesVatElsewhere(
+  fyo: Fyo,
+  period: { from: string; to: string },
+  read: Set<string>
+): Promise<{ account: string; vat: Units }[]> {
+  if (!(await otherTaxAccounts(fyo, read)).length) return [];
+  const sums = new Map<string, Units>();
+  try {
+    const { unread = [] } = await getVatInvoiceList(fyo, {
+      kind: 'sales',
+      fromDate: period.from,
+      toDate: period.to,
+      mayBeVat: (account) => mayBeSalesVat(fyo, account),
+    });
+    for (const r of unread)
+      sums.set(r.account, (sums.get(r.account) ?? ZERO) + u(r.vat));
+  } catch (error) {
+    if (!(error instanceof VatVndMissingError)) throw error;
+  }
+  return [...sums]
+    .filter(([, vat]) => vat > ZERO)
+    .map(([account, vat]) => ({ account, vat }));
 }
 
 /** What a template does to the return on this side of the books; null: fine. */
@@ -286,8 +364,14 @@ async function effectOf(
     const own = side === 'sales' || !rows.length;
     if (own) {
       const unread: string[] = [];
-      for (const account of on)
-        if (!vatAccounts.includes(account) && (await mayBeVat(fyo, account)))
+      const isUnread = async (account: string) =>
+        !vatAccounts.includes(account) && (await mayBeSalesVat(fyo, account));
+      // Held until payment, it is VAT by where it goes then.
+      for (const { account, payment_account: later } of rows)
+        if (
+          !unread.includes(account) &&
+          ((await isUnread(account)) || (later && (await isUnread(later))))
+        )
           unread.push(account);
       return [{ code: 'SALES_ON_OWN_TEMPLATE', on, unread }];
     }

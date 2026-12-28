@@ -142,7 +142,9 @@ test('303: nobody sees what an act only tries or has half posted', async (t) => 
   });
   const paths = running.router.concurrent
     .filter(({ method }) => method === 'GET')
-    .map(({ pattern }) => pattern.replace(/:\w+/g, 'none'));
+    .map(({ pattern }) => pattern.replace(/:\w+/g, 'none'))
+    // Issue 284: another one after each document that is posted, see below.
+    .filter((at) => at !== '/api/books-mark');
   t.ok(paths.includes('/api/health') && paths.includes('/api/session'));
   t.deepEqual(
     running.router.concurrent
@@ -177,9 +179,21 @@ test('303: nobody sees what an act only tries or has half posted', async (t) => 
   const wrong = new Set<string>();
   let moments = 0;
   let writes = -1;
+  // The mark of the books, by the rows that the file has at that moment.
+  const file = new BetterSqlite3(path.join(dir, 'pacioli.books.db'), {
+    readonly: true,
+  });
+  const rows = file.prepare('select count(*) as n from AccountingLedgerEntry');
+  const marks = new Map<number, Set<string>>();
+  const mark = async () => {
+    const { n } = rows.get() as { n: number };
+    const { text } = (await ask('GET', '/api/books-mark', OWNER)) as Any;
+    marks.set(n, (marks.get(n) ?? new Set()).add(JSON.parse(text).mark));
+  };
   const probe = () =>
     outside(async () => {
       moments++;
+      await mark();
       // The file is another one only after a write.
       const isNew = fyo.db.writes !== writes;
       writes = fyo.db.writes;
@@ -213,7 +227,15 @@ test('303: nobody sees what an act only tries or has half posted', async (t) => 
     t.ok(asked > 100, `${asked} moments while it was tried and approved`);
     t.ok(moments - asked > 100, `${moments - asked} while it was posted`);
   });
+  await mark();
+  file.close();
   t.deepEqual([...wrong], [], `${paths.length} routes, asked each time`);
+  t.deepEqual(
+    [...marks].map(([n, { size }]) => [n, size]),
+    [0, 2, 4, 6].map((n) => [n, 1]),
+    'the mark: another one with each document posted, none while it is tried'
+  );
+  t.equal(new Set([...marks.values()].flatMap((x) => [...x])).size, 4);
   for (const at of paths)
     if ((await said(at)) !== before.get(at)) t.fail(`${at} after it`);
   const { json } = { json: await call('GET', '/api/session', OWNER) };

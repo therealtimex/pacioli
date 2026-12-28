@@ -10,6 +10,7 @@
  * Nothing is posted by it. The rules are in agent-tools/openAmountsOwner.ts.
  */
 import { authorizeOwner } from '../../agent-tools/approverHttp';
+import { BOOKS_MARK_HEADER, booksMark } from '../../agent-tools/booksMark';
 import { validationError } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
 import {
@@ -26,7 +27,10 @@ const owners =
   async (ctx: RouteContext) => {
     try {
       authorizeOwner(ctx.req.headers, 'open-amounts');
-      sendJson(ctx.res, 200, { success: true, invoices: await run(ctx) });
+      const mark = booksMark(ctx.fyo);
+      const invoices = await run(ctx);
+      ctx.res.setHeader(BOOKS_MARK_HEADER, mark);
+      sendJson(ctx.res, 200, { success: true, invoices });
     } catch (error) {
       const { status, payload } = refusalOf(error);
       sendJson(ctx.res, status, payload);

@@ -127,10 +127,20 @@ const inCost = computed(() => {
 /** Each account with its tax: "33311 - ... (100,000)". */
 const elsewhereWords = computed(() => {
   const rows = vatList.value?.vatElsewhere?.invoices ?? [];
-  return t('vat.elsewhere', {
-    accounts: [...new Set(rows.map((r) => r.account))].join(', '),
+  const names = (of: string[]) => [...new Set(of)].join(', ');
+  const said = {
+    accounts: names(rows.map((r) => r.account)),
     amount: amt(vatList.value?.vatElsewhere?.vat),
-  });
+  };
+  // Where VAT can't be deducted, such tax belongs in the cost.
+  const inCost = rows.filter((r) => r.vatInCost);
+  if (inCost.length && inCost.length === rows.length)
+    return t('vat.elsewhereInCost', said);
+  const invoices = names(inCost.map((r) => r.invoice));
+  return [
+    t('vat.elsewhere', said),
+    ...(invoices ? [t('vat.elsewhereInCostSome', { invoices })] : []),
+  ].join(' ');
 });
 
 onMounted(vat.load);
@@ -409,10 +419,7 @@ watch([kind, period], () => void vat.load());
             ><span data-test="vat-count">{{ countWords }}</span></template
           >
         </Pager>
-        <VatListImports
-          v-if="vatList.imports"
-          :imports="vatList.imports"
-        />
+        <VatListImports v-if="vatList.imports" :imports="vatList.imports" />
       </div>
     </StateBlock>
   </main>
