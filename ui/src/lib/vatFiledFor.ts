@@ -184,7 +184,7 @@ export function nameOfItem(
       ? 'sale'
       : kind === 'PurchaseInvoice'
       ? 'bill'
-      : 'other';
+      : 'paper';
   return [
     t(`vatFiled.for.${type}`, { no: x.paper?.no ?? name }),
     x.paper?.party,

@@ -41,6 +41,10 @@ export default defineEntry({
   source: 'VatFiledFor.vue',
   about:
     'Vietnam (issue 403): the owner ticks the documents that a filed [37] or [38] was for, or says that they don’t know. Nothing is ticked for them. An amount is filled in only for what they tick.',
+  notApplicable: {
+    disabled: 'Only the owner gets the list; a reader sees what was said.',
+    loading: 'It reads and sends nothing; the form around it does.',
+  },
   states: [
     { id: 'default', kind: 'default', label: 'Nothing ticked', render: view() },
     {

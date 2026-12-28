@@ -27,6 +27,10 @@ export default defineEntry({
   source: 'VatFiledCounted.vue',
   about:
     'Vietnam (issue 403): a figure that is exactly what Pacioli named counts without a question. By chance it can have been for something else, so what it counts for stands beside it, with a way to change it.',
+  notApplicable: {
+    loading: 'It reads nothing; the record around it does.',
+    error: 'It sends nothing; its button opens the list.',
+  },
   states: [
     {
       id: 'default',

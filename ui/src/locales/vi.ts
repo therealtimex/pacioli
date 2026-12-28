@@ -3989,7 +3989,7 @@ export default language({
     'vatFiled.for.ask': '{line} là cho những khoản nào?',
     'vatFiled.for.bill': 'Hóa đơn mua vào {no}',
     'vatFiled.for.sale': 'Hóa đơn bán ra {no}',
-    'vatFiled.for.other': '{no}',
+    'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'Thuế GTGT khấu trừ của {party}, {period}',
     'vatFiled.for.rest': 'Phần còn lại của {period}, không thuộc chứng từ nào',
     'vatFiled.for.supplementary': 'Phần thay đổi do tờ khai bổ sung kỳ {period}',

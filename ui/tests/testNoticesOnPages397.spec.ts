@@ -154,6 +154,8 @@ const VAT_RETURN: Record<string, Said> = {
   contractorChanges: [SHEET, '<VatReturnContractorChanges'],
   carLimit: [CARS, "t('carLimit.amount'"],
   filed: [FILED, "'vatFiled.on'"],
+  lateDocuments:
+    'issue 403: the owner’s list, from `vat-filed`; FILED_LATER names them',
   purchasesWithoutVat: PLAIN,
   notByBank: [SHEET, '<NotByBankNotice'],
   vatInCost: [RETURN_PAGE, "t('vatReturn.vatInCost'"],

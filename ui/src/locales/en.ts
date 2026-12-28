@@ -4084,7 +4084,7 @@ export default language({
     'vatFiled.for.ask': 'What was {line} for?',
     'vatFiled.for.bill': 'Bill {no}',
     'vatFiled.for.sale': 'Sale {no}',
-    'vatFiled.for.other': '{no}',
+    'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'VAT withheld for {party}, {period}',
     'vatFiled.for.rest': 'The rest for {period}, on no document',
     'vatFiled.for.supplementary': 'What the supplementary return for {period} changed',

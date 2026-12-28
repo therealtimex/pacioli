@@ -4318,7 +4318,7 @@ export default language({
     'vatFiled.for.ask': 'Czego dotyczyło {line}?',
     'vatFiled.for.bill': 'Faktura zakupu {no}',
     'vatFiled.for.sale': 'Faktura sprzedaży {no}',
-    'vatFiled.for.other': '{no}',
+    'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'VAT potrącony za {party}, {period}',
     'vatFiled.for.rest': 'Reszta za {period}, bez dokumentu',
     'vatFiled.for.supplementary': 'Zmiana z deklaracji uzupełniającej za {period}',
