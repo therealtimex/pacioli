@@ -86,7 +86,7 @@ test('420: the steps stand under the paid ones, the others have none', async (t)
   t.ok(heads[1].index! < at('SINV-1009') && at('SINV-1009') < heads[2].index!);
   t.ok(heads[2].index! < at('SINV-1018'));
   t.notOk(html.includes('held-vat-all-'), 'short lists have no button');
-  t.ok(/17\.36 too much .* for 2 invoices\. .*one for each line/.test(text));
+  t.ok(/17\.36 too much .* for 2 invoices\. .*one for each amount/.test(text));
   t.notOk(/VAT/.test(text), 'elsewhere it is tax');
   t.ok(/its credit note\. Don’t cancel/.test(text));
   t.notOk(/[{}]/.test(text), 'every word is filled in');
@@ -115,6 +115,8 @@ test('420: an invoice with two taxes is one point, its name once', async (t) => 
   const paid = invoices('paid');
   t.equal(paid.points, 3 + 6, 'three invoices, two taxes under each');
   t.equal(paid.text.match(/debit IGST, credit [CS]GST/g)?.length, 6);
+  const each = /make one for each of these amounts, linked to this invoice/g;
+  t.equal(paid.text.match(each)?.length, 3, 'two taxes need two entries');
   const open = invoices('open');
   t.equal(open.points, 1 + 2);
   t.ok(/SINV-1009 isn’t paid in full yet/.test(open.text), open.text);

@@ -36,7 +36,7 @@ const wordsOf = (x: HeldTaxWrong) => ({
 });
 /** By kind: one tax in a sentence; more: the head, a line each, the end. */
 const WORDS = {
-  paid: { one: 'row', many: 'rows', ask: '' },
+  paid: { one: 'row', many: 'rows', ask: 'rowsAsk' },
   open: { one: 'open', many: 'opens', ask: 'opensAsk' },
   unknown: { one: 'unknown', many: 'unknowns', ask: 'unknownsAsk' },
 };
@@ -53,7 +53,7 @@ function pointOf(rows: HeldTaxWrong[]) {
     documents: [x, ...rows.flatMap((row) => row.settledBy)],
     text: say(several ? many : `${one}${note}`, x),
     parts: several ? rows.map((row) => say(`${many}Part`, row)) : [],
-    ask: several && ask ? say(`${ask}${note}`, x) : '',
+    ask: several ? say(`${ask}${note}`, x) : '',
   };
 }
 /** The invoices of a kind that are shown before the button. */
