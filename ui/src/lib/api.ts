@@ -136,7 +136,12 @@ export const patientFetch: Fetch = (...asked) =>
     }
   );
 
-export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
+/** `written`: told of each change that Pacioli took. */
+export function createApi(
+  base = '',
+  fetchImpl: Fetch = (...a) => fetch(...a),
+  written: () => void = () => undefined
+) {
   async function call<T>(
     token: string | null,
     method: 'GET' | 'POST' | 'PATCH',
@@ -196,6 +201,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       );
     }
 
+    if (method !== 'GET') written();
     return json as T;
   }
 

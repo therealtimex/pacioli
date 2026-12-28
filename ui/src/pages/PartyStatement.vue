@@ -219,17 +219,22 @@ const pdfBusy = ref(false);
 const pdfError = ref('');
 const showPdf = ref(false);
 const printBytes = shallowRef<Uint8Array | null>(null);
-// Read again (issue 284), the statement may have changed: so may its PDF.
-watch(
-  () => st.data.value,
-  () => {
-    pdf.value = null;
-    showPdf.value = false;
-  }
-);
+// Read again (issue 284), the statement may have changed: so may its PDF. And
+// it is of another party, side or period from the moment that one is asked for.
+let pdfOf = 0;
+const asked = () => JSON.stringify(query());
+watch([() => st.data.value, asked], () => {
+  pdfOf++;
+  pdf.value = null;
+  showPdf.value = false;
+  pdfBusy.value = false;
+}, { flush: 'sync' });
+/** Nothing, once another statement is shown or asked for meanwhile. */
 async function getPdf() {
   if (pdf.value) return pdf.value;
+  const mine = pdfOf;
   const out = await api.statementPdf(token(), query());
+  if (mine !== pdfOf) return null;
   if (!isPdf(out.bytes)) throw new Error(t('print.bad'));
   pdf.value = out;
   return out;
@@ -257,8 +262,10 @@ async function pdfAction(kind: 'view' | 'save' | 'print') {
   }
   pdfBusy.value = true;
   pdfError.value = '';
+  const mine = pdfOf;
   try {
     const p = await getPdf();
+    if (!p) return;
     if (kind === 'view') showPdf.value = true;
     else if (kind === 'save')
       downloadBytes(p.bytes, p.fileName ?? 'statement.pdf', 'application/pdf');
@@ -266,7 +273,7 @@ async function pdfAction(kind: 'view' | 'save' | 'print') {
     else printBytes.value = p.bytes.slice();
     if (kind !== 'print') pdfBusy.value = false;
   } catch (err) {
-    pdfFailed(err);
+    if (mine === pdfOf) pdfFailed(err);
   }
 }
 
@@ -336,7 +343,9 @@ const csv = async () =>
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="party-statement">
     <PageHeader :title="title" :intro="t('statement.intro')" :back="back">
-      <template v-if="st.data.value" #actions>
+      <!-- Not once another party or period is asked for: it reads the role
+           first, with the last statement still on the page. -->
+      <template v-if="st.data.value && !role.loading.value" #actions>
         <Button
           variant="outline"
           size="sm"

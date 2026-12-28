@@ -7,7 +7,8 @@
  * Only the tab in front reads, 15 seconds after its last read at the
  * earliest. Never while the person has something open on the page: a
  * question, a field they are in or have changed, or lines they unfolded. The
- * page then stays as it is, until they come back with nothing open.
+ * page then stays as it is, until they come back with nothing open. A form
+ * that was saved isn't open any more.
  */
 import { getCurrentInstance, inject, onScopeDispose, watch } from 'vue';
 import { routeLocationKey } from 'vue-router';
@@ -68,12 +69,26 @@ let on: { route: unknown; name: unknown } | null = null;
 
 const TYPED =
   'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])';
+const QUESTION = '[role="dialog"], [role="alertdialog"]';
 const isTyped = (x: Element | null) => Boolean(x?.matches?.(TYPED));
-const valueOf = (x: Element) => (x as HTMLInputElement).value?.trim() ?? '';
+const rawOf = (x: Element) => (x as HTMLInputElement).value ?? '';
+const valueOf = (x: Element) => rawOf(x).trim();
 /** Fields the person changed, and folds they pressed. */
 const changed = new Set<Element>();
 const folds = new Set<Element>();
 const fields = () => [...document.querySelectorAll('input, select, textarea')];
+/** What stood in a field when the person came into it. */
+let stood = new WeakMap<Element, string>();
+/** What stood in a field when they left it, and the one they are in. */
+let leftAt = new WeakMap<Element, string>();
+let inside: Element | null = null;
+/**
+ * What they sent: a form, or the fields beside a button that is in none. Its
+ * fields, until one is changed again; `asked`: the form was submitted, so its
+ * new address asks for all of them.
+ */
+let sent: { scope: Element; fields: Set<Element>; asked: boolean } | null =
+  null;
 /** The fields there were before they pressed anything; null: nothing yet. */
 let before: Set<Element> | null = null;
 /** The field they stood in when the page took its new address. */
@@ -87,7 +102,9 @@ const isOpenFold = (x: Element) =>
 /** Whether the person has something open here that has to stay as it is. */
 export function isInUse(): boolean {
   if (isAsking()) return true;
-  for (const x of changed) if (!x.isConnected) changed.delete(x);
+  for (const x of changed)
+    if (!x.isConnected || (isTyped(x) && stood.get(x) === rawOf(x)))
+      changed.delete(x);
   const at = document.activeElement;
   return (
     changed.size > 0 ||
@@ -101,15 +118,73 @@ export function isInUse(): boolean {
 // Not `change`: that comes once more when a field is left, or on Enter, when
 // its value is asked for already.
 function onChange(e: Event) {
-  if (e.target) changed.add(e.target as Element);
+  if (e.target) {
+    changed.add(e.target as Element);
+    sent?.fields.delete(e.target as Element);
+  }
   settled = null;
 }
+function onEnter(e: Event) {
+  const at = e.target as Element | null;
+  // A date field says it is entered once more when its value is set, before
+  // it says that it changed: it is what it was before that.
+  const again = at !== null && (at === inside || leftAt.get(at) === rawOf(at));
+  inside = at;
+  if (!at || !isTyped(at) || changed.has(at)) return;
+  if (!again || !stood.has(at)) stood.set(at, rawOf(at));
+}
+function onLeave(e: Event) {
+  const at = e.target as Element | null;
+  if (at && isTyped(at)) leftAt.set(at, rawOf(at));
+  inside = null;
+}
+function onSubmit(e: Event) {
+  const form = e.target as Element | null;
+  sent = form && {
+    scope: form,
+    fields: new Set(fields().filter((x) => x.closest('form') === form)),
+    asked: true,
+  };
+}
+/** What a button sends: its form, or else the fields nearest to it. */
+function sentBy(button: Element): typeof sent {
+  const form = button.closest('form');
+  const free = fields().filter((x) => x.closest('form') === form);
+  let scope: Element | null = form ?? button.parentElement;
+  while (scope && !form && !free.some((x) => scope?.contains(x)))
+    scope = scope.parentElement;
+  return (
+    scope && {
+      scope,
+      fields: new Set(free.filter((x) => scope?.contains(x))),
+      asked: false,
+    }
+  );
+}
+/** What was sent is saved, or asked for: nothing is open in those fields. */
+function forgetSent() {
+  if (!sent) return;
+  for (const x of sent.fields) {
+    changed.delete(x);
+    stood.set(x, rawOf(x));
+  }
+  const at = document.activeElement;
+  if (at && sent.fields.has(at)) settled = at;
+  sent = null;
+}
+/** Pacioli took a change (lib/useApi.ts): the form that was sent is saved. */
+export const formSaved = () => forgetSent();
 function onPress(e: Event) {
   before ??= new Set(fields());
   const at = e.target as Element | null;
   if (isTyped(at)) settled = null;
   const fold = at?.closest?.('summary, [aria-expanded]');
   if (fold) folds.add(fold);
+  // The question that it asks is part of it. Anything else: it was refused.
+  if (at?.closest?.(QUESTION)) return;
+  const button = fold ? null : at?.closest?.('button');
+  if (button) sent = sentBy(button);
+  else if (sent && !sent.scope.contains(at)) sent = null;
 }
 
 /**
@@ -118,9 +193,13 @@ function onPress(e: Event) {
  * still open.
  */
 function addressChanged(asked: readonly unknown[]) {
+  if (sent?.asked) forgetSent();
   const has = new Set(asked.flat().map((x) => String(x).trim()));
   for (const x of changed)
-    if (!isTyped(x) || !valueOf(x) || has.has(valueOf(x))) changed.delete(x);
+    if (!isTyped(x) || !valueOf(x) || has.has(valueOf(x))) {
+      changed.delete(x);
+      stood.set(x, rawOf(x));
+    }
   before = null;
   const at = document.activeElement;
   settled = at && !changed.has(at) ? at : null;
@@ -163,6 +242,9 @@ const listen = (on: 'addEventListener' | 'removeEventListener') => {
   document[on]('visibilitychange', onReturn);
   document[on]('input', onChange, true);
   document[on]('click', onPress, true);
+  document[on]('focusin', onEnter, true);
+  document[on]('focusout', onLeave, true);
+  document[on]('submit', onSubmit, true);
   if (typeof window !== 'undefined') window[on]?.('focus', onReturn);
 };
 
@@ -179,6 +261,10 @@ export function usePageLook(load: Shown) {
     changed.clear();
     folds.clear();
     settled = null;
+    stood = new WeakMap();
+    leftAt = new WeakMap();
+    inside = null;
+    sent = null;
     listen('addEventListener');
   }
   loads.add(load);

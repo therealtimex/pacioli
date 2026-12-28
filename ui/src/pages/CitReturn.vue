@@ -40,6 +40,7 @@ import { hasOwnerMenu } from '../lib/nav';
 import { ownerAct } from '../lib/companies';
 import { api, handleError, token } from '../lib/useApi';
 import { useAnswerPurchase } from '../lib/answerPurchase';
+import { usePageLook } from '../lib/pageLook';
 import { useLoad } from '../lib/useLoad';
 import {
   CIT_RETURN_FIRST_YEAR,
@@ -202,7 +203,12 @@ function loadSaved(year: string, again = false): Promise<void> {
   const ask = (savedAsk[year] = (savedAsk[year] ?? 0) + 1);
   return (savedRead[year] = readSaved(year, ask));
 }
-async function readSaved(year: string, ask: number): Promise<void> {
+interface SavedChoices {
+  got: SavedCitReturnChoices | null;
+  revenueMethod: boolean | null;
+  choiceReadFailed: boolean;
+}
+async function askSaved(year: string): Promise<SavedChoices> {
   let got: SavedCitReturnChoices | null = null;
   let revenueMethod: boolean | null = null;
   let choiceReadFailed = false;
@@ -223,7 +229,17 @@ async function readSaved(year: string, ask: number): Promise<void> {
       got = null;
       choiceReadFailed = true;
     }
+  return { got, revenueMethod, choiceReadFailed };
+}
+async function readSaved(year: string, ask: number): Promise<void> {
+  const answer = await askSaved(year);
   if (savedAsk[year] !== ask) return savedRead[year];
+  putSaved(year, answer);
+}
+function putSaved(
+  year: string,
+  { got, revenueMethod, choiceReadFailed }: SavedChoices
+) {
   savedByYear.value = { ...savedByYear.value, [year]: got };
   revenueMethodByYear.value = { ...revenueMethodByYear.value, [year]: revenueMethod };
   choiceReadFailedByYear.value = { ...choiceReadFailedByYear.value, [year]: choiceReadFailed };
@@ -664,6 +680,29 @@ watch(
   },
   { immediate: true }
 );
+
+/**
+ * Issue 284: the saved choices are read again with the return, so its figures
+ * and the fields are of one moment. The form takes them where it had the ones
+ * from before.
+ */
+usePageLook({
+  shown: () => savedByYear.value[fromAddress().year] ?? null,
+  loading: () => saving.value,
+  async again() {
+    const year = fromAddress().year;
+    const ask = savedAsk[year];
+    const answer = await askSaved(year);
+    if (answer.choiceReadFailed) return;
+    return () => {
+      if (savedAsk[year] !== ask || saving.value) return;
+      const before = JSON.stringify(applied.value);
+      putSaved(year, answer);
+      if (JSON.stringify(form.value) === before)
+        form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
+    };
+  },
+});
 
 /** Nothing asked (a year said in words, a field to fix): no read to wait for. */
 const block = computed(() =>

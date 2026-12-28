@@ -35,6 +35,7 @@ import type {
   ValuesView,
 } from '../lib/foundation';
 import { today } from '../lib/format';
+import { isRefusal } from '../lib/apiError';
 import { usePageLook } from '../lib/pageLook';
 import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
@@ -142,6 +143,15 @@ const readValues = async (fiscalYear: string) =>
 const readGrants = async () =>
   (await api.view<{ grants: GrantsView }>(token(), 'grants', {})).grants;
 
+/** Issue 284: the answer, or the words of a refusal. No answer throws. */
+async function orRefused<T>(read: Promise<T>): Promise<[T | null, string]> {
+  try {
+    return [await read, ''];
+  } catch (err) {
+    if (!isRefusal(err)) throw err;
+    return [null, errorWords(handleError(err))];
+  }
+}
 /** Issue 284: which reading is the newest. */
 let latest = 0;
 async function load() {
@@ -183,15 +193,14 @@ usePageLook({
     const fiscalYear = year.value;
     try {
       const [d, v, g] = await Promise.all([
-        readDistribution(fiscalYear),
-        readValues(fiscalYear),
-        readGrants(),
+        orRefused(readDistribution(fiscalYear)),
+        orRefused(readValues(fiscalYear)),
+        orRefused(readGrants()),
       ]);
       return () => {
-        distribution.value = d;
-        values.value = v;
-        grants.value = g;
-        distributionError.value = valuesError.value = grantsError.value = '';
+        [distribution.value, distributionError.value] = d;
+        [values.value, valuesError.value] = v;
+        [grants.value, grantsError.value] = g;
         details.value = {};
       };
     } catch (err) {

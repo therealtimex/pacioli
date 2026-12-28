@@ -26,8 +26,10 @@
  *
  * Issue 284: `again()` reads the same once more for a person who comes back
  * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
- * where nothing changed, where the read failed (what is shown stays, without
- * a word), and where a load began meanwhile, which is the newer one. On a page
+ * where nothing changed, where Pacioli gave no answer (what is shown stays,
+ * without a word), and where a load began meanwhile, which is the newer one.
+ * An answer that refuses it, such as not found, is shown as a load does, and
+ * what is shown as an error is asked again on the next return. On a page
  * with figures (lib/pageLook.ts) every load is read again like this; not one
  * made with `stays`, whose answer fills in a form.
  */
@@ -41,6 +43,7 @@ import {
 } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
+import { isRefusal } from './apiError';
 import { justRead, usePageLook } from './pageLook';
 import { session } from './session';
 import { handleError } from './useApi';
@@ -147,7 +150,7 @@ export function useLoad<T>(
     const newest = () => seq === latest && look === looks && !gone;
     try {
       const out = await fn();
-      if (JSON.stringify(out) === was) return;
+      if (!error.value && JSON.stringify(out) === was) return;
       return () => {
         if (!newest()) return;
         data.value = out;
@@ -155,13 +158,19 @@ export function useLoad<T>(
         wait.value = null;
       };
     } catch (err) {
-      // A 401 signs out; anything else is asked again on the next return.
-      handleError(err);
+      // A 401 signs out; no answer is asked for again on the next return.
+      const message = handleError(err);
+      if (!isRefusal(err) || tillWaitOf(err)) return;
+      return () => {
+        if (!newest()) return;
+        data.value = null;
+        error.value = message;
+      };
     }
   }
   if (!stays)
     usePageLook({
-      shown: () => data.value,
+      shown: () => data.value ?? (error.value || null),
       loading: () => loading.value,
       again,
     });

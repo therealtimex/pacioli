@@ -36,3 +36,13 @@ export function isTokenRefusal(err: ApiError): boolean {
   const d = err.details as { field?: unknown } | null;
   return !(d && typeof d === 'object' && d.field);
 }
+
+/**
+ * Issue 284: Pacioli answered, and its answer is no: not found, say. Not one
+ * that can't be reached, is busy, had a fault of its own, or asks to wait.
+ */
+export const isRefusal = (err: unknown): err is ApiError =>
+  err instanceof ApiError &&
+  err.status >= 400 &&
+  err.status < 500 &&
+  ![408, 429].includes(err.status);
