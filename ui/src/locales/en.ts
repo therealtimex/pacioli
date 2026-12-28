@@ -11855,6 +11855,8 @@ export default language({
       'For the first time in the rates with what is really open',
     'foreignPaidBefore.first.brief':
       'Have your accountant check these invoices before you approve: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Have your accountant check this invoice before you approve.',
     'foreignPaidBefore.first.more': '{invoices} and {count} more',
     'foreignPaidBefore.first.enterAgain':
       'Cancelled since: {payments}. If that money was paid all the same, have it entered again first.',

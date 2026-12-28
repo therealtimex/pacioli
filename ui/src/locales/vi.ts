@@ -11630,13 +11630,15 @@ export default language({
       'Lần đầu được đánh giá lại theo số thực sự còn nợ',
     'foreignPaidBefore.first.brief':
       'Hãy nhờ kế toán kiểm tra các hóa đơn này trước khi bạn duyệt: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Hãy nhờ kế toán kiểm tra hóa đơn này trước khi bạn duyệt.',
     'foreignPaidBefore.first.more': '{invoices} và {count} hóa đơn khác',
     'foreignPaidBefore.first.enterAgain':
-      'Đã hủy: {payments}. Nếu thực ra số tiền đó đã được trả, hãy cho ghi lại khoản đó trước.',
+      'Đã hủy: {payments}. Nếu thực ra số tiền đó đã được thanh toán, hãy cho ghi lại khoản đó trước.',
     'foreignPaidBefore.first.open':
       '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn.',
     'foreignPaidBefore.first.cancelled':
-      '{invoice} còn {left} chưa thanh toán. Đã hủy {payments} do Frappe Books ghi, nên hóa đơn này nay được tính như mọi hóa đơn khác. Nếu thực ra số tiền đó đã được trả, hãy cho ghi lại khoản đó trước.',
+      '{invoice} còn {left} chưa thanh toán. Đã hủy {payments} do Frappe Books ghi, nên hóa đơn này nay được tính như mọi hóa đơn khác. Nếu thực ra số tiền đó đã được thanh toán, hãy cho ghi lại khoản đó trước.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}.',
     'foreignPaidBefore.first.paid':

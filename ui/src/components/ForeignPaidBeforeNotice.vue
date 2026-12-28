@@ -79,6 +79,10 @@ const groups = computed(() => {
       </p>
     </template>
     <p v-else-if="lines.length === 1" class="break-words">
+      <template v-if="kind === 'first'">
+        {{ t('foreignPaidBefore.first.briefOne') }}
+        {{ ' ' }}
+      </template>
       <LinkedText v-bind="lines[0]" />
     </p>
     <FirstFive v-else :items="lines">

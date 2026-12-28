@@ -101,6 +101,10 @@ test('432: a payment above what is left, a rounding, and rates', async (t) => {
   const alone = await show({ tooMuch: [], leftOut: [], first: [one] });
   t.notOk(alone.text.includes('Show details'), 'one: nothing is folded');
   t.ok(/about 204\.71/.test(alone.text), alone.text);
+  t.ok(
+    /check this invoice before you approve\. SINV-1002/.test(alone.text),
+    'the accountant for one too'
+  );
   const seven = Array.from({ length: 7 }, (_, n) => ({
     ...one,
     name: `SINV-2${n}`,

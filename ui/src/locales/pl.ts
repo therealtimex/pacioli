@@ -12419,6 +12419,8 @@ export default language({
       'Pierwszy raz w wycenie z tym, co naprawdę pozostało',
     'foreignPaidBefore.first.brief':
       'Zanim zatwierdzisz, poproś księgowego o sprawdzenie tych faktur: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Zanim zatwierdzisz, poproś księgowego o sprawdzenie tej faktury.',
     'foreignPaidBefore.first.more': '{invoices} i jeszcze {count}',
     'foreignPaidBefore.first.enterAgain':
       'Anulowano: {payments}. Jeśli te pieniądze jednak zapłacono, najpierw zleć ponowne wpisanie płatności.',
