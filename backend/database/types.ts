@@ -54,6 +54,11 @@ export interface Patch {
      * Upstream patches log the failure and the file opens anyway.
      */
     refuseOpenOnFailure?: boolean;
+    /**
+     * Pacioli: a failed run is tried again whatever the file's version. For a
+     * step that failed on some files and is repaired now.
+     */
+    retryFailed?: boolean;
   };
   priority?: number;
 }
