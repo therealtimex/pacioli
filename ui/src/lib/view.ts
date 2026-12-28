@@ -803,6 +803,13 @@ export interface DatedAsInvoice {
   invoice: string;
 }
 
+/** Issue 414: an approval decided by a sign-in that still waits for the owner. */
+export interface WaitsForOwner {
+  approver: string | null;
+  since: string | null;
+  why: 'tap' | 'peopleConfirmed' | 'noPassword';
+}
+
 export interface Batch extends RulesView {
   /** Task small75: with its invoice's date, as nobody gave one. */
   datedAsInvoices?: DatedAsInvoice[];
@@ -935,6 +942,8 @@ export interface Batch extends RulesView {
   }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
+  /** Issue 414: approved by a sign-in the owner hasn't confirmed yet. */
+  waitsForOwner?: WaitsForOwner | null;
   submitRefusals?: SubmitRefusal[];
   /** r45: unposted items that post to an account disabled since. */
   postsToDisabled?: PostsToDisabled[];
@@ -1601,6 +1610,11 @@ export interface Approval extends RulesView {
   /** Set when the content, as it would post, does not balance (agent r5). */
   imbalance: Imbalance | null;
   lapsed?: Lapse | null;
+  /**
+   * Issue 414 U3: approved by an approver with a password whom the owner has
+   * to confirm (again) first; it posts nothing until then.
+   */
+  waitsForOwner?: WaitsForOwner | null;
   submitRefusals?: SubmitRefusal[];
   /**
    * r45: the document posts to an account disabled since (agent-dev's next
@@ -2682,8 +2696,13 @@ export interface ListRow {
   wontPost?: WontPost;
   /** Issue 354: a single's `staleCause`. */
   staleCause?: StaleCause;
-  /** Its draft was discarded after a refused submit: it posts nothing. */
+  /** It lapsed: it posts nothing. */
   lapsed: boolean;
+  /**
+   * What ended it (customer check of v0.4.75, CG): only a refused submit
+   * discards the draft. Null: not said.
+   */
+  lapseCode: string | null;
   /** #87 S3-4: a newer request for the same document (singles only). */
   askedAgainAs: string | null;
 }
@@ -2748,6 +2767,7 @@ export function batchRow(b: Batch): ListRow {
     cantPost: batchCantPost(b),
     ...(b.leftOut ? { wontPost: batchWontPost(b) } : {}),
     lapsed: isLapsed(b),
+    lapseCode: b.lapsed?.code ?? null,
     askedAgainAs: null,
   };
 }
@@ -2803,6 +2823,7 @@ export function approvalRow(a: Approval): ListRow {
       ? { wontPost: approvalWontPost(a) }
       : {}),
     lapsed: isLapsed(a),
+    lapseCode: a.lapsed?.code ?? null,
     askedAgainAs: a.askedAgainAs ?? null,
   };
 }

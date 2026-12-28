@@ -277,7 +277,9 @@ test('414 users: one name, one person', async (t) => {
   };
   const old = await longKey('viewer', 'Binh Sample');
   t.deepEqual(await taken('binh  sample', 'cashier'), [400, 'taken']);
-  t.equal((await make('approver', 'Chief Sample')).status, 400, 'not yet');
+  // U3: an approver with a password too, under a name nobody has.
+  t.equal((await make('approver', 'Chief Sample')).status, 201, 'an approver');
+  t.deepEqual(await taken('chief  SAMPLE', 'viewer'), [400, 'taken']);
   const cashier = (await make('cashier', 'Hoa Sample')).json;
   const second = await call('POST', '/api/till/cashiers', KEY, {
     ...act,

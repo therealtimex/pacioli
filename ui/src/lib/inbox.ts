@@ -349,3 +349,18 @@ export const inboxKept: { path: string; count: number; y: number } = {
   count: 0,
   y: 0,
 };
+
+/**
+ * The Decided list's line for a lapsed approval: what ended it (customer check
+ * of v0.4.75, CG). Only a refused submit discards the draft; an ended browser,
+ * key or approver lapses the approval and leaves the draft as it is.
+ */
+const LAPSED_SHORT: Record<string, string> = {
+  APPROVER_BROWSER_ENDED: 'lapsed.short.browser',
+  APPROVER_KEY_ENDED: 'lapsed.short.key',
+  APPROVED_WITHOUT_BROWSER: 'lapsed.short.oldVersion',
+  APPROVER_REVOKED: 'lapsed.short.revoked',
+  APPROVER_SIGN_IN_UNVERIFIED: 'lapsed.short.unverified',
+};
+export const lapsedShortKey = (code: string | null | undefined): string =>
+  (code && LAPSED_SHORT[code]) || 'lapsed.short';

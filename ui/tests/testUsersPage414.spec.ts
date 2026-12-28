@@ -20,6 +20,7 @@ import {
   forgetPageMocks,
   mountPage,
   settle,
+  textOf,
 } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -204,7 +205,32 @@ test('414 users: what the owner can do with each', (t) => {
     ['make-new', 'remove'],
     'not signed by the owner’s key: no password, no end of the key alone'
   );
-  t.deepEqual(actsFor({ ...person('APC-1', 'A'), kind: 'approver' }), []);
+  // Issue 414 U3: an approver's acts are a viewer's, the tap for "Seen",
+  // and (the Lead's V1) a long key in place of the password.
+  t.deepEqual(actsFor({ ...person('APC-1', 'A'), kind: 'approver' }), [
+    'passphrase',
+    'long-key',
+    'remove',
+  ]);
+  t.deepEqual(
+    actsFor({ ...person('APC-1', 'A', { isSeen: false }), kind: 'approver' }),
+    ['passphrase', 'long-key', 'remove'],
+    'never "Seen" for an approver'
+  );
+  t.deepEqual(
+    actsFor({ ...person('APC-1', 'A'), kind: 'approver' }, false, true),
+    ['long-key', 'remove'],
+    '339177b3’s N3: with passkeys on, no password is offered to an approver'
+  );
+  t.deepEqual(
+    actsFor(
+      { ...person('APC-1', 'A', { hasOldKey: true }), kind: 'approver' },
+      false,
+      true
+    ),
+    ['end-old-key', 'remove'],
+    'one with a long key keeps it: no long key offered'
+  );
   t.deepEqual(
     (['none', 'waits', 'late', 'own'] as const).map((password) =>
       passphraseWord(person('APC-1', 'A', { password }))
@@ -222,6 +248,14 @@ test('414 users: what the owner can do with each', (t) => {
     ]).map((u) => u.name),
     ['A', 'B'],
     'signed in and not seen, however long ago'
+  );
+  t.deepEqual(
+    toSee([
+      { ...person('APC-5', 'E', { isSeen: false }), kind: 'approver' },
+      { ...person('APC-6', 'F', { isSeen: true }), kind: 'approver' },
+    ]).map((u) => u.name),
+    ['E'],
+    'issue 414 U3: an approver the owner hasn’t confirmed waits for the tap'
   );
   for (const [route, key] of [
     ['POST /api/users', 'user'],
@@ -375,6 +409,80 @@ test('414 users: from Home, "It wasn\'t them" is one step from a new passphrase'
   page.unmount();
 });
 
+test('414 U3: "It wasn\'t them" for an approver: their approvals lapse, and the passphrase says so', async (t) => {
+  const mai = {
+    ...person('APC-3', 'Mai Sample', { isSeen: true }),
+    kind: 'approver' as const,
+  };
+  const waiting = {
+    ...person('APC-4', 'Vu Sample', { isSeen: false }),
+    kind: 'approver' as const,
+  };
+  for (const [why, lapses] of [
+    ['notThem', true],
+    [undefined, false],
+  ] as const) {
+    const { page, did } = await mount(
+      'components/UsersPeople.vue',
+      {
+        ...people([mai, waiting, person('APC-1', 'Vy Sample')]),
+        userPassphrase: made('Mai Sample', 'approver'),
+      },
+      {
+        props: { person: 'APC-3' },
+        route: why ? '/settings/sign-ins?person=APC-3&why=notThem' : '/',
+      }
+    );
+    t.equal(
+      page.byTest('user-row').length,
+      3,
+      'approvers with a password listed'
+    );
+    t.equal(
+      page.text('users-group-approver').trim(),
+      translate('en', 'users.group.approver'),
+      'under their own heading'
+    );
+    const tap = page.byTest('user-tap');
+    t.equal(tap.length, 1, 'the tap, for the one not confirmed only');
+    const stateOf = (id: string) =>
+      allNodes(page.byTest('user-row').find((r) => r.props['data-id'] === id)!)
+        .filter((n) => n.props['data-test'] === 'user-state')
+        .map((n) => textOf(n))
+        .join('');
+    t.equal(
+      stateOf('APC-4'),
+      translate('en', 'users.state.waitsTap', { name: 'Vu Sample' }),
+      'the one not confirmed: waiting, said plainly'
+    );
+    t.equal(
+      stateOf('APC-3'),
+      translate('en', 'users.state.own'),
+      'the one confirmed: as anybody in'
+    );
+    const row = page
+      .byTest('user-row')
+      .find((r) => r.props['data-id'] === 'APC-3')!;
+    await press(
+      allNodes(row).find((n) => n.props['data-test'] === 'user-passphrase')
+    );
+    t.equal(
+      page.byTest('users-asked-not-them').length,
+      lapses ? 1 : 0,
+      lapses
+        ? 'said: what they approved lapses'
+        : 'a forgotten password: not said'
+    );
+    await press(page.one('users-asked-yes') ?? undefined);
+    t.equal(
+      did('userPassphrase')[0]?.[3]?.isNotThem,
+      lapses ? true : undefined,
+      lapses ? 'sent as not them' : 'sent as forgotten'
+    );
+    page.unmount();
+  }
+});
+
 test('414 users: said before anything is made', async (t) => {
   const open = async (props: Any, more: Any = {}) =>
     (await mount('components/UsersPeople.vue', people([], more), { props }))
@@ -394,12 +502,25 @@ test('414 users: said before anything is made', async (t) => {
   t.equal(page.byTest('users-add').length, 0, 'in a copy nobody gets one');
   t.equal(page.byTest('users-no-passwords').length, 1);
   page.unmount();
-  const { page: add, did } = await mount('components/AddUser.vue', {}, {
-    props: { role: 'approver' },
-  } as Any);
-  t.equal(add.text('users-approver').includes('a key, not a password'), true);
-  t.equal(add.byTest('users-add-send').length, 0, 'nothing to send');
-  t.equal(did('newUser').length, 0);
+  // Issue 414 U3: an approver is made here too, and told where they approve.
+  const { page: add, did } = await mount(
+    'components/AddUser.vue',
+    { newUser: made('Mai Sample', 'approver') },
+    { props: { role: 'approver' } } as Any
+  );
+  t.ok(
+    add.text('users-approver').includes(translate('en', 'users.add.approver')),
+    'at this computer until a passkey or a long key; the number after'
+  );
+  t.equal(add.byTest('users-to-approver').length, 1, 'a long key instead');
+  type(add.one('users-name'), 'Mai Sample');
+  await settle();
+  await send(add.one('users-add'));
+  t.deepEqual(
+    [did('newUser')[0]?.[2].kind, did('newUser')[0]?.[2].fullName],
+    ['approver', 'Mai Sample'],
+    'made as an approver'
+  );
   add.unmount();
 });
 
@@ -552,6 +673,394 @@ test('414 users: Home, until the owner has seen it', async (t) => {
     users: { users: [person('APC-1', 'A')], isCopy: false },
   });
   t.equal(page.byTest('first-sign-ins').length, 0, 'nothing when all is seen');
+  page.unmount();
+});
+
+test('414 U3: Home leads to the tap for an approver, never to "Seen"', async (t) => {
+  const mai = {
+    ...person('APC-2', 'Mai Sample', { isSeen: false }),
+    kind: 'approver' as const,
+  };
+  const { page } = await mount('components/FirstSignIns.vue', {
+    users: { users: [mai], isCopy: false },
+  });
+  t.equal(page.byTest('first-seen').length, 0, 'no "Seen" for an approver');
+  const tap = page.byTest('first-tap');
+  t.equal(tap.length, 1, 'one link');
+  const link = [tap[0]!, ...allNodes(tap[0]!)].find((n) => n.tag === 'a');
+  t.match(
+    String(link?.props.href),
+    /\/settings\/users\/APC-2\/confirm$/,
+    'to the tap page'
+  );
+  t.ok(
+    page.text('first-sign-ins').includes(
+      translate('en', 'users.home.who.approver', {
+        name: 'Mai Sample',
+        at: '',
+      }).split(' signed')[0]
+    ),
+    'named as an approver'
+  );
+  t.equal(page.byTest('first-how-approver').length, 1, 'how the tap goes');
+  t.notOk(
+    page.text('first-sign-ins').includes(translate('en', 'users.home.how')),
+    'never "they are in already" for an approver alone'
+  );
+  page.unmount();
+
+  // With a cashier too: each explanation in its own person's row.
+  const both = await mount('components/FirstSignIns.vue', {
+    users: {
+      users: [mai, person('CSH-1', 'Lan Sample', { isSeen: false })],
+      isCopy: false,
+    },
+  });
+  const rowOf = (id: string) =>
+    both.page.byTest('first-sign-in').find((r) => r.props['data-id'] === id)!;
+  const testsIn = (id: string) =>
+    allNodes(rowOf(id)).map((n) => n.props['data-test']);
+  t.ok(
+    testsIn('APC-2').includes('first-how-approver'),
+    'the approver’s, beside them'
+  );
+  t.notOk(testsIn('APC-2').includes('first-how-row'), 'never the cashier’s');
+  t.ok(
+    testsIn('CSH-1').includes('first-how-row'),
+    'the cashier’s, beside them'
+  );
+  t.notOk(testsIn('CSH-1').includes('first-how-approver'));
+  both.page.unmount();
+});
+
+test('414 U3: the tap page sends back the number it showed', async (t) => {
+  const shown = {
+    signIn: 'APC-9',
+    name: 'Mai Sample',
+    number: '4821',
+    since: '2026-12-28T10:32:00.000Z',
+    until: '2026-12-29T10:32:00.000Z',
+  };
+  for (const [button, answer] of [
+    ['confirm-yes', 'tap-yes'],
+    ['confirm-no', 'tap-no'],
+  ] as const) {
+    const { page, did } = await mount(
+      'pages/ConfirmApprover.vue',
+      { userTap: shown, userTapAnswer: {} },
+      { props: { id: 'APC-9' } }
+    );
+    t.ok(page.text('confirm-number').includes('4821'), 'the number');
+    t.deepEqual(did('userTap')[0].slice(2), ['APC-9'], 'read for that person');
+    await press(page.byTest(button)[0]);
+    const sent = did('userTapAnswer')[0];
+    t.deepEqual(
+      [sent[2], sent[3], sent[4].number, sent[4].approverId],
+      ['APC-9', answer, '4821', 'Sample Owner'],
+      `${answer}: the number shown, as the owner`
+    );
+    t.equal(page.byTest('confirm-done').length, 1, 'said done');
+    page.unmount();
+  }
+  const late = await mount(
+    'pages/ConfirmApprover.vue',
+    {
+      userTap: shown,
+      userTapAnswer: new ApiError(409, 'CONFLICT', 'late', { reason: 'late' }),
+    },
+    { props: { id: 'APC-9' } }
+  );
+  await press(late.page.byTest('confirm-yes')[0]);
+  t.equal(late.page.text('confirm-error'), 'said: CONFLICT', 'refused: said');
+  t.equal(late.page.byTest('confirm-done').length, 0, 'and not done');
+  late.page.unmount();
+  const nobody = await mount(
+    'pages/ConfirmApprover.vue',
+    { userTap: new ApiError(409, 'CONFLICT', 'not waiting', {}) },
+    { props: { id: 'APC-9' } }
+  );
+  t.equal(nobody.page.byTest('confirm-person').length, 0, 'nothing to tap');
+  nobody.page.unmount();
+});
+
+test('414 U3: an approver’s password waits for the tap, then goes on by itself', async (t) => {
+  const APPROVER_KEY = `pacioli-approver-${'0'.repeat(62)}4a`;
+  const inside = {
+    company: 'main',
+    kind: 'approver',
+    signIn: 'APC-9',
+    name: 'Mai Sample',
+    browser: 'SIB-9',
+    token: APPROVER_KEY,
+    wrongTries: 0,
+  };
+  const waits = {
+    waits: true,
+    name: 'Mai Sample',
+    why: 'tap',
+    number: '4821',
+    since: '2026-12-28T10:32:00.000Z',
+    until: '2026-12-29T10:32:00.000Z',
+    company: 'Sample Shop',
+    owner: 'Sample Owner',
+  };
+  let wait: Any = waits;
+  const { page, did } = await mount(
+    'pages/SignIn.vue',
+    {
+      signInHelp: { mode: 'source', password: true },
+      session: { role: 'approver', device: 'SIB-9' },
+      passwordSignIn: inside,
+      myWait: () => wait,
+      signOutMine: { ended: ['SIB-9'] },
+    },
+    { route: '/signin', who: 'nobody' }
+  );
+  const signInNow = async () => {
+    type(page.one('signin-user'), 'Mai Sample');
+    type(page.one('signin-password'), PASSWORD);
+    await settle();
+    await send(page.one('signin-with-password'));
+    await settle();
+  };
+  await signInNow();
+  t.ok(page.text('wait-number').includes('4821'), 'the number, as the owner’s');
+  t.ok(
+    page
+      .text('wait-for-owner')
+      .includes(translate('en', 'waitOwner.what', { owner: 'Sample Owner' })),
+    'who confirms, by name'
+  );
+  t.notOk(ses().session.token, 'not in: nothing of the books');
+  t.equal(did('session').length, 0, 'no company route asked');
+
+  // The owner says yes: the next ask goes on, by itself.
+  wait = { waits: false, name: 'Mai Sample' };
+  await new Promise((r) => setTimeout(r, 5_300));
+  await settle();
+  const s = ses().session;
+  t.deepEqual(
+    [s.token, s.role, s.credential, s.isPassword],
+    [APPROVER_KEY, 'approver', 'APC-9', true],
+    'in, as the named approver'
+  );
+  page.unmount();
+
+  // Ended (the owner said no): back to the sign-in, nothing signed out twice.
+  const ended = await mount(
+    'pages/SignIn.vue',
+    {
+      signInHelp: { mode: 'source', password: true },
+      passwordSignIn: inside,
+      myWait: new ApiError(401, 'SIGN_IN_REFUSED', 'ended'),
+      signOutWaiting: { ended: [] },
+    },
+    { route: '/signin', who: 'nobody' }
+  );
+  type(ended.page.one('signin-user'), 'Mai Sample');
+  type(ended.page.one('signin-password'), PASSWORD);
+  await settle();
+  await send(ended.page.one('signin-with-password'));
+  await settle();
+  t.equal(ended.page.byTest('wait-ended').length, 1, 'said: ended');
+  await press(ended.page.one('wait-back')!);
+  t.equal(ended.page.byTest('wait-for-owner').length, 0, 'the form again');
+  t.equal(
+    ended.did('signOutWaiting').length,
+    0,
+    'an ended browser: nothing to end'
+  );
+  ended.page.unmount();
+
+  // Waiting, and they sign out themselves.
+  wait = waits;
+  const left = await mount(
+    'pages/SignIn.vue',
+    {
+      signInHelp: { mode: 'source', password: true },
+      passwordSignIn: inside,
+      myWait: () => wait,
+      signOutWaiting: { ended: ['SIB-9'] },
+      signOutMine: new ApiError(403, 'FORBIDDEN', 'a company route'),
+    },
+    { route: '/signin', who: 'nobody' }
+  );
+  type(left.page.one('signin-user'), 'Mai Sample');
+  type(left.page.one('signin-password'), PASSWORD);
+  await settle();
+  await send(left.page.one('signin-with-password'));
+  await settle();
+  await press(left.page.one('wait-sign-out')!);
+  t.deepEqual(
+    left.did('signOutWaiting')[0]?.[1],
+    APPROVER_KEY,
+    'signed out, by its own route (339177b3’s S3-1)'
+  );
+  t.equal(left.did('signOutMine').length, 0, 'not the company’s');
+  t.equal(left.page.byTest('wait-for-owner').length, 0, 'the form again');
+  left.page.unmount();
+
+  // Passkeys on (339177b3's S2-2, Lead): no number, nothing for Home.
+  wait = { ...waits, why: 'peopleConfirmed', number: null };
+  for (const lang of LANGS) {
+    const pk = await mount(
+      'pages/SignIn.vue',
+      {
+        signInHelp: { mode: 'source', password: true },
+        passwordSignIn: inside,
+        myWait: () => wait,
+        signOutWaiting: { ended: ['SIB-9'] },
+      },
+      { route: '/signin', who: 'nobody', lang }
+    );
+    type(pk.page.one('signin-user'), 'Mai Sample');
+    type(pk.page.one('signin-password'), PASSWORD);
+    await settle();
+    await send(pk.page.one('signin-with-password'));
+    await settle();
+    const said = pk.page.text('wait-for-owner');
+    t.equal(pk.page.byTest('wait-number').length, 0, `${lang}: no number`);
+    t.equal(
+      pk.page.byTest('wait-status').length,
+      0,
+      `${lang}: no "asks again" (Product/UX S2)`
+    );
+    t.ok(
+      said.includes(
+        translate(lang, 'waitOwner.passkeys.what', { owner: 'Sample Owner' })
+      ),
+      `${lang}: its own words`
+    );
+    t.notOk(
+      said.includes(
+        translate(lang, 'waitOwner.what', { owner: 'Sample Owner' })
+      ),
+      `${lang}: not the tap's`
+    );
+    await press(pk.page.one('wait-sign-out')!);
+    t.equal(pk.did('signOutWaiting').length, 1, `${lang}: signs out`);
+    pk.page.unmount();
+  }
+});
+
+test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (339177b3’s S2-2, S3-2; Lead 1412)', async (t) => {
+  const approver = (signIn: string, name: string, more: Any) => ({
+    ...person(signIn, name, { isSeen: false, ...more }),
+    kind: 'approver' as const,
+  });
+  const PK = approver('APC-3', 'Hoa Sample', {
+    waits: { why: 'peopleConfirmed', until: null, isLate: false },
+    browsers: [
+      {
+        id: 'SIB-3',
+        madeAt: '2026-12-28',
+        seenAt: '2026-12-28',
+        openApprovals: ['APR-0007'],
+      },
+    ],
+    signedOut: [
+      {
+        id: 'SIB-4',
+        madeAt: '2026-12-27',
+        endedAt: '2026-12-27T09:00:00.000Z',
+        openApprovals: ['APB-0002'],
+      },
+    ],
+  });
+  const LATE = approver('APC-4', 'Kim Sample', {
+    waits: { why: 'tap', until: '2026-12-28T01:00:00.000Z', isLate: true },
+  });
+  const TAP = approver('APC-5', 'Mai Sample', {
+    waits: { why: 'tap', until: '2026-12-29T01:00:00.000Z', isLate: false },
+  });
+  const { page, did } = await mount(
+    'components/UsersPeople.vue',
+    people([PK, LATE, TAP], {
+      endOwnerBrowsers: { ended: ['SIB-4'], lapsed: ['APB-0002'] },
+    })
+  );
+  const rowOf = (id: string) =>
+    page.byTest('user-row').find((r) => r.props['data-id'] === id)!;
+  const inRow = (id: string, test: string) =>
+    allNodes(rowOf(id)).filter((n) => n.props['data-test'] === test);
+  const stateOf = (id: string) => textOf(inRow(id, 'user-state')[0] ?? null);
+  t.equal(
+    stateOf('APC-3'),
+    `${translate('en', 'users.state.waitsPasskeys', {
+      name: 'Hoa Sample',
+    })} ${translate('en', 'users.state.giveLongKey')}`,
+    'passkeys on: its own state, and the button that lets them in (V1)'
+  );
+  t.equal(
+    stateOf('APC-4'),
+    translate('en', 'users.state.tapLate', { name: 'Kim Sample' }),
+    'after a day: it ended'
+  );
+  t.deepEqual(
+    ['APC-3', 'APC-4', 'APC-5'].map((id) => inRow(id, 'user-tap').length),
+    [0, 0, 1],
+    'the tap only where it can be done'
+  );
+  t.ok(
+    textOf(inRow('APC-3', 'user-browser')[0]).includes('APR-0007'),
+    'what was approved in that browser'
+  );
+  const out = inRow('APC-3', 'user-signed-out-browser');
+  t.deepEqual(
+    [out.length, out[0]?.props['data-id']],
+    [1, 'SIB-4'],
+    'the browser they signed out of'
+  );
+  t.ok(textOf(out[0]).includes('APB-0002'), 'and what still waits there');
+  await press(inRow('APC-3', 'user-take-back')[0]);
+  t.deepEqual(did('endOwnerBrowsers')[0]?.[2]?.ids, ['SIB-4'], 'taken back');
+  t.equal(
+    page.text('users-notice'),
+    translate('en', 'users.done.takeBack', { name: 'Hoa Sample' }),
+    'and said so'
+  );
+  page.unmount();
+
+  const home = await mount('components/FirstSignIns.vue', {
+    users: { users: [LATE, TAP], isCopy: false },
+  });
+  const late = home.page.byTest('first-late-passphrase');
+  const link = [late[0]!, ...allNodes(late[0]!)].find((n) => n.tag === 'a');
+  t.match(
+    String(link?.props.href),
+    /\/settings\/sign-ins\?person=APC-4$/,
+    'Home: after a day, the new passphrase'
+  );
+  t.equal(home.page.byTest('first-tap').length, 1, 'the tap for the other');
+  home.page.unmount();
+  const none = await mount('components/FirstSignIns.vue', {
+    users: { users: [PK], isCopy: false },
+  });
+  t.equal(
+    none.page.byTest('first-sign-in').length,
+    0,
+    'Home: nothing to do for one that waits for passkeys'
+  );
+  none.page.unmount();
+});
+
+test('414 U3.1: the tap page after a forgotten password (339177b3’s S3-3)', async (t) => {
+  const { page } = await mount(
+    'pages/ConfirmApprover.vue',
+    {
+      userTap: {
+        signIn: 'APC-9',
+        name: 'Mai Sample',
+        number: '4821',
+        since: '2026-12-28T10:32:00.000Z',
+        until: '2026-12-29T10:32:00.000Z',
+        again: true,
+        waitingApprovals: ['APR-0009'],
+      },
+    },
+    { props: { id: 'APC-9' } }
+  );
+  t.ok(page.text('confirm-waiting').includes('APR-0009'), 'what it lets post');
   page.unmount();
 });
 

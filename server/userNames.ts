@@ -10,6 +10,7 @@ import {
   loadCashiers,
 } from '../agent-tools/cashierCredential';
 import {
+  APPROVER_TOKEN_PREFIX,
   loadPersonCredentials,
   signedPersons,
   VIEWER_TOKEN_PREFIX,
@@ -24,7 +25,7 @@ import {
 } from '../agent-tools/signInUsers';
 import { ownerName } from './lastRead';
 
-export type UserKind = 'owner' | 'viewer' | 'cashier';
+export type UserKind = 'owner' | 'approver' | 'viewer' | 'cashier';
 export interface User {
   /** `owner`, APC-… or CSH-…. */
   signIn: string;
@@ -35,6 +36,7 @@ export interface User {
 
 export const BROWSER_PREFIX: Record<UserKind, string> = {
   owner: OWNER_BROWSER_PREFIX,
+  approver: APPROVER_TOKEN_PREFIX,
   viewer: VIEWER_TOKEN_PREFIX,
   cashier: CASHIER_TOKEN_PREFIX,
 };
@@ -48,7 +50,9 @@ export async function loadPeople(fyo: Fyo): Promise<void> {
 /**
  * Everybody who can sign in with a password here, or could once they used their
  * passphrase: their account counts, and their own row is live and signed by
- * today's key. Approvers aren't among them yet. `loadPeople` first.
+ * today's key. An approver's password opens nothing before the owner's tap
+ * (issue 414 U3, `waitingOf`), but they sign in to wait for it. `loadPeople`
+ * first.
  */
 export async function usersOf(fyo: Fyo, key: string): Promise<User[]> {
   const owner = await ownerName(fyo);
@@ -56,13 +60,11 @@ export async function usersOf(fyo: Fyo, key: string): Promise<User[]> {
     ...(owner
       ? [{ signIn: OWNER_SIGN_IN, kind: 'owner' as const, name: owner }]
       : []),
-    ...signedPersons(fyo, key)
-      .filter((p) => p.kind === 'viewer')
-      .map((p) => ({
-        signIn: p.id,
-        kind: 'viewer' as const,
-        name: p.fullName,
-      })),
+    ...signedPersons(fyo, key).map((p) => ({
+      signIn: p.id,
+      kind: p.kind,
+      name: p.fullName,
+    })),
     ...liveCashiers(fyo, key)
       .filter((c) => c.isSigned)
       .map((c) => ({

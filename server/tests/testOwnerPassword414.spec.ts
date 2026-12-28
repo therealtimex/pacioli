@@ -107,8 +107,9 @@ test('414: setup', async (t) => {
 test('414: every route is decided on', (t) => {
   const router = new Router();
   registerRoutes(router);
+  // Issue 414 U3: a waiting approver's one question is no company's route.
   const noCompany =
-    /^\/health$|^\/api\/(health|setup|sign-in|sign-in-help)|^\/(assets|setup|pdf-frame)|^\/(api)?$/;
+    /^\/health$|^\/api\/(health|setup|sign-in|sign-in-help|my-sign-in\/waiting)|^\/(assets|setup|pdf-frame)|^\/(api)?$/;
   const agents = /^\/api\/agent-tools/;
   const all = router.routes.map(({ method, pattern }) => [method, pattern]);
   const closed = all
@@ -196,7 +197,8 @@ test('414: the password is sent to every route', async (t) => {
     if (!pattern.startsWith('/api/') || pattern.startsWith('/api/agent-tools'))
       continue;
     if (
-      /^\/api\/(health|setup|sign-in)/.test(pattern) ||
+      // U3: a waiting approver's one question; the owner never waits.
+      /^\/api\/(health|setup|sign-in|my-sign-in\/waiting)/.test(pattern) ||
       pattern.endsWith('/sign-out')
     )
       continue;

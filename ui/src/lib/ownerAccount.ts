@@ -21,7 +21,7 @@ export const PASSWORD_MIN = 12;
 
 export interface PasswordSignIn {
   company: string;
-  kind: 'owner' | 'viewer' | 'cashier';
+  kind: 'owner' | 'viewer' | 'cashier' | 'approver';
   /** `owner`, APC-… or CSH-…. */
   signIn: string;
   name: string;

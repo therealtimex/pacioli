@@ -94,14 +94,18 @@ import {
 } from './selfApproval';
 import { eventsView } from './approvalEvents';
 import {
-  APPROVER_BROWSER_ENDED,
+  APPROVAL_WAITS,
   APPROVER_REVOKED,
   APPROVER_SIGN_IN_UNVERIFIED,
   assertCredentialLive,
-  BROWSER_ENDED_WORDS,
+  isWayEnded,
   lapseNow,
   signInEndOf,
   unverifiedWords,
+  WaitsForOwner,
+  waitsForOwner,
+  waitsWords,
+  wayEndedWords,
 } from './signInEnd';
 import {
   credentialNameOf,
@@ -1394,6 +1398,15 @@ function sign(token: string, a: Parameters<typeof signaturePayload>[0]) {
   return createHmac('sha256', token).update(signaturePayload(a)).digest('hex');
 }
 
+/**
+ * A decision's signature as the approver surface writes it: for tests only,
+ * that write a decision as an older version did (issue 414, S2-1). Kept here
+ * rather than in the test: the payload (canonical form, posting hash, rules,
+ * passkey) would otherwise be copied and could drift.
+ */
+export const decisionSignatureOf = (token: string, a: ApprovalRecord): string =>
+  sign(token, a);
+
 export function signatureValid(token: string, a: ApprovalRecord): boolean {
   if (!a.signature || a.signature.length !== 64) {
     return false;
@@ -2242,6 +2255,9 @@ export async function describeApproval(
     a.id,
     a.consumedAt ? null : await lapseNow(fyo, a, a)
   );
+  // Issue 414: approved, and the owner has to say first that it was them.
+  const waits =
+    a.consumedAt || events.lapsed ? null : await waitsForOwner(fyo, a);
   // Issue 328: a cancel's requests, read once.
   const siblings =
     options.siblings ??
@@ -2344,6 +2360,7 @@ export async function describeApproval(
       ? { at: a.consumedAt, by: a.consumedBy, idempotencyKey: a.consumedByKey }
       : null,
     lapsed: events.lapsed,
+    ...(waits ? { waitsForOwner: waits } : {}),
     submitRefusals: events.submitRefusals,
     snapshot: a.snapshot,
     // Lead r13 item 1: what it posts, exact per account and party (as a
@@ -4225,8 +4242,8 @@ export async function findCurrentApproval(
     action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   // #95: which lapses were a named approver's revocation (the words differ).
   const revokedLapses = new Set<string>();
-  // Issue 414: or the end of the browser it was approved in.
-  const browserLapses = new Set<string>();
+  // Issue 414: or the end of the browser or long key it was approved with.
+  const browserLapses = new Map<string, string>();
   let unverified: ApprovalRecord | null = null;
   for (const a of matching) {
     if (a.status !== 'approved') continue;
@@ -4237,7 +4254,7 @@ export async function findCurrentApproval(
     if (lapse) {
       lapsed.add(a.id);
       if (lapse.code === APPROVER_REVOKED) revokedLapses.add(a.id);
-      if (lapse.code === APPROVER_BROWSER_ENDED) browserLapses.add(a.id);
+      if (isWayEnded(lapse.code)) browserLapses.set(a.id, lapse.code);
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED) unverified ??= a;
     } else if (
       orderCreated &&
@@ -4284,7 +4301,9 @@ export async function findCurrentApproval(
         : browserLapses.size === lapsed.size
         ? `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
-          )} lapsed: ${BROWSER_ENDED_WORDS}; it posts nothing. Ask the owner to look at the document first, and request a new approval only when they say it is right. Nothing was posted.`
+          )} lapsed: ${wayEndedWords(
+              browserLapses.values()
+            )}; it posts nothing. Ask the owner to look at the document first, and request a new approval only when they say it is right. Nothing was posted.`
         : `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
           )} lapsed when its draft was discarded after a refused submit${
@@ -4295,7 +4314,9 @@ export async function findCurrentApproval(
               : ''
           }${
             browserLapses.size
-              ? `, or ${BROWSER_ENDED_WORDS}: ${[...browserLapses].join(', ')}`
+              ? `, or ${wayEndedWords(browserLapses.values())}: ${[
+                  ...browserLapses.keys(),
+                ].join(', ')}`
               : ''
           }; it posts nothing. Request a new approval. Nothing was posted.`,
       {
@@ -4305,8 +4326,8 @@ export async function findCurrentApproval(
         ...(revokedLapses.size ? { approverRevoked: [...revokedLapses] } : {}),
         ...(browserLapses.size
           ? {
-              browserEnded: [...browserLapses],
-              lapseCode: APPROVER_BROWSER_ENDED,
+              browserEnded: [...browserLapses.keys()],
+              lapseCode: [...browserLapses.values()][0],
             }
           : {}),
       }
@@ -4327,6 +4348,8 @@ export async function findCurrentApproval(
   let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
   let rulesNotMet: AgentToolError | null = null;
   let overruled: AgentToolError | null = null;
+  /** Issue 414: the owner has to say first that its approver is them. */
+  let waiting: { id: string; waits: WaitsForOwner } | null = null;
   let rejections: OnDocument[] | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
@@ -4372,6 +4395,11 @@ export async function findCurrentApproval(
               { ...base, approvalId: candidate.id },
               origin === 'approver'
             );
+      continue;
+    }
+    const waits = await waitsForOwner(fyo, candidate);
+    if (waits) {
+      waiting ??= { id: candidate.id, waits };
       continue;
     }
     await assertSelfApprovalAllowed(fyo, candidate, base, [
@@ -4437,6 +4465,15 @@ export async function findCurrentApproval(
       }
     );
   }
+
+  if (waiting)
+    throw new AgentToolError(
+      APPROVAL_WAITS,
+      `Approval ${waiting.id} for ${schemaName} ${name} posts nothing yet: ${waitsWords(
+        waiting.waits
+      )}. ${nothing}`,
+      { ...base, approvalId: waiting.id, waitsForOwner: waiting.waits }
+    );
 
   if (rulesNotMet) throw rulesNotMet;
 

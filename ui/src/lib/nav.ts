@@ -1089,6 +1089,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   'new-purchase-invoice': 'draft.purchase.title',
   settings: 'settings.title',
   credentials: 'credentials.title',
+  // Issue 414 U3: the owner's tap on an approver's first sign-in.
+  'confirm-approver': 'confirmPerson.title',
   'approval-rules': 'rules.title',
   passkeys: 'passkeys.title',
   'books-check': 'booksCheck.title',
@@ -1357,6 +1359,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'card-clearing': '56',
   // #95: the sign-ins list (name, kind, made, state) and its reads.
   credentials: '72',
+  'confirm-approver': '48',
   // Issue 359: rules in words, and a form.
   'approval-rules': '56',
   passkeys: '56',

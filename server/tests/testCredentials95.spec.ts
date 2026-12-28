@@ -498,6 +498,11 @@ const PUBLIC = new Set([
   'GET /api/sign-in-help',
   // Issue 414: whoever signs in has no sign-in yet; the name and password say.
   'POST /api/sign-in',
+  // Issue 414 U3: a route of no company; only an approver's waiting browser
+  // gets an answer there (tested below: any other key is refused).
+  'GET /api/my-sign-in/waiting',
+  // And its own sign-out (339177b3's S3-1), refused the same way.
+  'POST /api/my-sign-in/waiting/sign-out',
   'GET /',
   'GET /assets/:file',
   'GET /pdf-frame/:file',
@@ -546,6 +551,23 @@ test('2. deny by default: a viewer gets 403 on every route but its allow-list', 
   }
   t.ok(denied.length >= 70, `${denied.length} routes swept`);
   t.deepEqual(wrong, [], 'each one: 403 VIEWER_NOT_ALLOWED');
+  const waiting = await call('GET', '/api/my-sign-in/waiting', viewerA.token);
+  t.deepEqual(
+    [waiting.status, codeOf(waiting)],
+    [401, 'SIGN_IN_REFUSED'],
+    'the one route of a waiting approver: refused, nothing told'
+  );
+  const out = await call(
+    'POST',
+    '/api/my-sign-in/waiting/sign-out',
+    viewerA.token,
+    {}
+  );
+  t.deepEqual(
+    [out.status, codeOf(out)],
+    [401, 'SIGN_IN_REFUSED'],
+    'and its own sign-out: refused, nothing ended'
+  );
   const decide = await call(
     'POST',
     '/api/approvals/APR-0001/decide',

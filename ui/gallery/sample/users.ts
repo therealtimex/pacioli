@@ -46,6 +46,41 @@ export const NEW_IN = person('CSH-0022', 'cashier', 'Hoa Sample', {
 export const NEW_VIEWER = person('APC-0013', 'viewer', 'Mai Sample', {
   isSeen: false,
 });
+/** Issue 414 U3: an approver with a password, the owner's tap still to come. */
+export const NEW_APPROVER = person('APC-0015', 'approver', 'Vinh Sample', {
+  isSeen: false,
+});
+/** Issue 414 U3.1: nobody answered in 24 hours; the tap ended. */
+export const LATE_APPROVER = person('APC-0017', 'approver', 'Kim Sample', {
+  isSeen: false,
+  waits: { why: 'tap', until: '2026-12-28T01:00:00.000Z', isLate: true },
+});
+/**
+ * Issue 414 U3.1: passkeys on, with a password from before: it waits; what
+ * was approved in each browser, also one they signed out of.
+ */
+export const PASSKEYS_APPROVER = person('APC-0018', 'approver', 'Hoa Sample', {
+  isSeen: false,
+  waits: { why: 'peopleConfirmed', until: null, isLate: false },
+  browsers: [
+    {
+      id: 'SIB-0031',
+      madeAt: '2026-12-28T02:00:00.000Z',
+      seenAt: '2026-12-28T03:00:00.000Z',
+      openApprovals: ['APR-0007'],
+    },
+  ],
+  signedOut: [
+    {
+      id: 'SIB-0032',
+      madeAt: '2026-12-27T02:00:00.000Z',
+      endedAt: '2026-12-27T09:00:00.000Z',
+      openApprovals: ['APB-0002'],
+    },
+  ],
+});
+/** Issue 414 U3: one the owner confirmed. */
+export const APPROVER = person('APC-0016', 'approver', 'Quan Sample', {});
 export const BOTH = person('APC-0014', 'viewer', 'Tuan Sample', {
   hasOldKey: true,
   wrongTries: 3,
