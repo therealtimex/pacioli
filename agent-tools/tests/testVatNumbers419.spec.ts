@@ -14,6 +14,8 @@ import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
 import { invokeAgentTool } from '../invoke';
 import { VAT_NUMBERS_NEED } from '../needVersion';
+import { makeCredential } from 'server/credentials';
+import { runInCompany } from '../companyContext';
 import { listApproverActions } from '../selfApproval';
 import {
   BOTH,
@@ -232,6 +234,48 @@ test('the yes is for what was shown', async (t) => {
   );
   const bad = { ...choice, lastReturn: { ...JUNE, filedOn: '2026-06-01' } };
   t.equal((await get(bad)).status, 400, 'a wrong day is refused before it');
+  t.end();
+});
+
+test('only the owner tries it', async (t) => {
+  const was = await ledger();
+  // A named sign-in counts in its company only.
+  const inCompany = <T>(run: () => Promise<T>) =>
+    runInCompany(
+      {
+        id: 'main',
+        fyo: () => fyo,
+        approverToken: () => TOKEN,
+        agentToken: () => null,
+      } as never,
+      run
+    );
+  for (const [kind, plain, code] of [
+    ['approver', 200, 'OWNER_ONLY'],
+    ['viewer', 403, 'VIEWER_NOT_ALLOWED'],
+  ] as const) {
+    const { token } = await makeCredential(
+      fyo,
+      { kind, fullName: `Sample ${kind}` },
+      { approverId: 'Chủ', approverKind: 'human', reason: 'synthetic' } as never
+    );
+    const theirs = owner(fyo, token);
+    t.equal(
+      (await inCompany(() => theirs.get())).status,
+      plain,
+      `${kind}: the plain page`
+    );
+    for (const tried of [choice, { ...choice, lastPeriod: '2026-06' }]) {
+      const no = await inCompany(() => theirs.get(tried));
+      t.deepEqual([no.status, no.code], [403, code], `${kind}: no trial`);
+    }
+  }
+  // A Delegate has no sign-in of its own; what it sends says so.
+  t.equal(
+    why(await give({ ...choice }, { approverKind: 'delegate' })),
+    'OWNER_ONLY'
+  );
+  t.equal(await ledger(), was);
   t.end();
 });
 

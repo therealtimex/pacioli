@@ -2173,7 +2173,7 @@ export const getVatReturnTool: ReadTool & {
               ids: BY_CREDIT_BEFORE,
               ...(nothingBefore ? { nothingBefore } : {}),
               why: nothingBefore
-                ? "The accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before this one, so there is no return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn)."
+                ? "The accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before this one, so there is no 01/GTGT return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn)."
                 : `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
                 periodStart(dayBefore(p.fromDate)),
                 dayBefore(p.fromDate)

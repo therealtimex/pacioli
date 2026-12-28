@@ -10,12 +10,20 @@ import { syncWithNumber } from 'models/baseModels/Account/numberChange';
 import { withDbTransaction } from 'models/dbTransaction';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { recordApproverAction } from '../selfApproval';
 import { GIVE_VAT_NUMBERS, vatNumbersGiven } from '../vat/numbersGiven';
 import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
-import { IN, MONTHS, OUT, TOKEN, unnumberedCompany } from './vatNumbers419';
+import {
+  IN,
+  MONTHS,
+  OUT,
+  post,
+  TOKEN,
+  unnumberedCompany,
+} from './vatNumbers419';
 
 type Any = any;
 const fyo = getTestFyo();
@@ -190,7 +198,7 @@ test('the last return recorded: the next goes by it', async (t) => {
     const told = (await issuesNow()).find(
       (x: Any) => x.code === 'FILED_RETURN_NOT_RECORDED'
     );
-    t.match(told?.message, /\[22\] stays empty until it is recorded/);
+    t.match(told?.message, /\[22\] stays empty until that return is recorded/);
     t.doesNotMatch(told?.message, /from the books/);
     t.deepEqual(
       await calendar(),
@@ -299,22 +307,77 @@ test('never filed one: the first return starts from 0', async (t) => {
       'July and August too'
     );
     t.match(early.reason, /400,?000.* on sales, 1,?300,?000.* on purchases/);
+    t.equal(early.date.used, null, 'March’s last day isn’t held');
+    t.match(early.date.reason, /before 1 July 2026.* take it as late/);
     const own = { '40': '0', '43': '100000' };
     await file('2026-08', own, {
       carriedForwardIn: '0',
       shown: own,
       filedOn: '2026-09-20',
     });
-    t.notOk(
-      (await vat()).some((o) => o.id === 'vn-vat-before-first'),
-      'no longer, once a return of that time is recorded'
+    const rest = (await vat()).find((o) => o.id === 'vn-vat-before-first');
+    t.deepEqual(
+      rest?.period,
+      { from: '2026-03-05', to: '2026-07-31' },
+      'August is recorded: July is still in it'
     );
+    t.match(
+      rest.reason,
+      /no VAT return is recorded as filed before .*2026-08-01/
+    );
+    t.match(rest.reason, /200,?000.* on sales, 1,?000,?000.* on purchases/);
   });
   await asGiven({ detail: { firstReturnFrom: '2026-01-01' } }, async () => {
     t.notOk(
       (await vat()).some((o) => o.id === 'vn-vat-before-first'),
       'nothing before it, nothing said'
     );
+  });
+  t.end();
+});
+
+// These change documents, so they are the last ones.
+test('VAT before the first return: a sum of 0 doesn’t hide it', async (t) => {
+  await asGiven({ detail: { firstReturnFrom: '2026-03-01' } }, async () => {
+    const sale = await post(fyo, true, '2026-01-10', 90_000);
+    const note = await (
+      (await fyo.doc.getDoc('SalesInvoice', sale)) as Any
+    ).getReturnDoc();
+    note.date = parseCalendarDate('2026-02-10');
+    note.returnReason = 'Wrong price';
+    await note.sync();
+    await note.submit();
+    const early = (await vat()).find((o) => o.id === 'vn-vat-before-first');
+    t.deepEqual(early?.period, { from: '2026-01-10', to: '2026-02-28' });
+    t.match(early?.reason, /: 0.00 on sales, 0.00 on purchases/);
+  });
+  t.end();
+});
+
+test('its date is the first deadline, not the last', async (t) => {
+  await asGiven({ detail: { firstReturnFrom: '2026-10-01' } }, async () => {
+    const [march] = await fyo.db.getAllRaw('PurchaseInvoice', {
+      fields: ['name'],
+      orderBy: 'date',
+      order: 'asc',
+      limit: 1,
+    });
+    await (
+      await fyo.doc.getDoc('PurchaseInvoice', march.name as string)
+    ).cancel();
+    for (const [often, day] of [
+      ['monthly', '2026-08-20'],
+      ['quarterly', '2026-11-02'],
+    ]) {
+      const early = (await vat(often)).find(
+        (o) => o.id === 'vn-vat-before-first'
+      );
+      t.deepEqual(
+        [early?.period, early?.date.used],
+        [{ from: '2026-07-10', to: '2026-09-30' }, day],
+        often
+      );
+    }
   });
   t.end();
 });

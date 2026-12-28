@@ -40,6 +40,7 @@ import {
   TAKE_BACK_VAT_NUMBERS,
   vatNumbersGiven,
 } from './numbersGiven';
+import { companyCopy, refuseReadOnlyCopy } from '../companyCopy';
 import { needVersion, VAT_NUMBERS_NEED } from '../needVersion';
 import { VatBeforeFirst, vatBeforeFirst } from './beforeFirst';
 import { setVatFiled, vatFiledInput, vatFiledPage } from './setVatFiled';
@@ -522,6 +523,8 @@ interface Brings {
   cost: boolean;
   /** VAT before the return that the owner calls the first. */
   beforeFirst: VatBeforeFirst | null;
+  /** Approved, not posted: they post otherwise then, so they are refused. */
+  askAgain: string[];
 }
 async function bringsOf(
   fyo: Fyo,
@@ -536,9 +539,11 @@ async function bringsOf(
       .filter((a) => VAT_NUMBERS.some((n) => n === a.number))
       .map((a) => a.name),
   ];
+  const cost = await costRule(fyo, chosen);
   return {
-    cost: await costRule(fyo, chosen),
+    cost,
     beforeFirst: first ? await vatBeforeFirst(fyo, accounts, first) : null,
+    askAgain: cost ? await askedAgain(fyo, chosen) : [],
   };
 }
 
@@ -729,8 +734,7 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     beforeFirst: brings.beforeFirst,
     /** The oldest Pacioli that opens the company afterwards. */
     needs: VAT_NUMBERS_NEED,
-    /** Approved, not posted: they post otherwise then, so they are refused. */
-    askAgain: brings.cost ? await askedAgain(fyo, chosen) : [],
+    askAgain: brings.askAgain,
     state: stateOf(chosen, input, brings),
   };
 }
@@ -773,6 +777,19 @@ export async function giveVatNumbers(
   });
 }
 
+/** Only who can say yes may try what a yes would do. */
+export function refuseTrialToOthers(
+  kind: string,
+  query: Record<string, unknown> | undefined
+): void {
+  if (!query?.vatNumbers || kind === 'owner') return;
+  throw new AgentToolError(
+    'OWNER_ONLY',
+    `${KEY}: only the owner tries what giving an account its number would change, with the owner's approver key. ${NOTHING}`,
+    { route: 'settings' }
+  );
+}
+
 /**
  * The settings' query `vatNumbers`: empty for what the page starts from, or
  * the owner's choice as JSON for what a yes to it would do.
@@ -784,6 +801,8 @@ export async function vatNumbersAsked(
   const asked = query?.vatNumbers;
   if (typeof asked !== 'string') return {};
   if (!asked) return { vatNumbers: await vatNumbersPage(fyo) };
+  // The yes is refused there (server/copyGuard.ts), so nothing is tried.
+  refuseReadOnlyCopy(await companyCopy(fyo), 'page');
   let choice: unknown;
   try {
     choice = JSON.parse(asked);

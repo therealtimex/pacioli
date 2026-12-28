@@ -1195,6 +1195,22 @@ test('after an act on the page its loads end one by one: nothing is said between
     await saved;
     await settle(12);
     t.deepEqual([oldFigures.shown, oldFigures.said], [false, ''], 'all are');
+
+    // One that never answers doesn't keep the page quiet.
+    const again = o.p.click('vat-numbers-take-back');
+    await settle(12);
+    void again;
+    void o.p.click('vat-numbers-save');
+    await settle(12);
+    b.mark = 'c.c';
+    await b.old.tick();
+    t.notOk(oldFigures.shown, 'for some seconds it waits');
+    await o.back(11, 'no event');
+    await b.old.tick();
+    await settle(12);
+    t.ok(oldFigures.shown, 'then it says what the others know');
+    release();
+    await settle(12);
   });
   t.end();
 });

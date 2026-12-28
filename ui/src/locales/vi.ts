@@ -3717,7 +3717,7 @@ export default language({
     "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
     'vatReturn.notFilled.22notKnown':
       'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [43] của tờ khai gần nhất. Hãy ghi nhận tờ khai đã nộp của kỳ liền trước, rồi các số này sẽ được tính.',
-    'vatReturn.notFilled.22nothingBefore': 'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [22]. Ở kỳ liền trước bạn không theo phương pháp khấu trừ nên không có tờ khai của kỳ đó. Hãy hỏi kế toán về chỉ tiêu [22]: thường là 0.',
+    'vatReturn.notFilled.22nothingBefore': 'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [22]. Ở kỳ liền trước bạn không theo phương pháp khấu trừ nên không có tờ khai 01/GTGT của kỳ đó. Hãy hỏi kế toán về chỉ tiêu [22]: thường là 0.',
     'vatReturn.notKnown': 'Chưa biết',
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",

@@ -28,7 +28,8 @@ export interface VatNumbersGiven {
 /**
  * The last such act, or null; what an earlier one said holds until another
  * says otherwise. Read from the history without its signature: a row that
- * isn't genuine can only take figures away here.
+ * isn't genuine can only leave [22] empty here, or 0 in one return, and so
+ * never give a credit.
  */
 export async function vatNumbersGiven(
   fyo: Fyo

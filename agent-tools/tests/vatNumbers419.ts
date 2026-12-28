@@ -109,14 +109,14 @@ export const JUNE = {
 export const why = (r: Any) => r.details?.reason ?? r.code;
 
 /** The owner's calls, as the page makes them. */
-export function owner(fyo: Fyo) {
+export function owner(fyo: Fyo, key = TOKEN) {
   const ask = async (method: string, more: Any) => {
     const { status, payload } = (await handleApprovalsRequest(
       {
         method,
         action: 'settings',
         query: {},
-        headers: { authorization: `Bearer ${TOKEN}` },
+        headers: { authorization: `Bearer ${key}` },
         ...more,
       },
       { getFyo: () => fyo } as Any

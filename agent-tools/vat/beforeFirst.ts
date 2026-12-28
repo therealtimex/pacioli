@@ -59,7 +59,9 @@ export async function vatBeforeFirst(
     else purchases -= amount;
     if (amount !== ZERO && (!from || date < from)) from = date;
   }
-  return sales !== ZERO || purchases !== ZERO
+  // By the first of them, not by the sums: a sale in July and its credit note
+  // in August come to 0, and July's tax was due all the same.
+  return from
     ? { from, sales: formatUnits(sales), purchases: formatUnits(purchases) }
     : null;
 }

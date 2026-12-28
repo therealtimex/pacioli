@@ -3813,7 +3813,7 @@ export default language({
     "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
     'vatReturn.notFilled.22notKnown':
       "are empty: the accounts for VAT got their numbers late, so your books can't say what your last return had in [43]. Record the return for the period before this one as filed, then they are worked out.",
-    'vatReturn.notFilled.22nothingBefore': 'are empty: the accounts for VAT got their numbers late, so your books can’t say what goes into [22]. You weren’t on the deduction method in the period before this one, so there is no return for it. Ask your accountant for [22]: usually it is 0.',
+    'vatReturn.notFilled.22nothingBefore': 'are empty: the accounts for VAT got their numbers late, so your books can’t say what goes into [22]. You weren’t on the deduction method in the period before this one, so there is no 01/GTGT return for it. Ask your accountant for [22]: usually it is 0.',
     'vatReturn.notKnown': 'Not known yet',
     'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for [43] of the return for the period just before this one, as first filed, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",

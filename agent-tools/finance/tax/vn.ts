@@ -39,6 +39,7 @@ import {
   FilingStretch,
   filingPeriods,
   savedFiling,
+  stretchAt,
 } from 'models/taxFilingChoices';
 import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { vnPayrollAccountsFor } from 'regional/payroll/vnRules';
@@ -422,6 +423,8 @@ function ruleDate(
 
 const above = (v: Units) => (v > ZERO ? v : ZERO);
 
+const BEFORE_THE_RULE =
+  'the first of these returns was due by the rules before 1 July 2026, which Pacioli doesn’t hold: take it as late unless the accountant says otherwise';
 const NO_TAX_ACCOUNT =
   'Pacioli finds the tax accounts by their number in the chart, and this one isn’t there';
 const NOT_READ =
@@ -1297,15 +1300,24 @@ export async function vietnam(
       if (eve && periods.length)
         notAsBooks += above(creditAtStart) - follow(eve);
       // Issue 419: "none was filed yet", and the books have VAT before the
-      // first return. Named until a return of that time is recorded.
-      const first = foreign ? null : numbers?.firstReturnFrom ?? null;
-      const early =
-        first && !filed.some((x) => x.to < first)
-          ? await vatBeforeFirst(fyo, [out, ...inputs], first)
-          : null;
+      // first return, or before the earliest recorded one: from that one on
+      // each period is named by itself. Due since the first of them.
+      const said = foreign ? null : numbers?.firstReturnFrom ?? null;
+      const first =
+        said && filed.reduce((a, x) => (x.from < a ? x.from : a), said);
+      const early = first
+        ? await vatBeforeFirst(fyo, [out, ...inputs], first)
+        : null;
       if (first && early) {
         const until = dayBefore(first);
-        const kind = periods[0]?.kind ?? 'month';
+        const month = monthOf(early.from);
+        const quarter =
+          (stretchAt(vatStretches, month) ?? vatStretches[0]).months !== 1;
+        const due = await returnDeadline(
+          fyo,
+          quarter ? 'quarter' : 'month',
+          quarter ? quarterSpan(quarterOf(month)).to : monthEnd(month)
+        );
         ans.obligations.push(
           obligation({
             kind: 'VAT',
@@ -1321,9 +1333,15 @@ export async function vietnam(
             basis: 'unknown',
             method: null,
             source: 'give_vat_account_numbers',
-            date: ruleDate(await returnDeadline(fyo, kind, until)),
+            date: ruleDate(due, BEFORE_THE_RULE),
             code: 'VAT_BEFORE_FIRST_RETURN',
-            reason: `the owner said that no VAT return was filed before the one from ${first}, and the books have VAT before it: ${early.sales} on sales, ${early.purchases} on purchases. A return is due for each of those periods too, also without tax to pay. Tax can be missing, and interest runs for each day`,
+            reason: `${
+              first === said
+                ? `the owner said that no VAT return was filed before the one from ${first}`
+                : `no VAT return is recorded as filed before the one from ${first}`
+            }, and the books have VAT before it: ${early.sales} on sales, ${
+              early.purchases
+            } on purchases. A return is due for each of those periods too, also without tax to pay. Tax can be missing, and interest runs for each day`,
             fact: 'whether returns were filed for those periods: the Human asks the accountant soon, and records what was filed on the VAT return page',
           })
         );
@@ -1827,7 +1845,7 @@ export async function vietnam(
             open43.key
           }. ${
             numbers
-              ? "The accounts for VAT got their numbers late, so the next return's [22] stays empty until it is recorded. The VAT here goes on by Pacioli's own returns."
+              ? "The accounts for VAT got their numbers late, so the next return's [22] stays empty until that return is recorded. The VAT here goes on by Pacioli's own returns."
               : "So the credit that goes from it into the next one ([22]) comes from the books, not from its [43], and the VAT here goes by Pacioli's own returns."
           } Nobody has to have missed a filing: Pacioli can't see the tax office. Ask the owner to open the VAT return for ${
             open43.key

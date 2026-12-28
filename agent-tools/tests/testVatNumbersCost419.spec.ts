@@ -117,6 +117,16 @@ test('a company that can’t deduct VAT', async (t) => {
   t.equal(shown.intoCost, true, 'it is said');
   t.equal((await page()).direct, true, 'and that there is no return');
   t.deepEqual(shown.askAgain, [waiting], 'and which bill needs another yes');
+  const meanwhile = await approved();
+  t.equal(
+    why(await give({ numbers: BOTH, state: shown.state })),
+    'STATE_CHANGED',
+    'one more approved meanwhile: shown first'
+  );
+  t.deepEqual(
+    (await preview({ numbers: BOTH })).askAgain.sort(),
+    [waiting, meanwhile].sort()
+  );
   const sales = { numbers: [{ number: '33311', account: OUT }] };
   t.equal((await preview(sales)).intoCost, false, 'not for 33311 alone');
 

@@ -216,6 +216,7 @@ import { setCarLimit, vatCarLimitInput } from './carLimitOwner';
 import { setVatFiled, vatFiledInput } from './vat/setVatFiled';
 import {
   giveVatNumbers,
+  refuseTrialToOthers,
   vatNumbersAsked,
   vatNumbersInput,
 } from './vat/vatNumbers';
@@ -3495,6 +3496,9 @@ export async function handleApprovalsRequest(
     ) {
       authorizeOwner(request.headers, route);
     }
+    // Issue 419: with a choice this read tries the act, and undoes it.
+    if (request.method === 'GET' && request.action === 'settings')
+      refuseTrialToOthers(who.kind, request.query);
     const fyo = await options.getFyo();
     if (!fyo) {
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
