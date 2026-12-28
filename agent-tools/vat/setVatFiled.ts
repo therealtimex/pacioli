@@ -422,6 +422,8 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
   const most = companyCurrency(fyo) === 'VND' ? mostNamed(snapshot) : null;
   return {
     net: money(line('36') - line('22') - line('39a')),
+    /** [22] isn't known here (issue 419): the owner gives it; \`net\` is without. */
+    ...(snapshot.lines['22'] ? {} : { asks22: true }),
     /** Of it, VAT paid at customs that Pacioli's own [24a] has. */
     ...(line('24a') !== ZERO ? { own24a: money(line('24a')) } : {}),
     asks: await askedLines(fyo, g, snapshot),
@@ -798,6 +800,13 @@ export async function setVatFiled(
             : {}),
           ...(input.takenOver ? { takenOver: input.takenOver } : {}),
         });
+      if (snapshot && !snapshot.lines['22'])
+        throw refuse(
+          'carriedForwardIn',
+          "The books don't say what this return had in [22], as the accounts for VAT got their numbers late. Give [22] as filed, 0 if there was none.",
+          'VALIDATION_ERROR',
+          { reason: 'CREDIT_BEFORE_NOT_KNOWN' }
+        );
       // The same [24a] as before has the same slips, whatever came since.
       const known = follows && slipsKnown(follows);
       if (snapshot && known && figures['24a'] === follows?.figures['24a'])

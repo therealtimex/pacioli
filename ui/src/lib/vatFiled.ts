@@ -31,6 +31,8 @@ export interface FiledAsks {
 
 /** Pacioli's own return: [36] less [22] and [39a], and what it asks for. */
 export interface FiledBeside {
+  /** [22] isn't known: `net` is without it (issue 419). */
+  asks22?: boolean;
   net: string;
   asks: FiledAsks;
   /** All that Pacioli has for them; not given where it can't tell. */
@@ -93,6 +95,8 @@ export interface VatFiledBody {
   filedOn?: string;
   figures?: FiledFigures;
   shown?: { '40': string; '43': string };
+  /** [22] as filed, where the books can't say it (issue 419). */
+  carriedForwardIn?: string;
   slips?: { slip: string; vat: string | null }[];
   dueDayMoved?: boolean;
 }

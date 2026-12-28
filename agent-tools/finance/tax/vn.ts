@@ -1334,13 +1334,9 @@ export async function vietnam(
           } else {
             prevNet = null;
             due = null;
-            // Before a recorded one: filed too, so there is nothing to say. Nor
-            // before the first. And one answer does for all: asked once.
-            if (
-              filed.some((x) => x.from > p.to) ||
-              p.from < (numbers.firstReturnFrom ?? '') ||
-              p !== askedAt
-            )
+            // One answer does for all periods, so it is asked for once. None is
+            // needed for those before the first return.
+            if (p !== askedAt || p.from < (numbers.firstReturnFrom ?? ''))
               continue;
             withImports(p, null, ZERO);
             asked.again();

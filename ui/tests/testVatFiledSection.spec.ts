@@ -491,6 +491,39 @@ test('issue 403 ui: which customs slips the filed [24a] had', async (t) => {
   t.end();
 });
 
+test('issue 419 ui: [22] is asked for where the books can’t say it', async (t) => {
+  const page = {
+    ...FILED_NONE,
+    now: {
+      net: '-100000.00',
+      asks: { '24a': false, '37': null, '38': null },
+      asks22: true,
+    },
+  };
+  const { root } = await show(page);
+  await click(root, 'vat-filed-record');
+  t.equal(lines(root)[0], '22', 'first, as on the form');
+  t.equal(all(root, 'vat-filed-beside').length, 0, 'nothing beside without it');
+  await onDay(root, page.today);
+  await type(root, '40', '0');
+  await type(root, '43', '150.000');
+  await submit(root);
+  t.equal(sent.length, 0, 'not saved without it');
+  await type(root, '22', '50.000');
+  t.ok(flat(all(root, 'vat-filed-beside')[1]).includes('150,000'), 'beside');
+  await submit(root);
+  t.deepEqual(
+    [sent[0]?.vatFiled.carriedForwardIn, sent[0]?.vatFiled.shown],
+    ['50000', { '40': '0', '43': '150000' }],
+    'sent with it'
+  );
+
+  const usual = await show(FILED_NONE);
+  await click(usual.root, 'vat-filed-record');
+  t.notOk(lines(usual.root).includes('22'), 'any other company: not asked');
+  t.end();
+});
+
 test('issue 403 ui: put back what the page needed', (t) => {
   takeBack(t, before, shared);
 });

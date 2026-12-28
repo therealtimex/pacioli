@@ -54,6 +54,8 @@ const text = reactive<Record<FiledLine, string>>({
 });
 for (const [line, v] of Object.entries(was?.figures ?? {}))
   text[line as FiledLine] = fmt(dongOf(v));
+/** [22] as filed, only where the books can't say it (issue 419). */
+const text22 = ref('');
 const filedOn = ref(was?.filedOn ?? '');
 const moved = ref(false);
 /** Lines that few returns have: asked for only when the owner says so. */
@@ -130,11 +132,23 @@ const typed = computed(
       lines.value.map((l) => [l, typedDong(text[l], l === '24a')])
     ) as Partial<Record<FiledLine, bigint | null>>
 );
-const own = computed(() =>
-  beside.value && !only43.value
-    ? besideFiled(beside.value.net, typed.value)
-    : null
+const asks22 = computed(() => !only43.value && !!beside.value?.asks22);
+const typed22 = computed(() => typedDong(text22.value));
+const wrong22 = computed(() =>
+  asks22.value && typed22.value === null
+    ? t(text22.value.trim() ? 'householdTax.amountBad' : 'vatFiled.needed')
+    : ''
 );
+const own = computed(() => {
+  if (!beside.value || only43.value) return null;
+  if (!asks22.value) return besideFiled(beside.value.net, typed.value);
+  // Nothing to compare before [22] is there.
+  if (typed22.value === null) return null;
+  return besideFiled(
+    String(dongOf(beside.value.net) - typed22.value),
+    typed.value
+  );
+});
 /** What Pacioli has beside a line; '' where it has nothing to compare. */
 function pacioli(l: FiledLine): string {
   if (l === '40' || l === '43') return own.value ? money(own.value[l]) : '';
@@ -207,7 +221,7 @@ async function save() {
   if (saving.value) return;
   tried.value = true;
   error.value = '';
-  if (dayWrong.value || Object.keys(wrong.value).length) {
+  if (dayWrong.value || wrong22.value || Object.keys(wrong.value).length) {
     await firstWrong();
     return;
   }
@@ -227,6 +241,7 @@ async function save() {
         ...(own.value
           ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
           : {}),
+        ...(asks22.value ? { carriedForwardIn: String(typed22.value) } : {}),
         ...(late.value && moved.value ? { dueDayMoved: true } : {}),
       },
       ...ownerAct(session.name, t('vatFiled.reason')),
@@ -310,6 +325,25 @@ onMounted(async () => {
     <HelpText v-if="only43">{{ t('vatFiled.only43') }}</HelpText>
     <fieldset class="space-y-3">
       <legend class="font-medium">{{ t('vatFiled.asFiled') }}</legend>
+      <div
+        v-if="asks22"
+        class="max-w-xs space-y-1"
+        data-test="vat-filed-line"
+        data-line="22"
+      >
+        <Label :for="id('22')">{{ t('vatFiled.line.22') }}</Label>
+        <Input
+          :id="id('22')"
+          v-model="text22"
+          inputmode="numeric"
+          autocomplete="off"
+          :aria-invalid="tried && wrong22 ? 'true' : undefined"
+          data-test="vat-filed-figure"
+        />
+        <FieldError v-if="tried && wrong22" field="vatFiled">{{
+          wrong22
+        }}</FieldError>
+      </div>
       <template v-for="{ key, line: l, box } in rows" :key="key">
         <div
           v-if="l"

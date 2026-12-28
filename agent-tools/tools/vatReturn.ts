@@ -1484,9 +1484,13 @@ export const getVatReturnTool: ReadTool & {
     // Issue 419: from the books it would be wrong here, and nobody would see it.
     const numbers =
       st[22] === null && !foreignBooks ? await vatNumbersGiven(fyo) : null;
+    // This return's own record has it, where the owner gave it there.
+    const own22 =
+      numbers &&
+      (ownRecord ?? filed.own)?.first.snapshot?.given.carriedForwardIn;
     const isFirst = numbers?.firstReturnFrom === p.fromDate;
-    const creditNotKnown = !!numbers && !isFirst;
-    if (numbers) st[22] = ZERO;
+    const creditNotKnown = !!numbers && !isFirst && !own22;
+    if (numbers) st[22] = own22 ? u(own22) : ZERO;
     if (creditNotKnown)
       for (const [id, key] of [
         ['40b', 'investmentOffset'],
@@ -2037,7 +2041,7 @@ export const getVatReturnTool: ReadTool & {
             ? 'not known'
             : isFirst
             ? 'first return'
-            : given22 === null
+            : given22 === null && !own22
             ? 'filed'
             : 'stated',
         ...(filedBefore && given22 === null

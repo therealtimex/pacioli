@@ -105,7 +105,7 @@ export interface ReturnRead {
   fctInput: { vat24: string; billVatLeftOut: string[] } | null;
 }
 export const returnLines = (ret: ReturnRead): ReturnLines => ({
-  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value)])),
+  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value ?? '')])),
   [CONTRACTORS]: ret.fctInput?.vat24 ?? '0',
 });
 

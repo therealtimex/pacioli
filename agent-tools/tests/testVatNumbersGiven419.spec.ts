@@ -20,7 +20,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { recordApproverAction } from '../selfApproval';
 import { GIVE_VAT_NUMBERS } from '../vat/numbersGiven';
-import { setVatFiled } from '../vat/setVatFiled';
+import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
 
 type Any = any;
 const fyo = getTestFyo();
@@ -169,6 +169,9 @@ test('without the act the books are read, as before', async (t) => {
   await asGiven({ act: false }, async () => {
     t.deepEqual(await lines('2026-07'), [700, 300, 0, 800], 'the return');
     t.deepEqual((await calendar())[0], ['2026-03', -700], 'the calendar');
+    // Another act of the owner is in the history then.
+    await file('2026-06', { '43': '50000' });
+    t.deepEqual(await lines('2026-08'), [800, 300, 0, 900], 'August too');
   });
   t.end();
 });
@@ -242,14 +245,28 @@ test('the last return recorded: the next goes by it', async (t) => {
 
 test('the last return is one of the new form', async (t) => {
   await asGiven({}, async () => {
-    await file(
-      '2026-09',
-      { '40': '0', '43': '100000' },
-      { carriedForwardIn: '0', shown: { '40': '0', '43': '100000' } }
+    const figures = { '40': '0', '43': '100000' };
+    const beside = (await vatFiledPage(fyo, '2026-09')).now as Any;
+    t.deepEqual(
+      [beside.asks22, Number(beside.net)],
+      [true, -100_000],
+      'the page asks for [22], and says what comes without it'
     );
+    try {
+      await file('2026-09', figures, { shown: figures });
+      t.fail('without [22]');
+    } catch (e) {
+      t.equal(
+        (e as AgentToolError & Any).details.reason,
+        'CREDIT_BEFORE_NOT_KNOWN',
+        'refused without [22]'
+      );
+    }
+    await file('2026-09', figures, { carriedForwardIn: '0', shown: figures });
     t.deepEqual(await lines('2026-10'), [100, 300, 0, 200], 'October');
-    for (const month of MONTHS.slice(0, 3))
+    for (const month of MONTHS.slice(0, 2))
       t.deepEqual(await lines(month), [null, 300, null, null], month);
+    t.deepEqual(await lines('2026-09'), [0, 300, 0, 100], 'itself, as given');
     t.deepEqual(
       await calendar(),
       [
@@ -259,6 +276,19 @@ test('the last return is one of the new form', async (t) => {
       ],
       'nothing asked about the months before'
     );
+    const again = (await vatFiledPage(fyo, '2026-09')).now as Any;
+    t.notOk(again.asks22, 'a further return for it has its [22]');
+    await file(
+      '2026-09',
+      { '40': '0', '43': '90000' },
+      {
+        kind: 'supplementary',
+        record: 1,
+        filedOn: '2026-11-01',
+        shown: figures,
+      }
+    );
+    t.deepEqual(await lines('2026-09'), [0, 300, 0, 100], 'and keeps it');
   });
   t.end();
 });
