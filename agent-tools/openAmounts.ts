@@ -146,7 +146,7 @@ function same(a: Money, b: Money): boolean {
 }
 
 /** When Pacioli first opened the file: what is older is from another program. */
-async function firstOpened(fyo: Fyo): Promise<number | null> {
+export async function firstOpened(fyo: Fyo): Promise<number | null> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
     fields: ['name', 'created'],
     filters: { name: 'repairReturnPostings' },

@@ -12564,6 +12564,18 @@ export default language({
       'Hóa đơn {name} đang ghi nhận thu thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Hóa đơn mua {name} đang ghi nhận trả thừa {over}, vì Frappe Books đề xuất số tiền cao hơn số còn nợ.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã thu đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, thấp hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn được coi là đã trả đủ, nhưng theo bút toán và các khoản thanh toán thì vẫn còn nợ {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books hiển thị hóa đơn {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận thu thừa {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books hiển thị hóa đơn mua {name} còn nợ {shown}, cao hơn thực tế. Sau {payment}, được ghi sổ trong Pacioli, hóa đơn đang ghi nhận trả thừa {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Với {payment}, thực tế chỉ thu {recorded} hay đã thu {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi nhắc nợ {party}.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Với {payment}, thực tế chỉ trả {recorded} hay đã trả {other}? Khi đó Pacioli không nhận số tiền cao hơn số hiển thị. Hãy so lại trước khi trả thêm cho {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Hóa đơn {name} hiển thị còn nợ {open}, nhưng tổng tiền trừ các khoản đã thanh toán thì còn {owed}. Pacioli không biết vì sao nên chưa thay đổi gì. Hãy căn cứ vào bảng kê công nợ của khách hàng và cho kế toán xem.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12584,8 +12596,10 @@ export default language({
       'Hãy so các khoản thanh toán với sao kê ngân hàng hoặc tiền mặt: thực tế có đủ số tiền đó không?',
     'openAmounts.onlyToClear':
       'Một phần được cấn trừ không phải bằng thanh toán. Đó là do trả hàng, giảm giá, hay chỉ để xóa số còn nợ? Nếu chỉ để xóa số còn nợ, hãy hỏi kế toán.',
-    'openAmounts.onAccount.entry':
-      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu hay trả thêm.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng thu thêm.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{party} đang có {open} chưa gắn với hóa đơn nào từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy nhờ agent cấn trừ từ khoản đó và đừng trả thêm.',
     'openAmounts.onAccount.some':
       '{party} đang có {amount} chưa gắn với hóa đơn nào.',
     'openAmounts.withoutParty.SalesInvoice':

@@ -1520,6 +1520,11 @@ export interface OpenAmountOnList {
   owed: string | null;
   /** The question: did `recorded` come in or go out, or `other`? */
   asks: { payment: string; recorded: string; other: string } | null;
+  /**
+   * The payment asked about was posted in Pacioli, while the invoice still
+   * showed the amount of Frappe Books.
+   */
+  postedHere?: boolean;
   /** unclear, but only until the next start, which puts it right. */
   atNextStart?: boolean;
   /** What settled it, newest last: look at each before you answer. */
