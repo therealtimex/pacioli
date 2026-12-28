@@ -614,7 +614,7 @@ export function vatMovedWords(
   v: VatMoved,
   asked: 'approved' | 'requested'
 ): string {
-  return `VAT this company can't deduct goes into the cost. Since then, Pacioli was updated, or the VAT method or tax group in Settings was changed. It was ${asked} with ${v.amount} on ${v.account}; that now goes into the cost of what was bought. What is owed to the supplier is the same.`;
+  return `VAT this company can't deduct goes into the cost. Since then, Pacioli was updated, or the VAT method or tax group in Settings was changed, or the owner gave an account its number for VAT. It was ${asked} with ${v.amount} on ${v.account}; that now goes into the cost of what was bought. What is owed to the supplier is the same.`;
 }
 
 /** A batch item's state when that is what changed (batches.ts). */
@@ -625,7 +625,7 @@ export function vatDeductedWords(
   v: VatMoved,
   asked: 'approved' | 'requested'
 ): string {
-  return `The company can now deduct this bill's VAT: the VAT method or tax group in Settings was changed since. It was ${asked} with the VAT in the cost; ${v.amount} now goes to ${v.account}. What is owed to the supplier is the same.`;
+  return `This bill's VAT no longer goes into the cost: since then, the VAT method or tax group in Settings was changed, so that the company can deduct it, or the owner took back an account's number for VAT. It was ${asked} with the VAT in the cost; ${v.amount} now goes to ${v.account}. What is owed to the supplier is the same.`;
 }
 
 /**

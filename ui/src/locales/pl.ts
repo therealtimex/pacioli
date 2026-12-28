@@ -4387,6 +4387,8 @@ export default language({
     'vatNumbers.replaces': '{account} ma teraz numer {number}. Nic nigdy nie używało tego konta, więc zostanie usunięte.',
     'vatNumbers.changes': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej (wiersze 181 i 313) mają ten VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
     'vatNumbers.changesBack': 'Od tej chwili ewidencje VAT, deklaracja VAT, kalendarz podatkowy i sprawozdanie z sytuacji finansowej nie mają już tego VAT, od razu za wszystkie miesiące. Żaden zaksięgowany dokument się nie zmienia i nic nie jest księgowane.',
+    'vatNumbers.intoCost': 'Obecnie nie możesz odliczać VAT od zakupów. Dlatego od tej chwili VAT z nowej faktury zakupu trafia do jej kosztu, a nie na to konto. Faktura zatwierdzona, ale jeszcze niezaksięgowana, wymaga ponownego zatwierdzenia.',
+    'vatNumbers.intoCostBack': 'Obecnie nie możesz odliczać VAT od zakupów. Dopóki konto ma numer, ten VAT trafia do kosztu nowej faktury zakupu. Od tej chwili znów trafia na to konto. Faktura zatwierdzona, ale jeszcze niezaksięgowana, wymaga ponownego zatwierdzenia.',
     'vatNumbers.withReturn': 'W tym samym kroku deklaracja za okres {period} zostaje zapisana jako złożona {date}, z kwotą {amount} w [43]. Następna deklaracja zaczyna się od niej.',
     'vatNumbers.withFirst': 'Pierwsza deklaracja jest za okres {period}, a jej [22] wynosi 0.',
     'vatNumbers.withNothing': '[22], [40] i [43] zostają puste w deklaracji i kalendarzu podatkowym, dopóki nie zapiszesz ostatnio złożonej deklaracji.',
@@ -4423,6 +4425,7 @@ export default language({
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} ma numer {number} i jest w użyciu, a dwa konta nie mogą mieć jednego numeru. Zapytaj księgowego, na którym z nich ma być VAT. Nic nie zapisano.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Szablon podatku {template} przenosi VAT na konto {account} lub z niego, gdy faktura zostaje zapłacona. Nadawanie numeru takiemu kontu nie zostało jeszcze sprawdzone. Zapytaj księgowego. Nic nie zapisano.',
     'vatNumbers.refused.STATE_CHANGED': 'Księgi zmieniły się, odkąd to pokazano. Poniżej odczytano je ponownie: sprawdź jeszcze raz i potwierdź. Nic nie zapisano.',
+    'vatNumbers.refused.meanwhile': 'Numery zmieniono w międzyczasie, na przykład w innym oknie. Tu widzisz je takie, jakie są teraz. Nic nie zapisano.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek, w całości lub w części, firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28]. [23] to kwota, którą dostaje dostawca, więc odejmij od [23] tylko tę część podatku, którą on dostał: często nie ma jej wcale. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem. Jeśli księgowy doda go do [24] i [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':

@@ -86,6 +86,7 @@ export const NUMBERS_PREVIEW: VatNumbersPreview = {
     { ...INPUT, number: '1331', replaces: null },
   ],
   own: null,
+  intoCost: false,
   state: 'a'.repeat(64),
 };
 /** With an unused account in the way, a liability, and bills not deducted. */

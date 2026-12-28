@@ -4049,6 +4049,8 @@ export default language({
     'vatNumbers.replaces': '{account} đang mang số hiệu {number}. Tài khoản đó chưa từng được dùng nên sẽ bị xóa.',
     'vatNumbers.changes': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính (mã số 181 và 313) đều có số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
     'vatNumbers.changesBack': 'Từ lúc đó, các bảng kê thuế GTGT, tờ khai thuế GTGT, lịch thuế và báo cáo tình hình tài chính không còn số thuế này, cho mọi tháng cùng một lúc. Không chứng từ đã ghi sổ nào thay đổi và không có bút toán nào được ghi.',
+    'vatNumbers.intoCost': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Vì vậy từ lúc đó, thuế GTGT của hóa đơn mua vào mới được tính vào chi phí, không ghi vào tài khoản này. Hóa đơn đã được duyệt mà chưa ghi sổ thì phải duyệt lại.',
+    'vatNumbers.intoCostBack': 'Hiện bạn không được khấu trừ thuế GTGT đầu vào. Khi tài khoản còn mang số hiệu, thuế đó được tính vào chi phí của hóa đơn mua vào mới. Từ lúc gỡ số hiệu, thuế đó lại được ghi vào tài khoản này. Hóa đơn đã được duyệt mà chưa ghi sổ thì phải duyệt lại.',
     'vatNumbers.withReturn': 'Cùng lúc đó, tờ khai kỳ {period} được ghi nhận là đã nộp ngày {date}, với {amount} ở [43]. Tờ khai sau bắt đầu từ số này.',
     'vatNumbers.withFirst': 'Tờ khai đầu tiên của bạn là kỳ {period}, với [22] bằng 0.',
     'vatNumbers.withNothing': '[22], [40] và [43] để trống trên tờ khai và lịch thuế cho đến khi tờ khai đã nộp gần nhất được ghi nhận.',
@@ -4076,6 +4078,7 @@ export default language({
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} mang số hiệu {number} và đang được dùng, mà hai tài khoản không thể có cùng một số hiệu. Hãy hỏi kế toán thuế GTGT nên ở tài khoản nào. Chưa có gì được lưu.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'Mẫu thuế {template} chuyển thuế GTGT vào hoặc ra khỏi {account} khi hóa đơn được thanh toán. Việc gán số hiệu cho tài khoản như vậy chưa được thử. Hãy hỏi kế toán. Chưa có gì được lưu.',
     'vatNumbers.refused.STATE_CHANGED': 'Sổ đã thay đổi kể từ khi phần này được hiện. Phần dưới đã được đọc lại: hãy kiểm tra lần nữa rồi đồng ý. Chưa có gì được lưu.',
+    'vatNumbers.refused.meanwhile': 'Số hiệu đã được thay đổi trong lúc đó, chẳng hạn ở một cửa sổ khác. Phần này hiện số hiệu đang có. Chưa có gì được lưu.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế mà bạn phải tự nộp, toàn bộ hoặc một phần, cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]. Chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên chỉ trừ khỏi [23] phần thuế đã tính trong số phải trả đó: thường là không có. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán cộng số này vào [24] và [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':

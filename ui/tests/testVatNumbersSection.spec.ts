@@ -298,6 +298,31 @@ test('issue 419 ui: refused, and changed meanwhile', async (t) => {
   t.end();
 });
 
+test('issue 419 ui: given meanwhile in another window', async (t) => {
+  const { root, reloads } = await show(NUMBERS);
+  preview = NUMBERS_PREVIEW;
+  await toCheck(root);
+  t.equal(all(root, 'vat-numbers-into-cost').length, 0, 'it can deduct VAT');
+  save = () => refusal('HAS_NUMBER');
+  await click(root, 'vat-numbers-save');
+  t.match(said(root, 'vat-numbers-error'), /changed meanwhile/);
+  t.equal(all(root, 'vat-numbers-save').length, 0, 'back at the start');
+  t.equal(reloads(), 1, 'and the return is read again');
+  t.end();
+});
+
+test('issue 419 ui: a company that can’t deduct VAT', async (t) => {
+  const { root } = await show(NUMBERS);
+  preview = { ...NUMBERS_PREVIEW, intoCost: true };
+  await toCheck(root);
+  t.match(
+    said(root, 'vat-numbers-into-cost'),
+    /VAT of a new bill goes into its cost/
+  );
+  preview = NUMBERS_PREVIEW;
+  t.end();
+});
+
 test('issue 419 ui: who and which accounts', async (t) => {
   const two = await show(NUMBERS_TWO);
   await toLast(two.root);

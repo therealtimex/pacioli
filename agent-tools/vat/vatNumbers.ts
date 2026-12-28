@@ -322,6 +322,14 @@ interface Chosen {
   replaces: string | null;
 }
 
+/**
+ * 1331, in a company that can't deduct VAT today: the VAT of a new bill goes
+ * into its cost while the account has the number (vatInCost.ts).
+ */
+const costRule = async (fyo: Fyo, chosen: Chosen[]) =>
+  chosen.some((c) => c.number === '1331') &&
+  !!(await whoCannotDeductOn(fyo, await companyToday(fyo)));
+
 /** Everything that the yes is for, read again when it is saved. */
 async function look(fyo: Fyo, input: VatNumbersInput): Promise<Chosen[]> {
   const cannot = await whyNot(fyo);
@@ -470,7 +478,7 @@ async function refuseWaiting(fyo: Fyo, name: string) {
     );
 }
 
-const stateOf = (chosen: Chosen[], input: VatNumbersInput) =>
+const stateOf = (chosen: Chosen[], input: VatNumbersInput, cost: boolean) =>
   createHash('sha256')
     .update(
       JSON.stringify([
@@ -478,6 +486,7 @@ const stateOf = (chosen: Chosen[], input: VatNumbersInput) =>
         chosen.map((c) => [c.number, c.look, c.replaces]),
         input.lastReturn ?? null,
         input.firstReturn ?? null,
+        cost,
       ])
     )
     .digest('hex');
@@ -537,7 +546,7 @@ async function write(
     ...(firstReturnFrom ? { firstReturnFrom } : {}),
     // One yes, two rows: this one names the other.
     ...(filed ? { filedReturn: filed.actionId, period: filed.period } : {}),
-    state: stateOf(chosen, input),
+    state: stateOf(chosen, input, await costRule(fyo, chosen)),
   };
   const action = input.takeBack ? TAKE_BACK_VAT_NUMBERS : GIVE_VAT_NUMBERS;
   const actionId = await recordApproverAction(
@@ -611,6 +620,7 @@ async function lastReturnPage(
  */
 export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
   const chosen = await look(fyo, input);
+  const cost = await costRule(fyo, chosen);
   /** Pacioli's [40] and [43] beside the filed ones, if others than shown. */
   let own: unknown = null;
   let filedWords: string | null = null;
@@ -637,7 +647,9 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     })),
     own,
     filedWords,
-    state: stateOf(chosen, input),
+    /** The VAT of new bills goes into the cost, or no longer does. */
+    intoCost: cost,
+    state: stateOf(chosen, input, cost),
   };
 }
 
@@ -657,7 +669,7 @@ export async function giveVatNumbers(
   return withDbTransaction(fyo, async () => {
     stillOwner();
     const chosen = await look(fyo, input);
-    if (input.state !== stateOf(chosen, input))
+    if (input.state !== stateOf(chosen, input, await costRule(fyo, chosen)))
       throw fieldError(
         `${KEY}.state`,
         `The books changed since this was shown, or it wasn't shown. Look at it again, then say yes. ${NOTHING}`,

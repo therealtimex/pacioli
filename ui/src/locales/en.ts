@@ -4147,6 +4147,8 @@ export default language({
     'vatNumbers.replaces': '{account} has the number {number} now. Nothing ever used that account, so it is deleted.',
     'vatNumbers.changes': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position (lines 181 and 313) have this VAT, for every month at once. No posted document changes, and nothing is posted.',
     'vatNumbers.changesBack': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position don’t have this VAT any more, for every month at once. No posted document changes, and nothing is posted.',
+    'vatNumbers.intoCost': 'You can’t deduct the VAT on what you buy now. So from then on, the VAT of a new bill goes into its cost, and not on this account. A bill that is approved and not posted yet has to be approved again.',
+    'vatNumbers.intoCostBack': 'You can’t deduct the VAT on what you buy now. While the account has its number, that VAT goes into the cost of a new bill. From then on it goes on this account again. A bill that is approved and not posted yet has to be approved again.',
     'vatNumbers.withReturn': 'In the same step, your return for {period} is recorded as filed on {date}, with {amount} in [43]. The next return starts from it.',
     'vatNumbers.withFirst': 'Your first return is for {period}, and its [22] is 0.',
     'vatNumbers.withNothing': '[22], [40] and [43] stay empty in the return and the tax calendar until your last filed return is recorded.',
@@ -4177,6 +4179,7 @@ export default language({
     'vatNumbers.refused.NUMBER_IN_USE': '{holder} has the number {number} and is in use, and two accounts can’t have one number. Ask your accountant which of the two should have the VAT. Nothing was saved.',
     'vatNumbers.refused.WAITS_FOR_PAYMENT': 'The tax template {template} moves VAT to or from {account} when an invoice is paid. Giving such an account a number hasn’t been tried yet. Ask your accountant. Nothing was saved.',
     'vatNumbers.refused.STATE_CHANGED': 'The books changed since this was shown. It is read again below: check it once more, then say yes. Nothing was saved.',
+    'vatNumbers.refused.meanwhile': 'The numbers were changed meanwhile, for example in another window. You see them here as they are now. Nothing was saved.',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'These bills have tax on {account}: {vat}. You have to pay such tax, or a part of it, to the tax office yourself, as on a service from abroad, and this return doesn’t read VAT from its accounts. None of it is in [24], [25] or [28]. [23] is what the supplier is paid, so take tax off [23] only as far as you paid it to the supplier: often that is none. If it is VAT, it can be deducted only if you have declared and paid it. Ask your accountant before you file. If they add it to [24] and [25], record the return as you filed it on the VAT return page, so that the next one starts from its [43].',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':

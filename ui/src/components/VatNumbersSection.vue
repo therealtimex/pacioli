@@ -18,6 +18,7 @@ import {
   bothSides,
   missingNumbers,
   monthsOf,
+  DONE_MEANWHILE,
   NUMBERS_REFUSED,
   periodsBefore,
   type VatAccountLook,
@@ -84,6 +85,7 @@ function said(err: unknown): string {
   const reason = typeof d.reason === 'string' ? d.reason : '';
   if (!NUMBERS_REFUSED.includes(reason)) return handleError(err);
   const words = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '');
+  if (DONE_MEANWHILE.includes(reason)) return t('vatNumbers.refused.meanwhile');
   return t(`vatNumbers.refused.${reason}`, {
     account: words('account'),
     number: words('number'),
@@ -208,6 +210,12 @@ const save = () =>
       if (reason === 'STATE_CHANGED') {
         const out = await api.vatNumbers(token(), choice);
         preview.value = out.settings.vatNumbersPreview ?? null;
+      }
+      if (DONE_MEANWHILE.includes(reason ?? '')) {
+        step.value = null;
+        body.value = null;
+        await load();
+        await props.reload();
       }
       throw err;
     }
@@ -583,6 +591,11 @@ const shown = computed(
       <p>
         {{
           t(body?.takeBack ? 'vatNumbers.changesBack' : 'vatNumbers.changes')
+        }}
+      </p>
+      <p v-if="preview.intoCost" data-test="vat-numbers-into-cost">
+        {{
+          t(body?.takeBack ? 'vatNumbers.intoCostBack' : 'vatNumbers.intoCost')
         }}
       </p>
       <p v-if="lastWords" data-test="vat-numbers-return">{{ lastWords }}</p>

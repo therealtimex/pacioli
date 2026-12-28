@@ -47,6 +47,8 @@ export interface VatNumbersPreview {
   accounts: (VatAccountLook & { number: VatNumber; replaces: string | null })[];
   /** Pacioli's own [40] and [43], when others were shown beside the filed. */
   own: { '40': string; '43': string } | null;
+  /** It can't deduct VAT: new bills have it in the cost with the number. */
+  intoCost: boolean;
   state: string;
 }
 
@@ -100,9 +102,12 @@ export function periodsBefore(
 }
 
 /** The refusals with words of their own; another one is said as it comes. */
+/** Somebody was here meanwhile, for example in another window. */
+export const DONE_MEANWHILE = ['HAS_NUMBER', 'NOT_GIVEN_HERE'];
 export const NUMBERS_REFUSED = [
   'REQUEST_WAITS',
   'NUMBER_IN_USE',
   'WAITS_FOR_PAYMENT',
   'STATE_CHANGED',
+  ...DONE_MEANWHILE,
 ];
