@@ -10,6 +10,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import type { OpenAmountOnList } from '../../../agent-tools/viewTypes';
+import LinkedText from '../components/LinkedText.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -26,6 +27,7 @@ import {
   answerWords,
   asksOfPayment,
   meansWords,
+  notForItWords,
   onlyPartWords,
   OPEN_AMOUNT_ANSWERS,
   openAmountWords,
@@ -259,7 +261,7 @@ const names = (about: OpenAmountOnList[]) =>
                   </div>
                 </dl>
                 <p v-for="words in openAmountWords(n)" :key="words">
-                  {{ words }}
+                  <LinkedText :text="words" :documents="n.settling ?? []" />
                 </p>
                 <!-- A draft that settles it: nothing to compare or to answer. -->
                 <component
@@ -271,7 +273,7 @@ const names = (about: OpenAmountOnList[]) =>
                     v-if="!asksOfPayment(n) && !n.answer"
                     class="cursor-pointer font-medium"
                   >
-                    {{ t(`openAmounts.notForIt.${n.schemaName}`) }}
+                    {{ notForItWords(n) }}
                   </summary>
                   <div
                     class="space-y-3"

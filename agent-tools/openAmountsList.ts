@@ -372,7 +372,7 @@ async function lookAt(
           }))
       : [];
   const theirs =
-    !settling.length && (state === 'putRight' || state === 'paidTooLittle')
+    state === 'putRight' || state === 'paidTooLittle'
       ? await alreadyThere(fyo, schemaName, inv, open, show)
       : { onAccount: null, withoutParty: [] };
   const base = {

@@ -76,6 +76,10 @@ export function meansWords(its: OpenAmountOnList, answer: string): string {
 export const onlyPartWords = (its: OpenAmountOnList) =>
   t(`openAmounts.onlyPart.${its.schemaName}`);
 
+/** Where the entry on account isn't for it: opens the question of its payment. */
+export const notForItWords = (its: OpenAmountOnList) =>
+  t(`openAmounts.notForIt.${its.schemaName}`);
+
 /** Paid here by the amount shown: with its rest on account, nothing to compare. */
 export const asksOfPayment = (its: OpenAmountOnList) =>
   !(its.state === 'paidTooLittle' && its.postedHere && its.onAccount?.entry);

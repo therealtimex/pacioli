@@ -749,5 +749,19 @@ test('money that may be there already is named, and never guessed', async (t) =>
     t.deepEqual(of(list, 'no discount').withoutParty, [], 'an older entry');
     const six = of(list, 'part 6');
     t.deepEqual(six.onAccount, { amount: '40.00', entry: null });
+
+    // A payment that waits for the rest, beside the entry that may be it.
+    await draft(fyo, 'part 1', '5.83');
+    await draft(fyo, 'part 2', '1');
+    const now = await openAmountsToLookAt(fyo);
+    const both = of(now, 'part 1');
+    t.deepEqual(
+      both.settling?.map(({ schemaName, amount }) => [schemaName, amount]),
+      [['Payment', '5.83']]
+    );
+    t.deepEqual(both.onAccount, one.onAccount, 'the entry is still named');
+    t.ok(/Is it for this invoice\?.* waits with 5\.83/.test(both.words));
+    t.notOk(/Did /.test(both.words), both.words);
+    t.notOk(of(now, 'part 2').settling, 'another amount settles nothing');
   });
 });
