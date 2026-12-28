@@ -259,20 +259,27 @@ test('a code already in the chart is refused, as a number or in a name', async (
     null,
     'a name with a code and no number is accepted when the code is free'
   );
-  const numberClash = await fails('create_account', {
+  // Issue 419: its own number comes before a code in an older name.
+  const numbered9907 = await run('create_account', {
     idempotencyKey: k('codenum'),
     ...who,
-    name: 'Chart Test Number Clash',
+    name: 'Chart Test Number First',
     parentAccount: expenseGroup,
     isGroup: false,
     accountNumber: '9907',
   });
-  t.equal(
-    numberClash.details?.field,
-    'accountNumber',
-    'a number equal to the code in another name'
+  t.deepEqual(
+    numbered9907.sameCodeInName.accounts,
+    ['9907 - Coded By Name'],
+    'a number that is so far only the code in another name'
   );
-  t.equal(numberClash.details?.accountCode, 'ACCOUNT_EXISTS');
+  const gone = await run('delete_account', {
+    idempotencyKey: k('codenumgone'),
+    ...who,
+    account: '9907',
+  });
+  t.equal(gone.deleted ?? gone.changed, true, 'the code finds that one');
+  t.ok(await fyo.db.exists('Account', '9907 - Coded By Name'));
 
   await run('create_account', {
     idempotencyKey: k('plain'),

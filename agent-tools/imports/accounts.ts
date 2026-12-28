@@ -11,6 +11,8 @@
  * - the name starts with the code, then a space or " - " (`1121-01 Tiền gửi
  *   VCB`, `1121 - Tiền gửi ngân hàng`);
  * - upstream's form, the name ends with " - <code>" (`Cash - 1111`).
+ * A number comes first: where one account has the code as its number, others
+ * that have it only in their names are found by name (issue 419).
  * Lookups go through this module only, so the rule changes in one place. An
  * index is loaded once per import, so thousands of rows cost one query.
  */
@@ -42,6 +44,8 @@ export function codeOfAccountName(name: string): string | null {
 export interface AccountInfo {
   name: string;
   code: string;
+  /** The code is its number, not only a part of its name. */
+  hasNumber: boolean;
   isGroup: boolean;
   rootType: string;
   parentAccount: string | null;
@@ -51,6 +55,8 @@ export interface AccountInfo {
 
 export interface AccountIndex {
   byCode: Map<string, AccountInfo[]>;
+  /** Every account with a code, by name: also one that byCode leaves out. */
+  all: Map<string, AccountInfo>;
 }
 
 export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
@@ -72,20 +78,30 @@ export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
     disabled: unknown;
   }[];
   const byCode = new Map<string, AccountInfo[]>();
+  const all = new Map<string, AccountInfo>();
   for (const r of rows) {
-    const code = r.accountNumber?.trim() || codeOfAccountName(r.name);
+    const number = r.accountNumber?.trim();
+    const code = number || codeOfAccountName(r.name);
     if (!code) continue;
     const info = {
       name: r.name,
       code,
+      hasNumber: !!number,
       isGroup: Boolean(r.isGroup),
       rootType: r.rootType,
       parentAccount: r.parentAccount || null,
       disabled: Boolean(r.disabled),
     };
+    all.set(r.name, info);
     byCode.set(code, [...(byCode.get(code) ?? []), info]);
   }
-  return { byCode };
+  for (const [code, found] of byCode)
+    if (found.some((a) => a.hasNumber))
+      byCode.set(
+        code,
+        found.filter((a) => a.hasNumber)
+      );
+  return { byCode, all };
 }
 
 export type Resolved =
