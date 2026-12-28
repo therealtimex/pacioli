@@ -2017,6 +2017,12 @@ export default language({
       'Check the exchange rate',
     'rateCheck.aboveFar':
       'More than 5 percent away from the books’ rate: {names}.',
+    'rateCheck.aboveOne':
+      'An exchange rate of 1, though the currencies differ: {names}.',
+    'rateCheck.atOne':
+      'The exchange rate is 1: this document counts 1 {currency} as 1 {books}. That is right only if the two always have the same value. Otherwise reject it, and have your agent put in the prices in {currency} and the rate.',
+    'rateCheck.booksOne':
+      'The books’ rate is 1, so {name} was probably posted at a wrong rate. Don’t go by it: check this document’s rate against the contract, the customs declaration or the bank’s document. Then have {name} checked.',
     'rateCheck.aboveNone':
       'No books’ rate to compare with yet: {names}.',
     'rateCheck.aboveUnknown':
@@ -9614,6 +9620,11 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.ratesOfOne.title': 'Invoices and bills in another currency at an exchange rate of 1: {count}. It stops nothing here.',
+    'close.ratesOfOne.owed': '{name} of {date}, {party}: {total}, in the books as {books}. {owed} is open.',
+    'close.ratesOfOne.settled': '{name} of {date}, {party}: {total}, in the books as {books}. Nothing is open.',
+    'close.ratesOfOne.right': 'A rate of 1 is right only if the two currencies always have the same value, such as Brunei and Singapore dollars. Then there is nothing to do.',
+    'close.ratesOfOne.next': 'Otherwise the amount in the other currency is wrong. Show your accountant before you cancel it, before you pay or collect it, and before the rates at the year’s end are entered. What is owed is on the supplier’s own invoice, or in what you agreed with the customer.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
     'close.heldVat.group.paid': 'Paid in full',
     'close.heldVat.group.open': 'The last payment puts these right',
@@ -9623,8 +9634,8 @@ export default language({
     'close.heldVat.vat': 'VAT',
     'close.heldVat.tax': 'tax',
     'close.heldVat.row': '{invoice}: its payments and entries moved {moved} of {tax} from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
-    'close.heldVat.tooMuch': 'Together, {amount} too much was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each line of this list, linked to its invoice: Pacioli doesn’t recognise one for several lines. Your agent can draft them, and you can approve them together.',
-    'close.heldVat.tooLittle': 'Together, {amount} too little was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each line of this list, linked to its invoice: Pacioli doesn’t recognise one for several lines. Your agent can draft them, and you can approve them together.',
+    'close.heldVat.tooMuch': 'Together, {amount} too much was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each amount in this list, linked to its invoice: Pacioli doesn’t recognise one for several amounts. Your agent can draft them, and you can approve them together.',
+    'close.heldVat.tooLittle': 'Together, {amount} too little was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each amount in this list, linked to its invoice: Pacioli doesn’t recognise one for several amounts. Your agent can draft them, and you can approve them together.',
     'close.heldVat.filed': 'Has a tax return already been filed with one of these payments? Then ask your accountant before you change anything.',
     'close.heldVat.first': 'If an entry was made for this already without a link to the invoice, cancel that entry first. If its month is locked, your accountant reverses it with a new entry, also without a link.',
     'close.heldVat.again': 'Then cancel the invoice’s last payment, or the entry that settled it, and enter it again with the same date and amount.',
@@ -9633,6 +9644,16 @@ export default language({
     'close.heldVat.open': '{invoice} isn’t paid in full yet, but its payments moved {moved} of {tax} from {held} to {account}. The whole tax is {right}. The last payment takes {amount} back by itself. Has a return been filed with it already, or will you file one before that payment? Then show this to your accountant.',
     'close.heldVat.unknown': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved from {held} to {account}. Ask your accountant to compare it with the invoice. Don’t cancel a payment before that.',
     'close.heldVat.unknownNote': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved from {held} to {account}. Ask your accountant to compare it with the invoice and its credit note. Don’t cancel a payment before that.',
+    'close.heldVat.rows': '{invoice}: its payments and entries moved the wrong amount of {tax}:',
+    'close.heldVat.rowsPart': '{moved} from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
+    'close.heldVat.rowsAsk': 'If entries are needed, make one for each of these amounts, linked to this invoice.',
+    'close.heldVat.opens': '{invoice} isn’t paid in full yet, but its payments moved too much {tax}:',
+    'close.heldVat.opensPart': '{moved} was moved from {held} to {account}, but the whole tax is {right}. The last payment takes {amount} back by itself.',
+    'close.heldVat.opensAsk': 'Has a return been filed with it already, or will you file one before that payment? Then show this to your accountant.',
+    'close.heldVat.unknowns': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved:',
+    'close.heldVat.unknownsPart': 'From {held} to {account}.',
+    'close.heldVat.unknownsAsk': 'Ask your accountant to compare it with the invoice. Don’t cancel a payment before that.',
+    'close.heldVat.unknownsAskNote': 'Ask your accountant to compare it with the invoice and its credit note. Don’t cancel a payment before that.',
     'wrongAmounts.title': "Goods whose bill has VAT or a discount in the wrong place in the books, or that Pacioli can't check: {count}. It stops nothing here.",
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',
@@ -12006,8 +12027,15 @@ export default language({
       'With that put right, it is about {amount} of gain in all at these rates.',
     'foreignPaidBefore.inAll.loss':
       'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} was posted at an exchange rate of 1: the books have {owed} open for it, each as 1 {books}. That is right only if the two always have the same value. Otherwise the amount in {currency} is wrong, and rates leave it out.',
+    'foreignPaidBefore.booked.gain':
+      'The rates of {dates} have booked {amount} of gain on it.',
+    'foreignPaidBefore.booked.loss':
+      'The rates of {dates} have booked {amount} of loss on it.',
     'foreignPaidBefore.leftOut.next':
       'Show this to your accountant before you close the year.',
+    'foreignPaidBefore.closeAtOne': 'Show your accountant.',
     'foreignPaidBefore.close':
       'Rates leave it out. Show your accountant.',
     'depreciationLeftOut.title':

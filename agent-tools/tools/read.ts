@@ -1,6 +1,7 @@
 /**
  * Read-only agent tools. They never write and need no idempotency key.
  */
+import { ratesOfOne } from '../ratesOfOne';
 import { newlyCoveredOf } from '../ruleSettings';
 import { passkeysBrief, rulesBrief } from '../ruleJudgement';
 import { agentKeyNeed } from '../agentKeyAlways';
@@ -270,8 +271,8 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
     name: sales ? 'list_outstanding_invoices' : 'list_outstanding_purchase_invoices',
     kind: 'read',
     description: sales
-      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding. A credit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to pay back with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid.'
-      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding. A debit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to get back, recorded with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid.',
+      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding. A credit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to pay back with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid. `ratesOfOne` (issue 436), only when there are any: every posted invoice in another currency at an exchange rate of 1, also a paid one that isn’t listed: its `total` in `currency` is right only if the two currencies always have the same value. Tell the person; they pay or collect what the other side’s own invoice or the agreement says.'
+      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding. A debit note with a refund still due (`isReturn`, status RefundDue) is listed too, below zero: money to get back, recorded with create_draft_payment, or to tie to a refund already posted with create_draft_settlement { refund }. In a company file from Frappe Books there can be more: `shownWrong` (issue 416) names each one whose amount here is wrong, with what is `owed`, also one that shows nothing open and so isn’t listed; `openAmountsInDoubt` and `notesInDoubt` (issue 413) name those that ask the owner something first. Read their words before anybody is asked for money or paid. `ratesOfOne` (issue 436), only when there are any: every posted invoice in another currency at an exchange rate of 1, also a paid one that isn’t listed: its `total` in `currency` is right only if the two currencies always have the same value. Tell the person; they pay or collect what the other side’s own invoice or the agreement says.',
     input: outstandingInput,
     async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
       const { fyo } = ctx;
@@ -313,6 +314,10 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
         foreignTotals[position.currency] = (foreignTotals[position.currency] ?? fyo.pesa(0)).add(position.foreign);
       }
 
+      const atOne = (await ratesOfOne(fyo)).filter(
+        (r) =>
+          r.schemaName === schemaName && (!input.party || r.party === input.party)
+      );
       return {
         schemaName,
         currency: companyCurrency(fyo),
@@ -334,6 +339,8 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
           isReturn: Boolean(r.returnAgainst),
           ...(foreign.has(r.name as string) ? { foreign: foreign.get(r.name as string) } : {}),
         })),
+        // Issue 436: posted at a rate of 1, the paid ones too.
+        ...(atOne.length ? { ratesOfOne: atOne } : {}),
         // Issue 416: those that show a wrong amount, or a wrong 0.00.
         ...(await amountsShownWrong(fyo, schemaName, input.party)),
         // Issues 413, 416: those that ask the owner something first.

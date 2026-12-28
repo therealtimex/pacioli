@@ -33,8 +33,27 @@ export const tooMuchLine = (one: TooMuch, t: T): Line => ({
   documents: documents(one),
 });
 
+/** One that year-end rates leave out as it was posted at a rate of 1. */
+function atRateOneLine(one: LeftOut, currency: string, t: T): Line {
+  const lines = [
+    t('foreignPaidBefore.atRateOne', {
+      invoice: one.name,
+      currency: one.currency,
+      books: currency,
+      owed: `${amt(one.owed, one.currency)} ${one.currency}`,
+    }),
+  ];
+  if (one.booked) {
+    const { way, amount } = result(one.booked.gain, currency);
+    const dates = one.booked.dates.map((date) => day(date)).join(', ');
+    lines.push(t(`foreignPaidBefore.booked.${way}`, { dates, amount }));
+  }
+  return { text: lines.join(' '), documents: documents(one) };
+}
+
 /** Issue 432: an invoice that year-end rates leave out, and its figures. */
 export function leftOutLine(one: LeftOut, currency: string, t: T): Line {
+  if (one.atOne) return atRateOneLine(one, currency, t);
   const paid = !Number(one.owed);
   const before = one.countedBefore;
   const lines = [

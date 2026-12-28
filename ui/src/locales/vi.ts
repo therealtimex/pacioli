@@ -1938,6 +1938,12 @@ export default language({
       'Kiểm tra tỷ giá',
     'rateCheck.aboveFar':
       'Lệch hơn 5% so với tỷ giá trên sổ: {names}.',
+    'rateCheck.aboveOne':
+      'Tỷ giá bằng 1 dù khác loại tiền: {names}.',
+    'rateCheck.atOne':
+      'Tỷ giá là 1: chứng từ này tính 1 {currency} bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, hãy từ chối và yêu cầu trợ lý nhập đơn giá bằng {currency} và tỷ giá.',
+    'rateCheck.booksOne':
+      'Tỷ giá trên sổ là 1, nên có lẽ {name} đã được ghi sổ với tỷ giá sai. Đừng dựa vào tỷ giá đó: hãy đối chiếu tỷ giá của chứng từ này với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng. Sau đó hãy cho kiểm tra lại {name}.',
     'rateCheck.aboveNone':
       'Trên sổ chưa có tỷ giá để so sánh: {names}.',
     'rateCheck.aboveUnknown':
@@ -9408,6 +9414,11 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.ratesOfOne.title': 'Số hóa đơn bằng ngoại tệ có tỷ giá 1: {count}. Bạn vẫn làm tiếp được.',
+    'close.ratesOfOne.owed': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Còn {owed} chưa thanh toán.',
+    'close.ratesOfOne.settled': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Không còn khoản nào chưa thanh toán.',
+    'close.ratesOfOne.right': 'Tỷ giá 1 chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau, như đô la Brunei và đô la Singapore. Khi đó không cần làm gì.',
+    'close.ratesOfOne.next': 'Nếu không, số tiền bằng ngoại tệ là sai. Hãy cho kế toán xem trước khi hủy hóa đơn, trước khi trả hoặc thu tiền, và trước khi nhập tỷ giá cuối năm. Số tiền phải trả nằm trên hóa đơn của chính nhà cung cấp, số tiền phải thu là số đã thỏa thuận với khách hàng.',
     'close.heldVat.title': 'Số hóa đơn có {tax} chờ thanh toán đã hoặc có thể đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.group.paid': 'Đã thanh toán hết',
     'close.heldVat.group.open': 'Lần thanh toán cuối cùng sẽ sửa lại',
@@ -9417,8 +9428,8 @@ export default language({
     'close.heldVat.vat': 'thuế GTGT',
     'close.heldVat.tax': 'thuế',
     'close.heldVat.row': '{invoice}: các lần thanh toán và bút toán đã chuyển {moved} {tax} từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
-    'close.heldVat.tooMuch': 'Tổng cộng đã chuyển thừa {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng dòng trong danh sách này, có liên kết với hóa đơn của dòng đó: Pacioli không nhận ra một bút toán chung cho nhiều dòng. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
-    'close.heldVat.tooLittle': 'Tổng cộng đã chuyển thiếu {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng dòng trong danh sách này, có liên kết với hóa đơn của dòng đó: Pacioli không nhận ra một bút toán chung cho nhiều dòng. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
+    'close.heldVat.tooMuch': 'Tổng cộng đã chuyển thừa {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng số tiền trong danh sách này, có liên kết với hóa đơn của số tiền đó: Pacioli không nhận ra một bút toán chung cho nhiều số tiền. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
+    'close.heldVat.tooLittle': 'Tổng cộng đã chuyển thiếu {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng số tiền trong danh sách này, có liên kết với hóa đơn của số tiền đó: Pacioli không nhận ra một bút toán chung cho nhiều số tiền. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
     'close.heldVat.filed': 'Đã nộp tờ khai thuế nào có một trong các lần thanh toán này chưa? Nếu đã nộp, hãy hỏi kế toán trước khi thay đổi bất cứ điều gì.',
     'close.heldVat.first': 'Nếu trước đây đã có bút toán điều chỉnh việc này mà không liên kết với hóa đơn, hãy hủy bút toán đó trước. Nếu tháng của bút toán đó đã khóa, kế toán ghi một bút toán đảo lại, cũng không liên kết.',
     'close.heldVat.again': 'Sau đó hủy lần thanh toán cuối cùng của hóa đơn, hoặc bút toán đã thanh toán hóa đơn, rồi nhập lại với cùng ngày và cùng số tiền.',
@@ -9427,6 +9438,16 @@ export default language({
     'close.heldVat.open': '{invoice} chưa được thanh toán hết, nhưng các lần thanh toán đã chuyển {moved} {tax} từ {held} sang {account}. Toàn bộ số thuế là {right}. Lần thanh toán cuối cùng sẽ tự chuyển lại {amount}. Đã nộp tờ khai nào có số này chưa, hoặc bạn sẽ nộp trước lần thanh toán đó? Nếu có, hãy cho kế toán xem thông báo này.',
     'close.heldVat.unknown': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax} từ {held} sang {account}. Hãy nhờ kế toán đối chiếu với hóa đơn. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
     'close.heldVat.unknownNote': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax} từ {held} sang {account}. Hãy nhờ kế toán đối chiếu với hóa đơn và hóa đơn điều chỉnh giảm của nó. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
+    'close.heldVat.rows': '{invoice}: các lần thanh toán và bút toán đã chuyển không đúng số {tax}:',
+    'close.heldVat.rowsPart': '{moved} từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
+    'close.heldVat.rowsAsk': 'Nếu cần bút toán, hãy lập riêng cho từng số tiền này, có liên kết với hóa đơn này.',
+    'close.heldVat.opens': '{invoice} chưa được thanh toán hết, nhưng các lần thanh toán đã chuyển thừa {tax}:',
+    'close.heldVat.opensPart': 'Đã chuyển {moved} từ {held} sang {account}, nhưng toàn bộ số thuế chỉ là {right}. Lần thanh toán cuối cùng sẽ tự chuyển lại {amount}.',
+    'close.heldVat.opensAsk': 'Đã nộp tờ khai nào có số này chưa, hoặc bạn sẽ nộp trước lần thanh toán đó? Nếu có, hãy cho kế toán xem thông báo này.',
+    'close.heldVat.unknowns': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax}:',
+    'close.heldVat.unknownsPart': 'Từ {held} sang {account}.',
+    'close.heldVat.unknownsAsk': 'Hãy nhờ kế toán đối chiếu với hóa đơn. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
+    'close.heldVat.unknownsAskNote': 'Hãy nhờ kế toán đối chiếu với hóa đơn và hóa đơn điều chỉnh giảm của nó. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
     'wrongAmounts.title': 'Số mục có thuế GTGT hoặc chiết khấu của hóa đơn mua hàng nằm sai chỗ trong sổ, hoặc chưa kiểm tra được: {count}. Bạn vẫn làm tiếp được.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',
@@ -11771,8 +11792,15 @@ export default language({
       'Sau khi sửa phần đó, tính chung theo tỷ giá này là lãi chênh lệch tỷ giá khoảng {amount}.',
     'foreignPaidBefore.inAll.loss':
       'Sau khi sửa phần đó, tính chung theo tỷ giá này là lỗ chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} đã được ghi sổ với tỷ giá 1: trên sổ còn {owed} chưa thanh toán, mỗi {currency} tính bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, số tiền bằng {currency} là sai, và lần đánh giá lại bỏ qua hóa đơn này.',
+    'foreignPaidBefore.booked.gain':
+      'Lần đánh giá lại ngày {dates} đã ghi lãi {amount} cho hóa đơn này.',
+    'foreignPaidBefore.booked.loss':
+      'Lần đánh giá lại ngày {dates} đã ghi lỗ {amount} cho hóa đơn này.',
     'foreignPaidBefore.leftOut.next':
       'Hãy cho kế toán xem trước khi khóa sổ năm.',
+    'foreignPaidBefore.closeAtOne': 'Hãy cho kế toán xem.',
     'foreignPaidBefore.close':
       'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'depreciationLeftOut.title':
