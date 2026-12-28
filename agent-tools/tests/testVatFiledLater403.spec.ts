@@ -683,7 +683,7 @@ test('403: gone from a return with a credit; on two returns only where both have
   t.deepEqual(oct.later, [['2026-08', 0, 10, 0]]);
   t.match(
     oct.message,
-    /credit on the return for \S+ was too high by that amount.*\[37\]/
+    /credit on that return was too high by it.*\[37\]/
   );
   t.doesNotMatch(oct.message, /too low/);
   saved(t, await file(c, '2026-10', { '40': 0, '43': 60, '37': 10 }));
