@@ -985,6 +985,12 @@ export interface Batch extends RulesView {
     name: string;
     countsAsPaid: CountsAsPaid;
   }[];
+  /** Issue 432: display only. */
+  foreignPaidBefores?: {
+    schemaName: string;
+    name: string;
+    foreignPaidBefore: ForeignPaidBefore;
+  }[];
   writeOffsOnto?: {
     schemaName: string;
     name: string;
@@ -1286,6 +1292,30 @@ export interface CountsAsPaid {
   earlierMonth: boolean;
   needs: string | null;
   note: string;
+}
+/** Issue 432: foreign invoices with a payment that Frappe Books recorded. */
+export interface ForeignPaidBefore {
+  tooMuch: {
+    schemaName: string;
+    name: string;
+    currency: string;
+    payments: string[];
+    left: string;
+    more: string;
+    note: string;
+  }[];
+  leftOut: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    payments: string[];
+    owed: string;
+    bookValue: string;
+    gain?: string;
+    countedBefore?: { dates: string[]; tooMuchGain: string };
+    note: string;
+  }[];
 }
 /** Issue 245: a write-off onto cash or what a customer or supplier owes. */
 export interface WriteOffOnto {
@@ -1741,6 +1771,8 @@ export interface Approval extends RulesView {
   writeOffOnto?: WriteOffOnto;
   /** Issue 420: display only. */
   countsAsPaid?: CountsAsPaid;
+  /** Issue 432: display only. */
+  foreignPaidBefore?: ForeignPaidBefore;
   depreciationLeftOut?: DepreciationLeftOut;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];

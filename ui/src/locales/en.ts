@@ -11626,6 +11626,34 @@ export default language({
       '{amount} is written off onto {account}, so you would seem to owe others that much less than you do.',
     'writeOffOnto.next':
       'Before you approve, ask your accountant which expense or income account to use. Your agent sets it and asks you again.',
+    'foreignPaidBefore.tooMuch.title':
+      'This may be more than is still owed',
+    'foreignPaidBefore.tooMuch.line':
+      'About {left} is still open on {invoice}, at the invoice’s own rate: Frappe Books recorded {payments} without the amount in {currency}. This pays {more} more.',
+    'foreignPaidBefore.tooMuch.next':
+      'Approve it only if your bank or the other side shows that so much is still owed.',
+    'foreignPaidBefore.leftOut.title':
+      'These rates leave invoices out',
+    'foreignPaidBefore.leftOut.part':
+      '{invoice}: Frappe Books recorded {payments} without the amount in {currency}. About {left} is still open, and {bookValue} is in the books for it.',
+    'foreignPaidBefore.leftOut.paid':
+      '{invoice} is paid.',
+    'foreignPaidBefore.counted.gain':
+      'The rates of {dates} counted what was already paid, so {amount} of gain too much is in the books.',
+    'foreignPaidBefore.counted.loss':
+      'The rates of {dates} counted what was already paid, so {amount} of loss too much is in the books.',
+    'foreignPaidBefore.atRates.gain':
+      'At these rates it is about {amount} of gain.',
+    'foreignPaidBefore.atRates.loss':
+      'At these rates it is about {amount} of loss.',
+    'foreignPaidBefore.inAll.gain':
+      'With that put right, it is about {amount} of gain in all at these rates.',
+    'foreignPaidBefore.inAll.loss':
+      'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.leftOut.next':
+      'Show this to your accountant before you close the year.',
+    'foreignPaidBefore.close':
+      'Rates leave it out. Show your accountant.',
     'depreciationLeftOut.title':
       'Some assets are left out of this depreciation',
     'depreciationLeftOut.missing':

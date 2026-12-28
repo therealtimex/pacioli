@@ -11409,6 +11409,34 @@ export default language({
       '{amount} được xóa nợ vào {account}, nên sổ sách sẽ cho thấy bạn nợ người khác ít hơn thực tế đúng bằng số này.',
     'writeOffOnto.next':
       'Trước khi duyệt, hãy hỏi kế toán nên dùng tài khoản chi phí hay thu nhập nào. Trợ lý sẽ đặt tài khoản đó rồi xin bạn duyệt lại.',
+    'foreignPaidBefore.tooMuch.title':
+      'Khoản này có thể nhiều hơn số còn nợ',
+    'foreignPaidBefore.tooMuch.line':
+      '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Khoản này trả nhiều hơn {more}.',
+    'foreignPaidBefore.tooMuch.next':
+      'Chỉ duyệt nếu ngân hàng hoặc bên kia cho thấy vẫn còn nợ đúng số này.',
+    'foreignPaidBefore.leftOut.title':
+      'Lần đánh giá lại này bỏ qua một số hóa đơn',
+    'foreignPaidBefore.leftOut.part':
+      '{invoice}: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Còn khoảng {left} chưa thanh toán, và trên sổ đang ghi {bookValue}.',
+    'foreignPaidBefore.leftOut.paid':
+      '{invoice} đã được thanh toán.',
+    'foreignPaidBefore.counted.gain':
+      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} tiền lãi.',
+    'foreignPaidBefore.counted.loss':
+      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} tiền lỗ.',
+    'foreignPaidBefore.atRates.gain':
+      'Theo tỷ giá này, lãi khoảng {amount}.',
+    'foreignPaidBefore.atRates.loss':
+      'Theo tỷ giá này, lỗ khoảng {amount}.',
+    'foreignPaidBefore.inAll.gain':
+      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lãi khoảng {amount}.',
+    'foreignPaidBefore.inAll.loss':
+      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lỗ khoảng {amount}.',
+    'foreignPaidBefore.leftOut.next':
+      'Hãy cho kế toán xem trước khi khóa sổ năm.',
+    'foreignPaidBefore.close':
+      'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'depreciationLeftOut.title':
       'Bút toán khấu hao này còn thiếu tài sản',
     'depreciationLeftOut.missing':

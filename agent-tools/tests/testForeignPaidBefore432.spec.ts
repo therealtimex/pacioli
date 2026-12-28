@@ -1,0 +1,481 @@
+/**
+ * Issue 432: a payment that Frappe Books recorded on a foreign invoice, in the
+ * company's currency only. Paid in full, the invoice isn't paid again, by a
+ * draft or by an entry approved before; paid in part, a payment above the
+ * estimate is said, not refused; no credit note; year-end rates leave it out
+ * and name it. An invoice without one is as before.
+ *
+ * Books in VND, invoices of USD 256.64 at 25,000 = 6,416,000. Made up.
+ */
+import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+import { decideApproval } from '../approvals';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
+
+const TOKEN = 'test-approver-token-paid-before-432-01';
+const [SALE, BILL, ENTRY] = ['SalesInvoice', 'PurchaseInvoice', 'JournalEntry'];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+let seq = 0;
+const read = async (tool: string, input: object) =>
+  (await invokeAgentTool(fyo, tool, input as Any)).result as Any;
+const write = (tool: string, input: object) =>
+  read(tool, {
+    idempotencyKey: `fp-${tool}-${++seq}`,
+    agentId: 'fp-agent',
+    reason: 'issue 432',
+    ...input,
+  });
+const refused = async (tool: string, input: object) => {
+  try {
+    await write(tool, input);
+  } catch (err) {
+    return err as AgentToolError;
+  }
+  throw new Error(`${tool} was not refused`);
+};
+const ask = async (schemaName: string, name: string) => {
+  const { approval } = await write('request_approval', { schemaName, name });
+  return approval as Any;
+};
+const approve = async (schemaName: string, name: string) => {
+  const { id } = await ask(schemaName, name);
+  const decision = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  await decideApproval(fyo, id, decision, TOKEN);
+};
+const submit = (schemaName: string, name: string) =>
+  write('submit_document', { schemaName, name });
+const post = async (schemaName: string, name: string) => {
+  await approve(schemaName, name);
+  await submit(schemaName, name);
+  return name;
+};
+
+const code = new Map<string, string>();
+const acc = (c: string) => code.get(c)!;
+
+async function invoice(schemaName: string) {
+  const sales = schemaName === SALE;
+  const { name } = await write(
+    sales ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
+    {
+      party: sales ? 'Harbor Imports' : 'Pacific Parts',
+      date: '2026-11-10',
+      [sales ? 'receivableAccount' : 'payableAccount']: acc(
+        sales ? '131' : '331'
+      ),
+      exchangeRate: '25000',
+      items: [{ item: 'Service', quantity: 1, rate: '256.64', tax: null }],
+    }
+  );
+  return post(schemaName, name as string);
+}
+
+/** As Frappe Books left it: a posted payment in the books' currency only. */
+async function oldPayment(
+  pays: { schemaName: string; name: string; amount: number }[],
+  { date = '2026-11-15', cancelled = false } = {}
+) {
+  const name = `PAY-OLD-${++seq}`;
+  const sales = pays[0].schemaName === SALE;
+  const at = new Date(`${date}T00:00:00.000Z`);
+  await fyo.db.insert('Payment', {
+    name,
+    party: sales ? 'Harbor Imports' : 'Pacific Parts',
+    date: at,
+    paymentType: sales ? 'Receive' : 'Pay',
+    account: acc(sales ? '131' : '1111'),
+    paymentAccount: acc(sales ? '1111' : '331'),
+    paymentMethod: 'Cash',
+    numberSeries: 'PAY-',
+    amount: fyo.pesa(pays.reduce((sum, x) => sum + x.amount, 0)),
+    amountPaid: fyo.pesa(pays.reduce((sum, x) => sum + x.amount, 0)),
+    writeoff: fyo.pesa(0),
+    submitted: true,
+    cancelled,
+    created: at,
+    modified: at,
+    createdBy: 'old',
+    modifiedBy: 'old',
+    for: pays.map((x, idx) => ({
+      name: `${name}-${idx}`,
+      parent: name,
+      parentSchemaName: 'Payment',
+      parentFieldname: 'for',
+      idx,
+      referenceType: x.schemaName,
+      referenceName: x.name,
+      amount: fyo.pesa(x.amount),
+    })),
+  } as unknown as DocValueMap);
+  const total = fyo.pesa(pays.reduce((sum, x) => sum + x.amount, 0));
+  const [cash, party] = [acc('1111'), acc(sales ? '131' : '331')];
+  if (!cancelled)
+    await runLedgerMigration(
+      fyo,
+      {
+        name: 'test-old-payment',
+        reason: 'as Frappe Books posted it',
+        by: 'test',
+      },
+      async (writer) => {
+        const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+          fields: ['name'],
+        })) as { name: string }[];
+        let last = Math.max(...rows.map((row) => Number(row.name)));
+        for (const [account, debit] of [
+          [cash, sales],
+          [party, !sales],
+        ] as const)
+          await writer.insert({
+            name: String(++last),
+            date: at,
+            account,
+            party: sales ? 'Harbor Imports' : 'Pacific Parts',
+            debit: debit ? total : fyo.pesa(0),
+            credit: debit ? fyo.pesa(0) : total,
+            referenceType: 'Payment',
+            referenceName: name,
+            reverted: false,
+            created: at,
+            modified: at,
+            createdBy: 'old',
+            modifiedBy: 'old',
+          } as unknown as DocValueMap);
+      }
+    );
+  if (!cancelled)
+    for (const x of pays) {
+      const open = (await fyo.getValue(
+        x.schemaName,
+        x.name,
+        'outstandingAmount'
+      )) as Any;
+      await fyo.db.update(x.schemaName, {
+        name: x.name,
+        outstandingAmount: open.sub(x.amount),
+      });
+      fyo.doc.removeFromCache(x.schemaName, x.name);
+    }
+  return name;
+}
+const paid = async (schemaName: string, amount: number, more = {}) => {
+  const name = await invoice(schemaName);
+  return { name, by: await oldPayment([{ schemaName, name, amount }], more) };
+};
+const paying = (schemaName: string, name: string, amount: string) => ({
+  invoiceType: schemaName,
+  invoice: name,
+  amount,
+  exchangeRate: '25100',
+  date: '2026-12-10',
+  cashAccount: acc('1111'),
+  paymentMethod: 'Cash',
+});
+const draft = (schemaName: string, name: string, amount: string) =>
+  write('create_draft_payment', paying(schemaName, name, amount));
+const partial = (on: boolean) =>
+  write('update_accounting_settings', { enablePartialPayment: on });
+const rates = (rate: string, date = '2026-12-31') =>
+  write('create_draft_revaluation', {
+    date,
+    invoices: true,
+    rates: [{ currency: 'USD', rate }],
+  });
+const monthEnd = async () =>
+  ((
+    await read('get_period_close_check', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })
+  ).yearEnd.foreignInvoicesNotRevalued as Any[]) ?? [];
+const http = async (handler: Any, query: object) =>
+  (
+    await handler(
+      {
+        method: 'GET',
+        query: {},
+        body: null,
+        headers: { authorization: `Bearer ${TOKEN}` },
+        ...query,
+      },
+      { getFyo: () => fyo }
+    )
+  ).payload;
+const draftPage = async (name: string) =>
+  (
+    await http(handleViewRequest, {
+      route: 'document',
+      params: { schemaName: ENTRY, name },
+    })
+  ).document;
+
+test('setup: a company in Vietnam that trades in USD', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Vietnam',
+    companyName: 'Paid Before Co (synthetic)',
+    currency: 'VND',
+    chartOfAccounts: VN_CHART,
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) code.set(r.accountNumber, r.name);
+  await write('update_accounting_settings', {
+    exchangeGainAccount: acc('515'),
+    exchangeLossAccount: acc('635'),
+    exchangeRevaluationAccount: '4131',
+    enablePartialPayment: true,
+  });
+  for (const [name, role] of [
+    ['Harbor Imports', 'Customer'],
+    ['Pacific Parts', 'Supplier'],
+  ])
+    await write('create_party', { name, role, currency: 'USD' });
+  await write('create_item', {
+    name: 'Service',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: acc('5113'),
+    expenseAccount: acc('632'),
+    tax: null,
+  });
+  t.ok(acc('131') && acc('331'));
+});
+
+for (const schemaName of [SALE, BILL]) {
+  test(`${schemaName} paid in full: not paid again`, async (t) => {
+    const { name, by } = await paid(schemaName, 6416000);
+    const error = await refused(
+      'create_draft_payment',
+      paying(schemaName, name, '256.64')
+    );
+    t.ok(error.message.includes(`${name} is paid`), error.message);
+    t.ok(error.message.includes(by), 'it names the payment');
+
+    // Drafted and approved by an older version, which didn't know.
+    const again = await invoice(schemaName);
+    const [approved, waiting] = [
+      (await draft(schemaName, again, '100')).journalEntry.name,
+      (await draft(schemaName, again, '100')).journalEntry.name,
+    ];
+    await approve(ENTRY, approved);
+    const old = await oldPayment([
+      { schemaName, name: again, amount: 6416000 },
+    ]);
+    const posting = await refused('submit_document', {
+      schemaName: ENTRY,
+      name: approved,
+    });
+    t.ok(posting.message.includes(old), posting.message);
+    t.notOk(await fyo.getValue(ENTRY, approved, 'submitted'), 'not posted');
+    const asking = await refused('request_approval', {
+      schemaName: ENTRY,
+      name: waiting,
+    });
+    t.equal(asking.details?.reason, 'SETTLED_SINCE', asking.message);
+    t.ok(asking.message.includes(old), 'the request says why');
+    for (const one of [approved, waiting])
+      await write('discard_draft', { schemaName: ENTRY, name: one });
+  });
+
+  test(`${schemaName} paid in part: more is said, not refused`, async (t) => {
+    // 1,300,000 is USD 52.00 at 25,000: about USD 204.64 is left.
+    const { name, by } = await paid(schemaName, 1300000);
+    await partial(false);
+    const less = await refused(
+      'create_draft_payment',
+      paying(schemaName, name, '204.63')
+    );
+    t.ok(less.message.includes('USD 204.64'), less.message);
+    const rest = await draft(schemaName, name, '204.64');
+    t.notOk('foreignPaidBefore' in rest, 'the rest: nothing to say');
+    await partial(true);
+
+    const more = await draft(schemaName, name, '204.65');
+    const { note, ...facts } = more.foreignPaidBefore.tooMuch[0];
+    t.deepEqual(facts, {
+      schemaName,
+      name,
+      currency: 'USD',
+      payments: [by],
+      left: '204.64',
+      more: '0.01',
+    });
+    t.ok(note.includes(by) && note.includes('204.64 USD'), note);
+    const entry = more.journalEntry.name;
+    const said = { tooMuch: [{ ...facts, note }], leftOut: [] };
+    t.deepEqual((await draftPage(entry)).foreignPaidBefore, said, 'the draft');
+    const approval = await ask(ENTRY, entry);
+    t.deepEqual(approval.foreignPaidBefore ?? null, said, 'its approval');
+
+    // In a batch, the second is judged after the first.
+    const parts = [
+      (await draft(schemaName, name, '104.64')).journalEntry.name,
+      (await draft(schemaName, name, '104.64')).journalEntry.name,
+    ];
+    const { batch } = await write('request_batch_approval', {
+      documents: parts.map((one) => ({ schemaName: ENTRY, name: one })),
+    });
+    t.deepEqual(
+      batch.foreignPaidBefores?.map((x: Any) => [
+        x.name,
+        x.foreignPaidBefore.tooMuch[0].left,
+        x.foreignPaidBefore.tooMuch[0].more,
+      ]),
+      [[parts[1], '100.00', '4.64']],
+      'a batch: the second one only'
+    );
+
+    await post(ENTRY, rest.journalEntry.name);
+    const paidNow = await refused(
+      'create_draft_payment',
+      paying(schemaName, name, '52')
+    );
+    t.ok(paidNow.message.includes(`${name} is paid`), paidNow.message);
+  });
+
+  test(`${schemaName}: only a live payment on this invoice counts`, async (t) => {
+    const cancelled = await paid(schemaName, 6416000, { cancelled: true });
+    t.notOk(
+      'foreignPaidBefore' in
+        (await draft(schemaName, cancelled.name, '256.64')),
+      'a cancelled one'
+    );
+    const [one, two] = [await invoice(schemaName), await invoice(schemaName)];
+    await oldPayment([
+      { schemaName, name: one, amount: 6416000 },
+      { schemaName, name: two, amount: 1300000 },
+    ]);
+    const error = await refused(
+      'create_draft_payment',
+      paying(schemaName, one, '10')
+    );
+    t.ok(error.message.includes(`${one} is paid`), 'one payment for two: all');
+    const more = await draft(schemaName, two, '205');
+    t.equal(more.foreignPaidBefore.tooMuch[0].more, '0.36', 'and a part');
+  });
+
+  test(`${schemaName}: no credit note once paid`, async (t) => {
+    const note = (name: string) => ({
+      invoiceType: schemaName,
+      invoice: name,
+      date: '2026-12-10',
+      returnReason: 'sent back',
+    });
+    for (const [amount, way] of [
+      [1300000, 'Settle the rest'],
+      [6416000, 'Ask the accountant'],
+    ] as const) {
+      const { name, by } = await paid(schemaName, amount);
+      const { message, details } = await refused(
+        'create_draft_credit_note',
+        note(name)
+      );
+      t.equal(details?.coreCode, 'FOREIGN_RETURN_AFTER_SETTLEMENT');
+      t.ok(message.includes(by) && message.includes(way), message);
+    }
+    t.ok(
+      await write('create_draft_credit_note', note(await invoice(schemaName))),
+      'one without a payment can have it'
+    );
+  });
+}
+
+test('year-end rates leave them out and name them', async (t) => {
+  // Counted as open by rates that were posted before.
+  const counted = await invoice(SALE);
+  const part = await invoice(BILL);
+  await post(ENTRY, (await rates('25400', '2026-11-30')).journalEntry.name);
+  const [late, plain] = [await invoice(SALE), await invoice(SALE)];
+  await oldPayment([{ schemaName: SALE, name: counted, amount: 6416000 }]);
+  await oldPayment([{ schemaName: BILL, name: part, amount: 1300000 }]);
+  await oldPayment([{ schemaName: SALE, name: late, amount: 6416000 }], {
+    date: '2027-01-05',
+  });
+  const fresh = await paid(BILL, 1300000);
+
+  const again = await refused(
+    'create_draft_payment',
+    paying(SALE, counted, '256.64')
+  );
+  t.ok(again.message.includes(`${counted} is paid`), 'open in VND, but paid');
+
+  const out = await rates('25500');
+  const lines = (out.lines as Any[]).map((l) => l.invoice?.name);
+  const told = new Map((out.leftOut as Any[]).map((x) => [x.name, x]));
+  for (const name of [counted, part, late, fresh.name])
+    t.notOk(lines.includes(name), `${name}: no line`);
+  t.ok(lines.includes(plain) && !told.has(plain), 'one without: as before');
+  const figures = (name: string) => {
+    const { owed, bookValue, gain, countedBefore } = told.get(name) ?? {};
+    return [owed, bookValue, gain, countedBefore];
+  };
+  const day = ['2026-11-30'];
+  t.deepEqual(
+    figures(counted),
+    ['0.00', '102656', undefined, { dates: day, tooMuchGain: '102656' }],
+    'paid, and revalued before'
+  );
+  // USD 52.00 of 256.64 paid; 6,518,656 was in the books at 25,400.
+  t.deepEqual(
+    figures(part),
+    ['204.64', '5218656', '336', { dates: day, tooMuchGain: '-20800' }],
+    'a bill paid in part, and revalued before: 5,218,656 less 5,218,320'
+  );
+  t.deepEqual(
+    figures(fresh.name),
+    ['204.64', '5116000', '-102320', undefined],
+    'a bill paid in part'
+  );
+  t.deepEqual(
+    figures(late),
+    ['256.64', '6416000', '128320', undefined],
+    'paid after the day: open on it, and left out too'
+  );
+  t.ok(told.get(fresh.name).note.includes('102320 VND of loss'), 'its note');
+
+  const listed = new Map((await monthEnd()).map((x) => [x.name, x]));
+  t.equal(listed.get(counted)?.leftOut?.countedBefore.tooMuchGain, '102656');
+  t.equal(listed.get(fresh.name)?.owed, '204.64', 'about what is left');
+  t.ok(listed.has(plain) && !listed.get(plain).leftOut, 'one without');
+
+  const entry = out.journalEntry.name;
+  t.deepEqual(
+    (await ask(ENTRY, entry)).foreignPaidBefore.leftOut,
+    out.leftOut,
+    'the approval names them'
+  );
+  await approve(ENTRY, entry);
+  await submit(ENTRY, entry);
+  const now = new Map((await monthEnd()).map((x) => [x.name, x]));
+  t.notOk(now.has(plain), 'revalued');
+  t.ok(now.has(counted) && now.has(part), 'these stay, for the accountant');
+  const same = await rates('25500');
+  t.equal(same.journalEntry, null, 'nothing else to revalue');
+  t.equal(same.leftOut.length, out.leftOut.length, 'and still named');
+});
+
+test('close', async (t) => {
+  await fyo.close();
+  t.end();
+});

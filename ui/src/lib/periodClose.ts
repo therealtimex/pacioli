@@ -15,6 +15,7 @@ import type {
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
 import type { AllocationsView } from './assets';
+import type { ForeignPaidBefore } from './view';
 import type {
   FreeGoods,
   LateBill,
@@ -147,6 +148,8 @@ export interface PeriodCloseCheck {
       party: string;
       currency: string;
       owed: string;
+      /** Issue 432: rates leave it out; what to show the accountant. */
+      leftOut?: ForeignPaidBefore['leftOut'][number];
     }[];
     /** Issue 186: the accounts; changedSince names the revaluation. */
     foreignAccountsNotRevalued?: {

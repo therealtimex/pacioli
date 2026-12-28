@@ -1,0 +1,177 @@
+/**
+ * Issue 432: payments that Frappe Books recorded on an invoice in a foreign
+ * currency. They hold an amount in the company's currency only, so
+ * `foreignInvoicePosition` doesn't count them, and the invoice looks unpaid in
+ * its own currency. Pacioli makes none itself (assertNotForeignInvoice).
+ *
+ * What they paid in the invoice's currency is worked out at the invoice's own
+ * rate. That is exact only when they paid all of it; else it is an estimate,
+ * as the file doesn't say at which rate the money came.
+ *
+ * Until the position counts them, an invoice that has one isn't paid again,
+ * gets no credit note and is left out of year-end rates.
+ */
+import type { Fyo } from 'fyo';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import type { InvoicePosition } from './foreignInvoice';
+
+export interface OldForeignPayments {
+  /** The payments, by name. */
+  payments: string[];
+  /** What they paid of this invoice, in the company's currency. */
+  paid: Money;
+  /** The same in the invoice's currency, at its rate, rounded. */
+  paidForeign: Money;
+}
+
+/** What is left of an invoice with old payments, by its position. */
+export interface LeftBesideOldPayments extends OldForeignPayments {
+  /** Still owed in the invoice's currency; 0 when paid, never below. */
+  foreign: Money;
+  /** The book value left, with posted year-end rates in it. */
+  base: Money;
+  /**
+   * What posted year-end rates have booked too much, as they counted what was
+   * paid as open: signed like the book value; 0 without such rates.
+   */
+  revaluedTooMuch: Money;
+}
+
+const decimalsOf = (currency: unknown) =>
+  getCurrencyMinorUnit(String(currency))?.decimals ?? 2;
+
+/**
+ * The live payments on a foreign invoice, or null without one; with `asOf`
+ * (YYYY-MM-DD) those dated on or before it.
+ */
+export async function oldForeignPayments(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  asOf?: string
+): Promise<OldForeignPayments | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent', 'amount'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { parent: string; amount: unknown }[];
+  if (!rows.length) return null;
+  const live = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+        fields: ['name', 'date'],
+        filters: {
+          name: ['in', [...new Set(rows.map((row) => row.parent))]],
+          submitted: true,
+          cancelled: false,
+        } as never,
+      })) as { name: string; date: unknown }[]
+    )
+      .filter(({ date }) => !asOf || (calendarDateString(date) ?? '') <= asOf)
+      .map((payment) => payment.name)
+  );
+  const counted = rows.filter((row) => live.has(row.parent));
+  if (!counted.length) return null;
+
+  const money = (v: unknown) => fyo.pesa(String(v || 0));
+  const paid = counted.reduce(
+    (sum, row) => sum.add(money(row.amount).abs()),
+    fyo.pesa(0)
+  );
+  const [invoice] = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['currency', 'grandTotal', 'baseGrandTotal'],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  const total = money(invoice?.baseGrandTotal).abs();
+  return {
+    payments: [...new Set(counted.map((row) => row.parent))].sort(),
+    paid,
+    paidForeign: total.isZero()
+      ? fyo.pesa(0)
+      : roundHalfAwayFromZero(
+          money(invoice.grandTotal).abs().mul(paid).div(total),
+          decimalsOf(invoice.currency)
+        ),
+  };
+}
+
+/** `position` less the old payments; null for an invoice without one. */
+export async function leftBesideOldPayments(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  position: InvoicePosition | null,
+  asOf?: string
+): Promise<LeftBesideOldPayments | null> {
+  if (!position) return null;
+  const old = await oldForeignPayments(fyo, schemaName, name, asOf);
+  if (!old) return null;
+  const zero = fyo.pesa(0);
+  const rest = position.foreign.sub(old.paidForeign);
+  const foreign = rest.isPositive() ? rest : zero;
+  const base = position.base.sub(old.paid);
+  return {
+    ...old,
+    foreign,
+    base,
+    revaluedTooMuch: (await isRevalued(fyo, schemaName, name, asOf))
+      ? base.sub(
+          position.foreign.isZero()
+            ? zero
+            : foreign.mul(position.base).div(position.foreign)
+        )
+      : zero,
+  };
+}
+
+/** What to say of an invoice with nothing left: who paid it, and where. */
+export function paidByOld(
+  fyo: Fyo,
+  name: string,
+  old: OldForeignPayments
+): string {
+  return (
+    `${name} is paid, with the ${fyo.format(old.paid, 'Currency')} that ` +
+    `Frappe Books recorded on it (${old.payments.join(', ')})`
+  );
+}
+
+async function isRevalued(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  asOf?: string
+) {
+  return (await revaluationsOf(fyo, schemaName, name, asOf)).length > 0;
+}
+
+/** The days of the live year-end rates on an invoice, the first one first. */
+export async function revaluationsOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  asOf?: string
+): Promise<string[]> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent'],
+    filters: {
+      referenceType: schemaName,
+      referenceName: name,
+      fxAdjustment: true,
+    },
+  })) as { parent: string }[];
+  if (!lines.length) return [];
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['date'],
+    filters: {
+      name: ['in', [...new Set(lines.map((line) => line.parent))]],
+      submitted: true,
+      cancelled: false,
+    } as never,
+  })) as { date: unknown }[];
+  return [...new Set(entries.map(({ date }) => calendarDateString(date) ?? ''))]
+    .filter((day) => !asOf || day <= asOf)
+    .sort();
+}
