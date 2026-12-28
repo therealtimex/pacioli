@@ -585,6 +585,21 @@ test('year-end rates leave them out and name them', async (t) => {
   t.equal(same.leftOut.length, out.leftOut.length, 'and still named');
 });
 
+test('paid in full: less than a cent of USD is only rounding', async (t) => {
+  // 25,000.5 and 25,002: 128 and 513 VND in the books. A cent is 250 VND.
+  for (const [rate, amount] of [
+    ['25000.5', undefined],
+    ['25002', '513'],
+  ]) {
+    const name = await invoice(SALE);
+    await post(ENTRY, (await rates(rate!)).journalEntry.name);
+    await oldPayment([{ schemaName: SALE, name, amount: 6416000 }]);
+    const { leftOut } = await rates('25500');
+    const one = (leftOut as Any[]).find((x) => x.name === name);
+    t.equal(one?.countedBefore.tooMuchGain, amount, `at ${rate!}`);
+  }
+});
+
 test('close', async (t) => {
   await fyo.close();
   t.end();
