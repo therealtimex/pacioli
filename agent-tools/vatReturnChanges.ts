@@ -62,6 +62,11 @@ export const VAT_WAITS_RULES = 'vatReturnWaits';
 /** The last version that had it twice in [22]. Only named to the owner. */
 export const VAT_WAITS_BEFORE = '0.4.77';
 
+/** And by this (issue 435): unpaid VAT takes nothing off [22]. */
+export const VAT_UNPAID_RULES = 'vatUnpaidCarried';
+/** The last version where it did. Only named to the owner. */
+export const VAT_UNPAID_BEFORE = '0.4.79';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as first filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. Ask the owner whether a supplementary return has been filed since. If so, the accountant decides [22], [37] and [38] first.';
@@ -447,6 +452,25 @@ export async function shownBeforeUntil(
   quarterly: boolean,
   rules = VAT_RETURN_RULES
 ): Promise<string | null> {
+  const updated = await updatedWithBooks(fyo, rules);
+  if (!updated) return null;
+  const { timeZone } = await companyTimeZone(fyo);
+  return shownUntil(updated, timeZone, quarterly);
+}
+
+/** The day this file began to count by `rules`; null as above. */
+export async function countsSince(
+  fyo: Fyo,
+  rules: string
+): Promise<string | null> {
+  const updated = await updatedWithBooks(fyo, rules);
+  if (!updated) return null;
+  const { timeZone } = await companyTimeZone(fyo);
+  return dateIn(updated, timeZone);
+}
+
+/** When it did, if anything was posted before. */
+async function updatedWithBooks(fyo: Fyo, rules: string): Promise<Date | null> {
   const updated = await updatedTo(fyo, rules);
   if (!updated) return null;
   const [first] = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -455,9 +479,7 @@ export async function shownBeforeUntil(
     order: 'asc',
     limit: 1,
   })) as { created?: string }[];
-  if (!first?.created || !(new Date(first.created) < updated)) return null;
-  const { timeZone } = await companyTimeZone(fyo);
-  return shownUntil(updated, timeZone, quarterly);
+  return first?.created && new Date(first.created) < updated ? updated : null;
 }
 
 /**

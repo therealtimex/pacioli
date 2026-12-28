@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: VAT that is still unpaid doesn't lower [22] of a later VAT return any more** (#435). Example: October's VAT of 500,000 đồng isn't paid, and November's return ends with 900,000 in [43]. December's [22] was 400,000, and is 900,000 now. The page of the return says what [22] was, what it is and why. Pacioli changes [22] only where the returns in between prove the credit; elsewhere it says, as before, by how much [22] can be too low. The unpaid VAT is still due. If you filed a return with a [22] that was too low, record it as you filed it and show your accountant, who decides on a supplementary return. Don't make up for it in a later return yourself.

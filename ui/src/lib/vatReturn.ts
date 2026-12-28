@@ -123,6 +123,8 @@ export interface VatReturnIssue {
   /** Issue 390: [22] as earlier versions had it, and now. */
   before?: string;
   now?: string;
+  /** Issue 435: how much too low an earlier version showed `period`'s [22]. */
+  by?: string;
   /** Issue 391: whose VAT an entry on 1331 counts as; `on`: it put it there. */
   countedAs?: 'own' | 'contractors';
   /** Issue 402: the same VAT can be on 1331 by another entry too. */
@@ -480,6 +482,8 @@ const SIDE_CODES = [
   'VAT_ON_1331_WAS_IN_22',
   // Issue 402.
   'UNPAID_VAT_IN_22',
+  // Issue 435.
+  'UNPAID_VAT_NOT_IN_22',
   'VAT_REFUND_NOT_BOOKED',
   // Issue 427.
   'SALES_VAT_NOT_IN_22',
@@ -528,7 +532,7 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           : i.higher
           ? '.higher'
           : ''
-      }${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}${
+      }${i.by ? '.shownLow' : ''}${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}${
         i.twice ? '.twice' : ''
       }`
     : null;

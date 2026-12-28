@@ -21,6 +21,7 @@ import {
   WithheldMove,
 } from './contractorVatOff1331';
 import { parseUnits, Units, ZERO } from './decimal';
+import { VAT_UNPAID_BEFORE } from './vatReturnChanges';
 import { namedDocuments } from './vatReturnSides';
 import type { BillLeftOut } from './vatContractorBills';
 
@@ -344,8 +345,14 @@ export function carriedInIssues(
   asked: Units,
   /** [22] from the books, as shown, on books in VND. */
   shown: Units,
-  /** Of it, what VAT still unpaid took off (`unpaidIn22`). */
-  unpaid: Units,
+  /** VAT still unpaid (`unpaidIn22`). */
+  unpaid: {
+    amount: Units;
+    /** Issue 435: it is added, and [22] was this without it. */
+    was: Units | null;
+    /** An earlier version showed this period's [22] too low by it. */
+    shownLow: { shownLow: string; by: Units } | null;
+  },
   money: (v: Units) => string
 ): Record<string, unknown>[] {
   const issues: Record<string, unknown>[] = [];
@@ -418,14 +425,49 @@ export function carriedInIssues(
       message: words.join(' '),
     });
   }
-  if (unpaid > ZERO)
+  if (unpaid.was !== null)
+    issues.push({
+      code: 'UNPAID_VAT_NOT_IN_22',
+      amount: money(unpaid.amount),
+      before: money(unpaid.was),
+      now: money(shown),
+      message: `[22] is ${money(
+        shown
+      )}. VAT of an earlier period was still unpaid when this one began, by the books, and it doesn't lower the credit carried forward. Pacioli ${VAT_UNPAID_BEFORE} and earlier took it off and showed ${money(
+        unpaid.was
+      )}. If a return was filed with such a lower [22], the owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one. The unpaid VAT itself is still to pay, with interest once it is overdue. If it was paid before this period began, the payment isn't in the books: ask the owner.`,
+    });
+  else if (unpaid.amount > ZERO) {
+    const { shownLow } = unpaid;
     issues.push({
       code: 'UNPAID_VAT_IN_22',
-      amount: money(unpaid),
+      amount: money(unpaid.amount),
+      ...(shownLow
+        ? {
+            period: shownLow.shownLow,
+            by: money(shownLow.by),
+            now: money(shown + unpaid.amount),
+          }
+        : {}),
       message: `[22] from the books can be too low by up to ${money(
-        unpaid
-      )}: VAT of an earlier period was still unpaid when this one began, and 33311 holds it, though a later period ended in credit. Unpaid VAT doesn't lower the credit carried forward. If that return is filed, ${USE_43}. The unpaid VAT itself is still to pay.`,
+        unpaid.amount
+      )}: VAT of an earlier period was still unpaid when this one began, and 33311 holds it, though a later period ended in credit. Unpaid VAT doesn't lower the credit carried forward. If that return is filed, ${USE_43}. The unpaid VAT itself is still to pay.${
+        shownLow
+          ? ` It isn't added, as Pacioli ${VAT_UNPAID_BEFORE} and earlier showed [22] of ${
+              shownLow.shownLow
+            } too low by ${money(
+              shownLow.by
+            )}, and whether that return was filed so isn't known. The owner records the return for the period just before this one, as filed: its [43] is then [22] here. That is ${money(
+              shown + unpaid.amount
+            )} only if ${
+              shownLow.shownLow
+            } was filed with the right figure. If ${
+              shownLow.shownLow
+            } was filed with the lower figure, the accountant decides on a supplementary return.`
+          : ''
+      }`,
     });
+  }
   if (shown >= REFUND_FROM)
     issues.push({
       code: 'VAT_REFUND_NOT_BOOKED',

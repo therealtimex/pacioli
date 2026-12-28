@@ -352,6 +352,26 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       { code: 'UNPAID_VAT_IN_22', amount: '800000' },
       /^To look atBefore you file, ask your accountant.*too low by up to 800[.,]000.*\[43\].*still have to pay/,
     ],
+    // Issue 435.
+    [
+      {
+        code: 'UNPAID_VAT_NOT_IN_22',
+        amount: '500000',
+        before: '400000',
+        now: '900000',
+      },
+      /\[22\] is 900[.,]000.*earlier period, 500[.,]000.*showed 400[.,]000.*show it to your accountant.*payment is missing/,
+    ],
+    [
+      {
+        code: 'UNPAID_VAT_IN_22',
+        amount: '500000',
+        period: '2026-12',
+        by: '500000',
+        now: '900000',
+      },
+      /can be too low.*for December 2026 too low by 500[.,]000.*Record the return.*That is 900[.,]000 only if/,
+    ],
     [
       { code: 'FCT_VAT_NOT_ON_1331', inReturn: '1000000', on1331: '400000' },
       /only 400[.,]000 VND.*is missing/,

@@ -202,6 +202,7 @@ function issueWords(i: VatReturnIssue) {
       amount: amt(i.amount ?? '0', props.ret.currency),
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
+      by: amt(i.by ?? '0', props.ret.currency),
       from: i.from ? day(i.from) : '',
       through: i.through ? day(i.through) : '',
       period: i.period ? periodName(i.period, session.lang, t) : '',
