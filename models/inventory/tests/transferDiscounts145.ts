@@ -314,6 +314,13 @@ export function runCases(c: Country) {
             posted.sle,
             'posted stock ledger'
           );
+
+          // Issue 405: with its tax and discount, not less what they are.
+          const back = withReturnReason(
+            (await doc.getReturnDoc()) as StockTransfer
+          )!;
+          await back.sync();
+          t.equal(await storedGrand(c.fyo, back), -want, 'all of it back');
         });
       }
     }

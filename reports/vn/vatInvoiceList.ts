@@ -102,8 +102,6 @@ export interface VatListInput {
    * was in earlier versions.
    */
   asBefore?: boolean;
-  /** By the rule before `notPaid`: the amount before tax without it. */
-  asBeforeNotPaid?: boolean;
   fromDate: string;
   toDate: string;
   kind: VatListKind;
@@ -208,6 +206,8 @@ export interface UnreadTax {
   invoice: string;
   account: string;
   vat: string;
+  /** The company can't deduct this bill's VAT: it belongs in the cost. */
+  vatInCost?: true;
 }
 
 export interface VatListTotal {
@@ -425,9 +425,7 @@ export async function getVatInvoiceList(
       ? null
       : await inputVatOf(fyo, vatAccounts);
   const notPaidOf =
-    sales || !now || input.asBeforeNotPaid || !isVietnamCompany(fyo)
-      ? null
-      : taxNotPaidOf(fyo);
+    sales || !now || !isVietnamCompany(fyo) ? null : taxNotPaidOf(fyo);
   const notPaid: { invoice: string; net: string }[] = [];
   const mayOwe: { invoice: string; account: string; vat: string }[] = [];
   const importVatOf = sales ? null : importVatIn(fyo, vatAccounts, now);
@@ -528,10 +526,11 @@ export async function getVatInvoiceList(
     // Issue 287: nothing went to 133, nor is held for it; the VAT is what the
     // bill's own rows say.
     const vatInCost = record.vatPostedTo === 'Cost';
+    let inLines = new Set<number>();
     if (vatInCost) {
-      const rows = (await vatInCostOf(invoice))?.rows ?? new Set<number>();
+      inLines = (await vatInCostOf(invoice))?.rows ?? inLines;
       vat = ((invoice.taxes ?? []) as Doc[])
-        .filter((_, i) => rows.has(i))
+        .filter((_, i) => inLines.has(i))
         .reduce((sum, row) => {
           const amount = row.amount as Money;
           return sum.add(
@@ -632,7 +631,7 @@ export async function getVatInvoiceList(
         importVat.push({ invoice: record.name, vat: out(own) });
     }
     const unreadOf = async (owes = false) =>
-      input.mayBeVat && !vatInCost
+      input.mayBeVat
         ? await unreadTaxesOf(
             fyo,
             invoice,
@@ -643,12 +642,18 @@ export async function getVatInvoiceList(
               !readHere.has(account) &&
               !(owes && owedOn.has(account)) &&
               (await input.mayBeVat!(account)),
-            owes
+            owes,
+            inLines
           )
         : new Map<string, Money>();
     const elsewhere = await unreadOf();
     for (const [account, amount] of elsewhere)
-      unread.push({ invoice: record.name, account, vat: out(amount) });
+      unread.push({
+        invoice: record.name,
+        account,
+        vat: out(amount),
+        ...(vatInCost ? { vatInCost: true as const } : {}),
+      });
     // What a bill's company owes itself of it, the supplier isn't paid.
     const owes =
       sales || !elsewhere.size
@@ -715,7 +720,7 @@ export async function getVatInvoiceList(
       !now,
       sales && now ? vatAccounts : undefined,
       elsewhere,
-      owes,
+      new Set([...owes.keys(), ...owedOn]),
       apart?.aside
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
@@ -986,7 +991,9 @@ async function unreadTaxesOf(
   ledger: LedgerSides,
   figure: DocumentVnd | undefined,
   isUnread: (account: string) => Promise<boolean>,
-  owes = false
+  owes = false,
+  /** Tax rows that are in the bill's lines, by index: read already. */
+  inLines = new Set<number>()
 ): Promise<Map<string, Money>> {
   const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
   const posted = invoice.isMultiCurrency
@@ -994,6 +1001,7 @@ async function unreadTaxesOf(
     : null;
   const taxes = new Map<string, Money>();
   for (const [j, row] of ((invoice.taxes ?? []) as Doc[]).entries()) {
+    if (inLines.has(j)) continue;
     const account = String(row.account);
     const rate = Number(row.rate);
     if (!(owes ? rate < 0 : rate > 0) || !(await isUnread(account))) continue;
@@ -1336,8 +1344,8 @@ async function categoryParts(
   vatOn?: Set<string>,
   /** Accounts whose tax is in neither figure (VatListInput.mayBeVat). */
   elsewhere?: Map<string, unknown>,
-  /** The same for tax below zero, which the company owes itself. */
-  owes?: Map<string, unknown>,
+  /** The accounts of tax below zero that the company owes itself. */
+  owes?: Set<string>,
   /** The accounts of a line whose tax below zero isn't VAT (taxNotPaid.ts). */
   aside?: Map<number, Set<string>>
 ): Promise<Part[]> {

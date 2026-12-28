@@ -671,7 +671,13 @@ export interface VatListView {
   vatElsewhere?: {
     note: string;
     vat: string;
-    invoices: { invoice: string; account: string; vat: string }[];
+    invoices: {
+      invoice: string;
+      account: string;
+      vat: string;
+      /** The company can't deduct this bill's VAT. */
+      vatInCost?: true;
+    }[];
   };
 }
 
