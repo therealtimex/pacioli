@@ -58,6 +58,48 @@ test('setup', async (t) => {
   t.end();
 });
 
+test('statements name the accounts that they can’t have', async (t) => {
+  const names = async (form: string, period: Any) =>
+    ((
+      (await invokeAgentTool(fyo, 'get_statutory_form', {
+        form,
+        ...period,
+      })) as Any
+    ).result.withoutNumber ?? []) as { account: string }[];
+  const year = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+  const before = await names('VN-B01a-DNN', { asOf: '2026-12-31' });
+  t.deepEqual(
+    before.map((a) => a.account).filter((a) => [IN, OUT].includes(a)),
+    [IN, OUT],
+    'both accounts for VAT'
+  );
+  t.ok(before.length > 2, 'and the others with a balance');
+  t.deepEqual(
+    [
+      await names('VN-B09-DNN', year),
+      await names('VN-B09-DNN-V01', { asOf: '2026-12-31' }),
+    ],
+    [before, before],
+    'the notes name the same accounts'
+  );
+  const pdf = (await invokeAgentTool(fyo, 'print_statutory_form', {
+    form: 'VN-B09-DNN-V01',
+    asOf: '2026-12-31',
+  })) as Any;
+  t.ok(
+    pdf.result.model.notes[0].startsWith(`Có ${before.length} tài khoản`),
+    'on paper too'
+  );
+  t.equal(await said({ numbers: BOTH }), 'given');
+  t.deepEqual(
+    (await names('VN-B01a-DNN', { asOf: '2026-12-31' })).map((a) => a.account),
+    before.map((a) => a.account).filter((a) => ![IN, OUT].includes(a)),
+    'with their numbers they are in it'
+  );
+  await takeBack();
+  t.end();
+});
+
 test('no answer about the last return: the numbers, and no credit', async (t) => {
   t.equal(await said({ numbers: BOTH }), 'given');
   t.deepEqual(await lines('2026-07'), [null, 300_000, 200_000, null, null]);

@@ -686,6 +686,8 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /** Issue 419: accounts with a balance and no number: in no line. */
+  withoutNumber?: { account: string; label?: string }[];
   /** Issue 263: F01-DNN's cash accounts too high on both sides; or absent. */
   oldWriteOffs?: { account: string; amount: string }[];
   /** Issue 205: the accounts counted as loan interest; absent with none. */

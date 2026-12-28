@@ -10725,6 +10725,14 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'Uproszczona faktura (Simplified Tax Invoice) nie wymaga adresu klienta: przycisk „Drukuj uproszczoną fakturę” wydrukuje ją od razu.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
+    'forms.withoutNumber.one':
+      '{count} konto ma saldo, ale nie ma numeru, więc to sprawozdanie go nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.few':
+      '{count} konta mają saldo, ale nie mają numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.many':
+      '{count} kont ma saldo, ale nie ma numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
+    'forms.withoutNumber.other':
+      '{count} konta ma saldo, ale nie ma numeru, więc to sprawozdanie ich nie obejmuje: {accounts}. Czyta ono konta po numerach. Zapytaj księgowego, zanim go użyjesz lub złożysz.',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
     'forms.tie.line':

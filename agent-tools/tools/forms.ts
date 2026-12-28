@@ -26,6 +26,7 @@ import {
 } from 'models/organizationType';
 import { companyToday } from 'models/companyTimeZone';
 import { cooperativeStatementNote } from '../cooperativeStatements';
+import { withoutNumberNote } from '../forms/withoutNumber';
 import { AgentToolError, fieldError } from '../errors';
 import {
   AppliesAt,
@@ -861,6 +862,12 @@ export async function statutoryFormPdf(
     args.toDate ?? args.asOf ?? (await companyToday(ctx.fyo))
   );
   if (cooperative) model.notes = [cooperative.vi, ...(model.notes ?? [])];
+  // Issue 419: what no line can have, before everything else.
+  if ('withoutNumber' in read.out && read.out.withoutNumber)
+    model.notes = [
+      withoutNumberNote(read.out.withoutNumber),
+      ...(model.notes ?? []),
+    ];
   const made = await printOptions(ctx.fyo);
   const out = await renderForm(model, made);
   const buffer = Buffer.from(out.bytes);

@@ -5,6 +5,7 @@
  * answer, the page and this count together.
  */
 import { hasNotByBank } from './notByBank';
+import { notFilledKey } from './vatReturn';
 import type { VatReturn } from './vatReturn';
 
 type Words = (key: string, vars?: Record<string, string>) => string;
@@ -70,6 +71,15 @@ export function fileNotices(
 ): string[] {
   const vat = contractorsVat(r);
   return [
+    // Issue 419: whoever has only the file sees why these lines are empty.
+    ...r.notFilled
+      .filter((n) => notFilledKey(n.ids) === 'vatReturn.notFilled.22notKnown')
+      .map(
+        (n) =>
+          `${n.ids.map((id) => `[${id}]`).join(', ')} ${t(
+            'vatReturn.notFilled.22notKnown'
+          )}`
+      ),
     noticeCountWords(r, t),
     vat ? t('vatReturn.fctPaid', { amount: amount(vat, r.currency) }) : '',
   ].filter(Boolean);

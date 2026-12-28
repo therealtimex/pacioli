@@ -10200,6 +10200,10 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
+    'forms.withoutNumber.one':
+      '{count} account has a balance and no number, so this statement can’t have it: {accounts}. It reads accounts by their number. Ask your accountant before you use or file it.',
+    'forms.withoutNumber.other':
+      '{count} accounts have a balance and no number, so this statement can’t have them: {accounts}. It reads accounts by their number. Ask your accountant before you use or file it.',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
     'forms.tie.line':

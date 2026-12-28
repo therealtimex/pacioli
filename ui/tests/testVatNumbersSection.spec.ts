@@ -18,9 +18,13 @@ import {
   NUMBERS_TWO,
   OUTPUT,
 } from '../gallery/sample/vatNumbers';
+import { VAT_RETURN_OCTOBER } from '../gallery/sample/vatReturn';
 import type { Lang } from '../src/lib/i18n';
 import { monthsOf, periodsBefore } from '../src/lib/vatNumbers';
 import type { VatNumbersPage } from '../src/lib/vatNumbers';
+import { vatReturnCsv } from '../src/lib/vatReturn';
+import type { VatReturn } from '../src/lib/vatReturn';
+import { fileNotices } from '../src/lib/vatReturnNotices';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -32,6 +36,7 @@ const SECTION = path.resolve(
   __dirname,
   '../src/components/VatNumbersSection.vue'
 );
+const SHEET = path.resolve(__dirname, '../src/components/VatReturnSheet.vue');
 const BOTH = [
   { number: '33311', account: OUTPUT.account },
   { number: '1331', account: INPUT.account },
@@ -328,6 +333,48 @@ test('issue 419 ui: taken back', async (t) => {
     takeBack: true,
     state: NUMBERS_PREVIEW.state,
   });
+  t.end();
+});
+
+test('issue 419 ui: the return while [22] isn’t known, on the page and as a file', async (t) => {
+  ses().session.lang = 'en';
+  const empty = ['22', '40', '43'];
+  const ret = {
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      empty.includes(i.id) ? { ...i, value: null, source: 'not known' } : i
+    ),
+    notFilled: [
+      { ids: empty, why: 'not known' },
+      ...VAT_RETURN_OCTOBER.notFilled,
+    ],
+  } as unknown as VatReturn;
+  const { t: words } = ses();
+  const amount = (v: string) => v;
+  const csv = vatReturnCsv(ret, fileNotices(ret, words, amount));
+  const line = (id: string) =>
+    csv.split('\r\n').find((l) => l.startsWith(`[${id}]`));
+  for (const id of empty)
+    t.match(line(id)!, /,,(secondary)?$/, `[${id}] empty`);
+  t.doesNotMatch(line('23')!, /,,(secondary)?$/, '[23] as before');
+  t.match(csv, /notice,.*\[22\], \[40\], \[43\] are empty/, 'with the reason');
+  t.doesNotMatch(
+    vatReturnCsv(
+      VAT_RETURN_OCTOBER,
+      fileNotices(VAT_RETURN_OCTOBER, words, amount)
+    ),
+    /notice,.*\[22\]/,
+    'not in another company’s file'
+  );
+  const shown = async (r: VatReturn) => {
+    const p = (await mountPage(SHEET, { props: { ret: r } })) as Any;
+    await settle(6);
+    const text = flat((p.root ?? p) as TestNode);
+    p.unmount?.();
+    return text.split('Not known yet').length - 1;
+  };
+  t.equal(await shown(ret), 3, 'three lines say it');
+  t.equal(await shown(VAT_RETURN_OCTOBER), 0, 'none in another return');
   t.end();
 });
 

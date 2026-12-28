@@ -9984,6 +9984,8 @@ export default language({
     'print.sgLacks.simplifiedWayOut':
       'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
+    'forms.withoutNumber.other':
+      'Có {count} tài khoản có số dư nhưng không có số hiệu, nên báo cáo này không có số liệu của các tài khoản đó: {accounts}. Báo cáo đọc tài khoản theo số hiệu. Hãy hỏi kế toán trước khi dùng hoặc nộp.',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
