@@ -11,11 +11,11 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import { globalsNow, takeBack } from './takeBack';
+import { globalsAtLoad, takeBack } from './takeBack';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const before = globalsNow();
+const before = globalsAtLoad();
 let shared: typeof import('../src/lib/session') | null = null;
 const VAT = path.resolve(__dirname, '../src/pages/Vat.vue');
 const words = (lang: Lang) =>
