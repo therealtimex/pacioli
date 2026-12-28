@@ -1157,6 +1157,8 @@ export interface ApprovalView extends RulesView {
   staleExemption?: StaleExemption;
   /** Issue 407: with it, the customer's own mark. */
   staleCustomer?: StaleCustomer;
+  /** Issue 432: with it, what is left of a foreign invoice. */
+  staleLeft?: StaleLeft;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -2863,7 +2865,27 @@ export type StaleCause =
   /** Issue 379: the same accounts, at another value of the goods. */
   | 'RETURN_VALUE_NEW'
   /** As above, or with one: there are such documents since. */
-  | 'RETURN_GOODS_MOVED';
+  | 'RETURN_GOODS_MOVED'
+  /** Issue 432: approved before v0.4.78 counted a payment of Frappe Books. */
+  | 'LESS_LEFT_COUNTED'
+  /** Issue 432: other entries paid some of the invoice since. */
+  | 'LESS_LEFT_POSTED'
+  /** As either, but the entry pays no more than is left. */
+  | 'LEFT_COUNTED_ANEW';
+
+/** Issue 432 (lessLeft.ts): about what is left of a foreign invoice. */
+export interface StaleLeft {
+  schemaName: string;
+  name: string;
+  currency: string;
+  /** What the approver was shown as open, and what is left now. */
+  before: string;
+  now: string;
+  /** What the entry pays. */
+  pays: string;
+  /** What made it less: Frappe Books' payments, or the entries since. */
+  by: string[];
+}
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {
@@ -3225,6 +3247,7 @@ export interface BatchView extends RulesView {
     dates?: StaleDates;
     exemption?: StaleExemption;
     customer?: StaleCustomer;
+    left?: StaleLeft;
   }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];

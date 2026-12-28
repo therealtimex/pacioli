@@ -14565,6 +14565,12 @@ export default language({
       'nobody edited it. It was asked for with an earlier version of Pacioli, and this version works out the value of the goods that go back differently.',
     'staleCause.returnGoodsMoved':
       'nobody edited it. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed.',
+    'staleCause.lessLeftCounted':
+      'nobody edited it. It was approved before v0.4.78, when {before} was shown as open on {invoice}. {by}, which Frappe Books recorded, wasn’t counted then: only about {now} is left, and this pays {pays}.',
+    'staleCause.leftCountedAnew':
+      'nobody edited it. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since.',
+    'staleCause.lessLeftPosted':
+      'nobody edited it. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

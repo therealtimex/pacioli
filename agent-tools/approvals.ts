@@ -174,10 +174,9 @@ import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
   exemptionMovedNote,
-  exemptionStop,
-  exemptionStopError,
   noteExemptions,
 } from './exemptionMoved';
+import { stopError, stopOf } from './approvalStops';
 import {
   exemptTaxedViews,
   leftOutRefusal,
@@ -2056,7 +2055,7 @@ export async function describeApproval(
     documentStatus = documentStatusOf(doc);
     // Issue 407: nor one whose customer's own exemption changed since.
     if (current && !a.consumedAt && documentStatus === 'Draft') {
-      because = await exemptionStop(fyo, a);
+      because = await stopOf(fyo, a);
       if (because) current = false;
     }
     if (
@@ -3162,7 +3161,7 @@ export async function requestApproval(
   const remarked = new Set<string>();
   for (const a of sameContent)
     if (
-      (await exemptionStop(fyo, a, true)) ||
+      (await stopOf(fyo, a, true)) ||
       (action === 'submit' &&
         a.status === 'approved' &&
         (await leftOutRefusal(fyo, a.id, a.approverKind, [a], true)))
@@ -3723,8 +3722,8 @@ async function decideApprovalNow(
   // Issue 407: nor what its request noted another exemption for; and with
   // one that its customer doesn't have, only a person.
   if (input.decision === 'approve') {
-    const stop = await exemptionStop(fyo, approval);
-    if (stop) throw exemptionStopError(stop, approval, `Approval ${id}`);
+    const stop = await stopOf(fyo, approval);
+    if (stop) throw stopError(stop, approval, `Approval ${id}`);
     if (approval.action === 'submit')
       await assertExemptionSeen(fyo, id, input.approverKind, [
         approval,
@@ -4213,7 +4212,7 @@ export async function findCurrentApproval(
   const matching: ApprovalRecord[] = [];
   for (const a of approvals) {
     if (!contentMatches(a, currentContent)) continue;
-    const stop = await exemptionStop(fyo, a);
+    const stop = await stopOf(fyo, a);
     if (stop) remarked.set(a.id, stop);
     else matching.push(a);
   }
@@ -4484,7 +4483,7 @@ export async function findCurrentApproval(
     approvals[0];
   const stop = remarked.get(stale.id);
   if (stop)
-    throw exemptionStopError(stop, stale, `Approval ${stale.id}`, {
+    throw stopError(stop, stale, `Approval ${stale.id}`, {
       by: origin === 'approver' ? 'person' : 'agent',
       details: { ...base, approvalId: stale.id, approvalStatus: stale.status },
     });

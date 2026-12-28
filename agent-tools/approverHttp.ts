@@ -2679,6 +2679,9 @@ const UNEDITED = [
   'RETURN_COST_NEW',
   'RETURN_VALUE_NEW',
   'RETURN_GOODS_MOVED',
+  'LESS_LEFT_COUNTED',
+  'LESS_LEFT_POSTED',
+  'LEFT_COUNTED_ANEW',
 ];
 const isUnedited = (cause: string | undefined) =>
   UNEDITED.includes(String(cause));

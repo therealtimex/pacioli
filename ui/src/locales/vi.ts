@@ -14298,6 +14298,12 @@ export default language({
       'không ai sửa chứng từ. Yêu cầu được tạo bằng phiên bản Pacioli cũ hơn, và phiên bản này tính giá trị của số hàng trả lại theo cách khác.',
     'staleCause.returnGoodsMoved':
       'không ai sửa chứng từ. Sau khi có yêu cầu, chứng từ khác của số hàng này đã được ghi sổ hoặc bị hủy, và nội dung phiếu trả hàng này sẽ ghi sổ đã thay đổi.',
+    'staleCause.lessLeftCounted':
+      'không ai sửa chứng từ. Yêu cầu được duyệt trước v0.4.78, khi {invoice} còn hiện {before} chưa thanh toán. Lúc đó chưa tính {by} do Frappe Books ghi: thực ra chỉ còn khoảng {now}, mà khoản này là {pays}.',
+    'staleCause.leftCountedAnew':
+      'không ai sửa chứng từ. Giá trị trên sổ mà khoản này tất toán cho {invoice} đã thay đổi: phiên bản Pacioli này tính cả {by} do Frappe Books ghi, hoặc có bút toán về hóa đơn đã được ghi sổ hay bị hủy sau đó.',
+    'staleCause.lessLeftPosted':
+      'không ai sửa chứng từ. Khi được duyệt, {invoice} còn khoảng {before} chưa thanh toán. Đã ghi sổ sau đó: {by}. Nay chỉ còn khoảng {now}, mà khoản này là {pays}.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':

@@ -14,15 +14,23 @@ import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { ModelNameEnum } from 'models/types';
 import type { QueryFilter } from 'utils/db/types';
 import { contentMatches, documentContentOf, onlyCostMoved } from './approvals';
+import { leftCause } from './lessLeft';
 import { canonical } from './store';
 import type {
   StaleCause,
   StaleCustomer,
   StaleDates,
   StaleExemption,
+  StaleLeft,
 } from './viewTypes';
 
-export type { StaleCause, StaleCustomer, StaleDates, StaleExemption };
+export type {
+  StaleCause,
+  StaleCustomer,
+  StaleDates,
+  StaleExemption,
+  StaleLeft,
+};
 
 type Content = Record<string, unknown>;
 
@@ -58,6 +66,12 @@ const WORDS: Record<StaleCause, string> = {
     'Nobody edited the document. It was asked for with an earlier version of Pacioli, and this version works out the value of the goods that go back differently',
   RETURN_GOODS_MOVED:
     'Nobody edited the document. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed',
+  LESS_LEFT_COUNTED:
+    'Nobody edited the document. It was approved before v0.4.78, when {before} was shown as open on {invoice}. {by}, which Frappe Books recorded, was not counted then: only about {now} is left, and this pays {pays}',
+  LEFT_COUNTED_ANEW:
+    'Nobody edited the document. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since',
+  LESS_LEFT_POSTED:
+    'Nobody edited the document. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}',
 };
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
@@ -81,8 +95,19 @@ export const staleCauseWords = (
   cause: StaleCause,
   dates?: StaleDates,
   exemption?: StaleExemption,
-  customer?: StaleCustomer
+  customer?: StaleCustomer,
+  left?: StaleLeft
 ) => {
+  if (left) {
+    const money = (amount: string) => `${amount} ${left.currency}`;
+    return fillWords(WORDS[cause], {
+      invoice: left.name,
+      before: money(left.before),
+      now: money(left.now),
+      pays: money(left.pays),
+      by: left.by.join(', '),
+    });
+  }
   if (customer)
     return fillWords(WORDS[cause], {
       customer: customer.customer,
@@ -104,10 +129,11 @@ export interface StaleWhy {
   dates?: StaleDates;
   exemption?: StaleExemption;
   customer?: StaleCustomer;
+  left?: StaleLeft;
 }
 /** As `staleCauseWords`. */
 export const whyWords = (why: StaleWhy) =>
-  staleCauseWords(why.cause, why.dates, why.exemption, why.customer);
+  staleCauseWords(why.cause, why.dates, why.exemption, why.customer, why.left);
 
 /** For an answer or a page: both only when there is a cause. */
 export const whyFields = (
@@ -117,6 +143,7 @@ export const whyFields = (
   staleDates?: StaleDates;
   staleExemption?: StaleExemption;
   staleCustomer?: StaleCustomer;
+  staleLeft?: StaleLeft;
 } =>
   why
     ? {
@@ -124,6 +151,7 @@ export const whyFields = (
         ...(why.dates ? { staleDates: why.dates } : {}),
         ...(why.exemption ? { staleExemption: why.exemption } : {}),
         ...(why.customer ? { staleCustomer: why.customer } : {}),
+        ...(why.left ? { staleLeft: why.left } : {}),
       }
     : {};
 
@@ -299,6 +327,9 @@ export async function staleCauseNow(
     contentHash: string;
     snapshot: Content;
     requestedAt: string | null;
+    id: string;
+    status: string;
+    decidedAt: string | null;
   },
   current: Content
 ): Promise<StaleWhy | null> {
@@ -307,7 +338,7 @@ export async function staleCauseNow(
   const why = whyStale(stored, current, unedited);
   if (why || !unedited || !requestedAt) return why;
   const cause = await returnCause(fyo, stored.snapshot, requestedAt, current);
-  return cause && { cause };
+  return cause ? { cause } : leftCause(fyo, stored, current);
 }
 
 /**

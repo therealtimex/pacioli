@@ -815,6 +815,87 @@ for (const schemaName of [SALE, BILL]) {
   });
 }
 
+test('an approval from when more was left is asked for again, once', async (t) => {
+  const stopped = async (name: string) =>
+    (await refused('submit_document', { schemaName: ENTRY, name })) as Any;
+  const drafted = async (schemaName: string, name: string, amount: string) =>
+    String((await draft(schemaName, name, amount)).journalEntry.name);
+  const shown = async (name: string) => {
+    const { approvals } = await read('list_approvals', {
+      schemaName: ENTRY,
+      name,
+    });
+    return approvals as Any[];
+  };
+
+  // 204.64 is left; each of two approved payments is less than that.
+  const { name } = await paid(BILL, 1300000);
+  const [one, two] = [
+    await drafted(BILL, name, '104.64'),
+    await drafted(BILL, name, '104.64'),
+  ];
+  await approve(ENTRY, one);
+  await approve(ENTRY, two);
+  await submit(ENTRY, one);
+  const no = await stopped(two);
+  t.equal(no.code, 'APPROVAL_STALE', no.message);
+  t.equal(no.details.staleCause, 'LESS_LEFT_POSTED', 'the first one');
+  t.deepEqual(
+    [no.details.staleLeft.before, no.details.staleLeft.now],
+    ['204.64', '100.00'],
+    'what was left, and what is'
+  );
+  t.deepEqual(no.details.staleLeft.by, [one]);
+  t.ok(!no.message.includes('edited, or master data'), 'nobody edited it');
+  const [seen] = await shown(two);
+  t.equal(seen?.effectiveStatus, 'stale', 'and its page says so');
+  // Asked for again it warns, and posts when a person says yes to that.
+  const again = await ask(ENTRY, two);
+  t.equal(again.foreignPaidBefore.tooMuch[0].more, '4.64', 'it warns now');
+  await approve(ENTRY, two);
+  await submit(ENTRY, two);
+  t.equal(await fyo.getValue(ENTRY, two, 'submitted'), true, 'and posts');
+
+  // Approved with the warning, and nothing since: no second question.
+  const { name: known } = await paid(SALE, 1300000);
+  const more = await drafted(SALE, known, '210.00');
+  await post(ENTRY, more);
+  t.equal(
+    await fyo.getValue(ENTRY, more, 'submitted'),
+    true,
+    'not asked twice'
+  );
+
+  // Approved before the update that first warned.
+  const { name: early, by } = await paid(SALE, 1300000);
+  const all = await drafted(SALE, early, '256.64');
+  await approve(ENTRY, all);
+  const [run] = (await fyo.db.getAllRaw('PatchRun', {
+    fields: ['created'],
+    filters: { name: 'returnsWorked426' },
+  })) as Any[];
+  const updated = (created: string) =>
+    fyo.db.update('PatchRun', { name: 'returnsWorked426', created });
+  await updated(new Date(Date.now() + 1000).toISOString());
+  const before = await stopped(all);
+  t.equal(before.details.staleCause, 'LESS_LEFT_COUNTED', before.message);
+  t.deepEqual(
+    [before.details.staleLeft.before, before.details.staleLeft.now],
+    ['256.64', '204.64']
+  );
+  t.deepEqual(before.details.staleLeft.by, [by], 'the payment not counted');
+  // One without such a payment, approved then too, posts as ever.
+  const plain = await invoice(SALE);
+  const whole = await drafted(SALE, plain, '256.64');
+  await approve(ENTRY, whole);
+  await submit(ENTRY, whole);
+  t.equal(await fyo.getValue(ENTRY, whole, 'submitted'), true, 'any other');
+  await updated(run.created);
+  await approve(ENTRY, all);
+  await submit(ENTRY, all);
+  t.equal(await fyo.getValue(ENTRY, all, 'submitted'), true, 'once');
+});
+
 test('the books of debts in a foreign currency count them too', async (t) => {
   const { books } = await read('list_accounting_books', {});
   const ids = (books as Any[])

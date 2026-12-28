@@ -324,13 +324,12 @@ import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { maybeTwiceNote } from './maybeTwice';
 import {
-  AskedFor,
   assertExemptionSeen,
   exemptionMovedNote,
-  exemptionStop,
-  exemptionStops,
   noteExemptions,
 } from './exemptionMoved';
+import { leftCause } from './lessLeft';
+import { Asked, stopKey, stopOf, stopsOf } from './approvalStops';
 import {
   exemptTaxedViews,
   leftOutRefusal,
@@ -362,6 +361,7 @@ import {
   staleCauseWords,
   StaleDates,
   StaleCustomer,
+  StaleLeft,
   StaleExemption,
   StaleWhy,
   whyFields,
@@ -1947,7 +1947,7 @@ export async function requestBatchApproval(
   const isRemarked = async (b: BatchRecord) => {
     const its = await getBatchItems(fyo, b.id);
     if (
-      (await exemptionStops(fyo, askedIn(b, its), true)).size ||
+      (await stopsOf(fyo, askedIn(b, its), true)).size ||
       (b.status === 'approved' &&
         (await leftOutRefusal(fyo, b.id, b.approverKind, its, true)))
     )
@@ -3614,6 +3614,7 @@ type NotCurrentItem = {
   staleDates?: StaleDates;
   staleExemption?: StaleExemption;
   staleCustomer?: StaleCustomer;
+  staleLeft?: StaleLeft;
 };
 
 /**
@@ -4366,30 +4367,35 @@ async function postedElsewhere(
   return out;
 }
 
-/** What `exemptionStops` asks of a batch: its documents not posted yet. */
+/** The batch's own, for one of its documents. */
+const batchTimes = (b: BatchRecord) => ({
+  id: b.id,
+  status: b.status,
+  requestedAt: b.requestedAt,
+  decidedAt: b.decidedAt,
+});
+
+/** What `stopsOf` asks of a batch: its documents not posted yet. */
 const askedIn = (
-  batch: Pick<BatchRecord, 'id' | 'status'>,
+  batch: Pick<BatchRecord, 'id' | 'status' | 'decidedAt'>,
   items: BatchItem[]
-): AskedFor[] =>
+): Asked[] =>
   items
     .filter((i) => !i.consumedAt)
-    .map(({ name, snapshot }) => ({
+    .map(({ schemaName, name, snapshot }) => ({
       ...{ id: batch.id, status: batch.status, action: 'submit' },
-      ...{ name, snapshot },
+      ...{ schemaName, name, snapshot, decidedAt: batch.decidedAt },
     }));
 
-/** Issue 407: its sales that stop as their customer's exemption changed. */
+/** Its documents that stop though their contents don't (approvalStops.ts). */
 async function stoppedFor(
   fyo: Fyo,
   batch: BatchRecord,
   items: BatchItem[]
 ): Promise<(BatchItem & { why: StaleWhy })[]> {
-  const stops = await exemptionStops(fyo, askedIn(batch, items));
+  const stops = await stopsOf(fyo, askedIn(batch, items));
   return items.flatMap((i) => {
-    const why =
-      i.schemaName === ModelNameEnum.SalesInvoice && !i.consumedAt
-        ? stops.get(i.name)
-        : undefined;
+    const why = i.consumedAt ? undefined : stops.get(stopKey(i));
     return why ? [{ ...i, why }] : [];
   });
 }
@@ -4438,9 +4444,13 @@ async function refusedOrMoved(
       const isMatch = contentMatches(i, content);
       const stop = stops.get(i.id) ?? null;
       if (isMatch && !stop && refused.size) untouched.add(draftKey(i));
+      const unedited = !isMatch && (await rowsUnchanged(fyo, i));
       const why = isMatch
         ? stop
-        : whyStale(i, content, await rowsUnchanged(fyo, i));
+        : whyStale(i, content, unedited) ??
+          (unedited
+            ? await leftCause(fyo, { ...i, ...batchTimes(batch) }, content)
+            : null);
       if (why) causes.push({ schemaName: i.schemaName, name: i.name, ...why });
     }
     foreign.push(...rows);
@@ -4836,7 +4846,8 @@ async function decideBatchNow(
                         n.staleCause,
                         n.staleDates,
                         n.staleExemption,
-                        n.staleCustomer
+                        n.staleCustomer,
+                        n.staleLeft
                       )
                     : n.status
                 }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
@@ -5289,6 +5300,11 @@ export async function findBatchItemFor(
               (await getBatchItems(fyo, batch.id))
                 .filter((i) => i.id !== item.id && !i.consumedAt)
                 .map((i) => i.snapshot)
+            )) ??
+            (await leftCause(
+              fyo,
+              { ...item, ...batchTimes(batch) },
+              args.currentContent
             )),
         });
       } else {
@@ -5301,7 +5317,7 @@ export async function findBatchItemFor(
       continue;
     }
     const [asked] = askedIn(batch, [item]);
-    const stop = await exemptionStop(fyo, asked);
+    const stop = await stopOf(fyo, asked);
     if (stop) {
       stale.push(batch.id);
       remarked.push({ batch, item, why: stop });
