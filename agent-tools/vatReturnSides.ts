@@ -256,7 +256,7 @@ export async function otherTaxAccounts(
 
 /**
  * Those with money on them at the end of `asOf` (debit less credit). What waits
- * on another account for a payment (`held`) counts where it goes then.
+ * on an account for a payment (`held`) counts where it goes then, and not there.
  */
 export async function unreadTaxAccounts(
   fyo: Fyo,
@@ -274,8 +274,14 @@ export async function unreadTaxAccounts(
       .filter((r) => (calendarDateString(r.date) ?? '') <= asOf)
       .reduce((n, r) => n + u(r.debit) - u(r.credit), ZERO);
     const waiting = held
-      .filter((r) => r.releasedTo === account && r.date <= asOf)
-      .reduce((n, r) => n + u(r.amount), ZERO);
+      .filter((r) => r.date <= asOf)
+      .reduce(
+        (n, r) =>
+          n +
+          (r.releasedTo === account ? u(r.amount) : ZERO) -
+          (r.holding === account ? u(r.amount) : ZERO),
+        ZERO
+      );
     if (balance + waiting !== ZERO)
       out.push({ account, balance: balance + waiting });
   }

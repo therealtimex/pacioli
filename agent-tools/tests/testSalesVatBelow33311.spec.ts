@@ -16,6 +16,7 @@ import { file } from './vatFiled403';
 const OCTOBER = { fromDate: '2026-10-01', toDate: '2026-10-31' };
 const BELOW = '33311-01 - VAT chi nhánh';
 const HELD = '3387-VAT - Thuế chờ thu tiền';
+const HELD_BELOW = '33311-02 - Thuế chờ thu tiền';
 
 async function company(
   settings?: Any,
@@ -29,6 +30,7 @@ async function company(
   for (const [name, accountNumber, parentAccount, rootType] of [
     [BELOW, '33311-01', await parentOf('33311'), 'Liability'],
     [HELD, '3387-VAT', await parentOf('33311'), 'Liability'],
+    [HELD_BELOW, '33311-02', await parentOf('33311'), 'Liability'],
     ['1331-01 - VAT chi nhánh', '1331-01', await parentOf('1331'), 'Asset'],
   ])
     await fyo.doc
@@ -47,6 +49,10 @@ async function company(
     'Bán chờ đúng 10': [
       { account: HELD, payment_account: c.acc('33311'), rate: 10 },
     ],
+    'Chờ 02 đúng': [
+      { account: HELD_BELOW, payment_account: c.acc('33311'), rate: 10 },
+    ],
+    'Chờ 02': [{ account: HELD_BELOW, payment_account: BELOW, rate: 10 }],
     'Mua 10': [{ account: '1331-01 - VAT chi nhánh', rate: 10 }],
     'Mua nước ngoài': [
       { account: c.acc('1331'), rate: 10 },
@@ -236,6 +242,32 @@ test('VAT that waits for the payment, to go to 33311-01 then', async (t) => {
   await pay.sync();
   await pay.submit();
   await look('paid');
+  t.end();
+});
+
+test('VAT that waits below 33311 is named where it goes, and once', async (t) => {
+  for (const [template, vat, to, notices, credit] of [
+    // It is counted: nothing is wrong.
+    ['Chờ 02 đúng', '100000', [], [], 200_000],
+    [
+      'Chờ 02',
+      '0',
+      [BELOW],
+      [['SALES_VAT_NOT_IN_22', null, '100000.00']],
+      300_000,
+    ],
+  ] as [string, string, string[], unknown[], number][]) {
+    const c = await company();
+    await post(c, 'SalesInvoice', [template]);
+    await post(c, 'PurchaseInvoice', ['Mua 10', 'Mua 10', 'Mua 10']);
+    const list = await listOf(c);
+    t.deepEqual(rowsOf(list), [['1000000', vat]], `${template}: the list`);
+    t.equal(named(list).length, to.length, `${template}: named`);
+    t.deepEqual((await calendarOf(c)).accounts, to, `${template}: calendar`);
+    const next = await returnOf(c, '2026-11');
+    t.deepEqual(next.issues, notices, `${template}: the month after`);
+    t.equal(next.line('22'), credit, `${template}: [22]`);
+  }
   t.end();
 });
 
