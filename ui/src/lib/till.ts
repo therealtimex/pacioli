@@ -838,9 +838,11 @@ export const MAIN_TILL = 'Main till';
  * - None asked: the first named till with an open session; else the
  *   unnamed till if its session is open; else the first till, as before
  *   (the unnamed till is listed last: tillsView).
- * - A cashier (customer check of v0.4.76, CL): the same among the tills
- *   that aren't someone else's session (`openSessionBy` another cashier or
- *   the owner), while there is one. So their own open session first, else
+ * - A cashier (customer check of v0.4.76, CL): the till of their own open
+ *   session first (`openSessionBy` 'you'), before one opened with their
+ *   earlier sign-in. Else the same as above among the tills that aren't
+ *   someone else's session (another cashier's or the owner's), while there
+ *   is one. So
  *   the till where their closed one waits ("waits for the owner's
  *   approval"), not another cashier's till ("opened by another cashier").
  * Returns the till's name (null: the unnamed till), undefined: no till.
@@ -855,6 +857,8 @@ export function tillToShow(
 ): string | null | undefined {
   if (asked !== undefined && asked !== '') return asked;
   if (asked === '' && tills.some((x) => x.name === null)) return null;
+  const own = tills.find((x) => x.openSessionBy === 'you');
+  if (own) return own.name;
   const free = tills.filter(
     (x) => x.openSessionBy !== 'cashier' && x.openSessionBy !== 'owner'
   );

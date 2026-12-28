@@ -251,6 +251,18 @@ test('CL: a cashier lands on their own till, not on another’s session', async 
       'B',
     ],
     [
+      'her own after her earlier sign-in’s: her own (verifier S3)',
+      [by('A', 'yourself'), by('B', 'you')],
+      undefined,
+      'B',
+    ],
+    [
+      'her own unnamed till after her earlier one’s: her own',
+      [by('A', 'yourself'), { ...by('x', 'you'), name: null }],
+      undefined,
+      null,
+    ],
+    [
       'her earlier sign-in’s: that one',
       [by('A', 'owner'), by('B', 'yourself')],
       undefined,

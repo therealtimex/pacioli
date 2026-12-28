@@ -226,6 +226,24 @@ test('CL: two tills; her closed session on one, his open one on the other', asyn
     [his, 'yourself', null],
     'him anew: opened with his earlier sign-in'
   );
+  // He opens his own on another till (verifier 339177b3, S3): both said.
+  await fyo()
+    .doc.getNewDoc('POSProfile', { name: 'Quầy 4', inventory: 'Kho' })
+    .sync();
+  const hisNew = await till(him, '', {
+    till: 'Quầy 4',
+    openingCount: [{ denomination: '100', count: 1 }],
+  });
+  t.ok(hisNew.json.session?.name, hisNew.text.slice(0, 160));
+  const hisTills = await tillsOf(him);
+  t.deepEqual(
+    [hisTills['Quầy 2'], hisTills['Quầy 4']],
+    [
+      [his, 'yourself', null],
+      [hisNew.json.session?.name, 'you', null],
+    ],
+    'him: his earlier one’s and his own'
+  );
 
   // The owner's own session on a third till.
   await fyo()
