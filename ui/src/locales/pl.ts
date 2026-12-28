@@ -1527,6 +1527,12 @@ export default language({
       'Po tym dniu nowa sprzedaż z 8% jest odrzucana, chyba że towar lub usługę dostarczono wcześniej. Faktury dostawców zostają takie, jakie są.',
     'vatCutRow.none':
       'Nic w księgach nie używa 8%.',
+    'vatCutRow.own':
+      'Własny szablon podatku firmy z 8%: {names}. Sprzedaż z tym szablonem nie jest odrzucana po ostatnim dniu. Zamówienia, oferty i szkice z tym szablonem nie są tu wymienione.',
+    'vatCutRow.list.ownItems':
+      'Pozycje z własnym szablonem ({n}):',
+    'vatCutRow.list.ownRecurring':
+      'Dokumenty cykliczne z własnym szablonem ({n}):',
     'vatCutRow.still':
       'Nadal z 8%:',
     'vatCutRow.list.items':

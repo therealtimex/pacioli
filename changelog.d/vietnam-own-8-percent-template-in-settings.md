@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: Settings and your agent name what is on your own tax template at 8%** (Refs #258). In a company whose items use a tax template of its own at 8%, Settings said “Nothing in the books uses 8%”. Now it names that template, with the items and recurring documents on it, and so does your agent. From 1 January, change those items before the first sale. For a recurring document, first have your agent draft every period up to 31 December. Orders, quotes and drafts on your own template still aren't listed. As before, the till names such an item before payment, and the draft and the approval say that the rate has ended.
