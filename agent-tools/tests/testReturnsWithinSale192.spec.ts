@@ -252,6 +252,51 @@ test('one return of everything may give back what the invoice charged', async (t
   await c.fyo.close();
 });
 
+test('one item on two lines, one without a discount: its right note is not named', async (t) => {
+  for (const country of ['Singapore', 'United States'] as const) {
+    const c = await returnsCompany(country);
+    for (const purchase of [false, true])
+      for (const first of [0, 1]) {
+        const lines = [
+          { quantity: 0.75, rate: 100 },
+          { quantity: 1, rate: 7.77, percent: 12.5 },
+        ];
+        const sale = await c.post(first ? lines : [...lines].reverse(), {
+          purchase,
+          percent: 7.5,
+        });
+        const note = await c.postReturn(sale, first ? [0.75, 0] : [0, 0.75]);
+        t.equal(given(note), 69.38, `${country}: 75.00 less 7.5%`);
+        const posted = await c.fyo.doc.getDoc(note.schemaName, note.name);
+        t.equal(await overpaidBy(posted as Invoice), null, 'as was paid');
+      }
+    await c.fyo.close();
+  }
+});
+
+test('a return keeps a line’s total before tax; one after tax is worked out', async (t) => {
+  const c = await returnsCompany('Singapore');
+  for (const afterTax of [false, true]) {
+    const field = afterTax ? 'itemTaxedTotal' : 'itemDiscountedTotal';
+    const sale = await c.post([{ quantity: 2, rate: 100, percent: 8 }], {
+      percent: 10,
+      afterTax,
+    });
+    const note = await c.draftReturn(sale, [1]);
+    const [line] = note.items!;
+    const right = line[field]!;
+    t.ok(right.isNegative(), `${field}: ${right.float}`);
+    const other = right.add(1);
+    line[field] = other;
+    await note.refreshLineTotals();
+    t.ok(line[field]!.eq(afterTax ? right : other), 'one that is there');
+    line[field] = c.fyo.pesa(0);
+    await note.refreshLineTotals();
+    t.ok(line[field]!.eq(right), 'none yet: worked out');
+  }
+  await c.fyo.close();
+});
+
 test('an amount off each unit, typed 0.01 higher on the return, stays', async (t) => {
   const c = await returnsCompany('United States');
   for (const before of [0, 1]) {

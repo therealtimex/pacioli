@@ -4501,7 +4501,9 @@ export abstract class Invoice extends Transactional {
       this.schemaName,
       this.returnAgainst
     )) as Invoice;
-    const takes = await this.getReturnTakes(original);
+    // The limit's copy has no name: it would count its own note among the
+    // returns before it, and take another line of the same item.
+    const takes = this._givenTakes ?? (await this.getReturnTakes(original));
     const items = this.items ?? [];
     // Drafts made before v0.4.26 can have them in the invoice-level amount.
     const moved =

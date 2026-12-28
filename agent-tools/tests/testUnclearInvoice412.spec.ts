@@ -644,3 +644,66 @@ test('issue 412: at the till', async (t) => {
   await c.fyo.close();
   t.end();
 });
+
+test('issue 192: the review of notes says no amount where it can’t tell', async (t) => {
+  for (const purchase of [false, true]) {
+    const c = await company();
+    // Its terms come to 154.94 here; it charged 170.00.
+    const charged = async () => post(c, 'percent', 'ONE', purchase);
+    const note = async (sale: Invoice, lines?: [string, number][]) => {
+      const { name } = await c.call('create_draft_credit_note', {
+        invoiceType: sale.schemaName,
+        invoice: sale.name,
+        date: '2026-11-30',
+        returnReason: 'came back',
+        ...(lines
+          ? { lines: lines.map(([item, quantity]) => ({ item, quantity })) }
+          : {}),
+      });
+      const doc = (await c.fyo.doc.getDoc(sale.schemaName, name)) as Invoice;
+      await doc.submit();
+      return doc;
+    };
+    const [forPart, forAll, tooMuch, sure] = [
+      await charged(),
+      await charged(),
+      await charged(),
+      await charged(),
+    ];
+    const notes = [
+      await note(forPart, PART),
+      await note(forAll),
+      await note(tooMuch),
+      await note(sure, PART),
+    ];
+    for (const sale of [forPart, forAll, tooMuch])
+      await stored(c, sale, 170, [10.37]);
+    // About what it charged for them, and more than their share here.
+    await stored(c, notes[0], -45.1, [-2.75]);
+    await stored(c, notes[1], -170, [-10.37]);
+    await stored(c, notes[2], -171, [-10.37]);
+    await stored(c, notes[3], -45.1, [-2.75]);
+    const { result } = await invokeAgentTool(c.fyo, 'get_return_tax_audit', {});
+    const said = notes.map(({ name }) => {
+      const { categories, gaveBack, paid, tooMuch } =
+        ((result as Any).candidates as Any[]).find((x) => x.name === name) ??
+        {};
+      const its = ((categories ?? []) as string[]).filter((x) =>
+        x.includes('GAVE_BACK')
+      );
+      return [...its, gaveBack, paid, tooMuch];
+    });
+    const none = undefined;
+    t.deepEqual(
+      said,
+      [
+        ['MAYBE_GAVE_BACK_TOO_MUCH', '45.10', none, none],
+        [none, none, none],
+        ['GAVE_BACK_TOO_MUCH', '171.00', '170.00', '1.00'],
+        ['GAVE_BACK_TOO_MUCH', '45.10', '40.72', '4.38'],
+      ],
+      `${purchase ? 'bill' : 'sale'}: a part can't be judged; all of it can`
+    );
+    await c.fyo.close();
+  }
+});
