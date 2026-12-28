@@ -40,6 +40,7 @@ import {
   TAKE_BACK_VAT_NUMBERS,
   vatNumbersGiven,
 } from './numbersGiven';
+import { needVersion, VAT_NUMBERS_NEED } from '../needVersion';
 import { VatBeforeFirst, vatBeforeFirst } from './beforeFirst';
 import { setVatFiled, vatFiledInput, vatFiledPage } from './setVatFiled';
 
@@ -726,6 +727,8 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     /** The VAT of new bills goes into the cost, or no longer does. */
     intoCost: brings.cost,
     beforeFirst: brings.beforeFirst,
+    /** The oldest Pacioli that opens the company afterwards. */
+    needs: VAT_NUMBERS_NEED,
     /** Approved, not posted: they post otherwise then, so they are refused. */
     askAgain: brings.cost ? await askedAgain(fyo, chosen) : [],
     state: stateOf(chosen, input, brings),
@@ -757,6 +760,8 @@ export async function giveVatNumbers(
         { reason: 'STATE_CHANGED' }
       );
     const { actionId, filed } = await write(fyo, chosen, input, brings, who);
+    // Not in the preview: that is undone, but not in the settings in memory.
+    if (!input.takeBack) await needVersion(fyo, VAT_NUMBERS_NEED);
     return {
       actionId,
       numbers: chosen.map((c) => ({

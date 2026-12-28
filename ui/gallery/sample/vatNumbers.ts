@@ -90,6 +90,7 @@ export const NUMBERS_PREVIEW: VatNumbersPreview = {
   own: null,
   intoCost: false,
   beforeFirst: null,
+  needs: '0.4.78',
   askAgain: [],
   state: 'a'.repeat(64),
 };

@@ -690,7 +690,16 @@ const shown = computed(
       </p>
       <!-- Taken back, there is no return left to compare with. -->
       <VatNumbersCompare v-if="!body?.takeBack" />
-      <p v-if="!body?.takeBack">{{ t('vatNumbers.olderVersion') }}</p>
+      <Notice
+        v-if="!body?.takeBack"
+        level="attention"
+        data-test="vat-numbers-older-version"
+      >
+        <p class="font-medium">
+          {{ t('vatNumbers.olderVersion', { version: preview.needs }) }}
+        </p>
+        <p class="mt-1">{{ t('booksCheck.does.copy') }}</p>
+      </Notice>
       <div class="flex flex-wrap gap-2">
         <Button :loading="busy" data-test="vat-numbers-save" @click="save">{{
           tn(

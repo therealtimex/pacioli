@@ -4413,7 +4413,7 @@ export default language({
     'vatNumbers.tooLittle': 'W deklaracji było za mało podatku do zapłaty: jak najszybciej zapytaj księgowego. Zwykle potrzebna jest korekta deklaracji za ten okres, a odsetki rosną z każdym dniem.',
     'vatNumbers.tooMuch': 'Było za dużo podatku albo błędna była tylko kwota w [43]: to zwykle trafia do późniejszej deklaracji.',
     'vatNumbers.same': 'Jeśli są takie same, nie trzeba nic robić.',
-    'vatNumbers.olderVersion': 'Jeśli później otworzysz ten plik w wersji Pacioli starszej niż ta, weźmie ona [22] znów z ksiąg. Nie składaj deklaracji według niej.',
+    'vatNumbers.olderVersion': 'Potem tę firmę otworzy tylko Pacioli v{version} lub nowsze, także po cofnięciu numerów.',
     'vatNumbers.give.one': 'Nadaj ten numer',
     'vatNumbers.give.few': 'Nadaj te numery',
     'vatNumbers.give.many': 'Nadaj te numery',

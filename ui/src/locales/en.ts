@@ -4171,7 +4171,7 @@ export default language({
     'vatNumbers.tooLittle': 'The return had too little tax to pay: ask soon. It usually needs a supplementary return for that period, and interest runs for each day.',
     'vatNumbers.tooMuch': 'It had too much tax, or only the credit in [43] was wrong: that usually goes into a later return.',
     'vatNumbers.same': 'If they are the same, there is nothing to do.',
-    'vatNumbers.olderVersion': 'If you open this file later with a version of Pacioli older than this one, it takes [22] from the books again. Don’t file by that.',
+    'vatNumbers.olderVersion': 'After this, only Pacioli v{version} or later opens this company, also after you take the numbers back.',
     'vatNumbers.give.one': 'Give it this number',
     'vatNumbers.give.other': 'Give them these numbers',
     'vatNumbers.takeBack.one': 'Take the number back',

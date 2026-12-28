@@ -4072,7 +4072,7 @@ export default language({
     'vatNumbers.tooLittle': 'Tờ khai đã nộp có số thuế phải nộp quá ít: hãy hỏi sớm. Thường phải nộp tờ khai bổ sung cho kỳ đó, và tiền chậm nộp tính theo từng ngày.',
     'vatNumbers.tooMuch': 'Số thuế đã khai quá nhiều, hoặc chỉ số còn được khấu trừ ở [43] bị sai: thường được đưa vào một tờ khai sau.',
     'vatNumbers.same': 'Nếu giống nhau thì bạn không phải làm gì.',
-    'vatNumbers.olderVersion': 'Nếu sau này bạn mở tệp này bằng phiên bản Pacioli cũ hơn phiên bản này, [22] lại được lấy từ sổ. Đừng nộp tờ khai theo số đó.',
+    'vatNumbers.olderVersion': 'Sau bước này, chỉ Pacioli từ phiên bản v{version} trở lên mới mở được công ty này, kể cả sau khi bạn gỡ các số hiệu.',
     'vatNumbers.give.other': 'Gán số hiệu',
     'vatNumbers.takeBack.other': 'Gỡ số hiệu',
     'vatNumbers.saved': 'Đã lưu. Không có bút toán nào được ghi.',

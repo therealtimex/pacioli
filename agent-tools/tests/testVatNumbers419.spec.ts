@@ -10,7 +10,10 @@ import { checkLedgerNow } from 'backend/database/ledgerCheck';
 import { readdirSync, readFileSync } from 'fs';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { MIN_APP_VERSION, RUNNING } from 'utils/appVersion';
+import { Version } from 'utils/version';
 import { invokeAgentTool } from '../invoke';
+import { VAT_NUMBERS_NEED } from '../needVersion';
 import { listApproverActions } from '../selfApproval';
 import {
   BOTH,
@@ -237,7 +240,21 @@ test('it is written in one step, and the history has it as one', async (t) => {
   await fyo.db.ledgerAct('start', '{}');
   const was = await ledger();
   const { state } = await preview(choice);
+  const needs = async () =>
+    (
+      await fyo.db.getSingleValues({
+        fieldname: MIN_APP_VERSION,
+        parent: 'SystemSettings',
+      })
+    )[0]?.value ?? null;
+  t.equal(await needs(), null, 'any version opens it, also after a preview');
+  t.notOk(fyo.singles.SystemSettings?.[MIN_APP_VERSION], 'nor in memory');
   const { status, error } = await give({ ...choice, state });
+  t.equal(
+    await needs(),
+    Version.gt(VAT_NUMBERS_NEED, RUNNING) ? RUNNING : VAT_NUMBERS_NEED,
+    'an older one no longer does'
+  );
   t.equal(status, 200, error ?? 'saved');
   t.deepEqual(
     [await numberOf(OUT), await numberOf(IN)],
@@ -373,6 +390,33 @@ test('only the act’s own module can write a number', (t) => {
       'models/baseModels/Account/numberChange.ts',
     ],
     'its importers'
+  );
+  t.end();
+});
+
+test('the version that the act needs is the one that brings it', (t) => {
+  const log = readFileSync('CHANGELOG.md', 'utf8').split(/^## v/m).slice(1);
+  const version = (text: string) => text.split(' ')[0];
+  const first = log
+    .filter((text) => text.includes('an existing account its number for VAT'))
+    .pop();
+  if (first) t.equal(version(first), VAT_NUMBERS_NEED, 'the first with it');
+  else
+    t.notOk(
+      log.find((text) => !Version.gt(VAT_NUMBERS_NEED, version(text))),
+      `${VAT_NUMBERS_NEED} isn't out without it`
+    );
+  t.ok(
+    readFileSync('docs/known-limits.md', 'utf8').includes(
+      `only v${VAT_NUMBERS_NEED} or later opens the company`
+    ),
+    'the version that the owner is told'
+  );
+  t.ok(
+    readFileSync('agent-tools/APPROVALS.md', 'utf8').includes(
+      `the company file needs v${VAT_NUMBERS_NEED} or later`
+    ),
+    'and the one that agents are told'
   );
   t.end();
 });

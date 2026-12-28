@@ -220,6 +220,13 @@ test('issue 419 ui: from the accounts to the yes, with the last return', async (
   t.match(said(root, 'vat-numbers-chosen'), /gets the number 33311.*1331/);
   t.match(said(root, 'vat-numbers-return'), /June 2026.*5[.,]000[.,]000/);
   t.match(said(root, 'vat-numbers-filed-months'), /interest runs for each day/);
+  t.match(
+    said(root, 'vat-numbers-older-version'),
+    new RegExp(
+      `only Pacioli v${NUMBERS_PREVIEW.needs} or later.*copy its whole data folder`
+    ),
+    'before the yes'
+  );
   t.match(said(root, 'vat-numbers-months'), /August 2026.*7[.,]000[.,]000/);
   await click(root, 'vat-numbers-save');
   t.deepEqual(
@@ -405,6 +412,7 @@ test('issue 419 ui: taken back', async (t) => {
   await click(root, 'vat-numbers-take-back');
   t.deepEqual(asked[1], { numbers: BOTH, takeBack: true });
   t.equal(all(root, 'vat-numbers-filed-months').length, 0, 'none to compare');
+  t.equal(all(root, 'vat-numbers-older-version').length, 0);
   t.match(said(root, 'vat-numbers-chosen'), /loses the number 33311/);
   t.match(said(root, 'vat-numbers-record-stays'), /stay recorded/);
   await click(root, 'vat-numbers-save');
