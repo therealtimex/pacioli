@@ -1545,6 +1545,23 @@ export interface OpenAmountOnList {
   }[];
   /** Payments not posted yet, at another amount than is open now. */
   waiting: { schemaName: string; name: string; amount: string }[];
+  /**
+   * A payment or an entry not posted yet, for exactly the open amount, that
+   * fits what the owner said, or brings the money where nothing was said: once
+   * it is posted the invoice is settled, so nothing is asked. Absent without.
+   */
+  settling?: { schemaName: string; name: string; amount: string }[];
+  /**
+   * The other drafts for exactly the open amount. `rejected`; `answer`: it does
+   * the opposite of what the owner said; `writeOff`: it lets the rest go, and
+   * the owner hasn't said so; `second`: one too many. Absent without one.
+   */
+  otherDrafts?: {
+    schemaName: string;
+    name: string;
+    amount: string;
+    why: 'rejected' | 'answer' | 'writeOff' | 'second';
+  }[];
   /** What the party has on account, and the entry for exactly the open amount. */
   onAccount: {
     amount: string;

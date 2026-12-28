@@ -13068,6 +13068,20 @@ export default language({
       'An entry of {open} without a customer is on {account} since {date} ({entry}). Was it for this invoice? If so, show it to your accountant.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'An entry of {open} without a supplier is on {account} since {date} ({entry}). Was it for this bill? If so, show it to your accountant.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} waits with {amount} and settles this invoice once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} waits with {amount} and settles this bill once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.notForIt.SalesInvoice': 'It isn’t for this invoice',
+    'openAmounts.notForIt.PurchaseInvoice': 'It isn’t for this bill',
+    'openAmounts.draft.rejected':
+      '{draft} of {amount} was rejected, but is still there. Ask your agent to discard it.',
+    'openAmounts.draft.answer':
+      '{draft} waits with {amount}, but doesn’t fit your answer. If your answer is right, reject the draft if it waits for your approval, then ask your agent to discard it. If the draft is right, take your answer back.',
+    'openAmounts.draft.writeOff':
+      '{draft} waits and lets {amount} go. Answer here first: only then do you know whether it is right.',
+    'openAmounts.draft.second':
+      '{draft} waits with {amount} too. Only one of them can be right: reject the other if it waits for your approval, then ask your agent to discard it.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
     'openAmounts.waiting.PurchaseInvoice':

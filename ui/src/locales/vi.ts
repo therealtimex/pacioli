@@ -12827,6 +12827,20 @@ export default language({
       'Có một bút toán {open} không ghi khách hàng trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy cho kế toán xem.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Có một bút toán {open} không ghi nhà cung cấp trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn mua này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.notForIt.SalesInvoice': 'Khoản đó không phải cho hóa đơn này',
+    'openAmounts.notForIt.PurchaseInvoice': 'Khoản đó không phải cho hóa đơn mua này',
+    'openAmounts.draft.rejected':
+      '{draft} với số tiền {amount} đã bị từ chối nhưng vẫn còn đó. Hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.draft.answer':
+      '{draft} đang chờ với {amount} nhưng không khớp với câu trả lời của bạn. Nếu câu trả lời đúng, hãy từ chối bản nháp nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp. Nếu bản nháp đúng, hãy rút lại câu trả lời.',
+    'openAmounts.draft.writeOff':
+      '{draft} đang chờ và bỏ qua khoản {amount}. Hãy trả lời ở đây trước: khi đó bạn mới biết bản nháp có đúng không.',
+    'openAmounts.draft.second':
+      '{draft} cũng đang chờ với {amount}. Chỉ một trong các bản nháp này có thể đúng: hãy từ chối bản còn lại nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản đó.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
     'openAmounts.waiting.PurchaseInvoice':

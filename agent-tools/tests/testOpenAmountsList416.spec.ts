@@ -11,6 +11,7 @@ import {
   openAmountsToLookAt,
 } from 'agent-tools/openAmountsList';
 import { answerOpenAmounts } from 'agent-tools/openAmountsOwner';
+import { decideApproval } from 'agent-tools/approvals';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { invoiceSettlements } from 'agent-tools/invoiceSettlements';
 import { notesToLookAt } from 'agent-tools/noteTotals';
@@ -540,6 +541,18 @@ test('paid here as shown, the rest on account: only the entry is asked about', a
       reason: 'the rest, entered as advised',
     });
     const { name } = result as { name: string };
+    // Finding CO: until it is posted the draft is named, and nothing is asked.
+    const settling = [{ schemaName: 'JournalEntry', name, amount: '23.33' }];
+    const answered = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(answered.settling, settling, 'the draft that settles it');
+    t.ok(answered.toDo!.startsWith('Nothing more to enter'), answered.toDo!);
+    t.notOk(/missing in the books/.test(answered.words), answered.words);
+    await answer(fyo, its, 'open');
+    const asked = of(await openAmountsToLookAt(fyo), who);
+    t.ok(asked.words.includes(`${name} waits with 23.33 INR`), asked.words);
+    t.notOk(/Did |Is it for|Was it/.test(asked.words), 'no question');
+    t.deepEqual([asked.onAccount, asked.withoutParty], [null, []]);
+    await answer(fyo, its, 'cameIn');
     await (await fyo.doc.getDoc('JournalEntry', name)).submit();
     const paid = await invoiceOf(fyo, who);
     t.ok(
@@ -555,6 +568,167 @@ test('paid here as shown, the rest on account: only the entry is asked about', a
       ['putRight', '172.04', '0.00'],
       'settled: nothing is asked any more'
     );
+  });
+});
+
+test('a draft answers nothing where it does the opposite of the answer', async (t) => {
+  const who = 'no discount';
+  const token = 'test-approver-token-open-amounts-416';
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const file = await paidHere('draft and answer', (fyo) =>
+    pay(fyo, who, '172.04')
+  );
+  // Opened once, which puts the open amount right.
+  await open(file, () => Promise.resolve());
+  await work(file, async (fyo) => {
+    const look = async () =>
+      of(await openAmountsToLookAt(fyo, { answered: true }), who);
+    const its = await look();
+    const invoice = await invoiceOf(fyo, who);
+    const open = invoice.outstandingAmount as Money;
+    /** An entry that takes all of it off, against these accounts. */
+    const against = async (...sides: [string, Money, object?][]) => {
+      const none = fyo.pesa(0);
+      const doc = fyo.doc.getNewDoc('JournalEntry', {
+        entryType: 'Journal Entry',
+        date: new Date('2026-11-05T12:00:00'),
+        accounts: [
+          ...sides.map(([account, debit, more]) => ({
+            ...{ account, debit, credit: none },
+            ...more,
+          })),
+          {
+            ...{ account: invoice.account as string, party: who },
+            ...{ debit: none, credit: open },
+            ...{ referenceType: 'SalesInvoice', referenceName: its.name },
+          },
+        ],
+      });
+      return doc.sync();
+    };
+    const seen = async (word?: string) => {
+      // One that is answered takes only its taking back.
+      if ((await look()).answer) await answer(fyo, its, 'open');
+      if (word) await answer(fyo, its, word);
+      const now = await look();
+      return [
+        now.settling?.map(({ name }) => name) ?? [],
+        now.otherDrafts?.map(({ name, why }) => [name, why]) ?? [],
+        /Nothing more to enter/.test(now.toDo ?? ''),
+        /Did only /.test(now.words),
+      ];
+    };
+    const ways: [string, () => Promise<Doc>, boolean][] = [
+      ['payment', () => draft(fyo, who, String(open)), true],
+      ['cash', () => against(['Cash', open]), true],
+      [
+        'on account',
+        () => against([invoice.account as string, open, { party: who }]),
+        true,
+      ],
+      ['write-off', () => against(['Write Off', open]), false],
+    ];
+    for (const [what, make, brings] of ways) {
+      const doc = await make();
+      const name = doc.name!;
+      const fits = [[name], [], true, false];
+      const not = [[], [[name, 'answer']], false, true];
+      t.deepEqual(
+        await seen('cameIn'),
+        brings ? fits : not,
+        `${what}: came in`
+      );
+      t.deepEqual(await seen('letGo'), brings ? not : fits, `${what}: let go`);
+      t.deepEqual(
+        await seen(),
+        brings
+          ? [[name], [], false, false]
+          : [[], [[name, 'writeOff']], false, true],
+        `${what}: nothing said yet`
+      );
+      await doc.delete();
+    }
+    const half = open.div(2);
+    const both = await against(['Cash', half], ['Write Off', open.sub(half)]);
+    t.deepEqual(await seen(), [[], [], false, true], 'some of both: asked');
+    await both.delete();
+    const [one, two] = [
+      await draft(fyo, who, String(open)),
+      await draft(fyo, who, String(open)),
+    ];
+    const names = [one.name!, two.name!];
+    const [[first], [[second, why]]] = (await seen()) as [string[], string[][]];
+    t.deepEqual([[first, second].sort(), why], [names.sort(), 'second']);
+
+    const { result } = await invokeAgentTool(fyo, 'request_approval', {
+      ...{ schemaName: 'Payment', name: first, idempotencyKey: 'ask-first' },
+      ...{ agentId: 'sample-agent', reason: 'the rest' },
+    });
+    const { approval } = result as { approval: { id: string } };
+    await decideApproval(
+      fyo,
+      approval.id,
+      {
+        ...{ decision: 'reject', approverId: 'sample-owner' },
+        ...{ approverKind: 'human', reason: 'not this' },
+      },
+      token
+    );
+    t.deepEqual(
+      (await seen()).slice(0, 2),
+      [[second], [[first, 'rejected']]],
+      'a rejected one settles nothing'
+    );
+    for (const doc of [one, two]) if (doc.name === second) await doc.delete();
+    t.deepEqual(await seen(), [[], [[first, 'rejected']], false, true]);
+  });
+});
+
+test('a rejected settlement gives the entry on account back', async (t) => {
+  const who = 'no discount';
+  const token = 'test-approver-token-open-amounts-416';
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const file = await paidHere('settlement rejected', async (fyo) => {
+    await pay(fyo, who, '172.04');
+    await entry(fyo, who, '23.33');
+  });
+  await open(file, () => Promise.resolve());
+  await work(file, async (fyo) => {
+    const look = async () => of(await openAmountsToLookAt(fyo), who);
+    const its = await look();
+    const by = { agentId: 'sample-agent', reason: 'the rest' };
+    const { result } = await invokeAgentTool(fyo, 'create_draft_settlement', {
+      ...{
+        party: who,
+        date: '2026-11-06',
+        idempotencyKey: 'settle-rest',
+        ...by,
+      },
+      invoices: [{ schemaName: its.schemaName, name: its.name }],
+    });
+    const { name } = result as { name: string };
+    t.equal((await look()).onAccount, null, 'while it waits');
+    const asked = await invokeAgentTool(fyo, 'request_approval', {
+      ...{
+        schemaName: 'JournalEntry',
+        name,
+        idempotencyKey: 'ask-settle',
+        ...by,
+      },
+    });
+    await decideApproval(
+      fyo,
+      (asked.result as { approval: { id: string } }).approval.id,
+      {
+        ...{ decision: 'reject', approverId: 'sample-owner' },
+        ...{ approverKind: 'human', reason: 'not this' },
+      },
+      token
+    );
+    const now = await look();
+    t.deepEqual(now.onAccount, its.onAccount, 'the entry is asked about again');
+    t.deepEqual(now.otherDrafts?.[0].why, 'rejected');
+    t.notOk(now.settling || /Did only /.test(now.words), now.words);
   });
 });
 
@@ -737,5 +911,20 @@ test('money that may be there already is named, and never guessed', async (t) =>
     t.deepEqual(of(list, 'no discount').withoutParty, [], 'an older entry');
     const six = of(list, 'part 6');
     t.deepEqual(six.onAccount, { amount: '40.00', entry: null });
+
+    // A payment that waits for the rest, beside the entry that may be it.
+    const rest = String((await invoiceOf(fyo, 'part 1')).outstandingAmount);
+    await draft(fyo, 'part 1', rest);
+    await draft(fyo, 'part 2', '1');
+    const now = await openAmountsToLookAt(fyo);
+    const both = of(now, 'part 1');
+    t.deepEqual(
+      both.settling?.map(({ schemaName, amount }) => [schemaName, amount]),
+      [['Payment', '5.83']]
+    );
+    t.deepEqual(both.onAccount, one.onAccount, 'the entry is still named');
+    t.ok(/Is it for this invoice\?.* waits with 5\.83/.test(both.words));
+    t.notOk(/Did /.test(both.words), both.words);
+    t.notOk(of(now, 'part 2').settling, 'another amount settles nothing');
   });
 });
