@@ -1,0 +1,3 @@
+### Changed
+
+- **Vietnam: the tax calendar now says when the trade-union fee is due** (Refs #410). It is the last day of the next month, by Decree 105/2026/NĐ-CP: November's fee by 31 December. After that day the fee shows as overdue, and in the cash forecast it stands in the week it is due. Until now it had no day, so nothing warned you. A fee for a month before April 2026 still has none, though its time has passed: if you haven't paid it, do that first. A farming, forestry, fishing or salt company or organisation that registered with the union to pay every three months has more time than the calendar says. The fee is still listed only if it is booked on account 3382.

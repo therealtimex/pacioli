@@ -369,6 +369,10 @@ export const VN_SOURCES = {
     'Social Insurance Law 41/2024/QH15 (in force 2025-07-01): paid by the last day of the following month',
   insuranceWeekend:
     'Whether a Saturday or Sunday moves this day is not confirmed (accountant question VN-Q16): the day itself is used, never a later one.',
+  tradeUnion:
+    'Decree 105/2026/NĐ-CP Art. 4(2)(a) (in force 2026-05-16): paid by the last day of the following month',
+  tradeUnionNote:
+    'Paying late can be fined. There is no fixed rate per day: ask the union. A farming, forestry, fishing or salt company or organisation that registered with the union to pay every three months has until the last day of the month after those three (Art. 4(2)(b)). Whether a Saturday or Sunday moves this day is not confirmed: the day itself is used, never a later one.',
   pitQuarterly:
     'Circular 89/2026/TT-BTC Art. 22.1(a): salary PIT is declared by quarter',
   lateTax: 'Law 108/2025/QH15 Art. 16: 0.03% a day of the tax paid late',
@@ -2975,11 +2979,23 @@ export async function vietnam(
       group: 'month',
       layer: 2,
       source: '3382 payroll credits (KPCĐ)',
-      dateOf: () => ({
-        used: null,
-        basis: 'none',
-        reason: 'no due date researched',
-      }),
+      dateOf: (to) => {
+        const used = monthEnd(addMonths(monthOf(to), 1));
+        return used < '2026-05-16'
+          ? {
+              used: null,
+              basis: 'none',
+              reason:
+                'No last day was set for this month: the fee was to be paid together with the insurance, so its time has passed. If you haven’t paid it, pay it before the later ones, or ask the union.',
+            }
+          : {
+              used,
+              basis: 'rule',
+              source: VN_SOURCES.tradeUnion,
+              ...(isWeekend(used) ? { onWeekend: true } : {}),
+              note: VN_SOURCES.tradeUnionNote,
+            };
+      },
       other: 'staff',
       to: 'the union',
     });
