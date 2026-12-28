@@ -156,7 +156,8 @@ export function register(router: Router) {
         }),
       };
     }),
-    { ...SMALL, noCompany: true, concurrent: true }
+    // fromHere: before anything is counted, a page of another address may not.
+    { ...SMALL, noCompany: true, concurrent: true, fromHere: true }
   );
 
   // Issue 414 U3: the one thing an approver's browser may ask before the
