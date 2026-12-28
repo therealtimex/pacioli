@@ -258,7 +258,7 @@ async function writeRevoke(
     reason: who.reason,
     detail: { cashier: id, fullName: doc.fullName },
   });
-  await endUserOf(fyo, id, who);
+  await endUserOf(fyo, id, who, String(doc.fullName ?? ''));
 }
 
 /** The live sign-in that a new one replaces: the same person's. */

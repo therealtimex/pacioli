@@ -235,7 +235,9 @@ function keepEndedOf(users: UserRow[], browsers: BrowserRow[]): void {
 export async function endUserOf(
   fyo: Fyo,
   signIn: string,
-  who: ApproverAct
+  who: ApproverAct,
+  /** The name on the sign-in, for the log in Settings. */
+  fullName: string
 ): Promise<void> {
   const key = ownerKey(fyo)?.token;
   if (!key) return;
@@ -248,7 +250,7 @@ export async function endUserOf(
     approverId: who.approverId,
     approverKind: who.approverKind,
     reason: who.reason,
-    detail: { signIn, ended },
+    detail: { signIn, fullName, ended },
   });
   await atTheEnd(fyo, (saved) => {
     if (!saved) return;
@@ -412,7 +414,7 @@ export async function givePassphrase(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { user: ready.user, signIn: id, ended, ...made },
+      detail: { user: ready.user, signIn: id, fullName: name, ended, ...made },
     });
     await atTheEnd(fyo, (saved) => {
       if (saved) keepEndedOf(users, browsers);
@@ -456,7 +458,12 @@ export async function noteSeenByOwner(
       approverId: who.approverId,
       approverKind: who.approverKind,
       reason: who.reason,
-      detail: { user: account.name, signIn: id, seen: true },
+      detail: {
+        user: account.name,
+        signIn: id,
+        fullName: user.name,
+        seen: true,
+      },
     });
     return await signUser(fyo, key, String(account.name));
   });

@@ -428,6 +428,11 @@ export default language({
       'Ustawiono nazwisko i hasło właściciela',
     'settings.log.action.user_password_set': 'Zmieniono hasło właściciela',
     'settings.log.action.browser_end': 'Zakończono zalogowaną przeglądarkę',
+    'settings.log.action.user_create': 'Dodano użytkownika: {name}',
+    'settings.log.action.user_passphrase': 'Nowe hasło tymczasowe dla: {name}',
+    'settings.log.action.user_confirm': 'Zobaczono pierwsze logowanie: {name}',
+    'settings.log.action.user_end': 'Zakończono hasło i przeglądarki: {name}',
+    'settings.log.action.own_key_end': 'Zakończono stary klucz: {name}',
     'signin.title': 'Zaloguj się',
     'signin.mainRefused.whatif_copy':
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy. W pliku nic nie zmieniono. Klucz właściciela nadal loguje, a lista firm podpowie, jak odłożyć własny plik firmy na miejsce.',

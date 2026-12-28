@@ -351,6 +351,11 @@ export default language({
     'settings.log.action.user_password_set': 'Đã đổi mật khẩu của chủ sở hữu',
     'settings.log.action.browser_end':
       'Đã kết thúc một trình duyệt đang đăng nhập',
+    'settings.log.action.user_create': 'Đã thêm người dùng: {name}',
+    'settings.log.action.user_passphrase': 'Đã cấp cụm mật khẩu tạm mới cho {name}',
+    'settings.log.action.user_confirm': 'Đã xem lần đăng nhập đầu tiên của {name}',
+    'settings.log.action.user_end': 'Đã kết thúc mật khẩu và các trình duyệt của {name}',
+    'settings.log.action.own_key_end': 'Đã kết thúc khoá cũ: {name}',
     'signin.title': 'Đăng nhập',
     'signin.mainRefused.whatif_copy':
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty.',

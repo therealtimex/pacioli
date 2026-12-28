@@ -440,7 +440,7 @@ async function writeRevoke(
       callKey: null,
     });
   await signSignIn(fyo, id);
-  await endUserOf(fyo, id, who);
+  await endUserOf(fyo, id, who, fullName);
   if (isRecorded) return open;
   await recordRevoke(fyo, {
     approverId: who.approverId,
