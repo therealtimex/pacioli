@@ -1200,7 +1200,9 @@ const share = (part: number, all: number): number =>
 export async function vatPartsOf(
   fyo: Fyo,
   invoice: Invoice,
-  vndRate?: string
+  vndRate?: string,
+  /** The accounts that are for VAT: a tax on another one is part of the net. */
+  vatOn?: Set<string>
 ): Promise<{ rate: string; net: string; vat: string }[]> {
   await invoice.loadTaxBase();
   const { name, party, account, exchangeRate } = invoice;
@@ -1209,7 +1211,11 @@ export async function vatPartsOf(
     fyo,
     invoice,
     record as InvoiceRecord,
-    vndRate
+    vndRate,
+    undefined,
+    undefined,
+    false,
+    vatOn
   );
   const books = (fyo.singles.SystemSettings?.currency as string) || '';
   const currency = vndRate === undefined ? books : 'VND';
