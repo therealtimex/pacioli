@@ -179,7 +179,7 @@ export class PurchaseInvoice extends Invoice {
     if (swaps.length) await writeSwaps(this, swaps);
     if (isHeld(this)) await needVersion(this.fyo, NOTE_WAITS_NEED);
     if (isToldByNotes(this)) await needVersion(this.fyo, BY_NOTES_NEED);
-    if (parts.some((p) => p.byPrice))
+    if (parts.some((p) => p.byPrice || p.vatByLine))
       await needVersion(this.fyo, BY_PRICE_NEED);
   }
 

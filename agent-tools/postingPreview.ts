@@ -584,7 +584,7 @@ export function vatOnGoodsWords(
   v: VatOnGoods,
   asked: 'approved' | 'requested'
 ): string {
-  return `Pacioli now puts VAT that can't be deducted in the cost of the goods also when a bill is for only some of a receipt's prices. It was ${asked} with ${
+  return `Pacioli now puts VAT that can't be deducted in the cost of the goods also when a bill is for only some of a receipt's prices, or also has goods that are still to come. It was ${asked} with ${
     v.amount
   } more on ${v.account}; that now goes to ${v.to.join(
     ' and '

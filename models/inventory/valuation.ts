@@ -265,6 +265,11 @@ export interface LotPart {
    * bill without this, at average cost, gave them out in the lines' order.
    */
   byPrice?: true;
+  /**
+   * Issue 421: on a bill's row: beside goods still to come, its lines put
+   * their VAT on the goods that came. A bill without this put none on them.
+   */
+  vatByLine?: true;
   /** Issue 337: a debit note's row that only moves value (noteSwaps.ts). */
   swap?: SwapMark;
   /** Issue 404: on a goods return's row with 0 units (averageRest.ts). */
@@ -2819,8 +2824,16 @@ export async function documentLineValues(
             value.rest = rest;
             const lots = averageLots(doc, rest);
             v.apply(key, 0, rest.amount.neg(), { lots });
-          } else if (rest?.why === 'asset' || rest?.why === 'before' || refusal)
+          } else if (rest?.why === 'asset' || rest?.why === 'before')
             throw await noRestError(rest, goods, refusal);
+          else if (refusal && isRoundedOff(goods, lot, quantity.value, worth)) {
+            // Issue 421: sent back in parts, each rounded, the last ones would
+            // cost a little more than is left: then they take just that. Also
+            // with goods elsewhere, or later ones here: this place has none on
+            // that day, and what it takes back is this receipt's own.
+            value.out = cost.add(worth);
+            v.apply(key, 0, worth.neg(), {});
+          } else if (refusal) throw await noRestError(rest, goods, refusal);
         }
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
@@ -2960,6 +2973,36 @@ export async function documentLineValues(
       if (error instanceof ValidationError) return false;
       throw error;
     }
+  }
+
+  /**
+   * No goods are left at that place, and their value is below nothing by no
+   * more than what rounding each of its outflows can have made. Only of a
+   * receipt (`lot`) with a bill for goods still to come: its VAT is on the goods
+   * that came since issue 421, so before it nothing was rounded.
+   */
+  function isRoundedOff(
+    {
+      item,
+      location,
+      batch,
+    }: { item: string; location: string; batch: string },
+    lot: string,
+    quantity: number,
+    worth: Money
+  ): boolean {
+    const its = others.filter(
+      (e) => e.item === item && (e.batch || '') === batch
+    );
+    const isByLine = its.some((e) =>
+      e.lots?.some((l) => l.vatByLine && l.source === lot)
+    );
+    if (!isByLine) return false;
+    const parts = its.filter(
+      (e) => e.quantity < 0 && e.location === location
+    ).length;
+    const most = Math.min(5.5, 1 + 0.5 * (parts + 1)) * 10 ** -v.decimals;
+    return isNothing(quantity, 1) && worth.abs().float <= most;
   }
 
   /** Issue 404: why the return can't post, and the way on. */

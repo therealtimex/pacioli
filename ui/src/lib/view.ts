@@ -1373,8 +1373,12 @@ export interface VatInCost {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'toCome'
       | 'notReceived';
-    /** `noted`: units a debit note took off (issue 343). */
+    /**
+     * `noted`: units a debit note took off (issue 343). `toCome`: units that
+     * the bill's receipt doesn't have (issue 421).
+     */
     units?: number;
     /** `pricesOther`: bills posted before this one (issue 355). */
     bills?: string[];

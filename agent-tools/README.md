@@ -1175,6 +1175,7 @@ A micro-enterprise in tax group 1 or 2, a household business and a landlord can'
 | `priceAgain` | Goods billed again after a debit note, at another price (issue 343) | Keep it if the supplier's bill says so; the accountant says where `amount` goes. Don't cancel the receipt |
 | `billed` | A receipt of these goods has a bill, and units that no bill is for now (issue 343) | If the bill is for those, don't receive them again: `discard_draft`, then make it from that receipt. If that is refused, enter it again and ask the accountant what stays on 3389 |
 | `noted` | The receipt was made from its bill, and a debit note took `units` of its goods off (issue 343) | If the bill is for those, don't receive them again. At the first bill's price nothing is left on 3389 |
+| `toCome` | `units` on the bill that its receipt doesn't have (issue 421). `receipts`: others of this supplier with these goods and no bill | Receive them from this bill with `draft_receipt_from_invoice` when they come; on a receipt of their own, `amount` of VAT stays on 3389. If they came in with one of `receipts`: one bill for each receipt instead, with the owner's go-ahead |
 | `notReceived` | No receipt is known | Post the bill, then `draft_receipt_from_invoice` |
 
 - **`earlierYear`**: VAT on goods that left the stock in an earlier financial year. The owner asks the accountant first.

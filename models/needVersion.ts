@@ -37,7 +37,8 @@ export const BY_NOTES_NEED = '0.4.74';
 /**
  * Issue 379: the release that gives a receipt's units to a bill's lines by
  * their price, at average cost. An older one would read them in the lines'
- * order, and go on from there.
+ * order, and go on from there. Issue 421: and the first one that puts the VAT
+ * of the goods that came on them, when the bill has goods still to come.
  */
 export const BY_PRICE_NEED = '0.4.76';
 
