@@ -2041,7 +2041,12 @@ export interface ForeignPaidBeforeView {
     /** What a line would book: a gain positive. */
     gain?: string;
     /** Rates posted before that counted what was paid. */
-    countedBefore?: { dates: string[]; tooMuchGain: string };
+    countedBefore?: {
+      dates: string[];
+      tooMuchGain: string;
+      paid: 'before' | 'after' | 'mixed';
+      payments: string[];
+    };
     note: string;
   }[];
 }

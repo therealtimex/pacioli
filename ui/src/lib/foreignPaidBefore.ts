@@ -13,6 +13,8 @@ const documents = (one: LeftOut | TooMuch) => [
   { schemaName: one.schemaName, name: one.name },
   ...one.payments.map((name) => ({ schemaName: 'Payment', name })),
 ];
+/** By when it was paid: before the rates that were posted, or after them. */
+const COUNTED = { before: 'counted', after: 'later', mixed: 'mixed' };
 /** `loss` for a figure below 0, which is then shown without its minus. */
 const result = (figure: string, currency: string) => ({
   way: figure.startsWith('-') ? 'loss' : 'gain',
@@ -47,9 +49,10 @@ export function leftOutLine(one: LeftOut, currency: string, t: T): Line {
   if (before) {
     const { way, amount } = result(before.tooMuchGain, currency);
     lines.push(
-      t(`foreignPaidBefore.counted.${way}`, {
+      t(`foreignPaidBefore.${COUNTED[before.paid]}.${way}`, {
         dates: before.dates.map((date) => day(date)).join(', '),
         amount,
+        payments: before.payments.join(', '),
       })
     );
   }

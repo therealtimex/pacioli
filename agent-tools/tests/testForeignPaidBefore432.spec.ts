@@ -406,10 +406,29 @@ test('year-end rates leave them out and name them', async (t) => {
   // Counted as open by rates that were posted before.
   const counted = await invoice(SALE);
   const part = await invoice(BILL);
+  // Paid after those rates, which were right on their day; and both.
+  const [later, laterPart, mixed] = [
+    await invoice(SALE),
+    await invoice(BILL),
+    await invoice(SALE),
+  ];
   await post(ENTRY, (await rates('25400', '2026-11-30')).journalEntry.name);
   const [late, plain] = [await invoice(SALE), await invoice(SALE)];
   await oldPayment([{ schemaName: SALE, name: counted, amount: 6416000 }]);
   await oldPayment([{ schemaName: BILL, name: part, amount: 1300000 }]);
+  const after = { date: '2026-12-05' };
+  const paidLater = [
+    await oldPayment(
+      [{ schemaName: SALE, name: later, amount: 6416000 }],
+      after
+    ),
+    await oldPayment(
+      [{ schemaName: BILL, name: laterPart, amount: 1300000 }],
+      after
+    ),
+  ];
+  await oldPayment([{ schemaName: SALE, name: mixed, amount: 1300000 }]);
+  await oldPayment([{ schemaName: SALE, name: mixed, amount: 5116000 }], after);
   await oldPayment([{ schemaName: SALE, name: late, amount: 6416000 }], {
     date: '2027-01-05',
   });
@@ -429,31 +448,52 @@ test('year-end rates leave them out and name them', async (t) => {
   t.ok(lines.includes(plain) && !told.has(plain), 'one without: as before');
   const figures = (name: string) => {
     const { owed, bookValue, gain, countedBefore } = told.get(name) ?? {};
-    return [owed, bookValue, gain, countedBefore];
+    const { dates, tooMuchGain, paid: when } = countedBefore ?? {};
+    return [owed, bookValue, gain, dates, tooMuchGain, when];
   };
   const day = ['2026-11-30'];
   t.deepEqual(
     figures(counted),
-    ['0.00', '102656', undefined, { dates: day, tooMuchGain: '102656' }],
+    ['0.00', '102656', undefined, day, '102656', 'before'],
     'paid, and revalued before'
   );
   // USD 52.00 of 256.64 paid; 6,518,656 was in the books at 25,400.
   t.deepEqual(
     figures(part),
-    ['204.64', '5218656', '336', { dates: day, tooMuchGain: '-20800' }],
+    ['204.64', '5218656', '336', day, '-20800', 'before'],
     'a bill paid in part, and revalued before: 5,218,656 less 5,218,320'
   );
   t.deepEqual(
     figures(fresh.name),
-    ['204.64', '5116000', '-102320', undefined],
+    ['204.64', '5116000', '-102320', undefined, undefined, undefined],
     'a bill paid in part'
   );
   t.deepEqual(
     figures(late),
-    ['256.64', '6416000', '128320', undefined],
+    ['256.64', '6416000', '128320', undefined, undefined, undefined],
     'paid after the day: open on it, and left out too'
   );
   t.ok(told.get(fresh.name).note.includes('102320 VND of loss'), 'its note');
+  const alreadyPaid = 'counted what was already paid';
+  const note = (name: string) => told.get(name).note as string;
+  for (const name of [counted, part])
+    t.ok(note(name).includes(alreadyPaid), note(name));
+  t.deepEqual(
+    figures(later),
+    ['0.00', '102656', undefined, day, '102656', 'after'],
+    'paid after those rates'
+  );
+  t.deepEqual(
+    figures(laterPart),
+    ['204.64', '5218656', '336', day, '-20800', 'after'],
+    'a part paid after those rates'
+  );
+  for (const [n, name] of [later, laterPart].entries()) {
+    t.notOk(note(name).includes(alreadyPaid), note(name));
+    t.ok(note(name).includes(`what ${paidLater[n]} paid later`), 'and which');
+  }
+  t.equal(figures(mixed)[5], 'mixed');
+  t.notOk(note(mixed).includes(alreadyPaid), note(mixed));
 
   const listed = new Map((await monthEnd()).map((x) => [x.name, x]));
   t.equal(listed.get(counted)?.leftOut?.countedBefore.tooMuchGain, '102656');

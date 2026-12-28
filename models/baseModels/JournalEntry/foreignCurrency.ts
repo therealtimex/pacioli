@@ -1521,8 +1521,17 @@ export interface LeftOutInvoice {
   bookValue: string;
   /** With the rates given: what a line would book, a gain positive. */
   gain?: string;
-  /** Rates posted before that counted what was paid as open. */
-  countedBefore?: { dates: string[]; tooMuchGain: string };
+  /**
+   * What rates posted before still have in the books for the part paid by
+   * `payments`. `paid` before those rates: they counted it as open; after
+   * them: they were right on their day; `mixed`: neither for all of them.
+   */
+  countedBefore?: {
+    dates: string[];
+    tooMuchGain: string;
+    paid: 'before' | 'after' | 'mixed';
+    payments: string[];
+  };
 }
 
 export interface RevaluationResult {
@@ -2088,6 +2097,10 @@ async function leftOutInvoice(
   if (foreign.isZero() && tooMuch.isZero()) {
     return null;
   }
+  const dates = tooMuch.isZero()
+    ? []
+    : await revaluationsOf(fyo, schemaName, name, date);
+  const days = left?.days ?? [];
   return {
     schemaName,
     name,
@@ -2103,8 +2116,15 @@ async function leftOutInvoice(
       ? {}
       : {
           countedBefore: {
-            dates: await revaluationsOf(fyo, schemaName, name, date),
+            dates,
             tooMuchGain: gain(tooMuch),
+            paid:
+              days[days.length - 1] <= dates[0]
+                ? 'before'
+                : days[0] > dates[dates.length - 1]
+                ? 'after'
+                : 'mixed',
+            payments: left!.payments,
           },
         }),
   };

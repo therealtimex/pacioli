@@ -21,6 +21,8 @@ import type { InvoicePosition } from './foreignInvoice';
 export interface OldForeignPayments {
   /** The payments, by name. */
   payments: string[];
+  /** Their days, the first one first. */
+  days: string[];
   /** What they paid of this invoice, in the company's currency. */
   paid: Money;
   /** The same in the invoice's currency, at its rate, rounded. */
@@ -58,7 +60,7 @@ export async function oldForeignPayments(
     filters: { referenceType: schemaName, referenceName: name },
   })) as { parent: string; amount: unknown }[];
   if (!rows.length) return null;
-  const live = new Set(
+  const live = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
         fields: ['name', 'date'],
@@ -69,8 +71,8 @@ export async function oldForeignPayments(
         } as never,
       })) as { name: string; date: unknown }[]
     )
-      .filter(({ date }) => !asOf || (calendarDateString(date) ?? '') <= asOf)
-      .map((payment) => payment.name)
+      .map(({ name, date }) => [name, calendarDateString(date) ?? ''] as const)
+      .filter(([, day]) => !asOf || day <= asOf)
   );
   const counted = rows.filter((row) => live.has(row.parent));
   if (!counted.length) return null;
@@ -87,6 +89,7 @@ export async function oldForeignPayments(
   const total = money(invoice?.baseGrandTotal).abs();
   return {
     payments: [...new Set(counted.map((row) => row.parent))].sort(),
+    days: counted.map((row) => live.get(row.parent)!).sort(),
     paid,
     paidForeign: total.isZero()
       ? fyo.pesa(0)

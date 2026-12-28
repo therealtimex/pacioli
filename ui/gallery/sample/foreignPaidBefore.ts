@@ -38,7 +38,12 @@ export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
       owed: '192.69',
       bookValue: '4913595',
       gain: '31940',
-      countedBefore: { dates: ['2026-11-30'], tooMuchGain: '-31975' },
+      countedBefore: {
+        dates: ['2026-11-30'],
+        tooMuchGain: '-31975',
+        paid: 'before',
+        payments: ['PAY-1006', 'PAY-1007'],
+      },
       note: '',
     },
     {
@@ -49,7 +54,12 @@ export const LEFT_OUT_OF_RATES: ForeignPaidBefore = {
       payments: ['PAY-1004'],
       owed: '0.00',
       bookValue: '128320',
-      countedBefore: { dates: ['2026-11-30'], tooMuchGain: '128320' },
+      countedBefore: {
+        dates: ['2026-11-30'],
+        tooMuchGain: '128320',
+        paid: 'after',
+        payments: ['PAY-1004'],
+      },
       note: '',
     },
   ],

@@ -9831,6 +9831,8 @@ export default language({
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
     'close.rates.see': 'Pokaż je',
     'close.rates.help': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie poproś agenta o ich przeszacowanie.',
+    'close.rates.accountant': 'Faktury do pokazania księgowemu: {count}. Przeszacowanie je pomija, a lista podaje powód przy każdej. Nie proś agenta o ich przeszacowanie.',
+    'close.rates.forTheRest': 'Dla pozostałych pozycji na liście:',
     'close.rates.owes': '{amount} długu',
     'close.rates.locked': 'Księgi są zamknięte do {lock}, więc teraz nie można zaksięgować niczego z datą {date}.',
     'close.rates.helpLocked': 'Nie znaleziono dla nich przeszacowania z dnia {date} albo zmieniły się po nim. Jeśli kurs się nie zmienił, nie trzeba nic robić. W przeciwnym razie otwórz księgi ponownie do daty sprzed {date}, na dole tej strony, a potem poproś agenta o przeszacowanie.',
@@ -12190,6 +12192,14 @@ export default language({
       'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo zysku.',
     'foreignPaidBefore.counted.loss':
       'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo straty.',
+    'foreignPaidBefore.later.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
+    'foreignPaidBefore.later.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
+    'foreignPaidBefore.mixed.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
+    'foreignPaidBefore.mixed.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
     'foreignPaidBefore.atRates.gain':
       'Przy tych kursach to około {amount} zysku.',
     'foreignPaidBefore.atRates.loss':

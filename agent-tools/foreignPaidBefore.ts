@@ -34,6 +34,28 @@ const tooMuchNote = (x: TooMuch) =>
   `${x.currency}. This pays ${x.more} ${x.currency} more. Approve it only if ` +
   `the bank or the other side shows that so much is still owed.`;
 
+/** The gain or loss of earlier rates on what Frappe Books' payments paid. */
+function stillInBooks(
+  { dates, paid, payments }: NonNullable<LeftOutInvoice['countedBefore']>,
+  amount: string,
+  all: boolean
+) {
+  const where = all ? 'in the books' : 'in that book value';
+  const rates = `the rates of ${listed(dates)}`;
+  if (paid === 'before')
+    return (
+      `T${rates.slice(1)} counted what was already paid as open, so about ` +
+      `${amount} too much is ${where}.`
+    );
+  return (
+    `About ${amount} from ${rates} is still ${where} for what ` +
+    `${listed(payments)} paid${paid === 'after' ? ' later' : ''}. ` +
+    (paid === 'after'
+      ? 'It belongs in the year in which that was paid.'
+      : 'Compare the dates: it can belong in more than one year.')
+  );
+}
+
 export function leftOutNote(fyo: Fyo, one: LeftOutInvoice): string {
   const base = companyCurrency(fyo);
   const result = (amount: string) =>
@@ -41,33 +63,23 @@ export function leftOutNote(fyo: Fyo, one: LeftOutInvoice): string {
       amount.startsWith('-') ? 'loss' : 'gain'
     }`;
   const { countedBefore: before } = one;
-  const counted = before
-    ? `he rates of ${listed(before.dates)} counted what was already paid as ` +
-      `open, so `
-    : '';
-  if (!Number(one.owed))
-    return (
-      `${one.name} is paid, but t${counted}` +
-      `${result(before?.tooMuchGain ?? '0')} too much is still in the ` +
-      `books. Show the accountant.`
-    );
+  const paid = !Number(one.owed);
   return [
-    `${one.name} is left out of the rates: Frappe Books recorded ` +
-      `${listed(one.payments)} without the amount in ${one.currency}. ` +
-      `About ${one.owed} ${one.currency} is open, at the invoice's rate; ` +
-      `its book value is ${one.bookValue} ${base}.`,
-    ...(before
-      ? [
-          `T${counted}about ${result(before.tooMuchGain)} too much is in ` +
-            `that book value.`,
-        ]
-      : []),
+    paid
+      ? `${one.name} is paid.`
+      : `${one.name} is left out of the rates: Frappe Books recorded ` +
+        `${listed(one.payments)} without the amount in ${one.currency}. ` +
+        `About ${one.owed} ${one.currency} is open, at the invoice's rate; ` +
+        `its book value is ${one.bookValue} ${base}.`,
+    ...(before ? [stillInBooks(before, result(before.tooMuchGain), paid)] : []),
     one.gain
       ? `At the rate given, ${
           before ? 'with that put right, ' : ''
         }it is about ${result(one.gain)} in all. Ask the accountant whether ` +
         `it has to be booked. If it is booked by hand, it has to be taken ` +
         `back on the next day, or a later version of Pacioli counts it twice.`
+      : paid
+      ? 'Show the accountant.'
       : 'Ask the accountant whether it needs a line.',
   ].join(' ');
 }

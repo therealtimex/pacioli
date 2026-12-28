@@ -52,6 +52,7 @@ test('432: a payment above what is left, and rates that leave out', async (t) =>
   const rates = await show(LEFT_OUT_OF_RATES);
   t.ok(rates.text.includes('of loss too much is in the books'), rates.text);
   t.ok(rates.text.includes('is paid.'), 'the one that is paid');
+  t.ok(rates.text.includes('paid later. It belongs in the year'), 'and when');
   t.ok(rates.text.includes('Show this to your accountant'), 'what to do');
 });
 
@@ -64,14 +65,14 @@ test('432: Month end says why rates leave one out', async (t) => {
     owed: '204.71',
     ...(leftOut ? { leftOut } : {}),
   });
-  const show = (one: object) =>
+  const show = (...rows: object[]) =>
     shown(load('YearEndRates'), {
       yearEnd: {
         fiscalYearStart: '2026-01-01',
         fiscalYearEnd: '2026-12-31',
         closingEntries: [],
         closingDrafts: [],
-        foreignInvoicesNotRevalued: [one],
+        foreignInvoicesNotRevalued: rows,
       },
       currency: 'VND',
       lockedTo: null,
@@ -80,6 +81,20 @@ test('432: Month end says why rates leave one out', async (t) => {
   const [left] = LEFT_OUT_OF_RATES.leftOut;
   t.ok((await show(row(left))).text.includes(why), 'left out');
   t.notOk((await show(row())).text.includes(why), 'another: as before');
+
+  // Two routes before the list: the accountant, and the agent for the rest.
+  const accountant = 'Invoices to show your accountant: 1.';
+  const rest = 'For everything else in the list: No revaluation dated';
+  const agent = 'ask your agent to revalue them.';
+  const only = (await show(row(left))).text;
+  t.ok(only.includes(accountant), only);
+  t.notOk(only.includes('No revaluation dated'), 'none for the agent');
+  const both = (await show(row(), row(left))).text;
+  t.ok(both.includes(accountant) && both.includes(rest), both);
+  t.ok(both.indexOf(accountant) < both.indexOf(rest), 'before the list');
+  const none = (await show(row())).text;
+  t.ok(none.includes(agent) && none.includes('No revaluation'), none);
+  t.notOk(/show your accountant|everything else/.test(none), 'as before');
 });
 
 test('432: every sentence in every language, with its figures', (t) => {
@@ -91,7 +106,17 @@ test('432: every sentence in every language, with its figures', (t) => {
     };
     const lines = [
       tooMuchLine(PAYS_TOO_MUCH.tooMuch[0], say),
-      ...LEFT_OUT_OF_RATES.leftOut.flatMap((one) =>
+      ...[
+        ...LEFT_OUT_OF_RATES.leftOut,
+        ...LEFT_OUT_OF_RATES.leftOut.map((one) => ({
+          ...one,
+          ...(one.countedBefore
+            ? {
+                countedBefore: { ...one.countedBefore, paid: 'mixed' as const },
+              }
+            : {}),
+        })),
+      ].flatMap((one) =>
         ['', '-'].map((sign) =>
           leftOutLine(
             {
@@ -100,6 +125,7 @@ test('432: every sentence in every language, with its figures', (t) => {
               ...(one.countedBefore
                 ? {
                     countedBefore: {
+                      ...one.countedBefore,
                       dates: ['2026-11-30'],
                       tooMuchGain: `${sign}8`,
                     },
@@ -117,6 +143,8 @@ test('432: every sentence in every language, with its figures', (t) => {
       say(`foreignPaidBefore.${key}`);
     say('foreignPaidBefore.leftOut.next');
     say('foreignPaidBefore.close');
+    say('close.rates.accountant', { count: '3' });
+    say('close.rates.forTheRest');
   }
   t.end();
 });

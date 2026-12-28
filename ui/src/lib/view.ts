@@ -1313,7 +1313,12 @@ export interface ForeignPaidBefore {
     owed: string;
     bookValue: string;
     gain?: string;
-    countedBefore?: { dates: string[]; tooMuchGain: string };
+    countedBefore?: {
+      dates: string[];
+      tooMuchGain: string;
+      paid: 'before' | 'after' | 'mixed';
+      payments: string[];
+    };
     note: string;
   }[];
 }
