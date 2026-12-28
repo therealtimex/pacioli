@@ -99,6 +99,7 @@ import {
   filedSaid,
   lineOr0,
 } from '../../vat/filedReturns';
+import { vatNumbersGiven } from '../../vat/numbersGiven';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { inDayOrder } from '../../tools/taxLedger';
 import {
@@ -1180,6 +1181,7 @@ export async function vietnam(
       ans.issues.push(...leftOutIssues(records.leftOut));
       /** [22] of the next return by the returns; null: by the books. */
       let chain: Units | null = null;
+      const numbers = await vatNumbersGiven(fyo);
       /** The return just before is recorded: its [43] is without refunds. */
       let straight = false;
       /** Asked for in [42] of recorded returns, and not booked yet. */
@@ -1307,6 +1309,50 @@ export async function vietnam(
           queue: 'vn-vat',
         };
         const date = ruleDate(await returnDeadline(fyo, p.kind, p.to));
+        // Issue 419: [22] by the returns only, and none is recorded yet.
+        if (numbers && !foreign && chain === null) {
+          if (numbers.firstReturnFrom === p.from) chain = ZERO;
+          else if (record && ended) {
+            due = null;
+            if (p.from >= VAT_RETURN_FORM_FROM)
+              putFiled(
+                p,
+                record,
+                { amount: null, in22: ZERO, lowered: ZERO },
+                ZERO,
+                ZERO,
+                { ...base, date }
+              );
+            else {
+              const v43 = follow(record);
+              prevNet = v43 > ZERO ? -v43 : null;
+            }
+            continue;
+          } else {
+            prevNet = null;
+            due = null;
+            // Before a recorded one: filed too, so there is nothing to say.
+            if (filed.some((x) => x.from > p.to)) continue;
+            withImports(p, null, ZERO);
+            asked.again();
+            items.push(
+              obligation({
+                ...base,
+                id: `vn-vat-${p.key}`,
+                label: `VAT ${p.key}`,
+                amount: null,
+                basis: 'unknown',
+                method: null,
+                source: 'get_vat_return',
+                date,
+                code: 'CREDIT_BEFORE_NOT_KNOWN',
+                reason: `the accounts for VAT got their numbers late, and no return before ${p.key} is recorded as filed, so its [22] isn't known`,
+                fact: 'the last VAT return that was filed, with its [43]: the Human records it on the VAT return page',
+              })
+            );
+            continue;
+          }
+        }
         if (p.from < VAT_RETURN_FORM_FROM || !ended) {
           // Before the 2026-07 form, or still running: the ledger.
           const to = ended ? p.to : asOf;

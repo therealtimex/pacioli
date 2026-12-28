@@ -135,6 +135,7 @@ import {
 } from '../vatCarriedIn';
 import { contractorVatBooked } from '../contractorVatBooked';
 import { importVatOf } from '../vat/importVat';
+import { BY_CREDIT_BEFORE, vatNumbersGiven } from '../vat/numbersGiven';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
@@ -1480,6 +1481,24 @@ export const getVatReturnTool: ReadTool & {
       filed.all.find((x) => x.to === dayBefore(p.fromDate)) ?? null;
     const ownRecord = filed.all.find((x) => x.period === args.period) ?? null;
     if (filedBefore) st[22] ??= lineOr0(filedBefore.first, '43');
+    // Issue 419: from the books it would be wrong here, and nobody would see it.
+    const numbers =
+      st[22] === null && !foreignBooks ? await vatNumbersGiven(fyo) : null;
+    const isFirst = numbers?.firstReturnFrom === p.fromDate;
+    const creditNotKnown = !!numbers && !isFirst;
+    if (numbers) st[22] = ZERO;
+    if (creditNotKnown)
+      for (const [id, key] of [
+        ['40b', 'investmentOffset'],
+        [42, 'refundRequested'],
+      ] as const)
+        if (st[id])
+          throw fieldError(
+            'carriedForwardIn',
+            `${key} can't be checked without [22]. State it too: [43] of the return for the period just before this one, as first filed.`,
+            'BUSINESS_RULE_VIOLATION',
+            { reason: 'CREDIT_BEFORE_NOT_KNOWN' }
+          );
 
     // #128 (task fc1): the contractors in use: the argument, else the
     // owner's saved list for the year (carried from an earlier year when
@@ -1991,7 +2010,12 @@ export const getVatReturnTool: ReadTool & {
     ) => ({
       id,
       label,
-      value: typeof value === 'boolean' ? value : money(value),
+      value:
+        creditNotKnown && BY_CREDIT_BEFORE.includes(id)
+          ? null
+          : typeof value === 'boolean'
+          ? value
+          : money(value),
       ...extra,
     });
     // agent r186: a line holding FCT VAT says so, and its basis.
@@ -2009,6 +2033,10 @@ export const getVatReturnTool: ReadTool & {
             ? foreignBooks
               ? 'not stated: 0'
               : 'ledger'
+            : creditNotKnown
+            ? 'not known'
+            : isFirst
+            ? 'first return'
             : given22 === null
             ? 'filed'
             : 'stated',
@@ -2123,6 +2151,17 @@ export const getVatReturnTool: ReadTool & {
     ];
 
     const notFilled = [
+      ...(creditNotKnown
+        ? [
+            {
+              ids: BY_CREDIT_BEFORE,
+              why: `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
+                periodStart(dayBefore(p.fromDate)),
+                dayBefore(p.fromDate)
+              )} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`,
+            },
+          ]
+        : []),
       ...(foreignBooks && !fctList.length
         ? [
             {
