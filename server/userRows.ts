@@ -166,6 +166,10 @@ export function keepBeside(write: () => void): void {
 
 export const isOpen = (row: { endedAt: unknown }) => !row.endedAt;
 
+/**
+ * Ends these rows and signs them so. As they stand in the file, whoever wrote
+ * them: an ended row lets nobody in, so signing one vouches for its end only.
+ */
 export async function endRows(
   fyo: Fyo,
   key: string,

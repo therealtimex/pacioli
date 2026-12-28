@@ -65,7 +65,7 @@ export default language({
 
     // Issue 414: the owner's name and password.
     'signin.password.intro':
-      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Hãy đăng nhập bằng tên và mật khẩu của chính bạn.',
+      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi được phê duyệt. Hãy đăng nhập bằng tên và mật khẩu của chính bạn.',
     'signin.password.password': 'Mật khẩu',
     'signin.password.need': 'Hãy nhập mật khẩu.',
     'signin.password.refused':
@@ -329,6 +329,14 @@ export default language({
       'Được soạn tại đây và đã duyệt, nhưng chủ sở hữu đã kết thúc trình duyệt dùng để duyệt. Hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
     'till.session.why.browser':
       'Lô của ca này không thể ghi sổ như hiện tại: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt lô.',
+    'agentAccess.reason.cashier_key':
+      'Agent của bạn đã gửi thông tin đăng nhập của một thu ngân lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể bán hàng tại quầy với tên thu ngân ấy. Hãy xem trong cài đặt của agent đó là khóa của ai và gỡ ra. Tại trang Người dùng, hãy bấm “Quên mật khẩu” cho họ: việc này kết thúc mật khẩu và mọi trình duyệt của họ. Nếu họ vẫn còn mã dài, hãy bấm “Kết thúc mã cũ” hoặc “Xóa quyền”. Sau đó hãy đưa cho agent mã agent của nó.',
+    'agentAccess.short.cashier_key':
+      'Agent đã gửi thông tin đăng nhập của một thu ngân',
+    'agentAccess.reason.viewer_key':
+      'Agent của bạn đã gửi thông tin đăng nhập của một người xem lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể đọc sổ sách của bạn. Hãy xem trong cài đặt của agent đó là khóa của ai và gỡ ra. Tại trang Người dùng, hãy bấm “Quên mật khẩu” cho họ: việc này kết thúc mật khẩu và mọi trình duyệt của họ. Nếu họ vẫn còn mã dài, hãy bấm “Kết thúc mã cũ” hoặc “Xóa quyền”. Sau đó hãy đưa cho agent mã agent của nó.',
+    'agentAccess.short.viewer_key':
+      'Agent đã gửi thông tin đăng nhập của một người xem',
     'agentAccess.reason.owner_key':
       'Agent của bạn đã gửi khóa của một trình duyệt đăng nhập bằng mật khẩu của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể duyệt cho đến khi nó kết thúc. Tại trang Người dùng, hãy kết thúc mọi trình duyệt. Hãy đổi cả mật khẩu: ai lấy được khóa từ trình duyệt của bạn có thể đã thấy bạn gõ mật khẩu. Hãy gỡ khóa đó khỏi agent và đưa cho agent mã agent của nó.',
     'agentAccess.short.owner_key':

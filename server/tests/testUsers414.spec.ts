@@ -338,7 +338,21 @@ for (const kind of ['viewer', 'cashier'] as const)
       403,
       'a long key has no browser to sign out'
     );
-    t.equal((await call('GET', '/api/agent-tools', token)).status, 403);
+    // Whichever key of theirs an agent sends: refused, and the owner is told.
+    const refusals = async () =>
+      (
+        (await call('GET', '/api/agent-access', KEY)).json.company
+          .byReason as Any[]
+      ).find((r) => r.reason === `${kind}_key`)?.count ?? 0;
+    const told = await refusals();
+    for (const theirs of [token, old.token]) {
+      const r = await call('GET', '/api/agent-tools', theirs);
+      t.deepEqual(
+        [r.told, r.json.details?.reason],
+        [`403 ${kind.toUpperCase()}_NOT_ALLOWED`, `${kind}_key`]
+      );
+    }
+    t.equal(await refusals(), told + 2, 'both on the owner’s record');
     const session = await call('GET', '/api/session', token);
     t.notOk(/"browser"|digest|signature/i.test(session.text));
 

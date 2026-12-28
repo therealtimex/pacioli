@@ -420,7 +420,10 @@ export async function signInWithPassword(
   return 'choosePassword' in signedIn ? signedIn : { ...signedIn, wrongTries };
 }
 
-/** A temporary passphrase that nobody used in its 24 hours. */
+/**
+ * A temporary passphrase that nobody used in its 24 hours. `now` is when the
+ * sign-in was sent: a queue of hashes before it doesn't make it late.
+ */
 const isLate = (account: UserRow, now: number): boolean =>
   !!account.isTemporary &&
   !(new Date(String(account.expiresAt)).getTime() > now);

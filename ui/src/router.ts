@@ -16,6 +16,7 @@ import BooksCheck from './pages/BooksCheck.vue';
 import Asking from './pages/Asking.vue';
 import Passkeys from './pages/Passkeys.vue';
 import Credentials from './pages/Credentials.vue';
+import TillCashiers from './pages/TillCashiers.vue';
 import Activity from './pages/Activity.vue';
 import AgentKey from './pages/AgentKey.vue';
 import ApprovalList from './pages/ApprovalList.vue';
@@ -451,7 +452,7 @@ export const router = createRouter({
       props: true,
     },
     // #65, issue 414: the Users page, at its cashiers (the owner only).
-    { path: '/till/cashiers', name: 'till-cashiers', component: Credentials },
+    { path: '/till/cashiers', name: 'till-cashiers', component: TillCashiers },
     // #95: named approvers and viewers (the owner only), from Settings.
     {
       path: '/settings/sign-ins',

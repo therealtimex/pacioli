@@ -74,7 +74,7 @@ export default language({
 
     // Issue 414: the owner's name and password.
     'signin.password.intro':
-      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Zaloguj się swoim nazwiskiem i hasłem.',
+      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane bez zatwierdzenia. Zaloguj się swoim nazwiskiem i hasłem.',
     'signin.password.password': 'Hasło',
     'signin.password.need': 'Wpisz hasło.',
     'signin.password.refused':
@@ -407,6 +407,14 @@ export default language({
       'Przygotowano tutaj i zatwierdzono, ale właściciel zakończył przeglądarkę, w której to zatwierdzono. Poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
     'till.session.why.browser':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
+    'agentAccess.reason.cashier_key':
+      'Twój agent wysłał o {at} klucz logowania kasjera. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może sprzedawać w kasie jako ten kasjer. Sprawdź w ustawieniach agenta, czyj to klucz, i usuń go stamtąd. Na stronie Użytkownicy naciśnij przy tej osobie „Zapomniane hasło”: to kończy hasło i wszystkie przeglądarki. Jeśli ma jeszcze długi klucz, naciśnij „Zakończ stary klucz” albo „Usuń”. Potem daj agentowi jego klucz agenta.',
+    'agentAccess.short.cashier_key':
+      'Agent wysłał klucz logowania kasjera',
+    'agentAccess.reason.viewer_key':
+      'Twój agent wysłał o {at} klucz logowania przeglądającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może czytać Twoje księgi. Sprawdź w ustawieniach agenta, czyj to klucz, i usuń go stamtąd. Na stronie Użytkownicy naciśnij przy tej osobie „Zapomniane hasło”: to kończy hasło i wszystkie przeglądarki. Jeśli ma jeszcze długi klucz, naciśnij „Zakończ stary klucz” albo „Usuń”. Potem daj agentowi jego klucz agenta.',
+    'agentAccess.short.viewer_key':
+      'Agent wysłał klucz logowania przeglądającego',
     'agentAccess.reason.owner_key':
       'Twój agent wysłał o {at} klucz przeglądarki zalogowanej Twoim hasłem. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać, dopóki się nie skończy. Na stronie Użytkownicy zakończ wszystkie przeglądarki. Zmień też hasło: kto zdobył klucz z Twojej przeglądarki, mógł widzieć, jak je wpisujesz. Usuń ten klucz z agenta i daj agentowi jego klucz agenta.',
     'agentAccess.short.owner_key':

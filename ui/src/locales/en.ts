@@ -66,7 +66,7 @@ export default language({
 
     // Issue 414: the owner's name and password.
     'signin.password.intro':
-      'An agent drafts the books; nothing posts until you approve it. Sign in with your own name and password.',
+      'An agent drafts the books; nothing posts until it is approved. Sign in with your own name and password.',
     'signin.password.password': 'Password',
     'signin.password.need': 'Type the password.',
     'signin.password.refused':
@@ -352,6 +352,14 @@ export default language({
       'Drafted here and approved, but the owner ended the browser it was approved in. Ask for approval again; the new request needs a new decision.',
     'till.session.why.browser':
       'The session’s batch can’t post as it is: the owner ended the browser it was approved in.',
+    'agentAccess.reason.cashier_key':
+      'Your agent sent a cashier’s sign-in at {at}. Pacioli refused it here, but whoever holds that key can sell at the till as that cashier. Look in your agent’s settings whose it is and take it out. On the Users page, press “Forgot the password” for them: that ends their password and every browser. If they still have a long key, press “End the old key” or “Remove”. Then give your agent its agent key.',
+    'agentAccess.short.cashier_key':
+      'A cashier’s sign-in sent by the agent',
+    'agentAccess.reason.viewer_key':
+      'Your agent sent a viewer’s sign-in at {at}. Pacioli refused it here, but whoever holds that key can read your books. Look in your agent’s settings whose it is and take it out. On the Users page, press “Forgot the password” for them: that ends their password and every browser. If they still have a long key, press “End the old key” or “Remove”. Then give your agent its agent key.',
+    'agentAccess.short.viewer_key':
+      'A viewer’s sign-in sent by the agent',
     'agentAccess.reason.owner_key':
       'Your agent sent the key of a browser signed in with your password at {at}. Pacioli refused it here, but anyone holding that key can approve until it ends. On the Users page end every browser. Change your password too: whoever got the key from your browser may have seen it typed. Take the key out of your agent and give it its agent key.',
     'agentAccess.short.owner_key':

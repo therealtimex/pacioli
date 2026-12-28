@@ -357,6 +357,7 @@ export async function givePassphrase(
   const { key } = ready;
   const person = personHere(fyo, key, id);
   const { kind, fullName: name } = person;
+  // From memory: this act signs only the new row that it writes itself.
   if (!person.isSigned) throw makeNewOne(name);
   await assertFree(fyo, key, name, { without: id, others: false });
   const { users, browsers } = await openAccounts(fyo, id);

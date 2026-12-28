@@ -32118,6 +32118,8 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           ['agent_key_always', 'agent-key'],
           ['approver_key', 'agent-key'],
           ['owner_key', 'agent-key'],
+          ['cashier_key', 'agent-key'],
+          ['viewer_key', 'agent-key'],
           ['remote_bad_key', 'agent-key'],
           ['no_key', 'companies'],
           ['unknown_key', 'companies'],

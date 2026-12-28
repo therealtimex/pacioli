@@ -30,6 +30,7 @@ import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import {
+  closeWorkspaceAlert,
   agentRefusalsView,
   agentRefusalWrites,
   dismissAgentRefusals,
@@ -1394,6 +1395,48 @@ test("lead r94: an approver_key refusal stays up after the agent's key until it 
       ],
       'dismissed: closed; a cashier run after it: open, then resolved by the key; a new approver_key run: the key leaves it up'
     );
+  } finally {
+    setRefusalClock(null);
+  }
+});
+
+test("issue 414: a person's key sent by the agent stays up after the agent's own key and a workspace act", async (t) => {
+  const t0 = Date.now() + 60 * WRITE_EVERY_MS;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  try {
+    for (const reason of [
+      'approver_key',
+      'owner_key',
+      'cashier_key',
+      'viewer_key',
+    ] as const) {
+      const id = `synth-414-${reason.replace('_', '-')}`;
+      fs.mkdirSync(path.join(dir, 'companies', id), {
+        recursive: true,
+        mode: 0o700,
+      });
+      recordAgentRefusal(id, { reason, tool: null, keySent: true });
+      clock += 5;
+      recordAgentRefusal(id, {
+        reason: 'workspace_required',
+        tool: null,
+        keySent: true,
+      });
+      clock += 5;
+      recordAgentSuccess(id, true);
+      const closed = closeWorkspaceAlert(id, 'agent_key_replaced');
+      resetAgentRefusals();
+      const v = agentRefusalsView(id);
+      t.deepEqual(
+        [closed, v.open, v.byReason.map((b) => b.reason).sort()],
+        [false, true, [reason, 'workspace_required'].sort()],
+        reason
+      );
+      clock += 5;
+      dismissAgentRefusals(id);
+      t.notOk(agentRefusalsView(id).open, 'until the owner dismisses it');
+    }
   } finally {
     setRefusalClock(null);
   }
