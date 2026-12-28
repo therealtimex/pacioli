@@ -972,39 +972,6 @@ async function exchangeAccount(
   return account;
 }
 
-/**
- * Issue 432: a payment that Frappe Books recorded leaves a part of a cent of
- * the invoice's currency in its book value. The entry that settles the rest at
- * the invoice's own rate takes that too, and it is a rounding difference, no
- * gain or loss: the company's round-off account, or null for any other.
- */
-async function roundOffOf(
-  fyo: Fyo,
-  moves: PostedMoves['moves'],
-  difference: Money,
-  invoiceOf: Map<Line, { schemaName: string; name: string }>,
-  except: string | undefined
-): Promise<string | null> {
-  const account = fyo.singles.AccountingSettings?.roundOffAccount;
-  if (!account) return null;
-  let most = fyo.pesa(0);
-  for (const { line, rate } of moves) {
-    const invoice = invoiceOf.get(line);
-    if (!invoice) continue;
-    const position = await foreignInvoicePosition(
-      fyo,
-      invoice.schemaName,
-      invoice.name,
-      except,
-      pendingSettlements(fyo)
-    );
-    if (!position?.old || position.rate !== rate) return null;
-    // Half a cent for the old payments' share, and half for its own rounding.
-    most = most.add(rate / 10 ** currencyDecimals(position.currency));
-  }
-  return difference.abs().lte(most) ? String(account) : null;
-}
-
 export interface ForeignCurrencyEntry extends Doc {
   accounts?: Doc[];
   date?: Date | string;
@@ -1135,18 +1102,10 @@ export async function applyForeignCurrency(
   let rows: Doc[] = lines;
   if (!difference.isZero()) {
     const gain = difference.isPositive();
-    const account =
-      (await roundOffOf(
-        fyo,
-        result.moves,
-        difference,
-        invoiceOf,
-        entry.name
-      )) ??
-      (await exchangeAccount(
-        fyo,
-        gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
-      ));
+    const account = await exchangeAccount(
+      fyo,
+      gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
+    );
     const existing = generated[0];
     const values = {
       account,

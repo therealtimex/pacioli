@@ -450,10 +450,6 @@ for (const schemaName of [SALE, BILL]) {
   };
 
   test(`${what}: the last payment leaves exactly nothing`, async (t) => {
-    const roundOff = await fyo.getValue(
-      'AccountingSettings',
-      'roundOffAccount'
-    );
     // USD 49.38, 49.38, 44.44 twice (one rounding) and 104.00 are paid.
     for (const [amounts, rest] of [
       [[1234567], '207.26'],
@@ -475,9 +471,13 @@ for (const schemaName of [SALE, BILL]) {
       t.deepEqual(await left(name), [0, 0, 0], 'and nothing after');
       t.deepEqual(
         line,
-        off ? [[roundOff, sales ? off : -off]] : [],
-        'the same rate: no gain or loss, at most a rounding'
+        off
+          ? [[acc(off > 0 === sales ? '515' : '635'), sales ? off : -off]]
+          : [],
+        'the same rate: at most a rounding'
       );
+      t.ok(Math.abs(off) <= 250, `${off} VND, less than a cent of a dollar`);
+      t.ok(line.length < 2, 'in one line');
     }
   });
 
@@ -582,6 +582,46 @@ test('the books of debts in a foreign currency count them too', async (t) => {
     t.deepEqual(diffs, [], 'the balance is what the open invoices owe');
   }
   t.ok(seen > 0, 'such payments are in the books');
+
+  // The same payment counts the same however far the book reaches: where an
+  // entry of 10 December paid more, that day says so (B1).
+  const until = async (toDate: string) => {
+    const old = new Map<string, unknown>();
+    const balance = new Map<string, string>();
+    const { sections, checks } = await read('get_accounting_book', {
+      book: ids[0],
+      fromDate: '2026-01-01',
+      toDate,
+    });
+    let gave = 0;
+    for (const s of sections as Any[])
+      for (const r of (s.rows as Any[]).filter((x) => x.kind === 'entry')) {
+        const name = String(r.reference.referenceName);
+        const { postingDate, foreignDebit, foreignCredit } = r.cells;
+        if (name.startsWith('PAY-OLD'))
+          old.set(`${name} ${String(s.key)}`, [foreignDebit, foreignCredit]);
+        else if (r.foreignFrom === 'oldPayment') gave++;
+        if (postingDate === '2026-11-15')
+          balance.set(s.key, JSON.stringify(r.cells));
+      }
+    const open = (checks as Any[]).flatMap((c) => c.differences ?? []);
+    t.notOk(/open invoices/.test(JSON.stringify(open)), `${toDate}: it ties`);
+    return { old, balance, gave };
+  };
+  const [before, year] = [await until('2026-11-20'), await until('2026-12-31')];
+  t.ok(before.old.size > 5 && year.gave > 0 && !before.gave, 'some gave way');
+  t.deepEqual(
+    [...before.old].filter(
+      ([k, v]) => JSON.stringify(year.old.get(k)) !== JSON.stringify(v)
+    ),
+    [],
+    'each payment has the same dollars in both'
+  );
+  t.deepEqual(
+    [...before.balance],
+    [...year.balance],
+    'and each day its balance'
+  );
 });
 
 test('year-end rates leave them out and name them', async (t) => {

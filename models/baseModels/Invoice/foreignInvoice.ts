@@ -596,7 +596,7 @@ export async function foreignInvoicePosition(
   };
   const paid = await oldForeignPayments(fyo, schemaName, name, asOf);
   if (!paid) return position;
-  const old = countOldPayments(paid, before, currency);
+  const old = countOldPayments(paid, before);
   return {
     ...position,
     foreign: before.foreign.sub(old.counted),

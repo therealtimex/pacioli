@@ -25,8 +25,8 @@ export interface OldForeignPayments {
   days: string[];
   /** What they paid of this invoice, in the company's currency. */
   paid: Money;
-  /** The same for each, the first one first. */
-  each: { payment: string; day: string; paid: Money }[];
+  /** The same for each, the first one first; `estimate`: in its currency. */
+  each: { payment: string; day: string; paid: Money; estimate: Money }[];
   /** The same in the invoice's currency, at its rate, rounded. */
   paidForeign: Money;
   /** The invoice's total in its currency, and in the company's. */
@@ -90,29 +90,38 @@ export async function oldForeignPayments(
     fields: ['currency', 'grandTotal', 'baseGrandTotal'],
     filters: { name },
   })) as Record<string, unknown>[];
+  const total = {
+    foreign: money(invoice?.grandTotal).abs(),
+    base: money(invoice?.baseGrandTotal).abs(),
+  };
+  const atRate = (amount: Money) =>
+    total.base.isZero()
+      ? fyo.pesa(0)
+      : roundHalfAwayFromZero(
+          total.foreign.mul(amount).div(total.base),
+          decimalsOf(invoice.currency)
+        );
+  // Rounded together, so that those until any day add up to that day's.
+  let until = fyo.pesa(0);
   const each = counted
     .map((row) => ({
       payment: row.parent,
       day: live.get(row.parent)!,
       paid: money(row.amount).abs(),
     }))
-    .sort((a, b) => (a.day + a.payment < b.day + b.payment ? -1 : 1));
-  const total = {
-    foreign: money(invoice?.grandTotal).abs(),
-    base: money(invoice?.baseGrandTotal).abs(),
-  };
+    .sort((a, b) => (a.day + a.payment < b.day + b.payment ? -1 : 1))
+    .map((one) => {
+      const before = until;
+      until = until.add(one.paid);
+      return { ...one, estimate: atRate(until).sub(atRate(before)) };
+    });
   return {
     payments: [...new Set(counted.map((row) => row.parent))].sort(),
     days: counted.map((row) => live.get(row.parent)!).sort(),
     paid,
     each,
     total,
-    paidForeign: total.base.isZero()
-      ? fyo.pesa(0)
-      : roundHalfAwayFromZero(
-          total.foreign.mul(paid).div(total.base),
-          decimalsOf(invoice.currency)
-        ),
+    paidForeign: atRate(paid),
   };
 }
 
@@ -128,32 +137,24 @@ export interface CountedOldPayments extends OldForeignPayments {
 /**
  * What the old payments take off `before`, the position without them. Their
  * share in the invoice's currency is an estimate: where Pacioli's own entries
- * paid more than that leaves, it counts for less, so nothing goes below 0.
+ * paid more than that leaves, it counts for less, the last payment first, so
+ * nothing goes below 0.
  */
 export function countOldPayments(
   old: OldForeignPayments,
-  before: CountedOldPayments['before'],
-  currency: string
+  before: CountedOldPayments['before']
 ): CountedOldPayments {
   const zero = before.foreign.sub(before.foreign);
   const most = before.foreign.isPositive() ? before.foreign : zero;
   const counted = old.paidForeign.gt(most) ? most : old.paidForeign;
-  let paid = zero;
-  let told = zero;
+  let left = counted;
   return {
     ...old,
     counted,
     before,
     each: old.each.map((one) => {
-      paid = paid.add(one.paid);
-      const until = old.paid.isZero()
-        ? zero
-        : roundHalfAwayFromZero(
-            counted.mul(paid).div(old.paid),
-            decimalsOf(currency)
-          );
-      const foreign = until.sub(told);
-      told = until;
+      const foreign = one.estimate.gt(left) ? left : one.estimate;
+      left = left.sub(foreign);
       return { ...one, foreign };
     }),
   };
