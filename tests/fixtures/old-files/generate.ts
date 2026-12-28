@@ -8,7 +8,9 @@
  * v0.20.1 with TZ=Asia/Ho_Chi_Minh, where each ledger row got the day before. v042: v0.4.2 can't
  * be run any more, so its file is built: v0.4.2's own tables and columns
  * (models/doctype), with the rows of one made by v0.5.0-beta.0 under the names
- * they had then (customer, supplier, creation, owner, parenttype ...).
+ * they had then (customer, supplier, creation, owner, parenttype ...). With
+ * India's columns of that version (RegionalChanges.js), an HSN
+ * code, a GSTIN, an address and one line of tax.
  *
  * "cut-off": the same file after one start of Pacioli v0.4.74, which ended in
  * the middle of the update.

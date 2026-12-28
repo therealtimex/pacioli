@@ -17,6 +17,7 @@ import path from 'path';
 import test from 'tape';
 import { CUSTOM_EVENTS } from 'utils/messages';
 import { gunzipSync } from 'zlib';
+import { temporaryPathFor } from '../updateSchemas';
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
@@ -28,14 +29,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-files-'));
 async function open(
   name: string,
   times = 1,
-  before?: (db: BetterSQLite3.Database) => void
+  before?: (db: BetterSQLite3.Database, file: string) => void
 ) {
   const file = path.join(tmp, `${name}-${times}.books.db`);
   const packed = fs.readFileSync(path.join(FOLDER, `${name}.books.db.gz`));
   fs.writeFileSync(file, gunzipSync(packed));
   if (before) {
     const db = new BetterSQLite3(file);
-    before(db);
+    before(db, file);
     db.close();
   }
   const errors: string[] = [];
@@ -154,6 +155,62 @@ for (const name of ['v042', 'v160', 'v190'])
     });
     t.deepEqual(differ, [], 'and all that is in them');
   });
+
+test("India's fields of a file from v0.4", async (t) => {
+  const { tables } = await open('v042');
+  t.deepEqual(
+    [...new Set(tables.Item.map(({ hsnCode }) => hsnCode))],
+    ['998311'],
+    'the HSN code of an item is the same, as text'
+  );
+  for (const table of ['SalesInvoiceItem', 'PurchaseInvoiceItem'])
+    t.deepEqual(
+      [...new Set(tables[table].map(({ hsnCode }) => Number(hsnCode)))],
+      [998311],
+      `and on each ${table}`
+    );
+  t.equal(
+    tables.Party.find(({ name }) => name === 'C1')?.gstin,
+    '27AAPFU0939F1ZV',
+    "a customer's GSTIN"
+  );
+  t.deepEqual(
+    tables.TaxSummary.map(({ account, rate, amount }) => [
+      account,
+      rate,
+      Number(amount),
+    ]),
+    [['CGST', 9, 3]],
+    "an invoice's tax"
+  );
+  t.equal(tables.Address.length, 1, 'an address');
+});
+
+test('what a power cut left of the copy is not used', async (t) => {
+  const whole = await open('v042');
+  const copy = path.join(tmp, 'copy.db');
+  fs.copySync(path.join(tmp, 'v042-1.books.db'), copy);
+  const { tables, errors } = await open('v042', 1, (_, file) => {
+    const left = temporaryPathFor(file);
+    fs.copySync(copy, left);
+    const db = new BetterSQLite3(left);
+    db.pragma('foreign_keys = off');
+    db.exec(`delete from SalesInvoiceItem; delete from Item`);
+    db.close();
+    fs.writeFileSync(`${left}-journal`, 'cut off');
+  });
+  t.deepEqual(errors, [], 'no step failed');
+  t.deepEqual(
+    Object.entries(tables).map(([table, rows]) => [table, rows.length]),
+    Object.entries(whole.tables).map(([table, rows]) => [table, rows.length]),
+    'as without it'
+  );
+  t.deepEqual(
+    fs.readdirSync(tmp).filter((name) => name.includes('temp')),
+    [],
+    'and it is gone'
+  );
+});
 
 test('a payment without an invoice stays as it is', async (t) => {
   const { tables } = await open('v190-cut-off', 1, (db) => {
