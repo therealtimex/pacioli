@@ -4214,6 +4214,7 @@ async function handleDrafting(
           });
     // Issue 265 step 4: a withdrawal first, so one may replace it.
     const cooperativeSplit = await saveCooperativeSplit(fyo, input, who);
+    const splitSaved = Object.values(cooperativeSplit ?? {}).filter((x) => x.changed);
     // #101 part 2: after the type and shareholding (same request may make
     // the company an S corporation first).
     const openingAAA =
@@ -4588,6 +4589,10 @@ async function handleDrafting(
           fctChoices?.changed ||
           fctByMonth?.changed ||
           filingFrequency?.changed ||
+          vatCutSet?.changed ||
+          vatFiled?.changed ||
+          goodsApart?.changed ||
+          splitSaved.length > 0 ||
           fctTaxLink?.changed ||
           carLimit?.changed ||
           fctTerms?.changed ||
@@ -4650,6 +4655,10 @@ async function handleDrafting(
         fctChoices?.actionId ??
         fctByMonth?.actionId ??
         filingFrequency?.actionId ??
+        vatCutSet?.actionId ??
+        vatFiled?.actionId ??
+        goodsApart?.actionId ??
+        splitSaved[0]?.actionId ??
         fctTerms?.actionId ??
         related?.actionId ??
         statementRates?.actionId ??
@@ -4707,6 +4716,10 @@ async function handleDrafting(
         fctChoices?.actionId,
         fctByMonth?.actionId,
         filingFrequency?.actionId,
+        vatCutSet?.actionId,
+        vatFiled?.actionId,
+        goodsApart?.actionId,
+        ...splitSaved.map((x) => x.actionId),
         fctTerms?.actionId,
         related?.actionId,
         statementRates?.actionId,
