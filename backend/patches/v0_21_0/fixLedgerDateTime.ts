@@ -1,40 +1,46 @@
 import { DatabaseManager } from '../../database/manager';
 
-/* eslint-disable */
+const SOURCE_TABLES = [
+  'PurchaseInvoice',
+  'SalesInvoice',
+  'JournalEntry',
+  'Payment',
+  'StockMovement',
+  'StockTransfer',
+];
+
+type Dated = { name: string; date: string | null };
+type Entry = Dated & { referenceName: string | null };
+
+/**
+ * Each ledger row gets the date of its document.
+ *
+ * Frappe Books asked every table here, also those that a file doesn't have
+ * (`StockTransfer` never was one), and waited for none of it: the error ended
+ * Pacioli in the middle of the file's update. A file from v0.16 or older never
+ * opened, one from v0.17 to v0.20 only at the second start.
+ */
 async function execute(dm: DatabaseManager) {
+  const knex = dm.db!.knex!;
+  const dates = new Map<string, string>();
+  for (const table of SOURCE_TABLES) {
+    if (!(await knex.schema.hasTable(table))) continue;
+    const rows = (await knex(table).select('name', 'date')) as Dated[];
+    for (const { name, date } of rows) if (date) dates.set(name, date);
+  }
 
-    const sourceTables = [
-        "PurchaseInvoice", 
-        "SalesInvoice", 
-        "JournalEntry",
-        "Payment", 
-        "StockMovement", 
-        "StockTransfer"
-    ];
-
-    await dm.db!.knex!('AccountingLedgerEntry')
-        .select('name', 'date', 'referenceName')
-        .then((trx: Array<{name: string; date: Date; referenceName: string;}> ) => {
-            trx.forEach(async entry => {
-
-                sourceTables.forEach(async table => {
-                    await dm.db!.knex!
-                    .select('name','date')
-                    .from(table)
-                    .where({ name: entry['referenceName'] })
-                    .then(async (resp: Array<{name: string; date: Date;}>) => {
-                        if (resp.length !== 0) {
-                            
-                            const dateTimeValue = new Date(resp[0]['date']);
-                            await dm.db!.knex!('AccountingLedgerEntry')
-                            .where({ name: entry['name'] })
-                            .update({ date: dateTimeValue.toISOString() });
-                        }
-                    })
-                });
-            });
-        });
+  const entries = (await knex('AccountingLedgerEntry').select(
+    'name',
+    'date',
+    'referenceName'
+  )) as Entry[];
+  for (const { name, date, referenceName } of entries) {
+    const time = new Date(dates.get(referenceName ?? '') ?? NaN);
+    if (isNaN(time.getTime()) || time.toISOString() === date) continue;
+    await knex('AccountingLedgerEntry')
+      .where({ name })
+      .update({ date: time.toISOString() });
+  }
 }
 
 export default { execute, beforeMigrate: true };
-/* eslint-enable */

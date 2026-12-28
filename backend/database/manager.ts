@@ -177,7 +177,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
           return true;
         }
 
-        if (exec?.failed && exec?.version !== version) {
+        if (exec?.failed && (exec.version !== version || p.patch.retryFailed)) {
           return true;
         }
 

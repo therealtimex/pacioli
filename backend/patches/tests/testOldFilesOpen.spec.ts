@@ -1,0 +1,159 @@
+/**
+ * Company files from Frappe Books v0.4 to v0.20 open, at the first start and
+ * with every step of their update done. Three steps asked for a table or a
+ * column that such a file never had, and one of them waited for nothing: its
+ * error ended Pacioli in the middle of the update, at every start for a file
+ * from v0.16 or older.
+ *
+ * The files are in tests/fixtures/old-files (generate.ts). The ones named
+ * "cut-off" went through one such start: opened now, each must be the same as
+ * the file that never did.
+ */
+import { DatabaseManager } from 'backend/database/manager';
+import BetterSQLite3 from 'better-sqlite3';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+import { CUSTOM_EVENTS } from 'utils/messages';
+import { gunzipSync } from 'zlib';
+
+type Row = Record<string, unknown>;
+type Tables = Record<string, Row[]>;
+
+const FOLDER = path.join(__dirname, '../../../tests/fixtures/old-files');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-old-files-'));
+
+/** Its tables after so many openings, and the steps that failed meanwhile. */
+async function open(name: string, times = 1) {
+  const file = path.join(tmp, `${name}-${times}.books.db`);
+  const packed = fs.readFileSync(path.join(FOLDER, `${name}.books.db.gz`));
+  fs.writeFileSync(file, gunzipSync(packed));
+  const errors: string[] = [];
+  const heard = (error: Error) => errors.push(error.message);
+  const event = CUSTOM_EVENTS.MAIN_PROCESS_ERROR as unknown as 'exit';
+  process.on(event, heard as never);
+  try {
+    for (let time = 0; time < times; time++) {
+      const dm = new DatabaseManager();
+      await dm.connectToDatabase(file);
+      await dm.db!.close();
+    }
+  } finally {
+    process.off(event, heard as never);
+  }
+  const db = new BetterSQLite3(file, { readonly: true });
+  const names = db
+    .prepare(
+      `select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name`
+    )
+    .all() as { name: string }[];
+  const tables: Tables = {};
+  for (const { name } of names)
+    tables[name] = db.prepare(`select * from "${name}"`).all() as Row[];
+  db.close();
+  return { tables, errors };
+}
+
+/** Without what is made at random, or says when or by which version. */
+const plain = (table: string, rows: Row[]) =>
+  rows
+    .map((row) => {
+      const kept = { ...row };
+      for (const field of ['created', 'modified', 'documentUuid'])
+        delete kept[field];
+      if (table === 'SingleValue') delete kept.name;
+      if (table === 'PatchRun') delete kept.version;
+      const text = JSON.stringify(kept, Object.keys(kept).sort());
+      // Its name and run have the time of the opening in them.
+      return table === 'AuditRecord'
+        ? text.replace(/@20[\d-]+T[\d:.]+Z/g, '@')
+        : text;
+    })
+    .sort();
+
+const DOCUMENTS = ['SalesInvoice', 'PurchaseInvoice', 'Payment'];
+
+for (const name of ['v042', 'v70', 'v160', 'v190'])
+  test(`${name}: opens at the first start, with nothing lost`, async (t) => {
+    const { tables, errors } = await open(name);
+    t.deepEqual(errors, [], 'no step failed');
+    t.deepEqual(
+      tables.PatchRun.filter(({ failed }) => failed),
+      [],
+      'and none is written down as failed'
+    );
+    t.deepEqual(
+      [...DOCUMENTS, 'JournalEntry', 'PaymentFor', 'AccountingLedgerEntry'].map(
+        (table) => tables[table].length
+      ),
+      [40, 40, 54, 1, 54, 286],
+      'every document and ledger row is there'
+    );
+    const parties = new Set(tables.Party.map((party) => party.name));
+    t.ok(
+      DOCUMENTS.every((table) =>
+        tables[table].every(({ party }) => parties.has(party))
+      ),
+      'each with its customer or supplier'
+    );
+    const total = (field: string) =>
+      tables.AccountingLedgerEntry.reduce(
+        (sum, row) => sum + Math.round(Number(row[field]) * 100),
+        0
+      );
+    t.equal(total('debit'), total('credit'), 'the ledger balances');
+    t.ok(total('debit') > 0, 'and is not empty');
+    const dates = new Map(
+      [...DOCUMENTS, 'JournalEntry'].flatMap((table) =>
+        tables[table].map((doc) => [doc.name, String(doc.date).slice(0, 10)])
+      ) as [unknown, string][]
+    );
+    t.deepEqual(
+      tables.AccountingLedgerEntry.filter(
+        (row) =>
+          row.date !== `${dates.get(row.referenceName) ?? ''}T00:00:00.000Z`
+      ),
+      [],
+      "each ledger row has its document's day"
+    );
+    t.deepEqual(
+      tables.Payment.filter(
+        ({ paymentType, referenceType }) =>
+          referenceType !==
+          (paymentType === 'Pay' ? 'PurchaseInvoice' : 'SalesInvoice')
+      ),
+      [],
+      'each payment says whether it is for sales or purchases'
+    );
+  });
+
+for (const name of ['v042', 'v160', 'v190'])
+  test(`${name}: a file whose update was cut off is the same`, async (t) => {
+    const whole = await open(name);
+    const after = await open(`${name}-cut-off`);
+    t.deepEqual(after.errors, [], 'no step failed');
+    t.deepEqual(Object.keys(after.tables), Object.keys(whole.tables), 'tables');
+    const differ = Object.keys(whole.tables).flatMap((table) => {
+      const [left, right] = [whole, after].map(
+        ({ tables }) => new Set(plain(table, tables[table]))
+      );
+      return [
+        ...[...left].filter((row) => !right.has(row)),
+        ...[...right].filter((row) => !left.has(row)),
+      ].map((row) => `${table} ${row}`);
+    });
+    t.deepEqual(differ, [], 'and all that is in them');
+  });
+
+test('a step that failed once is not run at every opening', async (t) => {
+  const once = await open('v190-cut-off');
+  const thrice = await open('v190-cut-off', 3);
+  const step = ({ tables }: { tables: Tables }) =>
+    tables.PatchRun.find(({ name }) => name === 'setPaymentReferenceType');
+  t.equal(step(once)?.failed, 0, 'its record is put right');
+  t.deepEqual(step(thrice)?.version, step(once)?.version, 'and it stays');
+  t.deepEqual(thrice.errors, []);
+});
+
+test.onFinish(() => fs.removeSync(tmp));

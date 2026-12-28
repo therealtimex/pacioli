@@ -1,9 +1,15 @@
 import { DatabaseManager } from '../database/manager';
 
 async function execute(dm: DatabaseManager) {
-  const knexSchema = dm.db?.knex?.schema;
+  const knex = dm.db!.knex!;
+  // Text already, as in each new file: the table isn't made anew for nothing.
+  // In a file just brought over from v0.4 that failed on its links.
+  const { type } = (await knex('Item').columnInfo('hsnCode')) as unknown as {
+    type?: string;
+  };
+  if (!type || type === 'text') return;
 
-  await knexSchema?.alterTable('Item', (table) => {
+  await knex.schema.alterTable('Item', (table) => {
     table.text('hsnCode').alter();
   });
 }

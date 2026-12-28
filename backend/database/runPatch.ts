@@ -68,7 +68,10 @@ async function makeEntry(
   defaultFieldValueMap.version = version;
 
   try {
-    await dm.db!.insert('PatchRun', defaultFieldValueMap);
+    if (await dm.db!.exists('PatchRun', patchName))
+      // It failed before. Left as it was, it would run at every opening.
+      await dm.db!.update('PatchRun', { name: patchName, version, failed });
+    else await dm.db!.insert('PatchRun', defaultFieldValueMap);
   } catch {
     /**
      * Error is thrown if PatchRun table hasn't been migrated.
