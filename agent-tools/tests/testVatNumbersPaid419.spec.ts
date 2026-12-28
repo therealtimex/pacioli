@@ -46,6 +46,10 @@ interface Books {
   quarterly?: boolean;
   /** VAT of November 2025, before the listed periods, paid in December. */
   before?: boolean;
+  /** A credit of 700,000 from November 2025, refunded on another account. */
+  credit?: boolean;
+  /** The month the books begin in. */
+  from?: number;
   /** Paid besides. */
   more?: [string, number][];
 }
@@ -64,7 +68,8 @@ async function company(numbered: boolean, books: Books) {
     await post(fyo, true, '2025-11-10', 700_000);
     await pay(fyo, '2025-12-19', 700_000);
   }
-  for (let m = 1; m <= 11; m++) {
+  if (books.credit) await post(fyo, false, '2025-11-10', 700_000);
+  for (let m = books.from ?? 1; m <= 11; m++) {
     await post(fyo, true, `${mm(m)}-10`, 500_000);
     await post(fyo, false, `${mm(m)}-12`, 200_000);
   }
@@ -237,7 +242,7 @@ test('paid ahead, within the period itself: that is said, not guessed', async (t
   );
   t.match(
     it.told[0][1],
-    /^By the VAT accounts, 1400000\.00 is to pay\. By the periods listed here, 1500000\.00 is to pay\. .*before 2026-07,.* less is unpaid than shown/
+    /^By the VAT accounts, 1400000\.00 is to pay\. By the periods listed here, 1500000\.00 is to pay\. .*before 2026-07,.* was for 2026-07 or later, less is unpaid\./
   );
   t.end();
 });
@@ -302,6 +307,53 @@ test('who pays late: the accounts have more to pay, and that is said', async (t)
   const c = await beside(t, 'never', { paidTo: 0 }, JUNE);
   t.deepEqual(c.it.unpaid, months(7));
   t.equal(c.it.told[0]?.[0], 1_800, 'January to June');
+  t.end();
+});
+
+test('an old credit refunded elsewhere: the amounts are right, and none waits', async (t) => {
+  const it = await company(false, { paidTo: 9, credit: true });
+  const choice: Any = {
+    numbers: BOTH,
+    ...filed(
+      '2026-09',
+      '2026-10-19',
+      { '40': '300000', '43': '0' },
+      { carriedForwardIn: '0' }
+    ),
+  };
+  const { own } = await it.preview(choice);
+  if (own) choice.lastReturn = { ...choice.lastReturn, shown: own };
+  const { state } = await it.preview(choice);
+  const done = await it.give({ ...choice, state });
+  t.equal(done.status, 200, done.error ?? 'given');
+  const now = await it.calendar();
+  t.deepEqual(now.unpaid, months(10), 'October and November are owed');
+  t.equal(now.told[0]?.[0], -700);
+  const said = now.told[0]?.[1] ?? '';
+  t.match(
+    said,
+    /^By the VAT accounts, there is a credit of 100000\.00\. By the periods listed here, 600000\.00 is to pay\. .*These amounts can be right.*doesn't let an overdue amount wait/
+  );
+  t.notOk(/before paying/.test(said));
+  t.end();
+});
+
+test('books that begin in July, a credit nobody booked: the amounts can be right', async (t) => {
+  const it = await company(false, { paidTo: 0, from: 7 });
+  const choice: Any = {
+    numbers: BOTH,
+    ...filed('2026-06', '2026-07-19', { '43': '700000' }),
+  };
+  const { state } = await it.preview(choice);
+  const done = await it.give({ ...choice, state });
+  t.equal(done.status, 200, done.error ?? 'given');
+  const now = await it.calendar();
+  t.deepEqual(now.unpaid, { '2026-09': 200, '2026-10': 300, '2026-11': 300 });
+  t.equal(now.told[0]?.[0], 700);
+  t.match(
+    now.told[0]?.[1] ?? '',
+    /^By the VAT accounts, 1500000\.00 is to pay\. By the periods listed here, 800000\.00 is to pay\. .*can be right, if the credit in the \[43\] of an earlier return was never booked on 1331/
+  );
   t.end();
 });
 

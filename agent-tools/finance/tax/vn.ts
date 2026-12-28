@@ -318,10 +318,10 @@ export function vatPaidForWhat(
       t.unpaid - over + more
     )}. By the periods listed here, ${said(t.unpaid)}${
       over > ZERO ? `, and ${money(over)} was paid beyond them` : ''
-    }. Pacioli has no figures for the VAT before ${from}, so it can't say which period a payment was for. ${
+    }. Pacioli doesn't know what was due for the periods before ${from}, so it can't say which period a payment was for. ${
       more > ZERO
-        ? `VAT from before ${from} can be unpaid, or a later period that is shown as paid. The Human checks soon with the accountant which periods were paid: interest runs for each day.`
-        : `A payment from before can have been for ${from} or later, and then less is unpaid than shown. Or older VAT still stands on the accounts, such as a credit that was refunded elsewhere, and more can be unpaid. The Human checks with the accountant which periods were paid, before paying.`
+        ? `These amounts can be right, if the credit in the [43] of an earlier return was never booked on 1331. If not, VAT from before ${from} is unpaid, or a later period that is shown as paid. The Human checks soon with the accountant which it is: interest runs for each day on VAT that is unpaid.`
+        : `These amounts can be right: older VAT can still stand on the accounts, such as a credit that was refunded elsewhere, or a bill that is on no return. If a payment from before was for ${from} or later, less is unpaid. If older VAT is unpaid as well, it is more. The Human checks soon with the accountant which periods were paid, and doesn't let an overdue amount wait for that: interest runs for each day, and tax paid twice can as a rule be set off later.`
     }`,
   };
 }
