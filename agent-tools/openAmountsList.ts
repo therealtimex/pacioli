@@ -15,6 +15,7 @@ import { ledgerDateToISO } from './money';
 import { notesInDoubt, notesToLookAt } from './noteTotals';
 import {
   byDate,
+  firstOpened,
   OpenAmount,
   OPEN_AMOUNTS,
   readOpenAmounts,
@@ -55,7 +56,7 @@ interface Invoice {
   /** What it showed before it was put right; null: it wasn't. */
   before: Money | null;
   /** What was owed then, and the payment that had settled it last. */
-  then?: { owed: Money; last: string | null };
+  then?: { owed: Money; last: string | null; on: number };
   live?: OpenAmount;
 }
 
@@ -69,8 +70,9 @@ export async function openAmountsToLookAt(
     targetName,
     before,
     note,
+    created,
   } of (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
-    fields: ['targetType', 'targetName', 'before', 'note'],
+    fields: ['targetType', 'targetName', 'before', 'note', 'created'],
     filters: {
       source: OPEN_AMOUNTS,
       targetType: ['in', ['SalesInvoice', 'PurchaseInvoice']],
@@ -91,7 +93,7 @@ export async function openAmountsToLookAt(
         schemaName: targetType as NoteSchema,
         name: String(targetName),
         before: fyo.pesa(String(outstandingAmount)),
-        then: { owed: fyo.pesa(owed), last },
+        then: { owed: fyo.pesa(owed), last, on: timeOf(created) },
       });
     }
   }
@@ -113,10 +115,11 @@ export async function openAmountsToLookAt(
       .map(({ schemaName, invoice }) => `${schemaName}:${invoice}`)
   );
   const answers = await answersTo(fyo);
+  const opened = await firstOpened(fyo);
   const out: OpenAmountOnList[] = [];
   for (const [key, its] of found) {
     if (withNote.has(key)) continue;
-    const one = await lookAt(fyo, its, party);
+    const one = await lookAt(fyo, its, opened, party);
     if (!one) continue;
     const answer = answers.get(key);
     // Said of another state or amount: what is asked now wasn't answered. But where
@@ -218,11 +221,67 @@ async function answersTo(fyo: Fyo): Promise<Map<string, Said>> {
   return out;
 }
 
+const timeOf = (created: unknown) => new Date(String(created)).getTime();
+
+interface PostedHere {
+  name: string;
+  amount: Money;
+  on: number;
+}
+
+/**
+ * The invoice's payments that were posted in Pacioli while it still showed the
+ * wrong amount of Frappe Books, in that order. By when their entries were
+ * written: a draft of Frappe Books can be posted here.
+ */
+async function postedHere(
+  fyo: Fyo,
+  { schemaName, name, then, live }: Invoice,
+  opened: number | null
+): Promise<PostedHere[]> {
+  // Paid too much, down to 0: nothing was put right, so it has no record.
+  const until = then?.on ?? (live?.state === 'paidTooMuch' ? Infinity : null);
+  if (opened === null || until === null) return [];
+  const rows = (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['parent', 'amount'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as Row[];
+  const out: PostedHere[] = [];
+  for (const { parent, amount } of rows) {
+    const entries = (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['created', 'reverts'],
+        filters: {
+          referenceType: ModelNameEnum.Payment,
+          referenceName: String(parent),
+        },
+      }
+    )) as Row[];
+    const first = (undone: boolean) =>
+      Math.min(
+        ...entries
+          .filter(({ reverts }) => !!reverts === undone)
+          .map(({ created }) => timeOf(created))
+      );
+    const on = first(false);
+    if (on >= opened && on < until && first(true) >= until)
+      out.push({
+        name: String(parent),
+        amount: fyo.pesa(String(amount || 0)),
+        on,
+      });
+  }
+  return out.sort((a, b) => a.on - b.on);
+}
+
 async function lookAt(
   fyo: Fyo,
-  { schemaName, name, before, then, live }: Invoice,
+  its: Invoice,
+  opened: number | null,
   only?: string
 ): Promise<OpenAmountOnList | null> {
+  const { schemaName, name, before, then, live } = its;
   const [inv] = (await fyo.db.getAllRaw(schemaName, {
     fields: [
       'party',
@@ -258,13 +317,16 @@ async function lookAt(
       amount: money(one.amount),
     }))
   );
-  // The payment that Frappe Books proposed 0 after. Cancelled, there is nothing
-  // to ask any more.
+  // Finding CK: with v0.4.75 the owner paid here what Frappe Books showed.
+  const here = await postedHere(fyo, its, opened);
+  const lastThen = here.at(-1)?.name ?? then?.last;
+  // The payment that it showed 0 after. Cancelled, there is nothing to ask any
+  // more.
   const tooSmall =
     before && nothing(before)
       ? settledBy.find(
           (one) =>
-            one.schemaName === ModelNameEnum.Payment && one.name === then?.last
+            one.schemaName === ModelNameEnum.Payment && one.name === lastThen
         )
       : undefined;
 
@@ -302,11 +364,17 @@ async function lookAt(
     date: ledgerDateToISO(inv.date) ?? '',
     currency,
     state,
-    shown: show(before ?? live?.shown ?? open),
+    shown: show(
+      here.reduce(
+        (all, { amount }) => all.add(amount),
+        before ?? live?.shown ?? open
+      )
+    ),
     open: show(open),
     over: over && show(over),
     owed: state === 'unclear' ? show(live!.owed) : null,
     asks,
+    postedHere: !!last && here.some((one) => one.name === last.name),
     atNextStart: live?.state === 'provable',
     settledBy: settledBy.map((one) => ({ ...one, amount: show(one.amount) })),
     waiting: waitingPayments
@@ -414,6 +482,7 @@ function wordsOf(
 ): string {
   const { name, party, state, shown, currency } = its;
   const what = `${sale ? 'Invoice' : 'Bill'} ${name}`;
+  const which = `${sale ? 'invoice' : 'bill'} ${name}`;
   const moved = sale ? 'come in' : 'go out';
   const out: string[] = [];
   if (state === 'unclear') {
@@ -443,9 +512,13 @@ function wordsOf(
       );
   } else if (state === 'paidTooMuch') {
     out.push(
-      `${what} is recorded as paid ${say(
-        over!
-      )} too much, because Frappe Books proposed more than was owed.`,
+      its.postedHere
+        ? `Frappe Books showed ${shown} ${currency} open on ${which}, which was too much. After ${
+            last!.name
+          }, posted in Pacioli, it is recorded as paid ${say(over!)} too much.`
+        : `${what} is recorded as paid ${say(
+            over!
+          )} too much, because Frappe Books proposed more than was owed.`,
       other?.isPositive()
         ? `Did ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
             other
@@ -459,11 +532,28 @@ function wordsOf(
             over!
           )}. If less went out, ask your accountant how to correct the payment.`
     );
+  } else if (state === 'paidTooLittle' && its.postedHere) {
+    out.push(
+      `Frappe Books showed ${shown} ${currency} open on ${which}, which was too little. After ${
+        last!.name
+      }, posted in Pacioli, it counted as paid, but ${say(
+        open
+      )} is still open, as its entries and payments say.`
+    );
+    // Where the rest was entered on account, that is all there is to ask.
+    if (!its.onAccount?.entry)
+      out.push(
+        `Did only ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
+          other!
+        )}? Pacioli took no more than was shown then. Compare it with your bank or cash before you ${
+          sale ? `ask ${party} for money` : 'pay'
+        }.`
+      );
   } else {
     out.push(
-      `Frappe Books showed ${shown} ${currency} open on ${what[0].toLowerCase()}${what.slice(
-        1
-      )}. ${say(open)} is open now, as its entries and payments say.`
+      `Frappe Books showed ${shown} ${currency} open on ${which}. ${say(
+        open
+      )} is open now, as its entries and payments say.`
     );
     if (state === 'paidTooLittle')
       out.push(

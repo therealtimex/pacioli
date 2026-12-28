@@ -13382,6 +13382,18 @@ export default language({
       'Faktura {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Faktura zakupu {name} ma zapisaną nadpłatę {over}, bo Frappe Books zaproponował więcej, niż było do zapłaty.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za mało. Po {payment}, zaksięgowanej w Pacioli, faktura uchodziła za zapłaconą, ale według księgowań i płatności do zapłaty pozostaje {open}.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books pokazywał na fakturze {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books pokazywał na fakturze zakupu {name} {shown} do zapłaty, czyli za dużo. Po {payment}, zaksięgowanej w Pacioli, faktura ma zapisaną nadpłatę {over}.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Czy z {payment} wpłynęło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim poprosisz {party} o pieniądze.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Czy z {payment} wyszło tylko {recorded}, czy {other}? Pacioli nie przyjmował wtedy więcej, niż było pokazane. Porównaj to, zanim znów zapłacisz {party}.',
     'openAmounts.unclear.SalesInvoice':
       'Faktura {name} pokazuje {open} do zapłaty, ale jej suma po odjęciu rozliczeń daje {owed}. Pacioli nie wie dlaczego, więc nic nie zmieniono. Kieruj się wyciągiem rozrachunków klienta i pokaż to księgowemu.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -13402,8 +13414,10 @@ export default language({
       'Porównaj jej płatności z wyciągiem bankowym lub kasą: czy cała kwota naprawdę przeszła?',
     'openAmounts.onlyToClear':
       'Część rozliczono inaczej niż płatnością. Czy chodziło o towar lub rabat, czy tylko o zamknięcie faktury? Jeśli tylko o zamknięcie, zapytaj księgowego.',
-    'openAmounts.onAccount.entry':
-      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej ani nie płać więcej.',
+    'openAmounts.onAccount.entry.SalesInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie proś o więcej pieniędzy.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      'Na koncie {party} jest {open} od {date} ({entry}), bez wskazanej faktury. Czy to za tę fakturę? Jeśli tak, poproś agenta o rozliczenie z tej kwoty i nie płać więcej.',
     'openAmounts.onAccount.some':
       'Na koncie {party} jest {amount} bez wskazanej faktury.',
     'openAmounts.withoutParty.SalesInvoice':

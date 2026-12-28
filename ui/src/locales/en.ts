@@ -12797,6 +12797,18 @@ export default language({
       'Invoice {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
     'openAmounts.paidTooMuch.PurchaseInvoice':
       'Bill {name} is recorded as paid {over} too much, because Frappe Books proposed more than was owed.',
+    'openAmounts.paidTooLittleHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooLittleHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too little. After {payment}, posted in Pacioli, it counted as paid, but {open} is still open by its entries and payments.',
+    'openAmounts.paidTooMuchHere.SalesInvoice':
+      'Frappe Books showed {shown} open on invoice {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.paidTooMuchHere.PurchaseInvoice':
+      'Frappe Books showed {shown} open on bill {name}, which was too much. After {payment}, posted in Pacioli, it is recorded as paid {over} too much.',
+    'openAmounts.asks.paidTooLittleHere.SalesInvoice':
+      'Did only {recorded} come in with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you ask {party} for money.',
+    'openAmounts.asks.paidTooLittleHere.PurchaseInvoice':
+      'Did only {recorded} go out with {payment}, or {other}? Pacioli took no more than was shown then. Compare before you pay {party} again.',
     'openAmounts.unclear.SalesInvoice':
       'Invoice {name} shows {open} open, but its total less what settled it leaves {owed}. Pacioli can’t tell why, so nothing has been changed. Go by the customer’s statement, and show this to your accountant.',
     'openAmounts.unclear.PurchaseInvoice':
@@ -12817,8 +12829,10 @@ export default language({
       'Compare its payments with your bank or cash: did all of it move?',
     'openAmounts.onlyToClear':
       'Something other than a payment settled part of it. Was that for goods or a discount, or only to clear the invoice? If only to clear it, ask your accountant.',
-    'openAmounts.onAccount.entry':
+    'openAmounts.onAccount.entry.SalesInvoice':
       '{open} stands on account for {party} since {date} ({entry}). Is it for this invoice? Then ask your agent to settle it from there, and ask for no more money.',
+    'openAmounts.onAccount.entry.PurchaseInvoice':
+      '{open} stands on account for {party} since {date} ({entry}). Is it for this bill? Then ask your agent to settle it from there, and pay no more.',
     'openAmounts.onAccount.some':
       '{party} has {amount} on account that names no invoice.',
     'openAmounts.withoutParty.SalesInvoice':
