@@ -16,6 +16,8 @@
  * request's stored content, never a sum made here.
  */
 import { dimensionRefusalKey } from './dimensions';
+import { discountBody, discountIssue } from './invoiceDiscount';
+import type { DiscountForm } from './invoiceDiscount';
 import { sgGstRefusalWords } from './sgGst';
 import { toUnits, unitsToString } from './money';
 import { isVietnam } from './vatReturn';
@@ -336,6 +338,8 @@ export interface InvoiceForm {
    */
   invoiceSeries?: string;
   invoiceNumber?: string;
+  /** Issue 253: on the whole invoice, before tax; null or missing for none. */
+  discount?: DiscountForm | null;
 }
 
 /** The tool's own name for the invoice's account field. */
@@ -380,6 +384,7 @@ export function newInvoiceForm(today: string): InvoiceForm {
     items: [emptyInvoiceLine()],
     invoiceSeries: '',
     invoiceNumber: '',
+    discount: null,
   };
 }
 
@@ -394,7 +399,7 @@ export function quantityIssue(value: string): string | null {
 }
 
 /** Problems the page can see before saving; empty when it may be sent. */
-export function invoiceIssues(form: InvoiceForm): FormIssue[] {
+export function invoiceIssues(form: InvoiceForm, decimals = 2): FormIssue[] {
   const out: FormIssue[] = [];
   if (!form.party.trim())
     out.push({ field: 'party', key: 'draft.issue.party' });
@@ -436,6 +441,7 @@ export function invoiceIssues(form: InvoiceForm): FormIssue[] {
     const r = l.rate.trim() ? amountIssue(l.rate, 6) : 'draft.issue.rate';
     if (r) out.push({ field: `${at}.rate`, key: r, params: { decimals: 6 } });
   });
+  out.push(...discountIssue(form.discount, invoiceSubtotal(form), decimals));
   return out;
 }
 
@@ -504,6 +510,7 @@ export function invoiceBody(
     ...(side === 'purchase' && form.invoiceNumber?.trim()
       ? { invoiceNumber: form.invoiceNumber.trim() }
       : {}),
+    ...discountBody(form.discount),
   };
 }
 

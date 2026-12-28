@@ -7741,6 +7741,38 @@ export default language({
     'draft.subtotal': 'Quantity × price, before tax: {amount}',
     'draft.taxByCore':
       'Tax and the totals are worked out when you save; you see them before you approve.',
+    'draft.discount.add': 'Add discount',
+    'draft.discount.sales': 'Discount on the whole invoice',
+    'draft.discount.purchase': 'Discount on the whole bill',
+    'draft.discount.as': 'Discount as',
+    'draft.discount.percent': 'Percent',
+    'draft.discount.amount': 'Amount',
+    'draft.discount.remove': 'Remove discount',
+    'draft.discount.help.sales':
+      'Before tax. The tax is worked out on what is left.',
+    'draft.discount.help.purchase':
+      'As the supplier’s invoice takes it off, before VAT. Not a discount for paying early.',
+    'draft.discount.rates':
+      'Your lines have different VAT rates. Compare the VAT with the supplier’s invoice before you approve.',
+    'draft.discount.lines': 'Lines',
+    'draft.discount.off': 'Discount',
+    'draft.discount.offPercent': 'Discount, {percent}%',
+    'draft.discount.left': 'Before tax',
+    'draft.discount.switchedOff':
+      'Discounts are off for this company. Ask your agent to switch them on before adding one.',
+    'draft.discount.noAccount':
+      'There is no account for discounts to post to. Ask your agent to set one before adding one.',
+    'draft.discount.contractor':
+      '{party} is a foreign contractor, and a contractor’s bill can’t take a discount here yet. Give each line its price after the discount.',
+    'draft.discount.salesOnly':
+      'A supplier’s bill can’t take a discount here in this country. Give each line its price after the discount.',
+    'draft.discount.issue.empty': 'Give the discount, or remove it.',
+    'draft.discount.issue.percent':
+      'Give a percentage above 0 and below 100, with at most 4 decimals.',
+    'draft.discount.issue.amount':
+      'Give an amount above 0, in digits only.',
+    'draft.discount.issue.tooLarge':
+      'The discount must be less than the lines before tax, {amount}.',
     'draft.terms': 'Terms (optional)',
     'draft.supplierReference': 'Supplier’s bill number (optional)',
     'draft.supplierReferenceHelp':

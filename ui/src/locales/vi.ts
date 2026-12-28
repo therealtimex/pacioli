@@ -7572,6 +7572,38 @@ export default language({
     'draft.subtotal': 'Số lượng × đơn giá, chưa thuế: {amount}',
     'draft.taxByCore':
       'Thuế và tổng tiền được tính khi lưu; bạn xem lại trước khi duyệt.',
+    'draft.discount.add': 'Thêm chiết khấu',
+    'draft.discount.sales': 'Chiết khấu trên cả hóa đơn',
+    'draft.discount.purchase': 'Chiết khấu thương mại trên cả hóa đơn',
+    'draft.discount.as': 'Chiết khấu theo',
+    'draft.discount.percent': 'Phần trăm',
+    'draft.discount.amount': 'Số tiền',
+    'draft.discount.remove': 'Bỏ chiết khấu',
+    'draft.discount.help.sales':
+      'Trước thuế. Thuế được tính trên số còn lại.',
+    'draft.discount.help.purchase':
+      'Theo khoản nhà cung cấp trừ trên hóa đơn, trước thuế GTGT. Không phải chiết khấu do thanh toán sớm.',
+    'draft.discount.rates':
+      'Các dòng có thuế suất GTGT khác nhau. Hãy so tiền thuế GTGT với hóa đơn của nhà cung cấp trước khi duyệt.',
+    'draft.discount.lines': 'Các dòng',
+    'draft.discount.off': 'Chiết khấu',
+    'draft.discount.offPercent': 'Chiết khấu {percent}%',
+    'draft.discount.left': 'Chưa thuế',
+    'draft.discount.switchedOff':
+      'Công ty này đang tắt chiết khấu. Hãy yêu cầu agent bật lên trước khi thêm.',
+    'draft.discount.noAccount':
+      'Chưa có tài khoản để ghi chiết khấu. Hãy yêu cầu agent đặt tài khoản trước khi thêm.',
+    'draft.discount.contractor':
+      '{party} là nhà thầu nước ngoài, và hóa đơn của nhà thầu chưa nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
+    'draft.discount.salesOnly':
+      'Ở quốc gia này, hóa đơn của nhà cung cấp không nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
+    'draft.discount.issue.empty': 'Hãy nhập chiết khấu, hoặc bỏ đi.',
+    'draft.discount.issue.percent':
+      'Hãy nhập phần trăm lớn hơn 0 và nhỏ hơn 100, tối đa 4 chữ số thập phân.',
+    'draft.discount.issue.amount':
+      'Hãy nhập số tiền lớn hơn 0, chỉ gồm chữ số.',
+    'draft.discount.issue.tooLarge':
+      'Chiết khấu phải nhỏ hơn tiền các dòng chưa thuế, {amount}.',
     'draft.terms': 'Điều khoản (không bắt buộc)',
     'draft.supplierReference': 'Số hóa đơn của nhà cung cấp (không bắt buộc)',
     'draft.supplierReferenceHelp':

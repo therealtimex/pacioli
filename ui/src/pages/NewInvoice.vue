@@ -35,7 +35,8 @@ import {
 import { ApiError } from '../lib/api';
 import { pickerOptions, readDimensions } from '../lib/dimensions';
 import { session, t } from '../lib/session';
-import { amt, today as localToday } from '../lib/format';
+import { amt, decimalsFor, today as localToday } from '../lib/format';
+import { withDiscountWords } from '../lib/invoiceDiscount';
 import { api, handleError, token } from '../lib/useApi';
 import { useBackLink } from '../lib/backLink';
 import { accountWords } from '../lib/ownerWords';
@@ -54,6 +55,7 @@ import OwnDraftActions from '../components/OwnDraftActions.vue';
 import FilePicks from '../components/FilePicks.vue';
 import SavedDraftFiles from '../components/SavedDraftFiles.vue';
 import type { FileChip } from '../lib/sources';
+import InvoiceDiscountField from '../components/InvoiceDiscountField.vue';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
 import {
@@ -112,6 +114,25 @@ const taxes = computed(() =>
 const taxLabel = (name: string) =>
   isSingapore(session.companyView?.country) ? sgGstLabel(name, t) : name;
 const subtotal = computed(() => invoiceSubtotal(form.value));
+/** Issue 253: on a sale anywhere, on a supplier's bill in Vietnam. */
+const offersDiscount = computed(
+  () => props.side === 'sales' || isVietnam(session.companyView?.country)
+);
+const hasRates = computed(
+  () => new Set(sentItems(form.value).map((i) => form.value.items[i].tax)).size > 1
+);
+const discountIssueText = computed(() => {
+  const i = issueAt('discount');
+  // An amount among its words is the lines' total: as money.
+  return i?.params?.amount !== undefined
+    ? t(i.key ?? '', { amount: amt(i.params.amount, currency.value) })
+    : issueText(i);
+});
+// Said of a discount that is no longer there, or is another one now.
+watch(
+  () => form.value.discount,
+  () => (issues.value = issues.value.filter((x) => x.field !== 'discount'))
+);
 /** Issue 381: what a bill's line can post to instead of its item's account. */
 const assetAccounts = computed(() =>
   props.side === 'purchase'
@@ -159,7 +180,7 @@ const issueText = (i: FormIssue | undefined) =>
 const formIssues = computed(() =>
   issues.value.filter(
     (i) =>
-      !/^(party|date|receivableAccount|payableAccount|items\[)/.test(i.field) &&
+      !/^(party|date|receivableAccount|payableAccount|items\[|discount$)/.test(i.field) &&
       !(vatInvoice.value && /^invoice(Series|Number)$/.test(i.field))
   )
 );
@@ -269,7 +290,7 @@ async function focusFirstIssue() {
 
 async function save() {
   refused.value = '';
-  issues.value = invoiceIssues(form.value);
+  issues.value = invoiceIssues(form.value, decimalsFor(currency.value));
   if (issues.value.length) return focusFirstIssue();
   saving.value = true;
   try {
@@ -319,7 +340,10 @@ async function save() {
       );
       // ui r176 (agent r222): a line's refusal in the owner's words by its
       // code; the core-added free line once, at the top.
-      issues.value = withLineWords(issues.value);
+      issues.value = withDiscountWords(
+        withLineWords(issues.value),
+        form.value.party
+      );
       // ui r174 (#90): a restriction refusal on a line, at its picker.
       const one = issues.value.length === 1 ? issues.value[0] : undefined;
       const line = one
@@ -779,15 +803,33 @@ const { back } = useBackLink(() => ({
               >
             </div>
           </fieldset>
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="inv-add"
-            @click="addLine"
+          <div class="flex flex-wrap items-start gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              data-test="inv-add"
+              @click="addLine"
+            >
+              {{ t('draft.addLine') }}
+            </Button>
+            <InvoiceDiscountField
+              v-if="offersDiscount"
+              :model-value="form.discount ?? null"
+              :side="side"
+              :party="form.party"
+              :lines="subtotal"
+              :currency="currency"
+              :has-rates="hasRates"
+              :issue="discountIssueText"
+              @update:model-value="form.discount = $event"
+            />
+          </div>
+          <p
+            v-if="!form.discount"
+            class="tnum font-medium"
+            role="status"
+            data-test="inv-subtotal"
           >
-            {{ t('draft.addLine') }}
-          </Button>
-          <p class="tnum font-medium" role="status" data-test="inv-subtotal">
             {{ t('draft.subtotal', { amount: amt(subtotal, currency) }) }}
           </p>
           <HelpText>{{ t('draft.taxByCore') }}</HelpText>

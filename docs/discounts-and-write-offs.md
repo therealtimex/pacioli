@@ -13,6 +13,8 @@ Two kinds of document have been handled by Pacioli for a while, but until issue 
    - `create_draft_payment` takes `writeoff`, part of `amount`.
    - `update_accounting_settings` sets the `writeOffAccount`.
 
+   The owner's New invoice page has the same discount, by "Add discount" (issue 253): on a sale in every country, on a supplier's bill in Vietnam. It sends what the tools take, and the same refusals apply.
+
    See `agent-tools/README.md` for each tool, and `agent-tools/JOURNAL_RECIPES.md` §9a for writing off what is owed when no money moves.
 
 2. **Before that, from files made in Frappe Books.** Its invoice and payment forms had both fields, so books brought over from it can hold them. This includes discounts after tax (`discountAfterTax`).

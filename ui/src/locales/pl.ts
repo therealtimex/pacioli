@@ -8155,6 +8155,37 @@ export default language({
     'draft.subtotal': 'Ilość × cena, przed podatkiem: {amount}',
     'draft.taxByCore':
       'Podatek i sumy są wyliczane przy zapisie; zobaczysz je przed zatwierdzeniem.',
+    'draft.discount.add': 'Dodaj rabat',
+    'draft.discount.sales': 'Rabat na całą fakturę',
+    'draft.discount.purchase': 'Rabat na całą fakturę dostawcy',
+    'draft.discount.as': 'Rabat jako',
+    'draft.discount.percent': 'Procent',
+    'draft.discount.amount': 'Kwota',
+    'draft.discount.remove': 'Usuń rabat',
+    'draft.discount.help.sales':
+      'Przed podatkiem. Podatek jest liczony od tego, co zostaje.',
+    'draft.discount.help.purchase':
+      'Tak jak odejmuje go faktura dostawcy, przed VAT. To nie skonto za wcześniejszą zapłatę.',
+    'draft.discount.rates':
+      'Pozycje mają różne stawki VAT. Porównaj VAT z fakturą dostawcy, zanim zatwierdzisz.',
+    'draft.discount.lines': 'Pozycje',
+    'draft.discount.off': 'Rabat',
+    'draft.discount.offPercent': 'Rabat {percent}%',
+    'draft.discount.left': 'Przed podatkiem',
+    'draft.discount.switchedOff':
+      'Rabaty są w tej firmie wyłączone. Poproś agenta o ich włączenie, zanim dodasz rabat.',
+    'draft.discount.noAccount':
+      'Nie ma konta, na które księgować rabaty. Poproś agenta o jego ustawienie, zanim dodasz rabat.',
+    'draft.discount.contractor':
+      '{party} to zagraniczny wykonawca, a jego faktura nie może tu jeszcze mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
+    'draft.discount.salesOnly':
+      'W tym kraju faktura dostawcy nie może tu mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
+    'draft.discount.issue.empty': 'Podaj rabat albo go usuń.',
+    'draft.discount.issue.percent':
+      'Podaj procent powyżej 0 i poniżej 100, z najwyżej 4 miejscami po przecinku.',
+    'draft.discount.issue.amount': 'Podaj kwotę powyżej 0, samymi cyframi.',
+    'draft.discount.issue.tooLarge':
+      'Rabat musi być mniejszy niż pozycje przed podatkiem, {amount}.',
     'draft.terms': 'Warunki (opcjonalnie)',
     'draft.supplierReference': 'Numer faktury dostawcy (opcjonalnie)',
     'draft.supplierReferenceHelp':
