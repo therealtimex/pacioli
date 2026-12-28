@@ -6662,6 +6662,10 @@ export default language({
     'vat.noVat.purchase':
       'The lines of these bills have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Bills from Frappe Books with a discount after tax can be like this. This list changes no figure for it. Look at each supplier’s invoice: if it has VAT, ask your accountant whether and how you can still deduct it. Cancel nothing before that.',
     'vat.accounts': 'VAT read from {accounts}',
+    'vat.noAccount.sales': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on sales from the account with the number 33311, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
+    'vat.noAccount.purchase': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on purchases from the account with the number 1331, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
+    'vat.noAccount.books': 'See the accounts in the trial balance',
+    'vat.elsewhere': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list or file the return. If it is, it has to be added to both.",
     'vat.inCostAll': 'This company can’t deduct this VAT. It is in the cost.',
     'vat.inCostSome': 'This company can’t deduct {amount} of this VAT. It is in the cost.',
     'vat.inCostRow': 'in the cost',

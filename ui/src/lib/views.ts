@@ -667,6 +667,12 @@ export interface VatListView {
   noVatPosted?: { note: string; invoices: string[] };
   /** Issue 403: declared imports, which no invoice on the list has. */
   imports?: ListedImports;
+  /** Tax on an account the list doesn't read: in none of its figures. */
+  vatElsewhere?: {
+    note: string;
+    vat: string;
+    invoices: { invoice: string; account: string; vat: string }[];
+  };
 }
 
 export interface AgentAction {

@@ -107,6 +107,13 @@ export interface VatListInput {
   books?: boolean;
   /** Internal: only these invoices. */
   only?: Set<string>;
+  /**
+   * For the lists: whether a tax on this account can be VAT though the list
+   * doesn't read it, such as one without a number in a file from Frappe Books.
+   * It is then named in `unread`, and isn't part of the amount before tax. The
+   * return names such invoices by its own codes.
+   */
+  mayBeVat?: (account: string) => Promise<boolean>;
 }
 
 export interface VatListRow {
@@ -192,6 +199,12 @@ export interface OtherInputVat {
   held?: true;
 }
 
+export interface UnreadTax {
+  invoice: string;
+  account: string;
+  vat: string;
+}
+
 export interface VatListTotal {
   rate: string;
   invoices: number;
@@ -236,6 +249,8 @@ export interface VatListResult {
    * cost, nor, `asBefore`, on an account that list doesn't read.
    */
   importVat?: { invoice: string; vat: string }[];
+  /** `mayBeVat`: tax on accounts that `vat` isn't read from. */
+  unread?: UnreadTax[];
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -404,6 +419,7 @@ export async function getVatInvoiceList(
   let selfPaid = zero();
   const selfOwed: SelfOwedVat[] = [];
   const importVat: { invoice: string; vat: string }[] = [];
+  const unread: UnreadTax[] = [];
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
   const totals = new Map<
@@ -511,6 +527,7 @@ export async function getVatInvoiceList(
     // Issue 296: a sale's VAT held until it is paid is VAT of the sale.
     let held: true | undefined;
     let heldVat = zero();
+    const readHere = new Set(vatAccounts);
     for (const { account, amount } of (await heldVatOf?.(
       invoice,
       record,
@@ -520,6 +537,7 @@ export async function getVatInvoiceList(
       vat = vat.add(amount);
       heldVat = heldVat.add(amount);
       heldOn.add(account);
+      readHere.add(account);
       held = true;
     }
     // Issue 291: the bill's VAT on 1332, or held until it is paid; and the
@@ -529,6 +547,7 @@ export async function getVatInvoiceList(
       const other = await otherVatOf(invoice, record, ledger, figure);
       for (const { account, amount, held } of other.vat) {
         vat = vat.add(amount);
+        readHere.add(account);
         // Issue 287: a row that stayed as before on a bill in the cost isn't
         // in [24], so it isn't named as VAT that is.
         if (!vatInCost)
@@ -591,7 +610,24 @@ export async function getVatInvoiceList(
       if (!own.isZero())
         importVat.push({ invoice: record.name, vat: out(own) });
     }
-    const net = gross.sub(vat).add(owed);
+    const elsewhere =
+      input.mayBeVat && !vatInCost
+        ? await unreadTaxesOf(
+            fyo,
+            invoice,
+            record,
+            ledger,
+            figure,
+            async (account) =>
+              !readHere.has(account) && (await input.mayBeVat!(account))
+          )
+        : new Map<string, Money>();
+    for (const [account, amount] of elsewhere)
+      unread.push({ invoice: record.name, account, vat: out(amount) });
+    const net = [...elsewhere.values()].reduce(
+      (n, amount) => n.sub(amount),
+      gross.sub(vat).add(owed)
+    );
     if (vatInCost) {
       inCost.invoices += 1;
       inCost.net = inCost.net.add(net);
@@ -605,7 +641,8 @@ export async function getVatInvoiceList(
       ownCategory,
       onInputVat,
       !now,
-      sales && now ? vatAccounts : undefined
+      sales && now ? vatAccounts : undefined,
+      elsewhere
     );
     // Issue 289 (verifier): a sale's line whose VAT went to 1331 keeps it
     // apart, so the sale's other lines are what they are. On Pacioli's own
@@ -746,6 +783,7 @@ export async function getVatInvoiceList(
     ...(selfPaid.isZero() ? {} : { selfPaid: out(selfPaid) }),
     ...(selfOwed.length ? { selfOwed } : {}),
     ...(importVat.length ? { importVat } : {}),
+    ...(unread.length ? { unread } : {}),
     ...(vnd
       ? {
           vndFrom: {
@@ -854,6 +892,41 @@ function inListMoney(
           )
         );
   };
+}
+
+/**
+ * An invoice's taxes on the accounts that `isUnread` says, as posted: below
+ * zero on a note, and never a row the company owes itself or withholds.
+ */
+async function unreadTaxesOf(
+  fyo: Fyo,
+  invoice: Invoice,
+  record: InvoiceRecord,
+  ledger: LedgerSides,
+  figure: DocumentVnd | undefined,
+  isUnread: (account: string) => Promise<boolean>
+): Promise<Map<string, Money>> {
+  const inList = inListMoney(fyo, movementOf(fyo, ledger), record, figure);
+  const posted = invoice.isMultiCurrency
+    ? foreignBaseAmounts(invoice).taxes
+    : null;
+  const taxes = new Map<string, Money>();
+  for (const [j, row] of ((invoice.taxes ?? []) as Doc[]).entries()) {
+    const account = String(row.account);
+    if (!(Number(row.rate) > 0) || !(await isUnread(account))) continue;
+    const amount =
+      posted?.[j] ?? inBooks(row.amount as Money, record.exchangeRate || 1);
+    if (!amount.isZero())
+      taxes.set(account, (taxes.get(account) ?? fyo.pesa(0)).add(amount));
+  }
+  // A sale credits them.
+  const sales = invoice.schemaName === ModelNameEnum.SalesInvoice;
+  for (const [account, amount] of taxes)
+    taxes.set(
+      account,
+      sales ? inList(account, amount.neg()).neg() : inList(account, amount)
+    );
+  return taxes;
 }
 
 /**
@@ -1167,7 +1240,9 @@ async function categoryParts(
    * A sale's accounts for VAT: a charge that isn't VAT (it goes to none of
    * them, now or on payment) stays with its line (issue 299).
    */
-  vatOn?: Set<string>
+  vatOn?: Set<string>,
+  /** Accounts whose tax is in neither figure (VatListInput.mayBeVat). */
+  elsewhere?: Map<string, unknown>
 ): Promise<Part[]> {
   const rate = vndRate ?? record.exchangeRate ?? 1;
   const convert = (m: Money) =>
@@ -1210,6 +1285,7 @@ async function categoryParts(
         }
 
         const { account, payment_account: later } = taxItem.details;
+        if (elsewhere?.has(account) && taxItem.details.rate > 0) continue;
         const at = rowKey(account, taxItem.details.rate);
         partsOf.set(at, (partsOf.get(at) ?? new Set()).add(key));
         if (

@@ -28,7 +28,12 @@
 import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { taxSideOf, wrongAccountOf } from 'models/baseModels/Tax/taxSide';
+import {
+  accountSideOf,
+  taxSideOf,
+  wrongAccountOf,
+} from 'models/baseModels/Tax/taxSide';
+import { calendarDateString } from 'models/posting/postingContent';
 import { ownCutTemplates } from 'models/regionalModels/vn/ownSalesTax';
 import { vatCutDay, vatCutSpans } from 'models/regionalModels/vn/vatCut';
 import { refKey } from 'models/regionalModels/vn/vndFigures';
@@ -197,6 +202,46 @@ async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
     at = row?.parentAccount ?? '';
   }
   return false;
+}
+
+/** A tax on this account can be VAT, and its number doesn't say which side's. */
+export const mayBeVat = async (fyo: Fyo, account: string): Promise<boolean> =>
+  (await accountSideOf(fyo, account)) === null &&
+  !(await isNotVat(fyo, account));
+
+/**
+ * The accounts that tax templates post to and that can be VAT, though nothing
+ * says so by number, with money on them at the end of `asOf` (debit less
+ * credit). Not those in `read`.
+ */
+export async function unreadTaxAccounts(
+  fyo: Fyo,
+  asOf: string,
+  read: Set<string>
+): Promise<{ account: string; balance: Units }[]> {
+  const details = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['account', 'payment_account', 'rate'],
+  })) as { account: string; payment_account?: string | null; rate: unknown }[];
+  const accounts = new Set(
+    details
+      // One that is held until payment is read where it moves to.
+      .filter((d) => Number(d.rate) > 0 && !read.has(d.payment_account ?? ''))
+      .map((d) => d.account)
+  );
+  const out: { account: string; balance: Units }[] = [];
+  for (const account of [...accounts].sort()) {
+    if (!account || read.has(account) || !(await mayBeVat(fyo, account)))
+      continue;
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['date', 'debit', 'credit'],
+      filters: { account, reverted: false },
+    })) as { date: string; debit: unknown; credit: unknown }[];
+    const balance = rows
+      .filter((r) => (calendarDateString(r.date) ?? '') <= asOf)
+      .reduce((n, r) => n + u(r.debit) - u(r.credit), ZERO);
+    if (balance !== ZERO) out.push({ account, balance });
+  }
+  return out;
 }
 
 /** What a template does to the return on this side of the books; null: fine. */

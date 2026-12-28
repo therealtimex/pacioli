@@ -193,6 +193,9 @@ const VAT_LISTS: Record<string, Said> = {
   noVatPosted: [LIST_PAGE, 't(`vat.noVat.${kind}`)'],
   'noVatPosted.note': [LIST_PAGE, 't(`vat.noVat.${kind}`)'],
   '...vatMethodNotSaved': [LIST_PAGE, '<VatMethodNote'],
+  unread: 'named by `vatElsewhere`',
+  vatElsewhere: [LIST_PAGE, 'data-test="vat-elsewhere"'],
+  'vatElsewhere.note': [LIST_PAGE, 'data-test="vat-elsewhere"'],
 };
 
 function check(

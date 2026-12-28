@@ -7023,6 +7023,10 @@ export default language({
     'vat.noVat.purchase':
       'Pozycje tych faktur zakupu mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta lista nie zmienia z tego powodu żadnej kwoty. Sprawdź fakturę każdego dostawcy: jeśli jest na niej VAT, zapytaj księgowego, czy i jak można go jeszcze odliczyć. Do tego czasu niczego nie anuluj.',
     'vat.accounts': 'VAT odczytany z {accounts}',
+    'vat.noAccount.sales': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od sprzedaży z konta o numerze 33311, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
+    'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
+    'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
+    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, trzeba ją dodać do obu.',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
     'vat.inCostSome': 'Firma nie odlicza {amount} z tego VAT. Ta kwota jest ujęta w koszcie.',
     'vat.inCostRow': 'w koszcie',

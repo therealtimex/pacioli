@@ -15,16 +15,20 @@
  * "vat-list"` read them).
  */
 import { ValidationError } from 'fyo/utils/errors';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { INPUT_VAT_ACCOUNT, OUTPUT_VAT_ACCOUNT } from 'regional/vn';
 import {
   TrialBalanceAmounts,
   TrialBalanceRow,
   getTrialBalanceTT133,
 } from 'reports/vn/trialBalanceTT133';
 import {
+  UnreadTax,
   VatListRow,
   getVatInvoiceList,
   VatVndMissingError,
 } from 'reports/vn/vatInvoiceList';
+import { formatUnits, parseUnits, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { LEFTOVER_NOTE, leftoversInReport } from '../leftoverDiscounts';
 import { NO_VAT_POSTED_NOTE, noVatPosted } from '../noVatPosted';
@@ -35,6 +39,10 @@ import { listedImports } from '../vat/customsList';
 import type { ListedImports } from '../viewTypes';
 import { filedReturns } from '../vat/filedReturns';
 import { vatMethodNotSaved } from '../vatMethod';
+import { mayBeVat } from '../vatReturnSides';
+
+/** The refusal's reason; the page has its own words for it. */
+export const VAT_LIST_NO_ACCOUNT = 'VAT_LIST_NO_ACCOUNT';
 
 const format = s.optional(
   s.enum(
@@ -206,6 +214,42 @@ const RATE_TITLE: Record<string, string> = {
 };
 
 /**
+ * A Vietnamese company whose chart has no VAT account by its number (a file
+ * from Frappe Books), with tax on these invoices: every VAT of the list would
+ * read 0 while the books have it. The VAT return refuses there too.
+ */
+function refuseWithoutVatAccount(
+  kind: 'sales' | 'purchase',
+  accounts: string[],
+  unread: UnreadTax[]
+): void {
+  if (accounts.length || !unread.length) return;
+  const account = kind === 'sales' ? OUTPUT_VAT_ACCOUNT : INPUT_VAT_ACCOUNT;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `Pacioli reads this list's VAT from the account with the number ${account}, and this company's chart has none. A number that is only part of an account's name doesn't count. So there is no list, instead of one with VAT 0. The books have tax for these invoices, on ${[
+      ...new Set(unread.map((r) => r.account)),
+    ].join(
+      ', '
+    )}: read it there (get_trial_balance, get_general_ledger) and tell the Human. A new account with the number doesn't move what is posted. The VAT return 01/GTGT refuses this company for the same reason.`,
+    { field: 'kind', reason: VAT_LIST_NO_ACCOUNT, account }
+  );
+}
+
+/** Tax on an account that the list doesn't read: named, in neither column. */
+const vatElsewhereNote = (accounts: string[]) =>
+  `These invoices have tax on ${accounts.join(
+    ', '
+  )}, and this list doesn't read VAT from there: it finds the VAT accounts by their number. That tax is in none of the list's figures: not in the VAT, and not in the amount before tax. A number that is only part of an account's name doesn't count. Tell the Human the invoices and the amounts, and have the accountant say whether it is VAT, before the list is used or the return is filed. Don't cancel or correct one before that.`;
+const VAT_ELSEWHERE_CSV = (rows: UnreadTax[]) =>
+  rows
+    .map(
+      (r) =>
+        `Chưa gồm thuế ${vnNumber(r.vat)} hạch toán ở tài khoản "${r.account}"`
+    )
+    .join('. ');
+
+/**
  * Issue 403: below the bills. With the numbers and days in the description:
  * the import of such a list reads a row with a number or a day as a bill.
  */
@@ -242,7 +286,7 @@ export const getVatInvoiceListTool: ReadTool = {
   name: 'get_vat_invoice_list',
   kind: 'read',
   description:
-    'For a Vietnamese company keeping its books in another currency, this list is in VND from each invoice (as entered in VND, otherwise at its recorded VND rate); missing rates refuse the list with VND_RATE_MISSING and the invoices to complete with set_vnd_rates. vndFrom.documents names sources and changed rate history. On VND books the ledger figures are unchanged. Bảng kê hóa đơn bán ra (kind "sales") or mua vào ("purchase") for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled invoice and VAT category on it (10, 8, 5, 0, KCT, KKKNT; none for lines with no VAT template; a sale on a template the company made itself with one row at 10, 8 or 5 % on 33311 is at that rate, with `ownTemplate` naming it, and any other such template is listed by its name), with series, number, invoice date, party and tax code; a supplier\'s invoice entered in parts (issue 340) has a row for each of its bills, and `invoices` counts the bills; credit and debit notes count negative (isReturn). `vat` is the invoice\'s movement on the side\'s VAT account (33311 for sales, 1331 for purchases) and `net` its movement on the party account less `vat`, so the totals equal the ledger exactly; a purchase whose VAT the company couldn\'t deduct (issue 287: posted to its cost, nothing on 133 or held for it) is listed with the VAT its supplier printed and `vatInCost` true, and the result\'s `vatInCost` { invoices, net, vat } adds those up: leave it out when comparing `total.vat` with 1331; `vatMethodNotSaved` (purchases): the owner hasn\'t saved the VAT method: ask them once, as its message says; an invoice with several rates has its posted VAT split by category from its lines. A rate whose stated VAT has a foreign basis gives it as `foreignBasis` { currency, foreignNet, exchangeRate }. `noVatPosted` { note, invoices } (issue 133): their lines have a VAT rate and the books have no VAT for them; tell the Human the note, change nothing. `byRate` and `total` give invoices, net and VAT. `imports` (purchases, issue 403), only with customs declarations: `rows` by VAT slip { declaration, slip, day, period (the return it is on), net, vat }, `onBills` what the bills listed have for the same goods, and `total`, the list with the imports and without `onBills`: for a whole filing period that is [23] and [24] of the return, except the VAT withheld for foreign contractors. `rows`, `byRate` and the list’s own `total` are bills only. format "csv" gives the rows grouped by rate in the Bảng kê columns (STT, series, number, date, tax code, name, description, net, rate as a fraction, VAT, currency, note), as the vat-list import reads them; a foreign basis is written in the description as "1,25 EUR * Tỷ giá 27.000 VND/EUR".',
+    'For a Vietnamese company keeping its books in another currency, this list is in VND from each invoice (as entered in VND, otherwise at its recorded VND rate); missing rates refuse the list with VND_RATE_MISSING and the invoices to complete with set_vnd_rates. A Vietnamese company whose chart has no account with the number 33311 (sales) or 1331 (purchases) is refused with VAT_LIST_NO_ACCOUNT when its invoices have tax: that tax is on an account without the number. `vatElsewhere` { note, vat, invoices: [{ invoice, account, vat }] }: invoices with tax on an account that this list does not read; it is in no figure here, neither VAT nor net; tell the Human the note, change nothing. vndFrom.documents names sources and changed rate history. On VND books the ledger figures are unchanged. Bảng kê hóa đơn bán ra (kind "sales") or mua vào ("purchase") for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled invoice and VAT category on it (10, 8, 5, 0, KCT, KKKNT; none for lines with no VAT template; a sale on a template the company made itself with one row at 10, 8 or 5 % on 33311 is at that rate, with `ownTemplate` naming it, and any other such template is listed by its name), with series, number, invoice date, party and tax code; a supplier\'s invoice entered in parts (issue 340) has a row for each of its bills, and `invoices` counts the bills; credit and debit notes count negative (isReturn). `vat` is the invoice\'s movement on the side\'s VAT account (33311 for sales, 1331 for purchases) and `net` its movement on the party account less `vat`, so the totals equal the ledger exactly; a purchase whose VAT the company couldn\'t deduct (issue 287: posted to its cost, nothing on 133 or held for it) is listed with the VAT its supplier printed and `vatInCost` true, and the result\'s `vatInCost` { invoices, net, vat } adds those up: leave it out when comparing `total.vat` with 1331; `vatMethodNotSaved` (purchases): the owner hasn\'t saved the VAT method: ask them once, as its message says; an invoice with several rates has its posted VAT split by category from its lines. A rate whose stated VAT has a foreign basis gives it as `foreignBasis` { currency, foreignNet, exchangeRate }. `noVatPosted` { note, invoices } (issue 133): their lines have a VAT rate and the books have no VAT for them; tell the Human the note, change nothing. `byRate` and `total` give invoices, net and VAT. `imports` (purchases, issue 403), only with customs declarations: `rows` by VAT slip { declaration, slip, day, period (the return it is on), net, vat }, `onBills` what the bills listed have for the same goods, and `total`, the list with the imports and without `onBills`: for a whole filing period that is [23] and [24] of the return, except the VAT withheld for foreign contractors. `rows`, `byRate` and the list’s own `total` are bills only. format "csv" gives the rows grouped by rate in the Bảng kê columns (STT, series, number, date, tax code, name, description, net, rate as a fraction, VAT, currency, note), as the vat-list import reads them; a foreign basis is written in the description as "1,25 EUR * Tỷ giá 27.000 VND/EUR".',
   input: listInput,
   async run(ctx, args: InferShape<typeof listInput.shape>) {
     checkDates(args.fromDate, args.toDate);
@@ -251,14 +295,20 @@ export const getVatInvoiceListTool: ReadTool = {
       selfOwed: _,
       splitAnew: __,
       importVat: ___,
+      unread = [],
       ...list
     } = await core(() =>
       getVatInvoiceList(ctx.fyo, {
         kind: args.kind,
         fromDate: args.fromDate,
         toDate: args.toDate,
+        ...(isVietnamCompany(ctx.fyo)
+          ? { mayBeVat: (account: string) => mayBeVat(ctx.fyo, account) }
+          : {}),
       })
     );
+    refuseWithoutVatAccount(args.kind, list.vatAccounts, unread);
+    const elsewhere = [...new Set(unread.map((r) => r.account))];
     // Issue 258: 8 % invoices dated after the rate ended, by name.
     const afterCut = await vatCutListed(ctx.fyo, args.kind, list.rows);
     // Issue 388: invoices whose sums at each rate are wrong, by name.
@@ -280,6 +330,17 @@ export const getVatInvoiceListTool: ReadTool = {
           )
         : undefined;
     const cut = {
+      ...(unread.length
+        ? {
+            vatElsewhere: {
+              note: vatElsewhereNote(elsewhere),
+              vat: formatUnits(
+                unread.reduce((n, r) => n + (parseUnits(r.vat) ?? ZERO), ZERO)
+              ),
+              invoices: unread,
+            },
+          }
+        : {}),
       ...(imports ? { imports } : {}),
       ...(afterCut.length
         ? { vatCut: { note: VAT_CUT_LISTED_NOTE, invoices: afterCut } }
@@ -336,6 +397,9 @@ export const getVatInvoiceListTool: ReadTool = {
     ];
     let n = 0;
     const byRate = new Map<string, VatListRow[]>();
+    const apart = new Map<string, UnreadTax[]>();
+    for (const r of unread)
+      apart.set(r.invoice, [...(apart.get(r.invoice) ?? []), r]);
     for (const r of list.rows) {
       byRate.set(r.rate, [...(byRate.get(r.rate) ?? []), r]);
     }
@@ -371,7 +435,11 @@ export const getVatInvoiceListTool: ReadTool = {
               r.isReturn
                 ? `Hàng ${sales ? 'bán' : 'mua'} trả lại (${r.invoice})`
                 : r.invoice
-            }${r.vatInCost ? `. ${VAT_IN_COST_CSV}` : ''}`,
+            }${r.vatInCost ? `. ${VAT_IN_COST_CSV}` : ''}${
+              apart.has(r.invoice)
+                ? `. ${VAT_ELSEWHERE_CSV(apart.get(r.invoice)!)}`
+                : ''
+            }`,
           ])
         );
       }

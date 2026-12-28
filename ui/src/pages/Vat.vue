@@ -33,6 +33,7 @@ import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
+import { reasonOf } from '../lib/booksCheck';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import { useListPage, withoutPage } from '../lib/listPage';
@@ -64,16 +65,31 @@ const emptyKey = computed(() =>
   kind.value === 'sales' ? 'vat.emptySales' : 'vat.emptyPurchase'
 );
 
+/**
+ * `noAccount`: the view refuses a list for a chart with no VAT account by its
+ * number (a file from Frappe Books), where every VAT would read 0.
+ */
 const vat = useLoad(
-  async () =>
-    (
-      await api.view<{ vatInvoices: VatListView }>(token(), 'vat-invoices', {
-        kind: kind.value,
-        from: period.value.from,
-        to: period.value.to,
-      })
-    ).vatInvoices
+  async (): Promise<{ list: VatListView | null; noAccount: boolean }> => {
+    try {
+      const { vatInvoices } = await api.view<{ vatInvoices: VatListView }>(
+        token(),
+        'vat-invoices',
+        {
+          kind: kind.value,
+          from: period.value.from,
+          to: period.value.to,
+        }
+      );
+      return { list: vatInvoices, noAccount: false };
+    } catch (err) {
+      if (reasonOf(err) !== 'VAT_LIST_NO_ACCOUNT') throw err;
+      return { list: null, noAccount: true };
+    }
+  }
 );
+const vatList = computed(() => vat.data.value?.list ?? null);
+const noAccount = computed(() => !!vat.data.value?.noAccount);
 // Task vp1: another kind starts at page 1.
 function setKind(k: 'sales' | 'purchase') {
   void router.replace({ query: withoutPage({ ...route.query, kind: k }) });
@@ -84,17 +100,17 @@ const {
   shown,
   total: lines,
 } = useListPage(
-  () => vat.data.value?.rows ?? [],
+  () => vatList.value?.rows ?? [],
   '#vat-list',
   INVOICE_PAGE_SIZE
 );
 const countWords = computed(() =>
-  invoiceCountWords(lines.value, vat.data.value?.total.invoices ?? 0, tn)
+  invoiceCountWords(lines.value, vatList.value?.total.invoices ?? 0, tn)
 );
 const block = computed(() =>
   reportState(
     { data: vat.data.value, error: vat.error.value },
-    !!vat.data.value && !vat.data.value.rows.length && !vat.data.value.imports
+    !!vatList.value && !vatList.value.rows.length && !vatList.value.imports
   )
 );
 /** A number is a percentage; "none" (no VAT template) in words (task vp1). */
@@ -103,9 +119,18 @@ const rate = (r: string) =>
 
 /** issue 287: purchases whose VAT is in the cost: every one, some or none. */
 const inCost = computed(() => {
-  const list = vat.data.value;
+  const list = vatList.value;
   if (!list?.vatInCost) return null;
   return list.vatInCost.invoices === list.total.invoices ? 'all' : 'some';
+});
+
+/** Each account with its tax: "33311 - ... (100,000)". */
+const elsewhereWords = computed(() => {
+  const rows = vatList.value?.vatElsewhere?.invoices ?? [];
+  return t('vat.elsewhere', {
+    accounts: [...new Set(rows.map((r) => r.account))].join(', '),
+    amount: amt(vatList.value?.vatElsewhere?.vat),
+  });
 });
 
 onMounted(vat.load);
@@ -136,10 +161,25 @@ watch([kind, period], () => void vat.load());
       "
       :label="t('vat.title')"
       id-base="vat-kind"
-      :controls="block === 'ready' ? 'vat-panel' : undefined"
+      :controls="block === 'ready' && !noAccount ? 'vat-panel' : undefined"
       @update:model-value="(k) => setKind(k as 'sales' | 'purchase')"
     />
+    <Notice v-if="noAccount" level="attention" data-test="vat-no-account">
+      <p>{{ t(`vat.noAccount.${kind}`) }}</p>
+      <p>
+        <router-link
+          :to="{
+            name: 'trial-balance',
+            query: { from: period.from, to: period.to },
+          }"
+          class="link"
+          data-test="vat-no-account-books"
+          >{{ t('vat.noAccount.books') }}</router-link
+        >
+      </p>
+    </Notice>
     <StateBlock
+      v-else
       :state="block"
       :rows="6"
       :error="errorWords(vat.error.value)"
@@ -154,47 +194,62 @@ watch([kind, period], () => void vat.load());
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <div
-        v-if="vat.data.value"
+        v-if="vatList"
         id="vat-panel"
         role="tabpanel"
         :aria-labelledby="`vat-kind-${kind}`"
         class="space-y-4"
       >
-        <Notice v-if="inCost !== 'all'" level="note" data-test="vat-accounts">{{
-          t('vat.accounts', {
-            accounts: vat.data.value.vatAccounts.join(', '),
-          })
-        }}</Notice>
+        <Notice
+          v-if="inCost !== 'all' && vatList.vatAccounts.length"
+          level="note"
+          data-test="vat-accounts"
+          >{{
+            t('vat.accounts', {
+              accounts: vatList.vatAccounts.join(', '),
+            })
+          }}</Notice
+        >
         <Notice v-if="inCost" level="note" data-test="vat-in-cost">{{
           inCost === 'all'
             ? t('vat.inCostAll')
             : t('vat.inCostSome', {
-                amount: amt(vat.data.value.vatInCost?.vat),
+                amount: amt(vatList.vatInCost?.vat),
               })
         }}</Notice>
         <VatMethodNote
-          v-if="vat.data.value.vatMethodNotSaved"
+          v-if="vatList.vatMethodNotSaved"
           about="vat"
-          :before="vat.data.value.vatMethodNotSaved.before"
+          :before="vatList.vatMethodNotSaved.before"
         />
         <!-- Issue 397: the VAT return's page says it too. -->
         <VatCutInvoices
-          v-if="vat.data.value.vatCut"
-          :invoices="vat.data.value.vatCut.invoices"
+          v-if="vatList.vatCut"
+          :invoices="vatList.vatCut.invoices"
         />
         <!-- Issue 388: their sums at each rate are wrong; no figure changes. -->
         <LeftoverInvoices
-          v-if="vat.data.value.leftoverDiscounts"
+          v-if="vatList.leftoverDiscounts"
           :words="t('vat.leftover')"
           :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
-          :invoices="vat.data.value.leftoverDiscounts.invoices"
+          :invoices="vatList.leftoverDiscounts.invoices"
         />
         <!-- Issue 133: a rate and no VAT in the books; no figure changes. -->
         <LeftoverInvoices
-          v-if="vat.data.value.noVatPosted"
+          v-if="vatList.noVatPosted"
           :words="t(`vat.noVat.${kind}`)"
           :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
-          :invoices="vat.data.value.noVatPosted.invoices"
+          :invoices="vatList.noVatPosted.invoices"
+        />
+        <!-- A file from Frappe Books: tax on an account without a number. -->
+        <LeftoverInvoices
+          v-if="vatList.vatElsewhere"
+          :words="elsewhereWords"
+          :schema-name="kind === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice'"
+          :invoices="[
+            ...new Set(vatList.vatElsewhere.invoices.map((r) => r.invoice)),
+          ]"
+          data-test="vat-elsewhere"
         />
         <Card as="div" class="overflow-x-auto box-hug">
           <table class="tbl" data-test="vat-rates">
@@ -215,7 +270,7 @@ watch([kind, period], () => void vat.load());
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in vat.data.value.byRate" :key="r.rate">
+              <tr v-for="r in vatList.byRate" :key="r.rate">
                 <td>{{ rate(r.rate) }}</td>
                 <td class="num">{{ r.invoices }}</td>
                 <td class="num">{{ amt(r.net) }}</td>
@@ -225,9 +280,9 @@ watch([kind, period], () => void vat.load());
             <tfoot>
               <tr class="font-bold" data-test="vat-total">
                 <td>{{ t('batch.total') }}</td>
-                <td class="num">{{ vat.data.value.total.invoices }}</td>
-                <td class="num">{{ amt(vat.data.value.total.net) }}</td>
-                <td class="num">{{ amt(vat.data.value.total.vat) }}</td>
+                <td class="num">{{ vatList.total.invoices }}</td>
+                <td class="num">{{ amt(vatList.total.net) }}</td>
+                <td class="num">{{ amt(vatList.total.vat) }}</td>
               </tr>
             </tfoot>
           </table>
@@ -355,8 +410,8 @@ watch([kind, period], () => void vat.load());
           >
         </Pager>
         <VatListImports
-          v-if="vat.data.value.imports"
-          :imports="vat.data.value.imports"
+          v-if="vatList.imports"
+          :imports="vatList.imports"
         />
       </div>
     </StateBlock>
