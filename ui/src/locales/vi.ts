@@ -12636,6 +12636,14 @@ export default language({
       '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn mua này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy nhờ agent của bạn hủy bản nháp.',
     'openAmounts.notForIt.SalesInvoice': 'Khoản đó không phải cho hóa đơn này',
     'openAmounts.notForIt.PurchaseInvoice': 'Khoản đó không phải cho hóa đơn mua này',
+    'openAmounts.draft.rejected':
+      '{draft} với số tiền {amount} đã bị từ chối nhưng vẫn còn đó. Hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.draft.answer':
+      '{draft} đang chờ với {amount} nhưng không khớp với câu trả lời của bạn. Đừng cho ghi sổ: hãy nhờ agent của bạn hủy bản nháp, hoặc rút lại câu trả lời.',
+    'openAmounts.draft.writeOff':
+      '{draft} đang chờ và bỏ qua khoản {amount}. Hãy trả lời ở đây trước: khi đó bạn mới biết bản nháp có đúng không.',
+    'openAmounts.draft.second':
+      '{draft} cũng đang chờ với {amount}. Chỉ một trong các bản nháp này có thể đúng: hãy nhờ agent của bạn hủy bản còn lại.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
     'openAmounts.waiting.PurchaseInvoice':

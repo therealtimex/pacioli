@@ -26,6 +26,7 @@ import { amt, amtNamed, day, num, when } from '../lib/format';
 import {
   answerWords,
   asksOfPayment,
+  draftsNamed,
   meansWords,
   notForItWords,
   onlyPartWords,
@@ -261,7 +262,7 @@ const names = (about: OpenAmountOnList[]) =>
                   </div>
                 </dl>
                 <p v-for="words in openAmountWords(n)" :key="words">
-                  <LinkedText :text="words" :documents="n.settling ?? []" />
+                  <LinkedText :text="words" :documents="draftsNamed(n)" />
                 </p>
                 <!-- A draft that settles it: nothing to compare or to answer. -->
                 <component

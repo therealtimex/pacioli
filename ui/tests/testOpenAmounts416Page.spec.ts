@@ -351,6 +351,24 @@ test('416 page: a draft that settles it is named, without a question', async (t)
   t.notOk(s.page.one('open-amount-cameIn') || s.page.one('open-amount-back'));
 });
 
+test('416 page: a draft against the answer keeps the answer and its button', async (t) => {
+  const draft = { schemaName: 'Payment', name: 'PAY-9', amount: '23.33' };
+  const s = await open(PAGE, [
+    tooLittle(1, {
+      ...{ answer: said('letGo'), toDo: 'for the agent' },
+      otherDrafts: [{ ...draft, why: 'answer' }],
+    }),
+    tooLittle(2, { otherDrafts: [{ ...draft, why: 'writeOff' }] }),
+  ]);
+  const [one, two] = s.page
+    .byTest('open-amount')
+    .map((n) => textOf(n).replace(/\s+/g, ' '));
+  t.ok(/PAY-9 waits.*doesn’t fit your answer.*Still to do/.test(one), one);
+  t.ok(s.page.one('open-amount-back'), 'it can be taken back');
+  t.ok(/PAY-9 waits and lets.*Answer here first/.test(two), two);
+  t.ok(s.page.one('open-amount-cameIn'), 'and can be answered');
+});
+
 test('416: every sentence is whole in three languages', (t) => {
   const entry = { name: 'JV-1', date: '2025-12-03' };
   const states: Partial<OpenAmountOnList>[] = [
@@ -368,6 +386,17 @@ test('416: every sentence is whole in three languages', (t) => {
     },
     { waiting: [{ schemaName: 'Payment', name: 'PAY-9', amount: '172.04' }] },
     { settling: [{ schemaName: 'Payment', name: 'PAY-9', amount: '23.33' }] },
+    {
+      ...tooLittle(1),
+      otherDrafts: (['rejected', 'answer', 'writeOff', 'second'] as const).map(
+        (why) => ({
+          schemaName: 'Payment',
+          name: 'PAY-9',
+          amount: '23.33',
+          why,
+        })
+      ),
+    },
     {
       state: 'unclear',
       asks: null,

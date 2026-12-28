@@ -12869,6 +12869,14 @@ export default language({
       '{draft} waits with {amount} and settles this bill once it is posted. Don’t enter that money again. If {draft} isn’t right, ask your agent to discard it.',
     'openAmounts.notForIt.SalesInvoice': 'It isn’t for this invoice',
     'openAmounts.notForIt.PurchaseInvoice': 'It isn’t for this bill',
+    'openAmounts.draft.rejected':
+      '{draft} of {amount} was rejected, but is still there. Ask your agent to discard it.',
+    'openAmounts.draft.answer':
+      '{draft} waits with {amount}, but doesn’t fit your answer. Don’t have it posted: ask your agent to discard it, or take your answer back.',
+    'openAmounts.draft.writeOff':
+      '{draft} waits and lets {amount} go. Answer here first: only then do you know whether it is right.',
+    'openAmounts.draft.second':
+      '{draft} waits with {amount} too. Only one of them can be right: ask your agent to discard the other.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
     'openAmounts.waiting.PurchaseInvoice':

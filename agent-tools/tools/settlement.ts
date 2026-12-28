@@ -154,8 +154,8 @@ export async function onAccount(
   party: string,
   account: string,
   schemaName: string,
-  /** An entry whose own lines are not counted as another draft. */
-  exclude?: string
+  /** Entries whose own lines are not counted as another draft. */
+  ...exclude: string[]
 ): Promise<{
   ledger: Units;
   invoices: Units;
@@ -214,7 +214,7 @@ export async function onAccount(
       )
     : new Set<string>();
   for (const l of lines) {
-    if (!l.referenceName || !open.has(l.parent) || l.parent === exclude)
+    if (!l.referenceName || !open.has(l.parent) || exclude.includes(l.parent))
       continue;
     drafts += sales ? units(l.credit) : units(l.debit);
   }
@@ -224,7 +224,7 @@ export async function onAccount(
       fields: ['parent', 'debit', 'credit'],
       filters: { account: roundOff, parent: ['in', [...open]] },
     })) as { parent: string; debit?: string; credit?: string }[])
-      if (l.parent !== exclude)
+      if (!exclude.includes(l.parent))
         drafts -= sales
           ? units(l.debit) - units(l.credit)
           : units(l.credit) - units(l.debit);

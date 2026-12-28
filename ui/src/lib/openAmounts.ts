@@ -76,6 +76,12 @@ export function meansWords(its: OpenAmountOnList, answer: string): string {
 export const onlyPartWords = (its: OpenAmountOnList) =>
   t(`openAmounts.onlyPart.${its.schemaName}`);
 
+/** The drafts that the words name: links. */
+export const draftsNamed = (its: OpenAmountOnList) => [
+  ...(its.settling ?? []),
+  ...(its.otherDrafts ?? []),
+];
+
 /** Where the entry on account isn't for it: opens the question of its payment. */
 export const notForItWords = (its: OpenAmountOnList) =>
   t(`openAmounts.notForIt.${its.schemaName}`);
@@ -146,6 +152,10 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
         draft: name,
         amount: say(amount),
       })
+    );
+  for (const { name, amount, why } of its.otherDrafts ?? [])
+    out.push(
+      t(`openAmounts.draft.${why}`, { draft: name, amount: say(amount) })
     );
   for (const { name, amount } of its.waiting)
     out.push(
