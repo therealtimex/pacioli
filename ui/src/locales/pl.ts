@@ -13448,6 +13448,12 @@ export default language({
       'Na koncie {account} jest od {date} zapis {open} bez klienta ({entry}). Czy to za tę fakturę? Jeśli tak, pokaż go księgowemu.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Na koncie {account} jest od {date} zapis {open} bez dostawcy ({entry}). Czy to za tę fakturę zakupu? Jeśli tak, pokaż go księgowemu.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, poproś agenta o jego odrzucenie.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę zakupu po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, poproś agenta o jego odrzucenie.',
+    'openAmounts.notForIt.SalesInvoice': 'To nie dotyczy tej faktury',
+    'openAmounts.notForIt.PurchaseInvoice': 'To nie dotyczy tej faktury zakupu',
     'openAmounts.waiting.SalesInvoice':
       '{draft} czeka z kwotą {amount}. Jeśli tyle naprawdę wpłynęło, zostaw to bez zmian. Jeśli wpłynęła inna kwota albo jeszcze nic, poproś agenta o nowy szkic.',
     'openAmounts.waiting.PurchaseInvoice':

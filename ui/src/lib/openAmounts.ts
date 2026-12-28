@@ -80,6 +80,15 @@ export const onlyPartWords = (its: OpenAmountOnList) =>
 export const asksOfPayment = (its: OpenAmountOnList) =>
   !(its.state === 'paidTooLittle' && its.postedHere && its.onAccount?.entry);
 
+/** What came in or went out with the payment it was paid with. */
+export const questionOfPayment = (its: OpenAmountOnList) =>
+  t(
+    `openAmounts.asks.${its.state}${
+      its.state === 'paidTooLittle' && its.postedHere ? 'Here' : ''
+    }.${its.schemaName}`,
+    valuesOf(its)
+  );
+
 export function openAmountWords(its: OpenAmountOnList): string[] {
   const side = its.schemaName;
   const values = valuesOf(its);
@@ -93,17 +102,9 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
       values
     ),
   ];
-  if (its.asks && !asksOfPayment(its)) {
-    // The entry below is the question.
-  } else if (its.asks)
-    out.push(
-      t(
-        `openAmounts.asks.${its.state}${
-          its.state === 'paidTooLittle' ? here : ''
-        }.${side}`,
-        values
-      )
-    );
+  if (its.settling || (its.asks && !asksOfPayment(its))) {
+    // A draft settles it, or the entry below is the question.
+  } else if (its.asks) out.push(questionOfPayment(its));
   else if (its.state === 'paidTooMuch') out.push(t('openAmounts.asks.none'));
   if (
     its.state === 'unclear' &&
@@ -132,6 +133,14 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
         entry: name,
         date: day(date),
         account,
+      })
+    );
+  for (const { name, amount } of its.settling ?? [])
+    out.push(
+      t(`openAmounts.settling.${side}`, {
+        ...values,
+        draft: name,
+        amount: say(amount),
       })
     );
   for (const { name, amount } of its.waiting)

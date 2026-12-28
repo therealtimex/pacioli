@@ -540,6 +540,18 @@ test('paid here as shown, the rest on account: only the entry is asked about', a
       reason: 'the rest, entered as advised',
     });
     const { name } = result as { name: string };
+    // Finding CO: until it is posted the draft is named, and nothing is asked.
+    const settling = [{ schemaName: 'JournalEntry', name, amount: '23.33' }];
+    const answered = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(answered.settling, settling, 'the draft that settles it');
+    t.ok(answered.toDo!.startsWith('Nothing more to enter'), answered.toDo!);
+    t.notOk(/missing in the books/.test(answered.words), answered.words);
+    await answer(fyo, its, 'open');
+    const asked = of(await openAmountsToLookAt(fyo), who);
+    t.ok(asked.words.includes(`${name} waits with 23.33 INR`), asked.words);
+    t.notOk(/Did |Is it for|Was it/.test(asked.words), 'no question');
+    t.deepEqual([asked.onAccount, asked.withoutParty], [null, []]);
+    await answer(fyo, its, 'cameIn');
     await (await fyo.doc.getDoc('JournalEntry', name)).submit();
     const paid = await invoiceOf(fyo, who);
     t.ok(

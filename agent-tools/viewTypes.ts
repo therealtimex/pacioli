@@ -1538,6 +1538,11 @@ export interface OpenAmountOnList {
   }[];
   /** Payments not posted yet, at another amount than is open now. */
   waiting: { schemaName: string; name: string; amount: string }[];
+  /**
+   * Payments and entries not posted yet, for exactly the open amount: once one
+   * is posted the invoice is settled, so nothing is asked. Absent without one.
+   */
+  settling?: { schemaName: string; name: string; amount: string }[];
   /** What the party has on account, and the entry for exactly the open amount. */
   onAccount: {
     amount: string;

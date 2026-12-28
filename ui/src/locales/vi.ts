@@ -12630,6 +12630,12 @@ export default language({
       'Có một bút toán {open} không ghi khách hàng trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy cho kế toán xem.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Có một bút toán {open} không ghi nhà cung cấp trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn mua này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.notForIt.SalesInvoice': 'Khoản đó không phải cho hóa đơn này',
+    'openAmounts.notForIt.PurchaseInvoice': 'Khoản đó không phải cho hóa đơn mua này',
     'openAmounts.waiting.SalesInvoice':
       '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
     'openAmounts.waiting.PurchaseInvoice':

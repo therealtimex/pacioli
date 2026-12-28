@@ -12863,6 +12863,12 @@ export default language({
       'An entry of {open} without a customer is on {account} since {date} ({entry}). Was it for this invoice? If so, show it to your accountant.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'An entry of {open} without a supplier is on {account} since {date} ({entry}). Was it for this bill? If so, show it to your accountant.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} waits with {amount} and settles this invoice once it is posted. Don’t enter that money again. If {draft} isn’t right, ask your agent to discard it.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} waits with {amount} and settles this bill once it is posted. Don’t enter that money again. If {draft} isn’t right, ask your agent to discard it.',
+    'openAmounts.notForIt.SalesInvoice': 'It isn’t for this invoice',
+    'openAmounts.notForIt.PurchaseInvoice': 'It isn’t for this bill',
     'openAmounts.waiting.SalesInvoice':
       '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
     'openAmounts.waiting.PurchaseInvoice':

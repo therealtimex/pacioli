@@ -172,6 +172,8 @@ interface Said {
 function nextStep(its: OpenAmountOnList, answer: OpenAmountAnswer): string {
   const sale = its.schemaName === ModelNameEnum.SalesInvoice;
   const open = `${its.open} ${its.currency}`;
+  if (its.settling)
+    return `Nothing more to enter: ${its.settling[0].name} settles it once it is posted.`;
   if (answer === 'letGo')
     return `${
       sale ? 'The owner' : 'The supplier, as the owner says,'
@@ -353,8 +355,24 @@ async function lookAt(
           other: show(other),
         }
       : null;
+  // Finding CO: a draft from the entry on account takes it off there, so
+  // without this the old question came back, and the money in twice.
+  const settling =
+    (state === 'putRight' || state === 'paidTooLittle') && !nothing(open)
+      ? waitingPayments
+          .filter(
+            ({ kind, amount }) =>
+              (kind === 'payment' || kind === 'journal') &&
+              show(money(amount)) === show(open)
+          )
+          .map((one) => ({
+            schemaName: one.schemaName,
+            name: one.name,
+            amount: show(open),
+          }))
+      : [];
   const theirs =
-    state === 'putRight' || state === 'paidTooLittle'
+    !settling.length && (state === 'putRight' || state === 'paidTooLittle')
       ? await alreadyThere(fyo, schemaName, inv, open, show)
       : { onAccount: null, withoutParty: [] };
   const base = {
@@ -388,6 +406,7 @@ async function lookAt(
         name: one.name,
         amount: show(money(one.amount)),
       })),
+    ...(settling.length ? { settling } : {}),
     ...theirs,
     toDo: null,
   };
@@ -541,7 +560,7 @@ function wordsOf(
       )} is still open, as its entries and payments say.`
     );
     // Where the rest was entered on account, that is all there is to ask.
-    if (!its.onAccount?.entry)
+    if (!its.onAccount?.entry && !its.settling)
       out.push(
         `Did only ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
           other!
@@ -555,7 +574,7 @@ function wordsOf(
         open
       )} is open now, as its entries and payments say.`
     );
-    if (state === 'paidTooLittle')
+    if (state === 'paidTooLittle' && !its.settling)
       out.push(
         `Did ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
           other!
@@ -581,6 +600,14 @@ function wordsOf(
       } is on ${one.account} since ${one.date} (${one.name}). Was it for this ${
         sale ? 'invoice' : 'bill'
       }?`
+    );
+  for (const one of its.settling ?? [])
+    out.push(
+      `${one.name} waits with ${one.amount} ${currency} and settles this ${
+        sale ? 'invoice' : 'bill'
+      } once it is posted. Don't enter that money again. If ${
+        one.name
+      } isn't right, discard it.`
     );
   for (const one of its.waiting)
     out.push(

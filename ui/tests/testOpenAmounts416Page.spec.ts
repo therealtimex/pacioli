@@ -301,7 +301,14 @@ test('416 page: paid in Pacioli, the rest on account: only the entry', async (t)
     .map((n) => textOf(n).replace(/\s+/g, ' '));
   t.ok(/showed 172\.04 open.*After PAY-1, posted in Pacioli/.test(cards[0]));
   t.ok(/JV-1.*Is it for this invoice\?/.test(cards[0]), 'the entry');
-  t.notOk(/Did|Compare|compare/.test(cards[0]), 'nothing to compare');
+  const [question, folded] = cards[0].split('It isn’t for this invoice');
+  t.notOk(/Did|Compare|compare/.test(question), 'nothing to compare');
+  t.ok(/Did only 233\.31.*came in too/.test(folded), 'only if it isn’t for it');
+  t.deepEqual(
+    s.page.byTest('open-amount-ask').map((n) => n.tag),
+    ['details', 'div', 'div'],
+    'folded there'
+  );
   t.ok(/Did only 233\.31 come in with PAY-2, or 256\.64/.test(cards[1]));
   t.ok(cards[1].includes('Look at the payment first'), 'compare this one');
   t.ok(
@@ -320,6 +327,30 @@ test('416 page: paid in Pacioli, the rest on account: only the entry', async (t)
   );
 });
 
+test('416 page: a draft that settles it is named, without a question', async (t) => {
+  const settling = [
+    { schemaName: 'JournalEntry', name: 'JV-2', amount: '23.33' },
+  ];
+  const s = await open(PAGE, [
+    tooLittle(1, { postedHere: true, settling }),
+    tooLittle(2, { settling }),
+    tooLittle(3, { settling, answer: said('cameIn'), toDo: 'for the agent' }),
+  ]);
+  for (const n of s.page.byTest('open-amount')) {
+    const card = textOf(n).replace(/\s+/g, ' ');
+    t.ok(
+      /JV-2 waits with 23\.33.*Don’t enter that money again/.test(card),
+      card
+    );
+    t.notOk(
+      /Did |Compare|compare|missing|Still to do/.test(card),
+      'no question'
+    );
+  }
+  t.notOk(s.page.one('open-amount-ask'), 'and no buttons');
+  t.notOk(s.page.one('open-amount-cameIn') || s.page.one('open-amount-back'));
+});
+
 test('416: every sentence is whole in three languages', (t) => {
   const entry = { name: 'JV-1', date: '2025-12-03' };
   const states: Partial<OpenAmountOnList>[] = [
@@ -336,6 +367,7 @@ test('416: every sentence is whole in three languages', (t) => {
       onAccount: { amount: '23.33', entry },
     },
     { waiting: [{ schemaName: 'Payment', name: 'PAY-9', amount: '172.04' }] },
+    { settling: [{ schemaName: 'Payment', name: 'PAY-9', amount: '23.33' }] },
     {
       state: 'unclear',
       asks: null,

@@ -29,6 +29,7 @@ import {
   onlyPartWords,
   OPEN_AMOUNT_ANSWERS,
   openAmountWords,
+  questionOfPayment,
 } from '../lib/openAmounts';
 import { errorWords } from '../lib/pageState';
 import { session, t } from '../lib/session';
@@ -260,61 +261,88 @@ const names = (about: OpenAmountOnList[]) =>
                 <p v-for="words in openAmountWords(n)" :key="words">
                   {{ words }}
                 </p>
-                <div
-                  v-if="
-                    g.id === 'open' && n.settledBy.length && asksOfPayment(n)
-                  "
-                  class="space-y-1"
-                  data-test="open-amount-settled"
+                <!-- A draft that settles it: nothing to compare or to answer. -->
+                <component
+                  :is="asksOfPayment(n) || n.answer ? 'div' : 'details'"
+                  v-if="g.id === 'open' && !n.settling"
+                  data-test="open-amount-ask"
                 >
-                  <p class="font-medium">{{ t('openAmounts.compare') }}</p>
-                  <ul class="list-disc pl-5">
-                    <li v-for="c in n.settledBy" :key="c.name">
-                      <router-link
-                        :to="{
-                          name: 'document',
-                          params: { schemaName: c.schemaName, name: c.name },
-                        }"
-                        class="link"
-                        >{{ c.name }}</router-link
-                      >, {{ day(c.date) }}: {{ amtNamed(c.amount, n.currency) }}
-                    </li>
-                  </ul>
-                </div>
-                <p v-if="n.answer" data-test="open-amount-to-do">
-                  <span class="font-medium">{{
-                    t('openAmounts.toDo', {
-                      answer: answerWords(n, n.answer.answer),
-                    })
-                  }}</span>
-                  {{ meansWords(n, n.answer.answer) }}
-                </p>
-                <div v-if="g.id === 'open'" class="flex flex-wrap gap-2">
-                  <Button
-                    v-if="n.answer"
-                    variant="outline"
-                    :aria-label="t('openAmounts.takeBackOf', { name: n.name })"
-                    data-test="open-amount-back"
-                    @click="ask([n], 'open')"
-                    >{{ t('openAmounts.takeBack') }}</Button
+                  <summary
+                    v-if="!asksOfPayment(n) && !n.answer"
+                    class="cursor-pointer font-medium"
                   >
-                  <Button
-                    v-for="answer in n.answer
-                      ? []
-                      : OPEN_AMOUNT_ANSWERS[n.state]"
-                    :key="answer"
-                    variant="outline"
-                    :data-test="`open-amount-${answer}`"
-                    @click="ask([n], answer)"
-                    >{{ answerWords(n, answer) }}</Button
+                    {{ t(`openAmounts.notForIt.${n.schemaName}`) }}
+                  </summary>
+                  <div
+                    class="space-y-3"
+                    :class="{ 'mt-3': !asksOfPayment(n) && !n.answer }"
                   >
-                </div>
-                <p
-                  v-if="n.state === 'paidTooLittle' && !n.answer"
-                  class="text-sm text-text-muted"
-                >
-                  {{ onlyPartWords(n) }}
-                </p>
+                    <p v-if="!asksOfPayment(n) && !n.answer">
+                      {{ questionOfPayment(n) }}
+                    </p>
+                    <div
+                      v-if="
+                        n.settledBy.length && (asksOfPayment(n) || !n.answer)
+                      "
+                      class="space-y-1"
+                      data-test="open-amount-settled"
+                    >
+                      <p class="font-medium">{{ t('openAmounts.compare') }}</p>
+                      <ul class="list-disc pl-5">
+                        <li v-for="c in n.settledBy" :key="c.name">
+                          <router-link
+                            :to="{
+                              name: 'document',
+                              params: {
+                                schemaName: c.schemaName,
+                                name: c.name,
+                              },
+                            }"
+                            class="link"
+                            >{{ c.name }}</router-link
+                          >, {{ day(c.date) }}:
+                          {{ amtNamed(c.amount, n.currency) }}
+                        </li>
+                      </ul>
+                    </div>
+                    <p v-if="n.answer" data-test="open-amount-to-do">
+                      <span class="font-medium">{{
+                        t('openAmounts.toDo', {
+                          answer: answerWords(n, n.answer.answer),
+                        })
+                      }}</span>
+                      {{ meansWords(n, n.answer.answer) }}
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      <Button
+                        v-if="n.answer"
+                        variant="outline"
+                        :aria-label="
+                          t('openAmounts.takeBackOf', { name: n.name })
+                        "
+                        data-test="open-amount-back"
+                        @click="ask([n], 'open')"
+                        >{{ t('openAmounts.takeBack') }}</Button
+                      >
+                      <Button
+                        v-for="answer in n.answer
+                          ? []
+                          : OPEN_AMOUNT_ANSWERS[n.state]"
+                        :key="answer"
+                        variant="outline"
+                        :data-test="`open-amount-${answer}`"
+                        @click="ask([n], answer)"
+                        >{{ answerWords(n, answer) }}</Button
+                      >
+                    </div>
+                    <p
+                      v-if="n.state === 'paidTooLittle' && !n.answer"
+                      class="text-sm text-text-muted"
+                    >
+                      {{ onlyPartWords(n) }}
+                    </p>
+                  </div>
+                </component>
               </Card>
             </li>
           </ul>
