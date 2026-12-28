@@ -62,6 +62,13 @@ export const INSTEAD_NEED = '0.4.78';
  */
 export const FOREIGN_BILL_NEED = '0.4.80';
 
+/**
+ * Issue 437: the release that compares a bill's price as entered. An older one
+ * rounds it, finds no price of the receipt for it, and reads the bill's goods as
+ * if their VAT had stayed on goods received, not yet invoiced.
+ */
+export const ENTERED_PRICE_NEED = '0.4.80';
+
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
     fieldname: MIN_APP_VERSION,

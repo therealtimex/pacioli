@@ -48,7 +48,9 @@ import {
 import type { BillableAgain } from './billedAgain';
 import { goodsBackOf, goodsKey, isUntold, q, sourceLines } from './goodsBack';
 import type { GoodsBack } from './goodsBack';
+import { isAtPrice } from './lineUnits';
 import type { StockTransfer } from './StockTransfer';
+import { decimalsOf } from './valuation';
 
 export class StockLinkError extends ValidationError {
   code: string;
@@ -267,7 +269,11 @@ export async function draftInvoiceFromStockTransfer(
       await row.set('rate', rate);
     }
   }
-  if (again) await onlyAgain(invoice, again);
+  if (again) {
+    again.refused.push(...(await onlyAgain(invoice, again, input.transfer)));
+    if (!(invoice.items ?? []).some((r) => r.quantity))
+      throw again.refuse(again.refused.join('. '));
+  }
   const now = await goodsBackOf(fyo, input.transferType, {
     name: input.transfer,
     date: toCalendarDate(transfer.date as Date | string) ?? '',
@@ -443,11 +449,17 @@ async function onlyKept(
   );
 }
 
-/** The invoice's lines, at most the units given for each item and batch. */
+/**
+ * The invoice's lines, at most the units given for each item and batch. Gives
+ * the units that are open and on none of the lines (issue 437), in words.
+ */
 async function onlyAgain(
   invoice: Invoice,
-  can: Pick<BillableAgain, 'units' | 'at'>
-) {
+  can: Pick<BillableAgain, 'units' | 'at'>,
+  receipt: string
+): Promise<string[]> {
+  const { fyo } = invoice;
+  const least = 10 ** -decimalsOf(fyo);
   const left = new Map(can.units);
   // Issue 355: goods that the receipt has at several prices, each at its own.
   const at = new Map(
@@ -456,9 +468,12 @@ async function onlyAgain(
   for (const row of invoice.items ?? []) {
     const key = `${String(row.item)}\u0000${row.batch || ''}`;
     const price = row.rate?.float ?? 0;
+    // The receipt's prices are a line's rounded amount for each of its units.
+    const off = (x: { price: number }) => Math.abs(x.price - price);
     const its = at
       .get(key)
-      ?.find((x) => Math.abs(x.price - price) < 0.01 && x.units > 0);
+      ?.filter((x) => x.units > 0 && isAtPrice(x.price, price, x.told, least))
+      .sort((a, b) => off(a) - off(b))[0];
     const most = at.has(key) ? its?.units ?? 0 : left.get(key) ?? 0;
     const take = Math.min(Number(row.quantity ?? 0), most);
     if (its) its.units -= take;
@@ -469,6 +484,17 @@ async function onlyAgain(
     row.transferQuantity = take;
     if (rate) await row.set('rate', rate);
   }
+  return [...at].flatMap(([key, its]) =>
+    its
+      .filter((x) => q(x.units) > 0)
+      .map(
+        (x) =>
+          `${key.split('\u0000')[0]}: ${q(x.units)} at ${fyo.format(
+            fyo.pesa(x.price),
+            'Currency'
+          )} on ${receipt} are still to be billed, and this draft leaves them out. If the supplier's bill has them, add them to the draft`
+      )
+  );
 }
 
 /** Without the lines that have nothing to bill; what was chosen, by line. */

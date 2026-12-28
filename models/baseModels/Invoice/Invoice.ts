@@ -299,6 +299,8 @@ export abstract class Invoice extends Transactional {
   foreignRest?: string | null;
   /** A draft's, as worked out by loadTaxBase. */
   _foreignRest?: ForeignRest | null;
+  /** Issue 437: a version up to v0.4.79 finds another price for its goods. */
+  _isPricedAsEntered?: boolean;
   /**
    * Task ly1 (Refs #176), sales only: what the points it redeemed were worth
    * when it posted, an exact decimal as text (Money's own), set by its submit

@@ -41,6 +41,7 @@ import {
   BY_PRICE_NEED,
   FOREIGN_BILL_NEED,
   INSTEAD_NEED,
+  ENTERED_PRICE_NEED,
   needVersion,
   NOTE_WAITS_NEED,
 } from 'models/needVersion';
@@ -187,6 +188,8 @@ export class PurchaseInvoice extends Invoice {
     if (isByPlace(this)) await needVersion(this.fyo, INSTEAD_NEED);
     if (this.isMultiCurrency && parts.length)
       await needVersion(this.fyo, FOREIGN_BILL_NEED);
+    if (this._isPricedAsEntered)
+      await needVersion(this.fyo, ENTERED_PRICE_NEED);
   }
 
   /**
