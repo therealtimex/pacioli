@@ -442,6 +442,7 @@ export async function partyStatement(
             paymentType: doc.paymentType,
             amount: moneyToString(m(fyo, doc.amount)),
             writeoff: moneyToString(m(fyo, doc.writeoff)),
+            roundOff: moneyToString(m(fyo, doc.roundOff)),
           })
         : null;
     if (inStatement) {

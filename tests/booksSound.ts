@@ -317,6 +317,7 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
       'account',
       'paymentAccount',
       'amount',
+      'roundOff',
       'submitted',
       'cancelled',
     ])
@@ -324,8 +325,11 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
     // A payment debits `paymentAccount` and credits `account` by `amount`,
     // whatever its paymentType (Payment.getPosting; a write-off comes off
     // the cash side). The party's side is whichever is Receivable or
-    // Payable; what it moves beyond the invoices it settles is unallocated.
-    const unallocated = money(fyo, p.amount).sub(allocated.get(p.name) ?? zero);
+    // Payable; what it moves beyond the invoices it settles is unallocated,
+    // but for a rounding, which goes to the round-off account (issue 420).
+    const unallocated = money(fyo, p.amount)
+      .sub(money(fyo, p.roundOff))
+      .sub(allocated.get(p.name) ?? zero);
     for (const [account, debit] of [
       [p.paymentAccount, true],
       [p.account, false],

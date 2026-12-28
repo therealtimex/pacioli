@@ -421,17 +421,9 @@ test("v0.4.75's advice was followed: the invoice is settled from the entry", asy
         agentId: 'sample-agent',
         reason: 'the rest, entered as advised',
       });
-    // 5.83275 is open: a fraction of a cent more than an owner can enter.
-    const why = await settle('off').then(
-      () => '',
-      (e: Error) => e.message
-    );
-    t.ok(why.includes('partial payments are disabled'), why);
-    await fyo.singles.AccountingSettings!.setAndSync(
-      'enablePartialPayment',
-      true
-    );
-    const { result } = await settle('on');
+    // 5.83275 is open: the nearest whole cent pays it in full (issue 420).
+    t.notOk(fyo.singles.AccountingSettings!.enablePartialPayment);
+    const { result } = await settle('once');
     const { name } = result as { name: string };
     await (await fyo.doc.getDoc('JournalEntry', name)).submit();
   });

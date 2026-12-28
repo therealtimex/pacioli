@@ -215,12 +215,20 @@ async function namingNoInvoice(
     credits.set(party ?? '', (credits.get(party ?? '') ?? zero).add(credit));
 
   const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name', 'party', 'amount', 'account', 'paymentAccount'],
+    fields: [
+      'name',
+      'party',
+      'amount',
+      'roundOff',
+      'account',
+      'paymentAccount',
+    ],
     filters: { submitted: true, cancelled: false },
   })) as {
     name: string;
     party: string | null;
     amount: unknown;
+    roundOff: unknown;
     account: string;
     paymentAccount: string;
   }[];
@@ -231,7 +239,9 @@ async function namingNoInvoice(
   for (const r of refs)
     named.set(r.parent, (named.get(r.parent) ?? zero).add(money(r.amount)));
   for (const p of payments) {
-    const left = money(p.amount).sub(named.get(p.name) ?? zero);
+    const left = money(p.amount)
+      .sub(money(p.roundOff))
+      .sub(named.get(p.name) ?? zero);
     if (p.account === account) add(p.party, left);
     if (p.paymentAccount === account) add(p.party, left.neg());
   }

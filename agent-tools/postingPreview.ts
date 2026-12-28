@@ -300,6 +300,7 @@ const apart = (lines: { debit?: unknown; credit?: unknown }[]) =>
  * currency's smallest unit, posts exact rows that balance; the signed rows
  * are rounded one by one, so they can be a unit apart (Dr 999,999.5 and
  * Dr 1 against Cr 1,000,000.5 read 1,000,000 and 1 against 1,000,000).
+ * So can those of a payment that pays 1,000,000.5 by 1,000,001 (issue 420).
  * Proved from what the payment posts now: its exact rows balance to zero,
  * and rounded they are the signed rows, each one. Beside the approval, not
  * in it: nothing signed, no hash and no check of the gate reads this.
@@ -315,8 +316,8 @@ export async function roundedApart(
     const doc = await fyo.doc.getDoc('Payment', item.name, {
       skipDocumentCache: true,
     });
-    const writeOff = doc.writeoff;
-    if (!isPesa(writeOff) || writeOff.isZero()) return null;
+    const some = (v: unknown) => isPesa(v) && !v.isZero();
+    if (!some(doc.writeoff) && !some(doc.roundOff)) return null;
     const exact = await (
       doc as unknown as {
         getPosting(): Promise<{

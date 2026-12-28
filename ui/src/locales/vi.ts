@@ -11355,6 +11355,23 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} được coi là đã thanh toán đủ. Phần dư {amount} là chênh lệch làm tròn và được ghi vào {account}.',
+    'countsAsPaid.taxWaited':
+      'Đây là lần thanh toán cuối cùng, nên bút toán này cũng chuyển tiền thuế còn chờ, vào ngày {date}:',
+    'countsAsPaid.taxBack':
+      'Các lần thanh toán trước đã chuyển thừa tiền thuế, nên bút toán này cũng chuyển trả lại tiền thuế, vào ngày {date}:',
+    'countsAsPaid.taxMove': '{amount} từ {from} sang {to}',
+    'countsAsPaid.earlierMonth':
+      'Lần thanh toán gần nhất thuộc tháng trước đó. Nếu đã nộp tờ khai thuế cho tháng đó, hãy hỏi kế toán trước.',
+    'countsAsPaid.needs':
+      'Sau khi ghi sổ, tệp của công ty này chỉ mở được bằng Pacioli {needs} trở lên.',
     'writeOffOnto.title':
       'Khoản xóa nợ này làm sai số dư một tài khoản',
     'writeOffOnto.cash.more':

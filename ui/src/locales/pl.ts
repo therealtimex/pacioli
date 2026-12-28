@@ -12119,6 +12119,23 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} uznaje się za zapłacone w całości. Nadwyżka {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
+    'countsAsPaid.taxWaited':
+      'To ostatnie rozliczenie, więc przenosi też podatek, który jeszcze czekał, z datą {date}:',
+    'countsAsPaid.taxBack':
+      'Wcześniejsze płatności przeniosły za dużo podatku, więc ten zapis przenosi też podatek z powrotem, z datą {date}:',
+    'countsAsPaid.taxMove': '{amount} z konta {from} na konto {to}',
+    'countsAsPaid.earlierMonth':
+      'Ostatnia płatność była we wcześniejszym miesiącu. Jeśli deklaracja za ten miesiąc jest już złożona, najpierw zapytaj księgowego.',
+    'countsAsPaid.needs':
+      'Po zaksięgowaniu plik tej firmy otworzy się tylko w Pacioli {needs} lub nowszej.',
     'writeOffOnto.title':
       'Ten odpis zafałszuje saldo konta',
     'writeOffOnto.cash.more':

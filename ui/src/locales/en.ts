@@ -11571,6 +11571,23 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'countsAsPaid.one.less':
+      '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.less':
+      '{invoices} count as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.one.more':
+      '{invoices} counts as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.many.more':
+      '{invoices} count as paid in full. The extra {amount} is a rounding difference and goes to {account}.',
+    'countsAsPaid.taxWaited':
+      'This settles the last of it, so it also moves tax that was still waiting, on {date}:',
+    'countsAsPaid.taxBack':
+      'Earlier payments moved too much tax, so this also moves tax back, on {date}:',
+    'countsAsPaid.taxMove': '{amount} from {from} to {to}',
+    'countsAsPaid.earlierMonth':
+      'The last payment was in an earlier month. If a tax return has been filed for it, ask your accountant first.',
+    'countsAsPaid.needs':
+      'Once it is posted, this company file opens only in Pacioli {needs} or later.',
     'writeOffOnto.title':
       'This write-off makes an account wrong',
     'writeOffOnto.cash.more':

@@ -107,6 +107,7 @@ import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
 import { Payment } from '../Payment/Payment';
+import { wholeAmountsFor } from '../Payment/paidInFull';
 import { Tax } from '../Tax/Tax';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { ReturnDocItem } from 'models/inventory/types';
@@ -5959,7 +5960,10 @@ export abstract class Invoice extends Transactional {
     }
     // Pacioli (Spike 03 / WP1.1): a refund pays the magnitude still owed on
     // the return (its outstanding amount is <= 0).
-    const paymentAmount = outstandingAmount?.abs();
+    // Issue 420: an old file's 177.8725 is paid by the whole 177.87.
+    const open = outstandingAmount.abs();
+    const [whole] = this.isMultiCurrency ? [] : wholeAmountsFor(this.fyo, open);
+    const paymentAmount = whole ?? open;
 
     const data = {
       party: this.party,

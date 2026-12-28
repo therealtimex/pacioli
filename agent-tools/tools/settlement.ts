@@ -62,10 +62,17 @@ import {
 } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
 import { moneyTooPrecise } from '../paymentPrecision';
+import { requireRoundOffAccount, withCountsAsPaid } from '../countsAsPaid';
+import { atMostHalfAUnit } from 'models/baseModels/Invoice/heldTax';
+import {
+  paysInFull,
+  wholeAmountsFor,
+} from 'models/baseModels/Payment/paidInFull';
 import { WriteTool } from '../types';
 import { DraftLine, createDraftJournalEntry } from './imports';
 import { resolveParty } from './journal';
 import { remarkPair } from 'utils/remarks';
+import type { Money } from 'pesa';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 const INVOICE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice'] as const;
@@ -186,6 +193,9 @@ export async function onAccount(
     referenceName?: string;
   }[];
   let drafts = ZERO;
+  const roundOff = String(
+    fyo.singles.AccountingSettings?.roundOffAccount ?? ''
+  );
   const parents = [
     ...new Set(lines.filter((l) => l.referenceName).map((l) => l.parent)),
   ];
@@ -208,15 +218,52 @@ export async function onAccount(
       continue;
     drafts += sales ? units(l.credit) : units(l.debit);
   }
+  // Issue 420: what a draft leaves to rounding isn't taken from the account.
+  if (open.size && roundOff)
+    for (const l of (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent', 'debit', 'credit'],
+      filters: { account: roundOff, parent: ['in', [...open]] },
+    })) as { parent: string; debit?: string; credit?: string }[])
+      if (l.parent !== exclude)
+        drafts -= sales
+          ? units(l.debit) - units(l.credit)
+          : units(l.credit) - units(l.debit);
 
   return { ledger, invoices, drafts, available: invoices - ledger - drafts };
+}
+
+/**
+ * Issue 420: what the invoices take from the account. As a call gives it for
+ * an invoice. For the others exactly what is open, each one's nearest whole
+ * amount or that of their total, whichever is there; else that of their total.
+ * A fraction beside it on the account goes too, or it would stay for ever.
+ */
+export function fromAccount(
+  fyo: Fyo,
+  mine: { given: Units | null; outstanding: Units }[],
+  available: Units
+): Units {
+  const given = mine.reduce((sum, x) => sum + (x.given ?? ZERO), ZERO);
+  const open = mine
+    .filter((x) => x.given === null)
+    .map((x) => fyo.pesa(formatUnits(x.outstanding)));
+  if (!open.length) return given;
+  const total = open.reduce((sum, one) => sum.add(one), fyo.pesa(0));
+  const nearest = (one: Money) => wholeAmountsFor(fyo, one)[0] ?? fyo.pesa(0);
+  const each = open.reduce((sum, one) => sum.add(nearest(one)), fyo.pesa(0));
+  const there = available > ZERO ? available : ZERO;
+  const left = fyo.pesa(formatUnits(there - given));
+  if (left.eq(each) || atMostHalfAUnit(fyo, left.sub(total))) return there;
+  const together = nearest(total);
+  const take = left.lt(together) && !left.lt(each) ? each : together;
+  return given + units(moneyToString(take));
 }
 
 export const createDraftSettlementTool: WriteTool = {
   name: 'create_draft_settlement',
   kind: 'write',
   description:
-    "Settle a party's posted invoices from an amount already on its account (an advance, a payment or receipt booked on account, a bank fee on the bank's supplier account), so the invoices show Paid. With `refund`, it ties a refund already posted on account to one credit or debit note: `invoices` holds that note, no money moves, and the note then shows Refunded with the refund's own number. A tie is refused when the refund isn't posted, is another party's or on another account, went the other way or moved no money, or has less left than asked (JOURNAL_REFUND_NOT_POSTED, _PARTY, _ACCOUNT, _DIRECTION, _LEFT), and when the note has nothing left or less than asked (NOTE_NOTHING_LEFT, NOTE_AMOUNT_TOO_HIGH, NOTE_PART_NOT_ALLOWED). Tie only a refund the owner says was for that note, never on a guess; `warnings` (TIE_MAY_BE_DEPOSIT, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED, TIE_MOVES_TAX_LATER) go to the owner before request_approval. The refund can't be cancelled before its tie. Without `refund`, drafts a journal entry that moves no money and nets to zero on the party's receivable or payable account: one line on account, one line per invoice `against` it. Refused with BUSINESS_RULE_VIOLATION, details.settlementCode INSUFFICIENT_ON_ACCOUNT, when the party's ledger on the account does not hold that much beyond its invoices' outstanding (less other unposted settlement drafts): it never invents a credit. Company-currency invoices only; a credit or debit note needs `refund` (NOTE_NEEDS_REFUND). The amount defaults to each invoice's outstanding; less only when partial payments are enabled. Posts nothing: request_approval or request_batch_approval, then submit; cancelling the entry reopens the invoices.",
+    "Settle a party's posted invoices from an amount already on its account (an advance, a payment or receipt booked on account, a bank fee on the bank's supplier account), so the invoices show Paid. With `refund`, it ties a refund already posted on account to one credit or debit note: `invoices` holds that note, no money moves, and the note then shows Refunded with the refund's own number. A tie is refused when the refund isn't posted, is another party's or on another account, went the other way or moved no money, or has less left than asked (JOURNAL_REFUND_NOT_POSTED, _PARTY, _ACCOUNT, _DIRECTION, _LEFT), and when the note has nothing left or less than asked (NOTE_NOTHING_LEFT, NOTE_AMOUNT_TOO_HIGH, NOTE_PART_NOT_ALLOWED). Tie only a refund the owner says was for that note, never on a guess; `warnings` (TIE_MAY_BE_DEPOSIT, OTHER_REFUND_ON_ACCOUNT, OTHER_REFUND_NOT_POSTED, TIE_MOVES_TAX_LATER) go to the owner before request_approval. The refund can't be cancelled before its tie. Without `refund`, drafts a journal entry that moves no money and nets to zero on the party's receivable or payable account: one line on account, one line per invoice `against` it. Refused with BUSINESS_RULE_VIOLATION, details.settlementCode INSUFFICIENT_ON_ACCOUNT, when the party's ledger on the account does not hold that much beyond its invoices' outstanding (less other unposted settlement drafts): it never invents a credit. Company-currency invoices only; a credit or debit note needs `refund` (NOTE_NEEDS_REFUND). An invoice of an old file that is open by a fraction of a cent (177.87275) is paid in full by the nearest whole amount on account, and several such invoices by that of their total; the difference goes to the round-off account. If only such a rest is open (0.00275), it is settled without anything on account. The entry can then also move tax: show countsAsPaid.note to the owner before request_approval. The amount defaults to each invoice's outstanding; less only when partial payments are enabled. Posts nothing: request_approval or request_batch_approval, then submit; cancelling the entry reopens the invoices.",
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -259,6 +306,8 @@ export const createDraftSettlementTool: WriteTool = {
       name: string;
       account: string;
       amount: Units;
+      /** As the call asked; null for all of it. */
+      given: Units | null;
       outstanding: Units;
     }[] = [];
 
@@ -318,7 +367,14 @@ export const createDraftSettlementTool: WriteTool = {
         add('.name', `${inv.name} has nothing outstanding`);
         continue;
       }
-      const amount = inv.amount !== undefined ? units(inv.amount) : outstanding;
+      // Issue 420: what an old file has open finer than the currency is paid
+      // in full by the nearest whole amount.
+      const open = fyo.pesa(formatUnits(outstanding));
+      const given = inv.amount !== undefined ? units(inv.amount) : null;
+      const full =
+        given === null ||
+        (given > ZERO && paysInFull(fyo, fyo.pesa(inv.amount!), open));
+      const amount = full ? outstanding : given!;
       if (amount <= ZERO) {
         add('.amount', 'must be more than 0');
         continue;
@@ -328,13 +384,7 @@ export const createDraftSettlementTool: WriteTool = {
       // exactly what it still owes.
       const tooPrecise =
         inv.amount !== undefined
-          ? moneyTooPrecise(
-              fyo,
-              'amount',
-              inv.amount,
-              fyo.pesa(formatUnits(outstanding)),
-              inv.name
-            )
+          ? moneyTooPrecise(fyo, 'amount', inv.amount, open, inv.name)
           : null;
       if (tooPrecise) {
         issues.push({ ...tooPrecise, field: `${path}.amount` });
@@ -365,6 +415,7 @@ export const createDraftSettlementTool: WriteTool = {
         name: inv.name,
         account: row.account as string,
         amount,
+        given,
         outstanding,
       });
     }
@@ -376,9 +427,10 @@ export const createDraftSettlementTool: WriteTool = {
     const lines: DraftLine[] = [];
     for (const account of accounts) {
       const mine = settles.filter((x) => x.account === account);
-      const total = mine.reduce((sum, x) => sum + x.amount, ZERO);
       const on = await onAccount(fyo, party.name, account, schemaName);
-      if (total > on.available) {
+      const settled = mine.reduce((sum, x) => sum + x.amount, ZERO);
+      const total = fromAccount(fyo, mine, on.available);
+      if (total > ZERO && total > on.available) {
         throw new AgentToolError(
           'BUSINESS_RULE_VIOLATION',
           `${party.name} has ${formatUnits(
@@ -411,17 +463,24 @@ export const createDraftSettlementTool: WriteTool = {
       usage.push({ account, available: on.available, used: total });
       // Sales: the amount on account is a credit, so the line debits it;
       // each invoice line credits the receivable. Purchase: the reverse.
-      lines.push({
-        account,
-        amount: sales ? total : -total,
-        party: party.name,
-      });
+      if (total !== ZERO)
+        lines.push({
+          account,
+          amount: sales ? total : -total,
+          party: party.name,
+        });
       for (const x of mine)
         lines.push({
           account,
           amount: sales ? -x.amount : x.amount,
           party: party.name,
           against: { schemaName, name: x.name },
+        });
+      const rounding = settled - total;
+      if (rounding !== ZERO)
+        lines.push({
+          account: requireRoundOffAccount(fyo),
+          amount: sales ? rounding : -rounding,
         });
     }
 
@@ -451,6 +510,7 @@ export const createDraftSettlementTool: WriteTool = {
     return {
       result: {
         ...(await serializeJournalEntry(fyo, doc)),
+        ...(await withCountsAsPaid(fyo, { schemaName: JOURNAL_ENTRY, name })),
         settles: settles.map((x) => ({
           schemaName: x.schemaName,
           name: x.name,

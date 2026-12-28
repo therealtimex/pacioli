@@ -87,7 +87,14 @@ const isNote = async (fyo: Fyo, schemaName: unknown, name: unknown) =>
 
 async function paymentMovement(fyo: Fyo, name: string): Promise<Movement[]> {
   const [doc] = (await fyo.db.getAllRaw(PAYMENT, {
-    fields: ['date', 'party', 'account', 'paymentAccount', 'amount'],
+    fields: [
+      'date',
+      'party',
+      'account',
+      'paymentAccount',
+      'amount',
+      'roundOff',
+    ],
     filters: { name },
   })) as Row[];
   if (!doc?.party) return [];
@@ -117,7 +124,7 @@ async function paymentMovement(fyo: Fyo, name: string): Promise<Movement[]> {
       party: String(doc.party),
       account,
       sales,
-      onAccount: max0(u(doc.amount) - named),
+      onAccount: max0(u(doc.amount) - u(doc.roundOff) - named),
       notes,
       cash: true,
       links: [],
