@@ -15,6 +15,7 @@ import {
 } from '../gallery/sample/foundation';
 import { ApiError, createApi } from '../src/lib/api';
 import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
 import { mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -120,8 +121,9 @@ async function open(
   }) => Promise<void>
 ) {
   let focused = 0;
-  // Counted at the title itself: a page mounted by an earlier spec keeps
-  // lib/oldFigures loaded, and a mock of lib/focusHeading doesn't reach it.
+  // Counted at the title itself: an earlier spec's page keeps lib/oldFigures
+  // loaded, bound to the real lib/focusHeading or to that spec's mock of it.
+  // The real functions, also through the mock, reach the title either way.
   const title = {
     tagName: 'H1',
     focus: () => void focused++,
@@ -129,6 +131,7 @@ async function open(
     setAttribute: () => undefined,
   };
   const mocks = {
+    'lib/focusHeading': { ...focusHeading },
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': {
       api,
