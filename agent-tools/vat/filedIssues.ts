@@ -424,7 +424,6 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
             had: c.had ?? ZERO,
             open: amount,
           }),
-          x,
           c
         ),
         ...highSaid(high, up ? then : 'thenAsk', '', documents),
@@ -511,9 +510,9 @@ function bothSaid(x: FiledLater, c: Cause): Said[] {
  * What was named, less what was filed of it, is more than what is left where
  * the owner said that some is on another return: then that is said as well.
  */
-function withSettled([first, ...more]: Said[], x: FiledLater, c: Cause) {
+function withSettled([first, ...more]: Said[], c: Cause) {
   const gap = (c.all ?? ZERO) - (c.had ?? ZERO) - c.amount;
-  const settled = least(gap, x.settled?.[c.way] ?? ZERO);
+  const settled = least(gap, c.elsewhere ?? ZERO);
   if (settled <= ZERO) return [first, ...more];
   const add = c.way === 'favour' ? W.settled38 : W.settled37;
   // Right after the first sentence, which has the two amounts.
@@ -546,7 +545,6 @@ function causeSaid(x: FiledLater, c: Cause): Said[] {
             { all: c.all ?? ZERO, had: c.had ?? ZERO, rest: amount }
           ),
         ],
-        x,
         c
       );
     case 'gone':

@@ -460,6 +460,36 @@ for (const line of ['38', '37'] as const) {
     t.notOk((await u.c.read('2026-09')).issue('FILED_COUNTED_FOR'));
   });
 
+  test(`403 later, [${line}]: an answer put right after the next return`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    await s.late(8, '2026-07-11');
+    const { docs } = await s.read('2026-08');
+    const d = docs.find((x) => Number(x.vat) === 3e6) as Any;
+    const other = { of: 'else', period: '', way: wayOf(line), vat: M(3) };
+    await s.month('2026-08', 3, { answers: { [line]: [other] } });
+    await s.month('2026-09', 0);
+    const page = (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
+    ok(
+      t,
+      await s.say({
+        period: '2026-08',
+        record: page.record.record,
+        answers: { [line]: [s.part(d, 3)] },
+      }),
+      'it was the one of 3'
+    );
+    const { named, text } = await s.read('2026-10');
+    t.equal(named, 8);
+    const end = line === '38' ? ', or can’t be deducted' : '';
+    t.ok(
+      text.startsWith(
+        `Pacioli named 11m for [${line}] of the return for 2026-09, and 0.00 of it was filed there. By your answers, another 3m is on another return already${end}. Look at the returns you filed before you file the other 8m.`
+      ),
+      text
+    );
+  });
+
   test(`403 later, [${line}]: something else, and was it that?`, async (t) => {
     const s = await begin(t, line);
     await s.late(4, '2026-07-10');

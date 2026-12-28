@@ -82,6 +82,8 @@ export interface Cause {
   /** What it was told, and what it has of that. */
   all?: Units;
   had?: Units;
+  /** For `rest`: of what it was told, what the owner says is elsewhere. */
+  elsewhere?: Units;
   /** Of it, VAT withheld for contractors; not there where nobody can tell. */
   theirs?: Units;
   /** [43] of `record`: whether its credit was too high, or its tax too low. */
@@ -117,8 +119,6 @@ export interface FiledLater {
   noDong?: string[];
   /** What `favour` and `against` are made of, for the owner to tick. */
   items: LateItem[];
-  /** On another return by the owner's answers, or never to be deducted. */
-  settled?: Both;
 }
 
 /** One thing that a line of a later return can be for. */
@@ -1389,6 +1389,10 @@ function onTwo(causes: Cause[], every: LateItem[], filed: FiledReturns) {
     return over > ZERO && on.length > 1 ? [{ ...x, on, over }] : [];
   });
   return causes.flatMap((c): Cause[] => {
+    if (c.kind === 'rest') {
+      const elsewhere = elsewhereOf(c, every, filed);
+      return [elsewhere > ZERO ? { ...c, elsewhere } : c];
+    }
     if (c.kind !== 'gone' && c.kind !== 'twice') return [c];
     let { amount } = c;
     const out: Cause[] = [];
@@ -1414,6 +1418,32 @@ function onTwo(causes: Cause[], every: LateItem[], filed: FiledReturns) {
     }
     return amount > ZERO ? [...out, { ...c, amount }] : out;
   });
+}
+/**
+ * Of the documents that a return was told of, what is on another one, or can't
+ * be deducted: one that is gone from the books is neither.
+ */
+function elsewhereOf(c: Cause, every: LateItem[], filed: FiledReturns): Units {
+  const by = recordsOf(filed).find((r) => r.period === c.record);
+  const told = by?.last.snapshot?.named.flatMap((n) =>
+    (n.items ?? []).map((i) => ({ ...i, period: n.period }))
+  );
+  return sum(
+    every
+      .filter(
+        (x) =>
+          x.way === c.way &&
+          told?.some(
+            (i) => i.of === x.of && i.way === x.way && i.period === x.period
+          )
+      )
+      .map((x) =>
+        least(
+          x.vat,
+          sum(x.on.filter((o) => o.period !== c.record).map((o) => o.vat))
+        )
+      )
+  );
 }
 const byPeriod = (a: { period: string }, b: { period: string }) =>
   vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate);
@@ -1587,12 +1617,7 @@ export async function laterOf(
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
   left.causes = onTwo(left.causes, every, filed);
-  const later = withHigher(
-    one,
-    { ...base, ...left, items, settled },
-    books,
-    filed
-  );
+  const later = withHigher(one, { ...base, ...left, items }, books, filed);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -1682,7 +1707,6 @@ async function unrecordedLater(
                 ...(since.noDong ? { noDong: since.noDong } : {}),
                 ...left,
                 items,
-                settled,
               },
               books,
               filed
