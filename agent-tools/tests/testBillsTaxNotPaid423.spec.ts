@@ -535,6 +535,8 @@ test('a period shown before the update says what changed', async (t) => {
 
 test('a bill entered before the update, of a month after it', async (t) => {
   const c = await company();
+  // Its file had the rules of issue 289 from the start.
+  await updatedAt(c.fyo, '2026-07-01T05:00:00.000Z');
   await at('2026-07-20T05:00:00.000Z', () => c.bill([[S]]));
   await notPaidAt(c.fyo, '2026-10-02T05:00:00.000Z');
   t.ok((await c.vatReturn()).issue('BILLS_PRICE_ANEW'), 'shown before it');
