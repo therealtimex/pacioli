@@ -22,7 +22,7 @@
  * goods by that share, the same way as a discount lowers them: `discount` is
  * then the discount less the VAT, and may be less than nothing.
  */
-import { toBooks } from 'models/baseModels/Invoice/bookRate';
+import { inBooks, toBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -925,6 +925,8 @@ export interface ReceiptDiscountPart {
   named?: boolean;
   /** Issue 337: of a debit note that moves value between lines' goods. */
   swap?: SwapMark;
+  /** Issue 379: its units are those at the line's own price. */
+  byPrice?: true;
 }
 
 /** Issue 346: `units` are those billed; `at` says which, first in, first out. */
@@ -989,6 +991,211 @@ async function sentBack(
   return out;
 }
 
+/** By item: of each line, by its index, the receipt's rows at its price. */
+type AtOwnPrice = Map<string, Map<number, number[]>>;
+/** By a line's index: how many of its units are at its own price. */
+type AtOwn = Map<number, number>;
+
+/**
+ * Issue 379: which rows of a receipt have the price of a bill's lines. Not
+ * for goods of which the bill has no more than the receipt has left (`net`):
+ * there every line gets all its units. Nor where its lines have one price.
+ */
+function atOwnPrice(
+  invoice: Invoice,
+  lines: ReceiptLineDiscount[],
+  rows: Record<string, unknown>[],
+  net: number[]
+): AtOwnPrice {
+  const { fyo } = invoice;
+  const least = 10 ** -decimalsOf(fyo);
+  // Not rounded: a receipt has a price of another currency as it converts, or
+  // as somebody entered it, to its own decimals.
+  const base = (m: Money) => inBooks(m, invoice.exchangeRate || 1);
+  const isAt = (came: number, price: number, units: number) => {
+    const { length } = String(came).split('.')[1] ?? '';
+    const isRounded = Math.abs(came - price) <= 0.5 * 10 ** -length + 1e-7;
+    return isRounded || isAtPrice(came, price, units, least);
+  };
+  const byIndex = new Map(lines.map((l) => [l.index, l]));
+  const out: AtOwnPrice = new Map();
+  for (const item of new Set(lines.map((l) => l.item))) {
+    const its = lines.filter((l) => l.item === item);
+    const asked = its.reduce((a, l) => a + Math.abs(l.quantity), 0);
+    const at = rows.flatMap((r, i) => (String(r.item) === item ? [i] : []));
+    if (its.length < 2 || asked <= at.reduce((a, i) => a + net[i], 0)) continue;
+    const priced = pricedLines(
+      invoice,
+      byIndex,
+      its.map((l) => l.index),
+      base
+    ).map((l, k) => {
+      // A receipt has the VAT of the price itself, a bill that of what is
+      // left of it after the discount.
+      const { beforeDiscount: full, posted, vat } = its[k];
+      const less = posted.sub(vat).float;
+      return less ? { ...l, vat: (l.vat * full.float) / less } : l;
+    });
+    const inWay = (way: Way) =>
+      priced.map((l) =>
+        at.filter((i) => {
+          const units = Math.min(l.units, Number(rows[i].quantity ?? 0));
+          return isAt(Number(rows[i].rate ?? 0), priceOf[way](l), units);
+        })
+      );
+    const count = (x: number[][]) => x.filter((i) => i.length).length;
+    const [without, withVat] = [inWay('net'), inWay('withVat')];
+    const found = count(withVat) > count(without) ? withVat : without;
+    const byLine = new Map(found.map((x, k) => [its[k].index, x]));
+    if (count(found) && samePrice(byLine).length > 1) out.set(item, byLine);
+  }
+  return out;
+}
+
+/** The lines' indexes in groups, each at the price of the same rows. */
+function samePrice(its: Map<number, number[]>): number[][] {
+  const out = new Map<string, number[]>();
+  for (const [index, rows] of its)
+    out.set(rows.join(), [...(out.get(rows.join()) ?? []), index]);
+  return [...out.values()];
+}
+
+/**
+ * Bills the units of a bill's lines, those at a line's own price first: what
+ * `billUnits` says of each line, by its index.
+ */
+function billInTurn(
+  fyo: Fyo,
+  lines: { index: number; s: ReceiptBilling; units: number }[],
+  atOwn: Map<number, number>
+) {
+  const out = new Map<number, ReturnType<typeof billUnits>>();
+  for (const isOwn of [true, false])
+    for (const l of lines) {
+      const own = Math.min(l.units, atOwn.get(l.index) ?? 0);
+      const now = billUnits(fyo, l.s, isOwn ? own : units(l.units - own));
+      const at = out.get(l.index);
+      out.set(l.index, {
+        beyond: units((at?.beyond ?? 0) + now.beyond),
+        noted: units((at?.noted ?? 0) + now.noted),
+        off: at ? at.off.add(now.off) : now.off,
+      });
+    }
+  return out;
+}
+
+interface PartLine {
+  index: number;
+  s: ReceiptBilling;
+  units: number;
+  byPrice?: true;
+}
+
+/** The lines of `parts`, with their units there; by price, all of `bill`'s. */
+function linesOf(
+  parts: ReceiptDiscountPart[],
+  billing: Map<string, ReceiptBilling>,
+  bill?: Invoice
+): PartLine[] {
+  const out = new Map<number, PartLine>();
+  for (const p of parts) {
+    const s = billing.get(`${p.item}\u0000${p.batch}`);
+    const at = out.get(p.index);
+    const { index, byPrice } = p;
+    if (at) at.units += p.units;
+    else if (s) out.set(index, { index, s, units: p.units, byPrice });
+  }
+  for (const l of out.values())
+    if (bill && l.byPrice)
+      l.units = Math.abs(Number(bill.items?.[l.index]?.quantity ?? 0));
+  return [...out.values()];
+}
+
+interface Split {
+  parts: ReceiptDiscountPart[];
+  atOwn: AtOwn;
+}
+
+/**
+ * Of `items`, those whose units a posted bill gave to its lines by price: its
+ * stock entries say so. Without any for the goods, by what it moved off the
+ * account, worked out both ways as the receipt was when the bill posted.
+ */
+async function postedByPrice(
+  bill: Invoice,
+  receipt: string,
+  items: string[],
+  splits: () => { now: Split; was: Split; items: string[] }
+): Promise<Set<string>> {
+  const { fyo } = bill;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'lots'],
+    filters: { referenceType: bill.schemaName, referenceName: bill.name! },
+  })) as { item: string; lots?: string }[];
+  const said = new Map<string, boolean>();
+  for (const { item, lots } of rows) {
+    const [first] = parseLots(lots) ?? [];
+    if (first && !first.swap && !first.year)
+      said.set(item, !!first.byPrice || !!said.get(item));
+  }
+  const by = new Set(items.filter((item) => said.get(item)));
+  const open = items.filter((item) => !said.has(item));
+  if (!open.length) return by;
+  // Without a ledger entry there is no time to go back to, nor an amount.
+  const at = (await postedAt(fyo, [bill.name!])).get(bill.name!);
+  if (!at) return by;
+  const { total } = await ownSplitPosted(bill, receivedNotBilledAccount(fyo)!);
+  const { now, was, items: could } = splits();
+  const except = { schemaName: bill.schemaName, name: bill.name! };
+  const off = async (isNow: boolean) => {
+    const isBy = (item: string) =>
+      could.includes(item) && (by.has(item) || (isNow && open.includes(item)));
+    const parts = [
+      ...now.parts.filter((p) => isBy(p.item)),
+      ...was.parts.filter((p) => !isBy(p.item)),
+    ];
+    const billing = await receiptBilling(
+      fyo,
+      receipt,
+      EVERY_DAY,
+      except,
+      undefined,
+      at
+    );
+    const lines = linesOf(parts, billing, bill);
+    const billed = billInTurn(
+      fyo,
+      lines,
+      new Map(
+        lines.flatMap((l): [number, number][] =>
+          l.byPrice ? [[l.index, now.atOwn.get(l.index) ?? 0]] : []
+        )
+      )
+    );
+    const hasNoted = [...billed.values()].some((b) => b.noted > 0);
+    const share = (p: ReceiptDiscountPart) => {
+      // Before this rule, those beyond the receipt were spread over the lines.
+      const its = lines.filter((l) =>
+        p.byPrice || hasNoted
+          ? l.index === p.index
+          : l.s === billing.get(`${p.item}\u0000${p.batch}`)
+      );
+      const all = its.reduce((n, l) => n + l.units, 0);
+      const gone = its.reduce((n, l) => n + billed.get(l.index)!.beyond, 0);
+      return all > 0 ? 1 - Math.min(1, gone / all) : 1;
+    };
+    // What it moved is signed as a debit.
+    return parts
+      .reduce((a, p) => a.add(p.discount.mul(String(share(p)))), total)
+      .abs();
+  };
+  const [isNow, isWas] = [await off(true), await off(false)];
+  // With nothing moved: right by price, or a bill from before issue 221.
+  if (total.isZero() ? isNow.isZero() : isNow.lt(isWas))
+    for (const item of open) by.add(item);
+  return by;
+}
+
 export function receiptDiscountParts(
   ...args: Parameters<typeof discountParts>
 ): ReturnType<typeof discountParts> {
@@ -1040,7 +1247,7 @@ async function discountParts(
     ))
       plain.add(x);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
-    fields: ['item', 'location', 'batch', 'quantity', 'idx'],
+    fields: ['item', 'location', 'batch', 'quantity', 'rate', 'idx'],
     filters: { parent: receipt },
     orderBy: 'idx',
     order: 'asc',
@@ -1052,75 +1259,137 @@ async function discountParts(
     `${item}\u0000${location}\u0000${batch}`;
 
   // Issue 346: what went back to the supplier isn't there to bill.
-  const sent = await sentBack(invoice, receipt, opts.asOf);
-  const net = rows.map((r) => {
-    const quantity = Number(r.quantity ?? 0);
-    const key = keyOf(
-      String(r.item),
-      String(r.location),
-      (r.batch as string) || ''
-    );
-    const off = Math.min(Math.max(0, quantity), sent.get(key) ?? 0);
-    if (off) sent.set(key, units(sent.get(key)! - off));
-    return units(quantity - off);
-  });
-  // How much of each receipt row earlier lines of this invoice billed.
-  const billed = rows.map(() => 0);
-  const parts: ReceiptDiscountPart[] = [];
-  for (const line of lines) {
-    const invoiceLine = invoice.items?.[line.index];
-    const batch = invoiceLine?.batch ?? '';
-    const whole = Math.abs(line.quantity);
-    if (!whole) continue;
-    let rest = whole;
-    const mine: { location: string; batch: string; units: number }[] = [];
-    const bill = (r: Record<string, unknown>, i: number, quantity: number) => {
-      if (rest <= 0 || String(r.item) !== line.item) return;
+  const netOf = async (asOf?: string) => {
+    const sent = await sentBack(invoice, receipt, asOf);
+    return rows.map((r) => {
+      const quantity = Number(r.quantity ?? 0);
+      const key = keyOf(
+        String(r.item),
+        String(r.location),
+        (r.batch as string) || ''
+      );
+      const off = Math.min(Math.max(0, quantity), sent.get(key) ?? 0);
+      if (off) sent.set(key, units(sent.get(key)! - off));
+      return units(quantity - off);
+    });
+  };
+  const net = await netOf(opts.asOf);
+  // Issue 379: at average cost, which units a line is for is told by its price.
+  const isPosted = !!(invoice.submitted || invoice.cancelled);
+  const every = [...lines];
+  withoutVat(invoice, new Set(lines.map((l) => l.item)), every);
+  // With their VAT, also of a line without a discount: it is in the price.
+  const amounts = new Map(
+    (await receiptLineAmounts(invoice)).map((l) => [l.index, l])
+  );
+  const priced = every.map((l) => amounts.get(l.index) ?? l);
+  /** Units of each line that are at its own price. */
+  const atOwn = new Map<number, number>();
+  /** Gives the receipt's units to the lines; those of `byPrice` by price. */
+  const allot = (
+    net: number[],
+    byPrice: AtOwnPrice,
+    atOwn: AtOwn,
+    from = every
+  ) => {
+    // How much of each receipt row this invoice has billed so far.
+    const billed = rows.map(() => 0);
+    const all = from
+      .map((line) => {
+        const batch = (invoice.items?.[line.index]?.batch as string) ?? '';
+        const mine: { location: string; batch: string; units: number }[] = [];
+        return { line, batch, rest: Math.abs(line.quantity), mine };
+      })
+      .filter((x) => x.rest);
+    const bill = (x: typeof all[number], i: number, quantity: number) => {
+      const r = rows[i];
+      if (x.rest <= 0 || String(r.item) !== x.line.item) return;
       const rBatch = (r.batch as string) || '';
-      if (batch && rBatch !== batch) return;
+      if (x.batch && rBatch !== x.batch) return;
       const free = units(quantity - billed[i]);
       if (free <= 0) return;
-      const take = Math.min(rest, free);
+      const take = Math.min(x.rest, free);
       billed[i] += take;
-      rest -= take;
-      const at = mine.find(
+      x.rest -= take;
+      const at = x.mine.find(
         (m) => m.location === String(r.location) && m.batch === rBatch
       );
       if (at) at.units += take;
       else
-        mine.push({ location: String(r.location), batch: rBatch, units: take });
+        x.mine.push({
+          location: String(r.location),
+          batch: rBatch,
+          units: take,
+        });
     };
-    rows.forEach((r, i) => bill(r, i, net[i]));
-    // Billed beyond what is left: on the rows as they came in.
-    rows.forEach((r, i) => bill(r, i, Number(r.quantity ?? 0)));
-    // Units the receipt doesn't have (billed more than received) go with
-    // its last place: their discount is a price difference there too.
-    if (rest > 0 && mine.length) mine[mine.length - 1].units += rest;
-    let given = zero;
-    mine.forEach((m, j) => {
-      const d =
-        j === mine.length - 1
-          ? line.discount.sub(given)
-          : round(line.discount.mul(String(m.units)).div(String(whole)));
-      given = given.add(d);
-      parts.push({
-        index: line.index,
-        row: line.row,
-        item: line.item,
-        location: m.location,
-        batch: m.batch,
-        receipt,
-        units: m.units,
-        left: 0,
-        discount: d,
-        inStock: zero,
-        sold: d,
-        back: zero,
-        ...(line.raised ? { raised: true } : {}),
-        ...(line.raised && line.discount.isZero() ? { even: true } : {}),
+    for (const x of all) {
+      const own = byPrice.get(x.line.item)?.get(x.line.index);
+      if (!own) continue;
+      for (const i of own) bill(x, i, net[i]);
+      atOwn.set(x.line.index, units(Math.abs(x.line.quantity) - x.rest));
+    }
+    for (const x of all) {
+      rows.forEach((_, i) => bill(x, i, net[i]));
+      // Billed beyond what is left: on the rows as they came in.
+      rows.forEach((r, i) => bill(x, i, Number(r.quantity ?? 0)));
+    }
+    return all.flatMap(({ line, mine, rest }) => {
+      // Units the receipt doesn't have (billed more than received) go with
+      // its last place: their discount is a price difference there too.
+      if (rest > 0 && mine.length) mine[mine.length - 1].units += rest;
+      let given = zero;
+      return mine.map((m, j): ReceiptDiscountPart => {
+        const d =
+          j === mine.length - 1
+            ? line.discount.sub(given)
+            : round(
+                line.discount
+                  .mul(String(m.units))
+                  .div(String(Math.abs(line.quantity)))
+              );
+        given = given.add(d);
+        return {
+          index: line.index,
+          row: line.row,
+          item: line.item,
+          location: m.location,
+          batch: m.batch,
+          receipt,
+          units: m.units,
+          left: 0,
+          discount: d,
+          inStock: zero,
+          sold: d,
+          back: zero,
+          ...(line.raised ? { raised: true } : {}),
+          ...(byPrice.has(line.item) ? { byPrice: true } : {}),
+          ...(line.raised && line.discount.isZero() ? { even: true } : {}),
+        };
       });
     });
+  };
+  const fits =
+    valuationMethodOf(fyo) === 'FIFO'
+      ? new Map<string, Map<number, number[]>>()
+      : atOwnPrice(invoice, priced, rows, net);
+  if (isPosted && fits.size) {
+    // One that posted before this rule is read as it posted, in every way.
+    const then = await netOf();
+    const read = (byPrice: AtOwnPrice) => {
+      const own: AtOwn = new Map();
+      return { parts: allot(then, byPrice, own), atOwn: own };
+    };
+    const by = await postedByPrice(invoice, receipt, [...fits.keys()], () => {
+      const now = atOwnPrice(invoice, priced, rows, then);
+      return { now: read(now), was: read(new Map()), items: [...now.keys()] };
+    });
+    for (const item of fits.keys()) if (!by.has(item)) fits.delete(item);
   }
+  // Told by its line's order, a line that isn't listed takes none here.
+  const from = every.filter((l) => fits.has(l.item) || lines.includes(l));
+  const parts = allot(net, fits, atOwn, from).filter((p) =>
+    lines.some((l) => l.index === p.index)
+  );
   for (const back of opts.less ?? []) {
     let rest = back.quantity;
     let given = zero;
@@ -1145,7 +1414,16 @@ async function discountParts(
   if (!parts.length) return [];
 
   if (opts.storedIn)
-    return storedSplit(fyo, opts.storedIn, parts, keyOf, receipt);
+    return storedSplit(
+      fyo,
+      opts.storedIn,
+      parts,
+      keyOf,
+      receipt,
+      undefined,
+      [],
+      atOwn
+    );
   const byKept = kept?.at.size
     ? partsByKept(fyo, kept, parts, opts.asOf)
     : new Map<ReceiptDiscountPart, ReceiptDiscountPart>();
@@ -1164,9 +1442,16 @@ async function discountParts(
     return [
       ...apart.values(),
       ...(rest.length
-        ? await storedSplit(fyo, doc, rest, keyOf, receipt, invoice, [
-            ...apart.values(),
-          ])
+        ? await storedSplit(
+            fyo,
+            doc,
+            rest,
+            keyOf,
+            receipt,
+            invoice,
+            [...apart.values()],
+            atOwn
+          )
         : []),
     ];
   }
@@ -1212,14 +1497,21 @@ async function discountParts(
     // Issue 337: those with nothing to put anywhere last, they take no `off`.
     const isPlain = (l: ReceiptLineDiscount) =>
       plain.has(l.item) && l.discount.isZero() && !l.raised;
-    for (const line of [
+    const inTurn = [
       ...lines.filter((l) => !isPlain(l)),
       ...lines.filter(isPlain),
-    ]) {
+    ].flatMap((line) => {
       const batch = (invoice.items?.[line.index]?.batch as string) || '';
       const s = billing.get(`${line.item}\u0000${batch}`);
-      if (!s) continue;
-      const now = billUnits(fyo, s, Math.abs(line.quantity));
+      return s ? [{ line, s, units: Math.abs(line.quantity) }] : [];
+    });
+    const billed = billInTurn(
+      fyo,
+      inTurn.map((x) => ({ ...x, index: x.line.index })),
+      atOwn
+    );
+    for (const { line } of inTurn) {
+      const now = billed.get(line.index)!;
       if (now.beyond) beyond.set(line.index, now.beyond);
       if (now.noted && !isPlain(line))
         noted.set(line.index, { units: now.noted, off: now.off });
@@ -1246,7 +1538,7 @@ async function discountParts(
   const since = lowered && goneSince(follow, lowered);
   const moved: ReceiptDiscountPart[] = [];
   const isNamed = (p: ReceiptDiscountPart) =>
-    shared.has(p) || plain.has(p.item);
+    shared.has(p) || plain.has(p.item) || !!p.byPrice;
   if (isFifo && shared.size) {
     // Where it isn't told which units left (else partsBesideBills has them):
     // the first left first, so what is there has the last line's part.
@@ -1360,6 +1652,20 @@ async function discountParts(
     // them: only the units are rounded, by a millionth, never the amounts. All
     // that placing one changes is put back for the next; not `since`, which is
     // for noted units only (left out above), nor `lastUnits` (FIFO's).
+    // Issue 379: units beyond the receipt are told by their line's price then,
+    // so what is on them stays with that line.
+    const aside = mixed.map((x) => {
+      const n = x.byPrice ? Math.min(beyond.get(x.index) ?? 0, x.units) : 0;
+      if (!(n > 0)) return null;
+      const off =
+        n >= x.units
+          ? x.discount
+          : round(x.discount.mul(String(n)).div(String(x.units)));
+      x.units = units(x.units - n);
+      x.discount = x.discount.sub(off);
+      beyond.set(x.index, units(beyond.get(x.index)! - n));
+      return { units: n, off };
+    });
     const all = units(mixed.reduce((a, x) => a + x.units, 0));
     const gone = mixed.reduce((a, x) => a + (beyond.get(x.index) ?? 0), 0);
     const counts = [follow, lowered].flatMap((g) =>
@@ -1374,6 +1680,8 @@ async function discountParts(
     };
     for (const x of mixed) {
       done.add(x);
+      // All of them are beyond what the receipt has left.
+      if (!(all > 0)) continue;
       left.set(key, before.left);
       follow.moved.forEach((m, j) => (m.left = before.moved[j]));
       counts.forEach((c, j) => (c.units = before.counts[j]));
@@ -1388,6 +1696,15 @@ async function discountParts(
         if (y.left) y.placed = [{ units: y.left, amount: y.inStock }];
       }
     }
+    aside.forEach((a, j) => {
+      if (!a) return;
+      const x = mixed[j];
+      // With none of its units here, it wasn't placed, or for no amount.
+      if (!x.units) x.sold = zero;
+      x.units = units(x.units + a.units);
+      x.discount = x.discount.add(a.off);
+      x.back = x.back.add(a.off);
+    });
   }
   return [
     ...parts.filter((p) => p.units && !isEmpty(p)),
@@ -1929,7 +2246,9 @@ async function storedSplit(
   /** The invoice itself; none for a correction. */
   bill?: Invoice,
   /** Issue 330: its parts that are read already. */
-  apart: ReceiptDiscountPart[] = []
+  apart: ReceiptDiscountPart[] = [],
+  /** Issue 379: units of each line at its own price, which are billed first. */
+  atOwn = new Map<number, number>()
 ): Promise<ReceiptDiscountPart[]> {
   // Issue 287: when it adds VAT to its goods.
   const raising = parts.some((p) => p.raised) ? bill : undefined;
@@ -2123,14 +2442,9 @@ async function storedSplit(
         : new Map<string, ReceiptBilling>();
       const beyond = new Map<number, number>();
       const kept = new Map<number, { units: number; off: Money }>();
+      const billed = billInTurn(fyo, linesOf(parts, billing, bill), atOwn);
       for (const p of parts) {
-        if (beyond.has(p.index)) continue;
-        // The line's units (its parts' over the places), as the draft.
-        const q = parts
-          .filter((x) => x.index === p.index)
-          .reduce((a, x) => a + x.units, 0);
-        const s = billing.get(`${p.item}\u0000${p.batch}`);
-        const now = s && billUnits(fyo, s, q);
+        const now = billed.get(p.index);
         beyond.set(p.index, now?.beyond ?? 0);
         if (now?.noted) kept.set(p.index, { units: now.noted, off: now.off });
       }
@@ -2299,7 +2613,8 @@ export async function writeDiscountStock(
 /** Which units a row of a bill's stock entry is for. */
 function lotPartOf(p: ReceiptDiscountPart, r: PlacedAmount): LotPart {
   const source = p.lot ?? `${ModelNameEnum.PurchaseReceipt}:${p.receipt}`;
-  if (!p.placed) return { source, quantity: r.units };
+  const mark = p.byPrice ? { byPrice: p.byPrice } : {};
+  if (!p.placed) return { source, quantity: r.units, ...mark };
   const there = r.at ? units(r.at.reduce((a, x) => a + x.units, 0)) : r.units;
   return {
     source,
@@ -2307,6 +2622,7 @@ function lotPartOf(p: ReceiptDiscountPart, r: PlacedAmount): LotPart {
     ...(r.at ? { at: r.at } : {}),
     ...(there === r.units ? {} : { billed: r.units }),
     ...(p.swap ? { swap: p.swap } : { line: p.row }),
+    ...mark,
   };
 }
 
