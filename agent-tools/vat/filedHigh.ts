@@ -42,6 +42,8 @@ const W: Record<
   | 'open'
   | 'ifOpen'
   | 'ifOpenThis'
+  | 'net'
+  | 'netThis'
   | 'waits'
   | 'waitsThis'
   | 'elseTooLow'
@@ -95,15 +97,25 @@ const W: Record<
     vi: 'Nếu là của khoản này, hoặc một phần của khoản này, thì đừng khai lại: hãy cho biết điều này trên trang tờ khai thuế GTGT.',
     pl: 'Jeśli dotyczy tego lub części tej kwoty, nie wykazuj tego ponownie: zaznacz to na stronie deklaracji VAT.',
   },
+  net: {
+    en: 'If that figure already has {documents} taken off, or a part of it, don’t file that again: say so on the VAT return page.',
+    vi: 'Nếu số này đã trừ {documents}, hoặc một phần của khoản đó, thì đừng khai lại: hãy cho biết điều này trên trang tờ khai thuế GTGT.',
+    pl: 'Jeśli w tej kwocie odjęto już {documents} lub część tego, nie wykazuj tego ponownie: zaznacz to na stronie deklaracji VAT.',
+  },
+  netThis: {
+    en: 'If that figure already has this taken off, or a part of it, don’t file that again: say so on the VAT return page.',
+    vi: 'Nếu số này đã trừ khoản này, hoặc một phần của khoản này, thì đừng khai lại: hãy cho biết điều này trên trang tờ khai thuế GTGT.',
+    pl: 'Jeśli w tej kwocie odjęto już to lub część tego, nie wykazuj tego ponownie: zaznacz to na stronie deklaracji VAT.',
+  },
   waits: {
-    en: 'It can be {documents}. Say that first, on the VAT return page. Until then, don’t file {documents} in [38] again.',
-    vi: 'Số này có thể là của {documents}. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại {documents} vào chỉ tiêu [38].',
-    pl: 'Może dotyczyć {documents}. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj {documents} ponownie w polu [38].',
+    en: 'It can be for {documents}, or for a part of it. Say that first, on the VAT return page. Until then, don’t file {documents} in [38] again.',
+    vi: 'Số này có thể là của {documents}, hoặc một phần của khoản đó. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại {documents} vào chỉ tiêu [38].',
+    pl: 'Może dotyczyć {documents} lub części tego. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj {documents} ponownie w polu [38].',
   },
   waitsThis: {
-    en: 'It can be this. Say that first, on the VAT return page. Until then, don’t file this in [38] again.',
-    vi: 'Số này có thể là của khoản này. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại khoản này vào chỉ tiêu [38].',
-    pl: 'Może dotyczyć tej kwoty. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj jej ponownie w polu [38].',
+    en: 'It can be for this, or for a part of it. Say that first, on the VAT return page. Until then, don’t file this in [38] again.',
+    vi: 'Số này có thể là của khoản này, hoặc một phần của khoản này. Trước hết hãy cho biết điều đó trên trang tờ khai thuế GTGT. Cho đến lúc đó, đừng khai lại khoản này vào chỉ tiêu [38].',
+    pl: 'Może dotyczyć tego lub części tego. Najpierw podaj to na stronie deklaracji VAT. Do tego czasu nie wykazuj tego ponownie w polu [38].',
   },
   elseTooLow: {
     en: 'If it wasn’t, and no other return you filed has it, the return for {of} was too low: ask your accountant soon about a supplementary return for {of}, with interest for late payment.',
@@ -167,11 +179,14 @@ export const openSaid = (open: Unanswered[]): Said[] =>
     amounts: { amount: formatUnits(amount) },
     names: { line, record: period },
   }));
-/** An amount that can have been taken off there, as it was filed net. */
+/**
+ * The other line's document, such as a bill beside [37]: that figure was never
+ * for it, but it can have been taken off there, as it was filed net.
+ */
 export const netSaid = (open: Unanswered[], documents: string): Said[] => [
   ...openSaid(open),
   {
-    words: documents ? W.ifOpen : W.ifOpenThis,
+    words: documents ? W.net : W.netThis,
     amounts: {},
     names: { documents },
   },
@@ -219,7 +234,16 @@ export function highSaid(
     : [];
   return [
     ...known,
-    ...(high.open.length ? netSaid(high.open, documents) : []),
+    ...(high.open.length
+      ? [
+          ...openSaid(high.open),
+          {
+            words: documents ? W.ifOpen : W.ifOpenThis,
+            amounts: {},
+            names,
+          },
+        ]
+      : []),
     {
       words: (high.open.length && ELSE[then]) || W[then],
       amounts: {},

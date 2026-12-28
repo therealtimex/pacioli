@@ -102,7 +102,10 @@ for (const line of ['38', '37'] as const) {
       const said = `[${line}] of the return for 2026-09 has 5m, and you haven’t said what it was for.`;
       t.ok(text.includes(said), 'names the return and the amount');
       if (line === '38')
-        t.match(text, /It can be PINV-\d+\. .*don’t file PINV-\d+ in \[38\]/);
+        t.match(
+          text,
+          /It can be for PINV-\d+, or for a part of it\. .*don’t file PINV-\d+ in \[38\]/
+        );
       else {
         t.match(text, /If it was for SINV-\d+, or a part of it, don’t file/);
         t.match(text, /If it wasn’t, .* the credit on the return for 2026-08/);
@@ -197,12 +200,13 @@ test('403 answers: beside the other line, as it can be filed net', async (t) => 
     const zero = { [line]: 0 };
     await s.ok('2026-08', 100 - 2 * s.sign, { ...zero, [other]: 2 });
     const { text, waits } = await s.says('2026-09');
+    t.notOk(/If it was for|It can be for/.test(text), 'it was never for it');
     t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], 'still named');
     t.deepEqual(waits, []);
     t.match(
       text,
       new RegExp(
-        `\\[${other}\\] of the return for 2026-08 has 2m, and you haven’t said what it was for\\. If it was for [PS]INV-\\d+, or a part of it, don’t file that again`
+        `\\[${other}\\] of the return for 2026-08 has 2m, and you haven’t said what it was for\\. If that figure already has [PS]INV-\\d+ taken off, or a part of it, don’t file that again`
       )
     );
   }
