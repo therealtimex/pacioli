@@ -15,7 +15,6 @@ import {
 } from '../gallery/sample/foundation';
 import { ApiError, createApi } from '../src/lib/api';
 import * as build from '../src/lib/build';
-import * as focusHeading from '../src/lib/focusHeading';
 import { mountPage, settle, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -121,11 +120,15 @@ async function open(
   }) => Promise<void>
 ) {
   let focused = 0;
+  // Counted at the title itself: a page mounted by an earlier spec keeps
+  // lib/oldFigures loaded, and a mock of lib/focusHeading doesn't reach it.
+  const title = {
+    tagName: 'H1',
+    focus: () => void focused++,
+    hasAttribute: () => true,
+    setAttribute: () => undefined,
+  };
   const mocks = {
-    'lib/focusHeading': {
-      ...focusHeading,
-      focusAfter: async () => !!++focused,
-    },
     'lib/build': { ...build, checkBuild: async () => false },
     'lib/useApi': {
       api,
@@ -147,7 +150,7 @@ async function open(
   const doc = Object.assign(Object.create(document), target, {
     visibilityState: 'visible',
     activeElement: null,
-    querySelector: () => null,
+    querySelector: (sel: string) => (sel === 'main h1' ? title : null),
     querySelectorAll: (sel: string) => (sel.startsWith('input') ? fields : []),
   });
   g.document = doc;
