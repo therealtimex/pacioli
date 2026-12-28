@@ -87,6 +87,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
 import { fontMissing } from '../lib/print';
 import { useLoad } from '../lib/useLoad';
+import { useLookAgain } from '../lib/lookAgain';
 import { usePeriod } from '../lib/period';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
@@ -776,6 +777,13 @@ const form = useLoad(async () => {
     throw err;
   }
 });
+// Issue 284: something can be posted while the form is open. The figures only:
+// what is typed or ticked on the page is its own, and stays.
+useLookAgain(
+  () => form.data.value,
+  () => Boolean(form.data.value),
+  form.again
+);
 async function csv() {
   const f = chosen.value!;
   try {

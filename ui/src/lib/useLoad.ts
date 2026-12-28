@@ -23,6 +23,11 @@
  * the default period: a read nobody made, in #95's read log. A page that
  * serves several routes (NewInvoice) changes route while mounted, so it
  * must not use useLoad (pinned in testUiR142). Outside a router: no guard.
+ *
+ * Issue 284: `again()` reads the same once more for a person who comes back
+ * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
+ * where nothing changed, where the read failed (what is shown stays, without
+ * a word), and where a load began meanwhile, which is the newer one.
  */
 import {
   getCurrentInstance,
@@ -126,5 +131,25 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
       if (seq === latest) loading.value = false;
     }
   }
-  return { data, error, wait, loading, load };
+  let looks = 0;
+  async function again(): Promise<(() => void) | undefined> {
+    if (route && route.name !== ownRoute) return;
+    if (gone || companyPending() || loading.value) return;
+    const [seq, look, was] = [latest, ++looks, JSON.stringify(data.value)];
+    const newest = () => seq === latest && look === looks && !gone;
+    try {
+      const out = await fn();
+      if (JSON.stringify(out) === was) return;
+      return () => {
+        if (!newest()) return;
+        data.value = out;
+        error.value = '';
+        wait.value = null;
+      };
+    } catch (err) {
+      // A 401 signs out; anything else is asked again on the next return.
+      handleError(err);
+    }
+  }
+  return { data, error, wait, loading, load, again };
 }

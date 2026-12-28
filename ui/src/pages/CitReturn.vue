@@ -194,8 +194,15 @@ const comparisonStatus = computed(() => revenueMethodByYear.value[fromAddress().
 const choiceReadFailed = computed(() => !!choiceReadFailedByYear.value[fromAddress().year]);
 const readableYear = (y: string) =>
   /^\d{4}$/.test(y) && Number(y) >= CIT_RETURN_FIRST_YEAR;
-async function loadSaved(year: string, again = false) {
-  if (!again && year in savedByYear.value) return;
+/** Issue 284: a year's newest read counts, also for who asked before it. */
+const savedAsk: Record<string, number> = {};
+const savedRead: Record<string, Promise<void>> = {};
+function loadSaved(year: string, again = false): Promise<void> {
+  if (!again && year in savedByYear.value) return Promise.resolve();
+  const ask = (savedAsk[year] = (savedAsk[year] ?? 0) + 1);
+  return (savedRead[year] = readSaved(year, ask));
+}
+async function readSaved(year: string, ask: number): Promise<void> {
   let got: SavedCitReturnChoices | null = null;
   let revenueMethod: boolean | null = null;
   let choiceReadFailed = false;
@@ -216,6 +223,7 @@ async function loadSaved(year: string, again = false) {
       got = null;
       choiceReadFailed = true;
     }
+  if (savedAsk[year] !== ask) return savedRead[year];
   savedByYear.value = { ...savedByYear.value, [year]: got };
   revenueMethodByYear.value = { ...revenueMethodByYear.value, [year]: revenueMethod };
   choiceReadFailedByYear.value = { ...choiceReadFailedByYear.value, [year]: choiceReadFailed };
@@ -535,6 +543,7 @@ async function show() {
   savedNotice.value = false;
   saveFailed.value = '';
   const y = form.value.year;
+  const pressed = JSON.stringify(form.value);
   // Product/UX S2-2: a year with no return: Show reads the chosen year,
   // saving nothing.
   if (wholeYear.value) {
@@ -556,6 +565,9 @@ async function show() {
         });
         await loadSaved(y, true);
         savedNotice.value = true;
+        // Issue 284: a year that only joins the address asks the same again,
+        // but of the new choices.
+        lastAsked = null;
       } catch (err) {
         const at = citSaveFieldProblem(err, form.value);
         if (at) {
@@ -573,6 +585,7 @@ async function show() {
   next ??= citViewOnlyQuery(form.value, savedOf(y));
   if (JSON.stringify(next) === JSON.stringify(route.query))
     return void view.load();
+  typedSince = JSON.stringify(form.value) !== pressed;
   void router.replace({ query: next });
 }
 
@@ -602,17 +615,23 @@ async function useSaved() {
  * didn't refill the form, since `asked` stayed null).
  */
 let lastAsked: string | null = null;
+/** Issue 284: ticked or typed while Show was saving: the form keeps it. */
+let typedSince = false;
 watch(
   () => JSON.stringify([route.query, asked.value]),
   async () => {
     // issue 130: the saved choices first, so the form is the view's; then
     // the read (a field it refuses is marked after the form is filled).
     const wanted = JSON.stringify(route.query);
+    const keep = typedSince;
+    typedSince = false;
     await loadSaved(fromAddress().year);
     if (JSON.stringify(route.query) !== wanted) return;
-    form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
-    const q = citReturnQuery(form.value);
-    problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
+    if (!keep) {
+      form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
+      const q = citReturnQuery(form.value);
+      problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
+    }
     refusedCode.value = '';
     const now = JSON.stringify(asked.value);
     if (now === lastAsked) return;
