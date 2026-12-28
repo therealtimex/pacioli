@@ -29,6 +29,7 @@ import {
   REST_OF,
   ROUNDING,
   stillNone,
+  SUPPLEMENTARY_OF,
   told,
   twoWays,
   VatBooks,
@@ -325,8 +326,20 @@ export async function goneSince(
   const goneOn = (line: AskedLine, way: Way) => {
     const parts: GonePart[] = [];
     const its = toldIn(rowsOf(line)).filter((x) => x.way === way);
-    let changed = ZERO;
-    for (const of of new Set(its.map((x) => x.period))) {
+    const periods = new Set(its.map((x) => x.period));
+    // Where nothing but imports was late then, no month was named: what its
+    // supplementary return changed is asked about by itself there too.
+    let changed = sum(
+      books.late
+        .filter(
+          (x) =>
+            x.way === way &&
+            !periods.has(x.period) &&
+            x.of.startsWith(SUPPLEMENTARY_OF)
+        )
+        .map((x) => x.vat)
+    );
+    for (const of of periods) {
       const here = its.filter((x) => x.period === of);
       const today = books.late.filter((x) => x.period === of && x.way === way);
       const bare = <T extends { of: string }>(xs: T[]) =>

@@ -142,7 +142,7 @@ export interface LateItem {
 /** What of a period no document says: a supplementary return, a rounding. */
 export const REST_OF = 'rest/';
 /** What a supplementary return changed in [43], by its period. */
-const SUPPLEMENTARY_OF = 'supplementary/';
+export const SUPPLEMENTARY_OF = 'supplementary/';
 /** What a [22] from the books had too low or too high, by its return. */
 const BOOKS_OF = 'books/';
 /** A line of the owner's list that isn't a document, nor a contractor's. */

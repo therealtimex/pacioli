@@ -541,4 +541,87 @@ test('403 gone: VAT on imports', async (t) => {
   t.end();
 });
 
+test('403 gone: VAT on imports that was given back', async (t) => {
+  const x = await begin(t, '37');
+  await x.month('2026-07');
+  const entry: Any = await customs(x.c, '2026-08-20', 5);
+  const send = async (period: string, f: Any, more: Any = {}) => {
+    const r = await file(x.c, period, { '43': 0, ...f }, more);
+    t.equal(r.status, 200, `${period} ${r.payload?.error ?? ''}`);
+  };
+  await send('2026-08', { '24a': 5, '40': 95 });
+  await entry.cancel();
+  await send('2026-09', { '24a': 0, '40': 107, '37': 7 });
+  t.deepEqual((await x.read('2026-10')).gone, [], 'August still has it');
+  await send(...(['2026-08', { '24a': 0, '40': 100 }] as const), {
+    kind: 'supplementary',
+    record: 2,
+    filedOn: '2026-11-02',
+  });
+  t.deepEqual((await x.read('2026-10')).gone, [['imports', '', 5, '']]);
+  t.end();
+});
+
+test('403 gone: VAT on imports, with a credit', async (t) => {
+  // The supplementary return's change of [43] is asked about, and no more.
+  for (const [line, how] of [
+    ['38', 'supplementary'],
+    ['37', 'supplementary'],
+    ['38', 'cancelled'],
+  ] as const) {
+    const name = `[${line}] ${how}`;
+    const c = await company(MONTHLY);
+    await c.buy([[1000, 1, '6422']], '2026-07-02');
+    const month = async (period: string, f: Any, more: Any = {}) => {
+      const r = await file(c, period, { '40': 0, ...f }, more);
+      t.equal(r.status, 200, `${name} ${period} ${r.payload?.error ?? ''}`);
+    };
+    const later = {
+      ...{ kind: 'supplementary', record: 2, filedOn: '2026-11-02' },
+    };
+    await month('2026-07', { '43': 100 });
+    if (line === '38') await month('2026-08', { '43': 100 });
+    const entry: Any = await customs(c, '2026-08-20', 5);
+    if (line === '38') {
+      await month('2026-09', { '24a': 0, '43': 107, '38': 7 });
+      if (how === 'cancelled') await entry.cancel();
+      else await month('2026-08', { '24a': 5, '43': 105 }, later);
+    } else {
+      await month('2026-08', { '24a': 5, '43': 105 });
+      await entry.cancel();
+      await month('2026-09', { '24a': 0, '43': 98, '37': 7 });
+      await month('2026-08', { '24a': 0, '43': 100 }, later);
+    }
+    const r = await c.read('2026-10');
+    const higher = (r.issue('FILED_HIGHER')?.higher ?? []) as Any[];
+    t.deepEqual(
+      higher.flatMap((h) => (h.gone ?? []).map((g: Any) => g.why)),
+      how === 'cancelled' ? ['imports'] : [],
+      `${name}: asked about it`
+    );
+    if (how === 'cancelled') continue;
+    const text = short(r.issue('FILED_LATER')?.message);
+    t.ok(text.includes('supplementary return for 2026-08'), text);
+    t.ok(text.includes('you haven’t said what it was for'), text);
+  }
+  t.end();
+});
+
+test('403 gone: cancelled, and another one entered for its month', async (t) => {
+  // It can be the same bill under another number: only the rest is gone.
+  const x = await begin(t, '38');
+  await x.month('2026-07');
+  await x.month('2026-08');
+  const bill = await x.late(5, '2026-08-20');
+  await x.month('2026-09', 7);
+  await bill.cancel();
+  const anew = await x.late(3, '2026-08-21');
+  const r = await x.read('2026-10');
+  t.deepEqual(r.gone, [['cancelled', '2026-08', 2, bill.name]]);
+  t.ok(r.later.includes(anew.name), 'and the new one is asked about');
+  await x.late(2, '2026-08-22');
+  t.deepEqual((await x.read('2026-10')).gone, [], 'nothing is left of it');
+  t.end();
+});
+
 test.onFinish(() => void closeAll());
