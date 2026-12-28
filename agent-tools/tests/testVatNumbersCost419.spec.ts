@@ -111,7 +111,9 @@ test('a company that can’t deduct VAT', async (t) => {
   t.notOk((await postIt(before)).refused);
   t.equal(await onVatAccount(before), 100_000, 'on the account, as until now');
 
-  t.equal((await preview({ numbers: BOTH })).intoCost, true, 'it is said');
+  const shown = await preview({ numbers: BOTH });
+  t.equal(shown.intoCost, true, 'it is said');
+  t.deepEqual(shown.askAgain, [waiting], 'and which bill needs another yes');
   const sales = { numbers: [{ number: '33311', account: OUT }] };
   t.equal((await preview(sales)).intoCost, false, 'not for 33311 alone');
 

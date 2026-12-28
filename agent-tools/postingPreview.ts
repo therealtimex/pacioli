@@ -625,7 +625,7 @@ export function vatDeductedWords(
   v: VatMoved,
   asked: 'approved' | 'requested'
 ): string {
-  return `This bill's VAT no longer goes into the cost: since then, the VAT method or tax group in Settings was changed, so that the company can deduct it, or the owner took back an account's number for VAT. It was ${asked} with the VAT in the cost; ${v.amount} now goes to ${v.account}. What is owed to the supplier is the same.`;
+  return `Either the company can now deduct this bill's VAT, as the VAT method or tax group in Settings was changed since, or the owner took back an account's number for VAT. It was ${asked} with the VAT in the cost; ${v.amount} now goes to ${v.account}. What is owed to the supplier is the same.`;
 }
 
 /**

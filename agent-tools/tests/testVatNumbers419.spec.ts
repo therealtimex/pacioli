@@ -280,6 +280,16 @@ test('it is written in one step, and the history has it as one', async (t) => {
     ],
     'an audit record for each account'
   );
+  const [gone] = (await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['before'],
+    filters: { kind: 'AccountDeleted', targetName: 'Thuế mới' },
+  })) as Any[];
+  const before = JSON.parse(gone.before);
+  t.deepEqual(
+    [before.name, before.accountNumber, !!before.parentAccount],
+    ['Thuế mới', '33311', true],
+    'the deleted one as it was'
+  );
   t.deepEqual(
     checkLedgerNow(core.connection!).findings,
     [],

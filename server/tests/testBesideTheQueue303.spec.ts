@@ -155,6 +155,9 @@ test('303: nobody sees what an act only tries or has half posted', async (t) => 
     ['POST /api/sign-in', 'POST /api/setup/claim'],
     'nothing that writes to a company goes beside its queue'
   );
+  // Issue 419: its answer to a choice of accounts is tried and undone, so
+  // beside the queue it would undo what others write.
+  t.notOk(paths.includes('/api/approvals/settings'));
   const said = async (at: string) => {
     const key = at === '/api/agent-tools' ? AGENT : OWNER;
     const got = await inTime(at, ask('GET', at, key));

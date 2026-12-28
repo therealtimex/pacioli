@@ -33,7 +33,7 @@ import {
   recordApproverAction,
 } from '../selfApproval';
 import { s } from '../spec';
-import { accountUsage, whyInUse } from '../tools/chart';
+import { accountUsage, findChartAccount, whyInUse } from '../tools/chart';
 import { vatPeriod } from '../tools/taxPeriod';
 import {
   GIVE_VAT_NUMBERS,
@@ -102,11 +102,19 @@ interface AccountRow {
   isGroup: boolean;
   disabled: boolean;
   rootType: string;
+  isRoot: boolean;
 }
 async function accountsOf(fyo: Fyo): Promise<AccountRow[]> {
   return (
     (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-      fields: ['name', 'accountNumber', 'isGroup', 'disabled', 'rootType'],
+      fields: [
+        'name',
+        'accountNumber',
+        'isGroup',
+        'disabled',
+        'rootType',
+        'parentAccount',
+      ],
       orderBy: 'name',
       order: 'asc',
     })) as Raw[]
@@ -116,8 +124,16 @@ async function accountsOf(fyo: Fyo): Promise<AccountRow[]> {
     isGroup: !!Number(a.isGroup),
     disabled: !!Number(a.disabled),
     rootType: str(a.rootType),
+    isRoot: !a.parentAccount,
   }));
 }
+
+/** Why the account that has the number can't be deleted, or null. */
+const holderStays = async (fyo: Fyo, holder: AccountRow) =>
+  holder.isRoot
+    ? 'it is a root account of the chart'
+    : whyInUse(holder.name, await accountUsage(fyo, holder.name))?.message ??
+      null;
 
 /** What stands on one account: the page's own words are made of it. */
 export interface VatAccountLook {
@@ -284,9 +300,7 @@ export async function vatNumbersPage(fyo: Fyo) {
       number,
       /** The account that has it, and whether it was ever used. */
       holder: holder?.name ?? null,
-      holderFree: holder
-        ? !whyInUse(holder.name, await accountUsage(fyo, holder.name))
-        : null,
+      holderFree: holder ? !(await holderStays(fyo, holder)) : null,
       /** Proposed: the one account with this side's tax, if there is one. */
       proposed: only(
         looks.filter((x) => (number === '33311' ? x.sales : x.purchases))
@@ -408,13 +422,12 @@ async function look(fyo: Fyo, input: VatNumbersInput): Promise<Chosen[]> {
       );
     await refuseWaiting(fyo, name);
     const holder = accounts.find((a) => a.number === number);
-    const why =
-      holder && whyInUse(holder.name, await accountUsage(fyo, holder.name));
+    const why = holder && (await holderStays(fyo, holder));
     if (holder && why)
       throw refuse(
         'numbers',
         'NUMBER_IN_USE',
-        `${holder.name} has the number ${number} and is in use: ${why.message}. Two accounts can't have one number.`,
+        `${holder.name} has the number ${number} and is in use: ${why}. Two accounts can't have one number.`,
         { holder: holder.name, number }
       );
     chosen.push({
@@ -425,6 +438,37 @@ async function look(fyo: Fyo, input: VatNumbersInput): Promise<Chosen[]> {
     });
   }
   return chosen;
+}
+
+/** The drafts with this account that a request in this state is for. */
+async function requestsFor(
+  fyo: Fyo,
+  name: string,
+  status: 'pending' | 'approved'
+): Promise<{ schemaName: string; name: string }[]> {
+  const { drafts } = await accountUsage(fyo, name);
+  if (!drafts.length) return [];
+  const those = async (table: string, fields: string[]) =>
+    (await fyo.db.getAllRaw(table, {
+      fields,
+      filters: { status },
+    })) as Raw[];
+  const refs = ['referenceType', 'referenceName'];
+  const batches = (
+    await those('AgentApprovalBatch', ['name', 'supersededBy'])
+  ).filter((b) => !b.supersededBy);
+  const items = batches.length
+    ? ((await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+        fields: refs,
+        filters: { batch: ['in', batches.map((b) => str(b.name))] },
+      })) as Raw[])
+    : [];
+  const asked = new Set(
+    [...(await those('AgentApproval', refs)), ...items].map(
+      (r) => `${str(r.referenceType)} ${str(r.referenceName)}`
+    )
+  );
+  return drafts.filter((d) => asked.has(`${d.schemaName} ${d.name}`));
 }
 
 /** VAT that waits for a payment, or a request that somebody still decides. */
@@ -445,38 +489,23 @@ async function refuseWaiting(fyo: Fyo, name: string) {
       )} moves VAT to or from ${name} when it is paid, and giving a number there hasn't been tried yet. Ask the accountant.`,
       { template: held.parent, account: name }
     );
-  const drafts = (await accountUsage(fyo, name)).drafts.map(
-    (d) => `${d.schemaName} ${d.name}`
-  );
-  if (!drafts.length) return;
-  const pending = async (table: string, fields: string[]) =>
-    (await fyo.db.getAllRaw(table, {
-      fields,
-      filters: { status: 'pending' },
-    })) as Raw[];
-  const refs = ['referenceType', 'referenceName'];
-  const batches = (
-    await pending('AgentApprovalBatch', ['name', 'supersededBy'])
-  ).filter((b) => !b.supersededBy);
-  const items = batches.length
-    ? ((await fyo.db.getAllRaw('AgentApprovalBatchItem', {
-        fields: refs,
-        filters: { batch: ['in', batches.map((b) => str(b.name))] },
-      })) as Raw[])
-    : [];
-  const waiting = [...(await pending('AgentApproval', refs)), ...items].find(
-    (r) => drafts.includes(`${str(r.referenceType)} ${str(r.referenceName)}`)
-  );
+  const [waiting] = await requestsFor(fyo, name, 'pending');
   if (waiting)
     throw refuse(
       'numbers',
       'REQUEST_WAITS',
-      `${str(
-        waiting.referenceName
-      )} uses ${name} and waits for approval. Approve or reject it first.`,
-      { document: waiting.referenceName, account: name }
+      `${waiting.name} uses ${name} and waits for approval. Approve or reject it first.`,
+      { document: waiting.name, account: name }
     );
 }
+
+/** Bills whose posting the cost rule changes after somebody approved it. */
+const askedAgain = async (fyo: Fyo, chosen: Chosen[]) => {
+  const account = chosen.find((c) => c.number === '1331')?.account.name ?? '';
+  return (await requestsFor(fyo, account, 'approved'))
+    .filter((d) => d.schemaName === ModelNameEnum.PurchaseInvoice)
+    .map((d) => d.name);
+};
 
 const stateOf = (chosen: Chosen[], input: VatNumbersInput, cost: boolean) =>
   createHash('sha256')
@@ -533,6 +562,13 @@ async function write(
   who: Who
 ) {
   const firstReturnFrom = firstFrom(input);
+  // Kept as delete_account keeps one: it is gone afterwards.
+  const deleted = new Map<string, Raw>();
+  for (const { replaces } of chosen)
+    if (replaces)
+      deleted.set(replaces, {
+        ...(await findChartAccount(fyo, replaces, KEY)),
+      });
   await writeNumbers(fyo, chosen, input);
   const filed = input.lastReturn
     ? await setVatFiled(fyo, input.lastReturn, who)
@@ -582,7 +618,12 @@ async function write(
       .sync();
   for (const { number, account, replaces } of chosen) {
     if (replaces)
-      await audit('AccountDeleted', replaces, { accountNumber: number }, null);
+      await audit(
+        'AccountDeleted',
+        replaces,
+        deleted.get(replaces) ?? {},
+        null
+      );
     await audit(
       'AccountChanged',
       account.name,
@@ -649,6 +690,8 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     filedWords,
     /** The VAT of new bills goes into the cost, or no longer does. */
     intoCost: cost,
+    /** Approved, not posted: they post otherwise then, so they are refused. */
+    askAgain: cost ? await askedAgain(fyo, chosen) : [],
     state: stateOf(chosen, input, cost),
   };
 }

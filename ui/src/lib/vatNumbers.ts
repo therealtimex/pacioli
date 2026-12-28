@@ -49,6 +49,8 @@ export interface VatNumbersPreview {
   own: { '40': string; '43': string } | null;
   /** It can't deduct VAT: new bills have it in the cost with the number. */
   intoCost: boolean;
+  /** Approved bills that aren't posted yet: they need another approval. */
+  askAgain: string[];
   state: string;
 }
 

@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
 /**
  * Issue 419: a made-up Vietnamese company as from Frappe Books: its VAT is on
  * two accounts that have the numbers only in their names. March's bill has
@@ -118,10 +118,10 @@ export function owner(fyo: Fyo) {
         query: {},
         headers: { authorization: `Bearer ${TOKEN}` },
         ...more,
-      } as Any,
+      },
       { getFyo: () => fyo } as Any
     )) as Any;
-    return { status, ...payload } as Any;
+    return { status, ...payload };
   };
   const get = async (choice?: Any) =>
     ask('GET', {

@@ -37,9 +37,11 @@ export async function vatNumbersGiven(
   const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
     fields: ['name', 'detail'],
     filters: { action: GIVE_VAT_NUMBERS },
-    orderBy: 'name',
-    order: 'asc',
   })) as { name: string; detail?: string | null }[];
+  // By number, as they are given (nextActionId): as text, APA-10000 is
+  // before APA-9999.
+  const at = (name: string) => Number(/^APA-(\d+)$/.exec(name)?.[1] ?? 0);
+  rows.sort((a, b) => at(a.name) - at(b.name));
   if (!rows.length) return null;
   const out: VatNumbersGiven = {
     actionId: rows[rows.length - 1].name,

@@ -231,6 +231,9 @@ const save = () =>
   });
 
 const months = computed(() => monthsOf(preview.value?.accounts ?? []));
+const forBills = computed(
+  () => preview.value?.accounts.find((a) => a.number === '1331')?.account ?? ''
+);
 const notDeducted = computed(
   () => preview.value?.accounts.flatMap((a) => a.notDeducted) ?? []
 );
@@ -595,7 +598,15 @@ const shown = computed(
       </p>
       <p v-if="preview.intoCost" data-test="vat-numbers-into-cost">
         {{
-          t(body?.takeBack ? 'vatNumbers.intoCostBack' : 'vatNumbers.intoCost')
+          t(
+            body?.takeBack ? 'vatNumbers.intoCostBack' : 'vatNumbers.intoCost',
+            { account: forBills }
+          )
+        }}
+      </p>
+      <p v-if="preview.askAgain.length" data-test="vat-numbers-ask-again">
+        {{
+          t('vatNumbers.askAgain', { documents: preview.askAgain.join(', ') })
         }}
       </p>
       <p v-if="lastWords" data-test="vat-numbers-return">{{ lastWords }}</p>
@@ -649,7 +660,12 @@ const shown = computed(
       >
         {{ t('vatNumbers.liability', { account: inLiabilities }) }}
       </p>
-      <Notice level="attention" data-test="vat-numbers-filed-months">
+      <!-- Taken back, there is no return left to compare with. -->
+      <Notice
+        v-if="!body?.takeBack"
+        level="attention"
+        data-test="vat-numbers-filed-months"
+      >
         <p class="font-medium">{{ t('vatNumbers.filedMonths') }}</p>
         <p class="mt-1">{{ t('vatNumbers.compare') }}</p>
         <ul class="mt-1 list-disc pl-5">

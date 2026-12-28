@@ -13,7 +13,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { recordApproverAction } from '../selfApproval';
-import { GIVE_VAT_NUMBERS } from '../vat/numbersGiven';
+import { GIVE_VAT_NUMBERS, vatNumbersGiven } from '../vat/numbersGiven';
 import { setVatFiled, vatFiledPage } from '../vat/setVatFiled';
 import { IN, MONTHS, OUT, TOKEN, unnumberedCompany } from './vatNumbers419';
 
@@ -63,6 +63,7 @@ const file = (period: string, figures: Any, more: Any = {}) =>
     WHO
   );
 const UNDO = new Error('undone');
+
 /** The act's order: the numbers, its own record, the return; then undone. */
 const asGiven = async (
   { act = true, detail = {} }: { act?: boolean; detail?: Any },
@@ -92,6 +93,33 @@ const asGiven = async (
 test('setup: VAT on two accounts without a number', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   await unnumberedCompany(fyo);
+  t.end();
+});
+
+test('the last act is the one with the highest number, not the last as text', async (t) => {
+  try {
+    await withDbTransaction(fyo, async () => {
+      for (const [name, from] of [
+        ['APA-10000', '2026-09-01'],
+        ['APA-9999', '2026-07-01'],
+      ])
+        await fyo.doc
+          .getNewDoc('ApproverAction', {
+            ...WHO,
+            name,
+            action: GIVE_VAT_NUMBERS,
+            detail: JSON.stringify({ firstReturnFrom: from }),
+          })
+          .sync();
+      const given = await vatNumbersGiven(fyo);
+      t.equal(given?.actionId, 'APA-10000');
+      t.equal(given?.firstReturnFrom, '2026-09-01');
+      throw UNDO;
+    });
+  } catch (e) {
+    if (e !== UNDO) throw e;
+  }
+  t.equal(await vatNumbersGiven(fyo), null, 'undone');
   t.end();
 });
 

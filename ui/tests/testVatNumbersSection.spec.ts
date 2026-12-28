@@ -303,6 +303,7 @@ test('issue 419 ui: given meanwhile in another window', async (t) => {
   preview = NUMBERS_PREVIEW;
   await toCheck(root);
   t.equal(all(root, 'vat-numbers-into-cost').length, 0, 'it can deduct VAT');
+  t.equal(all(root, 'vat-numbers-ask-again').length, 0);
   save = () => refusal('HAS_NUMBER');
   await click(root, 'vat-numbers-save');
   t.match(said(root, 'vat-numbers-error'), /changed meanwhile/);
@@ -313,12 +314,14 @@ test('issue 419 ui: given meanwhile in another window', async (t) => {
 
 test('issue 419 ui: a company that can’t deduct VAT', async (t) => {
   const { root } = await show(NUMBERS);
-  preview = { ...NUMBERS_PREVIEW, intoCost: true };
+  preview = { ...NUMBERS_PREVIEW, intoCost: true, askAgain: ['P-1', 'P-2'] };
   await toCheck(root);
-  t.match(
-    said(root, 'vat-numbers-into-cost'),
-    /VAT of a new bill goes into its cost/
+  t.ok(
+    said(root, 'vat-numbers-into-cost').includes(
+      `goes into its cost, and not on ${INPUT.account}.`
+    )
   );
+  t.match(said(root, 'vat-numbers-ask-again'), /approved again: P-1, P-2\./);
   preview = NUMBERS_PREVIEW;
   t.end();
 });
@@ -350,6 +353,7 @@ test('issue 419 ui: taken back', async (t) => {
   t.equal(all(root, 'vat-numbers-start').length, 0, 'none is missing');
   await click(root, 'vat-numbers-take-back');
   t.deepEqual(asked[1], { numbers: BOTH, takeBack: true });
+  t.equal(all(root, 'vat-numbers-filed-months').length, 0, 'none to compare');
   t.match(said(root, 'vat-numbers-chosen'), /loses the number 33311/);
   t.match(said(root, 'vat-numbers-record-stays'), /stay recorded/);
   await click(root, 'vat-numbers-save');
