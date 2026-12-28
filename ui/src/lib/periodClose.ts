@@ -199,8 +199,8 @@ export interface PeriodCloseCheck {
   openAfterBills?: OpenAfterReturns;
   /** Issue 369: returns posted the wrong way round; a reminder. */
   raisedByReturn?: RaisedByReturn;
-  /** Issue 353: invoices whose payments moved held VAT wrongly; a reminder. */
-  heldTaxWrong?: { count: number; invoices: HeldTaxWrong[] };
+  /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
+  heldTaxWrong?: HeldTaxWrongList;
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
@@ -412,16 +412,35 @@ export interface RaisedByReturn {
 
 /** agent-tools/heldTaxWrong.ts; the amounts as text. */
 export interface HeldTaxWrong {
+  /** Paid in full; not yet, and too much was moved; or it can't be read. */
+  kind: 'paid' | 'open' | 'unknown';
   schemaName: string;
   name: string;
+  hasNote?: true;
   held: string;
   account: string;
-  moved: string;
-  right: string;
-  amount: string;
-  debit: string;
-  credit: string;
+  /** Not for `unknown`. */
+  moved?: string;
+  right?: string;
+  amount?: string;
+  /** The entry; for `paid` only. */
+  debit?: string;
+  credit?: string;
   settledBy: { schemaName: string; name: string; date: string }[];
+}
+export interface HeldTaxWrongList {
+  count: number;
+  invoices: HeldTaxWrong[];
+  /** The paid ones together, too much and too little apart. */
+  totals: {
+    held: string;
+    account: string;
+    tooMuch: boolean;
+    amount: string;
+    count: number;
+  }[];
+  /** Whether the tax is called VAT there. */
+  isVat: boolean;
 }
 
 export interface StatementWarning {

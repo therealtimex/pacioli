@@ -187,7 +187,10 @@ async function company({ schemaName, hold, vat, party, sign }: Side) {
       toDate: `2026-${month}-${last}`,
     });
     const code = (account: string) => account.split(' ')[0];
-    return (r.heldTaxWrong?.invoices ?? []).map((x: Any) => [
+    const paid = (r.heldTaxWrong?.invoices ?? []).filter(
+      (x: Any) => x.kind === 'paid'
+    );
+    return paid.map((x: Any) => [
       x.name,
       Number(x.moved),
       Number(x.right),
@@ -518,12 +521,15 @@ test('353: what the month’s check can’t say, it doesn’t', async (t) => {
   const { c, invoice, pay, reminded } = await company(side);
   const plain = await invoice(10 * M, 'More10');
   await asBefore(c, side, await pay(plain), 900000);
-  t.deepEqual(await reminded(), [], 'the split was right: not this fault');
+  // Issue 420: also where the split was right, for whatever reason.
+  const wrong = [plain, 900000, M];
+  const names = async () => (await reminded()).map((x: Any) => x.slice(0, 3));
+  t.deepEqual(await names(), [wrong], 'less than its VAT was moved');
 
   const [one, other] = [await invoice(9999994), await invoice(9999994)];
   const paid = await pay(one);
   await asBefore(c, side, paid, 1666667);
-  t.equal((await reminded()).length, 1, 'named');
+  t.equal((await reminded()).length, 2, 'named');
   // As a payment of both from before issue 229, which names neither.
   const knex = (await knexOf(c.fyo)) as Any;
   await knex('TaxSummary')
@@ -536,8 +542,57 @@ test('353: what the month’s check can’t say, it doesn’t', async (t) => {
     idx: 1,
     referenceName: other,
   });
-  t.deepEqual(await reminded(), [], 'how much was this sale’s isn’t known');
+  t.deepEqual(await names(), [wrong], 'how much was this sale’s isn’t known');
+  const { heldTaxWrong } = await c.read('get_period_close_check', {
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  });
+  t.deepEqual(
+    heldTaxWrong.invoices
+      .filter((x: Any) => x.kind === 'unknown')
+      .map((x: Any) => x.name),
+    [other],
+    'the one that isn’t paid in full: Pacioli can’t tell'
+  );
   await knex('PaymentFor').where({ referenceName: other }).del();
+});
+
+test('420: a bill in two payments that each moved its whole VAT', async (t) => {
+  const side = SIDES.find((s) => s.schemaName === PI)!;
+  const { c, invoice, pay, reminded, told, vatIn } = await company(side);
+  const name = await invoice(10 * M, 'More10');
+  const lines = async () => {
+    const r = await c.read('get_vat_return', { period: '2026-08' });
+    return ['24', '25'].map((id) =>
+      Number(r.indicators.find((i: Any) => i.id === id).value)
+    );
+  };
+  const once = await lines();
+  t.ok(once[0] > 0, once.join());
+  const parts = [await pay(name, 5 * M), await pay(name)];
+  t.deepEqual(await lines(), once);
+  const [next] = await vatIn('2026-09');
+  for (const part of parts) await asBefore(c, side, part, M);
+  t.deepEqual(await lines(), once, '[24] and [25] have it once');
+  t.equal((await vatIn('2026-09'))[0], next, 'and so has the next [22]');
+  t.deepEqual(await told(), [['BILLS_VAT_MOVED_WRONG', [name], M]]);
+  t.deepEqual(await reminded(), [[name, 2 * M, M, `1388 to 1331 ${M}`]]);
+});
+
+test('420: an entry for each line of the list, approved together', async (t) => {
+  const side = SIDES[0];
+  const { c, invoice, pay, draftEntry, batch, reminded, counted } =
+    await company(side);
+  const names = [await invoice(9999994), await invoice(9999994)];
+  for (const name of names) await asBefore(c, side, await pay(name), 1666667);
+  t.equal((await reminded()).length, 2);
+  const drafts: string[] = [];
+  for (const name of names)
+    drafts.push(await draftEntry(-666667, [[side.schemaName, name]]));
+  t.equal((await reminded()).length, 2, 'a draft changes nothing');
+  await batch(...drafts.map((name): [string, string] => [JE, name]));
+  t.deepEqual((await counted()).sort(), [...drafts].sort());
+  t.deepEqual(await reminded(), [], 'the list is empty');
 });
 
 test('353: in one batch, the payment first', async (t) => {

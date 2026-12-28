@@ -7,6 +7,9 @@
  *
  *   node -r ts-node/register -r tsconfig-paths/register generate.ts <file>
  *
+ * v310-held is by v0.31.0 with `held` after <file>, for issue 420: its tax waits
+ * on CGST and SGST for the payment, which moves it to IGST.
+ *
  * Each case has a customer or supplier of its own, named after it. It is paid
  * in the same session, as the wrong amount was only in memory.
  */
@@ -20,7 +23,7 @@ const BEFORE = { discountAfterTax: false, discountPercent: 7.5 };
 const AFTER = { discountAfterTax: true, discountPercent: 7.5 };
 const LINE = { itemDiscountPercent: 12.5 };
 
-async function main(file: string) {
+async function main(file: string, held: boolean) {
   const fyo: Any = new Fyo({
     DatabaseDemux: DatabaseManager,
     AuthDemux: DummyAuthDemux,
@@ -64,7 +67,11 @@ async function main(file: string) {
   });
   await make('Tax', {
     name: 'GST X',
-    details: ['CGST', 'SGST'].map((account) => ({ account, rate: 5 })),
+    details: ['CGST', 'SGST'].map((account) => ({
+      account,
+      rate: 5,
+      ...(held ? { payment_account: 'IGST' } : {}),
+    })),
   });
   for (const [name, rate, tax] of [
     ['Cloth', 33.33, 'GST X'],
@@ -192,7 +199,7 @@ async function main(file: string) {
   await fyo.close();
 }
 
-main(process.argv[2]).then(
+main(process.argv[2], process.argv[3] === 'held').then(
   () => console.log('error TS0 FINISHED'),
   (error) => {
     console.log('error TS0 FAILED', String(error?.stack ?? error));
