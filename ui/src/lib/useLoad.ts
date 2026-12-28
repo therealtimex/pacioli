@@ -27,7 +27,9 @@
  * Issue 284: `again()` reads the same once more for a person who comes back
  * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
  * where nothing changed, where the read failed (what is shown stays, without
- * a word), and where a load began meanwhile, which is the newer one.
+ * a word), and where a load began meanwhile, which is the newer one. On a page
+ * with figures (lib/pageLook.ts) every load is read again like this; not one
+ * made with `stays`, whose answer fills in a form.
  */
 import {
   getCurrentInstance,
@@ -39,6 +41,7 @@ import {
 } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
+import { justRead, usePageLook } from './pageLook';
 import { session } from './session';
 import { handleError } from './useApi';
 import { tillWaitOf } from './tillWait';
@@ -54,7 +57,11 @@ import type { TillWait } from './tillWait';
 export const companyPending = () =>
   session.zoneLoading || session.companyLoading;
 
-export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
+export function useLoad<T>(
+  fn: () => Promise<T>,
+  source?: () => unknown,
+  { stays = false } = {}
+) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
   /** #79: a till's refusal (a wait, said in the till's words), else null. */
@@ -129,6 +136,7 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
       }
     } finally {
       if (seq === latest) loading.value = false;
+      justRead(seq > 1);
     }
   }
   let looks = 0;
@@ -151,5 +159,11 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
       handleError(err);
     }
   }
+  if (!stays)
+    usePageLook({
+      shown: () => data.value,
+      loading: () => loading.value,
+      again,
+    });
   return { data, error, wait, loading, load, again };
 }

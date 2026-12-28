@@ -187,9 +187,6 @@ watch(
   (now, before) => {
     const [p, , , s] = JSON.parse(now) as string[];
     const [pBefore, , , sBefore] = JSON.parse(before) as string[];
-    // Another party, period or side: the PDF held is not this one.
-    pdf.value = null;
-    showPdf.value = false;
     // Another party or side starts at page 1. Another period doesn't drop
     // `page` here (task gp3, gp2 follow-up 1): PeriodPicker already did when
     // the owner picked it, and Back brings back the old period with its
@@ -222,6 +219,14 @@ const pdfBusy = ref(false);
 const pdfError = ref('');
 const showPdf = ref(false);
 const printBytes = shallowRef<Uint8Array | null>(null);
+// Read again (issue 284), the statement may have changed: so may its PDF.
+watch(
+  () => st.data.value,
+  () => {
+    pdf.value = null;
+    showPdf.value = false;
+  }
+);
 async function getPdf() {
   if (pdf.value) return pdf.value;
   const out = await api.statementPdf(token(), query());

@@ -70,6 +70,7 @@ const error = ref('');
 const sending = ref(false);
 const savedSome = ref(false);
 
+// It fills in the answers below, so nothing but this form reads it again.
 const view = useLoad(async () => {
   const out = await api.view<{ contractorGoods: ContractorGoods }>(
     token(),
@@ -79,7 +80,7 @@ const view = useLoad(async () => {
   bills.value = out.contractorGoods.bills;
   for (const b of bills.value) picks[b.bill] = billPick(b);
   return out.contractorGoods;
-});
+}, undefined, { stays: true });
 const block = computed(() =>
   reportState({ data: view.data.value, error: view.error.value })
 );
