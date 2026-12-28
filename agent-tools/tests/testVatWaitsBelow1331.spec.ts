@@ -17,13 +17,16 @@ import { at, on1331At, waitsAt } from './vatReturnMoment';
 
 const WAITS = '1331-01 - VAT chờ thanh toán';
 
-async function company(below: boolean): Promise<Company> {
+async function company(
+  below: boolean,
+  accountNumber: string | null = '1331-01'
+): Promise<Company> {
   const c = await make('tt133', MONTHLY, false);
   const { fyo } = c;
   await fyo.doc
     .getNewDoc('Account', {
       name: WAITS,
-      accountNumber: '1331-01',
+      accountNumber,
       parentAccount: await fyo.getValue(
         'Account',
         c.acc('1331'),
@@ -121,15 +124,19 @@ const all = async (c: Company) => ({
 
 test('VAT that waits below 1331 counts once, paid or not', async (t) => {
   const seen: Any[] = [];
-  for (const below of [true, false]) {
-    const c = await company(below);
+  for (const [below, number] of [
+    [true, '1331-01'],
+    [true, null],
+    [false, '1331-01'],
+  ] as [boolean, string | null][]) {
+    const c = await company(below, number);
     const bill = await invoice(c, '2026-10-04', 1, false);
     await invoice(c, '2026-11-05', 3);
     const open = await all(c);
     await pay(c, bill, '2026-11-20');
     seen.push({ open, paid: await all(c) });
   }
-  const [it, twin] = seen;
+  const [it, noNumber, twin] = seen;
   const [october, november, december] = it.open.returns;
   t.deepEqual(october.lines, { 22: 0, 24: 100, 40: 0, 43: 100 });
   t.ok(october.ties, 'the month of the bill is as the ledger');
@@ -139,6 +146,7 @@ test('VAT that waits below 1331 counts once, paid or not', async (t) => {
   t.deepEqual(it.open.calendar.held, [[100, 1, true]], 'what waits is listed');
   t.deepEqual(it.open, twin.open, 'all as beside it, while it waits');
   t.deepEqual(it.paid, twin.paid, 'and once it is paid');
+  t.deepEqual(noNumber, it, 'an account below 133 without a number too');
   t.end();
 });
 
