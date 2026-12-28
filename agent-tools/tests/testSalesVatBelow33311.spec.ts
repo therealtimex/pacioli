@@ -9,14 +9,20 @@
 import test from 'tape';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
+import { MONTHLY } from './carCompany381';
 import { Any, closeAll, Company, make } from './vatCompany287';
+import { file } from './vatFiled403';
 
 const OCTOBER = { fromDate: '2026-10-01', toDate: '2026-10-31' };
 const BELOW = '33311-01 - VAT chi nhánh';
 const HELD = '3387-VAT - Thuế chờ thu tiền';
 
-async function company(): Promise<Company> {
-  const c = await make('tt133', undefined, false);
+async function company(
+  settings?: Any,
+  /** Only this one of the templates: another one can hide a fault. */
+  only?: string
+): Promise<Company> {
+  const c = await make('tt133', settings, false);
   const { fyo } = c;
   const parentOf = async (code: string) =>
     (await fyo.getValue('Account', c.acc(code), 'parentAccount')) as string;
@@ -47,7 +53,8 @@ async function company(): Promise<Company> {
       { account: BELOW, rate: -10 },
     ],
   }))
-    await fyo.doc.getNewDoc('Tax', { name, details }).sync();
+    if (!only || name === only)
+      await fyo.doc.getNewDoc('Tax', { name, details }).sync();
   return c;
 }
 
@@ -87,6 +94,7 @@ const returnOf = async (c: Company, period = '2026-10') => {
     Number(r.indicators.find((i: Any) => i.id === id)?.value ?? 0);
   return {
     line,
+    messages: r.issues.map((i: Any) => String(i.message)),
     issues: r.issues.map((i: Any) => [i.code, i.net ?? null, i.vat ?? null]),
   };
 };
@@ -120,6 +128,10 @@ test('a sale with VAT on 33311-01 is named, with its right amounts', async (t) =
   const back = await returnOf(c);
   t.deepEqual(back.issues, [LEFT], 'the return has both amounts');
   t.equal(back.line('28'), 0, 'and leaves them out, as it says');
+  t.ok(
+    back.messages[0].includes('work out [40] and [43] again. Then the Human'),
+    'with what follows from it'
+  );
   const cal = await calendarOf(c);
   t.deepEqual([cal.accounts, cal.unknown], [[BELOW], true], 'the calendar');
   t.ok(cal.message.includes('exactly the number 33311'));
@@ -156,6 +168,32 @@ test('the month after: [22] doesn’t count it, and says so', async (t) => {
   t.end();
 });
 
+test('the month before is recorded as filed without it', async (t) => {
+  const c = await company(MONTHLY);
+  await post(c, 'SalesInvoice', ['Bán 10']);
+  await post(c, 'PurchaseInvoice', ['Mua 10', 'Mua 10', 'Mua 10']);
+  const saved = await file(c as Any, '2026-10', { '40': 0, '43': 0.3 });
+  t.equal(saved.status, 200, 'as Pacioli showed it');
+  const next = await returnOf(c, '2026-11');
+  t.equal(next.line('22'), 300_000, 'its [43]');
+  t.deepEqual(next.issues, [['SALES_VAT_NOT_IN_FILED', null, '100000.00']]);
+  const { issues } = await c.read('get_vat_return', { period: '2026-11' });
+  t.deepEqual([issues[0].account, issues[0].period], [BELOW, '2026-10']);
+  const stated = await c.read('get_vat_return', {
+    period: '2026-11',
+    carriedForwardIn: '200000',
+  });
+  t.deepEqual(
+    stated.issues.map((i: Any) => i.code),
+    ['FILED_43_NOT_USED'],
+    'not when [22] is stated'
+  );
+  const second = await file(c as Any, '2026-11', { '40': 0, '43': 0.3 });
+  t.equal(second.status, 200);
+  t.deepEqual((await returnOf(c, '2026-12')).issues, [], 'for one month only');
+  t.end();
+});
+
 test('beside VAT on 33311, each line has its own', async (t) => {
   const c = await company();
   await post(c, 'SalesInvoice', ['Bán đúng 10', 'Bán 10']);
@@ -177,7 +215,7 @@ test('beside VAT on 33311, each line has its own', async (t) => {
 });
 
 test('VAT that waits for the payment, to go to 33311-01 then', async (t) => {
-  const c = await company();
+  const c = await company(undefined, 'Bán chờ 10');
   const sale = await post(c, 'SalesInvoice', ['Bán chờ 10']);
   const look = async (when: string) => {
     const list = await listOf(c);
@@ -202,7 +240,7 @@ test('VAT that waits for the payment, to go to 33311-01 then', async (t) => {
 });
 
 test('VAT that the company owes itself there', async (t) => {
-  const c = await company();
+  const c = await company(undefined, 'Mua nước ngoài');
   await post(c, 'PurchaseInvoice', ['Mua nước ngoài']);
   t.deepEqual((await calendarOf(c)).accounts, [BELOW], 'the calendar names it');
   t.end();
