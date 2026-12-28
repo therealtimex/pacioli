@@ -28,6 +28,10 @@ const KINDS = (
   'all,gaps,only43,customs,gapcus,contractors,declared,reenter,papers'
 ).split(',') as Kind[];
 const STEPS = 22;
+/** How often of four the owner doesn't say what [37] and [38] were for. */
+const SILENT = process.env.SILENT
+  ? process.env.SILENT.split(',').map(Number)
+  : [0, 2];
 
 /** The same numbers for the same seed (mulberry32). */
 function dice(seed: number) {
@@ -131,7 +135,12 @@ async function payContractor(c: Company, date: string, vat: number) {
 const entered = { same: 0, number: 0, unpaid: 0 };
 
 /** How often the two were compared, the same each time. */
-async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
+async function play(
+  t: test.Test,
+  kind: Kind,
+  seed: number,
+  silent: number
+): Promise<number> {
   const { below, one } = dice(seed * 7919);
   const c: Company = await company(MONTHLY);
   const gaps = kind === 'gaps' || kind === 'gapcus';
@@ -200,18 +209,42 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
   };
   const net = (page: Any, f: Record<string, number>) =>
     Math.round(n(page.net) * M + ((f['37'] ?? 0) - (f['38'] ?? 0)) * M) / M;
-  /** All, a part or nothing of what is asked for. */
-  const typed = (asks: Any) =>
-    Object.fromEntries(
-      (['37', '38'] as const)
-        .filter((x) => asks[x])
-        .map((x) => {
-          const all = n(asks[x]);
-          return [x, one([all, all, Math.floor(all / 2), 0])];
-        })
-    );
+  /** What the owner put in [37] and [38], and says so: all, a part or none. */
+  let answers: Any = {};
+  /** What nobody said, of the figures that stand: [37] and [38]. */
+  const unsaid = new Map<string, [number, number]>();
+  const nobodySaid = (month: string, f: Any) => {
+    const quiet = silent > 0 && below(4) < silent;
+    if (quiet) answers = {};
+    unsaid.set(month, quiet ? [f['37'] ?? 0, f['38'] ?? 0] : [0, 0]);
+  };
+  const typed = (of: Any) => {
+    answers = {};
+    const out: Record<string, number> = {};
+    for (const [line, way] of [
+      ['37', 'against'],
+      ['38', 'favour'],
+    ]) {
+      const its = (of.canBe as Any[]).filter((x) => x.way === way && n(x.left));
+      if (!its.length) continue;
+      const parts = its
+        .map((x) => ({
+          of: x.of,
+          period: x.period,
+          way,
+          vat: one([n(x.left), n(x.left), Math.floor(n(x.left) / 2), 0]),
+        }))
+        .filter((x) => x.vat > 0);
+      out[line] = parts.reduce((x, p) => x + p.vat, 0);
+      if (parts.length)
+        answers[line] = parts.map((x) => ({ ...x, vat: String(x.vat * M) }));
+    }
+    for (const line of ['37', '38'])
+      if (of.asks[line] && out[line] === undefined) out[line] = 0;
+    return out;
+  };
   const figures = (of: Any, month: string) => {
-    const more: Record<string, number> = typed(of.asks);
+    const more: Record<string, number> = typed(of);
     let v = net(of, more);
     if (of.asks['24a']) {
       let own = papers
@@ -233,6 +266,11 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     }
     return { ...more, '40': Math.max(v, 0), '43': Math.max(-v, 0) };
   };
+  const said = () =>
+    Object.values(answers as Record<string, Any[]>)
+      .flat()
+      .map((x) => `${x.of} ${n(x.vat)}`)
+      .join();
   const good = (x: Any) => {
     if (x.status !== 200)
       throw new Error(`${String(x.payload.error)}\n${log.join('\n')}`);
@@ -241,20 +279,23 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
 
   const fileNext = async (month: string) => {
     const f = figures(((await vatFiledPage(c.fyo, month)) as Any).now, month);
-    good(await file(c, month, f));
+    nobodySaid(month, f);
+    good(await file(c, month, f, { answers }));
     filed.set(month, {
       first43: f['43'],
       last40: f['40'],
       first: number,
       last: number,
     });
-    log.push(`filed ${month} ${JSON.stringify(f)}`);
+    log.push(`filed ${month} ${JSON.stringify(f)} ${said()}`);
   };
   /** Sent again by the last day: it takes the place of the first. */
   const again = async (month: string) => {
     const its = filed.get(month) as Filed;
     const f = figures(((await vatFiledPage(c.fyo, month)) as Any).now, month);
+    nobodySaid(month, f);
     const more = {
+      answers,
       kind: 'resent',
       record: its.last,
       filedOn: c.today,
@@ -267,19 +308,21 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       first: number,
       last: number,
     });
-    log.push(`resent ${month} ${JSON.stringify(f)}`);
+    log.push(`resent ${month} ${JSON.stringify(f)} ${said()}`);
   };
   const supplement = async (month: string) => {
     const its = filed.get(month) as Filed;
     const f = figures(((await vatFiledPage(c.fyo, month)) as Any).now, month);
+    nobodySaid(month, f);
     const more = {
+      answers,
       kind: 'supplementary',
       record: its.last,
       filedOn: c.today,
     };
     good(await file(c, month, f, more));
     Object.assign(its, { last40: f['40'], last: number });
-    log.push(`supplementary ${month} ${JSON.stringify(f)}`);
+    log.push(`supplementary ${month} ${JSON.stringify(f)} ${said()}`);
   };
   /** Another part in [37] or [38], typed wrongly before. */
   const mistyped = async (month: string) => {
@@ -287,9 +330,11 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     const { then } = (await vatFiledPage(c.fyo, month)) as Any;
     const f = figures(then, month);
     const v = net(then, f);
+    nobodySaid(month, f);
     good(
       await save(c, {
         period: month,
+        answers,
         kind: 'corrected',
         record: its.last,
         filedOn: c.today,
@@ -305,7 +350,7 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     if (its.last === its.first)
       Object.assign(its, { first: number, first43: f['43'] });
     Object.assign(its, { last40: f['40'], last: number });
-    log.push(`corrected ${month} ${JSON.stringify(f)}`);
+    log.push(`corrected ${month} ${JSON.stringify(f)} ${said()}`);
   };
 
   if (gaps) for (const month of MONTHS) await enter(month, -(300 + below(9)));
@@ -407,7 +452,7 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       issues('IMPORT_WAITS_FOR_SLIP') !== noSlip
     ) {
       t.fail(
-        `${kind} ${seed}, step ${step}: ${here} here, ${issues(
+        `${kind} ${seed} silent ${silent}, step ${step}: ${here} here, ${issues(
           'IMPORT_WAITS_FOR_SLIP'
         )} without a slip\n${log.join('\n')}`
       );
@@ -421,7 +466,9 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
     );
     if (without && (imports?.in38 || imports?.over)) {
       t.fail(
-        `${kind} ${seed}, step ${step}: said as a fact\n${log.join('\n')}`
+        `${kind} ${seed} silent ${silent}, step ${step}: said as a fact\n${log.join(
+          '\n'
+        )}`
       );
       return ok;
     }
@@ -431,22 +478,35 @@ async function play(t: test.Test, kind: Kind, seed: number): Promise<number> {
       .reduce((x, p) => x + p.vat, start - slips((m) => m < String(next)));
     const v43 = now ? (filed.get(now) as Filed).first43 : -start;
     // And a document explains every change.
-    const want = [v43, Math.round((paid - taxed - v43) * M) / M, 0];
+    const want = [v43, Math.round((paid - taxed - v43) * M) / M, 0, 0];
     const got = [
       n(r.indicators.find((i: Any) => i.id === '22').value),
       Math.round((named + ofPapers) * M) / M,
       later.reduce((x, p) => x + Math.abs(n(p.other)), 0),
+      // Every figure has its answer, so nothing waits for one.
+      later.reduce((x, p) => x + n(p.waiting), 0),
     ];
     // Asked: it can be all of that, a part of it or nothing.
     const asked = want[1] - got[1];
     const most = [-n(imports?.overAtMost), n(imports?.in38AtMost)];
+    // Not said: a [38] can have had what is gone by now, and a [37] what is
+    // still named. All that it can't have had is named, or said to wait.
+    const [no37, no38] = [0, 1].map((k) =>
+      [...unsaid.values()].reduce((x, f) => x + f[k], 0)
+    );
+    if (silent) {
+      if (no37 + no38 === 0 && got[3]) t.fail(`${got[3]} waits for nothing`);
+      most[0] -= no38;
+      most[1] += no37 + got[3];
+      got[3] = 0;
+    }
     if (asked >= most[0] && asked <= most[1] + which) got[1] = want[1];
     if (JSON.stringify(got) === JSON.stringify(want)) ok += 1;
     else {
       t.deepEqual(
         got,
         want,
-        `${kind} ${seed}, step ${step}: [22] and what is named\n${log.join(
+        `${kind} ${seed} silent ${silent}, step ${step}: [22] and what is named\n${log.join(
           '\n'
         )}\n${JSON.stringify(later)}\n${JSON.stringify(imports ?? {})}`
       );
@@ -460,10 +520,12 @@ for (const kind of KINDS)
   test(`403: the credit is the filed [43] and what is named: ${kind}`, async (t) => {
     let same = 0;
     for (const seed of SEEDS) {
-      same += await play(t, kind, seed);
-      await closeAll();
+      for (const silent of SILENT) {
+        same += await play(t, kind, seed, silent);
+        await closeAll();
+      }
     }
-    t.ok(same > SEEDS.length * 5, `${same} times the same`);
+    t.ok(same > SEEDS.length * SILENT.length * 5, `${same} times the same`);
     if (kind === 'reenter')
       t.ok(
         Object.values(entered).every((x) => x > 0),

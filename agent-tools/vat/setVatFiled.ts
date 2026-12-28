@@ -276,6 +276,7 @@ export interface LateDocument {
   period: string;
   way: string;
   vat: string;
+  left: string;
   on: { period: string; at?: string }[];
 }
 
@@ -601,14 +602,34 @@ export async function vatFiledPage(
   if (!ended || g.only43 || g.overlaps || g.notAPeriod)
     return { ...page, now: null, ...recorded };
   let snapshot: FiledSnapshot;
+  let late: LateDocument[];
   try {
-    ({ snapshot } = await snapshotOf(fyo, g, {}, g.record ? undefined : ret));
+    ({ snapshot, late } = await snapshotOf(
+      fyo,
+      g,
+      {},
+      g.record ? undefined : ret
+    ));
   } catch (e) {
     // The return says itself why it can't be worked out.
     if (e instanceof AgentToolError) return { ...page, now: null, ...recorded };
     throw e;
   }
-  return { ...page, now: await besideOf(fyo, g, snapshot), ...recorded };
+  return {
+    ...page,
+    now: {
+      ...(await besideOf(fyo, g, snapshot)),
+      canBe: canBeFor(snapshot, late),
+    },
+    ...recorded,
+    // A typing mistake: beside what was named then, what came since as well.
+    ...(recorded.then && last?.snapshot
+      ? {
+          then: { ...recorded.then, canBe: canBeFor(last.snapshot, late) },
+          answers: last.answers ?? {},
+        }
+      : {}),
+  };
 }
 
 /** What was typed, checked by the form's own rules. */
@@ -714,6 +735,74 @@ async function checkedSlips(
   return out;
 }
 
+/** VAT paid at customs that a [38] or [37] can have, and what of it is asked. */
+const importsIn = (way: string, x: FiledSnapshot) =>
+  way === 'favour'
+    ? [u(x.imports), u(x.importsAsked)]
+    : [u(x.importsBack), u(x.importsBackAsked)];
+const slipsIn = (way: string, x: FiledSnapshot) =>
+  way === 'favour'
+    ? [
+        (x.importsLeft ?? []).reduce((n: Units, s) => n + u(s.vat), ZERO),
+        u(x.slipsAsked),
+      ]
+    : [ZERO, ZERO];
+
+/** The most that a line can have of this, or nothing if it can't have it. */
+function mostOf(
+  x: Pick<AnswerPart, 'of' | 'period' | 'way'>,
+  snapshot: FiledSnapshot,
+  late: LateDocument[]
+): Units {
+  if (x.of === IMPORTS || x.of === SLIPS) {
+    const of = x.of === IMPORTS ? importsIn : slipsIn;
+    return of(x.way, snapshot).reduce((n, v) => n + v, ZERO);
+  }
+  return u(
+    late.find((d) => d.of === x.of && d.period === x.period && d.way === x.way)
+      ?.vat
+  );
+}
+
+/**
+ * All that [37] and [38] can be for, as an answer names it: the most, and what
+ * no other recorded return has. The page's list, and nothing that isn't on it
+ * is taken (checkPart).
+ */
+export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
+  const customs = [
+    [IMPORTS, importsIn],
+    [SLIPS, slipsIn],
+  ] as const;
+  return [
+    ...late.map(({ of, period, way, vat, left, on }) => ({
+      of,
+      period,
+      way,
+      most: money(u(vat)),
+      left: money(u(left)),
+      on,
+    })),
+    ...customs.flatMap(([of, its]) =>
+      (['favour', 'against'] as const).flatMap((way) => {
+        const [left, asked] = its(way, snapshot);
+        return left + asked > ZERO
+          ? [
+              {
+                of,
+                period: '',
+                way,
+                most: money(left + asked),
+                left: money(left),
+                on: [],
+              },
+            ]
+          : [];
+      })
+    ),
+  ];
+}
+
 const saysMore = ({ answers }: VatFiledInput) =>
   ASKED_LINES.some((line) => !!answers?.[line]);
 
@@ -725,24 +814,7 @@ function checkPart(
   late: LateDocument[]
 ) {
   if (x.of === ELSE) return;
-  const imports =
-    x.way === 'favour'
-      ? [snapshot.imports, snapshot.importsAsked]
-      : [snapshot.importsBack, snapshot.importsBackAsked];
-  const slips =
-    x.way === 'favour'
-      ? [...(snapshot.importsLeft ?? []).map((s) => s.vat), snapshot.slipsAsked]
-      : [];
-  const most =
-    x.of === IMPORTS
-      ? imports.reduce((n: Units, v) => n + u(v), ZERO)
-      : x.of === SLIPS
-      ? slips.reduce((n: Units, v) => n + u(v), ZERO)
-      : u(
-          late.find(
-            (d) => d.of === x.of && d.period === x.period && d.way === x.way
-          )?.vat
-        );
+  const most = mostOf(x, snapshot, late);
   if (most === ZERO)
     throw refuse(
       field,
