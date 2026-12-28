@@ -11686,6 +11686,26 @@ export default language({
     'notByBank.count.dueSoon': 'Sắp đến hạn: {count}',
     'notByBank.count.offTwicePastDue': 'Trả lại hàng sau khi đã giảm thuế vì quá hạn: {count}',
     'notByBank.count.offTwiceCash': 'Trả lại hàng sau khi đã giảm thuế vì trả tiền mặt: {count}',
+    'heldTaxNotes.back.title':
+      'Lần thanh toán này cũng chuyển trả lại tiền thuế',
+    'heldTaxNotes.back.line':
+      '{invoices}: các lần thanh toán trước đã chuyển thừa tiền thuế, nên lần này chuyển trả lại tiền thuế vào ngày {date}: {moves}.',
+    'heldTaxNotes.back.next':
+      'Hãy xem tờ khai thuế của tháng đã chuyển thừa.',
+    'heldTaxNotes.back.filed':
+      'Đã nộp với số tiền đó: hãy hỏi kế toán trước khi phê duyệt. Có thể phải khai bổ sung tờ khai đó.',
+    'heldTaxNotes.back.without':
+      'Đã nộp mà không có số tiền đó: số chuyển trả lại cũng không thuộc tờ khai nào. Hãy đưa cho kế toán xem.',
+    'heldTaxNotes.back.notFiled':
+      'Chưa nộp: cứ để cả hai số tiền. Nếu cả hai nằm trên cùng một tờ khai thì chúng bù trừ cho nhau.',
+    'heldTaxNotes.back.corrected':
+      'Nếu kế toán đã điều chỉnh bằng một bút toán không liên kết với hóa đơn, đừng phê duyệt. Trước hết phải hủy bút toán đó, hoặc ghi đảo nếu tháng đã khóa, rồi lập lại có liên kết với hóa đơn.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli không biết còn bao nhiêu tiền thuế đang chờ',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: {payments} đã thanh toán nhiều hóa đơn cùng lúc và không ghi đã chuyển bao nhiêu tiền thuế cho hóa đơn nào.',
+    'heldTaxNotes.unknown.next':
+      'Vì vậy lần này có thể chuyển thừa hoặc thiếu tiền thuế. Hãy nhờ kế toán đối chiếu hóa đơn với các lần thanh toán trước khi nộp tờ khai thuế của tháng có lần thanh toán này.',
     'countsAsPaid.one.less':
       '{invoices} được coi là đã thanh toán đủ. Phần còn lại {amount} là chênh lệch làm tròn và được ghi vào {account}.',
     'countsAsPaid.many.less':
@@ -12976,6 +12996,20 @@ export default language({
       'Có một bút toán {open} không ghi khách hàng trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy cho kế toán xem.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Có một bút toán {open} không ghi nhà cung cấp trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn mua này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.notForIt.SalesInvoice': 'Khoản đó không phải cho hóa đơn này',
+    'openAmounts.notForIt.PurchaseInvoice': 'Khoản đó không phải cho hóa đơn mua này',
+    'openAmounts.draft.rejected':
+      '{draft} với số tiền {amount} đã bị từ chối nhưng vẫn còn đó. Hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.draft.answer':
+      '{draft} đang chờ với {amount} nhưng không khớp với câu trả lời của bạn. Nếu câu trả lời đúng, hãy từ chối bản nháp nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp. Nếu bản nháp đúng, hãy rút lại câu trả lời.',
+    'openAmounts.draft.writeOff':
+      '{draft} đang chờ và bỏ qua khoản {amount}. Hãy trả lời ở đây trước: khi đó bạn mới biết bản nháp có đúng không.',
+    'openAmounts.draft.second':
+      '{draft} cũng đang chờ với {amount}. Chỉ một trong các bản nháp này có thể đúng: hãy từ chối bản còn lại nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản đó.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
     'openAmounts.waiting.PurchaseInvoice':

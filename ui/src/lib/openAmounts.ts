@@ -76,9 +76,28 @@ export function meansWords(its: OpenAmountOnList, answer: string): string {
 export const onlyPartWords = (its: OpenAmountOnList) =>
   t(`openAmounts.onlyPart.${its.schemaName}`);
 
+/** The drafts that the words name: links. */
+export const draftsNamed = (its: OpenAmountOnList) => [
+  ...(its.settling ?? []),
+  ...(its.otherDrafts ?? []),
+];
+
+/** Where the entry on account isn't for it: opens the question of its payment. */
+export const notForItWords = (its: OpenAmountOnList) =>
+  t(`openAmounts.notForIt.${its.schemaName}`);
+
 /** Paid here by the amount shown: with its rest on account, nothing to compare. */
 export const asksOfPayment = (its: OpenAmountOnList) =>
   !(its.state === 'paidTooLittle' && its.postedHere && its.onAccount?.entry);
+
+/** What came in or went out with the payment it was paid with. */
+export const questionOfPayment = (its: OpenAmountOnList) =>
+  t(
+    `openAmounts.asks.${its.state}${
+      its.state === 'paidTooLittle' && its.postedHere ? 'Here' : ''
+    }.${its.schemaName}`,
+    valuesOf(its)
+  );
 
 export function openAmountWords(its: OpenAmountOnList): string[] {
   const side = its.schemaName;
@@ -93,17 +112,9 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
       values
     ),
   ];
-  if (its.asks && !asksOfPayment(its)) {
-    // The entry below is the question.
-  } else if (its.asks)
-    out.push(
-      t(
-        `openAmounts.asks.${its.state}${
-          its.state === 'paidTooLittle' ? here : ''
-        }.${side}`,
-        values
-      )
-    );
+  if (its.settling || (its.asks && !asksOfPayment(its))) {
+    // A draft settles it, or the entry below is the question.
+  } else if (its.asks) out.push(questionOfPayment(its));
   else if (its.state === 'paidTooMuch') out.push(t('openAmounts.asks.none'));
   if (
     its.state === 'unclear' &&
@@ -133,6 +144,18 @@ export function openAmountWords(its: OpenAmountOnList): string[] {
         date: day(date),
         account,
       })
+    );
+  for (const { name, amount } of its.settling ?? [])
+    out.push(
+      t(`openAmounts.settling.${side}`, {
+        ...values,
+        draft: name,
+        amount: say(amount),
+      })
+    );
+  for (const { name, amount, why } of its.otherDrafts ?? [])
+    out.push(
+      t(`openAmounts.draft.${why}`, { draft: name, amount: say(amount) })
     );
   for (const { name, amount } of its.waiting)
     out.push(

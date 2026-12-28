@@ -161,6 +161,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
+import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -2459,6 +2460,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               <ForeignPaidBeforeNotice
                 v-if="batch.foreignPaidBefores?.length"
                 :entries="batch.foreignPaidBefores"
+              />
+              <HeldTaxNotesNotice
+                v-if="batch.heldTaxNotesIn?.length"
+                :documents="batch.heldTaxNotesIn"
               />
             </template>
             <!-- Issue 293: bills the batch pays in cash. -->

@@ -12505,6 +12505,26 @@ export default language({
     'notByBank.count.dueSoon': 'Wkrótce termin: {count}',
     'notByBank.count.offTwicePastDue': 'Zwroty po odjęciu VAT z powodu terminu: {count}',
     'notByBank.count.offTwiceCash': 'Zwroty po odjęciu VAT z powodu gotówki: {count}',
+    'heldTaxNotes.back.title':
+      'Ten zapis przenosi też podatek z powrotem',
+    'heldTaxNotes.back.line':
+      '{invoices}: wcześniejsze płatności przeniosły za dużo podatku, więc ta przenosi podatek z powrotem z datą {date}: {moves}.',
+    'heldTaxNotes.back.next':
+      'Sprawdź deklarację podatkową za miesiąc, w którym przeniesiono za dużo.',
+    'heldTaxNotes.back.filed':
+      'Złożona z tą kwotą: zapytaj księgowego, zanim to zatwierdzisz. Może trzeba skorygować tamtą deklarację.',
+    'heldTaxNotes.back.without':
+      'Złożona bez niej: kwota przeniesiona z powrotem też nie należy do żadnej deklaracji. Pokaż ją księgowemu.',
+    'heldTaxNotes.back.notFiled':
+      'Jeszcze niezłożona: zostaw obie kwoty. Jeśli obie są w tej samej deklaracji, znoszą się.',
+    'heldTaxNotes.back.corrected':
+      'Jeśli księgowy już to poprawił zapisem, który nie jest powiązany z fakturą, nie zatwierdzaj. Tamten zapis trzeba najpierw anulować, albo odwrócić, jeśli jego miesiąc jest zamknięty, i wprowadzić ponownie z powiązaniem.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli nie wie, ile podatku jeszcze czeka',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: kilka faktur opłacono razem ({payments}) i nie zapisano, ile podatku przeniesiono dla której.',
+    'heldTaxNotes.unknown.next':
+      'Dlatego ten zapis może przenieść za dużo albo za mało podatku. Poproś księgowego o porównanie faktury z jej płatnościami przed złożeniem deklaracji za miesiąc tej płatności.',
     'countsAsPaid.one.less':
       '{invoices} uznaje się za zapłacone w całości. Reszta {amount} to różnica z zaokrąglenia i trafia na konto {account}.',
     'countsAsPaid.many.less':
@@ -13848,6 +13868,20 @@ export default language({
       'Na koncie {account} jest od {date} zapis {open} bez klienta ({entry}). Czy to za tę fakturę? Jeśli tak, pokaż go księgowemu.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Na koncie {account} jest od {date} zapis {open} bez dostawcy ({entry}). Czy to za tę fakturę zakupu? Jeśli tak, pokaż go księgowemu.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, odrzuć go, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} czeka z kwotą {amount} i rozliczy tę fakturę zakupu po zaksięgowaniu. Nie wprowadzaj tych pieniędzy ponownie. Jeśli {draft} jest błędny, odrzuć go, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
+    'openAmounts.notForIt.SalesInvoice': 'To nie dotyczy tej faktury',
+    'openAmounts.notForIt.PurchaseInvoice': 'To nie dotyczy tej faktury zakupu',
+    'openAmounts.draft.rejected':
+      '{draft} na kwotę {amount} został odrzucony, ale nadal istnieje. Poproś agenta o jego usunięcie.',
+    'openAmounts.draft.answer':
+      '{draft} czeka z kwotą {amount}, ale nie pasuje do Twojej odpowiedzi. Jeśli Twoja odpowiedź jest właściwa, odrzuć szkic, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie. Jeśli właściwy jest szkic, cofnij odpowiedź.',
+    'openAmounts.draft.writeOff':
+      '{draft} czeka i odpuszcza {amount}. Najpierw odpowiedz tutaj: dopiero wtedy wiadomo, czy jest właściwy.',
+    'openAmounts.draft.second':
+      '{draft} też czeka z kwotą {amount}. Tylko jeden z nich może być właściwy: odrzuć drugi, jeśli czeka na Twoją akceptację, a potem poproś agenta o jego usunięcie.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} czeka z kwotą {amount}. Jeśli tyle naprawdę wpłynęło, zostaw to bez zmian. Jeśli wpłynęła inna kwota albo jeszcze nic, poproś agenta o nowy szkic.',
     'openAmounts.waiting.PurchaseInvoice':

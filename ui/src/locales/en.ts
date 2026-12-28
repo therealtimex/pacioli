@@ -11921,6 +11921,26 @@ export default language({
     'notByBank.count.dueSoon': 'Due soon: {count}',
     'notByBank.count.offTwicePastDue': 'Sent back after their VAT came off, past due: {count}',
     'notByBank.count.offTwiceCash': 'Sent back after their VAT came off, paid in cash: {count}',
+    'heldTaxNotes.back.title':
+      'This also moves tax back',
+    'heldTaxNotes.back.line':
+      '{invoices}: earlier payments moved too much tax, so this moves tax back on {date}: {moves}.',
+    'heldTaxNotes.back.next':
+      'Look at the tax return for the month in which too much was moved.',
+    'heldTaxNotes.back.filed':
+      'Filed with that amount: ask your accountant before you approve this. That return may have to be corrected.',
+    'heldTaxNotes.back.without':
+      'Filed without it: the amount moved back doesn’t belong on a return either. Show it to your accountant.',
+    'heldTaxNotes.back.notFiled':
+      'Not filed yet: leave both amounts in. If both are in the same return, they cancel out.',
+    'heldTaxNotes.back.corrected':
+      'If your accountant has corrected it already with an entry that isn’t linked to the invoice, don’t approve this. That entry has to be cancelled first, or reversed if its month is locked, and made again with the link.',
+    'heldTaxNotes.unknown.title':
+      'Pacioli can’t tell how much tax still waits',
+    'heldTaxNotes.unknown.line':
+      '{invoice}: several invoices were paid together with {payments}, and nothing says how much tax was moved for which.',
+    'heldTaxNotes.unknown.next':
+      'So this may move too much or too little tax. Ask your accountant to compare the invoice with its payments before you file the tax return for the month of this payment.',
     'countsAsPaid.one.less':
       '{invoices} counts as paid in full. The rest of {amount} is a rounding difference and goes to {account}.',
     'countsAsPaid.many.less':
@@ -13227,6 +13247,20 @@ export default language({
       'An entry of {open} without a customer is on {account} since {date} ({entry}). Was it for this invoice? If so, show it to your accountant.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'An entry of {open} without a supplier is on {account} since {date} ({entry}). Was it for this bill? If so, show it to your accountant.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} waits with {amount} and settles this invoice once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} waits with {amount} and settles this bill once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.notForIt.SalesInvoice': 'It isn’t for this invoice',
+    'openAmounts.notForIt.PurchaseInvoice': 'It isn’t for this bill',
+    'openAmounts.draft.rejected':
+      '{draft} of {amount} was rejected, but is still there. Ask your agent to discard it.',
+    'openAmounts.draft.answer':
+      '{draft} waits with {amount}, but doesn’t fit your answer. If your answer is right, reject the draft if it waits for your approval, then ask your agent to discard it. If the draft is right, take your answer back.',
+    'openAmounts.draft.writeOff':
+      '{draft} waits and lets {amount} go. Answer here first: only then do you know whether it is right.',
+    'openAmounts.draft.second':
+      '{draft} waits with {amount} too. Only one of them can be right: reject the other if it waits for your approval, then ask your agent to discard it.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
     'openAmounts.waiting.PurchaseInvoice':

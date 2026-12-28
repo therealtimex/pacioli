@@ -1334,6 +1334,8 @@ export interface ApprovalView extends RulesView {
   countsAsPaid?: CountsAsPaidView;
   /** Issue 432: Frappe Books recorded a payment on its foreign invoice. Display only. */
   foreignPaidBefore?: ForeignPaidBeforeView;
+  /** Issue 420: tax that comes back, or that Pacioli can't tell. */
+  heldTaxNotes?: HeldTaxNotesView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
   /**
@@ -1551,6 +1553,23 @@ export interface OpenAmountOnList {
   }[];
   /** Payments not posted yet, at another amount than is open now. */
   waiting: { schemaName: string; name: string; amount: string }[];
+  /**
+   * A payment or an entry not posted yet, for exactly the open amount, that
+   * fits what the owner said, or brings the money where nothing was said: once
+   * it is posted the invoice is settled, so nothing is asked. Absent without.
+   */
+  settling?: { schemaName: string; name: string; amount: string }[];
+  /**
+   * The other drafts for exactly the open amount. `rejected`; `answer`: it does
+   * the opposite of what the owner said; `writeOff`: it lets the rest go, and
+   * the owner hasn't said so; `second`: one too many. Absent without one.
+   */
+  otherDrafts?: {
+    schemaName: string;
+    name: string;
+    amount: string;
+    why: 'rejected' | 'answer' | 'writeOff' | 'second';
+  }[];
   /** What the party has on account, and the entry for exactly the open amount. */
   onAccount: {
     amount: string;
@@ -2022,6 +2041,18 @@ export interface WriteOffOntoView {
   amount: string;
   /** The account would show too much by `amount`; false: too little. */
   tooHigh: boolean;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 420: a settlement of invoices whose tax waited for the payment. */
+export interface HeldTaxNotesView {
+  /** Tax it moves back, as earlier payments moved too much, for `invoices`. */
+  back: { amount: string; from: string; to: string }[];
+  invoices: { schemaName: string; name: string }[];
+  date: string;
+  /** How much still waits isn't known: `payments` settled several together. */
+  unknown: { schemaName: string; name: string; payments: string[] }[];
   /** For the agent. */
   note: string;
 }

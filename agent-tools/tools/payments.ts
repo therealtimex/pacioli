@@ -44,6 +44,7 @@ import { withCashCost } from '../notByBank';
 import { withWriteOffOnto } from '../writeOffOnto';
 import { requireRoundOffAccount, withCountsAsPaid } from '../countsAsPaid';
 import { withForeignPaidBefore } from '../foreignPaidBefore';
+import { withHeldTaxNotes } from '../heldTaxNotes';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { paysInFull } from 'models/baseModels/Payment/paidInFull';
 import {
@@ -277,6 +278,11 @@ export async function draftResult(fyo: Fyo, payment: Doc) {
     })),
     // Issue 420: what the nearest whole amount leaves to rounding.
     ...(await withCountsAsPaid(fyo, {
+      schemaName: PAYMENT,
+      name: payment.name as string,
+    })),
+    // Issue 420: tax that comes back, or that Pacioli can't tell.
+    ...(await withHeldTaxNotes(fyo, {
       schemaName: PAYMENT,
       name: payment.name as string,
     })),
@@ -1024,6 +1030,7 @@ async function foreignDraftResult(fyo: Fyo, doc: Doc, args: Input) {
     },
     // Issue 432: more than about what is left; never a refusal.
     ...(await withForeignPaidBefore(fyo, { schemaName: JOURNAL_ENTRY, name: doc.name as string })),
+    ...(await withHeldTaxNotes(fyo, { schemaName: JOURNAL_ENTRY, name: doc.name as string })),
     postedToLedger: false,
   };
 }

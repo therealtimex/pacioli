@@ -140,6 +140,7 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   writeOffOnto: 'note',
   countsAsPaid: 'note',
   foreignPaidBefore: 'note',
+  heldTaxNotes: 'note',
   depreciationLeftOut: 'note',
   receiptDiscount: 'note',
   averageRest: 'note',
