@@ -62,7 +62,9 @@ async function launch(): Promise<import('playwright').Browser | null> {
 /** What reached Pacioli while `run` ran: path, headers, and its answer. */
 async function arrivals(run: () => Promise<unknown>) {
   const seen: string[] = [];
+  // Not the icon: a Chromium with a window (a Mac's) asks for it by itself.
   const on = (req: http.IncomingMessage, res: http.ServerResponse) =>
+    req.url !== '/favicon.ico' &&
     res.on('finish', () =>
       seen.push(
         `${req.method} ${req.url} host=${req.headers.host} origin=${req.headers.origin} site=${req.headers['sec-fetch-site']} type=${req.headers['content-type']} -> ${res.statusCode}`
