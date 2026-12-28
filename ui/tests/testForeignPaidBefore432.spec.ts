@@ -81,6 +81,32 @@ test('432: a payment above what is left, a rounding, and rates', async (t) => {
   t.ok(text.includes('JV-1010 of') && links.includes('JV-1010'), 'by hand');
   t.ok(text.includes('is dated after these rates'), 'left out, and why');
   t.ok(text.includes('Show this to your accountant'), 'what to do');
+  // Product/UX: what to do comes first, the workings are folded.
+  const order = [
+    'leave invoices out',
+    'approve: SINV-1002, PINV-1003, SINV-1004, SINV-1006, SINV-1007.',
+    'Cancelled since: PAY-1011. If that money',
+    'booked in 2025',
+    'JV-1010 of',
+    'Show details',
+    'about 204.71',
+  ].map((words) => text.replace(/ (?=[,.:])/g, '').indexOf(words));
+  t.notOk(order.includes(-1), String(order));
+  t.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+    'in this order'
+  );
+  const [one] = RATES_WITH_OLD_PAYMENTS.first ?? [];
+  const alone = await show({ tooMuch: [], leftOut: [], first: [one] });
+  t.notOk(alone.text.includes('Show details'), 'one: nothing is folded');
+  t.ok(/about 204\.71/.test(alone.text), alone.text);
+  const seven = Array.from({ length: 7 }, (_, n) => ({
+    ...one,
+    name: `SINV-2${n}`,
+  }));
+  const many = await show({ tooMuch: [], leftOut: [], first: seven });
+  t.ok(many.text.includes('and 2 more'), many.text);
   const { first } = RATES_WITH_OLD_PAYMENTS;
   const none = await show({
     tooMuch: [],

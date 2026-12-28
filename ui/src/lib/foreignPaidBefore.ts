@@ -99,6 +99,52 @@ export function firstLine(one: First, currency: string, t: T): Line {
   return { text: lines.join(' '), documents: documents(one) };
 }
 
+/**
+ * Issue 432 (Product/UX): several of them, said briefly: which ones, and what
+ * to do before approving. How each is worked out is in its own line.
+ */
+export function firstBrief(all: First[], t: T): Line[] {
+  const say = (key: string, params: Record<string, string>) =>
+    t(`foreignPaidBefore.first.${key}`, params);
+  const named = all.slice(0, 5);
+  const names = named.map(({ name }) => name).join(', ');
+  const more = all.length - named.length;
+  const invoices = more
+    ? say('more', { invoices: names, count: String(more) })
+    : names;
+  const payments = [
+    ...new Set(all.flatMap((one) => (one.cancelled ? one.payments : []))),
+  ];
+  const years = new Map(
+    all.flatMap(({ earlier }) =>
+      earlier?.years
+        ? [[JSON.stringify(earlier.years), earlier.years] as const]
+        : []
+    )
+  );
+  return [
+    {
+      text: say('brief', { invoices }),
+      documents: named.map(({ schemaName, name }) => ({ schemaName, name })),
+    },
+    ...(payments.length
+      ? [
+          {
+            text: say('enterAgain', { payments: payments.join(', ') }),
+            documents: payments.map((name) => ({
+              schemaName: 'Payment',
+              name,
+            })),
+          },
+        ]
+      : []),
+    ...[...years.values()].map((one) => ({
+      text: say('years', one),
+      documents: [],
+    })),
+  ];
+}
+
 /** Issue 432: entries that rates would count twice, or that none is found. */
 export function byHandLines({ entries }: ByHand, t: T): Line[] {
   const say = (key: string, params?: Record<string, string>) =>

@@ -11628,6 +11628,11 @@ export default language({
       'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'foreignPaidBefore.first.title':
       'Lần đầu được đánh giá lại theo số thực sự còn nợ',
+    'foreignPaidBefore.first.brief':
+      'Hãy nhờ kế toán kiểm tra các hóa đơn này trước khi bạn duyệt: {invoices}.',
+    'foreignPaidBefore.first.more': '{invoices} và {count} hóa đơn khác',
+    'foreignPaidBefore.first.enterAgain':
+      'Đã hủy: {payments}. Nếu thực ra số tiền đó đã được trả, hãy cho ghi lại khoản đó trước.',
     'foreignPaidBefore.first.open':
       '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn.',
     'foreignPaidBefore.first.cancelled':

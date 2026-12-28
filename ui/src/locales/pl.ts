@@ -12417,6 +12417,11 @@ export default language({
       'Wycena ją pomija. Pokaż to księgowemu.',
     'foreignPaidBefore.first.title':
       'Pierwszy raz w wycenie z tym, co naprawdę pozostało',
+    'foreignPaidBefore.first.brief':
+      'Zanim zatwierdzisz, poproś księgowego o sprawdzenie tych faktur: {invoices}.',
+    'foreignPaidBefore.first.more': '{invoices} i jeszcze {count}',
+    'foreignPaidBefore.first.enterAgain':
+      'Anulowano: {payments}. Jeśli te pieniądze jednak zapłacono, najpierw zleć ponowne wpisanie płatności.',
     'foreignPaidBefore.first.open':
       '{invoice}: pozostało około {left} według kursu faktury.',
     'foreignPaidBefore.first.cancelled':
