@@ -211,6 +211,43 @@ test('issue 437: the next draft has all units that are left', async (t) => {
   t.end();
 });
 
+test('issue 437: units that the next draft leaves out are named', async (t) => {
+  const c = await company('household', 'FIFO');
+  // One unit at less than a đồng more than others: counted as one price.
+  const lines: [number, string][] = [
+    [23, '3697.53'],
+    [5, '3700.63'],
+    [1, '3698.4'],
+  ];
+  const g = await receive(c, lines);
+  await g.bill([[5, '3700.63']]);
+  const d = await g.draft();
+  t.deepEqual(
+    d.items.map((l: Any) => [Number(l.quantity), Number(l.rate)]),
+    [[23, 3697.53]],
+    'the draft has the others'
+  );
+  t.equal(d.notBilled?.length, 1, 'one sentence');
+  t.match(
+    String(d.notBilled?.[0]),
+    new RegExp(
+      `^${g.item}: 1 at \\D*3[.,]697[.,]53\\D* on ${g.receipt} are still to be billed, and this draft leaves them out\\. If the supplier's bill has them, add them to the draft$`
+    ),
+    'its units, at a price that the receipt has'
+  );
+  await c.discard(d.name);
+  const kinds = await g.bill([
+    [23, '3697.53'],
+    [1, '3698.4'],
+  ]);
+  const at = await g.moved();
+  t.deepEqual(kinds, [], 'added as it says: no warning');
+  t.ok(near(at('3389'), 0), 'and nothing waits any more');
+  t.ok(near(at('156'), (23 * 3697.53 + 5 * 3700.63 + 3698.4) * 1.1), 'goods');
+  await closeAll();
+  t.end();
+});
+
 test('issue 437: another price is still another price', async (t) => {
   const c = await company('household', 'FIFO');
   for (const [price, own] of [
