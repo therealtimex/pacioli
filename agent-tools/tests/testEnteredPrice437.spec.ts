@@ -237,7 +237,7 @@ test('issue 437: units that the next draft leaves out are named', async (t) => {
   t.match(
     String(d.notBilled?.[0]),
     new RegExp(
-      `^${g.item}: 1 at \\D*3[.,]697[.,]53\\D* on ${g.receipt} are still to be billed, and this draft leaves them out\\. If the supplier's bill has them, add them to the draft$`
+      `^${g.item}: 1 at \\D*3[.,]697[.,]53\\D* on ${g.receipt} are still to be billed, and this draft leaves them out\\. If the supplier's bill has them, add them to the draft, at the price on that bill$`
     ),
     'its units, at a price that the receipt has'
   );

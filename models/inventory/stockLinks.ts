@@ -500,7 +500,7 @@ async function onlyAgain(
           `${key.split('\u0000')[0]}: ${q(x.units)} at ${fyo.format(
             told(key, x.price),
             'Currency'
-          )} on ${receipt} are still to be billed, and this draft leaves them out. If the supplier's bill has them, add them to the draft`
+          )} on ${receipt} are still to be billed, and this draft leaves them out. If the supplier's bill has them, add them to the draft, at the price on that bill`
       )
   );
 }
