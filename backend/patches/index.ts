@@ -13,6 +13,7 @@ import vatReturnRules390 from './vatReturnRules390';
 import vatReturnRules391 from './vatReturnRules391';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
+import reversalDays from './v0_21_0/reversalDays';
 import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
@@ -57,6 +58,13 @@ export default [
     name: 'fixLedgerDateTime',
     version: '0.21.2',
     patch: fixLedgerDateTime,
+  },
+  {
+    // Pacioli: only for a file that never was opened to the end by a version
+    // with the step above; v0.21.1 was the first.
+    name: 'reversalDays',
+    version: '0.21.0',
+    patch: reversalDays,
   },
   { name: 'fixItemHSNField', version: '0.24.0', patch: fixItemHSNField },
   {
