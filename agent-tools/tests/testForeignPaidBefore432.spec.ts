@@ -519,7 +519,15 @@ test('an old payment that is cancelled, and entered again', async (t) => {
 
   // Cancelled after rates counted it: these take the rest, 52 x 500.
   const counted = await paid(SALE, 1300000);
-  const { out } = await at255(counted.name);
+  const undone = await at255(counted.name);
+  await post(ENTRY, undone.out.journalEntry.name);
+  t.notOk((await at255(counted.name)).first, 'not new any more');
+  // Those rates are cancelled and made again: new again, and the same.
+  await cancel(ENTRY, undone.out.journalEntry.name);
+  t.deepEqual(await left(counted.name), [204.64, 5116000], 'as before them');
+  const { out, gain: again, first: anew } = await at255(counted.name);
+  t.equal(again, undone.gain, 'the same gain');
+  t.deepEqual(anew, undone.first, 'and the same words');
   await post(ENTRY, out.journalEntry.name);
   t.deepEqual(await left(counted.name), [204.64, 5218320], 'at 25,500');
   await cancel('Payment', counted.by);
@@ -528,7 +536,7 @@ test('an old payment that is cancelled, and entered again', async (t) => {
   t.equal(rest.gain, 26000, 'so all of it is at 25,500');
   t.notOk(rest.first, 'not new: earlier rates have it');
   for (const name of drafts)
-    if (name !== out.journalEntry.name)
+    if (![out, undone.out].some((x) => x.journalEntry.name === name))
       await write('discard_draft', { schemaName: ENTRY, name });
 });
 
