@@ -206,6 +206,8 @@ export interface UnreadTax {
   invoice: string;
   account: string;
   vat: string;
+  /** The company can't deduct this bill's VAT: it belongs in the cost. */
+  vatInCost?: true;
 }
 
 export interface VatListTotal {
@@ -644,7 +646,12 @@ export async function getVatInvoiceList(
         : new Map<string, Money>();
     const elsewhere = await unreadOf();
     for (const [account, amount] of elsewhere)
-      unread.push({ invoice: record.name, account, vat: out(amount) });
+      unread.push({
+        invoice: record.name,
+        account,
+        vat: out(amount),
+        ...(vatInCost ? { vatInCost: true as const } : {}),
+      });
     // What a bill's company owes itself of it, the supplier isn't paid.
     const owes =
       sales || !elsewhere.size

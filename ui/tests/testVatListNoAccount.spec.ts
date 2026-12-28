@@ -173,6 +173,63 @@ test('tax on an account that the list doesn’t read: named, with its invoices',
   t.end();
 });
 
+test('such tax where VAT can’t be deducted: it belongs in the cost', async (t) => {
+  const account = '1331 cũ';
+  const bill = (invoice: string, cost: boolean) => ({
+    invoice,
+    account,
+    vat: '20000',
+    ...(cost ? { vatInCost: true } : {}),
+  });
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    const say = async (invoices: Any[]) => {
+      const page = await open('purchase', () => ({
+        vatInvoices: {
+          kind: 'purchase',
+          currency: 'VND',
+          vatAccounts: ['1331'],
+          rows: ['PINV-9001', 'PINV-9002'].map((invoice) => ({
+            invoice,
+            date: '2026-10-03',
+            party: 'Sample',
+            rate: '8',
+            net: '1000000',
+            vat: '80000',
+          })),
+          byRate: [{ rate: '8', invoices: 2, net: '2000000', vat: '160000' }],
+          total: { invoices: 2, net: '2000000', vat: '160000' },
+          vatElsewhere: { note: 'for the agent', vat: '20000', invoices },
+        },
+      }));
+      const text = flat(page.one('vat-elsewhere') as TestNode);
+      page.unmount();
+      return text;
+    };
+    const start = (key: string) => words(lang)[key].split('{')[0];
+    const filled = (key: string, invoices: string) =>
+      words(lang)[key].replace('{invoices}', invoices);
+    // From the last value on: the words that only this sentence has.
+    const end = (key: string) => words(lang)[key].split('}').pop() as string;
+    const all = await say([bill('PINV-9001', true), bill('PINV-9002', true)]);
+    t.ok(all.includes(end('vat.elsewhereInCost')), `${lang}: every bill`);
+    t.notOk(all.includes(end('vat.elsewhere')), `${lang}: and no return`);
+    const some = await say([bill('PINV-9001', true), bill('PINV-9002', false)]);
+    t.ok(
+      some.includes(end('vat.elsewhere')) &&
+        some.includes(filled('vat.elsewhereInCostSome', 'PINV-9001')),
+      `${lang}: one of two, by its name`
+    );
+    const none = await say([bill('PINV-9001', false)]);
+    t.ok(
+      none.includes(end('vat.elsewhere')) &&
+        !none.includes(start('vat.elsewhereInCostSome')),
+      `${lang}: none, as before`
+    );
+  }
+  t.end();
+});
+
 test('cleanup', (t) => {
   takeBack(t, before, shared);
 });

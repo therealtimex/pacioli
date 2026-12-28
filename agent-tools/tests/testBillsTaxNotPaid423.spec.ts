@@ -114,6 +114,7 @@ async function company(kind = 'tt133', setup: Any = {}, settings?: Any) {
       net: Number(total.net),
       vat: Number(total.vat),
       elsewhere: (vatElsewhere?.invoices ?? []).map((r: Any) => Number(r.vat)),
+      note: vatElsewhere?.note,
     };
   };
   const vatReturn = async (month = '09') => {
@@ -439,7 +440,7 @@ test('VAT in the cost: the price, and no word on what is owed', async (t) => {
     ],
     '2026-08-06'
   );
-  const { rows, elsewhere } = await c.list('08');
+  const { rows, elsewhere, note } = await c.list('08');
   t.deepEqual(
     rows,
     [
@@ -449,6 +450,11 @@ test('VAT in the cost: the price, and no word on what is owed', async (t) => {
     'each has its price, also with tax on the old 1331'
   );
   t.deepEqual(elsewhere, [20_000], 'which is named');
+  t.ok(
+    note.includes("can't deduct its VAT: so if this is VAT, it belongs in") &&
+      !note.includes('return is filed'),
+    'with where it belongs, and no word of a return'
+  );
   const list = await getVatInvoiceList(c.fyo, {
     kind: 'purchase',
     fromDate: '2026-08-01',
