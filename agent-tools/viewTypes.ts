@@ -3519,6 +3519,9 @@ export type TillSignedInView =
  * A till, as `GET /api/view/tills` gives it (read-80 note 7, lead r155):
  * a POSProfile, or with none set up the company's one till (`name: null`).
  */
+/** Who opened a till's open session, as a cashier asking reads it. */
+export type TillSessionOpenedBy = 'you' | 'yourself' | 'cashier' | 'owner';
+
 export interface TillView {
   name: string | null;
   location: string | null;
@@ -3544,6 +3547,14 @@ export interface TillView {
   cashOutAccounts: string[];
   /** The till's open session, if any. */
   openSession: string | null;
+  /**
+   * Customer check of v0.4.76, CL: for a cashier, who opened `openSession`:
+   * 'you', 'yourself' (with your earlier sign-in, issue 398), another
+   * 'cashier' or the 'owner'. The till page lands a cashier on their own,
+   * never on someone else's while another till is left (ui tillToShow).
+   * Absent for the approver and when no session is open.
+   */
+  openSessionBy?: TillSessionOpenedBy;
   /** #80: the unposted closing that blocks the next opening, or null. */
   waitingSession: TillWaitingSessionView | null;
   /** #73: the till's last posted or closed session (null: none yet). */

@@ -107,6 +107,14 @@ export interface Till {
   cashOutAccounts: string[];
   /** The till's open session, if any. */
   openSession: string | null;
+  /**
+   * Customer check of v0.4.76, CL: for a cashier, who opened `openSession`:
+   * 'you', 'yourself' (with your earlier sign-in, issue 398), another
+   * 'cashier' or the 'owner'. The till page lands a cashier on their own,
+   * never on someone else's while another till is left (ui tillToShow).
+   * Absent for the approver and when no session is open.
+   */
+  openSessionBy?: 'you' | 'yourself' | 'cashier' | 'owner';
   /** #80: a closed session whose closing has not posted yet. */
   waitingSession: TillWaitingSessionView | null;
   /**
@@ -830,18 +838,35 @@ export const MAIN_TILL = 'Main till';
  * - None asked: the first named till with an open session; else the
  *   unnamed till if its session is open; else the first till, as before
  *   (the unnamed till is listed last: tillsView).
+ * - A cashier (customer check of v0.4.76, CL): the till of their own open
+ *   session first (`openSessionBy` 'you'), before one opened with their
+ *   earlier sign-in. Else the same as above among the tills that aren't
+ *   someone else's session (another cashier's or the owner's), while there
+ *   is one. So
+ *   the till where their closed one waits ("waits for the owner's
+ *   approval"), not another cashier's till ("opened by another cashier").
  * Returns the till's name (null: the unnamed till), undefined: no till.
  */
 export function tillToShow(
-  tills: readonly { name: string | null; openSession: string | null }[],
+  tills: readonly {
+    name: string | null;
+    openSession: string | null;
+    openSessionBy?: string;
+  }[],
   asked: string | undefined
 ): string | null | undefined {
   if (asked !== undefined && asked !== '') return asked;
   if (asked === '' && tills.some((x) => x.name === null)) return null;
-  const named = tills.find((x) => x.name !== null && x.openSession);
+  const own = tills.find((x) => x.openSessionBy === 'you');
+  if (own) return own.name;
+  const free = tills.filter(
+    (x) => x.openSessionBy !== 'cashier' && x.openSessionBy !== 'owner'
+  );
+  const among = free.length ? free : tills;
+  const named = among.find((x) => x.name !== null && x.openSession);
   if (named) return named.name;
-  if (tills.some((x) => x.name === null && x.openSession)) return null;
-  return tills.length ? tills[0].name : undefined;
+  if (among.some((x) => x.name === null && x.openSession)) return null;
+  return among.length ? among[0].name : undefined;
 }
 
 export function tillLabel(name: string | null | undefined): string {
