@@ -33,16 +33,35 @@ import {
 type Words = Said['words'];
 const money = (x: Units) => formatUnits(x);
 
+/** What recording such a return again ends: said before it is done. */
+const RECORDED_AGAIN = {
+  en: 'Before that, compare the lists of sales and purchases of that period with those the return was made from. Write down what was entered or cancelled after it was filed, and which later return has it in [37] or [38], if any. Show it to your accountant: what is on no return yet can need a supplementary return, and interest runs for each day if more tax was due. Once the return is recorded again, Pacioli takes all of this as filed and doesn’t name it any more.',
+  vi: 'Trước khi ghi lại, hãy đối chiếu bảng kê bán ra và mua vào của kỳ đó với bảng kê đã dùng để lập tờ khai. Hãy ghi ra những gì được nhập hoặc hủy sau khi nộp tờ khai, và tờ khai nào sau đó đã khai khoản này ở chỉ tiêu [37] hoặc [38], nếu có. Hãy đưa cho kế toán xem: khoản chưa có trên tờ khai nào có thể phải khai bổ sung, và nếu làm tăng số thuế phải nộp thì tiền chậm nộp tính theo từng ngày. Khi tờ khai đã được ghi lại, Pacioli coi tất cả các khoản này là đã khai và không nêu nữa.',
+  pl: 'Najpierw porównaj rejestry sprzedaży i zakupów za ten okres z tymi, z których sporządzono deklarację. Zapisz, co wpisano lub anulowano po jej złożeniu i która późniejsza deklaracja ma to w polu [37] lub [38], jeśli jakaś ma. Pokaż to księgowemu: to, czego nie ma jeszcze w żadnej deklaracji, może wymagać korekty, a jeśli podatek był wyższy, odsetki rosną z każdym dniem. Gdy deklaracja zostanie zapisana ponownie, Pacioli uzna to wszystko za zadeklarowane i nie będzie tego więcej wymieniać.',
+};
+
 const W: Record<string, Words> = {
   mismatch: {
-    en: 'A record of the filed return for {period} doesn’t match what the owner saved, so it is left out. Ask the owner to record that return again on the VAT return page.',
-    vi: 'Bản ghi tờ khai đã nộp của kỳ {period} không khớp với những gì chủ doanh nghiệp đã lưu, nên không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT.',
-    pl: 'Zapis złożonej deklaracji za {period} nie zgadza się z tym, co zapisał właściciel, więc go pominięto. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT.',
+    en:
+      'A record of the filed return for {period} doesn’t match what the owner saved, so it is left out. Ask the owner to record that return again on the VAT return page. ' +
+      RECORDED_AGAIN.en,
+    vi:
+      'Bản ghi tờ khai đã nộp của kỳ {period} không khớp với những gì chủ doanh nghiệp đã lưu, nên không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT. ' +
+      RECORDED_AGAIN.vi,
+    pl:
+      'Zapis złożonej deklaracji za {period} nie zgadza się z tym, co zapisał właściciel, więc go pominięto. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT. ' +
+      RECORDED_AGAIN.pl,
   },
   earlierKey: {
-    en: 'The record of the filed return for {period} was saved with an earlier approver key, so it can’t be checked and is left out. Ask the owner to record that return again on the VAT return page.',
-    vi: 'Bản ghi tờ khai đã nộp của kỳ {period} được lưu bằng khóa phê duyệt cũ nên không kiểm tra được và không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT.',
-    pl: 'Zapis złożonej deklaracji za {period} zapisano wcześniejszym kluczem zatwierdzającego, więc nie można go sprawdzić i pominięto go. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT.',
+    en:
+      'The record of the filed return for {period} was saved with an earlier approver key, so it can’t be checked and is left out. Ask the owner to record that return again on the VAT return page. ' +
+      RECORDED_AGAIN.en,
+    vi:
+      'Bản ghi tờ khai đã nộp của kỳ {period} được lưu bằng khóa phê duyệt cũ nên không kiểm tra được và không được dùng. Hãy nhờ chủ doanh nghiệp ghi lại tờ khai đó ở trang tờ khai thuế GTGT. ' +
+      RECORDED_AGAIN.vi,
+    pl:
+      'Zapis złożonej deklaracji za {period} zapisano wcześniejszym kluczem zatwierdzającego, więc nie można go sprawdzić i pominięto go. Poproś właściciela o ponowne zapisanie tej deklaracji na stronie deklaracji VAT. ' +
+      RECORDED_AGAIN.pl,
   },
   given: {
     en: '[22] here is the {given} given for this reading. The return filed for {period} has {filed} in [43].',

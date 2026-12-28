@@ -4084,6 +4084,8 @@ export default language({
     'vatFiled.for.ask': 'What was {line} for?',
     'vatFiled.for.bill': 'Bill {no}',
     'vatFiled.for.sale': 'Sale {no}',
+    'vatFiled.for.billCancelled': 'Cancelled bill {no}',
+    'vatFiled.for.saleCancelled': 'Cancelled sale {no}',
     'vatFiled.for.note': 'Credit note {no}',
     'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'VAT withheld for {party}, {period}',
@@ -4153,7 +4155,7 @@ export default language({
     'vatFiled.unread':
       'Pacioli can’t work out its own return for this period now, so this one can’t be recorded yet.',
     'vatFiled.leftOut':
-      'The record saved before can’t be used any more. Record the return again.',
+      'The record saved before can’t be used any more. Record the return again. Before that, write down what was entered or cancelled after it was filed, and which later return has it in [37] or [38], if any. Pacioli doesn’t name it any more afterwards. Show it to your accountant.',
     'vatFiled.reason': 'A filed return, on the VAT return page',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'These bills have tax on {account}: {vat}. You have to pay such tax, or a part of it, to the tax office yourself, as on a service from abroad, and this return doesn’t read VAT from its accounts. None of it is in [24], [25] or [28]. [23] is what the supplier is paid, so take tax off [23] only as far as you paid it to the supplier: often that is none. If it is VAT, it can be deducted only if you have declared and paid it. Ask your accountant before you file. If they add it to [24] and [25], record the return as you filed it on the VAT return page, so that the next one starts from its [43].',

@@ -648,4 +648,53 @@ test('403 later: only the owner’s own word counts', async (t) => {
   t.equal(await waits(), 0, 'the same, by the owner');
 });
 
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: cancelled since, by name`, async (t) => {
+    const s = await begin(t, line);
+    // Taking a sale back is for [38], a bill for [37].
+    const [type, name] =
+      line === '38'
+        ? ['SalesInvoice', (await s.c.sell(5, '2026-08-10')).name]
+        : [
+            'PurchaseInvoice',
+            (await s.c.buy([[50, 1, '6422']], '2026-08-10')).name,
+          ];
+    await s.month('2026-08', 0);
+    const paper = async () =>
+      (
+        ((await vatFiledPage(s.c.fyo, '2026-09')) as Any).now.canBe as Any[]
+      ).find((x) => x.of === `${type}/${name}`)?.paper;
+    t.notOk(await paper(), 'nothing to say of it');
+    await (await s.c.doc(type, name)).cancel();
+    t.equal((await paper())?.cancelled, true);
+  });
+
+for (const line of ['38', '37'] as const)
+  test(`403 later, [${line}]: recorded again, and what that ends is said`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    const named = async () => (await s.read('2026-08')).named;
+    t.equal(await named(), 3);
+    const leftOut = async () => {
+      const x = (await s.c.read('2026-08')).issue('FILED_RECORD_LEFT_OUT');
+      return (x?.say ?? []).flatMap((y: Any) => Object.values(y.words));
+    };
+    t.deepEqual(await leftOut(), []);
+    const was = process.env.PACIOLI_APPROVER_TOKEN;
+    process.env.PACIOLI_APPROVER_TOKEN =
+      'synthetic-approver-key-made-anew-403-0123';
+    const texts = await leftOut();
+    t.equal(texts.length, 3, 'in each language');
+    t.match(texts[0], /earlier approver key/);
+    for (const text of texts) t.match(text, /\[37\].*\[38\].*Pacioli/);
+    process.env.PACIOLI_APPROVER_TOKEN = was;
+    t.equal(await named(), 3, 'with the key of then all is as it was');
+    // Taken back and recorded again: so it is, whatever it was left out for.
+    const undone = { kind: 'undone', record: 1, figures: undefined };
+    const more = { ...undone, shown: undefined, filedOn: undefined };
+    t.equal((await file(s.c, '2026-07', {}, more)).status, 200);
+    await s.month('2026-07', 0);
+    t.equal(await named(), 0, 'the late one is taken as filed');
+  });
+
 test.onFinish(() => void closeAll());

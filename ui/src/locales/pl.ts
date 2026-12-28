@@ -4318,6 +4318,8 @@ export default language({
     'vatFiled.for.ask': 'Czego dotyczyło {line}?',
     'vatFiled.for.bill': 'Faktura zakupu {no}',
     'vatFiled.for.sale': 'Faktura sprzedaży {no}',
+    'vatFiled.for.billCancelled': 'Anulowana faktura zakupu {no}',
+    'vatFiled.for.saleCancelled': 'Anulowana faktura sprzedaży {no}',
     'vatFiled.for.note': 'Faktura korygująca {no}',
     'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'VAT potrącony za {party}, {period}',
@@ -4387,7 +4389,7 @@ export default language({
     'vatFiled.unread':
       'Pacioli nie może teraz sporządzić własnej deklaracji za ten okres, więc tej nie da się jeszcze zapisać.',
     'vatFiled.leftOut':
-      'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie.',
+      'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie. Najpierw zapisz, co wpisano lub anulowano po jej złożeniu i która późniejsza deklaracja ma to w polu [37] lub [38], jeśli jakaś ma. Potem Pacioli nie będzie już tego wymieniać. Pokaż to księgowemu.',
     'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek, w całości lub w części, firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28]. [23] to kwota, którą dostaje dostawca, więc odejmij od [23] tylko tę część podatku, którą on dostał: często nie ma jej wcale. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem. Jeśli księgowy doda go do [24] i [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',

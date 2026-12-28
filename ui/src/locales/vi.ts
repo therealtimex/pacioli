@@ -3989,6 +3989,8 @@ export default language({
     'vatFiled.for.ask': '{line} là cho những khoản nào?',
     'vatFiled.for.bill': 'Hóa đơn mua vào {no}',
     'vatFiled.for.sale': 'Hóa đơn bán ra {no}',
+    'vatFiled.for.billCancelled': 'Hóa đơn mua vào đã hủy {no}',
+    'vatFiled.for.saleCancelled': 'Hóa đơn bán ra đã hủy {no}',
     'vatFiled.for.note': 'Hóa đơn điều chỉnh giảm {no}',
     'vatFiled.for.paper': '{no}',
     'vatFiled.for.contractor': 'Thuế GTGT nộp thay {party}, {period}',
@@ -4058,7 +4060,7 @@ export default language({
     'vatFiled.unread':
       'Hiện Pacioli chưa lập được tờ khai của kỳ này nên chưa thể ghi nhận.',
     'vatFiled.leftOut':
-      'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai.',
+      'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai. Trước khi ghi lại, hãy ghi ra những gì được nhập hoặc hủy sau khi nộp tờ khai, và tờ khai nào sau đó đã khai khoản này ở chỉ tiêu [37] hoặc [38], nếu có. Sau đó Pacioli không nêu các khoản này nữa. Hãy đưa cho kế toán xem.',
     'vatFiled.reason': 'Tờ khai đã nộp, trên trang tờ khai thuế GTGT',
     'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
       'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế mà bạn phải tự nộp, toàn bộ hoặc một phần, cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]. Chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên chỉ trừ khỏi [23] phần thuế đã tính trong số phải trả đó: thường là không có. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán cộng số này vào [24] và [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',

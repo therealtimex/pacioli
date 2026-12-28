@@ -394,6 +394,10 @@ test('issue 403 ui: where nothing can be recorded', async (t) => {
   }
   const left = await show(FILED_LEFT_OUT);
   t.match(flat(all(left.root, 'vat-filed-left-out')[0]), /can’t be used/);
+  t.match(
+    flat(all(left.root, 'vat-filed-left-out')[0]),
+    /Before that, write down what was entered or cancelled/
+  );
   t.equal(all(left.root, 'vat-filed-record').length, 1, 'it can be again');
   for (const page of [FILED_NONE, FILED]) {
     const { root } = await show(page, { owner: false });
@@ -567,6 +571,14 @@ test('issue 403 ui: what a [38] was for is asked, never guessed', async (t) => {
   t.deepEqual(sent[0].vatFiled.answers, {
     '38': [part(1, '5000000'), part(2, '4000000')],
   });
+
+  // One that was cancelled since says so.
+  const gone = JSON.parse(JSON.stringify(FILED_FOR)) as typeof FILED_FOR;
+  for (const x of (gone as Any).now.canBe)
+    if (x.of === BILL(1)) x.paper.cancelled = true;
+  root = await begin(gone, '4.000.000');
+  t.match(flat(itemOf(root, BILL(1))), /Cancelled bill 1C26TAP 0000123/);
+  t.match(flat(itemOf(root, BILL(2))), /(^|[^d] )Bill 1C26TBM 0000130/);
 
   // Filed net: a sale is taken off.
   root = await begin(FILED_FOR, '4.000.000');

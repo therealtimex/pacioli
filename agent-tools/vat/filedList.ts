@@ -22,6 +22,8 @@ export interface ListedPaper {
   day: string;
   /** A credit note, the customer's or the supplier's. */
   note?: true;
+  /** It was cancelled: what is left of it goes the other way. */
+  cancelled?: true;
 }
 export interface ListedPlaces {
   /** What the owner can say of it, but for taking an answer back. */
@@ -45,6 +47,7 @@ async function papersOf(fyo: Fyo, all: string[]) {
           'invoiceSeries',
           'invoiceNumber',
           'returnAgainst',
+          'cancelled',
         ],
         filters: { name: ['in', names.slice(i, i + AT_ONCE)] },
       })) as Record<string, unknown>[]) {
@@ -55,6 +58,7 @@ async function papersOf(fyo: Fyo, all: string[]) {
           party: String(r.party ?? ''),
           day: dateToISO(r.date) ?? '',
           ...(r.returnAgainst ? { note: true as const } : {}),
+          ...(Number(r.cancelled) ? { cancelled: true as const } : {}),
         });
       }
   }

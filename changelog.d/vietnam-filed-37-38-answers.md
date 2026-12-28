@@ -5,3 +5,4 @@
   - For each late bill or sale you can say which return has it: its own month's, a supplementary one, one that isn't recorded here, or none. For a bill you can also say that its VAT can't be deducted.
   - No figure of a return changes by an answer, only what Pacioli names for the next one.
   - If you go back to an older Pacioli, don't file from it: it doesn't read your answers and guesses again. They are still there when you open the file with this version or a later one.
+  - Do you replace your approver key, or is a record left out? Before you record the return again, write down what was entered or cancelled after it was filed, and which later return has it. Pacioli now says so: afterwards it takes all of that as filed.
