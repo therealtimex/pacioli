@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import YearEndRates from '../../src/components/YearEndRates.vue';
 import { LEFT_OUT_OF_RATES } from '../sample/foreignPaidBefore';
+import { LEFT_OUT_AT_ONE } from '../sample/ratesOfOne';
 import { defineEntry } from '../types';
 
 // Made-up accounts, parties and figures.
@@ -71,6 +72,19 @@ export default defineEntry({
               // Month end knows no rate, so no gain at one.
               leftOut: { ...one, gain: undefined },
             })),
+          ]
+        ),
+    },
+    {
+      id: 'at-one',
+      kind: 'long',
+      label: 'Invoices that rates leave out, posted at a rate of 1',
+      render: () =>
+        render(
+          [],
+          [
+            ...INVOICES,
+            ...LEFT_OUT_AT_ONE.leftOut.map((one) => ({ ...one, leftOut: one })),
           ]
         ),
     },

@@ -1802,6 +1802,12 @@ export default language({
       'Kiểm tra tỷ giá',
     'rateCheck.aboveFar':
       'Lệch hơn 5% so với tỷ giá trên sổ: {names}.',
+    'rateCheck.aboveOne':
+      'Tỷ giá bằng 1 dù khác loại tiền: {names}.',
+    'rateCheck.atOne':
+      'Tỷ giá là 1: chứng từ này tính 1 {currency} bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, hãy từ chối và yêu cầu trợ lý nhập đơn giá bằng {currency} và tỷ giá.',
+    'rateCheck.booksOne':
+      'Tỷ giá trên sổ là 1, nên có lẽ {name} đã được ghi sổ với tỷ giá sai. Đừng dựa vào tỷ giá đó: hãy đối chiếu tỷ giá của chứng từ này với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng. Sau đó hãy cho kiểm tra lại {name}.',
     'rateCheck.aboveNone':
       'Trên sổ chưa có tỷ giá để so sánh: {names}.',
     'rateCheck.aboveUnknown':
@@ -9259,6 +9265,11 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.ratesOfOne.title': 'Số hóa đơn bằng ngoại tệ có tỷ giá 1: {count}. Bạn vẫn làm tiếp được.',
+    'close.ratesOfOne.owed': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Còn {owed} chưa thanh toán.',
+    'close.ratesOfOne.settled': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Không còn khoản nào chưa thanh toán.',
+    'close.ratesOfOne.right': 'Tỷ giá 1 chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau, như đô la Brunei và đô la Singapore. Khi đó không cần làm gì.',
+    'close.ratesOfOne.next': 'Nếu không, số tiền bằng ngoại tệ là sai. Hãy cho kế toán xem trước khi hủy hóa đơn, trước khi trả hoặc thu tiền, và trước khi nhập tỷ giá cuối năm. Số tiền phải trả nằm trên hóa đơn của chính nhà cung cấp, số tiền phải thu là số đã thỏa thuận với khách hàng.',
     'close.heldVat.title': 'Số hóa đơn có {tax} chờ thanh toán đã hoặc có thể đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.group.paid': 'Đã thanh toán hết',
     'close.heldVat.group.open': 'Lần thanh toán cuối cùng sẽ sửa lại',
@@ -11632,8 +11643,15 @@ export default language({
       'Sau khi sửa phần đó, tính chung theo tỷ giá này là lãi chênh lệch tỷ giá khoảng {amount}.',
     'foreignPaidBefore.inAll.loss':
       'Sau khi sửa phần đó, tính chung theo tỷ giá này là lỗ chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} đã được ghi sổ với tỷ giá 1: trên sổ còn {owed} chưa thanh toán, mỗi {currency} tính bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, số tiền bằng {currency} là sai, và lần đánh giá lại bỏ qua hóa đơn này.',
+    'foreignPaidBefore.booked.gain':
+      'Lần đánh giá lại ngày {dates} đã ghi lãi {amount} cho hóa đơn này.',
+    'foreignPaidBefore.booked.loss':
+      'Lần đánh giá lại ngày {dates} đã ghi lỗ {amount} cho hóa đơn này.',
     'foreignPaidBefore.leftOut.next':
       'Hãy cho kế toán xem trước khi khóa sổ năm.',
+    'foreignPaidBefore.closeAtOne': 'Hãy cho kế toán xem.',
     'foreignPaidBefore.close':
       'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'depreciationLeftOut.title':

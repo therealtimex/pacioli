@@ -40,6 +40,9 @@ defineProps<{
     >
     <div v-for="r in rates" :key="r.currency" class="space-y-1 break-words">
       <p>{{ t('rateCheck.own', { rate: rateInWords(r.own) }) }}</p>
+      <Notice v-if="r.isOne" level="attention" data-test="rate-check-one">{{
+        t('rateCheck.atOne', { currency: r.currency, books: currency ?? '' })
+      }}</Notice>
       <p v-if="r.books" data-test="rate-check-books">
         {{
           t(
@@ -71,9 +74,20 @@ defineProps<{
       <p v-else data-test="rate-check-none">
         {{ t('rateCheck.none', { currency: r.currency }) }}
       </p>
-      <Notice v-if="r.direction" level="attention" data-test="rate-check-far">{{
-        t(`rateCheck.${r.direction}`, { currency: currency ?? '' })
-      }}</Notice>
+      <Notice
+        v-if="r.books?.isOne && !r.isOne"
+        level="attention"
+        data-test="rate-check-books-one"
+        >{{ t('rateCheck.booksOne', { name: r.books.document.name }) }}</Notice
+      >
+      <Notice
+        v-else-if="r.direction"
+        level="attention"
+        data-test="rate-check-far"
+        >{{
+          t(`rateCheck.${r.direction}`, { currency: currency ?? '' })
+        }}</Notice
+      >
     </div>
   </div>
 </template>

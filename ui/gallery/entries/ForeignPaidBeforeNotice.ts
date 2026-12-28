@@ -3,6 +3,7 @@ import ForeignPaidBeforeNotice from '../../src/components/ForeignPaidBeforeNotic
 import type { ForeignPaidBefore } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
 import { LEFT_OUT_OF_RATES, PAYS_TOO_MUCH } from '../sample/foreignPaidBefore';
+import { LEFT_OUT_AT_ONE } from '../sample/ratesOfOne';
 import { defineEntry } from '../types';
 
 const show = (foreignPaidBefore: ForeignPaidBefore, lang?: 'vi' | 'pl') => () =>
@@ -53,6 +54,24 @@ export default defineEntry({
       kind: 'long',
       label: 'The rates in Polish',
       render: show(LEFT_OUT_OF_RATES, 'pl'),
+    },
+    {
+      id: 'at-one',
+      kind: 'long',
+      label: 'Bills at a rate of 1, one with rates booked before',
+      render: show(LEFT_OUT_AT_ONE),
+    },
+    {
+      id: 'at-one-vi',
+      kind: 'long',
+      label: 'The rate of 1 in Vietnamese',
+      render: show(LEFT_OUT_AT_ONE, 'vi'),
+    },
+    {
+      id: 'at-one-pl',
+      kind: 'long',
+      label: 'The rate of 1 in Polish',
+      render: show(LEFT_OUT_AT_ONE, 'pl'),
     },
   ],
   notApplicable: {

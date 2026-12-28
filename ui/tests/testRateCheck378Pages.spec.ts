@@ -6,7 +6,14 @@
 import path from 'path';
 import test from 'tape';
 import type { RulesView } from '../../agent-tools/viewTypes';
-import { far, near, noRate, notApproved } from '../gallery/rateCheck';
+import {
+  atOne,
+  booksAtOne,
+  far,
+  near,
+  noRate,
+  notApproved,
+} from '../gallery/rateCheck';
 import { ON_REQUEST } from '../gallery/sample/rules';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -268,6 +275,32 @@ test('issue 378: above a batch’s decision, the documents by name', async (t) =
   )!;
   t.ok(text.includes('JV-1005 and 2 more'), text);
   t.equal(target, 'rate-check-heading-1', 'the first of them');
+  t.end();
+});
+
+test('a rate of 1 between two currencies is named, whatever the books have', async (t) => {
+  for (const inBooks of [false, true]) {
+    const m = await approval({ rateCheck: [atOne(inBooks)] });
+    t.ok(m.text('rate-check-one').includes('counts 1 USD as 1 VND'));
+    t.ok(m.text('notice-above').includes('An exchange rate of 1'));
+    t.ok(m.text('notice-above').includes('JV-1001'), 'above the decision');
+    t.equal(m.one('rate-check-books-one'), null, 'its own is enough');
+    m.unmount();
+  }
+  const right = await approval({ rateCheck: [booksAtOne()] });
+  t.equal(right.one('rate-check-one'), null, 'a right one');
+  t.ok(
+    right
+      .text('rate-check-books-one')
+      .includes('PINV-1007 was probably posted'),
+    'the books’ is the wrong one'
+  );
+  right.unmount();
+  const m = await batch({
+    items: [{ ...ENTRY, rateCheck: [atOne(true)], position: 1, posted: null }],
+  });
+  t.ok(m.text('notice-above').includes('An exchange rate of 1'), 'in a batch');
+  m.unmount();
   t.end();
 });
 

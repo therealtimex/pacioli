@@ -238,7 +238,13 @@ const entry = (schemaName: string, name: string) => ({
                 data-test="year-end-left-out"
               >
                 <LinkedText v-bind="leftOutLine(i.leftOut, currency, t)" />
-                {{ t('foreignPaidBefore.close') }}
+                {{
+                  t(
+                    i.leftOut.atOne
+                      ? 'foreignPaidBefore.closeAtOne'
+                      : 'foreignPaidBefore.close'
+                  )
+                }}
               </p>
             </td>
             <td class="num" role="cell" :data-label="t('close.rates.owed')">

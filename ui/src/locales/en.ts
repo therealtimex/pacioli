@@ -1873,6 +1873,12 @@ export default language({
       'Check the exchange rate',
     'rateCheck.aboveFar':
       'More than 5 percent away from the books’ rate: {names}.',
+    'rateCheck.aboveOne':
+      'An exchange rate of 1, though the currencies differ: {names}.',
+    'rateCheck.atOne':
+      'The exchange rate is 1: this document counts 1 {currency} as 1 {books}. That is right only if the two always have the same value. Otherwise reject it, and have your agent put in the prices in {currency} and the rate.',
+    'rateCheck.booksOne':
+      'The books’ rate is 1, so {name} was probably posted at a wrong rate. Don’t go by it: check this document’s rate against the contract, the customs declaration or the bank’s document. Then have {name} checked.',
     'rateCheck.aboveNone':
       'No books’ rate to compare with yet: {names}.',
     'rateCheck.aboveUnknown':
@@ -9455,6 +9461,11 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.ratesOfOne.title': 'Invoices and bills in another currency at an exchange rate of 1: {count}. It stops nothing here.',
+    'close.ratesOfOne.owed': '{name} of {date}, {party}: {total}, in the books as {books}. {owed} is open.',
+    'close.ratesOfOne.settled': '{name} of {date}, {party}: {total}, in the books as {books}. Nothing is open.',
+    'close.ratesOfOne.right': 'A rate of 1 is right only if the two currencies always have the same value, such as Brunei and Singapore dollars. Then there is nothing to do.',
+    'close.ratesOfOne.next': 'Otherwise the amount in the other currency is wrong. Show your accountant before you cancel it, before you pay or collect it, and before the rates at the year’s end are entered. What is owed is on the supplier’s own invoice, or in what you agreed with the customer.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
     'close.heldVat.group.paid': 'Paid in full',
     'close.heldVat.group.open': 'The last payment puts these right',
@@ -11857,8 +11868,15 @@ export default language({
       'With that put right, it is about {amount} of gain in all at these rates.',
     'foreignPaidBefore.inAll.loss':
       'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} was posted at an exchange rate of 1: the books have {owed} open for it, each as 1 {books}. That is right only if the two always have the same value. Otherwise the amount in {currency} is wrong, and rates leave it out.',
+    'foreignPaidBefore.booked.gain':
+      'The rates of {dates} have booked {amount} of gain on it.',
+    'foreignPaidBefore.booked.loss':
+      'The rates of {dates} have booked {amount} of loss on it.',
     'foreignPaidBefore.leftOut.next':
       'Show this to your accountant before you close the year.',
+    'foreignPaidBefore.closeAtOne': 'Show your accountant.',
     'foreignPaidBefore.close':
       'Rates leave it out. Show your accountant.',
     'depreciationLeftOut.title':
