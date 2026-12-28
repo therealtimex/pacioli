@@ -760,6 +760,14 @@ test('403: more in [24a] than its slips is of the import asked about', async (t)
   // It wasn't for this, and the accountant put it in [24a].
   await save('2026-09', { '38': 11, ...of(325), '24a': 7 });
   t.equal((await read(t, c, '2026-10')).text, '', 'all are on one');
+  // So nothing is left over that a slip of October could be on.
+  await enterLate(c, 'papers', '38', 5, '2026-10-20', 3);
+  await save('2026-10', { ...of(325), '24a': 0 });
+  const nov = await read(t, c, '2026-11');
+  t.match(
+    nov.text,
+    /^5m of VAT paid at customs for 2026-10 isn’t on the return/
+  );
   await closeAll();
   t.end();
 });
