@@ -622,15 +622,26 @@ const shown = computed(
         data-test="vat-numbers-same-code"
       >
         {{
-          t('vatNumbers.sameCode', {
-            number: n.number,
-            account:
-              preview.accounts.find((a) => a.number === n.number)?.account ??
-              '',
-            others: n.accounts.join(', '),
-          })
+          t(
+            body?.takeBack ? 'vatNumbers.sameCodeBack' : 'vatNumbers.sameCode',
+            {
+              number: n.number,
+              account:
+                preview.accounts.find((a) => a.number === n.number)?.account ??
+                '',
+              others: n.accounts.join(', '),
+            }
+          )
         }}
       </p>
+      <Notice
+        v-if="preview.notCounted.length"
+        level="attention"
+        data-test="vat-numbers-not-counted"
+        >{{
+          t('vatNumbers.notCounted', { others: preview.notCounted.join(', ') })
+        }}</Notice
+      >
       <p v-if="preview.intoCost" data-test="vat-numbers-into-cost">
         {{
           t(

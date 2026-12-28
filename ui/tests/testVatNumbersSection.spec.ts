@@ -301,9 +301,20 @@ test('issue 419 ui: what else the check says', async (t) => {
     said(root, 'vat-numbers-not-deducted'),
     /2 of these bills.*1[.,]000[.,]000.*PINV-1003/
   );
+  t.ok(
+    said(root, 'vat-numbers-not-counted').includes(
+      'also tax from posted sales or bills on: 1331 - Old (sample), VAT 8% (sample). Pacioli won’t count it as VAT,'
+    )
+  );
   const usual = await show(NUMBERS);
   await toCheck(usual.root);
-  for (const name of ['replaces', 'liability', 'not-deducted', 'same-code'])
+  for (const name of [
+    'replaces',
+    'liability',
+    'not-deducted',
+    'same-code',
+    'not-counted',
+  ])
     t.equal(all(usual.root, `vat-numbers-${name}`).length, 0, `no ${name}`);
   t.end();
 });
@@ -439,11 +450,19 @@ test('issue 419 ui: what to compare is there after the yes', async (t) => {
 test('issue 419 ui: taken back', async (t) => {
   const { root } = await show(NUMBERS_GIVEN);
   t.equal(all(root, 'vat-numbers-start').length, 0, 'none is missing');
+  preview = {
+    ...NUMBERS_PREVIEW,
+    sameCodeInName: [{ number: '33311', accounts: ['33311 - Old (sample)'] }],
+  };
   await click(root, 'vat-numbers-take-back');
   t.deepEqual(asked[1], { numbers: BOTH, takeBack: true });
   t.equal(all(root, 'vat-numbers-filed-months').length, 0, 'none to compare');
   t.equal(all(root, 'vat-numbers-older-version').length, 0);
   t.match(said(root, 'vat-numbers-chosen'), /loses the number 33311/);
+  t.match(
+    said(root, 'vat-numbers-same-code'),
+    /33311 alone no longer means .*in their names: 33311 - Old/
+  );
   t.match(said(root, 'vat-numbers-record-stays'), /stay recorded/);
   await click(root, 'vat-numbers-save');
   t.deepEqual(sent[0]?.vatNumbers, {
@@ -451,6 +470,7 @@ test('issue 419 ui: taken back', async (t) => {
     takeBack: true,
     state: NUMBERS_PREVIEW.state,
   });
+  preview = NUMBERS_PREVIEW;
   t.end();
 });
 

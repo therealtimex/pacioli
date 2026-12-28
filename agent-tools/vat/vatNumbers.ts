@@ -247,6 +247,27 @@ async function lookAt(fyo: Fyo, a: AccountRow): Promise<VatAccountLook> {
   };
 }
 
+/** Accounts without a number with tax from posted sales or bills. */
+async function looksOf(
+  fyo: Fyo,
+  accounts: AccountRow[]
+): Promise<VatAccountLook[]> {
+  const taxed = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+        fields: ['account'],
+      })) as Raw[]
+    ).map((r) => str(r.account))
+  );
+  const looks: VatAccountLook[] = [];
+  for (const a of accounts)
+    if (taxed.has(a.name) && !a.number && !a.isGroup) {
+      const look = await lookAt(fyo, a);
+      if (look.sales + look.purchases) looks.push(look);
+    }
+  return looks;
+}
+
 /** Why this company can't do it at all; null: it can. */
 async function whyNot(
   fyo: Fyo
@@ -284,19 +305,10 @@ export async function vatNumbersPage(fyo: Fyo) {
   if (cannot?.reason === 'NOT_VIETNAM')
     return { cannot, numbers: [], accounts: [], given: [], direct: false };
   const accounts = await accountsOf(fyo);
-  const taxed = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
-        fields: ['account'],
-      })) as Raw[]
-    ).map((r) => str(r.account))
+  const looks = await looksOf(
+    fyo,
+    accounts.filter((a) => !a.disabled)
   );
-  const looks: VatAccountLook[] = [];
-  for (const a of accounts)
-    if (taxed.has(a.name) && !a.number && !a.isGroup && !a.disabled) {
-      const look = await lookAt(fyo, a);
-      if (look.sales + look.purchases) looks.push(look);
-    }
   const numbers = [];
   for (const number of VAT_NUMBERS) {
     const holder = accounts.find((a) => a.number === number);
@@ -526,8 +538,10 @@ interface Brings {
   beforeFirst: VatBeforeFirst | null;
   /** Approved, not posted: they post otherwise then, so they are refused. */
   askAgain: string[];
-  /** Others with the code only in the name: it no longer means them. */
+  /** Others with the code only in the name: what the code means changes. */
   sameCodeInName: { number: VatNumber; accounts: string[] }[];
+  /** Tax of posted sales and bills there isn't counted as VAT: no number. */
+  notCounted: string[];
 }
 
 async function sameCodeInName(
@@ -566,8 +580,18 @@ async function bringsOf(
     cost,
     beforeFirst: first ? await vatBeforeFirst(fyo, accounts, first) : null,
     askAgain: cost ? await askedAgain(fyo, chosen) : [],
-    // Taken back, the code means what it did before.
-    sameCodeInName: input.takeBack ? [] : await sameCodeInName(fyo, chosen),
+    sameCodeInName: await sameCodeInName(fyo, chosen),
+    // Disabled ones too: what is posted there stays.
+    notCounted: input.takeBack
+      ? []
+      : (
+          await looksOf(
+            fyo,
+            (
+              await accountsOf(fyo)
+            ).filter((a) => !chosen.some((c) => c.account.name === a.name))
+          )
+        ).map((x) => x.account),
   };
 }
 
@@ -760,6 +784,7 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     needs: VAT_NUMBERS_NEED,
     askAgain: brings.askAgain,
     sameCodeInName: brings.sameCodeInName,
+    notCounted: brings.notCounted,
     state: stateOf(chosen, input, brings),
   };
 }

@@ -57,8 +57,10 @@ export interface VatNumbersPreview {
   beforeFirst: { from: string; sales: string; purchases: string } | null;
   /** Approved bills that aren't posted yet: they need another approval. */
   askAgain: string[];
-  /** Others with the code only in the name: it no longer means them. */
+  /** Others with the code only in the name: what the code means changes. */
   sameCodeInName: { number: VatNumber; accounts: string[] }[];
+  /** Tax of posted sales and bills there isn't counted as VAT: no number. */
+  notCounted: string[];
   state: string;
 }
 

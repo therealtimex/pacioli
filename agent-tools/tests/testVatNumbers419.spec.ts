@@ -228,6 +228,7 @@ test('the yes is for what was shown', async (t) => {
   // Another account has the code in its name only: the page and the yes name it.
   const before = await preview(choice);
   t.deepEqual(before.sameCodeInName, [], 'none so far');
+  t.deepEqual(before.notCounted, [], 'nor tax on another account');
   const named = '1331 - Cũ hơn';
   await fyo.doc
     .getNewDoc('Account', {
@@ -405,6 +406,15 @@ test('taken back, on the same terms', async (t) => {
     'only what was given here'
   );
   t.equal(why(await give(back)), 'STATE_CHANGED', 'shown first');
+  const named = '33311 - Cũ hơn';
+  await account(named);
+  const shown = await preview(back);
+  t.deepEqual(
+    [shown.sameCodeInName, shown.notCounted],
+    [[{ number: '33311', accounts: [named] }], []],
+    'whose name has the code, and no tax that would count otherwise'
+  );
+  await (await fyo.doc.getDoc('Account', named)).delete();
   const was = await ledger();
   const { state } = await preview(back);
   const { status, error } = await give({ ...back, state });
@@ -419,6 +429,16 @@ test('taken back, on the same terms', async (t) => {
   );
   t.deepEqual(checkLedgerNow(core.connection!).findings, [], 'quiet');
   t.deepEqual((await page()).given, [], 'nothing more to take back');
+
+  // Only one of them: the tax on the other isn't counted, disabled or not.
+  const one = { numbers: [BOTH[0]] };
+  const open = await preview(one);
+  t.deepEqual(open.notCounted, [IN]);
+  const other = await fyo.doc.getDoc('Account', IN);
+  await other.setAndSync('disabled', true);
+  t.deepEqual((await preview(one)).notCounted, [IN], 'also a disabled one');
+  await other.setAndSync('disabled', false);
+  t.deepEqual((await preview({ numbers: BOTH })).notCounted, []);
 
   // Given again, now that June is recorded: July still goes by it.
   const once = { numbers: BOTH };

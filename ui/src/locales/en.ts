@@ -4151,6 +4151,8 @@ export default language({
     'vatNumbers.changes': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position (lines 181 and 313) have this VAT, for every month at once. No posted document changes, and nothing is posted.',
     'vatNumbers.changesBack': 'From then on, the VAT lists, the VAT return, the tax calendar and the statement of financial position don’t have this VAT any more, for every month at once. No posted document changes, and nothing is posted.',
     'vatNumbers.sameCode': 'These accounts have {number} only in their names: {others}. What is posted on them stays there. But from then on, {number} alone means {account}, for example when your agent makes an entry or imports a file.',
+    'vatNumbers.sameCodeBack': 'From then on, {number} alone no longer means {account}. These accounts have it in their names: {others}.',
+    'vatNumbers.notCounted': 'There is also tax from posted sales or bills on: {others}. Pacioli won’t count it as VAT, as these accounts get no number. If it is VAT, ask your accountant before you say yes.',
     'vatNumbers.intoCost': 'You can’t deduct the VAT on what you buy now. So from then on, the VAT of a new bill goes into its cost, and not on {account}.',
     'vatNumbers.intoCostBack': 'You can’t deduct the VAT on what you buy now. While the account has its number, that VAT goes into the cost of a new bill. From then on it goes on {account} again.',
     'vatNumbers.askAgain': 'Approved, but not posted yet, so to be approved again: {documents}.',

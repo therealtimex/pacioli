@@ -93,12 +93,14 @@ export const NUMBERS_PREVIEW: VatNumbersPreview = {
   needs: '0.4.78',
   askAgain: [],
   sameCodeInName: [],
+  notCounted: [],
   state: 'a'.repeat(64),
 };
 /** With an unused account in the way, a liability, and bills not deducted. */
 export const NUMBERS_PREVIEW_MORE: VatNumbersPreview = {
   ...NUMBERS_PREVIEW,
   sameCodeInName: [{ number: '1331', accounts: ['1331 - Old (sample)'] }],
+  notCounted: ['1331 - Old (sample)', 'VAT 8% (sample)'],
   accounts: [
     { ...OUTPUT, number: '33311', replaces: '33311 (sample, unused)' },
     {
