@@ -32,7 +32,13 @@ import {
   u,
   unpaidOf,
 } from './tax/common';
-import { CountryAnswer, vietnam, VatFrequency, windowStart } from './tax/vn';
+import {
+  CountryAnswer,
+  VatFrequency,
+  vatPaidForWhat,
+  vietnam,
+  windowStart,
+} from './tax/vn';
 import { cashSetsOf } from './tax/cashSets';
 import {
   SalesTaxFrequency,
@@ -226,6 +232,73 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
           t.balance !== ZERO && t.accounts.some((a) => o.accounts.includes(a))
       )
   );
+  /** Paid beyond the listed periods, and the accounts show more to pay. */
+  const moreToPay = new Set<string>();
+  const ties = ans.ties.map((t) => {
+    // §8.6: what was paid beyond every amount is a credit on the account.
+    if (t.notCompared)
+      return {
+        queue: t.queue,
+        accounts: t.accounts,
+        balance: money(t.balance),
+        compared: false,
+        reason: t.notCompared,
+      };
+    const over = ans.overpaid
+      .filter((x) => x.queue === t.queue)
+      .reduce((a, x) => a + x.amount, ZERO);
+    // K3: a CIT remainder not yet booked is owed but not on 3334.
+    const notBooked = t.notBooked ?? ZERO;
+    // Issue 298: on 1331, but no return deducts it.
+    const contractorVat = t.contractorVat ?? ZERO;
+    // Issue 381: to pay for a car, until its entry has posted.
+    const carLimit = t.carLimit ?? ZERO;
+    // Issue 403: the same as a contractor's, for VAT paid at customs.
+    const importVat = t.importVat ?? ZERO;
+    // Issue 403: what recorded returns were filed with, beyond the books.
+    const filed = t.filed ?? ZERO;
+    // Issue 410: paid for one of two, or to come in from the insurer.
+    const notPlaced = t.notPlaced ?? ZERO;
+    const toComeIn = t.toComeIn ?? ZERO;
+    const expected =
+      t.unpaid -
+      over -
+      notBooked -
+      contractorVat -
+      carLimit -
+      importVat -
+      filed -
+      notPlaced -
+      toComeIn;
+    // Issue 419: a period that isn't known explains a difference by itself.
+    const paidForWhat = all.some(
+      (o) => o.queue === t.queue && o.basis === 'unknown'
+    )
+      ? null
+      : vatPaidForWhat(t, t.balance - expected, over, money);
+    if (paidForWhat) {
+      ans.issues.push(paidForWhat);
+      if (t.balance > expected) moreToPay.add(t.queue);
+    }
+    return {
+      queue: t.queue,
+      accounts: t.accounts,
+      balance: money(t.balance),
+      unpaid: money(t.unpaid),
+      ...(over !== ZERO ? { overpaid: money(over) } : {}),
+      ...(notBooked !== ZERO ? { notBooked: money(notBooked) } : {}),
+      ...(contractorVat !== ZERO
+        ? { contractorVat: money(contractorVat) }
+        : {}),
+      ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
+      ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
+      ...(filed !== ZERO ? { filed: money(filed) } : {}),
+      ...(notPlaced !== ZERO ? { notPlaced: money(notPlaced) } : {}),
+      ...(toComeIn !== ZERO ? { toComeIn: money(toComeIn) } : {}),
+      difference: money(t.balance - expected),
+      ties: t.balance === expected,
+    };
+  });
   return {
     preview:
       'A preview from the books: a person checks each amount and date before paying. Nothing is filed or paid here.',
@@ -256,7 +329,9 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
         amount: money(x.amount),
         ...(twoCurrencies ? { currency: x.currency ?? currency } : {}),
         ...(open.length ? { notKnown: open.map((o) => o.id) } : {}),
-        note: open.length
+        note: moreToPay.has(x.queue)
+          ? 'paid beyond the periods listed here, but no credit: the accounts show more to pay than those leave unpaid (issues, VAT_PAID_FOR_WHICH_PERIOD)'
+          : open.length
           ? 'paid beyond the amounts that are known. It can be for one that isn’t known yet (notKnown), so nobody can say yet that too much was paid'
           : 'paid beyond every amount owed: a credit on the account, never cash',
       };
@@ -281,61 +356,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       })),
     })),
     citEightyPercent: ans.citLine,
-    ties: ans.ties.map((t) => {
-      // §8.6: what was paid beyond every amount is a credit on the account.
-      if (t.notCompared)
-        return {
-          queue: t.queue,
-          accounts: t.accounts,
-          balance: money(t.balance),
-          compared: false,
-          reason: t.notCompared,
-        };
-      const over = ans.overpaid
-        .filter((x) => x.queue === t.queue)
-        .reduce((a, x) => a + x.amount, ZERO);
-      // K3: a CIT remainder not yet booked is owed but not on 3334.
-      const notBooked = t.notBooked ?? ZERO;
-      // Issue 298: on 1331, but no return deducts it.
-      const contractorVat = t.contractorVat ?? ZERO;
-      // Issue 381: to pay for a car, until its entry has posted.
-      const carLimit = t.carLimit ?? ZERO;
-      // Issue 403: the same as a contractor's, for VAT paid at customs.
-      const importVat = t.importVat ?? ZERO;
-      // Issue 403: what recorded returns were filed with, beyond the books.
-      const filed = t.filed ?? ZERO;
-      // Issue 410: paid for one of two, or to come in from the insurer.
-      const notPlaced = t.notPlaced ?? ZERO;
-      const toComeIn = t.toComeIn ?? ZERO;
-      const expected =
-        t.unpaid -
-        over -
-        notBooked -
-        contractorVat -
-        carLimit -
-        importVat -
-        filed -
-        notPlaced -
-        toComeIn;
-      return {
-        queue: t.queue,
-        accounts: t.accounts,
-        balance: money(t.balance),
-        unpaid: money(t.unpaid),
-        ...(over !== ZERO ? { overpaid: money(over) } : {}),
-        ...(notBooked !== ZERO ? { notBooked: money(notBooked) } : {}),
-        ...(contractorVat !== ZERO
-          ? { contractorVat: money(contractorVat) }
-          : {}),
-        ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
-        ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
-        ...(filed !== ZERO ? { filed: money(filed) } : {}),
-        ...(notPlaced !== ZERO ? { notPlaced: money(notPlaced) } : {}),
-        ...(toComeIn !== ZERO ? { toComeIn: money(toComeIn) } : {}),
-        difference: money(t.balance - expected),
-        ties: t.balance === expected,
-      };
-    }),
+    ties,
     totals: {
       ...totalsOf(inBooks),
       ...(twoCurrencies ? { inVnd: totalsOf(inDong) } : {}),

@@ -95,7 +95,13 @@ async function company(numbered: boolean, books: Books) {
       overpaid: (r.overpaid ?? [])
         .filter((o: Any) => o.queue === 'vn-vat')
         .map((o: Any) => Number(o.amount) / 1000),
-      asks: own.flatMap((o: Any) => o.ask ?? []) as string[],
+      told: r.issues
+        .filter((i: Any) => i.code === 'VAT_PAID_FOR_WHICH_PERIOD')
+        .map((i: Any) => [Number(i.amount) / 1000, i.message]) as [
+        number,
+        string
+      ][],
+      notes: (r.overpaid ?? []).map((o: Any) => o.note).join(),
     };
   };
   return { fyo, get, save, preview, give, calendar };
@@ -151,11 +157,7 @@ test('paid up to June, and June is the last filed return', async (t) => {
   t.deepEqual(it.unpaid, months(7), 'July to November are to pay');
   t.deepEqual(it.unpaid, twin.unpaid, 'as beside it');
   t.deepEqual([it.overpaid, twin.overpaid], [[], []], 'nothing too much');
-  t.match(
-    it.asks.join(),
-    /^1800000\.00 of VAT paid from .* to 2026-07-31 isn't counted here.*before 2026-07, .*less is unpaid than shown/,
-    'and what was paid before is said'
-  );
+  t.deepEqual(it.told, [], 'and nothing to say: the accounts agree');
   t.end();
 });
 
@@ -228,10 +230,14 @@ test('paid ahead, within the period itself: that is said, not guessed', async (t
   );
   t.equal(twin.unpaid[mm(7)], 200);
   t.equal(it.unpaid[mm(7)], 300, 'more than there is, never less');
+  t.deepEqual(
+    [it.told[0][0], twin.told],
+    [-100, []],
+    'and the accounts say less'
+  );
   t.match(
-    it.asks.join(),
-    /^1900000\.00 of VAT paid/,
-    'with what isn’t counted'
+    it.told[0][1],
+    /^By the VAT accounts, 1400000\.00 is to pay\. By the periods listed here, 1500000\.00 is to pay\. .*before 2026-07,.* less is unpaid than shown/
   );
   t.end();
 });
@@ -253,6 +259,51 @@ async function september(fyo: Fyo) {
     ),
   ];
 }
+
+test('who pays late: the accounts have more to pay, and that is said', async (t) => {
+  // Each month two months later: October and November are open.
+  const late = Array.from(
+    { length: 9 },
+    (_, i) => [`${mm(i + 3)}-19`, 300_000] as [string, number]
+  );
+  const august = filed(
+    '2026-08',
+    '2026-09-19',
+    { '40': '300000', '43': '0' },
+    { carriedForwardIn: '0' }
+  );
+  const a = await beside(t, 'late', { paidTo: 0, more: late }, august);
+  t.deepEqual(a.twin.unpaid, months(10));
+  t.deepEqual(a.it.unpaid, months(11), 'which month was paid isn’t known');
+  t.equal(a.it.told[0]?.[0], 300);
+  t.match(
+    a.it.told[0]?.[1] ?? '',
+    /^By the VAT accounts, 600000\.00 is to pay\. By the periods listed here, 300000\.00 is to pay\. .*interest runs/
+  );
+  t.deepEqual(a.twin.told, [], 'nothing where every month is known');
+
+  // Nothing for ten months, then all of it at once.
+  const october = filed(
+    '2026-10',
+    '2026-11-19',
+    { '40': '300000', '43': '0' },
+    { carriedForwardIn: '0' }
+  );
+  const once = { paidTo: 0, more: [['2026-12-10', 3_000_000]] } as Books;
+  const b = await beside(t, 'at once', once, october);
+  t.deepEqual(b.twin.unpaid, months(11));
+  t.match(
+    b.it.told[0]?.[1] ?? '',
+    /^By the VAT accounts, 300000\.00 is to pay\. By the periods listed here, 0\.00 is to pay, and 2400000\.00 was paid beyond them\./
+  );
+  t.match(b.it.notes, /but no credit/, 'and it isn’t called a credit');
+
+  // Never paid at all: what is older is said, too.
+  const c = await beside(t, 'never', { paidTo: 0 }, JUNE);
+  t.deepEqual(c.it.unpaid, months(7));
+  t.equal(c.it.told[0]?.[0], 1_800, 'January to June');
+  t.end();
+});
 
 test('"none was filed" is corrected: [22] isn’t 0 any more', async (t) => {
   const it = await company(false, { paidTo: 0 });

@@ -296,7 +296,41 @@ export interface VnFacts {
   insuranceAccounts?: { bhxh?: string; bhyt?: string; bhtn?: string };
 }
 
+/**
+ * Issue 419: without figures for the periods before, nobody can say what a
+ * payment was for. What the accounts show beside the listed periods can.
+ * `more`: to pay by the accounts than those periods leave unpaid.
+ */
+export function vatPaidForWhat(
+  t: Tie,
+  more: Units,
+  over: Units,
+  money: (v: Units) => string
+): { code: string; amount: string; message: string } | null {
+  const from = t.figuresFrom;
+  if (!from || more === ZERO || (more < ZERO && !t.anyPaid)) return null;
+  const said = (v: Units) =>
+    v < ZERO ? `there is a credit of ${money(-v)}` : `${money(v)} is to pay`;
+  return {
+    code: 'VAT_PAID_FOR_WHICH_PERIOD',
+    amount: money(more),
+    message: `By the VAT accounts, ${said(
+      t.unpaid - over + more
+    )}. By the periods listed here, ${said(t.unpaid)}${
+      over > ZERO ? `, and ${money(over)} was paid beyond them` : ''
+    }. Pacioli has no figures for the VAT before ${from}, so it can't say which period a payment was for. ${
+      more > ZERO
+        ? `VAT from before ${from} can be unpaid, or a later period that is shown as paid. The Human checks soon with the accountant which periods were paid: interest runs for each day.`
+        : `A payment from before can have been for ${from} or later, and then less is unpaid than shown. Or older VAT still stands on the accounts, such as a credit that was refunded elsewhere, and more can be unpaid. The Human checks with the accountant which periods were paid, before paying.`
+    }`,
+  };
+}
+
 export interface Tie {
+  /** Issue 419: the first period with figures; those before it have none. */
+  figuresFrom?: string;
+  /** Issue 419: something was paid since the first listed period. */
+  anyPaid?: boolean;
   queue: string;
   accounts: string[];
   /** The accounts' credit balance at asOf (VAT: output less input). */
@@ -1193,7 +1227,7 @@ export async function vietnam(
       // period that has a figure.
       let noFigureBefore = false;
       let firstFigure: { key: string; to: string } | null = null;
-      let paidEarlier = ZERO;
+      let paidEarlier = false;
       /** The last period that is over, or else the one that runs. */
       const askedAt =
         [...periods].reverse().find((p) => p.to <= asOf) ?? periods[0];
@@ -1986,8 +2020,7 @@ export async function vietnam(
         const paidBefore = ownPayments.filter(before);
         // What was owed at the start comes first, as always.
         allocate(opening, [], paidBefore, ownCorrections.filter(before));
-        paidEarlier =
-          sum(paidBefore.map((x) => x.amount)) - (opening?.paid ?? ZERO);
+        paidEarlier = paidBefore.some((x) => x.amount > ZERO);
       }
       if (foreign) {
         const { overpaid, noDong } = allocateInTwo(
@@ -2013,21 +2046,6 @@ export async function vietnam(
         );
         if (overpaid > ZERO)
           ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
-        const open = items.find((o) => o.amount !== null && unpaidOf(o) > ZERO);
-        if (paidEarlier > ZERO && firstFigure && open)
-          open.extra = {
-            ...open.extra,
-            ask: [
-              ...((open.extra?.ask as string[] | undefined) ?? []),
-              `${money(paidEarlier)} of VAT paid from ${start} to ${
-                firstFigure.to
-              } isn't counted here. Pacioli has no figures for the VAT before ${
-                firstFigure.key
-              }, so it takes this as paid for those periods. If a part of it was for ${
-                firstFigure.key
-              } or later, less is unpaid than shown: the Human checks with the accountant before paying.`,
-            ],
-          };
       }
       // Issue 403: what was decided for a month is lost once it isn't listed.
       const importsBefore = sum(
@@ -2078,6 +2096,12 @@ export async function vietnam(
       const lastNet = periods.length ? prevNet ?? ZERO : -above(ownCredit);
       ans.ties.push({
         queue: 'vn-vat',
+        ...(noFigureBefore && firstFigure
+          ? {
+              figuresFrom: firstFigure.key,
+              anyPaid: paidEarlier || paidSince.length > 0,
+            }
+          : {}),
         accounts: [out, inp],
         balance:
           (await creditBalance(fyo, out, asOf)) +

@@ -138,7 +138,9 @@ import { importVatOf } from '../vat/importVat';
 import {
   BY_CREDIT_BEFORE,
   OWNER_GIVES_NUMBER,
-  vatNumbersGiven, isFirstReturn } from '../vat/numbersGiven';
+  vatNumbersGiven,
+  isFirstReturn,
+} from '../vat/numbersGiven';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
@@ -1495,13 +1497,11 @@ export const getVatReturnTool: ReadTool & {
     const own22 =
       numbers &&
       (ownRecord ?? filed.own)?.first.snapshot?.given.carriedForwardIn;
-    const isFirst =
-      !!numbers && isFirstReturn(numbers, p.fromDate, filed.all);
+    const isFirst = !!numbers && isFirstReturn(numbers, p.fromDate, filed.all);
     const creditNotKnown = !!numbers && !isFirst && !own22;
     // No return before it that could be recorded: the direct method then.
     const nothingBefore =
-      creditNotKnown &&
-      !!(await whoCannotDeductOn(fyo, dayBefore(p.fromDate)));
+      creditNotKnown && !!(await whoCannotDeductOn(fyo, dayBefore(p.fromDate)));
     if (numbers) st[22] = own22 ? u(own22) : ZERO;
     if (creditNotKnown)
       for (const [id, key] of [
@@ -2175,9 +2175,9 @@ export const getVatReturnTool: ReadTool & {
               why: nothingBefore
                 ? "The accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before this one, so there is no 01/GTGT return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn)."
                 : `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
-                periodStart(dayBefore(p.fromDate)),
-                dayBefore(p.fromDate)
-              )} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`,
+                    periodStart(dayBefore(p.fromDate)),
+                    dayBefore(p.fromDate)
+                  )} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`,
             },
           ]
         : []),
