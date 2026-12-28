@@ -141,3 +141,36 @@ test('a hash that an older version stored still counts', async (t) => {
     t.deepEqual(await same(), [false, false], 'gone');
   });
 });
+
+test('emptying a field, or filling an empty one, is an edit', async (t) => {
+  await work(unpack('v370', 'emptied'), async (fyo) => {
+    const values: [string, unknown, unknown][] = [
+      ['referenceId', 'TT-1', null],
+      ['referenceId', 'TT-1', ''],
+      ['clearanceDate', new Date('2026-12-02'), null],
+      ['writeoff', fyo.pesa(2), fyo.pesa(0)],
+    ];
+    const row = await bare(fyo, 'Payment', NAME);
+    await fyo.db.insert('Payment', row as DocValueMap);
+    for (const [field, filled, empty] of values)
+      for (const [was, now, what] of [
+        [filled, empty, 'emptied'],
+        [empty, filled, 'filled'],
+      ]) {
+        const set = (value: unknown) =>
+          fyo.db.update('Payment', {
+            name: NAME,
+            [field]: value,
+          } as DocValueMap);
+        await set(was);
+        const item = {
+          schemaName: 'Payment',
+          name: NAME,
+          sourceHash: await sourceHashOf(fyo, 'Payment', NAME),
+        };
+        t.ok(await rowsUnchanged(fyo, item), `${field}: as it was`);
+        await set(now);
+        t.notOk(await rowsUnchanged(fyo, item), `${field}: ${String(what)}`);
+      }
+  });
+});

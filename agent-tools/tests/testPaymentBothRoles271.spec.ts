@@ -13,7 +13,7 @@ import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
-import { decideBatch } from '../batches';
+import { decideBatch, describeBatch, getBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { olderSourceHash } from './olderSourceHash';
@@ -635,6 +635,39 @@ test('an approval asked for before the correction: refused, saying why', async (
     /Nothing else in it changed/,
     'and not put down to the correction'
   );
+});
+
+test('the list of batches: a field emptied or filled since is seen', async (t) => {
+  const names: string[] = [];
+  for (const amount of ['71.00', '72.00']) {
+    const { run } = await bankLine(amount, 'Debtors');
+    names.push((await run()).draft.payment.name as string);
+  }
+  const [emptied, filled] = names;
+  const set = async (name: string, referenceId: string | null) => {
+    await fyo.db.update('Payment', { name, referenceId });
+    fyo.doc.removeFromCache('Payment', name);
+  };
+  await set(emptied, 'TT-1');
+  await set(filled, null);
+  const { batch } = await tool('request_batch_approval', {
+    documents: names.map((name) => ({ schemaName: 'Payment', name })),
+  });
+  // As the approvals page lists it: the quick look.
+  const outOfDate = async () =>
+    (
+      await describeBatch(fyo, (await getBatch(fyo, batch.id as string))!, {
+        checkCurrent: 'quick',
+      })
+    ).notCurrent!.map(({ name }) => name);
+  t.deepEqual(await outOfDate(), [], 'as asked for');
+  await set(emptied, null);
+  t.deepEqual(await outOfDate(), [emptied], 'one field emptied');
+  await set(emptied, 'TT-1');
+  t.deepEqual(await outOfDate(), [], 'as it was again');
+  await set(filled, 'TT-2');
+  t.deepEqual(await outOfDate(), [filled], 'an empty field filled');
+  await set(filled, null);
 });
 
 test('close', async () => {
