@@ -60,7 +60,8 @@ async function say(words: string) {
 
 /** The line comes, or goes: after each read of the page and each asking. */
 export function decide(): void {
-  if (oldFigures.reading) return;
+  // Of loads that are read again side by side, the last one to end decides.
+  if (oldFigures.reading || openMarks().loading) return;
   const old = isOld();
   if (sayRead && openMarks().marks.length) {
     sayRead = false;

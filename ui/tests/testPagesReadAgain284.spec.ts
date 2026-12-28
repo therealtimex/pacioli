@@ -13,6 +13,8 @@ import {
   FOUNDATION_GRANTS,
   FOUNDATION_VALUES,
 } from '../gallery/sample/foundation';
+import { NUMBERS_GIVEN, NUMBERS_PREVIEW } from '../gallery/sample/vatNumbers';
+import { VAT_RETURN_OCTOBER } from '../gallery/sample/vatReturn';
 import { ApiError, createApi } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
@@ -1146,6 +1148,53 @@ test('the agent posts while the page is looked at: it says so, and no figure mov
     await o.back(20);
     t.notOk(line(), 'back at the tab it reads by itself');
     t.equal(b.old.oldFigures.shown, false);
+  });
+  t.end();
+});
+
+test('after an act on the page its loads end one by one: nothing is said between', async (t) => {
+  signedIn();
+  const { markFor } = await import('../src/lib/booksMark');
+  const { b } = await marked();
+  let release: () => void = () => undefined;
+  let hold: Promise<void> | null = null;
+  const names: string[] = [];
+  const api = {
+    view: async (_: string, name: string) => {
+      const [mark, tell] = [b.mark, markFor()];
+      names.push(name);
+      if (name === 'tax-filing') await hold;
+      tell(mark);
+      return name === 'tax-filing'
+        ? { taxFiling: { choice: 'vatFrequency', stretches: [] } }
+        : { vatReturn: VAT_RETURN_OCTOBER, vatNumbersGiven: true };
+    },
+    vatNumbers: async (_: string, choice?: unknown) => ({
+      settings: choice
+        ? { vatNumbersPreview: NUMBERS_PREVIEW }
+        : { vatNumbers: NUMBERS_GIVEN },
+    }),
+    setApprovalSettings: async () => {
+      b.mark = 'b.b';
+      hold = new Promise((r) => (release = r));
+      return { changed: true };
+    },
+    booksMark: async () => ({ mark: b.mark }),
+    health: async () => ({ status: 'ok', busy: false }),
+  };
+  await open('VatReturn', '/vat-return?period=2026-10', api, async (o) => {
+    const { oldFigures } = b.old;
+    await o.p.click('vat-numbers-take-back');
+    await settle(12);
+    names.length = 0;
+    const saved = o.p.click('vat-numbers-save');
+    await settle(12);
+    t.ok(names.includes('vat-return'), 'the return is read');
+    t.deepEqual([oldFigures.shown, oldFigures.said], [false, ''], 'one is in');
+    release();
+    await saved;
+    await settle(12);
+    t.deepEqual([oldFigures.shown, oldFigures.said], [false, ''], 'all are');
   });
   t.end();
 });
