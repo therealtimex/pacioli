@@ -87,6 +87,12 @@ test('no VAT account by its number: said, with the way to the books', async (t) 
         '/tb?from=2026-10-01&to=2026-10-31',
         `${at}: the trial balance of the same days`
       );
+      // Issue 419: where the owner gives the account its number.
+      t.equal(
+        (page.one('vat-no-account-give') as Any)?.props?.href,
+        '/vat-return',
+        `${at}: the way on`
+      );
       t.notOk(page.one('vat-rates'), `${at}: no table`);
       t.notOk(flat(page.root).includes('for the agent'), `${at}: no error`);
       t.notOk(

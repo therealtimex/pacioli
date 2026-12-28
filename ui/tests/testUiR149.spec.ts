@@ -898,6 +898,50 @@ test('ui r149 4a: Statutory forms reads the forms (and the type) on the period�
   t.end();
 });
 
+test('issue 419: a form that finds accounts by number names those it can’t have', async (t) => {
+  const named = async (lang: Lang, withoutNumber?: Any[]) => {
+    asOwner(lang, 'tt133');
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B09-DNN&from=2026-01-01&to=2026-12-31',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string) => {
+          if (name === 'statutory-forms')
+            return {
+              statutoryForms: {
+                count: 0,
+                forms: (R149.microForms as Any[]).map((f) => ({
+                  ...f,
+                  applies: true,
+                })),
+              },
+            };
+          if (name === 'statutory-form')
+            return {
+              statutoryForm: {
+                ...R149.b09Dnn,
+                ...(withoutNumber ? { withoutNumber } : {}),
+              },
+            };
+          return {};
+        },
+      }),
+    });
+    await settle(10);
+    const notice = page.one('form-without-number');
+    const text = notice ? flat(notice) : null;
+    page.unmount();
+    return text;
+  };
+  const accounts = [{ account: 'VAT in' }, { account: 'x', label: 'Till' }];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const said = await named(lang, accounts);
+    t.ok(said?.includes('VAT in, Till'), `${lang}: ${String(said)}`);
+    t.notOk(said?.includes('{'), `${lang}: all filled in`);
+  }
+  t.equal(await named('en'), null, 'nothing to say, no notice');
+  t.end();
+});
+
 test('ui r149 4b: Accounting books reads the books (and the type) on the period’s last day, again when it moves', async (t) => {
   asOwner('en', 'household');
   const reads: Any[] = [];

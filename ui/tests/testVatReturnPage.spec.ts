@@ -602,6 +602,30 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
   }
   asOwner();
 
+  // Issue 419: with the card for the numbers only where the server says so.
+  const card = async (out: () => unknown) => {
+    const shown = await mountPage(PAGE, {
+      route: '/vat-return?period=2026-10',
+      mocks: mocks(out),
+    });
+    const there = !!shown.one('vat-numbers');
+    shown.unmount();
+    return there;
+  };
+  const noAccounts = (more: object) => () =>
+    new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
+      reason: 'VAT_RETURN_NOT_VIETNAM_TT133',
+      ...more,
+    });
+  t.ok(await card(noAccounts({ numbersMissing: true })), 'refused, with it');
+  t.notOk(await card(noAccounts({})), 'refused elsewhere, without');
+  const october = { vatReturn: VAT_RETURN_OCTOBER };
+  t.ok(
+    await card(() => ({ ...october, vatNumbersGiven: true })),
+    'given here: they can be taken back'
+  );
+  t.notOk(await card(() => october), 'any other company');
+
   // No period in the address: the month just ended.
   reads = [];
   const fmt = await import('../src/lib/format');
