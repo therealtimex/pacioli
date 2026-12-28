@@ -1176,6 +1176,10 @@ test('who asks for the mark, and when not', async (t) => {
     [...SHOWS_DRAFTS].filter((n) => !READ_AGAIN.has(n)),
     []
   );
+  t.ok(
+    SHOWS_DRAFTS.has('collections'),
+    'a draft payment or credit note takes its invoice off the list to chase'
+  );
   t.deepEqual(
     ['statutory-forms', 'home', 'till', 'approval', 'list'].map(hasFigures),
     [true, true, false, false, false],
