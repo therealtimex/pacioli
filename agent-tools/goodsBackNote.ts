@@ -38,7 +38,7 @@ import { amountIn, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
 import { enteredAgainNotes } from './enteredAgain';
 import { otherGoodsBack } from './otherGoodsBack';
-import { worthAloneNote } from './worthAlone';
+import { UNSURE, worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
 import type { GoodsBackView, ReturnedView } from './viewTypes';
@@ -446,7 +446,7 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
   if (!goods.length) return null;
   const left = wentBackOn(doc);
   const other = await otherGoodsBack(doc);
-  const { stays, above: staysAbove } = await staysNote(doc);
+  const { stays, above: staysAbove, unsure } = await staysNote(doc);
   const above = [...(other ? [other.above] : []), ...staysAbove];
   return {
     kind: 'return',
@@ -457,13 +457,15 @@ async function returnNote(doc: Doc): Promise<GoodsBackView | null> {
     ...(left ? { wentBackOn: left } : {}),
     ...(other ? { waiting: { notes: other.names, words: other.words } } : {}),
     ...(stays.length ? { stays } : {}),
+    ...(unsure ? { unsure } : {}),
     ...(above.length ? { above: joinWords(above) } : {}),
   };
 }
 
 /** Issue 380: what a goods return's draft leaves, if posted now. */
 export async function staysNote(doc: Doc) {
-  const worth = await worthAloneNote(doc);
+  const receipts = new Set<string>();
+  const worth = await worthAloneNote(doc, (name) => receipts.add(name));
   const { stays, above } = await enteredAgainNotes(
     doc,
     wentBackOn(doc),
@@ -472,6 +474,9 @@ export async function staysNote(doc: Doc) {
   return {
     stays: [...(worth ? [worth.stays] : []), ...stays],
     above: [...(worth ? [worth.above] : []), ...above],
+    unsure: receipts.size
+      ? fillReturnWords(UNSURE, { receipt: [...receipts].join(', ') })
+      : null,
   };
 }
 

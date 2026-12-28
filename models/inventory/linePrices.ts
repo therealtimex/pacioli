@@ -19,11 +19,11 @@ import { roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { AverageStory, isPart } from './averagePrices';
 import { BillParts } from './billParts';
-import type { AverageLine, AverageSwap } from './averagePrices';
+import type { AverageLine, AverageSwap, PostedAt } from './averagePrices';
 import { isAsDelivered, isAtPrice } from './lineUnits';
 import { LineStory } from './noteLines';
 import type { LineSwap } from './noteLines';
-import { asPosted, linesOf, storedSwaps } from './noteSwaps';
+import { asPosted, linesOf, storedSwaps, swapsAt } from './noteSwaps';
 import type { Line, NoteSwap } from './noteSwaps';
 import type { UnitEvent } from './billParts';
 import { noteBackParts } from './receiptBilling';
@@ -145,12 +145,18 @@ interface Sent {
   waits: number;
   /** Issue 379: an older version would read it another way. */
   isHeld: boolean;
+  /** Issue 426: an older version has one average for all places. */
+  isOwnWay: boolean;
+  /** Issue 426: as `AverageStory.isUnsure`. */
+  isUnsure: boolean;
 }
 
 /** What goods kept have of a bill for all: its lines, and `put` by a draft. */
 interface OneBill {
   lines: AverageLine[];
   put?: number;
+  /** Issue 426: the same, by location; `all` with those gone. */
+  base?: PostedAt;
   /** Issue 355: bills for some of the goods only, or several. */
   inParts?: boolean;
 }
@@ -182,6 +188,7 @@ function billedLines(events: UnitEvent[], bill: Line[]): AverageLine[] | null {
 }
 
 const isSame = (a: number, b: number) => Math.abs(a - b) < 0.01;
+const isMore = (s: LineSwap | AverageSwap) => 'isMore' in s && !!s.isMore;
 
 /**
  * Issue 379: documents that didn't move what the rule says: whether the way
@@ -268,7 +275,7 @@ export class PriceStory {
           least,
           each.map(String)
         )
-      : new AverageStory(lines);
+      : new AverageStory(lines, least);
     const own = new PriceStory(fyo, receipt, key, story, prices);
     own.ways = ways;
     for (const [i, e] of events.entries()) {
@@ -278,6 +285,7 @@ export class PriceStory {
       own.events.push(e);
       own.isAfterOlder ||= e.kind === 'returned' && !e.own;
       if ((e.kind !== 'note' && e.kind !== 'bill') || !e.of) continue;
+      own.forget();
       const load = fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, e.of);
       const invoice = (await load) as Invoice;
       if (e.kind === 'bill') {
@@ -290,6 +298,7 @@ export class PriceStory {
           !isFifo || (rest && (await storedSwaps(invoice)).length > 0);
         if (rest) story.note(rest, !!isPosted, true);
         else own.billedSince(gone);
+        if (!(await own.readAt(invoice))) return null;
         continue;
       }
       const its = own.named(invoice);
@@ -297,6 +306,7 @@ export class PriceStory {
       own.noted(its);
       const swaps = story.note(its, true, own.isOld(PurchaseInvoice, e.of));
       if (!(await own.isIts(invoice, swaps))) return null;
+      if (!(await own.readAt(invoice))) return null;
     }
     return own;
   }
@@ -315,16 +325,36 @@ export class PriceStory {
     e: UnitEvent & { kind: 'returned' },
     next?: UnitEvent
   ): Promise<boolean> {
-    if (!e.of || !e.own) return true;
     const { story } = this;
+    const isByPlace = story instanceof AverageStory && story.isByPlace;
+    // Issue 426: at which average it left is what its rows say.
+    if (isByPlace && e.cost !== undefined) story.leftAt(e.cost);
+    if (!e.of || !e.own) return true;
     if (story instanceof LineStory) this.moved += this.sumOf(story.swaps);
     else this.moved = story.moves;
     if (next?.kind === 'returned' && next.of === e.of) return true;
     const { moved } = this;
     this.moved = 0;
-    if (this.ways.get(sourceOf(PurchaseReceipt, e.of))?.isKept) return true;
+    const isKept = this.ways.get(sourceOf(PurchaseReceipt, e.of))?.isKept;
+    if (isKept && !isByPlace) return true;
     const sent = await this.fyo.doc.getDoc(PurchaseReceipt, e.of);
-    return await this.compare(sent, moved);
+    if (!isKept && !(await this.compare(sent, moved))) return false;
+    return await this.readAt(sent);
+  }
+
+  /** Issue 426: what a posted document did in each place, as its rows say. */
+  private async readAt(doc: Doc): Promise<boolean> {
+    const { story } = this;
+    if (!(story instanceof AverageStory) || !story.isByPlace) return true;
+    const [item, batch] = this.key.split('\u0000');
+    const isBill = doc.schemaName === PurchaseInvoice && !doc.isReturn;
+    const withPart = isBill && !!this.bill;
+    const goods = { item, batch };
+    const posted = await swapsAt(doc, this.receipt, goods, withPart);
+    // The bill's part of the goods that are gone has no row of its own.
+    if (posted && withPart) posted.all = story.changed;
+    if (posted) story.postedAt(posted);
+    return !!posted;
   }
 
   private async isIts(
@@ -337,7 +367,23 @@ export class PriceStory {
   }
 
   private sumOf(swaps: (LineSwap | AverageSwap)[]): number {
-    return swaps.reduce((a, s) => a + this.changeOf(s).float, 0);
+    return this.changesOf(swaps).reduce((a, m) => a + m.float, 0);
+  }
+
+  /** Issue 426: of one change in several places, the whole is rounded once. */
+  private changesOf(swaps: (LineSwap | AverageSwap)[]): Money[] {
+    let sum = 0;
+    let told = this.fyo.pesa(0);
+    return swaps.map((s, i) => {
+      if (!isMore(s)) [sum, told] = [0, this.fyo.pesa(0)];
+      const next = swaps[i + 1];
+      if (!isMore(s) && !(next && isMore(next))) return this.changeOf(s);
+      const { was, now } = s as AverageSwap;
+      sum += was - now;
+      const its = this.money(sum).sub(told);
+      told = told.add(its);
+      return its;
+    });
   }
 
   /**
@@ -394,7 +440,7 @@ export class PriceStory {
     // Before its bill: at the cost of that day.
     if (doc.schemaName === ModelNameEnum.PurchaseReceipt)
       if (dayOf(doc.date) < dayOf(bill.date)) return null;
-    const story = new AverageStory(lines);
+    const story = new AverageStory(lines, 10 ** -decimalsOf(fyo));
     const prices = pricesOf(lines, cameIn(events));
     const own = new PriceStory(fyo, receipt, key, story, prices);
     own.bill = { lines };
@@ -411,15 +457,18 @@ export class PriceStory {
       // Of several prices, it went at their average: the stock has the rest.
       if (isBack && isBilled && (e.own || isIts))
         if (!(await own.leftAs(e, events[i + 1]))) return null;
+      own.forget(e);
       if (e.kind === 'bill') {
         isBilled = true;
         story.bill();
+        if (!(await own.readAt(bill))) return null;
       }
       if (e.kind === 'note') {
         const note = await load(e.of!);
         const named = await own.namedPart(note);
         if (!named) return null;
         story.note(named);
+        if (!(await own.readAt(note))) return null;
       }
     }
     if (mine) {
@@ -430,6 +479,10 @@ export class PriceStory {
         (a, p) => a - p.inStock.float - p.sold.float,
         0
       );
+      const at = new Map<string, number>();
+      for (const p of parts)
+        at.set(p.location, (at.get(p.location) ?? 0) - p.inStock.float);
+      own.bill.base = { at, all: own.bill.put };
     }
     return own;
   }
@@ -462,7 +515,7 @@ export class PriceStory {
       isOpen: true,
     }));
     const prices = pricesOf([...lines], came);
-    const story = new AverageStory(lines);
+    const story = new AverageStory(lines, 10 ** -decimalsOf(fyo));
     const own = new PriceStory(fyo, receipt, key, story, prices);
     own.bill = { lines, inParts: true };
     own.ways = ways;
@@ -476,6 +529,7 @@ export class PriceStory {
         if (!(await own.leftAs(e, next))) return null;
         if (!(await own.isAsPosted(e, next))) return null;
       }
+      own.forget(e);
       if (e.kind === 'bill') {
         const bill = await load(e.of!);
         if (doc.schemaName === ModelNameEnum.PurchaseReceipt)
@@ -486,9 +540,10 @@ export class PriceStory {
         // Those that it leaves out are what went back, whatever that said.
         const rest = await own.closedBy(bill);
         if (rest) story.note(rest, true, true);
-        if (!story.billSome(some)) return null;
+        if (!story.billSome(some, true)) return null;
         // Issue 379: it moved what a waiting debit note differs by.
         if (!rest && (await storedSwaps(bill)).length) story.meetOwed();
+        if (!(await own.readAt(bill))) return null;
       }
       if (e.kind === 'note') {
         const note = await load(e.of!);
@@ -498,6 +553,7 @@ export class PriceStory {
         if (!named || !at) return null;
         own.noted(at);
         story.note(named);
+        if (!(await own.readAt(note))) return null;
       }
     }
     return hasPart ? own : null;
@@ -525,7 +581,7 @@ export class PriceStory {
     }
     story.leftAt(cost);
     // Told once for all lines of it.
-    if (!e.of || this.astray !== e.of) return true;
+    if (!e.of || (this.astray !== e.of && !story.isByPlace)) return true;
     if (next?.kind === 'returned' && next.of === e.of) return true;
     const sent = await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, e.of);
     const keys = (sent.items as { item: string; batch?: string }[]).map((l) =>
@@ -534,7 +590,9 @@ export class PriceStory {
     const moved = (await storedSwaps(sent))
       .filter((s) => keys[s.index] === key)
       .reduce((a, s) => a + s.amount.float, 0);
-    return Math.abs(story.moves - moved) <= least;
+    if (this.astray === e.of && Math.abs(story.moves - moved) > least)
+      return false;
+    return await this.readAt(sent);
   }
 
   /**
@@ -779,14 +837,15 @@ export class PriceStory {
 
   /** What a bill changes when it closes the receipt. */
   async close(bill: Invoice): Promise<NoteSwap[]> {
+    this.forget();
     const index = (bill.items ?? []).findIndex(
       (l) => keyOf(l.item, l.batch) === this.key
     );
     if (this.bill && !this.bill.inParts) {
-      const { put } = this.bill;
+      const { put, base } = this.bill;
       const { story } = this;
       if (!(story instanceof AverageStory)) return [];
-      return await this.posted(bill, index, story.bill(put));
+      return await this.posted(bill, index, story.bill(put, base));
     }
     const gone = this.bill ? [] : this.goneOf(bill);
     const rest = await this.closedBy(bill);
@@ -873,7 +932,31 @@ export class PriceStory {
       never,
       waits,
       isHeld: story.isHeld(),
+      isOwnWay: this.isOwnWay,
+      isUnsure: story instanceof AverageStory && story.isUnsure,
     };
+  }
+
+  /** Issue 426: the last document told the goods of several places apart. */
+  get isOwnWay(): boolean {
+    return this.story instanceof AverageStory && this.story.isOwnWay;
+  }
+
+  /** A bill or a note is next: what the one before changed is told. */
+  private forget(e?: UnitEvent) {
+    if (e && e.kind !== 'bill' && e.kind !== 'note') return;
+    if (this.story instanceof AverageStory) this.story.begin();
+  }
+
+  /** Issue 426: as `AverageStory.takesRest`. */
+  get takesRest(): boolean {
+    return this.story instanceof AverageStory && this.story.takesRest;
+  }
+
+  /** Issue 426: what they are worth in stock at a location, as posted. */
+  worthAt(location: string): number | null {
+    const { story } = this;
+    return story instanceof AverageStory ? story.worthAt(location) : null;
   }
 
   /** Issue 355: with bills for some of the goods only, or several. */
@@ -893,11 +976,16 @@ export class PriceStory {
 
   /** What a debit note changes. */
   async credit(note: Invoice): Promise<NoteSwap[]> {
+    this.forget();
     const its = this.bill ? await this.namedPart(note) : this.named(note);
     const out: NoteSwap[] = [];
-    for (const s of its ? this.story.note(its) : []) {
+    const swaps = its ? this.story.note(its) : [];
+    for (const [i, s] of swaps.entries()) {
+      if (isMore(s)) continue;
       const { index } = its!.find((x) => x.line === s.to)!;
-      out.push(...(await this.posted(note, index, [s])));
+      const end = swaps.findIndex((x, j) => j > i && !isMore(x));
+      const same = swaps.slice(i, end < 0 ? undefined : end);
+      out.push(...(await this.posted(note, index, same)));
     }
     return out;
   }
@@ -922,8 +1010,9 @@ export class PriceStory {
   ) {
     const { fyo, receipt, key } = this;
     const out: NoteSwap[] = [];
-    for (const swap of swaps) {
-      const change = this.changeOf(swap);
+    const changes = this.changesOf(swaps);
+    for (const [i, swap] of swaps.entries()) {
+      const change = changes[i];
       if (change.isZero()) continue;
       const gone = await unitsGone(fyo, receipt, [key.split('\u0000')[0]]);
       const moved = asPosted(doc, receipt, { key, index, change, swap, gone });

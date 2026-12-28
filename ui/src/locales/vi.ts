@@ -10838,6 +10838,10 @@ export default language({
       'Nhà cung cấp ghi giảm {credit} cho số hàng này; sổ sách đang ghi {books}. Phần chênh lệch {diff} được cộng vào {account}: số hàng đã xuất có giá vốn cao hơn đúng bằng số đó.',
     'averageRest.less':
       'Nhà cung cấp ghi giảm {credit} cho số hàng này; sổ sách đang ghi {books}. Phần chênh lệch {diff} được trừ khỏi {account}: số hàng đã xuất có giá vốn thấp hơn đúng bằng số đó.',
+    'averageRest.roundedMore':
+      'Đây là những đơn vị cuối cùng ở kho này. Tính theo giá gốc của chúng thì được {credit}, nhưng giá trị còn lại trong kho là {books}: nhiều hơn {diff}, chỉ do làm tròn. Phiếu trả hàng lấy hết phần còn lại, nên không còn giá trị nào mà không có hàng. {account} nhận {books}. Số tiền nhà cung cấp nợ bạn không thay đổi vì việc này.',
+    'averageRest.roundedLess':
+      'Đây là những đơn vị cuối cùng ở kho này. Tính theo giá gốc của chúng thì được {credit}, nhưng giá trị còn lại trong kho chỉ là {books}: ít hơn {diff}, chỉ do làm tròn. Phiếu trả hàng chỉ lấy đúng số đó. {account} nhận {books}. Số tiền nhà cung cấp nợ bạn không thay đổi vì việc này.',
     'averageRest.left': 'Còn lại {units} đơn vị trong kho, giá {price} mỗi đơn vị.',
     'averageRest.ask':
       'Một phần số hàng này đã được sử dụng, chứ không phải đem bán. Hãy hỏi kế toán xem phần chênh lệch có thuộc {account} không.',
@@ -14238,6 +14242,8 @@ export default language({
       'không ai sửa chứng từ. Dòng không ghi tỷ giá được tính theo tỷ giá của tài khoản, và các bút toán ghi sổ hoặc bị hủy sau khi yêu cầu đã làm tỷ giá đó thay đổi.',
     'staleCause.returnCostNew':
       'không ai sửa chứng từ. Yêu cầu được tạo bằng một phiên bản Pacioli cũ hơn, còn phiên bản này ghi sổ phiếu trả hàng khác đi: trong sổ, giá gốc của số hàng này khác giá trên phiếu nhập kho, và phần chênh lệch đó nay được tính vào giá vốn của hàng đã bán hoặc đã dùng. Các phiên bản cũ để phần chênh lệch này lại trên tài khoản hàng tồn kho hoặc hàng đã nhận chưa có hóa đơn (3389).',
+    'staleCause.returnValueNew':
+      'không ai sửa chứng từ. Yêu cầu được tạo bằng phiên bản Pacioli cũ hơn, và phiên bản này tính giá trị của số hàng trả lại theo cách khác.',
     'staleCause.returnGoodsMoved':
       'không ai sửa chứng từ. Sau khi có yêu cầu, chứng từ khác của số hàng này đã được ghi sổ hoặc bị hủy, và nội dung phiếu trả hàng này sẽ ghi sổ đã thay đổi.',
     'staleCause.askAgain':

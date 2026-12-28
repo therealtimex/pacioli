@@ -11061,6 +11061,10 @@ export default language({
       'The supplier credits {credit} for these goods; the books have them at {books}. The difference of {diff} is added to {account}: the units that are gone cost that much more.',
     'averageRest.less':
       'The supplier credits {credit} for these goods; the books have them at {books}. The difference of {diff} is taken off {account}: the units that are gone cost that much less.',
+    'averageRest.roundedMore':
+      "These are the last units there. At their own cost they come to {credit}, but the stock has {books} left for them: {diff} more, only by rounding. The return takes it all, so no value stays without goods. {account} gets {books}. What the supplier owes you doesn't change by it.",
+    'averageRest.roundedLess':
+      "These are the last units there. At their own cost they come to {credit}, but the stock has only {books} left for them: {diff} less, only by rounding. The return takes just that. {account} gets {books}. What the supplier owes you doesn't change by it.",
     'averageRest.left': 'Units that stay in stock: {units}, at {price} each.',
     'averageRest.ask':
       'Some of these goods were used, not sold. Ask your accountant whether the difference belongs in {account}.',
@@ -14505,6 +14509,8 @@ export default language({
       'nobody edited it. A line without a rate goes at its account’s rate, and entries posted or cancelled since the request changed that rate.',
     'staleCause.returnCostNew':
       'nobody edited it. It was asked for with an earlier version of Pacioli, and this version posts this goods return differently: the goods stood in the books at another cost than the receipt’s price, and that difference now goes to the cost of the goods sold or used. Earlier versions left it in stock or on goods received, not yet invoiced (3389).',
+    'staleCause.returnValueNew':
+      'nobody edited it. It was asked for with an earlier version of Pacioli, and this version works out the value of the goods that go back differently.',
     'staleCause.returnGoodsMoved':
       'nobody edited it. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed.',
     'staleCause.askAgain':

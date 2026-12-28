@@ -8,8 +8,12 @@
  *
  * The VAT that a bill puts in the cost, or its discount on the goods, goes the
  * same way when one bill is for all that came in: each line has its own.
+ *
+ * Issue 426: the books have one average for each storage place. So goods leave
+ * at that of their own, and only the goods that came into it share the
+ * difference.
  */
-import { BillParts } from './billParts';
+import { BillParts, locationOf } from './billParts';
 import { isAsDelivered, isAtPrice } from './lineUnits';
 import type { PlacedBill, UnitEvent } from './billParts';
 
@@ -33,6 +37,8 @@ export interface AverageSwap {
   /** What the units were counted at before, and what they are now. */
   was: number;
   now: number;
+  /** Issue 426: of the same change as the one before, at another place. */
+  isMore?: true;
 }
 
 interface Named {
@@ -337,6 +343,60 @@ const partsOf = (units: Map<number, number>) => {
   return new Map([...units].map(([line, n]) => [line, n / all]));
 };
 
+/**
+ * Issue 426: units that share one cost, of each line: those at a place, and
+ * those that went from there since goods last came into it from elsewhere.
+ * Those that went before that are one of their own.
+ */
+interface Pool {
+  units: Map<number, number>;
+  /** What the books have there more than the lines are worth. */
+  over: number;
+  /**
+   * What rounding can have made of `over` since it was last without goods:
+   * half the smallest amount for each of its rows.
+   */
+  rounded: number;
+}
+
+/** What a goods return is about, in several places. */
+interface Leaving {
+  /** Each pool's average and worth before it. */
+  start: Map<Pool, { each: number; worth: number }>;
+  /** What left each of them. */
+  left: Map<Pool, number>;
+  /** What `fit` put on others for its lines so far. */
+  put: Map<Pool, number>;
+  from?: Pool;
+}
+
+/** Issue 426: what a posted document put on goods, as its rows say. */
+export interface PostedAt {
+  /** By location, on the goods in stock. */
+  at: Map<string, number>;
+  /** With what it put on goods that are gone. */
+  all: number;
+}
+
+/** The units of all, by line. */
+const allOf = (pools: Pool[]) => {
+  if (pools.length === 1) return pools[0].units;
+  const all = new Map<number, number>();
+  for (const p of pools) for (const [l, n] of p.units) addTo(all, l, n);
+  return all;
+};
+/** A part of the units, with what they have more or less than their lines. */
+const moveUnits = (from: Pool, to: Pool, part: number) => {
+  for (const [l, n] of [...from.units]) {
+    addTo(from.units, l, -n * part);
+    addTo(to.units, l, n * part);
+  }
+  const over = from.over * part;
+  from.over -= over;
+  to.over += over;
+  to.rounded += from.rounded * part;
+};
+
 export class AverageStory {
   /** What the last goods return changed. */
   swaps: AverageSwap[] = [];
@@ -348,9 +408,19 @@ export class AverageStory {
   private readonly came = new Map<number, number>();
   /**
    * What didn't go back, the same way: kept, sold or used. Together that is
-   * what those goods cost.
+   * what those goods cost. By place (issue 426).
    */
-  private readonly left = new Map<number, number>();
+  private readonly pools: Pool[] = [];
+  /** That of each location now. */
+  private readonly here = new Map<string, Pool>();
+  /** Of them, how many units are in stock there. */
+  private readonly stockAt = new Map<string, number>();
+  /** Of each outflow, in their order. */
+  private readonly goneFrom: (Pool | undefined)[] = [];
+  /** Where those of `sent` left, by line. */
+  private readonly sentFrom = new Map<number, Map<Pool, number>>();
+  /** What the last document changes in each. */
+  private changes = new Map<Pool, number>();
   /** Gone back, the same way, until a debit note names them. */
   private readonly sent = new Map<number, number>();
   /**
@@ -364,7 +434,13 @@ export class AverageStory {
    * The goods return that is going on: all its lines leave at one average, and
    * what they change is told once, for all of them so far.
    */
-  private sending?: { of?: string; each: number; was: number; now: number };
+  private sending?: {
+    of?: string;
+    each: number;
+    was: number;
+    now: number;
+    at?: Leaving;
+  };
   /** Units that debit notes named before they went back. */
   private owed: Named[] = [];
   private readonly before: UnitEvent[] = [];
@@ -373,21 +449,114 @@ export class AverageStory {
   private readonly each: number[];
 
   /** No two of `lines` are alike. */
-  constructor(private readonly lines: AverageLine[]) {
+  constructor(
+    private readonly lines: AverageLine[],
+    /** The smallest amount of the books' currency. */
+    private readonly least: number
+  ) {
     this.each = lines.map((l) => l.price);
+  }
+
+  /** Issue 426: the goods were in more than one place. */
+  get isByPlace(): boolean {
+    return this.pools.length > 1;
+  }
+
+  /** Some of them are elsewhere, or sold: they can have what a place keeps. */
+  get takesRest(): boolean {
+    return this.isByPlace && this.kept() > 0;
+  }
+
+  /** Of all places together. */
+  private get left(): Map<number, number> {
+    return allOf(this.pools);
+  }
+
+  private stock(): BillParts {
+    const events = this.before.map((e) => ({ ...e, day: undefined }));
+    return BillParts.of('MovingAverage', events).parts;
+  }
+
+  /** The pool of a location, for goods that come in. */
+  private arriving(location: string): Pool {
+    const now = this.here.get(location);
+    const add = (pool: Pool) => {
+      this.pools.push(pool);
+      this.here.set(location, pool);
+      return pool;
+    };
+    if (!now) return add({ units: new Map(), over: 0, rounded: 0 });
+    const all = sum(now.units);
+    if (!(whole(all) > 0)) now.rounded = 0;
+    if (!this.goneFrom.includes(now)) return now;
+    const stays = Math.min(all, this.stockAt.get(location) ?? 0);
+    if (!(whole(all - stays) > 0)) return now;
+    // Those sold before have no part in what comes now.
+    const next = add({ units: new Map(), over: 0, rounded: 0 });
+    if (stays > 0) moveUnits(now, next, stays / all);
+    return next;
+  }
+
+  /** One more value there that was rounded, of `part` of its units. */
+  private hasRow(p: Pool | undefined, part = 1) {
+    if (p) p.rounded += (0.5 * this.least) / part;
+  }
+
+  /** Issue 426: where the units are, before `e` is one of them. */
+  private follow(e: UnitEvent) {
+    const location = 'place' in e ? locationOf(e.place) : '';
+    const count = (at: string, n: number) =>
+      this.stockAt.set(at, whole((this.stockAt.get(at) ?? 0) + n));
+    if (e.kind === 'out') this.goneFrom.push(this.here.get(location));
+    if (e.kind === 'out' || e.kind === 'returned') {
+      count(location, -e.units);
+      this.hasRow(this.here.get(location));
+    }
+    if (e.kind === 'move') {
+      const from = this.here.get(location);
+      const all = from ? sum(from.units) : 0;
+      if (!from || !(all > 0) || locationOf(e.to) === location) return;
+      const to = this.arriving(locationOf(e.to));
+      moveUnits(from, to, Math.min(1, e.units / all));
+      this.hasRow(from);
+      this.hasRow(to);
+      count(location, -e.units);
+      count(locationOf(e.to), e.units);
+    }
+    if (e.kind === 'back') {
+      const out = this.stock().outOf(e);
+      const from = out && this.goneFrom[out.nr];
+      if (!from) return;
+      const all = sum(from.units);
+      const units = Math.min(e.units, out.units);
+      // Goods sold before others came in take their cost along, too.
+      if (from !== this.here.get(location) && all > 0)
+        moveUnits(from, this.arriving(location), Math.min(1, units / all));
+      this.hasRow(this.here.get(location));
+      count(location, units);
+    }
   }
 
   /** False when it can't be told. */
   add(e: UnitEvent): boolean {
     this.swaps = [];
+    const of = 'of' in e ? e.of : undefined;
+    if (e.kind !== 'returned' || !of || of !== this.sending?.of)
+      this.isOwnWay = false;
     if (!(e.units > 0) || e.kind === 'bill' || e.kind === 'note') return true;
+    this.follow(e);
     this.before.push(e);
     if (e.kind === 'in') {
       // Of one price until its bill comes: each line has its share of them.
       const its = this.lines.filter((l) => l.price === e.price);
       const all = its.reduce((a, l) => a + l.units, 0);
+      const location = locationOf(e.place);
+      const pool = this.arriving(location);
+      const there = this.stockAt.get(location) ?? 0;
+      this.stockAt.set(location, there + e.units);
+      this.hasRow(pool);
       for (const l of its)
-        for (const to of [this.came, this.left])
+        for (const to of [this.came, pool.units])
           addTo(to, this.lines.indexOf(l), (e.units * l.units) / all);
     }
     if (e.kind !== 'returned') return true;
@@ -396,8 +565,7 @@ export class AverageStory {
     const isOpen = (l: number) =>
       this.lines[l].isOpen && String(this.lines[l].price) === e.own?.price;
     const open = sum(new Map([...this.left].filter(([l]) => isOpen(l))));
-    this.send(e.units, e.own, e.of, e.without ?? whole(open));
-    return true;
+    return this.send(e, e.without ?? whole(open));
   }
 
   /**
@@ -405,7 +573,11 @@ export class AverageStory {
    * that have none. Of a line, those still here come before those that went
    * back. False where a line has more units than are open.
    */
-  billSome(its: { price: number; part: number; units: number }[]): boolean {
+  billSome(
+    its: { price: number; part: number; units: number }[],
+    /** A posted one: its rows say where that is (`postedAt`). */
+    isPosted = false
+  ): boolean {
     for (const { price, part, units } of its) {
       const open = this.lines.findIndex((l) => l.isOpen && l.price === price);
       if (open < 0) return false;
@@ -417,16 +589,323 @@ export class AverageStory {
         this.each.push(price + part);
       }
       this.lines[to].units = round(this.lines[to].units + units);
-      let rest = units;
-      for (const from of [this.left, this.sent]) {
-        const n = Math.min(rest, whole(from.get(open)));
-        addTo(from, open, -n);
-        addTo(from, to, n);
-        rest = round(rest - n);
-      }
+      let rest = Math.min(units, whole(this.left.get(open)));
+      this.billOpen(open, to, rest, isPosted);
+      rest = round(units - rest);
+      const n = Math.min(rest, whole(this.sent.get(open)));
+      for (const [pool, its] of this.takeSent(open, n))
+        this.addSent(to, its, pool);
+      rest = round(rest - n);
       if (rest > 0) return false;
     }
     return true;
+  }
+
+  /** Of `units` in the pools at line `open`, now of line `to`. */
+  private billOpen(open: number, to: number, units: number, isPosted: boolean) {
+    const all = this.left.get(open) ?? 0;
+    const kept = this.kept();
+    for (const p of this.pools) {
+      const n = this.isByPlace
+        ? all > 0
+          ? (units * (p.units.get(open) ?? 0)) / all
+          : 0
+        : units;
+      addTo(p.units, open, -n);
+      addTo(p.units, to, n);
+      const more = this.each[to] - this.each[open];
+      if (isPosted) this.changes.set(p, this.changeOf(p) + more * n);
+      // Its bill is on every unit alike, wherever that is.
+      else if (this.isByPlace && kept > 0)
+        p.over += more * ((units * sum(p.units)) / kept - n);
+    }
+  }
+
+  private addSent(line: number, n: number, pool?: Pool) {
+    addTo(this.sent, line, n);
+    if (!pool) return;
+    const at = this.sentFrom.get(line) ?? new Map<Pool, number>();
+    this.sentFrom.set(line, at.set(pool, (at.get(pool) ?? 0) + n));
+  }
+
+  /** `n` of a line that went back are told of now; where they had left. */
+  private takeSent(line: number, n: number): Map<Pool, number> {
+    const at = this.sentFrom.get(line) ?? new Map<Pool, number>();
+    const all = [...at.values()].reduce((a, x) => a + x, 0);
+    addTo(this.sent, line, -n);
+    const out = new Map<Pool, number>();
+    for (const [pool, x] of at) {
+      const its = all > 0 ? (n * x) / all : 0;
+      out.set(pool, its);
+      at.set(pool, x - its);
+    }
+    return out;
+  }
+
+  private worth(p: Pool): number {
+    return this.worthOf(p.units) + p.over;
+  }
+
+  /** What each pool's worth is now. */
+  private worths(): Map<Pool, number> {
+    return new Map(this.pools.map((p) => [p, this.worth(p)]));
+  }
+
+  /**
+   * `units` of the lines in `of` go: those that `from` has, then those of the
+   * others, which get as many of its goods for them.
+   */
+  private exchange(
+    from: Pool | undefined,
+    wanted: Map<number, number>
+  ): Map<Pool, number> {
+    /** Units that no goods of `from` came for: they left there themselves. */
+    const out = new Map<Pool, number>();
+    const others = this.pools.filter((p) => p !== from);
+    const rests = new Map(wanted);
+    if (from)
+      for (const [line, units] of wanted) {
+        const own = Math.min(units, whole(from.units.get(line)));
+        addTo(from.units, line, -own);
+        rests.set(line, round(units - own));
+      }
+    for (const [line, units] of rests) {
+      const has = (p: Pool) => whole(p.units.get(line));
+      const same = from ? this.sameThere(from, others, line, units) : 0;
+      const rest = round(units - same);
+      const all = others.reduce((a, p) => a + has(p), 0);
+      if (!(rest > 0)) continue;
+      if (others.filter((p) => has(p) > 0).length > 1) this.isUnsure = true;
+      if (!(all > 0)) {
+        // As with one place: a line can be told less than it had.
+        addTo((from ?? others[0]).units, line, -rest);
+        continue;
+      }
+      for (const p of others) {
+        const n = (rest * has(p)) / all;
+        if (!(n > 0)) continue;
+        addTo(p.units, line, -n);
+        const there = from ? whole(sum(from.units)) : 0;
+        const given = Math.min(n, there);
+        if (from && given > 0) moveUnits(from, p, given / there);
+        if (n - given > 1e-9) out.set(p, (out.get(p) ?? 0) + n - given);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Of `units` of `line` that `from` hasn't: how many it has at the same price,
+   * of a line with another bill or none. They are the same goods, so these go,
+   * and the others have as many of that line instead. What each place is worth
+   * stays.
+   */
+  private sameThere(
+    from: Pool,
+    others: Pool[],
+    line: number,
+    units: number
+  ): number {
+    let gone = 0;
+    for (const [l, has] of [...from.units]) {
+      const all = whole(allOf(others).get(line));
+      const n = Math.min(round(units - gone), whole(has), all);
+      const isSame =
+        l !== line && this.lines[l].price === this.lines[line].price;
+      if (!isSame || !(n > 0)) continue;
+      const more = this.each[line] - this.each[l];
+      for (const p of others) {
+        const k = (n * (p.units.get(line) ?? 0)) / all;
+        addTo(p.units, line, -k);
+        addTo(p.units, l, k);
+        p.over += k * more;
+      }
+      addTo(from.units, l, -n);
+      from.over -= n * more;
+      gone = round(gone + n);
+    }
+    return gone;
+  }
+
+  /**
+   * What the document changes in each pool, `changes`, as swaps. No goods, no
+   * value: what a place without units would keep is for the others; and none
+   * goes below zero, `from` has what doesn't fit. Where all of them together
+   * have too little, each keeps its own change: posting refuses it.
+   */
+  private place(
+    to: number,
+    from?: Pool,
+    left?: Map<Pool, number>
+  ): Map<Pool, number> {
+    /** Of the places that it is about, with its own row in each. */
+    const rounded = this.pools
+      .filter((p) => whole(sum(p.units)) > 0 || p.over || this.changeOf(p))
+      .reduce((a, p) => a + p.rounded + 0.5 * this.least, 1e-6);
+    const put = new Map<Pool, number>();
+    const add = (p: Pool, n: number) => put.set(p, (put.get(p) ?? 0) + n);
+    const live = this.pools.filter((p) => whole(sum(p.units)) > 0);
+    let rest = 0;
+    for (const p of this.pools)
+      if (!live.includes(p)) {
+        rest += this.changes.get(p) ?? 0;
+        add(p, -p.over);
+      }
+    const after = (p: Pool) => this.worth(p) + (put.get(p) ?? 0);
+    const all = live.reduce((a, p) => a + this.worth(p), rest);
+    if (live.length && all > -rounded) {
+      for (const p of live) {
+        const less = -this.worth(p);
+        if (!(less > 1e-6)) continue;
+        add(p, less);
+        rest -= less;
+      }
+      const inStock = live.filter((p) => [...this.here.values()].includes(p));
+      const takers = inStock.length ? inStock : live;
+      const units = takers.reduce((a, p) => a + sum(p.units), 0);
+      if (rest > 0)
+        for (const p of takers) add(p, (rest * sum(p.units)) / units);
+      for (const p of rest < 0
+        ? [...(from && live.includes(from) ? [from] : []), ...live]
+        : []) {
+        const n = Math.min(-rest, Math.max(0, after(p)));
+        add(p, -n);
+        rest += n;
+      }
+    } else if (live.length)
+      add(from && live.includes(from) ? from : live[0], rest);
+    // All of them gone: more than was rounded is left or missing. No place can
+    // have it, so the goods leave at their price, as before v0.4.78.
+    if (from && !live.length && Math.abs(rest) > rounded) {
+      this.leaves -= rest;
+      this.sending!.was -= rest;
+      left?.set(from, (left.get(from) ?? 0) - rest);
+    }
+    for (const [p, n] of put) {
+      p.over += n;
+      this.changes.set(p, this.changeOf(p) + n);
+    }
+    this.isOwnWay ||= this.isOther(live, left);
+    const parts = this.stock();
+    const first = this.swaps.length;
+    for (const p of live) {
+      const change = this.changeOf(p);
+      if (Math.abs(change) < 1e-6) continue;
+      this.swaps.push({
+        to,
+        units: round(sum(p.units)),
+        placed: this.placed(p, parts),
+        was: change,
+        now: 0,
+        ...(this.swaps.length > first ? { isMore: true as const } : {}),
+      });
+    }
+    return put;
+  }
+
+  /**
+   * Issue 426: a document changed the places in another way than one average
+   * for all of them would, as before v0.4.78.
+   */
+  isOwnWay = false;
+  /**
+   * Goods of the last return were of a line that several other places have:
+   * no paper says which of them they came from.
+   */
+  isUnsure = false;
+
+  private isOther(live: Pool[], left?: Map<Pool, number>): boolean {
+    const all = live.reduce((a, p) => a + sum(p.units), 0);
+    const moved = live.reduce((a, p) => a + this.changeOf(p), 0);
+    const sending = left && this.sending;
+    const { each, at } = sending || { each: 0, at: undefined };
+    return (
+      live.some(
+        (p) => Math.abs(this.changeOf(p) - (moved * sum(p.units)) / all) > 1e-3
+      ) ||
+      [...(left ?? [])].some(([p]) => {
+        const its = at?.start.get(p)?.each ?? each;
+        return Math.abs(its - each) > 1e-6;
+      })
+    );
+  }
+
+  /** What the goods of the receipt at a location are worth, all in stock. */
+  worthAt(location: string): number {
+    const p = this.here.get(location);
+    const all = p ? sum(p.units) : 0;
+    if (!p || !(whole(all) > 0)) return 0;
+    return (this.worth(p) * (this.stockAt.get(location) ?? 0)) / all;
+  }
+
+  private placed(p: Pool, parts: BillParts): PlacedBill {
+    const [location = null] =
+      [...this.here].find(([, pool]) => pool === p) ?? [];
+    const there = location === null ? 0 : this.stockAt.get(location) ?? 0;
+    return parts.allAt(location, there, (nr) => this.goneFrom[nr] === p);
+  }
+
+  /**
+   * Issue 426: the last document is a posted one, and this is what it put
+   * where. An earlier version had one average for all places. What rounding
+   * can make of it isn't corrected, and counts in the pool's `rounded`.
+   */
+  postedAt({ at, all }: PostedAt) {
+    if (!this.isByPlace) return;
+    const { least } = this;
+    const told = new Map<Pool, number>();
+    let rest = all;
+    let units = 0;
+    for (const p of this.pools) {
+      const its = whole(sum(p.units));
+      const [location] = [...this.here].find(([, x]) => x === p) ?? [];
+      const there =
+        location === undefined ? 0 : this.stockAt.get(location) ?? 0;
+      if (!its) continue;
+      if (!(there > 0)) {
+        units += its;
+        continue;
+      }
+      const n = ((at.get(location!) ?? 0) * its) / there;
+      told.set(p, n);
+      rest -= n;
+      const off = n - this.changeOf(p);
+      this.hasRow(p, Math.min(1, there / its));
+      if (Math.abs(off) > 1.5 * least * Math.max(1, its / there))
+        this.correct(p, off);
+      else p.rounded += Math.abs(off);
+    }
+    for (const p of this.pools) {
+      const its = whole(sum(p.units));
+      if (!its || told.has(p)) continue;
+      const off = (rest * its) / units - this.changeOf(p);
+      this.hasRow(p);
+      if (Math.abs(off) > 1.5 * least * this.pools.length) this.correct(p, off);
+      else p.rounded += Math.abs(off);
+    }
+  }
+
+  /** Told once, however often it is read. */
+  private correct(p: Pool, off: number) {
+    p.over += off;
+    this.changes.set(p, this.changeOf(p) + off);
+  }
+
+  /** A posted bill or note comes next. */
+  begin() {
+    this.changes = new Map();
+    this.isOwnWay = false;
+    this.isUnsure = false;
+  }
+
+  /** What the last document changes in all of them. */
+  get changed(): number {
+    return [...this.changes.values()].reduce((a, n) => a + n, 0);
+  }
+
+  /** What the last document changes in a pool, all told. */
+  private changeOf(p: Pool): number {
+    return this.changes.get(p) ?? 0;
   }
 
   private kept(): number {
@@ -437,56 +916,122 @@ export class AverageStory {
     return [...units].reduce((a, [line, n]) => a + n * this.each[line], 0);
   }
 
-  /** `units` go back, or come again: of each line the part that `of` says. */
+  /**
+   * `units` go back, or come again: of each line the part that `of` says. With
+   * one place only.
+   */
   private take(units: number, of: Map<number, number>) {
-    for (const [line, part] of of) addTo(this.left, line, -units * part);
+    for (const [line, part] of of)
+      addTo(this.pools[0].units, line, -units * part);
   }
 
   /**
    * The bill for all that came in puts the VAT less the discount of its lines
    * on them. `put`: what the goods kept have of it, if not an equal share.
    */
-  bill(put?: number): AverageSwap[] {
+  bill(put?: number, base?: PostedAt): AverageSwap[] {
     this.swaps = [];
     const part = (units: Map<number, number>) =>
       [...units].reduce((a, [l, n]) => a + n * (this.lines[l].part ?? 0), 0);
     const share = (part(this.came) / sum(this.came)) * this.kept();
     this.lines.forEach((l, i) => (this.each[i] = l.price + (l.part ?? 0)));
-    this.swap(0, part(this.left), put ?? share);
-    return this.swaps;
+    if (!this.isByPlace) {
+      this.swap(0, part(this.left), put ?? share);
+      return this.swaps;
+    }
+    this.changes = new Map(this.pools.map((p) => [p, part(p.units)]));
+    if (!base) return this.swaps;
+    // `base` is what the bill itself puts where; each place has its own lines'.
+    // Two of its lines at one price: which place has which, only `base` says.
+    const isTold =
+      new Set(this.lines.map((l) => l.price)).size === this.lines.length;
+    const each = (part(this.left) - base.all) / this.kept();
+    const parts = this.stock();
+    let rest = part(this.left);
+    let gone = base.all;
+    const add = (units: number, placed: PlacedBill, was: number) => {
+      if (Math.abs(was) < 1e-6 || !(whole(units) > 0)) return;
+      const isMore = this.swaps.length > 0;
+      const more = isMore ? { isMore: true as const } : {};
+      this.swaps.push({ to: 0, units, placed, was, now: 0, ...more });
+    };
+    for (const [location, p] of this.here) {
+      const all = whole(sum(p.units));
+      const there = Math.min(all, this.stockAt.get(location) ?? 0);
+      const has = base.at.get(location) ?? 0;
+      const own = all > 0 ? (part(p.units) * there) / all : 0;
+      const its = isTold ? own : has + each * there;
+      rest -= its;
+      gone -= has;
+      add(
+        there,
+        parts.allAt(location, there, () => false),
+        its - has
+      );
+    }
+    const sold = parts.allAt(null, 0, () => true);
+    const units = [...sold.gone.values()].reduce((a, g) => a + g.units, 0);
+    add(round(units), sold, rest - gone);
+    const isFar = (s: AverageSwap) => Math.abs(s.was) > 0.5 * this.least + 1e-6;
+    this.isOwnWay = this.swaps.some(isFar);
+    return this.isOwnWay ? this.swaps : (this.swaps = []);
   }
 
   /** What `units` went back as: of lines that notes named, then of its own. */
-  private send(
-    units: number,
-    own?: { price?: string },
-    of?: string,
-    without = 0
-  ) {
-    if (!of || this.sending?.of !== of)
+  private send(e: UnitEvent & { kind: 'returned' }, without: number): boolean {
+    const { units, own, of } = e;
+    if (!of || this.sending?.of !== of) {
+      this.isUnsure = false;
       this.sending = {
         of,
         each: this.worthOf(this.left) / this.kept(),
         was: 0,
         now: 0,
+        ...(this.isByPlace ? { at: this.leaving() } : {}),
       };
+    }
+    const at = this.sending.at;
+    const from = at && this.here.get(locationOf(e.place));
+    if (at) {
+      at.from = from;
+      // This line's own come with it, below.
+      for (const [p, n] of at.put) p.over -= n;
+      at.put = new Map();
+    }
     this.leaves = this.sending.each * units;
     if (!own) {
-      this.take(units, partsOf(this.came));
+      const came = partsOf(this.came);
+      if (at) {
+        const wanted = new Map([...came].map(([l, part]) => [l, units * part]));
+        this.leaveAt(at, from, units, this.exchange(from, wanted));
+        // It says nothing of a difference: that stayed where it was.
+        for (const [p, n] of this.changes) p.over -= n;
+        this.changes = new Map();
+      } else this.take(units, came);
       this.sentBefore = round(this.sentBefore + units);
-      return;
+      return true;
     }
     const isIts = (line: number) =>
       String(this.lines[line].price) === own.price;
     let open = units;
     let now = 0;
     this.never = 0;
+    /** In several places: how many of each line. */
+    const wanted = new Map<number, number>();
+    /** Units of each line that aren't `wanted` yet, `first` those there. */
+    const leftOf = (such: (l: number) => boolean, only?: Pool) =>
+      new Map(
+        [...(only?.units ?? this.left)]
+          .filter(([l]) => such(l))
+          .map(([l, n]) => [l, at ? whole(n - (wanted.get(l) ?? 0)) : n])
+      );
     /** Of the lines in `from`, of each its part. */
     const takeOf = (from: Map<number, number>, most: number) => {
       const n = Math.min(open, most, whole(sum(from)));
       if (!(n > 0)) return null;
       const of = partsOf(from);
-      this.take(n, of);
+      if (at) for (const [l, part] of of) addTo(wanted, l, n * part);
+      else this.take(n, of);
       open = round(open - n);
       now += n * this.worthOf(of);
       for (const [l, part] of of)
@@ -496,7 +1041,7 @@ export class AverageStory {
     for (const first of [true, false])
       for (const x of this.owed)
         if (isIts(x.line) === first) {
-          const from = new Map([[x.line, this.left.get(x.line) ?? 0]]);
+          const from = leftOf((l) => l === x.line);
           // Issue 379: those that no bill was for aren't another line's.
           const most = first ? x.units : Math.min(x.units, open - without);
           x.units = round(x.units - (takeOf(from, most)?.n ?? 0));
@@ -510,26 +1055,92 @@ export class AverageStory {
       isIts,
       () => true,
     ]) {
-      const from = [...this.left].filter(([l]) => such(l));
-      const taken = takeOf(new Map(from), open);
-      for (const [l, part] of taken?.of ?? [])
-        addTo(this.sent, l, taken!.n * part);
-      const none = Math.min(never, taken?.n ?? 0);
-      for (const [l, part] of none > 0 ? taken!.of : [])
-        addTo(this.without, l, none * part);
-      never = round(never - none);
+      // Those of its own place first.
+      for (const only of from && !e.isOld ? [from, undefined] : [undefined]) {
+        const taken = takeOf(leftOf(such, only), open);
+        for (const [l, part] of taken?.of ?? [])
+          this.addSent(l, taken!.n * part, from ?? this.pools[0]);
+        const none = Math.min(never, taken?.n ?? 0);
+        for (const [l, part] of none > 0 ? taken!.of : [])
+          addTo(this.without, l, none * part);
+        never = round(never - none);
+      }
+    }
+    if (at) {
+      this.leaveAt(at, from, units, this.exchange(from, wanted));
     }
     this.sending.was += this.leaves;
     this.sending.now += now;
-    this.swap(0, this.sending.was, this.sending.now);
+    if (!at) this.swap(0, this.sending.was, this.sending.now);
+    else this.placeSent();
+    return true;
+  }
+
+  private leaving(): Leaving {
+    const start = new Map(
+      this.pools.map((p) => {
+        const units = sum(p.units);
+        const worth = this.worth(p);
+        // Below zero only in files from before v0.4.78: they cost nothing, and
+        // `place` makes it even.
+        const each = whole(units) > 0 ? Math.max(0, worth / units) : 0;
+        return [p, { worth, each }];
+      })
+    );
+    return { start, left: new Map(), put: new Map() };
+  }
+
+  /** What a line leaves at: `there` left other places than its own. */
+  private leaveAt(
+    at: Leaving,
+    from: Pool | undefined,
+    units: number,
+    there: Map<Pool, number>
+  ) {
+    const own = new Map(there);
+    const away = [...there.values()].reduce((a, n) => a + n, 0);
+    if (from) own.set(from, Math.max(0, units - away));
+    this.leaves = 0;
+    for (const [p, n] of own) {
+      const cost = n * (at.start.get(p)?.each ?? 0);
+      this.leaves += cost;
+      at.left.set(p, (at.left.get(p) ?? 0) + cost);
+    }
+    this.sentChanges();
+  }
+
+  private sentChanges() {
+    const { at } = this.sending!;
+    this.changes = new Map(
+      this.pools.map((p) => [
+        p,
+        this.worth(p) - (at!.start.get(p)?.worth ?? 0) + (at!.left.get(p) ?? 0),
+      ])
+    );
+  }
+
+  /** The swaps of a goods return, for all its lines so far. */
+  private placeSent() {
+    const { at } = this.sending!;
+    this.swaps = [];
+    at!.put = this.place(0, at!.from, at!.left);
   }
 
   /** The last units left the stock at `cost`, which was rounded. */
   leftAt(cost: number) {
     if (!this.sending) return;
-    this.sending.was += cost - this.leaves;
+    const more = cost - this.leaves;
+    this.sending.was += more;
     this.leaves = cost;
-    for (const s of this.swaps) s.was = this.sending.was;
+    const { at } = this.sending;
+    if (!at) for (const s of this.swaps) s.was = this.sending.was;
+    if (!at || Math.abs(more) < 1e-9) return;
+    const from = at.from ?? [...at.left.keys()][0];
+    if (from) at.left.set(from, (at.left.get(from) ?? 0) + more);
+    for (const [p, n] of at.put) p.over -= n;
+    at.put = new Map();
+    this.sentChanges();
+    this.placeSent();
   }
 
   /** What the last goods return moves: all its lines so far. */
@@ -548,12 +1159,13 @@ export class AverageStory {
    */
   note(named: Named[], isPosted = true, isAll = false): AverageSwap[] {
     this.swaps = [];
+    const all = new Map(this.changes);
     const open = named.map((x) => ({ ...x }));
     // Those of its line, for every line first. Then those from before the rule,
     // which say no price; then others count as its own.
     for (const x of open) {
       const its = Math.min(x.units, whole(this.sent.get(x.line)));
-      addTo(this.sent, x.line, -its);
+      this.takeSent(x.line, its);
       // Those that a bill was for first.
       const no = this.without.get(x.line) ?? 0;
       const over = Math.max(0, no - (this.sent.get(x.line) ?? 0));
@@ -588,18 +1200,53 @@ export class AverageStory {
         if (!(units > 0)) continue;
         x.units = round(x.units - units);
         const of = partsOf(from);
-        for (const [line, part] of of) addTo(this.sent, line, -units * part);
+        const origin = new Map<Pool, Map<number, number>>();
+        for (const [line, part] of of)
+          for (const [p, n] of this.takeSent(line, units * part))
+            addTo(
+              origin.get(p) ?? origin.set(p, new Map()).get(p)!,
+              line,
+              n / units
+            );
         // As far as its line has units that didn't go back.
         const other = Math.min(units, whole(this.left.get(x.line)));
         if (!(other > 0) || !isPosted) continue;
+        if (this.isByPlace) {
+          this.nameOther(x.line, other, origin);
+          for (const [p, n] of this.changes) all.set(p, (all.get(p) ?? 0) + n);
+          continue;
+        }
         this.take(-other, of);
         this.take(other, new Map([[x.line, 1]]));
         this.swap(x.line, other * this.worthOf(of), other * this.each[x.line]);
       }
+    this.changes = all;
     for (const [l, n] of this.without)
       this.without.set(l, Math.min(n, whole(this.sent.get(l))));
     this.owed.push(...open.filter((x) => x.units > 0));
     return this.swaps;
+  }
+
+  /**
+   * Issue 426: `units` that went back were of `line`, and not those that their
+   * return said. `origin`: of each place, those that didn't go after all.
+   */
+  private nameOther(
+    line: number,
+    units: number,
+    origin: Map<Pool, Map<number, number>>
+  ) {
+    const before = this.worths();
+    for (const [p, its] of origin)
+      for (const [l, n] of its) addTo(p.units, l, units * n);
+    for (const [p, its] of origin) {
+      const n = units * sum(its);
+      if (n > 0) this.exchange(p, new Map([[line, n]]));
+    }
+    this.changes = new Map(
+      this.pools.map((p) => [p, this.worth(p) - (before.get(p) ?? 0)])
+    );
+    this.place(line);
   }
 
   /** Issue 379: as `LineStory.isHeld`. */

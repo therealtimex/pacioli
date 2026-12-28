@@ -2676,6 +2676,7 @@ const UNEDITED = [
   'EXEMPTION_ASKED_AGAIN',
   'ACCOUNT_RATE_MOVED',
   'RETURN_COST_NEW',
+  'RETURN_VALUE_NEW',
   'RETURN_GOODS_MOVED',
 ];
 const isUnedited = (cause: string | undefined) =>

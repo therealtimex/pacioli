@@ -351,9 +351,17 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
   // Only a rounding, of goods at their own price: nothing to say.
   const isRounding = own && !moved.abs().gt(own.units / 10 ** decimalsOf(fyo));
   const otherLine = isRounding ? zero : moved;
-  const average = rests.length
-    ? { averageRest: restsView(rests, await creditsOf(doc, lines, values)) }
-    : {};
+  // Issue 379: more or less than their price, by rounding: the approver sees it.
+  const rounded = doc.submitted ? [] : roundedView(lines, values, account);
+  const average =
+    rests.length || rounded.length
+      ? {
+          averageRest: [
+            ...restsView(rests, await creditsOf(doc, lines, values)),
+            ...rounded,
+          ],
+        }
+      : {};
   if (!rows.length && otherLine.isZero()) return average;
   const carried = parts.reduce(
     (a, x) => a.add(x.amount),
@@ -390,6 +398,29 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
     ...average,
   };
 }
+
+/** Issue 379: the last units of a place that take what is left of its value. */
+const roundedView = (
+  lines: ReturnType<StockTransfer['_getTransferDetails']>,
+  values: LineValues[],
+  account: string | null
+): AverageRestView[] =>
+  values.flatMap(({ out, rounding }, i) =>
+    out && rounding && account
+      ? [
+          {
+            item: String(lines[i].item),
+            location: String(lines[i].toLocation ?? ''),
+            credit: moneyToString(out.add(rounding)),
+            books: moneyToString(out),
+            diff: moneyToString(rounding.neg()),
+            account,
+            left: 0,
+            isRounding: true as const,
+          },
+        ]
+      : []
+  );
 
 /** By item, place and batch: what the supplier credits for the units. */
 async function creditsOf(

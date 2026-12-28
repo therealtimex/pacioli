@@ -26,9 +26,19 @@ const ABOVE: HouseholdWords = {
   pl: 'Po tym zwrocie na koncie towarów zostaje {amount}, choć w magazynie {location} nie ma już towaru {item}. Przed zatwierdzeniem przeczytaj, co zrobić.',
 };
 
+/** Issue 426: no paper says which place's goods they were. */
+export const UNSURE: HouseholdWords = {
+  en: "The goods of {receipt} were in several storage places at different prices, and Pacioli can't tell from the papers which place these came from at which price. The stock is right in total, but the value in each place can be off. If you need it for each place, ask your accountant to compare before the year is closed.",
+  vi: 'Hàng của {receipt} đã nằm ở nhiều kho với giá khác nhau, và Pacioli không biết được từ chứng từ là số hàng này lấy từ kho nào với giá nào. Tổng giá trị hàng tồn kho vẫn đúng, nhưng giá trị ở từng kho có thể bị lệch. Nếu bạn cần giá trị của từng kho, hãy nhờ kế toán đối chiếu trước khi khóa sổ năm.',
+  pl: 'Towary z {receipt} były w kilku magazynach w różnych cenach, a z dokumentów nie wynika, z którego magazynu i w jakiej cenie pochodzą te towary. Wartość zapasów jest prawidłowa łącznie, ale w poszczególnych magazynach może się różnić od rzeczywistej. Jeśli potrzebujesz wartości dla każdego magazynu, poproś księgowego o porównanie przed zamknięciem roku.',
+};
+
 /** What the page of a goods return says of it, or null. */
-export async function worthAloneNote(doc: Doc) {
-  const alone = await worthAloneOf(doc);
+export async function worthAloneNote(
+  doc: Doc,
+  onUnsure?: (receipt: string) => void
+) {
+  const alone = await worthAloneOf(doc, onUnsure);
   if (!alone) return null;
   const { fyo } = doc;
   const { item, location, value, date } = alone;

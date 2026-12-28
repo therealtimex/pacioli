@@ -137,6 +137,16 @@ const staysAlone: GoodsBack = {
     },
   ],
 };
+/** Issue 426: as agent-tools/worthAlone.ts words it. */
+const placesUnsure: GoodsBack = {
+  ...goes,
+  goods: [goes.goods[0]],
+  unsure: {
+    en: "The goods of PREC-1001 were in several storage places at different prices, and Pacioli can't tell from the papers which place these came from at which price. The stock is right in total, but the value in each place can be off. If you need it for each place, ask your accountant to compare before the year is closed.",
+    vi: 'Hàng của PREC-1001 đã nằm ở nhiều kho với giá khác nhau, và Pacioli không biết được từ chứng từ là số hàng này lấy từ kho nào với giá nào. Tổng giá trị hàng tồn kho vẫn đúng, nhưng giá trị ở từng kho có thể bị lệch. Nếu bạn cần giá trị của từng kho, hãy nhờ kế toán đối chiếu trước khi khóa sổ năm.',
+    pl: 'Towary z PREC-1001 były w kilku magazynach w różnych cenach, a z dokumentów nie wynika, z którego magazynu i w jakiej cenie pochodzą te towary. Wartość zapasów jest prawidłowa łącznie, ale w poszczególnych magazynach może się różnić od rzeczywistej. Jeśli potrzebujesz wartości dla każdego magazynu, poproś księgowego o porównanie przed zamknięciem roku.',
+  },
+};
 /** Issue 380: as agent-tools/enteredAgain.ts words them. */
 const enteredLate: GoodsBack = {
   ...goes,
@@ -260,6 +270,18 @@ export default defineEntry({
       kind: 'other',
       label: 'The same, in Vietnamese',
       render: () => note([staysAlone], 'vi'),
+    },
+    {
+      id: 'places-unsure',
+      kind: 'other',
+      label: 'A return: no paper says which place the goods came from',
+      render: () => note([placesUnsure]),
+    },
+    {
+      id: 'places-unsure-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () => note([placesUnsure], 'vi'),
     },
     {
       id: 'draft-asks',

@@ -10,7 +10,13 @@ const props = defineProps<{
   currency: string | null;
   named?: boolean;
 }>();
-const isLess = computed(() => props.rest.diff.startsWith('-'));
+// Issue 379: only rounding: the last units take what is left of the value.
+const key = computed(() => {
+  const isLess = props.rest.diff.startsWith('-');
+  if (props.rest.isRounding)
+    return isLess ? 'averageRest.roundedLess' : 'averageRest.roundedMore';
+  return isLess ? 'averageRest.less' : 'averageRest.more';
+});
 </script>
 
 <template>
@@ -20,7 +26,7 @@ const isLess = computed(() => props.rest.diff.startsWith('-'));
     </p>
     <p>
       {{
-        t(isLess ? 'averageRest.less' : 'averageRest.more', {
+        t(key, {
           credit: amt(rest.credit, currency),
           books: amt(rest.books, currency),
           diff: amt(rest.diff.replace(/^-/, ''), currency),

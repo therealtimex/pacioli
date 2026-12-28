@@ -11,7 +11,7 @@ import { allowAllPostingGateForTests } from 'tests/helpers';
 import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { Any, P, S, shop } from './averageRest404';
+import { Any, P, S, shop, updated } from './averageRest404';
 import { closeAll, TOKEN } from './vatCompany287';
 import { day } from './vatGoods287';
 
@@ -19,7 +19,7 @@ const EDITED = 'the draft was edited, or master data such as a Tax template';
 let seq = 0;
 
 /** 10 at 120 and 10 at 100, 14 sold; 5 of the last 6 go back at 100. */
-async function asked(decision?: 'approve', isOld = true) {
+async function asked(decision?: 'approve', isOld = true, isUpdated = true) {
   const c = await shop();
   const { fyo, g } = c;
   const item = await g.item();
@@ -75,6 +75,7 @@ async function asked(decision?: 'approve', isOld = true) {
     AverageRests.of = of;
   }
   await new Promise((r) => setTimeout(r, 5));
+  if (isUpdated) await updated(fyo);
   const seen = async () => {
     const { approval } = (await http({ method: 'GET', id })).payload;
     const { requests } = (
@@ -137,6 +138,16 @@ test('asked for on an earlier version: not approved, and says why', async (t) =>
   t.deepEqual([status, payload.code], [409, 'APPROVAL_STALE'], 'as before');
   t.match(payload.error, /Nobody edited the document.*earlier version/s);
   t.equal((await c.seen())[0], 'pending', 'nothing was approved');
+  t.end();
+});
+
+test("not updated since: it isn't put on the version", async (t) => {
+  const c = await asked('approve', true, false);
+  t.deepEqual(await c.seen(), ['approved', 'stale', null, 'stale']);
+  const [code, words] = await c.post();
+  t.equal(code, 'APPROVAL_STALE');
+  t.ok(words.includes(EDITED), words);
+  t.notOk(/earlier version/.test(words), words);
   t.end();
 });
 

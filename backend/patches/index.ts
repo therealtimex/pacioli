@@ -20,7 +20,10 @@ import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
 import stockDatesByDay from './stockDatesByDay';
-import otherGoodsAsked, { worthAloneSaid } from './otherGoodsAsked';
+import otherGoodsAsked, {
+  returnsWorked,
+  worthAloneSaid,
+} from './otherGoodsAsked';
 
 export default [
   {
@@ -151,6 +154,15 @@ export default [
     name: 'worthAloneSaid380',
     version: '0.37.0',
     patch: worthAloneSaid,
+  },
+  {
+    // Pacioli (issue 426): the time from which this file's goods returns are
+    // worked out as from v0.4.78. It runs once in a file: a later release that
+    // changes their value again needs one of its own, and the latest counts. The name is read in
+    // agent-tools/staleCause.ts. Kept up like the above.
+    name: 'returnsWorked426',
+    version: '0.37.0',
+    patch: returnsWorked,
   },
   {
     // Pacioli (issue 423): the time this file stopped taking tax that the

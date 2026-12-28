@@ -13,3 +13,5 @@ export default { execute };
 
 /** Issue 380's own, so that each of the two runs once. */
 export const worthAloneSaid = { execute };
+/** Issue 426: the same, for the value at which goods go back. */
+export const returnsWorked = { execute };

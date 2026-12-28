@@ -4,6 +4,21 @@ import type { Doc } from 'fyo/model/doc';
 import { stockValueTie } from 'models/inventory/stockReads';
 import { company, K } from './goodsBack364';
 import { day } from './vatGoods287';
+import { RETURNS_WORKED } from '../staleCause';
+
+/** As an update of the file does: its time is after what was asked before. */
+export async function updated(fyo: Any) {
+  if (await fyo.db.exists('PatchRun', RETURNS_WORKED))
+    await fyo.db.delete('PatchRun', RETURNS_WORKED);
+  const at = new Date().toISOString();
+  await fyo.db.insert('PatchRun', {
+    name: RETURNS_WORKED,
+    created: at,
+    modified: at,
+    createdBy: 'test',
+    modifiedBy: 'test',
+  });
+}
 
 export type Any = any;
 export const [P, S, M] = ['PurchaseReceipt', 'Shipment', 'StockMovement'];

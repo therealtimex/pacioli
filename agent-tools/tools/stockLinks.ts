@@ -844,8 +844,8 @@ export const draftStockReturnTool: WriteTool = {
 
 /** Issue 380: what stays off after a goods return entered late. */
 async function worthStays(saved: Doc) {
-  const { stays } = await staysNote(saved);
-  return stays.map(({ words, ...its }) => ({
+  const { stays, unsure } = await staysNote(saved);
+  const amounts = stays.map(({ words, ...its }) => ({
     code: 'AMOUNT_STAYS' as const,
     name: String(saved.name),
     ...its,
@@ -857,6 +857,12 @@ async function worthStays(saved: Doc) {
         : " What puts it right is for the accountant to enter: don't draft it yourself unless the Human asks you to, and then each through its own approval."
     }`,
   }));
+  if (!unsure) return amounts;
+  const message = `First ask the Human which place the goods left from. If it isn't the one on this return, discard the draft and enter it again with the right one. If it is, tell the Human: ${unsure.en} Then this return can be approved. Its approval page says the same.`;
+  return [
+    ...amounts,
+    { code: 'PLACES_UNSURE' as const, name: String(saved.name), message },
+  ];
 }
 
 /** Issue 379: a debit note for goods at another price waits for its goods. */
