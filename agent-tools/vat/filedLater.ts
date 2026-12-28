@@ -37,6 +37,7 @@ import {
   lineOr0,
   recordsOf,
 } from './filedReturns';
+import type { High } from './filedHigh';
 import { importVatOf } from './importVat';
 
 export type Way = 'favour' | 'against';
@@ -67,6 +68,8 @@ export interface Cause {
   theirs?: Units;
   /** [43] of `record`: whether its credit was too high, or its tax too low. */
   credit?: Units;
+  /** What a filed return has more on its line than it was told: it can be this. */
+  high?: High;
 }
 
 export interface FiledLater {
@@ -116,6 +119,8 @@ export interface VatBooks {
   periodStart: (day: string) => string;
   /** Of the VAT on imports in a filed return, what is of declared ones. */
   declaredIn?: (period: string) => Units;
+  /** What the filed returns have in [37] and [38] above what they were told. */
+  higher?: Higher;
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
 }
@@ -504,8 +509,13 @@ interface Taken {
  * owner's own answer, then what was named by period, the oldest first, then
  * declared imports, and last other VAT on imports. But where declared ones were
  * named, a [38] that is exactly the sum of one of the three is of that one.
+ * What Pacioli named with the question whether a filed return has it already
+ * comes after all the rest: whoever says yes files nothing for it.
  * What is left of [38] then is of the slips that Pacioli asked about.
  */
+const KINDS = ['periods', 'declared', 'imports'] as const;
+type Kind = typeof KINDS[number];
+const HIGH = { favour: 'favourHigh', against: 'againstHigh' } as const;
 function told(filed: Pick<FiledReturn, 'last'>) {
   const { snapshot } = filed.last;
   const named = [...(snapshot?.named ?? [])].sort((a, b) =>
@@ -516,32 +526,45 @@ function told(filed: Pick<FiledReturn, 'last'>) {
       way === 'favour'
         ? lineOr0(filed.last, '38')
         : above(lineOr0(filed.last, '37') - u(snapshot?.car37));
-    const total = (xs: Units[]) => xs.reduce((n, x) => n + x, ZERO);
-    const sums = {
-      periods: total(named.map((x) => u(x[way]))),
-      declared:
-        way === 'favour'
-          ? total((snapshot?.importsLeft ?? []).map((x) => u(x.vat)))
-          : ZERO,
-      imports:
-        way === 'favour'
-          ? u(snapshot?.imports) + u(snapshot?.importsAsked)
-          : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
+    const slips = (way === 'favour' && snapshot?.importsLeft) || [];
+    const want = [
+      ...named.map((x) => ({
+        kind: 'periods' as const,
+        period: x.period,
+        all: u(x[way]),
+        high: u(x[HIGH[way]]),
+      })),
+      {
+        kind: 'declared' as const,
+        all: sum(slips.map((x) => u(x.vat))),
+        high: sum(slips.map((x) => u(x.high))),
+      },
+      {
+        kind: 'imports' as const,
+        all:
+          way === 'favour'
+            ? u(snapshot?.imports) + u(snapshot?.importsAsked)
+            : u(snapshot?.importsBack) + u(snapshot?.importsBackAsked),
+        high: way === 'favour' ? u(snapshot?.importsHigh) : ZERO,
+      },
+    ].map((x) => ({ ...x, sure: x.all - least(x.all, x.high), had: ZERO }));
+    const of = (kind: Kind) => want.filter((x) => x.kind === kind);
+    const exact = of('declared').some((x) => x.all > ZERO)
+      ? KINDS.filter((k) => sum(of(k).map((x) => x.sure)) === room)
+      : [];
+    const its = exact.length === 1 ? of(exact[0]) : want;
+    const take = (x: typeof want[number], upTo: Units) => {
+      const more = least(room, upTo - x.had);
+      x.had += more;
+      room -= more;
     };
-    const kinds = ['periods', 'declared', 'imports'] as const;
-    const exact =
-      sums.declared > ZERO ? kinds.filter((k) => sums[k] === room) : [];
-    const take = (kind: typeof kinds[number], all: Units) => {
-      const skip = exact.length === 1 && exact[0] !== kind;
-      const had = skip ? ZERO : least(room, all);
-      room -= had;
-      return { all, had };
-    };
+    for (const x of its) take(x, x.sure);
+    for (const x of its) take(x, x.all);
     const periods = new Map(
-      named.map((x) => [x.period, take('periods', u(x[way]))])
+      want.flatMap((x) => (x.kind === 'periods' ? [[x.period, x]] : []))
     );
-    const declared = take('declared', sums.declared);
-    const imports = take('imports', sums.imports);
+    const [declared] = of('declared');
+    const [imports] = of('imports');
     // What nothing named explains is of the slips that were asked about.
     const asked =
       way === 'favour' ? least(room, u(snapshot?.slipsAsked)) : ZERO;
@@ -549,6 +572,10 @@ function told(filed: Pick<FiledReturn, 'last'>) {
       periods,
       declared,
       imports: { all: imports.all + asked, had: imports.had + asked },
+      /** Of these, of imports without a declaration. */
+      others: imports.had,
+      /** Of nothing that Pacioli named. */
+      above: room - asked,
     };
   };
   return { favour: of('favour'), against: of('against') };
@@ -627,13 +654,22 @@ export function importsFiled(filed: FiledReturn, all: FiledReturns): Units {
   const { more, back } = importsMoved(filed, all);
   return lineOr0(filed.last, '24a') + more - back;
 }
-/** The part in [38], and the part in [37]. */
+/**
+ * The part in [38], and the part in [37]; and of the first, what was named for
+ * imports without a declaration, and what [38] has that wasn't named at all.
+ */
 export function importsMoved(filed: FiledReturn, all: FiledReturns) {
   const { favour, against } = importsIn(filed);
+  const { others, above: higher } = told(filed).favour;
   const twice = movedTwice(all).filter((x) => x.by.period === filed.period);
   const of = (way: Way) =>
     sum(twice.filter((x) => x.way === way).map((x) => x.amount));
-  return { more: favour - of('favour'), back: against - of('against') };
+  return {
+    more: favour - of('favour'),
+    back: against - of('against'),
+    moreOthers: others,
+    higher: filed.last.snapshot && higher >= ROUNDING ? higher : ZERO,
+  };
 }
 
 /** The last return before a day that filed only a part of what it was told. */
@@ -661,9 +697,88 @@ function resetAfter(records: FiledReturn[], to: string) {
   return x
     ? {
         period: x.period,
+        from: x.from,
         ...x.base,
       }
     : null;
+}
+
+/** Less than this is rounding, in đồng. */
+const ROUNDING = parseUnits(1000) ?? ZERO;
+
+/** Finds what an amount of a period can be on already; undefined: nothing. */
+export type Higher = (
+  way: Way,
+  of: { from: string; to: string },
+  amount: Units
+) => High | undefined;
+
+/**
+ * A return has corrections of the periods before its own only. And one before
+ * a [22] from the books goes on nowhere: what it had more isn't in that [22].
+ */
+export function higherOf(filed: FiledReturns): Higher {
+  const records = recordsOf(filed);
+  const named = new Set<string>();
+  const all = filed.all.flatMap((x) => {
+    const by = x.last.snapshot ? told(x) : null;
+    return WAYS.map((way) => ({ x, way, amount: by?.[way].above ?? ZERO }));
+  });
+  return (way, of, amount) => {
+    if (amount <= ZERO) return undefined;
+    const reset = resetAfter(records, of.to)?.from ?? '';
+    const its = all.filter(
+      (y) =>
+        y.way === way &&
+        y.amount >= ROUNDING &&
+        y.x.from > of.from &&
+        y.x.from >= reset
+    );
+    if (!its.length) return undefined;
+    const fits = least(amount, sum(its.map((y) => y.amount)));
+    const keys = its.map((y) => `${way} ${y.x.period}`);
+    const again = keys.some((k) => named.has(k));
+    for (const k of keys) named.add(k);
+    return {
+      way,
+      records: its.map((y) => ({ period: y.x.period, amount: y.amount })),
+      fits,
+      rest: amount - fits,
+      again,
+    };
+  };
+}
+
+/** Of a period's causes, what a filed return can have already. */
+async function withHigher(
+  fyo: Fyo,
+  filed: FiledReturns,
+  of: { from: string; to: string },
+  later: FiledLater,
+  books: VatBooks
+): Promise<FiledLater> {
+  if (!books.higher) return later;
+  for (const c of later.causes) {
+    const high = books.higher(c.way, of, c.amount);
+    if (!high) continue;
+    c.high = high;
+    // Recorded again, it takes in all that was entered up to its last day.
+    const [one, ...more] = high.records;
+    const record = filed.all.find((x) => x.period === one.period);
+    if (more.length || later.causes.length > 1) continue;
+    if (!record || record.rows.length > 1 || u(record.last.snapshot?.car37))
+      continue;
+    const since = await enteredBetween(
+      fyo,
+      { from: '', to: record.to },
+      record.last.ledgerUpTo,
+      NOW,
+      books
+    );
+    if (since.every((x) => later.documents.includes(x.name)))
+      high.end = record.period;
+  }
+  return later;
 }
 
 function takenBy(
@@ -889,7 +1004,7 @@ export async function laterOf(
       if (theirs === entered.favour) c.theirs = c.amount;
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
-  const later: FiledLater = { ...base, ...left };
+  const later = await withHigher(fyo, filed, one, { ...base, ...left }, books);
   const any =
     left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
@@ -949,16 +1064,24 @@ async function unrecordedLater(
           { root: 0, less: ZERO }
         );
         if (left.causes.length || since.noDong)
-          out.push({
-            period: key,
-            other: ZERO,
-            documents: since.documents,
-            lines: [],
-            v43: { first: ZERO, last: ZERO },
-            unrecorded: next.period,
-            ...(since.noDong ? { noDong: since.noDong } : {}),
-            ...left,
-          });
+          out.push(
+            await withHigher(
+              fyo,
+              filed,
+              { from: start, to: end },
+              {
+                period: key,
+                other: ZERO,
+                documents: since.documents,
+                lines: [],
+                v43: { first: ZERO, last: ZERO },
+                unrecorded: next.period,
+                ...(since.noDong ? { noDong: since.noDong } : {}),
+                ...left,
+              },
+              books
+            )
+          );
       }
     }
     from = addDays(next.to, 1);

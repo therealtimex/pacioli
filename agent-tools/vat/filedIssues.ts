@@ -5,13 +5,20 @@
  */
 import { formatUnits, Units, ZERO } from '../decimal';
 import { Cause, FiledLater } from './filedLater';
+import { High, highSaid } from './filedHigh';
 import {
   filedDifference,
   FiledReturn,
   FiledReturns,
   lineOr0,
 } from './filedReturns';
-import { REST, Said, saidInEnglish } from './importVatReturn';
+import {
+  NOT_DEDUCTIBLE,
+  REST,
+  restSaid,
+  Said,
+  saidInEnglish,
+} from './importVatReturn';
 
 type Words = Said['words'];
 const money = (x: Units) => formatUnits(x);
@@ -33,9 +40,9 @@ const W: Record<string, Words> = {
     pl: 'Pole [22] ma tutaj {given}, kwotę podaną do tego odczytu. Deklaracja złożona za {period} ma w polu [43] {filed}.',
   },
   books: {
-    en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is what the notices here name, VAT not paid yet or paid beyond what was due, or an entry that is on no return: if none of these is clear, ask your accountant.',
-    vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch là các khoản nêu trong những thông báo ở đây, thuế GTGT chưa nộp hoặc nộp thừa, hoặc bút toán không có trên tờ khai nào. Nếu chưa rõ là khoản nào, hãy hỏi kế toán.',
-    pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to kwoty z powiadomień poniżej, VAT jeszcze niezapłacony lub nadpłacony albo zapis, którego nie ma w żadnej deklaracji. Jeśli nie wiadomo co, zapytaj księgowego.',
+    en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is what the notices here name, VAT not paid yet or paid beyond what was due, an amount in [37] or [38] that Pacioli hadn’t named, or an entry that is on no return: if none of these is clear, ask your accountant.',
+    vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch là các khoản nêu trong những thông báo ở đây, thuế GTGT chưa nộp hoặc nộp thừa, số ở chỉ tiêu [37] hoặc [38] mà Pacioli chưa nêu, hoặc bút toán không có trên tờ khai nào. Nếu chưa rõ là khoản nào, hãy hỏi kế toán.',
+    pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to kwoty z powiadomień poniżej, VAT jeszcze niezapłacony lub nadpłacony, kwota w polu [37] lub [38], której Pacioli nie podał, albo zapis, którego nie ma w żadnej deklaracji. Jeśli nie wiadomo co, zapytaj księgowego.',
   },
   missing: {
     en: 'No filed return is recorded for {period}, so [22] comes from the books. Ask the owner to record it on the VAT return page.',
@@ -246,8 +253,130 @@ export const leftOutIssues = (leftOut: FiledReturns['leftOut']): FiledIssue[] =>
       ]
     : [];
 
+/** The same where a filed return has more on that line than it was told. */
+const H: Record<string, Words> = {
+  favour: {
+    en: 'Entered after the return for {period} was filed: {amount} less VAT to pay for that period.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {amount}.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {amount} mniej VAT do zapłaty za ten okres.',
+  },
+  against: {
+    en: 'Entered after the return for {period} was filed: {amount} more VAT to pay for that period.',
+    vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó tăng {amount}.',
+    pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {amount} więcej VAT do zapłaty za ten okres.',
+  },
+  askFavour: {
+    en: 'Entered for {period} after the return for {record} was recorded: {amount} less VAT to pay. No return is recorded for {period}: if the one you filed then has it, it is on a return already.',
+    vi: 'Được ghi cho kỳ {period} sau khi ghi nhận tờ khai kỳ {record}: thuế GTGT phải nộp giảm {amount}. Chưa ghi nhận tờ khai nào của kỳ {period}: nếu tờ khai đã nộp khi đó có khoản này thì khoản này đã có trên tờ khai rồi.',
+    pl: 'Wprowadzono za {period} po zapisaniu deklaracji za {record}: o {amount} mniej VAT do zapłaty. Za {period} nie zapisano żadnej deklaracji: jeśli ma to deklaracja złożona wtedy, jest to już w deklaracji.',
+  },
+  askAgainst: {
+    en: 'Entered for {period} after the return for {record} was recorded: {amount} more VAT to pay. No return is recorded for {period}: if the one you filed then has it, it is on a return already.',
+    vi: 'Được ghi cho kỳ {period} sau khi ghi nhận tờ khai kỳ {record}: thuế GTGT phải nộp tăng {amount}. Chưa ghi nhận tờ khai nào của kỳ {period}: nếu tờ khai đã nộp khi đó có khoản này thì khoản này đã có trên tờ khai rồi.',
+    pl: 'Wprowadzono za {period} po zapisaniu deklaracji za {record}: o {amount} więcej VAT do zapłaty. Za {period} nie zapisano żadnej deklaracji: jeśli ma to deklaracja złożona wtedy, jest to już w deklaracji.',
+  },
+  raised: {
+    en: 'The supplementary return for {period} raised the credit in [43] by {amount}. This is a preview.',
+    vi: 'Tờ khai bổ sung của kỳ {period} làm tăng số thuế chuyển kỳ sau ở chỉ tiêu [43] thêm {amount}. Đây là bản xem trước.',
+    pl: 'Korekta za {period} podniosła nadwyżkę w polu [43] o {amount}. To podgląd.',
+  },
+  lowered: {
+    en: 'The supplementary return for {period} lowered the credit in [43] by {amount}. This is a preview.',
+    vi: 'Tờ khai bổ sung của kỳ {period} làm giảm số thuế chuyển kỳ sau ở chỉ tiêu [43] đi {amount}. Đây là bản xem trước.',
+    pl: 'Korekta za {period} obniżyła nadwyżkę w polu [43] o {amount}. To podgląd.',
+  },
+  booksTooLow: {
+    en: '[22] of the return filed for {record} came from the books. By the return recorded for {period} after that, it was {amount} too low. This is a preview.',
+    vi: 'Chỉ tiêu [22] của tờ khai đã nộp kỳ {record} lấy theo sổ sách. Theo tờ khai kỳ {period} được ghi nhận sau đó, số này thiếu {amount}. Đây là bản xem trước.',
+    pl: 'Pole [22] deklaracji złożonej za {record} pochodziło z ksiąg. Według deklaracji za {period} zapisanej później było o {amount} za niskie. To podgląd.',
+  },
+  booksTooHigh: {
+    en: '[22] of the return filed for {record} came from the books. By the return recorded for {period} after that, it was {amount} too high. This is a preview.',
+    vi: 'Chỉ tiêu [22] của tờ khai đã nộp kỳ {record} lấy theo sổ sách. Theo tờ khai kỳ {period} được ghi nhận sau đó, số này thừa {amount}. Đây là bản xem trước.',
+    pl: 'Pole [22] deklaracji złożonej za {record} pochodziło z ksiąg. Według deklaracji za {period} zapisanej później było o {amount} za wysokie. To podgląd.',
+  },
+  goneFrom37: {
+    en: '[37] of the return filed for {record} has {amount} for {period} that the books don’t have any more.',
+    vi: 'Chỉ tiêu [37] của tờ khai đã nộp kỳ {record} có {amount} của kỳ {period} mà sổ sách không còn nữa.',
+    pl: 'Pole [37] deklaracji złożonej za {record} ma {amount} za {period}, czego w księgach już nie ma.',
+  },
+  twice37: {
+    en: '{amount} for {period} was given back twice: in [37] of the return filed for {record}, and in the return recorded for {period} after that.',
+    vi: '{amount} của kỳ {period} đã bị điều chỉnh giảm hai lần: ở chỉ tiêu [37] của tờ khai đã nộp kỳ {record}, và trong tờ khai kỳ {period} được ghi nhận sau đó.',
+    pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później.',
+  },
+};
+
+/** What the amount is, and then what a filed return can have of it already. */
+function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
+  const { period } = x;
+  const { amount } = c;
+  const record = c.record ?? '';
+  const up = c.way === 'favour';
+  const then = up ? 'then38' : 'then37';
+  switch (c.kind) {
+    case 'rest':
+      return [
+        ...restSaid(c.way, {
+          period: record,
+          all: c.all ?? ZERO,
+          had: c.had ?? ZERO,
+          open: amount,
+        }),
+        ...highSaid(high, up ? then : 'thenAsk'),
+        ...(up ? [said(NOT_DEDUCTIBLE, {})] : []),
+      ];
+    case 'gone':
+    case 'twice': {
+      const by =
+        c.kind === 'gone'
+          ? [H.goneFrom37, W.goneFrom38]
+          : [H.twice37, W.twice38];
+      const credit = (c.credit ?? ZERO) >= amount;
+      return [
+        said(up ? by[0] : by[1], { period, record }, { amount }),
+        ...highSaid(
+          high,
+          up ? then : credit ? 'thenCredit' : 'thenTooLow',
+          record
+        ),
+      ];
+    }
+    case 'supplementary':
+      return [
+        c.record
+          ? said(
+              up ? H.booksTooLow : H.booksTooHigh,
+              { period, record },
+              { amount }
+            )
+          : said(up ? H.raised : H.lowered, { period }, { amount }),
+        ...highSaid(high, then),
+      ];
+    case 'entered':
+      return x.unrecorded
+        ? [
+            said(
+              up ? H.askFavour : H.askAgainst,
+              { period, record: x.unrecorded },
+              { amount }
+            ),
+            ...highSaid(high, up ? then : 'thenOwn', period),
+          ]
+        : [
+            said(H[c.way], { period }, { amount }),
+            ...highSaid(
+              high,
+              up ? then : x.v43.last >= amount ? 'thenCredit' : 'thenTooLow',
+              period
+            ),
+          ];
+  }
+}
+
 /** Why an amount is named, in its own sentence. */
 function causeSaid(x: FiledLater, c: Cause): Said[] {
+  if (c.high) return causeWithHigh(x, c, c.high);
   const { period } = x;
   const { amount, way } = c;
   const record = c.record ?? '';
@@ -304,6 +433,26 @@ function causeSaid(x: FiledLater, c: Cause): Said[] {
   }
 }
 
+/** For the agent: what can have an amount of a period already. */
+const higherIn = (x: FiledLater) => {
+  const all = x.causes.flatMap(({ high }) =>
+    (high?.records ?? []).map((r) => ({
+      line: high?.way === 'favour' ? '38' : '37',
+      period: r.period,
+      amount: money(r.amount),
+    }))
+  );
+  if (!all.length) return {};
+  const askedOf = (way: 'favour' | 'against') => {
+    const asked = x.causes.reduce(
+      (n, { high }) => (high?.way === way ? n + high.fits : n),
+      ZERO
+    );
+    return asked > ZERO ? { [`${way}High`]: money(asked) } : {};
+  };
+  return { filedHigher: all, ...askedOf('favour'), ...askedOf('against') };
+};
+
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {
   if (!later.length) return [];
@@ -358,6 +507,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         ...(x.unread ? { unread: true } : {}),
         ...(x.unrecorded ? { recordedAfter: x.unrecorded } : {}),
         ...(x.noDong ? { noDong: x.noDong } : {}),
+        ...higherIn(x),
       })),
     }),
   ];

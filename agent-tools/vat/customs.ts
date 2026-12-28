@@ -10,7 +10,13 @@
 import type { Fyo } from 'fyo';
 import { filingPeriodStart } from '../contractorTax';
 import { above, least } from '../contractorTaxPaid';
-import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import {
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  ZERO,
+} from '../decimal';
 import { vatPeriod } from '../tools/taxPeriod';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { companyTodaySync } from 'models/companyTimeZone';
@@ -347,6 +353,21 @@ const answersOf = (declarations: Declaration[], said: SlipAnswer[]) => {
   );
 };
 
+/** The slips that a return was told of, but for what it only asked about. */
+function toldOf(
+  declarations: Declaration[],
+  { last: { snapshot } }: FiledReturn
+): Pick<FiledImports, 'told'> {
+  if (!snapshot) return {};
+  const left = (snapshot.importsLeft ?? []).map(({ slip, vat, high }) => ({
+    slip,
+    vat: formatUnits(
+      (parseUnits(vat) ?? ZERO) - (parseUnits(high ?? 0) ?? ZERO)
+    ),
+  }));
+  return { told: answersOf(declarations, left) };
+}
+
 /** Null where no import has been declared: nothing is read differently. */
 export async function customsOf(
   fyo: Fyo,
@@ -401,6 +422,7 @@ export async function customsOf(
       claimed: filedLine(f.last, '24a'),
       ...saidOf(declarations, f),
       others: importVatIn(others, f.from, f.to).amount,
+      ...toldOf(declarations, f),
       ...importsMoved(f, {
         all: by.filed,
         own: again ?? undefined,

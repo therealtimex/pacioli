@@ -50,7 +50,17 @@ export interface FiledSnapshot {
   /** By line, and the contractors' part of [24] (filedLater.ts). */
   lines: Record<string, string>;
   /** What the return named then as in no filed return, by filed period. */
-  named: { period: string; favour: string; against: string }[];
+  named: {
+    period: string;
+    favour: string;
+    against: string;
+    /**
+     * As much of these as it only asked about: a filed return can have had it
+     * already (filedHigh.ts). Not in records of before that was asked.
+     */
+    favourHigh?: string;
+    againstHigh?: string;
+  }[];
   /** VAT on imports that it named as in no return, for [38]. */
   imports: string;
   /**
@@ -59,8 +69,10 @@ export interface FiledSnapshot {
    */
   importsAsked?: string;
   importsBackAsked?: string;
+  /** Of `imports`, the same as `favourHigh`. */
+  importsHigh?: string;
   /** Slips of declared imports that it named as left out, for [38]; by paper. */
-  importsLeft?: { slip: string; vat: string }[];
+  importsLeft?: { slip: string; vat: string; high?: string }[];
   /** The same, of slips that Pacioli couldn't tell the return of. */
   slipsAsked?: string;
   /**
