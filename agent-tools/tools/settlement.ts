@@ -374,7 +374,7 @@ export const createDraftSettlementTool: WriteTool = {
       const full =
         given === null ||
         (given > ZERO && paysInFull(fyo, fyo.pesa(inv.amount!), open));
-      const amount = full ? outstanding : given!;
+      const amount = full ? outstanding : given;
       if (amount <= ZERO) {
         add('.amount', 'must be more than 0');
         continue;
