@@ -14,7 +14,10 @@ import {
   PAYS_TOO_MUCH,
   RATES_WITH_OLD_PAYMENTS,
 } from '../gallery/sample/foreignPaidBefore';
-import { PAID_TWICE } from '../gallery/sample/foreignPaidTwice';
+import {
+  A_LITTLE_TOO_MUCH,
+  PAID_TWICE,
+} from '../gallery/sample/foreignPaidTwice';
 import {
   byHandLines,
   firstLine,
@@ -64,7 +67,11 @@ test('432: a payment above what is left, a rounding, and rates', async (t) => {
 
   const { text, links } = await show(RATES_WITH_OLD_PAYMENTS);
   t.ok(text.includes('For the first time in the rates'), text);
-  t.ok(/96,345.VND of loss is right\. This books 6,311.VND of gain/.test(text));
+  t.ok(
+    /96,345.VND of loss is right\. This books 6,311.VND of exchange gain/.test(
+      text
+    )
+  );
   t.ok(text.includes('SINV-1004 is paid.'), 'the one that is paid');
   t.ok(text.includes('What PAY-1004 paid belongs in the year'), 'and when');
   t.ok(text.includes('booked in 2025 and are put right in 2026'), 'two years');
@@ -147,11 +154,23 @@ test('432: Month end names what may have been paid twice', async (t) => {
   const { text, links } = await shown(load('ForeignPaidTwiceNotice'), {
     list: PAID_TWICE,
   });
-  t.ok(text.includes('may have been paid twice: 2'), text);
+  t.ok(text.includes('may have been paid twice: 3'), text);
   t.ok(/JV-1012 paid 256\.64.USD again/.test(text), 'all of it before');
   t.ok(/That is about 51\.93.USD too much/.test(text), 'a part before');
   t.ok(links.includes('PAY-1006') && links.includes('JV-1013'), 'to open');
   t.ok(text.includes('Check your bank statement'), 'what to do');
+  t.ok(/192\.48.USD, without the 64\.16.USD that was sent back/.test(text));
+  t.ok(text.includes('was about 32,080 VND for 1 USD'), 'or the rate');
+
+  const own = async (list: object) =>
+    (await shown(load('ForeignPaidTwiceNotice'), { list, onInvoice: true }))
+      .text;
+  const little = await own(A_LITTLE_TOO_MUCH);
+  t.ok(little.includes('27,716 VND for 1 USD, and not 25,000'), little);
+  t.notOk(little.includes('paid twice'), 'a little: only a note');
+  t.notOk(little.includes('Check your bank'));
+  const much = await own({ count: 1, invoices: [PAID_TWICE.invoices[1]] });
+  t.ok(much.includes('This invoice may have been paid twice'), much);
 });
 
 test('432: every sentence in every language, with its figures', (t) => {

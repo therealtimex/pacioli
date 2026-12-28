@@ -9463,6 +9463,12 @@ export default language({
       '{invoice} comes to {total}. Frappe Books recorded {payments}, which paid all of it, and {entries} paid {paid} again.',
     'close.paidTwice.part':
       '{invoice} comes to {total}. Frappe Books recorded {payments}, about {old} at the invoice’s own rate, and {entries} paid {paid}. That is about {tooMuch} too much.',
+    'close.paidTwice.titleOne':
+      'This invoice may have been paid twice',
+    'close.paidTwice.lessSentBack':
+      '{total}, without the {sentBack} that was sent back',
+    'close.paidTwice.rate':
+      'That is right only if the rate on the day of {payments} was about {needed}, and not {invoice}.',
     'close.paidTwice.next':
       'Check your bank statement, or ask the other side. If it was paid twice, agree whether the money comes back or counts for another invoice, and show this to your accountant. Pacioli changes nothing by itself.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
@@ -11850,27 +11856,27 @@ export default language({
     'foreignPaidBefore.first.open':
       '{invoice}: about {left} is open, at the invoice’s own rate.',
     'foreignPaidBefore.first.cancelled':
-      '{invoice}: {left} is open. Cancelled since: {payments}, which Frappe Books recorded on it. So it counts like any other now.',
+      '{invoice}: {left} is open. Cancelled since: {payments}, which Frappe Books recorded on it. So it counts like any other now. If that money was paid all the same, have it entered again first.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books recorded {payments} without the amount in {currency}.',
     'foreignPaidBefore.first.paid':
       '{invoice} is paid.',
     'foreignPaidBefore.first.counted.gain':
-      'The rates of {dates} counted all {counted} as open, {amount} of gain.',
+      'The rates of {dates} counted all {counted} as open, {amount} of exchange gain.',
     'foreignPaidBefore.first.counted.loss':
-      'The rates of {dates} counted all {counted} as open, {amount} of loss.',
+      'The rates of {dates} counted all {counted} as open, {amount} of exchange loss.',
     'foreignPaidBefore.first.still.gain':
       '{amount} of gain from the rates of {dates} is still in the books.',
     'foreignPaidBefore.first.still.loss':
       '{amount} of loss from the rates of {dates} is still in the books.',
     'foreignPaidBefore.first.right.gain':
-      '{amount} of gain is right.',
+      'On {on}, {amount} of gain is right.',
     'foreignPaidBefore.first.right.loss':
-      '{amount} of loss is right.',
+      'On {on}, {amount} of loss is right.',
     'foreignPaidBefore.first.books.gain':
-      'This books {amount} of gain.',
+      'This books {amount} of exchange gain.',
     'foreignPaidBefore.first.books.loss':
-      'This books {amount} of loss.',
+      'This books {amount} of exchange loss.',
     'foreignPaidBefore.first.years':
       'The earlier rates were booked in {booked} and are put right in {now}. If {booked} isn’t closed or filed, ask your accountant whether to correct it there.',
     'foreignPaidBefore.first.after':
@@ -11880,7 +11886,7 @@ export default language({
     'foreignPaidBefore.byHand.none':
       'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: one on another account or without a party isn’t found.',
     'foreignPaidBefore.byHand.before':
-      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, on the day after it: else it counts twice.',
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, with what moved it on to income or expense, on the day after it or on the first open day before these rates: else it counts twice.',
     'foreignPaidBefore.byHand.sameDay':
       '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, or don’t post rates for that day: else it counts twice.',
     'foreignPaidBefore.byHand.sameDayBack':

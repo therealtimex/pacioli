@@ -436,13 +436,17 @@ export interface ForeignPaidTwiceList {
     name: string;
     party: string;
     currency: string;
+    /** Less its credit notes; `sentBack`: what these took off. */
     total: string;
+    sentBack?: string;
     payments: string[];
     old: string;
     entries: string[];
     paid: string;
     tooMuch: string;
     exact: boolean;
+    /** The rate on the day of `payments` that would make it right. */
+    rates?: { invoice: string; needed: string };
   }[];
 }
 

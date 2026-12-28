@@ -622,6 +622,73 @@ test('Month end names one that was paid again in Pacioli', async (t) => {
   );
   await write('cancel_document', { schemaName: ENTRY, name: entries[2] });
   t.notOk((await listed()).has(inFull), 'cancelled: not named any more');
+
+  // On its own page also a little too much, with the rate that explains it.
+  const page = async (schemaName: string, name: string) =>
+    (
+      await http(handleViewRequest, {
+        route: 'document',
+        params: { schemaName, name },
+      })
+    ).document.foreignPaidTwice as Any;
+  t.equal((await page(SALE, all)).tooMuch, '52.00', 'the same there');
+  t.notOk((await page(SALE, all)).rates, 'nothing was left for it');
+  const slight = await page(SALE, little);
+  t.equal(slight.tooMuch, '0.36');
+  // 1,300,000 for the 51.64 USD that 205.00 leaves of 256.64.
+  t.deepEqual(slight.rates, { invoice: '25000', needed: '25174' });
+  t.notOk(await page(BILL, inFull), 'nothing: nothing there');
+});
+
+test('goods that were sent back aren’t a second payment', async (t) => {
+  const listed = async (name: string) =>
+    (
+      ((
+        await read('get_period_close_check', {
+          fromDate: '2026-01-01',
+          toDate: '2026-12-31',
+        })
+      ).foreignPaidTwice?.invoices ?? []) as Any[]
+    ).find((x) => x.name === name);
+  const sendBack = async (schemaName: string, name: string, part: number) => {
+    const { name: note } = await write('create_draft_credit_note', {
+      invoiceType: schemaName,
+      invoice: name,
+      date: '2026-11-12',
+      returnReason: 'sent back',
+      ...(part < 1
+        ? { lines: [{ item: 'Service', line: 1, quantity: part }] }
+        : {}),
+    });
+    await post(schemaName, note);
+  };
+  for (const schemaName of [SALE, BILL]) {
+    for (const [part, old] of [
+      [1, 6416000],
+      [0.25, 6416000],
+      [0.25, 4812000],
+      [0.75, 3208000],
+    ]) {
+      const name = await invoice(schemaName);
+      await sendBack(schemaName, name, part);
+      await oldPayment([{ schemaName, name, amount: old }]);
+      t.notOk(await listed(name), `${schemaName}: ${part} back, ${old} paid`);
+    }
+    // A note and a second payment: only what was paid again.
+    for (const [old, usd, tooMuch] of [
+      [6416000, '64.16', '64.16'],
+      [3208000, '192.48', '128.32'],
+    ] as const) {
+      const name = await invoice(schemaName);
+      await sendBack(schemaName, name, 0.25);
+      const { name: entry } = (await draft(schemaName, name, usd)).journalEntry;
+      await post(ENTRY, entry);
+      await oldPayment([{ schemaName, name, amount: old }]);
+      const { total, sentBack, entries, ...x } = (await listed(name)) ?? {};
+      t.deepEqual([total, sentBack], ['192.48', '64.16'], 'less the note');
+      t.deepEqual([entries, x.paid, x.tooMuch], [[entry], usd, tooMuch]);
+    }
+  }
 });
 
 test('paid in full: what earlier rates left goes, however little', async (t) => {
@@ -956,6 +1023,14 @@ test('an approval from when more was left is asked for again, once', async (t) =
   await approve(ENTRY, two);
   await submit(ENTRY, two);
   t.equal(await fyo.getValue(ENTRY, two, 'submitted'), true, 'and posts');
+
+  // Another was posted since, but it still pays less than is left.
+  const { name: fits } = await paid(BILL, 1300000);
+  const fitting = await drafted(BILL, fits, '100');
+  await approve(ENTRY, fitting);
+  await post(ENTRY, await drafted(BILL, fits, '50'));
+  await submit(ENTRY, fitting);
+  t.equal(await fyo.getValue(ENTRY, fitting, 'submitted'), true, 'it fits');
 
   // Approved with the warning, and nothing since: no second question.
   const { name: known } = await paid(SALE, 1300000);

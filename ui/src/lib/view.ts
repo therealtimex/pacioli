@@ -1384,6 +1384,8 @@ export interface ForeignPaidBefore {
     gain?: string;
     /** With `earlier`: what is right in all. */
     right?: string;
+    /** With `right`: the day of these rates. */
+    on?: string;
     /** What rates posted before booked, taking all of it for open. */
     earlier?: {
       dates: string[];

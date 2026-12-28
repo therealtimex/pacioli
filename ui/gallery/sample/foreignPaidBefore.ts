@@ -53,6 +53,7 @@ export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
       owed: '192.69',
       gain: '6311',
       right: '-96345',
+      on: '2026-12-31',
       earlier: {
         dates: ['2026-11-30'],
         gain: '-102656',
@@ -70,6 +71,7 @@ export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
       owed: '0.00',
       gain: '-128320',
       right: '0',
+      on: '2026-12-31',
       earlier: {
         dates: ['2026-11-30'],
         gain: '128320',
@@ -87,6 +89,7 @@ export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
       owed: '0.00',
       gain: '-40000',
       right: '0',
+      on: '2026-12-31',
       earlier: {
         dates: ['2025-12-31'],
         gain: '40000',

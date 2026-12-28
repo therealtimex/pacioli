@@ -90,7 +90,8 @@ export function firstLine(one: First, currency: string, t: T): Line {
         counted: `${amt(earlier.counted, one.currency)} ${one.currency}`,
       })
     );
-  if (one.right && !paid) lines.push(figure('right', one.right));
+  if (one.right && !paid)
+    lines.push(figure('right', one.right, { on: day(one.on ?? '') }));
   if (one.gain) lines.push(figure('books', one.gain));
   if (earlier?.years) lines.push(say('years', earlier.years));
   if (earlier?.paid === 'after') lines.push(say('after', { payments }));

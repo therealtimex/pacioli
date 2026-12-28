@@ -68,7 +68,8 @@ function firstNote(fyo: Fyo, one: First): string {
       `${name}: ${owed} ${one.currency} is open${
         gain ? `; ${result(gain)}` : ''
       }. Cancelled since: ${listed(one.payments)}, which Frappe Books ` +
-      'recorded on it. So it counts like any other now.'
+      'recorded on it. So it counts like any other now. If that money was ' +
+      'paid all the same, have it entered again first.'
     );
   if (!earlier)
     return paid
@@ -84,7 +85,8 @@ function firstNote(fyo: Fyo, one: First): string {
   const rates = `rates of ${listed(earlier.dates)}`;
   const takes = gain
     ? right && !paid
-      ? ` ${result(right)} is right, so this books ${result(gain)}.`
+      ? ` On ${String(one.on)}, ${result(right)} is right, so this books ` +
+        `${result(gain)}.`
       : ` This books ${result(gain)}.`
     : '';
   if (earlier.paid === 'before')
@@ -129,7 +131,9 @@ function byHandNote(entries: RateByHand[]): string {
         `${name} of ${date} can be a gain or loss booked by hand for ` +
         `${listed(invoices.map((i) => i.name))}. ` +
         (when === 'before'
-          ? 'If it is, have it taken back first, on the day after it: else it counts twice.'
+          ? 'If it is, have it taken back first, with what moved it on to ' +
+            'income or expense, on the day after it or on the first open day ' +
+            'before these rates: else it counts twice.'
           : `If it is, the gain or loss of this day is in your books already. ` +
             `Have that entry cancelled first${
               takenBackBy
@@ -168,6 +172,7 @@ export async function ratesViews(
     const now = await yearName(fyo, date);
     const view = {
       ...one,
+      ...(one.right ? { on: date } : {}),
       ...(one.earlier
         ? {
             earlier: {

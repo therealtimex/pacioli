@@ -9954,6 +9954,12 @@ export default language({
       '{invoice} opiewa na {total}. Frappe Books zapisał {payments} na całą kwotę, a {entries} to ponowna zapłata {paid}.',
     'close.paidTwice.part':
       '{invoice} opiewa na {total}. Frappe Books zapisał {payments}, czyli około {old} według kursu faktury, a {entries} to zapłata {paid}. To około {tooMuch} za dużo.',
+    'close.paidTwice.titleOne':
+      'Ta faktura mogła zostać zapłacona dwa razy',
+    'close.paidTwice.lessSentBack':
+      '{total}, bez zwróconych {sentBack}',
+    'close.paidTwice.rate':
+      'Zgadza się to tylko wtedy, gdy kurs w dniu {payments} wynosił około {needed}, a nie {invoice}.',
     'close.paidTwice.next':
       'Sprawdź wyciąg bankowy albo zapytaj drugą stronę. Jeśli zapłacono dwa razy, ustal, czy pieniądze wrócą, czy zostaną zaliczone na inną fakturę, i pokaż to księgowemu. Pacioli sam niczego nie zmienia.',
     'close.heldVat.title': 'Faktury, w których płatności przeniosły lub mogły przenieść błędną kwotę {tax} czekającego na zapłatę: {count}. Niczego tu nie blokuje.',
@@ -12414,7 +12420,7 @@ export default language({
     'foreignPaidBefore.first.open':
       '{invoice}: pozostało około {left} według kursu faktury.',
     'foreignPaidBefore.first.cancelled':
-      '{invoice}: pozostało {left}. Anulowano {payments} z Frappe Books, więc faktura liczy się teraz jak każda inna.',
+      '{invoice}: pozostało {left}. Anulowano {payments} z Frappe Books, więc faktura liczy się teraz jak każda inna. Jeśli te pieniądze jednak zapłacono, najpierw zleć ponowne wpisanie płatności.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books zapisał {payments} bez kwoty w {currency}.',
     'foreignPaidBefore.first.paid':
@@ -12428,9 +12434,9 @@ export default language({
     'foreignPaidBefore.first.still.loss':
       'W księgach nadal jest {amount} straty z wyceny z dnia {dates}.',
     'foreignPaidBefore.first.right.gain':
-      'Prawidłowo jest {amount} zysku.',
+      'Na dzień {on} prawidłowo jest {amount} zysku.',
     'foreignPaidBefore.first.right.loss':
-      'Prawidłowo jest {amount} straty.',
+      'Na dzień {on} prawidłowo jest {amount} straty.',
     'foreignPaidBefore.first.books.gain':
       'Ten zapis księguje {amount} zysku.',
     'foreignPaidBefore.first.books.loss':
@@ -12444,7 +12450,7 @@ export default language({
     'foreignPaidBefore.byHand.none':
       'Jeśli księgowy ręcznie zaksięgował zysk lub stratę dla tych faktur, wycena policzy to dwa razy. Pacioli nie znalazł takiego zapisu, ale nie ma pewności: zapis na innym koncie lub bez kontrahenta nie zostanie znaleziony.',
     'foreignPaidBefore.byHand.before':
-      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, najpierw zleć jego odwrócenie z datą następnego dnia po nim: inaczej liczy się to dwa razy.',
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, najpierw zleć jego odwrócenie, razem z tym, co przeniosło go na przychody lub koszty, z datą następnego dnia po nim albo pierwszego otwartego dnia przed tą wyceną: inaczej liczy się to dwa razy.',
     'foreignPaidBefore.byHand.sameDay':
       '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
     'foreignPaidBefore.byHand.sameDayBack':
