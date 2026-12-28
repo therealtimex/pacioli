@@ -271,6 +271,7 @@ for (const schemaName of [SALE, BILL]) {
     );
     t.ok(error.message.includes(`${name} is paid`), error.message);
     t.ok(error.message.includes(by), 'it names the payment');
+    t.equal(error.code, 'VALIDATION_ERROR', 'before anything is drafted');
 
     // Drafted and approved by an older version, which didn't know.
     const again = await invoice(schemaName);

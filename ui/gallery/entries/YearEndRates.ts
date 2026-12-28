@@ -1,5 +1,6 @@
 import { h } from 'vue';
 import YearEndRates from '../../src/components/YearEndRates.vue';
+import { LEFT_OUT_OF_RATES } from '../sample/foreignPaidBefore';
 import { defineEntry } from '../types';
 
 // Made-up accounts, parties and figures.
@@ -54,6 +55,23 @@ export default defineEntry({
       kind: 'default',
       label: 'Two accounts and an invoice',
       render: () => render(),
+    },
+    {
+      id: 'left-out',
+      kind: 'long',
+      label:
+        'Invoices that rates leave out, as Frappe Books recorded a payment',
+      render: () =>
+        render(
+          [],
+          [
+            ...INVOICES,
+            ...LEFT_OUT_OF_RATES.leftOut.map((leftOut) => ({
+              ...leftOut,
+              leftOut,
+            })),
+          ]
+        ),
     },
     {
       id: 'focus',
