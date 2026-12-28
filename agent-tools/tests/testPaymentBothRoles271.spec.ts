@@ -16,6 +16,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { olderSourceHash } from './olderSourceHash';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -587,6 +588,38 @@ test('an approval asked for before the correction: refused, saying why', async (
     await approveBatch(batch);
   });
   await refusedFor(t, submit(one), 'posting it from its batch');
+
+  // Issue 133: asked for by a version whose payments had no roundOff.
+  const asked = async (names: string[]) => {
+    const made = await askBatch(names);
+    for (const name of names) {
+      const [item] = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+        fields: ['name'],
+        filters: { batch: made, referenceName: name },
+      })) as Any[];
+      const sourceHash = await olderSourceHash(fyo, 'Payment', name, [
+        'roundOff',
+      ]);
+      await fyo.db.update('AgentApprovalBatchItem', {
+        name: item.name,
+        sourceHash,
+      });
+    }
+    await approveBatch(made);
+  };
+  let other = '';
+  await asOlder(async () => {
+    one = await draft('-68.00');
+    other = await draft('69.00');
+    await asked([one, other]);
+  });
+  await refusedFor(t, submit(one), 'posting it from an older batch');
+  await tool('discard_draft', { schemaName: 'Payment', name: one });
+  t.equal(
+    (await error(submit(other)))?.code,
+    'APPROVAL_REQUIRED',
+    'discarded after that refusal: its batch ends'
+  );
 
   // Edited too: then the direction isn't the whole reason.
   await asOlder(async () => {
