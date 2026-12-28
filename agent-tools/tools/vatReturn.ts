@@ -2753,13 +2753,16 @@ export const getVatReturnTool: ReadTool & {
         ...(ownRecord
           ? differsIssue(ownRecord)
           : [
-              ...carriedIssues(filed, {
-                from: p.fromDate,
-                before: periodKey(lastPeriod, dayBefore(p.fromDate)),
-                record: filedBefore,
-                given: given22,
-                books: foreignBooks ? null : fromLedger22,
-              }),
+              // Issue 419: there [22] isn't from the books; notFilled says it.
+              ...(numbers
+                ? []
+                : carriedIssues(filed, {
+                    from: p.fromDate,
+                    before: periodKey(lastPeriod, dayBefore(p.fromDate)),
+                    record: filedBefore,
+                    given: given22,
+                    books: foreignBooks ? null : fromLedger22,
+                  })),
               ...laterIssues(later),
               ...(foreignBooks
                 ? []

@@ -205,6 +205,9 @@ const fctSection = ref<InstanceType<typeof FctContractorsSection> | null>(
   null
 );
 const reloadKeeping = () => view.load({ keep: true });
+/** After an act that changes all figures: else the rest would count as old. */
+const reloadAll = () =>
+  Promise.all([view, filing, microGroup].map((x) => x.load({ keep: true })));
 useAnswerPurchase(reloadKeeping);
 
 function showChanges() {
@@ -568,7 +571,7 @@ watch(period, () => {
     <VatNumbersSection
       v-if="numbers"
       :owner="isOwnerSignIn()"
-      :reload="reloadKeeping"
+      :reload="reloadAll"
     />
     <FctContractorsSection
       v-if="ret && vatFctShown(ret)"

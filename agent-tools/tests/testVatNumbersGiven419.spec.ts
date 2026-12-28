@@ -36,6 +36,14 @@ const lines = async (period: string, more = {}) => {
     return value === null ? null : Number(value) / 1000;
   });
 };
+const issuesNow = async (): Promise<Any[]> =>
+  (
+    await read('get_tax_calendar', {
+      asOf: '2026-11-05',
+      horizon: '13weeks',
+      vatFrequency: 'monthly',
+    })
+  ).issues;
 const vat = async (vatFrequency = 'monthly'): Promise<Any[]> => {
   const r = await read('get_tax_calendar', {
     asOf: '2026-11-05',
@@ -177,6 +185,13 @@ test('the last return recorded: the next goes by it', async (t) => {
     await file('2026-06', { '43': '50000' });
     t.deepEqual(await lines('2026-07'), [50, 300, 0, 150], 'July');
     t.deepEqual(await lines('2026-08'), [null, 300, null, null], 'August not');
+    const { issues } = await read('get_vat_return', { period: '2026-08' });
+    t.deepEqual(issues, [], 'it isn’t said that its [22] is from the books');
+    const told = (await issuesNow()).find(
+      (x: Any) => x.code === 'FILED_RETURN_NOT_RECORDED'
+    );
+    t.match(told?.message, /\[22\] stays empty until it is recorded/);
+    t.doesNotMatch(told?.message, /from the books/);
     t.deepEqual(
       await calendar(),
       [

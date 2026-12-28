@@ -8,6 +8,7 @@ import {
   NUMBERS_GIVEN,
   NUMBERS_NO_METHOD,
   NUMBERS_PREVIEW,
+  NUMBERS_PREVIEW_EARLY,
   NUMBERS_PREVIEW_MORE,
   NUMBERS_TWO,
 } from '../sample/vatNumbers';
@@ -26,7 +27,7 @@ const section =
   (
     page: VatNumbersPage,
     o: {
-      act?: string[];
+      act?: (string | [string, string])[];
       owner?: boolean;
       lang?: 'vi';
       preview?: typeof NUMBERS_PREVIEW;
@@ -107,6 +108,21 @@ export default defineEntry({
       label: 'With bills whose VAT couldn’t be deducted',
       alone: true,
       render: section(NUMBERS, { act: CHECK, preview: NUMBERS_PREVIEW_MORE }),
+    },
+    {
+      id: 'check-early',
+      kind: 'other',
+      label: 'VAT in the books before the first return',
+      alone: true,
+      render: section(NUMBERS, {
+        act: [
+          ...LAST,
+          '[data-test=vat-numbers-last-none]',
+          ['[data-test=vat-numbers-period]', '2026-07'],
+          NEXT,
+        ],
+        preview: NUMBERS_PREVIEW_EARLY,
+      }),
     },
     {
       id: 'given',

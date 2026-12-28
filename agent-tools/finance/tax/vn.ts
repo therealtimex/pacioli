@@ -1823,7 +1823,15 @@ export async function vietnam(
         ans.issues.push({
           code: 'FILED_RETURN_NOT_RECORDED',
           period: open43.key,
-          message: `Pacioli has no record of the VAT return filed for ${open43.key}. So the credit that goes from it into the next one ([22]) comes from the books, not from its [43], and the VAT here goes by Pacioli's own returns. Nobody has to have missed a filing: Pacioli can't see the tax office. Ask the owner to open the VAT return for ${open43.key} and use "Record filed return".`,
+          message: `Pacioli has no record of the VAT return filed for ${
+            open43.key
+          }. ${
+            numbers
+              ? "The accounts for VAT got their numbers late, so the next return's [22] stays empty until it is recorded. The VAT here goes on by Pacioli's own returns."
+              : "So the credit that goes from it into the next one ([22]) comes from the books, not from its [43], and the VAT here goes by Pacioli's own returns."
+          } Nobody has to have missed a filing: Pacioli can't see the tax office. Ask the owner to open the VAT return for ${
+            open43.key
+          } and use "Record filed return".`,
         });
       for (const [i, m] of months.months.entries()) {
         const item = itemOf.get(m.key);

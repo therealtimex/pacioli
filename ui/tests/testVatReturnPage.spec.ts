@@ -30,6 +30,7 @@ import {
   VAT_RETURN_Q3,
   VAT_RETURN_REFUSAL,
 } from '../gallery/sample/vatReturn';
+import { NUMBERS_GIVEN, NUMBERS_PREVIEW } from '../gallery/sample/vatNumbers';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -112,6 +113,13 @@ function mocks(answer: (query: Record<string, unknown>) => unknown) {
       if (out instanceof Error) throw out;
       return out;
     },
+    // Issue 419: the card for the numbers, once they are given.
+    vatNumbers: async (_token: string, choice?: Any) => ({
+      settings: choice
+        ? { vatNumbersPreview: NUMBERS_PREVIEW }
+        : { vatNumbers: NUMBERS_GIVEN },
+    }),
+    setApprovalSettings: async () => ({ changed: true }),
   };
   return {
     'lib/build': { ...build, checkBuild: async () => false },
@@ -625,6 +633,24 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
     'given here: they can be taken back'
   );
   t.notOk(await card(() => october), 'any other company');
+  const given = await mountPage(PAGE, {
+    route: '/vat-return?period=2026-10',
+    mocks: mocks(() => ({ ...october, vatNumbersGiven: true })),
+  });
+  const press = async (id: string) => {
+    await (given.one(id) as Any).props.onClick({});
+    await settle(6);
+  };
+  await settle(6);
+  await press('vat-numbers-take-back');
+  const was = [filingReads, reads.length];
+  await press('vat-numbers-save');
+  t.deepEqual(
+    [filingReads, reads.length],
+    was.map((n) => n + 1),
+    'all of the page is read again, so nothing on it counts as old'
+  );
+  given.unmount();
 
   // No period in the address: the month just ended.
   reads = [];
