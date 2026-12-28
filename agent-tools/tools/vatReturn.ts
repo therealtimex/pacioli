@@ -47,7 +47,7 @@ import { vatNotByBank } from '../notByBank';
 import type { Fyo } from 'fyo';
 import { MICRO_GROUPS } from 'regional/vnMicro';
 import { ModelNameEnum } from 'models/types';
-import { dayBefore, vatMethodOn } from 'models/vatMethod';
+import { dayBefore, vatMethodOn, whoCannotDeductOn } from 'models/vatMethod';
 import { microSpans } from '../books/microSpans';
 import {
   OwnTaxpayer,
@@ -1498,6 +1498,10 @@ export const getVatReturnTool: ReadTool & {
       (ownRecord ?? filed.own)?.first.snapshot?.given.carriedForwardIn;
     const isFirst = numbers?.firstReturnFrom === p.fromDate;
     const creditNotKnown = !!numbers && !isFirst && !own22;
+    // No return before it that could be recorded: the direct method then.
+    const nothingBefore =
+      creditNotKnown &&
+      !!(await whoCannotDeductOn(fyo, dayBefore(p.fromDate)));
     if (numbers) st[22] = own22 ? u(own22) : ZERO;
     if (creditNotKnown)
       for (const [id, key] of [
@@ -2167,7 +2171,10 @@ export const getVatReturnTool: ReadTool & {
         ? [
             {
               ids: BY_CREDIT_BEFORE,
-              why: `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
+              ...(nothingBefore ? { nothingBefore } : {}),
+              why: nothingBefore
+                ? "The accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before this one, so there is no return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn)."
+                : `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
                 periodStart(dayBefore(p.fromDate)),
                 dayBefore(p.fromDate)
               )} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`,

@@ -50,6 +50,7 @@ export const NUMBERS: VatNumbersPage = {
   ],
   accounts: [OUTPUT, INPUT],
   given: [],
+  direct: false,
 };
 /** Two accounts for one number: none is proposed. */
 export const NUMBERS_TWO: VatNumbersPage = {
@@ -79,6 +80,7 @@ export const NUMBERS_GIVEN: VatNumbersPage = {
     number: n.number,
     account: n.proposed!,
   })),
+  direct: false,
 };
 export const NUMBERS_PREVIEW: VatNumbersPreview = {
   accounts: [
@@ -87,6 +89,7 @@ export const NUMBERS_PREVIEW: VatNumbersPreview = {
   ],
   own: null,
   intoCost: false,
+  beforeFirst: null,
   askAgain: [],
   state: 'a'.repeat(64),
 };
@@ -106,6 +109,15 @@ export const NUMBERS_PREVIEW_MORE: VatNumbersPreview = {
       ],
     },
   ],
+};
+/** VAT in the books before what the owner calls the first return. */
+export const NUMBERS_PREVIEW_EARLY: VatNumbersPreview = {
+  ...NUMBERS_PREVIEW,
+  beforeFirst: {
+    from: '2026-07-04',
+    sales: '40000000.00',
+    purchases: '7000000.00',
+  },
 };
 /** June 2026: only [43] is asked. */
 export const NUMBERS_FORM_JUNE = {

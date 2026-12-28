@@ -122,6 +122,22 @@ test('none was filed yet: the first return starts at 0', async (t) => {
   t.end();
 });
 
+test('VAT before the first return is shown, and part of the yes', async (t) => {
+  const from = async (firstReturn?: string) =>
+    (await preview({ numbers: BOTH, firstReturn })).beforeFirst;
+  const sums = (x: Any) => x && [x.from, Number(x.sales), Number(x.purchases)];
+  t.deepEqual(
+    sums(await from('2026-09')),
+    ['2026-03-05', 400_000, 1_300_000],
+    'March, July and August'
+  );
+  t.deepEqual(sums(await from('2026-07')), ['2026-03-05', 0, 700_000], 'March');
+  t.equal(await from('2026-03'), null, 'nothing before March');
+  t.equal(await from(), null, 'and only with that answer');
+  t.equal((await page()).direct, false, 'the return can be made');
+  t.end();
+});
+
 test('a quarter', async (t) => {
   const form = (await get({ numbers: BOTH, lastPeriod: '2026-Q2' })).settings
     .vatNumbersFiled;

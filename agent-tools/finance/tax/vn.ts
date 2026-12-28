@@ -28,6 +28,7 @@ import { heldTaxRows } from 'models/baseModels/Invoice/heldTaxRows';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { whoCannotDeductOn } from 'models/vatMethod';
 import { organizationTypeOn } from 'models/organizationType';
 import {
   declaredByMonth,
@@ -99,6 +100,7 @@ import {
   filedSaid,
   lineOr0,
 } from '../../vat/filedReturns';
+import { vatBeforeFirst } from '../../vat/beforeFirst';
 import { vatNumbersGiven } from '../../vat/numbersGiven';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { inDayOrder } from '../../tools/taxLedger';
@@ -1294,6 +1296,38 @@ export async function vietnam(
       const eve = filed.find((x) => x.to === dayBefore(start));
       if (eve && periods.length)
         notAsBooks += above(creditAtStart) - follow(eve);
+      // Issue 419: "none was filed yet", and the books have VAT before the
+      // first return. Named until a return of that time is recorded.
+      const first = foreign ? null : numbers?.firstReturnFrom ?? null;
+      const early =
+        first && !filed.some((x) => x.to < first)
+          ? await vatBeforeFirst(fyo, [out, ...inputs], first)
+          : null;
+      if (first && early) {
+        const until = dayBefore(first);
+        const kind = periods[0]?.kind ?? 'month';
+        ans.obligations.push(
+          obligation({
+            kind: 'VAT',
+            country: 'VN',
+            period: { from: early.from, to: until },
+            accounts: [out, inp],
+            currency,
+            layer: 1,
+            queue: 'vn-vat-before-first',
+            id: 'vn-vat-before-first',
+            label: `VAT before ${first}`,
+            amount: null,
+            basis: 'unknown',
+            method: null,
+            source: 'give_vat_account_numbers',
+            date: ruleDate(await returnDeadline(fyo, kind, until)),
+            code: 'VAT_BEFORE_FIRST_RETURN',
+            reason: `the owner said that no VAT return was filed before the one from ${first}, and the books have VAT before it: ${early.sales} on sales, ${early.purchases} on purchases. A return is due for each of those periods too, also without tax to pay. Tax can be missing, and interest runs for each day`,
+            fact: 'whether returns were filed for those periods: the Human asks the accountant soon, and records what was filed on the VAT return page',
+          })
+        );
+      }
       for (const p of periods) {
         const record = filed.find((x) => x.period === p.key);
         const ended = p.to <= asOf;
@@ -1340,6 +1374,7 @@ export async function vietnam(
               continue;
             withImports(p, null, ZERO);
             asked.again();
+            const direct = await whoCannotDeductOn(fyo, dayBefore(p.from));
             items.push(
               obligation({
                 ...base,
@@ -1351,8 +1386,15 @@ export async function vietnam(
                 source: 'get_vat_return',
                 date,
                 code: 'CREDIT_BEFORE_NOT_KNOWN',
-                reason: `the accounts for VAT got their numbers late, and no return before ${p.key} is recorded as filed, so its [22] isn't known`,
-                fact: 'the last VAT return that was filed, with its [43]: the Human records it on the VAT return page',
+                ...(direct
+                  ? {
+                      reason: `the accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before ${p.key}, so no return gives its [22]`,
+                      fact: `[22] of the return for ${p.key}, from the accountant: usually it is 0`,
+                    }
+                  : {
+                      reason: `the accounts for VAT got their numbers late, and no return before ${p.key} is recorded as filed, so its [22] isn't known`,
+                      fact: 'the last VAT return that was filed, with its [43]: the Human records it on the VAT return page',
+                    }),
               })
             );
             continue;

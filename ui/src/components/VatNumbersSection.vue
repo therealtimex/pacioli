@@ -35,6 +35,7 @@ import Card from './ui/Card.vue';
 import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
 import Label from './ui/Label.vue';
+import VatNumbersCompare from './VatNumbersCompare.vue';
 import Notice from './ui/Notice.vue';
 import Select from './ui/Select.vue';
 
@@ -326,9 +327,18 @@ const shown = computed(
           @click="takeBack"
           >{{ tn('vatNumbers.takeBack', page.given.length) }}</Button
         >
+        <!-- Open right after the yes; later still to be found. -->
+        <details :open="!!saved" data-test="vat-numbers-compare">
+          <summary class="cursor-pointer text-sm">
+            {{ t('vatNumbers.compareLater') }}
+          </summary>
+          <VatNumbersCompare now class="mt-2" />
+        </details>
       </div>
       <template v-if="missing.length">
-        <p class="text-sm">{{ t('vatNumbers.intro') }}</p>
+        <p class="text-sm" data-test="vat-numbers-intro">
+          {{ t(page.direct ? 'vatNumbers.introDirect' : 'vatNumbers.intro') }}
+        </p>
         <Button
           v-if="canChoose"
           size="sm"
@@ -401,7 +411,13 @@ const shown = computed(
                   : tn('vatNumbers.bills', lookOf(chosen[n.number])!.purchases)
               }}
             </p>
-            <template v-if="lookOf(chosen[n.number])!.others.length">
+            <p
+              v-if="!lookOf(chosen[n.number])!.others.length"
+              class="font-medium"
+            >
+              {{ t('vatNumbers.allVatOnly') }}
+            </p>
+            <template v-else>
               <p>{{ t('vatNumbers.others') }}</p>
               <ul class="list-disc pl-5 tabular-nums">
                 <li v-for="o in lookOf(chosen[n.number])!.others" :key="o.year">
@@ -610,6 +626,18 @@ const shown = computed(
         }}
       </p>
       <p v-if="lastWords" data-test="vat-numbers-return">{{ lastWords }}</p>
+      <Notice
+        v-if="preview.beforeFirst"
+        level="attention"
+        data-test="vat-numbers-before-first"
+        >{{
+          t('vatNumbers.beforeFirst', {
+            period: name(body?.firstReturn ?? ''),
+            sales: money(preview.beforeFirst.sales),
+            bills: money(preview.beforeFirst.purchases),
+          })
+        }}</Notice
+      >
       <p v-if="body?.takeBack" data-test="vat-numbers-record-stays">
         {{ t('vatNumbers.recordStays') }}
       </p>
@@ -661,19 +689,7 @@ const shown = computed(
         {{ t('vatNumbers.liability', { account: inLiabilities }) }}
       </p>
       <!-- Taken back, there is no return left to compare with. -->
-      <Notice
-        v-if="!body?.takeBack"
-        level="attention"
-        data-test="vat-numbers-filed-months"
-      >
-        <p class="font-medium">{{ t('vatNumbers.filedMonths') }}</p>
-        <p class="mt-1">{{ t('vatNumbers.compare') }}</p>
-        <ul class="mt-1 list-disc pl-5">
-          <li>{{ t('vatNumbers.tooLittle') }}</li>
-          <li>{{ t('vatNumbers.tooMuch') }}</li>
-        </ul>
-        <p class="mt-1">{{ t('vatNumbers.same') }}</p>
-      </Notice>
+      <VatNumbersCompare v-if="!body?.takeBack" />
       <p v-if="!body?.takeBack">{{ t('vatNumbers.olderVersion') }}</p>
       <div class="flex flex-wrap gap-2">
         <Button :loading="busy" data-test="vat-numbers-save" @click="save">{{

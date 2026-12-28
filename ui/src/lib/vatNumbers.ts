@@ -33,6 +33,8 @@ export interface VatNumbersPage {
   accounts: VatAccountLook[];
   /** Given here, and still there: they can be taken back. */
   given: { number: VatNumber; account: string }[];
+  /** On the direct method: no return, only the lists. */
+  direct: boolean;
 }
 
 export interface VatNumbersBody {
@@ -49,6 +51,8 @@ export interface VatNumbersPreview {
   own: { '40': string; '43': string } | null;
   /** It can't deduct VAT: new bills have it in the cost with the number. */
   intoCost: boolean;
+  /** VAT in the books before what the owner calls the first return. */
+  beforeFirst: { from: string; sales: string; purchases: string } | null;
   /** Approved bills that aren't posted yet: they need another approval. */
   askAgain: string[];
   state: string;

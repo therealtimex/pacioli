@@ -36,7 +36,7 @@ const fyo = getTestFyo({
       ),
   },
 });
-const { preview, save, give } = owner(fyo);
+const { page, preview, save, give } = owner(fyo);
 
 let calls = 0;
 async function tool(name: string, input: Any): Promise<Any> {
@@ -85,6 +85,8 @@ async function approved(): Promise<string> {
   if (res.status !== 200) throw new Error(JSON.stringify(res.payload));
   return name;
 }
+const read = async (name: string, input: Any): Promise<Any> =>
+  ((await invokeAgentTool(fyo, name, input)) as Any).result;
 const postIt = (name: string) => tool('submit_document', { schemaName, name });
 /** What the bill put on the account for VAT, or null if it isn't posted. */
 async function onVatAccount(name: string): Promise<number | null> {
@@ -113,6 +115,7 @@ test('a company that can’t deduct VAT', async (t) => {
 
   const shown = await preview({ numbers: BOTH });
   t.equal(shown.intoCost, true, 'it is said');
+  t.equal((await page()).direct, true, 'and that there is no return');
   t.deepEqual(shown.askAgain, [waiting], 'and which bill needs another yes');
   const sales = { numbers: [{ number: '33311', account: OUT }] };
   t.equal((await preview(sales)).intoCost, false, 'not for 33311 alone');
@@ -153,6 +156,37 @@ test('the method is changed while the page is open', async (t) => {
   const now = await preview({ numbers: BOTH });
   t.equal(now.intoCost, true);
   t.deepEqual(now.accounts, shown.accounts, 'and only that changed');
+  t.end();
+});
+
+test('the direct method up to June: no return before July', async (t) => {
+  gate.real = false;
+  for (const [method, effectiveFrom] of [
+    ['direct', '2026-02-01'],
+    ['deduction', '2026-07-01'],
+  ])
+    t.equal(
+      (await save({ vatMethod: { method, effectiveFrom } })).status,
+      200,
+      `${method} from ${effectiveFrom}`
+    );
+  const from = async (firstReturn: string) =>
+    (await preview({ numbers: BOTH, firstReturn })).beforeFirst;
+  t.equal(await from('2026-07'), null, 'March’s bill needs no such return');
+  t.equal((await from('2026-08')).from, '2026-07-10', 'July’s documents do');
+  t.equal((await yes({ numbers: BOTH })).status, 200);
+  const { notFilled } = await read('get_vat_return', { period: '2026-07' });
+  t.equal(notFilled[0].nothingBefore, true);
+  t.match(notFilled[0].why, /question for the accountant: usually it is 0/);
+  const next = await read('get_vat_return', { period: '2026-08' });
+  t.equal(next.notFilled[0].nothingBefore, undefined, 'August has one');
+  const { unknown } = await read('get_tax_calendar', {
+    asOf: '2026-08-05',
+    horizon: '13weeks',
+    vatFrequency: 'monthly',
+  });
+  const july = unknown.find((o: Any) => o.id === 'vn-vat-2026-07');
+  t.match(july?.fact, /from the accountant: usually it is 0/, 'the calendar');
   t.end();
 });
 

@@ -73,11 +73,11 @@ export function fileNotices(
   return [
     // Issue 419: whoever has only the file sees why these lines are empty.
     ...r.notFilled
-      .filter((n) => notFilledKey(n.ids) === 'vatReturn.notFilled.22notKnown')
+      .filter((n) => n.ids[0] === '22' && n.ids.length > 1)
       .map(
         (n) =>
           `${n.ids.map((id) => `[${id}]`).join(', ')} ${t(
-            'vatReturn.notFilled.22notKnown'
+            notFilledKey(n.ids, n.nothingBefore)
           )}`
       ),
     noticeCountWords(r, t),

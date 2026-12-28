@@ -36,20 +36,23 @@ const lines = async (period: string, more = {}) => {
     return value === null ? null : Number(value) / 1000;
   });
 };
-const calendar = async (vatFrequency = 'monthly') => {
+const vat = async (vatFrequency = 'monthly'): Promise<Any[]> => {
   const r = await read('get_tax_calendar', {
     asOf: '2026-11-05',
     horizon: '13weeks',
     vatFrequency,
   });
-  return [...r.obligations, ...r.credits, ...r.unknown]
-    .filter((o: Any) => o.kind === 'VAT')
-    .map((o: Any) => [
+  return [...r.obligations, ...r.credits, ...r.unknown].filter(
+    (o: Any) => o.kind === 'VAT'
+  );
+};
+const calendar = async (vatFrequency?: string) =>
+  (await vat(vatFrequency))
+    .map((o) => [
       o.id.replace('vn-vat-', ''),
       o.amount === null ? null : Number(o.amount) / 1000,
     ])
     .sort();
-};
 const file = (period: string, figures: Any, more: Any = {}) =>
   setVatFiled(
     fyo,
@@ -262,6 +265,40 @@ test('never filed one: the first return starts from 0', async (t) => {
         ['2026-08', -200],
       ],
       'the calendar starts there'
+    );
+    t.deepEqual(
+      (await calendar()).pop(),
+      ['before-first', null],
+      'March’s VAT before it is named, without an amount'
+    );
+  });
+  await asGiven({ detail: { firstReturnFrom: '2026-09-01' } }, async () => {
+    const early = (await vat()).find((o) => o.id === 'vn-vat-before-first');
+    t.deepEqual(
+      [early.code, early.status, early.period],
+      [
+        'VAT_BEFORE_FIRST_RETURN',
+        'notSized',
+        { from: '2026-03-05', to: '2026-08-31' },
+      ],
+      'July and August too'
+    );
+    t.match(early.reason, /400,?000.* on sales, 1,?300,?000.* on purchases/);
+    const own = { '40': '0', '43': '100000' };
+    await file('2026-08', own, {
+      carriedForwardIn: '0',
+      shown: own,
+      filedOn: '2026-09-20',
+    });
+    t.notOk(
+      (await vat()).some((o) => o.id === 'vn-vat-before-first'),
+      'no longer, once a return of that time is recorded'
+    );
+  });
+  await asGiven({ detail: { firstReturnFrom: '2026-01-01' } }, async () => {
+    t.notOk(
+      (await vat()).some((o) => o.id === 'vn-vat-before-first'),
+      'nothing before it, nothing said'
     );
   });
   t.end();

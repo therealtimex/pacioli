@@ -40,6 +40,7 @@ import {
   TAKE_BACK_VAT_NUMBERS,
   vatNumbersGiven,
 } from './numbersGiven';
+import { VatBeforeFirst, vatBeforeFirst } from './beforeFirst';
 import { setVatFiled, vatFiledInput, vatFiledPage } from './setVatFiled';
 
 const KEY = 'vatNumbers';
@@ -278,7 +279,7 @@ async function whyNot(
 export async function vatNumbersPage(fyo: Fyo) {
   const cannot = await whyNot(fyo);
   if (cannot?.reason === 'NOT_VIETNAM')
-    return { cannot, numbers: [], accounts: [], given: [] };
+    return { cannot, numbers: [], accounts: [], given: [], direct: false };
   const accounts = await accountsOf(fyo);
   const taxed = new Set(
     (
@@ -307,7 +308,15 @@ export async function vatNumbersPage(fyo: Fyo) {
       ),
     });
   }
-  return { cannot, numbers, accounts: looks, given: await stillGiven(fyo) };
+  return {
+    cannot,
+    numbers,
+    accounts: looks,
+    given: await stillGiven(fyo),
+    /** On the direct method: with the numbers only the lists can be made. */
+    direct:
+      (await whoCannotDeductOn(fyo, await companyToday(fyo)))?.who === 'direct',
+  };
 }
 
 /** The numbers that this gave and that the accounts still have. */
@@ -410,7 +419,7 @@ async function look(fyo: Fyo, input: VatNumbersInput): Promise<Chosen[]> {
       throw refuse(
         'numbers',
         'BOTH_SIDES',
-        `${name} has VAT on sales and on purchases, and an account can have one number only. Use two new accounts with the numbers 33311 and 1331, and two new tax templates, from the first day of a month. On the day before, the accountant moves [43] of the last filed return, or the tax still owed, from ${name} to them.`
+        `${name} has VAT on sales and on purchases, and an account can have one number only. Use two new accounts with the numbers 33311 and 1331, and two new tax templates, from the first day of a month, or of a quarter if the company files by the quarter. Once the return for the period before that is filed, the accountant moves the credit in its [43] from ${name} to the new 1331, or the tax it has to pay to the new 33311, dated the last day of that period.`
       );
     if (wrong || !(its.sales + its.purchases))
       throw refuse(
@@ -507,7 +516,32 @@ const askedAgain = async (fyo: Fyo, chosen: Chosen[]) => {
     .map((d) => d.name);
 };
 
-const stateOf = (chosen: Chosen[], input: VatNumbersInput, cost: boolean) =>
+/** What the yes brings beside the numbers themselves. */
+interface Brings {
+  cost: boolean;
+  /** VAT before the return that the owner calls the first. */
+  beforeFirst: VatBeforeFirst | null;
+}
+async function bringsOf(
+  fyo: Fyo,
+  chosen: Chosen[],
+  input: VatNumbersInput
+): Promise<Brings> {
+  const first = firstFrom(input);
+  // With the account that has the other number already.
+  const accounts = [
+    ...chosen.map((c) => c.account.name),
+    ...(await accountsOf(fyo))
+      .filter((a) => VAT_NUMBERS.some((n) => n === a.number))
+      .map((a) => a.name),
+  ];
+  return {
+    cost: await costRule(fyo, chosen),
+    beforeFirst: first ? await vatBeforeFirst(fyo, accounts, first) : null,
+  };
+}
+
+const stateOf = (chosen: Chosen[], input: VatNumbersInput, brings: Brings) =>
   createHash('sha256')
     .update(
       JSON.stringify([
@@ -515,7 +549,7 @@ const stateOf = (chosen: Chosen[], input: VatNumbersInput, cost: boolean) =>
         chosen.map((c) => [c.number, c.look, c.replaces]),
         input.lastReturn ?? null,
         input.firstReturn ?? null,
-        cost,
+        brings,
       ])
     )
     .digest('hex');
@@ -559,6 +593,7 @@ async function write(
   fyo: Fyo,
   chosen: Chosen[],
   input: VatNumbersInput,
+  brings: Brings,
   who: Who
 ) {
   const firstReturnFrom = firstFrom(input);
@@ -582,7 +617,7 @@ async function write(
     ...(firstReturnFrom ? { firstReturnFrom } : {}),
     // One yes, two rows: this one names the other.
     ...(filed ? { filedReturn: filed.actionId, period: filed.period } : {}),
-    state: stateOf(chosen, input, await costRule(fyo, chosen)),
+    state: stateOf(chosen, input, brings),
   };
   const action = input.takeBack ? TAKE_BACK_VAT_NUMBERS : GIVE_VAT_NUMBERS;
   const actionId = await recordApproverAction(
@@ -661,13 +696,13 @@ async function lastReturnPage(
  */
 export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
   const chosen = await look(fyo, input);
-  const cost = await costRule(fyo, chosen);
+  const brings = await bringsOf(fyo, chosen, input);
   /** Pacioli's [40] and [43] beside the filed ones, if others than shown. */
   let own: unknown = null;
   let filedWords: string | null = null;
   try {
     await withDbTransaction(fyo, async () => {
-      const { filed } = await write(fyo, chosen, input, {
+      const { filed } = await write(fyo, chosen, input, brings, {
         approverId: 'preview',
         approverKind: 'human',
         reason: 'preview',
@@ -689,10 +724,11 @@ export async function vatNumbersPreview(fyo: Fyo, input: VatNumbersInput) {
     own,
     filedWords,
     /** The VAT of new bills goes into the cost, or no longer does. */
-    intoCost: cost,
+    intoCost: brings.cost,
+    beforeFirst: brings.beforeFirst,
     /** Approved, not posted: they post otherwise then, so they are refused. */
-    askAgain: cost ? await askedAgain(fyo, chosen) : [],
-    state: stateOf(chosen, input, cost),
+    askAgain: brings.cost ? await askedAgain(fyo, chosen) : [],
+    state: stateOf(chosen, input, brings),
   };
 }
 
@@ -712,14 +748,15 @@ export async function giveVatNumbers(
   return withDbTransaction(fyo, async () => {
     stillOwner();
     const chosen = await look(fyo, input);
-    if (input.state !== stateOf(chosen, input, await costRule(fyo, chosen)))
+    const brings = await bringsOf(fyo, chosen, input);
+    if (input.state !== stateOf(chosen, input, brings))
       throw fieldError(
         `${KEY}.state`,
         `The books changed since this was shown, or it wasn't shown. Look at it again, then say yes. ${NOTHING}`,
         'CONFLICT',
         { reason: 'STATE_CHANGED' }
       );
-    const { actionId, filed } = await write(fyo, chosen, input, who);
+    const { actionId, filed } = await write(fyo, chosen, input, brings, who);
     return {
       actionId,
       numbers: chosen.map((c) => ({

@@ -14,6 +14,7 @@ import {
   NUMBERS_GIVEN,
   NUMBERS_NO_METHOD,
   NUMBERS_PREVIEW,
+  NUMBERS_PREVIEW_EARLY,
   NUMBERS_PREVIEW_MORE,
   NUMBERS_TWO,
   OUTPUT,
@@ -75,13 +76,15 @@ let sent: Any[] = [];
 let form: Any = NUMBERS_FORM_JUNE;
 let preview: Any = NUMBERS_PREVIEW;
 let save: () => unknown = () => ({ changed: true });
+let page: VatNumbersPage = NUMBERS;
 async function show(
-  page: VatNumbersPage,
+  first: VatNumbersPage,
   o: { owner?: boolean; lang?: Lang } = {}
 ) {
   const s = ses();
   s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, { lang: o.lang ?? 'en' });
+  page = first;
   asked = [];
   sent = [];
   form = NUMBERS_FORM_JUNE;
@@ -183,7 +186,11 @@ test('issue 419 ui: from the accounts to the yes, with the last return', async (
   t.match(said(root, 'vat-numbers-look-33311'), /12 posted sales/);
   t.match(said(root, 'vat-numbers-look-33311'), /2025: 1 document/);
   t.match(said(root, 'vat-numbers-look-33311'), /Is all of this VAT\?/);
-  t.doesNotMatch(said(root, 'vat-numbers-look-1331'), /Is all of this VAT/);
+  t.match(
+    said(root, 'vat-numbers-look-1331'),
+    /Is all of this VAT, and not another tax/,
+    'asked without other amounts too'
+  );
   await submit(root, 'vat-numbers-accounts');
   await submit(root, 'vat-numbers-last');
   t.match(said(root, 'vat-numbers-last'), /Choose one of these/);
@@ -251,6 +258,19 @@ test('issue 419 ui: a return since July 2026, and the other answers', async (t) 
   await submit(none.root, 'vat-numbers-last');
   t.deepEqual(asked[1], { numbers: BOTH, firstReturn: '2026-07' });
   t.match(said(none.root, 'vat-numbers-return'), /\[22\] is 0/);
+  t.equal(all(none.root, 'vat-numbers-before-first').length, 0, 'none before');
+  const early = await show(NUMBERS);
+  preview = NUMBERS_PREVIEW_EARLY;
+  await toLast(early.root);
+  await pick(early.root, 'vat-numbers-last-none', 'none');
+  await pick(early.root, 'vat-numbers-period', '2026-07');
+  await submit(early.root, 'vat-numbers-last');
+  t.match(
+    said(early.root, 'vat-numbers-before-first'),
+    /July 2026 is your first.*40[.,]000[.,]000 đồng on sales, 7[.,]000[.,]000 đồng on/,
+    'VAT before the first return is named before the yes'
+  );
+  preview = NUMBERS_PREVIEW;
 
   const unknown = await show(NUMBERS);
   await toCheck(unknown.root);
@@ -348,6 +368,37 @@ test('issue 419 ui: who and which accounts', async (t) => {
   t.end();
 });
 
+test('issue 419 ui: on the direct method only the lists are promised', async (t) => {
+  const usual = await show(NUMBERS);
+  t.match(said(usual.root, 'vat-numbers-intro'), /lists and this return/);
+  const direct = await show({ ...NUMBERS, direct: true });
+  t.match(said(direct.root, 'vat-numbers-intro'), /the VAT lists can be made/);
+  t.doesNotMatch(said(direct.root, 'vat-numbers-intro'), /return/);
+  t.end();
+});
+
+test('issue 419 ui: what to compare is there after the yes', async (t) => {
+  const { root } = await show(NUMBERS);
+  t.equal(all(root, 'vat-numbers-compare').length, 0, 'not without numbers');
+  await toCheck(root);
+  t.match(
+    said(root, 'vat-numbers-filed-months'),
+    /After this, open the return/
+  );
+  page = NUMBERS_GIVEN;
+  await click(root, 'vat-numbers-save');
+  const after = all(root, 'vat-numbers-compare')[0];
+  t.ok(after?.props.open, 'open right after it');
+  t.match(flat(after), /Open the return for each period since July 2026/);
+  t.match(flat(after), /interest runs for each day/);
+  const later = await show(NUMBERS_GIVEN);
+  t.notOk(
+    all(later.root, 'vat-numbers-compare')[0]?.props.open,
+    'closed later'
+  );
+  t.end();
+});
+
 test('issue 419 ui: taken back', async (t) => {
   const { root } = await show(NUMBERS_GIVEN);
   t.equal(all(root, 'vat-numbers-start').length, 0, 'none is missing');
@@ -402,6 +453,17 @@ test('issue 419 ui: the return while [22] isn’t known, on the page and as a fi
     p.unmount?.();
     return text.split('Not known yet').length - 1;
   };
+  t.match(csv, /Record the return for the period before this one/);
+  const direct = {
+    ...ret,
+    notFilled: ret.notFilled.map((n) =>
+      n.ids[0] === '22' ? { ...n, nothingBefore: true } : n
+    ),
+  } as VatReturn;
+  const other = vatReturnCsv(direct, fileNotices(direct, words, amount));
+  t.match(other, /\[43\] are empty.*Ask your accountant for \[22\]/);
+  t.doesNotMatch(other, /Record the return for the period before/);
+  t.equal(await shown(direct), 3, 'on the page as well');
   t.equal(await shown(ret), 3, 'three lines say it');
   t.equal(await shown(VAT_RETURN_OCTOBER), 0, 'none in another return');
   t.end();
