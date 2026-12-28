@@ -53,7 +53,6 @@ import {
 import { JournalReferenceError } from '../JournalEntry/journalReference';
 import type { Invoice } from './Invoice';
 import { foreignBaseAmounts, foreignInvoicePosition } from './foreignInvoice';
-import { leftBesideOldPayments } from './oldForeignPayments';
 import { vatInCostOf } from './vatInCost';
 
 export type HeldTaxMove = {
@@ -616,10 +615,7 @@ export async function settledBefore(
         : undefined,
       pendingSettlements(fyo)
     );
-    // Issue 432: what Frappe Books' payments settled isn't in the position, and
-    // without it no payment would be the last.
-    const left = await leftBesideOldPayments(fyo, schemaName, name, position);
-    const owed = left?.foreign ?? position?.foreign ?? total;
+    const owed = position?.foreign ?? total;
     const before = total.sub(owed);
     return { total, before: before.isNegative() ? zero : before };
   }

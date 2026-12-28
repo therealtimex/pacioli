@@ -554,12 +554,12 @@ export async function validateJournalReferences(
       entry.name,
       pendingSettlements(fyo)
     );
-    const owed = position?.foreign ?? fyo.pesa(0);
+    // Issue 432: what is left beside a payment that Frappe Books recorded is an
+    // estimate, so it is no limit; only one with nothing left is refused.
+    const owed =
+      position?.old?.before.foreign ?? position?.foreign ?? fyo.pesa(0);
     const label = `${entry.name ?? 'Journal entry'}: its lines against ${name}`;
     const currency = position?.currency ?? '';
-    // Issue 432: paid in Frappe Books, which the position doesn't count. Only
-    // one with nothing left is refused: what is left of one paid in part is an
-    // estimate.
     const old = await leftBesideOldPayments(fyo, schemaName, name, position);
     if (owed.isPositive() && old?.foreign.isZero()) {
       const error = new JournalReferenceError(

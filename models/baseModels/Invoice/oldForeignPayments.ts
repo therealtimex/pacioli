@@ -1,15 +1,15 @@
 /**
  * Issue 432: payments that Frappe Books recorded on an invoice in a foreign
- * currency. They hold an amount in the company's currency only, so
- * `foreignInvoicePosition` doesn't count them, and the invoice looks unpaid in
- * its own currency. Pacioli makes none itself (assertNotForeignInvoice).
+ * currency. They hold an amount in the company's currency only. Pacioli makes
+ * none itself (assertNotForeignInvoice).
  *
  * What they paid in the invoice's currency is worked out at the invoice's own
  * rate. That is exact only when they paid all of it; else it is an estimate,
- * as the file doesn't say at which rate the money came.
+ * as the file doesn't say at which rate the money came. So it gives way to what
+ * Pacioli's own entries paid (`countOldPayments`), and never refuses money.
  *
- * Until the position counts them, an invoice that has one isn't paid again,
- * gets no credit note and is left out of year-end rates.
+ * `foreignInvoicePosition` counts them, by `countOldPayments`. An invoice that
+ * has one isn't paid again and gets no credit note.
  */
 import type { Fyo } from 'fyo';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -25,6 +25,8 @@ export interface OldForeignPayments {
   days: string[];
   /** What they paid of this invoice, in the company's currency. */
   paid: Money;
+  /** The same for each, the first one first. */
+  each: { payment: string; day: string; paid: Money }[];
   /** The same in the invoice's currency, at its rate, rounded. */
   paidForeign: Money;
   /** The invoice's total in its currency, and in the company's. */
@@ -88,6 +90,13 @@ export async function oldForeignPayments(
     fields: ['currency', 'grandTotal', 'baseGrandTotal'],
     filters: { name },
   })) as Record<string, unknown>[];
+  const each = counted
+    .map((row) => ({
+      payment: row.parent,
+      day: live.get(row.parent)!,
+      paid: money(row.amount).abs(),
+    }))
+    .sort((a, b) => (a.day + a.payment < b.day + b.payment ? -1 : 1));
   const total = {
     foreign: money(invoice?.grandTotal).abs(),
     base: money(invoice?.baseGrandTotal).abs(),
@@ -96,6 +105,7 @@ export async function oldForeignPayments(
     payments: [...new Set(counted.map((row) => row.parent))].sort(),
     days: counted.map((row) => live.get(row.parent)!).sort(),
     paid,
+    each,
     total,
     paidForeign: total.base.isZero()
       ? fyo.pesa(0)
@@ -106,7 +116,50 @@ export async function oldForeignPayments(
   };
 }
 
-/** `position` less the old payments; null for an invoice without one. */
+/** Old payments as a position counts them. */
+export interface CountedOldPayments extends OldForeignPayments {
+  /** What each counts for in the invoice's currency; together `counted`. */
+  each: (OldForeignPayments['each'][number] & { foreign: Money })[];
+  counted: Money;
+  /** The position without them. */
+  before: { foreign: Money; base: Money };
+}
+
+/**
+ * What the old payments take off `before`, the position without them. Their
+ * share in the invoice's currency is an estimate: where Pacioli's own entries
+ * paid more than that leaves, it counts for less, so nothing goes below 0.
+ */
+export function countOldPayments(
+  old: OldForeignPayments,
+  before: CountedOldPayments['before'],
+  currency: string
+): CountedOldPayments {
+  const zero = before.foreign.sub(before.foreign);
+  const most = before.foreign.isPositive() ? before.foreign : zero;
+  const counted = old.paidForeign.gt(most) ? most : old.paidForeign;
+  let paid = zero;
+  let told = zero;
+  return {
+    ...old,
+    counted,
+    before,
+    each: old.each.map((one) => {
+      paid = paid.add(one.paid);
+      const until = old.paid.isZero()
+        ? zero
+        : roundHalfAwayFromZero(
+            counted.mul(paid).div(old.paid),
+            decimalsOf(currency)
+          );
+      const foreign = until.sub(told);
+      told = until;
+      return { ...one, foreign };
+    }),
+  };
+}
+
+/** What is left by the estimate alone; null for an invoice without one. */
 export async function leftBesideOldPayments(
   fyo: Fyo,
   schemaName: string,
@@ -114,21 +167,21 @@ export async function leftBesideOldPayments(
   position: InvoicePosition | null,
   asOf?: string
 ): Promise<LeftBesideOldPayments | null> {
-  if (!position) return null;
-  const old = await oldForeignPayments(fyo, schemaName, name, asOf);
-  if (!old) return null;
+  const old = position?.old;
+  if (!position || !old) return null;
+  const { before } = old;
   const zero = fyo.pesa(0);
-  const rest = position.foreign.sub(old.paidForeign);
+  const rest = before.foreign.sub(old.paidForeign);
   const foreign = rest.isPositive() ? rest : zero;
-  const base = position.base.sub(old.paid);
+  const base = before.base.sub(old.paid);
   return {
     ...old,
     foreign,
     base,
     revaluedTooMuch: (await isRevalued(fyo, schemaName, name, asOf))
       ? rest.isPositive()
-        ? base.sub(foreign.mul(position.base).div(position.foreign))
-        : revaluedWhenPaid(position, old.total)
+        ? base.sub(foreign.mul(before.base).div(before.foreign))
+        : revaluedWhenPaid({ ...position, ...before }, old.total)
       : zero,
   };
 }

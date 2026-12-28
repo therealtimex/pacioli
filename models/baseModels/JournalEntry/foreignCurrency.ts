@@ -449,11 +449,17 @@ export async function settledForeignInvoice(
   return { schemaName, name, currency: currency! };
 }
 
-/** The invoice's position as a signed balance (debit positive). */
+/**
+ * The invoice's position as a signed balance (debit positive), before an entry
+ * that `takes` so much of it. Issue 432: what is left beside a payment that
+ * Frappe Books recorded is an estimate. An entry that takes more of it settles
+ * all of the book value that is left, not a part of it and more at its rate.
+ */
 async function invoiceBalance(
   fyo: Fyo,
   ref: { schemaName: string; name: string },
-  except: string | undefined
+  except: string | undefined,
+  takes: Money
 ): Promise<ForeignBalance> {
   const position = await foreignInvoicePosition(
     fyo,
@@ -467,8 +473,16 @@ async function invoiceBalance(
   }
 
   const sales = ref.schemaName === ModelNameEnum.SalesInvoice;
+  const most = position.old?.before.foreign;
+  const foreign =
+    // With nothing left it is refused (journalReference.ts), not posted at 0.
+    most && position.foreign.isPositive() && takes.gt(position.foreign)
+      ? takes.gt(most)
+        ? most
+        : takes
+      : position.foreign;
   return {
-    foreign: sales ? position.foreign : position.foreign.neg(),
+    foreign: sales ? foreign : foreign.neg(),
     base: sales ? position.base : position.base.neg(),
   };
 }
@@ -958,6 +972,39 @@ async function exchangeAccount(
   return account;
 }
 
+/**
+ * Issue 432: a payment that Frappe Books recorded leaves a part of a cent of
+ * the invoice's currency in its book value. The entry that settles the rest at
+ * the invoice's own rate takes that too, and it is a rounding difference, no
+ * gain or loss: the company's round-off account, or null for any other.
+ */
+async function roundOffOf(
+  fyo: Fyo,
+  moves: PostedMoves['moves'],
+  difference: Money,
+  invoiceOf: Map<Line, { schemaName: string; name: string }>,
+  except: string | undefined
+): Promise<string | null> {
+  const account = fyo.singles.AccountingSettings?.roundOffAccount;
+  if (!account) return null;
+  let most = fyo.pesa(0);
+  for (const { line, rate } of moves) {
+    const invoice = invoiceOf.get(line);
+    if (!invoice) continue;
+    const position = await foreignInvoicePosition(
+      fyo,
+      invoice.schemaName,
+      invoice.name,
+      except,
+      pendingSettlements(fyo)
+    );
+    if (!position?.old || position.rate !== rate) return null;
+    // Half a cent for the old payments' share, and half for its own rounding.
+    most = most.add(rate / 10 ** currencyDecimals(position.currency));
+  }
+  return difference.abs().lte(most) ? String(account) : null;
+}
+
 export interface ForeignCurrencyEntry extends Doc {
   accounts?: Doc[];
   date?: Date | string;
@@ -1043,7 +1090,12 @@ export async function applyForeignCurrency(
       opening.set(
         key,
         invoice
-          ? await invoiceBalance(fyo, invoice, entry.name)
+          ? await invoiceBalance(
+              fyo,
+              invoice,
+              entry.name,
+              takenOf(fyo, invoice, lines, invoiceOf)
+            )
           : await getForeignBalance(fyo, account, date, self)
       );
     }
@@ -1083,10 +1135,18 @@ export async function applyForeignCurrency(
   let rows: Doc[] = lines;
   if (!difference.isZero()) {
     const gain = difference.isPositive();
-    const account = await exchangeAccount(
-      fyo,
-      gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
-    );
+    const account =
+      (await roundOffOf(
+        fyo,
+        result.moves,
+        difference,
+        invoiceOf,
+        entry.name
+      )) ??
+      (await exchangeAccount(
+        fyo,
+        gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
+      ));
     const existing = generated[0];
     const values = {
       account,
@@ -1108,6 +1168,25 @@ export async function applyForeignCurrency(
   entry.accounts = rows;
   entry._setChildDocsIdx();
   return difference;
+}
+
+/** What an entry's lines take of an invoice, in its currency. */
+function takenOf(
+  fyo: Fyo,
+  { schemaName, name }: { schemaName: string; name: string },
+  lines: Line[],
+  invoiceOf: Map<Line, { schemaName: string; name: string }>
+): Money {
+  const pays = schemaName === ModelNameEnum.SalesInvoice ? 'credit' : 'debit';
+  return lines.reduce((sum, line) => {
+    const of = invoiceOf.get(line);
+    const move =
+      of?.schemaName === schemaName && of.name === name && !line.fxAdjustment
+        ? foreignMovement(fyo, line)
+        : null;
+    if (!move) return sum;
+    return move.side === pays ? sum.add(move.amount) : sum.sub(move.amount);
+  }, fyo.pesa(0));
 }
 
 interface ForeignMove {

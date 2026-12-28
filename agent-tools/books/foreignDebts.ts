@@ -101,6 +101,7 @@ interface Classified {
 const MARK: Partial<Record<Classified['from'], string>> = {
   moneyLine: 'nguyên tệ theo dòng tiền cùng chứng từ',
   setOff: 'nguyên tệ theo các dòng cấn trừ hóa đơn cùng chứng từ',
+  oldPayment: 'nguyên tệ ước tính theo tỷ giá của hóa đơn',
   revaluation: 'đánh giá lại, chỉ có số đồng',
   none: 'không ghi nhận nguyên tệ',
 };
@@ -492,6 +493,65 @@ export async function foreignDebtsBook(
     };
   };
 
+  /**
+   * Issue 432: a payment that Frappe Books recorded on foreign invoices, in
+   * đồng only: what their positions count it for, so that the book's balance
+   * is what the open invoices owe. Null when a part of it isn't on one.
+   */
+  const oldPayment = async (e: LedgerEntry) => {
+    let foreign = zero();
+    let paid = zero();
+    let currency = '';
+    const invoices = new Map<string, { schemaName: string; name: string }>();
+    for (const f of (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['referenceType', 'referenceName'],
+      filters: { parent: e.referenceName },
+    })) as Raw[]) {
+      const of = {
+        schemaName: String(f.referenceType),
+        name: String(f.referenceName),
+      };
+      const key = `${of.schemaName}:${of.name}`;
+      if (invoices.has(key)) continue;
+      invoices.set(key, of);
+      const position = await foreignInvoicePosition(
+        fyo,
+        of.schemaName,
+        of.name,
+        undefined,
+        [],
+        args.toDate
+      );
+      if (!position?.old || (currency && currency !== position.currency))
+        return null;
+      currency = position.currency;
+      for (const one of position.old.each)
+        if (one.payment === e.referenceName) {
+          foreign = foreign.add(one.foreign);
+          paid = paid.add(one.paid);
+        }
+    }
+    const net = netOf(e);
+    if (!currency || !paid.eq(net.abs())) return null;
+    return {
+      currency,
+      foreign: net.isNegative() ? foreign.neg() : foreign,
+      rate: foreign.isZero()
+        ? ''
+        : rateText(net.abs().float / foreign.float, currency),
+      invoices: [...invoices.values()],
+    };
+  };
+  const oldPayments = new Map<
+    number,
+    NonNullable<Awaited<ReturnType<typeof oldPayment>>>
+  >();
+  for (const e of read) {
+    if (e.referenceType !== 'Payment') continue;
+    const found = await oldPayment(e);
+    if (found) oldPayments.set(e.name, found);
+  }
+
   const classify = (e: LedgerEntry): Classified => {
     const account = takenOf(e.account)!;
     const party = e.party || '';
@@ -571,6 +631,8 @@ export async function foreignDebtsBook(
         from: 'moneyLine',
       });
     }
+    const old = oldPayments.get(e.name);
+    if (old) return row({ ...old, from: 'oldPayment' });
     return missing('notKept');
   };
 
