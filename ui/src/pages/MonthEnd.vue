@@ -26,6 +26,7 @@ import GoodsAcrossYearEndNotice from '../components/GoodsAcrossYearEndNotice.vue
 import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
+import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import BacksWithoutNoteNotice from '../components/BacksWithoutNoteNotice.vue';
@@ -800,6 +801,11 @@ const owner = computed(hasOwnerMenu);
                 :list="check.data.value.openAfterBills"
                 :currency="check.data.value.currency"
                 after="bills"
+              />
+              <FreeGoodsNotice
+                v-if="check.data.value.freeGoods"
+                :notes="check.data.value.freeGoods.bills"
+                :count="check.data.value.freeGoods.count"
               />
               <WaitingNotesNotice
                 v-if="check.data.value.waitingNotes"

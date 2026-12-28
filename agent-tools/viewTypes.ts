@@ -1386,6 +1386,8 @@ export interface ApprovalView extends RulesView {
   vatInCost?: VatInCostView;
   /** Issue 330: VAT a sale kept from a cancelled bill. Display only. */
   keptVat?: KeptVatView;
+  /** Issue 422: free goods that the bill leaves out. Display only. */
+  freeGoods?: FreeGoodsView;
   /** Issue 298: VAT on a foreign contractor's bill. Display only. */
   contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
@@ -1715,8 +1717,12 @@ export interface VatInCostView {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'toCome'
       | 'notReceived';
-    /** `noted`: units a debit note took off (issue 343). */
+    /**
+     * `noted`: units a debit note took off (issue 343). `toCome`: units that
+     * the bill's receipt doesn't have (issue 421).
+     */
     units?: number;
     /** `pricesOther`: bills posted before this one (issue 355). */
     bills?: string[];
@@ -2243,6 +2249,43 @@ export interface KeptVatView {
   /** For some goods it can't be told: posted as for any other bill. */
   unknown: boolean;
   words: { en: string; vi: string; pl: string };
+}
+
+/** Issue 422: agent-tools/freeGoodsNote.ts. */
+export interface FreeGoodsView {
+  /** The goods receipts that have the free units. */
+  documents: { schemaName: string; name: string }[];
+  goods: {
+    item: string;
+    receipt: string;
+    /** Units that came free and are on no bill. */
+    free: number;
+    /** What the receipt of the rest is short of. */
+    units: number;
+    /** What one costs on the bill, and all of them; null at several prices. */
+    each: string | null;
+    amount: string | null;
+  }[];
+  words: { en: string; vi: string; pl: string };
+  /** For the agent. */
+  next: string;
+}
+
+/** Issue 422: Month end's `freeGoods`. */
+export interface FreeGoodsLeft {
+  count: number;
+  bills: {
+    bill: string;
+    party: string;
+    date: string;
+    receipt: string;
+    item: string;
+    units: number;
+    each: string;
+    amount: string;
+    documents: { schemaName: string; name: string }[];
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Issue 258: agent-tools/vatCut.ts VatCutNote. */
@@ -3084,6 +3127,8 @@ export interface BatchView extends RulesView {
   vatsInCost?: ({ schemaName: string; name: string } & VatInCostView)[];
   /** Issue 330: as keptVat, by document. Display only. */
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
+  /** Issue 422: as freeGoods, by document. Display only. */
+  freeGoodsOf?: ({ schemaName: string; name: string } & FreeGoodsView)[];
   /** Issue 298: as contractorVat, by document. Display only. */
   contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */

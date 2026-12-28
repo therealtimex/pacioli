@@ -1288,6 +1288,8 @@ export default language({
       'The VAT on these {count} bills, {amount} in all, is part of the cost.',
     'vatInCost.priceMore':
       '{item}: this bill is {amount} more than receipt {receipts}, with VAT. That would stay on goods received not yet invoiced (3389). Check both against the supplier’s invoice, and ask your agent to correct the wrong one. If some of the goods are already sold, ask your accountant first.',
+    'vatInCost.priceUnits':
+      '{item}: this bill has other prices than goods receipt {receipts}, and more units. A difference would stay on goods received, not yet invoiced (3389). Check both against the supplier’s invoice. Is the price on the goods receipt wrong, or did the supplier change it? Then ask your agent to correct the goods receipt first, and to make the bill from the new one. If some of the goods are already sold, ask your accountant first.',
     'vatInCost.priceLess':
       '{item}: this bill is {amount} less than receipt {receipts}, with VAT. That would stay on goods received not yet invoiced (3389). Check both against the supplier’s invoice, and ask your agent to correct the wrong one. If some of the goods are already sold, ask your accountant first.',
     'vatInCost.otherReceipt':
@@ -1312,6 +1314,10 @@ export default language({
       '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
     'vatInCost.pricesBack':
       '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so VAT is counted twice. Goods went back to the supplier since, so {bills} can’t simply be cancelled. Ask your accountant how much VAT is counted twice, and for the entry: debit 3389 and credit 632, with the number {receipts} in the remark.',
+    'vatInCost.toCome':
+      '{item}: {units} on this bill haven’t come in yet. When they do, have your agent receive them from this bill. If they get a goods receipt of their own, {amount} of VAT stays on goods received, not yet invoiced (3389), and is missing from their cost.',
+    'vatInCost.toComeOther':
+      '{item}: {units} on this bill aren’t on its goods receipt. Did they come in with {receipts}? Then don’t approve this bill: ask your agent to enter one bill for each goods receipt, both with the supplier’s invoice number. With this one bill, {amount} of VAT would stay on goods received, not yet invoiced (3389).',
     'vatInCost.earlierYear':
       '{amount} of the VAT is on goods that left the stock in an earlier financial year. This bill would put it in this year’s cost. Ask your accountant before it is posted.',
     'vatInCost.reject':
@@ -12945,6 +12951,9 @@ export default language({
     'returnNote.title': 'Check the amount of this return',
     'returnNote.above':
       'The lines of an invoice returned here were changed after it had posted, so the amount of the return can be wrong. Read the notice before you decide.',
+    'freeGoods.title': 'Free goods that aren’t on the bill',
+    'freeGoods.left':
+      'Bills without the goods that came free: {count}. It stops nothing here.',
     'keptVat.title': 'VAT of a cancelled bill',
     'beforeItsBill.title': 'Dated before a bill that was entered earlier',
     'beforeItsBill.titlePassed': 'Dated before goods that were entered earlier',

@@ -100,7 +100,9 @@ export async function partsBesideBills(
   receipt: string,
   lines: ReceiptLineDiscount[],
   locations: Map<number, string>,
-  toDate?: string
+  toDate?: string,
+  /** Issue 421: units of a line that the receipt doesn't have. */
+  toCome = new Map<number, number>()
 ): Promise<Map<number, ReceiptDiscountPart[]>> {
   const { fyo } = invoice;
   const out = new Map<number, ReceiptDiscountPart[]>();
@@ -108,6 +110,9 @@ export async function partsBesideBills(
   if (!account) return out;
   const method = valuationMethodOf(fyo);
   const least = 10 ** -decimalsOf(fyo);
+  /** Of each line, those of its units that came, where that is told. */
+  const cameOf = (index: number, l: { quantity?: number }) =>
+    units(Math.abs(Number(l.quantity ?? 0)) - (toCome.get(index) ?? 0));
   const lineUnits = new Map<string, Map<number, number>>();
   for (const [index, l] of (invoice.items ?? []).entries())
     if (l.account === account)
@@ -115,7 +120,7 @@ export async function partsBesideBills(
         keyOf(l),
         (lineUnits.get(keyOf(l)) ?? new Map<number, number>()).set(
           index,
-          Math.abs(Number(l.quantity ?? 0))
+          cameOf(index, l)
         )
       );
   /** Issue 358: went back at their own line's price, so one line counts too. */
@@ -211,7 +216,7 @@ export async function partsBesideBills(
   const without = new Map<string, number>();
   // Issue 337: at average cost its lines are for the same units.
   const here = (index: number, l: { quantity?: number }) =>
-    units(Math.abs(Number(l.quantity ?? 0)) - (wentBack.get(index) ?? 0));
+    units(cameOf(index, l) - (wentBack.get(index) ?? 0));
   const asOne = new Map<string, { units: number; placed: PlacedBill | null }>();
   if (method !== 'FIFO')
     for (const [index, l] of (invoice.items ?? []).entries()) {
@@ -234,7 +239,8 @@ export async function partsBesideBills(
         key,
         unplaced(events.get(key)!, [...lineUnits.get(key)!.values()])
       );
-    const none = Math.min(asked, without.get(key) ?? 0);
+    const came = cameOf(index, l);
+    const none = Math.min(came, without.get(key) ?? 0);
     without.set(key, units((without.get(key) ?? 0) - none));
     const all = asOne.get(key);
     if (all)
@@ -250,9 +256,9 @@ export async function partsBesideBills(
         ? all.units
           ? all.placed && shareOf(all.placed, here(index, l) / all.units)
           : NOWHERE
-        : none >= asked
+        : none >= came
         ? NOWHERE
-        : parts.add({ kind: 'bill', units: units(asked - none), day }));
+        : parts.add({ kind: 'bill', units: units(came - none), day }));
     const line = wanted.get(index);
     if (!placed || !line) continue;
     out.set(
@@ -335,6 +341,7 @@ export function partsOf(
     sold: zero,
     back: zero,
     ...(line.raised ? { raised: true } : {}),
+    ...(line.came ? { vatByLine: true as const } : {}),
     ...(line.raised && line.discount.isZero() ? { even: true } : {}),
     ...more,
   });

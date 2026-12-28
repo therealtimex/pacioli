@@ -124,6 +124,7 @@ import GoodsBackNotice from '../components/GoodsBackNotice.vue';
 import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
+import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1456,6 +1457,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           <KeptVatNotice
             v-if="batch.keptVats?.length"
             :notes="batch.keptVats"
+          />
+          <!-- Issue 422: free goods that a bill leaves out. -->
+          <FreeGoodsNotice
+            v-if="batch.freeGoodsOf?.length"
+            :notes="batch.freeGoodsOf"
           />
           <!-- Issue 298: VAT on a foreign contractor's bill. -->
           <ContractorVatNotice

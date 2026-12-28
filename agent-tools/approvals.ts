@@ -33,6 +33,7 @@ import type {
   GoodsBackView,
   CantPostView,
   ContractorVatView,
+  FreeGoodsView,
   KeptVatView,
   OpeningBesideView,
   PartOfInvoiceView,
@@ -181,6 +182,7 @@ import { fctGoodsNote } from './fct/fctDraftNote';
 import { cancelBackNote } from './enteredAgain';
 import { goodsBackNote } from './goodsBackNote';
 import { contractorVatNote } from './contractorVatNote';
+import { freeGoodsNote } from './freeGoodsNote';
 import { keptVatNote } from './keptVatNote';
 import { VatInCostNote, vatInCostNote } from './vatInCost';
 import { partOfInvoiceNote } from './partOfInvoice';
@@ -1995,6 +1997,8 @@ export async function describeApproval(
   let returnedMonths: ReturnedMonthsView[] | null = null;
   // Issue 330: VAT a sale kept from a cancelled bill (display only too).
   let kept: KeptVatView | null = null;
+  // Issue 422: free goods that a bill leaves out (display only too).
+  let freeGoods: FreeGoodsView | null = null;
   let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
   let twice: BilledTwiceView | null = null;
@@ -2158,6 +2162,7 @@ export async function describeApproval(
     if (open && a.action === 'submit')
       returnedMonths = await returnedMonthsNote(doc);
     if (open && a.action === 'submit') kept = await keptVatNote(doc);
+    if (open && a.action === 'submit') freeGoods = await freeGoodsNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
@@ -2380,6 +2385,7 @@ export async function describeApproval(
     ...(allocationMonths ? { allocationMonths } : {}),
     ...(returnedMonths ? { returnedMonths } : {}),
     ...(kept ? { keptVat: kept } : {}),
+    ...(freeGoods ? { freeGoods } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
     ...(twice ? { billedTwice: twice } : {}),

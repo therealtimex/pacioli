@@ -25,7 +25,11 @@
  *   - `pricesOther` (issue 355): this bill shows that the receipt's prices
  *     include the VAT, and `bills`, posted before, were taken the other way;
  *   - `priceAgain` (issue 343): goods billed again after a debit note, at
- *     another price than their receipt: they keep their first price.
+ *     another price than their receipt: they keep their first price;
+ *   - `toCome` (issue 421): `units` that the bill's receipt doesn't have.
+ *     Received from this bill, nothing stays; on a receipt of their own,
+ *     `amount` does. `receipts`: others of this supplier that have the goods
+ *     and no bill, which they may have come in with.
  * - `selfOwed` (issue 351): the part that the company has to pay to the tax
  *   office itself. Also on the posted bill, less its debit notes: nothing
  *   else says it there.
@@ -54,6 +58,7 @@ import {
   receiptDiscountParts,
   receiptLineAmounts,
   receivedNotBilledAccount,
+  unitsToCome,
 } from 'models/inventory/receiptDiscount';
 import { decimalsOf, receiptRatesOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
@@ -71,18 +76,19 @@ export interface VatLeft {
     | 'notTied'
     | 'billed'
     | 'noted'
+    | 'toCome'
     | 'notReceived';
   /** `pricesOther`: the bills posted before. */
   bills?: string[];
-  /** `noted`: how many of them. */
+  /** `noted`, `toCome`: how many of them. */
   units?: number;
   receipts: string[];
   /** Several receipts fit, and not all of them brought the goods. */
   check: boolean;
   /**
    * What stays on 3389, in the company's currency: more than nothing when
-   * the bill is dearer. Null when more than one receipt is behind it, and for
-   * `pricesAssumed`. `pricesOther`: the VAT that `bills` counted twice; null when
+   * the bill is dearer. Null when more than one receipt is behind it, for
+   * `price` when the bill has more units than came, and for `pricesAssumed`. `pricesOther`: the VAT that `bills` counted twice; null when
    * goods went back since.
    */
   amount: string | null;
@@ -459,6 +465,18 @@ async function countedTwice(
   return sum;
 }
 
+/** Issue 421: the bill has more units of `key` than are left to bill. */
+async function hasMoreThan(doc: Invoice, receipt: string, key: string) {
+  const { fyo } = doc;
+  const { schemaName, name } = doc;
+  const own = { schemaName, name };
+  const its = (await receiptBilling(fyo, receipt, EVERY_DAY, own)).get(key);
+  const units = (doc.items ?? [])
+    .filter((l) => `${l.item ?? ''}\u0000${String(l.batch ?? '')}` === key)
+    .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+  return !!its && billUnits(fyo, its, units).beyond > 0;
+}
+
 /** What the bill leaves on 3389, per item and batch. */
 async function leftOf(doc: Invoice): Promise<VatLeft[]> {
   const out: VatLeft[] = [];
@@ -497,7 +515,12 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
         kind: again ? 'priceAgain' : 'price',
         receipts: [receipt],
         check: false,
-        amount: moneyToString(amount),
+        // Issue 421: with goods still to come it isn't known how much of it is
+        // for those that came.
+        amount:
+          !again && (await hasMoreThan(doc, receipt, key))
+            ? null
+            : moneyToString(amount),
       });
       continue;
     }
@@ -531,6 +554,15 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
     line.gross = line.gross.add(l.beforeDiscount).add(l.vat);
     byKey.set(at, line);
   }
+  for (const x of await unitsToCome(doc))
+    out.push({
+      item: x.item,
+      kind: 'toCome',
+      units: x.units,
+      receipts: await receiptsWithout(doc, x),
+      check: false,
+      amount: moneyToString(x.vat),
+    });
   for (const line of byKey.values()) {
     const found = await otherReceipts(doc, line);
     if (!found) {
@@ -549,6 +581,35 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
       out.push({ item: line.item, kind: 'notTied', ...found });
   }
   return out;
+}
+
+/** Issue 421: other receipts of this supplier with these goods, no bill yet. */
+async function receiptsWithout(
+  doc: Invoice,
+  { item, batch, receipt }: { item: string; batch: string; receipt: string }
+): Promise<string[]> {
+  const { fyo } = doc;
+  const own = (await liveReceipts(fyo, { party: doc.party ?? '' }))
+    .filter((r) => !r.backReference && r.name !== receipt)
+    .map((r) => r.name);
+  if (!own.length) return [];
+  const billed = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+        fields: ['backReference'],
+        filters: { backReference: ['in', own], cancelled: false },
+      })) as { backReference: string }[]
+    ).map((b) => b.backReference)
+  );
+  const rows = (await fyo.db.getAllRaw('PurchaseReceiptItem', {
+    fields: ['parent', 'batch'],
+    filters: { item, parent: ['in', own.filter((n) => !billed.has(n))] },
+  })) as { parent: string; batch: string | null }[];
+  return [
+    ...new Set(
+      rows.filter((r) => (r.batch || '') === batch).map((r) => r.parent)
+    ),
+  ].sort();
 }
 
 /** The VAT on goods that left before the bill's financial year. */
@@ -585,6 +646,8 @@ function leftWords(l: VatLeft): string {
   const stays = l.amount
     ? `${l.amount} would stay on goods received not yet invoiced (3389)`
     : 'a difference would stay on goods received not yet invoiced (3389)';
+  if (l.kind === 'price' && !l.amount)
+    return `${l.item}: this bill has other prices than receipt ${names}, and more units, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. If the price on the receipt is wrong, or the supplier changed it: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods that came again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. If some of the goods are already sold, the owner asks the accountant first.`;
   if (l.kind === 'price')
     return `${l.item}: receipt ${names} has another price than this bill, so ${stays}, and the VAT isn't added to the goods. Check both against the supplier's invoice. The bill is wrong: correct it with update_draft_invoice. The receipt is wrong: tell the owner; with their go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's price, and make the bill from the new receipt with draft_invoice_from_receipt. ${SOLD_FIRST}`;
   if (l.kind === 'pricesAssumed')
@@ -611,6 +674,15 @@ function leftWords(l: VatLeft): string {
     return `${l.item}: ${names} ${
       l.receipts.length > 1 ? 'have' : 'has'
     } a bill already, and units that no bill is for now. If this bill is for those, don't receive the goods again: discard_draft this bill and make it from the receipt with draft_invoice_from_receipt (the same invoiceSeries, invoiceNumber and invoiceDate); that adds the VAT to the goods. If that is refused, enter this bill again as it was: its VAT isn't added to the goods, so once it is posted, ask the accountant about what stays on goods received not yet invoiced (3389). Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
+  if (l.kind === 'toCome') {
+    const those = `${l.item}: ${l.units ?? 0} on this bill`;
+    const vat = `${
+      l.amount ?? ''
+    } of VAT would stay on goods received not yet invoiced (3389)`;
+    return l.receipts.length
+      ? `${those} aren't on the receipt it was made from. Ask the owner whether they came in with ${names}. If so, don't post this bill, as ${vat}: with the owner's go-ahead make one bill for each receipt with draft_invoice_from_receipt, both with the supplier's invoice number (partOfInvoice: true on the second one). If not, receive them from this bill with draft_receipt_from_invoice when they come.`
+      : `${those} haven't come in yet. When they do, receive them from this bill with draft_receipt_from_invoice. On a receipt of their own, ${vat} and be missing from their cost.`;
+  }
   if (l.kind === 'notReceived')
     return `${l.item}: no receipt is known. Once this bill is posted, receive the goods from it with draft_receipt_from_invoice: that takes the price with VAT. A receipt at the price without VAT would leave the VAT on 3389.`;
   if (l.receipts.length === 1)

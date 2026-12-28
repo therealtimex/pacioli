@@ -30,6 +30,12 @@ async function asBefore<T>(post: () => Promise<T>): Promise<T> {
   patch(require('models/inventory/receiptPrices'), 'atLinePrices', () =>
     Promise.resolve(null)
   );
+  // Issue 421: nor by the lines of a bill that has goods still to come.
+  patch(
+    require('models/inventory/receiptPrices'),
+    'linesOfReceipt',
+    () => null
+  );
   patch(require('models/inventory/noteLines'), 'unitsByPrice', () => null);
   patch(
     require('models/inventory/averagePrices'),

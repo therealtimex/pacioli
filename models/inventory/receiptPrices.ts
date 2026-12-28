@@ -94,3 +94,58 @@ export async function atLinePrices(
   const fits = { net: isOpen('net'), withVat: isOpen('withVat') };
   return fits.net || fits.withVat ? fits : null;
 }
+
+/** Units at a price that `at` has: billed, billed back, or sent back. */
+export interface TakenAt {
+  units: number;
+  price: number;
+}
+
+/**
+ * Issue 421: which lines of a bill are for goods that its receipt still has to
+ * be billed, when others are for goods still to come: by their place in `bill`,
+ * and of how many units of each the receipt has.
+ * At every price of which the receipt has units left, the lines at that price
+ * are for at least those. The other units can only be still to come. Null when
+ * a price has too few: it can be a price that changed.
+ */
+export function linesOfReceipt(
+  fyo: Fyo,
+  received: ReceivedAt[],
+  bill: PricedLine[],
+  way: Way,
+  /** What is no longer to be billed; with less than 0 units, given back. */
+  taken: TakenAt[]
+): Map<number, number> | null {
+  const least = 10 ** -decimalsOf(fyo);
+  const prices = byPrice(received, least);
+  const isAt = (p: AtPrice, price: number, n: number) =>
+    isAtPrice(p.price, price, p.told, least) ||
+    isAtPrice(p.price, price, n, least);
+  const left = new Map(prices.map((p) => [p, p.units]));
+  for (const { units, price } of taken) {
+    if (!units) continue;
+    const p = prices.find((x) => isAt(x, price, Math.abs(units)));
+    // At no price of the receipt: which units they were isn't known.
+    if (!p) return null;
+    left.set(p, round(left.get(p)! - units));
+  }
+  const at = bill.map((l) =>
+    l.units ? prices.find((p) => isAt(p, priceOf[way](l), l.units)) : undefined
+  );
+  const out = new Map<number, number>();
+  for (const [p, n] of left) {
+    if (n <= 0) continue;
+    const its = at.flatMap((x, i) => (x === p ? [i] : []));
+    // Goods that came for free often aren't on the bill at all.
+    if (!p.price && !its.length) continue;
+    if (round(its.reduce((a, i) => a + bill[i].units, 0) - n) < 0) return null;
+    if (!p.price) continue;
+    let rest = n;
+    for (const i of its) {
+      out.set(i, Math.min(bill[i].units, rest));
+      rest = round(rest - out.get(i)!);
+    }
+  }
+  return out.size ? out : null;
+}

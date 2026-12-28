@@ -74,20 +74,28 @@ export async function leftToReceive(
   for (const item of items) {
     const its = all.filter((l) => l.item === item);
     const units = its.map((l) => l.units);
+    const pricesAt = (r: Row, at: 'price' | 'cost') =>
+      fitting(
+        fyo,
+        { each: its.map((x) => x[at]), units },
+        rateOf(r),
+        Math.abs(Number(r.quantity))
+      );
+    // Issue 421: the receipt that the bill was made from has one kind of price:
+    // the bill's, unless only what a unit costs there fits all its rows.
+    const first = moved.filter(
+      (r) => r.item === item && r.parent === bill.backReference && rateOf(r)
+    );
+    const isAll = (at: 'price' | 'cost') =>
+      first.every((r) => pricesAt(r, at).length);
+    const isCost = !isAll('price') && isAll('cost');
     const isAt = (r: Row, l: typeof its[number]) => {
-      // The bill has the prices of the receipt that it was made from; one made
-      // from the bill has what a unit costs there.
-      const isFirst = r.parent === bill.backReference;
-      for (const at of isFirst
+      // One made from the bill has what a unit costs there.
+      const isPrice = r.parent === bill.backReference && !isCost;
+      for (const at of isPrice
         ? (['price', 'cost'] as const)
         : (['cost', 'price'] as const)) {
-        const each = its.map((x) => x[at]);
-        const those = fitting(
-          fyo,
-          { each, units },
-          rateOf(r),
-          Math.abs(Number(r.quantity))
-        );
+        const those = pricesAt(r, at);
         if (those.length) return those.includes(l[at]);
       }
       return false;

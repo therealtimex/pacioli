@@ -146,18 +146,26 @@ export async function readLines(
     ])
   );
   for (const r of receipts.values()) {
+    const noted: NotedAt[] = [];
+    // Issue 421: units still to come, by bill, goods and price.
+    const waits = new Map<string, number>();
     for (const n of r.notes) {
       const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
-        fields: ['item', 'batch', 'quantity'],
+        fields: ['item', 'batch', 'quantity', 'rate'],
         filters: { parent: n.name },
       })) as Record<string, string | number | null>[];
       for (const l of rows) {
-        const g = r.goods.get(goodsKey(String(l.item), String(l.batch ?? '')));
-        g?.notes.push({
+        const goods = goodsKey(String(l.item), String(l.batch ?? ''));
+        const g = r.goods.get(goods);
+        if (!g) continue;
+        const note = {
           date: n.date,
           created: times.get(n.name) ?? '',
           units: Math.abs(Number(l.quantity ?? 0)),
-        });
+        };
+        g.notes.push(note);
+        const bill = byName.get(n.name)?.returnAgainst ?? '';
+        noted.push({ goods, note, at: waitsAt(bill, goods, Number(l.rate)) });
       }
     }
     // As they were posted: a later one can be for units noted since.
@@ -177,6 +185,9 @@ export async function readLines(
       const account = receivedNotBilledAccount(fyo);
       const amounts = await receiptLineAmounts(bill);
       const isOther = amounts.some((l) => l.open);
+      // Issue 421: those are on no line of the receipt.
+      const toCome = new Map(amounts.map((l) => [l.index, l.toCome ?? 0]));
+      const hasMore = amounts.some((l) => l.toCome);
       const vats = new Map(amounts.map((l) => [l.index, l.vat.float]));
       const least = 10 ** -decimalsOf(fyo);
       if (isOther && r.cancelled.length) r.cant ??= 'price';
@@ -186,10 +197,17 @@ export async function readLines(
         const g = r.goods.get(
           goodsKey(String(l.item ?? ''), (l.batch as string) || '')
         );
-        const quantity = Math.abs(Number(l.quantity ?? 0));
+        const asked = Math.abs(Number(l.quantity ?? 0));
+        const waiting = toCome.get(index) ?? 0;
+        const quantity = near(asked - waiting);
+        if (g && waiting) {
+          const goods = goodsKey(g.item, g.batch);
+          add(waits, waitsAt(name, goods, (l.rate as Money).float), waiting);
+        }
         if (!g || !quantity) continue;
-        const line =
-          lineFor(g, quantity, (l.rate as Money).float, used) ??
+        const price = (l.rate as Money).float;
+        const only =
+          lineFor(g, quantity, price, used) ??
           (vats.get(index)
             ? lineWithVat(
                 g,
@@ -200,36 +218,86 @@ export async function readLines(
             : null) ??
           // The average knows no lines.
           (average ? g.lines[0] : null);
-        if (!line) {
+        const places = only
+          ? [{ line: only, units: quantity }]
+          : hasMore
+          ? withRoom(g, quantity, price)
+          : null;
+        if (!places) {
           r.cant ??= 'lines';
           continue;
         }
-        used.add(line);
-        const up = -(ups.get(index)?.float ?? 0);
-        const put = {
-          bill: name,
-          units: quantity,
-          date: byName.get(name)!.date,
-          created: times.get(name) ?? '',
-          up,
-        };
-        // Issue 343: all were billed, so it is for those of a debit note.
-        const billed = g.lines.reduce((a, x) => a + x.billed, 0);
-        if (g.notes.length && near(billed) >= unitsOf(g)) {
-          g.again.push(put);
-          // Its part of a unit is another than the first bill's.
-          const cents = 10 ** -decimalsOf(fyo) * (quantity / line.billed + 1);
-          if (Math.abs(up - (line.up / line.billed) * quantity) > cents)
-            r.cant ??= 'price';
-          continue;
+        for (const { line, units } of places) {
+          used.add(line);
+          const up = -((ups.get(index)?.float ?? 0) * units) / asked;
+          const put = {
+            bill: name,
+            units,
+            date: byName.get(name)!.date,
+            created: times.get(name) ?? '',
+            up,
+          };
+          // Issue 343: all were billed, so it is for those of a debit note.
+          const billed = g.lines.reduce((a, x) => a + x.billed, 0);
+          if (g.notes.length && near(billed) >= unitsOf(g)) {
+            g.again.push(put);
+            // Its part of a unit is another than the first bill's.
+            const cents = 10 ** -decimalsOf(fyo) * (units / line.billed + 1);
+            if (Math.abs(up - (line.up / line.billed) * units) > cents)
+              r.cant ??= 'price';
+            continue;
+          }
+          line.billed = near(line.billed + units);
+          line.up += up;
+          line.puts.push(put);
+          if (year > line.year) line.year = year;
         }
-        line.billed = near(line.billed + quantity);
-        line.up += up;
-        line.puts.push(put);
-        if (year > line.year) line.year = year;
       }
     }
+    if (waits.size && noted.length) await notesOfReceipt(fyo, r, noted, waits);
   }
+}
+
+type NotedAt = { goods: string; note: Goods['notes'][number]; at: string };
+const waitsAt = (bill: string, goods: string, price: number) =>
+  JSON.stringify([bill, goods, price]);
+
+/**
+ * Issue 421: a debit note is first for its bill's units that haven't come, as
+ * those were never on this receipt; but never for fewer of the receipt's own
+ * than it sent back.
+ */
+async function notesOfReceipt(
+  fyo: Fyo,
+  r: Receipt,
+  noted: NotedAt[],
+  waits: Map<string, number>
+): Promise<void> {
+  const sent = new Map<string, number>();
+  const returns = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    fields: ['name'],
+    filters: { returnAgainst: r.name, submitted: true, cancelled: false },
+  })) as { name: string }[];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+    fields: ['item', 'batch', 'quantity'],
+    filters: { parent: ['in', returns.map((x) => x.name)] },
+  })) as Record<string, string | number | null>[];
+  for (const l of rows) {
+    const goods = goodsKey(String(l.item), String(l.batch ?? ''));
+    add(sent, goods, Math.abs(Number(l.quantity ?? 0)));
+  }
+  const inOrder = [...noted].sort((a, b) =>
+    a.note.created < b.note.created ? -1 : 1
+  );
+  for (const { goods, note, at } of inOrder) {
+    const back = Math.min(note.units, sent.get(goods) ?? 0);
+    const waiting = waits.get(at) ?? 0;
+    const here = near(Math.max(note.units - waiting, back));
+    add(waits, at, here - note.units);
+    add(sent, goods, -Math.min(here, back));
+    note.units = here;
+  }
+  for (const g of r.goods.values()) g.notes = g.notes.filter((n) => n.units);
 }
 
 /**
@@ -246,6 +314,23 @@ function lineFor(
   const free = g.lines.filter((l) => !used.has(l) && l.price === price);
   const same = free.find((l) => l.units === quantity);
   return same ?? (free.length === 1 ? free[0] : null);
+}
+
+/** Issue 421: those left at a price, where several lines share the units. */
+function withRoom(
+  g: Goods,
+  quantity: number,
+  price: number
+): { line: Line; units: number }[] | null {
+  const out: { line: Line; units: number }[] = [];
+  let rest = quantity;
+  for (const line of g.lines.filter((l) => l.price === price)) {
+    const units = near(Math.min(rest, line.units - line.billed));
+    if (!(units > 0)) continue;
+    out.push({ line, units });
+    rest = near(rest - units);
+  }
+  return rest ? null : out;
 }
 
 /**
@@ -284,10 +369,12 @@ export async function postedOf(
         ModelNameEnum.PurchaseInvoice,
         name
       )) as Invoice;
-      const own = (await receiptLineDiscounts(doc)).reduce(
-        (a, l) => a - l.discount.float,
-        0
-      );
+      const lines = await receiptLineDiscounts(doc);
+      // Issue 421: what is for goods still to come waits there for them.
+      const own = lines.reduce((a, l) => {
+        const waits = (l.toCome ?? 0) / (Math.abs(l.quantity) || 1);
+        return a - l.discount.float * (1 - waits);
+      }, 0);
       const { total, issued, sold } = await splitPosted(doc, account);
       r.open += own - total.float;
       r.rows++;
