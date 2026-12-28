@@ -226,13 +226,14 @@ test('useLoad: what a look again may show', async (t) => {
   t.equal(await l.again(), undefined, 'the same answer: nothing to show');
 
   next = async () => ({ n: 2 });
+  const put = (show: Awaited<ReturnType<typeof l.again>>) => show && show();
   const show = await l.again();
   t.equal(l.data.value.n, 1, 'not shown before the page says so');
-  show!();
+  put(show);
   t.equal(l.data.value.n, 2);
 
   next = async () => Promise.reject(new Error('no connection'));
-  t.equal(await l.again(), undefined);
+  t.equal(await l.again(), false, 'no answer');
   t.deepEqual(
     [l.data.value.n, l.error.value],
     [2, ''],
@@ -245,7 +246,7 @@ test('useLoad: what a look again may show', async (t) => {
   next = async () => ({ n: 4 });
   await l.load({ keep: true });
   old.give({ n: 3 });
-  (await look)?.();
+  put(await look);
   t.equal(l.data.value.n, 4, 'a load that began later is the newer one');
 
   const read = later<Any>();
@@ -255,7 +256,7 @@ test('useLoad: what a look again may show', async (t) => {
   const showOld = await reading;
   next = async () => ({ n: 6 });
   await l.load({ keep: true });
-  showOld!();
+  put(showOld);
   t.equal(l.data.value.n, 6, 'also where it was read before and shown after');
 
   const [first, second] = [later<Any>(), later<Any>()];
@@ -264,9 +265,9 @@ test('useLoad: what a look again may show', async (t) => {
   next = () => second.answer;
   const b = l.again();
   second.give({ n: 8 });
-  (await b)!();
+  put(await b);
   first.give({ n: 7 });
-  (await a)?.();
+  put(await a);
   t.equal(l.data.value.n, 8, 'of two looks, the later one');
 
   const slow = later<Any>();

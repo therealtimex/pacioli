@@ -36,6 +36,7 @@ import { AgentToolError } from './errors';
 import { afterThisAct, serialized } from './invoke';
 import { moneyToString } from './money';
 import { endOf, noteEnd } from './ledgerEnd';
+import { renewBooksMark } from './booksMark';
 import { DOCUMENTS_NEED } from './needVersion';
 import { booksFileOf, freeBytesOf } from './whatif/registry';
 import type {
@@ -855,6 +856,8 @@ async function check(fyo: Fyo): Promise<void> {
 export async function keep(fyo: Fyo, found: Found | null): Promise<void> {
   const text = found ? JSON.stringify(found) : '';
   const same = found && (await lastText(fyo)) === text;
+  // Another program changed rows: what a page shows may be old (issue 284).
+  if (found && !same) renewBooksMark(fyo);
   try {
     // Nothing is written into a copy that is only read, and no link into a
     // record that is gone.

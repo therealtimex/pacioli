@@ -26,12 +26,13 @@
  *
  * Issue 284: `again()` reads the same once more for a person who comes back
  * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
- * where nothing changed, where Pacioli gave no answer (what is shown stays,
- * without a word), and where a load began meanwhile, which is the newer one.
+ * where nothing changed, `false` where Pacioli gave no answer (what is shown
+ * stays, without a word), and where a load began meanwhile, which is the newer one.
  * An answer that refuses it, such as not found, is shown as a load does, and
  * what is shown as an error is asked again on the next return. On a page
  * with figures (lib/pageLook.ts) every load is read again like this; not one
- * made with `stays`, whose answer fills in a form.
+ * made with `stays`, whose answer fills in a form. `figures`: on a page that
+ * reads again by itself on a return, this load is the one with its figures.
  */
 import {
   getCurrentInstance,
@@ -44,6 +45,8 @@ import {
 import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
 import { isRefusal } from './apiError';
+import { withMarks } from './booksMark';
+import type { Read } from './lookAgain';
 import { justRead, usePageLook } from './pageLook';
 import { session } from './session';
 import { handleError } from './useApi';
@@ -63,7 +66,7 @@ export const companyPending = () =>
 export function useLoad<T>(
   fn: () => Promise<T>,
   source?: () => unknown,
-  { stays = false } = {}
+  { stays = false, figures = false } = {}
 ) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
@@ -71,6 +74,10 @@ export function useLoad<T>(
   const wait = ref<TillWait | null>(null);
   const loading = ref(false);
   let latest = 0;
+  /** The marks of the books that what is shown was read at. */
+  let marks: ReadonlySet<string> = new Set();
+  /** The answer was that there is nothing: that is read again, too. */
+  let isNothing = false;
   let previousSource: unknown;
   const route = getCurrentInstance() ? inject(routeLocationKey, null) : null;
   const ownRoute = route?.name;
@@ -122,10 +129,16 @@ export function useLoad<T>(
     previousSource = currentSource;
     // #68: called as an event handler (onMounted(load), @click="load"), opts
     // is not ours: only a literal keep: true keeps what's shown.
-    if (opts?.keep !== true) data.value = null;
+    if (opts?.keep !== true) {
+      data.value = null;
+      marks = new Set();
+      isNothing = false;
+    }
     try {
-      const out = await fn();
+      const { out, marks: read } = await withMarks(fn);
       if (seq === latest) {
+        marks = read;
+        isNothing = (out ?? null) === null;
         data.value = out;
         wait.value = null;
       }
@@ -143,16 +156,21 @@ export function useLoad<T>(
     }
   }
   let looks = 0;
-  async function again(): Promise<(() => void) | undefined> {
+  async function again(): ReturnType<Read> {
     if (route && route.name !== ownRoute) return;
     if (gone || companyPending() || loading.value) return;
     const [seq, look, was] = [latest, ++looks, JSON.stringify(data.value)];
     const newest = () => seq === latest && look === looks && !gone;
     try {
-      const out = await fn();
-      if (!error.value && JSON.stringify(out) === was) return;
+      const { out, marks: read } = await withMarks(fn);
+      if (!error.value && JSON.stringify(out) === was) {
+        if (newest()) marks = read;
+        return;
+      }
       return () => {
         if (!newest()) return;
+        marks = read;
+        isNothing = (out ?? null) === null;
         data.value = out;
         error.value = '';
         wait.value = null;
@@ -160,9 +178,11 @@ export function useLoad<T>(
     } catch (err) {
       // A 401 signs out; no answer is asked for again on the next return.
       const message = handleError(err);
-      if (!isRefusal(err) || tillWaitOf(err)) return;
+      if (!isRefusal(err) || tillWaitOf(err)) return false;
       return () => {
         if (!newest()) return;
+        marks = new Set();
+        isNothing = false;
         data.value = null;
         error.value = message;
       };
@@ -170,9 +190,12 @@ export function useLoad<T>(
   }
   if (!stays)
     usePageLook({
-      shown: () => data.value ?? (error.value || null),
+      shown: () =>
+        data.value ?? (error.value || (isNothing ? 'nothing' : null)),
       loading: () => loading.value,
       again,
+      marks: () => marks,
+      figures,
     });
   return { data, error, wait, loading, load, again };
 }

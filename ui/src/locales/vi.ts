@@ -6976,6 +6976,17 @@ export default language({
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Nếu không, chủ sở hữu thu hồi mã đó.',
     'lapsed.unverifiedTill':
       'Nếu chủ sở hữu biết người này, họ tạo mã mới trong Cài đặt, Người dùng. Trang của ca bán hàng cho biết có thể hoàn tất ca đó hay không.',
+    'oldFigures.line':
+      'Các số liệu này có thể đã cũ. Hãy đọc lại để xem số liệu mới nhất.',
+    'oldFigures.cue': 'Số liệu có thể đã cũ',
+    'oldFigures.again': 'Đọc lại',
+    'oldFigures.read': 'Vừa đọc lại xong.',
+    'oldFigures.failed': 'Pacioli không trả lời. Các số liệu vẫn như trước.',
+    'oldFigures.typed.title': 'Bỏ những gì bạn đã nhập và đọc lại?',
+    'oldFigures.typed.what':
+      'Những gì bạn đã nhập trên trang này mà chưa lưu sẽ mất khi trang được đọc lại. Các bộ lọc của trang cũng có thể trở về ban đầu.',
+    'oldFigures.typed.keep': 'Tiếp tục nhập',
+    'oldFigures.typed.go': 'Bỏ phần đã nhập và đọc lại',
     'lookAgain.changed':
       'Yêu cầu này đã thay đổi. Trạng thái hiện tại: {status}',
     'lapsed.againHere':

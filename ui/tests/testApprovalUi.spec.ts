@@ -37765,7 +37765,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       // #95: the page (and a viewer's banner above it) in the v-else.
       /v-if="\s*session\.token && \(session\.zoneLoading \|\| session\.companyLoading\)\s*"[\s\S]*?<template v-else>[\s\S]*?<slot \/>\s*<\/template>/.test(
         shellSrc
-      ) && /<AppShell[\s\S]*?>\s*<router-view \/>\s*<\/AppShell>/.test(appSrc),
+      ) && /<AppShell[\s\S]*?>\s*<router-view :key="pageRound" \/>\s*<\/AppShell>/.test(appSrc),
       'App.vue shows the page only once the zone is known (or given up on)'
     );
     ses.signIn(APPROVER_TOKEN, 'Zone Owner');
