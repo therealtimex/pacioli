@@ -402,7 +402,11 @@ export function assertAgentKey(input: unknown) {
   }
 }
 
-/** Stand-alone node:http handler; returns false for paths it does not own. */
+/**
+ * Stand-alone node:http handler; returns false for paths it does not own.
+ * Not for a product port: server/ownPage.ts isn't asked here, nor the exact
+ * JSON type (only the tests use it; the product's port is server/http.ts).
+ */
 export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
   return async function handleAgentTools(
     req: IncomingMessage,

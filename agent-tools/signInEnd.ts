@@ -221,8 +221,32 @@ export async function waitsForTapNow(
   return !hasKey && !!(await waitingInFile(fyo, key, credential));
 }
 
+/**
+ * The Lead's S4 of U3.1: read once while nothing is written to the approvers'
+ * acts (a rollback counts as a write, issue 378), not again for each approval
+ * of a list.
+ */
+type ReadOnce = Map<string, { stamp: number; value: unknown }>;
+const readOnce = new WeakMap<Fyo, ReadOnce>();
+async function untilActsWritten<T>(
+  fyo: Fyo,
+  key: string,
+  read: () => Promise<T>
+): Promise<T> {
+  const stamp = fyo.db.writesTo('ApproverAction');
+  const all = readOnce.get(fyo) ?? (new Map() as ReadOnce);
+  readOnce.set(fyo, all);
+  const last = all.get(key);
+  if (last?.stamp === stamp) return last.value as T;
+  const value = await read();
+  all.set(key, { stamp, value });
+  return value;
+}
+
 /** Those made with a password, who never had a long key. */
-async function madeWithPassword(fyo: Fyo): Promise<Set<string>> {
+const madeWithPassword = (fyo: Fyo): Promise<Set<string>> =>
+  untilActsWritten(fyo, 'madeWithPassword', () => madeWithPasswordRead(fyo));
+async function madeWithPasswordRead(fyo: Fyo): Promise<Set<string>> {
   const acts = (await fyo.db.getAllRaw('ApproverAction', {
     fields: ['detail'],
     filters: { action: 'user_create' },
@@ -243,7 +267,9 @@ async function isKeyEnded(fyo: Fyo, credential: string): Promise<boolean> {
   const digest = loadedSignInOf(fyo, credential)?.digest;
   return (
     (!!digest && isKeptAsEnded(digest)) ||
-    (await isKeyEndRecorded(fyo, credential))
+    (await untilActsWritten(fyo, `keyEnd ${credential}`, () =>
+      isKeyEndRecorded(fyo, credential)
+    ))
   );
 }
 
@@ -252,6 +278,8 @@ export interface WaitsForOwner {
   approver: string | null;
   since: string | null;
   why: Waiting['why'];
+  /** A new passphrase nobody has signed in with yet (see Waiting). */
+  unused?: true;
 }
 export const APPROVAL_WAITS = 'APPROVAL_WAITS_FOR_OWNER';
 
@@ -270,13 +298,25 @@ export async function waitsForOwner(
   const key = keyOf(fyo);
   const waiting = key ? await waitingInFile(fyo, key, credential) : null;
   if (!waiting) return null;
-  const { since, why } = waiting;
-  return { approver: await credentialNameOf(fyo, credential), since, why };
+  const { since, why, unused } = waiting;
+  return {
+    approver: await credentialNameOf(fyo, credential),
+    since,
+    why,
+    ...(unused ? { unused } : {}),
+  };
 }
 
 /** For whoever would post it, an agent too. */
-export const waitsWords = ({ approver, why }: WaitsForOwner): string => {
+export const waitsWords = ({
+  approver,
+  why,
+  unused,
+}: WaitsForOwner): string => {
   const who = approver ?? 'an approver';
+  // 339177b3's S4 of U3.1: a new passphrase nobody has used yet.
+  if (why === 'tap' && unused)
+    return `it was approved by ${who}, who has a new passphrase from the owner that nobody has signed in with yet (${APPROVAL_WAITS}). It hasn't lapsed: it posts once ${who} has signed in with it and the owner has confirmed that sign-in. Tell the owner once that Settings, Users shows how ${who}'s sign-in stands, and that the approval can be taken back there; don't ask for approval again, don't discard the draft, and never ask for, pass on or confirm a passphrase or a number on anybody's screen`;
   // 339177b3's S2-2: with passkeys on nobody can confirm them in this version,
   // so nothing is on Home; the way out the owner has is named instead.
   // 339177b3's V2: Home lists only one who signed in and waits; Settings,

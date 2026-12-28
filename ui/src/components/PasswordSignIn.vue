@@ -178,6 +178,15 @@ function back() {
         {{ first.companyName }}
       </p>
       <p>{{ t('signin.first.what') }}</p>
+      <!-- 339177b3's S4 of U3.1: said before they choose, not after. -->
+      <p
+        v-if="first.passkeysWait"
+        role="status"
+        class="font-medium"
+        data-test="signin-first-passkeys"
+      >
+        {{ t('signin.first.passkeys') }}
+      </p>
     </div>
     <!-- For a password manager: whose password this is. -->
     <input

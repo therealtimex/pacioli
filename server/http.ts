@@ -283,6 +283,8 @@ export class Router {
       const { route, params } = match;
       // The agent's tools: a page of another address is refused before
       // anything is recorded or run; the right agent key, under any name.
+      // anyHost takes any open company's agent key: which company answers is
+      // still decided by resolveCompany and the workspace check below.
       if (route.options.agentSurface)
         assertOwnPage(req, 'notFromAnotherSite', {
           anyHost: isAgentKey(bearerOf(req.headers)),

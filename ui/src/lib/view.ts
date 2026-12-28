@@ -808,7 +808,13 @@ export interface WaitsForOwner {
   approver: string | null;
   since: string | null;
   why: 'tap' | 'peopleConfirmed' | 'noPassword';
+  /** A new passphrase from the owner that nobody has signed in with yet. */
+  unused?: true;
 }
+
+/** Its words' key: a new passphrase nobody used isn't "signed in" yet. */
+export const waitsWordsKey = (w: WaitsForOwner) =>
+  w.why === 'tap' && w.unused ? 'newPassphrase' : w.why;
 
 export interface Batch extends RulesView {
   /** Task small75: with its invoice's date, as nobody gave one. */

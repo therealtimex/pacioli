@@ -73,11 +73,12 @@ const state = computed(() => {
     return t(u.isAgain ? 'users.state.tapLateAgain' : 'users.state.tapLate', {
       name: u.name,
     });
-  // The Lead's V1: the words name the button that lets them in.
+  // The Lead's V1: the note above the approvers names the button that lets
+  // them in (Product/UX's S4: said once, not on each row).
   if (waits?.why === 'peopleConfirmed')
     return [
-      t('users.state.waitsPasskeys', { name: u.name }),
-      t(u.hasOldKey ? 'users.state.refusedKey' : 'users.state.giveLongKey'),
+      t('users.state.waitsPasskeys'),
+      ...(u.hasOldKey ? [t('users.state.refusedKey')] : []),
     ].join(' ');
   if (waits) return t('users.state.waitsTap', { name: u.name });
   // Rule 1 (339177b3): after a forgotten password it isn't the first.

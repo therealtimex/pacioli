@@ -16,7 +16,7 @@ import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { byRole, listedWithPassword } from '../lib/users';
+import { byRole, listedWithPassword, waitsOf } from '../lib/users';
 import type { MadeUser, UserAct, UserView } from '../lib/users';
 import AddUser from './AddUser.vue';
 import CashiersNotice from './CashiersNotice.vue';
@@ -326,6 +326,18 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
             >
               {{ t(`users.group.${g.role}`) }}
             </h3>
+            <!-- Product/UX's S4 of U3.1: said once above the approvers, not on each row. -->
+            <p
+              v-if="
+                g.role === 'approver' &&
+                page.data.value?.passkeysOn &&
+                g.users.some((u) => waitsOf(u)?.why === 'peopleConfirmed')
+              "
+              class="mt-1 text-sm text-muted-foreground"
+              data-test="users-passkeys-note"
+            >
+              {{ t('users.passkeysNote') }}
+            </p>
             <ul class="divide-y divide-border">
               <UserRow
                 v-for="u in g.users"
@@ -417,6 +429,14 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
           data-test="users-asked-not-them"
         >
           {{ t('users.ask.passphrase.notThem', { name: asked.user.name }) }}
+        </p>
+        <p
+          v-else-if="
+            asked?.act === 'passphrase' && asked.user.kind === 'approver'
+          "
+          data-test="users-asked-keeps"
+        >
+          {{ t('users.ask.passphrase.keeps', { name: asked.user.name }) }}
         </p>
         <p
           v-if="asked && saysSession"

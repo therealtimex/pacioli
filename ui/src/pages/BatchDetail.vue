@@ -37,6 +37,7 @@ import {
   changedOnlyAsCantPost,
   postsBefore,
   disabledWarning,
+  waitsWordsKey,
 } from '../lib/view';
 import { isNamedApprover, session, t, tn } from '../lib/session';
 import { redirectFor } from '../lib/credentials';
@@ -1062,10 +1063,15 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :data-why="batch.waitsForOwner.why"
             >
               {{
-                t(`approval.waitsForOwner.${batch.waitsForOwner.why}`, {
-                  approver:
-                    batch.waitsForOwner.approver ?? t('approval.anApprover'),
-                })
+                t(
+                  `approval.waitsForOwner.${waitsWordsKey(
+                    batch.waitsForOwner
+                  )}`,
+                  {
+                    approver:
+                      batch.waitsForOwner.approver ?? t('approval.anApprover'),
+                  }
+                )
               }}
             </p>
             <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

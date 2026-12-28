@@ -574,6 +574,21 @@ test('keyless: the type alone stops a page of another site at the sign-in, in an
     );
     t.equal(r.status, 415, `try ${i + 1} from another site: 415`);
   }
+  // The same browser, empty and without a type, passes the rule and the
+  // type; it must count nothing (core-dev's S4 2: a real browser always says
+  // Sec-Fetch-Site to this computer, so only headers can play an old one).
+  const fyo = companyFyo()!;
+  const before = fyo.db.writes;
+  for (let i = 0; i < 6; i++) {
+    const r = await ask('POST', '/api/sign-in', {
+      origin: 'https://another-site.example',
+    });
+    t.ok(
+      r.status !== 200 && r.status !== 429,
+      `empty try ${i + 1} from another site: refused, not counted (${r.status})`
+    );
+  }
+  t.equal(fyo.db.writes, before, 'the empty tries wrote nothing');
   const right = await ask(
     'POST',
     '/api/sign-in',

@@ -1167,6 +1167,47 @@ test('414 tap: a confirm that waits for the owner confirms nothing, then does (L
   t.equal(done.status, 200, `then it confirms: ${done.text.slice(0, 200)}`);
 });
 
+test('414 U3.1b: a list of approvals reads the approvers’ acts once (the Lead’s S4)', async (t) => {
+  const made = await call('POST', '/api/approvals/credentials', KEY, {
+    ...act,
+    kind: 'approver',
+    fullName: 'Tuan Sample',
+  });
+  t.equal(made.status, 201, made.text.slice(0, 160));
+  const key = made.json.token as string;
+  for (let i = 0; i < 4; i++) {
+    const a = await asked();
+    t.equal((await approve(key, a.id)).status, 200, `approved ${a.id} by key`);
+  }
+  // An act after the approvals: what was read before them is old now.
+  t.equal((await make('Uyen Sample')).status, 201, 'one more person, an act');
+  const fyo = companyFyo()!;
+  const getAllRaw = fyo.db.getAllRaw.bind(fyo.db);
+  let reads = 0;
+  fyo.db.getAllRaw = (async (schema: string, options: Any = {}) => {
+    const action = options?.filters?.action;
+    const named = [action, ...(Array.isArray(action?.[1]) ? action[1] : [])]
+      .flat()
+      .map(String);
+    if (
+      schema === 'ApproverAction' &&
+      named.some((x) => x === 'own_key_end' || x === 'user_create')
+    )
+      reads++;
+    return getAllRaw(schema, options);
+  }) as typeof fyo.db.getAllRaw;
+  try {
+    const list = await call('GET', '/api/approvals?limit=50', KEY);
+    t.equal(list.status, 200, list.text.slice(0, 160));
+    t.ok(
+      reads >= 1 && reads <= 2,
+      `the acts read ${reads} times for the whole list of four`
+    );
+  } finally {
+    fyo.db.getAllRaw = getAllRaw;
+  }
+});
+
 // Last: its rules stay.
 test('414 tap: named by the rules before the tap, not counted when asking', async (t) => {
   const p = await firstSignIn('Quan Sample');
