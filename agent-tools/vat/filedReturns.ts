@@ -27,6 +27,7 @@ import {
   APPROVER_ACTION,
 } from '../selfApproval';
 import { vatPeriod } from '../tools/taxPeriod';
+import { answersIn, FiledAnswers } from './filedAnswers';
 
 export const SET_VAT_FILED = 'set_vat_filed';
 
@@ -117,6 +118,8 @@ export interface FiledRow {
    * the act that saved it. One that isn't here wasn't answered.
    */
   slips?: SlipAnswer[];
+  /** What the owner says its [37] and [38] were for, signed as well. */
+  answers?: FiledAnswers;
 }
 export interface SlipAnswer {
   slip: string;
@@ -341,11 +344,13 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
       return {};
     }
   };
-  const slipsOf = (action: Raw): { slips?: SlipAnswer[] } => {
-    const { slips } = JSON.parse(str(action.detail)) as {
-      slips?: SlipAnswer[];
+  const saidIn = (action: Raw): Pick<FiledRow, 'slips' | 'answers'> => {
+    const detail = JSON.parse(str(action.detail)) as { slips?: SlipAnswer[] };
+    const answers = answersIn(detail);
+    return {
+      ...(detail.slips?.length ? { slips: detail.slips } : {}),
+      ...(answers ? { answers } : {}),
     };
-    return slips?.length ? { slips } : {};
   };
   /** By period, the last act that has its row. */
   const lastAct = new Map<string, number>();
@@ -375,7 +380,7 @@ async function checkedRows(fyo: Fyo): Promise<Checked[]> {
       return null;
     })();
     const row = readRow(r);
-    if (row && action && !why) Object.assign(row, slipsOf(action));
+    if (row && action && !why) Object.assign(row, saidIn(action));
     return { period, row, why: row ? why : 'mismatch', act };
   });
   // An act of the owner that no row has: it stood before the next one's.

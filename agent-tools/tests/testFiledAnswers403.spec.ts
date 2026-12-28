@@ -1,0 +1,127 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 403 (Vietnam): the owner says what a filed [37] or [38] was for, and
+ * Pacioli counts just that. It doesn't guess. Million đồng; synthetic (shared
+ * rule 9).
+ */
+import test from 'tape';
+import { company, MONTHLY } from './carCompany381';
+import { Any, closeAll } from './vatCompany287';
+import { file } from './vatFiled403';
+
+type Line = '37' | '38';
+const wayOf = (line: Line) => (line === '38' ? 'favour' : 'against');
+const M = (n: number) => String(n * 1e6);
+
+/** July filed with a credit of 100; then documents entered late for it. */
+async function begin(t: test.Test, line: Line) {
+  const c = await company(MONTHLY);
+  const sign = line === '38' ? 1 : -1;
+  await c.buy([[1000, 1, '6422']], '2026-07-02');
+  const save = (
+    period: string,
+    credit: number,
+    more: Any = {},
+    rest: Any = {}
+  ) => file(c, period, { '40': 0, '43': credit, ...more }, rest);
+  const ok = async (...x: Parameters<typeof save>) => {
+    const r = await save(...x);
+    t.equal(r.status, 200, `${x[0]} recorded ${r.payload?.error ?? ''}`);
+  };
+  /** A bill for [38], or a sale for [37]. */
+  const late = (n: number, day: string) =>
+    line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day);
+  /** What a return names: [period, amount]. */
+  const named = async (period: string) => {
+    const x = (await c.read(period)).issue('FILED_LATER');
+    return ((x?.periods ?? []) as Any[]).map((p) => [
+      p.period,
+      Number(p[wayOf(line)]) / 1e6,
+    ]);
+  };
+  await ok('2026-07', 100);
+  return { c, sign, save, ok, late, named };
+}
+const part = (line: Line, period: string, n: number, of = `x/${period}`) => ({
+  of,
+  period,
+  way: wayOf(line),
+  vat: M(n),
+});
+const other = (line: Line, n: number) => part(line, '', n, 'else');
+
+for (const line of ['38', '37'] as const) {
+  const name = `403 answers, [${line}]`;
+
+  test(`${name}: exactly what was named counts without one`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    t.deepEqual(await s.named('2026-08'), [['2026-07', 3]]);
+    await s.ok('2026-08', 100 + 3 * s.sign, { [line]: 3 });
+    t.deepEqual(await s.named('2026-09'), [], 'nothing is left');
+    await s.late(2, '2026-08-10');
+    t.deepEqual(await s.named('2026-09'), [['2026-08', 2]], 'the later one');
+  });
+
+  test(`${name}: any other figure counts for nothing unless it is said`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    await s.ok('2026-08', 100, { [line]: 0 });
+    await s.late(5, '2026-08-10');
+    const both = [
+      ['2026-07', 3],
+      ['2026-08', 5],
+    ];
+    t.deepEqual(await s.named('2026-09'), both);
+    await s.ok('2026-09', 100 + 5 * s.sign, { [line]: 5 });
+    // v0.4.76 took it as 3 of July and 2 of August.
+    t.deepEqual(await s.named('2026-10'), both, 'not answered');
+    const say = (answers: Any) =>
+      s.save(
+        '2026-09',
+        100 + 5 * s.sign,
+        { [line]: 5 },
+        { kind: 'corrected', record: 3, answers: { [line]: answers } }
+      );
+    const bad = await say([part(line, '2026-08', 4)]);
+    t.match(String(bad.payload?.error), /come to 4000000.*5000000.* was filed/);
+    t.deepEqual(await s.named('2026-10'), both, 'nothing was saved');
+    t.equal((await say([part(line, '2026-08', 5)])).status, 200);
+    t.deepEqual(await s.named('2026-10'), [['2026-07', 3]], 'of August');
+  });
+
+  test(`${name}: a part, and something else`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(5, '2026-07-10');
+    await s.ok(
+      '2026-08',
+      100 + 9 * s.sign,
+      { [line]: 9 },
+      { answers: { [line]: [part(line, '2026-07', 2), other(line, 7)] } }
+    );
+    t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], '3 of 5 is left');
+  });
+
+  test(`${name}: a correction with the same figure keeps the answer`, async (t) => {
+    const s = await begin(t, line);
+    await s.late(3, '2026-07-10');
+    const at = [100 + 3 * s.sign, { [line]: 3 }] as const;
+    await s.ok('2026-08', ...at, { answers: { [line]: [other(line, 3)] } });
+    t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], 'for another one');
+    await s.ok('2026-08', ...at, { kind: 'corrected', record: 2 });
+    t.deepEqual(await s.named('2026-09'), [['2026-07', 3]], 'still');
+  });
+}
+
+test('403 answers: a bill less a sale, filed net in [38]', async (t) => {
+  const s = await begin(t, '38');
+  await s.late(5, '2026-07-10');
+  await s.c.sell(2, '2026-07-11');
+  const answers = {
+    '38': [part('38', '2026-07', 5), part('37', '2026-07', 2)],
+  };
+  await s.ok('2026-08', 103, { '37': 0, '38': 3 }, { answers });
+  t.deepEqual(await s.named('2026-09'), [], 'both are filed');
+});
+
+test.onFinish(() => void closeAll());

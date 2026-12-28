@@ -62,10 +62,32 @@ import {
 import { mostNamed, returnLines, ReturnRead } from './filedLater';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
+import {
+  answersIn,
+  ASKED_LINES,
+  AskedLine,
+  FiledAnswers,
+  sumOf,
+} from './filedAnswers';
 
 const KEY = 'vatFiled';
 const NOTHING = 'Nothing was saved.';
 const figure = () => s.optional(s.nullable(s.string({ min: 1, max: 20 })));
+
+const answerParts = () =>
+  s.optional(
+    s.nullable(
+      s.array(
+        s.object({
+          of: s.string({ min: 1, max: 300 }),
+          period: s.string({ min: 0, max: 7 }),
+          way: s.enum(['favour', 'against'] as const),
+          vat: s.string({ min: 1, max: 15 }),
+        }),
+        { max: 500 }
+      )
+    )
+  );
 
 export const vatFiledInput = s.object({
   period: s.string({ min: 7, max: 7, description: 'YYYY-MM or YYYY-Qn.' }),
@@ -105,6 +127,13 @@ export const vatFiledInput = s.object({
       )
     )
   ),
+  /**
+   * What the filed [37] and [38] were for, as the owner says it. Left out, or
+   * null for a line: not answered; a corrected record keeps its answers.
+   */
+  answers: s.optional(
+    s.nullable(s.object({ '37': answerParts(), '38': answerParts() }))
+  ),
   /** Pacioli's own [40] and [43], as the page showed them beside. */
   shown: s.optional(s.nullable(s.object({ '40': figure(), '43': figure() }))),
   /** The last day had moved, such as for a public holiday. */
@@ -121,6 +150,7 @@ export interface VatFiledInput {
   filedOn?: string | null;
   figures?: Partial<Record<FiledLine, string | null>> | null;
   slips?: { slip: string; vat: string | null }[] | null;
+  answers?: Partial<Record<AskedLine, unknown[] | null>> | null;
   shown?: { '40'?: string | null; '43'?: string | null } | null;
   dueDayMoved?: boolean;
   carriedForwardIn?: string | null;
@@ -657,6 +687,59 @@ async function checkedSlips(
   return out;
 }
 
+/**
+ * What the owner says [37] and [38] were for: with the figure they have to come
+ * to it, less a car's part. "I don't know" is no answer, so it isn't given.
+ */
+function checkedAnswers(
+  input: VatFiledInput,
+  row: { figures: FiledFigures; snapshot: FiledSnapshot | null },
+  follows: FiledRow | null
+): FiledAnswers {
+  const out: FiledAnswers = {};
+  for (const line of ASKED_LINES) {
+    const given = input.answers?.[line];
+    if (!given) {
+      // The same figure in a corrected record was for the same.
+      const kept = follows?.answers?.[line];
+      if (
+        kept &&
+        given === undefined &&
+        input.kind === 'corrected' &&
+        lineOr0(row, line) === lineOr0(follows, line)
+      )
+        out[line] = kept;
+      continue;
+    }
+    const field = `answers.${line}`;
+    const parts = answersIn({ answers: { [line]: given } })?.[line];
+    if (!parts) throw refuse(field, `An answer on [${line}] can't be read.`);
+    if (!row.snapshot)
+      throw refuse(field, 'For this period only [43] is recorded.');
+    const keys = parts.map((x) => JSON.stringify([x.of, x.period, x.way]));
+    if (new Set(keys).size < keys.length)
+      throw refuse(field, `One document is given twice for [${line}].`);
+    const figure = lineOr0(row, line);
+    const most = line === '37' ? figure - u(row.snapshot.car37) : figure;
+    const all = sumOf(line, parts);
+    if (all !== above(most))
+      throw refuse(
+        field,
+        `The answers on [${line}] come to ${money(all)}, and ${money(
+          above(most)
+        )} was filed that they can be for.`,
+        'VALIDATION_ERROR',
+        {
+          reason: 'ANSWERS_NOT_FIGURE',
+          all: money(all),
+          of: money(above(most)),
+        }
+      );
+    out[line] = parts;
+  }
+  return out;
+}
+
 /** The record that `kind` follows, and whether the day fits it. */
 function checkKind(g: Ground, input: VatFiledInput): FiledRow | null {
   const { kind, record } = input;
@@ -775,6 +858,7 @@ export async function setVatFiled(
     let snapshot: FiledSnapshot | null = null;
     let kept = '';
     let slips: SlipAnswer[] = [];
+    let answers: FiledAnswers = {};
     if (kind === 'undone') await checkFree(fyo, period);
     else {
       if (g.overlaps)
@@ -807,6 +891,7 @@ export async function setVatFiled(
           ? follows?.kept ?? ''
           : JSON.stringify(snapshot ?? (await keptNow(fyo)));
       slips = await checkedSlips(fyo, g, input, figures, follows);
+      answers = checkedAnswers(input, { figures, snapshot }, follows);
       if (snapshot) {
         checkAsked(await askedLines(fyo, g, snapshot), figures);
         checkShown(input, { figures, snapshot });
@@ -832,6 +917,7 @@ export async function setVatFiled(
         detail: {
           filed: signedPart({ ...row, digest }),
           ...(slips.length ? { slips } : {}),
+          ...(Object.keys(answers).length ? { answers } : {}),
           ...(input.shown ? { shown: input.shown } : {}),
           ...(input.dueDayMoved ? { dueDayMoved: true } : {}),
         },
