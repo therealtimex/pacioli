@@ -70,15 +70,22 @@ export default language({
     'signin.password.need': 'Hãy nhập mật khẩu.',
     'signin.password.refused':
       'Tên và mật khẩu này không khớp. Hãy kiểm tra cả hai rồi thử lại.',
+    'signin.password.needsHttps':
+      'Mật khẩu chỉ được nhận ở một địa chỉ https. Đây là địa chỉ dùng thử: hãy đăng nhập bằng khóa truy cập (passkey) ở đây, hoặc nhờ chủ sở hữu đặt địa chỉ https.',
+    'signin.password.needsLine':
+      'Máy chủ web đứng trước Pacioli cần thêm một dòng thì mới nhận mật khẩu ở đây được: nó phải đặt X-Forwarded-Proto là https. Người đã cài máy chủ web có thể thêm dòng đó; tệp README hướng dẫn cách làm. Khóa truy cập (passkey) và khóa dài vẫn dùng được như trước.',
+    'signin.password.notHttps':
+      'Theo máy chủ web, yêu cầu này không đến qua https: ở đây không nhận mật khẩu.',
     'signin.password.wait':
       'Đã thử sai quá nhiều lần, hoặc quá nhiều lượt cùng lúc. Hãy thử lại sau {n} giây.',
+    'signin.password.waitPhone':
+      'Hãy mở liên kết trong trình duyệt bạn vẫn dùng, nơi bạn đã đăng nhập ở đây trước đó: ở đó những lần thử sai của người khác không bắt bạn phải chờ.',
     'signin.password.waitButton': 'Thử lại sau {n} giây',
     'signin.password.which':
       'Tên và mật khẩu của bạn khớp với nhiều công ty ở đây. Bạn muốn vào công ty nào?',
     'signin.password.another': 'Đăng nhập với tên người khác',
     'signin.password.session':
       'Bạn vẫn đăng nhập trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ, và tối đa một ngày nếu không dùng.',
-    'signin.password.forgotten': 'Bạn là chủ sở hữu, hoặc có mã đăng nhập?',
     'signin.password.useKey': 'Dùng mã đăng nhập',
     'signin.password.usePassword': 'Dùng tên và mật khẩu',
     'signin.password.anewWithKey':
@@ -366,6 +373,8 @@ export default language({
       'Họ đã vào rồi; “Đã xem” chỉ bỏ mục này khỏi Trang chủ. “Kết thúc” đăng xuất trình duyệt đó, nhưng mật khẩu vẫn dùng được. Nếu không phải họ, hãy tạo cụm mật khẩu tạm mới: việc đó kết thúc mật khẩu và mọi trình duyệt.',
     'users.tries.other':
       'Có {count} lần thử sai với tên này kể từ lần đăng nhập trước.',
+    'users.phoneTries.other':
+      'Có {count} lần thử sai với tên này ở địa chỉ duyệt trên điện thoại, từ trình duyệt chưa từng dùng ở đó. Khi đó một điện thoại mới có thể phải chờ rồi mới đăng nhập được; trình duyệt họ vẫn dùng ở đó thì không phải chờ.',
     'users.home.title.other': '{count} lần đăng nhập đầu cần xem',
     'ownerAccount.title': 'Tên và mật khẩu của bạn',
     'signin.password.offerAway':

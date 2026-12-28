@@ -555,7 +555,24 @@ test('360: only the listed routes exist there', async (t) => {
     );
     if (![404, 405].includes(status)) there.push(`${method} ${pattern}`);
   }
-  t.deepEqual(there, [], 'none of them');
+  // Issue 414 U3.2a: the sign-in page's first question has an answer of its
+  // own there (passkeyListener.ts, phoneSignInHelp), never the computer's.
+  t.deepEqual(there, ['GET /api/sign-in-help'], 'none of them, but that one');
+  const help = await device('GET', '/api/sign-in-help');
+  t.deepEqual(
+    help.json,
+    {
+      mode: 'source',
+      tokenFile: null,
+      fromEnv: false,
+      setup: null,
+      platform: '',
+      password: true,
+    },
+    'there: no file, no platform; a password first'
+  );
+  const here = await call('GET', '/api/sign-in-help');
+  t.equal(here.json.platform, process.platform, 'the computer says its own');
   // By hand, so that whoever hands on one more says so here too.
   t.deepEqual([...listed].sort(), [
     'GET /',
@@ -564,6 +581,7 @@ test('360: only the listed routes exist there', async (t) => {
     'GET /api/approvals/credentials',
     'GET /api/approvals/settings',
     'GET /api/approvals/whoami',
+    'GET /api/my-sign-in/waiting',
     'GET /api/session',
     'GET /api/view/company',
     'GET /api/view/document/:schemaName/:name',
@@ -572,6 +590,9 @@ test('360: only the listed routes exist there', async (t) => {
     'GET /assets/:file',
     'POST /api/approvals/:id/decide',
     'POST /api/approvals/changes/discard',
+    'POST /api/my-sign-in/sign-out',
+    'POST /api/my-sign-in/waiting/sign-out',
+    'POST /api/sign-in',
   ]);
 });
 

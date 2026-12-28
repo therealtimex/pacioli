@@ -208,6 +208,8 @@ server {
     # PACIOLI_APPROVAL_HOST and PACIOLI_APPROVAL_PORT
     proxy_pass https://192.0.2.10:7431;
     proxy_set_header Host $http_host;             # the address the owner set
+    # Approvers' passwords (issue 414): set it, never pass the browser's on.
+    proxy_set_header X-Forwarded-Proto https;
     proxy_ssl_certificate     /etc/nginx/pacioli-client.pem;
     proxy_ssl_certificate_key /etc/nginx/pacioli-client.key;
     # Pacioli's own certificate, taken out of approval-listener.pem
@@ -216,7 +218,49 @@ server {
     proxy_ssl_name pacioli-approvals;
   }
 }
+
+# Port 80 only sends the browser to https.
+server {
+  listen 80;
+  server_name approvals.example.com;
+  return 301 https://$host$request_uri;
+}
 ```
+
+**Approvers' passwords at this address** (issue 414, from v0.4.84 on) are taken only when the
+web server says that the request came in over https: exactly one
+`X-Forwarded-Proto: https`, which the web server has to **set**, as above:
+never pass on what the browser sent, nor add to it. Without that line every approver's password is
+refused there, with words that say the web server needs it; passkeys and keys
+work as before. Pacioli can't see the difference between a web server that sets
+the header and one that passes the browser's own on: check that yours sets it.
+A trial address (`http://localhost`) takes no password at all.
+
+**A known browser.** A browser in which an approver has signed in here with
+their right password is known for them, for 180 days: wrong tries with their
+name from other browsers never keep it waiting. A new password, Remove, "It
+wasn't them" and the owner's No end that, in every browser of theirs; signing
+out doesn't.
+
+**A new browser can be kept waiting.** While somebody tries an approver's name
+with wrong passwords, a browser that isn't known for them waits too, up to a
+minute at a time, even with the right password: a new phone, a private window,
+a page added to the home screen, or a chat app's own browser. Users shows the
+owner how many such tries there were. What helps: open the address in the
+browser you usually use, or sign in at the computer. These counts are kept
+beside the company file, so a restart doesn't end them; a name nobody tried
+for a day is forgotten.
+
+**Never put a web server in front of Pacioli's main port** (`PACIOLI_PORT`),
+for this address or any other: that port is for this computer alone, and its
+sign-in takes whoever comes as this computer. Phones come to the approval
+listener only, as above.
+
+**Let this address's name serve nothing else, on any port.** The browser keeps
+a known approver's mark by the name alone, whatever the port: a page served
+under the same name could replace it (never forge it), and the approver would
+then wait as a stranger does after wrong tries. The next right sign-in puts it
+back.
 
 **The machine that runs Pacioli and the agents must not be able to open the web
 server's address.** The web server shows its certificate for whoever comes to

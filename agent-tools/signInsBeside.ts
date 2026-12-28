@@ -132,6 +132,22 @@ export function waitFor(name: string, now = Date.now()): number {
   return left > 0 && left <= LONGEST_WAIT ? left : 0;
 }
 
+/**
+ * Issue 414 U3.2a: how long strangers at the phone address wait for this
+ * name, by their tries and the computer's together (`keys`): five wrong at the
+ * computer slow strangers too. Nothing at the phone adds to the computer's.
+ */
+export function waitForTogether(keys: string[], now = Date.now()): number {
+  const all = keys
+    .map((key) => beside().tries.get(key))
+    .filter((t): t is Tries => t !== undefined);
+  if (!all.length) return 0;
+  const count = all.reduce((sum, t) => sum + t.count, 0);
+  const last = Math.max(...all.map((t) => t.last));
+  const left = untilAfter(count, last) - now;
+  return left > 0 && left <= LONGEST_WAIT ? left : 0;
+}
+
 function untilAfter(count: number, now: number): number {
   const over = count - FREE_TRIES;
   return over < 0
@@ -159,7 +175,12 @@ export function countTry(name: string, isKnown: boolean, now = Date.now()) {
   write(kept);
 }
 
-/** It couldn't be checked: then it isn't a wrong one either. */
+/**
+ * It couldn't be checked, or (issue 414 U3.2a, 339177b3's S3) it was right in
+ * another company at the phone address: then it isn't a wrong one either. One
+ * off the count; its time stays (core-dev's S2: putting it back loses the time
+ * of a guess that came in meanwhile).
+ */
 export function takeTryBack(name: string): void {
   const kept = beside();
   const its = kept.tries.get(name);
@@ -178,9 +199,20 @@ export function clearTries(name: string): void {
   if (kept.tries.delete(name)) write(kept);
 }
 
+/** Issue 414 U3.2a: the phone address's count of strangers for a name. */
+export const strangersAtPhone = (code: string): string => `s:${code}`;
+
 /** For the owner: wrong tries for this name, and names nobody has. */
 export const triesFor = (name: string): number =>
   beside().tries.get(name)?.count ?? 0;
+/**
+ * The same for Users (the Lead, 339177b3's S4): after a day without a try it
+ * is forgotten, as the next try would forget it.
+ */
+export function triesShown(name: string, now = Date.now()): number {
+  const its = beside().tries.get(name);
+  return its && now - its.last <= FORGOTTEN_AFTER ? its.count : 0;
+}
 export const unknownNamesTried = (): number =>
   [...beside().tries.values()].filter((t) => !t.isKnown).length;
 

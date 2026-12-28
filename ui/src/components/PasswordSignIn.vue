@@ -6,7 +6,8 @@
  * page once, in the request, and is dropped when it fits. With a temporary
  * passphrase the person chooses their own password here, and is in.
  */
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { ApiError } from '../lib/api';
 import { focusAfter } from '../lib/focusHeading';
 import { fieldRefusal, PASSWORD_MIN, waitOf } from '../lib/ownerAccount';
 import type {
@@ -57,6 +58,24 @@ function wait(seconds: number) {
   }, 1000);
 }
 onBeforeUnmount(stop);
+
+/**
+ * Issue 414 U3.2a: the phone address's trial address takes no password. Said before anything is typed: an empty try is refused
+ * there before anything is read, and elsewhere as an empty name, never
+ * counted.
+ */
+const trial = ref(false);
+onMounted(async () => {
+  const at = typeof window === 'undefined' ? null : window.location;
+  // The trial address: plain http, at a name without a dot.
+  if (at?.protocol !== 'http:' || at.hostname.includes('.')) return;
+  try {
+    await api.passwordSignIn({ name: '', password: '' });
+  } catch (err) {
+    trial.value =
+      err instanceof ApiError && err.code === 'PASSWORD_NEEDS_HTTPS';
+  }
+});
 
 const submitWords = computed(() =>
   left.value > 0
@@ -116,7 +135,14 @@ async function submit(company?: string) {
     const seconds = waitOf(err);
     if (seconds) {
       wait(seconds);
-      error.value = t('signin.password.wait', { n: seconds });
+      // Issue 414 U3.2a: only the phone's address is https; there a browser
+      // signed in before isn't kept waiting by others' tries (339177b3's S3).
+      const atPhone =
+        typeof window !== 'undefined' && window.location?.protocol === 'https:';
+      error.value = [
+        t('signin.password.wait', { n: seconds }),
+        ...(atPhone ? [t('signin.password.waitPhone')] : []),
+      ].join(' ');
     } else {
       error.value = handleError(err);
       void focusAfter('#signin-password');
@@ -225,6 +251,16 @@ function back() {
       t('signin.password.another')
     }}</Button>
   </form>
+  <div v-else-if="trial" class="space-y-4" data-test="signin-trial-address">
+    <Alert tone="info">{{ t('signin.password.needsHttps') }}</Alert>
+    <Button
+      variant="link"
+      size="sm"
+      data-test="signin-use-key"
+      @click="emit('use-key')"
+      >{{ t('signin.password.useKey') }}</Button
+    >
+  </div>
   <form
     v-else
     class="space-y-4"
@@ -277,20 +313,19 @@ function back() {
       data-test="signin-password-submit"
       >{{ submitWords }}</Button
     >
+    <!-- Product/UX (issue 414 U3.2a): the owner's way to the key stands right
+    under Sign in, before the help; the password stays first. -->
+    <Button
+      type="button"
+      variant="secondary"
+      class="w-full"
+      data-test="signin-use-key"
+      @click="emit('use-key')"
+      >{{ t('signin.password.useKey') }}</Button
+    >
     <div class="space-y-1 text-sm text-text-muted">
       <p>{{ t('signin.password.session') }}</p>
       <p data-test="signin-ask-owner">{{ t('signin.password.askOwner') }}</p>
-      <div class="flex flex-wrap items-center gap-x-4">
-        <p>{{ t('signin.password.forgotten') }}</p>
-        <Button
-          variant="link"
-          size="sm"
-          class="-ml-3"
-          data-test="signin-use-key"
-          @click="emit('use-key')"
-          >{{ t('signin.password.useKey') }}</Button
-        >
-      </div>
     </div>
   </form>
 </template>

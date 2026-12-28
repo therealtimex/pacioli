@@ -32,6 +32,8 @@ export interface UserView {
   keyApprovals?: string[];
   isSeen: boolean;
   wrongTries: number;
+  /** Issue 414: wrong tries at the phone address by browsers not known there. */
+  phoneTries?: number;
   /** `openApprovals`: approved there and not posted yet. */
   browsers: {
     id: string;

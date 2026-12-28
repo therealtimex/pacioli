@@ -283,6 +283,56 @@ async function candidateIn(
 /** So many are always checked, or the time would say who is where. */
 const ALWAYS_CHECKED = 4;
 
+/** Whom a try is for, as a door sees it: the person, or nobody it knows. */
+export interface TryFor {
+  key: string;
+  code: string;
+  person: { signIn: string; digest: string } | null;
+}
+
+/**
+ * Issue 414 U3.2a: the way in that a try came by. The computer's door (none
+ * given) counts by the name alone, as before. The phone address counts its
+ * own tries (server/routes/users.ts), and takes only `kinds`: any other
+ * name there is answered and counted as one that nobody has.
+ */
+export interface Door {
+  kinds?: readonly UserKind[];
+  /**
+   * Each company by its own count (339177b3's S2): one that waits is neither
+   * checked nor counted, and costs the same idle work; "wait" only if
+   * nothing fitted where it was checked. Unset: the longest wait of all
+   * holds every company, as the computer's door always did.
+   */
+  apart?: true;
+  /** Under which key this try counts, and how long it must wait. */
+  triesOf(t: TryFor): { key: string; wait: (now: number) => number };
+}
+
+const COMPUTER: Door = {
+  triesOf: ({ code }) => ({ key: code, wait: (now) => waitFor(code, now) }),
+};
+
+/** The person behind a name now, for the phone's mark; null: nobody. */
+export async function personNow(
+  company: CompanyContext,
+  name: string
+): Promise<TryFor | null> {
+  const c = await runInCompany(company, () => candidateIn(company, name));
+  return c ? tryFor(c) : null;
+}
+
+const tryFor = (c: Candidate): TryFor => ({
+  key: c.key,
+  code: c.code,
+  person: c.user
+    ? {
+        signIn: String(c.user.account.name),
+        digest: String(c.user.account.secretHash ?? ''),
+      }
+    : null,
+});
+
 export interface SignedIn {
   company: string;
   kind: UserKind;
@@ -327,7 +377,8 @@ export async function signInWithPassword(
     /** With a temporary passphrase in `password`: the person's own. */
     newPassword?: unknown;
   },
-  now = Date.now()
+  now = Date.now(),
+  door: Door = COMPUTER
 ): Promise<SignedIn | WhichCompany | ChoosePassword> {
   const name = textOf(input.name, 'name').slice(0, 200);
   const password = textOf(input.password, 'password');
@@ -338,17 +389,31 @@ export async function signInWithPassword(
   const found = await Promise.all(
     companies.map((c) => runInCompany(c, () => candidateIn(c, name)))
   );
-  const all = found.filter((c): c is Candidate => c !== null);
-  refuseWhileWaiting(
-    Math.max(
-      0,
-      ...all.map((c) => runInCompany(c.company, () => waitFor(c.code, now)))
-    )
+  const all = found
+    .filter((c): c is Candidate => c !== null)
+    // Another kind at this door: as a name that nobody has.
+    .map((c) =>
+      c.user && door.kinds && !door.kinds.includes(c.user.kind)
+        ? { ...c, user: null }
+        : c
+    );
+  const tries = new Map(
+    all.map((c) => [c, runInCompany(c.company, () => door.triesOf(tryFor(c)))])
   );
-  for (const c of all)
-    runInCompany(c.company, () => countTry(c.code, c.user !== null, now));
+  const keyOf = (c: Candidate) => tries.get(c)!.key;
+  // From reading the waits to counting the try: no await, so that tries at
+  // once can't pass a company's wait together (core-dev's T2).
+  const waits = new Map(
+    all.map((c) => [c, runInCompany(c.company, () => tries.get(c)!.wait(now))])
+  );
+  const longest = Math.max(0, ...waits.values());
+  const open = door.apart ? all.filter((c) => !waits.get(c)) : all;
+  if (!open.length || !door.apart) refuseWhileWaiting(longest);
+  for (const c of open)
+    runInCompany(c.company, () => countTry(keyOf(c), c.user !== null, now));
 
-  const known = all.filter((c) => c.user && !isLate(c.user.account, now));
+  // The idle work below stands in for the companies that wait, too.
+  const known = open.filter((c) => c.user && !isLate(c.user.account, now));
   const checks = known.map(async (c) => ({
     c,
     fits: await passwordFits(
@@ -368,17 +433,30 @@ export async function signInWithPassword(
   ).catch((error) => {
     // Nothing was checked: that isn't a wrong try.
     if (error instanceof AgentToolError && error.code === 'SIGN_IN_WAIT')
-      for (const c of all) runInCompany(c.company, () => takeTryBack(c.code));
+      for (const c of open)
+        runInCompany(c.company, () => takeTryBack(keyOf(c)));
     throw error;
   });
   const fit = answers.filter((a) => a.fits).map((a) => a.c);
+  // Where a company waited, the password may be its: never "wrong" then.
+  if (!fit.length) refuseWhileWaiting(longest);
   if (!fit.length) throw new AgentToolError('SIGN_IN_REFUSED', REFUSED_WORDS);
   // Without this one, which was counted before it was checked.
   const wrongTries = Math.max(
     0,
-    ...all.map((c) => runInCompany(c.company, () => triesFor(c.code)) - 1)
+    ...open.map((c) => runInCompany(c.company, () => triesFor(keyOf(c))) - 1)
   );
-  for (const c of all) runInCompany(c.company, () => clearTries(c.code));
+  // At the phone, right in one company isn't a wrong try in another: the
+  // password tried is the one that fits there (339177b3's S3).
+  if (door.apart)
+    for (const c of open)
+      if (!fit.includes(c))
+        runInCompany(c.company, () => takeTryBack(keyOf(c)));
+  // Its own count only: a right password at the phone leaves the computer's.
+  // There, only where it fitted: a browser known in one company doesn't end
+  // the strangers' count of another.
+  for (const c of door.apart ? fit : open)
+    runInCompany(c.company, () => clearTries(keyOf(c)));
 
   const chosen =
     fit.length === 1 && input.company === undefined

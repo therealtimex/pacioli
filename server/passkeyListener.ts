@@ -48,10 +48,11 @@ import {
 } from './approvalWebServers';
 import { companies } from './companies';
 import type { ApprovalListenerConfig } from './config';
-import { HttpError, Router, sendLast } from './http';
+import { HttpError, RouteContext, Router, sendLast } from './http';
 import { refuseInCopy } from './copyGuard';
 import { admitOwnersPassword } from './ownerPasswordMay';
 import { passkeyGuard, refusalOf } from './passkeyGuard';
+import { assertPhoneSignIn, ByAddress, noteReached } from './phoneDoor';
 import { DEVICE_ROUTES, register } from './routes/device';
 
 /**
@@ -79,6 +80,14 @@ export const HANDED_ON: readonly [method: string, pattern: string][] = [
   // Refusing needs no passkey. Approving here without one is refused too.
   ['POST', '/api/approvals/:id/decide'],
   ['POST', '/api/approvals/changes/discard'],
+  // Issue 414 U3.2a: an approver's name and password, over https only, and
+  // whether their browser still waits for the owner (server/phoneDoor.ts).
+  ['POST', '/api/sign-in'],
+  ['GET', '/api/my-sign-in/waiting'],
+  // And signing out there, of a browser that waits and of one that is in:
+  // a password lets in also a borrowed phone (core-dev's S3).
+  ['POST', '/api/my-sign-in/waiting/sign-out'],
+  ['POST', '/api/my-sign-in/sign-out'],
 ];
 
 export interface ApprovalListener {
@@ -135,12 +144,14 @@ const addressOf = (company: CompanyContext) =>
     return fyo ? await serialized(() => approvalAddress(fyo)) : null;
   });
 
-async function someCompanys(req: http.IncomingMessage): Promise<boolean> {
+/** Every company whose own web server and address this request came by. */
+async function companiesBy(req: http.IncomingMessage): Promise<ByAddress[]> {
+  const out: ByAddress[] = [];
   for (const company of companies()) {
     const address = await addressOf(company);
-    if (address && comesBy(address, req)) return true;
+    if (address && comesBy(address, req)) out.push({ company, address });
   }
-  return false;
+  return out;
 }
 
 /** Refused in the shape that the page's sign-in reads. */
@@ -180,13 +191,42 @@ async function admit(
   });
 }
 
+/**
+ * Issue 414 U3.2a: the sign-in page's first question at the phone address.
+ * The computer's answer names the token's file and its platform: none of
+ * that here, so the key's help says what it said before. A password is asked
+ * for first, whoever has one: the answer tells nobody whether an approver
+ * has one.
+ */
+export function phoneSignInHelp(ctx: RouteContext): void {
+  const body = JSON.stringify({
+    mode: 'source',
+    tokenFile: null,
+    fromEnv: false,
+    setup: null,
+    platform: '',
+    password: true,
+  });
+  ctx.res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'x-content-type-options': 'nosniff',
+  });
+  ctx.res.end(body);
+}
+
 /** The listener's own router, in the main one's queue. */
 export function deviceRouter(main: Router): Router {
   const router = new Router(main);
   for (const [method, pattern] of HANDED_ON)
     router.handOn(main, method, pattern);
+  router.get('/api/sign-in-help', phoneSignInHelp, {
+    concurrent: true,
+    noCompany: true,
+  });
   register(router, main);
   router.admitBy(admit);
+  router.askSignInBy((req) => assertPhoneSignIn(req, companiesBy));
   router.checkWrites(refuseInCopy);
   router.checkPasswords(admitOwnersPassword);
   const guard = passkeyGuard(main);
@@ -231,7 +271,12 @@ async function whyNot(
     if (!(error instanceof NoWebServersError)) throw error;
     return error.message;
   }
-  return (await someCompanys(req))
+  const by = await companiesBy(req);
+  noteReached(
+    req,
+    by.map(({ company }) => company)
+  );
+  return by.length
     ? null
     : 'no company has set it for the address that was asked for';
 }
@@ -242,6 +287,12 @@ async function answer(
   req: http.IncomingMessage,
   res: http.ServerResponse
 ) {
+  // Issue 414 U3.2a: https only, and nothing kept by a cache, on every
+  // answer, a refusal too, whatever a route says of itself.
+  onEveryAnswer(res, {
+    'strict-transport-security': 'max-age=31536000',
+    'cache-control': 'no-store',
+  });
   try {
     const why = await whyNot(listed, req);
     if (why !== null) {
@@ -261,6 +312,29 @@ async function answer(
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'no-referrer');
   await router.handle(req, res);
+}
+
+/**
+ * These headers on every answer, over what a route set itself. A route's own
+ * ones are taken out only when it gives them to writeHead as an object; given
+ * as an array of pairs they would go beside these. No route here does that
+ * (core-dev's S4).
+ */
+function onEveryAnswer(
+  res: http.ServerResponse,
+  headers: Record<string, string>
+): void {
+  const writeHead = res.writeHead.bind(res) as (...a: unknown[]) => unknown;
+  res.writeHead = ((...args: unknown[]) => {
+    for (const a of args)
+      if (a && typeof a === 'object' && !Array.isArray(a))
+        for (const name of Object.keys(a))
+          if (name.toLowerCase() in headers)
+            delete (a as Record<string, unknown>)[name];
+    for (const [name, value] of Object.entries(headers))
+      res.setHeader(name, value);
+    return writeHead(...args);
+  }) as typeof res.writeHead;
 }
 
 const PORT_TAKEN =

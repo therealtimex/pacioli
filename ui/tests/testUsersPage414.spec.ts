@@ -334,6 +334,25 @@ for (const lang of LANGS)
     page.unmount();
   });
 
+test('414 users: wrong tries at the phone address, for approvers only', async (t) => {
+  // Issue 414 U3.2a (339177b3's S3s): only an approver signs in there.
+  const approver: UserView = {
+    ...person('APC-7', 'Quan', { phoneTries: 6 }),
+    kind: 'approver',
+  };
+  const viewer = person('APC-8', 'Mai', { phoneTries: 4 });
+  const { page } = await mount(
+    'components/UsersPeople.vue',
+    people([approver, viewer])
+  );
+  t.equal(
+    page.text('user-phone-tries'),
+    translateCount('en', 'users.phoneTries', 6)
+  );
+  t.equal(page.byTest('user-phone-tries').length, 1, 'the approver’s row only');
+  page.unmount();
+});
+
 test('414 users: an old key goes on; a password in use is asked about first', async (t) => {
   const KEY_ONLY = person('CSH-1', 'Vy', {
     password: 'none',
@@ -343,6 +362,7 @@ test('414 users: an old key goes on; a password in use is asked about first', as
   const BOTH = person('APC-2', 'Tuan', {
     hasOldKey: true,
     wrongTries: 3,
+    phoneTries: 6,
     browsers: [{ id: 'SIB-2', madeAt: '2026-12-28', seenAt: '2026-12-28' }],
   });
   const { page, calls, did } = await mount(
@@ -366,6 +386,12 @@ test('414 users: an old key goes on; a password in use is asked about first', as
   );
   t.ok(page.text('user-both').includes(translate('en', 'users.both')));
   t.equal(page.text('user-tries'), translateCount('en', 'users.tries', 3));
+  // Issue 414 U3.2a: a viewer doesn't use the phone address (339177b3's S3).
+  t.equal(
+    page.byTest('user-phone-tries').length,
+    0,
+    'a viewer: no tries at the phone address'
+  );
 
   await press(page.byTest('user-browser-end')[0]);
   t.deepEqual(did('endOwnerBrowsers')[0][2].ids, ['SIB-2']);

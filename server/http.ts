@@ -202,6 +202,18 @@ export class Router {
     this.#passwordCheck = check;
   }
 
+  #signInRule: (req: http.IncomingMessage) => void | Promise<void> =
+    assertSignInNotFromAnotherSite;
+  /**
+   * Issue 414 U3.2a: the approval listener asks its own, strict rule of the
+   * sign-in (server/phoneDoor.ts), never the computer's mild one. Once.
+   */
+  askSignInBy(rule: (req: http.IncomingMessage) => Promise<void>) {
+    if (this.#signInRule !== assertSignInNotFromAnotherSite)
+      throw new Error('This router asks the sign-in by a rule already');
+    this.#signInRule = rule;
+  }
+
   /** Once, like the guard. */
   admitBy(admission: Admission) {
     if (this.#admission)
@@ -290,7 +302,7 @@ export class Router {
           anyHost: isAgentKey(bearerOf(req.headers)),
           hostOnlyForBrowsers: true,
         });
-      else if (route.options.fromHere) assertSignInNotFromAnotherSite(req);
+      else if (route.options.fromHere) await this.#signInRule(req);
       // #46 P1: the company this request is for, from its token.
       let company: CompanyContext;
       // #65: a cashier's sign-in is looked up in every open company's

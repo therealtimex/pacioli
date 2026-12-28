@@ -49,6 +49,13 @@ export function handleError(err: unknown): string {
     // Issue 414: a wrong name or password is no refused key: nobody was
     // signed in with it, so nothing is said of one.
     if (err.code === 'SIGN_IN_REFUSED') return t('signin.password.refused');
+    // Issue 414 U3.2a: at the phone address, a password over https only;
+    // never said as a wrong password.
+    if (err.code === 'PASSWORD_NEEDS_HTTPS')
+      return t('signin.password.needsHttps');
+    if (err.code === 'PASSWORD_NEEDS_LINE')
+      return t('signin.password.needsLine');
+    if (err.code === 'PASSWORD_NOT_HTTPS') return t('signin.password.notHttps');
     // Issue 414 (339177b3's S3-3): the agent's sentence isn't for a person.
     if (err.code === 'APPROVAL_WAITS_FOR_OWNER')
       return t('approval.waitsForOwner.post');
