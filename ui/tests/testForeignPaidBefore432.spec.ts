@@ -68,6 +68,9 @@ test('432: a payment above what is left, a rounding, and rates', async (t) => {
   t.ok(text.includes('SINV-1004 is paid.'), 'the one that is paid');
   t.ok(text.includes('What PAY-1004 paid belongs in the year'), 'and when');
   t.ok(text.includes('booked in 2025 and are put right in 2026'), 'two years');
+  t.ok(
+    /SINV-1007 ?: 256\.64.USD is open\. Cancelled since: PAY-1009/.test(text)
+  );
   t.ok(text.includes('JV-1010 of') && links.includes('JV-1010'), 'by hand');
   t.ok(text.includes('is dated after these rates'), 'left out, and why');
   t.ok(text.includes('Show this to your accountant'), 'what to do');

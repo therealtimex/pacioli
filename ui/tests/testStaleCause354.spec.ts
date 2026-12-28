@@ -246,6 +246,52 @@ test('354: a batch in the list: what changed, and what nobody edited', (t) => {
   t.end();
 });
 
+test('432: less is left than was approved: both figures, and why', async (t) => {
+  const was = session.lang;
+  const left = {
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1003',
+    currency: 'USD',
+    before: '256.64',
+    now: '204.64',
+    pays: '256.64',
+    by: ['PAY-1006'],
+  };
+  const causes: StaleCause[] = [
+    'LESS_LEFT_COUNTED',
+    'LESS_LEFT_POSTED',
+    'LEFT_COUNTED_ANEW',
+  ];
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const cause of causes) {
+      const items = [{ schemaName: 'JournalEntry', name: 'JV-1', cause, left }];
+      for (const [props, next] of [
+        [{ cause, left }, 'staleCause.askAgain'],
+        [{ items }, 'staleCause.askAgainBatch'],
+        [{ items, approved: true }, 'staleCause.askAloneBatch'],
+      ] as const) {
+        const words = await said('StaleCauseNote.vue', props);
+        t.notOk(/[{}]|staleCause\.|undefined/.test(words), words);
+        t.ok(words.includes('PINV-1003') && words.includes('PAY-1006'));
+        t.ok(words.endsWith(translate(lang, next)), 'what next');
+        if (cause !== 'LEFT_COUNTED_ANEW')
+          t.equal(words.match(/(256|204)[.,]64.USD/g)?.length, 3, 'figures');
+      }
+      t.ok(
+        approvalOutOfDate({
+          effectiveStatus: 'stale',
+          current: false,
+          staleCause: cause,
+        } as never),
+        'out of date: nobody edited it'
+      );
+    }
+  }
+  session.lang = was;
+  t.end();
+});
+
 test('354: the note, for one document and for a batch', async (t) => {
   const was = session.lang;
   for (const lang of LANGS) {

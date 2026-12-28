@@ -523,6 +523,38 @@ test('an old payment that is cancelled, and entered again', async (t) => {
       await write('discard_draft', { schemaName: ENTRY, name });
 });
 
+test('two old payments: the last one gives way to what Pacioli paid', async (t) => {
+  const name = await invoice(BILL);
+  const first = await oldPayment([{ schemaName: BILL, name, amount: 3900000 }]);
+  const last = await oldPayment([{ schemaName: BILL, name, amount: 1300000 }], {
+    date: '2026-11-18',
+  });
+  const each = async () => {
+    const at = await foreignInvoicePosition(fyo, BILL, name);
+    const parts = at!.old!.each.map((x) => [x.payment, x.foreign.float]);
+    return { open: at!.foreign.float, parts };
+  };
+  t.deepEqual(await each(), {
+    open: 48.64,
+    parts: [
+      [first, 156],
+      [last, 52],
+    ],
+  });
+  await post(ENTRY, (await draft(BILL, name, '80')).journalEntry.name);
+  t.deepEqual(
+    await each(),
+    {
+      open: 0,
+      parts: [
+        [first, 156],
+        [last, 20.64],
+      ],
+    },
+    '256.64 - 80 = 176.64 is what both count for now'
+  );
+});
+
 test('Month end names one that was paid again in Pacioli', async (t) => {
   const listed = async (year = '2026') =>
     new Map(
@@ -963,6 +995,53 @@ test('an approval from when more was left is asked for again, once', async (t) =
   await approve(ENTRY, all);
   await submit(ENTRY, all);
   t.equal(await fyo.getValue(ENTRY, all, 'submitted'), true, 'once');
+});
+
+test('the same in a batch: what was approved together posts', async (t) => {
+  const yes = { ...REJECT, decision: 'approve' as const, reason: 'checked' };
+  const drafted = async (name: string, amount: string) =>
+    String((await draft(BILL, name, amount)).journalEntry.name);
+  const asked = async (names: string[]) =>
+    (
+      await write('request_batch_approval', {
+        documents: names.map((name) => ({ schemaName: ENTRY, name })),
+      })
+    ).batch.id as string;
+  const isPosted = async (name: string) =>
+    !!(await fyo.getValue(ENTRY, name, 'submitted'));
+
+  // 204.64 is left. Both were on one page, so they post together.
+  const { name } = await paid(BILL, 1300000);
+  const pair = [await drafted(name, '110'), await drafted(name, '110')];
+  const together = await asked(pair);
+  await decideBatch(fyo, together, yes, TOKEN);
+  const done = await write('submit_batch', { batchId: together });
+  t.notOk(done.stoppedAt, JSON.stringify(done.stoppedAt ?? null));
+  t.deepEqual(await Promise.all(pair.map(isPosted)), [true, true], 'both');
+
+  // Another entry was posted in between: it stops at the one about that bill.
+  const { name: bill } = await paid(BILL, 1300000);
+  const { name: other } = await paid(BILL, 1300000);
+  const [fine, more] = [
+    await drafted(other, '100'),
+    await drafted(bill, '110'),
+  ];
+  const id = await asked([fine, more]);
+  await decideBatch(fyo, id, yes, TOKEN);
+  const between = await drafted(bill, '100');
+  await post(ENTRY, between);
+  const { stoppedAt } = await write('submit_batch', { batchId: id });
+  t.equal(stoppedAt?.name, more, JSON.stringify(stoppedAt));
+  t.equal(stoppedAt?.outdated?.[0]?.staleCause, 'LESS_LEFT_POSTED', 'why');
+  t.deepEqual(stoppedAt?.outdated?.[0]?.staleLeft?.by, [between]);
+  t.deepEqual([await isPosted(fine), await isPosted(more)], [true, false]);
+  const { batch } = await read('get_batch_approval', { batchId: id });
+  t.equal(batch.staleCauses?.[0]?.cause, 'LESS_LEFT_POSTED', 'its page too');
+  t.equal(batch.staleCauses?.[0]?.left?.now, '104.64');
+  // Asked for alone, it posts, and the batch is done.
+  await approve(ENTRY, more);
+  await submit(ENTRY, more);
+  t.equal(await isPosted(more), true, 'asked for again');
 });
 
 test('the books of debts in a foreign currency count them too', async (t) => {

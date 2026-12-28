@@ -1,0 +1,3 @@
+### Changed
+
+- **Payments that Frappe Books recorded on an invoice in a foreign currency now count** (Refs #432). What is left of the invoice, in its currency and in your books, takes them off everywhere: on the invoice, in lists and statements, when you pay the rest, and in year-end rates. What such a payment comes to in the foreign currency is still an estimate, at the invoice's own rate. Year-end rates have a line for these invoices again. The first ones name each, with what earlier rates booked for it, and with entries by hand that may already have it: show them to your accountant. Month end names an invoice that was paid twice. If you approved a payment when more was left, Pacioli asks you once more before it posts, with what is left now.

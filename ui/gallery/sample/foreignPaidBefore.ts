@@ -96,6 +96,17 @@ export const RATES_WITH_OLD_PAYMENTS: ForeignPaidBefore = {
       },
       note: '',
     },
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1007',
+      party: 'Sample Customer',
+      currency: 'USD',
+      payments: ['PAY-1009'],
+      cancelled: true,
+      owed: '256.64',
+      gain: '128320',
+      note: '',
+    },
   ],
   byHand: {
     entries: [
