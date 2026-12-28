@@ -32,11 +32,10 @@ async function shown(component: DefineComponent, props: object) {
       return () => h('a', slots.default?.());
     },
   });
-  const text = (await renderToString(app))
-    .replace(/<!--.*?-->/g, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/[\u2060\s]+/g, ' ');
-  return { links, text };
+  const html = (await renderToString(app)).replace(/<!--.*?-->/g, '');
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/[\u2060\s]+/g, ' ');
+  // As on the screen: a tag inside a line is no space.
+  return { links, text, inLine: html.replace(/<[^>]+>/g, '') };
 }
 
 test('432: a payment above what is left, and rates that leave out', async (t) => {
@@ -89,7 +88,8 @@ test('432: Month end says why rates leave one out', async (t) => {
   const only = (await show(row(left))).text;
   t.ok(only.includes(accountant), only);
   t.notOk(only.includes('No revaluation dated'), 'none for the agent');
-  const both = (await show(row(), row(left))).text;
+  const { text: both, inLine } = await show(row(), row(left));
+  t.ok(/in the list: \S/.test(inLine), 'a space between the two');
   t.ok(both.includes(accountant) && both.includes(rest), both);
   t.ok(both.indexOf(accountant) < both.indexOf(rest), 'before the list');
   const none = (await show(row())).text;

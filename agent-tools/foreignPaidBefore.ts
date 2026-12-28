@@ -135,7 +135,7 @@ async function entriesPaidBefore(fyo: Fyo, asked: Asked[]) {
         !isForeignCurrencyDoc(fyo, line.currency)
       )
         continue;
-      const [type, of] = [String(line.referenceType), `${line.referenceName}`];
+      const [type, of] = [String(line.referenceType), String(line.referenceName)];
       const net = money(line.foreignCredit).sub(money(line.foreignDebit));
       const sum = type === ModelNameEnum.SalesInvoice ? net : net.neg();
       const key = `${type}:${of}`;

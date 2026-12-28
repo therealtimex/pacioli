@@ -114,7 +114,9 @@ const entry = (schemaName: string, name: string) => ({
         {{ t('close.rates.accountant', { count: String(leftOut) }) }}
       </p>
       <p v-if="others" class="text-sm" data-test="year-end-help">
-        <template v-if="leftOut">{{ t('close.rates.forTheRest') }} </template>
+        <template v-if="leftOut">{{
+          `${t('close.rates.forTheRest')} `
+        }}</template>
         <WholeText :text="t(help, vars)" />
       </p>
       <p
