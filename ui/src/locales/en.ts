@@ -9455,6 +9455,14 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.paidTwice.title':
+      'Invoices that may have been paid twice: {count}',
+    'close.paidTwice.all':
+      '{invoice} comes to {total}. Frappe Books recorded {payments}, which paid all of it, and {entries} paid {paid} again.',
+    'close.paidTwice.part':
+      '{invoice} comes to {total}. Frappe Books recorded {payments}, about {old} at the invoice’s own rate, and {entries} paid {paid}. That is about {tooMuch} too much.',
+    'close.paidTwice.next':
+      'Check your bank statement, or ask the other side. If it was paid twice, agree whether the money comes back or counts for another invoice, and show this to your accountant. Pacioli changes nothing by itself.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
     'close.heldVat.group.paid': 'Paid in full',
     'close.heldVat.group.open': 'The last payment puts these right',

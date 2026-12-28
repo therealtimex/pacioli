@@ -215,6 +215,8 @@ export interface PeriodCloseCheck {
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
   heldTaxWrong?: HeldTaxWrongList;
+  /** Issue 432: invoices that Frappe Books and Pacioli both paid. */
+  foreignPaidTwice?: ForeignPaidTwiceList;
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
@@ -339,6 +341,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
+    !!c.foreignPaidTwice?.count ||
     notes.length + ask.length > 0
   );
 }
@@ -422,6 +425,24 @@ export interface RaisedByReturn {
     entry: { account: string; side: 'debit' | 'credit'; amount: string }[];
     /** One with the receipt's number is posted already. */
     hasEntry: boolean;
+  }[];
+}
+
+/** agent-tools/foreignPaidTwice.ts; the amounts as text. */
+export interface ForeignPaidTwiceList {
+  count: number;
+  invoices: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    total: string;
+    payments: string[];
+    old: string;
+    entries: string[];
+    paid: string;
+    tooMuch: string;
+    exact: boolean;
   }[];
 }
 

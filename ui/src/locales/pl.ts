@@ -9946,6 +9946,14 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.paidTwice.title':
+      'Faktury, które mogły zostać zapłacone dwa razy: {count}',
+    'close.paidTwice.all':
+      '{invoice} opiewa na {total}. Frappe Books zapisał {payments} na całą kwotę, a {entries} to ponowna zapłata {paid}.',
+    'close.paidTwice.part':
+      '{invoice} opiewa na {total}. Frappe Books zapisał {payments}, czyli około {old} według kursu faktury, a {entries} to zapłata {paid}. To około {tooMuch} za dużo.',
+    'close.paidTwice.next':
+      'Sprawdź wyciąg bankowy albo zapytaj drugą stronę. Jeśli zapłacono dwa razy, ustal, czy pieniądze wrócą, czy zostaną zaliczone na inną fakturę, i pokaż to księgowemu. Pacioli sam niczego nie zmienia.',
     'close.heldVat.title': 'Faktury, w których płatności przeniosły lub mogły przenieść błędną kwotę {tax} czekającego na zapłatę: {count}. Niczego tu nie blokuje.',
     'close.heldVat.group.paid': 'Zapłacone w całości',
     'close.heldVat.group.open': 'Te poprawi ostatnia płatność',

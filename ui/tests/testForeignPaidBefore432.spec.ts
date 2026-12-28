@@ -14,6 +14,7 @@ import {
   PAYS_TOO_MUCH,
   RATES_WITH_OLD_PAYMENTS,
 } from '../gallery/sample/foreignPaidBefore';
+import { PAID_TWICE } from '../gallery/sample/foreignPaidTwice';
 import {
   byHandLines,
   firstLine,
@@ -139,6 +140,17 @@ test('432: Month end says why rates leave one out', async (t) => {
   t.ok(now.links.includes('JV-1010'), 'the entry by hand');
 });
 
+test('432: Month end names what may have been paid twice', async (t) => {
+  const { text, links } = await shown(load('ForeignPaidTwiceNotice'), {
+    list: PAID_TWICE,
+  });
+  t.ok(text.includes('may have been paid twice: 2'), text);
+  t.ok(/JV-1012 paid 256\.64.USD again/.test(text), 'all of it before');
+  t.ok(/That is about 51\.93.USD too much/.test(text), 'a part before');
+  t.ok(links.includes('PAY-1006') && links.includes('JV-1013'), 'to open');
+  t.ok(text.includes('Check your bank statement'), 'what to do');
+});
+
 test('432: every sentence in every language, with its figures', (t) => {
   for (const lang of LANGS) {
     const say = (key: string, params?: Record<string, string>) => {
@@ -199,6 +211,8 @@ test('432: every sentence in every language, with its figures', (t) => {
     say('foreignPaidBefore.close');
     say('close.rates.accountant', { count: '3' });
     say('close.rates.forTheRest');
+    say('close.paidTwice.title', { count: '2' });
+    say('close.paidTwice.next');
   }
   t.end();
 });

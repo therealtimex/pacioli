@@ -9259,6 +9259,14 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.paidTwice.title':
+      'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
+    'close.paidTwice.all':
+      '{invoice} có tổng số tiền {total}. Frappe Books đã ghi {payments}, trả hết hóa đơn, và {entries} lại trả thêm {paid}.',
+    'close.paidTwice.part':
+      '{invoice} có tổng số tiền {total}. Frappe Books đã ghi {payments}, khoảng {old} theo tỷ giá của hóa đơn, và {entries} đã trả {paid}. Như vậy thừa khoảng {tooMuch}.',
+    'close.paidTwice.next':
+      'Hãy kiểm tra sao kê ngân hàng hoặc hỏi bên kia. Nếu đã thanh toán hai lần, hãy thỏa thuận trả lại tiền hoặc tính cho hóa đơn khác, và cho kế toán xem. Pacioli không tự thay đổi gì.',
     'close.heldVat.title': 'Số hóa đơn có {tax} chờ thanh toán đã hoặc có thể đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.group.paid': 'Đã thanh toán hết',
     'close.heldVat.group.open': 'Lần thanh toán cuối cùng sẽ sửa lại',
