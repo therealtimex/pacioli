@@ -815,9 +815,9 @@ export const VAT_RETURN_FILED_LATER: VatReturn = {
         },
         {
           words: {
-            en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period, and no filed return has it. Ask your accountant about [38] of the return being made.',
-            vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}, và chưa tờ khai đã nộp nào có khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
-            pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres, a nie ma tego w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
+            en: 'Entered after the return for {period} was filed: {favour} less VAT to pay for that period. Look at the returns you filed before you file it. Ask your accountant about [38] of the return being made.',
+            vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: thuế GTGT phải nộp của kỳ đó giảm {favour}. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập.',
+            pl: 'Wprowadzono po złożeniu deklaracji za {period}: o {favour} mniej VAT do zapłaty za ten okres. Zanim to wykażesz, sprawdź złożone deklaracje. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
           },
           names: { period: '2026-08' },
           amounts: { favour: '33000000.00' },

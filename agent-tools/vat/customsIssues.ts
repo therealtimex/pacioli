@@ -59,9 +59,9 @@ const W: Record<
     pl: 'Termin deklaracji za {period} minął, a Pacioli nie wie, co złożono. Dopóki tego nie zapiszesz, {vat} VAT zapłaconego przy imporcie w tym okresie nie ma tu w żadnej deklaracji. Otwórz deklarację za {period} i zapisz, co złożono.',
   },
   left: {
-    en: '{vat} of VAT paid at customs for {period} isn’t on the return filed for that period, nor on a later one. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
-    vi: '{vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period} không có trên tờ khai đã nộp của kỳ đó, cũng không có trên tờ khai nào sau đó. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Tờ khai hải quan: {numbers}.',
-    pl: '{vat} VAT zapłaconego przy imporcie za {period} nie ma w deklaracji złożonej za ten okres ani w późniejszej. Zapytaj księgowego o pole [38] sporządzanej deklaracji. Zgłoszenia celne: {numbers}.',
+    en: '{vat} of VAT paid at customs for {period} isn’t on the return filed for that period. Look at the returns you filed before you file it. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
+    vi: '{vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period} không có trên tờ khai đã nộp của kỳ đó. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Tờ khai hải quan: {numbers}.',
+    pl: '{vat} VAT zapłaconego przy imporcie za {period} nie ma w deklaracji złożonej za ten okres. Zanim to wykażesz, sprawdź złożone deklaracje. Zapytaj księgowego o pole [38] sporządzanej deklaracji. Zgłoszenia celne: {numbers}.',
   },
   leftHigh: {
     en: '{vat} of VAT paid at customs for {period} isn’t on the return filed for that period. Declarations: {numbers}.',
@@ -74,9 +74,9 @@ const W: Record<
     pl: 'Z {vat} VAT zapłaconego przy imporcie za {period} deklaracja złożona za {later} ma {part}. Pozostaje {rest}. Zgłoszenia celne: {numbers}.',
   },
   part: {
-    en: 'Of {vat} of VAT paid at customs for {period}, the return filed for {later} has {part}. The other {rest} is on no filed return. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
-    vi: 'Trong {vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period}, tờ khai đã nộp kỳ {later} có {part}. Còn lại {rest} chưa có trên tờ khai đã nộp nào. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Tờ khai hải quan: {numbers}.',
-    pl: 'Z {vat} VAT zapłaconego przy imporcie za {period} deklaracja złożona za {later} ma {part}. Pozostałej kwoty {rest} nie ma w żadnej złożonej deklaracji. Zapytaj księgowego o pole [38] sporządzanej deklaracji. Zgłoszenia celne: {numbers}.',
+    en: 'Of {vat} of VAT paid at customs for {period}, the return filed for {later} has {part}. Look at the returns you filed before you file the other {rest}. Ask your accountant about [38] of the return being made. Declarations: {numbers}.',
+    vi: 'Trong {vat} thuế GTGT đã nộp ở khâu nhập khẩu của kỳ {period}, tờ khai đã nộp kỳ {later} có {part}. Hãy xem lại các tờ khai đã nộp trước khi khai phần còn lại {rest}. Hãy hỏi kế toán về chỉ tiêu [38] của tờ khai đang lập. Tờ khai hải quan: {numbers}.',
+    pl: 'Z {vat} VAT zapłaconego przy imporcie za {period} deklaracja złożona za {later} ma {part}. Zanim wykażesz pozostałe {rest}, sprawdź złożone deklaracje. Zapytaj księgowego o pole [38] sporządzanej deklaracji. Zgłoszenia celne: {numbers}.',
   },
   asks: {
     en: 'Pacioli can’t tell whether a filed return already has {vat} of VAT paid at customs for {period}: [24a] of the filed returns doesn’t match the payment slips. It is on no return here until you say which slips the return for {period} had. Declarations: {numbers}.',

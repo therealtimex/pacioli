@@ -58,9 +58,9 @@ const W: Record<
     pl: 'Czy chodziło o tę kwotę? Jeśli tak, jest już w deklaracji: wpisz za nią 0 i nie wykazuj jej w deklaracji drugi raz.',
   },
   part: {
-    en: 'Was that for this? Then {fits} of it is on a return already: don’t file that a second time. The other {rest} is on none.',
-    vi: 'Có phải số đó là cho khoản này không? Nếu đúng, {fits} của khoản này đã có trên tờ khai rồi: không khai lần thứ hai. Phần còn lại {rest} chưa có trên tờ khai nào.',
-    pl: 'Czy chodziło o tę kwotę? Jeśli tak, {fits} z niej jest już w deklaracji: nie wykazuj tego w deklaracji drugi raz. Pozostałych {rest} nie ma w żadnej.',
+    en: 'Was that for this? Then {fits} of it is on a return already: don’t file that a second time. Look at the returns you filed before you file the other {rest}.',
+    vi: 'Có phải số đó là cho khoản này không? Nếu đúng, {fits} của khoản này đã có trên tờ khai rồi: không khai lần thứ hai. Hãy xem lại các tờ khai đã nộp trước khi khai phần còn lại {rest}.',
+    pl: 'Czy chodziło o tę kwotę? Jeśli tak, {fits} z niej jest już w deklaracji: nie wykazuj tego w deklaracji drugi raz. Zanim wykażesz pozostałe {rest}, sprawdź złożone deklaracje.',
   },
   again: {
     en: 'The same amount is named here for something else as well: count it only once.',

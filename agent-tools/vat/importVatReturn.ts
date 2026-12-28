@@ -47,14 +47,14 @@ export interface Said {
 /** What an earlier return was told and has only a part of (issue 403). */
 export const REST: Record<'favour' | 'against', Words> = {
   favour: {
-    en: 'Pacioli named {all} for [38] of the return for {period}, and {had} of it was filed there. The other {rest} is on no filed return. If your accountant left it out because it can’t be deducted, leave it out here too.',
-    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [38] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Nếu kế toán đã bỏ ra vì không được khấu trừ thì ở đây cũng không ghi.',
-    pl: 'Pacioli podał {all} dla pola [38] deklaracji za {period}, a złożono tam z tego {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jeśli księgowy pominął tę kwotę, bo nie podlega odliczeniu, pomiń ją także tutaj.',
+    en: 'Pacioli named {all} for [38] of the return for {period}, and {had} of it was filed there. Look at the returns you filed before you file the other {rest}. If your accountant left it out because it can’t be deducted, leave it out here too.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [38] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Hãy xem lại các tờ khai đã nộp trước khi khai phần còn lại {rest}. Nếu kế toán đã bỏ ra vì không được khấu trừ thì ở đây cũng không ghi.',
+    pl: 'Pacioli podał {all} dla pola [38] deklaracji za {period}, a złożono tam z tego {had}. Zanim wykażesz pozostałe {rest}, sprawdź złożone deklaracje. Jeśli księgowy pominął tę kwotę, bo nie podlega odliczeniu, pomiń ją także tutaj.',
   },
   against: {
-    en: 'Pacioli named {all} for [37] of the return for {period}, and {had} of it was filed there. The other {rest} is on no filed return. Ask your accountant soon.',
-    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [37] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Phần còn lại {rest} chưa có trên tờ khai đã nộp nào. Hãy sớm hỏi kế toán.',
-    pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam z tego {had}. Pozostałych {rest} nie ma w żadnej złożonej deklaracji. Jak najszybciej zapytaj księgowego.',
+    en: 'Pacioli named {all} for [37] of the return for {period}, and {had} of it was filed there. Look at the returns you filed before you file the other {rest}. Ask your accountant soon.',
+    vi: 'Pacioli đã nêu {all} cho chỉ tiêu [37] của tờ khai kỳ {period}, và tờ khai đã nộp có {had} trong số đó. Hãy xem lại các tờ khai đã nộp trước khi khai phần còn lại {rest}. Hãy sớm hỏi kế toán.',
+    pl: 'Pacioli podał {all} dla pola [37] deklaracji za {period}, a złożono tam z tego {had}. Zanim wykażesz pozostałe {rest}, sprawdź złożone deklaracje. Jak najszybciej zapytaj księgowego.',
   },
 };
 /** The same, where a filed return can have the rest already (filedHigh.ts). */
@@ -234,9 +234,9 @@ const W: Record<string, Words> = {
     pl: 'Złożone deklaracje mają o {over} więcej VAT zapłaconego przy imporcie (33312), niż pozwalają księgi: wycofano go albo nie zapłacono go jeszcze urzędowi celnemu.',
   },
   notFiled: {
-    en: 'The returns you filed leave out {all} of VAT paid at customs (33312). Ask your accountant to put what of it can be deducted, {all} at most, in [38] of this return.',
-    vi: 'Các tờ khai đã nộp chưa có {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312). Hãy nhờ kế toán ghi phần được khấu trừ, nhiều nhất là {all}, vào chỉ tiêu [38] của tờ khai này.',
-    pl: 'W złożonych deklaracjach brakuje {all} VAT zapłaconego przy imporcie (33312). Poproś księgowego o wpisanie części podlegającej odliczeniu, najwyżej {all}, w polu [38] tej deklaracji.',
+    en: 'The books have {all} of VAT paid at customs (33312) that Pacioli finds on no filed return. Look at the returns you filed before you file it. Ask your accountant to put what of it can be deducted, {all} at most, in [38] of this return.',
+    vi: 'Sổ sách có {all} thuế GTGT đã nộp ở khâu nhập khẩu (33312) mà Pacioli không thấy trên tờ khai đã nộp nào. Hãy xem lại các tờ khai đã nộp trước khi khai khoản này. Hãy nhờ kế toán ghi phần được khấu trừ, nhiều nhất là {all}, vào chỉ tiêu [38] của tờ khai này.',
+    pl: 'W księgach jest {all} VAT zapłaconego przy imporcie (33312), którego Pacioli nie znajduje w żadnej złożonej deklaracji. Zanim to wykażesz, sprawdź złożone deklaracje. Poproś księgowego o wpisanie części podlegającej odliczeniu, najwyżej {all}, w polu [38] tej deklaracji.',
   },
   record: {
     en: 'Pacioli has no record of the return for {period}, so it can’t tell. The owner can record the returns from that one on, on the VAT return page.',

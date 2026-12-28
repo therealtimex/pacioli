@@ -312,8 +312,11 @@ test('403: a supplementary return that lowered [43] is for [37]', async (t) => {
   await c.sell(10, '2026-08-25');
   let oct = await read(c, '2026-10');
   t.deepEqual(oct.later, [['2026-08', 0, 10, 0]]);
-  t.match(oct.message, /credit on that return was too high by it.*\[37\]/);
-  t.doesNotMatch(oct.message, /That return was too low/);
+  t.match(
+    oct.message,
+    /credit on the return for \S+ was too high by that amount.*\[37\]/
+  );
+  t.doesNotMatch(oct.message, /was too low/);
   const more = { ...SUPPLEMENTARY, record: 1 };
   saved(t, await file(c, '2026-08', { '40': 0, '43': 40 }, more));
   oct = await read(c, '2026-10');
@@ -347,7 +350,7 @@ test('403: a part in [38] or [37] counts as far as it goes', async (t) => {
     );
     t.ok(
       oct.message.includes(
-        `named 10000000.00 for [${line}] of the return for 2026-09, and ${had}000000.00 of it was filed there. The other ${rest}000000.00`
+        `named 10000000.00 for [${line}] of the return for 2026-09, and ${had}000000.00 of it was filed there. Look at the returns you filed before you file the other ${rest}000000.00.`
       ),
       oct.message
     );
@@ -380,11 +383,11 @@ test('403: the oldest first, and VAT at customs last', async (t) => {
   t.deepEqual(oct.later, [], '20 for the two bills');
   t.ok(
     oct.imports.includes(
-      'named 33000000.00 for [38] of the return for 2026-09, and 5000000.00 of it was filed there. The other 28000000.00'
+      'named 33000000.00 for [38] of the return for 2026-09, and 5000000.00 of it was filed there. Look at the returns you filed before you file the other 28000000.00.'
     ),
     oct.imports
   );
-  t.doesNotMatch(oct.imports, /The returns you filed leave out/);
+  t.doesNotMatch(oct.imports, /finds on no filed return/);
   await closeAll();
   t.end();
 });
@@ -469,7 +472,10 @@ test('403: VAT at customs entered late hides no bill or sale', async (t) => {
   let sep = await read(c, '2026-09');
   t.deepEqual(sep.later, [['2026-08', 3, 13, 0]]);
   t.notOk(sep.documents.includes(entry.name), 'named by itself');
-  t.match(sep.imports, /leave out 6000000\.00 of VAT paid at customs/);
+  t.match(
+    sep.imports,
+    /have 6000000\.00 of VAT paid at customs .* finds on no filed return\. Look at/
+  );
   // On the filed return, and cancelled since.
   saved(
     t,

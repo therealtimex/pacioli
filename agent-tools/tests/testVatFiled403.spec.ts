@@ -56,7 +56,7 @@ test('403: [43] as filed is the next [22], and its imports are told', async (t) 
   t.deepEqual([aug.v('22'), aug.v('40')], [0, 50], 'no figure moves by itself');
   t.match(
     aug.issue('IMPORT_VAT_IN_22').message,
-    /The returns you filed leave out 30000000\.00 .* in \[38\] of this return/
+    /The books have 30000000\.00 .* on no filed return\. Look at .* in \[38\] of this return/
   );
   t.equal(aug.issue('IMPORT_VAT_IN_22').asks43, undefined, 'nothing is asked');
   // Filed with it instead: nothing is left.
@@ -88,7 +88,7 @@ test('403: imports of a month without a record are asked about, never said to be
   let is = (await read(c, '2026-10')).issue('IMPORT_VAT_IN_22');
   t.match(is.message, /If no return you filed has this VAT, neither in \[24\]/);
   t.match(is.message, /no record of the return for 2026-07/);
-  t.doesNotMatch(is.message, /returns you filed leave out/);
+  t.doesNotMatch(is.message, /finds on no filed return/);
   t.deepEqual([is.in38, Number(is.in38AtMost) / M], [undefined, 20]);
   const page = (await vatFiledPage(c.fyo, '2026-10')) as Any;
   t.equal(page.now.asks['38'], null, 'nor does the form say it was named');
