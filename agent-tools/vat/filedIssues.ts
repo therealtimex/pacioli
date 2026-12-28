@@ -130,14 +130,14 @@ const W: Record<string, Words> = {
     pl: '{amount} za {period} oddano dwa razy: w polu [37] deklaracji złożonej za {record} i w deklaracji za {period} zapisanej później. Zapytaj księgowego o pole [38] sporządzanej deklaracji.',
   },
   counted: {
-    en: '{line} of the return for {period} is exactly what Pacioli had named, so its {amount} are counted for {documents}. If that was for something else, change it on the VAT return page.',
-    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho {documents}. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
-    pl: 'Pole {line} deklaracji za {period} jest dokładnie takie, jak podał Pacioli, więc {amount} zaliczono na {documents}. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
+    en: '{line} of the return for {period} is exactly what Pacioli had named, so Pacioli takes its {amount} to be for {documents}, and doesn’t name them again. If it was for something else, change it on the VAT return page.',
+    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho {documents}, và Pacioli không nêu lại nữa. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
+    pl: 'Pole {line} deklaracji za {period} ma dokładnie tę kwotę, którą podał Pacioli, więc {amount} zaliczono na {documents} i Pacioli nie wymieni ich ponownie. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
   },
   countedAll: {
-    en: '{line} of the return for {period} is exactly what Pacioli had named, so its {amount} are counted for all of that. If that was for something else, change it on the VAT return page.',
-    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho tất cả các khoản đó. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
-    pl: 'Pole {line} deklaracji za {period} jest dokładnie takie, jak podał Pacioli, więc {amount} zaliczono na to wszystko. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
+    en: '{line} of the return for {period} is exactly what Pacioli had named, so Pacioli takes its {amount} to be for all that it had named, and doesn’t name it again. If it was for something else, change it on the VAT return page.',
+    vi: 'Chỉ tiêu {line} của tờ khai kỳ {period} đúng bằng số Pacioli đã nêu, nên {amount} này được tính cho tất cả các khoản đã nêu, và Pacioli không nêu lại nữa. Nếu thực ra là khoản khác, hãy sửa trên trang tờ khai thuế GTGT.',
+    pl: 'Pole {line} deklaracji za {period} ma dokładnie tę kwotę, którą podał Pacioli, więc {amount} zaliczono na wszystko, co podał, i nie wymieni tego ponownie. Jeśli chodziło o coś innego, zmień to na stronie deklaracji VAT.',
   },
   notThere: {
     en: 'By the figures that you recorded, the return for {period} doesn’t have {document}. Look at the return once more.',

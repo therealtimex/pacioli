@@ -45,9 +45,8 @@ async function begin(t: test.Test, line: Line) {
     const r = await file(c, period, f, more);
     t.equal(r.status, 200, `${period} recorded ${r.payload?.error ?? ''}`);
   };
-  const late = async (n: number, day: string) => {
-    await (line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day));
-  };
+  const late = async (n: number, day: string): Promise<Any> =>
+    line === '38' ? c.buy([[n * 10, 1, '6422']], day) : c.sell(n, day);
   /** Each late document: [left, what counts it], and what is named. */
   const read = async (period: string) => {
     const r = await c.read(period);
@@ -346,12 +345,9 @@ const filled = (say: Any[], lang: string) =>
 for (const line of ['38', '37'] as const)
   test(`403 later, [${line}]: what is named adds up for the reader`, async (t) => {
     const s = await begin(t, line);
-    for (const [vat, day] of [
-      [2, '2026-07-12'],
-      [3, '2026-07-13'],
-      [5, '2026-07-15'],
-    ] as const)
-      await s.late(vat, day);
+    await s.late(2, '2026-07-12');
+    const three = await s.late(3, '2026-07-13');
+    await s.late(5, '2026-07-15');
     const { docs } = await s.read('2026-08');
     const of = (vat: number) =>
       docs.find((d) => Number(d.vat) === vat * 1e6) as Any;
@@ -372,7 +368,10 @@ for (const line of ['38', '37'] as const)
       await s.say({ period: '2026-09', places: [s.place(of(3), 'open')] }),
       'taken back'
     );
-    t.notOk(/By your answers/.test((await s.read('2026-09')).text));
+    await three.cancel();
+    const gone = await s.read('2026-09');
+    t.equal(gone.named, 2, 'the one of 3 is gone');
+    t.notOk(/By your answers/.test(gone.text), gone.text);
   });
 
 for (const line of ['38', '37'] as const)
@@ -426,7 +425,10 @@ for (const line of ['38', '37'] as const) {
     await s.month('2026-08', 3);
     const its = await said('2026-09');
     const no = d.of.split('/')[1];
-    t.ok(its?.message.includes(`counted for ${no}.`), its?.message);
+    t.ok(
+      its?.message.includes(`to be for ${no}, and doesn’t name them again.`),
+      its?.message
+    );
     const page = (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
     const [on] = page.countedFor;
     t.deepEqual([on.said, Number(on.open), on.parts[0].of], [false, 0, d.of]);
@@ -455,6 +457,11 @@ for (const line of ['38', '37'] as const) {
     const two = await s.read('2026-09');
     t.equal(two.named, 7);
     t.equal(two.text.split('Was that for this').length, 2, two.text);
+    // Named to September, which had none: of the 7, the 3 still can be it.
+    await s.month('2026-09', 0);
+    const three = await s.read('2026-10');
+    t.equal(three.named, 7);
+    t.match(three.text, /Was that for this/);
   });
 }
 
