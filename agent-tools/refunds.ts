@@ -431,12 +431,13 @@ const byDate = (a: OtherRefundView, b: OtherRefundView) =>
 /**
  * What is told about a draft payment or journal entry that pays a party
  * back; [] for any other document, a posted one and one on a note not posted yet.
- * `batch`: the documents that wait in the same batch.
+ * `together`: the refundKeys of what waits in the same batch, itself too:
+ * it is never named beside itself.
  */
 export async function refundChecks(
   fyo: Fyo,
   ref: RefundRef,
-  batch: RefundRef[] = []
+  together: ReadonlySet<string> = new Set()
 ): Promise<RefundCheckView[]> {
   if (ref.schemaName !== PAYMENT && ref.schemaName !== JOURNAL_ENTRY) return [];
   const [doc] = (await fyo.db.getAllRaw(ref.schemaName, {
@@ -444,7 +445,6 @@ export async function refundChecks(
     filters: { name: ref.name },
   })) as Row[];
   if (!doc || doc.submitted || doc.cancelled) return [];
-  const together = new Set(batch.map(refundKey));
   const out: RefundCheckView[] = [];
   for (const m of await movementsOf(fyo, ref)) {
     const check = await checkOf(fyo, m, together);
@@ -456,7 +456,7 @@ export async function refundChecks(
 async function checkOf(
   fyo: Fyo,
   m: Movement,
-  together: Set<string>
+  together: ReadonlySet<string>
 ): Promise<RefundCheckView | null> {
   // A note not posted (a till's) is judged with its batch.
   if (

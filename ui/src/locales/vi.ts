@@ -3836,6 +3836,10 @@ export default language({
     'vatFiled.leftOut':
       'Bản ghi đã lưu trước đây không còn dùng được. Hãy ghi nhận lại tờ khai.',
     'vatFiled.reason': 'Tờ khai đã nộp, trên trang tờ khai thuế GTGT',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'Các hóa đơn mua này có thuế ở tài khoản {account}: {vat}. Đây là loại thuế mà bạn phải tự nộp, toàn bộ hoặc một phần, cho cơ quan thuế, như với dịch vụ từ nước ngoài, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Số này không có trong chỉ tiêu [24], [25] và [28]. Chỉ tiêu [23] là số phải trả cho nhà cung cấp, nên chỉ trừ khỏi [23] phần thuế đã tính trong số phải trả đó: thường là không có. Nếu là thuế GTGT thì chỉ được khấu trừ khi bạn đã khai và nộp. Hãy hỏi kế toán trước khi nộp tờ khai. Nếu kế toán cộng số này vào [24] và [25], hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế ở tài khoản {account}: {vat}. Đây là loại thuế bạn phải tự nộp cho cơ quan thuế, và tờ khai này không đọc thuế GTGT từ các tài khoản đó. Chỉ tiêu [24], [25] và [28] không bị trừ số này; chỉ tiêu [23] giảm theo số nhà cung cấp trả lại. Chúng trả lại hàng của hóa đơn kỳ khác, nên hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Các hóa đơn mua vào này có thuế GTGT mà bạn phải tự nộp cho cơ quan thuế, chẳng hạn cho dịch vụ từ nước ngoài. Tờ khai này đã khấu trừ {vat} trong số thuế đó ở chỉ tiêu [24] và [25], nhưng số thuế đó không có trong [28], nên sổ sách lệch với tờ khai. Chỉ được khấu trừ nếu bạn đã khai và nộp số thuế đó. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -3888,6 +3892,10 @@ export default language({
       'Một dòng của các hóa đơn này vẫn ghi khoản chiết khấu đã được bỏ hoặc thay bằng tỷ lệ phần trăm trong Frappe Books. Tổng tiền của từng hóa đơn vẫn đúng, nhưng số tiền theo từng thuế suất thì không, nên các chỉ tiêu ở trên có thể sai. Tờ khai này không tự sửa số nào. Hãy cho kế toán xem các hóa đơn này trước khi nộp. Nếu đã nộp tờ khai của kỳ này, cũng hãy cho kế toán xem.',
     'vatReturn.issue.TAX_PUT_BACK':
       'Chủ doanh nghiệp đã khôi phục thuế trên các hóa đơn này về nội dung đã duyệt. Một phiên bản Pacioli trước đây đã thay đổi thuế sau khi ghi sổ, nên trước đó tờ khai này hiện số liệu khác. Nếu đã nộp tờ khai kỳ này, hãy so với tờ khai đã nộp và hỏi kế toán có cần khai bổ sung không. Nếu có thuế chuyển sang kỳ sau ở [43], hãy kiểm tra cả các tờ khai sau đó.',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT':
+      'Các hóa đơn mua này có thuế ở tài khoản {account}, mà tờ khai này không đọc thuế GTGT từ tài khoản đó: {vat}. Số này đang nằm trong chỉ tiêu [23] như một phần giá mua, và không có trong chỉ tiêu [24] và [25]. Hãy hỏi kế toán đó có phải thuế GTGT được khấu trừ không. Nếu đúng, trước khi nộp hãy trừ số này khỏi [23] và cộng vào [24] và [25]. Sau đó hãy ghi nhận tờ khai đúng như đã nộp trên trang tờ khai thuế GTGT, để kỳ sau bắt đầu từ chỉ tiêu [43] của tờ khai đó.',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT.notes':
+      'Các chứng từ trả lại hàng mua này ghi giảm thuế ở tài khoản {account}, mà tờ khai này không đọc thuế GTGT từ tài khoản đó: {vat}. Số này đã trừ khỏi chỉ tiêu [23] như một phần giá mua, còn chỉ tiêu [24] và [25] không bị trừ. Chúng trả lại hàng của hóa đơn kỳ khác: nếu thuế GTGT của các hóa đơn đó đã được khấu trừ thì phải trừ số này khỏi [24] và [25]. Hãy hỏi kế toán trước khi thay đổi.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
       'Các hóa đơn này của nhà thầu nước ngoài có thuế GTGT không được khấu trừ: {vat}. Số này không có trong chỉ tiêu [24] và [25]. Số được khấu trừ là thuế GTGT bạn giữ lại khi thanh toán và nộp thay cho họ; Pacioli tính số thuế này vào tháng bạn giữ lại. Hãy nhờ trợ lý sửa các hóa đơn này. Nếu trong đó có hóa đơn GTGT của Việt Nam thì Pacioli chưa có ký hiệu và số của hóa đơn đó: hãy báo cho trợ lý trước khi thay đổi gì. Nếu bạn đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
@@ -6520,6 +6528,10 @@ export default language({
     'vat.noVat.purchase':
       'Các dòng của những hóa đơn mua vào này có thuế suất GTGT, nhưng sổ sách không ghi thuế GTGT cho các dòng đó, nên thuế ở đây là 0. Hóa đơn từ Frappe Books có chiết khấu sau thuế có thể bị như vậy. Bảng kê này không tự sửa số nào. Hãy xem hóa đơn của từng nhà cung cấp: nếu có thuế GTGT, hãy hỏi kế toán xem còn được khấu trừ không và khấu trừ thế nào. Trước đó đừng hủy hóa đơn nào.',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
+    'vat.noAccount.sales': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu ra từ tài khoản có số hiệu 33311, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
+    'vat.noAccount.purchase': 'Pacioli không hiện bảng kê này, vì cột thuế GTGT sẽ là 0. Pacioli lấy thuế GTGT đầu vào từ tài khoản có số hiệu 1331, mà hệ thống tài khoản của công ty này không có tài khoản nào mang số hiệu đó. Số chỉ nằm trong tên tài khoản thì không được tính. Thuế GTGT vẫn có thể nằm trong sổ, ở một tài khoản không có số hiệu. Cho đến khi Pacioli đọc được hệ thống tài khoản như vậy, hãy nhờ kế toán lập bảng kê này và tờ khai thuế GTGT trực tiếp từ sổ sách.',
+    'vat.noAccount.books': 'Xem các tài khoản trong Bảng cân đối số phát sinh',
+    'vat.elsewhere': 'Các hóa đơn này có thuế ở tài khoản {accounts}, mà bảng kê này không đọc tài khoản đó. Số thuế là {amount} và không nằm trong số liệu nào ở đây: không ở cột thuế GTGT, cũng không ở giá trị chưa có thuế. Hãy hỏi kế toán đó có phải thuế GTGT không trước khi dùng bảng kê hoặc nộp tờ khai. Nếu đúng, phải cộng thêm số thuế này vào cả hai.',
     'vat.inCostAll': 'Công ty không được khấu trừ khoản thuế GTGT này. Thuế đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostSome': 'Công ty không được khấu trừ {amount} trong số thuế GTGT này. Khoản đó đã tính vào chi phí hoặc giá gốc.',
     'vat.inCostRow': 'đã tính vào chi phí hoặc giá gốc',

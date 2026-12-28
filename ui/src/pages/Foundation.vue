@@ -35,6 +35,8 @@ import type {
   ValuesView,
 } from '../lib/foundation';
 import { today } from '../lib/format';
+import { isRefusal } from '../lib/apiError';
+import { usePageLook } from '../lib/pageLook';
 import { errorWords } from '../lib/pageState';
 import { reportsBack } from '../lib/reportPage';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -122,39 +124,60 @@ async function attempt<T>(
   }
 }
 
+const readDistribution = async (fiscalYear: string) =>
+  (
+    await api.view<{ distribution: DistributionView }>(
+      token(),
+      'form-990pf-distribution',
+      { fiscalYear }
+    )
+  ).distribution;
+const readValues = async (fiscalYear: string) =>
+  (
+    await api.view<{ investmentValues: ValuesView }>(
+      token(),
+      'investment-values',
+      { fiscalYear }
+    )
+  ).investmentValues;
+const readGrants = async () =>
+  (await api.view<{ grants: GrantsView }>(token(), 'grants', {})).grants;
+
+/** Issue 284: the answer, or the words of a refusal. No answer throws. */
+async function orRefused<T>(read: Promise<T>): Promise<[T | null, string]> {
+  try {
+    return [await read, ''];
+  } catch (err) {
+    if (!isRefusal(err)) throw err;
+    return [null, errorWords(handleError(err))];
+  }
+}
+/** Issue 284: which reading is the newest. */
+let latest = 0;
 async function load() {
+  latest++;
   loading.value = true;
   const fiscalYear = year.value;
   await Promise.all([
     attempt(
-      () =>
-        api.view<{ distribution: DistributionView }>(
-          token(),
-          'form-990pf-distribution',
-          { fiscalYear }
-        ),
-      (v) => (distribution.value = v.distribution),
+      () => readDistribution(fiscalYear),
+      (v) => (distribution.value = v),
       (e) => {
         distributionError.value = e;
         if (e) distribution.value = null;
       }
     ),
     attempt(
-      () =>
-        api.view<{ investmentValues: ValuesView }>(
-          token(),
-          'investment-values',
-          { fiscalYear }
-        ),
-      (v) => (values.value = v.investmentValues),
+      () => readValues(fiscalYear),
+      (v) => (values.value = v),
       (e) => {
         valuesError.value = e;
         if (e) values.value = null;
       }
     ),
     attempt(
-      () => api.view<{ grants: GrantsView }>(token(), 'grants', {}),
-      (v) => (grants.value = v.grants),
+      readGrants,
+      (v) => (grants.value = v),
       (e) => {
         grantsError.value = e;
         if (e) grants.value = null;
@@ -163,6 +186,28 @@ async function load() {
   ]);
   loading.value = false;
 }
+usePageLook({
+  shown: () => (pageState.value === 'ready' ? latest : null),
+  loading: () => loading.value,
+  async again() {
+    const fiscalYear = year.value;
+    try {
+      const [d, v, g] = await Promise.all([
+        orRefused(readDistribution(fiscalYear)),
+        orRefused(readValues(fiscalYear)),
+        orRefused(readGrants()),
+      ]);
+      return () => {
+        [distribution.value, distributionError.value] = d;
+        [values.value, valuesError.value] = v;
+        [grants.value, grantsError.value] = g;
+        details.value = {};
+      };
+    } catch (err) {
+      handleError(err);
+    }
+  },
+});
 watch(year, () => void load(), { immediate: true });
 
 /**

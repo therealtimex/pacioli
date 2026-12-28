@@ -130,7 +130,7 @@ export async function discountIssues(
       refusal(
         'discountAfterTax',
         'DISCOUNT_AFTER_TAX_NOT_HERE',
-        "a discount after tax can't be entered through the tools. Give the discount before tax (leave discountAfterTax out), or ask the owner."
+        "a discount after tax can't be entered through the tools. Give the discount before tax (leave discountAfterTax out)."
       )
     );
   }

@@ -3924,6 +3924,10 @@ export default language({
     'vatFiled.leftOut':
       'The record saved before can’t be used any more. Record the return again.',
     'vatFiled.reason': 'A filed return, on the VAT return page',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'These bills have tax on {account}: {vat}. You have to pay such tax, or a part of it, to the tax office yourself, as on a service from abroad, and this return doesn’t read VAT from its accounts. None of it is in [24], [25] or [28]. [23] is what the supplier is paid, so take tax off [23] only as far as you paid it to the supplier: often that is none. If it is VAT, it can be deducted only if you have declared and paid it. Ask your accountant before you file. If they add it to [24] and [25], record the return as you filed it on the VAT return page, so that the next one starts from its [43].',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'These debit notes take back tax on {account}: {vat}. You had to pay such tax to the tax office yourself, and this return doesn’t read VAT from its accounts. Nothing is taken off [24], [25] or [28] for it, and [23] is lowered by what the supplier gives back. They return bills of another period, so ask your accountant before changing anything.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'These bills carry VAT that you have to pay to the tax office yourself, such as on a service from abroad. This return already deducts {vat} of it, in [24] and [25], but none of that VAT is in [28], so the books differ from this return. It can be deducted only if you have declared and paid it. Ask your accountant before you file.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -3976,6 +3980,10 @@ export default language({
       'On each of these invoices, a line still shows a discount that was taken off again, or replaced by a percentage, in Frappe Books. Each invoice’s total is right, but its sums at each VAT rate are not, so the lines above can be wrong. This return changes no figure for it. Show the invoices to your accountant before you file, and also if you have filed this period already.',
     'vatReturn.issue.TAX_PUT_BACK':
       'The owner put the tax on these invoices back to what was approved. An earlier version of Pacioli had changed it after they posted, so this return showed other figures before. If you have filed this period, compare it with the return you filed, and ask your accountant whether to correct it. If VAT was carried forward in [43], check the returns after it too.',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT':
+      'These bills have tax on {account}, and this return doesn’t read VAT from there: {vat}. It is in [23] as part of the price, and not in [24] or [25]. Ask your accountant whether it is VAT that can be deducted. If it is, take it off [23] and add it to [24] and [25] before you file. Then record the return as you filed it on the VAT return page, so that the next one starts from its [43].',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT.notes':
+      'These debit notes take back tax on {account}, and this return doesn’t read VAT from there: {vat}. It is taken off [23] as part of the price, and nothing is taken off [24] and [25]. They return bills of another period: if the VAT of those bills was deducted, this has to be taken off [24] and [25]. Ask your accountant before changing anything.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
       'These bills of foreign contractors carry VAT that can’t be deducted: {vat}. It isn’t in [24] or [25]. What you can deduct is the VAT you withhold and pay for them; Pacioli counts it in the month you withhold it. Ask your agent to correct the bills. If one of them is a Vietnamese VAT invoice, its series and number are missing in Pacioli: tell your agent before anything is changed. If you have already filed this period, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
@@ -6662,6 +6670,10 @@ export default language({
     'vat.noVat.purchase':
       'The lines of these bills have a VAT rate, but the books have no VAT for them, so they are listed with VAT 0. Bills from Frappe Books with a discount after tax can be like this. This list changes no figure for it. Look at each supplier’s invoice: if it has VAT, ask your accountant whether and how you can still deduct it. Cancel nothing before that.',
     'vat.accounts': 'VAT read from {accounts}',
+    'vat.noAccount.sales': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on sales from the account with the number 33311, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
+    'vat.noAccount.purchase': "The list isn't shown, because its VAT would read 0. Pacioli reads the VAT on purchases from the account with the number 1331, and no account in this company's chart has that number. A number that is only part of an account's name doesn't count. The VAT can still be in your books, on an account without a number. Until Pacioli can read such a chart, ask your accountant to make this list and the VAT return from the books themselves.",
+    'vat.noAccount.books': 'See the accounts in the trial balance',
+    'vat.elsewhere': "These invoices have tax on {accounts}, and this list doesn't read that account. It comes to {amount}, and it is in none of the figures here: not in the VAT, and not in the amount before tax. Ask your accountant whether it is VAT before you use this list or file the return. If it is, it has to be added to both.",
     'vat.inCostAll': 'This company can’t deduct this VAT. It is in the cost.',
     'vat.inCostSome': 'This company can’t deduct {amount} of this VAT. It is in the cost.',
     'vat.inCostRow': 'in the cost',

@@ -40,6 +40,7 @@ import { hasOwnerMenu } from '../lib/nav';
 import { ownerAct } from '../lib/companies';
 import { api, handleError, token } from '../lib/useApi';
 import { useAnswerPurchase } from '../lib/answerPurchase';
+import { usePageLook } from '../lib/pageLook';
 import { useLoad } from '../lib/useLoad';
 import {
   CIT_RETURN_FIRST_YEAR,
@@ -194,8 +195,20 @@ const comparisonStatus = computed(() => revenueMethodByYear.value[fromAddress().
 const choiceReadFailed = computed(() => !!choiceReadFailedByYear.value[fromAddress().year]);
 const readableYear = (y: string) =>
   /^\d{4}$/.test(y) && Number(y) >= CIT_RETURN_FIRST_YEAR;
-async function loadSaved(year: string, again = false) {
-  if (!again && year in savedByYear.value) return;
+/** Issue 284: a year's newest read counts, also for who asked before it. */
+const savedAsk: Record<string, number> = {};
+const savedRead: Record<string, Promise<void>> = {};
+function loadSaved(year: string, again = false): Promise<void> {
+  if (!again && year in savedByYear.value) return Promise.resolve();
+  const ask = (savedAsk[year] = (savedAsk[year] ?? 0) + 1);
+  return (savedRead[year] = readSaved(year, ask));
+}
+interface SavedChoices {
+  got: SavedCitReturnChoices | null;
+  revenueMethod: boolean | null;
+  choiceReadFailed: boolean;
+}
+async function askSaved(year: string): Promise<SavedChoices> {
   let got: SavedCitReturnChoices | null = null;
   let revenueMethod: boolean | null = null;
   let choiceReadFailed = false;
@@ -216,6 +229,17 @@ async function loadSaved(year: string, again = false) {
       got = null;
       choiceReadFailed = true;
     }
+  return { got, revenueMethod, choiceReadFailed };
+}
+async function readSaved(year: string, ask: number): Promise<void> {
+  const answer = await askSaved(year);
+  if (savedAsk[year] !== ask) return savedRead[year];
+  putSaved(year, answer);
+}
+function putSaved(
+  year: string,
+  { got, revenueMethod, choiceReadFailed }: SavedChoices
+) {
   savedByYear.value = { ...savedByYear.value, [year]: got };
   revenueMethodByYear.value = { ...revenueMethodByYear.value, [year]: revenueMethod };
   choiceReadFailedByYear.value = { ...choiceReadFailedByYear.value, [year]: choiceReadFailed };
@@ -260,24 +284,43 @@ const linkWords = computed(() =>
 const savedNotice = ref(false);
 const saveFailed = ref('');
 const saving = ref(false);
-/** A year picked in the form: its own saved rate and Q1 amount. */
+/**
+ * A year picked in the form: its own saved rate and Q1 amount, but not over
+ * what was typed while they were on their way.
+ */
+async function fillYear(y: string) {
+  const { rate, priorYearInQ1 } = form.value;
+  await loadSaved(y);
+  if (form.value.year !== y) return;
+  const from =
+    y === fromAddress().year
+      ? applied.value
+      : citReturnFormOf(y, savedOf(y), {});
+  const now = form.value;
+  form.value = {
+    ...now,
+    rate: now.rate === rate ? from.rate : now.rate,
+    priorYearInQ1:
+      now.priorYearInQ1 === priorYearInQ1
+        ? from.priorYearInQ1
+        : now.priorYearInQ1,
+  };
+}
+/** Issue 284: Show waits for it: until then the form has another year's. */
+let filled: Promise<void> | null = null;
 watch(
   () => form.value.year,
-  async (y, before) => {
-    if (!before || y === before || !readableYear(y)) return;
-    await loadSaved(y);
-    if (form.value.year !== y) return;
-    const from =
-      y === fromAddress().year
-        ? applied.value
-        : citReturnFormOf(y, savedOf(y), {});
-    form.value = {
-      ...form.value,
-      rate: from.rate,
-      priorYearInQ1: from.priorYearInQ1,
-    };
+  (y, before) => {
+    if (before && readableYear(y)) filled = fillYear(y);
   }
 );
+async function yearFilled() {
+  await nextTick();
+  for (let f = filled; f; f = filled) {
+    await f;
+    if (f === filled) filled = null;
+  }
+}
 const problems = ref<Partial<Record<keyof CitReturnInputs, string>>>({});
 /** A non-deductible account the view refused, by its code. */
 const refusedCode = ref('');
@@ -525,6 +568,7 @@ async function show() {
   // Product/UX set2 S3-2: the button stays focusable while saving
   // (aria-disabled), so a second press is ignored here.
   if (saving.value) return;
+  await yearFilled();
   const q = citReturnQuery(form.value);
   if ('problems' in q) {
     problems.value = q.problems;
@@ -535,6 +579,7 @@ async function show() {
   savedNotice.value = false;
   saveFailed.value = '';
   const y = form.value.year;
+  const pressed = JSON.stringify(form.value);
   // Product/UX S2-2: a year with no return: Show reads the chosen year,
   // saving nothing.
   if (wholeYear.value) {
@@ -544,6 +589,7 @@ async function show() {
     return void router.replace({ query: only });
   }
   await loadSaved(y);
+  if (saving.value) return;
   let next: Record<string, string> | null = null;
   if (owner.value) {
     const body = citChoicesToSave(form.value, savedOf(y));
@@ -573,6 +619,9 @@ async function show() {
   next ??= citViewOnlyQuery(form.value, savedOf(y));
   if (JSON.stringify(next) === JSON.stringify(route.query))
     return void view.load();
+  typedSince = JSON.stringify(form.value) !== pressed;
+  // Issue 284: Show reads, also where only the year joins the address.
+  lastAsked = null;
   void router.replace({ query: next });
 }
 
@@ -602,17 +651,23 @@ async function useSaved() {
  * didn't refill the form, since `asked` stayed null).
  */
 let lastAsked: string | null = null;
+/** Issue 284: ticked or typed while Show was saving: the form keeps it. */
+let typedSince = false;
 watch(
   () => JSON.stringify([route.query, asked.value]),
   async () => {
     // issue 130: the saved choices first, so the form is the view's; then
     // the read (a field it refuses is marked after the form is filled).
     const wanted = JSON.stringify(route.query);
+    const keep = typedSince;
+    typedSince = false;
     await loadSaved(fromAddress().year);
     if (JSON.stringify(route.query) !== wanted) return;
-    form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
-    const q = citReturnQuery(form.value);
-    problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
+    if (!keep) {
+      form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
+      const q = citReturnQuery(form.value);
+      problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
+    }
     refusedCode.value = '';
     const now = JSON.stringify(asked.value);
     if (now === lastAsked) return;
@@ -625,6 +680,29 @@ watch(
   },
   { immediate: true }
 );
+
+/**
+ * Issue 284: the saved choices are read again with the return, so its figures
+ * and the fields are of one moment. The form takes them where it had the ones
+ * from before.
+ */
+usePageLook({
+  shown: () => savedByYear.value[fromAddress().year] ?? null,
+  loading: () => saving.value,
+  async again() {
+    const year = fromAddress().year;
+    const ask = savedAsk[year];
+    const answer = await askSaved(year);
+    if (answer.choiceReadFailed) return;
+    return () => {
+      if (savedAsk[year] !== ask || saving.value) return;
+      const before = JSON.stringify(applied.value);
+      putSaved(year, answer);
+      if (JSON.stringify(form.value) === before)
+        form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
+    };
+  },
+});
 
 /** Nothing asked (a year said in words, a field to fix): no read to wait for. */
 const block = computed(() =>

@@ -23,7 +23,18 @@ export const dateNoteOf = (date: string, receipt: boolean): string =>
     receipt ? 'bill' : 'invoice'
   }, because no date was given. Ask the Human on which day the goods ${
     receipt ? 'came in' : 'leave or left'
-  }. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document, with all its lines as they are and the new day, before request_approval.`;
+  }. If it is that day, change nothing. If it is another day, change it with update_draft_stock_document before request_approval: its \`party\` (the ${
+    receipt ? 'supplier' : 'customer'
+  }), the new \`date\`, and as \`items\` all its lines, of each only \`item\`, \`quantity\`, \`location\` and \`rate\`, and \`batch\`, \`serialNumbers\`, \`costCenter\` and \`project\` where it has them.`;
+
+/** One that can't be read takes the note from its own shipment only. */
+function answerOf(response: unknown): Record<string, unknown> | null {
+  try {
+    return JSON.parse(String(response)) as Record<string, unknown> | null;
+  } catch {
+    return null;
+  }
+}
 
 /** Each of the documents that it is so of. */
 export async function datedAsInvoice(
@@ -46,8 +57,7 @@ export async function datedAsInvoice(
     })) as { response: unknown; referenceName: string }[];
     const given = new Map<string, string>();
     for (const { response, referenceName } of calls) {
-      if (typeof response !== 'string') continue;
-      const answer = JSON.parse(response) as Record<string, unknown> | null;
+      const answer = answerOf(response);
       if (answer?.dateNote && typeof answer.date === 'string')
         given.set(referenceName, answer.date);
     }

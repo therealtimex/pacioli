@@ -14,7 +14,7 @@ import { t } from './session';
 import { shownStatus } from './statusShown';
 
 /** Reading a large batch takes the server a while. */
-const NOT_BEFORE_MS = 15_000;
+export const NOT_BEFORE_MS = 15_000;
 
 type State = { status: string; effectiveStatus?: string | null };
 /** For a screen reader (Product/UX): the state, only when it is another one. */
@@ -26,10 +26,10 @@ export function changedWords(was: State | null, is: State): string {
 }
 
 /** A question that is open is about what it says; the server checks again. */
-const isAsking = () =>
+export const isAsking = () =>
   Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 
-type Read = () => Promise<(() => void) | undefined>;
+export type Read = () => Promise<(() => void) | undefined>;
 /**
  * `shown`: what the page shows. `read` gives what shows the new answer; that is
  * left out where a question was opened, or the page changed, meanwhile.

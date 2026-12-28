@@ -23,6 +23,15 @@
  * the default period: a read nobody made, in #95's read log. A page that
  * serves several routes (NewInvoice) changes route while mounted, so it
  * must not use useLoad (pinned in testUiR142). Outside a router: no guard.
+ *
+ * Issue 284: `again()` reads the same once more for a person who comes back
+ * to the page (lib/lookAgain.ts). It gives what shows the answer, or nothing:
+ * where nothing changed, where Pacioli gave no answer (what is shown stays,
+ * without a word), and where a load began meanwhile, which is the newer one.
+ * An answer that refuses it, such as not found, is shown as a load does, and
+ * what is shown as an error is asked again on the next return. On a page
+ * with figures (lib/pageLook.ts) every load is read again like this; not one
+ * made with `stays`, whose answer fills in a form.
  */
 import {
   getCurrentInstance,
@@ -34,6 +43,8 @@ import {
 } from 'vue';
 import { routeLocationKey } from 'vue-router';
 import type { Ref } from 'vue';
+import { isRefusal } from './apiError';
+import { justRead, usePageLook } from './pageLook';
 import { session } from './session';
 import { handleError } from './useApi';
 import { tillWaitOf } from './tillWait';
@@ -49,7 +60,11 @@ import type { TillWait } from './tillWait';
 export const companyPending = () =>
   session.zoneLoading || session.companyLoading;
 
-export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
+export function useLoad<T>(
+  fn: () => Promise<T>,
+  source?: () => unknown,
+  { stays = false } = {}
+) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
   /** #79: a till's refusal (a wait, said in the till's words), else null. */
@@ -124,7 +139,40 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
       }
     } finally {
       if (seq === latest) loading.value = false;
+      justRead(seq > 1);
     }
   }
-  return { data, error, wait, loading, load };
+  let looks = 0;
+  async function again(): Promise<(() => void) | undefined> {
+    if (route && route.name !== ownRoute) return;
+    if (gone || companyPending() || loading.value) return;
+    const [seq, look, was] = [latest, ++looks, JSON.stringify(data.value)];
+    const newest = () => seq === latest && look === looks && !gone;
+    try {
+      const out = await fn();
+      if (!error.value && JSON.stringify(out) === was) return;
+      return () => {
+        if (!newest()) return;
+        data.value = out;
+        error.value = '';
+        wait.value = null;
+      };
+    } catch (err) {
+      // A 401 signs out; no answer is asked for again on the next return.
+      const message = handleError(err);
+      if (!isRefusal(err) || tillWaitOf(err)) return;
+      return () => {
+        if (!newest()) return;
+        data.value = null;
+        error.value = message;
+      };
+    }
+  }
+  if (!stays)
+    usePageLook({
+      shown: () => data.value ?? (error.value || null),
+      loading: () => loading.value,
+      again,
+    });
+  return { data, error, wait, loading, load, again };
 }

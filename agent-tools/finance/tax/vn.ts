@@ -57,6 +57,7 @@ import {
   filingPeriodStart,
 } from '../../contractorTax';
 import { least, TaxPart } from '../../contractorTaxPaid';
+import { unreadTaxAccounts } from '../../vatReturnSides';
 import {
   contractorVatOff1331,
   UnnamedVatEntry,
@@ -413,6 +414,21 @@ function ruleDate(
 }
 
 const above = (v: Units) => (v > ZERO ? v : ZERO);
+
+const NO_TAX_ACCOUNT =
+  'Pacioli finds the tax accounts by their number in the chart, and this one isn’t there';
+const NOT_READ =
+  'Pacioli reads VAT from the accounts with the numbers 33311 and 133, and this tax is on another one';
+
+const taxAccountsNotFound = (numbers: string[]) =>
+  `The calendar can’t see all of the company’s tax: Pacioli finds the tax accounts by their number, and the chart has no account with the number ${numbers.join(
+    ', '
+  )}. A number that is only part of an account's name doesn't count. A tax that isn’t listed here can still be in the books and due. Read the accounts themselves (get_trial_balance), and tell the Human.`;
+
+const taxElsewhere = (accounts: string[]) =>
+  `Invoices put tax on ${accounts.join(
+    ', '
+  )}, and the calendar doesn’t read it: it reads VAT from the accounts with the numbers 33311 and 133. What stands there can be VAT that is owed or can be deducted. Tell the Human the accounts and their balances, and have the accountant say what it is.`;
 /** Of what an entry pays and corrects, this much: from the payment first. */
 const dayAfter = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
@@ -491,6 +507,96 @@ export async function vietnam(
       rows.filter((r) => r.date >= from && r.date <= to).map((r) => u(r.amount))
     );
   const heldBefore = (day: string) => heldIn('', dayBefore(day));
+
+  // A chart without these numbers, as in a file from Frappe Books: said, so
+  // that a missing tax never reads as none to pay.
+  const missing = [
+    ...(out ? [] : ['33311']),
+    ...(inp ? [] : ['1331']),
+    ...(cit ? [] : ['3334']),
+  ];
+  const unseen = (
+    id: string,
+    kind: Obligation['kind'],
+    label: string,
+    layer: 1 | 3,
+    fact: string,
+    accounts: string[] = []
+  ) => {
+    const reason = accounts.length ? NOT_READ : NO_TAX_ACCOUNT;
+    return obligation({
+      id,
+      kind,
+      label,
+      country: 'VN',
+      period: null,
+      accounts,
+      amount: null,
+      currency,
+      basis: 'unknown',
+      method: null,
+      source: 'the chart of accounts',
+      date: { used: null, basis: 'none', reason },
+      layer,
+      queue: null,
+      reason,
+      fact,
+    });
+  };
+  const noNumber = (numbers: string) =>
+    `the chart has no account with the number ${numbers}`;
+  if (missing.length) {
+    ans.issues.push({
+      code: 'TAX_ACCOUNTS_NOT_FOUND',
+      accounts: missing,
+      message: taxAccountsNotFound(missing),
+    });
+    if (!out || !inp)
+      ans.obligations.push(
+        unseen(
+          'vn-vat',
+          'VAT',
+          'VAT (the company’s own)',
+          1,
+          noNumber(missing.filter((c) => c !== '3334').join(' or '))
+        )
+      );
+    if (!cit)
+      ans.obligations.push(
+        unseen(
+          'vn-cit',
+          'CIT provisional',
+          'Corporate income tax',
+          3,
+          noNumber('3334')
+        )
+      );
+  }
+  // The numbers can be on newer accounts, with the invoices' tax still on the
+  // ones without.
+  const elsewhere = await unreadTaxAccounts(
+    fyo,
+    asOf,
+    new Set([...(out ? [out] : []), ...inputs])
+  );
+  if (elsewhere.length && out && inp) {
+    const accounts = elsewhere.map((e) => e.account);
+    ans.issues.push({
+      code: 'TAX_ON_OTHER_ACCOUNTS',
+      accounts,
+      message: taxElsewhere(accounts),
+    });
+    ans.obligations.push(
+      unseen(
+        'vn-vat-elsewhere',
+        'VAT',
+        'Tax on other accounts',
+        1,
+        `invoices put tax on ${accounts.join(', ')}`,
+        accounts
+      )
+    );
+  }
 
   // Foreign contractors: whoever was one at any time (issue 390).
   const setups = fctSetups(fyo);

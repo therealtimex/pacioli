@@ -20,7 +20,7 @@
  *   the household's next return, the agent's last recorded action.
  * - **The year so far** (HomeCharts): the four figures and three charts.
  */
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import {
   actionKey,
@@ -53,6 +53,7 @@ import { isHousehold } from '../lib/household';
 import type { HouseholdView } from '../lib/household';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, LIST_LIMIT } from '../lib/api';
+import { usePageLook } from '../lib/pageLook';
 import { useLoad } from '../lib/useLoad';
 import { inboxRow, inboxWhat, inboxWho } from '../lib/inbox';
 import type { InboxListRow } from '../lib/inbox';
@@ -147,7 +148,25 @@ interface Read<T> {
   data: T | null;
 }
 const blank = <T,>(): Read<T> => ({ state: 'idle', data: null });
+/**
+ * Issue 284: reading again for a person who came back keeps what is shown
+ * until every answer is in; one that fails leaves its card as it is.
+ */
+let answers: (() => void)[] | null = null;
 async function readInto<T>(r: Read<T>, fn: () => Promise<T>) {
+  if (answers) {
+    const [all, was] = [answers, r.data];
+    try {
+      const data = await fn();
+      all.push(() => {
+        if (r.data === was && r.state !== 'loading')
+          Object.assign(r, { data, state: 'ok' });
+      });
+    } catch {
+      // Asked again on the next return.
+    }
+    return;
+  }
   r.state = 'loading';
   try {
     r.data = await fn();
@@ -981,22 +1000,45 @@ const cash = computed(() =>
   bank.data.value ? cashInBank(bank.data.value.accounts ?? []) : null
 );
 
+const readNeeds = () => [
+  readOverdue(),
+  readSignIns(),
+  readAsking(),
+  readRecurring(),
+  ...(session.role === 'viewer' ? [] : [readWaiting()]),
+];
+/** These go by the company, once it is read. */
+const readCompanyNeeds = () => [
+  readClose(),
+  readHousehold(),
+  readMicroSize(),
+  readPayByBank(),
+];
 /** Needs you's reads; Try again on the block's error reads them all again. */
-async function loadNeeds(companyRead: Promise<unknown> = Promise.resolve()) {
-  const steps: Promise<unknown>[] = [readOverdue(), readSignIns(), readAsking(), readRecurring()];
-  if (session.role !== 'viewer') steps.push(readWaiting());
-  await Promise.all([
-    ...steps,
-    companyRead.then(() =>
-      Promise.all([
-        readClose(),
-        readHousehold(),
-        readMicroSize(),
-        readPayByBank(),
-      ])
-    ),
+const loadNeeds = (companyRead: Promise<unknown> = Promise.resolve()) =>
+  Promise.all([
+    ...readNeeds(),
+    companyRead.then(() => Promise.all(readCompanyNeeds())),
   ]);
-}
+usePageLook({
+  shown: () => (needsState.value === 'ready' ? true : null),
+  loading: () => needsState.value === 'loading' || retrying.value,
+  async again() {
+    const all: (() => void)[] = [];
+    answers = all;
+    const asked = [...readNeeds(), ...readCompanyNeeds()];
+    answers = null;
+    await Promise.all(asked);
+    return () => all.forEach((show) => show());
+  },
+});
+// Closed meanwhile, in another tab: the check is of the next month then.
+watch(
+  () => openMonth.value?.from,
+  () => {
+    if (needsState.value === 'ready') void readClose();
+  }
+);
 
 // The charts (#26) start only once the company, what waits for approval
 // and the bank have answered, so they never hold those up.

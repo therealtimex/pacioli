@@ -31,8 +31,9 @@ const emit = defineEmits<{ (e: 'saved'): void }>();
 
 const ID = 'cit-true-up';
 const typed = ref(props.saved?.value ?? '');
+// Each by itself: read again and still the same, what is typed stays.
 watch(
-  () => [props.year, props.saved?.value],
+  [() => props.year, () => props.saved?.value],
   () => (typed.value = props.saved?.value ?? '')
 );
 const problem = ref('');

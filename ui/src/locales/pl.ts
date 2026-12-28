@@ -4146,6 +4146,10 @@ export default language({
     'vatFiled.leftOut':
       'Wcześniejszego zapisu nie można już użyć. Zapisz deklarację ponownie.',
     'vatFiled.reason': 'Złożona deklaracja, na stronie deklaracji VAT',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT':
+      'Te faktury zakupu mają podatek na koncie {account}: {vat}. Taki podatek, w całości lub w części, firma sama musi zapłacić urzędowi skarbowemu, jak od usługi z zagranicy, a ta deklaracja nie odczytuje VAT z jego kont. Nie ma go w [24], [25] ani [28]. [23] to kwota, którą dostaje dostawca, więc odejmij od [23] tylko tę część podatku, którą on dostał: często nie ma jej wcale. Jeśli to VAT, można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem. Jeśli księgowy doda go do [24] i [25], zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
+    'vatReturn.issue.BILLS_OWE_UNKNOWN_VAT.notes':
+      'Te korekty zakupu cofają podatek na koncie {account}: {vat}. Taki podatek firma sama musiała zapłacić urzędowi skarbowemu, a ta deklaracja nie odczytuje VAT z jego kont. Od [24], [25] ani [28] nic za niego nie odjęto, a [23] jest niższe o kwotę, którą zwraca dostawca. Dotyczą faktur z innego okresu, więc zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.BILLS_OWE_VAT':
       'Te faktury zakupu zawierają VAT, który firma sama musi zapłacić urzędowi skarbowemu, na przykład od usługi z zagranicy. Ta deklaracja odlicza już {vat} z tego VAT, w [24] i [25], ale nie ma go w [28], więc księgi różnią się od deklaracji. Można go odliczyć tylko wtedy, gdy został zadeklarowany i zapłacony. Zapytaj księgowego przed złożeniem.',
     'vatReturn.issue.BILLS_OWE_VAT.notes':
@@ -4198,6 +4202,10 @@ export default language({
       'Pozycja tych faktur nadal pokazuje rabat, który w Frappe Books usunięto albo zastąpiono procentem. Suma każdej faktury jest prawidłowa, ale kwoty przy poszczególnych stawkach VAT już nie, więc wiersze powyżej mogą być błędne. Ta deklaracja nie zmienia z tego powodu żadnej kwoty. Pokaż te faktury księgowemu przed złożeniem deklaracji. Jeśli deklaracja za ten okres jest już złożona, też je pokaż.',
     'vatReturn.issue.TAX_PUT_BACK':
       'Właściciel przywrócił podatek na tych fakturach do zatwierdzonego. Wcześniejsza wersja Pacioli zmieniła go po zaksięgowaniu, więc ta deklaracja pokazywała wcześniej inne kwoty. Jeśli deklaracja za ten okres została złożona, porównaj ją ze złożoną i zapytaj księgowego, czy ją skorygować. Jeśli VAT przeszedł na następny okres w [43], sprawdź też późniejsze deklaracje.',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT':
+      'Te faktury zakupu mają podatek na koncie {account}, a ta deklaracja nie odczytuje stamtąd VAT: {vat}. Ta kwota jest w [23] jako część ceny, a nie ma jej w [24] ani [25]. Zapytaj księgowego, czy to VAT do odliczenia. Jeśli tak, przed złożeniem odejmij ją od [23] i dodaj do [24] i [25]. Potem zapisz deklarację tak, jak została złożona, na stronie deklaracji VAT, aby następna zaczynała się od jej [43].',
+    'vatReturn.issue.BILLS_ON_UNKNOWN_ACCOUNT.notes':
+      'Te korekty zakupu cofają podatek na koncie {account}, a ta deklaracja nie odczytuje stamtąd VAT: {vat}. Ta kwota jest odjęta od [23] jako część ceny, a od [24] i [25] nic nie odjęto. Dotyczą faktur z innego okresu: jeśli VAT z tych faktur odliczono, trzeba tę kwotę odjąć od [24] i [25]. Zapytaj księgowego, zanim cokolwiek zmienisz.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT':
       'Te faktury zagranicznych wykonawców zawierają VAT, którego nie można odliczyć: {vat}. Nie ma go w [24] ani [25]. Odliczyć można VAT, który firma potrąca i płaci za nich; Pacioli liczy go w miesiącu potrącenia. Poproś agenta o poprawienie tych faktur. Jeśli któraś z nich jest wietnamską fakturą VAT, w Pacioli brakuje jej serii i numeru: powiedz o tym agentowi, zanim cokolwiek zostanie zmienione. Jeśli deklaracja za ten okres jest już złożona, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_BILL_VAT.notes':
@@ -7023,6 +7031,10 @@ export default language({
     'vat.noVat.purchase':
       'Pozycje tych faktur zakupu mają stawkę VAT, ale w księgach nie ma dla nich żadnego VAT, więc są tu z VAT 0. Tak bywa z fakturami z Frappe Books, w których rabat jest po podatku. Ta lista nie zmienia z tego powodu żadnej kwoty. Sprawdź fakturę każdego dostawcy: jeśli jest na niej VAT, zapytaj księgowego, czy i jak można go jeszcze odliczyć. Do tego czasu niczego nie anuluj.',
     'vat.accounts': 'VAT odczytany z {accounts}',
+    'vat.noAccount.sales': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od sprzedaży z konta o numerze 33311, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
+    'vat.noAccount.purchase': 'Lista nie jest pokazana, bo VAT wynosiłby na niej 0. Pacioli odczytuje VAT od zakupów z konta o numerze 1331, a w planie kont tej firmy żadne konto nie ma tego numeru. Numer, który jest tylko częścią nazwy konta, się nie liczy. VAT może nadal być w księgach, na koncie bez numeru. Dopóki Pacioli nie odczyta takiego planu kont, poproś księgowego, by sporządził to zestawienie i deklarację VAT bezpośrednio z ksiąg.',
+    'vat.noAccount.books': 'Zobacz konta w zestawieniu obrotów i sald',
+    'vat.elsewhere': 'Te faktury mają podatek na koncie {accounts}, a ta lista nie odczytuje tego konta. To {amount} i nie ma go w żadnej kwocie na tej stronie: ani w VAT, ani w kwocie przed podatkiem. Zapytaj księgowego, czy to VAT, zanim użyjesz listy lub złożysz deklarację. Jeśli tak, trzeba ją dodać do obu.',
     'vat.inCostAll': 'Firma nie odlicza tego VAT. Jest on ujęty w koszcie.',
     'vat.inCostSome': 'Firma nie odlicza {amount} z tego VAT. Ta kwota jest ujęta w koszcie.',
     'vat.inCostRow': 'w koszcie',

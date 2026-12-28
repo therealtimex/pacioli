@@ -1,5 +1,5 @@
 /**
- * Issue 261 part D (289, 291): the VAT return names the posted invoices whose
+ * Issue 261 part D (289, 291, 419): the VAT return names the posted invoices whose
  * tax template puts them on the wrong lines, or on none, each in its own
  * return; its figures stay as they were. Synthetic TT133 company.
  */
@@ -378,6 +378,251 @@ test('289: a sale with a right line and one on the purchase side', async (t) => 
     ],
     [false, true],
     'and [22] of a later period is warned of'
+  );
+});
+
+test('419: tax on accounts whose number doesn’t say that it is VAT', async (t) => {
+  const [OLD_IN, OLD_OUT, OTHER] = ['Old input tax', 'Old output tax', 'Fee'];
+  for (const [name, rootType, accountNumber] of [
+    [OLD_IN, 'Asset', null],
+    [OLD_OUT, 'Liability', null],
+    [OTHER, 'Expense', '64289'],
+  ] as const) {
+    const groups = (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'parentAccount'],
+      filters: { rootType, isGroup: true },
+    })) as { name: string; parentAccount: string | null }[];
+    // Nothing above it has a number that says what it is for.
+    const root = groups.find((g) => !g.parentAccount)!;
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        rootType,
+        parentAccount: root.name,
+        accountType: 'Tax',
+        ...(accountNumber ? { accountNumber } : {}),
+      })
+      .sync();
+  }
+  for (const [name, rows] of [
+    ['Old in', [[OLD_IN, 10]]],
+    [
+      'New and old in',
+      [
+        [accountName('1331'), 8],
+        [OLD_IN, 2],
+      ],
+    ],
+    [
+      'With a fee',
+      [
+        [accountName('1331'), 10],
+        [OTHER, 5],
+      ],
+    ],
+    [
+      'New and old out',
+      [
+        [accountName('33311'), 8],
+        [OLD_OUT, 2],
+        [OTHER, 1],
+      ],
+    ],
+  ] as [string, [string, number][]][])
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rows.map(([account, rate]) => ({ account, rate })),
+      })
+      .sync();
+  const unknown = (issues: Any[]) =>
+    issues
+      .filter((i) => i.code === 'BILLS_ON_UNKNOWN_ACCOUNT')
+      .map((i) => [i.account, i.documents, Number(i.vat), !!i.notes]);
+
+  const start = await read('2026-08');
+  t.deepEqual(unknown(start.issues), [], 'none yet');
+  const old = await post('PurchaseInvoice', '2026-08-10', [
+    ['Old in', 1000000],
+  ]);
+  const both = await post('PurchaseInvoice', '2026-08-11', [
+    ['New and old in', 1000000],
+    ['VAT-10-IN', 500000],
+  ]);
+  await post('PurchaseInvoice', '2026-08-12', [['With a fee', 1000000]]);
+  const gone = await post('PurchaseInvoice', '2026-08-13', [
+    ['Old in', 700000],
+  ]);
+  await note('PurchaseInvoice', gone, '2026-08-14');
+  const later = await post('PurchaseInvoice', '2026-08-15', [
+    ['Old in', 300000],
+  ]);
+  const back = await note('PurchaseInvoice', later, '2026-09-15');
+  const august = await read('2026-08');
+  t.deepEqual(
+    [
+      august.line('23') - start.line('23'),
+      august.line('24') - start.line('24'),
+      august.line('25') - start.line('25'),
+    ],
+    [1100000 + 1520000 + 1050000 + 330000, 230000, 230000],
+    'no figure is another: the tax is in [23], and not in [24] or [25]'
+  );
+  t.deepEqual(
+    unknown(august.issues),
+    [[OLD_IN, [old, both, later], 150000, false]],
+    'named with what is missing; not a fee, nor one returned in the month'
+  );
+  says(
+    t,
+    august.issues.find((i: Any) => i.account === OLD_IN),
+    [
+      /have tax on Old input tax/,
+      /150000\.00\. It is in \[23\] as part of the price, and not in \[24\] or \[25\]/,
+      /take it off \[23\] and add it to \[24\] and \[25\]/,
+      /records the return as they filed it .* the next one starts from its \[43\]/,
+    ]
+  );
+  const theirs = (
+    await invokeAgentTool(fyo, 'get_vat_return', {
+      period: '2026-08',
+      fctContractors: [{ party: 'Supplier A' }],
+    })
+  ).result as Any;
+  t.deepEqual(
+    [
+      unknown(theirs.issues),
+      theirs.issues.some((i: Any) => i.code === 'BILLS_ON_SALES_VAT'),
+    ],
+    [[[OLD_IN, [old, both, later], 150000, false]], false],
+    'a foreign contractor’s too: they are in [23] as any bill'
+  );
+  const september = await read('2026-09');
+  t.deepEqual(unknown(september.issues), [[OLD_IN, [back], 30000, true]]);
+  says(
+    t,
+    september.issues.find((i: Any) => i.account === OLD_IN),
+    [/taken off \[23\]/, /another period/],
+    /add it/
+  );
+
+  const mixed = await post('SalesInvoice', '2026-08-20', [
+    ['New and old out', 3000000],
+    ['VAT-10-OUT', 1000000],
+  ]);
+  const sales = await read('2026-08');
+  t.deepEqual(
+    brief(sales.issues).filter((i) => (i[2] as string[]).includes(mixed)),
+    [['SALES_ON_OWN_TEMPLATE', null, [mixed], 3030000, 300000, false]],
+    'a sale with tax on both: all of it is told as VAT; the fee isn’t'
+  );
+  t.deepEqual(
+    [sales.line('32'), sales.line('33')],
+    [august.line('32') + 1000000, august.line('33') + 100000],
+    'its other line is counted'
+  );
+});
+
+test('419: such tax that the company owes itself', async (t) => {
+  for (const [name, rows] of [
+    [
+      'Self, old',
+      [
+        ['Old input tax', 10],
+        ['Old output tax', -10],
+      ],
+    ],
+    [
+      'Self, old in',
+      [
+        ['Old input tax', 10],
+        [accountName('33311'), -10],
+      ],
+    ],
+    [
+      'Part withheld',
+      [
+        ['Old input tax', 10],
+        ['Old output tax', -5],
+      ],
+    ],
+    [
+      'Self, import',
+      [
+        ['Old input tax', 10],
+        [accountName('33312'), -10],
+      ],
+    ],
+  ] as [string, [string, number][]][])
+    await fyo.doc
+      .getNewDoc('Tax', {
+        name,
+        details: rows.map(([account, rate]) => ({ account, rate })),
+      })
+      .sync();
+  const named = (issues: Any[]) =>
+    issues
+      .filter((i) => /UNKNOWN_(ACCOUNT|VAT)$/.test(i.code))
+      .map((i) => [i.code, i.documents, Number(i.vat), !!i.notes]);
+  const lines = (r: Any) => ['23', '24', '25', '28'].map((n) => r.line(n));
+  const start = await read('2026-10');
+  const self = await post('PurchaseInvoice', '2026-10-10', [
+    ['Self, old', 1000000],
+  ]);
+  // The same account twice: named once, as the supplier isn't paid all of it.
+  const both = await post('PurchaseInvoice', '2026-10-11', [
+    ['Self, old', 1000000],
+    ['Old in', 500000],
+  ]);
+  const plain = await post('PurchaseInvoice', '2026-10-12', [
+    ['Self, old in', 200000],
+  ]);
+  const customs = await post('PurchaseInvoice', '2026-10-13', [
+    ['Self, import', 300000],
+  ]);
+  const withheld = await post('PurchaseInvoice', '2026-10-14', [
+    ['Part withheld', 1000000],
+  ]);
+  const october = await read('2026-10');
+  t.deepEqual(
+    lines(october).map((v, i) => v - lines(start)[i]),
+    [1000000 + 1550000 + 220000 + 330000 + 1050000, 0, 0, 0],
+    'no line is another than before'
+  );
+  t.deepEqual(named(october.issues), [
+    ['BILLS_OWE_UNKNOWN_VAT', [self, both, withheld], 350000, false],
+    ['BILLS_ON_UNKNOWN_ACCOUNT', [plain, customs], 50000, false],
+  ]);
+  says(
+    t,
+    october.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
+    [
+      /have tax on Old input tax: 350000\.00\./,
+      /None of it is in \[24\], \[25\] or \[28\]\./,
+      /take tax off \[23\] only as far as the supplier was paid it/,
+      /only if the company has declared and paid it/,
+      /records the return as they filed it .* starts from its \[43\]/,
+    ]
+  );
+  const back = await note('PurchaseInvoice', self, '2026-11-15');
+  const november = await read('2026-11');
+  t.deepEqual(named(november.issues), [
+    ['BILLS_OWE_UNKNOWN_VAT', [back], 100000, true],
+  ]);
+  says(
+    t,
+    november.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
+    [/take back tax/, /Nothing is taken off \[24\], \[25\] or \[28\]/]
+  );
+  const theirs = (
+    await invokeAgentTool(fyo, 'get_vat_return', {
+      period: '2026-10',
+      fctContractors: [{ party: 'Supplier A' }],
+    })
+  ).result as Any;
+  t.ok(
+    named(theirs.issues).some((i) => i[0] === 'BILLS_OWE_UNKNOWN_VAT'),
+    'a foreign contractor’s too'
   );
 });
 

@@ -600,6 +600,22 @@ test('it got another customer: a period is whose it was when it was due', async 
     'by hand, with the item of then: to either, as it may be put right since'
   );
 
+  // Another price for the same customer: looked for with both, named once.
+  const dearer = await template(8, {}, { party: 'First' });
+  const alone = await byHand('First', ago(8));
+  await write('update_recurring_template', {
+    name: dearer,
+    body: { party: 'First', items: line('Retainer', '120.00') },
+  });
+  await changedThen(dearer, ago(4));
+  t.deepEqual(
+    (await seen(dearer)).open[0].maybe
+      .map((m: Any) => m.name)
+      .filter((n: string) => n === alone),
+    [alone],
+    'one sale is named once'
+  );
+
   // On the day itself it was still the earlier one's.
   await changedThen(name, old);
   t.deepEqual((await whose())[1], ['First', 'Second'], 'changed on that day');
