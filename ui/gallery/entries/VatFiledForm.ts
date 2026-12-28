@@ -5,6 +5,7 @@ import { as, SIGNED_IN, steps } from '../as';
 import {
   FILED,
   FILED_BEFORE_MISSING,
+  FILED_FOR,
   FILED_HIGHER,
   FILED_NONE,
   FILED_ONLY_43,
@@ -24,7 +25,7 @@ const form =
   (
     page: VatFiledPage,
     mode: 'first' | 'further' | 'corrected',
-    o: { act?: string[]; lang?: 'vi'; api?: Answers } = {}
+    o: { act?: (string | [string, string])[]; lang?: 'vi'; api?: Answers } = {}
   ) =>
   () =>
     as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
@@ -69,6 +70,25 @@ export default defineEntry({
       kind: 'other',
       label: '[38] corrected: higher than what Pacioli named',
       render: form(FILED_HIGHER, 'corrected'),
+    },
+    {
+      id: 'exact',
+      kind: 'other',
+      label: '[38] is exactly what Pacioli named: what it counts for',
+      render: form(FILED_FOR, 'first', {
+        act: [['#vat-filed-2026-08-38', '12.000.000']],
+      }),
+    },
+    {
+      id: 'what-for',
+      kind: 'other',
+      label: 'Another [38]: the owner says what it was for',
+      render: form(FILED_FOR, 'first', {
+        act: [
+          ['#vat-filed-2026-08-38', '9.000.000'],
+          '[data-of="PurchaseInvoice/PINV-1001"] input',
+        ],
+      }),
     },
     {
       id: 'only-43',

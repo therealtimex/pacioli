@@ -44,6 +44,7 @@ import {
   AnswerPart,
   HeldPlace,
   ASKED_LINES,
+  AskedLine,
   ELSE,
   IMPORTS,
   lineOf,
@@ -1041,23 +1042,42 @@ export function countedFor(filed: Standing) {
   return ASKED_LINES.flatMap((line) => {
     const one = by[wayOf(line)];
     if (one.filed === ZERO) return [];
-    const said = !!filed.last.answers?.[line];
-    const customs = [
+    const answers = filed.last.answers?.[line];
+    const parts = answers ?? partsWithCustoms(line, one);
+    return [
+      { line, amount: one.filed, said: !!answers, open: one.open, parts },
+    ];
+  });
+}
+const partsWithCustoms = (line: AskedLine, one: TookIn): AnswerPart[] => [
+  ...one.parts,
+  ...(
+    [
       [IMPORTS, one.imports.had],
       [SLIPS, one.declared.had],
-    ] as const;
-    const parts = said
-      ? filed.last.answers?.[line] ?? []
-      : [
-          ...one.parts,
-          ...customs
-            .filter(([, vat]) => vat > ZERO)
-            .map(([of, vat]) => ({
-              ...{ of, period: '', way: wayOf(line) },
-              vat: formatUnits(vat),
-            })),
-        ];
-    return [{ line, amount: one.filed, said, open: one.open, parts }];
+    ] as const
+  )
+    .filter(([, vat]) => vat > ZERO)
+    .map(([of, vat]) => ({
+      ...{ of, period: '', way: wayOf(line) },
+      vat: formatUnits(vat),
+    })),
+];
+
+/**
+ * The one figure for [37] and [38] that counts without a question, and what it
+ * counts for: exactly what was named, where nothing was only asked about.
+ */
+export function countsUnasked(snapshot: FiledSnapshot) {
+  const all = allNamed(snapshot);
+  return ASKED_LINES.flatMap((line) => {
+    const figures = { [line]: formatUnits(all[line]).replace(/\.\d+$/, '') };
+    const row = { figures, snapshot } as unknown as FiledRow;
+    const one = tookIn(row, wayOf(line), []);
+    const parts = partsWithCustoms(line, one);
+    return one.open > ZERO || !parts.length
+      ? []
+      : [{ line, amount: one.filed, parts }];
   });
 }
 
@@ -1066,8 +1086,9 @@ export function countedFor(filed: Standing) {
  * filed for something it doesn't know. Null: it couldn't know of anything, as
  * [22] of that return was from the books.
  */
-export const mostNamed = (snapshot: FiledSnapshot) => {
-  if (snapshot.booksAt) return null;
+export const mostNamed = (snapshot: FiledSnapshot) =>
+  snapshot.booksAt ? null : allNamed(snapshot);
+const allNamed = (snapshot: FiledSnapshot) => {
   const { named, importsLeft } = snapshot;
   const most = (way: Way, imports: unknown[]) =>
     sum([...named.map((x) => x[way]), ...imports].map(u));

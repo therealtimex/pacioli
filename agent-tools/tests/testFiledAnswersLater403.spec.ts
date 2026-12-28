@@ -423,6 +423,23 @@ for (const line of ['38', '37'] as const) {
     t.notOk(await said('2026-08'), 'nothing is filed for it yet');
     const [d] = (await s.read('2026-08')).docs;
     await s.month('2026-08', 3);
+    // The page knows it before anything is typed, and the document by name.
+    const form = (await vatFiledPage(s.c.fyo, '2026-08')) as Any;
+    t.deepEqual(
+      form.now.unasked.map((x: Any) => [x.line, Number(x.amount)]),
+      [[line, 3e6]]
+    );
+    const [doc] = form.now.canBe;
+    t.ok(doc.paper.no && doc.paper.party, JSON.stringify(doc.paper));
+    t.equal(doc.paper.day, '2026-07-10');
+    t.deepEqual(
+      doc.places.can,
+      ['own', 'unrecorded', 'none', ...(line === '38' ? ['cannot'] : [])],
+      'no supplementary return'
+    );
+    const free = doc.places.unrecorded;
+    t.ok(free.includes('2026-09'), 'over, and without a record');
+    t.notOk(free.includes('2026-07') || free.includes('2026-08'), free);
     const its = await said('2026-09');
     const no = d.of.split('/')[1];
     t.ok(

@@ -4,6 +4,14 @@
  * record). What stands beside the typed figures is only shown before saving:
  * the server works it out again and refuses what the page didn't show.
  */
+import type {
+  FiledAnswers,
+  FiledCanBe,
+  FiledCounted,
+  FiledPlace,
+  FiledWay,
+} from './vatFiledFor';
+
 export const FILED_LINES = [
   '40',
   '40b',
@@ -35,6 +43,12 @@ export interface FiledBeside {
   asks: FiledAsks;
   /** All that Pacioli has for them; not given where it can't tell. */
   most?: { '37': string; '38': string };
+  /** Of [37], a passenger car's part: it needs no answer. */
+  car37?: string;
+  /** What [37] and [38] can be for. */
+  canBe?: FiledCanBe[];
+  /** The figures that count without an answer. */
+  unasked?: FiledCounted[];
 }
 
 export interface FiledRecord {
@@ -83,6 +97,17 @@ export interface VatFiledPage {
   difference: { net: string; imports: string; rest: string } | null;
   /** Those that the figures don't tell, and those answered. */
   slips?: FiledSlip[];
+  /** What the recorded [37] and [38] count for, and what of them is open. */
+  countedFor?: FiledCounted[];
+  /** Answers that the record of this return speaks against. */
+  speaksAgainst?: {
+    of: string;
+    say: {
+      words: { en: string; vi: string; pl: string };
+      names?: Record<string, string>;
+      amounts?: Record<string, string>;
+    }[];
+  }[];
 }
 
 /** The body of POST /api/approvals/settings `vatFiled`. */
@@ -94,7 +119,23 @@ export interface VatFiledBody {
   figures?: FiledFigures;
   shown?: { '40': string; '43': string };
   slips?: { slip: string; vat: string | null }[];
+  /** null: the owner doesn't know. Left out: nothing was asked. */
+  answers?: FiledAnswers;
   dueDayMoved?: boolean;
+}
+
+/** The body of POST /api/approvals/settings `vatAnswered`. */
+export interface VatAnsweredBody {
+  period: string;
+  record?: number;
+  answers?: FiledAnswers;
+  places?: {
+    of: string;
+    period: string;
+    way: FiledWay;
+    at: FiledPlace;
+    in?: string;
+  }[];
 }
 
 const above = (n: bigint) => (n > 0n ? n : 0n);

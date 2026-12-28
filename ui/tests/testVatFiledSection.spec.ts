@@ -8,14 +8,18 @@ import test from 'tape';
 import {
   FILED,
   FILED_BEFORE_MISSING,
+  FILED_FOR,
+  FILED_FOR_MANY,
   FILED_LEFT_OUT,
   FILED_NONE,
   FILED_ONLY_43,
   FILED_OVERLAPS,
+  FILED_SAID,
   FILED_SLIPS,
   FILED_SLIPS_SAID,
   FILED_TWICE,
   FILED_UNREAD,
+  FILED_UNSAID,
   FILED_WRONG,
 } from '../gallery/sample/vatFiled';
 import type { Lang } from '../src/lib/i18n';
@@ -489,6 +493,186 @@ test('issue 403 ui: which customs slips the filed [24a] had', async (t) => {
     );
   }
   t.end();
+});
+
+const itemOf = (root: TestNode, of: string) =>
+  all(root, 'vat-filed-for-item').find((n) => n.props['data-of'] === of);
+const BILL = (k: number) => `PurchaseInvoice/PINV-100${k}`;
+const tickOf = (root: TestNode, of: string, checked = true) => {
+  const row = itemOf(root, of);
+  return fire(row && all(row, 'vat-filed-for-tick')[0], 'onChange', {
+    target: { checked },
+  });
+};
+const amountOf = (root: TestNode, of: string, value: string) => {
+  const row = itemOf(root, of);
+  return fire(row && all(row, 'vat-filed-for-amount')[0], 'onInput', {
+    target: { value },
+  });
+};
+const part = (k: number, vat: string) => ({
+  ...{ of: BILL(k), period: '2026-07', way: 'favour', vat },
+});
+
+test('issue 403 ui: what a [38] was for is asked, never guessed', async (t) => {
+  const begin = async (page: VatFiledPage, amount: string) => {
+    const { root } = await show(page);
+    await click(root, 'vat-filed-record');
+    t.equal(all(root, 'vat-filed-for').length, 0, 'nothing typed: no list');
+    await onDay(root, '2026-09-18');
+    await type(root, '38', amount);
+    await type(root, '40', '41.000.000');
+    await type(root, '43', '0');
+    return root;
+  };
+  // Exactly what was named: no question, and a way to look at it.
+  let root = await begin(FILED_FOR, '12.000.000');
+  t.equal(all(root, 'vat-filed-for').length, 0);
+  t.match(flat(all(root, 'vat-filed-counted')[0]), /0000123.*An Phat.*0000131/);
+  await submit(root);
+  t.equal(sent.length, 1);
+  t.notOk('answers' in sent[0].vatFiled, 'and no answer is sent');
+
+  root = await begin(FILED_FOR, '12.000.000');
+  await click(root, 'vat-filed-counted-change');
+  t.equal(all(root, 'vat-filed-for-amount').length, 3, 'what it counts for');
+  await tickOf(root, BILL(3), false);
+  await tickOf(root, 'else');
+  await submit(root);
+  t.deepEqual(sent[0].vatFiled.answers, {
+    '38': [
+      part(1, '5000000'),
+      part(2, '4000000'),
+      { of: 'else', period: '', way: 'favour', vat: '3000000' },
+    ],
+  });
+  t.equal(sent[0].vatFiled.figures['38'], '12000000', 'the figure stays');
+
+  // Another figure: the list, with nothing ticked, and no saving before it's said.
+  root = await begin(FILED_FOR, '9.000.000');
+  t.equal(all(root, 'vat-filed-for').length, 1);
+  t.equal(all(root, 'vat-filed-for-amount').length, 0, 'nothing is ticked');
+  await submit(root);
+  t.equal(sent.length, 0, 'not without a word');
+  t.match(flat(all(root, 'vat-filed-for-missing')[0]), /I don’t know/);
+  await tickOf(root, BILL(1));
+  await tickOf(root, BILL(2));
+  t.match(flat(all(root, 'vat-filed-for-sums')[0]), /Left ?0/);
+  await amountOf(root, BILL(2), '4.000.001');
+  await submit(root);
+  t.equal(sent.length, 0);
+  t.match(flat(itemOf(root, BILL(2))), /no more than 4[.,]000[.,]000/);
+  await amountOf(root, BILL(2), '4.000.000');
+  await submit(root);
+  t.deepEqual(sent[0].vatFiled.answers, {
+    '38': [part(1, '5000000'), part(2, '4000000')],
+  });
+
+  // Filed net: a sale is taken off.
+  root = await begin(FILED_FOR, '4.000.000');
+  await tickOf(root, BILL(1));
+  await amountOf(root, BILL(1), '5.000.000');
+  await click(root, 'vat-filed-for-off');
+  await tickOf(root, 'SalesInvoice/SINV-1020');
+  t.match(flat(all(root, 'vat-filed-for-sums')[0]), /Left ?0/);
+  await submit(root);
+  t.deepEqual(
+    sent[0].vatFiled.answers['38'].map((x: Any) => [x.way, x.vat]),
+    [
+      ['favour', '5000000'],
+      ['against', '1000000'],
+    ]
+  );
+
+  // "I don't know" is a word too, and stands alone.
+  root = await begin(FILED_FOR, '9.000.000');
+  await tickOf(root, BILL(1));
+  await tick(root, 'vat-filed-for-unknown');
+  t.equal(all(root, 'vat-filed-for-amount').length, 0);
+  await submit(root);
+  t.deepEqual(sent[0].vatFiled.answers, { '38': null });
+});
+
+test('issue 403 ui: many documents, and what was ticked stays', async (t) => {
+  const { root } = await show(FILED_FOR_MANY);
+  await click(root, 'vat-filed-record');
+  await type(root, '38', '9.000.000');
+  const count = () => all(root, 'vat-filed-for-item').length;
+  t.equal(count(), 6, 'five, and something else');
+  await tickOf(root, BILL(1));
+  t.equal(count(), 7, 'the ticked one beside five others');
+  t.match(flat(all(root, 'vat-filed-for-all')[0]), /15/);
+  await click(root, 'vat-filed-for-all');
+  t.equal(count(), 16);
+  await fire(all(root, 'vat-filed-for-find')[0], 'onInput', {
+    target: { value: 'cuu long' },
+  });
+  t.equal(count(), 7, 'five of them, the ticked one, and something else');
+  t.ok(itemOf(root, BILL(1)));
+});
+
+test('issue 403 ui: said later, and which return has one', async (t) => {
+  const { root, reloads } = await show(FILED_UNSAID);
+  t.match(flat(all(root, 'vat-filed-unsaid')[0]), /haven’t said what 9/);
+  await click(root, 'vat-filed-answer-open');
+  await submit(root, 'vat-filed-answer-form');
+  t.equal(sent.length, 0);
+  await tickOf(root, BILL(1));
+  await tickOf(root, BILL(2));
+  await submit(root, 'vat-filed-answer-form');
+  t.deepEqual(sent[0].vatAnswered, {
+    period: '2026-08',
+    record: 1,
+    answers: { '38': [part(1, '5000000'), part(2, '4000000')] },
+  });
+  t.equal(reloads(), 1);
+
+  await click(root, 'vat-filed-places-open');
+  await submit(root, 'vat-filed-places');
+  t.match(flat(all(root, 'vat-filed-place-error')[0]), /nothing to save/);
+  const pick = (name: string, k: number, value: string) =>
+    fire(all(root, name)[k], 'onChange', { target: { value } });
+  await pick('vat-filed-place-at', 0, 'unrecorded');
+  await submit(root, 'vat-filed-places');
+  t.equal(sent.length, 1, 'which period is asked first');
+  await pick('vat-filed-place-in', 0, '2026-09');
+  await pick('vat-filed-place-at', 1, 'cannot');
+  await submit(root, 'vat-filed-places');
+  t.deepEqual(sent[1].vatAnswered, {
+    period: '2026-08',
+    places: [
+      ...[{ of: BILL(1), at: 'unrecorded', in: '2026-09' }],
+      { of: BILL(2), at: 'cannot' },
+    ].map((x) => ({ period: '2026-07', way: 'favour', ...x })),
+  });
+
+  const said = (await show(FILED_SAID)).root;
+  t.match(flat(all(said, 'vat-filed-against')[0]), /change your answer/);
+  t.match(
+    flat(all(said, 'vat-filed-place-said')[0]),
+    /0000131.*as first filed/
+  );
+  await click(said, 'vat-filed-places-open');
+  t.deepEqual(
+    all(said, 'vat-filed-place').map((n) => n.props['data-of']),
+    [BILL(3), 'SalesInvoice/SINV-1020'],
+    'not those that this return has'
+  );
+  const reader = (await show(FILED_SAID, { owner: false })).root;
+  t.equal(
+    ['vat-filed-places-open', 'vat-filed-counted-change'].flatMap((x) =>
+      all(reader, x)
+    ).length,
+    0,
+    'only the owner says it'
+  );
+  // An ordinary month: nothing new.
+  const plain = (await show(FILED)).root;
+  t.equal(
+    ['vat-filed-answers', 'vat-filed-places'].flatMap((x) => all(plain, x))
+      .length,
+    0
+  );
 });
 
 test('issue 403 ui: put back what the page needed', (t) => {

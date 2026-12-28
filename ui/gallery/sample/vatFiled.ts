@@ -3,6 +3,7 @@
  * (agent-tools/vat/setVatFiled.ts).
  */
 import type { VatFiledPage } from '../../src/lib/vatFiled';
+import type { FiledCanBe } from '../../src/lib/vatFiledFor';
 
 const NO_ASKS = { '24a': false, '37': null, '38': null };
 export const FILED_NONE: VatFiledPage = {
@@ -151,3 +152,144 @@ export const FILED_OVERLAPS: VatFiledPage = {
   now: null,
 };
 export const FILED_UNREAD: VatFiledPage = { ...FILED_NONE, now: null };
+
+/** What a filed [37] or [38] was for: documents of July and August. */
+const doc = (
+  k: number,
+  no: string,
+  party: string,
+  day: string,
+  most: number,
+  more: Partial<FiledCanBe> = {}
+): FiledCanBe => ({
+  of: `PurchaseInvoice/PINV-10${String(k).padStart(2, '0')}`,
+  period: day.slice(0, 7),
+  way: 'favour',
+  most: `${most}.00`,
+  left: `${most}.00`,
+  on: [],
+  paper: { no, party, day },
+  places: {
+    can: ['own', 'unrecorded', 'none', 'cannot'],
+    unrecorded: ['2026-09'],
+  },
+  ...more,
+});
+const SALE = doc(
+  20,
+  '1C26TAA 0000077',
+  'Hoa Sen Trading',
+  '2026-07-28',
+  1000000,
+  {
+    of: 'SalesInvoice/SINV-1020',
+    way: 'against',
+    places: { can: ['own', 'unrecorded', 'none'], unrecorded: ['2026-09'] },
+  }
+);
+const THREE = [
+  doc(1, '1C26TAP 0000123', 'An Phat', '2026-07-14', 5000000),
+  doc(2, '1C26TBM 0000130', 'Binh Minh', '2026-07-20', 4000000),
+  doc(3, '1C26TCL 0000131', 'Cuu Long', '2026-07-21', 3000000),
+];
+/** [38] is 12 million when it is exactly what was named. */
+export const FILED_FOR: VatFiledPage = {
+  ...FILED_NONE,
+  now: {
+    net: '50000000.00',
+    asks: { '24a': false, '37': null, '38': '12000000.00' },
+    canBe: [...THREE, SALE],
+    unasked: [
+      {
+        line: '38',
+        amount: '12000000.00',
+        parts: THREE.map(({ of, period, way, most }) => ({
+          ...{ of, period, way },
+          vat: most.replace('.00', ''),
+        })),
+      },
+    ],
+  },
+};
+export const FILED_FOR_MANY: VatFiledPage = {
+  ...FILED_FOR,
+  now: {
+    ...FILED_FOR.now!,
+    asks: { '24a': false, '37': null, '38': '30000000.00' },
+    canBe: Array.from({ length: 15 }, (_, k) =>
+      doc(
+        k + 1,
+        `1C26TAP 0000${123 + k}`,
+        ['An Phat', 'Binh Minh', 'Cuu Long'][k % 3],
+        `2026-07-${String(k + 10)}`,
+        2000000
+      )
+    ),
+    unasked: [],
+  },
+};
+const FOR_RECORD: VatFiledPage = {
+  ...FILED_FOR,
+  record: {
+    record: 1,
+    filedOn: '2026-09-18',
+    figures: { '40': '41000000', '43': '0', '38': '9000000' },
+    by: 'Lan Nguyen',
+  },
+  then: FILED_FOR.now,
+};
+/** Recorded, and nobody has said what its [38] was for. */
+export const FILED_UNSAID: VatFiledPage = {
+  ...FOR_RECORD,
+  countedFor: [
+    {
+      line: '38',
+      amount: '9000000.00',
+      said: false,
+      open: '9000000.00',
+      parts: [],
+    },
+  ],
+};
+/** Said: two bills and something else; one bill is on another return. */
+export const FILED_SAID: VatFiledPage = {
+  ...FOR_RECORD,
+  now: {
+    ...FILED_FOR.now!,
+    canBe: [
+      ...THREE.slice(0, 2),
+      { ...THREE[2], left: '0.00', on: [{ period: '2026-07', at: 'own' }] },
+      SALE,
+    ],
+  },
+  countedFor: [
+    {
+      line: '38',
+      amount: '9000000.00',
+      said: true,
+      open: '0.00',
+      parts: [
+        ...THREE.slice(0, 2).map(({ of, period, way }, k) => ({
+          ...{ of, period, way },
+          vat: k ? '2000000' : '5000000',
+        })),
+        { of: 'else', period: '', way: 'favour', vat: '2000000' },
+      ],
+    },
+  ],
+  speaksAgainst: [
+    {
+      of: THREE[2].of,
+      say: [
+        {
+          words: {
+            en: 'By the figures that you recorded, the return for {period} doesn’t have {document}. Look at the return once more. If it isn’t there, change your answer.',
+            vi: 'Theo số liệu bạn đã ghi nhận, tờ khai kỳ {period} không có {document}. Hãy xem lại tờ khai. Nếu không có, hãy sửa câu trả lời.',
+            pl: 'Według zapisanych kwot w deklaracji za {period} nie ma {document}. Sprawdź deklarację jeszcze raz. Jeśli tego tam nie ma, zmień odpowiedź.',
+          },
+          names: { period: '2026-07', document: 'PINV-1003' },
+        },
+      ],
+    },
+  ],
+};

@@ -18,6 +18,19 @@ import {
   type FiledLine,
   type VatFiledPage,
 } from '../lib/vatFiled';
+import {
+  askFor,
+  ASKED_LINES,
+  emptyFor,
+  keyOf,
+  sumsOf,
+  toExplain,
+  type AskedLine,
+  type FiledAnswers,
+  type FiledPart,
+} from '../lib/vatFiledFor';
+import VatFiledCounted from './VatFiledCounted.vue';
+import VatFiledFor from './VatFiledFor.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
@@ -195,24 +208,71 @@ const higher = computed((): string[] => {
   });
 });
 
+/** What [37] and [38] were for: asked where the figure doesn't tell. */
+const fors = reactive({ '37': emptyFor(), '38': emptyFor() });
+const isAsked = (l: FiledLine): l is AskedLine => l === '37' || l === '38';
+const canBe = computed(() => beside.value?.canBe ?? []);
+const askOf = (l: AskedLine) =>
+  lines.value.includes(l)
+    ? askFor(l, typed.value[l], props.page, beside.value)
+    : { asks: false, counted: null };
+const targetOf = (l: AskedLine) =>
+  toExplain(l, typed.value[l] ?? 0n, beside.value);
+const listed = (l: AskedLine) => {
+  const { asks, counted } = askOf(l);
+  return asks || (!!counted && fors[l].changing);
+};
+/** The same list, with what it counts for now to look at. */
+function change(l: AskedLine, parts: FiledPart[]) {
+  Object.assign(fors[l], emptyFor(), { changing: true });
+  for (const p of parts) fors[l].amounts[keyOf(p)] = fmt(dongOf(p.vat));
+}
+const unsaid = computed(() =>
+  ASKED_LINES.filter(
+    (l) =>
+      listed(l) &&
+      !fors[l].unknown &&
+      !sumsOf(l, targetOf(l), canBe.value, fors[l]).done
+  )
+);
+function answersNow(): FiledAnswers | undefined {
+  const its = ASKED_LINES.filter(listed);
+  if (!its.length) return undefined;
+  return Object.fromEntries(
+    its.map((l) => [
+      l,
+      fors[l].unknown
+        ? null
+        : sumsOf(l, targetOf(l), canBe.value, fors[l]).parts,
+    ])
+  );
+}
+
 async function firstWrong() {
   await nextTick();
   if (typeof document === 'undefined') return;
   document
     .getElementById(id('form'))
-    ?.querySelector<HTMLElement>('[aria-invalid=true]')
+    ?.querySelector<HTMLElement>(
+      '[aria-invalid=true], [data-unsaid=true] input'
+    )
     ?.focus();
 }
 async function save() {
   if (saving.value) return;
   tried.value = true;
   error.value = '';
-  if (dayWrong.value || Object.keys(wrong.value).length) {
+  if (
+    dayWrong.value ||
+    Object.keys(wrong.value).length ||
+    unsaid.value.length
+  ) {
     await firstWrong();
     return;
   }
   const figures: FiledFigures = {};
   for (const l of lines.value) figures[l] = String(typed.value[l]);
+  const answers = answersNow();
   saving.value = true;
   try {
     await api.setApprovalSettings(token(), {
@@ -227,6 +287,7 @@ async function save() {
         ...(own.value
           ? { shown: { '40': String(own.value['40']), '43': String(own.value['43']) } }
           : {}),
+        ...(answers ? { answers } : {}),
         ...(late.value && moved.value ? { dueDayMoved: true } : {}),
       },
       ...ownerAct(session.name, t('vatFiled.reason')),
@@ -343,6 +404,29 @@ onMounted(async () => {
             </template>
             {{ pacioli(l) }}
           </p>
+          <div
+            v-if="isAsked(l) && (listed(l) || askOf(l).counted?.length)"
+            class="pt-2 sm:col-span-2"
+            :data-unsaid="unsaid.includes(l) ? 'true' : undefined"
+          >
+            <VatFiledFor
+              v-if="listed(l)"
+              :id="id(l, 'for')"
+              :line="l"
+              :target="targetOf(l)"
+              :items="canBe"
+              :state="fors[l]"
+              :tried="tried"
+            />
+            <VatFiledCounted
+              v-else
+              :line="l"
+              :parts="askOf(l).counted ?? []"
+              :items="canBe"
+              owner
+              @change="change(l, askOf(l).counted ?? [])"
+            />
+          </div>
         </div>
         <label v-else-if="box" class="flex items-start gap-2 text-sm">
           <input

@@ -59,7 +59,14 @@ import {
   SlipAnswer,
   slipsKnown,
 } from './filedReturns';
-import { countedFor, mostNamed, returnLines, ReturnRead } from './filedLater';
+import {
+  countedFor,
+  countsUnasked,
+  mostNamed,
+  returnLines,
+  ReturnRead,
+} from './filedLater';
+import { listed } from './filedList';
 import { speaksAgainst } from './filedIssues';
 import { customsToday } from './customs';
 import { importVatOf } from './importVat';
@@ -280,6 +287,8 @@ export interface LateDocument {
   vat: string;
   left: string;
   on: { period: string; at?: string }[];
+  /** On none of the returns recorded when the owner said so. */
+  none?: true;
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -487,6 +496,11 @@ const besideOf = async (fyo: Fyo, g: Ground, snapshot: FiledSnapshot) => {
     asks: await askedLines(fyo, g, snapshot),
     /** Of [37], a car's part over the limit: it needs no answer. */
     ...(u(snapshot.car37) !== ZERO ? { car37: snapshot.car37 } : {}),
+    /** The figures that need no answer, and what they count for. */
+    unasked: countsUnasked(snapshot).map((x) => ({
+      ...x,
+      amount: money(x.amount),
+    })),
     /** All that Pacioli has for [37] and [38]: more is asked about. */
     ...(most
       ? { most: { '37': money(most['37']), '38': money(most['38']) } }
@@ -640,17 +654,21 @@ export async function vatFiledPage(
     if (e instanceof AgentToolError) return { ...page, now: null, ...recorded };
     throw e;
   }
+  const records = g.filed.all.filter((x) => x.period !== period);
+  if (g.record) records.push(g.record);
+  const list = (of: FiledSnapshot) =>
+    listed(fyo, { ...g, records }, canBeFor(of, late));
   return {
     ...page,
     now: {
       ...(await besideOf(fyo, g, snapshot)),
-      canBe: canBeFor(snapshot, late),
+      canBe: await list(snapshot),
     },
     ...recorded,
     // A typing mistake: beside what was named then, what came since as well.
     ...(recorded.then && last?.snapshot
       ? {
-          then: { ...recorded.then, canBe: canBeFor(last.snapshot, late) },
+          then: { ...recorded.then, canBe: await list(last.snapshot) },
           answers: last.answers ?? {},
         }
       : {}),
@@ -800,13 +818,14 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
     [SLIPS, slipsIn],
   ] as const;
   return [
-    ...late.map(({ of, period, way, vat, left, on }) => ({
+    ...late.map(({ of, period, way, vat, left, on, none }) => ({
       of,
       period,
       way,
       most: money(u(vat)),
       left: money(u(left)),
       on,
+      ...(none ? { none } : {}),
     })),
     ...customs.flatMap(([of, its]) =>
       (['favour', 'against'] as const).flatMap((way) => {

@@ -62,7 +62,7 @@ import type {
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import type { CarLimitBody } from './carLimit';
-import type { VatFiledBody } from './vatFiled';
+import type { VatAnsweredBody, VatFiledBody } from './vatFiled';
 import { dispositionName, sourceState } from './sources';
 import type { TellChoice, TellLanguage, TellOwner } from './tellOwner';
 import type {
@@ -1897,6 +1897,8 @@ export function createApi(
         vatCarLimit?: CarLimitBody;
         /** issue 403: a VAT return as the owner filed it. */
         vatFiled?: VatFiledBody;
+        /** issue 403: what a filed [37] or [38] was for, said later. */
+        vatAnswered?: VatAnsweredBody;
         /** issue 109 (task vn11): the months declared by month, all of them. */
         fctDeclareByMonth?: {
           periods: { from: string; stop: string | null }[];
