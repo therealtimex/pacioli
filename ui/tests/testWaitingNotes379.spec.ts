@@ -46,6 +46,9 @@ test('379: a debit note that waits, with what may have happened', async (t) => {
   t.deepEqual(links, [
     'PINV-1006',
     'PREC-1007',
+    'PINV-1006',
+    'PREC-1007',
+    'PREC-1007',
     'PREC-1007',
     'SHPM-1021',
     'SHPM-1022',
@@ -59,11 +62,18 @@ test('379: a debit note that waits, with what may have happened', async (t) => {
   t.ok(/PINV-1006 .*3 of Gạch men 60x60, \D*300,000/.test(text), 'the amount');
   t.ok(/3 of Gạch men 60x60 went back at \D*80,000/.test(text), 'other price');
   t.ok(
-    /Are they the same goods\? If they are, .*SHPM-1024 and 2 more ?\)\. .*60,000/.test(
+    /If they are the same goods, .*SHPM-1024 and 2 more ?\)\. .*60,000/.test(
       text
     ),
     'sold since: the question first, then what is at stake'
   );
+  t.ok(
+    /Are they the same goods\? PINV-1006 was approved by Nguyễn Thị Mẫu, .*after PREC-1007 had been entered\. If it was checked then that these are other goods, leave PREC-1007 as it is\. .* still need an answer\. If they are the same goods, /.test(
+      text
+    ),
+    'after the question: who approved it, and what stays open'
+  );
+  t.equal(text.split('was approved by').length, 2, 'only for that one');
   t.ok(/Show repair steps/.test(text), 'the steps are behind a control');
   t.notOk(/last one entered first/.test(text), 'closed at first');
   t.ok(/Sơn trắng 5L: only 1 left in stock/.test(text), 'fewer in stock');

@@ -21,6 +21,10 @@ export const WAITING_NOTES: WaitingNotes = {
           item: 'Gạch men 60x60',
           units: 3,
           rate: 80000,
+          approved: {
+            person: 'Nguyễn Thị Mẫu',
+            decidedAt: '2026-08-12T03:20:00.000Z',
+          },
           since: {
             count: 5,
             most: '60000',

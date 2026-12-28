@@ -370,6 +370,8 @@ export interface WaitingNotes {
       units: number;
       rate: number;
       isSame?: true;
+      /** Who approved the note after these had gone back, and when. */
+      approved?: { person: string; decidedAt: string };
       /** What took the same goods after it; the first 20. */
       since?: {
         count: number;

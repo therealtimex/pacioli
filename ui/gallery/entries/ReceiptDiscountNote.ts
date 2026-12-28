@@ -52,6 +52,39 @@ export default defineEntry({
       render: () => note({ posted: true }),
     },
     {
+      id: 'return-average',
+      kind: 'other',
+      label: 'A goods return at average cost',
+      render: () =>
+        note(
+          {
+            ...{ kind: 'return', vat: true, posted: true },
+            ...{ otherLine: '-36000.00', ownCost: '252000.00' },
+          },
+          [
+            {
+              ...{ ...row, units: 2, left: 0, unbilled: 1, billed: 1 },
+              ...{ discount: '0', inStock: '0', sold: '0' },
+              ...{ rate: '108000.00', net: '108000.00', leftAt: 'average' },
+            } as typeof row,
+          ]
+        ),
+    },
+    {
+      id: 'return-no-bill',
+      kind: 'other',
+      label: 'A goods return at average cost, no bill yet',
+      render: () =>
+        note(
+          {
+            ...{ kind: 'return', posted: true, atAverage: true },
+            ...{ otherLine: '20000.00', ownCost: '80000.00' },
+            ownOut: '100000.00',
+          },
+          []
+        ),
+    },
+    {
       id: 'vat',
       kind: 'other',
       label: 'The bill’s VAT added to the goods, some issued',

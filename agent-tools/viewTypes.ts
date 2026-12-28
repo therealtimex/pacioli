@@ -125,6 +125,18 @@ export interface ReceiptDiscount {
    * country; with no rows, nothing else is said.
    */
   otherLine?: string;
+  /**
+   * Issue 379: a goods return whose goods went back at their own price, with
+   * `otherLine`: what it posts for the goods of `rows`, their own cost.
+   */
+  ownCost?: string;
+  /**
+   * Some of its goods have no row, as no bill put anything on them yet: what
+   * all its goods left the stock at. `ownCost` is then of all of them, too.
+   */
+  ownOut?: string;
+  /** With `ownOut`: at average cost. */
+  atAverage?: true;
   rows: {
     item: string;
     location: string;
@@ -165,6 +177,11 @@ export interface ReceiptDiscount {
     unbilled?: number;
     billed?: number;
     rate?: string;
+    /**
+     * Issue 379: `rate` and `net` are what each left the stock at: the
+     * average, or the cost of the goods in stock. Not the receipt's price.
+     */
+    leftAt?: 'average' | 'stock';
     net?: string;
   }[];
 }

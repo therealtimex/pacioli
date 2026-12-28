@@ -140,7 +140,7 @@ async function leftOnAccount(doc: Doc, aloneFrom?: string) {
   if (!account) return null;
   let all: LeftOpen[];
   try {
-    all = await leftAfterReturns(fyo, EVERY_DAY, doc);
+    all = await leftAfterReturns(fyo, EVERY_DAY, { draft: doc });
   } catch (error) {
     // Posting refuses it, and says why: nothing stays after it.
     if (!(error instanceof ValidationError)) throw error;

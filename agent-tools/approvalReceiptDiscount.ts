@@ -31,7 +31,11 @@ import {
 import { noteSwaps, storedSwaps } from 'models/inventory/noteSwaps';
 import { noteBackParts } from 'models/inventory/receiptBilling';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
-import { documentLineValues, keyOf } from 'models/inventory/valuation';
+import {
+  decimalsOf,
+  documentLineValues,
+  keyOf,
+} from 'models/inventory/valuation';
 import type { LineValues } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -298,10 +302,35 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
   const lines = doc._getTransferDetails();
   const rows: ReceiptDiscount['rows'] = [];
   let vat = false;
-  for (const [i, s] of (await postedSplits(doc, values)).entries()) {
-    if (!s || s.net.eq(s.rate)) continue;
+  // Issue 346: what they carried of a bill, for goods sold or used.
+  const account = receivedNotBilledAccount(fyo);
+  const parts = account ? await doc.carriedOn(account) : [];
+  // Issue 404: what the average cost gave the goods that are gone.
+  const rests = doc.submitted
+    ? await storedAverageRests(doc)
+    : values.flatMap((v) => v.rest ?? []);
+  const isCarried = [...parts, ...rests].some((x) => !x.amount.isZero());
+  // Issue 337: what changes for others, since a debit note named those.
+  const swaps = doc.submitted
+    ? await storedSwaps(doc)
+    : values.flatMap((v) => v.swaps ?? []);
+  const { splits, out, own } = await postedSplits(
+    doc,
+    values,
+    isCarried,
+    swaps
+  );
+  let went = fyo.pesa(0);
+  for (const [i, s] of splits.entries()) {
+    if (!s) continue;
     // Issue 287: dearer than received only by the VAT its invoice added.
-    vat ||= s.net.gt(s.rate);
+    // A posted one also by what it posted: papers since can have taken it off.
+    const { net, rate } = values[i].receiptSplit!;
+    const each = s.each ?? s.net;
+    vat ||=
+      net.gt(rate) || (!!doc.submitted && s.billed > 0 && each.gt(s.rate));
+    went = went.add(s.rate.mul(quantityText(s.unbilled)));
+    went = went.add(each.mul(quantityText(s.billed)));
     rows.push({
       item: String(lines[i].item),
       location: String(lines[i].fromLocation ?? lines[i].toLocation ?? ''),
@@ -313,26 +342,20 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
       unbilled: s.unbilled,
       billed: s.billed,
       rate: moneyToString(s.rate),
-      net: moneyToString(s.each ?? s.net),
+      net: moneyToString(each),
+      ...(s.leftAt ? { leftAt: s.leftAt } : {}),
     });
   }
-  // Issue 337: what changes for others, since a debit note named those.
   const zero = fyo.pesa(0);
-  const swaps = doc.submitted
-    ? await storedSwaps(doc)
-    : values.flatMap((v) => v.swaps ?? []);
-  const otherLine = swaps.reduce((a, s) => a.add(s.amount), zero);
-  // Issue 404: what the average cost gave the goods that are gone.
-  const rests = doc.submitted
-    ? await storedAverageRests(doc)
-    : values.flatMap((v) => v.rest ?? []);
+  const moved = swaps.reduce((a, s) => a.add(s.amount), zero);
+  // Only a rounding, of goods at their own price: nothing to say.
+  const isRounding = own && !moved.abs().gt(own.units / 10 ** decimalsOf(fyo));
+  const otherLine = isRounding ? zero : moved;
   const average = rests.length
     ? { averageRest: restsView(rests, await creditsOf(doc, lines, values)) }
     : {};
   if (!rows.length && otherLine.isZero()) return average;
-  // Issue 346: what they carried of a bill, for goods sold or used.
-  const account = receivedNotBilledAccount(fyo);
-  const carried = (account ? await doc.carriedOn(account) : []).reduce(
+  const carried = parts.reduce(
     (a, x) => a.add(x.amount),
     [...swaps.flatMap((s) => s.gone), ...rests].reduce(
       (a, g) => a.sub(g.amount),
@@ -348,6 +371,15 @@ async function withReceiptReturn(fyo: Fyo, name: string): Promise<Shown> {
       ...(carried.isZero() ? {} : { carried: moneyToString(carried.abs()) }),
       ...(carried.isNegative() ? { carriedOff: true as const } : {}),
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
+      ...(own && !otherLine.isZero()
+        ? {
+            ownCost: moneyToString((own.isBare ? out : went).sub(otherLine)),
+            ...(own.isBare ? { ownOut: moneyToString(out) } : {}),
+            ...(own.isBare && own.isAverage
+              ? { atAverage: true as const }
+              : {}),
+          }
+        : {}),
       rows,
     },
     ...average,

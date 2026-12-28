@@ -8,6 +8,9 @@
  *
  * Issue 355: `after` bills, the same for receipts whose bills left VAT there
  * (models/inventory/openAfterBills.ts).
+ *
+ * Issue 415: a goods return at the wrong price is put right without an entry, so
+ * that comes first: with an entry as well it would count twice.
  */
 import { amt } from '../lib/format';
 import type { OpenAfterReturns } from '../lib/periodClose';
@@ -67,8 +70,21 @@ const link = (x: Row) => [{ schemaName: 'PurchaseReceipt', name: x.receipt }];
         />
       </li>
     </ul>
+    <p
+      v-if="after === 'returns'"
+      class="mt-3"
+      data-test="open-after-returns-redo"
+    >
+      {{ t('close.openAfterReturns.redo') }}
+    </p>
     <p class="mt-3" data-test="open-after-returns-step">
-      {{ t('close.openAfterReturns.ask') }}
+      {{
+        t(
+          after === 'bills'
+            ? 'close.openAfterReturns.ask'
+            : 'close.raisedByReturn.ask'
+        )
+      }}
     </p>
     <details class="mt-2" data-test="open-after-returns-details">
       <summary class="link cursor-pointer">

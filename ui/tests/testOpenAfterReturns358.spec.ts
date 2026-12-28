@@ -56,7 +56,7 @@ test('358: each receipt with its amount and which way, the step once', async (t)
   t.deepEqual([lines(shown), lines(folded)], [2, 2], 'a line each');
   t.notOk(/<details[^>]*\sopen/.test(html), 'the details are folded');
   t.ok(
-    /too little by \D*20,000\D.*too much by \D*33,333\D.*Ask your accountant.*Details for your accountant.*PREC-1004: debit 632\D.*20,000\D.*PREC-1009: debit 3389\D.*credit 632\D.*33,333\D/.test(
+    /too little by \D*20,000\D.*too much by \D*33,333\D.*cancel it and draft it again.*If not, ask your accountant.*don.t cancel anything.*Details for your accountant.*PREC-1004: debit 632\D.*20,000\D.*PREC-1009: debit 3389\D.*credit 632\D.*33,333\D/.test(
       text
     ),
     text
@@ -81,6 +81,7 @@ test('355: the same for bills, with its own words', async (t) => {
     text
   );
   t.notOk(/some went back/.test(text), 'nothing about goods sent back');
+  t.notOk(/draft it again/.test(text), 'nor about a goods return');
   for (const lang of ['vi', 'pl', 'en'] as const) {
     setLang(lang);
     const other = (await said('bills')).text;

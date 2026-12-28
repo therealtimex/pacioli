@@ -8623,12 +8623,14 @@ export default language({
       'Nhà cung cấp chỉ giảm giá và bạn giữ lại hàng? Hãy hỏi kế toán: giá trị hàng này trên sổ đang thừa đúng số tiền trên.',
     'close.waiting.otherPrice':
       '{units} {item} đã trả lại theo giá {rate} ({back}), và chưa có hóa đơn nào cho số hàng đó. Đó có phải chính là hàng này không?',
+    'close.waiting.approved':
+      '{note} đã được {person} duyệt, {when}, sau khi {back} đã được ghi sổ. Nếu khi đó đã kiểm tra và đây là hàng khác, hãy giữ nguyên {back}. Các câu hỏi bên dưới vẫn cần trả lời.',
     'close.waiting.sameGoods':
-      'Nếu đúng, hãy yêu cầu agent hủy {back}. Nếu Pacioli báo phải hủy {note} trước, hãy cho hủy cả chứng từ đó, và nhập lại {note} với đúng ngày và số cũ khi cả hai đã hủy xong. Sau đó yêu cầu nhập lại phiếu trả hàng, đúng ngày hàng được trả lại, vào đúng dòng hàng đã có hóa đơn.',
+      'Nếu đó chính là hàng này, hãy yêu cầu agent hủy {back}. Nếu Pacioli báo phải hủy {note} trước, hãy cho hủy cả chứng từ đó, và nhập lại {note} với đúng ngày và số cũ khi cả hai đã hủy xong. Sau đó yêu cầu nhập lại phiếu trả hàng, đúng ngày hàng được trả lại, vào đúng dòng hàng đã có hóa đơn.',
     'close.waiting.since':
-      'Nếu đúng, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names}). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names}). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
     'close.waiting.sinceMany':
-      'Nếu đúng, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names} và {more} chứng từ khác). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names} và {more} chứng từ khác). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
     'close.waiting.step.cancel':
       'Yêu cầu agent hủy {names}, chứng từ nhập sau cùng thì hủy trước.',
     'close.waiting.step.cancelMany':
@@ -8667,6 +8669,8 @@ export default language({
       '{receipt} ({party}), {items}: giá vốn của hàng còn lại, đã bán hoặc đã dùng đang thiếu {amount}.',
     'close.openAfterReturns.less':
       '{receipt} ({party}), {items}: giá vốn của hàng còn lại, đã bán hoặc đã dùng đang thừa {amount}.',
+    'close.openAfterReturns.redo':
+      'Nguyên nhân có phải là một phiếu trả lại hàng lập theo chứng từ trả lại hàng mua, mà số lượng trả ở từng mức giá không khớp với chứng từ đó? Nếu từ đó đến nay chưa bán hoặc sử dụng mặt hàng này, vẫn hủy được phiếu trả lại hàng và kế toán chưa lập bút toán nào cho khoản này, hãy bảo trợ lý hủy phiếu đó rồi lập lại với cùng ngày. Trước khi duyệt phiếu mới, hãy kiểm tra số lượng ở từng mức giá. Sổ sẽ đúng mà không cần bút toán.',
     'close.openAfterReturns.ask':
       'Hãy nhờ kế toán lập một bút toán cho mỗi phiếu nhập và cho họ xem phần chi tiết bên dưới. Nếu đã có bút toán, hãy nhờ họ kiểm tra bút toán đó trước khi lập thêm.',
     'close.openAfterReturns.details': 'Chi tiết cho kế toán',
@@ -10601,6 +10605,26 @@ export default language({
       'Chứng từ trả lại hàng mua là cho hàng của một dòng khác trên hóa đơn, mà ở đây không còn đủ hàng của dòng đó. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
     'receiptDiscount.returnLineLess':
       'Chứng từ trả lại hàng mua là cho hàng của một dòng khác trên hóa đơn, mà ở đây không còn đủ hàng của dòng đó. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn thấp hơn {amount}.',
+    'receiptDiscount.returnAtAverage':
+      'Phiếu trả hàng này trả lại hàng nhận theo {receipt}. Theo phương pháp bình quân, mỗi đơn vị xuất kho theo giá bình quân, dù đã có hóa đơn hay chưa:',
+    'receiptDiscount.returnAtAveragePosted':
+      'Phiếu trả hàng này đã trả lại hàng nhận theo {receipt}. Theo phương pháp bình quân, mỗi đơn vị xuất kho theo giá bình quân, dù đã có hóa đơn hay chưa:',
+    'receiptDiscount.ownCostMore':
+      'Nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
+    'receiptDiscount.ownCostLess':
+      'Nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn thấp hơn {amount}.',
+    'receiptDiscount.ownOutAverage':
+      'Theo phương pháp bình quân, số hàng này xuất kho với giá {out}, nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}.',
+    'receiptDiscount.ownOutAveragePosted':
+      'Theo phương pháp bình quân, số hàng này xuất kho với giá {out}, nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}.',
+    'receiptDiscount.ownOutStock':
+      'Số hàng này xuất kho với giá {out}, nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}.',
+    'receiptDiscount.ownOutStockPosted':
+      'Số hàng này xuất kho với giá {out}, nhưng phiếu này ghi sổ theo giá gốc của chính số hàng đó, {posted}.',
+    'receiptDiscount.keptMore':
+      'Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
+    'receiptDiscount.keptLess':
+      'Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn thấp hơn {amount}.',
     'receiptDiscount.returnFor':
       'Phiếu trả hàng này trả lại hàng nhận theo {receipt}.',
     'receiptDiscount.returnForPosted':

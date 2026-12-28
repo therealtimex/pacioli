@@ -8793,12 +8793,14 @@ export default language({
       'Did the supplier only lower the price? Then ask your accountant: these goods cost too much in the books by this amount.',
     'close.waiting.otherPrice':
       '{units} of {item} went back at {rate} ({back}), and no bill was for them. Are they the same goods?',
+    'close.waiting.approved':
+      '{note} was approved by {person}, {when}, after {back} had been entered. If it was checked then that these are other goods, leave {back} as it is. The questions below still need an answer.',
     'close.waiting.sameGoods':
-      'If they are, have your agent cancel {back}. If Pacioli asks for {note} to be cancelled first, have that done too, and have {note} entered again with the same date and number when both are cancelled. Then have the goods return entered again, on the day the goods went back, on the line of the goods that were billed.',
+      'If they are the same goods, have your agent cancel {back}. If Pacioli asks for {note} to be cancelled first, have that done too, and have {note} entered again with the same date and number when both are cancelled. Then have the goods return entered again, on the day the goods went back, on the line of the goods that were billed.',
     'close.waiting.since':
-      'If they are, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names}). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names}). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
     'close.waiting.sinceMany':
-      'If they are, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names} and {more} more). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names} and {more} more). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
     'close.waiting.step.cancel':
       'Have your agent cancel {names}, the last one entered first.',
     'close.waiting.step.cancelMany':
@@ -8837,6 +8839,8 @@ export default language({
       '{receipt} ({party}), {items}: the goods you kept, sold or used cost too little by {amount}.',
     'close.openAfterReturns.less':
       '{receipt} ({party}), {items}: the goods you kept, sold or used cost too much by {amount}.',
+    'close.openAfterReturns.redo':
+      'Is the reason a goods return for a debit note, where the number that went back at each price doesn’t fit the note? If none of these goods have been sold or used since, the goods return can still be cancelled, and your accountant has made no entry for this, ask your agent to cancel it and draft it again with the same date. Before you approve the new one, check the number at each price. That puts it right, without an entry.',
     'close.openAfterReturns.ask':
       'Ask your accountant for one journal entry for each receipt, and show them the details below. If there is an entry already, have it checked before another one is made.',
     'close.openAfterReturns.details': 'Details for your accountant',
@@ -10797,6 +10801,26 @@ export default language({
       'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} more.',
     'receiptDiscount.returnLineLess':
       'The debit note was for goods of another line of the bill, and not enough of those were in stock here. So the goods you kept, sold or used cost {amount} less.',
+    'receiptDiscount.returnAtAverage':
+      'This return sends back goods received with {receipt}. At average cost, each unit leaves the stock at the average, whether a bill was for it or not:',
+    'receiptDiscount.returnAtAveragePosted':
+      'This return sent back goods received with {receipt}. At average cost, each unit left the stock at the average, whether a bill was for it or not:',
+    'receiptDiscount.ownCostMore':
+      'But the return posts what these goods themselves had cost, {posted}. So the goods you kept, sold or used cost {amount} more.',
+    'receiptDiscount.ownCostLess':
+      'But the return posts what these goods themselves had cost, {posted}. So the goods you kept, sold or used cost {amount} less.',
+    'receiptDiscount.ownOutAverage':
+      'At average cost, these goods leave the stock at {out}, but the return posts what they themselves had cost, {posted}.',
+    'receiptDiscount.ownOutAveragePosted':
+      'At average cost, these goods left the stock at {out}, but the return posts what they themselves had cost, {posted}.',
+    'receiptDiscount.ownOutStock':
+      'These goods leave the stock at {out}, but the return posts what they themselves had cost, {posted}.',
+    'receiptDiscount.ownOutStockPosted':
+      'These goods left the stock at {out}, but the return posts what they themselves had cost, {posted}.',
+    'receiptDiscount.keptMore':
+      'So the goods you kept, sold or used cost {amount} more.',
+    'receiptDiscount.keptLess':
+      'So the goods you kept, sold or used cost {amount} less.',
     'receiptDiscount.returnFor':
       'This return sends back goods received with {receipt}.',
     'receiptDiscount.returnForPosted':

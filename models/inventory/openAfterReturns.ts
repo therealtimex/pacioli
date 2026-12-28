@@ -8,13 +8,29 @@
  *
  * Only goods that a receipt has at several prices, billed at those prices: a
  * bill at another price leaves its difference there for another reason.
+ *
+ * Issue 415, for Month end's own list: a bill in several deliveries is read with
+ * all of its receipts, and a receipt that was made from its bill has what a unit
+ * cost there: with VAT that can't be deducted, less the discount.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
-import { receivedNotBilledAccount } from './receiptDiscount';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import {
+  billsOf,
+  delivered,
+  isLinked,
+  rowsBy,
+  withDeliveries,
+} from './deliveries';
+import type { Live, Named } from './deliveries';
+import {
+  receiptLineAmounts,
+  receivedNotBilledAccount,
+} from './receiptDiscount';
 import type { StockTransfer } from './StockTransfer';
 import { decimalsOf } from './valuation';
 import { correctedAll, entriesOnOpenGoods } from './wrongAmountsCorrected';
@@ -63,7 +79,8 @@ export async function openAfterReturns(
   fyo: Fyo,
   toDate: string
 ): Promise<OpenAfterReturn[]> {
-  return withEntries(fyo, toDate, await leftAfterReturns(fyo, toDate));
+  const all = await leftAfterReturns(fyo, toDate, { isByBill: true });
+  return withEntries(fyo, toDate, all);
 }
 
 /**
@@ -139,8 +156,15 @@ export function asLine(x: LeftOpen): WrongAmounts {
 export async function leftAfterReturns(
   fyo: Fyo,
   toDate: string,
-  /** Issue 380: a goods return's draft, as if posted: its receipt alone. */
-  draft?: Doc
+  {
+    draft,
+    isByBill,
+  }: {
+    /** Issue 380: a goods return's draft, as if posted: its receipt alone. */
+    draft?: Doc;
+    /** Issue 415: with all receipts of a bill, and by what a unit cost. */
+    isByBill?: boolean;
+  } = {}
 ): Promise<LeftOpen[]> {
   const account = receivedNotBilledAccount(fyo);
   if (!account) return [];
@@ -159,7 +183,7 @@ export async function leftAfterReturns(
   const linesOf = async (schemaName: string, parents: Row[], more = {}) =>
     parents.length
       ? ((await fyo.db.getAllRaw(schemaName, {
-          fields: ['parent', 'item', 'batch', 'quantity', 'rate'],
+          fields: ['name', 'parent', 'item', 'batch', 'quantity', 'rate'],
           filters: {
             parent: ['in', parents.map((r) => String(r.name))],
             ...more,
@@ -183,8 +207,16 @@ export async function leftAfterReturns(
   const receipts = await live(PurchaseReceipt, {
     name: ['in', [...new Set(back.map((r) => String(r.returnAgainst)))]],
   });
-  const came = await linesOf(ModelNameEnum.PurchaseReceiptItem, receipts);
-  const mixed = receipts.filter((r) => pricesOf(came, r).size > 0);
+  const linked = isByBill
+    ? await withDeliveries(live as Live<Named>, receipts as Named[])
+    : null;
+  const all: Row[][] = linked
+    ? delivered(linked.receipts, linked.bills)
+    : receipts.map((r) => [r]);
+  const came = await linesOf(ModelNameEnum.PurchaseReceiptItem, all.flat());
+  const cameOn = byPaper(came);
+  const groups = all.filter((g) => pricesOf(cameOn(g)).size > 0);
+  const mixed = groups.flat();
   if (!mixed.length) return [];
   const bills = (
     await live(PurchaseInvoice, {
@@ -193,12 +225,14 @@ export async function leftAfterReturns(
   ).filter((r) => !r.returnAgainst);
   // Or the receipt was made from its bill.
   const from = mixed.flatMap((r) => (r.backReference ? [r.backReference] : []));
-  if (from.length)
+  if (from.length) {
+    const had = new Set(bills.map((b) => b.name));
     bills.push(
       ...(await live(PurchaseInvoice, { name: ['in', from] })).filter(
-        (r) => !r.returnAgainst && !bills.some((b) => b.name === r.name)
+        (r) => !r.returnAgainst && !had.has(r.name)
       )
     );
+  }
   const notes = bills.length
     ? await live(PurchaseInvoice, {
         returnAgainst: ['in', bills.map((r) => String(r.name))],
@@ -234,46 +268,55 @@ export async function leftAfterReturns(
         ).map((x) => [x.name, Number(x.exchangeRate ?? 1) || 1])
       : []
   );
+  /** By line whose goods came in at it: what the bill put on a unit. */
+  const costs = new Map<string, number>();
+  const [sentOn, invoicedOn] = [byPaper(sent), byPaper(invoiced)];
+  const [backOn, notesOn] = [
+    rowsBy(back, 'returnAgainst'),
+    rowsBy(notes, 'returnAgainst'),
+  ];
+  const billsOn = billsOf(bills as Named[]);
+  const isNear = (at: number, price: number, l: Row) =>
+    Math.abs(at - price) * Math.abs(Number(l.quantity ?? 0)) <= least;
   /** Whether a line is at `price`, in the books' currency. */
   const isAt = (l: Row, price: number) =>
-    Math.abs(Number(l.rate ?? 0) * (rates.get(l.parent) ?? 1) - price) *
-      Math.abs(Number(l.quantity ?? 0)) <=
-    least;
-  const out: LeftOpen[] = [];
-  for (const r of mixed) {
-    const mine = {
-      back: back.filter((x) => x.returnAgainst === r.name),
-      bills: bills.filter(
-        (x) => x.backReference === r.name || x.name === r.backReference
-      ),
-    };
-    const its = notes.filter((n) =>
-      mine.bills.some((b) => b.name === n.returnAgainst)
+    isNear(
+      costs.get(String(l.name)) ??
+        Number(l.rate ?? 0) * (rates.get(l.parent) ?? 1),
+      price,
+      l
     );
-    const linesIn = (rows: Row[], of: Row[], key: string, isPaid = false) =>
-      rows.filter(
-        (l) =>
-          of.some((x) => x.name === l.parent) &&
-          keyOf(l) === key &&
-          (!isPaid || Number(l.rate ?? 0) !== 0)
+  const out: LeftOpen[] = [];
+  for (const group of groups) {
+    const mine = {
+      back: backOn(group.map((r) => r.name)),
+      bills: billsOn(group),
+    };
+    // Of several, one that some went back of.
+    const r = group.find((x) =>
+      mine.back.some((b) => b.returnAgainst === x.name)
+    )!;
+    const its = notesOn(mine.bills.map((b) => b.name));
+    const linesIn = (on: On, of: Row[], key: string, isPaid = false) =>
+      on(of).filter(
+        (l) => keyOf(l) === key && (!isPaid || Number(l.rate ?? 0) !== 0)
       );
     const sum = (rows: Row[]) =>
       near(rows.reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0));
     const units = (...of: Parameters<typeof linesIn>) => sum(linesIn(...of));
     const keys = new Set(
-      [...came, ...invoiced]
-        .filter((l) => [r, ...mine.bills].some((x) => x.name === l.parent))
-        .map(keyOf)
+      [...cameOn(group), ...invoicedOn(mine.bills)].map(keyOf)
     );
     const isClosed = [...keys].every((key) =>
       [false, true].some(
         (isPaid) =>
           near(
-            units(came, [r], key, isPaid) - units(sent, mine.back, key, isPaid)
+            units(cameOn, group, key, isPaid) -
+              units(sentOn, mine.back, key, isPaid)
           ) ===
           near(
-            units(invoiced, mine.bills, key, isPaid) -
-              units(invoiced, its, key, isPaid)
+            units(invoicedOn, mine.bills, key, isPaid) -
+              units(invoicedOn, its, key, isPaid)
           )
       )
     );
@@ -281,35 +324,58 @@ export async function leftAfterReturns(
       const is = { bill: false, note: false };
       for (const key of all) {
         const kept = near(
-          units(came, [r], key, true) - units(sent, mine.back, key, true)
+          units(cameOn, group, key, true) - units(sentOn, mine.back, key, true)
         );
-        const billed = units(invoiced, mine.bills, key, true);
+        const billed = units(invoicedOn, mine.bills, key, true);
         is.bill ||= billed < kept;
-        is.note ||= near(billed - units(invoiced, its, key, true)) > kept;
+        is.note ||= near(billed - units(invoicedOn, its, key, true)) > kept;
       }
       return is.bill === is.note ? 'both' : is.bill ? 'bill' : 'note';
     };
-    const prices = pricesOf(came, r);
+    const prices = pricesOf(cameOn(group));
     const items = [...prices.keys()].filter(
-      (key) => units(sent, mine.back, key) > 0
+      (key) => units(sentOn, mine.back, key) > 0
     );
     if (!items.length) continue;
+    const papers = [
+      { schemaName: PurchaseReceipt, name: String(r.name) },
+      ...mine.back.map((x) => ({
+        schemaName: PurchaseReceipt,
+        name: String(x.name),
+      })),
+      ...[...mine.bills, ...its].map((x) => ({
+        schemaName: PurchaseInvoice,
+        name: String(x.name),
+      })),
+    ];
+    const others = group
+      .filter((x) => x !== r)
+      .map((x) => ({ schemaName: PurchaseReceipt, name: String(x.name) }));
+    // Costs are read from the documents: only for the few that have something open.
+    let open: Money | null = null;
+    if (isByBill && isClosed) {
+      open = await leftOn(fyo, account, [...papers, ...others], own);
+      if (!open.isZero()) await addCosts(group, [...mine.bills, ...its]);
+    }
+    // None has several prices by itself: the bill must have them.
+    if (!group.some((x) => pricesOf(cameOn([x])).size))
+      if (!open || open.isZero() || !isBilledSo(group, mine.bills)) continue;
     // 5 billed and 5 kept can be other ones: those billed went back, and their
     // debit note and the bill for the rest are still to come.
     const isToCome = [...prices].some(([key, its_]) => {
       const isAllIn = [false, true].some(
         (isPaid) =>
-          units(came, [r], key, isPaid) ===
-            units(invoiced, mine.bills, key, isPaid) &&
-          units(sent, mine.back, key, isPaid) ===
-            units(invoiced, its, key, isPaid)
+          units(cameOn, group, key, isPaid) ===
+            units(invoicedOn, mine.bills, key, isPaid) &&
+          units(sentOn, mine.back, key, isPaid) ===
+            units(invoicedOn, its, key, isPaid)
       );
       if (isAllIn) return false;
       const papers = [
-        linesIn(came, [r], key, true),
-        linesIn(sent, mine.back, key, true),
-        linesIn(invoiced, mine.bills, key, true),
-        linesIn(invoiced, its, key, true),
+        linesIn(cameOn, group, key, true),
+        linesIn(sentOn, mine.back, key, true),
+        linesIn(invoicedOn, mine.bills, key, true),
+        linesIn(invoicedOn, its, key, true),
       ];
       const paid = [...its_].filter((price) => price);
       if (!papers.flat().every((l) => paid.some((p) => isAt(l, p))))
@@ -322,19 +388,10 @@ export async function leftAfterReturns(
       });
     });
     // Without a bill it is closed when all went back: none is to come.
-    const isTold = isClosed && !isToCome && isAtPrices(mine.bills);
-    const papers = [
-      { schemaName: PurchaseReceipt, name: String(r.name) },
-      ...mine.back.map((x) => ({
-        schemaName: PurchaseReceipt,
-        name: String(x.name),
-      })),
-      ...[...mine.bills, ...its].map((x) => ({
-        schemaName: PurchaseInvoice,
-        name: String(x.name),
-      })),
-    ];
-    const amount = isTold ? await leftOn(fyo, account, papers, own) : null;
+    const isTold = isClosed && !isToCome && isAtPrices(mine.bills, group);
+    const amount = isTold
+      ? open ?? (await leftOn(fyo, account, [...papers, ...others], own))
+      : null;
     out.push({
       receipt: String(r.name),
       date: day(r),
@@ -346,31 +403,65 @@ export async function leftAfterReturns(
       isToCome,
       waitsFor: isClosed && !isToCome ? null : missingOf(keys),
       hasFreeBack: items.some((key) => {
-        const free = (rows: Row[], of: Row[]) =>
-          near(units(rows, of, key) - units(rows, of, key, true));
-        return free(sent, mine.back) > free(invoiced, its);
+        const free = (on: On, of: Row[]) =>
+          near(units(on, of, key) - units(on, of, key, true));
+        return free(sentOn, mine.back) > free(invoicedOn, its);
       }),
     });
   }
   await countGoods(fyo, account, toDate, out);
   return out.sort((a, b) => (a.date + a.receipt < b.date + b.receipt ? -1 : 1));
 
-  /** Whether each line of these bills is at a price of the receipt's. */
-  function isAtPrices(of: Row[]): boolean {
-    return of.every((b) => {
-      const receipt = receipts.find(
-        (r) => r.name === b.backReference || r.backReference === b.name
-      )!;
-      return invoiced
-        .filter((l) => l.parent === b.name)
-        .every((l) =>
-          came.some(
-            (c) =>
-              c.parent === receipt.name &&
-              keyOf(c) === keyOf(l) &&
-              isAt(l, Number(c.rate ?? 0))
+  /**
+   * What a unit of each line of these bills and notes cost, where a receipt was
+   * made from the bill and has goods at that price.
+   */
+  async function addCosts(group: Row[], papers: Row[]): Promise<void> {
+    const made = new Set(group.map((r) => r.backReference).filter(Boolean));
+    const got = cameOn(group);
+    for (const p of papers) {
+      if (!made.has(p.name) && !made.has(p.returnAgainst)) continue;
+      const doc = (await fyo.doc.getDoc(PurchaseInvoice, String(p.name), {
+        skipDocumentCache: true,
+      })) as Invoice;
+      const each = new Map(
+        (await receiptLineAmounts(doc)).flatMap((l) =>
+          l.quantity
+            ? [[l.row, Math.abs(l.posted.float / Number(l.quantity))]]
+            : []
+        )
+      );
+      for (const l of invoicedOn([p])) {
+        const at = each.get(String(l.name));
+        if (
+          at !== undefined &&
+          got.some(
+            (c) => keyOf(c) === keyOf(l) && isNear(at, Number(c.rate), l)
           )
-        );
+        )
+          costs.set(String(l.name), at);
+      }
+    }
+  }
+
+  /** Whether each line of these receipts is at a price of their bills. */
+  function isBilledSo(group: Row[], of: Row[]): boolean {
+    return group.every((r) =>
+      cameOn([r]).every((c) =>
+        invoicedOn(of.filter((b) => isLinked(r, b))).some(
+          (l) => keyOf(l) === keyOf(c) && isAt(l, Number(c.rate ?? 0))
+        )
+      )
+    );
+  }
+
+  /** Whether each line of these bills is at a price of the receipt's. */
+  function isAtPrices(of: Row[], group: Row[]): boolean {
+    return of.every((b) => {
+      const got = cameOn(group.filter((r) => isLinked(r, b)));
+      return invoicedOn([b]).every((l) =>
+        got.some((c) => keyOf(c) === keyOf(l) && isAt(l, Number(c.rate ?? 0)))
+      );
     });
   }
 }
@@ -476,11 +567,18 @@ async function postsOn(draft: Doc, account: string): Promise<number> {
     .reduce((a, e) => a + (e.debit?.float ?? 0) - (e.credit?.float ?? 0), 0);
 }
 
-/** The goods that a receipt has at more than one price. */
-function pricesOf(lines: Row[], receipt: Row): Map<string, Set<number>> {
+/** Lines by their paper. */
+type On = (of: Row[]) => Row[];
+function byPaper(lines: Row[]): On {
+  const on = rowsBy(lines, 'parent');
+  return (of) => on(of.map((p) => p.name));
+}
+
+/** The goods that these lines have at more than one price. */
+function pricesOf(lines: Row[]): Map<string, Set<number>> {
   const all = new Map<string, Set<number>>();
   for (const l of lines) {
-    if (l.parent !== receipt.name || !Number(l.quantity ?? 0)) continue;
+    if (!Number(l.quantity ?? 0)) continue;
     const its = all.get(keyOf(l)) ?? new Set<number>();
     all.set(keyOf(l), its.add(Number(l.rate ?? 0)));
   }
