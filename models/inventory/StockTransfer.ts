@@ -14,6 +14,7 @@ import {
 import { ValidationError } from 'fyo/utils/errors';
 import { Dimensions, LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { Defaults } from 'models/baseModels/Defaults/Defaults';
+import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { addItem, getNumberSeries } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
@@ -205,13 +206,20 @@ export abstract class StockTransfer extends Transfer {
 
     const totalDiscount = await this.getTotalDiscount(invoice);
 
+    // These lines are in the company's currency: so are its taxes and discount
+    // here, also when the invoice is in another one.
+    const posted = invoice.isMultiCurrency ? foreignBaseAmounts(invoice) : null;
+    const discount = posted
+      ? inBooks(totalDiscount, invoice.exchangeRate)
+      : totalDiscount;
+
     // Issue 287: VAT that is in the bill's lines is in these rows already.
     const inCost = await vatInCostOf(invoice);
     return (invoice.taxes ?? [])
+      .map((doc, j) => posted?.taxes[j] ?? (doc.amount as Money))
       .filter((_, j) => !inCost?.rows.has(j))
-      .map((doc) => doc.amount as Money)
       .reduce((a, b) => a.add(b), this.getNetTotal() as Money)
-      .sub(totalDiscount);
+      .sub(discount);
   }
 
   formulas: FormulaMap = {
