@@ -85,7 +85,7 @@ async function sell(rows: Row[], route = '/till') {
   const line = mounted.one('till-session-line');
   const pick = mounted.one('till-pick');
   const shown = {
-    session: line ? /TILL-\d+/.exec(textOf(line as Node))?.[0] ?? '' : '',
+    session: line ? (/TILL-\d+/.exec(textOf(line as Node))?.[0] ?? '') : '',
     wait: mounted.byTest('till-wait').length > 0,
     says: mounted.one('till-wait')
       ? textOf(mounted.one('till-wait') as Node)
@@ -106,7 +106,7 @@ test('issue 228: where Sell lands (tillToShow), the lead’s rule', (t) => {
     string,
     Row[],
     string | undefined,
-    string | null | undefined
+    string | null | undefined,
   ][] = [
     [
       'both open: the named till',
@@ -201,6 +201,109 @@ test('issue 228: Sell lands on the named till first, reaches the unnamed one', a
       [askedWaiting.wait, askedWaiting.open],
       [true, false],
       '?till= while it waits: the wait, no open form'
+    );
+  } finally {
+    Object.assign(session, before);
+    g.window = windowBefore;
+  }
+});
+
+/**
+ * Customer check of v0.4.76, CL: a cashier made anew signs in. Her closed
+ * session waits on Main till; another cashier's is open on Quầy 2 (the
+ * tills view names whose: openSessionBy). She lands on Main till and reads
+ * that hers waits for the owner, not "opened by another cashier".
+ */
+const HERS_WAITING: Row = {
+  name: 'Main till',
+  openSession: null,
+  waitingSession: { name: 'TILL-0001', status: 'closingRequested' },
+};
+const HIS_OPEN: Row = {
+  name: 'Quầy 2',
+  openSession: 'TILL-0002',
+  openSessionBy: 'cashier',
+};
+
+test('CL: a cashier lands on their own till, not on another’s session', async (t) => {
+  const by = (name: string, openSessionBy: string): Row => ({
+    name,
+    openSession: `TILL-${name}`,
+    openSessionBy,
+  });
+  const cases: [string, Row[], string | undefined, string | null][] = [
+    [
+      'hers waits, his open: hers',
+      [HERS_WAITING, HIS_OPEN],
+      undefined,
+      'Main till',
+    ],
+    [
+      'his open listed first: still hers',
+      [{ ...HIS_OPEN, name: 'A' }, HERS_WAITING],
+      undefined,
+      'Main till',
+    ],
+    [
+      'her own open: that one',
+      [by('A', 'cashier'), by('B', 'you')],
+      undefined,
+      'B',
+    ],
+    [
+      'her earlier sign-in’s: that one',
+      [by('A', 'owner'), by('B', 'yourself')],
+      undefined,
+      'B',
+    ],
+    [
+      'a free till beside the owner’s: the free one',
+      [by('A', 'owner'), { name: 'B', openSession: null }],
+      undefined,
+      'B',
+    ],
+    [
+      'only others’: as before, the first open',
+      [by('A', 'cashier'), by('B', 'owner')],
+      undefined,
+      'A',
+    ],
+    [
+      'asked: that one, whoever’s',
+      [HERS_WAITING, HIS_OPEN],
+      'Quầy 2',
+      'Quầy 2',
+    ],
+    [
+      'the approver (no openSessionBy): as before',
+      [HERS_WAITING, { ...HIS_OPEN, openSessionBy: undefined }],
+      undefined,
+      'Quầy 2',
+    ],
+  ];
+  for (const [label, rows, asked, want] of cases)
+    t.equal(tillToShow(rows, asked), want, label);
+
+  const before = { ...session };
+  const g = globalThis as unknown as { window: unknown };
+  const windowBefore = g.window;
+  g.window = { addEventListener() {}, removeEventListener() {} };
+  Object.assign(session, {
+    role: 'cashier',
+    name: 'Thu Sample',
+    cashier: { id: 'sample-login-new', fullName: 'Thu Sample' },
+    lang: 'en',
+    companyView: null,
+  });
+  try {
+    const shown = await sell([HERS_WAITING, HIS_OPEN]);
+    t.ok(
+      shown.wait &&
+        shown.says.includes('TILL-0001') &&
+        shown.says.includes('waits for the owner') &&
+        !shown.session &&
+        !shown.open,
+      `her page: TILL-0001 waits for the owner (${JSON.stringify(shown)})`
     );
   } finally {
     Object.assign(session, before);

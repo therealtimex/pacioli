@@ -3371,7 +3371,13 @@ const ROUTES: Record<
             cashier: { id: cred.cashier.id, fullName: cred.cashier.fullName },
           };
     return {
-      ...(await serializedRead(() => tillsView(fyo, cred.kind === 'approver'))),
+      ...(await serializedRead(() =>
+        tillsView(
+          fyo,
+          cred.kind === 'approver',
+          cred.kind === 'cashier' ? cred.cashier.id : undefined
+        )
+      )),
       signedIn,
     };
   },
