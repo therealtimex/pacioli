@@ -6,7 +6,7 @@ import path from 'path';
 import test from 'tape';
 import { dollarsOut, dongOut, foreign } from '../gallery/foreignLines';
 import { lineRate } from '../src/lib/bankRate';
-import { amtNamed } from '../src/lib/format';
+import { amt, amtNamed, amtShort } from '../src/lib/format';
 import { session } from '../src/lib/session';
 import { foreignLinesState } from '../src/lib/view';
 import { renderSfc } from './sfc';
@@ -111,6 +111,19 @@ test('issue 318: will post, posted, or would have', (t) => {
     t.equal(foreignLinesState(s, false), 'would', s);
   t.end();
 });
+
+test('432: an amount in a sentence has the currency’s own decimals', (t) =>
+  as('en', () => {
+    for (const [value, short] of [
+      ['21355.09761', '21,355.10'],
+      ['-330.98239', '−330.98'],
+      ['202.5', '202.50'],
+      ['0', '0.00'],
+      ['0.0004', '0.0004'],
+    ])
+      t.equal(amtShort(value, 'INR'), short, `${value}: ${short}`);
+    t.equal(amt('21355.09761', 'INR'), '21,355.09761', 'what is signed: exact');
+  }));
 
 test('issue 318: a line’s rate is always in words', (t) =>
   as('en', () => {

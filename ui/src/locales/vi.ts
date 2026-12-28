@@ -2072,6 +2072,8 @@ export default language({
     'settles.this': 'Khoản thanh toán này',
     'settles.after': 'Còn nợ sau đó',
     'settles.over': 'Trả nhiều hơn số nợ {amount}',
+    'settles.overRefused':
+      'Vì vậy không ghi sổ được. Hãy bảo agent của bạn yêu cầu lại với số còn lại, hoặc bỏ bản nháp này.',
     'settles.notOwed': 'chưa ghi sổ',
     'cancel.danger': 'Phê duyệt sẽ hủy {name}. Các bút toán của nó được đảo ngược và không dùng lại được.',
     'cancel.cancelled': 'Bị hủy',

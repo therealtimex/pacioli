@@ -2144,6 +2144,8 @@ export default language({
     'settles.this': 'This payment',
     'settles.after': 'Owed after',
     'settles.over': 'Pays {amount} more than is owed',
+    'settles.overRefused':
+      'So it can’t post. Have your agent ask again for what is left, or discard it.',
     'settles.notOwed': 'not posted',
     'cancel.danger': 'Approving cancels {name}. What it posted is reversed, and it can’t be used again.',
     'cancel.cancelled': 'Cancelled',

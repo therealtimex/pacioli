@@ -2313,6 +2313,8 @@ export default language({
     'settles.this': 'Ta płatność',
     'settles.after': 'Do zapłaty potem',
     'settles.over': 'Płaci o {amount} więcej, niż wynosi dług',
+    'settles.overRefused':
+      'Dlatego nie da się jej zaksięgować. Poproś agenta o nowy wniosek na to, co pozostało, albo o usunięcie szkicu.',
     'settles.notOwed': 'niezaksięgowana',
     'cancel.danger': 'Zatwierdzenie anuluje {name}. Jej księgowania zostaną odwrócone i nie da się jej użyć ponownie.',
     'cancel.cancelled': 'Anulowana',
