@@ -23,6 +23,7 @@ import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
+import OpenAmountsInDoubtNotice from './OpenAmountsInDoubtNotice.vue';
 import StatusBadge from './StatusBadge.vue';
 import TiedBy from './TiedBy.vue';
 
@@ -176,6 +177,7 @@ const owed = computed(() => {
     <Alert v-if="s.owedTies === false" tone="warn" data-test="doc-no-tie">{{
       t('settle.noTie')
     }}</Alert>
+    <OpenAmountsInDoubtNotice :doubt="s.inDoubt" />
 
     <ul
       v-if="s.waiting.length"

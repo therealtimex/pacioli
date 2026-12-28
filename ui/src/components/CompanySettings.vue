@@ -288,6 +288,15 @@ async function readNoteTotals(tk: string): Promise<boolean> {
     return false;
   }
 }
+/** Issue 416: the same for open amounts from Frappe Books. */
+const hasOpenAmounts = ref(false);
+async function readOpenAmounts(tk: string): Promise<boolean> {
+  try {
+    return (await api.openAmounts(tk)).invoices.length > 0;
+  } catch {
+    return false;
+  }
+}
 /** task set3: the drafts-for row's choices (the owner's sign-ins). */
 const credentials = ref<Credential[]>([]);
 const draftsFor = ref<string | null | undefined>(undefined);
@@ -699,7 +708,7 @@ async function load(): Promise<boolean> {
   error.value = '';
   try {
     const tk = token();
-    const [s, a, v, c, r, , notes] = await Promise.all([
+    const [s, a, v, c, r, , notes, amounts] = await Promise.all([
       api.approvalSettings(tk),
       api.approverActions(tk, shown.value),
       // task set3: the agent's choices, and the owner's sign-ins for the
@@ -710,10 +719,12 @@ async function load(): Promise<boolean> {
       isOwnerSignIn() ? readRecordIsOff(tk) : Promise.resolve(false),
       isOwnerSignIn() ? readAsking(tk) : undefined,
       isOwnerSignIn() ? readNoteTotals(tk) : Promise.resolve(false),
+      isOwnerSignIn() ? readOpenAmounts(tk) : Promise.resolve(false),
     ]);
     view.value = v;
     recordIsOff.value = r;
     hasNoteTotals.value = notes;
+    hasOpenAmounts.value = amounts;
     credentials.value = c;
     draftsFor.value = s.settings.agentDraftsFor;
     ownerName.value = s.settings.ownerApproverName ?? null;
@@ -2398,6 +2409,16 @@ function zoneChange(a: ApproverAction): string {
             :value="t('noteTotals.settingsValue')"
             :to="{ name: 'note-totals' }"
             data-row="note-totals"
+          />
+          <!-- Issue 416: open amounts from Frappe Books. -->
+          <SettingsRow
+            v-if="view && isOwnerSignIn() && hasOpenAmounts"
+            kind="open"
+            id-base="open-amounts"
+            :label="t('openAmounts.title')"
+            :value="t('openAmounts.settingsValue')"
+            :to="{ name: 'open-amounts' }"
+            data-row="open-amounts"
           />
           <!-- Issue 310: whom the agent may ask about a transaction. -->
           <SettingsRow

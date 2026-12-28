@@ -70,6 +70,7 @@ import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import NotesInDoubtNotice from '../components/NotesInDoubtNotice.vue';
+import OpenAmountsInDoubtNotice from '../components/OpenAmountsInDoubtNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
@@ -385,6 +386,7 @@ const csv = async () =>
       </ul>
     </Notice>
     <NotesInDoubtNotice :doubt="st.data.value?.notesInDoubt" />
+    <OpenAmountsInDoubtNotice :doubt="st.data.value?.openAmountsInDoubt" />
     <template v-if="st.data.value">
       <Alert v-if="pdfError" tone="error" data-test="statement-pdf-error">{{
         pdfError

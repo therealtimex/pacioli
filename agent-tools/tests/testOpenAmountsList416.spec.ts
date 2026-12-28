@@ -1,0 +1,512 @@
+/**
+ * Issue 416: what the owner and the agent are told of the invoices from Frappe
+ * Books that showed another amount open than was owed, and the owner's answers.
+ * Files made by v0.12 and v0.37 (tests/fixtures/open-amounts/generate.ts):
+ * goods for 233.31 and 10% tax, mostly less 7.5%. Synthetic (rule 9).
+ */
+import {
+  invoiceInDoubt,
+  OpenAmountOnList,
+  openAmountsInDoubt,
+  openAmountsToLookAt,
+} from 'agent-tools/openAmountsList';
+import { answerOpenAmounts } from 'agent-tools/openAmountsOwner';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { invoiceSettlements } from 'agent-tools/invoiceSettlements';
+import { notesToLookAt } from 'agent-tools/noteTotals';
+import { readOpenAmounts } from 'agent-tools/openAmounts';
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import path from 'path';
+import test from 'tape';
+import {
+  draft,
+  entry,
+  invoiceOf,
+  nameIt,
+  open,
+  openedOnly,
+  pay,
+  unpack,
+  work,
+} from 'tests/fixtures/open-amounts/use';
+
+const NOTES = path.join(__dirname, '../../tests/fixtures/old-notes');
+const of = (list: OpenAmountOnList[], party: string) =>
+  list.find((one) => one.party === party)!;
+const states = (list: OpenAmountOnList[]) => {
+  const out: Record<string, number> = {};
+  for (const { state } of list) out[state] = (out[state] ?? 0) + 1;
+  return out;
+};
+const answer = (fyo: Fyo, one: OpenAmountOnList, word: string) =>
+  answerOpenAmounts(
+    fyo,
+    {
+      invoices: [
+        { schemaName: one.schemaName, name: one.name, state: one.state },
+      ],
+      answer: word,
+    },
+    { approverId: 'Sample Owner', approverKind: 'human', reason: 'compared' }
+  );
+
+test('paid too much: asks what came in', async (t) => {
+  await open(unpack('v370'), async (fyo) => {
+    const list = await openAmountsToLookAt(fyo);
+    t.deepEqual(states(list), { paidTooMuch: 1, putRight: 14 });
+    const [first] = list;
+    t.equal(first.party, 'paid as proposed', 'the question is first');
+    t.deepEqual(first.asks, {
+      payment: first.settledBy[0].name,
+      recorded: '256.64',
+      other: '239.14',
+    });
+    t.equal(
+      first.words,
+      `Invoice ${first.name} is recorded as paid 17.50 INR too much, because Frappe Books proposed more than was owed. Did 256.64 INR come in with ${first.settledBy[0].name}, or 239.14 INR? Compare it with your bank or cash. If all of it came in, 17.50 INR belongs to paid as proposed. If less came in, ask your accountant how to correct the payment.`
+    );
+    const part = of(list, 'part 1');
+    t.deepEqual([part.shown, part.open, part.asks], ['195.37', '177.87', null]);
+
+    const doubt = async () =>
+      (
+        await openAmountsInDoubt(fyo, '2026-12-31')
+      ).openAmountsInDoubt?.invoices.map(({ name }) => name);
+    t.deepEqual(await doubt(), [first.name], 'and only that one is in doubt');
+
+    let all = await answer(fyo, first, 'lessCameIn');
+    t.equal(of(all, first.party).answer?.answer, 'lessCameIn');
+    t.ok(
+      of(await openAmountsToLookAt(fyo), first.party).toDo?.includes(
+        'ask the accountant how to correct PAY-'
+      ),
+      'less came in: it stays, with what is to do'
+    );
+    await answer(fyo, first, 'open');
+    all = await answer(fyo, first, 'cameIn');
+    t.equal(of(all, first.party).toDo, null);
+    t.notOk(
+      of(await openAmountsToLookAt(fyo), first.party),
+      'all of it came in: answered'
+    );
+    t.equal(await doubt(), undefined, 'and in doubt no more');
+
+    await answer(fyo, part, 'seen');
+    t.equal((await openAmountsToLookAt(fyo)).length, 13, 'seen: gone too');
+    for (const [one, word] of [
+      [part, 'cameIn'],
+      [{ ...part, answer: undefined }, 'seen'],
+      [{ ...of(list, 'part 2'), state: 'unclear' }, 'seen'],
+      [{ ...of(list, 'part 2'), name: 'SINV-9999' }, 'seen'],
+    ] as [OpenAmountOnList, string][])
+      t.ok(
+        await answer(fyo, one, word).then(
+          () => false,
+          (e: Error) => /Nothing was saved/.test(JSON.stringify(e))
+        ),
+        `refused: ${one.name}, ${one.state}, ${word}`
+      );
+  });
+});
+
+test('paid too little: asks before the customer is asked', async (t) => {
+  const file = unpack('v120');
+  await open(file, async (fyo) => {
+    const list = await openAmountsToLookAt(fyo);
+    t.deepEqual(states(list), { paidTooLittle: 2, putRight: 17 });
+    const its = of(list, 'no discount, as proposed');
+    t.deepEqual([its.shown, its.open], ['0.00', '23.33']);
+    t.deepEqual(its.asks, {
+      payment: its.settledBy[0].name,
+      recorded: '233.31',
+      other: '256.64',
+    });
+    t.ok(
+      its.words.endsWith(
+        'or 256.64 INR? Compare it with your bank or cash before you ask no discount, as proposed for money.'
+      )
+    );
+    for (const [word, says] of [
+      ['cameIn', 'unless it was entered as something else, as income'],
+      ['letGo', 'asks the accountant first'],
+    ]) {
+      await answer(fyo, its, word);
+      t.ok(
+        of(await openAmountsToLookAt(fyo), its.party).toDo?.includes(says),
+        `${word}: it stays, with what is to do`
+      );
+      await answer(fyo, its, 'open');
+    }
+    await answer(fyo, its, 'cameIn');
+  });
+  await work(file, async (fyo) => {
+    await pay(fyo, 'no discount, as proposed', '23.331');
+  });
+  await open(file, async (fyo) => {
+    t.notOk(
+      of(await openAmountsToLookAt(fyo), 'no discount, as proposed'),
+      'the rest is entered: nothing is asked again'
+    );
+  });
+});
+
+test('an entry without a customer: what the accountant enters closes it', async (t) => {
+  const file = unpack('v120', 'without a customer');
+  const who = 'no discount, as proposed';
+  const onDebtors = async (fyo: Fyo) => {
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['debit', 'credit', 'party'],
+      filters: { account: 'Debtors', reverted: false },
+    })) as { debit: string; credit: string; party: string | null }[];
+    const sum = (of: typeof rows) =>
+      Math.round(
+        of.reduce((a, b) => a + Number(b.debit) - Number(b.credit), 0) * 1e4
+      ) / 1e4;
+    return [
+      sum(rows),
+      sum(rows.filter(({ party }) => party === who)),
+      sum(rows.filter(({ party }) => !party)),
+    ];
+  };
+  await open(file, async () => undefined);
+  await work(file, (fyo) => entry(fyo, who, '23.331', { named: false }));
+  let before: number[] = [];
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.equal(its.withoutParty.length, 1);
+    await answer(fyo, its, 'cameIn');
+    const { toDo } = of(await openAmountsToLookAt(fyo), who);
+    t.ok(toDo?.includes("Don't enter it a second time"), toDo ?? '');
+    before = await onDebtors(fyo);
+    t.deepEqual(before.slice(1), [23.331, -23.331], 'both stand on Debtors');
+  });
+  await work(file, (fyo) => nameIt(fyo, who, '23.331'));
+  await open(file, async (fyo) => {
+    t.deepEqual(await onDebtors(fyo), [before[0], 0, 0], 'each is closed');
+    t.equal(
+      Number(
+        await fyo.getValue('Party', who, 'outstandingAmount').then(String)
+      ),
+      0
+    );
+    t.notOk(of(await openAmountsToLookAt(fyo), who), 'and nothing is asked');
+  });
+});
+
+test('an answer is for the amount it was given for', async (t) => {
+  await open(unpack('v120', 'amount'), async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), 'paid as proposed');
+    await answer(fyo, its, 'stillOwed');
+    t.notOk(of(await openAmountsToLookAt(fyo), its.party), 'answered');
+    await fyo.db.update('SalesInvoice', {
+      name: its.name,
+      outstandingAmount: fyo.pesa('4.83275'),
+    });
+    t.ok(of(await openAmountsToLookAt(fyo), its.party), 'asked again');
+    await fyo.db.update('SalesInvoice', {
+      name: its.name,
+      outstandingAmount: fyo.pesa('5.83275'),
+    });
+  });
+});
+
+test('a part paid in Pacioli: the question stays about the older payment', async (t) => {
+  const file = unpack('v120', 'part after');
+  const who = 'no discount, as proposed';
+  await open(file, async (fyo) => {
+    await answer(fyo, of(await openAmountsToLookAt(fyo), who), 'stillOwed');
+    t.notOk(of(await openAmountsToLookAt(fyo), who), 'answered');
+  });
+  await work(file, async (fyo) => {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    await pay(fyo, who, '10');
+  });
+  await open(file, async (fyo) => {
+    t.notOk(of(await openAmountsToLookAt(fyo), who), 'it was answered');
+    const its = of(await openAmountsToLookAt(fyo, { answered: true }), who);
+    t.deepEqual([its.state, its.open], ['paidTooLittle', '13.33']);
+    t.equal(its.settledBy.length, 2);
+    t.deepEqual(
+      its.asks,
+      {
+        payment: its.settledBy[0].name,
+        recorded: '233.31',
+        other: '256.64',
+      },
+      'not about the 10 that was entered here'
+    );
+  });
+});
+
+test('a payment that was too small is cancelled: nothing to ask, all answers', async (t) => {
+  const file = unpack('v120', 'cancelled');
+  const who = 'paid as proposed';
+  let first: OpenAmountOnList;
+  await open(file, async (fyo) => {
+    first = of(await openAmountsToLookAt(fyo), who);
+    t.equal(first.state, 'paidTooLittle');
+  });
+  const everything = async (fyo: Fyo) => {
+    const asOf = '2026-12-31';
+    const from = { fromDate: '2022-01-01', toDate: asOf };
+    for (const [name, input] of [
+      ['get_open_amounts', {}],
+      ['get_party_statement', { party: who, ...from }],
+      ['list_overdue', { asOf }],
+      ['get_chase_list', { asOf }],
+      ['get_payment_behaviour', { asOf }],
+    ] as [string, Record<string, unknown>][])
+      t.ok(
+        await invokeAgentTool(fyo, name, input).then(
+          () => true,
+          (e: Error) => t.comment(e.message)
+        ),
+        name
+      );
+    const invoice = await fyo.doc.getDoc(first.schemaName, first.name);
+    t.deepEqual(await invoiceInDoubt(fyo, invoice), {}, 'the invoice’s page');
+  };
+  await work(file, async (fyo) => {
+    await (await fyo.doc.getDoc('Payment', first.settledBy[0].name)).cancel();
+  });
+  await open(file, async (fyo) => {
+    await everything(fyo);
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual([its.state, its.open, its.asks], ['putRight', '239.14', null]);
+  });
+  await work(file, async (fyo) => {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    await pay(fyo, who, '200');
+  });
+  await open(file, async (fyo) => {
+    await everything(fyo);
+    t.equal(
+      of(await openAmountsToLookAt(fyo), who).state,
+      'putRight',
+      'the payment entered here isn’t asked about'
+    );
+  });
+});
+
+test('a payment that was too much is cancelled: what is right until the next start', async (t) => {
+  const file = unpack('v370', 'too much cancelled');
+  const who = 'paid as proposed';
+  let payment = '';
+  await open(file, async (fyo) => {
+    payment = of(await openAmountsToLookAt(fyo), who).settledBy[0].name;
+  });
+  await work(file, async (fyo) => {
+    await (await fyo.doc.getDoc('Payment', payment)).cancel();
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(
+      [its.state, its.atNextStart, its.open, its.owed],
+      ['unclear', true, '256.64', '239.14']
+    );
+    t.ok(
+      /shows 256\.64 INR open, but 239\.14 INR is right.*enter no payment/.test(
+        its.words
+      ),
+      its.words
+    );
+  });
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual(
+      [its.state, its.open],
+      ['putRight', '239.14'],
+      'the next start'
+    );
+  });
+});
+
+test('dollars, made here and returned in three parts: rounding is no question', async (t) => {
+  const file = unpack('v370', 'dollars here');
+  await work(file, async (fyo) => {
+    const { account } = await invoiceOf(fyo, 'dollars');
+    const party = 'Dollar Buyer';
+    await fyo.doc
+      .getNewDoc('Party', { name: party, role: 'Customer', currency: 'USD' })
+      .sync();
+    const make = async (quantity: number, head: Record<string, unknown>) => {
+      const doc = fyo.doc.getNewDoc('SalesInvoice');
+      for (const [field, value] of Object.entries({
+        party,
+        account,
+        date: new Date('2026-12-28T12:00:00'),
+        currency: 'USD',
+        exchangeRate: 1.1116666667,
+        ...head,
+      }))
+        await doc.set(field, value as string);
+      await doc.append('items', {});
+      const [line] = doc.items as Doc[];
+      await line.set('item', 'Cloth untaxed');
+      await line.set('quantity', quantity);
+      await line.set('rate', fyo.pesa(10));
+      await doc.sync();
+      await doc.submit();
+      return doc;
+    };
+    const sale = await make(3, {});
+    t.deepEqual([sale.currency, sale.exchangeRate], ['USD', 1.1116666667]);
+    for (let i = 0; i < 3; i++)
+      await make(-1, { returnAgainst: sale.name, returnReason: 'Sample' });
+    const [{ outstandingAmount, baseGrandTotal }] = (await fyo.db.getAllRaw(
+      'SalesInvoice',
+      {
+        fields: ['outstandingAmount', 'baseGrandTotal'],
+        filters: { name: sale.name! },
+      }
+    )) as Record<string, string>[];
+    const { settlements } = await invoiceSettlements(
+      fyo,
+      'SalesInvoice',
+      sale.name!
+    );
+    t.comment(
+      `${baseGrandTotal}, ${outstandingAmount} open; ${settlements
+        .map(({ amount }) => String(amount))
+        .join(' + ')}`
+    );
+    const named = async () =>
+      (await readOpenAmounts(fyo, party)).some(
+        ({ name }) => name === sale.name
+      );
+    t.notOk(await named(), 'as Pacioli leaves it');
+    const set = (sum: number) =>
+      fyo.db.update('SalesInvoice', {
+        name: sale.name!,
+        outstandingAmount: fyo.pesa(sum),
+      });
+    await set(-0.03);
+    t.notOk(await named(), 'a cent for each of the three');
+    await set(-0.05);
+    t.ok(await named(), 'more than that is named');
+    await set(Number(outstandingAmount));
+  });
+});
+
+test("v0.4.75's advice was followed: the invoice is settled from the entry", async (t) => {
+  const file = await openedOnly('v120', 'as advised', 19);
+  const who = 'part 1';
+  await work(file, async (fyo) => {
+    await pay(fyo, who, '172.04');
+    await entry(fyo, who, '5.83');
+  });
+  let its: OpenAmountOnList;
+  await open(file, async (fyo) => {
+    its = of(await openAmountsToLookAt(fyo), who);
+    t.deepEqual([its.open, its.onAccount?.amount], ['5.83', '5.83']);
+  });
+  await work(file, async (fyo) => {
+    const settle = (key: string) =>
+      invokeAgentTool(fyo, 'create_draft_settlement', {
+        party: who,
+        date: '2026-11-06',
+        invoices: [
+          { schemaName: its.schemaName, name: its.name, amount: '5.83' },
+        ],
+        idempotencyKey: `as-advised-${key}`,
+        agentId: 'sample-agent',
+        reason: 'the rest, entered as advised',
+      });
+    // 5.83275 is open: a fraction of a cent more than an owner can enter.
+    const why = await settle('off').then(
+      () => '',
+      (e: Error) => e.message
+    );
+    t.ok(why.includes('partial payments are disabled'), why);
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    const { result } = await settle('on');
+    const { name } = result as { name: string };
+    await (await fyo.doc.getDoc('JournalEntry', name)).submit();
+  });
+  await open(file, async (fyo) => {
+    const now = of(await openAmountsToLookAt(fyo), who);
+    t.equal(now?.open ?? '0.00', '0.00', 'nothing is open any more');
+    t.notOk(now?.onAccount, 'nor on account');
+    t.notEqual(now?.state, 'unclear', 'and it is not named as unclear');
+  });
+});
+
+test('a note that is asked about on its own page is not here too', async (t) => {
+  const file = unpack('v031-opened', 'with a note', NOTES);
+  await open(file, async (fyo) => {
+    const note = (await notesToLookAt(fyo)).find((n) => n.state !== 'mended')!;
+    const { schemaName, invoice: name } = note;
+    await fyo.db.update(schemaName, {
+      name,
+      outstandingAmount: fyo.pesa('7.77'),
+    });
+    const isIt = (one: { name: string }) => one.name === name;
+    t.ok((await readOpenAmounts(fyo)).some(isIt), 'its open amount is wrong');
+    t.notOk(
+      (await openAmountsToLookAt(fyo)).some(isIt),
+      'and not on this list'
+    );
+  });
+});
+
+test('money that may be there already is named, and never guessed', async (t) => {
+  const file = await openedOnly('v120', 'there already', 19);
+  await work(file, async (fyo) => {
+    for (const party of ['part 1', 'part 2', 'part 3'])
+      await pay(fyo, party, '172.04');
+    await entry(fyo, 'part 1', '5.83');
+    await entry(fyo, 'part 2', '5.83', { named: false });
+    await entry(fyo, 'part 3', '5.83');
+    await entry(fyo, 'part 3', '5.83');
+    await entry(fyo, 'part 4', '172.04', { linked: true });
+    await draft(fyo, 'part 5', '172.04');
+    await entry(fyo, 'part 6', '40');
+    // Before its invoice, so it can't be for it.
+    await entry(fyo, 'no discount', '195.371', {
+      named: false,
+      date: '2026-10-01',
+    });
+  });
+  await open(file, async (fyo) => {
+    const list = await openAmountsToLookAt(fyo);
+    const one = of(list, 'part 1');
+    t.deepEqual([one.state, one.open], ['paidTooLittle', '5.83']);
+    t.equal(one.onAccount?.amount, '5.83');
+    t.ok(one.onAccount?.entry, 'the entry of that amount');
+    t.ok(one.words.includes('stands on account for part 1 since 2026-11-05'));
+    t.deepEqual(one.withoutParty.length, 1, 'the other names nobody');
+    const two = of(list, 'part 2');
+    t.equal(two.onAccount, null, 'nothing on account');
+    t.ok(
+      two.words.includes(
+        'An entry of 5.83 INR that names no customer is on Debtors since 2026-11-05'
+      )
+    );
+    const three = of(list, 'part 3');
+    t.deepEqual(
+      three.onAccount,
+      { amount: '11.66', entry: null },
+      'one of two is not guessed'
+    );
+    const four = of(list, 'part 4');
+    t.deepEqual([four.state, four.owed], ['unclear', '5.83']);
+    t.ok(four.words.includes('only to clear the invoice?'));
+    const five = of(list, 'part 5');
+    t.deepEqual(
+      five.waiting.map(({ amount }) => amount),
+      ['172.04'],
+      'a payment that waits at the old amount'
+    );
+    t.deepEqual(of(list, 'no discount').withoutParty, [], 'an older entry');
+    const six = of(list, 'part 6');
+    t.deepEqual(six.onAccount, { amount: '40.00', entry: null });
+  });
+});

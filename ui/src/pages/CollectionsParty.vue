@@ -26,6 +26,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
 import Card from '../components/ui/Card.vue';
 import NotesInDoubtNotice from '../components/NotesInDoubtNotice.vue';
+import OpenAmountsInDoubtNotice from '../components/OpenAmountsInDoubtNotice.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -106,6 +107,7 @@ const docTo = (schemaName: string, name: string) => ({
       >
       <div v-if="b && c" class="space-y-4">
         <NotesInDoubtNotice :doubt="b.notesInDoubt" />
+        <OpenAmountsInDoubtNotice :doubt="b.openAmountsInDoubt" />
         <Card class="p-4 space-y-2" data-test="collections-party-figures">
           <p class="font-semibold" data-test="collections-party-says">
             {{

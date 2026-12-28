@@ -91,6 +91,7 @@ import ApprovalRulesNotice from '../components/ApprovalRulesNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import RecurringOpenNotice from '../components/RecurringOpenNotice.vue';
 import NoteTotalsNotice from '../components/NoteTotalsNotice.vue';
+import OpenAmountsNotice from '../components/OpenAmountsNotice.vue';
 import OwnerPasswordNotice from '../components/OwnerPasswordNotice.vue';
 import PasskeysNotice from '../components/PasskeysNotice.vue';
 import SignInsNotice from '../components/SignInsNotice.vue';
@@ -1135,6 +1136,7 @@ onMounted(() => {
     <ChangedInvoicesNotice v-if="isOwnerSignIn()" />
 
     <NoteTotalsNotice v-if="isOwnerSignIn()" />
+    <OpenAmountsNotice v-if="isOwnerSignIn()" />
     <!-- Issue 376: these books were a copy until lately. -->
     <PostedAsCopyNotice v-if="isOwnerSignIn()" />
     <!-- Issue 414: the owner's own password, until there is one. -->

@@ -34,7 +34,7 @@ import {
 import { cashForecast } from '../finance/forecast';
 import { taxCalendar } from '../finance/taxCalendar';
 import { DEFAULT_MONTHS, financeKpis, MAX_MONTHS } from '../finance/kpis';
-import { notesInDoubt } from '../noteTotals';
+import { balancesInDoubt } from '../openAmountsList';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 
@@ -308,7 +308,7 @@ export const getPaymentBehaviourTool: ReadTool = {
       const t = await supplierTiming(ctx.fyo, args);
       return {
         ...supplierOut(ctx.fyo, t, args.party),
-        ...(await notesInDoubt(ctx.fyo, args.asOf, args.party, 'payable')),
+        ...(await balancesInDoubt(ctx.fyo, args.asOf, args.party, 'payable')),
       };
     }
     if (args.horizonDays !== undefined)
@@ -319,7 +319,7 @@ export const getPaymentBehaviourTool: ReadTool = {
     const b = await paymentBehaviour(ctx.fyo, args);
     return {
       ...behaviourOut(ctx.fyo, b, args.party),
-      ...(await notesInDoubt(ctx.fyo, args.asOf, args.party, 'receivable')),
+      ...(await balancesInDoubt(ctx.fyo, args.asOf, args.party, 'receivable')),
     };
   },
 };
@@ -339,8 +339,8 @@ export const getChaseListTool: ReadTool = {
   async run(ctx, args: InferShape<typeof chaseInput.shape>) {
     return {
       ...chaseOut(ctx.fyo, await chaseList(ctx.fyo, args)),
-      // Issue 413: whom not to call yet.
-      ...(await notesInDoubt(ctx.fyo, args.asOf, undefined, 'receivable')),
+      // Issues 413, 416: whom not to call yet.
+      ...(await balancesInDoubt(ctx.fyo, args.asOf, undefined, 'receivable')),
     };
   },
 };

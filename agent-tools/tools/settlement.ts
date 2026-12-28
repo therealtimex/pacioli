@@ -142,7 +142,7 @@ const units = (v: unknown) => parseUnits(String(v ?? '0') || '0') ?? ZERO;
  * positive number on the side that settles `schemaName` invoices (a credit
  * on a receivable, a debit on a payable), less unposted settlement drafts.
  */
-async function onAccount(
+export async function onAccount(
   fyo: Fyo,
   party: string,
   account: string,
