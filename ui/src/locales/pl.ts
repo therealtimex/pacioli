@@ -2043,6 +2043,12 @@ export default language({
       'Sprawdź kurs waluty',
     'rateCheck.aboveFar':
       'Ponad 5% różnicy względem kursu z ksiąg: {names}.',
+    'rateCheck.aboveOne':
+      'Kurs 1, choć waluty są różne: {names}.',
+    'rateCheck.atOne':
+      'Kurs wynosi 1: ten dokument liczy 1 {currency} jako 1 {books}. To prawidłowe tylko wtedy, gdy obie waluty mają zawsze tę samą wartość. W innym wypadku odrzuć go i poproś agenta o wpisanie cen w {currency} oraz kursu.',
+    'rateCheck.booksOne':
+      'Kurs z ksiąg wynosi 1, więc {name} prawdopodobnie zaksięgowano po błędnym kursie. Nie opieraj się na nim: sprawdź kurs tego dokumentu z umową, zgłoszeniem celnym lub dokumentem z banku. Potem zleć sprawdzenie {name}.',
     'rateCheck.aboveNone':
       'Brak kursu z ksiąg do porównania: {names}.',
     'rateCheck.aboveUnknown':
@@ -9946,6 +9952,11 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.ratesOfOne.title': 'Faktury w innej walucie po kursie 1: {count}. Niczego tu nie blokuje.',
+    'close.ratesOfOne.owed': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Do zapłaty pozostaje {owed}.',
+    'close.ratesOfOne.settled': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Nic nie pozostaje do zapłaty.',
+    'close.ratesOfOne.right': 'Kurs 1 jest prawidłowy tylko wtedy, gdy obie waluty mają zawsze tę samą wartość, jak dolar Brunei i dolar singapurski. Wtedy nie trzeba nic robić.',
+    'close.ratesOfOne.next': 'W innym wypadku kwota w tej drugiej walucie jest błędna. Pokaż to księgowemu, zanim anulujesz fakturę, zapłacisz ją lub przyjmiesz zapłatę, i przed wprowadzeniem kursów na koniec roku. Kwota do zapłaty jest na fakturze dostawcy, a od klienta należy się kwota, którą z nim uzgodniono.',
     'close.heldVat.title': 'Faktury, w których płatności przeniosły lub mogły przenieść błędną kwotę {tax} czekającego na zapłatę: {count}. Niczego tu nie blokuje.',
     'close.heldVat.group.paid': 'Zapłacone w całości',
     'close.heldVat.group.open': 'Te poprawi ostatnia płatność',
@@ -12411,8 +12422,15 @@ export default language({
       'Po poprawieniu tego i przy tych kursach to łącznie około {amount} zysku.',
     'foreignPaidBefore.inAll.loss':
       'Po poprawieniu tego i przy tych kursach to łącznie około {amount} straty.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} zaksięgowano po kursie 1: w księgach pozostaje do zapłaty {owed}, każdy {currency} jako 1 {books}. To prawidłowe tylko wtedy, gdy obie waluty mają zawsze tę samą wartość. W innym wypadku kwota w {currency} jest błędna, a wycena pomija tę fakturę.',
+    'foreignPaidBefore.booked.gain':
+      'Wycena z dnia {dates} zaksięgowała na niej {amount} zysku.',
+    'foreignPaidBefore.booked.loss':
+      'Wycena z dnia {dates} zaksięgowała na niej {amount} straty.',
     'foreignPaidBefore.leftOut.next':
       'Pokaż to księgowemu przed zamknięciem roku.',
+    'foreignPaidBefore.closeAtOne': 'Pokaż to księgowemu.',
     'foreignPaidBefore.close':
       'Wycena ją pomija. Pokaż to księgowemu.',
     'depreciationLeftOut.title':

@@ -1335,6 +1335,8 @@ export interface ForeignPaidBefore {
     party: string;
     currency: string;
     payments: string[];
+    atOne?: true;
+    booked?: { dates: string[]; gain: string };
     owed: string;
     bookValue: string;
     gain?: string;

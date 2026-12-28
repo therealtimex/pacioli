@@ -211,6 +211,20 @@ export interface PeriodCloseCheck {
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
   heldTaxWrong?: HeldTaxWrongList;
+  /** Posted in another currency at a rate of 1 (agent-tools/ratesOfOne.ts). */
+  ratesOfOne?: {
+    count: number;
+    documents: {
+      schemaName: string;
+      name: string;
+      party: string;
+      date: string;
+      currency: string;
+      /** The same number in the books' currency. */
+      total: string;
+      owed: string;
+    }[];
+  };
   /**
    * Task vn12 (issue 116): opening stock counted twice, until the entry that
    * takes it out (`entries`, its drafts) posts. Apart from ready.
@@ -335,6 +349,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
+    !!c.ratesOfOne?.count ||
     notes.length + ask.length > 0
   );
 }
