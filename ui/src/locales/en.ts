@@ -11847,6 +11847,8 @@ export default language({
       'For the first time in the rates with what is really open',
     'foreignPaidBefore.first.open':
       '{invoice}: about {left} is open, at the invoice’s own rate.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice}: {left} is open. Cancelled since: {payments}, which Frappe Books recorded on it. So it counts like any other now.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books recorded {payments} without the amount in {currency}.',
     'foreignPaidBefore.first.paid':

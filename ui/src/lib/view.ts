@@ -1376,6 +1376,8 @@ export interface ForeignPaidBefore {
     party: string;
     currency: string;
     payments: string[];
+    /** `payments` were cancelled, so all of it is open. */
+    cancelled?: true;
     /** About what is owed in `currency`; 0 when paid. */
     owed: string;
     /** What the line books: a gain positive. */

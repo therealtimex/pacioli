@@ -12411,6 +12411,8 @@ export default language({
       'Pierwszy raz w wycenie z tym, co naprawdę pozostało',
     'foreignPaidBefore.first.open':
       '{invoice}: pozostało około {left} według kursu faktury.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice}: pozostało {left}. Anulowano {payments} z Frappe Books, więc faktura liczy się teraz jak każda inna.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books zapisał {payments} bez kwoty w {currency}.',
     'foreignPaidBefore.first.paid':

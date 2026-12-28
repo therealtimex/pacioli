@@ -218,6 +218,27 @@ export function paidByOld(
   );
 }
 
+/** The payments on it that Frappe Books recorded and that were cancelled. */
+export async function cancelledOldPayments(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { parent: string }[];
+  if (!rows.length) return [];
+  const gone = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name'],
+    filters: {
+      name: ['in', [...new Set(rows.map((row) => row.parent))]],
+      cancelled: true,
+    } as never,
+  })) as { name: string }[];
+  return gone.map((payment) => payment.name).sort();
+}
+
 async function isRevalued(
   fyo: Fyo,
   schemaName: string,

@@ -11622,6 +11622,8 @@ export default language({
       'Lần đầu được đánh giá lại theo số thực sự còn nợ',
     'foreignPaidBefore.first.open':
       '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice} còn {left} chưa thanh toán. Đã hủy {payments} do Frappe Books ghi, nên hóa đơn này nay được tính như mọi hóa đơn khác.',
     'foreignPaidBefore.first.recorded':
       'Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}.',
     'foreignPaidBefore.first.paid':

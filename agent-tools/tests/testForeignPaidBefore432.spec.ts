@@ -454,6 +454,75 @@ test('year-end rates count them, and say what is new', async (t) => {
   });
 });
 
+test('an old payment that is cancelled, and entered again', async (t) => {
+  const cancel = async (schemaName: string, name: string) => {
+    const { approval } = await write('request_approval', {
+      schemaName,
+      name,
+      action: 'cancel',
+    });
+    const yes = { ...REJECT, decision: 'approve' as const, reason: 'undo' };
+    await decideApproval(fyo, approval.id, yes, TOKEN);
+    await write('cancel_document', { schemaName, name });
+  };
+  const left = async (name: string) => {
+    const at = await foreignInvoicePosition(fyo, SALE, name);
+    return [at!.foreign.float, at!.base.float];
+  };
+  const drafts: string[] = [];
+  const at255 = async (name: string) => {
+    const out = await rates('25500');
+    if (out.journalEntry) drafts.push(out.journalEntry.name);
+    const line = ((out.lines ?? []) as Any[]).find(
+      (l) => l.invoice?.name === name
+    );
+    return {
+      out,
+      gain: line ? Number(line.difference) : null,
+      first: ((out.first ?? []) as Any[]).find((x) => x.name === name),
+    };
+  };
+
+  const part = await paid(SALE, 1300000);
+  const all = await paid(SALE, 6416000);
+  t.deepEqual(await left(part.name), [204.64, 5116000]);
+  t.equal((await at255(part.name)).gain, 102320, '204.64 x 500');
+  t.equal((await at255(all.name)).gain, null, 'paid: no line');
+
+  await cancel('Payment', part.by);
+  await cancel('Payment', all.by);
+  for (const { name, by } of [part, all]) {
+    t.deepEqual(await left(name), [256.64, 6416000], 'all of it is open');
+    const { gain, first } = await at255(name);
+    t.equal(gain, 128320, '256.64 x 500');
+    t.equal(first?.cancelled, true, 'new in these rates');
+    t.deepEqual(first?.payments, [by]);
+    t.ok(first?.note.includes(`Cancelled since: ${by}`), first?.note);
+  }
+
+  // Entered again in Pacioli.
+  await post(ENTRY, (await draft(SALE, part.name, '52')).journalEntry.name);
+  await post(ENTRY, (await draft(SALE, all.name, '256.64')).journalEntry.name);
+  t.deepEqual(await left(part.name), [204.64, 5116000], 'as before');
+  t.deepEqual(await left(all.name), [0, 0], 'paid');
+  t.equal((await at255(part.name)).gain, 102320, 'the same gain as before');
+  t.equal((await at255(all.name)).gain, null);
+
+  // Cancelled after rates counted it: these take the rest, 52 x 500.
+  const counted = await paid(SALE, 1300000);
+  const { out } = await at255(counted.name);
+  await post(ENTRY, out.journalEntry.name);
+  t.deepEqual(await left(counted.name), [204.64, 5218320], 'at 25,500');
+  await cancel('Payment', counted.by);
+  t.deepEqual(await left(counted.name), [256.64, 6518320]);
+  const rest = await at255(counted.name);
+  t.equal(rest.gain, 26000, 'so all of it is at 25,500');
+  t.notOk(rest.first, 'not new: earlier rates have it');
+  for (const name of drafts)
+    if (name !== out.journalEntry.name)
+      await write('discard_draft', { schemaName: ENTRY, name });
+});
+
 test('Month end names one that was paid again in Pacioli', async (t) => {
   const listed = async (year = '2026') =>
     new Map(

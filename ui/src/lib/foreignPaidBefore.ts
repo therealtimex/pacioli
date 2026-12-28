@@ -73,12 +73,15 @@ export function firstLine(one: First, currency: string, t: T): Line {
     return say(`${key}.${way}`, { amount, ...more });
   };
   const lines = [
-    say(paid ? 'paid' : 'open', {
+    say(one.cancelled ? 'cancelled' : paid ? 'paid' : 'open', {
+      payments,
       invoice: one.name,
       left: `${amt(one.owed, one.currency)} ${one.currency}`,
     }),
   ];
-  if (!earlier)
+  if (one.cancelled) {
+    // Said already.
+  } else if (!earlier)
     lines.push(say('recorded', { payments, currency: one.currency }));
   else
     lines.push(

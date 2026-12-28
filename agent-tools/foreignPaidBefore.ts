@@ -63,6 +63,13 @@ function firstNote(fyo: Fyo, one: First): string {
   const { earlier, gain, right, owed, name } = one;
   const paid = !Number(owed);
   const open = `about ${owed} ${one.currency} is open`;
+  if (one.cancelled)
+    return (
+      `${name}: ${owed} ${one.currency} is open${
+        gain ? `; ${result(gain)}` : ''
+      }. Cancelled since: ${listed(one.payments)}, which Frappe Books ` +
+      'recorded on it. So it counts like any other now.'
+    );
   if (!earlier)
     return paid
       ? `${name} is paid${

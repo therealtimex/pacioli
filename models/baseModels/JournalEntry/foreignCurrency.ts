@@ -60,6 +60,7 @@ import {
   PendingSettlement,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import {
+  cancelledOldPayments,
   leftBesideOldPayments,
   oldForeignPayments,
 } from 'models/baseModels/Invoice/oldForeignPayments';
@@ -1568,6 +1569,8 @@ export interface LeftOutInvoice extends OldPaidInvoice {
  * it before the yes, apart from the invoices that always had a line.
  */
 export interface FirstInRates extends OldPaidInvoice {
+  /** `payments` were cancelled: all that Pacioli's entries leave is open. */
+  cancelled?: true;
   /** With rates: what its line books, a gain positive. */
   gain?: string;
   /** With earlier rates: what is right in all, while nothing else paid it. */
@@ -2244,7 +2247,11 @@ async function oldPaidInvoices(
   )) {
     const { schemaName, name } = invoice;
     const old = await oldForeignPayments(fyo, schemaName, name);
-    if (!old) continue;
+    // Left out while its payment stood; now it comes in like any other.
+    const cancelled = old
+      ? []
+      : await cancelledOldPayments(fyo, schemaName, name);
+    if (!old && !cancelled.length) continue;
     const at = await foreignInvoicePosition(
       fyo,
       schemaName,
@@ -2256,6 +2263,18 @@ async function oldPaidInvoices(
     if (!at) continue;
     const position = { ...at, invoice };
     const key = `${schemaName}:${name}`;
+    if (!old) {
+      if (!at.foreign.isZero() && !(await ratesOn(fyo, invoice, date)).length)
+        found.set(key, {
+          position,
+          first: {
+            ...oldPaid(invoice, at),
+            payments: cancelled,
+            cancelled: true,
+          },
+        });
+      continue;
+    }
     const later = old.each.filter(({ day }) => day > date);
     if (later.length) {
       const leftOut = {
@@ -2475,7 +2494,7 @@ async function buildRevaluation(
         oldPaidAt && position.foreign.isZero()
           ? await restOfPaid(fyo, invoice, position, date)
           : null;
-      if (oldPaidAt) oldPayments = true;
+      if (oldPaidAt && !oldPaidAt.first?.cancelled) oldPayments = true;
       if (restPaid?.isZero()) continue;
 
       const side = sales ? 'receivable' : 'payable';
@@ -2496,11 +2515,11 @@ async function buildRevaluation(
       const difference = revalued.sub(book);
       if (oldPaidAt?.first) {
         const { earlier } = oldPaidAt.first;
-        const { before, total } = position.old!;
+        const { old } = position;
         first.push({
           ...oldPaidAt.first,
           gain: difference.round(currencyDecimals(base)),
-          ...(earlier && before.foreign.eq(total.foreign)
+          ...(earlier && old?.before.foreign.eq(old.total.foreign)
             ? {
                 right: difference
                   .add(pesa(fyo, earlier.gain))
