@@ -61,9 +61,9 @@ export async function unpaidProved(p: {
   const { periods, withoutPayments: at } = p;
   if (at.length !== periods.length + 1) return 'notProved';
   const lowest = at.reduce((n, b) => (b < n ? b : n));
+  // Owed since before the form's first day: a credit of then isn't known.
+  if (at[0] === lowest) return 'notProved';
   const from = at.lastIndexOf(lowest);
-  // Owed before the form's first day, or nothing owed: not to be told here.
-  if (from === 0) return 'notProved';
   let shownLow: Exclude<Unpaid22, string> | null = null;
   let credit = ZERO;
   for (let i = 0; i < periods.length; i++) {

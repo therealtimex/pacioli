@@ -112,6 +112,22 @@ test('what the books can’t prove stays as it was, and is named', async (t) => 
     await c.entry('2026-10-01', rows);
     t.deepEqual(await shown(c), want, what);
   }
+  // Moved to cost in October, which ended in credit: the books say 150 to pay.
+  const cost = await start();
+  await cost.bill('2026-10-05', 100);
+  await cost.sale('2026-10-06', 50);
+  await cost.entry('2026-10-15', [
+    ['6422', 200],
+    ['1331', -200],
+  ]);
+  await cost.bill('2026-11-05', 1200);
+  await cost.sale('2026-11-06', 300);
+  t.deepEqual(await shown(cost), [750, ['low', 150]], 'moved to cost');
+  // June's return is on the form before: what it carried on isn't known.
+  const june = await start();
+  await june.sale('2026-06-05', 500);
+  await june.bill('2026-11-05', 900);
+  t.deepEqual(await shown(june), [400, ['low', 500]], 'unpaid since June');
   // By hand on 1331 in November: no return has it.
   const c = await start();
   await autumn(c);
@@ -134,6 +150,36 @@ test('a sale cancelled since', async (t) => {
   t.deepEqual(await shown(two), [900, ['added', 250, 650]]);
   await more.cancel();
   t.deepEqual(await shown(two), [900, ['added', 400, 500]]);
+  // November's: its return without it, as for a company that has paid.
+  const three = await start();
+  const { november } = await autumn(three);
+  await november.cancel();
+  t.deepEqual(await shown(three), [1200, ['added', 700, 500]]);
+  // October ends in credit without this one: nothing is unpaid any more.
+  const four = await start();
+  await four.bill('2026-10-04', 100);
+  const big = await four.sale('2026-10-05', 600);
+  await four.bill('2026-11-05', 1200);
+  await four.sale('2026-11-06', 300);
+  t.deepEqual(await shown(four), [900, ['added', 400, 500]]);
+  await big.cancel();
+  t.deepEqual(await shown(four), [1000, null]);
+  t.end();
+});
+
+test('a refund booked in the period goes off the whole credit', async (t) => {
+  for (const [amount, want] of [
+    [100, 800],
+    [600, 300],
+  ]) {
+    const c = await start();
+    await autumn(c);
+    await c.entry('2026-12-10', [
+      ['1121', amount],
+      ['1331', -amount],
+    ]);
+    t.equal((await shown(c))[0], want, `${amount} paid back`);
+  }
   t.end();
 });
 
@@ -141,6 +187,10 @@ test('the periods after it, and those with tax to pay', async (t) => {
   const c = await start();
   await c.sale('2026-10-05', 500);
   t.deepEqual(await shown(c, '2026-11'), [0, null], 'November: no credit');
+  const both = await start();
+  await both.sale('2026-10-05', 500);
+  await both.sale('2026-11-05', 100);
+  t.deepEqual(await shown(both), [0, null], 'October and November to pay');
   await c.bill('2026-11-05', 1200);
   await c.sale('2026-11-06', 300);
   await c.sale('2026-12-06', 100);
@@ -219,6 +269,14 @@ test('a return that an earlier version showed too low', async (t) => {
     c.filed('2026-12', { '40': 0, '43': 0.4 })
   );
   t.deepEqual(await shown(c, '2027-01'), [400, null], 'filed so');
+  // Recorded as it should be, that is no question any more.
+  const right = await start();
+  await autumn(right);
+  await unpaidAt(right.fyo, '2027-01-10T03:00:00.000Z');
+  await at('2027-01-20T03:00:00.000Z', () =>
+    right.filed('2026-12', { '40': 0, '43': 0.9 })
+  );
+  t.deepEqual(await shown(right, '2027-02'), [900, ['added', 400, 500]]);
   // November recorded after the update: December was shown low before.
   const later = await start();
   await autumn(later);

@@ -55,6 +55,20 @@ const sales = async (c: Company) => {
 const saved = (t: test.Test, r: Any) =>
   t.equal(r.status, 200, JSON.stringify(r.payload?.error ?? ''));
 
+test('435: unpaid VAT beside declared imports is only named', async (t) => {
+  // August has 100 to pay, unpaid; September ends with 50 and an import's 60.
+  const c = await company(MONTHLY);
+  await c.sell(100, '2026-08-10');
+  await c.buy([[500, 1, '6422']], '2026-09-10');
+  await imported(c, 1, '2026-09-12', 60);
+  const { ret, line } = await c.read('2026-10');
+  const says = (code: string) =>
+    ret.issues.some((i: Any) => i.code === code) as boolean;
+  t.equal(line('22'), 0);
+  t.ok(says('UNPAID_VAT_IN_22'), 'too low, and says so');
+  t.notOk(says('UNPAID_VAT_NOT_IN_22'));
+});
+
 test('403: not recorded: on no return, and not in [22]', async (t) => {
   const c = await company(MONTHLY);
   await sales(c);

@@ -4,9 +4,12 @@ import { parseCalendarDate } from 'utils/dates';
 import { MONTHLY } from './carCompany381';
 import { Any, make } from './vatCompany287';
 import { file } from './vatFiled403';
+import { at, unpaidAt } from './vatReturnMoment';
 
 const LOW = 'UNPAID_VAT_IN_22';
 const ADDED = 'UNPAID_VAT_NOT_IN_22';
+/** Before every update in the specs, also with the clock a year ahead. */
+const POSTED = '2026-12-20T03:00:00.000Z';
 export const thousand = (x: unknown) => Number(x) / 1000;
 export type Rows = [account: string, debit: number, party?: string][];
 export type Company = Awaited<ReturnType<typeof start>>;
@@ -14,6 +17,8 @@ export type Company = Awaited<ReturnType<typeof start>>;
 export async function start(filing: Any = MONTHLY) {
   const c = (await make('tt133', filing, false)) as Any;
   const { fyo } = c;
+  // A new company: no earlier version ever had its books.
+  await unpaidAt(fyo, '2026-12-19T03:00:00.000Z');
   for (const [name, account] of [
     ['Bán', '33311'],
     ['Mua', '1331'],
@@ -26,33 +31,35 @@ export async function start(filing: Any = MONTHLY) {
       .sync();
   const invoice =
     (schema: string, party: string, [own, its]: string[], tax: string) =>
-    async (date: string, vat: number) => {
-      const doc = fyo.doc.getNewDoc(schema, {
-        ...{ party, account: c.acc(own), date: parseCalendarDate(date) },
-        items: [
-          {
-            ...{ item: 'Dịch vụ', account: c.acc(its), quantity: 1, tax },
-            rate: fyo.pesa(vat * 10_000),
-          },
-        ],
+    (date: string, vat: number) =>
+      at(POSTED, async () => {
+        const doc = fyo.doc.getNewDoc(schema, {
+          ...{ party, account: c.acc(own), date: parseCalendarDate(date) },
+          items: [
+            {
+              ...{ item: 'Dịch vụ', account: c.acc(its), quantity: 1, tax },
+              rate: fyo.pesa(vat * 10_000),
+            },
+          ],
+        });
+        await doc.runFormulas();
+        await doc.sync();
+        await doc.submit();
+        return doc;
       });
-      await doc.runFormulas();
+  const entry = (date: string, rows: Rows) =>
+    at(POSTED, async () => {
+      const doc = fyo.doc.getNewDoc('JournalEntry', {
+        ...{ entryType: 'Journal Entry', date: parseCalendarDate(date) },
+        accounts: rows.map(([account, n, party]) => ({
+          ...{ party, account: c.acc(account) },
+          debit: fyo.pesa(Math.max(n, 0) * 1000),
+          credit: fyo.pesa(Math.max(-n, 0) * 1000),
+        })),
+      });
       await doc.sync();
       await doc.submit();
-      return doc;
-    };
-  const entry = async (date: string, rows: Rows) => {
-    const doc = fyo.doc.getNewDoc('JournalEntry', {
-      ...{ entryType: 'Journal Entry', date: parseCalendarDate(date) },
-      accounts: rows.map(([account, n, party]) => ({
-        ...{ party, account: c.acc(account) },
-        debit: fyo.pesa(Math.max(n, 0) * 1000),
-        credit: fyo.pesa(Math.max(-n, 0) * 1000),
-      })),
     });
-    await doc.sync();
-    await doc.submit();
-  };
   const read = async (period: string, more: Any = {}) => {
     const r = await c.read('get_vat_return', { period, ...more });
     const of = (id: string) =>

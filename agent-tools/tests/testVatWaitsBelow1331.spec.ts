@@ -314,6 +314,23 @@ test('who stops deducting: what is left counts once', async (t) => {
   t.end();
 });
 
+test('435: beside VAT that is unpaid, by the rules since', async (t) => {
+  // August has 500 to pay, unpaid; September ends with 900.
+  const c = await company(true);
+  await invoice(c, '2026-08-05', 5);
+  await invoice(c, '2026-09-07', 9, false);
+  const october = await returnOf(c, '2026-10');
+  t.equal(october.lines['22'], 900);
+  t.ok(october.codes.includes('UNPAID_VAT_NOT_IN_22'));
+  // Shown by the rules before too: its notice says what they gave, and the
+  // unpaid VAT is named beside it.
+  await waitsAt(c.fyo);
+  const before = await returnOf(c, '2026-10');
+  t.equal(before.lines['22'], 400);
+  t.ok(before.codes.includes('UNPAID_VAT_IN_22'));
+  t.end();
+});
+
 test('teardown', async (t) => {
   await closeAll();
   t.end();
