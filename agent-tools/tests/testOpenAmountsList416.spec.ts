@@ -15,6 +15,7 @@ import { invokeAgentTool } from 'agent-tools/invoke';
 import { invoiceSettlements } from 'agent-tools/invoiceSettlements';
 import { notesToLookAt } from 'agent-tools/noteTotals';
 import { readOpenAmounts } from 'agent-tools/openAmounts';
+import BetterSQLite3 from 'better-sqlite3';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import path from 'path';
@@ -211,6 +212,40 @@ test('an answer is for the amount it was given for', async (t) => {
       name: its.name,
       outstandingAmount: fyo.pesa('5.83275'),
     });
+  });
+});
+
+test('an answer is not for another sum that was paid too much', async (t) => {
+  const file = unpack('v370', 'another sum');
+  const party = 'paid as proposed';
+  await open(file, async (fyo) => {
+    const its = of(await openAmountsToLookAt(fyo), party);
+    t.equal(its.over, '17.50');
+    await answer(fyo, its, 'cameIn');
+    t.notOk(of(await openAmountsToLookAt(fyo), party), 'answered');
+  });
+  // As if 16.50 had been too much when the owner answered.
+  const db = new BetterSQLite3(file);
+  const { changes } = db
+    .prepare(
+      `update AuditRecord set after = replace(after, '"17.50"', '"16.50"')
+        where after like '%"about":"17.50"%'`
+    )
+    .run();
+  db.close();
+  t.equal(changes, 1);
+  await open(file, async (fyo) => {
+    const again = of(await openAmountsToLookAt(fyo), party);
+    t.equal(again?.state, 'paidTooMuch', 'the same state, asked again');
+  });
+});
+
+test("one customer's list names no other", async (t) => {
+  await open(unpack('v370', 'one party'), async (fyo) => {
+    const all = await openAmountsToLookAt(fyo);
+    t.ok(new Set(all.map(({ party }) => party)).size > 5, 'many have one');
+    const its = await openAmountsToLookAt(fyo, { party: 'part 1' });
+    t.deepEqual([...new Set(its.map(({ party }) => party))], ['part 1']);
   });
 });
 
@@ -421,17 +456,9 @@ test("v0.4.75's advice was followed: the invoice is settled from the entry", asy
         agentId: 'sample-agent',
         reason: 'the rest, entered as advised',
       });
-    // 5.83275 is open: a fraction of a cent more than an owner can enter.
-    const why = await settle('off').then(
-      () => '',
-      (e: Error) => e.message
-    );
-    t.ok(why.includes('partial payments are disabled'), why);
-    await fyo.singles.AccountingSettings!.setAndSync(
-      'enablePartialPayment',
-      true
-    );
-    const { result } = await settle('on');
+    // 5.83275 is open: the nearest whole cent pays it in full (issue 420).
+    t.notOk(fyo.singles.AccountingSettings!.enablePartialPayment);
+    const { result } = await settle('once');
     const { name } = result as { name: string };
     await (await fyo.doc.getDoc('JournalEntry', name)).submit();
   });

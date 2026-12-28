@@ -117,6 +117,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -1843,6 +1844,10 @@ const ratesAbove = computed(
               target="rejected-before-heading"
             />
             <!-- Issues 245, 250: display only, never part of what is signed. -->
+            <CountsAsPaidNotice
+              v-if="!approval.decision && !reader && approval.countsAsPaid"
+              :documents="[{ countsAsPaid: approval.countsAsPaid }]"
+            />
             <WriteOffOntoNotice
               v-if="!approval.decision && !reader && approval.writeOffOnto"
               :write-offs="[{ writeOffOnto: approval.writeOffOnto }]"

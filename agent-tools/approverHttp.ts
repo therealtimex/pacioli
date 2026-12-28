@@ -332,6 +332,7 @@ import { withDateGoes } from './dateGoes';
 import { withCashCost } from './notByBank';
 import { withDepreciationLeftOut } from './depreciationLeftOut';
 import { withWriteOffOnto } from './writeOffOnto';
+import { withCountsAsPaid } from './countsAsPaid';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
@@ -3700,6 +3701,7 @@ export async function handleApprovalsRequest(
               ...(await withCashCost(fyo, out.record)),
               // Issues 245, 250: display only.
               ...(await withWriteOffOnto(fyo, out.record)),
+              ...(await withCountsAsPaid(fyo, out.record)),
               ...(await withDepreciationLeftOut(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),

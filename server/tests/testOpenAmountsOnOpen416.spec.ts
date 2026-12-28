@@ -5,7 +5,11 @@
  * (tests/fixtures/open-amounts/generate.ts): goods for 233.31 and 10% tax,
  * mostly less 7.5%, and 61.27 paid. Synthetic (rule 9).
  */
-import { OpenAmount, readOpenAmounts } from 'agent-tools/openAmounts';
+import {
+  amountsInMemory,
+  OpenAmount,
+  readOpenAmounts,
+} from 'agent-tools/openAmounts';
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs-extra';
 import type { Fyo } from 'fyo';
@@ -206,6 +210,62 @@ test('what no reading explains stays as it is', async (t) => {
   ]);
   t.equal(showing(file, 'part 1'), 172.05, 'a cent beside every formula');
   t.equal(showing(file, 'part 2'), 172.04, 'made here, not in Frappe Books');
+});
+
+test('a cancelled payment pays nothing', async (t) => {
+  const file = await openedOnly('v370', 'cancelled', 15);
+  await work(file, async (fyo) => {
+    const [{ name }] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      filters: { party: 'part 1' },
+    })) as { name: string }[];
+    await (await fyo.doc.getDoc(ModelNameEnum.Payment, name)).cancel();
+  });
+  // As if the invoice still counted it.
+  const db = new BetterSQLite3(file);
+  db.prepare(
+    `update SalesInvoice set outstandingAmount = '177.87275' where party = 'part 1'`
+  ).run();
+  db.close();
+  const one = (await open(file, readOpenAmounts)).find(
+    ({ party }) => party === 'part 1'
+  );
+  t.equal(one?.owed.float, 239.14275, 'all of it is owed, and it is named');
+});
+
+test('a company that began in Pacioli is not looked at', async (t) => {
+  const file = unpack('v120', 'begun here');
+  const db = new BetterSQLite3(file);
+  for (const table of ['SalesInvoice', 'PurchaseInvoice'])
+    db.prepare(
+      `update ${table} set created = '2999-01-01T00:00:00.000Z'`
+    ).run();
+  db.close();
+  t.deepEqual(await open(file, readOpenAmounts), []);
+});
+
+test('only the version that makes this total explains the amount', async (t) => {
+  await open(unpack('v370', 'formulas'), async (fyo) => {
+    const of = (total: number) =>
+      amountsInMemory(fyo, {
+        lines: [
+          {
+            amount: fyo.pesa(100),
+            rate: 0.1,
+            quantity: 1,
+            percent: 0,
+            own: null,
+          },
+        ],
+        afterTax: true,
+        percent: 10,
+        own: null,
+        total: fyo.pesa(total),
+      }).map(({ float }) => float);
+    t.deepEqual([...new Set(of(99))], [110, 99], 'up to v0.31');
+    t.deepEqual(of(89), [100], 'from v0.32 on, without its tax');
+    t.deepEqual(of(98), [], 'none');
+    await Promise.resolve();
+  });
 });
 
 test('where an entry says something else, the invoice stays as it is', async (t) => {

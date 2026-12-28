@@ -41,6 +41,7 @@ import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
 import type { ApprovalView, BatchView } from './viewTypes';
 import { batchWriteOffsOnto, withWriteOffOnto } from './writeOffOnto';
+import { batchCountAsPaid, withCountsAsPaid } from './countsAsPaid';
 
 /** One approval, with all that stands beside what is signed. */
 export async function approvalRead(
@@ -73,6 +74,7 @@ export async function approvalRead(
     ...(await withCashCost(fyo, record)),
     // Issues 245, 250: display only.
     ...(await withWriteOffOnto(fyo, record)),
+    ...(await withCountsAsPaid(fyo, record)),
     ...(await withDepreciationLeftOut(fyo, record)),
     // Issue 221: why a purchase invoice posts to stock and 632.
     ...(await withReceiptDiscount(fyo, record)),
@@ -150,6 +152,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   Object.assign(
     described as unknown as object,
     await batchWriteOffsOnto(fyo, all, status),
+    await batchCountAsPaid(fyo, all, status),
     await batchDepreciationsLeftOut(fyo, all, status)
   );
   const dated = await datedAsInvoice(fyo, all);

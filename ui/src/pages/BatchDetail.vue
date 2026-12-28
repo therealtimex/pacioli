@@ -159,6 +159,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { goodsBackAbove } from '../lib/goodsBack';
@@ -2409,6 +2410,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             />
             <!-- Issues 245, 250: display only, never part of what is signed. -->
             <template v-if="!batch.decision && !reader && !superseded">
+              <CountsAsPaidNotice
+                v-if="batch.countAsPaid?.length"
+                :documents="batch.countAsPaid"
+              />
               <WriteOffOntoNotice
                 v-if="batch.writeOffsOnto?.length"
                 :write-offs="batch.writeOffsOnto"

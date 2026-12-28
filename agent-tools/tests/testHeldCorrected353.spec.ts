@@ -577,6 +577,18 @@ test('420: a bill in two payments that each moved its whole VAT', async (t) => {
   t.equal((await vatIn('2026-09'))[0], next, 'and so has the next [22]');
   t.deepEqual(await told(), [['BILLS_VAT_MOVED_WRONG', [name], M]]);
   t.deepEqual(await reminded(), [[name, 2 * M, M, `1388 to 1331 ${M}`]]);
+
+  // One that is still open isn't among them: its last payment puts it right.
+  const open = await invoice(10 * M, 'More10');
+  await asBefore(c, side, await pay(open, 5 * M), 1.5 * M);
+  t.deepEqual(
+    (await told()).sort(),
+    [
+      ['BILLS_VAT_HELD', [open], M],
+      ['BILLS_VAT_MOVED_WRONG', [name], M],
+    ],
+    'the return says of it that its VAT waits'
+  );
 });
 
 test('420: an entry for each line of the list, approved together', async (t) => {

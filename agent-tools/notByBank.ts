@@ -500,6 +500,7 @@ async function addPayments(
       'paymentAccount',
       'paymentMethod',
       'amount',
+      'roundOff',
       'writeoff',
     ],
     filters: { submitted, cancelled: false },
@@ -552,11 +553,13 @@ async function addPayments(
         why: 'writtenOff',
       });
     }
-    if (p.party && whole.gt(named))
+    // Issue 420: a rounding difference is no advance.
+    const settled = whole.sub(str(p.roundOff ?? 0));
+    if (p.party && settled.gt(named))
       loose({
         party: str(p.party),
         on,
-        amount: whole.sub(named).mul(pays ? 1 : -1),
+        amount: settled.sub(named).mul(pays ? 1 : -1),
         cash: kind !== 'bank',
         unclear: kind === 'unknown',
         by,

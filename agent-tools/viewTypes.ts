@@ -1319,6 +1319,8 @@ export interface ApprovalView extends RulesView {
   cashCost?: CashCostView;
   /** Issue 245: its write-off posts onto cash or a party's account. Display only. */
   writeOffOnto?: WriteOffOntoView;
+  /** Issue 420: it pays an invoice in full but for a rounding. Display only. */
+  countsAsPaid?: CountsAsPaidView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
   /**
@@ -2000,6 +2002,31 @@ export interface WriteOffOntoView {
   amount: string;
   /** The account would show too much by `amount`; false: too little. */
   tooHigh: boolean;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 420: invoices that the nearest whole amount pays in full. */
+export interface CountsAsPaidView {
+  invoices: string[];
+  /** The rounding difference, and the account that it goes to. */
+  amount: string;
+  account: string;
+  /** More was paid than is open; false: less. */
+  more: boolean;
+  /**
+   * Tax that an entry without any money moves too, on `date`; `back`: earlier
+   * payments moved too much of it.
+   */
+  tax: { amount: string; from: string; to: string; back: boolean }[];
+  date: string;
+  /** It moves tax, and the last payment was in an earlier month. */
+  earlierMonth: boolean;
+  /**
+   * A payment: once posted, only this Pacioli or a later one opens the file.
+   * Null for an entry, and where the file needs that already.
+   */
+  needs: string | null;
   /** For the agent. */
   note: string;
 }

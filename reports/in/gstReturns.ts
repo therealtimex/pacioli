@@ -473,6 +473,9 @@ export interface Gstr3bWarning {
   /** HSN_MISSING: the line (1-based) and its item, as the register's issue. */
   line?: number;
   item?: string;
+  /** TAXABLE_AMOUNT_NO_TAX: as the register's issue. */
+  bill?: boolean;
+  wasLower?: boolean;
   /** GST_JOURNAL_ENTRIES: the entries, their count and their rows' totals. */
   journalEntries?: string[];
   count?: number;
@@ -634,6 +637,8 @@ export async function getGstr3bFigures(
         message: i.message,
         ...(i.invoice ? { invoice: i.invoice } : {}),
         ...(i.line !== undefined ? { line: i.line, item: i.item } : {}),
+        ...(i.bill ? { bill: true } : {}),
+        ...(i.wasLower ? { wasLower: true } : {}),
       })),
     ],
   };

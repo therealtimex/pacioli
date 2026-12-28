@@ -532,6 +532,7 @@ async function loadPayments(fyo: Fyo, party?: string): Promise<Pay[]> {
         'party',
         'date',
         'amount',
+        'roundOff',
         'cancelled',
         'account',
         'paymentAccount',
@@ -573,7 +574,8 @@ async function loadPayments(fyo: Fyo, party?: string): Promise<Pay[]> {
     party: str(r.party),
     date: day(r.date),
     amount: units(r.amount),
-    allocated: allocated.get(str(r.name)) ?? ZERO,
+    // Issue 420: a rounding difference isn't on account either.
+    allocated: (allocated.get(str(r.name)) ?? ZERO) + units(r.roundOff),
     cancelled: !!Number(r.cancelled),
   }));
 }
