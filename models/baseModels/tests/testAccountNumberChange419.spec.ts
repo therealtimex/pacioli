@@ -151,6 +151,40 @@ test("the owner's act passes, for one write", async (t) => {
   t.end();
 });
 
+test('the permission is for that number and that write only', async (t) => {
+  const cash = await account(CASH);
+  // Another number gets in while the act writes.
+  const { validate } = cash;
+  cash.validate = async () => {
+    cash.accountNumber = '1119';
+    await validate.call(cash);
+  };
+  try {
+    await withDbTransaction(fyo, () => syncWithNumber(cash, '1111'));
+    t.fail('another number than the act has');
+  } catch (e) {
+    t.ok((e as Error).message.includes("can't change"), 'another number');
+  }
+  cash.validate = validate;
+  t.equal(await stored(CASH), null, 'not written');
+
+  // The very number of the act, on the very same document, but after it.
+  const again = await account(CASH);
+  await withDbTransaction(fyo, () => syncWithNumber(again, '1111'));
+  await fyo.db.update('Account', { name: CASH, accountNumber: null });
+  await again.load();
+  await again.set('accountNumber', '1111');
+  try {
+    await again.sync();
+    t.fail('the same number once more');
+  } catch (e) {
+    t.ok((e as Error).message.includes("can't change"), 'not once more');
+  }
+  await again.load();
+  t.equal(await stored(CASH), null, 'as it was');
+  t.end();
+});
+
 test('an act that fails leaves nothing open', async (t) => {
   try {
     await withDbTransaction(fyo, async () => {
