@@ -290,6 +290,8 @@ async function digest(
           'vatReturnRules391',
           'otherGoodsAsked379',
           'worthAloneSaid380',
+          // Issue 418: its record only; a new file has no reversal to put right.
+          'reversalDays',
         ].includes(String(r.name))
       );
     });

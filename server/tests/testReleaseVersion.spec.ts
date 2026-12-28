@@ -47,6 +47,13 @@ const FRAPPE_PATCHES = new Set([
   'createPaymentMethods',
 ]);
 
+/**
+ * Pacioli's own, but only for a file that was never opened to the end by
+ * Frappe Books v0.21.1 or newer, nor by Pacioli (issue 418). One stored at
+ * 0.37.0 is in use and stays as its owner knows it, so it must not run there.
+ */
+const ONLY_FOR_OLDER_FILES = 'reversalDays';
+
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-version-'));
 const dbPath = path.join(tmpDir, 'version.books.db');
 const newCompany = { companyName: 'Example Co', country: 'United States' };
@@ -112,7 +119,7 @@ test('version: internal 0.37.0, Pacioli 0.4.75', (t) => {
     own.length >= 1,
     `Pacioli patches: ${own.map((p) => p.name).join(', ')}`
   );
-  for (const p of own) {
+  for (const p of own.filter(({ name }) => name !== ONLY_FOR_OLDER_FILES)) {
     t.ok(
       Version.gte(p.version, packageJson.version),
       `${p.name} (${p.version}) is at or above ${packageJson.version}, so a file stored at ${packageJson.version} runs it`
@@ -196,12 +203,18 @@ test('version: a new company file, then reopened: no patch runs', async (t) => {
 
 test('version: a 0.37.0 file without a 0.37.0 patch runs it once', async (t) => {
   const raw = new BetterSQLite3(dbPath);
-  raw.prepare(`delete from PatchRun where name = 'repairReturnPostings'`).run();
+  raw
+    .prepare('delete from PatchRun where name in (?, ?)')
+    .run('repairReturnPostings', ONLY_FOR_OLDER_FILES);
   raw.close();
 
   runs.length = 0;
   running = await startServer({ port: 0, dbPath, newCompany: {} });
-  t.deepEqual(runs, ['repairReturnPostings'], 'only the missing patch ran');
+  t.deepEqual(
+    runs,
+    ['repairReturnPostings'],
+    'only the missing patch ran, not the one for older files'
+  );
   await running.close();
   running = undefined;
 

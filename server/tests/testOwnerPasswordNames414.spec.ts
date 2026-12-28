@@ -30,6 +30,7 @@ const NOT_WHO: Record<string, string> = {
   dismissedBy: 'read from the stored list of refused calls',
   by: 'read from a stored record',
   paidBy: 'the journal entry that paid a customs slip',
+  settledBy: 'the payments and entries that settled an invoice',
 };
 
 const PERSON =
