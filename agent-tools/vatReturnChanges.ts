@@ -458,15 +458,15 @@ export async function shownBeforeUntil(
   return shownUntil(updated, timeZone, quarterly);
 }
 
-/** The day this file began to count by `rules`; null as above. */
+/** When this file began to count by `rules`, and its day; null as above. */
 export async function countsSince(
   fyo: Fyo,
   rules: string
-): Promise<string | null> {
-  const updated = await updatedWithBooks(fyo, rules);
-  if (!updated) return null;
+): Promise<{ at: Date; day: string } | null> {
+  const at = await updatedWithBooks(fyo, rules);
+  if (!at) return null;
   const { timeZone } = await companyTimeZone(fyo);
-  return dateIn(updated, timeZone);
+  return { at, day: dateIn(at, timeZone) };
 }
 
 /** When it did, if anything was posted before. */

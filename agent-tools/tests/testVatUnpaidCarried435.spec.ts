@@ -6,84 +6,10 @@
  * synthetic companies, amounts in thousands.
  */
 import test from 'tape';
-import { parseCalendarDate } from 'utils/dates';
 import { MONTHLY } from './carCompany381';
-import { Any, closeAll, make } from './vatCompany287';
-import { file } from './vatFiled403';
+import { Any, closeAll } from './vatCompany287';
 import { at, unpaidAt } from './vatReturnMoment';
-
-const LOW = 'UNPAID_VAT_IN_22';
-const ADDED = 'UNPAID_VAT_NOT_IN_22';
-const thousand = (x: unknown) => Number(x) / 1000;
-type Rows = [account: string, debit: number, party?: string][];
-type Company = Awaited<ReturnType<typeof start>>;
-
-async function start(filing: Any = MONTHLY) {
-  const c = (await make('tt133', filing, false)) as Any;
-  const { fyo } = c;
-  for (const [name, account] of [
-    ['Bán', '33311'],
-    ['Mua', '1331'],
-  ])
-    await fyo.doc
-      .getNewDoc('Tax', {
-        name,
-        details: [{ account: c.acc(account), rate: 10 }],
-      } as any)
-      .sync();
-  const invoice =
-    (schema: string, party: string, [own, its]: string[], tax: string) =>
-    async (date: string, vat: number) => {
-      const doc = fyo.doc.getNewDoc(schema, {
-        ...{ party, account: c.acc(own), date: parseCalendarDate(date) },
-        items: [
-          {
-            ...{ item: 'Dịch vụ', account: c.acc(its), quantity: 1, tax },
-            rate: fyo.pesa(vat * 10_000),
-          },
-        ],
-      });
-      await doc.runFormulas();
-      await doc.sync();
-      await doc.submit();
-      return doc;
-    };
-  const entry = async (date: string, rows: Rows) => {
-    const doc = fyo.doc.getNewDoc('JournalEntry', {
-      ...{ entryType: 'Journal Entry', date: parseCalendarDate(date) },
-      accounts: rows.map(([account, n, party]) => ({
-        ...{ party, account: c.acc(account) },
-        debit: fyo.pesa(Math.max(n, 0) * 1000),
-        credit: fyo.pesa(Math.max(-n, 0) * 1000),
-      })),
-    });
-    await doc.sync();
-    await doc.submit();
-  };
-  const read = async (period: string, more: Any = {}) => {
-    const r = await c.read('get_vat_return', { period, ...more });
-    const of = (id: string) =>
-      thousand(r.indicators.find((i: Any) => i.id === id).value);
-    const issue = (code: string) => r.issues.find((i: Any) => i.code === code);
-    return { of, low: issue(LOW), added: issue(ADDED) };
-  };
-  return {
-    ...{ fyo, entry, read },
-    sale: invoice('SalesInvoice', 'KH', ['131', '5113'], 'Bán'),
-    bill: invoice('PurchaseInvoice', 'NCC', ['331', '6422'], 'Mua'),
-    pay: (date: string, n: number) =>
-      entry(date, [
-        ['33311', n],
-        ['1121', -n],
-      ]),
-    calendar: (asOf: string) =>
-      c.read('get_tax_calendar', { asOf, horizon: '13weeks' }),
-    filed: async (period: string, f: Record<string, number>) => {
-      const out = (await file(c, period, f)) as Any;
-      if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
-    },
-  };
-}
+import { Company, Rows, start, thousand } from './vatUnpaid435';
 
 /** October 500 to pay; November 1,200 less 300. */
 async function autumn(c: Company) {
@@ -142,6 +68,12 @@ test('the rows of the table: 900, however much of October is paid', async (t) =>
           ['1331', -500],
         ]),
       [900, ['added', 400, 500]],
+    ],
+    // The books are 250 below zero then, and all of that comes back too.
+    [
+      'August had 650 to pay as well',
+      (c) => c.sale('2026-08-05', 650),
+      [900, ['added', 0, 1150]],
     ],
     // Too much paid is a limit of its own, and stays as it was.
     ['paid 200 too much', (c) => c.pay('2026-11-18', 700), [1100, null]],
@@ -257,6 +189,19 @@ test('recorded returns: they win, or they have to fit', async (t) => {
   t.end();
 });
 
+test('the period with tax to pay, recorded with another end', async (t) => {
+  const c = await start();
+  await autumn(c);
+  await c.filed('2026-10', { '40': 0, '43': 0.05 });
+  t.deepEqual(await shown(c), [400, ['low', 500]], 'it carried 50 on');
+  const earlier = await start();
+  await autumn(earlier);
+  await earlier.sale('2026-08-05', 10);
+  await earlier.filed('2026-08', { '40': 0, '43': 0.7 });
+  t.deepEqual(await shown(earlier), [390, ['low', 510]], 'so did October');
+  t.end();
+});
+
 test('a return that an earlier version showed too low', async (t) => {
   // December ended before the update: it can have been filed with 400.
   const c = await start();
@@ -274,6 +219,20 @@ test('a return that an earlier version showed too low', async (t) => {
     c.filed('2026-12', { '40': 0, '43': 0.4 })
   );
   t.deepEqual(await shown(c, '2027-01'), [400, null], 'filed so');
+  // November recorded after the update: December was shown low before.
+  const later = await start();
+  await autumn(later);
+  await unpaidAt(later.fyo, '2027-01-10T03:00:00.000Z');
+  const file = (moment: string) =>
+    at(moment, () => later.filed('2026-11', { '40': 0, '43': 0.9 }));
+  await file('2027-01-20T03:00:00.000Z');
+  t.deepEqual(await shown(later, '2027-01'), [400, ['low', 500]]);
+  await unpaidAt(later.fyo, '2027-01-21T03:00:00.000Z');
+  t.deepEqual(
+    await shown(later, '2027-01'),
+    [900, ['added', 400, 500]],
+    'recorded before it, December was shown with 900'
+  );
   t.end();
 });
 

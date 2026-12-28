@@ -65,17 +65,20 @@ export async function unpaidProved(p: {
   // Owed before the form's first day, or nothing owed: not to be told here.
   if (from === 0) return 'notProved';
   let shownLow: Exclude<Unpaid22, string> | null = null;
-  for (let i = from - 1; i < periods.length; i++) {
+  let credit = ZERO;
+  for (let i = 0; i < periods.length; i++) {
     const { key, to } = periods[i];
-    const own = await p.linesOf(key);
-    if (!own || own.net !== at[i + 1] - at[i]) return 'notProved';
-    if (i < from) continue;
+    const net = at[i + 1] - at[i];
     const record = p.filed.find((x) => x.period === key);
-    if (record) {
-      if (lineOr0(record.first, '43') !== at[i + 1] - lowest)
-        return 'notProved';
-      shownLow = null;
-    } else if (own.low > ZERO && p.since && to < p.since)
+    credit = credit + net > ZERO ? credit + net : ZERO;
+    if (record) credit = lineOr0(record.first, '43');
+    // From the last one with VAT to pay on: that one carried nothing on.
+    if (i < from - 1) continue;
+    if (credit !== at[i + 1] - lowest) return 'notProved';
+    const own = await p.linesOf(key);
+    if (!own || own.net !== net) return 'notProved';
+    if (record) shownLow = null;
+    else if (i >= from && own.low > ZERO && p.since && to < p.since)
       shownLow = { shownLow: key, by: own.low };
   }
   return shownLow ?? 'proved';

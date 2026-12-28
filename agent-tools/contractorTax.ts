@@ -15,7 +15,6 @@ import { ledgerDateToISO } from './money';
 const u = (v: unknown): Units => parseUnits(String(v ?? 0)) ?? ZERO;
 const keyOf = (schemaName: string, name: string) =>
   `${schemaName}\u0000${name}`;
-const ENTRY = keyOf('JournalEntry', '');
 
 export interface Contractors {
   /** Whoever was one at any time: a mark taken off changes no past figure. */
@@ -223,8 +222,8 @@ export interface ContractorVat {
    */
   withoutPayments: (day: string) => Units;
   /**
-   * Issue 435: before a day, an entry took from that what no payment is and no
-   * list has, such as tax owed from before the books, or a refund.
+   * Issue 435: before a day, a journal entry put tax on the account that is
+   * on no list, such as what was owed from before the books.
    */
   entriesOwe: (day: string) => boolean;
   /** The entries that don't count as they are named, up to the last day. */
@@ -309,12 +308,8 @@ export async function contractorVat(
     a.date.localeCompare(b.date);
   read.sort((a, b) => byDate(a.doc, b.doc));
   const unpaid = [
-    ...held.map((r) => ({
-      key: keyOf(r.schemaName, r.name),
-      ...{ date: r.date, amount: u(r.amount) },
-    })),
+    ...held.map((r) => ({ date: r.date, amount: u(r.amount) })),
     ...read.map(({ doc, kind }) => ({
-      key: keyOf(doc.schemaName, doc.name),
       date: doc.date,
       amount: doc.in - (kind === 'theirs' ? ZERO : doc.out),
     })),
@@ -384,10 +379,7 @@ export async function contractorVat(
       if (amount > ZERO && !releases.has(name)) {
         own += amount;
         moves.push({ date, name, kind: 'unnamed', amount });
-        unpaid.push({
-          key: keyOf(doc.schemaName, name),
-          ...{ date, amount: -amount },
-        });
+        unpaid.push({ date, amount: -amount });
       }
     }
     if (own !== ZERO) moves.push({ date, kind: 'own', amount: own });
@@ -403,11 +395,16 @@ export async function contractorVat(
     ownBillsBefore: (day) => sum(ownBills, day),
     withoutPayments: (day) => sum(unpaid, day),
     entriesOwe: (day) => {
-      const entries = new Map<string, Units>();
-      for (const { key, date, amount } of unpaid)
-        if (date < day && key.startsWith(ENTRY))
-          entries.set(key, (entries.get(key) ?? ZERO) + amount);
-      return [...entries.values()].some((n) => n < ZERO);
+      const owed = new Map<string, Units>();
+      const add = (key: string, n: Units) =>
+        owed.set(key, (owed.get(key) ?? ZERO) + n);
+      for (const { doc, kind } of read)
+        if (doc.date < day && doc.schemaName === 'JournalEntry')
+          if (kind !== 'theirs') add(keyOf(doc.schemaName, doc.name), doc.out);
+      // What it moves from where a sale's VAT waited is the sale's.
+      for (const r of held)
+        if (r.date < day) add(keyOf(r.schemaName, r.name), -u(r.amount));
+      return [...owed.values()].some((n) => n > ZERO);
     },
     parts,
     any,

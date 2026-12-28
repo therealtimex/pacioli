@@ -151,8 +151,9 @@ test('issue 381: tax that the amount raised, unpaid and paid', async (t) => {
   t.equal((await c.read('2026-12')).line('22'), 50);
 });
 
-test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) => {
-  // October's [22] is 0 by the books: what August owes is more than the credit.
+test('issue 381: VAT that is unpaid takes nothing off [22], beside a car', async (t) => {
+  // October's [22] would be 0 by the books: what August owes is more than the
+  // credit. Issue 435: it is the credit, or says by how much it is too low.
   const tooLow = async (c: Company, period = '2026-10') =>
     Number((await c.read(period)).issue('UNPAID_VAT_IN_22')?.amount ?? 0) /
     1_000_000;
@@ -161,11 +162,14 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
   await c.sell(100, '2026-08-10');
   const bill = await c.buy([[2000]], '2026-09-05');
   await c.sell(150, '2026-09-10');
-  t.equal(await tooLow(c), 50);
+  t.deepEqual(await on22(c, '2026-10'), [50]);
   const said = await c.answer(bill, [2000], { period: '2026-09', filed: null });
   t.equal(said.status, 200);
-  t.deepEqual(await on22(c, '2026-10'), [0]);
-  t.equal(await tooLow(c), 10, 'only what September really carries on');
+  t.deepEqual(
+    await on22(c, '2026-10'),
+    [10],
+    'only what September really carries on'
+  );
   await c.entry(
     '2026-09-30',
     [
@@ -174,17 +178,22 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
     ],
     [bill]
   );
-  t.equal(await tooLow(c), 10, 'the same once the entry has posted');
+  t.deepEqual(
+    await on22(c, '2026-10'),
+    [10],
+    'the same once the entry has posted'
+  );
+  t.equal(await tooLow(c), 0);
 
   // The car in the month that owes: the credit after it is whole.
   const d = await company(MONTHLY);
   const other = await d.buy([[2000]]);
   await d.sell(300, '2026-08-10');
   await d.buy([[500, 1, '6422']], '2026-09-03');
-  t.equal(await tooLow(d), 50);
+  t.deepEqual(await on22(d, '2026-10'), [50]);
   await d.answer(other, [2000], { filed: null });
-  t.deepEqual(await on22(d, '2026-10'), [0]);
-  t.equal(await tooLow(d), 50);
+  t.deepEqual(await on22(d, '2026-10'), [50]);
+  t.equal(await tooLow(d), 0);
 
   // In [37] of November: a credit until then, and none from December on.
   const e = await company(MONTHLY);
@@ -194,25 +203,24 @@ test('issue 381: [22] too low by VAT that is unpaid, beside a car', async (t) =>
   await e.send({ bill: late.name, period: '2026-08', enteredIn: '2026-11' });
   t.deepEqual(
     await on22(e, '2026-10', '2026-11', '2026-12'),
-    [100, 100, 60],
-    'by the books, and less the car’s part after November'
+    [200, 200, 60],
+    'the credit; no return of Pacioli’s has the filed [37]'
   );
-  t.equal(await tooLow(e), 100, 'July’s VAT, October');
-  t.equal(await tooLow(e, '2026-11'), 100, 'November');
-  t.equal(await tooLow(e, '2026-12'), 100, 'December');
+  t.equal(await tooLow(e, '2026-11'), 0, 'November');
+  t.equal(await tooLow(e, '2026-12'), 100, 'December: July’s VAT');
 });
 
 test('issue 381: an older month’s VAT was paid late', async (t) => {
   // August owes 100. September ends with 50 of credit. October: sales 230 and
   // a car with 200, of which 160 counts, so 230 − 160 − 50 = 20 to pay, and
-  // nothing goes on to November.
+  // nothing goes on to November. Issue 435: the same, whenever it was paid.
   const cases: [string, Any, number[]][] = [
     ['paid in time', { paid: '2026-09-18' }, [50, 0, 0]],
-    ['paid late', { paid: '2026-10-21' }, [0, 0, 0]],
-    ['with the entry', { paid: '2026-10-21', entry: true }, [0, 0, 0]],
-    ['October paid', { paid: '2026-10-21', then: '2026-11-20' }, [0, 0, 0]],
+    ['paid late', { paid: '2026-10-21' }, [50, 0, 0]],
+    ['with the entry', { paid: '2026-10-21', entry: true }, [50, 0, 0]],
+    ['October paid', { paid: '2026-10-21', then: '2026-11-20' }, [50, 0, 0]],
     // [40] is 180 − 160 in the books, less than those 50: 30 of credit.
-    ['in credit really', { paid: '2026-10-21', sales: 180 }, [0, 30, 30]],
+    ['in credit really', { paid: '2026-10-21', sales: 180 }, [50, 30, 30]],
   ];
   for (const [what, { paid, entry, then, sales = 230 }, want] of cases) {
     const c = await company(MONTHLY);

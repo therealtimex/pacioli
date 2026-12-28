@@ -532,9 +532,9 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           : i.higher
           ? '.higher'
           : ''
-      }${i.by ? '.shownLow' : ''}${i.on ? '.on' : ''}${i.countedAs ? `.${i.countedAs}` : ''}${
-        i.twice ? '.twice' : ''
-      }`
+      }${i.by ? '.shownLow' : ''}${i.on ? '.on' : ''}${
+        i.countedAs ? `.${i.countedAs}` : ''
+      }${i.twice ? '.twice' : ''}`
     : null;
 
 /** Issues 390 and 391: why [22] was another figure, as keys with amounts. */

@@ -83,6 +83,8 @@ test('issue 381 page: the credit while an older month’s VAT is unpaid', async 
     t.equal(await shown(), credit, `sales VAT ${sales}: before the answer`);
     await c.answer(bill, [2000], { period: '2026-10', filed: null });
     t.equal(await shown(), credit, 'and after it');
+    // Issue 435: and [22] itself is the 50 that September ended with.
+    t.equal((await c.read('2026-10')).line('22'), 50, '[22] with an answer');
   }
 });
 

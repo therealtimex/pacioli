@@ -1234,12 +1234,19 @@ export async function returnNow(
 }
 
 /** Issue 435: each period's own return, with unpaid VAT only named. */
-function shownBefore(ctx: ToolContext, filed: FiledReturns) {
+function shownBefore(
+  ctx: ToolContext,
+  filed: FiledReturns,
+  updated: Date | null
+) {
   const read = readOf(ctx);
   if (read.asBefore) return read.asBefore;
-  const inner = readingWith(ctx, filed);
+  // A return recorded since the update gave no earlier version its [22].
+  const known = ({ rows: [{ snapshot }] }: FiledReturn) =>
+    !updated || !snapshot || new Date(snapshot.at) < updated;
+  const inner = readingWith(ctx, { ...filed, all: filed.all.filter(known) });
   readOf(inner).unpaidIsNamed = true;
-  const known = new Map<string, Promise<OwnLines | null>>();
+  const each = new Map<string, Promise<OwnLines | null>>();
   const linesOf = async (period: string): Promise<OwnLines | null> => {
     try {
       const { indicators, issues } = (await getVatReturnTool.run(inner, {
@@ -1254,8 +1261,8 @@ function shownBefore(ctx: ToolContext, filed: FiledReturns) {
     }
   };
   read.asBefore = (period) => {
-    const its = known.get(period) ?? linesOf(period);
-    known.set(period, its);
+    const its = each.get(period) ?? linesOf(period);
+    each.set(period, its);
     return its;
   };
   return read.asBefore;
@@ -1898,7 +1905,6 @@ export const getVatReturnTool: ReadTool & {
     const canBeProved =
       unpaid22 > ZERO &&
       !readOf(ctx).unpaidIsNamed &&
-      !carHistory.length &&
       !customs &&
       !theirVat?.entriesOwe(p.fromDate) &&
       !(
@@ -1910,16 +1916,20 @@ export const getVatReturnTool: ReadTool & {
             VAT_WAITS_RULES
           )) ?? '')
       );
+    const updated435 = canBeProved
+      ? await countsSince(fyo, VAT_UNPAID_RULES)
+      : null;
     const proved22: Unpaid22 = canBeProved
       ? await unpaidProved({
           periods: earlier22,
           withoutPayments: withoutPaid,
           filed: filed.all,
-          since: await countsSince(fyo, VAT_UNPAID_RULES),
-          linesOf: shownBefore(ctx, filed),
+          since: updated435?.day ?? null,
+          linesOf: shownBefore(ctx, filed, updated435?.at ?? null),
         })
       : 'notProved';
-    const whole22 = proved22 === 'proved' ? unpaid22 : ZERO;
+    // Below zero, the books take off more than the credit: all of it comes back.
+    const whole22 = proved22 === 'proved' ? unpaid22 + above(-booked22) : ZERO;
     const importsBack = foreignBooks
       ? null
       : await importVatTakenBack(
@@ -2601,7 +2611,7 @@ export const getVatReturnTool: ReadTool & {
           st[42] ?? ZERO,
           v22,
           {
-            amount: unpaid22,
+            amount: whole22 > ZERO ? whole22 : unpaid22,
             was: whole22 > ZERO ? by22(net22) : null,
             shownLow: typeof proved22 === 'string' ? null : proved22,
           },

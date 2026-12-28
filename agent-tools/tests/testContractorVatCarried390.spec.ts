@@ -737,7 +737,8 @@ test('390: the calendar and the return are one', async (t) => {
   await changed.buy('08-25', 600);
   t.deepEqual(
     carried(await changed.read('2026-09')),
-    [420, 320],
+    // Issue 435: 180 of July's own 500 is unpaid, and takes nothing off.
+    [600, 320],
     'each month by its own saved period'
   );
   // A debit note of their bill pays nothing, though July's own VAT is due.
