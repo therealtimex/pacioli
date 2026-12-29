@@ -257,6 +257,7 @@ test('256: a supplier in another currency, through the draft itself', async (t) 
   );
   const bill = await attempt('draft_invoice_from_receipt', {
     receipt: await received('Hàng bán 10', '2026-07-01', 'NCC USD'),
+    exchangeRate: '25340',
   });
   t.equal(
     bill.details?.lines?.[0]?.reason,

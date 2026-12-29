@@ -46,6 +46,7 @@ import {
   draftNotesOf,
 } from './billedAgain';
 import type { BillableAgain } from './billedAgain';
+import { priceInCurrency } from './priceInCurrency';
 import { goodsBackOf, goodsKey, isUntold, q, sourceLines } from './goodsBack';
 import type { GoodsBack } from './goodsBack';
 import type { StockTransfer } from './StockTransfer';
@@ -105,6 +106,43 @@ export const lineSummary = (doc: { items?: unknown }) =>
     quantity: Number(r.quantity ?? 0),
     location: (r.location as string | null | undefined) ?? null,
   }));
+
+/** The party's currency, if it isn't the company's: only at a rate given. */
+async function foreignCurrencyOf(
+  fyo: Fyo,
+  transfer: StockTransfer,
+  exchangeRate: number | undefined
+): Promise<string | null> {
+  const company = fyo.singles.SystemSettings?.currency as string;
+  const own = await fyo.getValue(
+    ModelNameEnum.Party,
+    transfer.party as string,
+    'currency'
+  );
+  const currency = (own as string | null) || company;
+  const field = { field: 'exchangeRate' };
+  if (currency === company) {
+    if (exchangeRate === undefined || exchangeRate === 1) return null;
+    throw new StockLinkError(
+      'RATE_NOT_TAKEN',
+      `${String(
+        transfer.party
+      )} is in ${company}, the company currency; an invoice in it takes no exchange rate`,
+      field
+    );
+  }
+  if (!(Number(exchangeRate) > 0))
+    throw new StockLinkError(
+      'EXCHANGE_RATE_REQUIRED',
+      `${String(
+        transfer.party
+      )} is in ${currency}, so the invoice is too, and the prices of ${String(
+        transfer.name
+      )} are in ${company}: give the invoice's exchangeRate, the ${company} amount of one ${currency} (Pacioli never picks a rate)`,
+      field
+    );
+  return currency;
+}
 
 /** A Shipment or PurchaseReceipt for what a posted invoice has not transferred. */
 export async function draftStockTransferFromInvoice(
@@ -202,6 +240,8 @@ export async function draftInvoiceFromStockTransfer(
     microDeductsVat?: CounterpartContext['microDeductsVat'];
     /** Issue 340: the supplier's VAT invoice, as stored (Vietnam). */
     vatInvoice?: { series?: string; number?: string; date?: string };
+    /** For a party in another currency, and then required: nobody else has it. */
+    exchangeRate?: number;
   } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
 ): Promise<
   DraftedLink & {
@@ -238,6 +278,7 @@ export async function draftInvoiceFromStockTransfer(
     filters: { backReference: input.transfer, cancelled: false },
   })) as unknown as InvoiceRow[];
   const again = await againOf(fyo, input.transfer, invoiceType, existing);
+  const currency = await foreignCurrencyOf(fyo, transfer, input.exchangeRate);
   const invoice = await transfer.getInvoice();
   if (!invoice || !(invoice.items ?? []).length) {
     throw new StockLinkError(
@@ -252,6 +293,9 @@ export async function draftInvoiceFromStockTransfer(
   const date =
     input.date ?? (printed && printed > received ? printed : received);
   await invoice.set('date', parseCalendarDate(date));
+  // The goods are in the company's currency, and the party's is another: the
+  // schema's default rate of 1 would make its đồng dollars.
+  if (currency) await invoice.set('exchangeRate', input.exchangeRate);
   // Before the taxes, which go by the supplier's invoice's date.
   if (series && number) {
     await invoice.set('invoiceSeries', series);
@@ -268,6 +312,19 @@ export async function draftInvoiceFromStockTransfer(
     }
   }
   if (again) await onlyAgain(invoice, again);
+  // After it, as that goes by the receipt's prices.
+  if (currency)
+    for (const [i, row] of (invoice.items ?? []).entries())
+      if (sourceRows[i]?.rate)
+        await row.set(
+          'rate',
+          await priceInCurrency(
+            fyo,
+            sourceRows[i],
+            currency,
+            input.exchangeRate!
+          )
+        );
   const now = await goodsBackOf(fyo, input.transferType, {
     name: input.transfer,
     date: toCalendarDate(transfer.date as Date | string) ?? '',
