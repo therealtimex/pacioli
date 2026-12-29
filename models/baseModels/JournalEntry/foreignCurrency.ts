@@ -2220,8 +2220,12 @@ export async function invoicesAtRateOne(
       (await leftBesideOldPayments(fyo, schemaName, name, position, date)) ??
       position;
     if (foreign.isZero()) continue;
-    // At a rate of 1 both amounts are the same; the rest came from rates.
+    // At a rate of 1 both amounts are the same but for a rounding, also of
+    // half a đồng; the rest came from rates, if any were posted.
     const booked = roundHalfAwayFromZero(book.sub(foreign), decimals);
+    const dates = booked.isZero()
+      ? []
+      : await revaluationsOf(fyo, schemaName, name, date);
     out.push({
       schemaName,
       name,
@@ -2231,14 +2235,14 @@ export async function invoicesAtRateOne(
       atOne: true,
       owed: foreign.round(currencyDecimals(position.currency)),
       bookValue: book.round(decimals),
-      ...(booked.isZero()
-        ? {}
-        : {
+      ...(dates.length
+        ? {
             booked: {
-              dates: await revaluationsOf(fyo, schemaName, name, date),
+              dates,
               gain: (sales ? booked : booked.neg()).round(decimals),
             },
-          }),
+          }
+        : {}),
     });
   }
   return out;

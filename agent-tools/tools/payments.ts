@@ -1076,16 +1076,21 @@ async function foreignSettlement(
     // is no limit.
     const old = await leftBesideOldPayments(fyo, args.invoiceType, args.invoice, position);
     const owed = position.foreign;
+    // Issue 436: what is open is probably the amount in the books.
+    const atOne =
+      Number(invoice.exchangeRate) === 1
+        ? `. ${args.invoice} was posted at an exchange rate of 1, which is right only if ${currency} and ${company} always have the same value. Otherwise its amount in ${currency} is wrong: don't pay the full outstanding, don't enable partial payments for it, and show the accountant before it is paid or cancelled`
+        : '';
     if (owed.isPositive() && old?.foreign.isZero()) {
       issues.push({ field: 'invoice', message: `${paidByOld(fyo, args.invoice, old)}; nothing is left to pay` });
     } else if (!owed.isPositive()) {
       issues.push({ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" has nothing outstanding` });
     } else if (amount.gt(owed)) {
-      issues.push({ field: 'amount', message: `${currency} ${args.amount} exceeds the outstanding ${currency} ${moneyToString(owed)} of ${args.invoice}` });
+      issues.push({ field: 'amount', message: `${currency} ${args.amount} exceeds the outstanding ${currency} ${moneyToString(owed)} of ${args.invoice}${atOne}` });
     } else if (amount.lt(old?.foreign ?? owed) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
       issues.push({
         field: 'amount',
-        message: `${currency} ${args.amount} is less than the outstanding ${currency} ${moneyToString(old?.foreign ?? owed)} (a partial payment) but partial payments are disabled; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding`,
+        message: `${currency} ${args.amount} is less than the outstanding ${currency} ${moneyToString(old?.foreign ?? owed)} (a partial payment) but partial payments are disabled${atOne || '; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding'}`,
       });
     }
   }
