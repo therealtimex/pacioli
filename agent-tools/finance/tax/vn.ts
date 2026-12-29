@@ -99,6 +99,13 @@ import {
 import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
 import { customsOf } from '../../vat/customs';
 import { leftOutIssues, unclearIssues } from '../../vat/filedIssues';
+import {
+  namedAsks,
+  namedBefore,
+  NamedFor,
+  namedLines,
+  notNamedIn,
+} from '../../vat/namedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
 import { importsFiled, periodAt } from '../../vat/filedLater';
 import {
@@ -247,6 +254,10 @@ function asksWithAmounts(asks: UnnamedVatEntry[], money: (v: Units) => string) {
     },
   };
 }
+
+/** The questions of an amount, and after them what else is asked beside it. */
+const withAsks = (extra: { ask?: string[] }, more: string[]) =>
+  more.length ? { ...extra, ask: [...(extra.ask ?? []), ...more] } : extra;
 
 /** Issue 393: nothing compares the two there, so this is said. */
 const vatInNoReturn = (entries: string[], amount: string, currency: string) =>
@@ -1234,6 +1245,10 @@ export async function vietnam(
       const refundsInDong = foreign
         ? await dongFigures(fyo, refunds.map(journal))
         : null;
+      /** Issue 455: the first open return for which a notice names something. */
+      let namedFirst: { period: string; named: NamedFor[] } | null = null;
+      /** By that one and by every open return since. */
+      const namedSoFar: NamedFor[] = [];
       const carried: { item: Obligation; credit: Units; to: string }[] = [];
       // Issue 403: from a return on that the owner recorded as filed, [22] is
       // [43] of the return before, no more the books' credit.
@@ -2067,6 +2082,25 @@ export async function vietnam(
               ).differences ?? []
             ).filter((d) => !d.payableParties && u(d.outputVat) > ZERO)
           : [];
+        // Issue 455: named only, never counted here. A car's part is in it.
+        // Only what the return's own page names. It isn't given [22] from the
+        // books, and then it asks for that, not for [38].
+        const isOnPage = ({ code }: { code: string }) =>
+          !code.startsWith('CAR_LIMIT') &&
+          (byReturns || code !== 'IMPORT_VAT_IN_22');
+        const namedHere = namedLines(
+          ((ret.issues ?? []) as { code: string }[]).filter(isOnPage)
+        );
+        const isLater = namedFirst;
+        const named = isLater
+          ? namedAsks(notNamedIn(namedHere, namedSoFar))
+          : namedAsks(namedHere);
+        const besides = isLater
+          ? namedBefore(isLater.named, isLater.period)
+          : [];
+        if (!isLater && namedHere.length)
+          namedFirst = { period: p.key, named: namedHere };
+        namedSoFar.push(...namedHere);
         prevNet = amount;
         if (foreign) {
           dongNet = amount;
@@ -2082,6 +2116,7 @@ export async function vietnam(
           !inDollars &&
           !lost.length &&
           !added.length &&
+          !named.length &&
           !(month && toSay(month))
         )
           continue;
@@ -2127,7 +2162,11 @@ export async function vietnam(
             date,
             extra: foreign
               ? {
-                  ...(inDollars || lost.length || added.length
+                  ...(inDollars ||
+                  lost.length ||
+                  added.length ||
+                  named.length ||
+                  besides.length
                     ? {
                         ask: [
                           ...(inDollars ? [inDollars] : []),
@@ -2141,11 +2180,13 @@ export async function vietnam(
                               ]
                             : []),
                           ...lost.map(refundNotInDong),
+                          ...named,
+                          ...besides,
                         ],
                       }
                     : {}),
                 }
-              : asked.with(amount, p.from),
+              : withAsks(asked.with(amount, p.from), [...named, ...besides]),
           })
         );
         itemOf.set(p.key, items[items.length - 1]);

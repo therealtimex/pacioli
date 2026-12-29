@@ -11,6 +11,7 @@
  */
 import test from 'tape';
 import { invokeAgentTool } from '../invoke';
+import { checkNamed } from './namedAgrees455';
 import { dateFromISO } from '../money';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { company, MONTHLY } from './carCompany381';
@@ -427,6 +428,7 @@ async function play(
     const next = MONTHS.concat('2026-12').find((m) => !now || m > now);
     const r = (await invokeAgentTool(c.fyo, 'get_vat_return', { period: next }))
       .result as Any;
+    checkNamed(r);
     const later = (r.issues.find((i: Any) => i.code === 'FILED_LATER')
       ?.periods ?? []) as Any[];
     const imports = r.issues.find((i: Any) => i.code === 'IMPORT_VAT_IN_22');

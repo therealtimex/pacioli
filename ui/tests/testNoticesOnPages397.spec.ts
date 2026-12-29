@@ -162,6 +162,7 @@ const VAT_RETURN: Record<string, Said> = {
     'issue 403: the owner’s list, from `vat-filed`; FILED_LATER names them',
   purchasesWithoutVat: PLAIN,
   notByBank: [SHEET, '<NotByBankNotice'],
+  namedFor: [SHEET, 'namedOf(i.id)'],
   vatInCost: [RETURN_PAGE, "t('vatReturn.vatInCost'"],
   'vatInCost.message': [RETURN_PAGE, "t('vatReturn.vatInCost'"],
   fctInput: [SHEET, "t('vatReturn.fctPaid'"],
@@ -667,6 +668,98 @@ test('397: the paper and the file say how many notices the page has', async (t) 
   const bare = await sheet(none);
   t.equal(bare.one('vat-return-notice-count'), null, 'none: no line');
   bare.unmount();
+  t.end();
+});
+
+/** The line of the form that something stands under. */
+const rowOf = (x: TestNode | null): string =>
+  !x ? '' : String(x.props?.['data-indicator'] ?? '') || rowOf(x.parent);
+
+test('455: an amount named for [37] or [38] is on the page, paper and file', async (t) => {
+  const plain: VatReturn = { ...VAT_RETURN_OCTOBER, issues: [] };
+  const named: VatReturn = {
+    ...plain,
+    namedFor: [
+      {
+        line: '37',
+        amounts: [
+          { period: '2026-08', amount: '300000.00' },
+          { period: '2026-Q2', amount: '7000.00' },
+        ],
+      },
+      { line: '38', amounts: [], undecided: true },
+    ],
+  };
+  const n = await import('../src/lib/vatReturnNotices');
+  const { vatReturnCsv } = await import('../src/lib/vatReturn');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signIn(lang);
+    const { t: words } = await import('../src/lib/session');
+    const { amt } = await import('../src/lib/format');
+    const { periodName } = await import('../src/lib/carLimit');
+    const without = said(lang, 'vatReturn.named.without');
+    const open = said(lang, 'vatReturn.named.undecided');
+    const amount = (value: string, period: string) =>
+      said(lang, 'vatReturn.named.amount', {
+        amount: amt(value, 'VND'),
+        period,
+      });
+    const inWords = (period: string) => periodName(period, lang, words);
+    const page = await sheet(named);
+    const under = Object.fromEntries(
+      plain.indicators.flatMap(({ id }) => {
+        const row = page
+          .byTest('named-for')
+          .filter((x) => rowOf(x) === id)
+          .map(flat);
+        return row.length ? [[id, row]] : [];
+      })
+    );
+    t.deepEqual(
+      under,
+      {
+        37: [
+          amount('300000.00', inWords('2026-08')),
+          amount('7000.00', inWords('2026-Q2')),
+        ],
+        38: [open],
+        ...{ 40: [without], 41: [without], 43: [without] },
+      },
+      `${lang}: under its line, and under what is worked out from it`
+    );
+    t.notOk(
+      page
+        .byTest('named-for')
+        .some((x) => String(x.props.class).includes('no-print')),
+      `${lang}: on the paper too`
+    );
+    page.unmount();
+    const csv = vatReturnCsv(named, n.fileNotices(named, words, amt));
+    const [above, figures] = csv.split('indicator,');
+    for (const one of [
+      `[37]: ${amount('300000.00', '2026-08')}`,
+      `[37]: ${amount('7000.00', '2026-Q2')}`,
+      `[38]: ${open}`,
+      `[40]: ${without}`,
+      `[43]: ${without}`,
+    ])
+      t.ok(above.replace(/\s+/g, ' ').includes(one), `${lang}: file: ${one}`);
+    t.equal(
+      figures,
+      vatReturnCsv(plain).split('indicator,')[1],
+      `${lang}: the figures stay as they are`
+    );
+  }
+  signIn();
+  const asked = await sheet({
+    ...plain,
+    namedFor: [{ line: '37', amounts: [], undecided: true }],
+  });
+  t.equal(asked.byTest('named-for').length, 1, 'no amount: nothing under [40]');
+  asked.unmount();
+  const none = await sheet(plain);
+  t.equal(none.byTest('named-for').length, 0, 'nothing is named: no line');
+  none.unmount();
   t.end();
 });
 

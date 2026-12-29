@@ -9,6 +9,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { taxCalendar } from '../finance/taxCalendar';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
+import { checkNamed } from './namedAgrees455';
 import { Any, make, TOKEN } from './vatCompany287';
 
 export const M = 1_000_000;
@@ -95,6 +96,7 @@ export const company = async (
     const ret = (
       await invokeAgentTool(fyo, 'get_vat_return', { period, ...input })
     ).result as Any;
+    checkNamed(ret);
     return {
       ret,
       line: (id: string) =>
@@ -162,6 +164,7 @@ export const company = async (
     return {
       due: (period: string) => Number(item(period)?.amount ?? 0) / M,
       source: (period: string) => String(item(period)?.source),
+      ask: (period: string) => (item(period)?.ask ?? []) as string[],
       issue: (code: string) => got.issues.find((i: Any) => i.code === code),
       tie: got.ties.find((x: Any) => x.queue === 'vn-vat'),
     };

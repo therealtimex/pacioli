@@ -145,6 +145,7 @@ export function customsIssues(
       names?: Record<string, string>;
       then?: Said[];
       high?: Units;
+      on?: Units;
     } = {}
   ) => {
     if (vat === ZERO) return;
@@ -157,6 +158,9 @@ export function customsIssues(
         words,
         amounts: { vat: formatUnits(vat), ...of.amounts },
         names: { numbers: all.join(', '), ...period, ...of.names },
+        ...(of.on === undefined
+          ? {}
+          : { on: { line: '38', ...period, amount: formatUnits(of.on) } }),
       },
       ...(of.then ?? []),
     ];
@@ -264,7 +268,11 @@ export function customsIssues(
         {
           period,
           ...more(slips),
-          ...(high ? { then: highSaid(high, 'then38'), high: high.fits } : {}),
+          ...(high
+            ? { then: highSaid(high, 'then38'), high: high.fits }
+            : ifHigh
+            ? { on: rest }
+            : {}),
         }
       );
     }

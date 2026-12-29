@@ -41,6 +41,7 @@ type Case = {
   filed?: Record<string, number>;
   /** By the day it is read: the periods, what is on 1331 and in none. */
   want: Record<string, [Record<string, number>, number]>;
+  names?: true;
 };
 const CASES: Case[] = [
   {
@@ -113,8 +114,21 @@ const CASES: Case[] = [
     ],
     import: [60, '2026-08-05', '2026-08-05'],
     filed: { '40': 50, '43': 0, '24a': 0 },
-    want: { '2026-11-05': [{ '2026-08': 50, '2026-10': 50 }, 60] },
+    want: {
+      '2026-11-05': [{ '2026-08': 50, '2026-09': 0, '2026-10': 50 }, 60],
+    },
+    // Issue 455: it is in no filed return, so it is named for [38].
+    names: true,
   },
+];
+
+const NAMED = [
+  [
+    'This is without 60000000.00 named for [38] of the return. Show it to your accountant before you file and pay.',
+  ],
+  [
+    'First file the return for 2026-09 and record it as it was filed: what is named for [38] there goes on that return, not on this one too. Is it filed already, without that? Record it and look here again. This amount can change then.',
+  ],
 ];
 
 test('403: the calendar has declared imports as the return does', async (t) => {
@@ -127,7 +141,11 @@ test('403: the calendar has declared imports as the return does', async (t) => {
     for (const [asOf, [of, left]] of Object.entries(x.want)) {
       const r = await read(c, asOf);
       t.deepEqual(r.of, of, `${x.about}, ${asOf}`);
-      t.deepEqual([r.ties, r.left, r.asks], [true, left, []], 'and it ties');
+      t.deepEqual(
+        [r.ties, r.left, r.asks],
+        [true, left, x.names ? NAMED : []],
+        'and it ties'
+      );
     }
     const last = x.want['2026-11-05'][0];
     const { line } = await c.read('2026-10');

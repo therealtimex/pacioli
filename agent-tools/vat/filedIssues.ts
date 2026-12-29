@@ -26,6 +26,7 @@ import {
   lineOr0,
 } from './filedReturns';
 import type { FiledBelow, NamedVat } from './filedBelow';
+import type { NamedLine } from './namedLines';
 import type { Unclear22, UnclearVat } from './unclearBelow';
 import {
   NOT_DEDUCTIBLE,
@@ -727,6 +728,20 @@ const said = (
     Object.entries(amounts).map(([k, x]) => [k, money(x)])
   ),
 });
+/** Issue 455: the sentence names this for a line; no amount: not decided. */
+const on = (
+  one: Said,
+  line: NamedLine,
+  period?: string,
+  amount?: Units
+): Said => ({
+  ...one,
+  on: {
+    line,
+    ...(period ? { period } : {}),
+    ...(amount === undefined ? {} : { amount: money(amount) }),
+  },
+});
 const issue = (
   code: FiledIssue['code'],
   say: Said[],
@@ -946,6 +961,40 @@ function withSettled([first, ...more]: Said[], c: Cause) {
 
 /** Why an amount is named, in its own sentence. */
 function causeSaid(x: FiledLater, c: Cause): Said[] {
+  const say = causeWords(x, c);
+  const line = causeLine(x, c);
+  // Beside a higher figure its last sentence has the line, but for this one.
+  if (!line || (c.high && c.kind !== 'both')) return say;
+  const [first, ...more] = say;
+  // Beside an open amount on the other line it can have been filed net.
+  return c.high || c.net || x.unrecorded
+    ? [on(first, line), ...more]
+    : [on(first, line, x.period, c.amount), ...more];
+}
+
+/** The amount that a cause's sentence has for its line, if it has one. */
+const namedBy = (x: FiledLater, c: Cause): Units =>
+  c.high || c.net || x.unrecorded || !causeLine(x, c) ? ZERO : c.amount;
+
+/**
+ * The line of the return being made that its sentence speaks of. Too little
+ * tax to pay goes on a supplementary return: then there is none.
+ */
+function causeLine(x: FiledLater, c: Cause): NamedLine | null {
+  if (c.way === 'favour') return '38';
+  switch (c.kind) {
+    case 'entered':
+      return !x.unrecorded && x.v43.last >= c.amount ? '37' : null;
+    case 'gone':
+    case 'twice':
+    case 'both':
+      return (c.credit ?? ZERO) >= c.amount ? '37' : null;
+    default:
+      return '37';
+  }
+}
+
+function causeWords(x: FiledLater, c: Cause): Said[] {
   if (c.high) return causeWithHigh(x, c, c.high);
   const { period } = x;
   const { amount, way } = c;
@@ -1121,6 +1170,14 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
       apart -= its;
       return its === c.amount ? [] : [{ ...c, amount: c.amount - its }];
     });
+    // Issue 455: what is left of it there, another cause's sentence has too.
+    const inBoth = least(
+      apart,
+      causes.reduce(
+        (n, c) => (c.way === below?.way ? n + namedBy(x, c) : n),
+        ZERO
+      )
+    );
     const out = causes.flatMap((c) => {
       const [first, ...more] = causeSaid(x, c);
       if (c.net) more.push(...netSaid(c.net, documentsOf(x, c)));
@@ -1159,13 +1216,19 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           said(or(W.belowPay), { period }, { toPay: below.toPay }),
           ...(below.maybeLater ? [said(W.belowPaidLater, {})] : [])
         );
-      if (!isOpen && below.in37 > ZERO)
-        its.push(said(first(W.below37), { period }, { in37: below.in37 }));
+      if (!isOpen && below.in37 > ZERO) {
+        const its37 = said(first(W.below37), { period }, { in37: below.in37 });
+        const more = below.in37 - inBoth;
+        its.push(more > ZERO ? on(its37, '37', period, more) : its37);
+      }
       const { lessToPay, in38 } = below;
       if (!isOpen && lessToPay > ZERO)
         its.push(said(or(W.belowLessPay), { period }, { lessToPay }));
-      if (!isOpen && in38 > ZERO)
-        its.push(said(first(W.below38), { period }, { in38 }));
+      if (!isOpen && in38 > ZERO) {
+        const its38 = said(first(W.below38), { period }, { in38 });
+        const more = in38 - inBoth;
+        its.push(more > ZERO ? on(its38, '38', period, more) : its38);
+      }
       if (!isOpen && below.hasNote) its.push(said(W.belowIfNote, {}, {}));
       out.unshift({ ...its[0], apart: true }, ...its.slice(1));
     }
@@ -1433,7 +1496,10 @@ export function higherIssues(
         ...(once ? [said(HIGHER.can, {})] : []),
         ...goneWords(parts),
         ...(parts.length ? [said(GONE.say, {})] : []),
-        said(then, { line: `[${line}]` }, { amount, part }),
+        // Where it can be in what is named for that line, it isn't decided.
+        then === HIGHER.changed || then === HIGHER.part
+          ? on(said(then, { line: `[${line}]` }, { amount, part }), line)
+          : said(then, { line: `[${line}]` }, { amount, part }),
       ];
     });
     return [
@@ -1525,7 +1591,7 @@ export function unclearIssues({
   const lateSaid = ({ period, late }: UnclearVat): Said[] => {
     const ends = [
       said(W.maybeLateRisk, {}),
-      said(W.maybeLateEnd, { period }),
+      on(said(W.maybeLateEnd, { period }), '38'),
     ];
     if (late?.open.length)
       return [
@@ -1606,22 +1672,31 @@ export function unclearIssues({
   };
   const said22 = (x: Unclear22): Said[] => {
     const { period, shown, filed, isWrong, toPay = ZERO, inLine = ZERO } = x;
-    if (!isWrong) return [said(W.in22Asks, { period }, { shown, filed })];
     const isMore = shown > filed;
-    const line = isMore ? '[37]' : '[38]';
+    const its = isMore ? '37' : '38';
+    if (!isWrong)
+      return [on(said(W.in22Asks, { period }, { shown, filed }), its)];
+    const line = `[${its}]`;
     const gap = size(shown - filed);
     if (x.isCancelled)
       return [
         said(W.in22Wrong, { period }, { shown, filed, gap }),
-        said(W.in22Stays, { period, line }),
+        on(said(W.in22Stays, { period, line }), its),
       ];
     return [
       said(W.in22Wrong, { period }, { shown, filed, gap }),
       ...(toPay === ZERO
-        ? [said(W.in22Line, { line })]
+        ? [on(said(W.in22Line, { line }), its, period, gap)]
         : [
             said(isMore ? W.in22Pay : W.in22PayLess, { period }, { toPay }),
-            ...(inLine > ZERO ? [said(W.in22Rest, { line }, { inLine })] : []),
+            ...(inLine > ZERO
+              ? [
+                  on(
+                    said(W.in22Rest, { line }, { inLine }),
+                    ...([its, period, inLine] as const)
+                  ),
+                ]
+              : []),
             said(W.in22PayEnds, {}),
           ]),
     ];

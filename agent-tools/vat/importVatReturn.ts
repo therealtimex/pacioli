@@ -15,6 +15,7 @@
  * `say` has the sentences for the page, in its languages, with their amounts
  * apart; `message` is the English for the agent.
  */
+import type { NamedOn } from './namedLines';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { highSaid } from './filedHigh';
@@ -43,6 +44,8 @@ export interface Said {
   names?: Record<string, string>;
   /** It starts a paragraph of its own on the page. */
   apart?: true;
+  /** Issue 455: it names this for [37] or [38] of the return being made. */
+  on?: NamedOn;
 }
 /** What an earlier return was told and has only a part of (issue 403). */
 export const REST: Record<'favour' | 'against', Words> = {
@@ -87,6 +90,8 @@ export const restSaid = (
       rest: formatUnits(x.open),
     },
     names: { period: x.period },
+    // Issue 455: a filed return can have it already, so no amount.
+    on: { line: way === 'favour' ? '38' : '37' },
   },
 ];
 /** The part that a filed return was told, and what it has of it. */
@@ -427,8 +432,18 @@ export async function importVatIssues(
     // [38] for what no return has: said only once [43] is given.
     const all = { all: money(left) };
     const say: Said[] = [];
-    const add = (words: Words, amounts = {}, names?: Said['names']) =>
-      say.push({ words, amounts, ...(names ? { names } : {}) });
+    const add = (
+      words: Words,
+      amounts = {},
+      names?: Said['names'],
+      on?: NamedOn
+    ) =>
+      say.push({
+        words,
+        amounts,
+        ...(names ? { names } : {}),
+        ...(on ? { on } : {}),
+      });
     const in38 = p.given43 && !p.filed && !p.given38 && left > ZERO;
     // Said as a fact only where every return since the first of it is known.
     const since = vat.booked.reduce(
@@ -461,22 +476,27 @@ export async function importVatIssues(
         add(
           REST[way],
           { all: money(part.all), had: money(part.had), rest: money(rest) },
-          { period: part.period }
+          { period: part.period },
+          {
+            line: way === 'favour' ? '38' : '37',
+            ...{ period: part.period, amount: money(rest) },
+          }
         );
       return open - rest;
     };
     if (in38) {
-      if (older.unknown) add(W.whether);
+      if (older.unknown) add(W.whether, {}, undefined, { line: '38' });
       else if (p.after && !doubtful) {
         const more = addRest('favour', left);
         const high = higher('favour', more);
         if (high) {
           add(W.notFiledHigh, { all: money(more) });
           say.push(...highSaid(high, 'then38'));
-        } else if (more > ZERO) add(W.notFiled, { all: money(more) });
+        } else if (more > ZERO)
+          add(W.notFiled, { all: money(more) }, undefined, { line: '38' });
       } else {
         add(W.inBooks, all);
-        add(W.in38, all);
+        add(W.in38, all, undefined, { line: '38' });
         if (doubtful && doubtful.period)
           add(W.record, {}, { period: doubtful.period });
       }
@@ -497,7 +517,8 @@ export async function importVatIssues(
       if (high) {
         add(W.overHigh, { over: money(more) });
         say.push(...highSaid(high, 'then37'));
-      } else if (more > ZERO) add(W.over, { over: money(more) });
+      } else if (more > ZERO)
+        add(W.over, { over: money(more) }, undefined, { line: '37' });
       if (doubtful) add(W.maybeSettled);
     }
     if (say.length)

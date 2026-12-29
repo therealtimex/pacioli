@@ -16,6 +16,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { vatNotDeductedNote } from '../vatNotDeducted';
+import { checkNamed } from './namedAgrees455';
 
 export type Any = any;
 export const TOKEN = 'test-approver-token-vat-not-deducted-0123456789';
@@ -74,8 +75,11 @@ export async function make(
     if (r.status !== 200) throw new Error(JSON.stringify(r));
   };
   if (settings) await set(settings);
-  const read = async (tool: string, input: Any = {}) =>
-    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const read = async (tool: string, input: Any = {}) => {
+    const answer = (await invokeAgentTool(fyo, tool, input)).result as Any;
+    checkNamed(answer);
+    return answer;
+  };
   const write = (tool: string, input: Any) =>
     read(tool, {
       idempotencyKey: `vat-not-deducted-${++seq}`,

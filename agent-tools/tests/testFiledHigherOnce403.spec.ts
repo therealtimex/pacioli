@@ -14,6 +14,7 @@ import { Any, closeAll, TOKEN } from './vatCompany287';
 import { company, MONTHLY } from './carCompany381';
 import { Company, file } from './vatFiled403';
 import { invokeAgentTool } from '../invoke';
+import { checkNamed } from './namedAgrees455';
 import { vatFiledPage } from '../vat/setVatFiled';
 
 const of = (credit: number) => ({
@@ -317,6 +318,7 @@ test('403: books in another currency', async (t) => {
   const { result } = await invokeAgentTool(c.fyo, 'get_vat_return', {
     period: '2026-09',
   });
+  checkNamed(result);
   const codes = ((result as Any).issues as Any[]).map((x) => x.code);
   t.notOk(codes.includes('FILED_HIGHER'), codes.join(', '));
   await closeDollars();

@@ -298,7 +298,19 @@ export interface NotFilled {
   more?: number;
 }
 
+/** Issue 455: what the notices name for [37] or [38], in no figure here. */
+export interface VatNamedFor {
+  line: '37' | '38';
+  amounts: { period: string; amount: string }[];
+  /** Something for the line has no amount yet. */
+  undecided?: true;
+}
+/** The lines that are worked out from [37] and [38], and get copied. */
+const WITHOUT_NAMED = ['40', '41', '43'];
+
 export interface VatReturn extends VatFctPart {
+  /** Issue 455: by line; not where the line is stated, or the return filed. */
+  namedFor?: VatNamedFor[];
   /** Issue 427: so much of [28] is on accounts below 33311. */
   below33311?: {
     accounts: string[];
@@ -760,6 +772,38 @@ export const bracketIds = (ids: string[]) =>
 
 /** True when the return marks a line as from a secondary source. */
 export const isSecondary = (i: VatReturnIndicator) => i.basis === 'secondary';
+
+/**
+ * Issue 455: what is said under a line of the form, on the page, on the paper
+ * and in the file: an amount that isn't in the figures, or that they are
+ * without it.
+ */
+export function namedWords(
+  r: Pick<VatReturn, 'namedFor' | 'indicators'>,
+  id: string,
+  t: (key: string, vars?: Record<string, string>) => string,
+  amount: (value: string) => string,
+  period: (p: string) => string
+): string[] {
+  const all = r.namedFor ?? [];
+  if (WITHOUT_NAMED.includes(id)) {
+    const value = r.indicators.find((i) => i.id === id)?.value ?? null;
+    return value !== null && all.some((x) => x.amounts.length)
+      ? [t('vatReturn.named.without')]
+      : [];
+  }
+  return all
+    .filter((x) => x.line === id)
+    .flatMap((x) => [
+      ...x.amounts.map((a) =>
+        t('vatReturn.named.amount', {
+          amount: amount(a.amount),
+          period: period(a.period),
+        })
+      ),
+      ...(x.undecided ? [t('vatReturn.named.undecided')] : []),
+    ]);
+}
 
 /** A CSV cell, quoted when it must be (shared by the tax returns). */
 export function csvCell(v: string): string {

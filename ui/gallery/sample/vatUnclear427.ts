@@ -140,6 +140,9 @@ export const UNCLEAR: Record<'unclear' | 'wrong' | 'papers' | 'late', unknown> =
             "shown": "320000000.00",
             "filed": "230000000.00"
           },
+          "on": {
+            "line": "37"
+          },
           "apart": true
         }
       ],
@@ -212,7 +215,12 @@ export const UNCLEAR: Record<'unclear' | 'wrong' | 'papers' | 'late', unknown> =
           "names": {
             "line": "[37]"
           },
-          "amounts": {}
+          "amounts": {},
+          "on": {
+            "line": "37",
+            "period": "2026-08",
+            "amount": "90000000.00"
+          }
         }
       ],
       "message": "The return for 2026-08 was filed with 320000000.00 in [22], but the return before it ended with 230000000.00 in [43]. So its [22] was wrong by 90000000.00. Don’t change the record: show both returns to your accountant before you file the next one. This notice ends when a later return is recorded with that amount in [37]. If [37] has more than that, say there what the rest was for."
@@ -448,7 +456,10 @@ export const UNCLEAR: Record<'unclear' | 'wrong' | 'papers' | 'late', unknown> =
             "period": "2026-10",
             "line": "[37]"
           },
-          "amounts": {}
+          "amounts": {},
+          "on": {
+            "line": "37"
+          }
         }
       ],
       "message": "The return for 2026-10 was filed with 320000000.00 in [22], but the return before it ended with 230000000.00 in [43]. So its [22] was wrong by 90000000.00. Don’t change the record: show both returns to your accountant before you file the next one. A sale or credit note of 2026-10 was cancelled since, so Pacioli can’t tell how much of this changes the tax for 2026-10 and how much only the credit. Your accountant has to divide it: what changes the tax goes on a supplementary return for 2026-10, only the rest into [37] of a later return. Interest on missing tax runs for each day. Don’t put the whole amount into [37] only to end this notice. It can stay when all is corrected: then nothing is left to do about it."
@@ -521,7 +532,10 @@ export const UNCLEAR: Record<'unclear' | 'wrong' | 'papers' | 'late', unknown> =
           "names": {
             "period": "2026-08"
           },
-          "amounts": {}
+          "amounts": {},
+          "on": {
+            "line": "38"
+          }
         },
         {
           "words": {
