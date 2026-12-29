@@ -6,7 +6,7 @@ import type { StatedChoice, StatedLine } from '../../src/lib/vatStated';
 import { as, SIGNED_IN, steps } from '../as';
 import { FILED, FILED_NONE } from '../sample/vatFiled';
 import { VAT_RETURN_OCTOBER } from '../sample/vatReturn';
-import { answered, refused } from '../sampleApi';
+import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
 
@@ -162,13 +162,30 @@ export default defineEntry({
     },
     {
       id: 'reader',
-      kind: 'other',
-      label: 'Somebody who isn’t the owner',
+      kind: 'disabled',
+      label: 'Somebody who isn’t the owner: read only',
       render: section(stated(choice()), { who: 'namedApprover' }),
     },
     {
+      id: 'focus',
+      kind: 'focus',
+      label: 'Keyboard focus on the button',
+      focus: OPEN,
+      render: section(NAMED),
+    },
+    {
+      id: 'loading',
+      kind: 'loading',
+      label: 'Being saved',
+      alone: true,
+      render: section(NAMED, {
+        act: [OPEN, '[data-test=vat-stated-take]', SAVE],
+        api: { setApprovalSettings: WAITING },
+      }),
+    },
+    {
       id: 'refused',
-      kind: 'other',
+      kind: 'error',
       label: 'The save is refused',
       alone: true,
       render: section(NAMED, {
@@ -185,10 +202,10 @@ export default defineEntry({
     },
     {
       id: 'vi',
-      kind: 'other',
-      label: 'In Vietnamese',
+      kind: 'long',
+      label: 'In Vietnamese, with the message of an empty form',
       alone: true,
-      render: section(NAMED, { lang: 'vi', act: [OPEN] }),
+      render: section(NAMED, { lang: 'vi', act: [OPEN, SAVE] }),
     },
   ],
 });
