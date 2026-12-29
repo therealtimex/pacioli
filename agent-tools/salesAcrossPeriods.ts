@@ -252,29 +252,37 @@ async function shippedFrom(
   };
 }
 
-type Sums = { vat: number; net: number; units: number };
+/** A line with VAT, its amounts whole, and its units by the day they left. */
+interface LineOut {
+  item: string;
+  units: number;
+  vat: number;
+  net: number;
+  leftBy: (day: string) => number;
+}
 interface Delivered {
   vat: Money;
   net: Money;
   day: string;
-  /** All that the document has with VAT, by item. */
-  items: Map<string, Sums>;
+  /** All lines with VAT, whenever they were delivered. */
+  lines: LineOut[];
 }
 
 /**
- * What of the VAT and the net delivered from `from` to `to` is left when `left`
- * of the sale's VAT is, 0 to 1. A credit comes off the deliveries that the
- * goods came back from, as far as a posted return names its shipment; the rest
- * of it off everything alike.
+ * What is left of the VAT and the net delivered from `from` to `to` when
+ * `left` of the sale's VAT is, 0 to 1. A credit comes off the day that the
+ * goods had left on, as far as a posted return names its shipment and this
+ * sale has units of that day; the rest of it off everything alike. So over all
+ * days it is never more than the sale has left.
  */
 async function leftOfPart(
   doc: Doc,
-  { vat, net, items }: Delivered,
+  { vat, net, lines }: Delivered,
   left: number,
   from: string | null,
   to: string
-): Promise<{ vat: number; net: number }> {
-  const alike = { vat: left, net: left };
+): Promise<{ vat: Money; net: Money }> {
+  const alike = { vat: vat.mul(left), net: net.mul(left) };
   if (left >= 1 || doc.schemaName !== SalesInvoice) return alike;
   const { fyo } = doc;
   const invoiced = storedCalendarDate(doc.date as string) ?? '';
@@ -323,7 +331,7 @@ async function leftOfPart(
       )
       .map((r) => [text(r.name), days.get(text(r.returnAgainst)) ?? ''])
   );
-  const back = { all: { vat: 0, net: 0 }, here: { vat: 0, net: 0 } };
+  const units = new Map<string, Map<string, number>>();
   for (const r of await inParts(
     fyo,
     ShipmentItem,
@@ -331,26 +339,39 @@ async function leftOfPart(
     'parent',
     returns.keys()
   )) {
-    const its = items.get(text(r.item));
-    if (!its?.units) continue;
     const day = returns.get(text(r.parent)) ?? '';
-    const part = Math.abs(Number(r.quantity ?? 0)) / its.units;
-    for (const of of ['vat', 'net'] as const) {
-      back.all[of] += its[of] * part;
-      if (day <= to && (!from || day >= from)) back.here[of] += its[of] * part;
-    }
+    const its = units.get(day) ?? new Map<string, number>();
+    const item = text(r.item);
+    its.set(item, (its.get(item) ?? 0) + Math.abs(Number(r.quantity ?? 0)));
+    units.set(day, its);
   }
-  if (!back.all.vat) return alike;
-  const share = (of: 'vat' | 'net', here: number) => {
-    const all = [...items.values()].reduce((n, x) => n + x[of], 0);
-    const credit = all * (1 - left);
-    const known = Math.min(credit, back.all[of]);
-    const own = back.all[of] ? (back.here[of] * known) / back.all[of] : 0;
-    const others = all - known;
+  const all = { vat: 0, net: 0 };
+  const here = { vat: 0, net: 0 };
+  for (const [day, its] of units)
+    for (const l of lines) {
+      const open = its.get(l.item) ?? 0;
+      const ofDay = l.leftBy(day) - l.leftBy(dayBefore(day));
+      const took = Math.max(0, Math.min(open, ofDay));
+      its.set(l.item, open - took);
+      const isHere = day <= to && (!from || day >= from);
+      for (const of of ['vat', 'net'] as const) {
+        const amount = (l[of] * took) / l.units;
+        all[of] += amount;
+        if (isHere) here[of] += amount;
+      }
+    }
+  if (!all.vat) return alike;
+  const rest = (of: 'vat' | 'net', delivered: number) => {
+    const whole = lines.reduce((n, l) => n + l[of], 0);
+    const credit = whole * (1 - left);
+    const known = Math.min(credit, all[of]);
+    const own = all[of] ? (here[of] * known) / all[of] : 0;
+    const others = whole - known;
     const kept = others > 0 ? 1 - (credit - known) / others : 0;
-    return here ? Math.max(0, ((here - own) * kept) / here) : 0;
+    // As an amount: a share next to zero is one that Money can't multiply by.
+    return fyo.pesa(Math.max(0, (delivered - own) * kept).toFixed(6));
   };
-  return { vat: share('vat', vat.float), net: share('net', net.float) };
+  return { vat: rest('vat', vat.float), net: rest('net', net.float) };
 }
 
 /**
@@ -379,7 +400,7 @@ export async function deliveredVat(
   let vat = fyo.pesa(0);
   let net = fyo.pesa(0);
   let last = '';
-  const items: Delivered['items'] = new Map();
+  const lines: LineOut[] = [];
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const share = shares?.get(i);
     const quantity = Number(row.quantity ?? 0);
@@ -389,13 +410,13 @@ export async function deliveredVat(
       own(text(row.item), quantity) ?? (await shipmentDays(fyo, doc, row));
     if (!share || share.isZero()) continue;
     const lineNet = posted[i].mul(rate);
-    const its = items.get(text(row.item)) ?? { vat: 0, net: 0, units: 0 };
-    items.set(text(row.item), {
-      vat: its.vat + share.float,
-      net: its.net + lineNet.float,
-      units: its.units + quantity,
-    });
     const stated = deliveredOnOf(row.description);
+    lines.push({
+      ...{ item: text(row.item), units: quantity },
+      ...{ vat: share.float, net: lineNet.float },
+      leftBy: (day) =>
+        days.first ? days.leftBy(day) : stated && stated <= day ? quantity : 0,
+    });
     let part = 0;
     let day = '';
     if (days.first) {
@@ -410,7 +431,7 @@ export async function deliveredVat(
     net = net.add(lineNet.mul(part / quantity));
     if (day > last) last = day;
   }
-  return vat.isZero() ? null : { vat, net, day: last, items };
+  return vat.isZero() ? null : { vat, net, day: last, lines };
 }
 
 export async function acrossOf(
@@ -435,7 +456,7 @@ export async function acrossOf(
     const its = await deliveredVat(doc, accounts, from, to);
     if (!its) continue;
     const rest = await leftOfPart(doc, its, factor, from, to);
-    const vat = roundHalfAwayFromZero(its.vat.mul(rest.vat), decimals);
+    const vat = roundHalfAwayFromZero(rest.vat, decimals);
     if (vat.isZero()) continue;
     found.push({
       name,
@@ -443,12 +464,27 @@ export async function acrossOf(
       invoiceDate: dayOf(r),
       delivered: its.day,
       vat: moneyToString(vat),
-      net: moneyToString(
-        roundHalfAwayFromZero(its.net.mul(rest.net), decimals)
-      ),
+      net: moneyToString(roundHalfAwayFromZero(rest.net, decimals)),
     });
   }
   return found;
+}
+
+/** One line for a sale, also where two of its parts are in the list. */
+function joined(fyo: Fyo, ...parts: SaleAcross[][]): SaleAcross[] {
+  const out = new Map<string, SaleAcross>();
+  for (const x of parts.flat()) {
+    const its = out.get(x.name);
+    const sum = (of: 'vat' | 'net') =>
+      its ? moneyToString(fyo.pesa(its[of]).add(x[of])) : x[of];
+    out.set(x.name, {
+      ...x,
+      ...{ vat: sum('vat'), net: sum('net') },
+      delivered:
+        its && its.delivered > x.delivered ? its.delivered : x.delivered,
+    });
+  }
+  return [...out.values()];
 }
 
 /** The list as the answer has it; null for none. */
@@ -1416,15 +1452,14 @@ export async function salesAcrossPeriods(
   const maybe = await maybeBefore(fyo, fromDate, toDate);
   const lists = {
     // On revenue on both days (`notOwed`): on no return of this form.
-    invoicedLater: listOf(fyo, [...later.usual, ...later.askMethod]),
+    invoicedLater: listOf(fyo, joined(fyo, later.usual, later.askMethod)),
     beforeDirect: listOf(fyo, later.owed),
     maybeBeforeDirect: maybe.asked,
     saidAfterDirect: maybe.said,
-    deliveredEarlier: listOf(fyo, [
-      ...earlier.usual,
-      ...earlier.owed,
-      ...earlier.notOwed,
-    ]),
+    deliveredEarlier: listOf(
+      fyo,
+      joined(fyo, earlier.usual, earlier.owed, earlier.notOwed)
+    ),
     beforeDeduction: listOf(
       fyo,
       await deliveredOnRevenue(fyo, fromDate, toDate)
