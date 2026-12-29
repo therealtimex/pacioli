@@ -52,6 +52,7 @@ import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { allocateToLines } from './lineAllocation';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
+/** A new kind of transfer also belongs in isStockTransfer (models/helpers.ts). */
 export abstract class StockTransfer extends Transfer {
   name?: string;
   date?: Date;
