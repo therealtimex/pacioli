@@ -219,6 +219,15 @@ test('the whole year end in one entry, as accountants book it', async (t) => {
       true,
     ],
     [
+      'the same straight to income',
+      [
+        ['1122', 'debit', 300],
+        ['131 Alpha', 'debit', 550],
+        ['515', 'credit', 850],
+      ],
+      true,
+    ],
+    [
       'a customer and a supplier',
       [
         ['131 Alpha', 'debit', 550],
