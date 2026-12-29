@@ -1438,6 +1438,36 @@ export default language({
       'Trong thuế GTGT đầu ra ở đây có {amount} trên các tài khoản cấp dưới của 33311 ({accounts}). Khoản này đã được tính: đừng cộng thêm lần nữa.',
     'vatReturn.below33311Old':
       'Các phiên bản Pacioli trước lần cập nhật không tính khoản này. Nếu bạn đã nộp tờ khai này mà không có khoản đó, hãy ghi nhận tờ khai đúng như đã nộp.',
+    'vatReturn.contractorTaxUnpaid':
+      '[24] có {amount} thuế GTGT nộp thay cho {names}, nhưng sổ sách chưa có khoản nộp số thuế này vào ngân sách. Không có chứng từ nộp thuế thì không được khấu trừ. Nếu bỏ số thuế này, [24] là {v24}, [25] là {v25} và [40] là {last}. Hãy nộp thuế và nhờ agent của bạn ghi khoản nộp trước khi nộp tờ khai, hoặc nhờ kế toán nộp tờ khai không có số thuế này và khấu trừ trên tờ khai của kỳ bạn nộp thuế.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      '[24] có {amount} thuế GTGT nộp thay cho {names}, nhưng sổ sách chưa có khoản nộp số thuế này vào ngân sách. Không có chứng từ nộp thuế thì không được khấu trừ. Nếu bỏ số thuế này, [24] là {v24}, [25] là {v25} và [43] là {last}. Hãy nộp thuế và nhờ agent của bạn ghi khoản nộp trước khi nộp tờ khai, hoặc nhờ kế toán nộp tờ khai không có số thuế này và khấu trừ trên tờ khai của kỳ bạn nộp thuế.',
+    'vatReturn.contractorTaxDay':
+      '{amount} của {names}, nộp ngày {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'Thuế GTGT nộp thay nhà thầu nước ngoài có trong [24] của tờ khai này, nhưng nộp vào ngân sách sau kỳ này: {list}. Theo cách chúng tôi hiểu luật, số thuế này được khấu trừ kể từ ngày nộp, tức là trên tờ khai của kỳ có ngày đó. Hãy hỏi kế toán một lần xem họ dùng tháng nào.',
+    'vatReturn.contractorTaxEarlier':
+      'Thuế GTGT nộp thay nhà thầu nước ngoài đã nộp vào ngân sách trong kỳ này: {list}. Pacioli tính số thuế này trên tờ khai của tháng bạn trả tiền cho nhà thầu. Tờ khai đó đã nộp có số thuế này? Vậy đừng cộng thêm vào đây, nếu không sẽ khấu trừ hai lần. Tờ khai đó đã nộp mà không có số thuế này? Vậy số thuế này chưa được khấu trừ: hãy nhờ kế toán đưa vào chỉ tiêu [24] của tờ khai này.',
+    'vatReturn.contractorTaxRead':
+      'Có khoản nộp ở đây không ghi tên nhà thầu: Pacioli hiểu theo sổ sách là của nhà thầu. Nếu khoản đó là thuế GTGT của chính bạn, hãy nhờ agent của bạn ghi tên nhà thầu vào đúng khoản nộp.',
+    'vatReturn.boughtBill':
+      '{name}, nhận hàng ngày {came}, hóa đơn ngày {billed}',
+    'vatReturn.boughtMore':
+      'và {count} hóa đơn khác',
+    'vatReturn.boughtHere':
+      'Hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT, nhưng hóa đơn ghi ngày sau đó: {list}. Tờ khai này có {vat} thuế GTGT của các hóa đơn đó. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtHereWhy':
+      'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
+    'vatReturn.boughtStill':
+      'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Kế toán đã xử lý rồi? Vậy không cần làm gì. Nếu chưa, hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtShow':
+      'Xem tất cả {count} hóa đơn',
+    'vatReturn.boughtHide':
+      'Ẩn các hóa đơn',
+    'vatReturn.boughtUndated':
+      '{name}, hóa đơn ngày {billed}',
+    'vatReturn.boughtMaybe':
+      '{count} hóa đơn với {vat} thuế GTGT ghi ngày không lâu sau {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT, và sổ sách không cho biết ngày nhận hàng hóa hay dịch vụ. Hãy xem giấy tờ giao nhận. Có hóa đơn nào nhận hàng trước ngày đó? Vậy hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.fctPaid':
       'Thuế GTGT nộp thay nhà thầu trong [24]: {amount}. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu đến hết kỳ này bạn chưa nộp, số thuế này có thể thuộc tờ khai kỳ sau. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.noticeCount':
@@ -1448,6 +1478,26 @@ export default language({
       'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
     'vatReturn.cutKept':
       'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai.',
+    'vatReturn.beforeDirect':
+      'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {names}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.beforeDirectMany':
+      'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {count} hóa đơn, tổng cộng {net} và thuế GTGT {vat}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.beforeDirectWhy':
+      'Theo cách chúng tôi hiểu luật, các hóa đơn này thuộc tờ khai này: các chỉ tiêu theo thuế suất của chúng sẽ tăng thêm các số tiền đó, kéo theo số thuế ở chỉ tiêu [40] tăng, hoặc số còn được khấu trừ ở chỉ tiêu [43] giảm. Không tờ khai 01/GTGT nào khác có chúng. Nếu đã nộp tờ khai này, hãy hỏi về tờ khai bổ sung. Nếu kế toán đưa chúng vào tờ khai này thì không được đưa vào tờ khai 04/GTGT nữa, nếu không sẽ bị tính thuế hai lần.',
+    'vatReturn.maybeBeforeDirect':
+      'Có hóa đơn nào sau đây được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? {names}. Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Trong {count} hóa đơn này, có hóa đơn nào được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'Sổ sách không ghi ngày giao hàng. Theo cách chúng tôi hiểu luật, thuế GTGT của hàng giao trước khi chuyển thuộc tờ khai của kỳ giao hàng.',
+    'vatReturn.beforeDeduction':
+      'Đã giao hàng khi còn áp dụng phương pháp trực tiếp, lập hóa đơn trong kỳ này: {names}. Tờ khai này có thuế GTGT của chúng, {vat}. Hãy hỏi kế toán trước khi nộp và đừng tự thay đổi gì.',
+    'vatReturn.beforeDeductionMany':
+      'Đã giao hàng khi còn áp dụng phương pháp trực tiếp, lập hóa đơn trong kỳ này: {count} hóa đơn. Tờ khai này có thuế GTGT của chúng, {vat}. Hãy hỏi kế toán trước khi nộp và đừng tự thay đổi gì.',
+    'vatReturn.beforeDeductionWhy':
+      'Theo cách chúng tôi hiểu luật, chúng thuộc tờ khai 04/GTGT cuối cùng, tính theo tỷ lệ % trên doanh thu.',
+    'vatReturn.acrossBoth':
+      'giao ngày {delivered}, hóa đơn ngày {invoiced}: {net} và thuế GTGT {vat}',
     'vatReturn.invoicedLater':
       'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm ({names}). Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
     'vatReturn.deliveredEarlier':
@@ -6329,22 +6379,21 @@ export default language({
     'pitReturn.nonResident': 'Không cư trú',
     'pitReturn.ledgerTitle': 'Đối chiếu sổ cái ({account})',
     'pitReturn.ledgerTotals': 'Đã khấu trừ trên sổ: {ledger}; khai ở [{line}]: {declared}.',
-    'pitReturn.col.month': 'Tháng lương',
+    'pitReturn.col.month': 'Tháng trả lương',
     'pitReturn.col.fromRuns': 'Theo bảng lương',
-    'pitReturn.ledger.late': 'Ghi sổ sau tháng lương',
-    'pitReturn.ledger.otherQuarter': 'Ghi sổ trong quý này cho lương của quý khác (loại ra)',
+    'pitReturn.ledger.late': 'Ghi sổ sau tháng trả lương',
+    'pitReturn.ledger.otherQuarter': 'Ghi sổ trong quý này cho lương trả ở quý khác (loại ra)',
     'pitReturn.ledger.differences': 'Không phải khấu trừ cũng không phải nộp thuế, hoặc thuế trả lại cho nhân viên',
     'pitReturn.ledger.payments': 'Nộp thuế (loại ra)',
-    'pitReturn.ledger.withheld': 'lương {month}, ghi sổ {date}: {amount}',
+    'pitReturn.ledger.withheld': 'trả trong tháng {month}, ghi sổ {date}: {amount}',
     'pitReturn.ledger.paid': 'nộp {date}: {amount}',
     'pitReturn.ledger.difference': '{date}: {amount}',
-    'pitReturn.issue.PIT_POSTED_LATE': 'Một số khoản khấu trừ được ghi sổ sau tháng lương: tờ khai tính chúng vào tháng lương. Kế toán xác nhận tháng chi trả.',
-    'pitReturn.issue.PIT_OTHER_QUARTER': 'Một số bút toán ghi trong quý này thuộc lương của quý khác, nên bị loại ra.',
+    'pitReturn.issue.PIT_POSTED_LATE': 'Một số khoản khấu trừ được ghi sổ sau tháng trả lương: tờ khai tính chúng vào tháng trả lương.',
+    'pitReturn.issue.PIT_OTHER_QUARTER': 'Một số bút toán ghi trong quý này là của lương trả ở quý khác, nên bị loại ra.',
     'pitReturn.issue.LEDGER_DIFFERS': 'Sổ cái khác với bảng lương ở một số tháng, hoặc có bút toán khác trên tài khoản này.',
     'pitReturn.issue.PAYROLL_OLDER_RULES': 'Các tháng sau được trình bày đúng như đã ghi sổ: {months}. Phiên bản Pacioli trước đã tính theo quy định hết hiệu lực, và tờ khai cần số thuế thực tế đã khấu trừ. Hãy giữ nguyên các bút toán đã ghi sổ. Nếu bảo hiểm còn thiếu mà bạn chưa nộp, hãy nộp ngay: có thể bị tính lãi chậm nộp. Trợ lý có thể cho bạn biết số đúng; hãy hỏi kế toán cách xử lý phần chênh lệch.',
     'pitReturn.issue.PAYROLL_RULES_DIFFER': 'Phiên bản Pacioli trước đã tính các tháng sau theo quy định hết hiệu lực: {months}. Sổ sách không cho biết chắc số thuế và bảo hiểm nào đã khấu trừ, nên ở đây là số theo quy định hiện nay. Hãy đối chiếu các bút toán lương trước khi nộp tờ khai.',
     'pitReturn.issue.PAYROLL_PAID_TOGETHER': 'Trong các tháng sau, cùng một người được trả lương qua nhiều bảng lương, và mỗi bảng lương đều giảm trừ gia cảnh: {months}. Thuế đã bị khấu trừ thiếu, và tờ khai này cho thấy số thuế đã khấu trừ ít hơn số phải khấu trừ. Hãy giữ nguyên các bút toán đã ghi sổ và đừng nộp tờ khai trước khi kế toán cho biết cách xử lý phần thuế còn thiếu.',
-    'pitReturn.issue.PAYROLL_DAY_MISSING': 'Có người ở trong nhiều bảng lương mà chưa có ngày trả. Nếu các bảng lương đó được trả trong cùng một tháng sau đây, thuế TNCN phải tính chung: {months}. Tờ khai này chưa tính như vậy. Hãy báo cho trợ lý trước khi nộp tờ khai. Nếu được trả trong các tháng khác nhau thì ở đây không thiếu gì.',
     'pitReturn.issue.PAYROLL_DEDUCTION_ONCE': 'Trong các tháng sau, có người được trả lương qua nhiều bảng lương: {months}. Tờ khai này chỉ tính giảm trừ gia cảnh của họ một lần. Theo cách tính của Pacioli, không thiếu thuế.',
     'payrollMonth.already.title': 'Tháng này đã có bút toán lương',
     'payrollMonth.already.posted': '{month}: {entry} đã ghi sổ.',
@@ -6381,18 +6430,36 @@ export default language({
     'payrollMonth.older.tax.high': 'thuế khấu trừ thừa {amount}',
     'payrollMonth.older.next': 'Đừng duyệt. Hãy nhờ trợ lý hủy bản nháp và tính lại tháng này.',
     'pitReturn.choosePeriod': 'Kỳ tính thuế',
-    'pitReturn.monthsUsed': 'Bảng lương đã dùng: tháng {months}.',
-    'pitReturn.monthsLeft': 'Các tháng khác bạn đã dán ({months}) không thuộc kỳ {period} nên không được tính.',
+    'pitReturn.monthsUsed': 'Các tháng có trả lương: {months}.',
+    'pitReturn.monthsLeft': 'Lương tháng {months} bạn đã dán không được trả trong kỳ {period} nên không được tính.',
+    'pitReturn.payday': 'Các khoản lương này được trả khi nào?',
+    'pitReturn.payday.lines': 'Mỗi dòng có ngày trả riêng',
+    'pitReturn.payday.same': 'Trong chính tháng lương',
+    'pitReturn.payday.next': 'Trong tháng sau tháng lương',
+    'pitReturn.payday.day': 'Ngày (1–31)',
+    'pitReturn.payday.help': 'Thuế TNCN thuộc quý của ngày trả lương: lương tháng 12 trả trong tháng 1 tính vào năm mới. Câu trả lời ở đây dùng cho mọi dòng không có ngày trả riêng; 31 là ngày cuối của bất kỳ tháng nào.',
+    'pitReturn.runCol.paidOn': 'Ngày trả',
+    'pitReturn.runColWhat.paidOn': 'Ngày trả lương: 2026-11-05 hoặc 5/11/2026. Để trống nếu câu trả lời ở trên đúng cho dòng này.',
+    'pitReturn.problem.paidOn': '“{value}” không phải là ngày: hãy ghi như 2026-11-05 hoặc 5/11/2026.',
+    'pitReturn.problem.noDay': 'Hãy cho biết lương tháng {months} được trả khi nào: ở trên cho mọi dòng, hoặc trong cột “Ngày trả”. Thuế thuộc quý của ngày đó.',
+    'pitReturn.refused.noDay': 'Pacioli cần biết ngày trả của từng khoản lương: thuế thuộc quý của ngày đó.',
+    'pitReturn.salaries': 'Gồm lương: {list}.',
+    'pitReturn.salaryPaid': '{month} (trả ngày {date})',
+    'pitReturn.issue.PIT_PAYMENT_DAY_UNKNOWN': 'Pacioli không biết lương trong các bút toán này được trả ngày nào, nên tính theo tháng lương. Nếu lương được trả trong tháng khác, hãy cho trợ lý AI của bạn biết ngày trả.',
+    'pitReturn.issue.PIT_PAYMENT_DAYS_DIFFER': 'Các bút toán này có nhiều tháng trả khác nhau. Hãy kiểm tra từng bút toán được trả trong tháng nào.',
+    'pitReturn.issue.PIT_FILED_BY_PERIOD': 'Tờ khai này có khoản lương được trả ở quý sau tháng lương của nó. Trước phiên bản 0.4.87, Pacioli tính khoản đó vào quý trước. Tờ khai bạn đã nộp cho quý đó có khoản lương này không? Đừng bỏ nó ra khỏi đây: hãy đưa cả hai tờ khai cho kế toán, người quyết định có khai bổ sung cho quý trước hay không. Cũng hãy kiểm tra xem tờ khai đó có khoản lương trả trong tháng đầu quý chưa.',
+    'pitReturn.issue.PIT_TWELVE_DEDUCTIONS': 'Trong năm đã trả lương của hơn mười hai tháng. Một năm có tối đa mười hai lần giảm trừ gia cảnh, nên tháng cũ nhất không được giảm trừ ở đây.',
+    'pitReturn.issue.PIT_FEWER_DEDUCTIONS': 'Có người được giảm trừ ít hơn 12 tháng ở đây. Khi quyết toán năm, giảm trừ cho bản thân có thể tính đủ 12 tháng: hãy hỏi kế toán.',
     'pitReturn.nothingToCheck': 'Không có điểm nào cần xem lại.',
     'pitReturn.goLedger': 'Xem phần đối chiếu sổ cái',
-    'pitReturn.problem.otherMonths': 'Không có dòng nào thuộc kỳ {period}: các dòng này là của tháng {months}.',
+    'pitReturn.problem.otherMonths': 'Không có khoản lương nào được trả trong kỳ {period}: các dòng này là lương tháng {months}.',
     'pitReturn.problem.residency': '{code} được ghi khác nhau về tình trạng cư trú ở dòng này và dòng {line}. Hãy ghi giống nhau ở mọi dòng.',
     'pitReturn.refused.tooLarge': 'Bảng lương này vượt quá mức Pacioli đọc được trong một lần (1 MB, khoảng 800 người lao động cho cả năm). Chưa có gì được đọc. Các quý vẫn dùng được: chọn một quý thì chỉ các tháng của quý đó được gửi.',
-    'pitReturn.issue.PIT_OTHER_YEAR': 'Một số bút toán ghi trong năm này thuộc lương của năm khác, nên bị loại ra.',
+    'pitReturn.issue.PIT_OTHER_YEAR': 'Một số bút toán ghi trong năm này là của lương trả ở năm khác, nên bị loại ra.',
     'pitYear.period': 'Năm từ {from} đến {to}, bằng {currency}.',
-    'pitYear.monthsMissing': 'Không có bảng lương của tháng {months}.',
+    'pitYear.monthsMissing': 'Các tháng không trả lương: {months}.',
     'pitYear.check.missing': 'Bạn chưa nhập bảng lương của tháng {months}. Nếu có trả lương trong các tháng đó, hãy nhập thêm: thiếu chúng thì đây chưa phải là số liệu của cả năm.',
-    'pitReturn.check.missing': 'Bạn chưa nhập bảng lương của tháng {months}. Nếu có trả lương trong các tháng đó, hãy nhập thêm: thiếu chúng thì đây chưa phải là số liệu của cả quý.',
+    'pitReturn.check.missing': 'Bạn chưa nhập khoản lương nào được trả trong tháng {months}. Nếu có trả lương trong các tháng đó, hãy nhập thêm: thiếu chúng thì đây chưa phải là số liệu của cả quý.',
     'pitYear.check.quarters': 'Số đã nộp tờ khai khác với bảng lương ở {quarters}. Hãy kiểm tra bảng lương, hoặc hỏi kế toán xem có cần khai bổ sung cho quý đó không.',
     'pitYear.goPayroll': 'Đến bảng lương',
     'pitYear.goQuarters': 'Xem bốn quý',

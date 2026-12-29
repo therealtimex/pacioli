@@ -29,6 +29,7 @@
  * - Gamma, named with no CIT line: undecided, no figures;
  * - Delta, a USD supplier not named: listed as a possible contractor.
  */
+import { paydayOf } from '../payroll/paymentDay';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -112,6 +113,7 @@ const NN01 = {
 };
 const runOf = (period: string, employees: Any[] = [NV001, NV002, NN01]) => ({
   period,
+  payrollDate: paydayOf(period, { day: 31, of: 'same' }),
   region: 'I',
   employees,
 });
@@ -289,7 +291,11 @@ test('get_pit_finalisation 2026: Part I, the annex by code, ties to 3335 and the
   );
   t.equal(r.ledger.withheld, '30120000.00');
   t.equal(r.ledger.paymentsLeftOut.length, 1, 'the payment left out');
-  t.deepEqual(r.issues, [], 'no issue');
+  t.deepEqual(
+    r.issues.map((i: Any) => i.code),
+    ['PIT_FEWER_DEDUCTIONS'],
+    'four months of pay: the yearly settlement can give twelve'
+  );
   t.ok(
     r.partII && /08\/UQ-QTT-TNCN/.test(r.partII.why),
     'Part II says what it needs'
@@ -374,7 +380,7 @@ test('get_pit_finalisation: refusals in words', async (t) => {
   });
   t.equal(outside?.code, 'VALIDATION_ERROR');
   t.ok(
-    JSON.stringify(outside?.details).includes('is not a month of 2026'),
+    JSON.stringify(outside?.details).includes('belongs to 2027'),
     'a run outside the year'
   );
 

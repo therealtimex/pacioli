@@ -175,6 +175,7 @@ test('the returns carry their date', async (t) => {
   const runs = [
     {
       period: '2026-10',
+      payrollDate: '2026-10-31',
       region: 'I',
       employees: [{ code: 'NV001', grossPay: '40000000', dependants: 0 }],
     },

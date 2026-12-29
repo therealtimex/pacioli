@@ -197,6 +197,7 @@ test('shipped in February, invoiced in March, at 10 %', async (t) => {
   t.deepEqual(feb.salesAcross.invoicedLater, {
     count: 1,
     vat: feb.salesAcross.invoicedLater.sales[0].vat,
+    net: feb.salesAcross.invoicedLater.sales[0].net,
     currency: 'VND',
     sales: [
       {
@@ -205,6 +206,7 @@ test('shipped in February, invoiced in March, at 10 %', async (t) => {
         invoiceDate: '2027-03-05',
         delivered: '2027-02-27',
         vat: feb.salesAcross.invoicedLater.sales[0].vat,
+        net: feb.salesAcross.invoicedLater.sales[0].net,
       },
     ],
   });

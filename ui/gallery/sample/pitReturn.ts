@@ -32,6 +32,11 @@ export const PIT_RETURN_Q3: PitReturn = {
     note: 'A Saturday or Sunday is already moved to Monday here …',
   },
   currency: 'VND',
+  salaries: [
+    { period: '2026-06', paidOn: '2026-07-05' },
+    { period: '2026-07', paidOn: '2026-08-05' },
+    { period: '2026-08', paidOn: '2026-09-05' },
+  ],
   indicators: [
     count('15', 'Tổng số người lao động', 3),
     count('16', 'Trong đó: Cá nhân cư trú có hợp đồng lao động', 2),

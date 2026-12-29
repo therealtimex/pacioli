@@ -45,6 +45,8 @@ const NV001 = { code: 'NV001', grossPay: '40000000', dependants: 0 };
 const NV002 = { code: 'NV002', grossPay: '15000000', dependants: 0 };
 const runOf = (period: string) => ({
   period,
+  // Paid within its own month.
+  payrollDate: `${period}-28`,
   region: 'I',
   employees: [NV001, NV002],
 });

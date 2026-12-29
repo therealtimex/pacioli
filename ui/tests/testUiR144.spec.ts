@@ -306,6 +306,9 @@ function settingsMocks(
 /* 1. r143's follow-ups                                                */
 /* ------------------------------------------------------------------ */
 
+/** Issue 446: these salaries were paid on their month's last day. */
+const LAST_DAY = { day: 31, of: 'same' as const };
+
 test('ui r144 1a: F01: the source link in the line’s cell, under its name; no column of its own', async (t) => {
   asOwner('en');
   const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
@@ -474,7 +477,9 @@ test('ui r144 1e: a PIT heading "Employee" is not the code: the code column is "
       'Sample\tNV001\t7\t15000000\t0',
     ].join('\n'),
     '2026-Q3',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     [r.problems, r.runs[0]?.employees[0]?.code],
@@ -486,7 +491,9 @@ test('ui r144 1e: a PIT heading "Employee" is not the code: the code column is "
       '\n'
     ),
     '2026-Q3',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     names.problems.map((x) => [x.key, x.params?.columns]),
@@ -654,7 +661,10 @@ function returnMocks(calls: Any[], answer: (q: Any) => Any = () => null) {
       calls.push([name, q]);
       if (name === 'accounts') return CHART;
       if (name === 'cit-return-choices')
-        return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
+        return {
+          citReturnChoices: null,
+          cooperativeRevenueMethodAttested: false,
+        };
       const out = answer(q);
       if (out instanceof Error) throw out;
       const s = await import('../gallery/sample/citReturn');
@@ -1278,7 +1288,10 @@ test('ui r144 3a: [B4] leaves out 821, the CIT expense, and its sub-accounts (Pr
         calls.push([name, q]);
         if (name === 'accounts') return CHART_821;
         if (name === 'cit-return-choices')
-          return { citReturnChoices: null, cooperativeRevenueMethodAttested: false };
+          return {
+            citReturnChoices: null,
+            cooperativeRevenueMethodAttested: false,
+          };
         const s = await import('../gallery/sample/citReturn');
         return { citReturn: s.CIT_RETURN_PAYABLE };
       },

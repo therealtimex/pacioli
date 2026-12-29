@@ -667,6 +667,42 @@ export const VAT_RETURN_CONTRACTORS_PAID: VatReturn = {
   issues: [],
 };
 
+/** Issue 226: when that VAT was paid. Made-up names. */
+const taxDay = (day: string, amount: string, entry: string) => ({
+  ...{ parties: ['Northwind Ltd'], amount, day, entry, isRead: false },
+});
+export const VAT_RETURN_TAX_UNPAID: VatReturn = {
+  ...VAT_RETURN_CONTRACTORS_PAID,
+  fctInput: {
+    taxDays: {
+      unpaid: {
+        parties: ['Northwind Ltd'],
+        amount: '1400000.00',
+        without: {
+          '24': '3600000.00',
+          '25': '3600000.00',
+          '40': '5300000.00',
+          '43': '0.00',
+        },
+      },
+      later: [taxDay('2026-11-12', '600000.00', 'JV-1012')],
+      message: 'for the agent',
+    },
+  },
+};
+export const VAT_RETURN_TAX_DAYS: VatReturn = {
+  ...VAT_RETURN_CONTRACTORS_PAID,
+  fctInput: {
+    taxDays: {
+      later: [
+        { ...taxDay('2026-11-12', '2000000.00', 'JV-1012'), isRead: true },
+      ],
+      earlier: [taxDay('2026-10-14', '900000.00', 'JV-1003')],
+      message: 'for the agent',
+    },
+  },
+};
+
 /** Issue 403: VAT paid at customs, which the return leaves out. */
 const customs = (
   words: Record<'en' | 'vi' | 'pl', string>,

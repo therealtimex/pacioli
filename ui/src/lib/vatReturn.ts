@@ -243,20 +243,35 @@ export interface SaleAcross {
   /** The last day some of it was delivered: in the period, or before it. */
   delivered: string;
   vat: string;
+  /** Before tax (issue 336). */
+  net: string;
 }
 export interface SalesAcross {
   count: number;
   vat: string;
+  net: string;
   currency: string;
   /** At most 50. */
   sales: SaleAcross[];
 }
+/** Issue 450: agent-tools/boughtBeforeDeduction.ts. */
+export type BoughtBeforeDeduction =
+  import('../../../agent-tools/viewTypes').BoughtBeforeDeduction;
+/** Issue 226: agent-tools/contractorTaxDays.ts. */
+export type ContractorTaxDays =
+  import('../../../agent-tools/viewTypes').ContractorTaxDays;
 export type GoodsNotInvoiced =
   import('../../../agent-tools/viewTypes').GoodsNotInvoiced;
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
   invoicedLater?: SalesAcross;
+  /** Issue 336: delivered before the change to the direct method. */
+  beforeDirect?: SalesAcross;
+  /** The same as a question: the books don't know the day. */
+  maybeBeforeDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
+  /** Delivered before the change from the direct method. */
+  beforeDeduction?: SalesAcross;
   notInvoiced?: GoodsNotInvoiced;
   /** For the agent, in English. */
   message: string;
@@ -368,6 +383,10 @@ export interface VatReturn extends VatFctPart {
   };
   /** Issue 258: sales of two periods, and goods without an invoice. */
   salesAcross?: SalesAcrossPeriods;
+  /** Issue 450: goods from before the deduction method, billed after it. */
+  boughtBefore?: BoughtBeforeDeduction;
+  /** Issue 226: when the contractors' VAT in [24] was paid. */
+  fctInput?: { taxDays?: ContractorTaxDays } | null;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
   /** `nothingBefore`: no return before it that could be recorded (419). */
   notFilled: NotFilled[];

@@ -39,9 +39,9 @@ export interface TaxLedgerRow {
   amount: string;
   side: 'debit' | 'credit';
   against?: string[];
-  /** The payroll month it counts in, and how that month was found. */
+  /** The month it counts in (of payment, issue 446), and how it was found. */
   month?: string;
-  monthFrom?: 'payrollPeriod' | 'postingDate';
+  monthFrom?: 'paymentDay' | 'payrollPeriod' | 'postingDate';
   postedIn?: string;
   kind?: string;
   why?: string;
@@ -58,6 +58,12 @@ export interface TaxLedgerRow {
   takenBack?: { name: string; date: string; amount: string }[];
 }
 
+export interface PitSalary {
+  /** YYYY-MM. */
+  period: string;
+  paidOn: string;
+}
+
 export interface PitReturn {
   preview: string;
   form: string;
@@ -69,6 +75,8 @@ export interface PitReturn {
   /** issue 109 F: when the form and its tax are due. */
   deadline: TaxDeadline | null;
   currency: string;
+  /** Issue 446: whose months' salaries these are, and when they were paid. */
+  salaries?: PitSalary[];
   indicators: PitIndicator[];
   notFilled: { ids: string[]; why: string }[];
   people: {
@@ -119,6 +127,7 @@ export interface PitReturn {
 export interface PitRun {
   journalEntry?: string;
   period: string;
+  payrollDate: string;
   region: Region;
   employees: {
     code: string;
@@ -246,6 +255,7 @@ export const RUN_COLUMNS = [
   'insuranceSalary',
   'taxExemptPay',
   'resident',
+  'paidOn',
 ] as const;
 type Column = typeof RUN_COLUMNS[number] | 'journalEntry';
 const REQUIRED: readonly Column[] = ['month', 'code', 'grossPay', 'dependants'];
@@ -269,6 +279,13 @@ const MORE_HEADINGS: Record<Column, string[]> = {
   insuranceSalary: ['insurance base', 'lương bảo hiểm', 'lương đóng bhxh'],
   taxExemptPay: ['tax exempt', 'thu nhập miễn thuế', 'lương miễn thuế'],
   resident: ['cư trú?', 'rezydencja'],
+  paidOn: [
+    'payment date',
+    'pay date',
+    'ngày trả',
+    'ngày chi trả',
+    'data wypłaty',
+  ],
   journalEntry: [
     'payroll journal entry',
     'bút toán lương',
@@ -352,16 +369,47 @@ export function wholeDong(v: string, digits = 15): string | null {
 }
 const dong = (v: string) => wholeDong(v, 15);
 
+/** One answer for every line without a day: its month, or the one after it. */
+export interface Payday {
+  day: number;
+  of: 'same' | 'next';
+}
+/** 31 is the last day of any month, as the server reads it. */
+export function paydayOf(month: string, { day, of }: Payday): string {
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + (of === 'next' ? 1 : 0), 0));
+  const on = Math.min(day, last.getUTCDate());
+  return `${last.toISOString().slice(0, 8)}${String(on).padStart(2, '0')}`;
+}
+
+/** "2026-11-05", or "5/11/2026" as Vietnam and Poland write it; else null. */
+export function dayWritten(v: string): string | null {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  const own = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v);
+  const [y, m, d] = iso ? iso.slice(1) : own ? own.slice(1).reverse() : [];
+  if (!y) return null;
+  const day = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day
+    ? day
+    : null;
+}
+
 const YES = new Set(['', 'yes', 'y', 'true', '1', 'có', 'co', 'tak']);
 const NO = new Set(['no', 'n', 'false', '0', 'không', 'khong', 'nie']);
+
+const monthsApart = (month: string, day: string) =>
+  (Number(month.slice(0, 4)) - Number(day.slice(0, 4))) * 12 +
+  Number(month.slice(5)) -
+  Number(day.slice(5, 7));
 
 /** The pasted runs as the page sends them, with the months they are for. */
 export interface ParsedRuns {
   runs: PitRun[];
   problems: RunProblem[];
-  /** The period's months with payroll, in order. */
+  /** The period's months in which pay was paid, in order. */
   used: string[];
-  /** For a quarter: the year's other months in the text, left out. */
+  /** Months whose pay was paid outside the period, left out. */
   left: string[];
 }
 
@@ -370,16 +418,19 @@ export interface ParsedRuns {
  * pasted from a spreadsheet (tabs) or a CSV (commas or semicolons), with a
  * header naming the columns (RUN_COLUMNS, in any order; others ignored).
  * `month` is "YYYY-MM" or the month's number. Returns the runs, or the
- * problems found (nothing is sent then). A quarter leaves out the lines of
- * the year's other months (Product/UX 14 S2-1: a whole year pasted once
- * serves its quarters too) and names those months; another year's month is
- * still a problem.
+ * problems found (nothing is sent then).
+ *
+ * Issue 446: a line belongs to the period in which it was paid: the day in its
+ * own column, else by `payday`, the one answer for all; without either it is a
+ * problem. Lines paid outside the period are left out and their months named
+ * (Product/UX 14 S2-1: a whole year pasted once serves its quarters too).
  */
 export function parseRuns(
   text: string,
   quarter: string,
   region: Region | '',
-  missingRunIndexes: number[] = []
+  missingRunIndexes: number[] = [],
+  payday: Payday | null = null
 ): ParsedRuns {
   const problems: RunProblem[] = [];
   if (!region) problems.push({ line: 0, key: 'pitReturn.problem.region' });
@@ -410,8 +461,8 @@ export function parseRuns(
   }
   const months = periodMonths(quarter);
   const year = quarter.slice(0, 4);
-  const yearMonths = periodMonths(year);
   const left = new Set<string>();
+  const noDay = new Set<string>();
   const residency = new Map<string, { line: number; resident: boolean }>();
   const groups = new Map<string, PitRun>();
   const sourceLines = new Map<PitRun, { line: number; code: string }[]>();
@@ -421,22 +472,49 @@ export function parseRuns(
     const say = (key: string, params: Record<string, string> = {}) =>
       problems.push({ line: n, key, params });
     const m = get('month');
-    const month = /^\d{4}-\d{2}$/.test(m)
-      ? m
-      : /^\d{1,2}$/.test(m)
-      ? `${year}-${m.padStart(2, '0')}`
-      : '';
-    if (yearMonths.includes(month) && !months.includes(month)) {
-      left.add(month);
+    const typed = get('paidOn');
+    const given = typed ? dayWritten(typed) : null;
+    if (typed && !given) {
+      say('pitReturn.problem.paidOn', { value: typed.slice(0, 40) });
       continue;
     }
-    if (!months.includes(month)) {
+    const paidFor = (x: string) => given ?? (payday && paydayOf(x, payday));
+    const isPaidHere = (x: string) =>
+      months.includes((paidFor(x) ?? x).slice(0, 7));
+    // Only its number: the year in which it was paid here. "12" on the first
+    // quarter's return is last December.
+    const byNumber = (n: string) => {
+      const its = [0, -1, 1].map((k) => `${Number(year) + k}-${n}`);
+      const near = its
+        .filter((x) => given && Math.abs(monthsApart(x, given)) <= 6)
+        .shift();
+      return near ?? its.find(isPaidHere) ?? its[0];
+    };
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(m)
+      ? m
+      : /^(0?[1-9]|1[0-2])$/.test(m)
+      ? byNumber(m.padStart(2, '0'))
+      : '';
+    const paidOn = month && paidFor(month);
+    // The year's own months, and those near it: a sheet can run into the next.
+    const near = (day: string) =>
+      monthsApart(`${year}-01`, day) <= 3 &&
+      monthsApart(`${year}-12`, day) >= -3;
+    if (!month || !(near(month) || near(paidOn || month))) {
       say('pitReturn.problem.month', {
         month: m,
         quarter,
         example: months[0],
         number: String(Number(months[0].slice(5))),
       });
+      continue;
+    }
+    if (!paidOn) {
+      noDay.add(month);
+      continue;
+    }
+    if (!isPaidHere(month)) {
+      left.add(month);
       continue;
     }
     const code = get('code');
@@ -481,9 +559,10 @@ export function parseRuns(
       say('pitReturn.problem.journalEntry');
       continue;
     }
-    const groupKey = `${month}\u0000${journalEntry}`;
+    const groupKey = `${month}\u0000${paidOn}\u0000${journalEntry}`;
     const group = groups.get(groupKey) ?? {
       period: month,
+      payrollDate: paidOn,
       region: region as Region,
       employees: [],
       ...(journalEntry ? { journalEntry } : {}),
@@ -508,6 +587,12 @@ export function parseRuns(
     ]);
     groups.set(groupKey, group);
   }
+  if (noDay.size)
+    problems.push({
+      line: 0,
+      key: 'pitReturn.problem.noDay',
+      params: { months: [...noDay].sort().join(', ') },
+    });
   if (!problems.length && !groups.size)
     problems.push(
       left.size
@@ -521,6 +606,7 @@ export function parseRuns(
   const runs = [...groups.values()].sort(
     (a, b) =>
       a.period.localeCompare(b.period) ||
+      a.payrollDate.localeCompare(b.payrollDate) ||
       (a.journalEntry ?? '').localeCompare(b.journalEntry ?? '')
   );
   if (at.has('journalEntry'))
@@ -537,7 +623,7 @@ export function parseRuns(
   return {
     runs: problems.length ? [] : runs,
     problems,
-    used: [...new Set(runs.map((x) => x.period))],
+    used: [...new Set(runs.map((x) => x.payrollDate.slice(0, 7)))].sort(),
     left: [...left].sort(),
   };
 }
@@ -555,6 +641,8 @@ export function runsTemplate(quarter: string, foreignBooks = false): string {
       '',
       '',
       'yes',
+      // The month's last day, to be corrected.
+      paydayOf(m, { day: 31, of: 'same' }),
       ...(foreignBooks ? [''] : []),
     ]),
   ];
@@ -565,6 +653,7 @@ export function runsTemplate(quarter: string, foreignBooks = false): string {
 export const PIT_RETURN_REFUSALS: Record<string, string> = {
   PIT_RETURN_FORM_NOT_VERIFIED: 'pitReturn.refused.beforeForm',
   PIT_RETURN_QUARTERLY_ONLY: 'pitReturn.refused.quarterly',
+  PIT_PAYMENT_DAY_REQUIRED: 'pitReturn.refused.noDay',
   PIT_PAYROLL_ENTRY_REQUIRED: 'pitReturn.refused.entryRequired',
   PIT_PAYROLL_ENTRY_INVALID: 'pitReturn.refused.entryInvalid',
   VND_RATE_MISSING: 'vatReturn.refused.missingRates',
@@ -647,6 +736,20 @@ export interface PitCheck {
   /** Entries that part doesn't name itself. */
   entries?: string[];
 }
+/** "Salaries in it: 2026-11 (paid 5 Dec 2026), …": whose they are, and when. */
+export const salariesText = (
+  salaries: PitSalary[],
+  t: Words,
+  day: (d: string) => string
+) =>
+  t('pitReturn.salaries', {
+    list: salaries
+      .map((x) =>
+        t('pitReturn.salaryPaid', { month: x.period, date: day(x.paidOn) })
+      )
+      .join(', '),
+  });
+
 /** These the ledger's part already lists entry by entry. */
 const LISTED = [
   'PIT_POSTED_LATE',

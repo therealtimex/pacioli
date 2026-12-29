@@ -5812,6 +5812,55 @@ export interface BudgetApprovalFacts {
   baseSuperseded: { base: string; by: string | null } | null;
 }
 
+/**
+ * Issue 450: bills dated after the change to the deduction method, for what
+ * came before it. `sales` are the bills, `delivered` the day the goods came,
+ * `vat` and `net` of that part. In none of the figures.
+ */
+export interface BoughtBeforeDeduction {
+  /** The first day on the deduction method. */
+  since: string;
+  /** Billed in this period: their VAT is on this return. */
+  here?: SalesAcross;
+  /** Billed before it; `vat`: what [22] can have of theirs, by the books. */
+  still?: SalesAcross;
+  /** Billed soon after the change; the books don't say when it came. */
+  maybe?: {
+    count: number;
+    vat: string;
+    currency: string;
+    /** All of them, as in the other two lists. */
+    bills: { name: string; party: string; invoiceDate: string; vat: string }[];
+  };
+  /** For the agent, in English. */
+  message: string;
+}
+
+/** Issue 226: a payment of VAT that was withheld for foreign contractors. */
+export interface ContractorTaxDay {
+  parties: string[];
+  amount: string;
+  day: string;
+  entry: string;
+  /** The payment names no contractor: theirs as Pacioli reads the books. */
+  isRead: boolean;
+}
+/** When the contractors' VAT was paid to the State; in none of the figures. */
+export interface ContractorTaxDays {
+  /** On this return, and not paid by the books; the figures without it. */
+  unpaid?: {
+    parties: string[];
+    amount: string;
+    without: { '24': string; '25': string; '40': string; '43': string };
+  };
+  /** On this return, paid after its period. */
+  later?: ContractorTaxDay[];
+  /** On an earlier return, paid in this period. */
+  earlier?: ContractorTaxDay[];
+  /** For the agent, in English. */
+  message: string;
+}
+
 /** Issue 258: a sale delivered in one VAT period and invoiced in another. */
 export interface SaleAcross {
   name: string;
@@ -5820,10 +5869,13 @@ export interface SaleAcross {
   /** The last day some of it was delivered: in the period, or before it. */
   delivered: string;
   vat: string;
+  /** Before tax, in the currency of `vat` (issue 336). */
+  net: string;
 }
 export interface SalesAcross {
   count: number;
   vat: string;
+  net: string;
   currency: string;
   /** At most 50. */
   sales: SaleAcross[];
@@ -5859,7 +5911,16 @@ export interface SmallRests {
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
   invoicedLater?: SalesAcross;
+  /**
+   * Issue 336: delivered in the period, while the company deducted VAT, and
+   * invoiced when it paid VAT on revenue: on no return of this form.
+   */
+  beforeDirect?: SalesAcross;
+  /** The same as a question: nobody said when these were delivered. */
+  maybeBeforeDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
+  /** Delivered while VAT was on revenue, invoiced in the period. */
+  beforeDeduction?: SalesAcross;
   notInvoiced?: GoodsNotInvoiced;
   message: string;
 }

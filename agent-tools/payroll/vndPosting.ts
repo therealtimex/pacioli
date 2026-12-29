@@ -212,7 +212,9 @@ export async function pitRunsInBooks(
         ...(drafts.has(ref.referenceName) ? { draft: true } : {}),
       });
     }
-    byMonth.set(r.run.period, (byMonth.get(r.run.period) ?? ZERO) + converted);
+    // Issue 446: the month in which it is paid.
+    const month = r.run.payrollDate.slice(0, 7);
+    byMonth.set(month, (byMonth.get(month) ?? ZERO) + converted);
   }
   return {
     byMonth,

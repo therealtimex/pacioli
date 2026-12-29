@@ -46,6 +46,7 @@ async function refused(
 }
 const A = {
   period: '2026-07',
+  payrollDate: '2026-07-31',
   region: 'I',
   employees: [{ code: 'NV001', grossPay: '40000000', dependants: 0 }],
 };
@@ -336,11 +337,17 @@ test('quarter and annual PIT forms stay VND, while two July runs reconcile in US
     t.equal(answer.ledger.currency, 'USD');
     t.equal(answer.ledger.withheld, '300.16');
     t.equal(answer.ledger.ties, true);
-    t.equal(
-      answer.ledger.months.find((m: Any) => m.month === '2026-07').fromRuns,
-      '300.16'
+    // Issue 446: one was paid in July, the other on 3 August.
+    t.deepEqual(
+      answer.ledger.months
+        .filter((m: Any) => m.fromRuns !== '0.00')
+        .map((m: Any) => [m.month, m.fromRuns, m.ledger]),
+      [
+        ['2026-07', '60.16', '60.16'],
+        ['2026-08', '240.00', '240.00'],
+      ]
     );
-    t.equal(answer.ledger.latePostings[0].name, names[1]);
+    t.deepEqual(answer.ledger.latePostings, []);
     t.equal(answer.ledger.rateSources.length, 2);
   }
   t.notOk('currency' in vndQuarter.ledger, 'VND books keep their answer shape');
@@ -355,7 +362,7 @@ test('PIT references must exist, be unique and belong to the payroll period; zer
       { ...A, journalEntry: names[0] },
       { ...B, journalEntry: names[0] },
     ],
-    [{ ...A, period: '2026-09', journalEntry: names[0] }],
+    [{ ...A, period: '2026-09', payrollDate: '2026-09-30', journalEntry: names[0] }],
   ]) {
     const error = await refused('get_pit_return', {
       period: '2026-Q3',
@@ -368,6 +375,7 @@ test('PIT references must exist, be unique and belong to the payroll period; zer
     runs: [
       {
         period: '2026-10',
+        payrollDate: '2026-10-31',
         region: 'I',
         employees: [{ code: 'NV003', grossPay: '10000000', dependants: 0 }],
       },
@@ -400,7 +408,7 @@ test('a PIT rate reference must record withholding, not just share the payroll m
   });
   const error = await refused('get_pit_return', {
     period: '2026-Q3',
-    runs: [{ ...A, period: '2026-09', journalEntry: draft.name }],
+    runs: [{ ...A, period: '2026-09', payrollDate: '2026-09-30', journalEntry: draft.name }],
   });
   t.equal(error.code, 'VALIDATION_ERROR');
   t.match(error.message, /has no tax withheld/);
@@ -422,6 +430,7 @@ test('one missing-rate refusal collects all supplied payroll entries, even draft
   const inputRuns = missing.map((journalEntry, i) => ({
     ...A,
     period: '2026-09',
+    payrollDate: '2026-09-30',
     journalEntry,
     employees: [{ ...A.employees[0], code: `NV00${i + 4}` }],
   }));

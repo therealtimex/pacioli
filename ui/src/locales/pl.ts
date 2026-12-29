@@ -1675,6 +1675,36 @@ export default language({
       '{amount} VAT od sprzedaży w tej deklaracji jest na kontach podrzędnych konta 33311 ({accounts}). Jest już policzony: nie dodawaj go drugi raz.',
     'vatReturn.below33311Old':
       'Wersje Pacioli sprzed aktualizacji go pomijały. Jeśli ta deklaracja została złożona bez niego, zapisz ją tak, jak została złożona.',
+    'vatReturn.contractorTaxUnpaid':
+      'W [24] jest {amount} VAT potrąconego za {names}, a w księgach nie ma jego wpłaty do budżetu państwa. Bez dowodu wpłaty nie można go odliczyć. Bez niego [24] wyniesie {v24}, [25] {v25}, a [40] {last}. Zapłać podatek i poproś agenta o wpisanie wpłaty przed złożeniem deklaracji albo poproś księgowego, aby złożył ją bez tej kwoty i odliczył ją w deklaracji za okres, w którym zapłacisz podatek.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      'W [24] jest {amount} VAT potrąconego za {names}, a w księgach nie ma jego wpłaty do budżetu państwa. Bez dowodu wpłaty nie można go odliczyć. Bez niego [24] wyniesie {v24}, [25] {v25}, a [43] {last}. Zapłać podatek i poproś agenta o wpisanie wpłaty przed złożeniem deklaracji albo poproś księgowego, aby złożył ją bez tej kwoty i odliczył ją w deklaracji za okres, w którym zapłacisz podatek.',
+    'vatReturn.contractorTaxDay':
+      '{amount} za {names}, wpłata {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'VAT potrącony za zagranicznych wykonawców, który jest tutaj w [24], ale wpłacono go do budżetu państwa po tym okresie: {list}. Tak jak rozumiemy przepisy, można go odliczyć od dnia wpłaty, czyli w deklaracji za okres, w którym jest ten dzień. Zapytaj księgowego raz, który miesiąc stosuje.',
+    'vatReturn.contractorTaxEarlier':
+      'VAT potrącony za zagranicznych wykonawców, wpłacony do budżetu państwa w tym okresie: {list}. Pacioli liczy go w deklaracji za miesiąc, w którym zapłacono wykonawcy. Czy tamta deklaracja została złożona z tą kwotą? Wtedy nie dodawaj jej tutaj, bo zostanie odliczona dwa razy. Czy została złożona bez niej? Wtedy ta kwota nie jest jeszcze odliczona: poproś księgowego o wpisanie jej w [24] tej deklaracji.',
+    'vatReturn.contractorTaxRead':
+      'Jedna z wpłat nie wskazuje wykonawcy: Pacioli przypisuje ją wykonawcom na podstawie ksiąg. Jeśli dotyczyła własnego VAT firmy, poproś agenta o wskazanie wykonawcy przy właściwej wpłacie.',
+    'vatReturn.boughtBill':
+      '{name}, dostawa {came}, faktura z {billed}',
+    'vatReturn.boughtMore':
+      'i jeszcze {count}',
+    'vatReturn.boughtHere':
+      'Towary, które przyszły przed {since}, czyli przed początkiem odliczania VAT, na fakturach z datą po tym dniu: {list}. W tej deklaracji jest {vat} ich VAT. Tak jak rozumiemy przepisy, nie można go odliczyć. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.boughtHereWhy':
+      'Przepisy pozwalają na to przy zakupach powstałych po zmianie metody. Rozumiemy to jako dzień dostawy; przepisy tego nie mówią. Jeśli księgowy się zgadza, poprawia się dwie rzeczy: tę deklarację i konto 1331. Jeśli VAT zostanie na 1331, późniejsza deklaracja i tak go odliczy. Nie zmieniaj daty faktury i nie usuwaj z niej VAT. Nie wpisuj go w [37]: ta pozycja dotyczy VAT z wcześniejszych okresów. Nie księguj go na konto zapasów zapisem w dzienniku.',
+    'vatReturn.boughtStill':
+      'W [22] może być {vat} VAT od towarów, które przyszły przed {since}, czyli przed początkiem odliczania VAT: {list}. Tak jak rozumiemy przepisy, nie można go odliczyć. Czy księgowy już się tym zajął? Wtedy nie trzeba nic robić. Jeśli nie, zapytaj go przed złożeniem.',
+    'vatReturn.boughtShow':
+      'Pokaż wszystkie faktury ({count})',
+    'vatReturn.boughtHide':
+      'Ukryj faktury',
+    'vatReturn.boughtUndated':
+      '{name}, faktura z {billed}',
+    'vatReturn.boughtMaybe':
+      'Faktury z datą niedługo po {since}, czyli po początku odliczania VAT: {count}, razem {vat} VAT. Księgi nie mówią, kiedy przyszły towary lub usługi. Sprawdź dokumenty dostawy. Czy coś przyszło przed tym dniem? Wtedy zapytaj księgowego przed złożeniem.',
     'vatReturn.fctPaid':
       'VAT zagranicznych wykonawców w [24]: {amount}. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli do końca tego okresu nie został wpłacony, może należeć do późniejszej deklaracji. Zapytaj księgowego przed złożeniem.',
     'vatReturn.noticeCount':
@@ -1685,6 +1715,26 @@ export default language({
       'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
     'vatReturn.cutKept':
       'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji.',
+    'vatReturn.beforeDirect':
+      'Dostarczone w tym okresie, a zafakturowane po przejściu na metodę bezpośrednią: {names}. Ta deklaracja ich nie liczy. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.beforeDirectMany':
+      'Dostarczone w tym okresie, a zafakturowane po przejściu na metodę bezpośrednią: {count}, razem {net} i VAT {vat}. Ta deklaracja ich nie liczy. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.beforeDirectWhy':
+      'Tak jak rozumiemy przepisy, należą do tej deklaracji: pozycje ich stawki byłyby wyższe o te kwoty, a przez to wyższy podatek w [40] albo niższa nadwyżka w [43]. Nie ma ich żadna inna deklaracja 01/GTGT. Jeśli ta deklaracja jest już złożona, zapytaj o uzupełniającą. Jeśli księgowy ujmie je w tej deklaracji, nie mogą być w 04/GTGT, bo byłyby opodatkowane dwa razy.',
+    'vatReturn.maybeBeforeDirect':
+      'Czy coś z tego dostarczono przed przejściem na metodę bezpośrednią {since}? {names}. VAT wynosi razem {vat}. Jeśli tak, zapytaj księgowego przed złożeniem.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Czy coś z tych sprzedaży ({count}) dostarczono przed przejściem na metodę bezpośrednią {since}? VAT wynosi razem {vat}. Jeśli tak, zapytaj księgowego przed złożeniem.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'Księgi nie podają dnia dostawy. Tak jak rozumiemy przepisy, VAT od towarów dostarczonych przed zmianą należy do deklaracji za dzień dostawy.',
+    'vatReturn.beforeDeduction':
+      'Dostarczone w czasie metody bezpośredniej, a zafakturowane w tym okresie: {names}. Ta deklaracja ma ich VAT, {vat}. Zapytaj księgowego przed złożeniem i nic na razie nie zmieniaj.',
+    'vatReturn.beforeDeductionMany':
+      'Dostarczone w czasie metody bezpośredniej, a zafakturowane w tym okresie: {count}. Ta deklaracja ma ich VAT, {vat}. Zapytaj księgowego przed złożeniem i nic na razie nie zmieniaj.',
+    'vatReturn.beforeDeductionWhy':
+      'Tak jak rozumiemy przepisy, należą do ostatniej deklaracji 04/GTGT, według procentu od przychodu.',
+    'vatReturn.acrossBoth':
+      'dostarczone {delivered}, zafakturowane {invoiced}: {net} i VAT {vat}',
     'vatReturn.invoicedLater':
       'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} po odjęciu faktur korygujących ({names}). Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
     'vatReturn.deliveredEarlier':
@@ -6885,22 +6935,21 @@ export default language({
     'pitReturn.nonResident': 'Nierezydent',
     'pitReturn.ledgerTitle': 'Wobec księgi ({account})',
     'pitReturn.ledgerTotals': 'Pobrane w księdze: {ledger}; zadeklarowane w [{line}]: {declared}.',
-    'pitReturn.col.month': 'Miesiąc płac',
+    'pitReturn.col.month': 'Miesiąc wypłaty',
     'pitReturn.col.fromRuns': 'Z list płac',
-    'pitReturn.ledger.late': 'Zaksięgowane po swoim miesiącu płac',
-    'pitReturn.ledger.otherQuarter': 'Zaksięgowane w tym kwartale za płace innego kwartału (pominięte)',
+    'pitReturn.ledger.late': 'Zaksięgowane po miesiącu wypłaty',
+    'pitReturn.ledger.otherQuarter': 'Zaksięgowane w tym kwartale za wypłaty z innego kwartału (pominięte)',
     'pitReturn.ledger.differences': 'Ani pobór, ani zapłata, albo podatek zwrócony pracownikom',
     'pitReturn.ledger.payments': 'Zapłaty podatku (pominięte)',
-    'pitReturn.ledger.withheld': 'płace {month}, zaksięgowane {date}: {amount}',
+    'pitReturn.ledger.withheld': 'wypłata w {month}, zaksięgowano {date}: {amount}',
     'pitReturn.ledger.paid': 'zapłacone {date}: {amount}',
     'pitReturn.ledger.difference': '{date}: {amount}',
-    'pitReturn.issue.PIT_POSTED_LATE': 'Część poborów zaksięgowano po ich miesiącu płac: deklaracja liczy je w miesiącu płac. Księgowy potwierdza miesiąc wypłaty.',
-    'pitReturn.issue.PIT_OTHER_QUARTER': 'Część zapisów z tego kwartału dotyczy płac innego kwartału, więc są pominięte.',
+    'pitReturn.issue.PIT_POSTED_LATE': 'Część poborów zaksięgowano po miesiącu wypłaty: deklaracja liczy je w miesiącu wypłaty.',
+    'pitReturn.issue.PIT_OTHER_QUARTER': 'Część zapisów z tego kwartału dotyczy wynagrodzeń wypłaconych w innym kwartale, więc są pominięte.',
     'pitReturn.issue.LEDGER_DIFFERS': 'Księga różni się od list płac w niektórych miesiącach albo ma na koncie inne zapisy.',
     'pitReturn.issue.PAYROLL_OLDER_RULES': 'Te miesiące są pokazane tak, jak je zaksięgowano: {months}. Wcześniejszy Pacioli policzył je według przepisów, które już nie obowiązywały, a deklaracja wymaga podatku faktycznie pobranego. Zostaw zaksięgowane zapisy bez zmian. Jeśli brakuje składek, a jeszcze ich nie dopłacono, zapłać od razu: mogą być naliczone odsetki. Właściwe kwoty poda agent; zapytaj księgowego, jak rozliczyć różnicę.',
     'pitReturn.issue.PAYROLL_RULES_DIFFER': 'Wcześniejszy Pacioli policzył te miesiące według przepisów, które już nie obowiązywały: {months}. Z ksiąg nie wynika, które kwoty pobrano i potrącono, więc pokazano kwoty według obecnych przepisów. Porównaj zapisy płac przed złożeniem deklaracji.',
     'pitReturn.issue.PAYROLL_PAID_TOGETHER': 'W tych miesiącach te same osoby otrzymały wypłatę z więcej niż jednej listy płac, a każda zastosowała ich odliczenie rodzinne: {months}. Pobrano za mało podatku, a ten formularz pokazuje mniej podatku pobranego niż należało pobrać. Pozostaw zaksięgowane zapisy bez zmian i nie składaj go, zanim księgowy powie, jak rozliczyć brakujący podatek.',
-    'pitReturn.issue.PAYROLL_DAY_MISSING': 'Te same osoby są na więcej niż jednej liście płac, a brakuje dnia wypłaty. Jeśli obie wypłacono w jednym z tych miesięcy, podatek trzeba policzyć łącznie: {months}. Ten formularz tego nie robi. Powiedz o tym agentowi przed złożeniem. Jeśli wypłacono je w różnych miesiącach, niczego tu nie brakuje.',
     'pitReturn.issue.PAYROLL_DEDUCTION_ONCE': 'W tych miesiącach niektóre osoby otrzymały wypłatę z więcej niż jednej listy płac: {months}. Ten formularz liczy ich odliczenie rodzinne raz. Według obliczeń Pacioli podatku nie brakuje.',
     'payrollMonth.already.title': 'Ten miesiąc ma już zapis płac',
     'payrollMonth.already.posted': '{month}: {entry} jest zaksięgowany.',
@@ -6937,18 +6986,36 @@ export default language({
     'payrollMonth.older.tax.high': 'pobrany podatek jest za wysoki o {amount}',
     'payrollMonth.older.next': 'Nie zatwierdzaj. Niech agent usunie szkic i policzy ten miesiąc od nowa.',
     'pitReturn.choosePeriod': 'Okres',
-    'pitReturn.monthsUsed': 'Miesiące z listami płac: {months}.',
-    'pitReturn.monthsLeft': 'Pozostałe wklejone miesiące ({months}) nie należą do {period}, więc je pominięto.',
+    'pitReturn.monthsUsed': 'Miesiące, w których wypłacono wynagrodzenia: {months}.',
+    'pitReturn.monthsLeft': 'Wklejonych wynagrodzeń za {months} nie wypłacono w {period}, więc je pominięto.',
+    'pitReturn.payday': 'Kiedy wypłacono te wynagrodzenia?',
+    'pitReturn.payday.lines': 'Każdy wiersz ma swój dzień',
+    'pitReturn.payday.same': 'W miesiącu pracy',
+    'pitReturn.payday.next': 'W miesiącu po miesiącu pracy',
+    'pitReturn.payday.day': 'Dzień (1–31)',
+    'pitReturn.payday.help': 'Podatek należy do kwartału, w którym wypłacono wynagrodzenie: pensja za grudzień wypłacona w styczniu liczy się w nowym roku. Odpowiedź tutaj dotyczy wszystkich wierszy bez własnego dnia; 31 to ostatni dzień każdego miesiąca.',
+    'pitReturn.runCol.paidOn': 'Data wypłaty',
+    'pitReturn.runColWhat.paidOn': 'Dzień wypłaty: 2026-11-05 albo 5/11/2026. Puste, gdy odpowiedź powyżej jest dobra dla tego wiersza.',
+    'pitReturn.problem.paidOn': '„{value}” to nie data: wpisz ją jako 2026-11-05 albo 5/11/2026.',
+    'pitReturn.problem.noDay': 'Podaj, kiedy wypłacono wynagrodzenia za {months}: powyżej dla wszystkich wierszy albo w kolumnie „Data wypłaty”. Podatek należy do kwartału tego dnia.',
+    'pitReturn.refused.noDay': 'Pacioli potrzebuje dnia wypłaty każdego wynagrodzenia: podatek należy do kwartału tego dnia.',
+    'pitReturn.salaries': 'Wynagrodzenia: {list}.',
+    'pitReturn.salaryPaid': '{month} (wypłata {date})',
+    'pitReturn.issue.PIT_PAYMENT_DAY_UNKNOWN': 'Pacioli nie wie, którego dnia wypłacono wynagrodzenia z tych zapisów, więc liczy je według miesiąca, którego dotyczą. Jeśli wypłata była w innym miesiącu, podaj ten dzień swojemu agentowi.',
+    'pitReturn.issue.PIT_PAYMENT_DAYS_DIFFER': 'Dla tych zapisów podano różne miesiące wypłaty. Sprawdź, w którym miesiącu wypłacono każdy z nich.',
+    'pitReturn.issue.PIT_FILED_BY_PERIOD': 'Ta deklaracja ma wynagrodzenie wypłacone w kwartale późniejszym niż jego miesiąc. Przed wersją 0.4.87 Pacioli liczyło je we wcześniejszym kwartale. Czy złożona deklaracja za tamten kwartał je zawiera? Nie usuwaj go tutaj: pokaż obie deklaracje księgowemu, który zdecyduje o korekcie za wcześniejszy kwartał. Sprawdź też, czy tamta deklaracja ma wynagrodzenie wypłacone w jej pierwszym miesiącu.',
+    'pitReturn.issue.PIT_TWELVE_DEDUCTIONS': 'W roku wypłacono wynagrodzenia za więcej niż dwanaście miesięcy. W roku jest najwyżej dwanaście odliczeń rodzinnych, więc najstarszy miesiąc nie ma tu żadnego.',
+    'pitReturn.issue.PIT_FEWER_DEDUCTIONS': 'Ktoś ma tu odliczenia za mniej niż 12 miesięcy. W rozliczeniu rocznym odliczenie na siebie może być za wszystkie 12: zapytaj księgowego.',
     'pitReturn.nothingToCheck': 'Nic tu nie wymaga sprawdzenia.',
     'pitReturn.goLedger': 'Zobacz księgę',
-    'pitReturn.problem.otherMonths': 'Żaden z tych wierszy nie dotyczy {period}: są za miesiące {months}.',
+    'pitReturn.problem.otherMonths': 'Żadnego z tych wynagrodzeń nie wypłacono w {period}: są za miesiące {months}.',
     'pitReturn.problem.residency': '{code} ma inną rezydencję tutaj niż w wierszu {line}. Podaj tę samą odpowiedź w każdym wierszu.',
     'pitReturn.refused.tooLarge': 'To więcej list płac, niż Pacioli może odczytać naraz (1 MB, około 800 pracowników za cały rok). Niczego nie odczytano. Kwartały nadal działają: po wybraniu jednego wysyłane są tylko jego miesiące.',
-    'pitReturn.issue.PIT_OTHER_YEAR': 'Część zapisów z tego roku dotyczy płac innego roku, więc są pominięte.',
+    'pitReturn.issue.PIT_OTHER_YEAR': 'Część zapisów z tego roku dotyczy wynagrodzeń wypłaconych w innym roku, więc są pominięte.',
     'pitYear.period': 'Rok od {from} do {to}, w {currency}.',
-    'pitYear.monthsMissing': 'Miesiące bez list płac: {months}.',
+    'pitYear.monthsMissing': 'Miesiące bez wypłat: {months}.',
     'pitYear.check.missing': 'Miesiące, za które nie podano list płac: {months}. Jeśli ktoś dostał wtedy wypłatę, dodaj je: bez nich to nie są dane za cały rok.',
-    'pitReturn.check.missing': 'Miesiące, za które nie podano list płac: {months}. Jeśli ktoś dostał wtedy wypłatę, dodaj je: bez nich to nie są dane za cały kwartał.',
+    'pitReturn.check.missing': 'Nie podano wynagrodzeń wypłaconych w miesiącach: {months}. Jeśli ktoś dostał wtedy wypłatę, dodaj ją: bez niej to nie są dane za cały kwartał.',
     'pitYear.check.quarters': 'To, co złożono, różni się od list płac za {quarters}. Sprawdź listy płac albo zapytaj księgowego, czy kwartał wymaga korekty.',
     'pitYear.goPayroll': 'Przejdź do list płac',
     'pitYear.goQuarters': 'Zobacz cztery kwartały',

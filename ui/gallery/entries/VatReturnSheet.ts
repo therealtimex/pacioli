@@ -13,6 +13,8 @@ import {
   VAT_RETURN_CONTRACTORS_LATE,
   VAT_RETURN_CONTRACTORS_NOT_NAMED,
   VAT_RETURN_CONTRACTORS_PAID,
+  VAT_RETURN_TAX_DAYS,
+  VAT_RETURN_TAX_UNPAID,
   VAT_RETURN_FILED_HIGHER,
   VAT_RETURN_FILED_LATER,
   VAT_RETURN_IMPORTS,
@@ -49,9 +51,17 @@ const LONG_RETURN: VatReturn = {
 const across = (name: string, invoiceDate: string, vat: string) => ({
   count: 1,
   vat,
+  net: `${Number(vat) * 10}.00`,
   currency: 'VND',
   sales: [
-    { name, party: 'Khách Mẫu B', invoiceDate, delivered: '2026-10-30', vat },
+    {
+      name,
+      party: 'Khách Mẫu B',
+      invoiceDate,
+      delivered: '2026-10-30',
+      vat,
+      net: `${Number(vat) * 10}.00`,
+    },
   ],
 });
 
@@ -136,6 +146,21 @@ export default defineEntry({
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           sheet(VAT_RETURN_CONTRACTORS_PAID)
+        ),
+    },
+    {
+      id: 'contractors-tax-unpaid',
+      kind: 'other',
+      label: 'Contractors’ VAT in [24] that the books haven’t paid (issue 226)',
+      render: () => sheet(VAT_RETURN_TAX_UNPAID),
+    },
+    {
+      id: 'contractors-tax-days',
+      kind: 'other',
+      label: 'Paid in another period than it is deducted in, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          sheet(VAT_RETURN_TAX_DAYS)
         ),
     },
     {

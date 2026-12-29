@@ -29,6 +29,7 @@
 import { returnDeadline } from '../returnDeadline';
 import { parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, validationError } from '../errors';
+import { paidOnSpec, paydaySpec } from '../payroll/paymentDay';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { requireVietnam } from './payroll';
@@ -64,7 +65,7 @@ const input = s.object({
     min: 1,
     max: 120,
     description:
-      'The year’s payroll runs, each as calculate_vn_payroll takes it (period YYYY-MM inside the year, region, employees with anonymous codes, `resident` false for a non-resident). Recalculated here; the same code in two runs is the same person.',
+      'The payroll runs PAID in the year, each as calculate_vn_payroll takes it (period YYYY-MM; payrollDate, the day of payment, which has to be in the year; region, employees with anonymous codes, `resident` false for a non-resident). Recalculated here; the same code in two runs is the same person.',
   }),
   filedQuarters: s.optional(
     s.array(
@@ -82,6 +83,8 @@ const input = s.object({
       }
     )
   ),
+  payday: paydaySpec,
+  paidOn: paidOnSpec,
   pitAccount: s.optional(
     s.string({
       max: 40,
@@ -95,7 +98,7 @@ export const getPitFinalisationTool: ReadTool = {
   name: 'get_pit_finalisation',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the employer’s annual finalisation of personal income tax withheld from wages, 05/QTT-TNCN with its annex 05-1/BK-QTT-TNCN (Circular 89/2026/TT-BTC forms), for a calendar `year` from 2026. Read-only, from the year’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from; [21] residents with a family deduction; [22]=[23]+[24] taxable income; [30]=[31]+[32] taxable income of those withheld from (basis "secondary"); [33]=[34]+[35] tax withheld. `notFilled` names what the books don’t tell ([20], [25], [26]–[29], [36], and Part II [37]–[45]: `partII` says what it needs). `annex`: 05-1’s rows for residents by anonymous code (never a name: [07]–[09] are left to the accountant) with [12] taxable income, [15] dependants, [16] family deduction, [18] insurance, [20] assessable income, [21] tax withheld, and the totals by code [26]–[35]. `quarters`: each quarter’s tax from the runs (Q3 on is get_pit_return’s [42]), against `filedQuarters` when given (issue QUARTER_DIFFERS). `ledger` ties each month’s tax to 3335 as get_pit_return does (LEDGER_DIFFERS, PIT_POSTED_LATE, PIT_OTHER_YEAR). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the runs, annual annex and filed-quarter amounts remain VND. On foreign-currency books each nonzero-tax run needs journalEntry; the ledger check uses that entry’s own VND rate and the books currency, refusing all missing rates together and naming changed histories; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason PIT_FINALISATION_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the employer’s annual finalisation of personal income tax withheld from wages, 05/QTT-TNCN with its annex 05-1/BK-QTT-TNCN (Circular 89/2026/TT-BTC forms), for a calendar `year` from 2026. Read-only, from the year’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. Issue 446: a run belongs to the year in which it was PAID (`payrollDate`), as in get_pit_return, and a person has at most twelve monthly deductions (PIT_TWELVE_DEDUCTIONS; fewer: PIT_FEWER_DEDUCTIONS). `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from; [21] residents with a family deduction; [22]=[23]+[24] taxable income; [30]=[31]+[32] taxable income of those withheld from (basis "secondary"); [33]=[34]+[35] tax withheld. `notFilled` names what the books don’t tell ([20], [25], [26]–[29], [36], and Part II [37]–[45]: `partII` says what it needs). `annex`: 05-1’s rows for residents by anonymous code (never a name: [07]–[09] are left to the accountant) with [12] taxable income, [15] dependants, [16] family deduction, [18] insurance, [20] assessable income, [21] tax withheld, and the totals by code [26]–[35]. `quarters`: each quarter’s tax from the runs (Q3 on is get_pit_return’s [42]), against `filedQuarters` when given (issue QUARTER_DIFFERS). `ledger` ties each month’s tax to 3335 as get_pit_return does (LEDGER_DIFFERS, PIT_POSTED_LATE, PIT_OTHER_YEAR). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the runs, annual annex and filed-quarter amounts remain VND. On foreign-currency books each nonzero-tax run needs journalEntry; the ledger check uses that entry’s own VND rate and the books currency, refusing all missing rates together and naming changed histories; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason PIT_FINALISATION_FORM_NOT_VERIFIED.',
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
@@ -120,6 +123,7 @@ export const getPitFinalisationTool: ReadTool = {
       issues,
       runs: calculatedRuns,
       told,
+      salaries,
     } = await collectRuns(
       fyo,
       args.runs,
@@ -127,7 +131,8 @@ export const getPitFinalisationTool: ReadTool = {
       toDate,
       String(year),
       'year',
-      args.pitAccount
+      args.pitAccount,
+      args.payday
     );
     const filed = new Map<string, Units>();
     for (const [i, q] of (args.filedQuarters ?? []).entries()) {
@@ -320,6 +325,7 @@ export const getPitFinalisationTool: ReadTool = {
       months,
       byMonth,
       runs: calculatedRuns,
+      paidOn: args.paidOn,
       periodLabel: String(year),
       otherCode: 'PIT_OTHER_YEAR',
       otherWord: 'year',
@@ -354,6 +360,7 @@ export const getPitFinalisationTool: ReadTool = {
       // issue 109 F: the form and any tax left, the same day.
       deadline: await returnDeadline(ctx.fyo, 'finalisation', toDate),
       currency: 'VND',
+      salaries,
       indicators,
       notFilled,
       partII,

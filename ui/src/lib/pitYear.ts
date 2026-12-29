@@ -9,7 +9,12 @@
 import { toUnits, unitsToString } from './money';
 import { csvCell } from './vatReturn';
 import { monthsShort, periodMonths, wholeDong } from './pitReturn';
-import type { PitIndicator, PitReturn, TaxLedgerRow } from './pitReturn';
+import type {
+  PitIndicator,
+  PitReturn,
+  PitSalary,
+  TaxLedgerRow,
+} from './pitReturn';
 import type { TaxDeadline } from './taxDue';
 
 /** The annex's columns the payroll fills, by the form's numbers. */
@@ -50,6 +55,8 @@ export interface PitYear {
   toDate: string;
   deadline: TaxDeadline | null;
   currency: string;
+  /** Issue 446: whose months' salaries these are, and when they were paid. */
+  salaries?: PitSalary[];
   indicators: PitIndicator[];
   notFilled: { ids: string[]; why: string }[];
   annex: {

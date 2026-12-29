@@ -8,7 +8,8 @@ import type { Fyo } from 'fyo';
 import type { HeldTaxRow } from 'models/baseModels/Invoice/heldTaxRows';
 import { FilingStretch, filingPeriods } from 'models/taxFilingChoices';
 import { ModelNameEnum } from 'models/types';
-import { TaxMove, TaxParts, above, least, taxParts } from './contractorTaxPaid';
+import { PartyMove, WithheldVat, withheldPaid } from './contractorTaxDays';
+import { TaxParts, above, least, taxParts } from './contractorTaxPaid';
 import { parseUnits, Units, ZERO } from './decimal';
 import { ledgerDateToISO } from './money';
 
@@ -119,6 +120,15 @@ export function contractorDocuments(
 ) {
   let found: Promise<Map<string, ContractorDocument>> | null = null;
   let own: Promise<Set<string>> | null = null;
+  /** Issue 226: whose VAT it is, and what it gives them (credit less debit). */
+  const theirParties = new Map<string, Set<string>>();
+  const given = new Map<string, Units>();
+  const links = new Map<string, string[]>();
+  const partiesOfKey = (key: string) => {
+    const its = theirParties.get(key) ?? new Set<string>();
+    theirParties.set(key, its);
+    return its;
+  };
   const isOwn = async (doc: { schemaName: string; name: string }) =>
     doc.schemaName === ModelNameEnum.JournalEntry &&
     (await (own ??= ownVatEntries(fyo, output))).has(doc.name);
@@ -134,11 +144,20 @@ export function contractorDocuments(
       ).map((a) => a.name)
     );
     for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-      fields: ['account', 'party', 'referenceType', 'referenceName'],
+      fields: [
+        'account',
+        'party',
+        'referenceType',
+        'referenceName',
+        'debit',
+        'credit',
+      ],
       filters: { party: ['in', [...parties]], reverted: false },
     })) as {
       account: string;
       party: string;
+      debit: unknown;
+      credit: unknown;
       referenceType: string;
       referenceName: string;
     }[]) {
@@ -146,6 +165,8 @@ export function contractorDocuments(
       const key = keyOf(r.referenceType, r.referenceName);
       if (await isOwn({ schemaName: r.referenceType, name: r.referenceName }))
         continue;
+      partiesOfKey(key).add(r.party);
+      given.set(key, (given.get(key) ?? ZERO) + u(r.credit) - u(r.debit));
       const ownBill =
         r.referenceType === ModelNameEnum.PurchaseInvoice && noVat.has(r.party);
       if (kinds.get(key) !== 'theirs')
@@ -159,8 +180,13 @@ export function contractorDocuments(
     })) as { parent: string; linkedType: string; linkedName: string }[]) {
       const kind = kinds.get(keyOf(l.linkedType, l.linkedName));
       const key = keyOf(ModelNameEnum.JournalEntry, l.parent);
+      if (kind) links.set(key, [...(links.get(key) ?? []), l.linkedName]);
       if (kind && !kinds.has(key) && linked.get(key) !== 'theirs')
         linked.set(key, kind);
+      if (kind && !kinds.has(key))
+        theirParties
+          .get(keyOf(l.linkedType, l.linkedName))
+          ?.forEach((p) => partiesOfKey(key).add(p));
     }
     for (const [key, kind] of linked) kinds.set(key, kind);
     return kinds;
@@ -169,6 +195,15 @@ export function contractorDocuments(
     of: async (doc: { schemaName: string; name: string }) =>
       (await (found ??= read())).get(keyOf(doc.schemaName, doc.name)) ?? null,
     isOwn,
+    /** After `of`: the contractors on it, or on what it is linked to. */
+    partiesOf: (doc: { schemaName: string; name: string }) =>
+      [...(theirParties.get(keyOf(doc.schemaName, doc.name)) ?? [])].sort(),
+    /** After `of`: the names of their documents that it is linked to. */
+    linksOf: (doc: { schemaName: string; name: string }) =>
+      links.get(keyOf(doc.schemaName, doc.name)) ?? [],
+    /** After `of`: whether it adds to what a contractor is owed. */
+    givesBack: (doc: { schemaName: string; name: string }) =>
+      (given.get(keyOf(doc.schemaName, doc.name)) ?? ZERO) > ZERO,
   };
 }
 
@@ -233,6 +268,8 @@ export interface ContractorVat {
   parts: TaxParts;
   /** The books have VAT of theirs, also after the last day that is read. */
   any: boolean;
+  /** Issue 226: what was withheld, with the days on which it was paid. */
+  withheld: () => WithheldVat[];
 }
 
 /**
@@ -298,11 +335,14 @@ export async function contractorVat(
 
   const theirs: { date: string; amount: Units }[] = [];
   const ownBills: { date: string; amount: Units }[] = [];
-  const moves: TaxMove[] = held
+  const moves: PartyMove[] = held
     .filter((r) => r.date < until)
-    .map((r) => ({ date: r.date, kind: 'own', amount: -u(r.amount) }));
+    .map((r) => ({
+      ...{ date: r.date, kind: 'own', amount: -u(r.amount), parties: [] },
+    }));
   for (const { to: date, vat } of notFiled)
-    if (date < until) moves.push({ date, kind: 'own', amount: -vat });
+    if (date < until)
+      moves.push({ date, kind: 'own', amount: -vat, parties: [] });
   let releases: Set<string> | null = null;
   let any = false;
   const read: { doc: LedgerVat; kind: ContractorDocument }[] = [];
@@ -326,7 +366,7 @@ export async function contractorVat(
     ? (await leftOut(until)).filter((b) => b.date < until).sort(byDate)
     : [];
   for (const b of left)
-    moves.push({ date: b.date, kind: 'own', amount: b.vat });
+    moves.push({ date: b.date, kind: 'own', amount: b.vat, parties: [] });
   /** Still on 1331 of that, and of the company's own input VAT. */
   let notDeducted = ZERO;
   let deducted = ZERO;
@@ -341,11 +381,20 @@ export async function contractorVat(
     if (kind === 'theirs' && doc.out !== ZERO) {
       own = -doc.in;
       theirs.push({ date, amount: doc.out });
+      const about = {
+        ...{ date, name, parties: documents.partiesOf(doc) },
+        links: documents.linksOf(doc),
+      };
       moves.push(
         // A debit note of their bill takes a withholding back: no payment.
         doc.out > ZERO || doc.schemaName === ModelNameEnum.PurchaseInvoice
-          ? { date, name, kind: 'withheld', amount: doc.out }
-          : { date, name, kind: 'named', amount: -doc.out }
+          ? { ...about, kind: 'withheld', amount: doc.out }
+          : {
+              ...about,
+              kind: 'named',
+              amount: -doc.out,
+              isTakenBack: documents.givesBack(doc),
+            }
       );
     }
     if (doc.schemaName === 'JournalEntry' && doc.in < ZERO) {
@@ -358,7 +407,8 @@ export async function contractorVat(
         above(setOff - above(deducted))
       );
       own -= undone;
-      if (used > ZERO) moves.push({ date, kind: 'settled', amount: used });
+      if (used > ZERO)
+        moves.push({ date, kind: 'settled', amount: used, parties: [] });
       notDeducted -= undone + used;
       deducted += doc.in + undone + used;
     } else deducted += doc.in;
@@ -385,11 +435,12 @@ export async function contractorVat(
       const amount = -doc.out - offset;
       if (amount > ZERO && !releases.has(name)) {
         own += amount;
-        moves.push({ date, name, kind: 'unnamed', amount });
+        moves.push({ date, name, kind: 'unnamed', amount, parties: [] });
         unpaid.push({ date, amount: -amount });
       }
     }
-    if (own !== ZERO) moves.push({ date, kind: 'own', amount: own });
+    if (own !== ZERO)
+      moves.push({ date, kind: 'own', amount: own, parties: [] });
   }
   const parts = theirs.length
     ? taxParts(moves, periodStart)
@@ -416,5 +467,6 @@ export async function contractorVat(
     },
     parts,
     any,
+    withheld: () => withheldPaid(moves, parts),
   };
 }

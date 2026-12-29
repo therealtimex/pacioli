@@ -42,7 +42,14 @@ const RETURNS: [string, Record<string, unknown>, string][] = [
     'get_pit_return',
     {
       period: '2026-Q3',
-      runs: [{ period: '2026-07', region: 'I', employees: [EMPLOYEE] }],
+      runs: [
+        {
+          period: '2026-07',
+          payrollDate: '2026-07-31',
+          region: 'I',
+          employees: [EMPLOYEE],
+        },
+      ],
     },
     'The PIT return 05/KK-TNCN',
   ],
@@ -50,7 +57,14 @@ const RETURNS: [string, Record<string, unknown>, string][] = [
     'get_pit_finalisation',
     {
       year: 2026,
-      runs: [{ period: '2026-07', region: 'I', employees: [EMPLOYEE] }],
+      runs: [
+        {
+          period: '2026-07',
+          payrollDate: '2026-07-31',
+          region: 'I',
+          employees: [EMPLOYEE],
+        },
+      ],
     },
     'The PIT finalization 05/QTT-TNCN',
   ],
@@ -114,7 +128,12 @@ test('USD books: every Vietnamese return says it is in VND and gives nothing yet
 
 test('USD books: payroll calculation and zero-tax PIT stay in VND with a USD check', async (t) => {
   const employee = { ...EMPLOYEE, grossPay: '10000000' };
-  const run = { period: '2026-07', region: 'I', employees: [employee] };
+  const run = {
+    period: '2026-07',
+    payrollDate: '2026-07-31',
+    region: 'I',
+    employees: [employee],
+  };
   const payroll = (await invokeAgentTool(usd, 'calculate_vn_payroll', run))
     .result as Any;
   t.equal(payroll.currency, 'VND');

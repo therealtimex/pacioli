@@ -1400,6 +1400,7 @@ test('6e. r183: pit-return by POST: a viewer and a named approver read it; the r
     {
       period: '2026-07',
       region: 'I',
+      payrollDate: '2026-07-31',
       employees: [{ code: 'NV777', grossPay: '43219876', dependants: 1 }],
     },
   ];

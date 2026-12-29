@@ -5,6 +5,7 @@
  * bank and VAT views, paged agent actions, and nothing written by any
  * route. A synthetic Vietnamese company (shared rule 9: no real data).
  */
+import { paydayOf } from '../payroll/paymentDay';
 import fs from 'fs';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import os from 'os';
@@ -108,6 +109,7 @@ async function apiPost(
 const pitRuns = (n: number) =>
   ['2026-07', '2026-08', '2026-09'].map((period) => ({
     period,
+    payrollDate: paydayOf(period, { day: 31, of: 'same' }),
     region: 'I',
     employees: Array.from({ length: n }, (_, i) => ({
       code: `NV${String(i + 1).padStart(3, '0')}`,
@@ -901,6 +903,7 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
   const runs = [
     {
       period: '2026-08',
+      payrollDate: '2026-08-31',
       region: 'I',
       employees: [
         { code: 'NV001', grossPay: '40000000', dependants: 0 },

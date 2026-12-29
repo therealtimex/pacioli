@@ -24,6 +24,8 @@ const runOf = (period: string, employees: Any[] = [A, B], more: Any = {}) => ({
   ...{ period, region: 'I', employees },
   ...more,
 });
+/** Issue 446: each salary was paid on its month's last day. */
+const LAST = { day: 31, of: 'same' };
 const months = (...ms: number[]) =>
   ms.map((m) => `2026-${String(m).padStart(2, '0')}`);
 
@@ -58,7 +60,7 @@ async function entry(c: Company, date: string, lines: [string, number][]) {
   return name;
 }
 const quarter = (c: Company, runs: Any[], period = '2026-Q3') =>
-  c.read('get_pit_return', { period, runs });
+  c.read('get_pit_return', { period, runs, payday: LAST });
 const at = (r: Any, id: string) =>
   Number(r.indicators.find((i: Any) => i.id === id).value);
 const codes = (r: Any) => r.issues.map((i: Any) => i.code);
@@ -168,12 +170,17 @@ test('438: July to November posted by the older rules, December by these', async
 
   await posted(c, runOf('2026-12'));
   const year = await c.read('get_pit_finalisation', {
+    payday: LAST,
     year: 2026,
     runs: [...q3, ...q4, '2026-12'].map((m) => runOf(m)),
     filedQuarters: [{ quarter: '2026-Q3', taxWithheld: '13532400' }],
   });
   t.equal(at(year, '33'), 5 * 4510800 + 4438600, 'the year');
-  t.deepEqual(codes(year), ['PAYROLL_OLDER_RULES'], 'no quarter differs');
+  t.deepEqual(
+    codes(year),
+    ['PAYROLL_OLDER_RULES', 'PIT_FEWER_DEDUCTIONS'],
+    'no quarter differs'
+  );
   t.deepEqual(year.issues[0].months, [...q3, ...q4], 'December isn’t named');
   const [first] = year.annex.rows;
   t.deepEqual([first['18'], first['20'], first['21']].map(Number), [
@@ -194,14 +201,19 @@ test('438: July to November posted by the older rules, December by these', async
     ['3341', -72200 * 5],
   ]);
   const after = await c.read('get_pit_finalisation', {
+    payday: LAST,
     year: 2026,
     runs: [...q3, ...q4, '2026-12'].map((m) => runOf(m)),
   });
   t.equal(at(after, '33'), at(year, '33'));
   t.deepEqual(after.annex.rows, year.annex.rows);
-  t.deepEqual(codes(after), ['PAYROLL_OLDER_RULES', 'LEDGER_DIFFERS']);
-  t.ok(/to give it back to the employees/.test(after.issues[1].message));
-  t.notOk(/neither a withholding/.test(after.issues[1].message));
+  t.deepEqual(codes(after), [
+    'PAYROLL_OLDER_RULES',
+    'PIT_FEWER_DEDUCTIONS',
+    'LEDGER_DIFFERS',
+  ]);
+  t.ok(/to give it back to the employees/.test(after.issues[2].message));
+  t.notOk(/neither a withholding/.test(after.issues[2].message));
 
   const asked = await c.read('calculate_vn_payroll', runOf('2026-07'));
   t.equal(asked.totals.pit, '4438600', 'asked again: these rules');
@@ -275,6 +287,7 @@ test('438: tax and insurance are compared apart', async (t) => {
     await posted(two, runOf('2026-12', [C])),
   ];
   const split = await two.read('get_pit_return', {
+    payday: LAST,
     period: '2026-Q4',
     runs: [A, C].map((e, i) => ({
       ...runOf('2026-12', [e]),

@@ -12,7 +12,7 @@ import { useRoute } from 'vue-router';
 import { session, t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { isZero } from '../lib/till';
-import { monthsShort } from '../lib/pitReturn';
+import { monthsShort, salariesText } from '../lib/pitReturn';
 import {
   ANNEX_COLUMNS,
   ANNEX_TOTALS,
@@ -102,6 +102,9 @@ const cell = (r: AnnexRow | Record<string, string | number>, c: string) => {
           <strong v-if="missing.length" data-test="pit-year-missing">{{
             t('pitYear.monthsMissing', { months: monthsShort(missing) })
           }}</strong>
+        </p>
+        <p v-if="ret.salaries?.length" class="text-sm" data-test="pit-salaries">
+          {{ salariesText(ret.salaries, t, day) }}
         </p>
         <TaxDueLine
           v-if="ret.deadline"

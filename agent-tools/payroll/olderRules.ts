@@ -16,6 +16,7 @@ import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
 import { Effective, vnPayrollAccountsFor } from 'regional/payroll/vnRules';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AGENT_TOOL_CALL } from '../store';
+import { daysOfRequest, PAYROLL_TOOLS } from './paymentDay';
 import type { PayrollMonthView } from '../viewTypes';
 import {
   calculateVnPayroll,
@@ -519,7 +520,7 @@ async function payrollCalls(
     fields: ['request', 'referenceName', 'created'],
     filters: {
       ...filters,
-      tool: ['in', ['create_draft_vn_payroll_entry', 'import_payroll_run']],
+      tool: ['in', PAYROLL_TOOLS],
       referenceType: 'JournalEntry',
     } as never,
   })) as { request: unknown; referenceName: string; created: unknown }[];
@@ -527,9 +528,9 @@ async function payrollCalls(
     try {
       const r = (
         typeof request === 'string' ? JSON.parse(request) : request
-      ) as PayrollInput & { date?: string; paymentDate?: string };
+      ) as PayrollInput;
       if (!name || !r?.period) return [];
-      const payrollDate = r.payrollDate ?? r.paymentDate ?? r.date;
+      const payrollDate = daysOfRequest(r)?.day ?? undefined;
       const paid = paidIn({ period: r.period, payrollDate });
       const created = new Date(at as string).toISOString();
       const input = r.employees ? r : null;
@@ -1018,9 +1019,6 @@ export const dayMissingWords = (
         ', '
       )}. Ask the Human whether they were paid by both in ${month}. If so, their income tax has to be worked out together: calculate this run with the \`paidEarlier\` that calculate_vn_payroll gives (\`paymentDayMissing\`), and draft that instead. If they were paid in different months, nothing is missing here.`;
     })
-    .concat(
-      'Don’t draft a December salary that is paid in January again with its `payrollDate`: the entry would then be dated in January.'
-    )
     .join(' ');
 
 /** For a new draft: what the month has already. */

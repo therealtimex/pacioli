@@ -44,6 +44,7 @@ import {
   REGIONS,
   RUN_COLUMNS,
   runsTemplate,
+  type Payday,
   type PitReturn,
   type Region,
   type RunProblem,
@@ -63,6 +64,7 @@ import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
 import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
@@ -100,11 +102,31 @@ const runs = ref('');
 const foreignBooks = computed(() => (session.companyView?.currency ?? session.company?.currency ?? 'VND') !== 'VND');
 const runColumns = computed(() => foreignBooks.value ? [...RUN_COLUMNS, 'journalEntry'] : RUN_COLUMNS);
 const problems = ref<RunProblem[]>([]);
+/**
+ * Issue 446: the tax belongs to the quarter of the day of payment. A line can
+ * have its own; this is the one answer for the others, and nothing is assumed.
+ */
+const paidWhen = ref<'' | Payday['of']>('');
+const paidDay = ref('');
+const payday = computed<Payday | null>(() => {
+  const day = Number(paidDay.value);
+  return paidWhen.value && Number.isInteger(day) && day >= 1 && day <= 31
+    ? { day, of: paidWhen.value }
+    : null;
+});
+const parse = (missingRunIndexes: number[] = []) =>
+  parseRuns(
+    runs.value,
+    period.value,
+    region.value,
+    missingRunIndexes,
+    payday.value
+  );
 
 type Months = { used: string[]; left: string[] };
 type Answer = ({ ret: PitReturn } & Months) | ({ year: PitYear } & Months) | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number; params: Record<string, string> };
 const view = useLoad<Answer>(async (): Promise<Answer> => {
-  const parsed = parseRuns(runs.value, period.value, region.value);
+  const parsed = parse();
   try {
     const months = { used: parsed.used, left: parsed.left };
     if (isYear.value) {
@@ -125,7 +147,7 @@ const view = useLoad<Answer>(async (): Promise<Answer> => {
     const refused = pitReturnRefusalKey(err);
     if (refused === 'pitReturn.refused.entryRequired') {
       const indexes = (err as { details?: { runs?: { index: number }[] } }).details?.runs?.map(r => r.index) ?? [];
-      const specific = parseRuns(runs.value, period.value, region.value, indexes).problems;
+      const specific = parse(indexes).problems;
       if (specific.length) {
         problems.value = specific;
         await nextTick();
@@ -176,7 +198,7 @@ const block = computed(() =>
 
 /** Read the runs; say what isn't right at the field, else ask the view. */
 async function show() {
-  problems.value = parseRuns(runs.value, period.value, region.value).problems;
+  problems.value = parse().problems;
   if (problems.value.length) {
     view.data.value = null;
     await nextTick();
@@ -205,7 +227,7 @@ const problemText = (p: RunProblem) => {
 
 /** Another period or region: the last answer was for the old one. */
 const opening = ref('');
-watch([period, region], () => {
+watch([period, region, paidWhen, paidDay], () => {
   view.data.value = null;
   problems.value = [];
   // Opened from the year's table: the same payroll, read for the quarter.
@@ -316,6 +338,40 @@ onBeforeUnmount(donePrinting);
         })
       }}</Notice
     >
+    <div
+      class="flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="pit-return-payday"
+    >
+      <div class="space-y-1">
+        <Label for="pit-return-paid-when">{{ t('pitReturn.payday') }}</Label>
+        <Select
+          id="pit-return-paid-when"
+          v-model="paidWhen"
+          aria-describedby="pit-return-payday-help"
+          data-test="pit-return-paid-when"
+        >
+          <option value="">{{ t('pitReturn.payday.lines') }}</option>
+          <option value="same">{{ t('pitReturn.payday.same') }}</option>
+          <option value="next">{{ t('pitReturn.payday.next') }}</option>
+        </Select>
+      </div>
+      <div v-if="paidWhen" class="space-y-1">
+        <Label for="pit-return-paid-day">{{
+          t('pitReturn.payday.day')
+        }}</Label>
+        <Input
+          id="pit-return-paid-day"
+          v-model="paidDay"
+          inputmode="numeric"
+          class="w-20"
+          aria-describedby="pit-return-payday-help"
+          data-test="pit-return-paid-day"
+        />
+      </div>
+    </div>
+    <HelpText id="pit-return-payday-help">{{
+      t('pitReturn.payday.help')
+    }}</HelpText>
     <div class="space-y-1" data-field="runs">
       <Label for="pit-return-runs">{{ t('pitReturn.runs', { period }) }}</Label>
       <Textarea

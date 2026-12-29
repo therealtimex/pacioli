@@ -17,6 +17,8 @@ import type { VatReturn } from '../src/lib/vatReturn';
 import { LANGUAGES } from '../src/locales';
 import {
   VAT_RETURN_CONTRACTORS_PAID,
+  VAT_RETURN_TAX_DAYS,
+  VAT_RETURN_TAX_UNPAID,
   VAT_RETURN_OCTOBER,
 } from '../gallery/sample/vatReturn';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -148,6 +150,7 @@ const VAT_RETURN: Record<string, Said> = {
   'reducedRate.note': [SHEET, "t('vatReturn.secondaryWhy'"],
   vatCut: [SHEET, '<VatCutInvoices'],
   salesAcross: [SHEET, '<SalesAcrossPeriods'],
+  boughtBefore: [SHEET, '<BoughtBeforeDeduction'],
   'vatCut.note': [SHEET, '<VatCutInvoices'],
   ownTemplates: 'sales that are counted; the lists name each template',
   changes: [SHEET, '<VatReturnChanges'],
@@ -394,6 +397,7 @@ const sheet = (ret: VatReturn) =>
 const SOLD = {
   count: 22,
   vat: '900000.00',
+  net: '9000000.00',
   currency: 'VND',
   sales: Array.from({ length: 21 }, (_, i) => ({
     name: `SINV-${i + 1}`,
@@ -401,6 +405,7 @@ const SOLD = {
     invoiceDate: '2027-01-05',
     delivered: '2026-12-30',
     vat: '40000.00',
+    net: '400000.00',
   })),
 };
 const LEFT = {
@@ -474,6 +479,96 @@ test('397: contractors’ VAT in [24] says when it can be deducted', async (t) =
   t.end();
 });
 
+test('450: every bill can be reached from the notice', async (t) => {
+  signIn();
+  const sales = SOLD.sales;
+  const p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    boughtBefore: {
+      since: '2026-10-01',
+      here: { ...SOLD, count: sales.length + 2 },
+      maybe: {
+        ...{ count: 1, vat: '1', currency: 'VND' },
+        bills: [
+          { name: 'PINV-77', party: 'A', invoiceDate: '2026-10-09', vat: '1' },
+        ],
+      },
+      message: '',
+    },
+  });
+  const list = flat(p.one('vat-return-bought-here-list'));
+  for (const s of sales) t.ok(list.includes(s.name), s.name);
+  t.ok(flat(p.one('vat-return-bought-maybe-list')).includes('PINV-77'));
+  t.ok(
+    String(p.one('vat-return-bought-here-list')?.props.class).includes(
+      'vat-return-print-only'
+    ),
+    'folded, and printed'
+  );
+  p.unmount();
+  t.end();
+});
+
+test('226: when contractors’ VAT was paid, loud only if it wasn’t', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signIn(lang);
+    const { amt, day } = await import('../src/lib/format');
+    const { t: words } = await import('../src/lib/session');
+    const n = await import('../src/lib/vatReturnNotices');
+    let p = await sheet(VAT_RETURN_TAX_UNPAID);
+    const loud = p.one('vat-return-contractor-tax-unpaid');
+    const last = amt('5300000', 'VND').replace(/\s/g, ' ');
+    t.ok(flat(loud).includes(last), `${lang}: [40] without it`);
+    t.equal(loud?.props['data-level'] ?? 'attention', 'attention');
+    t.equal(
+      p.one('vat-return-fct-paid'),
+      null,
+      'it takes the general one’s place'
+    );
+    t.ok(p.one('vat-return-contractor-tax-later'), 'the part that is paid');
+    p.unmount();
+    p = await sheet(VAT_RETURN_TAX_DAYS);
+    t.equal(p.one('vat-return-contractor-tax-unpaid'), null, 'nothing loud');
+    for (const [key, date] of [
+      ['later', '2026-11-12'],
+      ['earlier', '2026-10-14'],
+    ])
+      t.ok(
+        flat(p.one(`vat-return-contractor-tax-${key}`)).includes(day(date)),
+        `${lang}: ${key}, the day`
+      );
+    t.ok(
+      flat(p.one('vat-return-contractor-tax-later')).includes(
+        said(lang, 'vatReturn.contractorTaxRead', {})
+      ),
+      `${lang}: a payment that names nobody`
+    );
+    p.unmount();
+    t.deepEqual(
+      n
+        .vatReturnNotices(VAT_RETURN_TAX_DAYS)
+        .filter((k) => /fctInput|contractorTax/.test(k)),
+      [],
+      'quiet lines aren’t counted'
+    );
+    t.deepEqual(
+      n
+        .vatReturnNotices(VAT_RETURN_TAX_UNPAID)
+        .filter((k) => /fctInput|contractorTax/.test(k)),
+      ['contractorTaxUnpaid'],
+      'the loud one is, once'
+    );
+    t.ok(
+      n
+        .fileNotices(VAT_RETURN_TAX_DAYS, words, amt)
+        .some((x) => x.includes(day('2026-11-12'))),
+      `${lang}: in the file too`
+    );
+  }
+  signIn();
+  t.end();
+});
+
 test('397: the paper and the file say how many notices the page has', async (t) => {
   signIn();
   const n = await import('../src/lib/vatReturnNotices');
@@ -488,6 +583,10 @@ test('397: the paper and the file say how many notices the page has', async (t) 
     ['vatCut', { vatCut: CUT }],
     ['invoicedLater', { salesAcross: { invoicedLater: SOLD } as Any }],
     ['deliveredEarlier', { salesAcross: { deliveredEarlier: SOLD } as Any }],
+    // Issue 336.
+    ['beforeDirect', { salesAcross: { beforeDirect: SOLD } as Any }],
+    ['maybeBeforeDirect', { salesAcross: { maybeBeforeDirect: SOLD } as Any }],
+    ['beforeDeduction', { salesAcross: { beforeDeduction: SOLD } as Any }],
     ['notInvoiced', { salesAcross: { notInvoiced: LEFT } as Any }],
     ['changes', { changes: {} as Any }],
     ['contractorChanges', { contractorChanges: {} as Any }],
@@ -497,6 +596,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
         notByBank: { off: noBills, back: noBills, toCheck: [{}] } as Any,
       },
     ],
+    ['boughtBefore', { boughtBefore: { here: SOLD } as Any }],
     ['vatInCost', { vatInCost: { invoices: 1, net: '10', vat: '1' } }],
     ['vatMethodNotSaved', { vatMethodNotSaved: { message: 'not saved' } }],
     [
@@ -531,7 +631,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
       },
     }
   );
-  const count = said('en', 'vatReturn.noticeCount', { count: '12' });
+  const count = said('en', 'vatReturn.noticeCount', { count: '13' });
   t.deepEqual(
     n.fileNotices(all, words, amt),
     [count, said('en', 'vatReturn.fctPaid', { amount: amt(PAID, 'VND') })],

@@ -73,7 +73,7 @@ export const runFields = {
   }),
   payrollDate: s.optional(
     s.date(
-      "The day the pay is paid: its income tax rules apply, and it is the draft's date; default the period's last day. For a salary of December paid in January leave it out, or the wages become a cost of the new year (issue 446), and tell the Human that the accountant needs the day. Insurance goes by `period`."
+      "The day the pay is paid, also if that is in a later month than `period`: its income tax rules apply, and the tax returns count the pay in that month (issue 446). Ask the Human for it; default the period's last day. Insurance goes by `period`."
     )
   ),
   region: s.enum(

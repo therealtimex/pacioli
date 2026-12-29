@@ -617,7 +617,12 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   for (const m of ['05', '06']) await wages(c, `2026-${m}-25`);
   r = await read(c, '2026-06-30');
   t.deepEqual(r.open, [['pit-2026-Q2', 10, null]]);
-  t.match(r.asks('vn-pit-2026-Q2'), says('15000000'), 'the higher amount');
+  // Issue 446: nobody said when June's was paid.
+  const june =
+    ' 5000000.00 counts here as paid in 2026-06. If that salary was paid in 2026-07, its tax belongs to 2026-Q3: go by the return, which asks for the day.';
+  const said = r.asks('vn-pit-2026-Q2');
+  t.ok(said.endsWith(june), said);
+  t.match(said.replace(june, ''), says('15000000'), 'the higher amount');
   t.equal(r.by('vn-pit-2026-Q2').unpaidAtMost, '15000000.00');
   t.ok(r.ties);
   await closeAll();
@@ -1459,6 +1464,81 @@ test('410: taxes that the calendar doesn’t list are named, once a balance', as
   r = await read(c, '2026-11-30');
   t.notOk(r.codes.includes('TAX_ACCOUNTS_NOT_LISTED'), 'paid: gone');
   await closeAll();
+  t.end();
+});
+
+test('410: a bank fee or late interest in the VAT payment is no difference', async (t) => {
+  for (const [what, lines, ties] of [
+    ['a fee', [20, ['6422', 0.011]], true],
+    ['interest for paying late', [20, ['811', 0.3]], true],
+    [
+      'both, with wage tax',
+      [20, ['6422', 0.011], ['811', 0.3], ['3335', 5]],
+      true,
+    ],
+    // A purchase with its VAT on 33311 by mistake: named, as before.
+    ['a purchase at 10%', [2, ['6422', 20]], false],
+    ['one at 5%', [1, ['6422', 20]], false],
+    ['a cost as high as the VAT', [2, ['6422', 2]], false],
+    // Money back to a customer without a credit note.
+    ['a sale taken back', [2, ['5111', 20]], false],
+  ] as [string, [number, ...[string, number][]], boolean][]) {
+    const c = await company(MONTHLY);
+    await c.sell(20, '2026-07-05');
+    await wages(c, '2026-07-25');
+    await c.sell(30, '2026-08-05');
+    const [vat, ...others] = lines;
+    const all = others.reduce((sum, [, x]) => sum + x, vat);
+    await c.entry('2026-08-20', [['33311', vat], ...others, ['1121', -all]]);
+    const { ret } = await c.read('2026-08');
+    t.equal(ret.ledger.ties, ties, what);
+    t.equal(ret.ledger.differences.length, ties ? 0 : 1, what);
+    t.deepEqual(
+      ret.ledger.settlementsLeftOut.map((x: Any) => [x.kind, n(x.outputVat)]),
+      ties ? [['payment', -vat]] : [],
+      what
+    );
+    t.equal(
+      ret.issues.some((i: Any) => i.code === 'LEDGER_DIFFERS'),
+      !ties,
+      what
+    );
+    await closeAll();
+  }
+  t.end();
+});
+
+test('410: only the VAT of the bank’s fee is a difference', async (t) => {
+  for (const [what, vatOfFee, fee, isPayment] of [
+    ['a fee with its VAT', 0.001, 0.01, true],
+    ['VAT without a cost', 1, 0, false],
+    ['more VAT than its cost', 1, 0.5, false],
+  ] as [string, number, number, boolean][]) {
+    const c = await company(MONTHLY);
+    await c.sell(20, '2026-07-05');
+    await c.sell(30, '2026-08-05');
+    await c.entry('2026-08-20', [
+      ['33311', 20],
+      ['1331', vatOfFee],
+      ...((fee ? [['6422', fee]] : []) as [string, number][]),
+      // Whole đồng: 20 + 0.001 + 0.01 isn't exact.
+      ['1121', -Math.round((20 + vatOfFee + fee) * 1e6) / 1e6],
+    ]);
+    const { ledger } = (await c.read('2026-08')).ret;
+    t.deepEqual(
+      [
+        n(ledger.outputVat.difference),
+        n(ledger.inputVat.difference),
+        ledger.differences.map((x: Any) => [n(x.outputVat), n(x.inputVat)]),
+        ledger.settlementsLeftOut.map((x: Any) => [x.kind, n(x.outputVat)]),
+      ],
+      isPayment
+        ? [0, vatOfFee, [[0, vatOfFee]], [['payment', -20]]]
+        : [-20, vatOfFee, [[-20, vatOfFee]], []],
+      what
+    );
+    await closeAll();
+  }
   t.end();
 });
 

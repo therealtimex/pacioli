@@ -23,6 +23,7 @@
  * named. issue 109 F: the deadline; 2027, the verifier's case of an
  * earlier year's tax booked in Q1 (S3-2), and a payment after the year.
  */
+import { paydayOf } from '../payroll/paymentDay';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
@@ -104,6 +105,7 @@ const NN01 = {
 };
 const runOf = (period: string, employees: Any[] = [NV001, NV002, NN01]) => ({
   period,
+  payrollDate: paydayOf(period, { day: 31, of: 'same' }),
   region: 'I',
   employees,
 });
@@ -294,7 +296,7 @@ test('get_pit_return: refusals', async (t) => {
   });
   t.equal(
     outside?.details?.field,
-    'runs[0].period',
+    'runs[0].payrollDate',
     'a run outside the quarter'
   );
   const both = await refusal('get_pit_return', {
@@ -308,13 +310,13 @@ test('get_pit_return: refusals', async (t) => {
   );
 });
 
-test('r183 S3-1: a withholding counts in its payroll period, and a late posting is named', async (t) => {
-  // September's payroll, paid and posted on 5 October.
+test('r183 S3-1: a withholding counts in its month of payment (issue 446), and a late posting is named', async (t) => {
+  // September's payroll, paid in September and posted on 5 October.
   const sep = await run('create_draft_vn_payroll_entry', {
     idempotencyKey: k('pay'),
     ...who,
     ...runOf('2026-09'),
-    payrollDate: '2026-10-05',
+    entryDate: '2026-10-05',
     expenseAccount: '6421',
     referenceNumber: 'BL-2026-09',
   });
@@ -355,8 +357,8 @@ test('r183 S3-1: a withholding counts in its payroll period, and a late posting 
   );
   t.deepEqual(
     [sepRow.month, sepRow.monthFrom, sepRow.postedIn],
-    ['2026-09', 'payrollPeriod', '2026-10'],
-    'the payroll period, from the call that drafted it'
+    ['2026-09', 'paymentDay', '2026-10'],
+    'the day of payment, from the call that drafted it'
   );
   const extraRow = q3.ledger.withholdings.find(
     (w: Any) => w.name === extra.name
@@ -370,7 +372,7 @@ test('r183 S3-1: a withholding counts in its payroll period, and a late posting 
   const late = q3.issues.find((i: Any) => i.code === 'PIT_POSTED_LATE');
   t.ok(
     late.message.includes(sep.journalEntry.name) &&
-      late.message.includes('payroll 2026-09, posted 2026-10-05'),
+      late.message.includes('2026-10-05'),
     'in words'
   );
 

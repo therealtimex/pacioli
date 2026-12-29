@@ -1507,6 +1507,36 @@ export default language({
       '{amount} of the VAT on sales here is on accounts below 33311 ({accounts}). It is counted already: don’t add it again.',
     'vatReturn.below33311Old':
       'Versions of Pacioli before the update left it out. If you filed this return without it, record the return as you filed it.',
+    'vatReturn.contractorTaxUnpaid':
+      '[24] has {amount} of VAT withheld for {names}, and your books have no payment of it to the State. Without the payment slip it can’t be deducted. Without it, [24] would be {v24}, [25] {v25} and [40] {last}. Pay the tax and have your agent enter it before you file, or ask your accountant to file without it, and to deduct it on the return for the period in which you pay it.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      '[24] has {amount} of VAT withheld for {names}, and your books have no payment of it to the State. Without the payment slip it can’t be deducted. Without it, [24] would be {v24}, [25] {v25} and [43] {last}. Pay the tax and have your agent enter it before you file, or ask your accountant to file without it, and to deduct it on the return for the period in which you pay it.',
+    'vatReturn.contractorTaxDay':
+      '{amount} for {names}, paid on {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'VAT withheld for foreign contractors that is in [24] here, but was paid to the State after this period: {list}. As we read the law, it can be deducted from the day it was paid, so on the return for the period with that day. Ask your accountant once which month they use.',
+    'vatReturn.contractorTaxEarlier':
+      'VAT withheld for foreign contractors that was paid to the State in this period: {list}. Pacioli counts it on the return for the month in which you paid the contractor. Was that return filed with it? Then don’t add it here, or it is deducted twice. Was it filed without it? Then it isn’t deducted yet: ask your accountant to put it in [24] of this return.',
+    'vatReturn.contractorTaxRead':
+      'A payment here names no contractor: it is theirs as Pacioli reads your books. If it was for your own VAT, have your agent name the contractor on the right one.',
+    'vatReturn.boughtBill':
+      '{name}, came on {came}, billed on {billed}',
+    'vatReturn.boughtMore':
+      'and {count} more',
+    'vatReturn.boughtHere':
+      'Goods that came before {since}, when you began to deduct VAT, on bills dated after it: {list}. {vat} of their VAT is on this return. As we read the law, it can’t be deducted. Ask your accountant before you file.',
+    'vatReturn.boughtHereWhy':
+      'The law allows it for purchases that arise after the change. We read that as the day the goods came; it doesn’t say so. If your accountant agrees, two things are corrected: this return, and account 1331. If the VAT stays on 1331, a later return deducts it after all. Don’t change the date of a bill, and don’t take its VAT off. Don’t put it in [37]: that line is for VAT of earlier periods. Don’t book it to the stock account with a journal entry.',
+    'vatReturn.boughtStill':
+      '{vat} of VAT in [22] can be for goods that came before {since}, when you began to deduct VAT: {list}. As we read the law, it can’t be deducted. Has your accountant dealt with it already? Then there is nothing to do. If not, ask them before you file.',
+    'vatReturn.boughtShow':
+      'Show all {count} bills',
+    'vatReturn.boughtHide':
+      'Hide the bills',
+    'vatReturn.boughtUndated':
+      '{name}, billed on {billed}',
+    'vatReturn.boughtMaybe':
+      '{count} bills with {vat} of VAT are dated soon after {since}, when you began to deduct VAT, and your books don’t say when the goods or services came. Look at the delivery papers. Did any come before that day? Then ask your accountant before you file.',
     'vatReturn.fctPaid':
       'Contractors’ VAT in [24]: {amount}. You can deduct it only with the voucher for paying it to the state. If you hadn’t paid it by the end of this period, it may belong in a later return. Ask your accountant before you file.',
     'vatReturn.noticeCount':
@@ -1517,6 +1547,26 @@ export default language({
       'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
     'vatReturn.cutKept':
       'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only.',
+    'vatReturn.beforeDirect':
+      'Delivered in this period and invoiced after your change to the direct method: {names}. This return doesn’t count them. Ask your accountant before you file.',
+    'vatReturn.beforeDirectMany':
+      'Delivered in this period and invoiced after your change to the direct method: {count}, together {net} and {vat} of VAT. This return doesn’t count them. Ask your accountant before you file.',
+    'vatReturn.beforeDirectWhy':
+      'As we read the law, they belong on this return: the lines of their rate would be higher by these amounts, and with them the tax in [40], or the credit in [43] lower. No other 01/GTGT has them. If you have filed this return already, ask about a supplementary one. If your accountant puts them on this return, they must stay out of 04/GTGT, or they are taxed twice.',
+    'vatReturn.maybeBeforeDirect':
+      'Were any of these delivered before you changed to the direct method on {since}? {names}. They have {vat} of VAT together. If any were, ask your accountant before you file.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Were any of these {count} sales delivered before you changed to the direct method on {since}? They have {vat} of VAT together. If any were, ask your accountant before you file.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'The books don’t say when they were delivered. As we read the law, the VAT on goods delivered before the change belongs on the return for the day of delivery.',
+    'vatReturn.beforeDeduction':
+      'Delivered while you were on the direct method, and invoiced in this period: {names}. This return has their VAT, {vat}. Ask your accountant before you file, and change nothing yourself.',
+    'vatReturn.beforeDeductionMany':
+      'Delivered while you were on the direct method, and invoiced in this period: {count}. This return has their VAT, {vat}. Ask your accountant before you file, and change nothing yourself.',
+    'vatReturn.beforeDeductionWhy':
+      'As we read the law, they belong on your last 04/GTGT, by the percentage of revenue.',
+    'vatReturn.acrossBoth':
+      'delivered {delivered}, invoiced {invoiced}: {net} and {vat} of VAT',
     'vatReturn.invoicedLater':
       'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
     'vatReturn.deliveredEarlier':
@@ -6490,22 +6540,21 @@ export default language({
     'pitReturn.nonResident': 'Non-resident',
     'pitReturn.ledgerTitle': 'Against the ledger ({account})',
     'pitReturn.ledgerTotals': 'Withheld in the ledger: {ledger}; declared in [{line}]: {declared}.',
-    'pitReturn.col.month': 'Payroll month',
+    'pitReturn.col.month': 'Month of payment',
     'pitReturn.col.fromRuns': 'From the runs',
-    'pitReturn.ledger.late': 'Posted after their payroll month',
-    'pitReturn.ledger.otherQuarter': 'Posted in this quarter for another quarter’s payroll (left out)',
+    'pitReturn.ledger.late': 'Posted after the month of payment',
+    'pitReturn.ledger.otherQuarter': 'Posted in this quarter for pay of another quarter (left out)',
     'pitReturn.ledger.differences': 'Neither a withholding nor a payment, or tax given back to employees',
     'pitReturn.ledger.payments': 'Payments of the tax (left out)',
-    'pitReturn.ledger.withheld': 'payroll {month}, posted {date}: {amount}',
+    'pitReturn.ledger.withheld': 'paid in {month}, posted {date}: {amount}',
     'pitReturn.ledger.paid': 'paid {date}: {amount}',
     'pitReturn.ledger.difference': '{date}: {amount}',
-    'pitReturn.issue.PIT_POSTED_LATE': 'Some withholdings were posted after their payroll month: the return counts them in the payroll month. An accountant confirms the month the pay was paid in.',
-    'pitReturn.issue.PIT_OTHER_QUARTER': 'Some entries posted in this quarter are for another quarter’s payroll, so they are left out.',
+    'pitReturn.issue.PIT_POSTED_LATE': 'Some withholdings were posted after the month in which the pay was paid: the return counts them in the month of payment.',
+    'pitReturn.issue.PIT_OTHER_QUARTER': 'Some entries posted in this quarter are for pay that was paid in another quarter, so they are left out.',
     'pitReturn.issue.LEDGER_DIFFERS': 'The ledger differs from the payroll in some months, or has other entries on the account.',
     'pitReturn.issue.PAYROLL_OLDER_RULES': 'These months are shown as they were posted: {months}. An earlier Pacioli calculated them by rules that had ended, and the return needs what was really withheld. Leave the posted entries as they are. If insurance is missing and you haven’t paid it yet, pay it at once: interest can be added. Your agent can tell you the right amounts; ask your accountant how the difference is settled.',
     'pitReturn.issue.PAYROLL_RULES_DIFFER': 'An earlier Pacioli calculated these months by rules that had ended: {months}. The books don’t settle which amounts were withheld and deducted, so today’s rules are shown. Compare the payroll entries before you file.',
     'pitReturn.issue.PAYROLL_PAID_TOGETHER': 'In these months, the same people were paid by more than one payroll, and each took their family deduction: {months}. Too little tax was withheld, and this form shows less tax withheld than had to be. Leave the posted entries as they are, and don’t file it before your accountant has said how the missing tax is settled.',
-    'pitReturn.issue.PAYROLL_DAY_MISSING': 'The same people are in more than one payroll, and a day of payment is missing. If both were paid in one of these months, their income tax has to be worked out together: {months}. This form doesn’t do that. Tell your agent before you file. If they were paid in different months, nothing is missing here.',
     'pitReturn.issue.PAYROLL_DEDUCTION_ONCE': 'In these months, some people were paid by more than one payroll: {months}. This form counts their family deduction once. By Pacioli’s calculation, no tax is missing.',
     'payrollMonth.already.title': 'This month already has a payroll entry',
     'payrollMonth.already.posted': '{month}: {entry} is posted.',
@@ -6542,18 +6591,36 @@ export default language({
     'payrollMonth.older.tax.high': 'the tax withheld is too high by {amount}',
     'payrollMonth.older.next': 'Don’t approve it. Have your agent discard the draft and calculate the month again.',
     'pitReturn.choosePeriod': 'Period',
-    'pitReturn.monthsUsed': 'Months with payroll: {months}.',
-    'pitReturn.monthsLeft': 'The other months you pasted ({months}) aren’t part of {period}, so they were left out.',
+    'pitReturn.monthsUsed': 'Months with a payment: {months}.',
+    'pitReturn.monthsLeft': 'The salaries you pasted for {months} weren’t paid in {period}, so they were left out.',
+    'pitReturn.payday': 'When were these salaries paid?',
+    'pitReturn.payday.lines': 'Each line has its day',
+    'pitReturn.payday.same': 'In the month of the work',
+    'pitReturn.payday.next': 'In the month after the work',
+    'pitReturn.payday.day': 'Day (1–31)',
+    'pitReturn.payday.help': 'Income tax belongs to the quarter of the day of payment: December’s salary paid in January counts in the new year. One answer here does for every line without its own day; 31 is the last day of any month.',
+    'pitReturn.runCol.paidOn': 'Payment date',
+    'pitReturn.runColWhat.paidOn': 'The day the salary was paid: 2026-11-05 or 5/11/2026. Leave it out when the answer above is right for the line.',
+    'pitReturn.problem.paidOn': '“{value}” is not a date: write it as 2026-11-05 or 5/11/2026.',
+    'pitReturn.problem.noDay': 'Say when the salaries of {months} were paid: above for all lines, or in the column “Payment date”. The tax belongs to the quarter of that day.',
+    'pitReturn.refused.noDay': 'Pacioli needs the day on which each salary was paid: the tax belongs to the quarter of that day.',
+    'pitReturn.salaries': 'Salaries in it: {list}.',
+    'pitReturn.salaryPaid': '{month} (paid {date})',
+    'pitReturn.issue.PIT_PAYMENT_DAY_UNKNOWN': 'Pacioli doesn’t know on which day the pay of these entries was paid, so it counts them by the month they are for. Tell your agent the day if it was in another month.',
+    'pitReturn.issue.PIT_PAYMENT_DAYS_DIFFER': 'Pacioli was given different months of payment for these entries. Check in which month each was paid.',
+    'pitReturn.issue.PIT_FILED_BY_PERIOD': 'This return has a salary that was paid in a later quarter than its own month. Before version 0.4.87, Pacioli counted it in the earlier quarter. Did the return you filed for that quarter have it? Don’t take it out here: show both returns to your accountant, who decides on a supplementary return for the earlier quarter. Also check whether that one has the salary paid in its first month.',
+    'pitReturn.issue.PIT_TWELVE_DEDUCTIONS': 'More than twelve months’ salaries were paid in the year. A year has at most twelve family deductions, so the oldest month has none here.',
+    'pitReturn.issue.PIT_FEWER_DEDUCTIONS': 'Someone has deductions for fewer than 12 months here. At the yearly settlement, a person’s own deduction can be for all 12: ask your accountant.',
     'pitReturn.nothingToCheck': 'Nothing here needs a second look.',
     'pitReturn.goLedger': 'See the ledger',
-    'pitReturn.problem.otherMonths': 'None of these lines is for {period}: they are for months {months}.',
+    'pitReturn.problem.otherMonths': 'None of these salaries was paid in {period}: they are for months {months}.',
     'pitReturn.problem.residency': '{code} is a resident here or on line {line}, but not on both. Use the same answer on every line.',
     'pitReturn.refused.tooLarge': 'This is more payroll than Pacioli can read at once (1 MB, about 800 employees for a whole year). Nothing was read. The quarters still work: choose one, and only its months are sent.',
-    'pitReturn.issue.PIT_OTHER_YEAR': 'Some entries posted in this year are for another year’s payroll, so they are left out.',
+    'pitReturn.issue.PIT_OTHER_YEAR': 'Some entries posted in this year are for pay that was paid in another year, so they are left out.',
     'pitYear.period': 'The year from {from} to {to}, in {currency}.',
-    'pitYear.monthsMissing': 'Months with no payroll: {months}.',
+    'pitYear.monthsMissing': 'Months without a payment: {months}.',
     'pitYear.check.missing': 'Months you gave no payroll for: {months}. If anyone was paid then, add them: these aren’t the whole year’s figures without them.',
-    'pitReturn.check.missing': 'Months you gave no payroll for: {months}. If anyone was paid then, add them: these aren’t the whole quarter’s figures without them.',
+    'pitReturn.check.missing': 'You gave no pay that was paid in {months}. If anyone was paid then, add it: these aren’t the whole quarter’s figures without it.',
     'pitYear.check.quarters': 'What you filed differs from the payroll for {quarters}. Check the payroll, or ask an accountant whether the quarter needs a corrected return.',
     'pitYear.goPayroll': 'Go to the payroll',
     'pitYear.goQuarters': 'See the four quarters',

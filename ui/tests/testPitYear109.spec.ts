@@ -115,6 +115,14 @@ const YEAR_PASTED = [
   '2026-05\tNN01\tB\t30000000\t0\tno',
 ].join('\n');
 
+/** Issue 446: these salaries were paid on their month's last day. */
+const LAST_DAY = { day: 31, of: 'same' as const };
+async function paidOnLastDay(page: Any) {
+  await choose(page.root, 'pit-return-paid-when', 'same');
+  fill(page.one('pit-return-paid-day'), '31');
+  await settle(2);
+}
+
 test('vn11 year 1: the periods, each year above its own quarters; the page opens on the return due next', async (t) => {
   const p = await import('../src/lib/pitReturn');
   t.deepEqual(p.pitPeriods('2027-02-10'), [
@@ -177,11 +185,11 @@ test('vn11 year 1: the periods, each year above its own quarters; the page opens
 
 test('vn11 year 2: a year pasted once serves its quarters; residency said at its line; 413 in words', async (t) => {
   const p = await import('../src/lib/pitReturn');
-  const year = p.parseRuns(YEAR_PASTED, '2026', 'I');
+  const year = p.parseRuns(YEAR_PASTED, '2026', 'I', [], LAST_DAY);
   t.deepEqual(year.problems, []);
   t.equal(year.runs.length, 11, 'one run a month given');
   t.deepEqual(year.left, [], 'a year leaves nothing out');
-  const q3 = p.parseRuns(YEAR_PASTED, '2026-Q3', 'I');
+  const q3 = p.parseRuns(YEAR_PASTED, '2026-Q3', 'I', [], LAST_DAY);
   t.deepEqual(
     [q3.problems, q3.used, q3.left.length],
     [[], ['2026-07', '2026-09'], 9],
@@ -190,7 +198,9 @@ test('vn11 year 2: a year pasted once serves its quarters; residency said at its
   const q2 = p.parseRuns(
     ['month\tcode\tgrossPay\tdependants', '2026-01\tNV001\t1000\t0'].join('\n'),
     '2026-Q3',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     q2.problems.map((x) => [x.key, x.params]),
@@ -204,7 +214,9 @@ test('vn11 year 2: a year pasted once serves its quarters; residency said at its
       '2026-02\tNV001\t1000\t0\tno',
     ].join('\n'),
     '2026',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     mixed.problems.map((x) => [x.line, x.key, x.params]),
@@ -364,6 +376,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[])
         'the year and its quarters'
       );
       await choose(page.root, 'pit-return-region', 'I');
+      await paidOnLastDay(page);
       fill(page.one('pit-return-runs'), YEAR_PASTED);
       await page.click('pit-return-show');
       await settle(8);
@@ -578,5 +591,71 @@ test('vn11 year 7: the words in each language, the page’s name covers both ret
 
 test('cleanup: testPitYear109', (t) => {
   forgetCompiled();
+  t.end();
+});
+
+test('446: a pasted salary belongs to the period in which it was paid', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const sheet = (...rows: string[]) =>
+    ['month\tcode\tgrossPay\tdependants\tpayment date', ...rows].join('\n');
+  const line = (month: string, day = '') =>
+    `${month}\tNV001\t20000000\t0\t${day}`;
+  const of = (r: { runs: { period: string; payrollDate: string }[] }) =>
+    r.runs.map((x) => [x.period, x.payrollDate]);
+  const all = sheet(
+    line('2026-11', '5/12/2026'),
+    line('2026-12', '2027-01-05'),
+    line('2027-01', '5.2.2027')
+  );
+  const q4 = p.parseRuns(all, '2026-Q4', 'I');
+  t.deepEqual(q4.problems, []);
+  t.deepEqual(of(q4), [['2026-11', '2026-12-05']]);
+  t.deepEqual([q4.used, q4.left], [['2026-12'], ['2026-12', '2027-01']]);
+  const q1 = p.parseRuns(all, '2027-Q1', 'I');
+  t.deepEqual(of(q1), [
+    ['2026-12', '2027-01-05'],
+    ['2027-01', '2027-02-05'],
+  ]);
+  t.deepEqual([q1.used, q1.left], [['2027-01', '2027-02'], ['2026-11']]);
+  // One answer for the lines without a day; "12" is last December then.
+  const next = { day: 5, of: 'next' as const };
+  const numbers = sheet(line('12'), line('1'), line('2', '2027-02-26'));
+  t.deepEqual(of(p.parseRuns(numbers, '2027-Q1', 'I', [], next)), [
+    ['2026-12', '2027-01-05'],
+    ['2027-01', '2027-02-05'],
+    ['2027-02', '2027-02-26'],
+  ]);
+  // Without either, nothing is assumed.
+  const none = p.parseRuns(
+    sheet(line('2026-12'), line('2027-01')),
+    '2027-Q1',
+    'I'
+  );
+  t.deepEqual(none.runs, []);
+  t.deepEqual(none.problems, [
+    {
+      line: 0,
+      key: 'pitReturn.problem.noDay',
+      params: { months: '2026-12, 2027-01' },
+    },
+  ]);
+  for (const bad of ['31/2/2027', '2027-13-01', 'soon', '1/2/27'])
+    t.deepEqual(
+      p.parseRuns(sheet(line('2027-01', bad)), '2027-Q1', 'I').problems[0].key,
+      'pitReturn.problem.paidOn',
+      bad
+    );
+  // A salary in two parts, over the year's end: each in its own quarter.
+  const parts = sheet(
+    line('2026-12', '2026-12-30'),
+    line('2026-12', '2027-01-10')
+  );
+  t.deepEqual(of(p.parseRuns(parts, '2026-Q4', 'I')), [
+    ['2026-12', '2026-12-30'],
+  ]);
+  t.deepEqual(of(p.parseRuns(parts, '2027-Q1', 'I')), [
+    ['2026-12', '2027-01-10'],
+  ]);
+  t.equal(p.paydayOf('2027-01', { day: 31, of: 'next' }), '2027-02-28');
   t.end();
 });
