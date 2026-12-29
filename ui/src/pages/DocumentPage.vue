@@ -32,6 +32,7 @@ import {
   type DepreciationLeftOut,
   type PayrollMonth,
   type CountsAsPaid,
+  type OpensOnlyIn,
   type ForeignPaidBefore,
   type HeldTaxNotes,
   type WriteOffOnto,
@@ -116,6 +117,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
+import OpensOnlyInNotice from '../components/OpensOnlyInNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
@@ -161,6 +163,9 @@ const vatInCost = computed(
   () => doc.data.value?.document?.vatInCost as VatInCost | undefined
 );
 /** Issues 245, 250: a write-off onto cash, assets a month leaves out. */
+const opensOnlyIn = computed(
+  () => doc.data.value?.document?.opensOnlyIn as OpensOnlyIn | undefined
+);
 const countsAsPaid = computed(
   () => doc.data.value?.document?.countsAsPaid as CountsAsPaid | undefined
 );
@@ -695,6 +700,10 @@ const printing = printState();
       <CountsAsPaidNotice
         v-if="state === 'draft' && countsAsPaid"
         :documents="[{ countsAsPaid }]"
+      />
+      <OpensOnlyInNotice
+        v-if="state === 'draft' && opensOnlyIn"
+        :opens-only-in="opensOnlyIn"
       />
       <ForeignPaidBeforeNotice
         v-if="state === 'draft' && foreignPaidBefore"

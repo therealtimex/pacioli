@@ -120,6 +120,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
+import OpensOnlyInNotice from '../components/OpensOnlyInNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
@@ -1898,6 +1899,10 @@ const ratesAbove = computed(
             <CountsAsPaidNotice
               v-if="!approval.decision && !reader && approval.countsAsPaid"
               :documents="[{ countsAsPaid: approval.countsAsPaid }]"
+            />
+            <OpensOnlyInNotice
+              v-if="!approval.decision && !reader && approval.opensOnlyIn"
+              :opens-only-in="approval.opensOnlyIn"
             />
             <ForeignPaidBeforeNotice
               v-if="

@@ -7,6 +7,8 @@
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+import { parse as parseTemplate } from '@vue/compiler-dom';
+import type { TemplateChildNode } from '@vue/compiler-dom';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
@@ -155,6 +157,26 @@ test('245, 250: every sentence in every language, with its values', (t) => {
   t.end();
 });
 
+/** Each `tag` of a page: its own `v-if` and those of the blocks it stands in. */
+function guardsOf(page: string, tag: string): string[][] {
+  const out: string[][] = [];
+  const walk = (nodes: TemplateChildNode[], around: string[]) => {
+    for (const node of nodes) {
+      if (!('tag' in node)) continue;
+      const own = node.props.flatMap((p) =>
+        p.name === 'if' && 'exp' in p && p.exp && 'content' in p.exp
+          ? [p.exp.content.replace(/\s+/g, ' ').trim()]
+          : []
+      );
+      const all = [...around, ...own];
+      if (node.tag === tag) out.push(all);
+      walk(node.children, all);
+    }
+  };
+  walk(parseTemplate(page).children, []);
+  return out;
+}
+
 test('245, 250: each page shows both, and only while it is undecided', (t) => {
   const page = (name: string) =>
     fs.readFileSync(src(`pages/${name}.vue`), 'utf8');
@@ -164,12 +186,11 @@ test('245, 250: each page shows both, and only while it is undecided', (t) => {
     ['DocumentPage', "state === 'draft'"],
   ]) {
     const text = page(name);
-    for (const tag of ['<WriteOffOntoNotice', '<DepreciationLeftOutNotice']) {
-      const at = text.indexOf(tag);
-      t.ok(
-        at > 0 && text.slice(at - 400, at + 200).includes(guard),
-        `${name} ${tag}`
-      );
+    for (const tag of ['WriteOffOntoNotice', 'DepreciationLeftOutNotice']) {
+      const all = guardsOf(text, tag);
+      const isGuarded = (by: string[]) =>
+        by.some((x) => x === guard || x.startsWith(`${guard} && `));
+      t.ok(all.length > 0 && all.every(isGuarded), `${name} ${tag}`);
     }
   }
   t.end();

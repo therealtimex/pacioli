@@ -43,6 +43,7 @@ import { claimReceiptsOf } from './tools/expenseClaims';
 import type { ApprovalView, BatchView } from './viewTypes';
 import { batchWriteOffsOnto, withWriteOffOnto } from './writeOffOnto';
 import { batchCountAsPaid, withCountsAsPaid } from './countsAsPaid';
+import { batchOpensOnlyIn, withOpensOnlyIn } from './opensOnlyIn';
 import {
   batchForeignPaidBefore,
   withForeignPaidBefore,
@@ -81,6 +82,7 @@ export async function approvalRead(
     // Issues 245, 250: display only.
     ...(await withWriteOffOnto(fyo, record)),
     ...(await withCountsAsPaid(fyo, record)),
+    ...(await withOpensOnlyIn(fyo, record)),
     ...(await withForeignPaidBefore(fyo, record)),
     ...(await withHeldTaxNotes(fyo, record)),
     ...(await withDepreciationLeftOut(fyo, record)),
@@ -162,6 +164,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     described as unknown as object,
     await batchWriteOffsOnto(fyo, all, status),
     await batchCountAsPaid(fyo, all, status),
+    await batchOpensOnlyIn(fyo, all, status),
     await batchForeignPaidBefore(fyo, all, status),
     await batchHeldTaxNotes(fyo, all, status),
     await batchDepreciationsLeftOut(fyo, all, status),

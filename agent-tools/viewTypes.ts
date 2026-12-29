@@ -1338,6 +1338,8 @@ export interface ApprovalView extends RulesView {
   writeOffOnto?: WriteOffOntoView;
   /** Issue 420: it pays an invoice in full but for a rounding. Display only. */
   countsAsPaid?: CountsAsPaidView;
+  /** Issue 379: an older Pacioli won't open the file once it posts. Display only. */
+  opensOnlyIn?: OpensOnlyInView;
   /** Issue 432: Frappe Books recorded a payment on its foreign invoice. Display only. */
   foreignPaidBefore?: ForeignPaidBeforeView;
   /** Issue 420: tax that comes back, or that Pacioli can't tell. */
@@ -2148,6 +2150,13 @@ export interface ForeignPaidBeforeView {
     }[];
     note: string;
   };
+}
+
+/** Issue 379: the oldest Pacioli that opens the file once this posts. */
+export interface OpensOnlyInView {
+  needs: string;
+  /** For the agent. */
+  note: string;
 }
 
 /** Issue 420: invoices that the nearest whole amount pays in full. */
@@ -3152,6 +3161,8 @@ export interface SessionSignIn {
 
 export interface BatchView extends RulesView {
   /** Task small75: as an approval's datedAsInvoice, each with its document. */
+  /** Issue 379: likewise, the latest that one of its documents needs. */
+  opensOnlyIn?: OpensOnlyInView;
   datedAsInvoices?: (DatedAsInvoiceView & {
     schemaName: string;
     name: string;

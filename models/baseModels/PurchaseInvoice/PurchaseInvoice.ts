@@ -28,23 +28,13 @@ import {
 } from 'models/inventory/receiptDiscountCorrection';
 import {
   assertNoSwapStands,
-  isByPlace,
-  isHeld,
-  isToldByNotes,
   noteSwaps,
   writeSwaps,
 } from 'models/inventory/noteSwaps';
 import { ReturnsSince } from 'models/inventory/returnsSince';
 import type { NoteSwap } from 'models/inventory/noteSwaps';
-import {
-  BY_NOTES_NEED,
-  BY_PRICE_NEED,
-  FOREIGN_BILL_NEED,
-  INSTEAD_NEED,
-  ENTERED_PRICE_NEED,
-  needVersion,
-  NOTE_WAITS_NEED,
-} from 'models/needVersion';
+import { needsOfInvoice, workOutParts } from 'models/inventory/postNeeds';
+import { needVersion } from 'models/needVersion';
 import { assertNoYearMoveStands } from 'models/inventory/yearMoveEntries';
 
 interface GoneTo {
@@ -129,9 +119,7 @@ export class PurchaseInvoice extends Invoice {
   }
 
   async beforeSubmit(): Promise<void> {
-    this._receiptParts = await receiptDiscountParts(this);
-    this._noteParts = await noteBackParts(this);
-    this._noteSwaps = await noteSwaps(this);
+    await workOutParts(this);
     await super.beforeSubmit();
 
     if (this.isReturn) {
@@ -181,15 +169,8 @@ export class PurchaseInvoice extends Invoice {
     const swaps = this._noteSwaps ?? [];
     this._noteSwaps = undefined;
     if (swaps.length) await writeSwaps(this, swaps);
-    if (isHeld(this)) await needVersion(this.fyo, NOTE_WAITS_NEED);
-    if (isToldByNotes(this)) await needVersion(this.fyo, BY_NOTES_NEED);
-    if (parts.some((p) => p.byPrice || p.vatByLine))
-      await needVersion(this.fyo, BY_PRICE_NEED);
-    if (isByPlace(this)) await needVersion(this.fyo, INSTEAD_NEED);
-    if (this.isMultiCurrency && parts.length)
-      await needVersion(this.fyo, FOREIGN_BILL_NEED);
-    if (this._isPricedAsEntered)
-      await needVersion(this.fyo, ENTERED_PRICE_NEED);
+    for (const release of needsOfInvoice(this, parts))
+      await needVersion(this.fyo, release);
   }
 
   /**
