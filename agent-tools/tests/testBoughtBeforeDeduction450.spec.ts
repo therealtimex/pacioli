@@ -295,6 +295,72 @@ test('450: a quarter with the change in it', async (t) => {
   t.end();
 });
 
+test('450: entries count alike in any order', async (t) => {
+  // Bills of these amounts of VAT, then entries: amount, and linked to which.
+  type Entry = [millions: number, links: number[]];
+  const cases: [string, number[], Entry[]][] = [
+    [
+      'two bills, then a part',
+      [0.5, 2],
+      [
+        [2.3, [0, 1]],
+        [0.2, [0]],
+      ],
+    ],
+    [
+      'a part, then two bills',
+      [0.5, 2],
+      [
+        [0.2, [0]],
+        [2.3, [0, 1]],
+      ],
+    ],
+    [
+      'the sum of the rest first',
+      [2, 2, 0.5, 2],
+      [
+        [6, []],
+        [0.5, []],
+      ],
+    ],
+    [
+      'the sum of the rest last',
+      [2, 2, 0.5, 2],
+      [
+        [0.5, []],
+        [6, []],
+      ],
+    ],
+  ];
+  for (const [what, bills, entries] of cases) {
+    const c = await changed();
+    const names: string[] = [];
+    for (const vat of bills) {
+      const units = vat * 10;
+      const receipt = await came(c, '2026-09-28', units);
+      names.push(await bill(c, '2026-10-05', receipt, units));
+    }
+    await bill(c, '2026-10-21', await came(c, '2026-10-16', 90), 90);
+    for (const [i, [millions, links]] of entries.entries()) {
+      const amount = String(Math.round(millions * M));
+      const e = await c.write('create_draft_journal_entry', {
+        date: `2026-10-2${5 + i}`,
+        lines: [
+          { account: '6422', debit: amount },
+          { account: '1331', credit: amount },
+        ],
+        ...(links.length
+          ? { links: links.map((n) => ({ schemaName: PI, name: names[n] })) }
+          : {}),
+      });
+      await c.post('JournalEntry', e.name);
+    }
+    t.equal((await back(c, '2026-11')).boughtBefore?.still, undefined, what);
+    await closeAll();
+  }
+  t.end();
+});
+
 test('450: an entry comes off the bill that it is for, and no other', async (t) => {
   // What it takes off 1331, what it is linked to: a bill by its place, or
   // another document. Then what is named, and what is off for one of them.

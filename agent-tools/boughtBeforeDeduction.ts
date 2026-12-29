@@ -42,7 +42,10 @@ const { PurchaseInvoice, JournalEntryLink, JournalEntry } = ModelNameEnum;
 const text = (v: unknown) => String(v ?? '');
 
 /** The last day up to `day` on which the company began to deduct VAT. */
-async function deductingSince(fyo: Fyo, day: string): Promise<string | null> {
+export async function deductingSince(
+  fyo: Fyo,
+  day: string
+): Promise<string | null> {
   const isOnRevenue = async (on: string) => {
     const who = (await whoCannotDeductOn(fyo, on))?.who;
     return who === 'direct' || who === 'micro';
@@ -121,29 +124,47 @@ async function stillOn(
   );
   const left = new Map(found.map((x) => [x.name, parseUnits(x.vat) ?? ZERO]));
   const free: Units[] = [];
-  for (const [name, amount] of entries) {
+  const ofList = entries.map(([name, amount]) => {
     const its = links.filter((l) => text(l.parent) === name);
     if (!its.length) free.push(amount);
+    const bills = its
+      .filter((l) => l.linkedType === PurchaseInvoice)
+      .map((l) => text(l.linkedName));
+    return { amount, bills: bills.filter((bill) => left.has(bill)) };
+  });
+  // One for a single bill first: what is for several goes on what is left.
+  ofList.sort((a, b) => a.bills.length - b.bills.length);
+  for (const { amount, bills } of ofList) {
     let rest = amount;
-    for (const l of its) {
-      const bill = text(l.linkedName);
-      if (l.linkedType !== PurchaseInvoice || !left.has(bill)) continue;
+    for (const bill of bills) {
       const took = least(rest, left.get(bill) ?? ZERO);
       left.set(bill, (left.get(bill) ?? ZERO) - took);
       rest -= took;
     }
   }
   const sum = () => [...left.values()].reduce((a, b) => a + b, ZERO);
+  const sameAs = (amount: Units) =>
+    [...left].filter(([, vat]) => vat === amount).map(([name]) => name);
+  // Those that can be for one thing only, whatever their dates: each can leave
+  // the exact sum, or a single bill, for another.
+  for (let isFound = true; isFound; ) {
+    const at = free.findIndex(
+      (amount) => amount === sum() || sameAs(amount).length === 1
+    );
+    isFound = at >= 0;
+    if (!isFound) break;
+    const [amount] = free.splice(at, 1);
+    const names = amount === sum() ? [...left.keys()] : sameAs(amount);
+    names.forEach((name) => left.set(name, ZERO));
+  }
   /** By an amount that several bills have: how many of them are off. */
   const some = new Map<Units, number>();
   for (const amount of free) {
-    if (amount === sum()) left.forEach((_, name) => left.set(name, ZERO));
-    const same = [...left].filter(([, vat]) => vat === amount);
-    if (same.length === 1) left.set(same[0][0], ZERO);
-    if (same.length < 2) continue;
+    const same = sameAs(amount);
+    if (!same.length) continue;
     const count = (some.get(amount) ?? 0) + 1;
     some.set(amount, count);
-    if (count >= same.length) same.forEach(([name]) => left.set(name, ZERO));
+    if (count >= same.length) same.forEach((name) => left.set(name, ZERO));
   }
   let forSome = ZERO;
   for (const [amount, count] of some)
