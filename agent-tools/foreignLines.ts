@@ -12,7 +12,8 @@
  *   `posted` can differ from `worked`; so can a draft saved before issue 276,
  *   which keeps its figure. Neither is a mistake.
  * - An entry has one exchange line for all its foreign lines: gain or loss
- *   comes from that line alone, never from one line's difference.
+ *   comes from that line alone, never from one line's difference. Issue 453:
+ *   what it takes back of period-end rates has lines of its own (`takenBack`).
  */
 import { Fyo } from 'fyo';
 import {
@@ -99,9 +100,13 @@ export function foreignLinesOf(
   }
   if (!lines.length) return null;
 
-  const exchange = rows
-    .filter((r) => r.isExchangeDifference)
-    .reduce((net, r) => net.add(money(r.credit)).sub(money(r.debit)), money(0));
+  const net = (of: Row[]) =>
+    of.reduce((n, r) => n.add(money(r.credit)).sub(money(r.debit)), money(0));
+  const generated = rows.filter((r) => r.isExchangeDifference);
+  const exchange = net(generated.filter((r) => !r.fxAdjustment));
+  // Issue 453: a debit takes a gain of the rates back, a credit a loss.
+  const back = generated.filter((r) => r.fxAdjustment);
+  apart = apart.sub(net(back));
   return {
     lines,
     exchange: exchange.isZero()
@@ -116,6 +121,15 @@ export function foreignLinesOf(
             : 'loss',
           amount: moneyToString(exchange.abs()),
         },
+    ...(back.length
+      ? {
+          takenBack: back.map((r) => ({
+            kind: net([r]).isNegative() ? ('gain' as const) : ('loss' as const),
+            amount: moneyToString(net([r]).abs()),
+            account: String(r.account ?? ''),
+          })),
+        }
+      : {}),
   };
 }
 

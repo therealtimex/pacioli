@@ -17,6 +17,7 @@ import {
 } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { session, t } from '../lib/session';
+import LaterYearRates from './LaterYearRates.vue';
 
 const props = defineProps<{
   /** The approval or batch: its stored status and its effective state. */
@@ -34,6 +35,14 @@ const warning = computed(() =>
     props.items,
     props.till ? 'Till' : props.batch ? 'Batch' : 'Single'
   )
+);
+/** Issue 453: nothing for the agent to put right where the reason says to ask. */
+const onlyAsk = computed(
+  () =>
+    !!props.items?.length &&
+    props.items.every((i) =>
+      ['laterYearClosed', 'laterYearPaid'].includes(i.facts?.why ?? '')
+    )
 );
 </script>
 
@@ -63,6 +72,10 @@ const warning = computed(() =>
           data-test="cant-post-why"
           >{{ cantPostWhy(i, session.lang) }}</span
         >
+        <LaterYearRates
+          v-else-if="i.facts?.why.startsWith('laterYear')"
+          :facts="i.facts"
+        />
         <span v-else lang="en" data-test="cant-post-why">{{ i.message }}</span>
       </li>
     </ul>
@@ -76,7 +89,7 @@ const warning = computed(() =>
           : t('cantPost.beforeNone')
       }}
     </p>
-    <p data-test="cant-post-what">
+    <p v-if="!onlyAsk" data-test="cant-post-what">
       {{ warning.keys.map((key) => t(key)).join(' ') }}
     </p>
     <slot />

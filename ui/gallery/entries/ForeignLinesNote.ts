@@ -45,6 +45,20 @@ export default defineEntry({
       }),
     },
     {
+      id: 'taken-back',
+      kind: 'other',
+      label: 'Issue 453: paid before the period-end rates, entered after them',
+      render: shown({
+        lines: {
+          ...foreign([dollarsOut()], { kind: 'gain', amount: '40000.00' }),
+          takenBack: [
+            { kind: 'gain', amount: '160000.00', account: '515' },
+            { kind: 'loss', amount: '80000.00', account: '635' },
+          ],
+        },
+      }),
+    },
+    {
       id: 'no-rate',
       kind: 'other',
       label: 'No rate was given; posted',

@@ -2125,6 +2125,7 @@ export default language({
     'doc.total': 'Razem',
     'line.exchangeDifference': 'różnica kursowa',
     'line.fxAdjustment': 'korekta kursowa',
+    'line.ratesTakenBack': 'cofnięcie przeliczenia na koniec okresu',
     'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
     'line.loyaltyPointsBack': 'zwrócone punkty lojalnościowe: {count}',
     'pointsBack.title': 'Punkty lojalnościowe',
@@ -2324,6 +2325,10 @@ export default language({
     'foreignLines.rounding': 'Różnica z zaokrąglenia w tym zapisie: {amount}.',
     'foreignLines.why':
       'Kwota, która wychodzi z konta w innej walucie albo spłaca dług lub fakturę w innej walucie, jest księgowana po kursie, jaki ma w Twoich księgach.',
+    'foreignLines.takenBack.gain':
+      'Cofnięte z dodatnich różnic kursowych, które przeliczenie na koniec okresu zapisało na {account}: {amount}. Data tej płatności nie jest późniejsza niż data przeliczenia, więc na koniec tamtego dnia ta część nie była już należna.',
+    'foreignLines.takenBack.loss':
+      'Cofnięte z ujemnych różnic kursowych, które przeliczenie na koniec okresu zapisało na {account}: {amount}. Data tej płatności nie jest późniejsza niż data przeliczenia, więc na koniec tamtego dnia ta część nie była już należna.',
     'foreignLines.more': 'i jeszcze {n}',
     'field.referenceId': 'Identyfikator referencyjny',
     'field.clearanceDate': 'Data rozliczenia',
@@ -15764,6 +15769,22 @@ export default language({
       '{account}: wiersz jest na {amount}, czyli więcej niż saldo konta {available} w zaksięgowanych zapisach. Jeśli brakuje wcześniejszego zapisu albo jest on nadal szkicem, trzeba go najpierw zaksięgować. W przeciwnym razie poproś agenta o podanie kursu wymiany dla całego wiersza.',
     'cantPost.entryWhy.laterEntries':
       '{account} ma zapisy do {latest}. Wiersz w {currency} z datą {date} zmieniłby kurs, po którym je zaksięgowano: zapisy na takim koncie trzeba księgować w kolejności dat.',
+    'cantPost.laterYear.why':
+      'Do {invoice} są już zapisane kursy z późniejszego roku obrotowego. Ta płatność ma datę {date}, więc ich część trafiłaby do niewłaściwego roku.',
+    'cantPost.laterYear.cancel':
+      'Najpierw anuluj zapisy z tymi kursami, od najnowszego.',
+    'cantPost.laterYear.post':
+      'Potem zaksięguj tę płatność.',
+    'cantPost.laterYear.again':
+      'Przelicz kursy ponownie, od najstarszych.',
+    'cantPost.laterYear.stop':
+      'Niczego nie anuluj. Zapytaj księgowego.',
+    'cantPost.laterYear.closed':
+      'Ten okres jest zamknięty.',
+    'cantPost.laterYear.paid':
+      'Faktura ma płatności późniejsze niż te kursy.',
+    'cantPost.laterYear.entries':
+      'Zapisy z kursami: {count}',
     'cantPost.entryWhy.noGainAccount':
       'zapis ma dodatnią różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
     'cantPost.entryWhy.noLossAccount':

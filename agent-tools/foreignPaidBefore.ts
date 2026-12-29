@@ -392,7 +392,9 @@ async function roundingOf(
   lines: Row[],
   invoices: { schemaName: string; name: string }[]
 ): Promise<NonNullable<ForeignPaidBeforeView['rounding']>> {
-  const exchange = lines.find((line) => line.isExchangeDifference);
+  const exchange = lines.find(
+    (line) => line.isExchangeDifference && !line.fxAdjustment
+  );
   if (!exchange || invoices.length !== 1) return [];
   const [{ schemaName, name }] = invoices;
   const position = await foreignInvoicePosition(fyo, schemaName, name);

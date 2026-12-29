@@ -517,6 +517,11 @@ export interface ForeignLine {
 export interface ForeignLines {
   lines: ForeignLine[];
   exchange: { kind: 'gain' | 'loss' | 'rounding'; amount: string } | null;
+  /**
+   * Issue 453: gain or loss of period-end rates booked before that goes back, by
+   * account, as the payment is of an earlier day. Not in `exchange`.
+   */
+  takenBack?: { kind: 'gain' | 'loss'; amount: string; account: string }[];
 }
 /**
  * Whether a foreign line's other amount is posted, will be, or would have
@@ -811,6 +816,9 @@ export interface CantPost {
     available?: string;
     date?: string;
     latest?: string;
+    /** Issue 453: rates to cancel first, in this order. */
+    invoice?: string;
+    rates?: { name: string; date: string }[];
   };
 }
 export interface PostsToDisabled {
@@ -3797,11 +3805,14 @@ export function documentView(
         currency: str(r.currency),
         foreignAmount,
         rate: isForeign ? str(r.exchangeRate) : null,
-        note: r.isExchangeDifference
-          ? 'line.exchangeDifference'
-          : r.fxAdjustment
-          ? 'line.fxAdjustment'
-          : null,
+        note:
+          r.isExchangeDifference && r.fxAdjustment
+            ? 'line.ratesTakenBack'
+            : r.isExchangeDifference
+            ? 'line.exchangeDifference'
+            : r.fxAdjustment
+            ? 'line.fxAdjustment'
+            : null,
         reference: lineReference(r),
         // #42 P2: in the posting content only when set (so approved).
         ...dimensionsOf(r),
