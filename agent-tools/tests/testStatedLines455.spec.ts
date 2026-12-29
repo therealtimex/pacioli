@@ -5,6 +5,7 @@
  */
 import test from 'tape';
 import { knexOf } from './dbFailures';
+import { NamedFor, sinceStated } from '../vat/namedLines';
 import { closeAll } from './vatCompany287';
 import { save } from './vatFiled403';
 import { begin } from './vatPart427';
@@ -42,12 +43,13 @@ const pageOf = async (c: Any, period: string, more: Any = {}) => {
 };
 /** By period: to pay, or below zero the credit. */
 const calendarOf = async (c: Any) => {
-  const { obligations, credits } = await at<Any>(NOW, () =>
+  const { obligations, credits, ties } = await at<Any>(NOW, () =>
     c.read('get_tax_calendar', { asOf: '2027-01-08', horizon: '13weeks' })
   );
   const rowOf = (period: string) =>
     [...obligations, ...credits].find((x: Any) => x.label === `VAT ${period}`);
   return Object.assign((period: string) => Number(rowOf(period)?.amount ?? 0), {
+    tie: (ties as Any[]).find((x) => x.queue === 'vn-vat'),
     asks: (period: string): string => (rowOf(period)?.ask ?? []).join(' '),
   });
 };
@@ -112,6 +114,7 @@ for (const line of ['37', '38'])
           asks.includes(`named for [${line}]`),
           `${what}: not as missing`
         );
+        t.ok(calendar.tie.ties, `${what}: ties to the books`);
         // [22] of the page is from the books until November is recorded.
         t.equal(await netOf(c, DEC), page.dec, `${what}: December's page`);
         t.equal(
@@ -143,6 +146,118 @@ for (const line of ['37', '38'])
       t.end();
     });
   }
+
+const pay = async (c: Any, date: string, vnd: number) => {
+  const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: new Date(`${date}T03:00:00Z`),
+  });
+  await doc.append('accounts', {
+    account: c.acc('33311'),
+    debit: c.fyo.pesa(vnd),
+  });
+  await doc.append('accounts', {
+    account: c.acc('1121'),
+    credit: c.fyo.pesa(vnd),
+  });
+  await doc.sync();
+  await doc.submit();
+};
+
+/** More than the credit covers: a part is tax, the rest goes on, or doesn't. */
+for (const isRecorded of [true, false])
+  for (const paid of [0, 1.5, 9]) {
+    const w = `${isRecorded ? 'with' : 'without'} records, paid ${paid * 100}`;
+    test(`stated lines: beyond the credit, ${w}`, async (t) => {
+      const c = (await begin('old', MONTHS)) as Any;
+      if (isRecorded)
+        for (const p of ['2026-08', '2026-09', '2026-10'])
+          await c.record(p, [0, 300]);
+      await c.update();
+      if (paid) await at<Any>(NOW, () => pay(c, '2026-12-20', paid * 100000));
+      const first = await calendarOf(c);
+      t.ok(first.tie.ties, `${w}: ties at first`);
+      const page = { nov: await netOf(c, NOV), dec: await netOf(c, DEC) };
+      for (const [d, u] of [
+        [900, 0],
+        [900, 100],
+        [100, 900],
+        [385, 0],
+      ]) {
+        const what = `${w}: [37] ${d}, [38] ${u}`;
+        const x = await state(c, NOV, { '37': `${d}000`, '38': `${u}000` });
+        t.equal(x.status, 200, `${what}: saved`);
+        const calendar = await calendarOf(c);
+        const nov = page.nov + (d - u) * 1000;
+        t.equal(await netOf(c, NOV), nov, `${what}: the page`);
+        t.equal(calendar(NOV), nov, `${what}: the calendar`);
+        t.ok(calendar.tie.ties, `${what}: ties ${calendar.tie.difference}`);
+        t.equal(await netOf(c, DEC), page.dec, `${what}: December’s page`);
+        // Only a credit goes on, and only from one return to the next.
+        const less = Math.min(nov, 0) - page.nov;
+        t.equal(
+          calendar(DEC),
+          first(DEC) + (isRecorded ? less : 0),
+          `${what}: December in the calendar`
+        );
+      }
+      t.end();
+    });
+  }
+
+/** 'Aug 300, Sep 50?': by month, `?` where something isn't decided. */
+const named = (by: Record<string, number>, undecided = false): NamedFor[] => [
+  {
+    line: '38',
+    amounts: Object.entries(by).map(([period, x]) => ({
+      period,
+      amount: String(x),
+    })),
+    ...(undecided ? { undecided: true as const } : {}),
+    stateAs: 'adjustmentUp',
+  },
+];
+const AUG = '2026-08';
+const SEP = '2026-09';
+for (const [what, then, value, now, since] of [
+  ['the same', named({ [AUG]: 300 }), 300, named({ [AUG]: 300 }), null],
+  ['less, decided', named({ [AUG]: 300 }), 200, named({ [AUG]: 300 }), null],
+  ['more', named({ [AUG]: 300 }), 300, named({ [AUG]: 350 }), 'more 08 50'],
+  ['less', named({ [AUG]: 300 }), 300, named({ [AUG]: 250 }), 'less 08 50'],
+  [
+    'moved',
+    named({ [AUG]: 300 }),
+    300,
+    named({ [SEP]: 300 }),
+    'new 09 300, gone 08 300',
+  ],
+  ['decided since', named({}, true), 300, named({ [AUG]: 300 }), null],
+  [
+    'decided as other',
+    named({}, true),
+    200,
+    named({ [AUG]: 300 }),
+    'new 08 300',
+  ],
+  ['nothing then, 0', [], 0, named({ [AUG]: 300 }), 'new 08 300'],
+  ['known before', named({ [AUG]: 300 }), 350, named({ [AUG]: 350 }), null],
+  ['none any more', named({ [AUG]: 300 }), 300, [], 'gone 08 300'],
+] as [string, NamedFor[], number, NamedFor[], string | null][])
+  test(`stated lines: since then, ${what}`, (t) => {
+    const x = sinceStated('38', String(value), then, now);
+    const got =
+      x &&
+      Object.entries(x)
+        .flatMap(([kind, its]) =>
+          (its as Any[]).map(
+            (i) => `${kind} ${i.period.slice(5)} ${Number(i.amount)}`
+          )
+        )
+        .join(', ');
+    t.equal(got, since);
+    t.equal(sinceStated('37', String(value), then, now), null, 'not of [37]');
+    t.end();
+  });
 
 test('stated lines: who, when, and what goes before it', async (t) => {
   const c = (await begin('old', MONTHS)) as Any;

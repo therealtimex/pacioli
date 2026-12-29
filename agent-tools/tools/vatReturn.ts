@@ -203,7 +203,12 @@ import {
   lineOr0,
   NONE_FILED,
 } from '../vat/filedReturns';
-import { NamedFor, NamedLine, namedLines } from '../vat/namedLines';
+import {
+  NamedFor,
+  NamedLine,
+  namedLines,
+  sinceStated,
+} from '../vat/namedLines';
 import { statedFor, StatedLines, statedLines } from '../vat/statedLines';
 import {
   importVatIssues,
@@ -1615,10 +1620,12 @@ function periodToPay(
       const older = u(
         issues.find((x) => x.code === 'UNPAID_VAT_IN_22')?.amount
       );
-      // The owner's own [37] is the whole line, a car's part in it too.
-      const isStated =
-        statedFor((await statedIn(ctx)).get(period), '37') !== null;
-      return of('40') - of('41') + (isStated ? ZERO : in37) - older;
+      // What the owner stated is on no account, so it isn't unpaid there (issue
+      // 455): the same as without it. [40] less [41] is one sum, so it goes out.
+      const own = (await statedIn(ctx)).get(period);
+      const stated =
+        (statedFor(own, '37') ?? ZERO) - (statedFor(own, '38') ?? ZERO);
+      return of('40') - of('41') - stated + in37 - older;
     })();
     read.set(period, now);
     return now;
@@ -1854,7 +1861,11 @@ export const getVatReturnTool: ReadTool & {
         reason: saved.reason,
         namedThen: saved.namedThen.filter((x) => x.line === line),
         namedNow: nowNamed.filter((x) => x.line === line),
-        ...(saved.unchecked ? { unchecked: true } : {}),
+        ...(saved.unchecked
+          ? { unchecked: true }
+          : {
+              since: sinceStated(line, money(own!), saved.namedThen, nowNamed),
+            }),
       };
       if (isGiven)
         return { value: money(st[line]!), from: 'argument', saved: kept };

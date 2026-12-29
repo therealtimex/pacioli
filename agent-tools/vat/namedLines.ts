@@ -177,3 +177,43 @@ export function statedAsks(line: NamedLine, its?: StatedChoice): string[] {
     ),
   ];
 }
+
+/** What is named otherwise than when the owner stated the line, by period. */
+export interface SinceStated {
+  /** Named for the period then, and more now. */
+  more?: { period: string; amount: string }[];
+  less?: { period: string; amount: string }[];
+  /** Nothing was named for the period then, or nothing is now. */
+  new?: { period: string; amount: string }[];
+  gone?: { period: string; amount: string }[];
+}
+/**
+ * Never by how much the figure is off: the owner can have stated another one
+ * with a reason, and that stays decided until what is named changes.
+ */
+export function sinceStated(
+  line: NamedLine,
+  value: string,
+  then: NamedFor[],
+  now: NamedFor[]
+): SinceStated | null {
+  // Not what was named then, but just what is named now: they knew it already.
+  if (!isAsNamed(line, value, then) && isAsNamed(line, value, now)) return null;
+  const by = (of: NamedFor[]) =>
+    new Map(
+      of
+        .filter((x) => x.line === line)
+        .flatMap((x) => x.amounts)
+        .map((x) => [x.period, parseUnits(x.amount) ?? ZERO])
+    );
+  const [was, is] = [by(then), by(now)];
+  const out: Required<SinceStated> = { more: [], less: [], new: [], gone: [] };
+  for (const period of [...new Set([...was.keys(), ...is.keys()])].sort()) {
+    const [a, b] = [was.get(period) ?? ZERO, is.get(period) ?? ZERO];
+    if (a === b) continue;
+    const kind = !a ? 'new' : !b ? 'gone' : b > a ? 'more' : 'less';
+    out[kind].push({ period, amount: formatUnits(b > a ? b - a : a - b) });
+  }
+  const some = Object.entries(out).filter(([, x]) => x.length);
+  return some.length ? (Object.fromEntries(some) as SinceStated) : null;
+}

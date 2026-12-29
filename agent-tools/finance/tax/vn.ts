@@ -384,6 +384,8 @@ export interface Tie {
   importVat?: Units;
   /** Issue 403: what recorded returns were filed with, beyond the books. */
   filed?: Units;
+  /** Issue 455: in [37] less [38] as the owner stated them; no account has it. */
+  stated?: Units;
   /** Issue 410: paid, and the books don't say for which kind. */
   notPlaced?: Units;
   /** Issue 410: claimed or paid for staff, to come in from the insurer. */
@@ -1385,6 +1387,12 @@ export async function vietnam(
       let asked42 = ZERO;
       /** Owed here by recorded returns, and not by the books. */
       let notAsBooks = ZERO;
+      /**
+       * Issue 455: what the owner stated, beyond the books: the tax by it, and
+       * of the credit only what goes on to the next return, or is the last.
+       */
+      let byStated = ZERO;
+      let creditStated = ZERO;
       const follow = (x: FiledReturn) => {
         const v43 = lineOr0(x.first, '43');
         if (!foreign) chain = v43;
@@ -1965,6 +1973,8 @@ export async function vietnam(
         );
         /** The last return's credit; in đồng, where it is known. */
         const byReturns = foreign || chain !== null;
+        if (byReturns) byStated += creditStated;
+        creditStated = ZERO;
         const before22 = foreign
           ? above(-(dongNet ?? ZERO))
           : chain ?? above(atFirst - taken.off);
@@ -2102,12 +2112,20 @@ export async function vietnam(
         // Issue 455: what the owner stated is in the amount, and said beside it.
         const own = (ret.choices ?? {}) as Record<string, StatedChoice>;
         const byOwner = { 37: own.adjustmentDown, 38: own.adjustmentUp };
+        const ownLine = (line: 37 | 38) =>
+          byOwner[line]?.from === 'saved' ? u(byOwner[line]?.value) : null;
         const saidOwn = (['37', '38'] as const).flatMap((line) =>
           statedAsks(line, byOwner[line])
         );
         const toAsk = namedHere.filter(
           (x) => byOwner[x.line]?.from !== 'saved'
         );
+        const stated37 = ownLine(37);
+        const extra =
+          (stated37 === null ? ZERO : stated37 - in37) - (ownLine(38) ?? ZERO);
+        const taxStated = above(amount) - above(amount - extra);
+        byStated += taxStated;
+        creditStated = extra - taxStated;
         const isLater = namedFirst;
         const named = [
           ...saidOwn,
@@ -2124,7 +2142,8 @@ export async function vietnam(
           dongNet = amount;
           // The ledger's own credit starts again from the books.
           due = null;
-        } else periodIs(amount);
+          // What the owner stated is on no account, so not unpaid there either.
+        } else periodIs(amount - extra);
         const month = withImports(p, amount, importsIn.in22, importsIn.lowered);
         if (month?.figure != null) prevNet = month.figure;
         straight = false;
@@ -2176,7 +2195,7 @@ export async function vietnam(
                       : ''
                   }`
                 : ''
-            }${cars.why(p.from, p.to)}`,
+            }${byOwner[37]?.from === 'saved' ? '' : cars.why(p.from, p.to)}`,
             date,
             extra: foreign
               ? {
@@ -2527,6 +2546,9 @@ export async function vietnam(
           : {}),
         ...(importsLeft !== ZERO ? { importVat: importsLeft } : {}),
         ...(!foreign && notAsBooks !== ZERO ? { filed: notAsBooks } : {}),
+        ...(!foreign && byStated + creditStated !== ZERO
+          ? { stated: byStated + creditStated }
+          : {}),
         ...(items.some((o) => o.currency !== currency)
           ? { notCompared: NOT_COMPARED }
           : {}),
