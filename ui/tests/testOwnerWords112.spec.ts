@@ -292,6 +292,18 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         );
       }
   }
+  // Issue 299: what of it is on an account for VAT.
+  for (const notes of [undefined, true]) {
+    const { text } = await show({
+      ...{ ...issue, code: 'SALES_ON_UNKNOWN_ACCOUNT', notes },
+      ...{ account: 'Old, 33311', known: '70000', vatAccount: '33311' },
+    });
+    t.match(
+      text,
+      /of tax or charge\. Of that, 70[.,]000.* is on 33311, an account for VAT\. Ask/,
+      text
+    );
+  }
   // Issue 381: each bill with its own amounts.
   {
     const { text, links } = await show({

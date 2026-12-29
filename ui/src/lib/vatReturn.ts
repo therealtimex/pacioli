@@ -98,6 +98,9 @@ export interface VatReturnIssue {
   vat?: string;
   /** Issue 299: a charge that isn't VAT, and what earlier versions counted. */
   charge?: string;
+  /** What of `charge` is on an account for VAT. */
+  known?: string;
+  vatAccount?: string;
   netBefore?: string;
   vatBefore?: string;
   /** The totals are the same, on other lines of the return. */

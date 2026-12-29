@@ -233,6 +233,12 @@ function issueWords(i: VatReturnIssue) {
       net: amt(i.net ?? '0', props.ret.currency),
       vat: amt(i.vat ?? '0', props.ret.currency),
       charge: amt(i.charge ?? '0', props.ret.currency),
+      known: i.known
+        ? t('vatReturn.issue.partOnVat', {
+            known: amt(i.known, props.ret.currency),
+            vatAccount: accountWords(i.vatAccount ?? ''),
+          })
+        : '',
       netBefore: amt(i.netBefore ?? '0', props.ret.currency),
       vatBefore: amt(i.vatBefore ?? '0', props.ret.currency),
       amount: amt(i.amount ?? '0', props.ret.currency),

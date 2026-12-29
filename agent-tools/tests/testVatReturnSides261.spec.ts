@@ -523,6 +523,11 @@ test('419: tax on accounts whose number doesn’t say that it is VAT', async (t)
     ],
     'a sale with tax on both: how much is VAT can’t be told (299); no fee'
   );
+  t.match(
+    of.message,
+    /Of that, 240000\.00 is on 33311 [^.]*, an account for VAT\. Ask/,
+    'but for the part on 33311'
+  );
   t.equal(others.length, 0, 'and named once');
   t.deepEqual(
     [sales.line('32'), sales.line('33')],

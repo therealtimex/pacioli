@@ -4564,10 +4564,12 @@ export default language({
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.partOnVat':
+      ' Of that, {known} is on {vatAccount}, an account for VAT.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
-      'These sales have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return leaves those lines out: {net}, and {charge} of tax or charge. Ask your accountant before you file how much of it is VAT, and which lines they belong on.',
+      'These sales have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return leaves those lines out: {net}, and {charge} of tax or charge.{known} Ask your accountant before you file how much of it is VAT, and which lines of the return they belong on.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':
-      'These credit notes have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return doesn’t take those lines off: {net}, and {charge} of tax or charge. Ask your accountant before you file how much of it is VAT, and which lines to take them off.',
+      'These credit notes have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return doesn’t take those lines off: {net}, and {charge} of tax or charge.{known} Ask your accountant before you file how much of it is VAT, and which lines of the return to take them off.',
     'vatReturn.issue.SALES_WITH_CHARGE':
       'These sales have a charge that isn’t VAT, so this return leaves those lines out: {net}, and {charge} of charge. Ask your accountant which lines they belong on. Money you collect for others isn’t part of your price, but a surcharge of your own is, and it can need VAT.',
     'vatReturn.issue.SALES_WITH_CHARGE.notes':

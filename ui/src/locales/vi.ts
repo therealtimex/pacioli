@@ -4453,10 +4453,12 @@ export default language({
       'Các hóa đơn bán này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa tính: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán chúng thuộc chỉ tiêu nào và bổ sung trước khi nộp.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'Các hóa đơn điều chỉnh giảm này dùng mẫu thuế mà tờ khai này không nhận ra nên chưa trừ: {net} chưa thuế và {vat} thuế GTGT. Hãy hỏi kế toán cần trừ vào chỉ tiêu nào trước khi nộp.',
+    'vatReturn.issue.partOnVat':
+      ' Trong đó, {known} nằm trên {vatAccount}, là tài khoản thuế GTGT.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
-      'Các hóa đơn bán này có khoản thuế hoặc khoản thu thêm trên {account}, và Pacioli không biết bao nhiêu trong đó là thuế GTGT. Tờ khai bỏ qua các dòng đó: {net}, và {charge} tiền thuế hoặc khoản thu thêm. Trước khi nộp, hãy hỏi kế toán bao nhiêu trong đó là thuế GTGT và các dòng này thuộc chỉ tiêu nào.',
+      'Các hóa đơn bán này có khoản thuế hoặc khoản thu thêm trên {account}, và Pacioli không biết bao nhiêu trong đó là thuế GTGT. Tờ khai bỏ qua các dòng đó: {net}, và {charge} tiền thuế hoặc khoản thu thêm.{known} Trước khi nộp, hãy hỏi kế toán bao nhiêu trong đó là thuế GTGT và các dòng này thuộc chỉ tiêu nào.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':
-      'Các hóa đơn điều chỉnh giảm này có khoản thuế hoặc khoản thu thêm trên {account}, và Pacioli không biết bao nhiêu trong đó là thuế GTGT. Tờ khai không trừ các dòng đó: {net}, và {charge} tiền thuế hoặc khoản thu thêm. Trước khi nộp, hãy hỏi kế toán bao nhiêu trong đó là thuế GTGT và cần trừ các dòng đó vào chỉ tiêu nào.',
+      'Các hóa đơn điều chỉnh giảm này có khoản thuế hoặc khoản thu thêm trên {account}, và Pacioli không biết bao nhiêu trong đó là thuế GTGT. Tờ khai không trừ các dòng đó: {net}, và {charge} tiền thuế hoặc khoản thu thêm.{known} Trước khi nộp, hãy hỏi kế toán bao nhiêu trong đó là thuế GTGT và cần trừ các dòng đó vào chỉ tiêu nào.',
     'vatReturn.issue.SALES_WITH_CHARGE':
       'Các hóa đơn bán này có khoản thu thêm không phải thuế GTGT, nên tờ khai bỏ qua các dòng đó: {net}, và khoản thu thêm {charge}. Hãy hỏi kế toán các dòng này thuộc chỉ tiêu nào. Khoản thu hộ không nằm trong giá tính thuế, còn phụ thu mà bạn được hưởng thì có, và có thể phải chịu thuế GTGT.',
     'vatReturn.issue.SALES_WITH_CHARGE.notes':

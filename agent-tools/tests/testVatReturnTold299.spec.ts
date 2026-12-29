@@ -369,19 +369,38 @@ test('299: an account in 333 without a number may be for VAT', async (t) => {
     [name, 5],
     [at('33311'), 10],
   ]);
-  for (const [i, [tax, net, charge]] of (
+  // Held on it until payment, and then on 33311: that is VAT.
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'UnnumberedHeld',
+      details: [
+        { account: name, rate: 7, payment_account: at('33311') },
+        { account: at('711'), rate: 5 },
+      ],
+    })
+    .sync();
+  await sell(fyo, '2097-03-05', ['UnnumberedHeld', 20]);
+  const held = await read('2097-03');
+  t.notOk(of(held, 'SALES_ON_UNKNOWN_ACCOUNT'), 'held VAT isn’t in doubt');
+  t.equal(Number(of(held, 'SALES_ON_OWN_TEMPLATE')?.vat), 1.4 * M);
+
+  for (const [i, [tax, net, charge, known]] of (
     [
-      ['UnnumberedFee', 21, 2],
-      ['UnnumberedVat', 20, 3],
-    ] as [string, number, number][]
+      ['UnnumberedFee', 21, 2, undefined],
+      ['UnnumberedVat', 20, 3, 2],
+    ] as [string, number, number, number | undefined][]
   ).entries()) {
     const period = `2097-0${i + 1}`;
     await sell(fyo, `${period}-05`, [tax, 20], ['VAT-10-OUT', 10]);
     const its = await read(period);
     const found = of(its, 'SALES_ON_UNKNOWN_ACCOUNT');
     t.deepEqual(
-      [Number(found?.net), Number(found?.charge)],
-      [net * M, charge * M],
+      [
+        Number(found?.net),
+        Number(found?.charge),
+        found?.known && Number(found.known),
+      ],
+      [net * M, charge * M, known && known * M],
       `${tax}: what can be VAT; the fee isn’t in it`
     );
     t.equal(
