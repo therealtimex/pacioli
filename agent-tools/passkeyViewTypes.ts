@@ -36,6 +36,21 @@ export interface PasskeyShown {
   counts: boolean;
   /** The changes it confirmed, the newest first; twenty at most. */
   signed: { change: string; route: string; member: string; at: string }[];
+  /**
+   * Issue 414 U3.2b, for the owner only: the people it confirmed, who wait
+   * again if it is revoked, with what they approved that isn't posted yet:
+   * it lapses with the revoke (`approvals`, and their `documents`).
+   */
+  confirms?: {
+    fullName: string;
+    approvals: string[];
+    documents: { schemaName: string; name: string }[];
+    /**
+     * 339177b3's H: another passkey confirms them as they are now, so they
+     * don't wait again; what they approved lapses all the same.
+     */
+    staysIn?: boolean;
+  }[];
 }
 
 export interface PasskeyState {

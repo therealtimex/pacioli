@@ -37,6 +37,7 @@ import {
   finishChange,
   startChange,
 } from '../../agent-tools/passkeyChanges';
+import { documentsOfApprovals } from '../../agent-tools/openApprovals';
 import { putPasskeysBack } from '../../agent-tools/passkeyCopy';
 import { readNotesShown } from '../../agent-tools/notesShown';
 import {
@@ -52,6 +53,7 @@ import { ownerApproverName } from '../../agent-tools/selfApproval';
 import { RouteContext, Router, sendJson } from '../http';
 import { personShown } from '../people';
 import { performer, refusalOf } from '../passkeyGuard';
+import { waitAgainByPasskey } from '../userRows';
 
 type Body = Record<string, unknown>;
 
@@ -66,8 +68,18 @@ export async function withPerson<T extends object>(fyo: Fyo, answer: T) {
   const passphrase = /^POST \/api\/users\/([^/]+)\/passphrase$/.exec(
     statement?.route ?? ''
   );
-  if (passphrase)
-    return { ...answer, user: await personShown(fyo, passphrase[1]) };
+  if (passphrase) {
+    // 339177b3's V (U3.2b): what lapses with it, by its documents.
+    const { lapses } = (statement?.new ?? {}) as { lapses?: unknown };
+    return {
+      ...answer,
+      user: await personShown(fyo, passphrase[1]),
+      documents: await documentsOfApprovals(
+        fyo,
+        Array.isArray(lapses) ? lapses.map(String) : []
+      ),
+    };
+  }
   if (statement?.route !== 'POST /api/asking/approve') return answer;
   const { contact } = statement.new as { contact?: unknown };
   return { ...answer, person: await enteredPerson(fyo, String(contact)) };
@@ -171,12 +183,28 @@ const shown = async ({ here }: Asked, step: Step) => ({
     ? { ceremony: step.ceremony, next: step.next, state: await stateOf(here) }
     : step),
 });
+/** Issue 414 U3.2b: each passkey with whom it confirmed (by credential id). */
+export const withConfirms = <P extends { credentialId: string }>(
+  passkeys: P[],
+  waitAgain: Map<string, { fullName: string; approvals: string[] }[]>
+): P[] =>
+  passkeys.map((p) =>
+    waitAgain.has(p.credentialId)
+      ? { ...p, confirms: waitAgain.get(p.credentialId)! }
+      : p
+  );
 const stateOf = async (here: Here): Promise<DeviceState> => {
   const isOwner = here.who.approverCredential === 'owner';
+  const state = await passkeyState(here.fyo);
+  // Issue 414 U3.2b: whom a revoke makes wait again, named before it.
+  const waitAgain = isOwner
+    ? await waitAgainByPasskey(here.fyo)
+    : new Map<string, never>();
   return {
     company: here.company,
     who: here.who,
-    ...(await passkeyState(here.fyo)),
+    ...state,
+    passkeys: withConfirms(state.passkeys, waitAgain),
     sees: await deviceSees(here.fyo),
     passkeysInBooks: passkeysInBooks(await companyCopy(here.fyo)),
     // Only the owner lets one in.

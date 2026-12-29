@@ -15,7 +15,7 @@
  */
 import { OWNER } from './approvalRuleShape';
 import { checkStoredAssertion } from './passkeyCheck';
-import { PasskeyChain, usableThen } from './passkeyChain';
+import { PasskeyChain, usable, usableThen } from './passkeyChain';
 import type { PasskeyColumns } from './passkeyDecision';
 import { ChangeStatement, signedInTime } from './passkeyStatements';
 import type { ApprovalRule } from './ruleViewTypes';
@@ -123,13 +123,32 @@ export function signedByOwner(
   } catch {
     return false;
   }
-  const key = usableThen(chain, passkey, setAt);
+  return ownerSigned(chain, statement, assertion, setAt, true);
+}
+
+/**
+ * What a version of the rules and a person's confirm (issue 414 U3.2b) both
+ * check once their statement is built again (core-dev D1): the owner's
+ * passkey, its chain and name, the time, and the assertion. `then`: it stands
+ * for good, so a passkey of a chain before this one counts until this one
+ * started. Else, as a decision that isn't posted yet (core-dev D2): usable at
+ * `at`, and never revoked since, for "signed before the revoke" can't be told.
+ */
+export function ownerSigned(
+  chain: PasskeyChain,
+  statement: ChangeStatement,
+  assertion: unknown,
+  at: string,
+  then: boolean
+): boolean {
+  const key = (then ? usableThen : usable)(chain, statement.passkey, at);
   return (
     !!key &&
     key.approverCredential === OWNER &&
     key.chain === statement.chain &&
     key.rpId === statement.rpId &&
-    signedInTime(statement, setAt) &&
+    (then || !key.revokedAt) &&
+    signedInTime(statement, at) &&
     checkStoredAssertion(assertion, { key, statement, rpId: key.rpId }).ok
   );
 }

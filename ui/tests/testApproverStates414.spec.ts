@@ -985,9 +985,9 @@ const ON_HOME: Record<string, string[]> = {
 const NOT_ON_USERS = ['10 removed, A open', 'K1 long key only, approved A'];
 /** By state, words a place must say (English), and must not. */
 const MUST: [string, 'off' | 'on' | 'both', string, RegExp, boolean][] = [
-  // U3.1b (339177b3's S4): said before the person chooses a password.
-  ['1 made', 'on', 'own screen', /after you choose one you will wait/, true],
-  ['1 made', 'off', 'own screen', /after you choose one you will wait/, false],
+  // U3.1b (339177b3's S4), U3.2b: said before the person chooses a password.
+  ['1 made', 'on', 'own screen', /the owner confirms you with their/, true],
+  ['1 made', 'off', 'own screen', /the owner confirms you with their/, false],
   // The first sign-in's form itself, in both modes: no fault of the server
   // (U3.1b read the passkey mode outside the write queue there).
   ['1 made', 'on', 'own screen', /EXECUTION_ERROR|write queue/, false],
@@ -1351,6 +1351,8 @@ const MUST: [string, 'off' | 'on' | 'both', string, RegExp, boolean][] = [
     /new sign-in within 24 hours/,
     true,
   ],
+  // U3.2b (the Lead, 29 Dec): with passkeys on, a chosen password waits
+  // without an end: nothing is late, and Confirm is offered.
   ['4 tap late', 'on', 'Users', /new passphrase/i, false],
   ['4 tap late', 'on', 'Users', /Give a long key instead/, true],
   ['4 tap late', 'off', 'own screen', /or for a long key of your own/, true],
@@ -1393,11 +1395,16 @@ function checkRows(t: Tape, mode: 'off' | 'on') {
       !NOT_ON_USERS.includes(state),
       `${mode} ${state}: on Users`
     );
-    // N3: with passkeys on, no approver is offered a password.
-    if (mode === 'on' && !state.startsWith('C '))
-      t.notOk(
+    // N3, since U3.2b: with passkeys on too an approver is offered a new
+    // passphrase; it waits for the owner's device, which shows it once.
+    if (
+      mode === 'on' &&
+      !state.startsWith('C ') &&
+      !NOT_ON_USERS.includes(state)
+    )
+      t.ok(
         /user-passphrase/.test(at('Users')),
-        `${mode} ${state}: no New passphrase or Forgot (refused with passkeys on)`
+        `${mode} ${state}: New passphrase offered (it waits for the owner's passkey)`
       );
     // Rule 3, nothing open is stuck: a way on that isn't Revoke, named the
     // same on the approval and to the agent.
@@ -1482,18 +1489,19 @@ const PRESSED: [string, 'off' | 'on' | 'both', string, RegExp][] = [
     '5 confirmed, approved A',
     'both',
     'press Users user-browser-end',
-    /^asks: End this browser.*lapses before it posts: APR-\d+/,
+    /^asks: End this browser.*lapses before it posts: .*\(APR-\d+\)/,
   ],
   [
     '5 confirmed, approved A',
     'both',
     'press Users user-remove',
-    /lapses before it posts: APR-\d+/,
+    /lapses before it posts: .*\(APR-\d+\)/,
   ],
   [
     '5 confirmed, approved A',
     'both',
     'press Users user-long-key',
+    // The Credentials page's question, as before U3.2b: its ids, linked.
     /^asks: Give .* a long key instead.*lapses before it posts: APR-\d+/,
   ],
   [
@@ -1512,7 +1520,7 @@ const PRESSED: [string, 'off' | 'on' | 'both', string, RegExp][] = [
     'K2 long key, then a password, waits; A by the key open',
     'both',
     'press Users user-end-old-key',
-    /with the old key lapses before it posts: APR-\d+/,
+    /with the old key lapses before it posts: .*\(APR-\d+\)/,
   ],
   [
     '6b said No after a forgotten password, A open',

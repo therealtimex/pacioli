@@ -37,6 +37,7 @@ import {
   toAgentToolError,
 } from '../../agent-tools/errors';
 import { serialized } from '../../agent-tools/invoke';
+import { signedRequest } from '../../agent-tools/signedRequest';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
 import { fyoOrSetupRequired } from '../companySetup';
 import { companyFyo } from '../companies';
@@ -178,7 +179,12 @@ export function register(router: Router) {
       const out = await serialized(() =>
         makeCredential(
           fyo,
-          { kind, fullName: body.fullName, replaces: body.replaces },
+          {
+            kind,
+            fullName: body.fullName,
+            replaces: body.replaces,
+            kept: signedRequest(ctx.req.headers)?.secret,
+          },
           who
         )
       );

@@ -21,6 +21,7 @@ import { ModelNameEnum } from 'models/types';
 import { companyCopy } from './companyCopy';
 import { passkeyMode } from './approvalRules';
 import { AgentToolError } from './errors';
+import { accountKey, confirmedByPasskey } from './peopleConfirmed';
 import { lastRead, withTheQueue } from './lastRead';
 import { principalKey } from './selfApproval';
 import { rowSignature, sameSignature } from './signInRow';
@@ -243,6 +244,11 @@ interface Loaded {
   passkeysOn: boolean;
   /** Asked each time too: whose browsers are signed as an approver's. */
   approverSignIns: Set<string>;
+  /**
+   * Issue 414 U3.2b, asked each time too: whom the owner's passkey confirmed
+   * as they are now (`personKey` → kind).
+   */
+  byPasskey: Map<string, string>;
 }
 const loaded = new WeakMap<Fyo, Loaded>();
 
@@ -266,6 +272,7 @@ export async function loadUsers(fyo: Fyo): Promise<void> {
         isCopy: true,
         passkeysOn: true,
         approverSignIns: new Set(),
+        byPasskey: new Map(),
       });
     });
   const state = await companyCopy(fyo);
@@ -281,6 +288,9 @@ export async function loadUsers(fyo: Fyo): Promise<void> {
   l.approverSignIns = await lastRead(fyo, 'approverSignIns', () =>
     approverSignIns(fyo)
   );
+  l.byPasskey = l.passkeysOn
+    ? await lastRead(fyo, 'confirmedByPasskey', () => confirmedByPasskey(fyo))
+    : new Map<string, string>();
 }
 
 /** Signed by this key as it stands, under the tag of its person's role. */
@@ -433,7 +443,7 @@ export interface Waiting {
    * `tap`: the owner's Yes to their sign-in (or a new password not chosen
    * yet); `noPassword`: they have none now (after the owner's No, or in a copy
    * of the company), so nothing can be confirmed until they get a new one;
-   * `peopleConfirmed`: passkeys are on, which this version can't confirm.
+   * `peopleConfirmed`: passkeys are on: the owner's passkey confirms them.
    */
   why: 'tap' | 'peopleConfirmed' | 'noPassword';
   /**
@@ -460,10 +470,19 @@ export type AccountWaiting = Waiting & {
 function waitingBy(
   row: UserRow,
   confirms: Set<string>,
-  passkeysOn: boolean
+  passkeysOn: boolean,
+  byPasskey: Map<string, string> = new Map()
 ): AccountWaiting | null {
   const isTapped = isConfirmed(row, confirms);
   if (isTapped && !passkeysOn) return null;
+  // Issue 414 U3.2b: with passkeys on, the owner's passkey behind them as they
+  // are now takes the place of the tap. A passphrase nobody chose counts never.
+  if (
+    passkeysOn &&
+    !row.isTemporary &&
+    byPasskey.get(accountKey(row)) === 'approver'
+  )
+    return null;
   const at = new Date(String(row.setAt)).getTime();
   const isRead = !Number.isNaN(at);
   return {
@@ -472,10 +491,14 @@ function waitingBy(
     user: String(row.name),
     number: !passkeysOn && row.checkNumber ? String(row.checkNumber) : null,
     since: isRead ? new Date(at).toISOString() : null,
-    // A time that can't be read has passed.
-    until: isTapped
-      ? null
-      : new Date((isRead ? at : 0) + TAP_LIVES).toISOString(),
+    // A time that can't be read has passed. Issue 414 U3.2b (the Lead, 29
+    // Dec): with passkeys on, a password they chose waits without an end,
+    // as the server refuses all they ask meanwhile; the 24 hours are for the
+    // number on the screen, and a passphrase nobody has chosen from.
+    until:
+      isTapped || (passkeysOn && !row.isTemporary)
+        ? null
+        : new Date((isRead ? at : 0) + TAP_LIVES).toISOString(),
   };
 }
 
@@ -483,7 +506,12 @@ function waitingBy(
 export function waitingOf(fyo: Fyo, account: UserRow): AccountWaiting | null {
   const l = loaded.get(fyo);
   // Not read: then nobody has said anything.
-  return waitingBy(account, l?.confirmed ?? new Set(), l?.passkeysOn ?? true);
+  return waitingBy(
+    account,
+    l?.confirmed ?? new Set(),
+    l?.passkeysOn ?? true,
+    l?.byPasskey
+  );
 }
 /** Nobody answered in its 24 hours: it ends, and a new passphrase is needed. */
 export const isTapLate = (w: Waiting | null, now = Date.now()): boolean =>
@@ -511,10 +539,13 @@ export async function waitingInFile(
       since: null,
       until: null,
     };
+  const passkeysOn = await passkeyMode(fyo);
   return waitingBy(
     rows[0],
     confirmsIn(await actsOf(fyo, [USER_CONFIRM])),
-    await passkeyMode(fyo)
+    passkeysOn,
+    // As the file has it now, for deciding and posting.
+    passkeysOn ? await confirmedByPasskey(fyo) : new Map<string, string>()
   );
 }
 
@@ -664,24 +695,4 @@ function browserWith(
     signIn,
     signedInAt: madeTime(found),
   };
-}
-
-/**
- * Issue 414 (339177b3's S2-2, Lead): with passkeys on, this version can't
- * confirm an approver who signs in with a password (that is U3.2), so none is
- * made or given one: they would wait, and could neither read nor approve.
- */
-export const APPROVER_PASSWORD_PASSKEYS = 'APPROVER_PASSWORD_PASSKEYS';
-export async function refuseApproverPassword(
-  fyo: Fyo,
-  name: string | null
-): Promise<void> {
-  if (!(await passkeyMode(fyo))) return;
-  throw new AgentToolError(
-    'CONFLICT',
-    `Passkeys are on in this company, and this version of Pacioli can't yet confirm an approver who signs in with a password: ${
-      name ?? 'they'
-    } would sign in and wait, and could neither read nor approve. Nothing was made. Give them a long key instead.`,
-    { reason: APPROVER_PASSWORD_PASSKEYS }
-  );
 }

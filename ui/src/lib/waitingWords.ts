@@ -106,6 +106,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'approvals/credentials': 'signIn',
   users: 'user',
   'users/:id/passphrase': 'passphrase',
+  'users/:id/passkey-confirm': 'confirmPerson',
   'approvals/rules': 'rules',
   'approvals/rules/confirm': 'rulesConfirm',
   'approvals/rules/confirm-here': 'rulesHere',
@@ -178,6 +179,15 @@ export function actInWords(
     case 'set_purchase_order_approval_above': {
       const above = (v: unknown) => thresholdWords(v, t, currency);
       return said(`${titleOf(action, t)}: ${above(d.from)} → ${above(d.to)}`);
+    }
+    case 'people_confirmed': {
+      // Issue 414 U3.2b (the Lead): the person and the role, as signed.
+      const people = Array.isArray(d.people)
+        ? (d.people as { fullName?: unknown; kind?: unknown }[])
+        : [];
+      const role = (kind: unknown) => t(`users.role.${String(kind)}`);
+      const who = people.map((p) => `${String(p.fullName)} (${role(p.kind)})`);
+      return said(`${titleOf(action, t)}: ${who.join(', ')}`);
     }
     case 'set_company_time_zone':
       return said(

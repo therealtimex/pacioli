@@ -379,6 +379,8 @@ export function ownAgainKey(a: MaybeAgain): string | null {
     return 'own.requestAgainUnverified';
   if (a.lapsed?.code === 'APPROVER_BROWSER_ENDED')
     return 'own.requestAgainBrowser';
+  if (a.lapsed?.code === 'APPROVER_CONFIRMATION_ENDED')
+    return 'own.requestAgainConfirmation';
   return a.lapsed?.code === 'APPROVER_REVOKED'
     ? 'own.requestAgainRevoked'
     : null;

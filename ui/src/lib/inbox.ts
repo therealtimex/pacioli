@@ -357,6 +357,7 @@ export const inboxKept: { path: string; count: number; y: number } = {
  */
 const LAPSED_SHORT: Record<string, string> = {
   APPROVER_BROWSER_ENDED: 'lapsed.short.browser',
+  APPROVER_CONFIRMATION_ENDED: 'lapsed.short.confirmation',
   APPROVER_KEY_ENDED: 'lapsed.short.key',
   APPROVED_WITHOUT_BROWSER: 'lapsed.short.oldVersion',
   APPROVER_REVOKED: 'lapsed.short.revoked',

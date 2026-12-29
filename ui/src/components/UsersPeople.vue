@@ -19,6 +19,8 @@ import { useLoad } from '../lib/useLoad';
 import { byRole, listedWithPassword, waitsOf } from '../lib/users';
 import type { MadeUser, UserAct, UserView } from '../lib/users';
 import AddUser from './AddUser.vue';
+import { lapseSummary } from '../lib/lapseWords';
+import LapseDocuments from './LapseDocuments.vue';
 import CashiersNotice from './CashiersNotice.vue';
 import PassphraseOnce from './PassphraseOnce.vue';
 import UserRow from './UserRow.vue';
@@ -155,14 +157,27 @@ const saysSession = computed(
     !!asked.value?.user.openSession &&
     (asked.value.act === 'remove' || asked.value.act === 'make-new')
 );
+/** Issue 414 U3.2b: the server's list of what their new passphrase lapses. */
+const passphraseLapsesOf = (u: UserView) =>
+  page.data.value?.passphraseLapses?.[u.signIn] ?? [];
 const asks = (act: UserAct, u: UserView) =>
-  act !== 'confirm' && !(act === 'passphrase' && u.password !== 'own');
+  act !== 'confirm' &&
+  act !== 'passkey-confirm' &&
+  // Every button that lapses something names it first (the Lead's V4).
+  !(
+    act === 'passphrase' &&
+    u.password !== 'own' &&
+    !passphraseLapsesOf(u).length
+  );
 function start(act: UserAct, user: UserView) {
   if (act === 'long-key') return emit('long-key', user.signIn);
   notice.value = error.value = reason.value = '';
   tried.value = waits.value = false;
-  if (asks(act, user)) asked.value = { act, user };
-  else void run(act, user);
+  if (asks(act, user)) {
+    asked.value = { act, user };
+    // 339177b3's I: what lapses as it is now, not as the page was opened.
+    void page.load({ keep: true });
+  } else void run(act, user);
 }
 const why = (act: UserAct) =>
   asksReason.value ? reason.value.trim() : t(`users.reason.${act}`);
@@ -187,6 +202,10 @@ async function run(act: UserAct, user: UserView) {
           ? await api.userPassphrase(token(), signIn, {
               ...by,
               ...(isNotThem(user) ? { isNotThem: true } : {}),
+              // 339177b3's I: signed with it; LAPSES_CHANGED if it differs.
+              ...(page.data.value?.passkeysOn
+                ? { lapses: passphraseLapsesOf(user) }
+                : {}),
             })
           : await api.newUser(token(), {
               ...by,
@@ -216,10 +235,22 @@ async function run(act: UserAct, user: UserView) {
  * documents by name; with nothing to lapse it asks nothing more.
  */
 const askedLapses = computed(() => {
-  const a = asked.value;
-  if (!a) return [];
+  const was = asked.value;
+  if (!was) return [];
+  // 339177b3's I: as the list is now, loaded again when the question opened.
+  const a = {
+    ...was,
+    user:
+      (page.data.value?.users ?? []).find(
+        (u) => u.signIn === was.user.signIn
+      ) ?? was.user,
+  };
   if (a.act === 'remove') return a.user.openApprovals ?? [];
   if (a.act === 'end-old-key') return a.user.keyApprovals ?? [];
+  // Issue 414 U3.2b (the Lead): with passkeys on, a new passphrase lapses
+  // what they approved, as Remove does; with passkeys off it is kept. The
+  // server's own list, from the function the act uses (the Lead, 19:52Z).
+  if (a.act === 'passphrase') return passphraseLapsesOf(a.user);
   return [];
 });
 const ending = ref<{ user: UserView; browser: string; ids: string[] } | null>(
@@ -381,6 +412,7 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
         :agent="agent"
         :role="cashiers ? 'cashier' : undefined"
         :hostname="hostname"
+        :passkeys-on="!!page.data.value?.passkeysOn"
         @made="show"
         @approver="emit('approver')"
       />
@@ -432,7 +464,9 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
         </p>
         <p
           v-else-if="
-            asked?.act === 'passphrase' && asked.user.kind === 'approver'
+            asked?.act === 'passphrase' &&
+            asked.user.kind === 'approver' &&
+            !page.data.value?.passkeysOn
           "
           data-test="users-asked-keeps"
         >
@@ -460,10 +494,17 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
           {{
             tn(`users.lapses.${asked?.act}`, askedLapses.length, {
               name: asked?.user.name ?? '',
-              ids: askedLapses.join(', '),
+              ids: lapseSummary(
+                askedLapses,
+                page.data.value?.approvalDocuments
+              ),
             })
           }}
         </p>
+        <LapseDocuments
+          :ids="askedLapses"
+          :documents="page.data.value?.approvalDocuments"
+        />
       </template>
       <div class="space-y-3">
         <div v-if="asksReason" class="space-y-1">
@@ -518,11 +559,19 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
             ending
               ? tn('users.lapses.end', ending.ids.length, {
                   name: ending.user.name,
-                  ids: ending.ids.join(', '),
+                  ids: lapseSummary(
+                    ending.ids,
+                    page.data.value?.approvalDocuments
+                  ),
                 })
               : ''
           }}
         </p>
+        <LapseDocuments
+          v-if="ending"
+          :ids="ending.ids"
+          :documents="page.data.value?.approvalDocuments"
+        />
         <Alert v-if="error" tone="error" data-test="users-end-error">{{
           error
         }}</Alert>

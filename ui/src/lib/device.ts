@@ -12,6 +12,7 @@ import type {
   PasskeyState,
 } from '../../../agent-tools/passkeyViewTypes';
 import { when } from './format';
+import type { ApprovalDocuments } from './users';
 import type { CreateOptions, SignOptions } from './webauthn';
 
 export type { DeviceState, PasskeyShown, PasskeysPageView, PasskeyState };
@@ -48,6 +49,8 @@ export interface ChangeToSign {
   person?: EnteredPerson;
   /** Issue 414: whose new passphrase it is; null: nobody has that number now. */
   user?: { id: string; kind: string; name: string } | null;
+  /** Issue 414 U3.2b: the documents of what a new passphrase lapses. */
+  documents?: ApprovalDocuments;
 }
 
 export const DEVICE_HOME = 'device';

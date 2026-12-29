@@ -19,8 +19,8 @@ const props = withDefaults(
     number: string;
     until: string;
     /**
-     * `peopleConfirmed`: passkeys are on, and this version can't confirm a
-     * password then (339177b3's S2-2): no number, nothing to wait for on Home.
+     * `peopleConfirmed`: passkeys are on, and the owner's passkey confirms
+     * them (U3.2b): no number, nothing to wait for on Home.
      */
     why?: 'tap' | 'peopleConfirmed';
     /** They were in before, and chose a new password (with passkeys on). */

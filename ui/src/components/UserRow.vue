@@ -91,6 +91,7 @@ const wordOf = (act: UserAct) =>
 const isMain = (act: UserAct) =>
   act === (isChanged.value ? 'remove' : 'make-new') ||
   act === 'confirm' ||
+  act === 'passkey-confirm' ||
   (act === 'passphrase' &&
     (['waits', 'late'].includes(props.user.password) ||
       !!waitsOf(props.user)?.isLate));

@@ -132,8 +132,10 @@ export default language({
     'signin.password.askOwner':
       'Nie pamiętasz hasła? Poproś właściciela o nowe hasło tymczasowe.',
     'signin.first.title': 'Witaj, {name}',
+    'myPassword.passkeysAgain':
+      'W tej firmie klucze dostępu są włączone: po zmianie hasła właściciel ponownie potwierdzi Cię swoim kluczem dostępu. Do tego czasu nie możesz czytać ani zatwierdzać.',
     'signin.first.passkeys':
-      'W tej firmie klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego: po wybraniu hasła będziesz czekać, a czytać ani zatwierdzać się nie da. Możesz je wybrać teraz, na później. Aby zatwierdzać wcześniej, poproś właściciela o długi klucz.',
+      'W tej firmie klucze dostępu są włączone: gdy wybierzesz hasło, właściciel potwierdzi Cię swoim kluczem dostępu. Do tego czasu nie możesz czytać ani zatwierdzać.',
     'signin.first.what':
       'Hasło tymczasowe pasuje. Teraz wybierz własne hasło: będziesz je znać tylko ty, a tymczasowe przestanie działać.',
     'signin.first.save': 'Zapisz i zaloguj',
@@ -151,8 +153,9 @@ export default language({
     'device.change.whoseNone':
       'Czyje: {id}. Pacioli nie znajduje już nikogo z tym numerem: nie potwierdzaj.',
     'device.change.passphraseFor': 'Osoba: {name} ({id})',
-    'passkeys.what.user': 'Nowy przeglądający z hasłem',
-    'passkeys.what.passphrase': 'Nowe hasło tymczasowe dla przeglądającego',
+    'passkeys.what.user': 'Nowa osoba z hasłem',
+    'passkeys.what.passphrase': 'Nowe hasło tymczasowe dla osoby',
+    'passkeys.what.confirmPerson': 'Zatwierdzający potwierdzony do logowania hasłem',
     'users.list': 'Osoby z hasłem',
     'users.count.one': '{count} osoba',
     'users.count.few': '{count} osoby',
@@ -173,6 +176,8 @@ export default language({
     'users.roleHelp.approver':
       'Zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem. Loguje się hasłem; pierwsze logowanie potwierdzasz Ty.',
     'users.add.title': 'Dodaj osobę',
+    'users.add.approverPasskeys':
+      'Klucze dostępu są włączone: utworzenie tej osoby czeka na Twoje urządzenie. Gdy wybierze własne hasło, Twój klucz dostępu ją potwierdzi: „Potwierdź swoim kluczem dostępu” w jej wierszu. Do tego czasu nie czyta ani nie zatwierdza. A może własny długi klucz, jak dotąd?',
     'users.add.approver':
       'Zatwierdza przy tym komputerze, dopóki nie ma klucza dostępu ani długiego klucza: adres zatwierdzania na telefonie nie przyjmuje jeszcze hasła. Po pierwszym logowaniu sprawdzasz numer na jego ekranie. Wolisz, żeby miał własny długi klucz, jak dotąd?',
     'users.add.toApprover':
@@ -215,9 +220,9 @@ export default language({
     'users.state.tapLate':
       'Nikt nie potwierdził pierwszego logowania ({name}) w ciągu 24 godzin, więc się zakończyło. Daj nowe hasło tymczasowe: {name}.',
     'users.state.waitsPasskeys':
-      'Loguje się hasłem: przy włączonych kluczach dostępu nie może czytać ani zatwierdzać.',
+      'Loguje się hasłem: nie czyta ani nie zatwierdza, dopóki Twój klucz dostępu tego nie potwierdzi.',
     'users.passkeysNote':
-      'Klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego: kto loguje się hasłem, nie może czytać ani zatwierdzać. Przycisk „Daj długi klucz zamiast hasła” w jego wierszu go wpuszcza.',
+      'Klucze dostępu są włączone: zatwierdzający, który loguje się hasłem, czyta i zatwierdza dopiero po potwierdzeniu Twoim kluczem dostępu. „Potwierdź swoim kluczem dostępu” w jego wierszu pyta Twoje urządzenie. Jeśli czeka, bo unieważniłeś zgubione urządzenie, daj mu nowe hasło tymczasowe zamiast potwierdzać go ponownie: kto ma urządzenie, może znać jego hasło.',
     'users.state.refused':
       'Powiedziano, że ostatnie logowanie to nie {name}, {at}: zakończyło się, a ta osoba nie ma teraz hasła.',
     'users.state.refusedKey':
@@ -236,8 +241,6 @@ export default language({
       '{name} (podgląd): ponowne logowanie nowym hasłem {at}.',
     'users.home.again.cashier':
       '{name} (kasjer): ponowne logowanie nowym hasłem {at}.',
-    'users.passkeysNoPassword':
-      'Klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego, więc nic nie utworzono. Daj tej osobie długi klucz: przycisk przy jej wierszu albo nowy klucz poniżej.',
     'users.lapses.remove.one':
       '{count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
     'users.lapses.remove.few':
@@ -246,6 +249,20 @@ export default language({
       '{count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
     'users.lapses.remove.other':
       '{count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.passphrase.one':
+      'Klucze dostępu są włączone: {count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem, także po ponownym potwierdzeniu twoim kluczem dostępu: {ids}. Twój agent musi poprosić o zatwierdzenie jeszcze raz.',
+    'users.lapses.passphrase.few':
+      'Klucze dostępu są włączone: {count} wnioski zatwierdzone przez {name} wygasną przed zaksięgowaniem, także po ponownym potwierdzeniu twoim kluczem dostępu: {ids}. Twój agent musi poprosić o zatwierdzenie jeszcze raz.',
+    'users.lapses.passphrase.many':
+      'Klucze dostępu są włączone: {count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem, także po ponownym potwierdzeniu twoim kluczem dostępu: {ids}. Twój agent musi poprosić o zatwierdzenie jeszcze raz.',
+    'users.lapseList.batch':
+      '{doc} i jeszcze {count} w jednej paczce ({id})',
+    'users.lapseList.more':
+      'i jeszcze {count}',
+    'users.lapseList.showAll':
+      'Pokaż wszystkie zatwierdzenia, które wygasną ({count})',
+    'users.lapses.passphrase.other':
+      'Klucze dostępu są włączone: {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem, także po ponownym potwierdzeniu twoim kluczem dostępu: {ids}. Twój agent musi poprosić o zatwierdzenie jeszcze raz.',
     'users.lapses.end-old-key.one':
       '{count} wniosek zatwierdzony starym kluczem ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
     'users.lapses.end-old-key.few':
@@ -299,6 +316,12 @@ export default language({
     'users.do.make-new': 'Utwórz nowe',
     'users.do.reset': 'Zapomniane hasło',
     'users.do.end-old-key': 'Zakończ stary klucz',
+    'users.do.passkey-confirm':
+      'Potwierdź swoim kluczem dostępu',
+    'users.done.passkey-confirm':
+      '{name} może teraz czytać i zatwierdzać: Twój klucz dostępu to potwierdził.',
+    'users.reason.passkey-confirm':
+      'Potwierdzone kluczem dostępu właściciela',
     'users.do.confirm': 'Widziane',
     'users.do.remove': 'Usuń',
     'users.ask.passphrase.title': 'Nowe hasło tymczasowe: {name}?',
@@ -307,7 +330,7 @@ export default language({
     'users.ask.passphrase.what':
       'Obecne hasło ({name}) przestaje działać, a z nim każda zalogowana nim przeglądarka. Nowe hasło tymczasowe zobaczysz raz.',
     'users.ask.passphrase.keeps':
-      'To, co {name} zatwierdził(a), a co nie zostało jeszcze zaksięgowane, zostaje, podobnie jak zatwierdzenia czekające na {name}: zapomniane hasło niczego nie unieważnia.',
+      'To, co {name} zatwierdził(a), a co nie zostało jeszcze zaksięgowane, zostaje, podobnie jak zatwierdzenia czekające na {name}: zapomniane hasło niczego nie unieważnia. Jeśli ktoś inny może znać to hasło, najpierw zakończ przeglądarki tej osoby.',
     'users.ask.passphrase.yes': 'Utwórz hasło tymczasowe',
     'users.ask.make-new.title': 'Utworzyć nowe logowanie: {name}?',
     'users.ask.make-new.what':
@@ -393,7 +416,7 @@ export default language({
     'waitOwner.passkeys.title':
       'Zalogowano, {name}, ale nie możesz jeszcze przejść dalej',
     'waitOwner.passkeys.what':
-      'W tej firmie są włączone klucze dostępu, a ta wersja Pacioli nie umie jeszcze potwierdzić zatwierdzającego, który loguje się hasłem. Nic się tu nim nie otworzy. Poproś właściciela ({owner}) o własny długi klucz: z nim czytasz i zatwierdzasz jak dotąd.',
+      'W tej firmie klucze dostępu są włączone: zanim zaczniesz czytać lub zatwierdzać, {owner} potwierdza Cię swoim kluczem dostępu. Do tego czasu nic się tu nie otworzy. Poproś {owner} o naciśnięcie „Potwierdź swoim kluczem dostępu” w Użytkownikach.',
     'waitOwner.offline':
       'Pacioli jest teraz nieosiągalne. Ta strona spróbuje ponownie sama.',
     'waitOwner.ended':
@@ -579,10 +602,20 @@ export default language({
       'Ten pakiet nie może już zaksięgować: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
     'lapsed.browser':
       '{document} zatwierdzono w zalogowanej przeglądarce, którą zakończono przed zaksięgowaniem ({at}). Nic nie zaksięguje. Jeśli zatwierdzenie było słuszne, poproś o nie ponownie i rozstrzygnij nową prośbę.',
+    'lapsed.confirmation':
+      'Zanim {document} zostało zaksięgowane ({at}), właściciel unieważnił klucz dostępu, który potwierdził zatwierdzającego, albo dał tej osobie nowe hasło tymczasowe. Ponowne potwierdzenie tej osoby nie przywraca tego zatwierdzenia: jeśli było słuszne, poproś o nowe zatwierdzenie i rozstrzygnij nową prośbę.',
+    'lapsed.confirmationBatchTitle':
+      'Zatwierdzenie tego pakietu wygasło i nie może zostać zaksięgowane',
+    'lapsed.confirmationTitle':
+      'To zatwierdzenie wygasło i nie może zostać zaksięgowane',
     'own.requestAgainBrowser':
       'Przygotowano tutaj i zatwierdzono, ale właściciel zakończył przeglądarkę, w której to zatwierdzono. Poproś ponownie o zatwierdzenie; nowa prośba wymaga nowej decyzji.',
+    'own.requestAgainConfirmation':
+      'To zatwierdzenie wygasło: właściciel unieważnił klucz dostępu, który potwierdził zatwierdzającego, albo dał tej osobie nowe hasło tymczasowe. Ponowne potwierdzenie go nie przywraca. Poproś o nowe zatwierdzenie; nowa prośba wymaga nowej decyzji.',
     'till.session.why.browser':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci: właściciel zakończył przeglądarkę, w której go zatwierdzono.',
+    'till.session.why.confirmation':
+      'Zatwierdzenie pakietu tej zmiany wygasło i nie może zostać zaksięgowane: właściciel unieważnił klucz dostępu, który potwierdził zatwierdzającego, albo dał tej osobie nowe hasło tymczasowe. Ponowne potwierdzenie go nie przywraca.',
     'agentAccess.reason.cashier_key':
       'Twój agent wysłał o {at} klucz logowania kasjera. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może sprzedawać w kasie jako ten kasjer. Sprawdź w ustawieniach agenta, czyj to klucz, i usuń go stamtąd. Na stronie Użytkownicy naciśnij przy tej osobie „Zapomniane hasło”: to kończy hasło i wszystkie przeglądarki. Jeśli ma jeszcze długi klucz, naciśnij „Zakończ stary klucz” albo „Usuń”. Potem daj agentowi jego klucz agenta.',
     'agentAccess.short.cashier_key':
@@ -741,6 +774,8 @@ export default language({
     'lapsed.refusedOther': '{at}, {document}: serwer odmówił.',
     'lapsed.short.browser':
       'Wygasło: przeglądarka, w której zatwierdzono, została wylogowana przed zaksięgowaniem. Poproś o zatwierdzenie ponownie',
+    'lapsed.short.confirmation':
+      'Wygasło: klucz dostępu, który potwierdził zatwierdzającego, unieważniono albo ta osoba dostała nowe hasło tymczasowe. Poproś o nowe zatwierdzenie',
     'lapsed.short.key':
       'Wygasło: klucz, którym zatwierdzono, zakończono przed zaksięgowaniem. Poproś o zatwierdzenie ponownie',
     'lapsed.short.oldVersion':
@@ -2398,7 +2433,7 @@ export default language({
     'approval.waitsForOwner.newPassphrase':
       'Zatwierdził(a): {approver}, osoba, która ma od właściciela nowe hasło tymczasowe, którym nikt się jeszcze nie zalogował: zaksięguje się, gdy ta osoba się nim zaloguje, a właściciel potwierdzi to logowanie. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
     'approval.waitsForOwner.peopleConfirmed':
-      'Zatwierdził(a): {approver}, logując się hasłem przy włączonych kluczach dostępu, czego ta wersja Pacioli nie umie potwierdzić: w tej postaci nic się nie zaksięguje. Aby zdecydować ponownie, właściciel kończy przeglądarkę tej osoby w Użytkownikach albo cofa ją tam, jeśli się wylogowała: wtedy wygasa i można poprosić ponownie.',
+      'Zatwierdził(a): {approver}, logując się hasłem przy włączonych kluczach dostępu, a klucz dostępu właściciela jeszcze nie potwierdził tej osoby w obecnej postaci: na razie nic się nie zaksięguje. Nie wygasło: może zostać rozważone do zaksięgowania, gdy właściciel naciśnie „Potwierdź swoim kluczem dostępu” w wierszu tej osoby w Użytkownikach i potwierdzi na swoim urządzeniu; pozostałe warunki księgowania nadal obowiązują. Jeśli nie powinno, właściciel kończy tam przeglądarkę tej osoby albo cofa ją, jeśli się wylogowała: wtedy wygasa i można poprosić ponownie.',
     'approval.waitsForOwner.noPassword':
       'Zatwierdził(a): {approver}, osoba, która nie ma teraz hasła: właściciel powiedział, że ostatnie logowanie to nie ona, albo to kopia firmy. Nic się nie zaksięguje, dopóki ta osoba nie dostanie nowego hasła tymczasowego i właściciel jej nie potwierdzi. W Ustawieniach, w Użytkownikach jest ta osoba i tam właściciel może cofnąć to zatwierdzenie, by poprosić ponownie.',
     'approval.waitsForOwner.post':
@@ -8558,13 +8593,13 @@ export default language({
     'passkeys.do.title':
       'Co klucze dostępu zatrzymują, a czego nie',
     'passkeys.passwordApprovers.one':
-      'Zatwierdza hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: przeglądarka czeka, nie można czytać ani zatwierdzać, a to, co zatwierdzono, nie księguje się, dopóki nie zakończysz tej przeglądarki w Użytkownikach. Daj długi klucz, zanim dodasz pierwszy klucz dostępu.',
+      'Zatwierdza hasłem: {names}. Gdy klucze dostępu są włączone, ta osoba czeka i nie może czytać ani zatwierdzać, dopóki twój klucz dostępu jej nie potwierdzi w Użytkownikach: „Potwierdź swoim kluczem dostępu” w jej wierszu. Tak samo po każdej zmianie hasła.',
     'passkeys.passwordApprovers.few':
-      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, te osoby czekają i nie mogą czytać ani zatwierdzać, dopóki twój klucz dostępu ich nie potwierdzi w Użytkownikach: „Potwierdź swoim kluczem dostępu” w ich wierszu. Tak samo po każdej zmianie hasła.',
     'passkeys.passwordApprovers.many':
-      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, te osoby czekają i nie mogą czytać ani zatwierdzać, dopóki twój klucz dostępu ich nie potwierdzi w Użytkownikach: „Potwierdź swoim kluczem dostępu” w ich wierszu. Tak samo po każdej zmianie hasła.',
     'passkeys.passwordApprovers.other':
-      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, te osoby czekają i nie mogą czytać ani zatwierdzać, dopóki twój klucz dostępu ich nie potwierdzi w Użytkownikach: „Potwierdź swoim kluczem dostępu” w ich wierszu. Tak samo po każdej zmianie hasła.',
     'passkeys.do.stops':
       'Zatrzymują agenta lub program, który ma Twój klucz do Pacioli: nie zatwierdzi tego, do czego reguła wymaga klucza dostępu, ani nie poluzuje ustawień zatwierdzania.',
     'passkeys.address.title':
@@ -8789,6 +8824,13 @@ export default language({
       'Zalogowano jako {name}, {company}',
     'device.done':
       'Gotowe.',
+    'device.recovered.title':
+      'Czy któreś stare urządzenie zginęło?',
+    'device.recovered.what':
+      'Unieważnij klucz dostępu każdego zgubionego urządzenia. Dopóki go nie unieważnisz, zgubione urządzenie nadal się liczy: kto je ma, może potwierdzać zmiany, a zatwierdzający, których potwierdziło, pozostają potwierdzeni, więc to, co zatwierdzili, nadal może zostać zaksięgowane. Unieważnienie sprawi, że znów będą czekać na ciebie, a to, co zatwierdzili i nie zostało zaksięgowane, straci ważność.',
+    'device.recovered.revoke':
+      'Unieważnij: {name}',
+    'device.recovered.keep': 'Żadne stare urządzenie nie zginęło',
     'device.requests':
       'Prośby do rozpatrzenia',
     'device.requests.none':
@@ -9413,6 +9455,10 @@ export default language({
       'Dziennik Pacioli nie zapisuje takich zmian. Oto, o co poproszono:',
     'device.change.notAsked':
       'Jeśli to nie Ty o to prosisz, nie potwierdzaj. Odrzuć to i wymień swój klucz do Pacioli.',
+    'device.change.lapses':
+      'Jeśli po naciśnięciu przycisku zatwierdzili coś jeszcze, nic nie zostanie zmienione: naciśnij ponownie ten sam przycisk w ich wierszu w Użytkownikach. W przeciwnym razie to, co zatwierdzili, a co nie zostało jeszcze zaksięgowane, traci z tym ważność na stałe:',
+    'device.change.lapsesNone':
+      'Nic, co zatwierdzili, nie traci z tym ważności.',
     'device.change.code':
       'Kod odzyskiwania. Nowy adres go wymaga: Twoje klucze dostępu tam nie działają.',
     'device.change.confirm':
@@ -9445,6 +9491,12 @@ export default language({
       'Nie liczy się',
     'device.passkey.signed':
       'Zmiany, które potwierdził',
+    'device.revoke.waitAgain':
+      'Po jego unieważnieniu te osoby znów czekają i nie mogą czytać ani zatwierdzać, dopóki nie potwierdzisz ich na stronie Użytkownicy innym kluczem dostępu: {names}. Jeśli urządzenie zginęło, zamiast potwierdzać je ponownie, daj im tam nowe hasło tymczasowe: kto ma urządzenie, może znać ich hasło.',
+    'device.revoke.waitAgainOnePerson':
+      'Po jego unieważnieniu {names} znów czeka i nie może czytać ani zatwierdzać, dopóki nie potwierdzisz tej osoby na stronie Użytkownicy innym kluczem dostępu. Jeśli urządzenie zginęło, zamiast potwierdzać ją ponownie, daj jej tam nowe hasło tymczasowe: kto ma urządzenie, może znać jej hasło.',
+    'device.revoke.waitAgainLapse':
+      'Zatwierdzenia tych osób ({names}), które nie zostały jeszcze zaksięgowane, tracą ważność, także po ponownym potwierdzeniu: {approvals}. Twój agent musi poprosić o zatwierdzenie jeszcze raz.',
     'device.revoke.help':
       'Zgubione urządzenie? Unieważnij jego klucz dostępu. Zatwierdzeń wykonanych tym kluczem, które nie są jeszcze zaksięgowane, trzeba udzielić ponownie. Zmiany, które potwierdził, zostają: przejrzyj je i cofnij te, których nie znasz.',
     'device.revoke.hereOnly':
@@ -17214,6 +17266,7 @@ export default language({
     'settings.log.action.passkeys_put_back': "Przywrócono klucze dostępu z kopii obok pliku firmy",
     'settings.log.action.passkey_count_went_back': "Klucz dostępu podpisał poza kolejnością: może istnieć jego kopia",
     'settings.log.action.passkey_change': "Zmianę potwierdzono kluczem dostępu",
+    'settings.log.action.people_confirmed': 'Zatwierdzający potwierdzeni do logowania hasłem',
     'settings.log.action.passkey_change_discarded': 'Odrzucono zmianę, która czekała na klucz dostępu',
     'settings.log.action.set_approval_address': "Zmieniono adres lub certyfikat stron zatwierdzania",
     'settings.log.action.approval_certificate_used': "Pierwsze logowanie przez nowy certyfikat: poprzedni wygasł",

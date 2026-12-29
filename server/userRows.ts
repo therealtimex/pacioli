@@ -35,6 +35,12 @@ import {
   userSignature,
 } from '../agent-tools/signInUsers';
 import type { ApproverAct } from './cashiers';
+import {
+  accountKey,
+  confirmations,
+  personKey,
+} from '../agent-tools/peopleConfirmed';
+import { confirmedBy, openOf } from '../agent-tools/peopleLapse';
 
 export const USER = ModelNameEnum.SignInUser;
 export const BROWSER = ModelNameEnum.SignInBrowser;
@@ -241,6 +247,70 @@ export async function wouldLapse(fyo: Fyo): Promise<Map<string, string[]>> {
       .map((id) => [id, byBrowser.get(id)!.map((o) => o.id)])
   );
 }
+/**
+ * Issue 414 U3.2b (the Lead's D2, and of 29 Dec): who waits again if an
+ * owner's passkey is revoked, by that passkey's credential id: each person it
+ * confirmed, with what that account approved that isn't posted yet. It lapses
+ * with the revoke, and the device signs for exactly that list
+ * (agent-tools/peopleLapse.ts). The device page names them before the revoke.
+ */
+export async function waitAgainByPasskey(fyo: Fyo): Promise<
+  Map<
+    string,
+    {
+      fullName: string;
+      approvals: string[];
+      documents: { schemaName: string; name: string }[];
+      staysIn: boolean;
+    }[]
+  >
+> {
+  const out: Awaited<ReturnType<typeof waitAgainByPasskey>> = new Map();
+  // Who lapses: by the signed rows, as a revoke reads them (the Lead's rule);
+  // who waits again: by what confirms them now.
+  const confirmed = await confirmations(fyo, true);
+  if (!confirmed.length) return out;
+  const usableNow = await confirmations(fyo);
+  const accounts = new Set(
+    (await userRows(fyo)).filter(isOpen).map((r) => accountKey(r))
+  );
+  for (const passkey of new Set(confirmed.map((c) => c.passkey))) {
+    const people = confirmedBy(confirmed, passkey);
+    const open = await openOf(fyo, people);
+    // The same person, also as accounts they had before: named once, each
+    // approval once (openOf names every approval once, by the person).
+    const isNow = new Map<string, boolean>();
+    for (const p of people)
+      isNow.set(
+        p.fullName,
+        !!isNow.get(p.fullName) || accounts.has(personKey(p))
+      );
+    const mine = [...isNow].flatMap(([fullName, now]) => {
+      const its = open.filter((o) => o.by === fullName);
+      return now || its.length
+        ? [
+            {
+              fullName,
+              approvals: its.map((o) => o.id),
+              documents: its.map(({ schemaName, name }) => ({
+                schemaName,
+                name,
+              })),
+              staysIn: usableNow.some(
+                (c) =>
+                  c.passkey !== passkey &&
+                  c.person.fullName === fullName &&
+                  accounts.has(personKey(c.person))
+              ),
+            },
+          ]
+        : [];
+    });
+    if (mine.length) out.set(passkey, mine);
+  }
+  return out;
+}
+
 export const idsOf = (rows: { name: unknown }[]) =>
   rows.map((r) => String(r.name));
 export const digestsOf = (rows: BrowserRow[]) =>

@@ -19,10 +19,6 @@ import {
 import { inOneTurn, serialized } from '../agent-tools/invoke';
 import { Answer, Perform, proposeChange } from '../agent-tools/passkeyChanges';
 import { purchaseOrderApprovalAbove } from '../agent-tools/selfApproval';
-import {
-  approverSignIns,
-  refuseApproverPassword,
-} from '../agent-tools/signInUsers';
 import { headersOfSigned } from '../agent-tools/signedRequest';
 import { getPeriodLock } from '../models/closing/periodLock';
 import { companyFyo } from './companies';
@@ -228,20 +224,12 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/users': {
     why: 'A cashier never decides. A viewer waits, as with a long key.',
     when: (ctx) => Promise.resolve(bodyOf(ctx).kind === 'cashier'),
-    // Issue 414 (339177b3's S2-2): no approver gets a password with passkeys
-    // on; said before the owner confirms a change that would then fail.
-    refuse: async (ctx) => {
-      if (bodyOf(ctx).kind === 'approver')
-        await refuseApproverPassword(ctx.fyo, null);
-    },
+    // Issue 414 U3.2b: an approver too, made on the owner's device; once they
+    // chose their password they wait for "Confirm with your passkey".
   },
   'POST /api/users/:id/passphrase': {
     why: 'A cashier never decides. A viewer waits, as with a long key.',
     when: (ctx) => Promise.resolve(/^CSH-/.test(ctx.params.id)),
-    refuse: async (ctx) => {
-      if ((await approverSignIns(ctx.fyo)).has(ctx.params.id))
-        await refuseApproverPassword(ctx.fyo, null);
-    },
   },
   'POST /api/users/:id/confirm': { why: 'It lets nobody in.' },
   // Issue 414 U3: with passkeys on an approver's password waits for the

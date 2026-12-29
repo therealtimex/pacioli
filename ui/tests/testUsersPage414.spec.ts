@@ -14,6 +14,7 @@ import { translate, translateCount } from '../src/lib/i18n';
 import { actsFor, passphraseWord, toSee } from '../src/lib/users';
 import type { UserView } from '../src/lib/users';
 import { waitingWhat } from '../src/lib/waitingWords';
+import { WAITS_FOR_PASSKEY } from '../src/lib/passkeyWords';
 import {
   allNodes,
   forgetCompiled,
@@ -133,6 +134,17 @@ async function mount(
       true
     );
   }
+  // U3.2b: an approver signed in with a password.
+  if (who === 'approver')
+    ses().signIn(
+      'approver-password-key',
+      'Lan Sample',
+      'approver',
+      null,
+      null,
+      false,
+      true
+    );
   ses().session.lang = lang;
   const calls: [string, ...Any[]][] = [];
   const api = new Proxy(
@@ -220,8 +232,36 @@ test('414 users: what the owner can do with each', (t) => {
   );
   t.deepEqual(
     actsFor({ ...person('APC-1', 'A'), kind: 'approver' }, false, true),
-    ['long-key', 'remove'],
-    '339177b3’s N3: with passkeys on, no password is offered to an approver'
+    ['passphrase', 'long-key', 'remove'],
+    'U3.2b: with passkeys on an approver may have a password again'
+  );
+  t.deepEqual(
+    actsFor(
+      {
+        ...person('APC-1', 'A', {
+          waits: { why: 'peopleConfirmed', isLate: false } as Any,
+        }),
+        kind: 'approver',
+      },
+      false,
+      true
+    ),
+    ['passkey-confirm', 'passphrase', 'long-key', 'remove'],
+    'U3.2b: one who waits for the passkey: that first'
+  );
+  t.deepEqual(
+    actsFor(
+      {
+        ...person('APC-1', 'A', {
+          waits: { why: 'peopleConfirmed', isLate: false } as Any,
+        }),
+        kind: 'approver',
+      },
+      false,
+      false
+    )[0],
+    'passphrase',
+    'never with passkeys off'
   );
   t.deepEqual(
     actsFor(
@@ -229,7 +269,7 @@ test('414 users: what the owner can do with each', (t) => {
       false,
       true
     ),
-    ['end-old-key', 'remove'],
+    ['passphrase', 'end-old-key', 'remove'],
     'one with a long key keeps it: no long key offered'
   );
   t.deepEqual(
@@ -565,6 +605,30 @@ test('414 users: said before anything is made', async (t) => {
     'made as an approver'
   );
   add.unmount();
+  // U3.2b: with passkeys on, no number: the owner's passkey confirms them.
+  const { page: pk } = await mount(
+    'components/AddUser.vue',
+    { newUser: made('Mai Sample', 'approver') },
+    { props: { role: 'approver', passkeysOn: true } } as Any
+  );
+  t.deepEqual(
+    [
+      pk
+        .text('users-approver')
+        .includes(translate('en', 'users.add.approverPasskeys')),
+      pk.text('users-approver').includes(translate('en', 'users.add.approver')),
+    ],
+    [true, false],
+    'U3.2b: with passkeys on it names the passkey, not the number'
+  );
+  for (const lang of LANGS)
+    t.ok(
+      translate(lang, 'users.add.approverPasskeys').includes(
+        translate(lang, 'users.do.passkey-confirm')
+      ),
+      `${lang}: and the very button on their row`
+    );
+  pk.unmount();
 });
 
 for (const lang of LANGS)
@@ -1021,6 +1085,10 @@ test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (
     people([PK, LATE, TAP], {
       users: { users: [PK, LATE, TAP], isCopy: false, passkeysOn: true },
       endOwnerBrowsers: { ended: ['SIB-4'], lapsed: ['APB-0002'] },
+      userAct: new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
+        change: 'CHG-000009',
+        confirmOn: 'https://approve.example.test',
+      }),
     })
   );
   const rowOf = (id: string) =>
@@ -1041,7 +1109,7 @@ test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.ok(
       translate(lang, 'users.passkeysNote').includes(
-        translate(lang, 'users.do.long-key')
+        translate(lang, 'users.do.passkey-confirm')
       ),
       `${lang}: the note names the button by its label`
     );
@@ -1049,6 +1117,31 @@ test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (
     stateOf('APC-4'),
     translate('en', 'users.state.tapLate', { name: 'Kim Sample' }),
     'after a day: it ended'
+  );
+  t.deepEqual(
+    ['APC-3', 'APC-4', 'APC-5'].map(
+      (id) => inRow(id, 'user-passkey-confirm').length
+    ),
+    [1, 0, 0],
+    'U3.2b: “Confirm with your passkey” only where the passkey is awaited'
+  );
+  await press(inRow('APC-3', 'user-passkey-confirm')[0]);
+  await settle();
+  const [, , onId, act, by] = did('userAct').pop() ?? [];
+  t.deepEqual(
+    [onId, act, by?.reason],
+    [
+      'APC-3',
+      'passkey-confirm',
+      translate('en', 'users.reason.passkey-confirm'),
+    ],
+    'the press asks the owner’s device at once, with its own reason'
+  );
+  t.equal(page.byTest('users-reason').length, 0, 'no question first');
+  t.equal(
+    page.text('users-error'),
+    `said: ${WAITS_FOR_PASSKEY}`,
+    'and says that it waits for the device'
   );
   t.deepEqual(
     ['APC-3', 'APC-4', 'APC-5'].map((id) => inRow(id, 'user-tap').length),
@@ -1431,6 +1524,35 @@ test('414 users: a sign-out the server wasn’t told of', async (t) => {
   else delete require.cache[leaveFile];
 });
 
+test('414 U3.2b: an approver’s own new password, with passkeys on, is said first', async (t) => {
+  for (const [who, wait, shown] of [
+    ['approver', { waits: false, name: 'Lan Sample', byPasskey: true }, 1],
+    ['approver', { waits: false, name: 'Lan Sample' }, 0],
+    ['cashier', { waits: false, name: 'Lan Sample', byPasskey: true }, 0],
+  ] as const) {
+    const { page, did } = await mount(
+      'components/MyPassword.vue',
+      { myWait: wait },
+      { who }
+    );
+    await settle();
+    t.equal(
+      page.byTest('my-password-passkeys').length,
+      shown,
+      `${who}${'byPasskey' in wait ? ', passkeys on' : ''}: ${
+        shown ? 'said before the change' : 'nothing'
+      }`
+    );
+    if (shown)
+      t.equal(
+        page.text('my-password-passkeys'),
+        translate('en', 'myPassword.passkeysAgain')
+      );
+    t.equal(did('myWait').length, who === 'approver' ? 1 : 0);
+    page.unmount();
+  }
+});
+
 test('414 users: their own new password', async (t) => {
   let answer: Any = new ApiError(400, 'VALIDATION_ERROR', 'no', {
     field: 'present',
@@ -1456,6 +1578,91 @@ test('414 users: their own new password', async (t) => {
     page.text('my-password-said'),
     translateCount('en', 'ownerAccount.changedEnded', 2)
   );
+  page.unmount();
+});
+
+test('414 U3.2b: a new passphrase names the server’s list, read again, and sends it (339177b3’s m5, m6)', async (t) => {
+  const lan = {
+    ...person('APC-3', 'Lan Sample'),
+    kind: 'approver' as const,
+  };
+  const kim = {
+    ...person('APC-4', 'Kim Sample', { password: 'waits' }),
+    kind: 'approver' as const,
+  };
+  const vy = {
+    ...person('APC-5', 'Vy Sample', { password: 'waits' }),
+    kind: 'approver' as const,
+  };
+  const documents = {
+    'APR-0001': { schemaName: 'JournalEntry', name: 'JV-1001' },
+    'APR-0002': { schemaName: 'JournalEntry', name: 'JV-1002' },
+    'APR-0003': { schemaName: 'JournalEntry', name: 'JV-1003' },
+  };
+  // What lapses changes between opening the page and the press.
+  let reads = 0;
+  const { page, did } = await mount(
+    'components/UsersPeople.vue',
+    people([lan, kim, vy], {
+      users: () => ({
+        users: [lan, kim, vy],
+        isCopy: false,
+        passkeysOn: true,
+        approvalDocuments: documents,
+        passphraseLapses: {
+          'APC-3': ++reads > 1 ? ['APR-0001', 'APR-0002'] : ['APR-0001'],
+          'APC-4': ['APR-0003'],
+          'APC-5': [],
+        },
+      }),
+      userPassphrase: new ApiError(202, WAITS_FOR_PASSKEY, 'x', {
+        change: 'CHG-000011',
+        confirmOn: 'https://approve.example.test',
+      }),
+    })
+  );
+  const rowOf = (id: string) =>
+    page.byTest('user-row').find((r) => r.props['data-id'] === id)!;
+  const pressOn = (id: string) =>
+    press(
+      allNodes(rowOf(id)).find(
+        (n) => n.props['data-test'] === 'user-passphrase'
+      )
+    );
+  await pressOn('APC-3');
+  await settle();
+  t.ok(
+    page.text('users-asked').includes('JV-1002 (APR-0002)'),
+    'm6: the list read again when the question opens names what came since'
+  );
+  await page.click('users-asked-yes');
+  await settle();
+  t.deepEqual(
+    did('userPassphrase').pop()?.[3]?.lapses,
+    ['APR-0001', 'APR-0002'],
+    'm5: the press sends the list it named'
+  );
+  // A passphrase nobody used yet: asked first only when something lapses.
+  await pressOn('APC-4');
+  await settle();
+  t.equal(page.byTest('users-asked').length, 1, 'Kim: something lapses, asked');
+  t.ok(page.text('users-asked').includes('JV-1003 (APR-0003)'), 'and named');
+  await page.click('users-asked-yes');
+  await settle();
+  t.deepEqual(
+    did('userPassphrase').pop()?.[3]?.lapses,
+    ['APR-0003'],
+    'sent with it'
+  );
+  const before = did('userPassphrase').length;
+  await pressOn('APC-5');
+  await settle();
+  t.equal(
+    did('userPassphrase').length,
+    before + 1,
+    'Vy: nothing lapses, at once'
+  );
+  t.deepEqual(did('userPassphrase').pop()?.[3]?.lapses, [], 'naming nothing');
   page.unmount();
 });
 

@@ -96,6 +96,20 @@ the DB gets a copy before patches run.
 
 ### The approval listener (#360)
 
+**Before you start, in short:**
+- **This is for an administrator.** The phone's approval address needs a web
+  server in front of Pacioli. Here that is **nginx**, a free program that
+  receives the phone's https requests on a name of yours and passes them on to
+  Pacioli. Somebody with an administrator's account installs and sets it up,
+  usually on a second machine, with a certificate for that name.
+- **The trial on one computer shows passkeys only.** Its address is
+  `http://localhost`, which takes no password. To try an approver's password at
+  the phone's address you need the full set-up: a name with https, the web
+  server on another machine, and nginx with the `X-Forwarded-Proto` line below.
+- **The trial needs Pacioli's source folder.** The archive for the Mac is the
+  RealTimeX plugin's build: it keeps its data in RealTimeX's folder and refuses
+  `PACIOLI_DATA_DIR`, so it can't be used for the trial.
+
 **Passkeys protect nothing where an agent can restart Pacioli.** Whoever starts it
 decides its settings, and can run code of their own in it. That is so wherever
 RealTimeX starts Pacioli ("When RealTimeX starts Pacioli" below).
@@ -332,9 +346,10 @@ this way: it asks RealTimeX for its data folder. A developer install can
 
 #### To try passkeys on one computer
 
-With a made-up company only: **this protects nothing.** You need nginx, an
-administrator's password for the list, and Pacioli's source folder after `yarn
-install` and `yarn ui:build`. Browsers take passkeys at `http://localhost`
+With a made-up company only: **this protects nothing**, and it shows passkeys
+only, never an approver's password (see "Before you start" above). You need
+nginx, an administrator's password for the list, and Pacioli's source folder
+after `yarn install` and `yarn ui:build` (not the archive for the Mac). Browsers take passkeys at `http://localhost`
 without a certificate, so you need no domain. A phone can't open that address.
 Tried on Debian 13 with nginx 1.26 and Chromium's simulated passkey, not yet on a
 Mac.

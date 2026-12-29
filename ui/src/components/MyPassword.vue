@@ -2,8 +2,10 @@
 /**
  * Issue 414: a viewer or a cashier changes their own password, under Settings,
  * This device. They stay signed in here, and their other browsers end.
+ * U3.2b: an approver with passkeys on is told first that the new one waits
+ * for the owner's passkey again.
  */
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
 import { fieldRefusal, PASSWORD_MIN, waitOf } from '../lib/ownerAccount';
 import type { Words } from '../lib/ownerAccount';
@@ -21,6 +23,12 @@ const busy = ref(false);
 const error = ref('');
 const said = ref('');
 const refusedAt = ref<(Words & { field: string }) | null>(null);
+const byPasskey = ref(false);
+onMounted(async () => {
+  if (session.role !== 'approver') return;
+  const wait = await api.myWait(token()).catch(() => null);
+  byPasskey.value = !!wait && !wait.waits && wait.byPasskey === true;
+});
 const at = (field: 'present' | 'password') =>
   refusedAt.value?.field === field
     ? t(refusedAt.value.key, refusedAt.value.params)
@@ -103,6 +111,14 @@ async function save() {
         :error="at('password')"
       />
       <p class="text-sm">{{ t('ownerAccount.endsOthers') }}</p>
+      <p
+        v-if="byPasskey"
+        role="status"
+        class="text-sm font-medium"
+        data-test="my-password-passkeys"
+      >
+        {{ t('myPassword.passkeysAgain') }}
+      </p>
       <Alert v-if="error" tone="error" data-test="my-password-error">{{
         error
       }}</Alert>

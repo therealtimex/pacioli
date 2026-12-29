@@ -12,6 +12,7 @@
  */
 import { AsyncLocalStorage } from 'async_hooks';
 import { execFile } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -349,10 +350,30 @@ test('360: the rules, and what is not tried first', async (t) => {
   });
   t.equal(person.does, null);
   t.equal((await rowsOf('ApproverCredential')).length, 0, 'nobody is let in');
-  const made = await finish(await start(person.change));
+  const keyAsked = await start(person.change);
+  const made = await finish(keyAsked);
   t.equal(made.status, 201, 'the route’s own answer');
   t.equal((await rowsOf('ApproverCredential')).length, 1);
   mai = (made.payload as Any).token;
+  // Issue 414 U3.2b, K3 (core-dev's D4): the long key only in that answer.
+  const sha = (v: string) => createHash('sha256').update(v).digest('hex');
+  const [row] = await rowsOf('ApproverCredential', ['tokenDigest']);
+  t.equal(
+    keyAsked.statement.secret,
+    sha(String(row.tokenDigest)),
+    'D4: the passkey signed for this very key, by its digest'
+  );
+  t.notEqual(keyAsked.statement.secret, sha(mai), 'never the key’s plain hash');
+  const holding: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (fs.readFileSync(f).includes(mai)) holding.push(e.name);
+    }
+  };
+  walk(dir);
+  t.deepEqual(holding, [], 'K3: no file in the data folder holds the key');
 });
 
 test('365: a new sign-in in place of an old one waits too', async (t) => {
@@ -1178,6 +1199,8 @@ const WAITS = [
   'POST /api/company-copy/books',
   // Issue 414: the owner's account made, or made anew, with the key.
   'POST /api/owner-account',
+  // Issue 414 U3.2b: the owner's passkey behind a person's password.
+  'POST /api/users/:id/passkey-confirm',
 ];
 
 test('360: every write either waits or says why not', (t) => {

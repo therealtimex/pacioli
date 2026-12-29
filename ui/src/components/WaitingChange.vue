@@ -18,6 +18,7 @@ import { actInWords, waitingWhat } from '../lib/waitingWords';
 import { signOnDevice } from '../lib/webauthn';
 import ApprovalRuleWords from './ApprovalRuleWords.vue';
 import AskPersonShown from './AskPersonShown.vue';
+import LapseDocuments from './LapseDocuments.vue';
 import RecoveryCodeHelp from './RecoveryCodeHelp.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -146,9 +147,17 @@ const acts = computed(() =>
 const asked = computed(() => {
   const s = shown.value?.statement;
   return s && s.does !== undefined && !s.does?.length
-    ? linesOf(s.new, ['approverId', 'approverKind', 'reason'])
+    ? linesOf(s.new, ['approverId', 'approverKind', 'reason', 'lapses'])
     : [];
 });
+/** Issue 414 U3.2b (339177b3's I): what lapses with it, as the device signs. */
+const lapsing = computed(() => {
+  const s = shown.value?.statement;
+  const named = (s?.new as { lapses?: unknown } | undefined)?.lapses;
+  return Array.isArray(named) ? named.map(String) : null;
+});
+/** 339177b3's V: by their documents, as the device's answer names them. */
+const lapsingDocuments = computed(() => shown.value?.documents);
 /** A version of the rules, which the passkey signs itself. */
 const rules = computed(() => {
   const s = shown.value?.statement;
@@ -280,6 +289,16 @@ const nameOf = (id: string) => {
           >
             <span class="text-text-muted">{{ k }}:</span> {{ v }}
           </p>
+        </div>
+        <div v-if="lapsing" class="space-y-1" data-test="change-lapses">
+          <p class="text-sm font-semibold break-words">
+            {{
+              lapsing.length
+                ? t('device.change.lapses')
+                : t('device.change.lapsesNone')
+            }}
+          </p>
+          <LapseDocuments :ids="lapsing" :documents="lapsingDocuments" />
         </div>
         <Alert tone="warn" data-test="change-not-yours">{{
           t('device.change.notAsked')

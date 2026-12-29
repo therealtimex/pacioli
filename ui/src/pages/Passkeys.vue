@@ -48,8 +48,8 @@ const troubles = computed(() =>
 );
 const isNew = computed(() => state.value && newPasskeys(state.value).length);
 /**
- * Issue 414 (339177b3's S2-2, Lead): said before passkeys are on. This version
- * can't confirm an approver's password then: they wait, and decide nothing.
+ * Issue 414 (339177b3's S2-2, Lead): said before passkeys are on. Then an
+ * approver's password waits until the owner's passkey confirms it (U3.2b).
  */
 const people = useLoad(() => api.users(token()));
 onMounted(() => people.load().catch(() => undefined));

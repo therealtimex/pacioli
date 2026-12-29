@@ -608,13 +608,13 @@ export function createApi(
     userPassphrase: (
       token: string,
       id: string,
-      body: OwnerActBody & { isNotThem?: boolean }
+      body: OwnerActBody & { isNotThem?: boolean; lapses?: string[] }
     ) =>
       call<MadeUser>(token, 'POST', `api/users/${encodeURIComponent(id)}/passphrase`, body),
     userAct: (
       token: string,
       id: string,
-      act: 'confirm' | 'end-old-key' | 'remove',
+      act: 'confirm' | 'passkey-confirm' | 'end-old-key' | 'remove',
       body: OwnerActBody
     ) =>
       call<Record<string, unknown>>(

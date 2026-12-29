@@ -32,6 +32,7 @@ import { pointsReturnOf } from '../redeemedReturn';
 import type { PointsReturn } from '../redeemedReturn';
 import {
   APPROVER_BROWSER_ENDED,
+  APPROVER_CONFIRMATION_ENDED,
   APPROVER_KEY_ENDED,
   APPROVED_WITHOUT_BROWSER,
   APPROVER_REVOKED,
@@ -382,6 +383,7 @@ async function ownRefusal(
 const NOT_BY_POSTING: readonly string[] = [
   'APPROVER_KEY_REPLACED',
   APPROVER_BROWSER_ENDED,
+  APPROVER_CONFIRMATION_ENDED,
   APPROVER_KEY_ENDED,
   APPROVED_WITHOUT_BROWSER,
   APPROVER_REVOKED,

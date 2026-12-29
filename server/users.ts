@@ -526,7 +526,15 @@ export type MyWait =
       company: string | null;
       owner: string | null;
     }
-  | { waits: false; name: string };
+  | {
+      waits: false;
+      name: string;
+      /**
+       * U3.2b: an approver with passkeys on, whose own new password would wait
+       * for the owner's passkey again: the change-password form says so first.
+       */
+      byPasskey?: true;
+    };
 
 /**
  * The one answer that an approver's browser gets before the owner said that it
@@ -557,9 +565,15 @@ export async function myWait(
   if (!found) throw new AgentToolError('SIGN_IN_REFUSED', BROWSER_ENDED_WORDS);
   const { c, hit } = found;
   const name = hit!.person.fullName;
-  if (!hit!.waiting) return { waits: false, name };
-  const { why, number, since, until } = hit!.waiting;
   const fyo = c.fyo()!;
+  if (!hit!.waiting) {
+    // In the company's write queue, as every read of its rules is.
+    const byPasskey =
+      hit!.person.kind === 'approver' &&
+      (await runInCompany(c, () => serialized(() => passkeyMode(fyo))));
+    return { waits: false, name, ...(byPasskey ? { byPasskey: true } : {}) };
+  }
+  const { why, number, since, until } = hit!.waiting;
   const [card, owner] = await runInCompany(c, () =>
     Promise.all([companyCard(fyo), ownerName(fyo)])
   );
