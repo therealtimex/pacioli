@@ -230,6 +230,116 @@ test('the role is checked against the account chosen', async (t) => {
   );
 });
 
+test('no account of its own: not the first by name', async (t) => {
+  const lines = await importBankLines(fyo, {
+    account: bank,
+    lines: [40, 41, 42, 43, 44, -45, -46].map((amount, i) => ({
+      row: i + 1,
+      date: `2026-07-0${i + 1}`,
+      amount: String(amount),
+      description: 'Transfer',
+      reference: `N${i}`,
+    })),
+  });
+  // As the form leaves it on a chart that has no "Debtors".
+  const clear = async (name: string) => {
+    await fyo.db.update(ModelNameEnum.Party, { name, defaultAccount: null });
+    fyo.doc.removeFromCache(ModelNameEnum.Party, name);
+  };
+  for (const [name, role] of [
+    ['New customer', 'Customer'],
+    ['Old customer', 'Customer'],
+    ['New supplier', 'Supplier'],
+  ]) {
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role }).sync();
+    await clear(name);
+  }
+  const accountOf = async (line: number, party: string) => {
+    const { name } = await createDraftFromBankLine(fyo, lines.created[line], {
+      type: 'Payment',
+      party,
+    });
+    const doc = (await fyo.doc.getDoc(ModelNameEnum.Payment, name, {
+      skipDocumentCache: true,
+    })) as Payment;
+    return line < 5 ? doc.account : doc.paymentAccount;
+  };
+  const open = async (name: string, like: string, more: Row = {}) => {
+    const [its] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['parentAccount', 'rootType', 'accountType'],
+      filters: { name: like },
+    })) as Row[];
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Account, {
+        name,
+        parentAccount: its.parentAccount,
+        rootType: its.rootType,
+        accountType: its.accountType,
+        isGroup: false,
+        ...more,
+      } as never)
+      .sync();
+  };
+  t.equal(await accountOf(0, 'New customer'), 'Debtors', 'the only one');
+
+  // Each of these stands before Debtors and Creditors by name.
+  await open('A euro account', 'Debtors', { currency: 'EUR' });
+  await open('A closed account', 'Debtors', { disabled: true });
+  await open('A closed payable', 'Creditors', { disabled: true });
+  t.equal(await accountOf(1, 'New customer'), 'Debtors', 'not those');
+  t.equal(await accountOf(5, 'New supplier'), 'Creditors', 'nor there');
+
+  await open('Abroad', 'Debtors');
+  await refused(
+    t,
+    () => accountOf(2, 'New customer'),
+    'BANK_PARTY_ACCOUNT_NEEDED',
+    'two that it can be'
+  );
+  t.equal(
+    (await getBankLine(fyo, lines.created[2])).status,
+    'Unreconciled',
+    'and nothing was created'
+  );
+  t.equal(await accountOf(6, 'New supplier'), 'Creditors', 'the other side');
+
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, { name: 'Work', rate: fyo.pesa(1) })
+    .sync();
+  const bill = async (account: string, party = 'Old customer') => {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party,
+      account,
+      date: new Date('2026-06-30'),
+      items: [{ item: 'Work', quantity: 1, rate: fyo.pesa(100) }],
+    });
+    await doc.sync();
+    await doc.submit();
+    t.equal(doc.account, account, `an invoice on ${account}`);
+    await clear(party);
+  };
+  await bill('Debtors');
+  t.equal(await accountOf(3, 'Old customer'), 'Debtors', 'as its invoice');
+  await bill('Abroad');
+  await refused(
+    t,
+    () => accountOf(4, 'Old customer'),
+    'BANK_PARTY_ACCOUNT_NEEDED',
+    'its invoices stand on two'
+  );
+
+  // One is left that a payment can go to, and the invoices stand elsewhere.
+  const close = await fyo.doc.getDoc(ModelNameEnum.Account, 'Abroad');
+  await bill('Abroad', 'New customer');
+  await close.setAndSync('disabled', true);
+  await refused(
+    t,
+    () => accountOf(4, 'New customer'),
+    'BANK_PARTY_ACCOUNT_NEEDED',
+    'its invoice stands on a closed one'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

@@ -67,6 +67,7 @@ import type {
   VatFiledBody,
   VatFiledPage,
 } from './vatFiled';
+import type { VatLinesBody } from './vatStated';
 import type {
   VatNumbersBody,
   VatNumbersPage,
@@ -1985,6 +1986,8 @@ export function createApi(
         vatFiled?: VatFiledBody;
         /** issue 403: what a filed [37] or [38] was for, said later. */
         vatAnswered?: VatAnsweredBody;
+        /** issue 455: [37] and [38] of a return that isn't filed yet. */
+        vatLines?: VatLinesBody;
         /** issue 419: accounts get their number for VAT, or lose it again. */
         vatNumbers?: VatNumbersBody;
         /** issue 109 (task vn11): the months declared by month, all of them. */

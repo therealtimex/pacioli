@@ -257,6 +257,8 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     const importVat = t.importVat ?? ZERO;
     // Issue 403: what recorded returns were filed with, beyond the books.
     const filed = t.filed ?? ZERO;
+    // Issue 455: in the owner's own [37] and [38], and on no account.
+    const stated = t.stated ?? ZERO;
     // Issue 410: paid for one of two, or to come in from the insurer.
     const notPlaced = t.notPlaced ?? ZERO;
     const toComeIn = t.toComeIn ?? ZERO;
@@ -268,6 +270,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       carLimit -
       importVat -
       filed -
+      stated -
       notPlaced -
       toComeIn;
     // Issue 419: a period that isn't known explains a difference by itself.
@@ -293,6 +296,7 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       ...(carLimit !== ZERO ? { carLimit: money(carLimit) } : {}),
       ...(importVat !== ZERO ? { importVat: money(importVat) } : {}),
       ...(filed !== ZERO ? { filed: money(filed) } : {}),
+      ...(stated !== ZERO ? { stated: money(stated) } : {}),
       ...(notPlaced !== ZERO ? { notPlaced: money(notPlaced) } : {}),
       ...(toComeIn !== ZERO ? { toComeIn: money(toComeIn) } : {}),
       difference: money(t.balance - expected),

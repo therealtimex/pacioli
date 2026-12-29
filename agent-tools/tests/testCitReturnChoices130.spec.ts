@@ -746,6 +746,7 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
       named.includes('vatCarLimit') &&
       named.includes('vatFiled') &&
       named.includes('vatAnswered') &&
+      named.includes('vatLines') &&
       named.includes('vatNumbers') &&
       named.includes('companyTaxCode') &&
       named.includes('companyContact'),
@@ -761,8 +762,8 @@ test('sweep 12-19 (Q439 FU 7, Q617 FU 2): a POST with no setting names every one
   );
   t.equal(
     named.length,
-    70,
-    'the 70 settings, including the VAT method and the seven for how a cooperative’s income is split'
+    71,
+    'the 71 settings, including the VAT method and the seven for how a cooperative’s income is split'
   );
 });
 

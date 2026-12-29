@@ -700,7 +700,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | [34a] | … không thuộc phạm vi điều chỉnh của pháp luật thuế GTGT | Not filled (note 4, Decree 181/2025 Art. 40.2); 0 in [34]. |
 | [34] / [35] | Tổng doanh thu và thuế GTGT … bán ra | [34]=[26]+[27]+[34a]; [35]=[28]. |
 | [36] | Thuế GTGT phát sinh trong kỳ | [35]-[25]. |
-| [37] / [38] | Điều chỉnh giảm / tăng | `adjustmentDown` / `adjustmentUp` (note 5). Else 0, and listed in `notFilled`. |
+| [37] / [38] | Điều chỉnh giảm / tăng | `adjustmentDown` / `adjustmentUp` (note 5), for one call. Else the whole line as the owner stated it on the VAT return page (`vatLines`, #455), said in `choices`. Else 0, and listed in `notFilled`. |
 | [39a] | Thuế GTGT nhận bàn giao được khấu trừ trong kỳ | `takenOver` (note 6: an investment project, a closed branch, a division or merger). Else 0, listed. |
 | [40a] | … phải nộp của hoạt động sản xuất kinh doanh | ([36]-[22]+[37]-[38]-[39a]) when ≥ 0. |
 | [40b] | … dự án đầu tư được bù trừ | `investmentOffset` (note 7, from 02/GTGT), at most [40a] (refused beyond). Else 0, listed. |
@@ -743,6 +743,8 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | `IMPORT_DEDUCTED_IN_FULL` | [24a] has VAT from customs papers, and the return isn't recorded yet | [25] has all of it. Pacioli doesn't know what the goods are for, nor the limit for a passenger car (issue 381): the accountant takes off [25] what can't be deducted |
 | `FILED_RECORD_LEFT_OUT` | The owner's record of a filed return (issue 403) doesn't match what was saved, or was saved with an earlier approver key | It doesn't count: `period` reads as without a record until the owner records that return again. What was entered or cancelled after it was filed isn't named any more then, so the owner writes it down first |
 | `FILED_RETURN_MISSING` | Earlier returns are recorded as filed, but not the one right before this | [22] comes from the books, as without a record |
+| `STATED_NOT_IN_22` | The owner stated [37] or [38] for an earlier return that isn't recorded as filed, [22] here comes from the books, and this return would be another one with the earlier return's [43] as its [22] (#455). Not for an amount stated as Pacioli names it: the books have that | [22] stays the books' own. `periods`, each with `in37` and `in38`, as far as that line is stated. It ends once that return is recorded or the amount is taken back; the tax calendar says it too where its figures are without it |
+| `STATED_FOR_OTHER_PERIOD` | The owner stated [37] or [38] for months of this quarter, or for the quarter of this month, before the company changed how often it files (#455) | None: the figures are without it. The owner states it for this return if it belongs here |
 | `FILED_43_NOT_USED` | `carriedForwardIn` is another figure than [43] of the recorded return before | [22] is what was given, for this reading only |
 | `FILED_WITH_OLDER_22` | [22] is [43] of the recorded return, the books have another credit or VAT still unpaid, and the first of the recorded returns that follow each other was filed with the [22] that an earlier version showed (#431, #435) | `period`: that return, `before` and `now`: its [22], `reasons` as in `VAT_ON_1331_WAS_IN_22` and `UNPAID_VAT_NOT_IN_22`. First on the page, with a link; the tax calendar has it too. Look at that return first. No figure changes by it |
 | `FILED_22_NOT_BOOKS` | [22] is [43] of the recorded return, and the books have another credit | [22] stays as filed; `books` has theirs |

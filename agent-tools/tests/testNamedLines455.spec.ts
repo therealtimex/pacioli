@@ -10,7 +10,7 @@ import { unclearIssues } from '../vat/filedIssues';
 import { restSaid } from '../vat/importVatReturn';
 import { company, MONTHLY } from './carCompany381';
 import { closeAll, TOKEN } from './vatCompany287';
-import { file } from './vatFiled403';
+import { file, save } from './vatFiled403';
 import { begin } from './vatPart427';
 import { at } from './vatReturnMoment';
 
@@ -404,6 +404,20 @@ test('455: one document on two returns, beside a higher figure', async (t) => {
     t.match(said, /was d(eclared|educted) twice/);
     const named = ret.namedFor.find((x: Any) => x.line === other);
     t.ok(named?.undecided, `and beside [${other}]`);
+    // The owner states just that. It is from the books, so nothing is missing.
+    for (const [vat, words] of [
+      [3, false],
+      [0, false],
+    ] as const) {
+      const lines = { '37': null, '38': null, [other]: `${vat * M}` };
+      const saved = (await save(c as Any, undefined, {
+        vatLines: { period: '2026-10', lines },
+      })) as Any;
+      t.equal(saved.status, 200, String(saved.payload?.error ?? 'saved'));
+      const after = (await c.read('2026-11')).ret;
+      const its = after.issues.find((x: Any) => x.code === 'STATED_NOT_IN_22');
+      t.equal(!!its, words, `[${other}] ${vat}, and it isn’t decided`);
+    }
   }
   t.end();
 });

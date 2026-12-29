@@ -11,6 +11,7 @@ import { monthWords } from './controlFindings';
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
 import type { TaxDeadline } from './taxDue';
+import type { StatedChoice } from './vatStated';
 import type { NotByBank } from './view';
 
 /** One indicator ("chỉ tiêu") of the form, by its printed number. */
@@ -313,6 +314,11 @@ const WITHOUT_NAMED = ['40', '41', '43'];
 export interface VatReturn extends VatFctPart {
   /** Issue 455: by line; not where the line is stated, or the return filed. */
   namedFor?: VatNamedFor[];
+  /** And where the owner stated them: by whom, when, and what is named. */
+  choices?: VatFctPart['choices'] & {
+    adjustmentDown?: StatedChoice;
+    adjustmentUp?: StatedChoice;
+  };
   /** Issue 427: so much of [28] is on accounts below 33311. */
   below33311?: {
     accounts: string[];

@@ -118,3 +118,119 @@ export const notNamedIn = (one: NamedFor[], before: NamedFor[]): NamedFor[] =>
       ? [{ ...rest, amounts, ...(more ? { undecided } : {}) }]
       : [];
   });
+
+/** All that is named for a line, in đồng. */
+export const sumFor = (line: NamedLine, named: NamedFor[]): Units =>
+  named
+    .filter((x) => x.line === line)
+    .flatMap((x) => x.amounts)
+    .reduce((n, x) => n + (parseUnits(x.amount) ?? ZERO), ZERO);
+
+/**
+ * The VAT return page with these amounts filled in, and nothing saved: only
+ * the period and the two lines, never a reason or another figure.
+ */
+export const statePage = (period: string, named: NamedFor[]): string =>
+  `/#/vat-return?${[
+    `period=${period}`,
+    ...named
+      .filter((x) => x.amounts.length)
+      .map((x) => `line${x.line}=${formatUnits(sumFor(x.line, named), 0)}`),
+  ].join('&')}`;
+
+/** The figure is exactly what is named, and nothing is left to decide. */
+export const isAsNamed = (
+  line: NamedLine,
+  figure: string,
+  named: NamedFor[]
+): boolean => {
+  const its = named.find((x) => x.line === line);
+  return !!its && !its.undecided && parseUnits(figure) === sumFor(line, named);
+};
+
+/** A line as the return's answer has it, once the owner stated it. */
+export interface StatedChoice {
+  value: string | null;
+  /** `argument`: this call gave another one; `none`: it can't be checked. */
+  /** `beforeFiled`: the return is recorded since, and only that counts. */
+  from: 'saved' | 'argument' | 'none' | 'beforeFiled';
+  savedOn?: string | null;
+  namedNow?: NamedFor[];
+  /** With `argument`: what the owner stated. */
+  saved?: { unchecked?: boolean } | null;
+}
+export const dayOf = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+    ...{ day: 'numeric', month: 'long', year: 'numeric' },
+    timeZone: 'UTC',
+  });
+
+/** Beside the calendar's amount: what of it the owner stated (issue 455). */
+export function statedAsks(line: NamedLine, its?: StatedChoice): string[] {
+  // The calendar gives a car's part itself where nothing stated counts.
+  if (its?.from === 'none' || its?.saved?.unchecked)
+    return [
+      `What the owner stated for [${line}] can’t be checked with today’s approver key, so it isn’t in this amount. State it again on the return’s page.`,
+    ];
+  if (its?.from !== 'saved' || its.value === null) return [];
+  const { value, savedOn, namedNow = [] } = its;
+  const named = sumFor(line, namedNow);
+  const isOther = parseUnits(value) !== named;
+  return [
+    `With ${value} in [${line}], as stated by the owner${
+      savedOn ? ` on ${dayOf(savedOn)}` : ''
+    }.${
+      !isOther
+        ? ''
+        : named > ZERO
+        ? ` Pacioli names ${formatUnits(named)}.`
+        : ' Pacioli names nothing for it.'
+    }`,
+    // Only what isn't decided: the amounts are said above.
+    ...namedAsks(
+      namedNow
+        .filter((x) => x.line === line)
+        .map((x) => ({ ...x, amounts: [] }))
+    ),
+  ];
+}
+
+/** What is named otherwise than when the owner stated the line, by period. */
+export interface SinceStated {
+  /** Named for the period then, and more now. */
+  more?: { period: string; amount: string }[];
+  less?: { period: string; amount: string }[];
+  /** Nothing was named for the period then, or nothing is now. */
+  new?: { period: string; amount: string }[];
+  gone?: { period: string; amount: string }[];
+}
+/**
+ * Never by how much the figure is off: the owner can have stated another one
+ * with a reason, and that stays decided until what is named changes.
+ */
+export function sinceStated(
+  line: NamedLine,
+  value: string,
+  then: NamedFor[],
+  now: NamedFor[]
+): SinceStated | null {
+  // Not what was named then, but just what is named now: they knew it already.
+  if (!isAsNamed(line, value, then) && isAsNamed(line, value, now)) return null;
+  const by = (of: NamedFor[]) =>
+    new Map(
+      of
+        .filter((x) => x.line === line)
+        .flatMap((x) => x.amounts)
+        .map((x) => [x.period, parseUnits(x.amount) ?? ZERO])
+    );
+  const [was, is] = [by(then), by(now)];
+  const out: Required<SinceStated> = { more: [], less: [], new: [], gone: [] };
+  for (const period of [...new Set([...was.keys(), ...is.keys()])].sort()) {
+    const [a, b] = [was.get(period) ?? ZERO, is.get(period) ?? ZERO];
+    if (a === b) continue;
+    const kind = !a ? 'new' : !b ? 'gone' : b > a ? 'more' : 'less';
+    out[kind].push({ period, amount: formatUnits(b > a ? b - a : a - b) });
+  }
+  const some = Object.entries(out).filter(([, x]) => x.length);
+  return some.length ? (Object.fromEntries(some) as SinceStated) : null;
+}

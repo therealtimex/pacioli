@@ -63,6 +63,8 @@ import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 import CarLimitSection from '../components/CarLimitSection.vue';
 import VatFiledSection from '../components/VatFiledSection.vue';
+import VatStatedSection from '../components/VatStatedSection.vue';
+import { filledFrom, statedIn } from '../lib/vatStated';
 import VatNumbersSection from '../components/VatNumbersSection.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
 import type { CarLimitPage } from '../lib/carLimit';
@@ -174,6 +176,17 @@ const asked = computed(() => {
 function askedNow() {
   const query = { ...route.query };
   delete query.ask;
+  void router.replace({ query });
+}
+/** Issue 455: a link can fill in [37] and [38]; it saves nothing. */
+const filledLines = computed(() => {
+  const x = filledFrom(route.query);
+  return Object.keys(x).length ? x : undefined;
+});
+function linkUsed() {
+  const query = { ...route.query };
+  delete query.line37;
+  delete query.line38;
   void router.replace({ query });
 }
 /** Issue 419: accounts for VAT without their numbers, or that got them here. */
@@ -581,7 +594,17 @@ watch(period, () => {
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
       :ask="asked"
+      :stated="ret ? statedIn(ret) : undefined"
       @asked="askedNow"
+    />
+    <VatStatedSection
+      v-if="ret && filed && !filed.overlaps && !filed.notAPeriod"
+      :ret="ret"
+      :page="filed"
+      :owner="isOwnerSignIn()"
+      :reload="reloadKeeping"
+      :filled="filledLines"
+      @filled="linkUsed"
     />
     <VatNumbersSection
       v-if="numbers"

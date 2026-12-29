@@ -264,7 +264,7 @@ A posted payment can be cancelled even when it is larger than its invoice's curr
 
 ## Payments drafted from a bank line
 
-With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the first receivable account (a Customer) or payable account (a Supplier). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). A Both party needs the account given (`BANK_PARTY_SIDE_NEEDED`, #271): money in may be a customer's payment or a supplier's refund, and the bank line doesn't say which. This also works when money moves against the party's role, such as a refund to a customer.
+With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the one that all of the party's posted invoices stand on, or, if it has none, the company's only receivable account (a Customer) or payable account (a Supplier). That account must be open and in the company's currency. If there is no such account, or more than one, the account has to be given (`BANK_PARTY_ACCOUNT_NEEDED`). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). A Both party needs the account given (`BANK_PARTY_SIDE_NEEDED`, #271): money in may be a customer's payment or a supplier's refund, and the bank line doesn't say which. This also works when money moves against the party's role, such as a refund to a customer.
 
 ### Discarding a draft made from a bank line (Spike 06)
 
