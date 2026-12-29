@@ -1234,8 +1234,8 @@ export type DraftInput =
       party: string;
       /**
        * Party side (Receivable/Payable). Default: the party's default
-       * account, else the first receivable or payable account for its role
-       * and the direction, checked against the party's role. A given account
+       * account, else the only one it can be (`partyAccountFor`), checked
+       * against the party's role. A given account
        * must be receivable or payable.
        */
       account?: string;
@@ -1400,10 +1400,12 @@ const PARTY_ROLES: Record<string, string[]> = {
 /**
  * Pacioli (Spike 05 / WP1.4, Spike 04 risk 8): the party's account a draft
  * payment uses, and the party's role checked against it. The account given,
- * else the party's default account, else the first receivable (Customer) or
- * payable (Supplier) ledger account. When no account is given, the one chosen
- * must fit the party's role (PARTY_ROLE_MISMATCH); a given one must be
- * receivable or payable.
+ * else the party's default account, else the company's only receivable
+ * (Customer) or payable (Supplier) account that is open and in the company's
+ * currency; with several, the one that all its posted invoices stand on, or
+ * it has to be given (BANK_PARTY_ACCOUNT_NEEDED). When no account is given,
+ * the one chosen must fit the party's role (PARTY_ROLE_MISMATCH); a given one
+ * must be receivable or payable.
  *
  * Issue 271: a party with both roles needs the account given. Money in may be
  * a customer's payment or a supplier's refund, and money out the other two;
@@ -1436,13 +1438,25 @@ async function partyAccountFor(
   let account = input.account || party.defaultAccount || '';
   if (!account) {
     const type = role === 'Supplier' ? 'Payable' : 'Receivable';
-    const [first] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-      fields: ['name'],
-      filters: { accountType: type, isGroup: false },
-      orderBy: 'name',
-      order: 'asc',
-      limit: 1,
-    })) as { name: string }[];
+    const usable = await usablePartyAccounts(fyo, type);
+    // With several, only its own invoices can say which: the first by name
+    // was another one as soon as somebody opened an account.
+    const its =
+      usable.length > 1
+        ? await accountsOfInvoices(fyo, input.party, type)
+        : usable;
+    const first = its.length === 1 && usable.includes(its[0]) ? its[0] : '';
+    if (!first && usable.length) {
+      throw new BankError(
+        'BANK_PARTY_ACCOUNT_NEEDED',
+        `${input.party} has no ${type.toLowerCase()} account of its own, and ` +
+          `the company has ${usable.length}: ${usable.slice(0, 10).join(', ')}${
+            usable.length > 10 ? ', …' : ''
+          }. Give the ` +
+          `party's account for this payment, or set it on the party. ` +
+          `Nothing was created.`
+      );
+    }
     if (!first) {
       throw new BankError(
         'BANK_PARTY_ACCOUNT_NOT_FOUND',
@@ -1451,7 +1465,7 @@ async function partyAccountFor(
       );
     }
 
-    account = first.name;
+    account = first;
   }
 
   const type = (await fyo.getValue(
@@ -1481,6 +1495,41 @@ async function partyAccountFor(
   }
 
   return account;
+}
+
+/** Those that a payment in the company's currency can go to, by name. */
+async function usablePartyAccounts(
+  fyo: Fyo,
+  accountType: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'disabled', 'currency'],
+    filters: { accountType, isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; disabled?: unknown; currency?: string | null }[];
+  const company = fyo.singles.SystemSettings?.currency;
+  return rows
+    .filter((r) => !r.disabled && (!r.currency || r.currency === company))
+    .map((r) => r.name);
+}
+
+/** Where the party's posted invoices, or bills, stand. */
+async function accountsOfInvoices(
+  fyo: Fyo,
+  party: string,
+  accountType: 'Receivable' | 'Payable'
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(
+    accountType === 'Receivable'
+      ? ModelNameEnum.SalesInvoice
+      : ModelNameEnum.PurchaseInvoice,
+    {
+      fields: ['account'],
+      filters: { party, submitted: true, cancelled: false },
+    }
+  )) as { account: string }[];
+  return [...new Set(rows.map((r) => r.account))];
 }
 
 /** Issue 271: what to give for a party that is a customer and a supplier. */

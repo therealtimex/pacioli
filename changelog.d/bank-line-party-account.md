@@ -1,0 +1,3 @@
+### Fixed
+
+- **A payment that your agent drafts from a bank line stays on the right account.** If a customer or supplier has no receivable or payable account of its own, Pacioli used the first one by name. After somebody opened another account, such as one in dollars, the next draft could go there without a word, even if that account was disabled. Now it uses the company's only account for this, or the one that the customer's or supplier's posted invoices stand on. If there are several and nothing says which, it asks. The payments you have posted stay as they are. Is one on the wrong account? Have your agent cancel it and enter it again.
