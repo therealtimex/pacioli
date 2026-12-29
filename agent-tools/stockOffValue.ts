@@ -18,6 +18,7 @@
  * the stock isn't put right by a journal entry: the stock would keep it.
  */
 import type { Fyo } from 'fyo';
+import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { companyTodaySync } from 'models/companyTimeZone';
 import {
@@ -279,7 +280,10 @@ async function notInAccounts(
     words.push(fillReturnWords(W.receipts, { names: names(receipts) }));
     steps.push(W.receiptsSteps);
   }
-  if (!moved.length) {
+  // Issue 451: Month end names these returns with the same amount and what to do.
+  if (!moved.length && (await customerReturnsWrongWay(fyo, toDate))?.isExact) {
+    steps.push(W.returnsSteps);
+  } else if (!moved.length) {
     words.push(W.unexplained);
     steps.push(W.unexplainedSteps);
   } else {

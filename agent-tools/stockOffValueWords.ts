@@ -161,6 +161,12 @@ export const STOCK_OFF_WORDS: Record<
     vi: 'Pacioli không tìm thấy phiếu kho nào giải thích phần chênh này. Có thể đây là chủ ý.',
     pl: 'Pacioli nie znajduje ruchu, który to wyjaśnia. Może to być celowe.',
   },
+  /** Issue 451: with the title as Month end has it (`returnsWrongWay.title`). */
+  returnsSteps: {
+    en: 'The customer\'s returns named on this page explain all of it: see "The stock account is off after a customer\'s return". Correct it in one of the two ways given there, not both.',
+    vi: 'Các phiếu khách trả hàng nêu trên trang này giải thích toàn bộ phần chênh: xem “Tài khoản hàng tồn kho bị lệch sau khi khách trả hàng”. Hãy điều chỉnh theo một trong hai cách nêu ở đó, không làm cả hai.',
+    pl: 'Wyjaśniają ją w całości zwroty od klientów wymienione na tej stronie: zobacz „Konto zapasów jest niedokładne po zwrocie od klienta”. Popraw to jednym z dwóch podanych tam sposobów, nie oboma.',
+  },
   unexplainedSteps: {
     en: 'The difference can be on purpose, if you keep goods in the accounts without counting units, or if another account was set as the stock account. If not, it is often an entry made straight on a stock account: show it to your accountant.',
     vi: 'Phần chênh có thể là chủ ý, nếu bạn theo dõi hàng trên sổ kế toán mà không theo số lượng, hoặc nếu tài khoản hàng tồn kho đã được đổi sang tài khoản khác. Nếu không, thường là do một bút toán ghi thẳng vào tài khoản hàng tồn kho: hãy cho kế toán xem.',

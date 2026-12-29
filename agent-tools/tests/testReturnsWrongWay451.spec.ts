@@ -5,6 +5,8 @@
  * above the goods by exactly that. Two ways put it right; after either it is
  * silent. Synthetic (shared rule 9), in thousands.
  */
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import test from 'tape';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { StockTransfer } from 'models/inventory/StockTransfer';
@@ -262,6 +264,42 @@ test('very many returns: more than one question to SQLite takes', async (t) => {
   } finally {
     db.getAllRaw = read as typeof db.getAllRaw;
   }
+  t.end();
+});
+
+/** At the year's end the stock account is compared too: one amount, one advice. */
+test('the year’s end: the general notice points at the returns', async (t) => {
+  const s = await shop(true);
+  const [a, b] = [await s.trade(), await s.trade()];
+  await asBefore(() => a.back(6));
+  const general = async () => {
+    const check = (
+      await invokeAgentTool(s.g.fyo, 'get_period_close_check', {
+        fromDate: '2026-12-01',
+        toDate: '2026-12-31',
+      })
+    ).result as Any;
+    return check.stockOffValue?.notInAccounts;
+  };
+  const titleIn = (lang: string) =>
+    /'returnsWrongWay\.title':\s*(["'])(.+?)\1,/.exec(
+      readFileSync(join(__dirname, `../../ui/src/locales/${lang}.ts`), 'utf8')
+    )![2];
+  const one = await general();
+  t.match(one.words.en, /75[.,]196/);
+  t.notOk(/no movement that explains/.test(one.words.en), 'they explain it');
+  for (const lang of ['en', 'vi', 'pl'])
+    t.ok(
+      one.steps[lang].includes(titleIn(lang)),
+      `${lang}: the notice by its title`
+    );
+  t.match(one.steps.en, /one of the two ways given there, not both/);
+  // Something else is in it too: the general words again.
+  await asBefore(() => b.back(1));
+  await s.entry('1561', '632', 1000, '2026-12-05');
+  const more = await general();
+  t.match(more.words.en, /no movement that explains it/);
+  t.notOk(/two ways/.test(more.steps.en), 'and no way that isn’t given there');
   t.end();
 });
 
