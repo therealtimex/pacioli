@@ -239,6 +239,12 @@ function issueWords(i: VatReturnIssue) {
             vatAccount: accountWords(i.vatAccount ?? ''),
           })
         : '',
+      // Issue 258: its 8% ended, whatever else is in it.
+      cut: i.through
+        ? t(plain(`vatReturn.issue.partAt8${i.notes ? '.notes' : ''}`), {
+            through: day(i.through),
+          })
+        : '',
       netBefore: amt(i.netBefore ?? '0', props.ret.currency),
       vatBefore: amt(i.vatBefore ?? '0', props.ret.currency),
       amount: amt(i.amount ?? '0', props.ret.currency),

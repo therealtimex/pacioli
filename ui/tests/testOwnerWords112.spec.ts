@@ -297,11 +297,24 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     const { text } = await show({
       ...{ ...issue, code: 'SALES_ON_UNKNOWN_ACCOUNT', notes },
       ...{ account: 'Old, 33311', known: '70000', vatAccount: '33311' },
+      through: undefined,
     });
     t.match(
       text,
       /of tax or charge\. Of that, 70[.,]000.* is on 33311, an account for VAT\. Ask/,
       text
+    );
+    const { text: ended } = await show({
+      ...{ ...issue, code: 'SALES_ON_UNKNOWN_ACCOUNT', notes },
+      ...{ account: 'Old, 33311', known: '70000', vatAccount: '33311' },
+      through: '2026-12-31',
+    });
+    t.match(
+      ended,
+      notes
+        ? /for VAT\. They also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. For a sale made while 8% applied, 8% is right\. Ask/
+        : /for VAT\. They also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. If the goods .* owes the difference\. Ask/,
+      ended
     );
   }
   // Issue 381: each bill with its own amounts.

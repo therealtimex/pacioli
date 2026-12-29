@@ -105,7 +105,7 @@ export type VatSideIssue = {
   till?: true;
   /** These are notes whose invoices are in another return: the reverse. */
   notes?: true;
-  /** Issue 258, SALES_ON_OWN_CUT_TEMPLATE: the 8% rate's last day. */
+  /** Issue 258: they have the company's own 8% after this, its last day. */
   through?: string;
   message: string;
 };
@@ -239,6 +239,14 @@ function messageForMany(i: Omit<VatSideIssue, 'message'>): string {
           ? ` Of that, ${i.known} is on ${String(
               i.vatAccount
             )}, an account for VAT.`
+          : ''
+      }${
+        i.through
+          ? ` They also have the company's own 8% VAT and are dated after ${last}, the last day of that rate. ${
+              notes
+                ? 'For a sale made while 8% applied, 8% is right.'
+                : `If the goods or service were delivered by ${last}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference.`
+            }`
           : ''
       } Ask the accountant before the return is filed how much of it is VAT, and which lines of the return ${
         notes ? 'to take them off' : 'they belong on'
@@ -713,15 +721,19 @@ async function rowsOf(
         UNKNOWN.includes(effect.code) && owed.some((e) => e.account === account)
           ? 'BILLS_OWE_UNKNOWN_VAT'
           : effect.code;
+      // Issue 299: also where nobody can say how much of it is VAT.
+      const isOpen = found === 'SALES_ON_UNKNOWN_ACCOUNT';
       const late =
-        found === 'SALES_ON_OWN_TEMPLATE' && cut?.ended && at8?.has(tax);
-      const code = late ? 'SALES_ON_OWN_CUT_TEMPLATE' : found;
+        (found === 'SALES_ON_OWN_TEMPLATE' || isOpen) &&
+        cut?.ended &&
+        at8?.has(tax);
+      const code = late && !isOpen ? 'SALES_ON_OWN_CUT_TEMPLATE' : found;
       if (LEFT_OUT.includes(code)) {
         // The return adds up the lists' rows by rate: it leaves out this one.
         // With tax on an account that the list doesn't read, that is VAT too:
-        // a charge isn't.
+        // a charge isn't, also where the list reads all that can be VAT.
         const part = (
-          unread.length
+          unread.length || isOpen
             ? await vatPartsOf(
                 fyo,
                 invoice,
@@ -823,6 +835,7 @@ export async function vatSideIssues(
       r.code,
       r.account ?? null,
       r.through ?? null,
+      r.vatAccount ?? null,
       r.of,
     ]);
     groups.set(key, [...(groups.get(key) ?? []), r]);
@@ -834,8 +847,14 @@ export async function vatSideIssues(
     // Returned whole within this return: nothing is left to correct.
     if (net === ZERO && vat === ZERO) continue;
     const notes = (net || vat) < ZERO;
-    const [{ code, account, through }] = group;
-    const key = JSON.stringify([code, account ?? null, through ?? null, notes]);
+    const [{ code, account, through, vatAccount }] = group;
+    const key = JSON.stringify([
+      code,
+      account ?? null,
+      through ?? null,
+      vatAccount ?? null,
+      notes,
+    ]);
     const at = issues.get(key) ?? { rows: [], notes };
     at.rows.push(...group);
     issues.set(key, at);

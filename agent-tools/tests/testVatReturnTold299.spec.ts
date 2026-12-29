@@ -383,6 +383,36 @@ test('299: an account in 333 without a number may be for VAT', async (t) => {
   const held = await read('2097-03');
   t.notOk(of(held, 'SALES_ON_UNKNOWN_ACCOUNT'), 'held VAT isn’t in doubt');
   t.equal(Number(of(held, 'SALES_ON_OWN_TEMPLATE')?.vat), 1.4 * M);
+  // In the same month the list then reads that account: a fee stays out of it.
+  await sell(fyo, '2097-03-06', ['UnnumberedFee', 20]);
+  const beside = of(await read('2097-03'), 'SALES_ON_UNKNOWN_ACCOUNT');
+  t.deepEqual(
+    [Number(beside?.net), Number(beside?.charge)],
+    [21 * M, 2 * M],
+    'a known fee is never in the charge'
+  );
+  // Its 8% ended on 31 December 2026: that is said as well (issue 258).
+  await make('UnnumberedCut', [
+    [name, 5],
+    [at('33311'), 8],
+  ]);
+  for (const [period, through] of [
+    ['2026-11', undefined],
+    ['2097-04', '2026-12-31'],
+  ]) {
+    await sell(fyo, `${period}-05`, ['UnnumberedCut', 10]);
+    const cut = of(await read(period!), 'SALES_ON_UNKNOWN_ACCOUNT');
+    t.deepEqual(
+      [cut?.through, Number(cut?.known), Number(cut?.charge)],
+      [through, 0.8 * M, 1.3 * M],
+      `${period}: whether its 8% had ended`
+    );
+    t.equal(
+      /31\/12\/2026.*the company owes the difference\. Ask/.test(cut?.message),
+      !!through,
+      cut?.message
+    );
+  }
 
   for (const [i, [tax, net, charge, known]] of (
     [
