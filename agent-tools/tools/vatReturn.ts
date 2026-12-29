@@ -212,6 +212,7 @@ import {
   statePage,
 } from '../vat/namedLines';
 import {
+  StatedBefore,
   statedBefore,
   statedBeforeIssues,
   statedOtherIssues,
@@ -221,6 +222,8 @@ import {
   importVatIssues,
   importVatTakenBack,
   openingHasInputVat,
+  Said,
+  saidInEnglish,
 } from '../vat/importVatReturn';
 import { cashSetsOf } from '../finance/tax/cashSets';
 import {
@@ -1249,6 +1252,10 @@ interface PeriodsRead {
   stated?: Promise<Map<string, StatedLines>>;
   /** The same call as if nothing were stated. */
   bare?: ToolContext;
+  /** The same call, for returns that go on from each other's [43]. */
+  chain?: ToolContext;
+  /** It is that call: it doesn't ask again what it is asked for. */
+  isChain?: boolean;
   /** Issue 427: the old periods with entries below 33311, by kind. */
   oldBelow: Map<string, Promise<string[]>>;
   /** And [22] of the periods after them, by kind and first day. */
@@ -1389,6 +1396,106 @@ function bareOf(ctx: ToolContext): ToolContext {
   const read = readOf(ctx);
   read.bare ??= withoutStated(ctx);
   return read.bare;
+}
+
+/** What a return has to pay, and what goes on to the next one. */
+interface ToPayAndOn {
+  '40': Units;
+  '43': Units;
+}
+/** The returns of one call that go on from each other's [43]. */
+function chainOf(ctx: ToolContext) {
+  const read = readOf(ctx);
+  if (!read.chain) {
+    read.chain = oneReading({ fyo: ctx.fyo, store: ctx.store });
+    Object.assign(readOf(read.chain), {
+      stated: read.stated,
+      filed: read.filed,
+      isChain: true,
+    });
+  }
+  const inner = read.chain;
+  return async (input: VatReturnArgs): Promise<ToPayAndOn> => {
+    const { indicators } = (await getVatReturnTool.run(
+      inner,
+      input
+    )) as unknown as { indicators: { id: string; value: unknown }[] };
+    const of = (id: string) => u(indicators.find((x) => x.id === id)?.value);
+    return { '40': of('40'), '43': of('43') };
+  };
+}
+
+/**
+ * Issue 455: which of these amounts the later return would be another one by,
+ * if it went on from the [43] of the returns before it. The books have what
+ * Pacioli names, so for an amount stated as named there is nothing to say.
+ */
+async function statedMissing(
+  ctx: ToolContext,
+  its: StatedBefore[],
+  /** The periods before the later return, the oldest first. */
+  before: string[],
+  input: VatReturnArgs,
+  carIn: (period: string) => Units
+): Promise<StatedBefore[]> {
+  if (!its.length) return [];
+  const read = chainOf(ctx);
+  const stated = await statedIn(ctx);
+  /** The later return's tax less credit, going on from this period's [43]. */
+  const from = async (start: number) => {
+    let in22: string | undefined;
+    for (const period of before.slice(start)) {
+      const car =
+        statedFor(stated.get(period), '37') === null ? carIn(period) : ZERO;
+      const x = await read({
+        period,
+        ...(in22 === undefined ? {} : { carriedForwardIn: in22 }),
+        ...(car > ZERO ? { adjustmentDown: formatUnits(car) } : {}),
+      });
+      in22 = formatUnits(x['43']);
+    }
+    const x = await read({
+      ...input,
+      ...(in22 === undefined ? {} : { carriedForwardIn: in22 }),
+    });
+    return x['40'] - x['43'];
+  };
+  try {
+    const now = await from(before.length);
+    const first = before.indexOf(its[0].period);
+    const all = await from(first);
+    if (all === now) return [];
+    // Of several, only those that change something.
+    const found: StatedBefore[] = [];
+    for (const x of its) {
+      const at = before.indexOf(x.period);
+      const [withIt, without] = [await from(at), await from(at + 1)];
+      if (withIt !== without) found.push({ ...x, isLow: all > now });
+    }
+    return found;
+  } catch (e) {
+    // A period between them has no return: it can't be told.
+    if (e instanceof AgentToolError) return [];
+    throw e;
+  }
+}
+
+/** What the page says of it, for the tax calendar. */
+export async function statedBeforeOn(
+  ctx: ToolContext,
+  period: string
+): Promise<string[]> {
+  if (![...(await statedIn(ctx)).keys()].some((x) => x !== period)) return [];
+  try {
+    const { issues } = (await getVatReturnTool.run(ctx, {
+      period,
+    })) as unknown as { issues: { code: string; say?: Said[] }[] };
+    const its = issues.find((x) => x.code === 'STATED_NOT_IN_22');
+    return (its?.say ?? []).map((x) => saidInEnglish([x]));
+  } catch (e) {
+    if (e instanceof AgentToolError) return [];
+    throw e;
+  }
 }
 
 /**
@@ -3486,19 +3593,29 @@ export const getVatReturnTool: ReadTool & {
     const lastPeriod = periodStart(dayBefore(p.fromDate));
     // Issue 455: what the owner stated for the returns before, since the last
     // one that is recorded: only a record brings it into [22].
-    const statedNotIn22 = async () =>
-      statedBefore(
-        await statedIn(ctx),
-        (key) => {
-          const { toDate } = vatPeriod(key);
-          return (
-            toDate < p.fromDate &&
-            periodKey(periodStart(toDate), toDate) === key &&
-            !filed.all.some((x) => x.to >= toDate && x.to < p.fromDate)
-          );
-        },
-        (key) => carIn37(inForce(carHistory), key)
+    const statedNotIn22 = async () => {
+      if (chained || readOf(ctx).isChain) return [];
+      const its = statedBefore(await statedIn(ctx), (key) => {
+        const { toDate } = vatPeriod(key);
+        return (
+          toDate < p.fromDate &&
+          periodKey(periodStart(toDate), toDate) === key &&
+          !filed.all.some((x) => x.to >= toDate && x.to < p.fromDate)
+        );
+      }).sort((a, b) =>
+        vatPeriod(a.period).toDate < vatPeriod(b.period).toDate ? -1 : 1
       );
+      if (!its.length) return [];
+      const before: string[] = [];
+      for (let to = dayBefore(p.fromDate); ; to = dayBefore(periodStart(to))) {
+        const key = periodKey(periodStart(to), to);
+        before.unshift(key);
+        if (key === its[0].period) break;
+      }
+      return statedMissing(ctx, its, before, args, (key) =>
+        carIn37(inForce(carHistory), key)
+      );
+    };
     const later =
       chained && !ownRecord
         ? await filedLater(fyo, filed, p.fromDate, vatBooks, (x) =>
@@ -3586,18 +3703,14 @@ export const getVatReturnTool: ReadTool & {
     issues.push(...unclearIssues(unclear));
     if (!ownRecord)
       issues.push(
-        ...(chained ? [] : statedBeforeIssues(await statedNotIn22())),
+        ...statedBeforeIssues(await statedNotIn22()),
         ...(saved
           ? []
           : statedOtherIssues(
-              statedBefore(
-                await statedIn(ctx),
-                (key) => {
-                  const { fromDate, toDate } = vatPeriod(key);
-                  return fromDate <= p.toDate && toDate >= p.fromDate;
-                },
-                () => ZERO
-              )
+              statedBefore(await statedIn(ctx), (key) => {
+                const { fromDate, toDate } = vatPeriod(key);
+                return fromDate <= p.toDate && toDate >= p.fromDate;
+              })
             ))
       );
     if (filed.all.length || filed.own || filed.leftOut.length)
