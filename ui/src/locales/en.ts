@@ -9761,7 +9761,7 @@ export default language({
     'close.rates.closingAgain': 'The year’s closing entries are already posted. After a revaluation, ask your agent to draft closing entries again, so the exchange gain or loss is closed too.',
     'close.rates.canClose': 'You can still close the period.',
     'close.rates.accounts': 'Accounts ({count})',
-    'close.rates.invoices': 'Open invoices ({count})',
+    'close.rates.invoices': 'Invoices to check ({count})',
     'close.rates.balance': 'Balance',
     'close.rates.inBooks': 'In the books',
     'close.rates.revaluation': 'Revaluation',

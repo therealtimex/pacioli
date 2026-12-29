@@ -9555,7 +9555,7 @@ export default language({
     'close.rates.closingAgain': 'Bút toán kết chuyển của năm đã ghi sổ. Sau khi đánh giá lại, hãy nhờ agent của bạn lập lại bút toán kết chuyển để kết chuyển cả phần lãi hoặc lỗ tỷ giá.',
     'close.rates.canClose': 'Bạn vẫn có thể khóa sổ kỳ này.',
     'close.rates.accounts': 'Tài khoản ({count})',
-    'close.rates.invoices': 'Hóa đơn chưa thanh toán ({count})',
+    'close.rates.invoices': 'Hóa đơn cần kiểm tra ({count})',
     'close.rates.balance': 'Số dư',
     'close.rates.inBooks': 'Trên sổ sách',
     'close.rates.revaluation': 'Đánh giá lại',

@@ -9,6 +9,7 @@
  */
 import { Fyo } from 'fyo';
 import { setPeriodLock } from 'models/closing/periodLock';
+import { foreignInvoicePosition } from 'models/baseModels/Invoice/foreignInvoice';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -572,6 +573,75 @@ test('paid into an account in dollars: the account is named too', async (t) => {
   t.equal(await one(usual), undefined);
   t.equal(await one(other), undefined);
   t.equal(await of(name), undefined);
+});
+
+test('customers and suppliers at different rates: both are given again', async (t) => {
+  const [name, bill] = [await invoice(SALE), await invoice(BILL)];
+  const by = await pay(SALE, name, '1000');
+  await pay(BILL, bill, '400');
+  const sides = [
+    { currency: 'USD', receivable: '25700', payable: '25800' },
+    { currency: 'EUR', receivable: '28100', payable: '28200' },
+  ];
+  const rows = { date: YEAR_END, invoicesOnly: true, rates: sides };
+  const { journalEntry } = await write('create_draft_revaluation', rows);
+  await post(ENTRY, journalEntry.name as string);
+  await undo(ENTRY, by);
+  const { given, out } = await again439();
+  t.deepEqual(given, sides);
+  t.deepEqual(
+    out.lines
+      .filter((x: Any) => Number(x.difference))
+      .map((x: Any) => [x.invoice?.name, Number(x.difference)]),
+    [[name, 700000]],
+    'the bill stays at the suppliers’ rate'
+  );
+  await post(ENTRY, out.journalEntry.name as string);
+});
+
+test('an amount that no rates made is not named', async (t) => {
+  const { account } = await write('create_account', {
+    name: 'By hand',
+    parentAccount: acc('112'),
+    accountNumber: '1124',
+    currency: 'USD',
+    isGroup: false,
+  });
+  const byHand = await write('create_draft_journal_entry', {
+    date: '2027-03-01',
+    lines: [
+      { account: account.name, fxAdjustment: true, debit: '100000' },
+      { account: acc('515'), credit: '100000' },
+    ],
+  });
+  await post(ENTRY, byHand.name as string);
+  const { yearEnd } = await read('get_period_close_check', {
+    fromDate: '2027-01-01',
+    toDate: '2027-12-31',
+  });
+  t.notOk(
+    ((yearEnd.foreignAccountsNotRevalued ?? []) as Any[]).some(
+      (x) => x.account === account.name
+    ),
+    'not the account'
+  );
+  // Pacioli refuses such an entry on an invoice. In a file from elsewhere the
+  // stored totals can differ, though rates that stand have the invoice.
+  const name = await invoice(SALE);
+  await postRates('25900', ['USD', 'EUR']);
+  await pay(SALE, name, '1000');
+  const total = async (baseGrandTotal: number) => {
+    await fyo.db.update(SALE, {
+      name,
+      baseGrandTotal: fyo.pesa(baseGrandTotal),
+    });
+    fyo.doc.removeFromCache(SALE, name);
+  };
+  await total(25100000);
+  const book = await foreignInvoicePosition(fyo, SALE, name);
+  t.deepEqual([book?.foreign.float, book?.base.float], [0, 100000]);
+  t.equal(await of(name), undefined, 'and not the invoice');
+  await total(25000000);
 });
 
 test('a locked year: nothing is cancelled, and what was before still shows', async (t) => {

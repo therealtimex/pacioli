@@ -10272,7 +10272,7 @@ export default language({
     'close.rates.closingAgain': 'Zapisy zamykające rok są już zaksięgowane. Po przeszacowaniu poproś agenta o ponowne przygotowanie zapisów zamykających, aby objęły też zysk lub stratę kursową.',
     'close.rates.canClose': 'Nadal możesz zamknąć okres.',
     'close.rates.accounts': 'Konta ({count})',
-    'close.rates.invoices': 'Nierozliczone faktury ({count})',
+    'close.rates.invoices': 'Faktury do sprawdzenia ({count})',
     'close.rates.balance': 'Saldo',
     'close.rates.inBooks': 'W księgach',
     'close.rates.revaluation': 'Przeszacowanie',
