@@ -184,9 +184,19 @@ export default defineEntry({
       }),
     },
     {
-      id: 'refused',
+      id: 'error',
       kind: 'error',
-      label: 'The save is refused',
+      label: 'The server couldn’t be reached',
+      alone: true,
+      render: section(NAMED, {
+        act: [OPEN, '[data-test=vat-stated-take]', SAVE],
+        api: { setApprovalSettings: refused(0, 'NETWORK', 'offline') },
+      }),
+    },
+    {
+      id: 'refused',
+      kind: 'other',
+      label: 'The save is refused: why, and the code for support',
       alone: true,
       render: section(NAMED, {
         act: [OPEN, '[data-test=vat-stated-take]', SAVE],
