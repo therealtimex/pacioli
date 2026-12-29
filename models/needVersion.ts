@@ -69,6 +69,13 @@ export const FOREIGN_BILL_NEED = '0.4.82';
  */
 export const ENTERED_PRICE_NEED = '0.4.82';
 
+/**
+ * Issue 425: the release that leaves goods out of a bill's count that went back
+ * before it and by its prices aren't on it. An older one would count them as
+ * delivered, and read the bill's VAT and its receipt for the rest that way.
+ */
+export const LEFT_OFF_NEED = '0.4.90';
+
 /** The newest of all of them: a new one joins the list. */
 export const LAST_NEED = [
   STOCK_REST_NEED,
@@ -80,6 +87,7 @@ export const LAST_NEED = [
   INSTEAD_NEED,
   FOREIGN_BILL_NEED,
   ENTERED_PRICE_NEED,
+  LEFT_OFF_NEED,
 ].reduce((a, b) => (Version.gt(b, a) ? b : a));
 
 async function neededNow(fyo: Fyo): Promise<string> {

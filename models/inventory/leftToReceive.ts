@@ -12,8 +12,10 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { q, rateOf } from './goodsBack';
+import { lessLeftOff } from './leftOffBill';
 import { fitting } from './notePrices';
 import { leftToTransfer } from './quantities';
+import { wentBackBefore } from './receiptDiscount';
 
 interface Row {
   parent?: unknown;
@@ -71,6 +73,13 @@ export async function leftToReceive(
     orderBy: 'idx',
     order: 'asc',
   })) as Row[];
+  // Issue 425: without goods that went back and aren't on the bill, unless it
+  // is from before v0.4.90 and counted them: its field tells.
+  const isIts = (r: Row) => r.parent === bill.backReference;
+  const less = [
+    ...lessLeftOff(moved.filter(isIts), await wentBackBefore(bill)),
+    ...moved.filter((r) => !isIts(r)),
+  ];
   for (const item of items) {
     const its = all.filter((l) => l.item === item);
     const units = its.map((l) => l.units);
@@ -100,29 +109,31 @@ export async function leftToReceive(
       }
       return false;
     };
-    for (const isBack of [false, true]) {
-      const rows = moved
-        .filter((r) => r.item === item && Number(r.quantity) < 0 === isBack)
-        .map((r) => ({ r, open: Math.abs(Number(r.quantity ?? 0)) }));
-      for (const [byPrice, byBatch] of [
-        [true, true],
-        [true, false],
-        [false, true],
-        [false, false],
-      ])
-        for (const x of rows)
-          for (const l of its) {
-            if (byPrice && !isAt(x.r, l)) continue;
-            if (byBatch && l.batch !== (x.r.batch || '')) continue;
-            const take = Math.min(x.open, isBack ? l.came : l.units - l.came);
-            if (!(take > 0)) continue;
-            l.came = q(l.came + (isBack ? -take : take));
-            x.open = q(x.open - take);
-          }
-    }
-    const here = its.reduce((n, l) => n + l.units - l.came, 0);
-    const field = its.reduce((n, l) => n + leftToTransfer(l.row), 0);
-    if (Math.abs(here - field) < 1e-6)
+    for (const list of [less, moved]) {
+      for (const l of its) l.came = 0;
+      for (const isBack of [false, true]) {
+        const rows = list
+          .filter((r) => r.item === item && Number(r.quantity) < 0 === isBack)
+          .map((r) => ({ r, open: Math.abs(Number(r.quantity ?? 0)) }));
+        for (const [byPrice, byBatch] of [
+          [true, true],
+          [true, false],
+          [false, true],
+          [false, false],
+        ])
+          for (const x of rows)
+            for (const l of its) {
+              if (byPrice && !isAt(x.r, l)) continue;
+              if (byBatch && l.batch !== (x.r.batch || '')) continue;
+              const take = Math.min(x.open, isBack ? l.came : l.units - l.came);
+              if (!(take > 0)) continue;
+              l.came = q(l.came + (isBack ? -take : take));
+              x.open = q(x.open - take);
+            }
+      }
+      const here = its.reduce((n, l) => n + l.units - l.came, 0);
+      const field = its.reduce((n, l) => n + leftToTransfer(l.row), 0);
+      if (Math.abs(here - field) > 1e-6) continue;
       for (const l of its)
         out.set(
           l.row.name as string,
@@ -131,6 +142,19 @@ export async function leftToReceive(
             stockNotTransferred: l.units - l.came,
           })
         );
+      break;
+    }
   }
   return out;
 }
+
+/** What a unit is less than its price, as the line has it. */
+export const offOf = (r: { [key: string]: unknown }) =>
+  [
+    Number(r.itemDiscountPercent ?? 0),
+    q(
+      rateOf({ rate: r.itemDiscountAmount }) /
+        (Math.abs(Number(r.quantity ?? 0)) || 1)
+    ),
+    Number(!!r.setItemDiscountAmount),
+  ].join();

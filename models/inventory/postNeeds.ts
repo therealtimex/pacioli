@@ -14,12 +14,14 @@ import {
   FOREIGN_BILL_NEED,
   INSTEAD_NEED,
   LAST_NEED,
+  LEFT_OFF_NEED,
   NOTE_WAITS_NEED,
   OFF_BILL_NEED,
   STOCK_REST_NEED,
 } from 'models/needVersion';
 import { RUNNING } from 'utils/appVersion';
 import { Version } from 'utils/version';
+import { restWithoutLeftOff } from './leftOffBill';
 import { isByPlace, isHeld, isToldByNotes, noteSwaps } from './noteSwaps';
 import { noteBackParts } from './receiptBilling';
 import { ReceiptDiscountPart, receiptDiscountParts } from './receiptDiscount';
@@ -40,6 +42,7 @@ export async function workOutParts(doc: PurchaseInvoice): Promise<void> {
   doc._receiptParts = await receiptDiscountParts(doc);
   doc._noteParts = await noteBackParts(doc);
   doc._noteSwaps = await noteSwaps(doc);
+  doc._restOfLines = await restWithoutLeftOff(doc);
 }
 
 /** Of a bill or a debit note, after its parts were worked out. */
@@ -56,6 +59,8 @@ export const needsOfInvoice = (
   ...(doc.isMultiCurrency && parts.length ? [FOREIGN_BILL_NEED] : []),
   // Issue 437: found while the parts are worked out (receiptDiscount.ts).
   ...(doc._isPricedAsEntered ? [ENTERED_PRICE_NEED] : []),
+  // Issue 425: an older one counts the rest of this bill another way.
+  ...(doc._restOfLines ? [LEFT_OFF_NEED] : []),
 ];
 
 /**
@@ -91,6 +96,12 @@ export async function versionToPost(
   }
   const last = needs.reduce((a, b) => (Version.gt(b, a) ? b : a), '0.0.0');
   return (await alreadyNeeds(fyo, posted(last))) ? null : posted(last);
+}
+
+/** Issue 425: what a bill's rest makes the file need; null when it does already. */
+export async function neededForRest(fyo: Fyo): Promise<string | null> {
+  const needs = posted(LEFT_OFF_NEED);
+  return (await alreadyNeeds(fyo, needs)) ? null : needs;
 }
 
 /** Before the release is numbered, this very version (needVersion.ts). */

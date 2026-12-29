@@ -9620,6 +9620,8 @@ export default language({
       '{back} ({party}): {goods}. Nhà cung cấp còn nợ bạn {amount} cho số hàng này, và sổ sách chưa thể hiện.',
     'close.withoutNote.laterNote':
       'Chứng từ {note} ngày {date}, sau kỳ này, là cho số hàng này: đừng nhập lại.',
+    'close.withoutNote.ifOn':
+      '{item}: điều này chỉ đúng nếu hóa đơn của nhà cung cấp cho {bill} có số hàng đó. Hãy đọc câu hỏi về {bill} ở trên trước.',
     'close.withoutNote.ask':
       'Hãy yêu cầu nhà cung cấp gửi chứng từ, rồi yêu cầu agent nhập.',
     'close.openAfterReturns.title':
@@ -13509,6 +13511,8 @@ export default language({
     'returnNote.title': 'Hãy kiểm tra số tiền của phiếu trả này',
     'returnNote.above':
       'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
+    'backBefore.left':
+      'Số hóa đơn có hàng đã trả lại cho nhà cung cấp trước đó: {count}. Bạn vẫn làm tiếp được.',
     'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
     'freeGoods.left':
       'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',
@@ -14791,6 +14795,13 @@ export default language({
       'không ai sửa chứng từ. Giá trị trên sổ mà khoản này tất toán cho {invoice} đã thay đổi: phiên bản Pacioli này tính cả {by} do Frappe Books ghi, hoặc có bút toán về hóa đơn đã được ghi sổ hay bị hủy sau đó.',
     'staleCause.lessLeftPosted':
       'không ai sửa chứng từ. Khi được duyệt, {invoice} còn khoảng {before} chưa thanh toán. Đã ghi sổ sau đó: {by}. Nay chỉ còn khoảng {now}, mà khoản này là {pays}.',
+    'staleCause.restCountedSince':
+      'không ai sửa chứng từ này. Từ khi bạn duyệt, đã có hàng trả lại cho nhà cung cấp ({by}). Theo đơn giá, hóa đơn không có số hàng đó, nên còn chưa về: {goods}. Sau khi ghi sổ, tệp công ty của bạn chỉ mở được bằng Pacioli {needs} trở lên. Trang duyệt chưa cho biết điều này khi bạn duyệt{same}.',
+    'staleCause.restCountedUpdated':
+      'không ai sửa chứng từ này. Bạn đã duyệt bằng một phiên bản Pacioli cũ hơn. Có hàng đã được trả lại cho nhà cung cấp trước hóa đơn này. Theo đơn giá, hóa đơn không có số hàng đó, nên còn chưa về: {goods}. Sau khi ghi sổ, tệp công ty của bạn chỉ mở được bằng Pacioli {needs} trở lên. Trang duyệt chưa cho biết điều này khi bạn duyệt{same}.',
+    'staleCause.restCountedMoved':
+      'không ai sửa chứng từ này. Từ khi bạn duyệt, đã có chứng từ khác của số hàng này được ghi sổ hoặc bị hủy. Có hàng đã được trả lại cho nhà cung cấp trước hóa đơn này, và theo đơn giá thì hóa đơn không có số hàng đó, nên còn chưa về: {goods}. Sau khi ghi sổ, tệp công ty của bạn chỉ mở được bằng Pacioli {needs} trở lên. Trang duyệt chưa cho biết điều này khi bạn duyệt{same}.',
+    'staleCause.restSame': '; ngoài ra không có gì khác',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':

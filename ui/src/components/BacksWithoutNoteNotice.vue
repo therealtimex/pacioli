@@ -3,6 +3,7 @@
  * Issue 379: Month end, in every country: goods that went back to the supplier
  * after their bill, with no debit note yet (models/inventory/waitingNotes.ts).
  * The amount is with VAT: what the supplier owes. It stops nothing.
+ * Issue 425: of goods that a bill may not have, it says so (`ifOn`).
  */
 import { amt, day } from '../lib/format';
 import type { BacksWithoutNote } from '../lib/periodClose';
@@ -27,6 +28,10 @@ const line = (x: Row) =>
 const links = (x: Row) => [
   { schemaName: 'PurchaseReceipt', name: x.name },
   ...x.later.map((n) => ({ schemaName: 'PurchaseInvoice', name: n.name })),
+  ...(x.ifOn ?? []).map((n) => ({
+    schemaName: 'PurchaseInvoice',
+    name: n.bill,
+  })),
 ];
 </script>
 
@@ -39,6 +44,12 @@ const links = (x: Row) => [
     <ul class="mt-2 list-disc space-y-1 pl-5">
       <li v-for="x in list.documents" :key="x.name">
         <LinkedText :text="line(x)" :documents="links(x)" />
+        <p v-for="n in x.ifOn ?? []" :key="n.bill + n.item" class="mt-1">
+          <LinkedText
+            :text="t('close.withoutNote.ifOn', n)"
+            :documents="links(x)"
+          />
+        </p>
         <p v-for="n in x.later" :key="n.name" class="mt-1">
           <LinkedText
             :text="

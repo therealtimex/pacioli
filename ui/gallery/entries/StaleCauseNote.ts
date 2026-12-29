@@ -100,6 +100,20 @@ export default defineEntry({
       render: vn({ cause: 'LEFT_COUNTED_ANEW', left: LEFT }),
     },
     {
+      id: 'rest-counted-since',
+      kind: 'other',
+      label: 'Goods went back since the approval',
+      render: vn({
+        cause: 'REST_COUNTED_SINCE',
+        rest: {
+          by: ['PREC-1004'],
+          goods: [{ item: 'Tea box', units: 9 }],
+          needs: '0.4.90',
+          isSame: true,
+        },
+      }),
+    },
+    {
       id: 'date-changed',
       kind: 'other',
       label: 'The date on the invoice was changed',

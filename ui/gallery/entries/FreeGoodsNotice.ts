@@ -22,6 +22,22 @@ const short: FreeGoods = {
     pl: 'pl',
   },
 };
+/** Issue 425: as agent-tools/backBeforeBill.ts words it at Month end. */
+const before: FreeGoods = {
+  documents: [
+    ...documents,
+    { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+  ],
+  words: {
+    en: "2 of Tea box went back to the supplier before PINV-1001. If the supplier's invoice has them, ask for the credit note. If it doesn't, or you got new ones for them, don't enter a debit note, and count the goods: 2 can be missing in Pacioli. Have you entered a goods receipt for them already? Then nothing is left to do.",
+    vi: '2 Hộp trà đã được trả lại cho nhà cung cấp trước PINV-1001. Nếu hóa đơn của nhà cung cấp có số hàng đó, hãy yêu cầu hóa đơn điều chỉnh giảm. Nếu không có, hoặc bạn đã nhận hàng mới thay thế, đừng nhập chứng từ trả lại hàng mua, và hãy kiểm đếm hàng: Pacioli có thể thiếu 2. Bạn đã lập phiếu nhập kho cho số hàng đó rồi? Vậy thì không cần làm gì thêm.',
+    pl: 'pl',
+  },
+};
+const backBefore = (lang: 'en' | 'vi') =>
+  as({ ...SIGNED_IN.vnOwner, lang }, () =>
+    h(FreeGoodsNotice, { notes: [before], count: 1, isBackBefore: true })
+  );
 const note = (notes: FreeGoods[], lang: 'en' | 'vi' = 'en', count?: number) =>
   as({ ...SIGNED_IN.vnOwner, lang }, () =>
     h(FreeGoodsNotice, { notes, count })
@@ -76,6 +92,18 @@ export default defineEntry({
           'en',
           2
         ),
+    },
+    {
+      id: 'back-before',
+      kind: 'other',
+      label: 'At Month end: goods that went back before their bill (issue 425)',
+      render: () => backBefore('en'),
+    },
+    {
+      id: 'back-before-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => backBefore('vi'),
     },
     {
       id: 'vi',

@@ -99,7 +99,11 @@ test('379: goods that went back with no debit note', async (t) => {
   const { text, links } = await said('BacksWithoutNoteNotice', {
     list: BACKS_WITHOUT_NOTE,
   });
-  t.deepEqual(links, ['PREC-1008', 'PREC-1010', 'PREC-1012', 'PINV-1016']);
+  t.deepEqual(links, [
+    ...['PREC-1008', 'PREC-1010', 'PREC-1012', 'PINV-1016'],
+    ...['PREC-1018', 'PINV-1019', 'PINV-1019'],
+  ]);
+  t.equal(text.split('this holds only if').length, 2, 'asked about: only one');
   t.ok(/you still owe \D*220,000/.test(text), 'the bill isn’t paid');
   t.ok(
     /\D*110,000\D* with VAT\. Only \D*49,500\D* of the bill/.test(text),

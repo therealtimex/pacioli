@@ -78,7 +78,7 @@ export const WAITING_NOTES: WaitingNotes = {
 };
 
 export const BACKS_WITHOUT_NOTE: BacksWithoutNote = {
-  count: 3,
+  count: 4,
   account,
   documents: [
     {
@@ -114,6 +114,18 @@ export const BACKS_WITHOUT_NOTE: BacksWithoutNote = {
       owed: '330000',
       isPaid: true,
       later: [{ name: 'PINV-1016', date: '2026-09-03' }],
+    },
+    {
+      name: 'PREC-1018',
+      date: '2026-09-02',
+      party: 'Công ty Bình Minh',
+      receipt: 'PREC-1017',
+      goods: [{ item: 'Ống nhựa D27', units: 2 }],
+      amount: '160000',
+      owed: '176000',
+      isPaid: false,
+      later: [],
+      ifOn: [{ item: 'Ống nhựa D27', bill: 'PINV-1019' }],
     },
   ],
 };

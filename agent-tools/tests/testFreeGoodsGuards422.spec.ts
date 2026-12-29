@@ -7,6 +7,7 @@
 import { freeLeftOff } from 'models/inventory/freeLeftOff';
 import test from 'tape';
 import { freeGoodsNote } from '../freeGoodsNote';
+import { goodsBackNote } from '../goodsBackNote';
 import { closeAll } from './vatCompany287';
 import { day, goods, VAT } from './vatGoods287';
 
@@ -109,12 +110,11 @@ test('issue 422: what a bill leaves out, beside other papers', async (t) => {
     returnAgainst: receipt.name,
   });
   bill = await draft(g, receipt.name, [[item, [PAID, [3, 60]]]]);
-  const [back] = (await freeGoodsNote(bill))?.goods ?? [];
-  t.deepEqual(
-    [back?.units, Number(back?.each)],
-    [2, 60 * K],
-    'those at a price that all went back are to come again'
-  );
+  // Issue 425: those count as delivered for it, so none of them is short by the
+  // free ones. The bill asks about all 3 instead.
+  t.equal(await freeGoodsNote(bill), null, 'not about the free ones');
+  const asks = (await goodsBackNote(bill))!.above!.en;
+  t.ok(asks.includes(`3 of ${item} went back`), asks);
 
   item = await g.item();
   receipt = await receive(g, item, [PAID, FREE]);

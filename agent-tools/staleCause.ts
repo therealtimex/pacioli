@@ -22,6 +22,7 @@ import type {
   StaleDates,
   StaleExemption,
   StaleLeft,
+  StaleRest,
 } from './viewTypes';
 
 export type {
@@ -30,6 +31,7 @@ export type {
   StaleDates,
   StaleExemption,
   StaleLeft,
+  StaleRest,
 };
 
 type Content = Record<string, unknown>;
@@ -72,6 +74,12 @@ const WORDS: Record<StaleCause, string> = {
     'Nobody edited the document. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since',
   LESS_LEFT_POSTED:
     'Nobody edited the document. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}',
+  REST_COUNTED_SINCE:
+    "Nobody edited the document. Goods went back to the supplier since the approval ({by}). By the bill's prices they aren't on it, so still to come: {goods}. Once it is posted, the company file opens only in Pacioli {needs} or later. The page didn't say so when it was approved{same}",
+  REST_COUNTED_UPDATED:
+    "Nobody edited the document. It was approved in an earlier version of Pacioli. Goods went back to the supplier before this bill. By its prices they aren't on it, so still to come: {goods}. Once it is posted, the company file opens only in Pacioli {needs} or later. The page didn't say so when it was approved{same}",
+  REST_COUNTED_MOVED:
+    "Nobody edited the document. Other documents for its goods were posted or cancelled since the approval. Goods went back to the supplier before this bill, and by its prices they aren't on it, so still to come: {goods}. Once it is posted, the company file opens only in Pacioli {needs} or later. The page didn't say so when it was approved{same}",
 };
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
@@ -96,8 +104,16 @@ export const staleCauseWords = (
   dates?: StaleDates,
   exemption?: StaleExemption,
   customer?: StaleCustomer,
-  left?: StaleLeft
+  left?: StaleLeft,
+  rest?: StaleRest
 ) => {
+  if (rest)
+    return fillWords(WORDS[cause], {
+      by: rest.by.join(', '),
+      goods: rest.goods.map((g) => `${g.units} × ${g.item}`).join(', '),
+      needs: rest.needs,
+      same: rest.isSame ? '; nothing else is different' : '',
+    });
   if (left) {
     const money = (amount: string) => `${amount} ${left.currency}`;
     return fillWords(WORDS[cause], {
@@ -130,10 +146,18 @@ export interface StaleWhy {
   exemption?: StaleExemption;
   customer?: StaleCustomer;
   left?: StaleLeft;
+  rest?: StaleRest;
 }
 /** As `staleCauseWords`. */
 export const whyWords = (why: StaleWhy) =>
-  staleCauseWords(why.cause, why.dates, why.exemption, why.customer, why.left);
+  staleCauseWords(
+    why.cause,
+    why.dates,
+    why.exemption,
+    why.customer,
+    why.left,
+    why.rest
+  );
 
 /** For an answer or a page: both only when there is a cause. */
 export const whyFields = (
@@ -144,6 +168,7 @@ export const whyFields = (
   staleExemption?: StaleExemption;
   staleCustomer?: StaleCustomer;
   staleLeft?: StaleLeft;
+  staleRest?: StaleRest;
 } =>
   why
     ? {
@@ -152,6 +177,7 @@ export const whyFields = (
         ...(why.exemption ? { staleExemption: why.exemption } : {}),
         ...(why.customer ? { staleCustomer: why.customer } : {}),
         ...(why.left ? { staleLeft: why.left } : {}),
+        ...(why.rest ? { staleRest: why.rest } : {}),
       }
     : {};
 

@@ -1,8 +1,9 @@
 /**
  * What makes an approval not stand though its document's content does: a
- * customer's tax exemption that changed (issue 407, exemptionMoved.ts), or a
+ * customer's tax exemption that changed (issue 407, exemptionMoved.ts), a
  * foreign invoice with less left than the approver was shown (issue 432,
- * lessLeft.ts). Each is about documents of its own type.
+ * lessLeft.ts), or goods that went back since and make the file need a newer
+ * Pacioli (issue 425, goodsBackSince.ts). Each is about documents of its own type.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -12,14 +13,28 @@ import {
   exemptionStops,
 } from './exemptionMoved';
 import { AskedToPay, lessLeftError, lessLeftStop } from './lessLeft';
-import type { StaleWhy } from './staleCause';
+import { AskedToBill, goodsBackSinceStop } from './goodsBackSince';
+import { StaleWhy, whyFields, whyWords } from './staleCause';
+import { AgentToolError } from './errors';
 
-export type Asked = AskedFor & AskedToPay;
+export type Asked = AskedFor & AskedToPay & Pick<AskedToBill, 'posting'>;
 
 export const stopOf = async (
   fyo: Fyo,
   asked: Asked,
   /** Whether it stands for a new request. */
+  isForNew = false
+): Promise<StaleWhy | null> =>
+  (await stopAtPosting(fyo, asked, isForNew)) ??
+  (await goodsBackSinceStop(fyo, asked));
+
+/**
+ * The same for the gate, which asks `goodsBackSinceStop` by itself: only once it
+ * has found that the document posts what was approved.
+ */
+export const stopAtPosting = async (
+  fyo: Fyo,
+  asked: Asked,
   isForNew = false
 ): Promise<StaleWhy | null> =>
   (await exemptionStop(fyo, asked, isForNew)) ??
@@ -40,7 +55,8 @@ export async function stopsOf(
   for (const [name, why] of exempt)
     out.set(stopKey({ schemaName: 'SalesInvoice', name }), why);
   for (const one of asked) {
-    const why = await lessLeftStop(fyo, one);
+    const why =
+      (await lessLeftStop(fyo, one)) ?? (await goodsBackSinceStop(fyo, one));
     if (why) out.set(stopKey(one), why);
   }
   return out;
@@ -51,6 +67,18 @@ export const stopError = (
   ...of: Parameters<typeof exemptionStopError>
 ): ReturnType<typeof exemptionStopError> => {
   const [why, document, what, posting] = of;
+  if (why.rest && posting)
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `Nothing was posted. ${document.schemaName} ${
+        document.name
+      } (${what}): ${whyWords(why)}. ${
+        posting.by === 'agent'
+          ? 'Ask for approval again (request_approval)'
+          : 'Ask for approval again'
+      }: the page says it now, and once it is approved it posts.`,
+      { ...posting.details, ...whyFields(why) }
+    );
   return why.left && posting
     ? lessLeftError(why, document, what, posting)
     : exemptionStopError(...of);

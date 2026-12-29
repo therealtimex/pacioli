@@ -45,11 +45,18 @@ import { receiptEvents } from './receiptEvents';
 import { isAtPrice } from './lineUnits';
 import {
   atLinePrices,
+  backAtPrices,
   byPrice,
   linesOfReceipt,
   priceOf,
 } from './receiptPrices';
-import type { Fits, PricedLine, TakenAt, Way } from './receiptPrices';
+import type {
+  BackAtPrice,
+  Fits,
+  PricedLine,
+  TakenAt,
+  Way,
+} from './receiptPrices';
 import { lessSwapped, storedSwaps } from './noteSwaps';
 import {
   decimalsOf,
@@ -1077,20 +1084,220 @@ async function unitsThatCame(
   key: string,
   received: ReceivedAt[],
   lines: PricedLine[],
-  before?: string
+  before?: string,
+  /** Issue 425: what went back before and isn't on it; else all, without free. */
+  back?: TakenAt[]
 ): Promise<Record<Way, Map<number, number> | null>> {
   const { fyo } = invoice;
   const others = await billedAt(invoice, receipt, account, key, before);
-  const back = await sentBackAt(fyo, receipt, key, before);
+  const sent = back ?? (await sentBackAt(fyo, receipt, key, before));
   const own = (way: Way) =>
-    linesOfReceipt(fyo, received, lines, way, [
-      ...others.map((l) => ({
-        units: l.isBack ? -l.units : l.units,
-        price: l.units ? priceOf[way](l) : 0,
-      })),
-      ...back,
-    ]);
+    linesOfReceipt(
+      fyo,
+      received,
+      lines,
+      way,
+      [...takenBy(others, way), ...sent],
+      !!back
+    );
   return { net: own('net'), withVat: own('withVat') };
+}
+
+/** What other bills, less their debit notes, have of a receipt's goods. */
+const takenBy = (
+  others: (PricedLine & { isBack: boolean })[],
+  way: Way
+): TakenAt[] =>
+  others.map((l) => ({
+    units: l.isBack ? -l.units : l.units,
+    price: l.units ? priceOf[way](l) : 0,
+  }));
+
+/** Issue 425: goods of a bill's receipt that went back before the bill. */
+export interface BackBefore {
+  item: string;
+  batch: string;
+  receipt: string;
+  /** All that went back before it. */
+  units: number;
+  /** By price, and whether the bill has them; null when its prices don't tell. */
+  parts: BackAtPrice[] | null;
+  /** Units on the bill, and those that no other bill had and that stayed. */
+  billed: number;
+  stayed: number;
+}
+
+/**
+ * Issue 425: goods that went back to the supplier before their bill. Often they
+ * aren't on it, and then they didn't come for it either: more is still to come
+ * of what it has. The one count for all that ask. A return with a
+ * `backReference` gave its units back to that bill, so it isn't counted here.
+ */
+export async function wentBackBefore(
+  invoice: Invoice,
+  /** Of one that hasn't posted: by what had at this time; else until now. */
+  before?: string
+): Promise<BackBefore[]> {
+  const { fyo } = invoice;
+  const type = ModelNameEnum.PurchaseInvoice;
+  if (invoice.schemaName !== type || invoice.isReturn) return [];
+  const account = receivedNotBilledAccount(fyo);
+  const receipt = await receiptOf(invoice);
+  if (!account || !receipt) return [];
+  if (!(await ownReturnsOf(fyo, receipt)).length) return [];
+  const { lines } = await amountsOf(invoice);
+  const byIndex = new Map(lines.map((l) => [l.index, l]));
+  const byKey = new Map<string, number[]>();
+  for (const [index, l] of (invoice.items ?? []).entries()) {
+    if (l.account !== account) continue;
+    const key = `${String(l.item ?? '')}\u0000${(l.batch as string) || ''}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), index]);
+  }
+  const isPosted = invoice.submitted || invoice.cancelled;
+  const at = isPosted
+    ? (await postedAt(fyo, [invoice.name!])).get(invoice.name!) ?? before
+    : before;
+  const rates = await receiptRatesOf(fyo, receipt);
+  const out: BackBefore[] = [];
+  for (const [key, its] of byKey) {
+    const received = rates.get(key)?.each;
+    const back = await sentBackAt(fyo, receipt, key, at, true);
+    if (!received || !back.length) continue;
+    const priced = pricedOf(invoice, byIndex, its);
+    const others = await billedAt(invoice, receipt, account, key, at);
+    const [net, withVat] = (['net', 'withVat'] as const).map((way) =>
+      backAtPrices(fyo, received, priced, way, takenBy(others, way), back)
+    );
+    const isOne = !net || !withVat || isSameBack(net, withVat);
+    const sum = (list: { units: number }[]) =>
+      list.reduce((a, x) => a + x.units, 0);
+    const [item, batch] = key.split('\u0000');
+    const gone = units(sum(back));
+    out.push({
+      ...{ item, batch, receipt, units: gone },
+      parts: isOne ? net ?? withVat : null,
+      billed: units(sum(priced)),
+      stayed: units(sum(received) - gone - sum(takenBy(others, 'net'))),
+    });
+  }
+  return out;
+}
+
+const isSameBack = (a: BackAtPrice[], b: BackAtPrice[]) =>
+  a.length === b.length &&
+  a.every((x, i) => x.units === b[i].units && x.isLeftOff === b[i].isLeftOff);
+
+/** Issue 425: of `wentBackBefore`, those that the bill doesn't have. */
+export const leftOffOf = (x: BackBefore | undefined): TakenAt[] =>
+  (x?.parts ?? []).filter((p) => p.isLeftOff);
+
+/** Of a bill's lines at `its`, in the books' currency. */
+const pricedOf = (
+  bill: Invoice,
+  byIndex: Map<number, ReceiptLineDiscount>,
+  its: number[]
+): PricedLine[] =>
+  pricedLines(bill, byIndex, its, (m: Money) =>
+    toBooks(m, bill.exchangeRate || 1, decimalsOf(bill.fyo))
+  );
+
+/** Posted goods returns of a receipt, but those made for a bill of it. */
+async function ownReturnsOf(fyo: Fyo, receipt: string): Promise<string[]> {
+  const returns = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    fields: ['name', 'backReference'],
+    filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+  })) as { name: string; backReference: string | null }[];
+  return returns.filter((r) => !r.backReference).map((r) => r.name);
+}
+
+/**
+ * Issue 425: of a posted bill's lines for `key`, how many units its receipt had,
+ * and at which of its prices. Null where their prices don't tell. `at`: when it
+ * posted. Those that had gone back by then count: they don't come any more. Not
+ * those that the bill hasn't at all (issue 425).
+ */
+export async function linesThatCame(
+  bill: Invoice,
+  receipt: string,
+  account: string,
+  key: string
+): Promise<{
+  at: string;
+  lines: {
+    row: string;
+    rate: string;
+    units: number;
+    came: number;
+    received?: number;
+  }[];
+} | null> {
+  const { fyo } = bill;
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each;
+  if (!received) return null;
+  const { lines } = await amountsOf(bill);
+  const decimals = decimalsOf(fyo);
+  const base = (m: Money) => toBooks(m, bill.exchangeRate || 1, decimals);
+  const its = (bill.items ?? []).flatMap((l, i) =>
+    l.account === account &&
+    `${String(l.item ?? '')}\u0000${(l.batch as string) || ''}` === key
+      ? [i]
+      : []
+  );
+  const byIndex = new Map(lines.map((l) => [l.index, l]));
+  const priced = pricedLines(bill, byIndex, its, base);
+  const at = (await postedAt(fyo, [bill.name!])).get(bill.name!) ?? '';
+  const off = leftOffOf(
+    (await wentBackBefore(bill)).find(
+      (x) => `${x.item}\u0000${x.batch}` === key
+    )
+  );
+  const told = await unitsThatCame(
+    bill,
+    receipt,
+    account,
+    key,
+    received,
+    priced,
+    at,
+    off
+  );
+  const way = told.net ? 'net' : 'withVat';
+  const came = told[way];
+  if (!came) return null;
+  // They have to come to what the bill has more than its receipt.
+  const sum = (its: { units: number }[]) =>
+    its.reduce((a, l) => a + l.units, 0);
+  const others = await billedAt(bill, receipt, account, key, at);
+  const left = sum(received) - sum(others.filter((l) => !l.isBack)) - sum(off);
+  const more = Math.max(0, sum(priced) - Math.max(0, left));
+  const toCome = priced.reduce(
+    (a, l, i) => a + l.units - (came.get(i) ?? 0),
+    0
+  );
+  if (Math.abs(toCome - more) > 1e-6) return null;
+  const rows = priced.map((l, i) => ({
+    ...l,
+    row: String(bill.items![its[i]].name ?? ''),
+  }));
+  const least = 10 ** -decimals;
+  const prices = byPrice(received, least);
+  return {
+    at,
+    lines: rows.map((l, i) => ({
+      row: l.row,
+      rate: String(bill.items![its[i]].rate ?? ''),
+      units: l.units,
+      came: came.get(i) ?? 0,
+      received:
+        l.units && came.get(i)
+          ? prices.find(
+              (p) =>
+                isAtPrice(p.price, priceOf[way](l), p.told, least) ||
+                isAtPrice(p.price, priceOf[way](l), l.units, least)
+            )?.price
+          : undefined,
+    })),
+  };
 }
 
 export interface ToCome {
@@ -1164,13 +1371,17 @@ async function sentBackAt(
   fyo: Fyo,
   receipt: string,
   key: string,
-  before?: string
+  before?: string,
+  /** Issue 425: without those that gave their units back to a bill. */
+  isOwn = false
 ): Promise<TakenAt[]> {
   const type = ModelNameEnum.PurchaseReceipt;
-  const returns = (await fyo.db.getAllRaw(type, {
-    fields: ['name'],
-    filters: { returnAgainst: receipt, submitted: true, cancelled: false },
-  })) as { name: string }[];
+  const returns = isOwn
+    ? (await ownReturnsOf(fyo, receipt)).map((name) => ({ name }))
+    : ((await fyo.db.getAllRaw(type, {
+        fields: ['name'],
+        filters: { returnAgainst: receipt, submitted: true, cancelled: false },
+      })) as { name: string }[]);
   if (!returns.length) return [];
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
     fields: ['item', 'batch', 'quantity', 'rate', 'created', 'lots'],

@@ -31,6 +31,7 @@ import {
   noteSwaps,
   writeSwaps,
 } from 'models/inventory/noteSwaps';
+import { countLeftOff } from 'models/inventory/leftOffBill';
 import { ReturnsSince } from 'models/inventory/returnsSince';
 import type { NoteSwap } from 'models/inventory/noteSwaps';
 import { needsOfInvoice, workOutParts } from 'models/inventory/postNeeds';
@@ -102,6 +103,8 @@ export class PurchaseInvoice extends Invoice {
   _noteParts?: NoteBackPart[];
   /** Issue 337: what it moves between the lines' goods. */
   _noteSwaps?: NoteSwap[];
+  /** Issue 425: what is still to come, where goods that aren't on it change it. */
+  _restOfLines?: number[] | null;
 
   /**
    * Issue 287: `vatPostedTo` is written by the submit's own save only. A
@@ -120,6 +123,7 @@ export class PurchaseInvoice extends Invoice {
 
   async beforeSubmit(): Promise<void> {
     await workOutParts(this);
+    countLeftOff(this, this._restOfLines ?? null);
     await super.beforeSubmit();
 
     if (this.isReturn) {
@@ -171,6 +175,7 @@ export class PurchaseInvoice extends Invoice {
     if (swaps.length) await writeSwaps(this, swaps);
     for (const release of needsOfInvoice(this, parts))
       await needVersion(this.fyo, release);
+    this._restOfLines = undefined;
   }
 
   /**

@@ -1183,6 +1183,8 @@ export interface ApprovalView extends RulesView {
   staleCustomer?: StaleCustomer;
   /** Issue 432: with it, what is left of a foreign invoice. */
   staleLeft?: StaleLeft;
+  /** Issue 425: with it, what is still to come of a bill, and why. */
+  staleRest?: StaleRest;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -2409,6 +2411,8 @@ export interface GoodsBackView {
    * the question whether a debit note is for the same goods (issue 379).
    */
   above?: { en: string; vi: string; pl: string };
+  /** Issue 425: the bill that the words name, on another document. */
+  bill?: string;
   /** `return`, posted: `notReturned` as it was after it (finding AR). */
   isPosted?: boolean;
   /** `return`: the day the goods really left, before its date. */
@@ -2569,6 +2573,26 @@ export interface FreeGoodsView {
   words: { en: string; vi: string; pl: string };
   /** For the agent. */
   next: string;
+}
+
+/** Issue 425: Month end's `backBeforeBill` (agent-tools/backBeforeBill.ts). */
+export interface BackBeforeLeft {
+  count: number;
+  bills: {
+    bill: string;
+    party: string;
+    date: string;
+    receipt: string;
+    /**
+     * `untold`: the goods can be on the bill or not. `short`: they aren't, and
+     * the receipt for the rest has `units` too few. `many`: too many.
+     */
+    kind: 'untold' | 'short' | 'many';
+    item: string;
+    units: number;
+    documents: { schemaName: string; name: string }[];
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Issue 422: Month end's `freeGoods`. */
@@ -3036,6 +3060,10 @@ export type StaleCause =
   | 'RETURN_GOODS_MOVED'
   /** Issue 432: approved before v0.4.78 counted a payment of Frappe Books. */
   | 'LESS_LEFT_COUNTED'
+  /** Issue 425: by goods returns since; the update; other documents since. */
+  | 'REST_COUNTED_SINCE'
+  | 'REST_COUNTED_UPDATED'
+  | 'REST_COUNTED_MOVED'
   /** Issue 432: other entries paid some of the invoice since. */
   | 'LESS_LEFT_POSTED'
   /** As either, but the entry pays no more than is left. */
@@ -3054,6 +3082,18 @@ export interface StaleLeft {
   pays: string;
   /** What made it less: Frappe Books' payments, or the entries since. */
   by: string[];
+}
+
+/** Issue 425: a bill whose rest is counted without goods that went back. */
+export interface StaleRest {
+  /** The goods returns posted since the approval; none for another cause. */
+  by: string[];
+  /** Still to come of the bill. */
+  goods: { item: string; units: number }[];
+  /** The Pacioli that the company file needs once it is posted. */
+  needs: string;
+  /** It posts the amounts that were approved; absent: that isn't known. */
+  isSame?: true;
 }
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
@@ -3422,6 +3462,7 @@ export interface BatchView extends RulesView {
     exemption?: StaleExemption;
     customer?: StaleCustomer;
     left?: StaleLeft;
+    rest?: StaleRest;
   }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];

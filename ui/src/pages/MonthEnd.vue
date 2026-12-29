@@ -855,6 +855,12 @@ const owner = computed(hasOwnerMenu);
                 :notes="check.data.value.freeGoods.bills"
                 :count="check.data.value.freeGoods.count"
               />
+              <FreeGoodsNotice
+                v-if="check.data.value.backBeforeBill"
+                :notes="check.data.value.backBeforeBill.bills"
+                :count="check.data.value.backBeforeBill.count"
+                is-back-before
+              />
               <WaitingNotesNotice
                 v-if="check.data.value.waitingNotes"
                 :list="check.data.value.waitingNotes"

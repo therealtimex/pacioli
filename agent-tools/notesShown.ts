@@ -108,6 +108,7 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   staleExemption: 'not',
   staleCustomer: 'not',
   staleLeft: 'not',
+  staleRest: 'not',
   closingStale: 'not',
   distributionStale: 'not',
   fixedAssetWarningsCheckedAt: 'not',

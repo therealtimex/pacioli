@@ -13,7 +13,11 @@ import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { q } from './goodsBack';
 import { leftToTransfer } from './quantities';
-import { receiptLineAmounts, receiptOf } from './receiptDiscount';
+import {
+  receiptLineAmounts,
+  receiptOf,
+  wentBackBefore,
+} from './receiptDiscount';
 
 export interface FreeLeftOff {
   item: string;
@@ -105,6 +109,7 @@ export async function freeLeftOff(invoice: Invoice): Promise<FreeLeftOff[]> {
   const others = await rowsOf(ModelNameEnum.PurchaseInvoiceItem, bills);
 
   const out: FreeLeftOff[] = [];
+  const before = await wentBackBefore(invoice);
   const amounts = new Map(
     (await receiptLineAmounts(invoice)).map((x) => [x.row, x])
   );
@@ -125,7 +130,19 @@ export async function freeLeftOff(invoice: Invoice): Promise<FreeLeftOff[]> {
       .reduce((n, r) => n + Number(r.quantity ?? 0), 0);
     const paid = mine.filter((r) => !isNoCharge(r));
     const free = q(sum(came, true) - Math.max(0, sum(others, true)) - named);
-    const open = Math.max(0, q(sum(came, false) - sum(others, false)));
+    // Issue 425: those that went back before it count as billed, unless its
+    // prices say that they aren't on it: as `stockNotTransferred` counts them.
+    const counted = before
+      .filter((x) => x.item === item)
+      .flatMap((x) => {
+        const list = x.parts ?? [
+          { units: x.units, price: 1, isLeftOff: false },
+        ];
+        return list.filter((p) => p.price && !p.isLeftOff);
+      })
+      .reduce((n, p) => n + p.units, 0);
+    const stayed = sum(came, false) - sum(others, false);
+    const open = Math.max(0, q(stayed + counted));
     const billed = paid.reduce((n, r) => n + Number(r.quantity ?? 0), 0);
     const beyond = q(billed - open);
     if (!(free > 0) || !(beyond > 0)) continue;
@@ -281,7 +298,7 @@ export async function freeStillShort(
 }
 
 /** Whether a journal entry on `account` names one of `names`. */
-async function isNamedOn(
+export async function isNamedOn(
   fyo: Fyo,
   account: string,
   names: string[]

@@ -363,14 +363,15 @@ test('issue 428: goods that went back before a bill with a discount are named', 
         ],
         10
       );
-      t.deepEqual((await c.lists()).backs, [[2]], `${kind} ${method}: named`);
+      // Issue 425: their prices can't say whether they are on the bill.
+      const asked = async () => [
+        ...(await waitingNotes(c.g.fyo, '2026-12-31')).before.keys(),
+      ];
+      const its = [`${String(bill.name)}\u0000${String(bill.items[0].item)}`];
+      t.deepEqual(await asked(), its, `${kind} ${method}: named`);
       // The discount of what came then isn't a part of their amount.
       await c.rest(bill);
-      t.deepEqual(
-        (await c.lists()).backs,
-        [[2]],
-        `${kind} ${method}: also once all is in`
-      );
+      t.deepEqual(await asked(), its, `${kind} ${method}: also once all is in`);
       await closeAll();
     }
   t.end();
@@ -427,5 +428,37 @@ test('issue 428: a second note’s draft, when what is left is a rest of roundin
   await second.submit();
   t.deepEqual(await c.lists(), NOTHING, 'nothing to ask');
   await closeAll();
+  t.end();
+});
+
+test('issue 428: goods that went back before the bill, and a dearer note', async (t) => {
+  const { backBeforeLeft } = await import('../backBeforeBill');
+  for (const method of ['MovingAverage', 'FIFO'] as const) {
+    const c = await start('tt133', method);
+    const receipt = await c.receive([
+      [2, 30000],
+      [3, 40000],
+    ]);
+    await c.back(receipt, [[2, 40000]], '2026-08-03');
+    const bill = await c.bill(
+      receipt,
+      [
+        [2, 30000],
+        [3, 40000],
+        [7, 120000],
+      ],
+      10
+    );
+    await c.rest(bill);
+    await (await c.note(bill, 2, 1)).submit();
+    const { before } = await waitingNotes(c.g.fyo, '2026-12-31');
+    const asked = await backBeforeLeft(c.g.fyo, '2026-12-31', 9, before);
+    t.deepEqual(
+      asked?.bills.map((b) => [b.kind, b.units]),
+      [['untold', 2]],
+      `${method}: Month end asks, ${await c.open()} is open`
+    );
+    await closeAll();
+  }
   t.end();
 });

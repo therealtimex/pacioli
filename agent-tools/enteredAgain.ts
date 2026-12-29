@@ -30,6 +30,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { quantityText } from 'models/inventory/quantities';
+import { cancelWords } from './backBeforeBill';
 import { amountIn, dayWords, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
 import type { StaysView } from './viewTypes';
@@ -463,6 +464,7 @@ export async function cancelBackNote(doc: Doc) {
     );
     if (!waits.length) above = fillReturnWords(ABOVE_CANCEL, its);
   }
+  words.push(...(await cancelWords(doc)));
   return {
     kind: 'cancel' as const,
     source: { schemaName: PurchaseReceipt, name: String(doc.returnAgainst) },

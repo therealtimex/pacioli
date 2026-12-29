@@ -1028,6 +1028,7 @@ const ratesAbove = computed(
               :exemption="approval.staleExemption"
               :customer="approval.staleCustomer"
               :left="approval.staleLeft"
+              :rest="approval.staleRest"
             />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"

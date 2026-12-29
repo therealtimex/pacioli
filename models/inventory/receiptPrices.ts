@@ -124,17 +124,94 @@ export function linesOfReceipt(
   bill: PricedLine[],
   way: Way,
   /** What is no longer to be billed; with less than 0 units, given back. */
-  taken: TakenAt[]
+  taken: TakenAt[],
+  /**
+   * Issue 425: free ones that the bill has are counted too. Not for a bill's
+   * VAT: what is posted went by the count without them.
+   */
+  withFree = false
 ): Map<number, number> | null {
+  const told = leftAtPrices(fyo, received, bill, way, taken);
+  if (!told) return null;
+  const { left, at } = told;
+  const out = new Map<number, number>();
+  let isFree = false;
+  let isPriced = false;
+  for (const [p, n] of left) {
+    if (n <= 0) continue;
+    const its = at.flatMap((x, i) => (x === p ? [i] : []));
+    // Goods that came for free often aren't on the bill at all.
+    if (!p.price && !its.length) continue;
+    if (round(its.reduce((a, i) => a + bill[i].units, 0) - n) < 0) return null;
+    if (!p.price && !withFree) continue;
+    if (p.price) isPriced = true;
+    else isFree = true;
+    let rest = n;
+    for (const i of its) {
+      out.set(i, Math.min(bill[i].units, rest));
+      rest = round(rest - out.get(i)!);
+    }
+  }
+  if (isPriced) return out.size ? out : null;
+  // Only free ones are left, and the bill has them: its lines at no price of
+  // the receipt are still to come.
+  return isFree && bill.some((l, i) => l.units && !at[i]) ? out : null;
+}
+
+/** Issue 425: units that went back before a bill, at a price of its receipt. */
+export interface BackAtPrice extends TakenAt {
+  /** The bill has no more units at that price than stayed: they aren't on it. */
+  isLeftOff: boolean;
+}
+
+/**
+ * Issue 425: whether goods that went back before a bill are on it, as its
+ * prices say. Null when they don't: no line for a price at which goods stayed.
+ */
+export function backAtPrices(
+  fyo: Fyo,
+  received: ReceivedAt[],
+  bill: PricedLine[],
+  way: Way,
+  others: TakenAt[],
+  back: TakenAt[]
+): BackAtPrice[] | null {
+  const taken = [...others, ...back];
+  if (!linesOfReceipt(fyo, received, bill, way, taken, true)) return null;
+  const { left, at, priceAt } = leftAtPrices(fyo, received, bill, way, taken)!;
+  const by = new Map<AtPrice, number>();
+  for (const { units, price } of back) {
+    const p = priceAt(price, units)!;
+    by.set(p, round((by.get(p) ?? 0) + units));
+  }
+  return [...by]
+    .filter(([, units]) => units > 0)
+    .map(([p, units]) => {
+      const on = bill.reduce((a, l, i) => (at[i] === p ? a + l.units : a), 0);
+      const isLeftOff = round(on - Math.max(0, left.get(p)!)) <= 0;
+      return { units, price: p.price, isLeftOff };
+    });
+}
+
+/** What a receipt has left at each of its prices, and that of each line. */
+function leftAtPrices(
+  fyo: Fyo,
+  received: ReceivedAt[],
+  bill: PricedLine[],
+  way: Way,
+  taken: TakenAt[]
+) {
   const least = 10 ** -decimalsOf(fyo);
   const prices = byPrice(received, least);
   const isAt = (p: AtPrice, price: number, n: number) =>
     isAtPrice(p.price, price, p.told, least) ||
     isAtPrice(p.price, price, n, least);
   const left = new Map(prices.map((p) => [p, p.units]));
+  const priceAt = (price: number, units: number) =>
+    prices.find((x) => isAt(x, price, Math.abs(units)));
   for (const { units, price } of taken) {
     if (!units) continue;
-    const p = prices.find((x) => isAt(x, price, Math.abs(units)));
+    const p = priceAt(price, units);
     // At no price of the receipt: which units they were isn't known.
     if (!p) return null;
     left.set(p, round(left.get(p)! - units));
@@ -148,19 +225,5 @@ export function linesOfReceipt(
         )
       : undefined
   );
-  const out = new Map<number, number>();
-  for (const [p, n] of left) {
-    if (n <= 0) continue;
-    const its = at.flatMap((x, i) => (x === p ? [i] : []));
-    // Goods that came for free often aren't on the bill at all.
-    if (!p.price && !its.length) continue;
-    if (round(its.reduce((a, i) => a + bill[i].units, 0) - n) < 0) return null;
-    if (!p.price) continue;
-    let rest = n;
-    for (const i of its) {
-      out.set(i, Math.min(bill[i].units, rest));
-      rest = round(rest - out.get(i)!);
-    }
-  }
-  return out.size ? out : null;
+  return { left, at, priceAt };
 }

@@ -184,7 +184,8 @@ import {
   exemptionMovedNote,
   noteExemptions,
 } from './exemptionMoved';
-import { stopError, stopOf } from './approvalStops';
+import { stopAtPosting, stopError, stopOf } from './approvalStops';
+import { goodsBackSinceStop } from './goodsBackSince';
 import {
   exemptTaxedViews,
   leftOutRefusal,
@@ -4239,7 +4240,7 @@ export async function findCurrentApproval(
   const matching: ApprovalRecord[] = [];
   for (const a of approvals) {
     if (!contentMatches(a, currentContent)) continue;
-    const stop = await stopOf(fyo, a);
+    const stop = await stopAtPosting(fyo, a);
     if (stop) remarked.set(a.id, stop);
     else matching.push(a);
   }
@@ -4442,6 +4443,15 @@ export async function findCurrentApproval(
         };
         continue;
       }
+    }
+    // Issue 425: the same amounts, but the file would need a newer version.
+    const rest = await goodsBackSinceStop(fyo, {
+      ...{ ...candidate, isPosting: true },
+    });
+    if (rest) {
+      remarked.set(candidate.id, rest);
+      matching.splice(matching.indexOf(candidate), 1);
+      continue;
     }
     return candidate;
   }

@@ -336,7 +336,8 @@ import {
   noteExemptions,
 } from './exemptionMoved';
 import { leftCause } from './lessLeft';
-import { Asked, stopKey, stopOf, stopsOf } from './approvalStops';
+import { Asked, stopAtPosting, stopKey, stopsOf } from './approvalStops';
+import { goodsBackSinceStop } from './goodsBackSince';
 import {
   exemptTaxedViews,
   leftOutRefusal,
@@ -369,6 +370,7 @@ import {
   StaleDates,
   StaleCustomer,
   StaleLeft,
+  StaleRest,
   StaleExemption,
   StaleWhy,
   whyFields,
@@ -3642,6 +3644,7 @@ type NotCurrentItem = {
   staleExemption?: StaleExemption;
   staleCustomer?: StaleCustomer;
   staleLeft?: StaleLeft;
+  staleRest?: StaleRest;
 };
 
 /**
@@ -4419,9 +4422,10 @@ const askedIn = (
 ): Asked[] =>
   items
     .filter((i) => !i.consumedAt)
-    .map(({ schemaName, name, snapshot }) => ({
+    .map(({ schemaName, name, snapshot, posting }) => ({
       ...{ id: batch.id, status: batch.status, action: 'submit' },
       ...{ schemaName, name, snapshot, decidedAt: batch.decidedAt },
+      posting,
     }));
 
 /** Its documents that stop though their contents don't (approvalStops.ts). */
@@ -4884,7 +4888,8 @@ async function decideBatchNow(
                         n.staleDates,
                         n.staleExemption,
                         n.staleCustomer,
-                        n.staleLeft
+                        n.staleLeft,
+                        n.staleRest
                       )
                     : n.status
                 }${n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''}${
@@ -5359,7 +5364,7 @@ export async function findBatchItemFor(
       continue;
     }
     const [asked] = askedIn(batch, [item]);
-    const stop = await stopOf(fyo, asked);
+    const stop = await stopAtPosting(fyo, asked);
     if (stop) {
       stale.push(batch.id);
       remarked.push({ batch, item, why: stop });
@@ -5452,6 +5457,15 @@ export async function findBatchItemFor(
         postsDifferently.push({ batchId: batch.id, difference });
         continue;
       }
+    }
+    // Issue 425: the same amounts, but the file would need a newer version.
+    const rest = await goodsBackSinceStop(fyo, {
+      ...{ ...asked, isPosting: true },
+    });
+    if (rest) {
+      stale.push(batch.id);
+      remarked.push({ batch, item, why: rest });
+      continue;
     }
     return {
       rulesNotMet,
