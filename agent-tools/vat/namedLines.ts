@@ -125,6 +125,18 @@ const sumFor = (line: NamedLine, named: NamedFor[]): Units =>
     .flatMap((x) => x.amounts)
     .reduce((n, x) => n + (parseUnits(x.amount) ?? ZERO), ZERO);
 
+/**
+ * The VAT return page with these amounts filled in, and nothing saved: only
+ * the period and the two lines, never a reason or another figure.
+ */
+export const statePage = (period: string, named: NamedFor[]): string =>
+  `/#/vat-return?${[
+    `period=${period}`,
+    ...named
+      .filter((x) => x.amounts.length)
+      .map((x) => `line${x.line}=${formatUnits(sumFor(x.line, named), 0)}`),
+  ].join('&')}`;
+
 /** The figure is exactly what is named, and nothing is left to decide. */
 export const isAsNamed = (
   line: NamedLine,

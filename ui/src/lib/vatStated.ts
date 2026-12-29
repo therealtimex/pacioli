@@ -69,7 +69,7 @@ export function resultOf(
 ): { id: '40' | '41' | '43'; value: bigint }[] | null {
   if (!page.now) return null;
   const of = (id: string) =>
-    dongOf(ret.indicators.find((i) => i.id === id)?.value);
+    dongOf(String(ret.indicators.find((i) => i.id === id)?.value ?? ''));
   const its = { '37': lines['37'] ?? 0n, '38': lines['38'] ?? 0n };
   const all = besideFiled(page.now.net, its);
   const net = { '40': all['40'] - of('40b'), '43': all['43'] - of('42') };

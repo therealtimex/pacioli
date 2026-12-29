@@ -700,7 +700,7 @@ The minimum distribution (Form 990-PF Part IX) needs the fair value of the found
 | [34a] | … không thuộc phạm vi điều chỉnh của pháp luật thuế GTGT | Not filled (note 4, Decree 181/2025 Art. 40.2); 0 in [34]. |
 | [34] / [35] | Tổng doanh thu và thuế GTGT … bán ra | [34]=[26]+[27]+[34a]; [35]=[28]. |
 | [36] | Thuế GTGT phát sinh trong kỳ | [35]-[25]. |
-| [37] / [38] | Điều chỉnh giảm / tăng | `adjustmentDown` / `adjustmentUp` (note 5). Else 0, and listed in `notFilled`. |
+| [37] / [38] | Điều chỉnh giảm / tăng | `adjustmentDown` / `adjustmentUp` (note 5), for one call. Else the whole line as the owner stated it on the VAT return page (`vatLines`, #455), said in `choices`. Else 0, and listed in `notFilled`. |
 | [39a] | Thuế GTGT nhận bàn giao được khấu trừ trong kỳ | `takenOver` (note 6: an investment project, a closed branch, a division or merger). Else 0, listed. |
 | [40a] | … phải nộp của hoạt động sản xuất kinh doanh | ([36]-[22]+[37]-[38]-[39a]) when ≥ 0. |
 | [40b] | … dự án đầu tư được bù trừ | `investmentOffset` (note 7, from 02/GTGT), at most [40a] (refused beyond). Else 0, listed. |

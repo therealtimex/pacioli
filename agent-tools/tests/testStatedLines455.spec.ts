@@ -229,6 +229,10 @@ test('stated lines: who, when, and what goes before it', async (t) => {
   const { page } = await pageOf(c, NOV);
   const { adjustmentDown: x } = page.choices;
   t.equal(x?.from, 'saved', 'the return says that it is saved');
+  t.equal(
+    x?.says,
+    '[37] is 5000.00 đồng, the whole line, as the owner stated it on the VAT return page on 2027-01-08.'
+  );
   t.equal(x?.reason, 'Kế toán', 'why');
   t.equal(x?.savedOn, '2027-01-08', 'and when');
   t.notOk(page.choices.adjustmentUp, 'nothing of the other line');
@@ -238,6 +242,11 @@ test('stated lines: who, when, and what goes before it', async (t) => {
     given.page.choices.adjustmentDown.saved.value,
     '5000.00',
     'and says so'
+  );
+  t.match(
+    given.page.choices.adjustmentDown.says,
+    /here is 7000\.00 đồng as given.*page and the tax calendar have 5000\.00/,
+    'in words too'
   );
   const again = await state(c, NOV, { '37': '5000' }, { reason: 'Kế toán' });
   t.equal(
@@ -285,7 +294,13 @@ test('stated lines: the form for the filed return', async (t) => {
     return JSON.stringify({ now, then, difference, record });
   };
   const before = await form();
+  t.equal(
+    (await pageOf(c, NOV)).page.statePage,
+    '/#/vat-return?period=2026-11&line37=300000',
+    'the way to the page, with what is named and nothing else'
+  );
   await state(c, NOV, { '37': '300000', '38': '40000' });
+  t.notOk((await pageOf(c, NOV)).page.statePage, 'stated: no link');
   t.equal(await form(), before, 'the same as without it');
   await c.record(NOV, [0, 470, 300]);
   const { page, of } = await pageOf(c, NOV);

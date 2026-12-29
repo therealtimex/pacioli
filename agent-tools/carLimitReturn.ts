@@ -409,10 +409,10 @@ export function carLimitIssues(
             b.period
           } was filed with it. It is normally declared here, in [37]. ${
             stated37 === null
-              ? `[37] isn't stated, so [40], [41] and [43] are without it. Ask the owner for the whole figure of [37] as it will be filed, and pass it on unchanged as adjustmentDown.`
+              ? `[37] isn't stated, so [40], [41] and [43] are without it. The owner states the whole figure of [37], as it will be filed, on the VAT return page.`
               : `[37] is ${money(
                   stated37
-                )} as stated: ask the owner whether that has this amount in it. If it hasn't, ask for the whole figure as it will be filed, and pass that on. Don't add it yourself.`
+                )} as stated: ask the owner whether that has this amount in it. If it hasn't, they state the whole figure as it will be filed on the VAT return page. Don't add it yourself.`
           } The owner should show it to the accountant before filing.`,
         });
       else if (b.here)
