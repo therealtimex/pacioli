@@ -818,6 +818,13 @@ const owner = computed(hasOwnerMenu);
                 :title="t('worthOutside.title')"
                 data-test="worth-outside"
               />
+              <!-- Issue 451: a customer's return posted the wrong way round. -->
+              <RestStaysNotice
+                v-if="check.data.value.returnsWrongWay"
+                :rests="check.data.value.returnsWrongWay"
+                :title="t('returnsWrongWay.title')"
+                data-test="returns-wrong-way"
+              />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice
                 ref="booksNotice"

@@ -5,6 +5,7 @@
  * not signed. It stops nothing.
  */
 import type { Fyo } from 'fyo';
+import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
 import { restsThatStay } from 'models/inventory/restStays';
 import type { RestStays } from 'models/inventory/restStays';
 import { worthsOutside } from 'models/inventory/worthOutside';
@@ -17,6 +18,8 @@ import {
   REST_STAYS_LINE,
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
+  WRONG_WAY_LINE,
+  wrongWayWords,
 } from './restStaysWords';
 import type { RestStaysView } from './viewTypes';
 
@@ -50,11 +53,35 @@ function outsideView(fyo: Fyo, all: WorthOutside[]): RestStaysView | null {
   return lines.length ? { lines, words: WORTH_OUTSIDE } : null;
 }
 
+/** Issue 451: customers' returns that an earlier version posted wrongly. */
+async function wrongWayView(
+  fyo: Fyo,
+  toDate: string
+): Promise<RestStaysView | null> {
+  const its = await customerReturnsWrongWay(fyo, toDate);
+  if (!its) return null;
+  const way = its.isExact ? 'exact' : 'unsure';
+  return {
+    lines: its.returns.map(({ document, items, amount }) =>
+      fillReturnWords(WRONG_WAY_LINE[way], {
+        document,
+        items: items.join(', '),
+        amount: amountIn(fyo, amount),
+      })
+    ),
+    words: wrongWayWords(way, its.returns.length > 1),
+  };
+}
+
 /** At Month end, on `toDate`: each only where there is one. */
 export async function restsOn(
   fyo: Fyo,
   toDate: string
-): Promise<{ restStays?: RestStaysView; worthOutside?: RestStaysView }> {
+): Promise<{
+  restStays?: RestStaysView;
+  worthOutside?: RestStaysView;
+  returnsWrongWay?: RestStaysView;
+}> {
   const outside = await worthsOutside(fyo, { toDate });
   // Each item once: a value that is known to be off, before what can be.
   const stays = (await restsThatStay(fyo, { toDate })).filter(
@@ -62,9 +89,11 @@ export async function restsOn(
   );
   const restStays = view(fyo, stays);
   const worthOutside = outsideView(fyo, outside);
+  const returnsWrongWay = await wrongWayView(fyo, toDate);
   return {
     ...(restStays ? { restStays } : {}),
     ...(worthOutside ? { worthOutside } : {}),
+    ...(returnsWrongWay ? { returnsWrongWay } : {}),
   };
 }
 

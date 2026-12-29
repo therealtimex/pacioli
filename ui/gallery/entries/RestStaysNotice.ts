@@ -4,6 +4,8 @@ import {
   REST_STAYS_LINE as LINE,
   WORTH_OUTSIDE,
   WORTH_OUTSIDE_LINE,
+  WRONG_WAY_LINE,
+  wrongWayWords,
 } from '../../../agent-tools/restStaysWords';
 import { t } from '../../src/lib/session';
 import RestStaysNotice from '../../src/components/RestStaysNotice.vue';
@@ -41,6 +43,22 @@ const showOutside = () =>
     title: t('worthOutside.title'),
     'data-test': 'worth-outside',
   });
+const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
+  const of = (s: string) =>
+    s
+      .replace('{document}', 'SHPM-1002')
+      .replace('{items}', 'Trà mẫu')
+      .replace('{amount}', '75.196 đồng');
+  const { en, vi, pl } = WRONG_WAY_LINE[way];
+  return h(RestStaysNotice, {
+    rests: {
+      lines: [{ en: of(en), vi: of(vi), pl: of(pl) }],
+      words: wrongWayWords(way, false),
+    },
+    title: t('returnsWrongWay.title'),
+    'data-test': 'returns-wrong-way',
+  });
+};
 const show = (items: string[]) =>
   h(RestStaysNotice, {
     rests: {
@@ -92,6 +110,25 @@ export default defineEntry({
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           h('div', { class: 'space-y-4' }, [show(['Trà mẫu']), showOutside()])
         ),
+    },
+    {
+      id: 'wrong-way',
+      kind: 'other',
+      label: 'Issue 451, at Month end: a return posted the wrong way round',
+      render: () => showWrongWay('exact'),
+    },
+    {
+      id: 'wrong-way-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => showWrongWay('exact')),
+    },
+    {
+      id: 'wrong-way-unsure',
+      kind: 'other',
+      label: 'Issue 451: something else is in the difference too, no amount',
+      render: () => showWrongWay('unsure'),
     },
     {
       id: 'long',

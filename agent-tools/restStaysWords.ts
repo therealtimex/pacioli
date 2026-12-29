@@ -47,3 +47,45 @@ export const WORTH_OUTSIDE: Words = {
   vi: 'Hàng này đã được trả lại nhà cung cấp từ một phiếu nhập kho có mặt hàng đó với nhiều giá, hoặc có hàng tặng. Sau đó, giá trị của số hàng còn lại không khớp với giá mua, và giá vốn hàng bán khi đó lệch theo chiều ngược lại. Những lần trả hàng khác như vậy cũng có thể bị lệch mà không được nêu ở đây. Nếu sau đó khách đã trả lại hàng, giá trị này đã thay đổi thêm: có thể đã đúng, hoặc vẫn còn lệch.\nĐừng hủy chứng từ nào, và đừng chỉ dùng một bút toán để điều chỉnh. Hãy cho kế toán xem phiếu trả hàng và giá trị của mặt hàng trước khi khóa sổ năm. Thông báo này còn hiện cho đến khi mặt hàng đó không còn cả hàng lẫn giá trị trong kho, kể cả khi kế toán đã xử lý xong.',
   pl: 'Te towary wróciły do dostawcy z przyjęcia, które miało ten towar w kilku cenach albo z towarem gratis. Wartość pozostałych towarów nie pasuje potem do ich cen, a koszt sprzedanych towarów różnił się wtedy o tyle samo w drugą stronę. Inne takie zwroty też mogą być niedokładne, choć nie ma ich tutaj. Jeśli klienci zwrócili potem towar, wartość znów się zmieniła: może już być prawidłowa albo nadal niedokładna.\nNiczego nie anuluj i nie poprawiaj tego wyłącznie zapisem w dzienniku. Pokaż księgowemu ten zwrot i wartość towaru przed zamknięciem roku. Ten komunikat pozostaje, dopóki w magazynie jest ten towar albo jego wartość, także gdy księgowy już się tym zajął.',
 };
+
+/** Issue 451: customers' returns that were posted the wrong way round. */
+export const WRONG_WAY_LINE: Record<'exact' | 'unsure', Words> = {
+  exact: {
+    en: '{document}: {items}, {amount} too much on the stock account',
+    vi: '{document}: {items}, tài khoản hàng tồn kho cao hơn {amount}',
+    pl: '{document}: {items}, na koncie zapasów o {amount} za dużo',
+  },
+  unsure: {
+    en: '{document}: {items}',
+    vi: '{document}: {items}',
+    pl: '{document}: {items}',
+  },
+};
+export const WRONG_WAY: Record<'exact' | 'unsure', Words> = {
+  exact: {
+    en: "A customer brought these goods back after goods of the same kind had gone back to the supplier. An earlier version of Pacioli moved the stock account the wrong way for it. The account is now above the value of your goods by this amount, and the cost of goods sold is too low by as much. Your profit is too high by that. It doesn't even out by itself.\nCorrect it in one of two ways, not both:\n1. If nothing has happened with these goods since, and neither the month nor the year is closed or filed: ask your agent to cancel the customer's return and enter it again with the same date, for the same credit note if it has one. If Pacioli refuses, leave it and take the second way.\n2. Your accountant makes a journal entry for this amount: debit cost of goods sold, credit the stock account. If the return is in a year that is closed, your accountant decides which account takes it instead of cost of goods sold. After that, don't cancel the return any more.\n{several}Does another notice on this page name the same goods, and say to cancel nothing? It is about another amount. For this one, take the second way.\nThis notice goes away once the stock account and the value of your goods agree.",
+    vi: 'Khách đã trả lại hàng này sau khi hàng cùng loại đã được trả lại nhà cung cấp. Một phiên bản Pacioli trước đây đã ghi tài khoản hàng tồn kho ngược chiều cho phiếu này. Hiện tài khoản cao hơn giá trị hàng của bạn đúng bằng số tiền này, và giá vốn hàng bán thấp hơn bấy nhiêu. Lợi nhuận của bạn vì vậy cao hơn đúng số tiền đó. Chênh lệch này không tự hết.\nHãy điều chỉnh bằng một trong hai cách, không dùng cả hai:\n1. Nếu từ đó đến nay hàng này chưa có thay đổi gì, và cả tháng lẫn năm đó đều chưa khóa sổ, chưa kê khai: hãy nhờ agent của bạn hủy phiếu khách trả hàng rồi nhập lại với cùng ngày, và cho cùng hóa đơn điều chỉnh giảm nếu có. Nếu Pacioli từ chối, hãy để nguyên và dùng cách thứ hai.\n2. Kế toán lập một bút toán với số tiền này: ghi nợ giá vốn hàng bán, ghi có tài khoản hàng tồn kho. Nếu phiếu trả hàng thuộc năm đã khóa sổ, kế toán quyết định tài khoản nào nhận số này thay cho giá vốn hàng bán. Sau đó đừng hủy phiếu khách trả hàng nữa.\n{several}Có thông báo khác trên trang này cũng nêu hàng này và nói đừng hủy chứng từ nào? Thông báo đó nói về số tiền khác. Với số tiền ở đây, hãy dùng cách thứ hai.\nThông báo này sẽ hết khi tài khoản hàng tồn kho khớp với giá trị hàng của bạn.',
+    pl: 'Klient zwrócił te towary po tym, jak takie same towary wróciły do dostawcy. Wcześniejsza wersja Pacioli zapisała to na koncie zapasów w odwrotną stronę. Konto jest teraz o tę kwotę wyższe niż wartość towarów, a koszt sprzedanych towarów o tyle samo za niski. Twój zysk jest o tyle za wysoki. To nie wyrówna się samo.\nPopraw to jednym z dwóch sposobów, nie obydwoma:\n1. Jeśli od tego czasu nic się z tymi towarami nie działo, a miesiąc i rok nie są zamknięte ani rozliczone: poproś agenta, żeby anulował zwrot od klienta i wprowadził go ponownie z tą samą datą, do tej samej faktury korygującej, jeśli ją ma. Jeśli Pacioli odmówi, zostaw to i wybierz drugi sposób.\n2. Księgowy robi zapis w dzienniku na tę kwotę: Wn koszt sprzedanych towarów, Ma konto zapasów. Jeśli zwrot jest w zamkniętym roku, księgowy decyduje, które konto przyjmie tę kwotę zamiast kosztu sprzedanych towarów. Potem nie anuluj już tego zwrotu.\n{several}Czy inny komunikat na tej stronie wymienia te same towary i mówi, żeby niczego nie anulować? Dotyczy innej kwoty. Dla kwoty podanej tutaj wybierz drugi sposób.\nTen komunikat zniknie, gdy konto zapasów będzie zgodne z wartością towarów.',
+  },
+  unsure: {
+    en: "A customer brought these goods back after goods of the same kind had gone back to the supplier. An earlier version of Pacioli moved the stock account the wrong way for it. The account and the value of your goods don't agree, but not only because of this, or part of it is corrected already. So Pacioli can't give an amount here.\nCancel nothing. Show your accountant these returns and the difference between the stock account and the value of your goods before the year is closed. This notice goes away once the two agree.",
+    vi: 'Khách đã trả lại hàng này sau khi hàng cùng loại đã được trả lại nhà cung cấp. Một phiên bản Pacioli trước đây đã ghi tài khoản hàng tồn kho ngược chiều cho phiếu này. Tài khoản và giá trị hàng của bạn không khớp, nhưng không chỉ vì lý do này, hoặc một phần đã được điều chỉnh. Vì vậy Pacioli không nêu được số tiền ở đây.\nĐừng hủy chứng từ nào. Hãy cho kế toán xem các phiếu này và chênh lệch giữa tài khoản hàng tồn kho với giá trị hàng của bạn trước khi khóa sổ năm. Thông báo này sẽ hết khi hai số khớp nhau.',
+    pl: 'Klient zwrócił te towary po tym, jak takie same towary wróciły do dostawcy. Wcześniejsza wersja Pacioli zapisała to na koncie zapasów w odwrotną stronę. Konto i wartość towarów nie zgadzają się, ale nie tylko z tego powodu, albo część jest już poprawiona. Dlatego Pacioli nie może tu podać kwoty.\nNiczego nie anuluj. Pokaż księgowemu te zwroty i różnicę między kontem zapasów a wartością towarów przed zamknięciem roku. Ten komunikat zniknie, gdy obie kwoty będą zgodne.',
+  },
+};
+/** With more than one line, in the place of `{several}`. */
+const WRONG_WAY_SEVERAL: Words = {
+  en: 'There are several: correct them all in the same way, or have your accountant make one entry for the sum.\n',
+  vi: 'Có nhiều phiếu: hãy điều chỉnh tất cả theo cùng một cách, hoặc để kế toán lập một bút toán cho tổng số tiền.\n',
+  pl: 'Jest ich kilka: popraw wszystkie w ten sam sposób albo niech księgowy zrobi jeden zapis na łączną kwotę.\n',
+};
+
+export function wrongWayWords(way: keyof typeof WRONG_WAY, several: boolean) {
+  const { en, vi, pl } = WRONG_WAY[way];
+  const S = WRONG_WAY_SEVERAL;
+  return {
+    en: en.replace('{several}', several ? S.en : ''),
+    vi: vi.replace('{several}', several ? S.vi : ''),
+    pl: pl.replace('{several}', several ? S.pl : ''),
+  };
+}

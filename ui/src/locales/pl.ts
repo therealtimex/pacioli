@@ -11967,6 +11967,7 @@ export default language({
       'Różnica wobec średniego kosztu towarów, które wróciły do dostawcy',
     'restStays.title': 'Koszt sprzedanych towarów może być niedokładny',
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
+    'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
     'averageRest.title': 'Różnica wobec średniego kosztu',
     'averageRest.goods': '{item} w {location}',
     'averageRest.more':
