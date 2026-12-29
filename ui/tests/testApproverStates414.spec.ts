@@ -8,12 +8,15 @@
  * names, keys and passwords only (rule 9).
  */
 import fs from 'fs';
+import http from 'http';
+import https from 'https';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
+import { newTlsPair, readTlsPair, TLS_NAME } from '../../server/approvalTls';
 import { companyFyo } from '../../server/companies';
 import {
   allNodes,
@@ -72,10 +75,12 @@ const ses = () =>
  * paths, as in a browser: they go to this company's server.
  */
 const realFetch = globalThis.fetch;
+/** U3.2a: the phone's web server, when the page is at the phone address. */
+let viaFront: string | null = null;
 globalThis.fetch = ((u: Any, init?: Any) =>
   realFetch(
     typeof u === 'string' && !/^https?:/.test(u)
-      ? `${running!.url}/${u.replace(/^\//, '')}`
+      ? `${viaFront ?? running!.url}/${u.replace(/^\//, '')}`
       : u,
     init
   )) as typeof fetch;
@@ -1603,6 +1608,517 @@ for (const mode of ['off', 'on'] as const) {
     }
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* U3.2a: the person's own screen at the phone address (passkeys off)  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The phone's web server in front of the listener, as the README's nginx:
+ * its client certificate, the address's Host and Origin, and
+ * X-Forwarded-Proto as `says()` gives it (null: the line is missing).
+ */
+async function phoneFront(
+  listener: { port: number; certificate: string },
+  pair: { key: string; cert: string },
+  at: { origin: string; host: string },
+  says: () => string | null
+) {
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const proto = says();
+      const out = https.request(
+        {
+          ...{ host: '127.0.0.1', port: listener.port, agent: false },
+          ...{ method: req.method, path: req.url },
+          ...{ ca: listener.certificate, servername: TLS_NAME },
+          ...{ key: pair.key, cert: pair.cert },
+          headers: {
+            // As a web server does: the browser's own headers go on (its
+            // Authorization and Cookie too), but these, which it sets.
+            ...Object.fromEntries(
+              Object.entries(req.headers).filter(
+                ([k]) =>
+                  ![
+                    'host',
+                    'origin',
+                    'x-forwarded-proto',
+                    'connection',
+                    'content-length',
+                  ].includes(k)
+              )
+            ),
+            'content-length': String(Buffer.concat(chunks).length),
+            host: at.host,
+            origin: at.origin,
+            ...(proto ? { 'x-forwarded-proto': proto } : {}),
+          },
+        },
+        (r) => {
+          res.writeHead(r.statusCode!, r.headers);
+          r.pipe(res);
+        }
+      );
+      out.on('error', (e) => {
+        res.writeHead(502);
+        res.end(String(e));
+      });
+      out.end(Buffer.concat(chunks));
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const { port } = server.address() as { port: number };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise<void>((ok) => {
+        // Node 18.2 and later; typed so for the main type check too.
+        (
+          server as unknown as { closeAllConnections?: () => void }
+        ).closeAllConnections?.();
+        server.close(() => ok());
+      }),
+  };
+}
+
+test('414 states: the own screen at the phone address (U3.2a), passkeys off', async (t) => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-st414-phone-'));
+  const pair = readTlsPair(newTlsPair())!;
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(dir, 'pacioli.books.db'),
+    newCompany: { companyName: 'Synthetic States phone', country: 'Vietnam' },
+    approvalListener: {
+      host: '127.0.0.1',
+      port: 0,
+      webServers: () => new Set([pair.fingerprint]),
+    },
+  });
+  const listener = running.approvals as Any;
+  let proto: string | null = 'https';
+  const fronts: { close: () => Promise<void> }[] = [];
+  const locationBefore = g.window.location;
+  // The phone's page is served over https, as the real one is.
+  g.window.location = { ...locationBefore, protocol: 'https:' };
+  try {
+    const address = async (origin: string) => {
+      const set = await call('POST', '/api/approvals/settings', KEY, {
+        ...act,
+        approvalAddress: { origin, certificate: pair.fingerprint },
+      });
+      t.equal(set.status, 200, `the address ${origin}`);
+    };
+    await address('https://books.example');
+    const front = await phoneFront(
+      listener,
+      pair,
+      { origin: 'https://books.example', host: 'books.example' },
+      () => proto
+    );
+    fronts.push(front);
+    // Lan, an approver the owner confirmed; Vy, a viewer.
+    const made = async (fullName: string, kind: string) => {
+      const m = await call('POST', '/api/users', KEY, {
+        ...act,
+        kind,
+        fullName,
+      });
+      const own = await call('POST', '/api/sign-in', '', {
+        name: fullName,
+        password: m.json.passphrase,
+        newPassword: PASSWORD,
+      });
+      t.equal(own.status, 200, `${fullName} chose a password`);
+      return { signIn: m.json.signIn as string, token: own.json.token };
+    };
+    const confirmed = async (fullName: string) => {
+      const one = await made(fullName, 'approver');
+      const number = (await call('GET', '/api/my-sign-in/waiting', one.token))
+        .json?.number;
+      const yes = await call('POST', `/api/users/${one.signIn}/tap-yes`, KEY, {
+        ...act,
+        number,
+      });
+      t.equal(yes.status, 200, `${fullName} confirmed`);
+    };
+    await confirmed('Lan Phone Sample');
+    // For P8: nobody tries this name, so nothing keeps it waiting (P3 makes
+    // Lan's wait, and a new browser is in only once that is over).
+    await confirmed('Oanh Phone Sample');
+    await made('Vy Phone Sample', 'viewer');
+
+    const typeIn = (n: TestNode | null, value: string) => {
+      for (const f of [n?.props.onInput].flat())
+        if (typeof f === 'function') f({ target: { value } });
+    };
+    const ownScreen = async (state: string, name: string, password: string) => {
+      viaFront = front.url;
+      const own = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+      typeIn(own.one('signin-user'), name);
+      typeIn(own.one('signin-password'), password);
+      await settle();
+      await (own.one('signin-with-password')?.props.onSubmit as Any)?.({
+        preventDefault: () => undefined,
+      });
+      // The answer, and for one who is in, the page's way in after it: a
+      // slower machine takes longer than a few turns (the farm: 214 ms to
+      // check the password). Until one of the rows' outcomes shows.
+      await until(
+        () =>
+          Boolean(ses().session.token) ||
+          /don’t fit|Too many wrong tries|needs one more line|didn’t come in over https/.test(
+            flat(own.root)
+          ),
+        10_000
+      );
+      await settle(10);
+      const text = `${ses().session.token ? '(in) ' : ''}${flat(own.root)}`;
+      say('phone', state, 'own screen', text.slice(0, 1500));
+      own.unmount();
+      ses().signOut();
+      viaFront = null;
+      return text;
+    };
+    const { translate } =
+      require('../src/lib/i18n') as typeof import('../src/lib/i18n');
+    const words = (k: string) => translate('en', k);
+    const fits = (text: string, k: string) =>
+      text.includes(words(k).slice(0, 60));
+
+    // P1: in with their password, as at the computer.
+    const p1 = await ownScreen(
+      'P1 approver, right password',
+      'Lan Phone Sample',
+      PASSWORD
+    );
+    t.ok(p1.startsWith('(in) '), `P1: in (${p1.slice(0, 160)})`);
+    t.notOk(
+      /\{\w+\}|undefined|EXECUTION_ERROR/.test(p1),
+      'P1: no gap, no fault'
+    );
+    // P2: a viewer's right password: as a wrong one.
+    const p2 = await ownScreen(
+      'P2 viewer, right password',
+      'Vy Phone Sample',
+      PASSWORD
+    );
+    t.notOk(p2.startsWith('(in) '), 'P2: not in');
+    t.ok(
+      fits(p2, 'signin.password.refused'),
+      `P2: "don't fit" (${p2.slice(0, 200)})`
+    );
+    // P3: strangers tried Lan's name; this browser has no mark: it waits.
+    // They try until the server says 8 s or more, waiting out each shorter
+    // wait, so that the page asks within the wait on any machine (339177b3).
+    let strangersWait = 0;
+    for (let i = 0; i < 20 && strangersWait < 8; i++) {
+      const r = await realFetch(`${front.url}/api/sign-in`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Lan Phone Sample',
+          password: `wrong ${i}`,
+        }),
+      });
+      const seconds = Number(((await r.json()) as Any)?.details?.waitSeconds);
+      if (seconds > 0) {
+        strangersWait = seconds;
+        if (seconds < 8)
+          await new Promise((done) => setTimeout(done, seconds * 1000 + 100));
+      }
+    }
+    t.ok(strangersWait >= 8, `P3: strangers made it wait ${strangersWait} s`);
+    const p3 = await ownScreen(
+      'P3 approver, strangers tried first',
+      'Lan Phone Sample',
+      PASSWORD
+    );
+    t.notOk(p3.startsWith('(in) '), 'P3: not in');
+    t.ok(/Too many wrong tries/.test(p3), `P3: waits (${p3.slice(0, 200)})`);
+    t.ok(
+      fits(p3, 'signin.password.waitPhone'),
+      'P3: and says to open it in the browser they usually use'
+    );
+    // P4 and P5: the web server's line missing, or saying http.
+    proto = null;
+    const p4 = await ownScreen(
+      'P4 web server without X-Forwarded-Proto',
+      'Minh Phone Sample',
+      PASSWORD
+    );
+    t.ok(
+      fits(p4, 'signin.password.needsLine'),
+      `P4: says the line is missing (${p4.slice(0, 200)})`
+    );
+    proto = 'http';
+    const p5 = await ownScreen(
+      'P5 web server says http',
+      'Minh Phone Sample',
+      PASSWORD
+    );
+    t.ok(
+      fits(p5, 'signin.password.notHttps'),
+      `P5: says it wasn't https (${p5.slice(0, 200)})`
+    );
+    proto = 'https';
+    for (const p of [p2, p3, p4, p5])
+      t.notOk(/\{\w+\}|undefined|EXECUTION_ERROR/.test(p), 'no gap, no fault');
+
+    // P7 and P8 (core-dev's S3): signing out at the phone address, waiting
+    // and in; what the page shows after, and the server.
+    const viaPhone = (p: string, token: string, method = 'GET') =>
+      realFetch(`${front.url}${p}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+        },
+        body: method === 'POST' ? '{}' : undefined,
+      });
+    const refusedSoon = async (p: string, token: string) => {
+      for (let i = 0; i < 30; i++) {
+        if ((await viaPhone(p, token)).status === 401) return true;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return false;
+    };
+    await made('Nam Phone Sample', 'approver');
+    viaFront = front.url;
+    const p7 = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+    typeIn(p7.one('signin-user'), 'Nam Phone Sample');
+    typeIn(p7.one('signin-password'), PASSWORD);
+    await settle();
+    await (p7.one('signin-with-password')?.props.onSubmit as Any)?.({
+      preventDefault: () => undefined,
+    });
+    await until(() => Boolean(p7.one('wait-for-owner')), 10_000);
+    const waitingSaid = flat(p7.one('wait-for-owner'));
+    t.ok(
+      waitingSaid,
+      `P7: it waits for the owner (${waitingSaid.slice(0, 160)})`
+    );
+    const p7Token = String(
+      (
+        await (
+          await realFetch(`${front.url}/api/sign-in`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              name: 'Nam Phone Sample',
+              password: PASSWORD,
+            }),
+          })
+        ).json()
+      ).token
+    );
+    t.equal(
+      (await viaPhone('/api/my-sign-in/waiting', p7Token)).status,
+      200,
+      'P7: a second browser of Nam waits too'
+    );
+    (p7.one('wait-sign-out')?.props.onClick as (() => void) | undefined)?.();
+    await until(() => Boolean(p7.one('signin-with-password')), 10_000);
+    const after7 = flat(p7.root);
+    say(
+      'phone',
+      'P7 waiting, signs out there',
+      'own screen',
+      after7.slice(0, 1500)
+    );
+    t.ok(p7.one('signin-with-password'), 'P7: back to the form');
+    t.notOk(
+      /\{\w+\}|undefined|EXECUTION_ERROR|doesn.t exist|not_found/i.test(after7),
+      'P7: no gap, no fault'
+    );
+    p7.unmount();
+    viaFront = null;
+    // That browser's own key, as the server holds it, counts for nothing.
+    t.equal(
+      (await viaPhone('/api/my-sign-in/waiting/sign-out', p7Token, 'POST'))
+        .status,
+      200,
+      'P7: the second browser signs itself out there too'
+    );
+    t.ok(
+      await refusedSoon('/api/my-sign-in/waiting', p7Token),
+      'P7: and counts for nothing after'
+    );
+    // P8: Oanh, confirmed, in at the phone; the page's own sign-out.
+    viaFront = front.url;
+    const p8 = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+    // Product/UX's S2: the way to the key stands right under Sign in,
+    // before the help; the password form stays first.
+    const form8 = flat(p8.one('signin-with-password'));
+    const at8 = (k: string) => form8.indexOf(words(k));
+    t.ok(
+      at8('signin.submit') >= 0 &&
+        at8('signin.submit') < at8('signin.password.useKey') &&
+        at8('signin.password.useKey') < at8('signin.password.session'),
+      `P8: Sign in, then Use a key, then the help (${form8.slice(0, 400)})`
+    );
+    t.equal(
+      p8.one('signin-use-key')?.props['data-variant'],
+      'secondary',
+      'P8: Use a key is a button, not a link'
+    );
+    typeIn(p8.one('signin-user'), 'Oanh Phone Sample');
+    typeIn(p8.one('signin-password'), PASSWORD);
+    await settle();
+    await (p8.one('signin-with-password')?.props.onSubmit as Any)?.({
+      preventDefault: () => undefined,
+    });
+    await until(() => Boolean(ses().session.token), 10_000);
+    const oanhToken = ses().session.token ?? '';
+    t.ok(
+      oanhToken,
+      `P8: in${oanhToken ? '' : ` (${flat(p8.root).slice(0, 300)})`}`
+    );
+    t.equal(
+      (await viaPhone('/api/approvals', oanhToken)).status,
+      200,
+      'P8: reads the approvals'
+    );
+    p8.unmount();
+    const { leave } =
+      require('../src/lib/leave') as typeof import('../src/lib/leave');
+    leave();
+    t.notOk(ses().session.token, 'P8: the page dropped its key');
+    t.ok(
+      await refusedSoon('/api/approvals', oanhToken),
+      'P8: the server ended that browser'
+    );
+    const again8 = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+    await settle(10);
+    const after8 = flat(again8.root);
+    say('phone', 'P8 in, signs out there', 'own screen', after8.slice(0, 1500));
+    t.ok(again8.one('signin-with-password'), 'P8: the sign-in form again');
+    again8.unmount();
+    viaFront = null;
+
+    // P9 and P10 (339177b3's S4): the first sign-in at the phone: the
+    // passphrase, their own password, the wait; the owner's Yes, or No.
+    const firstAtPhone = async (fullName: string) => {
+      const m = await call('POST', '/api/users', KEY, {
+        ...act,
+        kind: 'approver',
+        fullName,
+      });
+      viaFront = front.url;
+      const pg = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+      typeIn(pg.one('signin-user'), fullName);
+      typeIn(pg.one('signin-password'), String(m.json.passphrase));
+      await settle();
+      await (pg.one('signin-with-password')?.props.onSubmit as Any)?.({
+        preventDefault: () => undefined,
+      });
+      await until(() => Boolean(pg.one('signin-first')), 10_000);
+      const chose = flat(pg.one('signin-first'));
+      typeIn(pg.one('signin-own'), PASSWORD);
+      await settle();
+      await (pg.one('signin-first')?.props.onSubmit as Any)?.({
+        preventDefault: () => undefined,
+      });
+      await until(() => Boolean(pg.one('wait-for-owner')), 10_000);
+      const tap = await call('GET', `/api/users/${m.json.signIn}/tap`, KEY);
+      return {
+        pg,
+        signIn: String(m.json.signIn),
+        chose,
+        waiting: flat(pg.one('wait-for-owner')),
+        number: tap.json?.number,
+      };
+    };
+    const p9 = await firstAtPhone('Ha Phone Sample');
+    say(
+      'phone',
+      'P9 first sign-in: own password',
+      'own screen',
+      p9.chose.slice(0, 1500)
+    );
+    say(
+      'phone',
+      'P9 first sign-in: waits',
+      'own screen',
+      p9.waiting.slice(0, 1500)
+    );
+    t.ok(
+      p9.chose.includes('Ha Phone Sample'),
+      'P9: the passphrase fits; their own password next'
+    );
+    t.ok(
+      p9.number && p9.waiting.includes(String(p9.number)),
+      `P9: it waits, with the number (${p9.number})`
+    );
+    const yes9 = await call('POST', `/api/users/${p9.signIn}/tap-yes`, KEY, {
+      ...act,
+      number: p9.number,
+    });
+    t.equal(yes9.status, 200, 'P9: the owner said Yes');
+    await until(() => Boolean(ses().session.token), 15_000);
+    t.ok(ses().session.token, 'P9: and the page goes in by itself');
+    p9.pg.unmount();
+    ses().signOut();
+    const p10 = await firstAtPhone('Ba Phone Sample');
+    t.ok(p10.number, 'P10: it waits, with the number');
+    const no10 = await call('POST', `/api/users/${p10.signIn}/tap-no`, KEY, {
+      ...act,
+      number: p10.number,
+    });
+    t.equal(no10.status, 200, 'P10: the owner said No');
+    await until(() => Boolean(p10.pg.one('wait-ended')), 15_000);
+    const ended10 = flat(p10.pg.one('wait-for-owner'));
+    say(
+      'phone',
+      'P10 first sign-in: the owner said No',
+      'own screen',
+      ended10.slice(0, 1500)
+    );
+    t.ok(
+      p10.pg.one('wait-ended'),
+      `P10: the page says it ended (${ended10.slice(0, 160)})`
+    );
+    t.notOk(ses().session.token, 'P10: not in');
+    (p10.pg.one('wait-back')?.props.onClick as (() => void) | undefined)?.();
+    await until(() => Boolean(p10.pg.one('signin-with-password')), 10_000);
+    t.ok(p10.pg.one('signin-with-password'), 'P10: back to the form');
+    p10.pg.unmount();
+    viaFront = null;
+
+    // P6: the trial address: said before anything is typed; its button.
+    await address('http://localhost');
+    const trial = await phoneFront(
+      listener,
+      pair,
+      { origin: 'http://localhost', host: 'localhost' },
+      () => 'https'
+    );
+    fronts.push(trial);
+    g.window.location = { protocol: 'http:', hostname: 'localhost', hash: '' };
+    viaFront = trial.url;
+    const own = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
+    await until(() => Boolean(own.one('signin-trial-address')), 10_000);
+    await settle(10);
+    const said6 = flat(own.one('signin-trial-address'));
+    say('phone', 'P6 the trial address', 'own screen', said6 || flat(own.root));
+    t.ok(
+      fits(said6, 'signin.password.needsHttps'),
+      `P6: said before typing (${said6.slice(0, 200)})`
+    );
+    t.equal(own.one('signin-user'), null, 'P6: no password field');
+    (own.one('signin-use-key')?.props.onClick as (() => void) | undefined)?.();
+    await settle(10);
+    t.ok(own.one('signin'), 'P6: its button opens the key’s sign-in');
+    own.unmount();
+  } finally {
+    viaFront = null;
+    g.window.location = locationBefore;
+    ses().signOut();
+    for (const f of fronts) await f.close();
+    await closeCompany();
+  }
+});
 
 test('414 states: done', (t) => {
   for (const k of Object.keys(require.cache))

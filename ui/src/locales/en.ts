@@ -71,15 +71,22 @@ export default language({
     'signin.password.need': 'Type the password.',
     'signin.password.refused':
       'This name and password don’t fit. Check both, and try again.',
+    'signin.password.needsHttps':
+      'A password is taken only at an https address. This is the trial address: sign in with a passkey here, or ask the owner to set the https address.',
+    'signin.password.needsLine':
+      'The web server in front of Pacioli needs one more line before a password can be taken here: it has to set X-Forwarded-Proto to https. Whoever set up the web server can add it; the README says how. Passkeys and keys work as before.',
+    'signin.password.notHttps':
+      'This request didn’t come in over https, as the web server says it: no password is taken here.',
     'signin.password.wait':
       'Too many wrong tries, or too many at once. Try again in {n} s.',
     'signin.password.waitButton': 'Try again in {n} s',
+    'signin.password.waitPhone':
+      'Open the link in the browser you usually use, where you signed in here before: there others’ wrong tries don’t keep you waiting.',
     'signin.password.which':
       'Your name and password fit more than one company here. Which one?',
     'signin.password.another': 'Sign in as somebody else',
     'signin.password.session':
       'You stay signed in in this browser tab until you sign out or close it, and at most a day without using it.',
-    'signin.password.forgotten': 'Are you the owner, or do you have a key?',
     'signin.password.useKey': 'Use a key',
     'signin.password.usePassword': 'Use your name and password',
     'signin.password.anewWithKey':
@@ -379,6 +386,10 @@ export default language({
       'There was {count} wrong try with this name since the last sign-in.',
     'users.tries.other':
       'There were {count} wrong tries with this name since the last sign-in.',
+    'users.phoneTries.one':
+      'There was {count} wrong try with this name at the phone’s approval address, from a browser not used there before. A new phone may then have to wait before it signs in; the browser they usually use there doesn’t.',
+    'users.phoneTries.other':
+      'There were {count} wrong tries with this name at the phone’s approval address, from browsers not used there before. A new phone may then have to wait before it signs in; the browser they usually use there doesn’t.',
     'users.home.title.one': '{count} first sign-in to look at',
     'users.home.title.other': '{count} first sign-ins to look at',
     'ownerAccount.title': 'Your name and password',

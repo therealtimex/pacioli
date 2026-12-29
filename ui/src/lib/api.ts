@@ -176,7 +176,9 @@ export function createApi(
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
-        credentials: 'omit',
+        // Issue 414 U3.2a: the sign-in alone keeps the phone address's mark
+        // of a known browser; every other call sends no cookie.
+        credentials: path === 'api/sign-in' ? 'same-origin' : 'omit',
       });
     } catch (err) {
       throw new ApiError(

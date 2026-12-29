@@ -21,6 +21,8 @@ import {
   noteSeen,
   setSignInsMemory,
   triesFor,
+  triesShown,
+  takeTryBack,
   unknownNamesTried,
   waitFor,
 } from '../signInsBeside';
@@ -70,6 +72,56 @@ test('414: wrong tries: five are free, then a wait that grows to a minute', (t) 
   countTry('lan', true, now);
   countTry('minh', true, now + 25 * HOUR);
   t.equal(triesFor('lan'), 0, 'after a day it starts again');
+  t.end();
+});
+
+test('414 U3.2a: Users forgets a count after a day; a try taken back leaves the time', (t) => {
+  place();
+  countTry('lan', true, NOW);
+  countTry('lan', true, NOW + HOUR);
+  t.equal(triesShown('lan', NOW + 2 * HOUR), 2, 'shown within the day');
+  t.equal(triesShown('lan', NOW + HOUR + 24 * HOUR + 1), 0, 'not after it');
+  t.equal(triesFor('lan'), 2, 'until the next try, the count itself stays');
+  // core-dev's S2: a right try for another company, and a guess here while
+  // it is checked. Taken back, it leaves the count and the wait of the
+  // guesses alone, never less.
+  place();
+  for (let i = 0; i < 4; i++) countTry('lan', false, NOW + i);
+  countTry('lan', false, NOW + 20 * HOUR); // right in the other company
+  countTry('lan', false, NOW + 20 * HOUR + 50); // a guess, meanwhile
+  takeTryBack('lan');
+  t.equal(triesFor('lan'), 5, 'the guesses alone: five');
+  t.equal(
+    waitFor('lan', NOW + 20 * HOUR + 60),
+    2000 - 10,
+    'and their wait, from the last guess'
+  );
+  t.equal(
+    triesShown('lan', NOW + 44 * HOUR + 40),
+    5,
+    'shown a day from the last guess'
+  );
+  t.end();
+});
+
+test('414 U3.2a: a right try for the other company never shortens the day (339177b3)', (t) => {
+  place();
+  // As the door does: a try is checked only if the name doesn't wait then,
+  // and is counted before it is checked.
+  let checked = 0;
+  const guess = (now: number) => {
+    if (waitFor('lan', now) > 0) return;
+    countTry('lan', false, now);
+    checked++;
+  };
+  for (let i = 0; i < 3; i++) guess(NOW);
+  const later = NOW + 23 * HOUR + 57 * 60_000;
+  countTry('lan', false, later); // right in the other company, in flight
+  guess(later);
+  takeTryBack('lan');
+  for (let i = 0; i < 6; i++) guess(later + 10 * 60_000); // six at once
+  t.equal(checked, 5, 'three, one, and then one of the six');
+  t.equal(triesFor('lan'), 5, 'and the count holds them all');
   t.end();
 });
 

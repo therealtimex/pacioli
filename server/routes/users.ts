@@ -51,6 +51,7 @@ import { HttpError, RouteContext, Router } from '../http';
 import { companyCard, ownerName } from '../lastRead';
 import type { ApproverAct } from '../cashiers';
 import { bearerIn, notePasswordGiven } from '../ownerPasswordMay';
+import { companiesReached, phoneDoor } from '../phoneDoor';
 import {
   confirmApprover,
   endOldKey,
@@ -147,14 +148,23 @@ export function register(router: Router) {
       const body = bodyOf(ctx);
       onlyKnown(body, ['name', 'password', 'company', 'newPassword']);
       const { name, password, company, newPassword } = body;
-      return {
-        body: await signInWithPassword(companies(), {
-          name,
-          password,
-          company,
-          newPassword,
-        }),
-      };
+      const input = { name, password, company, newPassword };
+      if (!ctx.device)
+        return { body: await signInWithPassword(companies(), input) };
+      // Issue 414 U3.2a: at the phone address, which asked its rule before
+      // the body (server/phoneDoor.ts): approvers only, counted apart.
+      const phone = phoneDoor(ctx.req);
+      const signedIn = await signInWithPassword(
+        phone.companies,
+        input,
+        Date.now(),
+        phone.door
+      );
+      if ('token' in signedIn) {
+        const cookie = await phone.markFor(signedIn);
+        if (cookie) ctx.res.setHeader('set-cookie', cookie);
+      }
+      return { body: signedIn };
     }),
     // fromHere: before anything is counted, a page of another address may not.
     { ...SMALL, noCompany: true, concurrent: true, fromHere: true }
@@ -165,7 +175,10 @@ export function register(router: Router) {
   router.get(
     '/api/my-sign-in/waiting',
     answer(async (ctx) => ({
-      body: await myWait(companies(), bearerOf(ctx.req.headers)),
+      body: await myWait(
+        ctx.device ? companiesReached(ctx.req) : companies(),
+        bearerOf(ctx.req.headers)
+      ),
     })),
     { ...SMALL, noCompany: true, concurrent: true }
   );
@@ -175,7 +188,10 @@ export function register(router: Router) {
     answer(async (ctx) => {
       onlyKnown(bodyOf(ctx), []);
       return {
-        body: await signOutWaiting(companies(), bearerOf(ctx.req.headers)),
+        body: await signOutWaiting(
+          ctx.device ? companiesReached(ctx.req) : companies(),
+          bearerOf(ctx.req.headers)
+        ),
       };
     }),
     { ...SMALL, noCompany: true }

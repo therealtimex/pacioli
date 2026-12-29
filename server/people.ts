@@ -51,7 +51,8 @@ import {
   keepEndedKey,
   keepLapsing,
   keepEndedPassword,
-  triesFor,
+  strangersAtPhone,
+  triesShown,
 } from '../agent-tools/signInsBeside';
 import {
   accountOf,
@@ -864,6 +865,11 @@ export interface UserView {
   /** The owner said that they saw it. */
   isSeen: boolean;
   wrongTries: number;
+  /**
+   * Issue 414 U3.2a (339177b3's S3): wrong tries at the phone address by
+   * browsers it doesn't know for them, which may keep a new phone waiting.
+   */
+  phoneTries: number;
   /** Signed in now; `openApprovals`: approved there, not posted yet. */
   browsers: OpenBrowser[];
   /**
@@ -952,7 +958,12 @@ export async function listUsers(
       openApprovals,
       keyApprovals: openApprovals.filter((id) => !inBrowsers.has(id)),
       isSeen: !!account?.confirmedAt,
-      wrongTries: account ? triesFor(nameCode(key, p.name)) : 0,
+      wrongTries: account ? triesShown(nameCode(key, p.name), now) : 0,
+      // Approvers only: nobody else signs in at the phone address.
+      phoneTries:
+        account && p.kind === 'approver'
+          ? triesShown(strangersAtPhone(nameCode(key, p.name)), now)
+          : 0,
       browsers: signedIn.map(({ row, seenAt }) => ({
         id: String(row.name),
         madeAt: isoOf(row.madeAt) ?? '',

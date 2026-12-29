@@ -165,6 +165,12 @@ const signedOut = computed(() => props.user.signedOut ?? []);
       data-test="user-tries"
       >{{ tn('users.tries', user.wrongTries) }}</Notice
     >
+    <Notice
+      v-if="user.kind === 'approver' && (user.phoneTries ?? 0) > 0"
+      level="attention"
+      data-test="user-phone-tries"
+      >{{ tn('users.phoneTries', user.phoneTries ?? 0) }}</Notice
+    >
     <ul v-if="user.browsers.length" class="space-y-2">
       <li
         v-for="b in user.browsers"

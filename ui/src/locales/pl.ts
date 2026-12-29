@@ -79,15 +79,22 @@ export default language({
     'signin.password.need': 'Wpisz hasło.',
     'signin.password.refused':
       'To nazwisko i hasło do siebie nie pasują. Sprawdź jedno i drugie i spróbuj ponownie.',
+    'signin.password.needsHttps':
+      'Hasło jest przyjmowane tylko pod adresem https. To jest adres próbny: zaloguj się tu kluczem dostępu (passkey) albo poproś właściciela o ustawienie adresu https.',
+    'signin.password.needsLine':
+      'Serwer WWW przed Pacioli potrzebuje jeszcze jednego wiersza, zanim będzie tu można przyjąć hasło: musi ustawiać X-Forwarded-Proto na https. Może go dodać ten, kto skonfigurował serwer WWW; README mówi jak. Klucze dostępu (passkey) i klucze działają jak dotąd.',
+    'signin.password.notHttps':
+      'Według serwera WWW to żądanie nie przyszło przez https: hasło nie jest tu przyjmowane.',
     'signin.password.wait':
       'Zbyt wiele błędnych prób albo zbyt wiele naraz. Spróbuj ponownie za {n} s.',
+    'signin.password.waitPhone':
+      'Otwórz link w przeglądarce, której zwykle używasz i w której już się tu logowano: tam cudze błędne próby nie każą czekać.',
     'signin.password.waitButton': 'Spróbuj ponownie za {n} s',
     'signin.password.which':
       'Twoje nazwisko i hasło pasują tu do więcej niż jednej firmy. Do której?',
     'signin.password.another': 'Zaloguj się jako ktoś inny',
     'signin.password.session':
       'Pozostajesz zalogowany/a w tej karcie przeglądarki do wylogowania lub zamknięcia karty, najwyżej dobę bez korzystania z niej.',
-    'signin.password.forgotten': 'Jesteś właścicielem albo masz klucz?',
     'signin.password.useKey': 'Użyj klucza',
     'signin.password.usePassword': 'Użyj nazwiska i hasła',
     'signin.password.anewWithKey':
@@ -409,6 +416,14 @@ export default language({
       '{count} błędnych prób z tym nazwiskiem od ostatniego logowania.',
     'users.tries.other':
       '{count} błędnej próby z tym nazwiskiem od ostatniego logowania.',
+    'users.phoneTries.one':
+      '{count} błędna próba z tym nazwiskiem pod adresem zatwierdzania na telefonie, z przeglądarki wcześniej tam nieużywanej. Nowy telefon może wtedy musieć poczekać, zanim się zaloguje; przeglądarka, której ta osoba zwykle tam używa, nie musi.',
+    'users.phoneTries.few':
+      '{count} błędne próby z tym nazwiskiem pod adresem zatwierdzania na telefonie, z przeglądarek wcześniej tam nieużywanych. Nowy telefon może wtedy musieć poczekać, zanim się zaloguje; przeglądarka, której ta osoba zwykle tam używa, nie musi.',
+    'users.phoneTries.many':
+      '{count} błędnych prób z tym nazwiskiem pod adresem zatwierdzania na telefonie, z przeglądarek wcześniej tam nieużywanych. Nowy telefon może wtedy musieć poczekać, zanim się zaloguje; przeglądarka, której ta osoba zwykle tam używa, nie musi.',
+    'users.phoneTries.other':
+      '{count} błędnej próby z tym nazwiskiem pod adresem zatwierdzania na telefonie, z przeglądarek wcześniej tam nieużywanych. Nowy telefon może wtedy musieć poczekać, zanim się zaloguje; przeglądarka, której ta osoba zwykle tam używa, nie musi.',
     'users.home.title.one': '{count} pierwsze logowanie do obejrzenia',
     'users.home.title.few': '{count} pierwsze logowania do obejrzenia',
     'users.home.title.many': '{count} pierwszych logowań do obejrzenia',
