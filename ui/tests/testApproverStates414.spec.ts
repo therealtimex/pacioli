@@ -25,6 +25,7 @@ import {
   mountPage,
   settle,
   textOf,
+  waitFor,
 } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -77,13 +78,42 @@ const ses = () =>
 const realFetch = globalThis.fetch;
 /** U3.2a: the phone's web server, when the page is at the phone address. */
 let viaFront: string | null = null;
-globalThis.fetch = ((u: Any, init?: Any) =>
-  realFetch(
-    typeof u === 'string' && !/^https?:/.test(u)
-      ? `${viaFront ?? running!.url}/${u.replace(/^\//, '')}`
-      : u,
-    init
-  )) as typeof fetch;
+/** The pages' own requests that aren't answered yet, body and all. */
+let pageAsks = 0;
+globalThis.fetch = (async (u: Any, init?: Any) => {
+  if (typeof u !== 'string' || /^https?:/.test(u)) return realFetch(u, init);
+  pageAsks++;
+  try {
+    const res = await realFetch(
+      `${viaFront ?? running!.url}/${u.replace(/^\//, '')}`,
+      init
+    );
+    // Its body is here too before it counts as answered.
+    await res
+      .clone()
+      .arrayBuffer()
+      .catch(() => undefined);
+    return res;
+  } finally {
+    pageAsks--;
+  }
+}) as typeof fetch;
+
+/**
+ * Until the page's own requests are answered and it has drawn them: by the
+ * clock, not by a number of turns. On the macOS runner ten turns ran out
+ * before the Users page drew a person (v0.4.83, "K3 ... user-browser-end
+ * gets somewhere ((not there))"), as sfc.ts says of other pages. A page may
+ * ask again once an answer is in, so until it stays quiet.
+ */
+async function quiet() {
+  for (let i = 0; i < 5; i++) {
+    await settle(2);
+    await waitFor(() => pageAsks === 0);
+    await settle(10);
+    if (pageAsks === 0) return;
+  }
+}
 const fakeRouter = {
   push: async () => undefined,
   replace: async () => undefined,
@@ -510,8 +540,8 @@ async function later<T>(ms: number, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Real HTTP takes more than a few turns: until it shows, at most 3 s. */
-async function until(cond: () => boolean, ms = 3000) {
+/** Real HTTP takes more than a few turns: until it shows, by the clock. */
+async function until(cond: () => boolean, ms = 10_000) {
   const end = Date.now() + ms;
   while (!cond() && Date.now() < end) {
     await new Promise((r) => setTimeout(r, 20));
@@ -547,7 +577,7 @@ async function mount(
       'lib/build': { checkBuild: async () => false },
     } as Any,
   });
-  await settle(10);
+  await quiet();
   return page;
 }
 const said: string[] = [];
@@ -718,7 +748,7 @@ async function look(mode: string, state: string, w: Who): Promise<Offer[]> {
   await (own.one('signin-with-password')?.props.onSubmit as Any)?.({
     preventDefault: () => undefined,
   });
-  await settle(10);
+  await quiet();
   const screen =
     own.one('wait-for-owner') ??
     own.one('wait-ended') ??
@@ -800,7 +830,7 @@ async function press(mode: string, state: string, w: Who, o: Offer) {
         for (const f of [r?.props.onInput].flat())
           if (typeof f === 'function') f({ target: { value: 'synthetic' } });
         await (n.one('users-asked-yes')?.props.onClick as Any)?.();
-        await settle(10);
+        await quiet();
         what += ` -> ${flat(
           n.one('users-notice') ??
             n.one('users-asked-error') ??
@@ -832,14 +862,14 @@ async function press(mode: string, state: string, w: Who, o: Offer) {
       for (const f of [r?.props.onInput].flat())
         if (typeof f === 'function') f({ target: { value: 'synthetic' } });
       await (pg.one('users-asked-yes')?.props.onClick as Any)?.();
-      await settle(10);
+      await quiet();
     }
     // End with something approved there asks first (the Lead's V4 rule).
     const endAsk = pg.one('users-end-asked');
     if (endAsk) {
       what = `asks: ${flat(endAsk).slice(0, 300)}`;
       await (pg.one('users-end-yes')?.props.onClick as Any)?.();
-      await settle(10);
+      await quiet();
     }
     // The long key (the Lead's V1): the keys' list's own question, answered.
     const keyAsk = pg.one('credentials-revoke-confirm');
@@ -855,7 +885,7 @@ async function press(mode: string, state: string, w: Who, o: Offer) {
         if (typeof f === 'function') f('synthetic');
       await settle();
       await (pg.one('credentials-revoke-send')?.props.onClick as Any)?.();
-      await settle(10);
+      await quiet();
       what += ` -> ${flat(pg.one('credentials-revoke-error')).slice(0, 200)}${
         pg.one('credentials-made-once') ? '[a key shown once]' : ''
       }`;
@@ -1773,7 +1803,7 @@ test('414 states: the own screen at the phone address (U3.2a), passkeys off', as
           ),
         10_000
       );
-      await settle(10);
+      await quiet();
       const text = `${ses().session.token ? '(in) ' : ''}${flat(own.root)}`;
       say('phone', state, 'own screen', text.slice(0, 1500));
       own.unmount();
@@ -1990,7 +2020,7 @@ test('414 states: the own screen at the phone address (U3.2a), passkeys off', as
       'P8: the server ended that browser'
     );
     const again8 = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
-    await settle(10);
+    await quiet();
     const after8 = flat(again8.root);
     say('phone', 'P8 in, signs out there', 'own screen', after8.slice(0, 1500));
     t.ok(again8.one('signin-with-password'), 'P8: the sign-in form again');
@@ -2099,7 +2129,7 @@ test('414 states: the own screen at the phone address (U3.2a), passkeys off', as
     viaFront = trial.url;
     const own = await mount('pages/SignIn.vue', '/signin', {}, 'nobody');
     await until(() => Boolean(own.one('signin-trial-address')), 10_000);
-    await settle(10);
+    await quiet();
     const said6 = flat(own.one('signin-trial-address'));
     say('phone', 'P6 the trial address', 'own screen', said6 || flat(own.root));
     t.ok(
@@ -2108,7 +2138,7 @@ test('414 states: the own screen at the phone address (U3.2a), passkeys off', as
     );
     t.equal(own.one('signin-user'), null, 'P6: no password field');
     (own.one('signin-use-key')?.props.onClick as (() => void) | undefined)?.();
-    await settle(10);
+    await quiet();
     t.ok(own.one('signin'), 'P6: its button opens the key’s sign-in');
     own.unmount();
   } finally {
