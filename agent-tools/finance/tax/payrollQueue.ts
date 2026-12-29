@@ -552,7 +552,7 @@ export async function payrollQueue(
       // Before the form that Pacioli has, its return can't ask for the day.
       const how =
         listed < quarterOf(PIT_RETURN_FORM_FROM.slice(0, 7))
-          ? `Pacioli makes no return for ${listed}. Compare the day of payment on the bank slip with the return as it was filed, and ask the accountant.`
+          ? `Pacioli makes no return for ${listed}. Compare the day of payment on the bank slip or cash voucher with the return as it was filed, and ask the accountant.`
           : 'Go by the return, which asks for the day.';
       say(
         o,

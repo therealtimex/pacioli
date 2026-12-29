@@ -1724,9 +1724,9 @@ export default language({
     'vatReturn.beforeDirectWhy':
       'Tak jak rozumiemy przepisy, należą do tej deklaracji: pozycje ich stawki byłyby wyższe o te kwoty, a przez to wyższy podatek w [40] albo niższa nadwyżka w [43]. Nie ma ich żadna inna deklaracja 01/GTGT. Jeśli ta deklaracja jest już złożona, zapytaj o uzupełniającą. Jeśli księgowy ujmie je w tej deklaracji, nie mogą być w 04/GTGT, bo byłyby opodatkowane dwa razy.',
     'vatReturn.saidAfterDirect':
-      'Twój agent podał dzień dostawy po przejściu na metodę bezpośrednią {since}: {names}. Jeśli to się zgadza, nie trzeba nic robić.',
+      'Według Twojego agenta dostawa nastąpiła już po przejściu na metodę bezpośrednią {since}: {names}. Jeśli to się zgadza, nie trzeba nic robić.',
     'vatReturn.saidAfterDirectMany':
-      'Twój agent podał dni dostawy po przejściu na metodę bezpośrednią {since}. Liczba sprzedaży: {count}. Jeśli dni się zgadzają, nie trzeba nic robić.',
+      'Według Twojego agenta dostawa nastąpiła już po przejściu na metodę bezpośrednią {since}. Liczba sprzedaży: {count}. Jeśli dni się zgadzają, nie trzeba nic robić.',
     'vatReturn.maybeBeforeDirect':
       'Czy coś z tego dostarczono przed przejściem na metodę bezpośrednią {since}? {names}. VAT wynosi razem {vat}. Jeśli tak, zapytaj księgowego przed złożeniem.',
     'vatReturn.maybeBeforeDirectMany':

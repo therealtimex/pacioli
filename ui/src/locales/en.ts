@@ -1556,9 +1556,9 @@ export default language({
     'vatReturn.beforeDirectWhy':
       'As we read the law, they belong on this return: the lines of their rate would be higher by these amounts, and with them the tax in [40], or the credit in [43] lower. No other 01/GTGT has them. If you have filed this return already, ask about a supplementary one. If your accountant puts them on this return, they must stay out of 04/GTGT, or they are taxed twice.',
     'vatReturn.saidAfterDirect':
-      'Your agent gave a day of delivery after the change to the direct method on {since}: {names}. If that is right, there is nothing to do.',
+      'By your agent’s word, these were delivered after the change to the direct method on {since}: {names}. If that is right, there is nothing to do.',
     'vatReturn.saidAfterDirectMany':
-      'Your agent gave a day of delivery after the change to the direct method on {since} for {count} sales. If the days are right, there is nothing to do.',
+      'By your agent’s word, {count} sales were delivered after the change to the direct method on {since}. If the days are right, there is nothing to do.',
     'vatReturn.maybeBeforeDirect':
       'Were any of these delivered before you changed to the direct method on {since}? {names}. They have {vat} of VAT together. If any were, ask your accountant before you file.',
     'vatReturn.maybeBeforeDirectMany':
