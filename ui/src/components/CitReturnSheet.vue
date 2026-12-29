@@ -151,6 +151,13 @@ const earlierLosses = computed(() => {
     ? [i.words, ...(i.rules ?? [])].map((w) => wordsIn(w, session.lang))
     : [];
 });
+/** Issue 277: beside this year's loss, when the year may be exempt. */
+const lossRules = computed(() => {
+  const i = props.ret.issues.find((x) => x.code === 'CIT_LOSS_YEAR') as
+    | { rules?: Words3[] }
+    | undefined;
+  return (i?.rules ?? []).map((w) => wordsIn(w, session.lang)).join(' ');
+});
 /** Issue 301: bills with a part in another year's costs, said above. */
 const lateBills = computed(
   () =>
@@ -302,6 +309,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     </p>
     <p v-if="ret.loss" class="text-sm" data-test="cit-return-loss">
       {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
+      <template v-if="lossRules">{{ lossRules }}</template>
     </p>
 
     <Notice

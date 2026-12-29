@@ -63,3 +63,29 @@ test('277: the losses are said once, with the result', async (t) => {
   }
   t.end();
 });
+
+test('277: a loss year says more only when it may be exempt', async (t) => {
+  const before = session.lang;
+  const rule = { en: 'If (en).', vi: 'Nếu (vi).', pl: 'Jeśli (pl).' };
+  const lossOf = async (rules?: unknown[]) => {
+    const page = await mount({
+      ret: {
+        ...CIT_RETURN_PAYABLE,
+        loss: '40000000.00',
+        issues: [{ code: 'CIT_LOSS_YEAR', message: 'for the agent', rules }],
+      },
+    });
+    const words = textOf(page.one('cit-return-loss')!).trim();
+    page.unmount();
+    return words;
+  };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const plain = await lossOf([]);
+    t.ok(plain.includes('[C2]'), `${lang}: asks about exempt income`);
+    t.equal(await lossOf(), plain, 'an older answer has no rules');
+    t.equal(await lossOf([rule]), `${plain} ${rule[lang]}`);
+  }
+  session.lang = before;
+  t.end();
+});

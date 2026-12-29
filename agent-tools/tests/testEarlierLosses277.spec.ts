@@ -76,6 +76,8 @@ const said = async (year: number) => {
   };
 };
 const BANK = '1121-02';
+const IF_EXEMPT =
+  'If this year is exempt from the tax, this may not hold: ask your accountant before you use it.';
 
 test('setup: the approver token', (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -110,16 +112,18 @@ test('a loss in the five years before, and not one from longer ago', async (t) =
   t.deepEqual(
     found.rules.map((w: Any) => w.en),
     [
-      'The amount isn’t yours to choose. Every year has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
+      'The amount isn’t yours to choose. Each year with a profit has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
       'Did you file a loss for 2021? This is the last return that can use it. What is left of it after that is gone.',
-      'Did one of the years since the loss have a profit, and did its return take off less than it could? That part belongs to that year, not to this return. Ask your accountant to correct that year’s return first.',
-    ]
+      'Did the return of a year after the loss show a profit, and take off less than it could? That part belongs to that year, not to this return. Ask your accountant about correcting that year’s return before you file this one.',
+      IF_EXEMPT,
+    ],
+    'the last: nothing booked in 2025, so the year may be exempt'
   );
   for (const lang of ['en', 'vi', 'pl']) {
     const lines = found.rules.map((w: Any) => w[lang]);
     t.deepEqual(
       lines.map((w: string) => w.includes('2021')),
-      [false, true, false],
+      [false, true, false, false],
       `${lang}: the oldest year of the five, once`
     );
     t.notOk(/\{\w+\}/.test(lines.join('')), `${lang}: every place filled`);
@@ -177,6 +181,13 @@ test('a larger profit since: no balance, and the years are named', async (t) => 
     ],
     'closed or not; before tax, so 2025 is no loss'
   );
+});
+
+test('no word of an exempt year when the year before is above the limit', async (t) => {
+  await post([await pair('2025-06-10', BANK, '5113-05', '2000000000')]);
+  const { found } = await said(2026);
+  t.equal(found.rules.length, 3);
+  t.notOk(found.message.includes(IF_EXEMPT), found.message);
 });
 
 test('a loss this year: nothing to take off', async (t) => {

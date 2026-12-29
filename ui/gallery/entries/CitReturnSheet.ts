@@ -136,19 +136,44 @@ const EARLIER_LOSSES: CitReturn = {
       },
       rules: [
         {
-          en: 'The amount isn’t yours to choose. Every year has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
-          vi: 'Doanh nghiệp không tự chọn số lỗ được chuyển. Mỗi năm phải chuyển hết số lỗ mà thu nhập năm đó cho phép, tối đa 5 năm kể từ năm sau năm phát sinh lỗ. Thông thường, lỗ của năm cũ nhất được chuyển trước.',
-          pl: 'Kwoty nie wybiera się dowolnie. W każdym roku trzeba odliczyć tyle, na ile pozwala dochód, najdłużej przez pięć lat po roku straty. Zwykle najpierw odlicza się najstarszą stratę.',
+          en: 'The amount isn’t yours to choose. Each year with a profit has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
+          vi: 'Doanh nghiệp không tự chọn số lỗ được chuyển. Mỗi năm có lãi phải chuyển hết số lỗ mà thu nhập năm đó cho phép, tối đa 5 năm kể từ năm sau năm phát sinh lỗ. Thông thường, lỗ của năm cũ nhất được chuyển trước.',
+          pl: 'Kwoty nie wybiera się dowolnie. W każdym roku z zyskiem trzeba odliczyć tyle, na ile pozwala dochód, najdłużej przez pięć lat po roku straty. Zwykle najpierw odlicza się najstarszą stratę.',
         },
         {
           en: 'Did you file a loss for 2021? This is the last return that can use it. What is left of it after that is gone.',
-          vi: 'Bạn đã quyết toán lỗ cho năm 2021? Đây là tờ khai cuối cùng được chuyển khoản lỗ đó. Phần còn lại sau tờ khai này không được chuyển nữa.',
+          vi: 'Tờ khai quyết toán năm 2021 có lỗ không? Đây là tờ khai cuối cùng được chuyển khoản lỗ đó. Phần còn lại sau tờ khai này không được chuyển nữa.',
           pl: 'Czy zeznanie za 2021 rok wykazało stratę? To ostatnia deklaracja, w której można ją odliczyć. To, co z niej potem zostanie, przepada.',
         },
         {
-          en: 'Did one of the years since the loss have a profit, and did its return take off less than it could? That part belongs to that year, not to this return. Ask your accountant to correct that year’s return first.',
-          vi: 'Từ sau năm lỗ, có năm nào có lãi mà tờ khai chuyển lỗ ít hơn mức được chuyển không? Phần đó thuộc về năm ấy, không thuộc tờ khai này. Hãy nhờ kế toán khai bổ sung tờ khai của năm ấy trước.',
-          pl: 'Czy któryś rok po stracie był z zyskiem, a w zeznaniu odliczono mniej, niż było można? Ta część należy do tamtego roku, a nie do tej deklaracji. Najpierw poproś księgowego o korektę zeznania za tamten rok.',
+          en: 'Did the return of a year after the loss show a profit, and take off less than it could? That part belongs to that year, not to this return. Ask your accountant about correcting that year’s return before you file this one.',
+          vi: 'Sau năm lỗ, có tờ khai quyết toán năm nào có lãi mà chuyển lỗ ít hơn mức được chuyển không? Phần đó thuộc về năm ấy, không thuộc tờ khai này. Trước khi nộp tờ khai này, hãy hỏi kế toán về việc khai bổ sung cho năm ấy.',
+          pl: 'Czy deklaracja za któryś rok po stracie wykazała zysk, a odliczono w niej mniej, niż było można? Ta część należy do tamtego roku, a nie do tej deklaracji. Zanim złożysz tę deklarację, zapytaj księgowego o korektę tamtej.',
+        },
+      ],
+    },
+  ],
+};
+
+/** Issue 277: a loss this year, and the return warns of the exemption. */
+const LOSS_YEAR: CitReturn = {
+  ...CIT_RETURN_PAYABLE,
+  indicators: CIT_RETURN_PAYABLE.indicators.map((i) => {
+    if (['A1', 'B13', 'B14', 'C1'].includes(i.id))
+      return { ...i, value: '-40000000.00' };
+    return /^[A-Z]\d*$/.test(i.id) ? { ...i, value: '0.00' } : i;
+  }),
+  loss: '40000000.00',
+  result: { kind: 'settled', amount: '0.00' },
+  issues: [
+    {
+      code: 'CIT_LOSS_YEAR',
+      message: '',
+      rules: [
+        {
+          en: 'If this year is exempt from the tax, this may not hold: ask your accountant before you use it.',
+          vi: 'Nếu năm nay được miễn thuế, những điều trên có thể không áp dụng: hãy hỏi kế toán trước khi dùng.',
+          pl: 'Jeśli ten rok jest zwolniony z podatku, może to nie obowiązywać: najpierw zapytaj księgowego.',
         },
       ],
     },
@@ -180,6 +205,12 @@ export default defineEntry({
       kind: 'other',
       label: 'A loss of earlier years in the books',
       render: () => sheet(EARLIER_LOSSES),
+    },
+    {
+      id: 'loss-year',
+      kind: 'other',
+      label: 'A loss this year; the year may be exempt from the tax',
+      render: () => sheet(LOSS_YEAR),
     },
     {
       id: 'came-back',

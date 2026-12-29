@@ -32,7 +32,7 @@
  */
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
-import { earlierLosses } from '../earlierLosses';
+import { earlierLosses, LOSSES_IF_EXEMPT } from '../earlierLosses';
 import { costNotByBank } from '../notByBank';
 import { AgentToolError } from '../errors';
 import { joinWords, lateBills } from '../lateBills';
@@ -652,13 +652,22 @@ export const getCitReturnTool: ReadTool = {
             '; '
           )}. The next year's figures have it. If the tax never reached the tax office, ask your accountant whether this return needs a correction.`,
       });
+    // Issue 277: the return warns that the year may be exempt from the tax.
+    const ifExempt = (
+      quarters as { issues: Record<string, unknown>[] }
+    ).issues.some((i) => /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(i.code)))
+      ? [LOSSES_IF_EXEMPT]
+      : [];
     if (b13 < ZERO)
       issues.push({
         code: 'CIT_LOSS_YEAR',
         loss: money(-b13),
+        rules: ifExempt,
         message: `The year’s taxable result is a loss of ${money(
           -b13
-        )} đồng: no tax (C4 = 0); the loss goes to 03-2 in the following years, five at most. Exempt income of the year ([C2]) isn’t in it: with some, the loss to carry is larger.`,
+        )} đồng: no tax (C4 = 0); the loss goes to 03-2 in the following years, five at most. Exempt income of the year ([C2]) is counted as taxable, as the books don’t tell it: with some, the loss to carry is larger. ${ifExempt
+          .map((w) => w.en)
+          .join('')}`.trim(),
       });
     // Issue 277: the books show losses of earlier years; none is taken off.
     const losses = b13 > ZERO ? await earlierLosses(fyo, y) : null;
@@ -666,7 +675,10 @@ export const getCitReturnTool: ReadTool = {
       issues.push({
         code: 'CIT_EARLIER_LOSSES',
         ...losses,
-        message: [losses.words, ...losses.rules].map((w) => w.en).join(' '),
+        rules: [...losses.rules, ...ifExempt],
+        message: [losses.words, ...losses.rules, ...ifExempt]
+          .map((w) => w.en)
+          .join(' '),
       });
     // From get_cit_quarters: the ledger's, Q1's and (lead r185 item 3)
     // Decree 141/2026's, a note only.

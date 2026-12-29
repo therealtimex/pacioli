@@ -275,6 +275,16 @@ test('2027: a loss year; 2028: an overpayment carried in (G1)', async (t) => {
     r.issues.some((i: Any) => i.code === 'CIT_LOSS_YEAR'),
     'CIT_LOSS_YEAR'
   );
+  // Issue 277: one sentence more only while the year may be exempt.
+  const warned = (x: Any) =>
+    x.issues.some((i: Any) =>
+      ['CIT_MAY_BE_EXEMPT', 'CIT_EXEMPTION_CHECK'].includes(i.code)
+    );
+  const lossOf = (x: Any) =>
+    x.issues.find((i: Any) => i.code === 'CIT_LOSS_YEAR');
+  t.ok(warned(r), 'the year before had at most 1 billion');
+  t.equal(lossOf(r).rules.length, 1);
+  t.ok(lossOf(r).message.endsWith(lossOf(r).rules[0].en), 'the agent too');
   t.deepEqual(
     [v.G2, r.result],
     ['5000000.00', { kind: 'overpaid', amount: '5000000.00' }],
