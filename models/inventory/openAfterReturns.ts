@@ -397,7 +397,8 @@ export async function leftAfterReturns(
       date: day(r),
       party: String(r.party ?? ''),
       items: [...new Set(items.map((key) => key.split('\u0000')[0]))].sort(),
-      documents: papers.slice(1),
+      // An entry can name any of its deliveries.
+      documents: [...papers.slice(1), ...others],
       amount,
       withGoods: amount,
       isToCome,
