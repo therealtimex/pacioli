@@ -164,9 +164,7 @@ for (const [country, method, seed] of SETS)
         const said =
           papers.open +
           named(list.notes) -
-          list.backs.reduce((a, b) => a + b.amount.float, 0) -
-          // Issue 425: Month end asks about these instead.
-          [...list.before.values()].reduce((a, n) => a + n, 0);
+          list.backs.reduce((a, b) => a + b.amount.float, 0);
         const worth =
           came.reduce((a, n, k) => a + (n - sent[k]) * PRICES[k], 0) +
           papers.moved;
