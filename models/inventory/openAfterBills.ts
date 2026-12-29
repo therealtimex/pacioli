@@ -15,6 +15,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
+import { byFamily } from './leftInFamilies';
 import {
   countGoods,
   leftAfterReturns,
@@ -52,13 +53,14 @@ export async function leftByDocuments(
   toDate: string
 ): Promise<LeftOpen[]> {
   const all = await leftAfterReturns(fyo, toDate);
-  if (all.every((x) => x.amount)) return all;
+  if (all.every((x) => x.amount)) return byFamily(fyo, toDate, all);
   const bills = await leftAfterBills(fyo, toDate);
-  return all.map((x) => {
+  const out = all.map((x) => {
     const its = bills.find((b) => b.receipt === x.receipt);
     if (x.amount || x.isToCome || !its) return x;
     return { ...x, amount: its.amount, withGoods: its.withGoods };
   });
+  return byFamily(fyo, toDate, out);
 }
 
 async function leftAfterBills(fyo: Fyo, toDate: string): Promise<AfterBills[]> {
