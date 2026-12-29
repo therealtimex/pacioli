@@ -1,0 +1,59 @@
+name: Named specs
+
+# Some spec files, once, on one of GitHub's Ubuntu machines: started by hand,
+# with their names. For the new and changed specs of a release, before its tag:
+# a test can pass elsewhere and fail on these machines.
+# It takes no part in a release (.github/release-runs.json): the tag's runs do.
+# The names go through the environment, never into a command, and
+# scripts/namedSpecs.js takes only spec files that the commit has.
+# To read only: no secrets, and nothing is kept or published.
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: 'Spec files, with a comma between them'
+        type: string
+        required: true
+      tz:
+        description: 'Time zone'
+        type: choice
+        options: ['Asia/Ho_Chi_Minh', 'America/Los_Angeles', 'UTC']
+        default: 'Asia/Ho_Chi_Minh'
+
+permissions:
+  contents: read
+
+jobs:
+  named-specs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      # Before the installation: a wrong name ends the run in seconds.
+      - name: Check the names
+        env:
+          SPECS: ${{ inputs.specs }}
+        run: node scripts/namedSpecs.js --list
+
+      # scripts/runner.sh runs under zsh, which Ubuntu doesn't have.
+      - name: Install zsh
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Run the specs
+        env:
+          SPECS: ${{ inputs.specs }}
+          TZ: ${{ inputs.tz }}
+          PACIOLI_TEST_TYPECHECK: '0'
+        run: node scripts/namedSpecs.js
