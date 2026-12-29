@@ -1255,7 +1255,13 @@ test('rates that change nothing for one count it all the same', async (t) => {
 
   // At 26,400 on 15 December already; on 31 December only another one moves.
   const { name } = await paid(SALE, 1300000);
-  await make('26400', '2027-12-15');
+  // Left out of these, as its payment is dated after them.
+  const { name: late } = await paid(SALE, 1300000, { date: '2027-12-20' });
+  const before = await make('26400', '2027-12-15');
+  t.ok(
+    before.leftOut.some((x: Any) => x.name === late),
+    'left out, so not counted'
+  );
   t.ok(
     (await listed('2027-12-31')).some((x) => x.name === name),
     'no rates of that day yet'
@@ -1263,6 +1269,11 @@ test('rates that change nothing for one count it all the same', async (t) => {
   await invoice(SALE);
   const year = await make('26400', '2027-12-31');
   t.equal(line(year, name), 0, 'nothing to change for it');
+  t.deepEqual(
+    year.first.map((x: Any) => x.name),
+    [late],
+    'new: only the one that was left out'
+  );
   t.deepEqual(await listed('2027-12-31'), [], 'and Month end asks no more');
 
   // The first rates are at the invoice's own rate.

@@ -1415,6 +1415,8 @@ export interface ForeignPaidBefore {
       date: string;
       when: 'before' | 'sameDay';
       takenBackBy?: { name: string; date: string };
+      /** Money and loans it has lines on: those stay when it is taken back. */
+      alsoOn?: string[];
       invoices: { schemaName: string; name: string }[];
     }[];
     note: string;

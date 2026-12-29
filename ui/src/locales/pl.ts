@@ -12674,13 +12674,19 @@ export default language({
     'foreignPaidBefore.first.mixed':
       'Porównaj daty płatności: może to należeć do więcej niż jednego roku.',
     'foreignPaidBefore.byHand.none':
-      'Jeśli księgowy ręcznie zaksięgował zysk lub stratę dla tych faktur, wycena policzy to dwa razy. Pacioli nie znalazł takiego zapisu, ale nie ma pewności: zapis na innym koncie, bez kontrahenta albo razem z płatnością nie zostanie znaleziony.',
+      'Jeśli księgowy ręcznie zaksięgował zysk lub stratę dla tych faktur, wycena policzy to dwa razy. Pacioli nie znalazł takiego zapisu, ale nie ma pewności: może nie znaleźć zapisu na innym koncie, bez kontrahenta albo razem z czymś innym, na przykład z płatnością lub z różnicami kursowymi banku.',
     'foreignPaidBefore.byHand.before':
       '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, najpierw zleć jego odwrócenie, razem z tym, co przeniosło go na przychody lub koszty, z datą następnego dnia po nim albo pierwszego otwartego dnia przed tą wyceną: inaczej liczy się to dwa razy.',
     'foreignPaidBefore.byHand.sameDay':
       '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
     'foreignPaidBefore.byHand.sameDayBack':
       '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu oraz {back}, który go odwrócił, albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć jego wycofanie zapisem z tego samego dnia albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.leave':
+      'Ten zapis ma też wiersze na {accounts}. Zostaw je: nie anuluj całego zapisu, tylko poproś księgowego, by wycofał jedynie to, co dotyczy klientów i dostawców.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} później go odwrócił: zleć wycofanie go w ten sam sposób, z jego własną datą.',
     'foreignPaidBefore.byHand.closed':
       'Jeśli rok tego zapisu jest zamknięty, zapytaj księgowego.',
     'depreciationLeftOut.title':

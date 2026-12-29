@@ -12090,13 +12090,19 @@ export default language({
     'foreignPaidBefore.first.mixed':
       'Compare the dates of the payments: it can belong in more than one year.',
     'foreignPaidBefore.byHand.none':
-      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: one on another account, without a party or in one entry with a payment isn’t found.',
+      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: it may not find one on another account, without a party, or in one entry with other things, such as a payment or the bank’s rates.',
     'foreignPaidBefore.byHand.before':
       '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, with what moved it on to income or expense, on the day after it or on the first open day before these rates: else it counts twice.',
     'foreignPaidBefore.byHand.sameDay':
       '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, or don’t post rates for that day: else it counts twice.',
     'foreignPaidBefore.byHand.sameDayBack':
       '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, and {back}, which took it back, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have it taken back first, with an entry of the same day, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.leave':
+      'This entry also has lines on {accounts}. Leave those: don’t cancel the entry as a whole, but have your accountant take back only what it books on customers and suppliers.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} took it back later: have that undone in the same way, on its own day.',
     'foreignPaidBefore.byHand.closed':
       'If its year is closed, ask your accountant.',
     'depreciationLeftOut.title':

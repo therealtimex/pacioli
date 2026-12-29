@@ -33,6 +33,8 @@ export interface RateByHand {
   /** The invoices it can be for: linked ones, else all of its party. */
   invoices: Ref[];
   linked: boolean;
+  /** Money and loans it has a line on: those stay when it is taken back. */
+  alsoOn: string[];
   /** Its other side is an account of exchange gains and losses. */
   onExchange: boolean;
 }
@@ -43,6 +45,7 @@ interface Candidate {
   /** Per account and party, debit positive. */
   moves: Map<string, Money>;
   linked: Ref[];
+  alsoOn: string[];
   onExchange: boolean;
 }
 
@@ -135,6 +138,7 @@ export async function ratesByHand(
       ...(back ? { takenBackBy: { name: back.name, date: back.date } } : {}),
       invoices: of.map(({ schemaName, name }) => ({ schemaName, name })),
       linked: linked.length > 0,
+      alsoOn: one.alsoOn,
       onExchange: one.onExchange,
     });
   }
@@ -235,34 +239,47 @@ async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
     }
     if (!fits || !result || [...moves.values()].every((m) => m.isZero()))
       continue;
-    if (isPayment(fyo, own, moves, others)) continue;
+    // Payments use the accounts for gain and loss, never the one for rates.
+    const onRates = own.some(
+      (l) => l.account === settings?.exchangeRevaluationAccount
+    );
+    if (isPayment(fyo, own, moves, others, onRates)) continue;
     out.push({
       name: String(entry.name),
       date: dateToISO(entry.date) ?? '',
       moves,
       linked,
+      alsoOn: [
+        ...new Set(
+          own
+            .map((l) => String(l.account))
+            .filter((name) => (others.get(name) ?? 'party') !== 'party')
+        ),
+      ].sort(),
       onExchange,
     });
   }
   return out.sort((a, b) => (a.date + a.name < b.date + b.name ? -1 : 1));
 }
 
-/**
- * What year-end rates move besides an invoice: money, debts and loans, by
- * name; `true` for money.
- */
-async function otherAccounts(fyo: Fyo): Promise<Map<string, boolean>> {
+type Other = 'party' | 'money' | 'loan';
+
+/** What year-end rates move besides an invoice, by the account's name. */
+async function otherAccounts(fyo: Fyo): Promise<Map<string, Other>> {
   const base = companyCurrency(fyo);
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountType', 'currency', 'rootType'],
     filters: { isGroup: false },
   })) as Row[];
-  const out = new Map<string, boolean>();
+  const out = new Map<string, Other>();
   for (const { name, accountType, currency, rootType } of rows) {
     const isParty = /^(Receivable|Payable)$/.test(String(accountType));
     const isMoney = /^(Bank|Cash)$/.test(String(accountType));
     if (isParty || isMoney || (currency && currency !== base))
-      out.set(String(name), !isParty && (isMoney || rootType === 'Asset'));
+      out.set(
+        String(name),
+        isParty ? 'party' : isMoney || rootType === 'Asset' ? 'money' : 'loan'
+      );
   }
   return out;
 }
@@ -271,20 +288,24 @@ async function otherAccounts(fyo: Fyo): Promise<Map<string, boolean>> {
  * Whether an entry with a line on money is a payment, with its exchange
  * difference or a fee: an amount in the other currency moves, or what the bank
  * gets and what the parties owe less are the same but for a small rest. Rates
- * move each by its own difference.
+ * move each by its own difference; those of the bank and of a supplier can be
+ * nearly the same by chance, so the rest isn't asked for `onRates`.
  */
 function isPayment(
   fyo: Fyo,
   lines: Row[],
   moves: Map<string, Money>,
-  others: Map<string, boolean>
+  others: Map<string, Other>,
+  onRates: boolean
 ): boolean {
-  if (!lines.some((l) => others.get(String(l.account)))) return false;
+  if (!lines.some((l) => others.get(String(l.account)) === 'money'))
+    return false;
   if (lines.some((l) => Number(l.foreignDebit) || Number(l.foreignCredit)))
     return true;
+  if (onRates) return false;
   let [money, rest] = [fyo.pesa(0), fyo.pesa(0)];
   for (const [key, move] of moves)
-    if (others.get(key.split('\u0000')[0])) money = money.add(move);
+    if (others.get(key.split('\u0000')[0]) === 'money') money = money.add(move);
     else rest = rest.add(move);
   return !rest.isZero() && money.add(rest).abs().mul(5).lte(rest.abs());
 }

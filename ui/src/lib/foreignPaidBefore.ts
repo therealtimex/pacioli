@@ -171,14 +171,27 @@ export function byHandLines({ entries }: ByHand, t: T): Line[] {
   const say = (key: string, params?: Record<string, string>) =>
     t(`foreignPaidBefore.byHand.${key}`, params);
   if (!entries.length) return [{ text: say('none'), documents: [] }];
-  return entries.map(({ name, date, when, takenBackBy, invoices }) => ({
+  return entries.map(({ name, date, when, takenBackBy, alsoOn, invoices }) => ({
     text: [
-      say(when === 'sameDay' && takenBackBy ? 'sameDayBack' : when, {
-        entry: name,
-        date: day(date),
-        invoices: invoices.map((i) => i.name).join(', '),
-        back: takenBackBy?.name ?? '',
-      }),
+      say(
+        when === 'before'
+          ? when
+          : alsoOn
+          ? 'sameDayPart'
+          : takenBackBy
+          ? 'sameDayBack'
+          : when,
+        {
+          entry: name,
+          date: day(date),
+          invoices: invoices.map((i) => i.name).join(', '),
+          back: takenBackBy?.name ?? '',
+        }
+      ),
+      ...(alsoOn ? [say('leave', { accounts: alsoOn.join(', ') })] : []),
+      ...(alsoOn && takenBackBy
+        ? [say('backToo', { back: takenBackBy.name })]
+        : []),
       say('closed'),
     ].join(' '),
     documents: [

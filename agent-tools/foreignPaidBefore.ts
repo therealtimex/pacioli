@@ -31,7 +31,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
-import { RateByHand, ratesByHand } from './ratesByHand';
+import { ratesByHand } from './ratesByHand';
 import type { ForeignPaidBeforeView } from './viewTypes';
 
 type Row = Record<string, unknown>;
@@ -145,29 +145,45 @@ function firstNote(fyo: Fyo, one: First): string {
 type First = NonNullable<ForeignPaidBeforeView['first']>[number];
 
 /** Rates booked by hand that these would count twice, or that none is found. */
-function byHandNote(entries: RateByHand[]): string {
+function byHandNote(
+  entries: NonNullable<ForeignPaidBeforeView['byHand']>['entries']
+): string {
   if (!entries.length)
     return (
       'Rates left these invoices out before. If your accountant booked a gain ' +
       'or loss for them by hand, these rates count it twice. Pacioli found no ' +
-      "such entry, but it can't tell for sure: one on another account, " +
-      "without a party or in one entry with a payment isn't found."
+      "such entry, but it can't tell for sure: it may not find one on another " +
+      'account, without a party, or in one entry with other things, such as a ' +
+      "payment or the bank's rates."
     );
   return [
     ...entries.map(
-      ({ name, date, when, takenBackBy, invoices }) =>
+      ({ name, date, when, takenBackBy, alsoOn, invoices }) =>
         `${name} of ${date} can be a gain or loss booked by hand for ` +
         `${listed(invoices.map((i) => i.name))}. ` +
         (when === 'before'
           ? 'If it is, have it taken back first, with what moved it on to ' +
             'income or expense, on the day after it or on the first open day ' +
             'before these rates: else it counts twice.'
+          : alsoOn
+          ? 'If it is, the gain or loss of this day is in your books already. ' +
+            'Have it taken back first, with an entry of the same day, or ' +
+            "don't post these rates: else it counts twice."
           : `If it is, the gain or loss of this day is in your books already. ` +
             `Have that entry cancelled first${
               takenBackBy
                 ? `, and ${takenBackBy.name}, which took it back,`
                 : ''
-            } or don't post these rates: else it counts twice.`)
+            } or don't post these rates: else it counts twice.`) +
+        (alsoOn
+          ? ` This entry also has lines on ${listed(alsoOn)}. Leave those: ` +
+            "don't cancel the entry as a whole, but have your accountant take " +
+            'back only what it books on customers and suppliers.' +
+            (takenBackBy
+              ? ` ${takenBackBy.name} took it back later: have that undone ` +
+                'in the same way, on its own day.'
+              : '')
+          : '')
     ),
     'If its year is closed, ask your accountant.',
   ].join(' ');
@@ -215,7 +231,17 @@ export async function ratesViews(
     views.push({ ...view, note: firstNote(fyo, { ...view, note: '' }) });
   }
   // Only one that is open can have had a line by hand (it was left out).
-  const entries = views.length ? await ratesByHand(fyo, views, date) : [];
+  const found = views.length ? await ratesByHand(fyo, views, date) : [];
+  const entries = found.map(
+    ({ name, date, when, takenBackBy, alsoOn, invoices }) => ({
+      name,
+      date,
+      when,
+      ...(takenBackBy ? { takenBackBy } : {}),
+      ...(alsoOn.length ? { alsoOn } : {}),
+      invoices,
+    })
+  );
   return {
     ...(leftOut.length
       ? {
@@ -226,15 +252,7 @@ export async function ratesViews(
       ? {
           first: views,
           byHand: {
-            entries: entries.map(
-              ({ name, date, when, takenBackBy, invoices }) => ({
-                name,
-                date,
-                when,
-                ...(takenBackBy ? { takenBackBy } : {}),
-                invoices,
-              })
-            ),
+            entries,
             note: byHandNote(entries),
           },
         }

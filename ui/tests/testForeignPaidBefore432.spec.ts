@@ -247,6 +247,13 @@ test('432: every sentence in every language, with its figures', (t) => {
               when: 'sameDay',
               takenBackBy: { name: 'JV-1011', date: '2026-12-01' },
             },
+            { ...entry, alsoOn: ['1122 - Bank'] },
+            {
+              ...entry,
+              when: 'sameDay',
+              alsoOn: ['1122 - Bank'],
+              takenBackBy: { name: 'JV-1011', date: '2026-12-01' },
+            },
           ],
           note: '',
         },

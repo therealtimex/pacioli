@@ -11855,13 +11855,19 @@ export default language({
     'foreignPaidBefore.first.mixed':
       'Hãy so ngày của các khoản thanh toán: khoản này có thể thuộc về nhiều năm.',
     'foreignPaidBefore.byHand.none':
-      'Nếu kế toán đã tự ghi lãi hoặc lỗ tỷ giá cho các hóa đơn này, đánh giá lại sẽ tính khoản đó hai lần. Pacioli không tìm thấy bút toán nào như vậy, nhưng không thể chắc chắn: bút toán ghi vào tài khoản khác, không có đối tượng hoặc gộp chung với một khoản thanh toán sẽ không được tìm thấy.',
+      'Nếu kế toán đã tự ghi lãi hoặc lỗ tỷ giá cho các hóa đơn này, đánh giá lại sẽ tính khoản đó hai lần. Pacioli không tìm thấy bút toán nào như vậy, nhưng không thể chắc chắn: có thể không tìm thấy bút toán ghi vào tài khoản khác, không có đối tượng, hoặc gộp chung với nội dung khác, như một khoản thanh toán hay chênh lệch tỷ giá của tiền gửi ngân hàng.',
     'foreignPaidBefore.byHand.before':
       '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, hãy cho ghi đảo bút toán đó trước, cùng với bút toán đã kết chuyển nó sang thu nhập hoặc chi phí, vào ngày liền sau ngày của nó hoặc ngày đầu tiên chưa khóa sổ trước lần đánh giá lại này: nếu không, khoản này bị tính hai lần.',
     'foreignPaidBefore.byHand.sameDay':
       '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho hủy bút toán đó trước, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
     'foreignPaidBefore.byHand.sameDayBack':
       '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho hủy bút toán đó trước, cùng với {back} đã ghi đảo nó, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho ghi đảo trước, bằng một bút toán cùng ngày, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.leave':
+      'Bút toán này còn ghi vào {accounts}. Hãy giữ nguyên các dòng đó: đừng hủy cả bút toán, mà nhờ kế toán chỉ ghi đảo phần của khách hàng và nhà cung cấp.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} đã ghi đảo bút toán này sau đó: hãy cho xử lý {back} theo cùng cách, vào đúng ngày của nó.',
     'foreignPaidBefore.byHand.closed':
       'Nếu năm của bút toán đó đã khóa sổ, hãy hỏi kế toán.',
     'depreciationLeftOut.title':

@@ -273,6 +273,26 @@ test('the whole year end in one entry, as accountants book it', async (t) => {
     );
     await doc.cancel();
   }
+  // On 4131 it is never a payment, though the two nearly cancel out.
+  const near = await many(day, [
+    ['1122', 'debit', 300],
+    ['331 Cove', 'credit', 290],
+    ['4131', 'credit', 10],
+  ]);
+  const [one] = await ratesByHand(fyo, [Cove], DAY);
+  t.deepEqual([one?.name, one?.alsoOn], [near.name, [code.get('1122')]]);
+  await near.cancel();
+  // Only the customer's part taken back, on the same day: the bank's stays.
+  const whole = await many(day, [
+    ['1122', 'debit', 300],
+    ['131 Alpha', 'debit', 550],
+    ['4131', 'credit', 850],
+  ]);
+  const part = await entry(day, '4131', '131 Alpha', 550);
+  t.deepEqual(await now([Alpha]), [], 'as the page advises: nothing to say');
+  await part.cancel();
+  await whole.cancel();
+
   const paid = await many(day, [
     ['331 Cove', 'debit', 2500000],
     ['635', 'debit', 50000],
