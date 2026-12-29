@@ -1418,10 +1418,9 @@ function chainOf(ctx: ToolContext) {
   }
   const inner = read.chain;
   return async (input: VatReturnArgs): Promise<ToPayAndOn> => {
-    const { indicators } = (await getVatReturnTool.run(
-      inner,
-      input
-    )) as { indicators: { id: string; value: unknown }[] };
+    const { indicators } = (await getVatReturnTool.run(inner, input)) as {
+      indicators: { id: string; value: unknown }[];
+    };
     const of = (id: string) => u(indicators.find((x) => x.id === id)?.value);
     return { '40': of('40'), '43': of('43') };
   };
