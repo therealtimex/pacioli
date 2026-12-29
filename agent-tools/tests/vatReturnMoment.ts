@@ -7,6 +7,7 @@ import {
   VAT_ON_1331_RULES,
   VAT_RETURN_RULES,
   VAT_SPLIT_RULES,
+  VAT_UNPAID_RULES,
   VAT_WAITS_RULES,
 } from '../vatReturnChanges';
 
@@ -46,6 +47,11 @@ export async function notPaidAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
 /** The same for VAT that waits on an account below 1331. */
 export async function waitsAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
   await ranAt(fyo, VAT_WAITS_RULES, at);
+}
+
+/** The same for issue 435's. */
+export async function unpaidAt(fyo: Fyo, at = '2099-01-15T05:00:00.000Z') {
+  await ranAt(fyo, VAT_UNPAID_RULES, at);
 }
 
 const ranAt = (fyo: Fyo, name: string, at: string) =>

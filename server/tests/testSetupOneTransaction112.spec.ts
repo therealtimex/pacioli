@@ -295,6 +295,7 @@ async function digest(
           'reversalDays',
           'vatReturnRules423',
           'vatReturnWaits',
+          'vatUnpaidCarried',
         ].includes(String(r.name))
       );
     });

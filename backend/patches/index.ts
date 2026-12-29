@@ -13,6 +13,7 @@ import vatReturnRules390 from './vatReturnRules390';
 import vatReturnRules391 from './vatReturnRules391';
 import vatReturnRules423 from './vatReturnRules423';
 import vatReturnWaits from './vatReturnWaits';
+import vatUnpaidCarried from './vatUnpaidCarried';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import reversalDays from './v0_21_0/reversalDays';
@@ -177,5 +178,12 @@ export default [
     name: 'vatReturnWaits',
     version: '0.37.0',
     patch: vatReturnWaits,
+  },
+  {
+    // Pacioli (issue 435): the time this file stopped taking unpaid VAT off
+    // [22]. Read and kept up like the ones above.
+    name: 'vatUnpaidCarried',
+    version: '0.37.0',
+    patch: vatUnpaidCarried,
   },
 ] as Patch[];

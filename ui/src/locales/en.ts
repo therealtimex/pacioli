@@ -4516,10 +4516,18 @@ export default language({
       '{beyond} is more than [22] has. An earlier return still carried it forward and may need correcting: ask your accountant.',
     'vatReturn.issue.UNPAID_VAT_IN_22':
       'Before you file, ask your accountant to check [22] against the credit of the last period and the unpaid VAT: from the books it can be too low by up to {amount}. That much VAT of an earlier period was still unpaid when this period began, though a later period ended in credit. Unpaid VAT doesn’t lower the credit you carry forward. If you have filed the return for the period just before this one, use its [43], as you first filed it. You still have to pay the unpaid VAT.',
+    'vatReturn.issue.UNPAID_VAT_IN_22.shownLow':
+      '[22] can be too low. VAT of an earlier period, {amount}, was still unpaid when this period began, and that doesn’t lower the credit you carry forward. Pacioli 0.4.81 and earlier showed [22] for {period} too low by {by}, and Pacioli doesn’t know whether you filed it so. Record the return you filed for the period just before this one: its [43] is then [22] here. That is {now} only if you filed {period} with the right figure. If you filed it with the lower one, show it to your accountant, who decides on a supplementary return. You still have to pay the unpaid VAT.',
+    'vatReturn.issue.UNPAID_VAT_NOT_IN_22':
+      '[22] is {now}. VAT of an earlier period, {amount}, was still unpaid in your books when this period began. That doesn’t lower the credit you carry forward. Pacioli 0.4.81 and earlier took it off and showed {before}. If you filed a return with such a lower [22], show it to your accountant, who decides on a supplementary return. What it changes in the credit normally goes into [38] of the return for the period in which you find it, and only there: don’t raise [22] as well. You still have to pay the unpaid VAT. If you paid it before this period began, the payment is missing in your books.',
+    'vatReturn.issue.UNPAID_VAT_NOT_IN_22.recorded':
+      '[22] is {now}. VAT of an earlier period, {amount}, was still unpaid in your books when this period began. That doesn’t lower the credit you carry forward. Pacioli 0.4.81 and earlier took it off and showed {before}. You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. Show it to your accountant, who decides on a supplementary return. If you have filed one since, record that too. What it changes in the credit normally goes into [38] of the return for the period in which you find it, and only there: don’t raise [22] as well. You still have to pay the unpaid VAT. If you paid it before this period began, the payment is missing in your books.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
       '[22] from the books is {amount}. From 300 million đồng you can ask for a VAT refund. If you did so on an earlier return and the refund isn’t booked on 1331 by the end of this period, it is still in this figure: use [43] of the return for the period just before this one, as you first filed it.',
     'vatReturn.issue.was22.unpaid':
       'They took off {amount} of VAT you had withheld for foreign contractors and not yet paid.',
+    'vatReturn.issue.was22.unpaidOwn':
+      'They took off {amount} of VAT of an earlier period that was still unpaid.',
     'vatReturn.issue.was22.notBooked':
       'They left out {amount} of VAT you had withheld for foreign contractors that a return deducts and that wasn’t on 1331 when this period began.',
     'vatReturn.issue.was22.paid':

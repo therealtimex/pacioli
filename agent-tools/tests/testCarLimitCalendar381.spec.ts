@@ -59,8 +59,8 @@ test('issue 381: the calendar with tax to pay', async (t) => {
   const want = [-140, 50, 50, 50];
   let now = await credits(c);
   t.deepEqual(now.ofCalendar, want);
-  // [22] from the books is lower by all VAT that is still unpaid.
-  t.deepEqual(now.ofReturn, [-140, 50, 0, 0]);
+  // Issue 435: VAT that is still unpaid takes nothing off [22].
+  t.deepEqual(now.ofReturn, want, 'not paid');
   t.ok(now.ties);
   await c.entry('2026-09-18', [
     ['33311', 100],

@@ -352,6 +352,51 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       { code: 'UNPAID_VAT_IN_22', amount: '800000' },
       /^To look atBefore you file, ask your accountant.*too low by up to 800[.,]000.*\[43\].*still have to pay/,
     ],
+    // Issue 435.
+    [
+      {
+        code: 'UNPAID_VAT_NOT_IN_22',
+        amount: '500000',
+        before: '400000',
+        now: '900000',
+      },
+      /\[22\] is 900[.,]000.*earlier period, 500[.,]000.*showed 400[.,]000.*show it to your accountant.*into \[38\] of the return for the period in which you find it, and only there: don’t raise \[22\] as well.*payment is missing/,
+    ],
+    // Recorded as filed with the lower one: its figures, and no "if".
+    [
+      {
+        code: 'UNPAID_VAT_NOT_IN_22',
+        amount: '500000',
+        before: '400000',
+        now: '900000',
+        recorded: {
+          as: 'before',
+          filed: { 40: '0', 43: '350000' },
+          now: { 40: '0', 43: '850000' },
+        },
+      },
+      /showed 400[.,]000\. You recorded this return as filed, with 0 in \[40\] and 350[.,]000 in \[43\]\. Pacioli has 0 and 850[.,]000 now\. Show it to your accountant(?!.*If you filed a return).*into \[38\] of the return/,
+    ],
+    [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-12',
+        before: '400000',
+        now: '900000',
+        reasons: [{ why: 'unpaidOwn', amount: '500000' }],
+      },
+      /begins with the return for December 2026\..*900[.,]000 now\. They took off 500[.,]000 of VAT of an earlier period.*Open that return first/,
+    ],
+    [
+      {
+        code: 'UNPAID_VAT_IN_22',
+        amount: '500000',
+        period: '2026-12',
+        by: '500000',
+        now: '900000',
+      },
+      /can be too low.*for December 2026 too low by 500[.,]000.*Record the return.*That is 900[.,]000 only if/,
+    ],
     [
       { code: 'FCT_VAT_NOT_ON_1331', inReturn: '1000000', on1331: '400000' },
       /only 400[.,]000 VND.*is missing/,

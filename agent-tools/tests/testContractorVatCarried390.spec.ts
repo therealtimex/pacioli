@@ -737,9 +737,21 @@ test('390: the calendar and the return are one', async (t) => {
   await changed.buy('08-25', 600);
   t.deepEqual(
     carried(await changed.read('2026-09')),
-    [420, 320],
+    // Issue 435: 180 of July's own 500 is unpaid, and takes nothing off.
+    [600, 320],
     'each month by its own saved period'
   );
+  // Issue 435: July's own 500 is unpaid. Whose the payment was changes no
+  // credit, so nothing says that [22] is too low by it.
+  const unnamed = await company();
+  await unnamed.files('2026-07', 1);
+  await unnamed.sell('07-05', 500);
+  await unnamed.withhold('07-06', 320);
+  await unnamed.take('07-20', 320);
+  await unnamed.buy('08-25', 900);
+  const whole = await unnamed.read('2026-09');
+  t.equal(carried(whole)[0], 900, 'the whole credit');
+  t.notOk(issue(whole, 'CONTRACTOR_TAX_PAYMENT_UNNAMED'), 'and no more');
   // A debit note of their bill pays nothing, though July's own VAT is due.
   const taken = await company();
   await taken.sell('07-05', 500);
