@@ -227,7 +227,7 @@ server {
 }
 ```
 
-**Approvers' passwords at this address** (issue 414, from v0.4.84 on) are taken only when the
+**Approvers' passwords at this address** (issue 414, from v0.4.85 on) are taken only when the
 web server says that the request came in over https: exactly one
 `X-Forwarded-Proto: https`, which the web server has to **set**, as above:
 never pass on what the browser sent, nor add to it. Without that line every approver's password is
