@@ -28,6 +28,11 @@
  * whatever the times say (`isAfter`). An approval is never dated later than the
  * clock: that could make one count.
  *
+ * **A person's withdrawal** (issue 268, withdrawals.ts) is one more no here. It
+ * goes by the requests' order in the file instead of the time, for any content
+ * and without an end, and it leaves the document to who withdrew it and the
+ * owner. Another draft like it (`alike`) is left to those two as well.
+ *
  * Never for what is posted already: which approval posted a document is read
  * without it (approvalForPosted, batchItemForPosted, sgInvoiceNow/binding.ts).
  */
@@ -51,6 +56,7 @@ import {
   AGENT_APPROVAL_BATCH_ITEM,
   batchSignatureCheck,
   getBatch,
+  getBatchItems,
   listBatches,
   rowToItem,
 } from './batches';
@@ -60,6 +66,14 @@ import { AgentToolError } from './errors';
 import { dateWords } from './rejectedCancels';
 import { originOf, sameAsker } from './selfApproval';
 import { rejectedUndone, undoesWords } from './undoesRejected';
+import type { Withdrawal } from './withdrawals';
+import {
+  isBefore,
+  mayDecideAfter,
+  numberOf,
+  OWNER,
+  withdrawalsIn,
+} from './withdrawals';
 import type {
   ApprovalView,
   BatchView,
@@ -88,6 +102,8 @@ export type Decision = Pick<
   | 'snapshot'
   | 'posting'
 > & {
+  /** The sign-in that decided; null: the owner's, from before #95. */
+  approverCredential?: string | null;
   batch?: BatchRecord;
   /** Who asked: a person; none, an agent. */
   draftedBy?: string | null;
@@ -95,11 +111,17 @@ export type Decision = Pick<
   as?: string;
   /** Issue 389: of the cancel of this document, which the draft undoes. */
   undoes?: Document;
+  /** Issue 268: no rejection, but a yes that a person withdrew. */
+  withdrawal?: Withdrawal;
 };
 
 export type Overruled = {
   by: string;
-  why: 'REJECTED_LATER' | 'NEEDS_PERSON';
+  /**
+   * `WITHDRAWN`: this yes was withdrawn, or is older than the withdrawal.
+   * `NEEDS_WITHDRAWER`: only who withdrew one, or the owner, may approve it.
+   */
+  why: 'REJECTED_LATER' | 'NEEDS_PERSON' | 'WITHDRAWN' | 'NEEDS_WITHDRAWER';
   as?: string;
   undoes?: Document;
 };
@@ -117,6 +139,7 @@ export const batchDecision = (
   decidedAt: batch.decidedAt,
   approverKind: batch.approverKind,
   approverId: batch.approverId,
+  approverCredential: batch.approverCredential,
   decisionReason: batch.decisionReason,
   requestReason: batch.requestReason,
   contentHash: item.contentHash,
@@ -423,7 +446,11 @@ export function overruledBy(
   approved: Decision,
   records: Decision[]
 ): Overruled | null {
-  const rejected = rejectedOf(records, approved.action);
+  const withdrawn = overruledByWithdrawal(approved, records);
+  if (withdrawn) return withdrawn;
+  const rejected = rejectedOf(records, approved.action).filter(
+    (r) => !r.withdrawal
+  );
   // At equal times, or without one, it isn't known to be the last word.
   const last = rejected.find(
     (r) => !r.as && !r.undoes && !isAfter(approved, r)
@@ -441,13 +468,34 @@ export function overruledBy(
     : null;
 }
 
+/** Issue 268: the withdrawal that it gives way to. */
+function overruledByWithdrawal(
+  approved: Decision,
+  records: Decision[]
+): Overruled | null {
+  const here = { id: approved.id, isBatch: Boolean(approved.batch) };
+  let needs: Overruled | null = null;
+  for (const { withdrawal: w, as, action } of records) {
+    if (!w || action !== approved.action) continue;
+    if (!as && isBefore(w, here)) return { by: w.id, why: 'WITHDRAWN' };
+    if (!isBefore(w, here) && !mayDecideAfter(w, approved))
+      needs ??= {
+        by: w.id,
+        why: 'NEEDS_WITHDRAWER',
+        ...(as ? { as } : {}),
+      };
+  }
+  return needs;
+}
+
 /** Whether a rejection leaves `now` to a person, whoever is asked. */
 export const personDecides = (rejected: Decision, now: Decision): boolean =>
-  byPerson(rejected) &&
-  (now.action === 'cancel' ||
-    Boolean(rejected.undoes) ||
-    sameDraft(rejected, now) !== false ||
-    sameTotal(rejected, now));
+  Boolean(rejected.withdrawal) ||
+  (byPerson(rejected) &&
+    (now.action === 'cancel' ||
+      Boolean(rejected.undoes) ||
+      sameDraft(rejected, now) !== false ||
+      sameTotal(rejected, now)));
 
 const DAY = 24 * 60 * 60 * 1000;
 const ALIKE_DAYS = 7;
@@ -537,8 +585,43 @@ async function batchRejections(
   return out;
 }
 
+/** Issue 268: a withdrawal as a decision on `of`, for `overruledBy`. */
+export const withdrawnDecision = (
+  w: Withdrawal,
+  of?: Pick<Decision, 'contentHash' | 'snapshot' | 'posting'> & { as: string }
+): Decision => ({
+  id: w.id,
+  action: w.action,
+  status: 'rejected',
+  decidedAt: w.at,
+  approverKind: 'human',
+  approverId: w.approverId,
+  approverCredential: w.by,
+  decisionReason: w.reason,
+  requestReason: '',
+  contentHash: '',
+  snapshot: {},
+  posting: null,
+  ...of,
+  withdrawal: w,
+});
+
+/** The withdrawals of a yes to this document and action. */
+export const withdrawnOf = async (
+  fyo: Fyo,
+  of: Document & { action: ApprovalAction }
+): Promise<Decision[]> =>
+  (await withdrawalsIn(fyo))
+    .filter(
+      (w) =>
+        w.action === of.action &&
+        w.documents.some((d) => keyOf(d) === keyOf(of))
+    )
+    .map((w) => withdrawnDecision(w));
+
 /**
- * Every rejection of the document for this action, the newest first.
+ * Every rejection of the document for this action, the newest first; and each
+ * withdrawal (issue 268).
  * `singles`: its own requests, where they are read already.
  */
 export async function rejectionsOf(
@@ -551,6 +634,7 @@ export async function rejectionsOf(
     singles ?? (await listApprovalRecords(fyo, { schemaName, name, action }))
   ).filter((a) => a.schemaName === schemaName && a.name === name);
   // A batch is asked for to post its documents, for nothing else.
+  own.push(...(await withdrawnOf(fyo, of)));
   if (action !== 'submit') return rejectedOf(own, action);
   const inBatches = (await batchRejections(fyo, [of])).get(keyOf(of)) ?? [];
   return rejectedOf([...own, ...inBatches], action);
@@ -723,6 +807,80 @@ async function alike(
   return out;
 }
 
+/** Issue 268: what was withdrawn and didn't post since, with its content. */
+const withdrawnDrafts = (
+  fyo: Fyo
+): Promise<{ r: Decision; of: Document; gone: boolean }[]> =>
+  keptInRequest(fyo, 'withdrawnDrafts', async () => {
+    const out: { r: Decision; of: Document; gone: boolean }[] = [];
+    for (const w of await withdrawalsIn(fyo)) {
+      if (w.action === 'cancel') continue;
+      const batch = w.isBatch ? await getBatch(fyo, w.approval) : null;
+      const contents: (ApprovalRecord | BatchItem)[] = [];
+      if (batch) contents.push(...(await getBatchItems(fyo, batch.id)));
+      const single = w.isBatch ? null : await getApproval(fyo, w.approval);
+      if (single) contents.push(single);
+      for (const c of contents) {
+        if (!w.documents.some((d) => keyOf(d) === keyOf(c))) continue;
+        const { schemaName, name, contentHash, snapshot } = c;
+        const posting = c.posting ?? null;
+        if (await isDone(fyo, { schemaName, name })) continue;
+        out.push({
+          r: withdrawnDecision(w, {
+            ...{ contentHash, snapshot, posting },
+            as: name,
+          }),
+          of: { schemaName, name },
+          gone: (await goneOf(fyo, schemaName, [name])).has(name),
+        });
+      }
+    }
+    return out;
+  });
+
+/** Whether a draft was posted, or an order confirmed. */
+async function isDone(
+  fyo: Fyo,
+  { schemaName, name }: Document
+): Promise<boolean> {
+  const isOrder = schemaName === 'PurchaseOrder';
+  const [row] = (await fyo.db.getAllRaw(schemaName, {
+    fields: [isOrder ? 'status' : 'submitted'],
+    filters: { name },
+  })) as { status?: string; submitted?: unknown }[];
+  if (!row) return false;
+  return isOrder
+    ? row.status !== 'draft' && row.status !== 'cancelled'
+    : Number(row.submitted ?? 0) === 1;
+}
+
+/**
+ * Issue 268: for each of `drafts`, the withdrawals of another draft like it, as
+ * `alike` finds rejections: payments and entries can't be changed, so one that
+ * "has to change" is made again under another name. Nothing asked for before
+ * the withdrawal.
+ */
+async function withdrawnAlike(
+  fyo: Fyo,
+  drafts: (Decision & Document)[]
+): Promise<Map<string, Decision[]>> {
+  const out = new Map<string, Decision[]>();
+  const all = await withdrawnDrafts(fyo);
+  if (!all.length) return out;
+  for (const d of drafts) {
+    if (d.action === 'cancel') continue;
+    const [same] = keysOf(d);
+    for (const { r, of, gone } of all) {
+      if (of.schemaName !== d.schemaName || of.name === d.name) continue;
+      if (isBefore(r.withdrawal!, { id: d.id, isBatch: Boolean(d.batch) }))
+        continue;
+      if ((gone && same && same === keysOf(r)[0]) || sameTotal(r, d))
+        add(out, keyOf(d), r);
+    }
+  }
+  return out;
+}
+
 /**
  * What rejections of something else leave a draft to a person: of another draft
  * (`alike`), and of the cancel of what it undoes (issue 389).
@@ -734,6 +892,8 @@ async function othersFor(
   const out = await alike(fyo, drafts);
   for (const [key, undone] of await rejectedUndone(fyo, drafts))
     out.set(key, [...undone, ...(out.get(key) ?? [])]);
+  for (const [key, withdrawn] of await withdrawnAlike(fyo, drafts))
+    out.set(key, [...withdrawn, ...(out.get(key) ?? [])]);
   return out;
 }
 
@@ -765,7 +925,8 @@ const rejectionOf = (over: Overruled, rejections: Decision[]): Decision =>
 /**
  * What `overruledBy` is asked with for one approval of a draft: `own`
  * (`rejectionsOf`), and `othersFor` only where that can matter, as it reads
- * every rejection of the type: not once a person approved it. Nor for each
+ * every rejection of the type: not once a person approved it (then only the
+ * withdrawals of another draft like it, issue 268). Nor for each
  * document while `submit_batch` runs: `leftOutOf` looked for the whole batch
  * just before, so a person's no to ANOTHER, equal draft that comes meanwhile
  * is seen by the next call only.
@@ -775,21 +936,24 @@ export async function rejectionsAgainst(
   approved: Decision & Document,
   own: Decision[]
 ): Promise<Decision[]> {
-  if (approved.approverKind === 'human' || approved.action === 'cancel')
-    return own;
+  if (approved.action === 'cancel') return own;
   if (overruledBy(approved, own)) return own;
-  const others = await othersFor(fyo, [approved]);
+  const others = await (approved.approverKind === 'human'
+    ? withdrawnAlike
+    : othersFor)(fyo, [approved]);
   return withOthers(own, others.get(keyOf(approved)), approved);
 }
 
 /**
  * The same for each document of a batch by its item's id, read once for all.
- * `batch`: with those of `othersFor`, for its decision.
+ * With those of `othersFor`, for the decision on `batch`; or, `isByPerson`, only
+ * the withdrawals among them, as nothing else outweighs a person's yes.
  */
 export async function rejectionsIn(
   fyo: Fyo,
   items: BatchItem[],
-  batch?: BatchRecord
+  batch: BatchRecord,
+  isByPerson = false
 ): Promise<Map<string, Decision[]>> {
   if (!items.length) return new Map();
   const all = await batchRejections(fyo, items);
@@ -807,18 +971,21 @@ export async function rejectionsIn(
       const a = asked.has(key) && (await getApproval(fyo, r.name));
       if (a) add<Decision>(all, key, a);
     }
-  const others = batch
-    ? await othersFor(
-        fyo,
-        items.map((i) => batchDecision(batch, i))
-      )
-    : null;
+  for (const w of await withdrawalsIn(fyo))
+    for (const d of w.action === 'submit' ? w.documents : [])
+      if (asked.has(keyOf(d))) add(all, keyOf(d), withdrawnDecision(w));
+  const others = await (isByPerson ? withdrawnAlike : othersFor)(
+    fyo,
+    items.map((i) => batchDecision(batch, i))
+  );
   return new Map(
     items.flatMap((i): [string, Decision[]][] => {
       const own = rejectedOf(all.get(keyOf(i)) ?? [], 'submit');
-      const rejected = batch
-        ? withOthers(own, others?.get(keyOf(i)), batchDecision(batch, i))
-        : own;
+      const rejected = withOthers(
+        own,
+        others.get(keyOf(i)),
+        batchDecision(batch, i)
+      );
       return rejected.length ? [[i.id, rejected]] : [];
     })
   );
@@ -844,11 +1011,7 @@ export async function takenBackIn(
   const open = items.filter((i) => !i.consumedAt);
   const rejections =
     read ??
-    (await rejectionsIn(
-      fyo,
-      open,
-      batch.approverKind === 'human' ? undefined : batch
-    ));
+    (await rejectionsIn(fyo, open, batch, batch.approverKind === 'human'));
   return open.flatMap((item) => {
     const rejected = rejections.get(item.id) ?? [];
     const over = overruledBy(batchDecision(batch, item), rejected);
@@ -925,6 +1088,8 @@ export async function takenBackWords(
   rejection: Decision,
   fromUi = false
 ): Promise<string> {
+  if (rejection.withdrawal)
+    return await withdrawnWords(fyo, approved, over, rejection.withdrawal);
   const on = await dateWords(fyo, rejection.decidedAt);
   const where = `${rejection.batch ? 'batch ' : ''}${rejection.id}`;
   const said = `(${[where, on, rejection.approverId ?? 'the approver']
@@ -958,6 +1123,87 @@ export async function takenBackWords(
   }`;
 }
 
+/** Issue 268: who may approve after a withdrawal, as words. */
+export const whoDecidesAfter = (w: Withdrawal): string =>
+  w.scope === 'own' && w.by !== OWNER && w.isSigned
+    ? `${w.approverId} or the owner`
+    : 'the owner';
+
+/** Issue 268: the same for a withdrawal, and what the agent does now. */
+export async function withdrawnWords(
+  fyo: Fyo,
+  approved: { id: string; name?: string },
+  over: Overruled | null,
+  w: Withdrawal
+): Promise<string> {
+  const on = await dateWords(fyo, w.at);
+  const said = `(${[numberOf(w), on, w.approverId]
+    .filter(Boolean)
+    .join(', ')}: “${w.reason}”)`;
+  const who = whoDecidesAfter(w);
+  if (over?.why === 'NEEDS_WITHDRAWER')
+    return `${
+      over.as
+        ? `${over.as} is like this draft, and its approval was withdrawn ${said}. So only ${who} can approve this one`
+        : `An approval of it was withdrawn ${said}, so only ${who} can approve it`
+    }: the approval in ${
+      approved.id
+    } doesn't count. Ask for approval again, for ${who} to decide.`;
+  const its = w.documents.filter((d) => d.name === approved.name);
+  const next = (its.length ? its : w.documents).every(
+    (d) => d.then === 'change'
+  )
+    ? `It has to change first: correct the draft, or discard it and make it again, and then ask for approval; only ${who} can approve it.`
+    : w.newRequest
+    ? `Don't change the draft and don't ask again: ${w.newRequest.id} waits for ${who} to decide.`
+    : `Don't change the draft. Ask for its approval again, for ${who} to decide.`;
+  if (w.overtaken)
+    return `this company file was put back from a backup. After that backup was made, ${
+      w.approverId
+    } ${w.scope === 'own' ? 'withdrew' : 'stopped'} the approval in ${
+      approved.id
+    } (${[on, `“${w.reason}”`]
+      .filter(Boolean)
+      .join(': ')}), so it posts nothing. ${next} Tell the Human.`;
+  return `The approval in ${approved.id} was ${
+    w.scope === 'own' ? 'withdrawn' : 'stopped by the owner'
+  } ${said}, so it posts nothing. ${next} Tell the Human.`;
+}
+
+/** Issue 268: a withdrawn approval at the gate, where nothing else counts. */
+export async function withdrawnError(
+  fyo: Fyo,
+  of: Document & { action: ApprovalAction },
+  approval: string,
+  details: Record<string, unknown>
+): Promise<AgentToolError> {
+  const all = await withdrawalsIn(fyo);
+  const w = all.find((x) => x.approval === approval);
+  const words = w
+    ? await withdrawnWords(fyo, { id: approval, name: of.name }, null, w)
+    : `The approval in ${approval} was withdrawn before it posted, so it posts nothing. Ask for approval again, for the owner to decide, and tell the Human.`;
+  return new AgentToolError(
+    'APPROVAL_WITHDRAWN',
+    `${of.schemaName} ${of.name}: ${words} ${nothingDone(of.action)}`,
+    {
+      ...details,
+      approved: approval,
+      reason: 'WITHDRAWN',
+      ...(w ? { overruledBy: withdrawnBy(w), withdrawal: w.id } : {}),
+    }
+  );
+}
+
+const withdrawnBy = (w: Withdrawal): OverruledView =>
+  overruledView({ by: w.id, why: 'WITHDRAWN' }, withdrawnDecision(w));
+
+const nothingDone = (action: ApprovalAction) =>
+  action === 'confirm'
+    ? 'Nothing was confirmed.'
+    : action === 'cancel'
+    ? 'Nothing was cancelled.'
+    : 'Nothing was posted.';
+
 /** The posting gate: why `approved`, which verifies, allows nothing. */
 export async function takenBackError(
   fyo: Fyo,
@@ -970,24 +1216,58 @@ export async function takenBackError(
 ): Promise<AgentToolError> {
   const rejection = rejectionOf(over, rejections);
   return new AgentToolError(
-    'APPROVAL_REJECTED',
+    rejection.withdrawal ? 'APPROVAL_WITHDRAWN' : 'APPROVAL_REJECTED',
     `${of.schemaName} ${of.name}: ${await takenBackWords(
       fyo,
       approved,
       over,
       rejection,
       fromUi
-    )} ${
-      approved.action === 'confirm'
-        ? 'Nothing was confirmed.'
-        : 'Nothing was posted.'
-    }`,
+    )} ${nothingDone(approved.action)}`,
     {
       ...details,
       reason: over.why,
       approved: approved.id,
       overruledBy: overruledView(over, rejection),
       ...(over.why === 'NEEDS_PERSON' ? { needsPerson: true } : {}),
+      ...(rejection.withdrawal ? { withdrawal: rejection.id } : {}),
+    }
+  );
+}
+
+/**
+ * Issue 268: approving what only who withdrew it, or the owner, may approve;
+ * or a request from before the withdrawal, which would post nothing.
+ */
+export function assertWithdrawnApprovable(
+  id: string,
+  of: Document,
+  over: Overruled,
+  rejection: Decision
+): void {
+  const w = rejection.withdrawal;
+  if (!w) return;
+  const who = whoDecidesAfter(w);
+  const what = `${of.schemaName} ${of.name}`;
+  const number = numberOf(w);
+  const numbered = number ? ` (${number})` : '';
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    over.why === 'WITHDRAWN'
+      ? `Approval ${id} was asked for before the approval of ${what} was withdrawn${numbered}, so approving it would post nothing. Ask for approval again, for ${who} to decide. Nothing was approved; it can be rejected.`
+      : `Approval ${id}: ${
+          over.as
+            ? `${over.as} is like ${what}, and its approval was withdrawn`
+            : `the approval of ${what} was withdrawn`
+        }${numbered}, so only ${who} can approve ${
+          over.as ? 'this one' : 'it'
+        } now. Nothing was approved; it can be rejected.`,
+    {
+      field: 'id',
+      reason: over.why,
+      withdrawal: w.id,
+      ...(over.as ? { as: over.as } : {}),
+      mayDecide: w.isSigned && w.scope === 'own' ? [w.by, OWNER] : [OWNER],
     }
   );
 }
@@ -1008,6 +1288,8 @@ export async function assertDraftApprovable(
       : [];
   });
   if (!held.length) return;
+  for (const h of held)
+    assertWithdrawnApprovable(id, h.of, h.over, h.rejection);
   const later = held.filter((h) => h.over.why === 'REJECTED_LATER');
   const ahead = later.find((h) => isAhead(h.rejection, h.now));
   const first = ahead ?? later[0];
@@ -1098,8 +1380,10 @@ export async function draftRejections(
   const rejection = over && rejectionOf(over, rejections);
   const before = rejections.filter(
     (r) =>
-      a.status === 'pending' ||
-      (timeOf(r) < timeOf(a) && !(a.status === 'approved' && askedLater(r, a)))
+      !r.withdrawal &&
+      (a.status === 'pending' ||
+        (timeOf(r) < timeOf(a) &&
+          !(a.status === 'approved' && askedLater(r, a))))
   );
   return {
     ...(before.length
@@ -1111,7 +1395,7 @@ export async function draftRejections(
           },
         }
       : {}),
-    ...(a.status === 'pending' && before.some((r) => personDecides(r, a))
+    ...(a.status === 'pending' && rejections.some((r) => personDecides(r, a))
       ? { needsPerson: true as const }
       : {}),
     ...(over && rejection
@@ -1162,7 +1446,11 @@ export async function batchRejectionsView(
     const now = batchDecision(batch, item);
     const last = rejections
       .get(item.id)!
-      .find((r) => batch.status === 'pending' || timeOf(r) < timeOf(now));
+      .find(
+        (r) =>
+          !r.withdrawal &&
+          (batch.status === 'pending' || timeOf(r) < timeOf(now))
+      );
     return last ? [{ item, now, last }] : [];
   });
   // Those that a person has to decide first: that is what to look at.

@@ -927,7 +927,8 @@ export interface Together {
     action: ApprovalAction;
     amount: string | null;
     /** `cancelled`: money that went out, cancelled since (issue 392). */
-    state: 'posted' | 'approved' | 'pending' | 'cancelled';
+    /** `withdrawn`: by a person, and counted on (issue 268). */
+    state: 'posted' | 'approved' | 'pending' | 'cancelled' | 'withdrawn';
     /** Issue 378: why its amount isn't the one it was asked for with. */
     why?: Counted['why'];
   }[];
@@ -1036,7 +1037,8 @@ export interface ChangedSinceView {
  */
 export interface OverruledView {
   by: string;
-  why: 'REJECTED_LATER' | 'NEEDS_PERSON';
+  /** Issue 268: `WITHDRAWN` and `NEEDS_WITHDRAWER`: `by` withdrew a yes. */
+  why: 'REJECTED_LATER' | 'NEEDS_PERSON' | 'WITHDRAWN' | 'NEEDS_WITHDRAWER';
   /** `by` is a batch that held it. */
   batch?: true;
   /** `by` is of another draft of the same type, party and total: its name. */

@@ -160,7 +160,9 @@ import {
   takenBackError,
   takenBackIn,
   timeOfNo,
+  withdrawnError,
 } from './lastDecision';
+import { isOvertaken, WITHDRAWN } from './withdrawals';
 import type { Overruled } from './lastDecision';
 import { blockedBatch } from './batchRest';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
@@ -1027,7 +1029,7 @@ export async function listBatches(
   return filters.limit ? out.slice(0, filters.limit) : out;
 }
 
-async function nextBatchId(fyo: Fyo): Promise<string> {
+export async function nextBatchId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
     fields: ['name'],
   })) as { name: string }[];
@@ -1960,7 +1962,9 @@ export async function requestBatchApproval(
   // Issue 383: nor one that a later rejection took back for a document of it.
   let overruled: OverruledBatchRequest | null = null;
   const takenBack = async (b: BatchRecord) => {
-    if (b.status !== 'approved') return false;
+    // Issue 268: one from before a withdrawal can't be approved any more.
+    if (b.status !== 'approved')
+      return await isOvertaken(fyo, { ...b, isBatch: true }, documents);
     const taken = await takenBackIn(fyo, b, await getBatchItems(fyo, b.id));
     if (taken.length)
       overruled ??= {
@@ -4860,12 +4864,14 @@ async function decideBatchNow(
     const now = {
       ...batch,
       approverKind: input.approverKind,
+      approverCredential: credential,
       decidedAt: new Date().toISOString(),
     };
     const rejections = await rejectionsIn(
       fyo,
       items,
-      input.approverKind === 'human' ? undefined : now
+      now,
+      input.approverKind === 'human'
     );
     await assertDraftApprovable(
       fyo,
@@ -5538,6 +5544,17 @@ export async function findBatchItemFor(
       if (lapse.code === APPROVER_SIGN_IN_UNVERIFIED)
         unverified.push({ id: batch.id, words: lapse.message });
       if (lapse.code === 'APPROVER_KEY_REPLACED') keyReplaced.push(batch.id);
+      // Issue 268: withdrawn by a person; it says who may decide now.
+      if (lapse.code === WITHDRAWN)
+        overruled ??= await withdrawnError(
+          fyo,
+          {
+            ...{ schemaName: args.schemaName, name: args.name },
+            action: 'submit',
+          },
+          batch.id,
+          { field: 'name', batchId: batch.id }
+        );
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {

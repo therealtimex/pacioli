@@ -14,6 +14,9 @@
  *   posted by a request and was cancelled since still counts (issue 392), so
  *   that paying, cancelling and paying again doesn't split a sum. A document
  *   counts once, with the most it was asked for.
+ *   An approval that a person withdrew goes on counting where it was, also
+ *   once its draft is discarded or the new request rejected (issue 268), so
+ *   that withdrawing one doesn't let another through that it held back.
  * - **By document date or by request time**, either one: the agent writes the
  *   date, so the date alone can't take a document out.
  * - **Whose:** the party's. A document without one goes by each bank or cash
@@ -81,6 +84,8 @@ import {
   movedAtBooks,
 } from './ruleForeign';
 import type { Counted, Together } from './viewTypes';
+import { withdrawalsIn } from './withdrawals';
+import { keptInRequest } from 'models/requestReads';
 import type { QueryFilter } from 'utils/db/types';
 
 export const MAX_TOGETHER_DOCUMENTS = 10_000;
@@ -422,7 +427,7 @@ interface Other {
   /** Posted without a request: `asked` is when its draft was made. */
   byDateOnly: boolean;
   /** `cancelled`: posted, cancelled since, still counted (issue 392). */
-  state: 'posted' | 'approved' | 'pending' | 'cancelled';
+  state: 'posted' | 'approved' | 'pending' | 'cancelled' | 'withdrawn';
 }
 
 /** Money out, whichever way: what goes on counting once cancelled. */
@@ -487,10 +492,12 @@ export async function addUp(
   if (!adding.length) return out;
   const banks = await bankAccounts(fyo);
   const now = Date.now();
+  const kept = await keptPlaces(fyo);
   const place = new Map(
     all.map(({ d }, i) => [
       d,
-      d.asked ?? { at: NOW, id: String(i).padStart(6, '0') },
+      (d.asked && kept.get(d.asked.id)) ??
+        d.asked ?? { at: NOW, id: String(i).padStart(6, '0') },
     ])
   );
   const timeOf = (a: Asked) => (a.at === NOW ? now : Date.parse(a.at));
@@ -938,6 +945,7 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
     );
   };
   const live = await liveOnes(fyo, [...found.values()], paidOut);
+  const kept = await keptPlaces(fyo);
   for (const { row, keys: of, state } of live) {
     const other: Other = {
       schemaName: String(row.referenceType),
@@ -948,7 +956,10 @@ async function othersOf(fyo: Fyo, range: Range): Promise<Others> {
       moved: movedOfRow.get(String(row.name)) ?? null,
       foreign: foreignOf.get(String(row.name)) ?? null,
       date: row.countedDate === NO_DATE ? null : String(row.countedDate),
-      asked: { at: iso(row.created), id: String(row.name) },
+      asked: kept.get(String(row.name)) ?? {
+        at: iso(row.created),
+        id: String(row.name),
+      },
       byDateOnly: false,
       state,
     };
@@ -988,6 +999,46 @@ async function rowsOf(
   return out;
 }
 
+/**
+ * Issue 268: a request made with the withdrawal of an approval stands where
+ * that was asked for, if it asks for the same: so what was asked for in between
+ * is judged as before. With other content it stands where it is.
+ */
+const keptPlaces = (fyo: Fyo): Promise<Map<string, Asked>> =>
+  keptInRequest(fyo, 'keptPlaces', async () => {
+    const out = new Map<string, Asked>();
+    const rowsIn = (isBatch: boolean, id: string) =>
+      rowsOf(
+        fyo,
+        isBatch ? 'AgentApprovalBatchItem' : 'AgentApproval',
+        isBatch ? 'batch' : 'name',
+        [id],
+        ['name', 'referenceType', 'referenceName', 'contentHash', 'created']
+      );
+    // The oldest first: a request made so can be withdrawn too.
+    for (const w of [...(await withdrawalsIn(fyo))].reverse()) {
+      if (!w.newRequest || !w.isSigned) continue;
+      const was = await rowsIn(w.isBatch, w.approval);
+      for (const r of await rowsIn(w.newRequest.isBatch, w.newRequest.id)) {
+        const old = was.find(
+          (o) =>
+            o.referenceType === r.referenceType &&
+            o.referenceName === r.referenceName &&
+            o.contentHash === r.contentHash
+        );
+        if (old)
+          out.set(
+            String(r.name),
+            out.get(String(old.name)) ?? {
+              at: iso(old.created),
+              id: String(old.name),
+            }
+          );
+      }
+    }
+    return out;
+  });
+
 /** Those that posted, or still could. */
 async function liveOnes<T extends { table: Table; row: Raw }>(
   fyo: Fyo,
@@ -1016,6 +1067,12 @@ async function liveOnes<T extends { table: Table; row: Raw }>(
         ).map((e) => e.approval)
       : []
   );
+  // Issue 268: these count on, whatever became of the draft.
+  const withdrawn = new Set(
+    (await withdrawalsIn(fyo)).flatMap((w) =>
+      w.documents.map((d) => JSON.stringify([w.approval, docKey(d)]))
+    )
+  );
   /** Not cancelled; missing if it is deleted. */
   const stands = new Map<string, boolean>();
   for (const schemaName of unique(found.map(({ row }) => row.referenceType))) {
@@ -1040,6 +1097,19 @@ async function liveOnes<T extends { table: Table; row: Raw }>(
         name: String(row.referenceName),
       })
     );
+    if (
+      !row.consumedAt &&
+      withdrawn.has(
+        JSON.stringify([
+          row.batch ?? row.name,
+          docKey({
+            schemaName: String(row.referenceType),
+            name: String(row.referenceName),
+          }),
+        ])
+      )
+    )
+      return [{ ...f, state: 'withdrawn' as const }];
     if (standing === undefined) return [];
     if (!standing && row.action !== 'cancel')
       return paidOut(row) ? [{ ...f, state: 'cancelled' as const }] : [];

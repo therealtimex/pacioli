@@ -79,6 +79,7 @@ import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { traceIssues } from './stockTrace';
 import { assertNotTillDocument } from '../till/tillWall';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 export const PURCHASE_RECEIPT = 'PurchaseReceipt';
 export const SHIPMENT = 'Shipment';
@@ -992,6 +993,8 @@ export const updateDraftStockDocument: WriteTool = {
     const doc = await loadDoc(fyo, schemaName, input.name, 'name');
     // #21: a till session's shipment is changed by the till only.
     await assertNotTillDocument(fyo, schemaName, input.name, "it's changed");
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(fyo, schemaName, input.name);
     if (doc.submitted || doc.cancelled) {
       throw conflict(
         `${schemaName} ${input.name} is ${

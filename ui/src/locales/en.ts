@@ -9493,6 +9493,8 @@ export default language({
     'rules.request.state.pending':
       '(waiting)',
     // Issue 392: money that went out still counts for its days.
+    'rules.request.state.withdrawn':
+      '(approval withdrawn; still counts towards this rule’s limit)',
     'rules.request.state.cancelled':
       '(posted, cancelled since: money that went out still counts for the rule’s days)',
     'rules.request.counted.total':

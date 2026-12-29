@@ -9308,6 +9308,8 @@ export default language({
       '(đã duyệt)',
     'rules.request.state.pending':
       '(đang chờ duyệt)',
+    'rules.request.state.withdrawn':
+      '(đã rút lại phê duyệt; vẫn được tính vào hạn mức của quy tắc này)',
     'rules.request.state.cancelled':
       '(đã ghi sổ, sau đó bị hủy: tiền đã chi ra vẫn được tính trong số ngày của quy tắc)',
     'rules.request.counted.total':

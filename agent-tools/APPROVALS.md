@@ -385,6 +385,21 @@ A later no takes back every earlier yes for the same document and the same actio
 - **Guarded.** `AccountingSettings` refuses a change of `lockDate` made other than through the lock (the approver surface). The audit log decides: the lock in force is the last audited change, and the setting mirrors it. A date written straight into the stored setting, past the audit log, earlier or later, does not take effect. A reopening to no lock (`lockDate: null`) clears the setting as well.
 - **Not covered:** the audited repairs a company file runs when it is opened (the return-entry repair, the write-off repair) rewrite ledger rows under their own backup and audit records, not through the posting gate.
 
+### An approval withdrawn before it posted (issue 268)
+
+A person can take back an approval that hasn't posted. The core is in `agent-tools/withdraw.ts` (the act) and `withdrawals.ts` (what every reader sees); there is no route to it yet.
+
+- **Stored** as one signed approver action, `approval_withdrawn`, beside a `lapsed` event `WITHDRAWN` on the approval. Either one refuses, signed or not; the first decision stays as it was. A batch of which only some documents are withdrawn has no event: the signed act alone leaves those out.
+- **Who:** the person who approved it, by the id of their sign-in and not by the name, and the owner anybody's. No agent, no Delegate. A reason is needed, and a passkey where it was approved with one.
+- **What it takes back:** that approval, and any other yes to the same document and action whose request is older, alone or in a batch. Older by the order of the requests in the file, never by a time. Posting it is refused with `APPROVAL_WITHDRAWN`, `details.reason` `WITHDRAWN`.
+- **Who approves it afterwards:** the person who withdrew it, or the owner; after the owner stopped somebody else's, the owner. For any content and without an end, until the document posts (`NEEDS_WITHDRAWER`). Another draft like it is left to the same people: the same party and total for seven days, or the same content once the first draft is gone. So a second, really equal sale to one customer within seven days needs them too, also in a till session's batch.
+- **Money that goes out:** the server asks whether it was sent (`MONEY_NOT_ANSWERED`). If it was, the approval isn't withdrawn (`MONEY_SENT`); if another amount was sent, or to somebody else, the draft has to change.
+- **What becomes of the draft:** it waits as it is, with a new request in the old one's place, and the agent can't change or discard it until somebody has decided (`WAITS_AFTER_WITHDRAWAL`); or it has to change, and the agent can.
+- **A batch that must post whole** (a close, a till session, one with a journal entry) is withdrawn whole, and only before its first posting.
+- **The approval rules' sums** count it on, at its old place, whatever becomes of the draft.
+- **Two programs on one file:** withdrawing and posting each read and write in one transaction, so exactly one of them happens. The other is told `file_busy`, and sent again it gets the right answer.
+- **A file put back from a backup** from before the withdrawal has the approval as approved. So the withdrawal is kept beside the file too, in `withdrawn.json` (0600, in the company's folder): the signed act, and the signatures of the approvals it took back, as numbers are given out again. It only ever refuses. It is written just before the commit, and taken out if the commit fails; a server stopped in between leaves a refusal too many. Without the note, or with one that can't be read, the file alone counts.
+
 ### The year end, in order
 
 1. **Post everything** for the year: invoices, payments, the bank statements (one batch each, in date order; see the batch-order rule above), accruals and depreciation.

@@ -120,6 +120,7 @@ import {
   vndRateInput,
   vndRateView,
 } from '../vndRate';
+import { assertNotWaitingAfterWithdrawal } from '../withdrawnLock';
 
 export const SALES_ORDER = ModelNameEnum.SalesOrder;
 export const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
@@ -676,6 +677,12 @@ export const updateDraftOrder: WriteTool = {
         )}: only a draft order is replaced; change a confirmed one with amend_order`,
         { field: 'name', status: doc.status }
       );
+    // Issue 268: withdrawn, and it waits as it is for a person.
+    await assertNotWaitingAfterWithdrawal(
+      fyo,
+      doc.schemaName,
+      doc.name as string
+    );
     await applyOrder(
       fyo,
       doc,

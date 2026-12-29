@@ -163,7 +163,9 @@ import {
   rejectionsOf,
   takenBackError,
   timeOfNo,
+  withdrawnError,
 } from './lastDecision';
+import { isOvertaken, isWithdrawnWhy, WITHDRAWN } from './withdrawals';
 import type { Decision as OnDocument, Overruled } from './lastDecision';
 import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
@@ -1711,7 +1713,7 @@ export async function listApprovalRecords(
   return out;
 }
 
-async function nextApprovalId(fyo: Fyo): Promise<string> {
+export async function nextApprovalId(fyo: Fyo): Promise<string> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
     fields: ['name'],
   })) as {
@@ -3255,6 +3257,9 @@ export async function requestApproval(
   const remarked = new Set<string>();
   for (const a of sameContent)
     if (
+      // Issue 268: from before a withdrawal: it can't be approved any more.
+      (a.status === 'pending' &&
+        (await isOvertaken(fyo, { ...a, isBatch: false }, [a], action))) ||
       (await stopOf(fyo, a, true)) ||
       (action === 'submit' &&
         a.status === 'approved' &&
@@ -3709,7 +3714,7 @@ async function decideApprovalNow(
     await assertCancelApprovable(
       fyo,
       approval,
-      input.approverKind,
+      { approverKind: input.approverKind, approverCredential: credential },
       await listApprovalRecords(fyo, {
         schemaName: approval.schemaName,
         name: approval.name,
@@ -3721,6 +3726,7 @@ async function decideApprovalNow(
     const now = {
       ...approval,
       approverKind: input.approverKind,
+      approverCredential: credential,
       decidedAt: new Date().toISOString(),
     };
     const own = await rejectionsOf(fyo, approval);
@@ -4368,6 +4374,8 @@ export async function findCurrentApproval(
   // Issue 414: or the end of the browser or long key it was approved with.
   const browserLapses = new Map<string, string>();
   let unverified: ApprovalRecord | null = null;
+  // Issue 268: withdrawn by a person; it says who may decide now.
+  const withdrawnIds = new Set<string>();
   for (const a of matching) {
     if (a.status !== 'approved') continue;
     // #95 S3-1 (lead): also one decided with a sign-in revoked since, with no
@@ -4375,6 +4383,10 @@ export async function findCurrentApproval(
     // Issue 365: or with one that the owner's key didn't sign.
     const lapse = await lapseNow(fyo, a);
     if (lapse) {
+      if (lapse.code === WITHDRAWN) {
+        withdrawnIds.add(a.id);
+        continue;
+      }
       lapsed.add(a.id);
       if (lapse.code === APPROVER_REVOKED) revokedLapses.add(a.id);
       if (isWayEnded(lapse.code)) browserLapses.set(a.id, lapse.code);
@@ -4387,7 +4399,8 @@ export async function findCurrentApproval(
       lapsed.add(a.id);
   }
   const approvedAll = matching.filter(
-    (a) => a.status === 'approved' && !lapsed.has(a.id)
+    (a) =>
+      a.status === 'approved' && !lapsed.has(a.id) && !withdrawnIds.has(a.id)
   );
   const approved = approvedAll[0];
   if (!approved && unverified) {
@@ -4471,6 +4484,13 @@ export async function findCurrentApproval(
   let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
   let rulesNotMet: AgentToolError | null = null;
   let overruled: AgentToolError | null = null;
+  const [firstWithdrawn] = withdrawnIds;
+  let withdrawn = firstWithdrawn
+    ? await withdrawnError(fyo, { schemaName, name, action }, firstWithdrawn, {
+        ...base,
+        approvalId: firstWithdrawn,
+      })
+    : null;
   /** Issue 414: the owner has to say first that its approver is them. */
   let waiting: { id: string; waits: WaitsForOwner } | null = null;
   let rejections: OnDocument[] | null = null;
@@ -4506,8 +4526,8 @@ export async function findCurrentApproval(
     const against = await rejectionsAgainst(fyo, candidate, rejections);
     const over = overruledBy(candidate, against);
     if (over) {
-      overruled ??=
-        action === 'cancel'
+      const error =
+        action === 'cancel' && !isWithdrawnWhy(over)
           ? await cancelOverruled(fyo, candidate, all, base)
           : await takenBackError(
               fyo,
@@ -4518,6 +4538,8 @@ export async function findCurrentApproval(
               { ...base, approvalId: candidate.id },
               origin === 'approver'
             );
+      if (isWithdrawnWhy(over)) withdrawn ??= error;
+      else overruled ??= error;
       continue;
     }
     const waits = await waitsForOwner(fyo, candidate);
@@ -4574,7 +4596,11 @@ export async function findCurrentApproval(
     throw new AgentToolError(
       'APPROVAL_PENDING',
       `Approval ${latest.id} for ${schemaName} ${name} is still pending; wait for the approver's decision. ${nothing}`,
-      { ...base, approvalId: latest.id }
+      {
+        ...base,
+        approvalId: latest.id,
+        ...(withdrawn ? { withdrawal: withdrawn.details?.withdrawal } : {}),
+      }
     );
   }
 
@@ -4597,6 +4623,9 @@ export async function findCurrentApproval(
       }
     );
   }
+
+  // Issue 268: after those, which say what became of a request made since.
+  if (withdrawn) throw withdrawn;
 
   if (waiting)
     throw new AgentToolError(

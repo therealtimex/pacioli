@@ -37,9 +37,12 @@ import {
   byPerson,
   isAfter,
   isSigned,
+  overruledBy,
   rejectedOf,
   timeOf,
+  withdrawnDecision,
 } from './lastDecision';
+import { withdrawalsIn } from './withdrawals';
 import { judgedApproval } from './ruleCounted';
 import { refusalUnder, rulesInForce } from './ruleJudgement';
 
@@ -139,7 +142,7 @@ async function usable(fyo: Fyo, a: ApprovalRecord): Promise<boolean> {
 async function standing(
   fyo: Fyo,
   documents: Named[]
-): Promise<Map<string, ApprovalRecord[]>> {
+): Promise<Map<string, Decision[]>> {
   const asked = new Set(documents.map(keyOf));
   const names = [...new Set(documents.map((d) => d.name))];
   const requests = new Map<string, ApprovalRecord[]>();
@@ -156,21 +159,33 @@ async function standing(
   const rejected = new Set(
     found.filter((r) => r.status === 'rejected').map(of)
   );
+  const withdrawn = new Map<string, Decision[]>();
+  for (const w of await withdrawalsIn(fyo))
+    for (const d of w.action === 'cancel' ? w.documents : [])
+      if (asked.has(keyOf(d)))
+        withdrawn.set(keyOf(d), [
+          ...(withdrawn.get(keyOf(d)) ?? []),
+          withdrawnDecision(w),
+        ]);
   for (const r of found) {
     const key = of(r);
-    if (!asked.has(key) || !rejected.has(key)) continue;
+    if (!asked.has(key) || !(rejected.has(key) || withdrawn.has(key))) continue;
     if (r.status !== 'rejected' && r.status !== 'approved') continue;
     const a = await getApproval(fyo, r.name);
     if (a) requests.set(key, [...(requests.get(key) ?? []), a]);
   }
-  const out = new Map<string, ApprovalRecord[]>();
+  const out = new Map<string, Decision[]>();
   for (const [key, all] of requests) {
     const yes: ApprovalRecord[] = [];
     for (const a of all)
       if (approvedByPerson(a) && (await usable(fyo, a))) yes.push(a);
-    const no = rejectedOf(all, 'cancel').filter(
+    const no: Decision[] = rejectedOf(all, 'cancel').filter(
       (r) => byPerson(r) && !yes.some((a) => isAfter(a, r))
     );
+    // Issue 268: a yes to it that was withdrawn is a no too, until one that
+    // may follow it.
+    for (const r of withdrawn.get(key) ?? [])
+      if (!yes.some((a) => !overruledBy(a, [r]))) no.unshift(r);
     if (no.length) out.set(key, no);
   }
   return out;
@@ -253,7 +268,8 @@ export async function rejectedUndone(
     const all = out.get(keyOf(d)) ?? [];
     for (const r of rejected)
       if (!all.some((x) => x.id === r.id))
-        all.push({ ...r, action: d.action, undoes });
+        // Issue 268: a withdrawn yes to the cancel holds this as a no does.
+        all.push({ ...r, action: d.action, undoes, withdrawal: undefined });
     out.set(keyOf(d), all);
   }
   return out;

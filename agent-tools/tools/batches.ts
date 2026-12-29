@@ -71,6 +71,8 @@ import { taxSetSince } from '../taxLeftOut';
 import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
+import { withdrawnError } from '../lastDecision';
+import { WITHDRAWN } from '../withdrawals';
 import { assertAnswersKnown, openInBatch } from '../asking/beside';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
@@ -396,6 +398,20 @@ export async function postApprovedBatch(
         batchId: batch.id,
         lapsed: true,
         lapseCode: lapse.code,
+      }
+    );
+  }
+  // Issue 268: a person withdrew it; it says who may decide now.
+  if (lapse?.code === WITHDRAWN) {
+    const [of] = await getBatchItems(fyo, batch.id);
+    throw await withdrawnError(
+      fyo,
+      { schemaName: 'Approval batch', name: batch.id, action: 'submit' },
+      batch.id,
+      {
+        field: 'batchId',
+        batchId: batch.id,
+        ...(of ? { schemaName: of.schemaName, documentName: of.name } : {}),
       }
     );
   }
