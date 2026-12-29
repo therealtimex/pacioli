@@ -6,7 +6,9 @@
  */
 import { computed, ref } from 'vue';
 import { amt, day } from '../lib/format';
-import { t } from '../lib/session';
+import { wordsIn } from '../lib/household';
+import { session, t } from '../lib/session';
+import { restWords } from '../lib/shipmentRest';
 import type { SalesAcross, SalesAcrossPeriods } from '../lib/vatReturn';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
@@ -35,12 +37,14 @@ function noticeOf(
   key: string,
   count: number,
   documents: Named[],
-  vars: Record<string, string> = {}
+  vars: Record<string, string> = {},
+  words: string[] = []
 ) {
   const isFolded = count > IN_THE_SENTENCE;
   return {
     key,
     documents,
+    words,
     isFolded,
     more: count - documents.length,
     text: isFolded
@@ -78,12 +82,24 @@ const notices = computed(() => {
           schemaName: 'Shipment',
           name: s.name,
           party: s.party,
-          when: t('vatReturn.acrossDelivered', { date: day(s.date) }),
-        }))
+          when:
+            t('vatReturn.acrossDelivered', { date: day(s.date) }) +
+            (s.partly
+              ? `, ${t('vatReturn.acrossPartly', {
+                  goods: restWords(s.partly),
+                })}`
+              : ''),
+        })),
+        {},
+        notInvoiced.words
+          ? wordsIn(notInvoiced.words, session.lang).split('\n')
+          : []
       ),
   ].flatMap((n) => n || []);
 });
 const open = ref<Record<string, boolean>>({});
+/** The longer guidance, folded so that the figures stay near on a phone. */
+const told = ref<Record<string, boolean>>({});
 </script>
 
 <template>
@@ -94,6 +110,28 @@ const open = ref<Record<string, boolean>>({});
     :data-test="`vat-return-${n.key}`"
   >
     <LinkedText :text="n.text" :documents="n.isFolded ? [] : n.documents" />
+    <template v-if="n.words.length">
+      <button
+        type="button"
+        class="link vat-return-no-print mt-2 block"
+        :aria-expanded="!!told[n.key]"
+        :data-test="`vat-return-${n.key}-details`"
+        @click="told[n.key] = !told[n.key]"
+      >
+        {{ t(told[n.key] ? 'close.stockHideDetails' : 'close.stockDetails') }}
+      </button>
+      <!-- On paper it is always there, as the list is. -->
+      <div :class="told[n.key] ? '' : 'vat-return-print-only'">
+        <p
+          v-for="w in n.words"
+          :key="w"
+          class="mt-2"
+          :data-test="`vat-return-${n.key}-words`"
+        >
+          {{ w }}
+        </p>
+      </div>
+    </template>
     <template v-if="n.isFolded">
       <button
         type="button"

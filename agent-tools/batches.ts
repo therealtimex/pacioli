@@ -30,6 +30,8 @@ import type {
   BilledAgainView,
   BilledTwiceView,
   ExemptionMovedView,
+  LeavesOutView,
+  MoreThanLeftView,
   MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
@@ -324,6 +326,8 @@ import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
+import { leavesOut } from './leavesOut';
+import { moreThanLeft } from './moreThanLeft';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2423,6 +2427,14 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & MaybeTwiceView)[] = [];
+  const leavesOuts: ({
+    schemaName: string;
+    name: string;
+  } & LeavesOutView)[] = [];
+  const moreThanLefts: ({
+    schemaName: string;
+    name: string;
+  } & MoreThanLeftView)[] = [];
   // Issue 407: as the single approval's taxLeftOut.
   const taxesLeftOut = [
     ...(options.checkCurrent === true
@@ -2541,6 +2553,10 @@ export async function describeBatch(
       if (twice) billedTwices.push({ schemaName, name, ...twice });
       const maybe = await maybeTwiceNote(doc);
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
+      const without = await leavesOut(doc);
+      if (without) leavesOuts.push({ schemaName, name, ...without });
+      const over = await moreThanLeft(doc);
+      if (over) moreThanLefts.push({ schemaName, name, ...over });
       // It says how to decide, so not once that is done.
       const mark =
         batch.status === 'pending' ? await exemptionMovedNote(doc) : null;
@@ -2949,6 +2965,8 @@ export async function describeBatch(
     ...(billedAgains.length ? { billedAgains } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
+    ...(leavesOuts.length ? { leavesOuts } : {}),
+    ...(moreThanLefts.length ? { moreThanLefts } : {}),
     ...(exemptionsMoved.length ? { exemptionsMoved } : {}),
     ...(exemptsTaxed.length ? { exemptsTaxed } : {}),
     ...(taxesLeftOut.length ? { taxesLeftOut } : {}),

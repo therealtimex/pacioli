@@ -12,7 +12,9 @@
  *   return has that VAT.
  * - `notInvoiced`: posted shipments of the period with goods that no posted
  *   invoice bills, less what came back. With no invoice at all, their VAT is
- *   on no return. One that isn't linked to the shipment isn't found.
+ *   on no return. One that isn't linked to the shipment isn't found. A
+ *   shipment invoiced in part is named with what is left of it (`partly`);
+ *   less than 1% of goods that aren't counted in pieces is rounding (`small`).
  *
  * The day is a posted shipment's, else the one stated on the line
  * (deliveryDay.ts `saleDay`), at any rate. A day is stated only
@@ -28,6 +30,7 @@ import { taxRowShares } from 'models/baseModels/Invoice/vatInCost';
 import { outputVatTaxes } from 'models/regionalModels/vn/deliveryDay';
 import { deliveredOnOf, shipmentDays } from 'models/regionalModels/vn/vatCut';
 import type { ShipmentDays } from 'models/regionalModels/vn/vatCut';
+import { isSmallRest, unitsLeft } from 'models/inventory/uninvoiced';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { dayBefore } from 'models/vatMethod';
@@ -38,10 +41,13 @@ import { moneyToString } from './money';
 import { outputVatAccounts } from './vatOnDirectSale';
 import type {
   GoodsNotInvoiced,
+  PartlyInvoiced,
   SaleAcross,
   SalesAcross,
   SalesAcrossPeriods,
+  SmallRests,
 } from './viewTypes';
+import { paragraphs, partlyOnReturn, smallRests } from './shipmentRestWords';
 
 export type Row = Record<string, unknown>;
 
@@ -358,6 +364,9 @@ async function invoicedLater(fyo: Fyo, from: string, to: string, out: Row[]) {
   return await acrossOf(fyo, byName(sales), from, to);
 }
 
+/** Units as a person has them, without float noise. */
+const tidy = (n: number) => Number(n.toFixed(6));
+
 const byName = (rows: Row[]) => [
   ...new Map(rows.map((r) => [text(r.name), r])).values(),
 ];
@@ -433,11 +442,16 @@ const lineOf = (r: Row): Line => ({
 });
 const LINE = ['parent', 'item', 'orderItem', 'quantity'];
 
-const byOrder = (lines: Line[]) => {
-  const out = new Map<string, Line[]>();
-  for (const l of lines) out.set(l.order, [...(out.get(l.order) ?? []), l]);
+const byKey = <T>(xs: T[], key: (x: T) => string) => {
+  const out = new Map<string, T[]>();
+  for (const x of xs) {
+    const its = out.get(key(x));
+    if (its) its.push(x);
+    else out.set(key(x), [x]);
+  }
   return out;
 };
+const byOrder = (lines: Line[]) => byKey(lines, (l) => l.order);
 const keyOf = (l: Line) => `${l.of}\n${l.order}`;
 
 /** How many of `n` units of a shipment's line came back; taken once. */
@@ -452,6 +466,192 @@ function takeBack(back: Line[], l: Line, n: number): number {
   return took;
 }
 
+const restKey = (l: Line) => `${keyOf(l)}\n${l.item}`;
+const goodsOf = (l: Line) => `${l.of}\n${l.item}`;
+const sumBy = (lines: Line[], key: (l: Line) => string) => {
+  const out = new Map<string, number>();
+  for (const l of lines)
+    out.set(key(l), (out.get(key(l)) ?? 0) + Math.abs(l.quantity));
+  return out;
+};
+
+/**
+ * What the invoices made from these shipments leave of them, by the
+ * shipment's lines (`restKey`), as the draft for the rest counts it
+ * (models/inventory/uninvoiced.ts). `forOrder`: units that came back on a
+ * return that names a credit note of the order's own invoice, by order line,
+ * less those that the shipment's own invoices have (`kept`). `above`: units
+ * of those invoices beyond their shipment, for others of the order.
+ */
+async function restOfBilled(fyo: Fyo, names: string[]) {
+  const ofShipments = async (schemaName: string, itemSchema: string) => {
+    const rows = await inParts(
+      fyo,
+      schemaName,
+      INVOICE,
+      schemaName === SalesInvoice ? 'backReference' : 'name',
+      names
+    );
+    const of = new Map(
+      rows
+        .filter((r) => isLive(r) && !r.returnAgainst)
+        .map((r) => [text(r.name), text(r.backReference)])
+    );
+    if (schemaName !== SalesInvoice) for (const n of of.keys()) of.set(n, n);
+    return {
+      of,
+      lines: (await inParts(fyo, itemSchema, LINE, 'parent', of.keys()))
+        .map(lineOf)
+        .map((l) => ({ ...l, doc: l.of, of: of.get(l.of)! })),
+    };
+  };
+  const shipped = await ofShipments(Shipment, ShipmentItem);
+  const billed = await ofShipments(SalesInvoice, SalesInvoiceItem);
+  const notes = new Map(
+    (
+      await inParts(
+        fyo,
+        SalesInvoice,
+        INVOICE,
+        'returnAgainst',
+        billed.of.keys()
+      )
+    )
+      .filter(isLive)
+      .map((r) => [text(r.name), billed.of.get(text(r.returnAgainst))!])
+  );
+  const credited = sumBy(
+    (await inParts(fyo, SalesInvoiceItem, LINE, 'parent', notes.keys()))
+      .map(lineOf)
+      .map((l) => ({ ...l, of: notes.get(l.of)! })),
+    goodsOf
+  );
+  const returns = await returnsOf(fyo, names);
+  const back = sumBy(returns, goodsOf);
+  const others = new Set(
+    (
+      await inParts(
+        fyo,
+        SalesInvoice,
+        INVOICE,
+        'name',
+        returns.map((l) => l.note)
+      )
+    )
+      .filter((r) => isLive(r) && r.returnAgainst && !notes.has(text(r.name)))
+      .map((r) => text(r.name))
+  );
+  const forOrders = returns.filter((l) => others.has(l.note));
+  const backForOrder = sumBy(forOrders, goodsOf);
+  const forOrdersOf = byKey(forOrders, goodsOf);
+  const forOrder = new Map<string, number>();
+  const kept = new Map<string, number>();
+  const above = new Map<string, { units: number; names: string[] }>();
+  const came = sumBy(shipped.lines, goodsOf);
+  const invoiced = sumBy(billed.lines, goodsOf);
+  const rest = new Map<string, number>();
+  const billedOf = byKey(billed.lines, goodsOf);
+  for (const [key, lines] of byKey(shipped.lines, goodsOf)) {
+    const x = {
+      shipped: came.get(key) ?? 0,
+      back: back.get(key) ?? 0,
+      invoiced: invoiced.get(key) ?? 0,
+      credited: credited.get(key) ?? 0,
+      backForOrder: backForOrder.get(key) ?? 0,
+    };
+    let left = unitsLeft(x);
+    const own = x.invoiced - Math.min(x.credited, x.back - x.backForOrder);
+    let over = Math.max(0, own - (x.shipped - x.back));
+    // As the year's list has it (goodsAcrossYearEnd, `pair`): billed beyond
+    // what was shipped, less what is credited for goods that didn't come back.
+    const goods = x.back - x.backForOrder + Math.min(x.backForOrder, over);
+    let beyond =
+      x.invoiced - x.shipped - Math.max(0, x.credited - Math.max(0, goods));
+    for (const l of forOrdersOf.get(key) ?? []) {
+      const took = Math.min(l.quantity, over);
+      over -= took;
+      forOrder.set(l.order, (forOrder.get(l.order) ?? 0) + l.quantity - took);
+      kept.set(l.order, (kept.get(l.order) ?? 0) + took);
+    }
+    // The line of the invoice's own order first, as the year's list has it.
+    const claims = (billedOf.get(key) ?? []).map((l) => ({ ...l }));
+    const open = lines.map((l) => {
+      let n = l.quantity;
+      for (const c of claims) {
+        if (c.order !== l.order) continue;
+        const took = Math.min(n, c.quantity);
+        c.quantity -= took;
+        n -= took;
+      }
+      return { l, n };
+    });
+    for (const c of claims) {
+      const took = Math.min(c.quantity, beyond);
+      if (!c.order || took <= EPS) continue;
+      beyond -= took;
+      const its = above.get(c.order) ?? { units: 0, names: [] };
+      its.units += took;
+      its.names.push(c.doc);
+      above.set(c.order, its);
+    }
+    for (const { l, n } of [...open].reverse()) {
+      const took = Math.min(n, left);
+      left -= took;
+      rest.set(restKey(l), (rest.get(restKey(l)) ?? 0) + took);
+    }
+  }
+  return { rest, forOrder, kept, above, invoices: billed.of };
+}
+
+/** A shipment's own price of an item, each unit; before tax. */
+export async function pricesOn(fyo: Fyo, shipments: Iterable<string>) {
+  const sums = new Map<string, { units: number; amount: Money }>();
+  for (const r of await inParts(
+    fyo,
+    ShipmentItem,
+    ['parent', 'item', 'quantity', 'amount'],
+    'parent',
+    shipments
+  )) {
+    const key = goodsOf(lineOf(r));
+    const its = sums.get(key) ?? { units: 0, amount: fyo.pesa(0) };
+    its.units += Number(r.quantity ?? 0);
+    its.amount = its.amount.add(fyo.pesa(text(r.amount) || 0));
+    sums.set(key, its);
+  }
+  return (shipment: string, item: string, units: number) => {
+    const its = sums.get(`${shipment}\n${item}`);
+    return its?.units ? its.amount.mul(units / its.units) : fyo.pesa(0);
+  };
+}
+
+/** Which items are counted in whole pieces. */
+export async function wholeItems(fyo: Fyo, items: Iterable<string>) {
+  const units = await inParts(
+    fyo,
+    ModelNameEnum.Item,
+    ['name', 'unit'],
+    'name',
+    items
+  );
+  const whole = new Set(
+    (
+      await inParts(
+        fyo,
+        ModelNameEnum.UOM,
+        ['name', 'isWhole'],
+        'name',
+        units.map((r) => text(r.unit))
+      )
+    )
+      .filter((r) => Number(r.isWhole))
+      .map((r) => text(r.name))
+  );
+  return new Set(
+    units.filter((r) => whole.has(text(r.unit))).map((r) => text(r.name))
+  );
+}
+
 /** Goods that left in the period and that no posted invoice bills. */
 async function notInvoiced(
   fyo: Fyo,
@@ -459,7 +659,7 @@ async function notInvoiced(
 ): Promise<GoodsNotInvoiced | null> {
   const names = out.map((r) => text(r.name));
   const made = await billedDirectly(fyo, out);
-  const open = out.filter((r) => !made.has(text(r.name)));
+  const open = out.filter((r) => !made.fromInvoice.has(text(r.name)));
   if (!open.length) return null;
   const lines = (await inParts(fyo, ShipmentItem, LINE, 'parent', names)).map(
     lineOf
@@ -469,30 +669,111 @@ async function notInvoiced(
     fyo,
     lines.map((l) => l.order)
   );
+  const own = await restOfBilled(fyo, [...made.billed]);
   const vat = await withVat(fyo, lines);
-  const found = new Set<string>();
+  const cameBack = sumBy(back, goodsOf);
+  /** By shipment, then item. */
+  type Its = Map<string, { n: number; shipped: number }>;
+  const found = new Map<string, Its>();
+  // A line's rest, once for the lines that have it together.
+  const once = (from: Map<string, number>, key: string) => {
+    const n = from.get(key) ?? 0;
+    from.delete(key);
+    return n;
+  };
   for (const l of lines) {
-    if (made.has(l.of) || found.has(l.of) || !vat(l)) continue;
+    if (made.fromInvoice.has(l.of) || !vat(l)) continue;
     const n = l.order
-      ? left.get(keyOf(l)) ?? 0
+      ? once(left.rest, keyOf(l))
+      : made.billed.has(l.of)
+      ? once(own.rest, restKey(l))
       : l.quantity - takeBack(back, l, l.quantity);
-    if (n > EPS) found.add(l.of);
+    const its: Its = found.get(l.of) ?? new Map<string, never>();
+    const it = its.get(l.item) ?? { n: 0, shipped: 0 };
+    its.set(l.item, { n: it.n + n, shipped: it.shipped + l.quantity });
+    found.set(l.of, its);
   }
+  const whole = await wholeItems(
+    fyo,
+    lines.map((l) => l.item)
+  );
+  const small: { name: string; item: string; n: number }[] = [];
+  for (const [name, its] of found) {
+    for (const [item, { n, shipped }] of its) {
+      const kept = shipped - (cameBack.get(`${name}\n${item}`) ?? 0);
+      const isSmall = isSmallRest(n, kept, whole.has(item));
+      if (n > EPS && isSmall) small.push({ name, item, n });
+      if (n <= EPS || isSmall) its.delete(item);
+    }
+    if (!its.size) found.delete(name);
+  }
+  const madeOf = byKey([...own.invoices], ([, of]) => of);
+  const partlyOf = (name: string): PartlyInvoiced | null => {
+    const invoices = [
+      ...(madeOf.get(name) ?? []).map(([n]) => n),
+      ...(left.invoices.get(name) ?? []),
+    ].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    if (!invoices.length) return null;
+    return {
+      invoices: [...new Set(invoices)],
+      goods: [...found.get(name)!].map(([item, { n, shipped }]) => ({
+        ...{ item, rest: tidy(n), shipped: tidy(shipped) },
+      })),
+    };
+  };
   const rows = open
     .filter((r) => found.has(text(r.name)))
-    .map((r) => ({ name: text(r.name), party: text(r.party), date: dayOf(r) }))
+    .map((r) => {
+      const partly = partlyOf(text(r.name));
+      return {
+        ...{ name: text(r.name), party: text(r.party), date: dayOf(r) },
+        ...(partly ? { partly } : {}),
+      };
+    })
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
         a.name.localeCompare(b.name, 'en', { numeric: true })
     );
-  return rows.length
-    ? { count: rows.length, shipments: rows.slice(0, NAMED) }
-    : null;
+  if (!rows.length) return null;
+  // A list of nothing but these is the year's end's to give.
+  const tiny = small.length ? await smallRestsOf(fyo, small) : null;
+  const words = [
+    ...(rows.some((r) => r.partly) ? partlyOnReturn(fyo) : []),
+    ...(tiny ? [tiny.words] : []),
+  ];
+  return {
+    count: rows.length,
+    shipments: rows.slice(0, NAMED),
+    ...(tiny ? { small: tiny } : {}),
+    ...(words.length ? { words: paragraphs(words) } : {}),
+  };
 }
 
-/** The shipments a posted invoice was made from, or that were made from one. */
-async function billedDirectly(fyo: Fyo, out: Row[]): Promise<Set<string>> {
+/** Shipments with less than 1% of an item left: one line for all of them. */
+export async function smallRestsOf(
+  fyo: Fyo,
+  rests: { name: string; item: string; n: number }[]
+): Promise<SmallRests> {
+  const names = [...new Set(rests.map((r) => r.name))].sort((a, b) =>
+    a.localeCompare(b, 'en', { numeric: true })
+  );
+  const price = await pricesOn(fyo, names);
+  const amount = rests.reduce(
+    (n, r) => n.add(price(r.name, r.item, r.n)),
+    fyo.pesa(0)
+  );
+  return smallRests(fyo, 'smallNotInvoiced', names, amount);
+}
+
+/**
+ * The shipments that a posted invoice was made from (`billed`), and those that
+ * were made from one: these count as invoiced whatever their quantity.
+ */
+async function billedDirectly(
+  fyo: Fyo,
+  out: Row[]
+): Promise<{ billed: Set<string>; fromInvoice: Set<string> }> {
   const names = out.map((r) => text(r.name));
   const from = await inParts(
     fyo,
@@ -514,27 +795,37 @@ async function billedDirectly(fyo: Fyo, out: Row[]): Promise<Set<string>> {
       .filter(isLive)
       .map((r) => text(r.name))
   );
-  return new Set([
-    ...from
+  const fromInvoice = new Set(
+    out.filter((r) => own.has(text(r.backReference))).map((r) => text(r.name))
+  );
+  const billed = new Set(
+    from
       .filter((r) => isLive(r) && !r.returnAgainst)
-      .map((r) => text(r.backReference)),
-    ...out
-      .filter((r) => own.has(text(r.backReference)))
-      .map((r) => text(r.name)),
-  ]);
+      .map((r) => text(r.backReference))
+      .filter((name) => !fromInvoice.has(name))
+  );
+  return { billed, fromInvoice };
 }
 
 /** What came back, as units of the shipment it had left on. */
-async function returnsOf(fyo: Fyo, names: string[]): Promise<Line[]> {
+async function returnsOf(
+  fyo: Fyo,
+  names: string[]
+): Promise<(Line & { note: string })[]> {
   const returns = new Map(
     (await inParts(fyo, Shipment, SHIPMENT, 'returnAgainst', names))
       .filter(isLive)
-      .map((r) => [text(r.name), text(r.returnAgainst)])
+      .map((r) => [text(r.name), r])
   );
   return (await inParts(fyo, ShipmentItem, LINE, 'parent', returns.keys())).map(
     (r) => {
       const l = lineOf(r);
-      return { ...l, of: returns.get(l.of) ?? '', quantity: -l.quantity };
+      const its = returns.get(l.of)!;
+      return {
+        ...{ ...l, of: text(its.returnAgainst), quantity: -l.quantity },
+        /** The credit note it names. */
+        note: text(its.backReference),
+      };
     }
   );
 }
@@ -546,18 +837,20 @@ async function returnsOf(fyo: Fyo, names: string[]): Promise<Line[]> {
 async function unbilledOrders(
   fyo: Fyo,
   orders: string[]
-): Promise<Map<string, number>> {
+): Promise<{ rest: Map<string, number>; invoices: Map<string, string[]> }> {
   const moved = await inParts(fyo, ShipmentItem, LINE, 'orderItem', orders);
   const moves = new Map(
     (await inParts(fyo, Shipment, SHIPMENT, 'name', parentsOf(moved)))
       .filter(isLive)
       .map((r) => [text(r.name), r])
   );
-  // Those with an invoice of their own aren't an order's to bill.
-  const own = await billedDirectly(
+  // Of those with an invoice of their own, the order's has what that leaves.
+  const { billed: billedOwn, fromInvoice } = await billedDirectly(
     fyo,
     [...moves.values()].filter((r) => !r.returnAgainst)
   );
+  const own = new Set([...billedOwn, ...fromInvoice]);
+  const after = await restOfBilled(fyo, [...billedOwn]);
   const billed = await inParts(
     fyo,
     SalesInvoiceItem,
@@ -578,12 +871,18 @@ async function unbilledOrders(
   const claims = byOrder(billed.map(lineOf));
   const back = await returnsOf(fyo, [...moves.keys()]);
   const left = new Map<string, number>();
+  const invoices = new Map<string, string[]>();
   for (const [order, shipped] of lines) {
     const its = shipped.filter((l) => moves.has(l.of));
-    let returned = 0;
+    let returned = after.forOrder.get(order) ?? 0;
     const stays = its
-      .filter((l) => !own.has(l.of))
+      .filter((l) => !fromInvoice.has(l.of))
       .map((l) => {
+        if (billedOwn.has(l.of)) {
+          const quantity = after.rest.get(restKey(l)) ?? 0;
+          after.rest.delete(restKey(l));
+          return { ...l, quantity };
+        }
         const took = takeBack(back, l, l.quantity);
         returned += took;
         return { ...l, quantity: l.quantity - took };
@@ -592,16 +891,19 @@ async function unbilledOrders(
         const [x, y] = [a, b].map((l) => dayOf(moves.get(l.of)!));
         return x === y ? (a.of < b.of ? -1 : 1) : x < y ? -1 : 1;
       });
-    let claimed = 0;
-    let credited = 0;
+    let claimed = after.above.get(order)?.units ?? 0;
+    let credited = -(after.kept.get(order) ?? 0);
+    const names = new Set(after.above.get(order)?.names);
     for (const l of claims.get(order) ?? []) {
       const b = bills.get(l.of);
       if (!b || ofShipment(b)) continue;
-      if (l.quantity > 0) claimed += l.quantity;
-      else credited -= l.quantity;
+      if (l.quantity > 0) {
+        claimed += l.quantity;
+        names.add(l.of);
+      } else credited -= l.quantity;
     }
     // A credit note for goods that stayed with the customer unbills nothing.
-    claimed -= Math.min(credited, returned);
+    claimed -= Math.min(Math.max(0, credited), returned);
     // An invoice that a shipment was made from is for that shipment.
     for (const l of its)
       if (bills.has(text(moves.get(l.of)!.backReference)))
@@ -610,10 +912,12 @@ async function unbilledOrders(
     for (const l of stays) {
       const took = Math.min(l.quantity, claimed);
       claimed -= took;
+      if (took > EPS)
+        invoices.set(l.of, [...(invoices.get(l.of) ?? []), ...names]);
       left.set(keyOf(l), (left.get(keyOf(l)) ?? 0) + l.quantity - took);
     }
   }
-  return left;
+  return { rest: left, invoices };
 }
 
 /** Whether a line's goods are sold with VAT; so is one with no tax set. */
@@ -695,7 +999,11 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
       `Delivered in this period, and Pacioli finds no posted invoice for some or all of it: ${namesOf(
         x.notInvoiced.shipments.map((r) => ({ name: r.name, at: r.date })),
         x.notInvoiced.count
-      )}. First look for an invoice to that customer for these goods that isn't linked to the shipment (made by hand or imported), or that is still a draft, and don't draft a second one. If there is a posted one, its VAT is on the return for the invoice's date. The VAT on goods without any is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
+      )}.${
+        x.notInvoiced.words
+          ? ` ${x.notInvoiced.words.en.replace(/\n/g, ' ')}`
+          : ''
+      } First look for an invoice to that customer for these goods that isn't linked to the shipment (made by hand or imported), or that is still a draft, and don't draft a second one. If there is a posted one, its VAT is on the return for the invoice's date. The VAT on goods without any is on no return. The invoice for goods is due on the day of delivery: the Human asks the accountant before you draft it and before the return is filed.`
     );
   out.push('No figure is changed.');
   return out.join(' ');

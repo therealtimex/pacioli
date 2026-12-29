@@ -38,6 +38,7 @@ import {
 } from '../lib/related';
 import { documentState } from '../lib/views';
 import { isNamedApprover, session, t, tn } from '../lib/session';
+import { moreThanLeftAbove, moreThanLeftTitle } from '../lib/moreThanLeft';
 import {
   findingsLinkFor,
   otherFindings,
@@ -149,6 +150,8 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import LeavesOutNotice from '../components/LeavesOutNotice.vue';
+import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
 import TaxLeftOutNotice from '../components/TaxLeftOutNotice.vue';
@@ -1428,6 +1431,16 @@ const ratesAbove = computed(
               v-if="approval.maybeTwice"
               :notes="[approval.maybeTwice]"
             />
+            <!-- Goods of its shipment that aren't on the invoice. -->
+            <LeavesOutNotice
+              v-if="approval.leavesOut"
+              :notes="[approval.leavesOut]"
+            />
+            <!-- More of them than the whole order has left to invoice. -->
+            <MoreThanLeftNotice
+              v-if="approval.moreThanLeft"
+              :notes="[approval.moreThanLeft]"
+            />
             <!-- Issue 258: a recurring sale's period billed by hand too. -->
             <BilledTwiceNotice
               v-if="approval.billedTwice"
@@ -1798,6 +1811,18 @@ const ratesAbove = computed(
               :title="t('maybeTwice.title')"
               :text="t('maybeTwice.above')"
               target="maybe-twice-heading"
+            />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.leavesOut"
+              :title="t('leavesOut.title')"
+              :text="t('leavesOut.above')"
+              target="leaves-out-heading"
+            />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.moreThanLeft"
+              :title="t(moreThanLeftTitle([approval.moreThanLeft]))"
+              :text="t(moreThanLeftAbove([approval.moreThanLeft]))"
+              target="more-than-left-heading"
             />
             <!-- Issue 258: the notice is far from here on a phone. -->
             <NoticeAbove

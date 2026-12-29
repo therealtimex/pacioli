@@ -33,6 +33,25 @@ const all = (count: number) => ({
   deliveredEarlier: sales(count),
   notInvoiced: goods(count),
 });
+const PARTLY = {
+  notInvoiced: {
+    count: 1,
+    shipments: [
+      {
+        ...goods(1).shipments[0],
+        partly: {
+          invoices: ['SINV-2001'],
+          goods: [{ item: 'Ghế gỗ', rest: 3, shipped: 7 }],
+        },
+      },
+    ],
+    words: {
+      en: 'Some shipments are invoiced only in part; the list says how much isn’t. Does the customer still have to pay for it? Then ask your accountant about the invoice’s date and the return its VAT belongs on, and have your agent invoice it from the shipment after that. Did you give it away, or agree on one price for all? Then don’t invoice it as a sale, and ask your accountant what the invoice needs. In Vietnam, goods given away and samples need an invoice too. Is this return filed already? Then don’t change it yourself: ask your accountant whether it has to be corrected.',
+      vi: '',
+      pl: '',
+    },
+  },
+};
 
 export default defineEntry({
   id: 'sales-across-periods',
@@ -54,6 +73,12 @@ export default defineEntry({
       label: 'The same, in Vietnamese',
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () => show(all(2))),
+    },
+    {
+      id: 'partly',
+      kind: 'other',
+      label: 'A shipment invoiced in part',
+      render: () => show(PARTLY),
     },
     {
       id: 'many',

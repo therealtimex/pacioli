@@ -95,7 +95,7 @@ const READS: Record<string, [number, string]> = {
   ],
   'models/inventory/invoiceReturnStock.ts': [1, `${IN_MEMORY} (the note)`],
   'models/inventory/stockLinks.ts': [
-    4,
+    5,
     `${IN_MEMORY} (the invoice, the stock document)`,
   ],
   'models/inventory/stockReturn.ts': [

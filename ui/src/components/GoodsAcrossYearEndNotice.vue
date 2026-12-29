@@ -14,6 +14,7 @@ import type {
 import { amt, day } from '../lib/format';
 import { wordsIn } from '../lib/household';
 import { session, t } from '../lib/session';
+import { restWords } from '../lib/shipmentRest';
 import LinkedText from './LinkedText.vue';
 import Notice from './ui/Notice.vue';
 
@@ -34,6 +35,11 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
       }),
     d.cameBack && t('close.goodsBack', { date: day(d.cameBack) }),
     d.credited && t('close.goodsCredited', { date: day(d.credited) }),
+    d.partly &&
+      t('close.goodsPartly', {
+        goods: restWords(d.partly),
+        names: d.partly.invoices.join(', '),
+      }),
     d.draft && t('close.goodsDraft', { name: d.draft }),
     d.maybeSame &&
       t('close.goodsMaybeSame', {
@@ -51,6 +57,7 @@ function lineOf(d: GoodsDocument, own: string, other: string) {
       { schemaName: own, name: d.name },
       ...[
         ...(d.others ?? []).map((o) => o.name),
+        ...(d.partly?.invoices ?? []),
         ...(d.draft ? [d.draft] : []),
         ...(d.maybeSame ?? []),
       ].map((name) => ({ schemaName: other, name })),
@@ -80,6 +87,12 @@ const groups = computed(() =>
       },
     ];
   })
+);
+/** Less than 1% of an item: one line for all such documents. */
+const small = computed(() =>
+  [props.goods.smallNotInvoiced, props.goods.smallNotShipped].flatMap((s) =>
+    s ? [wordsIn(s.words, session.lang)] : []
+  )
 );
 const open = ref<Record<string, boolean>>({});
 </script>
@@ -128,6 +141,7 @@ const open = ref<Record<string, boolean>>({});
           </li>
         </ul>
       </div>
+      <p v-for="s in small" :key="s" data-test="goods-small">{{ s }}</p>
     </div>
   </Notice>
 </template>

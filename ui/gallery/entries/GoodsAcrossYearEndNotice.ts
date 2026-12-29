@@ -80,6 +80,36 @@ const MAYBE_SAME = {
     `Invoiced by 31 Dec 2026, and Pacioli finds no shipment for some or all of it: 1. Their revenue is in this year, without a cost.\nFor 1 of these, there is a shipment without an invoice that ${SAME}`
   ),
 };
+const partly = some(1, 'SHPM', null, {
+  en: 'Shipped by 31 Dec 2026, and Pacioli finds no invoice for some or all of it: 1. The cost is in this year.\nSome shipments are invoiced only in part; the list says how much isn’t. Does the customer still have to pay for it? Then have your agent invoice it from the shipment. Did you give it away, or agree on one price for all? Then don’t invoice it as a sale, and ask your accountant what the invoice needs. In Vietnam, goods given away and samples need an invoice too.',
+  vi: '',
+  pl: '',
+});
+const PARTLY = {
+  notInvoiced: {
+    ...partly,
+    documents: partly.documents.map((d) => ({
+      ...d,
+      partly: {
+        invoices: ['SINV-2001', 'SINV-2004'],
+        goods: [
+          { item: 'Ghế gỗ', rest: 3, shipped: 7 },
+          { item: 'Sơn dầu', rest: 0.5, shipped: 12 },
+        ],
+      },
+    })),
+  },
+  smallNotInvoiced: {
+    count: 4,
+    amount: '1500000.00',
+    documents: [],
+    words: {
+      en: 'Shipments with less than 1% of an item not invoiced: 4, together 1,500,000 đồng before tax. That is usually only rounding of the weight. If the amount is too high for that, ask your agent which shipments they are.',
+      vi: '',
+      pl: '',
+    },
+  },
+};
 
 export default defineEntry({
   id: 'goods-across-year-end',
@@ -106,6 +136,12 @@ export default defineEntry({
       kind: 'other',
       label: 'The same customer and item on both lists',
       render: () => show(MAYBE_SAME),
+    },
+    {
+      id: 'partly',
+      kind: 'other',
+      label: 'A shipment invoiced in part, and small rests',
+      render: () => show(PARTLY),
     },
     {
       id: 'focus',

@@ -52,6 +52,8 @@ import { goodsBackOf, goodsKey, isUntold, q, sourceLines } from './goodsBack';
 import type { GoodsBack } from './goodsBack';
 import { isAtPrice } from './lineUnits';
 import type { StockTransfer } from './StockTransfer';
+import { uninvoicedOf } from './uninvoiced';
+import type { Uninvoiced } from './uninvoiced';
 import { decimalsOf } from './valuation';
 
 export class StockLinkError extends ValidationError {
@@ -245,12 +247,16 @@ export async function draftInvoiceFromStockTransfer(
     vatInvoice?: { series?: string; number?: string; date?: string };
     /** For a party in another currency, and then required: nobody else has it. */
     exchangeRate?: number;
+    /** The Human said that the customer still pays for a very small rest. */
+    isRestDue?: boolean;
   } & Pick<InvoiceLineAsks, 'lineTaxes' | 'deliveredOn'>
 ): Promise<
   DraftedLink & {
     taxChosen: ChosenTax[];
     notBilled?: string[];
     returned?: ReturnedGoods[];
+    /** Credit notes taken to be for goods that came back: to be confirmed. */
+    counted?: string[];
   }
 > {
   const transfer = (await posted(
@@ -280,7 +286,18 @@ export async function draftInvoiceFromStockTransfer(
     fields: ['name', 'submitted', 'returnAgainst'],
     filters: { backReference: input.transfer, cancelled: false },
   })) as unknown as InvoiceRow[];
-  const again = await againOf(fyo, input.transfer, invoiceType, existing);
+  const again = await againOf(fyo, input.transfer, invoiceType, existing, {
+    date: toCalendarDate(transfer.date as Date | string) ?? '',
+    order: transfer.order,
+    isRestDue: input.isRestDue,
+  });
+  const counted = again && 'counted' in again ? again.counted : [];
+  if (again && input.transferType === 'Shipment' && !input.date)
+    throw new StockLinkError(
+      'VALIDATION_ERROR',
+      `Some of ${input.transfer} is invoiced already. Give the date of the invoice for the rest: without it, it would have the shipment's`,
+      { field: 'date' }
+    );
   const currency = await foreignCurrencyOf(fyo, transfer, input.exchangeRate);
   const invoice = await transfer.getInvoice();
   if (!invoice || !(invoice.items ?? []).length) {
@@ -397,6 +414,7 @@ export async function draftInvoiceFromStockTransfer(
       quantity,
     })),
     ...(again?.refused.length ? { notBilled: again.refused } : {}),
+    ...(counted.length ? { counted } : {}),
     ...(returned.length ? { returned } : {}),
   };
 }
@@ -409,7 +427,8 @@ async function againOf(
   fyo: Fyo,
   transfer: string,
   invoiceType: string,
-  existing: InvoiceRow[]
+  existing: InvoiceRow[],
+  shipment: { date: string; order?: string; isRestDue?: boolean }
 ) {
   const bills = existing.filter((e) => !e.returnAgainst);
   if (!bills.length) return null;
@@ -418,11 +437,12 @@ async function againOf(
     .join(', ')}`;
   const refuse = (why?: string) =>
     new StockLinkError('ALREADY_LINKED', why ? `${already}. ${why}` : already);
-  if (
-    invoiceType !== ModelNameEnum.PurchaseInvoice ||
-    bills.some((e) => !e.submitted)
-  )
-    throw refuse();
+  if (bills.some((e) => !e.submitted)) throw refuse();
+  if (invoiceType !== ModelNameEnum.PurchaseInvoice)
+    return {
+      ...(await restOf(fyo, { name: transfer, ...shipment }, refuse)),
+      refuse,
+    };
   const drafts = await draftNotesOf(
     fyo,
     bills.map((b) => b.name)
@@ -439,6 +459,108 @@ async function againOf(
       ].join('. ')
     );
   return { ...can, refuse };
+}
+
+/** What a further invoice of a shipment can be for; refuses when nothing. */
+async function restOf(
+  fyo: Fyo,
+  head: { name: string; date: string; order?: string; isRestDue?: boolean },
+  refuse: (why?: string) => StockLinkError
+): Promise<BillableAgain & { counted: string[] }> {
+  const { goods, now } = await uninvoicedOf(fyo, head);
+  const drafts = [
+    ...now.returns.filter((r) => !r.isPosted).map((r) => r.name),
+    ...(await draftCreditNotesOf(
+      fyo,
+      now.bills.map((b) => b.name)
+    )),
+  ];
+  if (drafts.length)
+    throw refuse(
+      `Post or discard ${drafts.join(
+        ', '
+      )} first: it changes what is left to invoice`
+    );
+  const out = {
+    units: new Map() as BillableAgain['units'],
+    at: new Map() as BillableAgain['at'],
+    refused: [] as string[],
+    counted: [] as string[],
+  };
+  const said: string[] = [];
+  for (const x of goods) {
+    const key = goodsKey(x);
+    const count = `${x.item}: ${x.invoiced} of ${x.shipped} are invoiced${
+      x.back ? `, ${x.back} came back` : ''
+    }`;
+    const stayed = q(x.credited - x.creditedBack);
+    if (!x.left)
+      said.push(
+        stayed > 0
+          ? `${count}. A credit note took ${stayed} off, and those goods didn't come back. Ask the Human: did the credit note only lower the price? Then there is nothing to invoice. Was the invoice wrong, and is the sale to be invoiced again? Then make an invoice of its own, not from the shipment`
+          : `${count}, nothing is left`
+      );
+    else if (x.isSmall && !head.isRestDue)
+      out.refused.push(
+        `${count}; ${x.left} are left, at ${fyo.format(
+          fyo.pesa(x.prices[0]),
+          'Currency'
+        )} each. That is less than 1% and usually only rounding. Ask the Human whether the customer still has to pay for them; if so, call again with restIsDue`
+      );
+    else if (x.prices.length > 1 && !x.at)
+      out.refused.push(
+        `${count}; ${x.left} are left. They are on ${head.name} at ${x.prices
+          .map((p) => fyo.format(fyo.pesa(p), 'Currency'))
+          .join(
+            ' and '
+          )}, and the books don't say at which of these prices the rest is. Ask the Human, and make an invoice of its own for them, not from the shipment`
+      );
+    else {
+      out.units.set(key, x.left);
+      if (x.at) out.at.set(key, x.at);
+      if (x.assumedBack) out.counted.push(countedOf(now, x));
+    }
+  }
+  if (!out.units.size) throw refuse([...out.refused, ...said].join('. '));
+  return out;
+}
+
+/** The credit notes and returns that only their count brings together. */
+function countedOf(now: GoodsBack, x: Uninvoiced): string {
+  const key = goodsKey(x);
+  const linked = new Set(now.returns.map((r) => r.note));
+  const notes = [...now.noteLines]
+    .filter(
+      ([n, its]) => !linked.has(n) && its.some((l) => goodsKey(l) === key)
+    )
+    .map(([n]) => n);
+  const returns = now.returns.filter(
+    (r) => r.isPosted && !r.note && r.lines.some((l) => goodsKey(l) === key)
+  );
+  const back = returns.map((r) => r.name).join(', ');
+  const goods = x.batch ? `${x.item} (${x.batch})` : x.item;
+  const less = Math.max(0, q(x.left - x.assumedBack));
+  const onlyPrice = less
+    ? `only ${less} are left to invoice: lower the quantity on the draft (update_draft_invoice)`
+    : 'nothing is left to invoice: discard_draft';
+  return `${goods}: credit note ${notes.join(', ')} is counted as for the ${
+    x.assumedBack
+  } that came back on ${back}. So ${
+    x.left
+  } are on this draft. Ask the Human before request_approval: was that credit note for the goods that came back? If it only lowered the price of goods that the customer kept, ${onlyPrice}`;
+}
+
+async function draftCreditNotesOf(fyo: Fyo, invoices: string[]) {
+  if (!invoices.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name'],
+    filters: {
+      returnAgainst: ['in', invoices],
+      submitted: false,
+      cancelled: false,
+    },
+  })) as { name: string }[];
+  return rows.map((r) => r.name);
 }
 
 /** What went back of a transfer's goods, by item and batch. */

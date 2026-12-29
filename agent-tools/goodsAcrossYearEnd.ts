@@ -11,9 +11,12 @@
  *
  * How units find each other: a shipment and an invoice made one from the
  * other belong together, by item; what they leave over, and all others, by
- * the order's line. In each, the first shipped are the first invoiced. A
- * shipment with an invoice made from it, or made from one, counts as invoiced
- * whatever its quantity (as in salesAcrossPeriods.ts).
+ * the order's line. In each, the first shipped are the first invoiced. What
+ * the invoices made from a shipment leave of it is named with its quantity
+ * (`partly`), by the rule of models/inventory/uninvoiced.ts. A shipment that
+ * was made from an invoice counts as invoiced whatever its quantity (as in
+ * salesAcrossPeriods.ts). Less than 1% of an item that isn't counted in whole
+ * pieces is on none of the lists: one line for all of them (`small…`).
  *
  * Without a link, a shipment and an invoice of the same customer and item may
  * still be for the same goods: both lists say so (`maybeSame`), and match
@@ -33,6 +36,7 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
+import { isSmallRest } from 'models/inventory/uninvoiced';
 import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
@@ -40,13 +44,23 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { companyCurrency } from './helpers';
 import { amountIn, dayWords } from './lateBills';
 import { moneyToString } from './money';
-import { dayOf, inParts, isLive, postedIn } from './salesAcrossPeriods';
+import {
+  dayOf,
+  inParts,
+  isLive,
+  postedIn,
+  smallRestsOf,
+  wholeItems,
+} from './salesAcrossPeriods';
 import type { Row } from './salesAcrossPeriods';
 import type {
   GoodsAcross,
   GoodsAcrossYearEnd,
   GoodsDocument,
+  PartlyInvoiced,
+  SmallRests,
 } from './viewTypes';
+import { paragraphs, partlyWords, smallRests } from './shipmentRestWords';
 import { YEAR_END_WORDS as W } from './goodsAcrossYearEndWords';
 
 const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
@@ -252,22 +266,38 @@ function takeOff(units: Unit[], back: Map<string, number>, most = Infinity) {
   return off;
 }
 
+/** All that went back of the units' documents. */
+const backIn = (units: Unit[], back: Map<string, number>) =>
+  [...new Set(units.map((u) => `${u.doc}\n${u.item}`))].reduce(
+    (n, key) => n + (back.get(key) ?? 0),
+    0
+  );
+
 /**
  * Pairs one item's or one order line's units. `returned` left and came back
  * by the last day; `credited` has a credit note. `apart`: each side less its
- * own returns only, for what is still shipped or billed (`leftOver`).
+ * own returns only, for what is still shipped or billed (`leftOver`). `more`:
+ * units that came back on another of the order's shipments for a credit note
+ * among these; below zero, those here that are for one elsewhere. `kept`:
+ * credited units that an invoice of that other shipment has.
  */
 function pair(
   moves: Unit[],
   bills: Unit[],
   returned: Map<string, number>,
   credited: Map<string, number>,
-  apart = false
+  apart = false,
+  more = 0,
+  kept = 0
 ): { matches: Match[]; moves: Unit[]; bills: Unit[] } {
-  const goods = takeOff(moves, returned);
+  const goods = takeOff(moves, returned) + more;
   if (apart) takeOff(bills, credited);
   // A credit note for goods that stayed unbills none of them.
-  const undone = takeOff(bills, credited, goods);
+  const undone = takeOff(
+    bills,
+    credited,
+    Math.min(goods, backIn(bills, credited) - kept)
+  );
   const matches: Match[] = [];
   let i = 0;
   let j = 0;
@@ -296,8 +326,8 @@ function pair(
   };
 }
 
-const groupBy = <T>(xs: T[], key: (x: T) => string) => {
-  const out = new Map<string, T[]>();
+const groupBy = <T, K extends string>(xs: T[], key: (x: T) => K) => {
+  const out = new Map<K, T[]>();
   for (const x of xs) {
     const k = key(x);
     const its = out.get(k);
@@ -362,11 +392,45 @@ function matchesOf(
       its[side].push(u);
       direct.set(key, its);
     }
-  for (const its of direct.values()) {
-    const r = pair(its.m, its.b, returned, credited, apart);
+  // Goods back on a shipment with invoices of its own, whose return names a
+  // credit note of another invoice: its order's.
+  const forOrder = new Map<string, { order: string; units: number }[]>();
+  for (const l of moves.backLines) {
+    const r = moves.back.get(text(l.parent))!;
+    const note = bills.back.get(text(r.backReference));
+    const of = group('m', text(r.returnAgainst));
+    if (!note || !of || dayOf(r) > to || !counts(text(note.name))) continue;
+    if (group('b', text(note.returnAgainst)) === of) continue;
+    const key = `${of}\n${text(l.item)}`;
+    const its = forOrder.get(key) ?? [];
+    const units = Math.abs(Number(l.quantity ?? 0));
+    its.push({ order: text(l.orderItem), units });
+    forOrder.set(key, its);
+  }
+  const more = new Map<string, number>();
+  const kept = new Map<string, number>();
+  for (const [key, its] of direct) {
+    const others = forOrder.get(key) ?? [];
+    const units = others.reduce((n, x) => n + x.units, 0);
+    // What the shipment's own invoices have beyond what was kept is not the
+    // order's: the monthly list has the same (salesAcrossPeriods).
+    const back = backIn(its.m, returned);
+    const own = sum(its.b) - Math.min(backIn(its.b, credited), back - units);
+    const over = Math.min(units, Math.max(0, own - (sum(its.m) - back)));
+    let left = over;
+    for (const x of others) {
+      const took = Math.min(x.units, left);
+      left -= took;
+      if (!x.order) continue;
+      more.set(x.order, (more.get(x.order) ?? 0) + x.units - took);
+      kept.set(x.order, (kept.get(x.order) ?? 0) + took);
+    }
+    const r = pair(its.m, its.b, returned, credited, apart, over - units);
     out.push(...r.matches);
-    // What the shipments leave over counts as invoiced.
-    if (apart) free.m.push(...r.moves);
+    // One made from an invoice counts as invoiced, whatever is left over.
+    const isBilled = (u: Unit) =>
+      bills.docs.has(text(moves.docs.get(u.doc)!.backReference));
+    free.m.push(...r.moves.filter((u) => apart || !isBilled(u)));
     free.b.push(...r.bills);
   }
   const m = groupBy(free.m, (u) => u.order);
@@ -381,7 +445,9 @@ function matchesOf(
             others.sort(inOrder),
             returned,
             credited,
-            apart
+            apart,
+            more.get(order),
+            kept.get(order)
           ),
         ]
       : [
@@ -618,13 +684,6 @@ async function revenues(
   };
 }
 
-/** One text: a line break between what was found and what to do. */
-const paragraphs = (xs: HouseholdWords[]): HouseholdWords => ({
-  en: xs.map((x) => x.en).join('\n'),
-  vi: xs.map((x) => x.vi).join('\n'),
-  pl: xs.map((x) => x.pl).join('\n'),
-});
-
 type Kind = 'invoicedLater' | 'notInvoiced' | 'shippedLater' | 'notShipped';
 
 /** What is on two sides of the year's last day; null for nothing. */
@@ -675,7 +734,10 @@ export async function goodsAcrossYearEnd(
     (item) => goods.has(item),
     counts
   );
-  const found = groupBy(matches.filter(kindOf), (m) => kindOf(m)!);
+  const found: Map<Kind, Match[]> = groupBy(
+    matches.filter(kindOf),
+    (m) => kindOf(m)!
+  );
   if (!found.size) return null;
   const all = [...found.values()].flat();
   const costOf = await costs(
@@ -697,7 +759,23 @@ export async function goodsAcrossYearEnd(
     if (its.length) found.set(kind, its);
     else found.delete(kind);
   }
-  if (!found.size) return null;
+  const small = await takeSmall(fyo, found, moves, bills, toDate, counts);
+  const smallNotInvoiced = small.moves.length
+    ? await smallRestsOf(fyo, small.moves)
+    : null;
+  const smallNotShipped = small.bills.length
+    ? smallRests(
+        fyo,
+        'smallNotShipped',
+        [...new Set(small.bills.map((m) => m.bill!.doc))].sort(byNumber),
+        small.bills.reduce(
+          (n, m) => n.add(revenueOf(m.bill!, m.quantity)),
+          fyo.pesa(0)
+        )
+      )
+    : null;
+  if (!found.size && !smallNotInvoiced && !smallNotShipped) return null;
+  const partlyOf = partlyInvoiced(moves, bills, matches);
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
   const draftFor = await draftsFor(fyo, moves, bills);
@@ -734,9 +812,7 @@ export async function goodsAcrossYearEnd(
             )
           )
         : [];
-    return [...new Set(names)].sort((a, b) =>
-      a.localeCompare(b, 'en', { numeric: true })
-    );
+    return [...new Set(names)].sort(byNumber);
   };
 
   /**
@@ -792,6 +868,7 @@ export async function goodsAcrossYearEnd(
     let revenue = fyo.pesa(0);
     const documents: GoodsDocument[] = [];
     let maybe = 0;
+    let partlies = 0;
     for (const [name, ms] of groupBy(its, (m) => own(m).doc)) {
       const add = (of: (m: Match) => Money) =>
         round(ms.reduce((n, m) => n.add(of(m)), fyo.pesa(0)));
@@ -814,6 +891,8 @@ export async function goodsAcrossYearEnd(
       const draft = others.size ? undefined : draftFor(kind, name);
       const same = sameAs(kind, ms);
       if (same.length) maybe++;
+      const partly = kind === 'notInvoiced' ? partlyOf(name, ms) : null;
+      if (partly) partlies++;
       documents.push({
         name,
         party: text((isShipment ? moves : bills).docs.get(name)!.party),
@@ -831,6 +910,7 @@ export async function goodsAcrossYearEnd(
         ...(same.length
           ? { maybeSame: same.slice(0, SAME), maybeSameCount: same.length }
           : {}),
+        ...(partly ? { partly } : {}),
       });
     }
     const byDay = (a: GoodsDocument, b: GoodsDocument) =>
@@ -868,6 +948,7 @@ export async function goodsAcrossYearEnd(
                   ])
                 : []),
               ...differWords(kind),
+              ...(partlies ? partlyWords(fyo) : []),
               ...said([W[`${kind}${isOver ? 'Over' : 'Yet'}`]]),
             ]
           : said([W[kind]])
@@ -888,7 +969,87 @@ export async function goodsAcrossYearEnd(
     const its = listOf(kind);
     if (its) out[kind] = its;
   }
+  if (smallNotInvoiced) out.smallNotInvoiced = smallNotInvoiced;
+  if (smallNotShipped) out.smallNotShipped = smallNotShipped;
   return out;
+}
+
+const byNumber = (a: string, b: string) =>
+  a.localeCompare(b, 'en', { numeric: true });
+const restKey = (u: Unit) => `${u.doc}\n${u.item}`;
+
+/** Takes the rests that are usually rounding off the two lists. */
+async function takeSmall(
+  fyo: Fyo,
+  found: Map<Kind, Match[]>,
+  moves: Side,
+  bills: Side,
+  to: string,
+  counts: (note: string) => boolean
+) {
+  const out = {
+    moves: [] as { name: string; item: string; n: number }[],
+    bills: [] as Match[],
+  };
+  const whole = await wholeItems(
+    fyo,
+    [...found.values()].flat().map((m) => (m.move ?? m.bill)!.item)
+  );
+  for (const [kind, side, isBack] of [
+    ['notInvoiced', moves, (n: string) => dayOf(moves.back.get(n)!) <= to],
+    ['notShipped', bills, counts],
+  ] as const) {
+    const own = (m: Match) => (kind === 'notInvoiced' ? m.move : m.bill)!;
+    const back = backOf(side, isBack);
+    const of = groupBy(
+      unitsOf(side, () => true),
+      restKey
+    );
+    const left: Match[] = [];
+    for (const [key, ms] of groupBy(found.get(kind) ?? [], (m) =>
+      restKey(own(m))
+    )) {
+      const rest = ms.reduce((n, m) => n + m.quantity, 0);
+      const kept = sum(of.get(key) ?? []) - (back.get(key) ?? 0);
+      const { doc: name, item } = own(ms[0]);
+      if (!isSmallRest(rest, kept, whole.has(item))) left.push(...ms);
+      else if (kind === 'notInvoiced') out.moves.push({ name, item, n: rest });
+      else out.bills.push(...ms);
+    }
+    if (left.length) found.set(kind, left);
+    else found.delete(kind);
+  }
+  return out;
+}
+
+/** For a shipment with something left: what, and the invoices it is on. */
+function partlyInvoiced(moves: Side, bills: Side, matches: Match[]) {
+  const invoices = new Map<string, Set<string>>();
+  const add = (shipment: string, invoice: string) =>
+    invoices.set(
+      shipment,
+      (invoices.get(shipment) ?? new Set<string>()).add(invoice)
+    );
+  for (const [name, r] of bills.docs)
+    if (moves.docs.has(text(r.backReference))) add(text(r.backReference), name);
+  for (const m of matches) if (m.move && m.bill) add(m.move.doc, m.bill.doc);
+  const shipped = groupBy(
+    unitsOf(moves, () => true),
+    restKey
+  );
+  const tidy = (n: number) => Number(n.toFixed(6));
+  return (name: string, ms: Match[]): PartlyInvoiced | null => {
+    const its = invoices.get(name);
+    if (!its) return null;
+    return {
+      invoices: [...its].sort(byNumber),
+      goods: [...groupBy(ms, (m) => m.move!.item)].map(([item, left]) => ({
+        item,
+        rest: tidy(left.reduce((n, m) => n + m.quantity, 0)),
+        shipped: tidy(sum(shipped.get(`${name}\n${item}`) ?? [])),
+      })),
+    };
+  };
 }
 
 /** A draft on the other side that is waiting for its approval. */
