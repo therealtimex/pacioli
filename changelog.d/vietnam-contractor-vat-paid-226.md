@@ -1,0 +1,3 @@
+### Changed
+
+- **Vietnam: the VAT return says when a foreign contractor's VAT was paid to the State** (Refs #226). The return deducts it for the month in which you paid the contractor. As we read the law, it can be deducted only from the day you paid the tax, with the payment slip. The return now names VAT that your books haven't paid, with the figures without it, and the day where it was paid in another period. On the return for the period of that payment it asks whether the earlier return was filed with it: if so, it isn't added again; if not, your accountant puts it there. No figure changes: ask your accountant once which month they use.

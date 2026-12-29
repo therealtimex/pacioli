@@ -5812,6 +5812,31 @@ export interface BudgetApprovalFacts {
   baseSuperseded: { base: string; by: string | null } | null;
 }
 
+/** Issue 226: a payment of VAT that was withheld for foreign contractors. */
+export interface ContractorTaxDay {
+  parties: string[];
+  amount: string;
+  day: string;
+  entry: string;
+  /** The payment names no contractor: theirs as Pacioli reads the books. */
+  isRead: boolean;
+}
+/** When the contractors' VAT was paid to the State; in none of the figures. */
+export interface ContractorTaxDays {
+  /** On this return, and not paid by the books; the figures without it. */
+  unpaid?: {
+    parties: string[];
+    amount: string;
+    without: { '24': string; '25': string; '40': string; '43': string };
+  };
+  /** On this return, paid after its period. */
+  later?: ContractorTaxDay[];
+  /** On an earlier return, paid in this period. */
+  earlier?: ContractorTaxDay[];
+  /** For the agent, in English. */
+  message: string;
+}
+
 /** Issue 258: a sale delivered in one VAT period and invoiced in another. */
 export interface SaleAcross {
   name: string;

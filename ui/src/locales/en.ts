@@ -1507,6 +1507,18 @@ export default language({
       '{amount} of the VAT on sales here is on accounts below 33311 ({accounts}). It is counted already: don’t add it again.',
     'vatReturn.below33311Old':
       'Versions of Pacioli before the update left it out. If you filed this return without it, record the return as you filed it.',
+    'vatReturn.contractorTaxUnpaid':
+      '[24] has {amount} of VAT withheld for {names}, and your books have no payment of it to the State. Without the payment slip it can’t be deducted. Without it, [24] would be {v24}, [25] {v25} and [40] {last}. Pay the tax and have your agent enter it before you file, or ask your accountant to file without it, and to deduct it on the return for the period in which you pay it.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      '[24] has {amount} of VAT withheld for {names}, and your books have no payment of it to the State. Without the payment slip it can’t be deducted. Without it, [24] would be {v24}, [25] {v25} and [43] {last}. Pay the tax and have your agent enter it before you file, or ask your accountant to file without it, and to deduct it on the return for the period in which you pay it.',
+    'vatReturn.contractorTaxDay':
+      '{amount} for {names}, paid on {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'VAT withheld for foreign contractors that is in [24] here, but was paid to the State after this period: {list}. As we read the law, it can be deducted from the day it was paid, so on the return for the period with that day. Ask your accountant once which month they use.',
+    'vatReturn.contractorTaxEarlier':
+      'VAT withheld for foreign contractors that was paid to the State in this period: {list}. Pacioli counts it on the return for the month in which you paid the contractor. Was that return filed with it? Then don’t add it here, or it is deducted twice. Was it filed without it? Then it isn’t deducted yet: ask your accountant to put it in [24] of this return.',
+    'vatReturn.contractorTaxRead':
+      'A payment here names no contractor: it is theirs as Pacioli reads your books. If it was for your own VAT, have your agent name the contractor on the right one.',
     'vatReturn.fctPaid':
       'Contractors’ VAT in [24]: {amount}. You can deduct it only with the voucher for paying it to the state. If you hadn’t paid it by the end of this period, it may belong in a later return. Ask your accountant before you file.',
     'vatReturn.noticeCount':

@@ -4,19 +4,85 @@
  * VAT in words. ui/tests/testNoticesOnPages397.spec.ts keeps the server's
  * answer, the page and this count together.
  */
+import { day } from './format';
 import { hasNotByBank } from './notByBank';
 import { notFilledKey } from './vatReturn';
-import type { VatReturn } from './vatReturn';
+import type { ContractorTaxDays, VatReturn } from './vatReturn';
 
 type Words = (key: string, vars?: Record<string, string>) => string;
 
 /**
  * The foreign contractors' VAT in [24], or null. It can be deducted only with
  * the voucher for paying it, which the books may not have by the period's end.
+ * Null too where the books say more: not paid, or on which day (issue 226).
  */
 export function contractorsVat(r: VatReturn): string | null {
+  const days = r.fctInput?.taxDays;
+  if (days?.unpaid || days?.later) return null;
   const vat = r.indicators.find((i) => i.id === '24')?.ofWhichFct;
   return vat && Number(vat) > 0 ? vat : null;
+}
+
+/** Issue 226: contractors' VAT that the books haven't paid; '' without any. */
+export function taxUnpaidWords(
+  { unpaid }: ContractorTaxDays,
+  t: Words,
+  amount: (value: string) => string
+): string {
+  if (!unpaid) return '';
+  const { without, parties } = unpaid;
+  const hasCredit = Number(without['43']) > 0;
+  return t(
+    hasCredit
+      ? 'vatReturn.contractorTaxUnpaidCredit'
+      : 'vatReturn.contractorTaxUnpaid',
+    {
+      amount: amount(unpaid.amount),
+      names: parties.join(', '),
+      v24: amount(without['24']),
+      v25: amount(without['25']),
+      last: amount(without[hasCredit ? '43' : '40']),
+    }
+  );
+}
+
+/** Issue 226: the days on which it was paid, one line for each return. */
+export function taxDayNotes(
+  days: ContractorTaxDays,
+  t: Words,
+  amount: (value: string) => string
+) {
+  return (['later', 'earlier'] as const).flatMap((key) => {
+    const rows = days[key] ?? [];
+    if (!rows.length) return [];
+    const list = rows
+      .map((r) =>
+        t('vatReturn.contractorTaxDay', {
+          amount: amount(r.amount),
+          names: r.parties.join(', '),
+          date: day(r.day),
+          entry: r.entry,
+        })
+      )
+      .join('; ');
+    const said =
+      key === 'later'
+        ? t('vatReturn.contractorTaxLater', { list })
+        : t('vatReturn.contractorTaxEarlier', { list });
+    const read = rows.some((r) => r.isRead)
+      ? ` ${t('vatReturn.contractorTaxRead')}`
+      : '';
+    return [
+      {
+        key,
+        text: said + read,
+        documents: rows.map((r) => ({
+          schemaName: 'JournalEntry',
+          name: r.entry,
+        })),
+      },
+    ];
+  });
 }
 
 /**
@@ -43,6 +109,7 @@ export function vatReturnNotices(r: VatReturn): string[] {
   return [
     ...r.issues.map((i) => i.code),
     ...(contractorsVat(r) ? ['fctInput'] : []),
+    ...(r.fctInput?.taxDays?.unpaid ? ['contractorTaxUnpaid'] : []),
     ...(vatCutLeft(r).length ? ['vatCut'] : []),
     ...(r.salesAcross?.beforeDirect ? ['beforeDirect'] : []),
     ...(r.salesAcross?.maybeBeforeDirect ? ['maybeBeforeDirect'] : []),
@@ -73,6 +140,8 @@ export function fileNotices(
   amount: (value: string, currency: string) => string
 ): string[] {
   const vat = contractorsVat(r);
+  const days = r.fctInput?.taxDays;
+  const inDong = (v: string) => amount(v, r.currency);
   return [
     // Issue 419: whoever has only the file sees why these lines are empty.
     ...r.notFilled
@@ -96,5 +165,11 @@ export function fileNotices(
     ),
     noticeCountWords(r, t),
     vat ? t('vatReturn.fctPaid', { amount: amount(vat, r.currency) }) : '',
+    ...(days
+      ? [
+          taxUnpaidWords(days, t, inDong),
+          ...taxDayNotes(days, t, inDong).map((n) => n.text),
+        ]
+      : []),
   ].filter(Boolean);
 }

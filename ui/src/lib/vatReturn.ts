@@ -254,6 +254,9 @@ export interface SalesAcross {
   /** At most 50. */
   sales: SaleAcross[];
 }
+/** Issue 226: agent-tools/contractorTaxDays.ts. */
+export type ContractorTaxDays =
+  import('../../../agent-tools/viewTypes').ContractorTaxDays;
 export type GoodsNotInvoiced =
   import('../../../agent-tools/viewTypes').GoodsNotInvoiced;
 /** What a VAT return asks about them; in none of its figures. */
@@ -377,6 +380,8 @@ export interface VatReturn extends VatFctPart {
   };
   /** Issue 258: sales of two periods, and goods without an invoice. */
   salesAcross?: SalesAcrossPeriods;
+  /** Issue 226: when the contractors' VAT in [24] was paid. */
+  fctInput?: { taxDays?: ContractorTaxDays } | null;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
   /** `nothingBefore`: no return before it that could be recorded (419). */
   notFilled: NotFilled[];

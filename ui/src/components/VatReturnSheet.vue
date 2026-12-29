@@ -40,6 +40,7 @@ import {
 import { monthOf } from '../lib/foundation';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import ContractorTaxDays from './ContractorTaxDays.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
 import SalesAcrossPeriods from './SalesAcrossPeriods.vue';
 import TaxDueLine from './TaxDueLine.vue';
@@ -408,6 +409,13 @@ onBeforeUnmount(() => {
     <Notice v-if="fctVat" level="attention" data-test="vat-return-fct-paid">{{
       t('vatReturn.fctPaid', { amount: amt(fctVat, ret.currency) })
     }}</Notice>
+
+    <!-- Issue 226: beside it, when that tax was paid. -->
+    <ContractorTaxDays
+      v-if="ret.fctInput?.taxDays"
+      :days="ret.fctInput.taxDays"
+      :currency="ret.currency"
+    />
 
     <Notice v-if="below" level="note" data-test="vat-return-below-33311">{{
       below

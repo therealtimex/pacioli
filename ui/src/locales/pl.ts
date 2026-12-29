@@ -1675,6 +1675,18 @@ export default language({
       '{amount} VAT od sprzedaży w tej deklaracji jest na kontach podrzędnych konta 33311 ({accounts}). Jest już policzony: nie dodawaj go drugi raz.',
     'vatReturn.below33311Old':
       'Wersje Pacioli sprzed aktualizacji go pomijały. Jeśli ta deklaracja została złożona bez niego, zapisz ją tak, jak została złożona.',
+    'vatReturn.contractorTaxUnpaid':
+      'W [24] jest {amount} VAT potrąconego za {names}, a w księgach nie ma jego wpłaty do budżetu państwa. Bez dowodu wpłaty nie można go odliczyć. Bez niego [24] wyniesie {v24}, [25] {v25}, a [40] {last}. Zapłać podatek i poproś agenta o wpisanie wpłaty przed złożeniem deklaracji albo poproś księgowego, aby złożył ją bez tej kwoty i odliczył ją w deklaracji za okres, w którym zapłacisz podatek.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      'W [24] jest {amount} VAT potrąconego za {names}, a w księgach nie ma jego wpłaty do budżetu państwa. Bez dowodu wpłaty nie można go odliczyć. Bez niego [24] wyniesie {v24}, [25] {v25}, a [43] {last}. Zapłać podatek i poproś agenta o wpisanie wpłaty przed złożeniem deklaracji albo poproś księgowego, aby złożył ją bez tej kwoty i odliczył ją w deklaracji za okres, w którym zapłacisz podatek.',
+    'vatReturn.contractorTaxDay':
+      '{amount} za {names}, wpłata {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'VAT potrącony za zagranicznych wykonawców, który jest tutaj w [24], ale wpłacono go do budżetu państwa po tym okresie: {list}. Tak jak rozumiemy przepisy, można go odliczyć od dnia wpłaty, czyli w deklaracji za okres, w którym jest ten dzień. Zapytaj księgowego raz, który miesiąc stosuje.',
+    'vatReturn.contractorTaxEarlier':
+      'VAT potrącony za zagranicznych wykonawców, wpłacony do budżetu państwa w tym okresie: {list}. Pacioli liczy go w deklaracji za miesiąc, w którym zapłacono wykonawcy. Czy tamta deklaracja została złożona z tą kwotą? Wtedy nie dodawaj jej tutaj, bo zostanie odliczona dwa razy. Czy została złożona bez niej? Wtedy ta kwota nie jest jeszcze odliczona: poproś księgowego o wpisanie jej w [24] tej deklaracji.',
+    'vatReturn.contractorTaxRead':
+      'Jedna z wpłat nie wskazuje wykonawcy: Pacioli przypisuje ją wykonawcom na podstawie ksiąg. Jeśli dotyczyła własnego VAT firmy, poproś agenta o wskazanie wykonawcy przy właściwej wpłacie.',
     'vatReturn.fctPaid':
       'VAT zagranicznych wykonawców w [24]: {amount}. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli do końca tego okresu nie został wpłacony, może należeć do późniejszej deklaracji. Zapytaj księgowego przed złożeniem.',
     'vatReturn.noticeCount':

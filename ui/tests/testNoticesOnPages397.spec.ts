@@ -17,6 +17,8 @@ import type { VatReturn } from '../src/lib/vatReturn';
 import { LANGUAGES } from '../src/locales';
 import {
   VAT_RETURN_CONTRACTORS_PAID,
+  VAT_RETURN_TAX_DAYS,
+  VAT_RETURN_TAX_UNPAID,
   VAT_RETURN_OCTOBER,
 } from '../gallery/sample/vatReturn';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -473,6 +475,66 @@ test('397: contractors’ VAT in [24] says when it can be deducted', async (t) =
   const p = await sheet(VAT_RETURN_OCTOBER);
   t.equal(p.one('vat-return-fct-paid'), null, 'no contractor: nothing');
   p.unmount();
+  t.end();
+});
+
+test('226: when contractors’ VAT was paid, loud only if it wasn’t', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signIn(lang);
+    const { amt, day } = await import('../src/lib/format');
+    const { t: words } = await import('../src/lib/session');
+    const n = await import('../src/lib/vatReturnNotices');
+    let p = await sheet(VAT_RETURN_TAX_UNPAID);
+    const loud = p.one('vat-return-contractor-tax-unpaid');
+    const last = amt('5300000', 'VND').replace(/\s/g, ' ');
+    t.ok(flat(loud).includes(last), `${lang}: [40] without it`);
+    t.equal(loud?.props['data-level'] ?? 'attention', 'attention');
+    t.equal(
+      p.one('vat-return-fct-paid'),
+      null,
+      'it takes the general one’s place'
+    );
+    t.ok(p.one('vat-return-contractor-tax-later'), 'the part that is paid');
+    p.unmount();
+    p = await sheet(VAT_RETURN_TAX_DAYS);
+    t.equal(p.one('vat-return-contractor-tax-unpaid'), null, 'nothing loud');
+    for (const [key, date] of [
+      ['later', '2026-11-12'],
+      ['earlier', '2026-10-14'],
+    ])
+      t.ok(
+        flat(p.one(`vat-return-contractor-tax-${key}`)).includes(day(date)),
+        `${lang}: ${key}, the day`
+      );
+    t.ok(
+      flat(p.one('vat-return-contractor-tax-later')).includes(
+        said(lang, 'vatReturn.contractorTaxRead', {})
+      ),
+      `${lang}: a payment that names nobody`
+    );
+    p.unmount();
+    t.deepEqual(
+      n
+        .vatReturnNotices(VAT_RETURN_TAX_DAYS)
+        .filter((k) => /fctInput|contractorTax/.test(k)),
+      [],
+      'quiet lines aren’t counted'
+    );
+    t.deepEqual(
+      n
+        .vatReturnNotices(VAT_RETURN_TAX_UNPAID)
+        .filter((k) => /fctInput|contractorTax/.test(k)),
+      ['contractorTaxUnpaid'],
+      'the loud one is, once'
+    );
+    t.ok(
+      n
+        .fileNotices(VAT_RETURN_TAX_DAYS, words, amt)
+        .some((x) => x.includes(day('2026-11-12'))),
+      `${lang}: in the file too`
+    );
+  }
+  signIn();
   t.end();
 });
 

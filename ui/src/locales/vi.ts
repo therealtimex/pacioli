@@ -1438,6 +1438,18 @@ export default language({
       'Trong thuế GTGT đầu ra ở đây có {amount} trên các tài khoản cấp dưới của 33311 ({accounts}). Khoản này đã được tính: đừng cộng thêm lần nữa.',
     'vatReturn.below33311Old':
       'Các phiên bản Pacioli trước lần cập nhật không tính khoản này. Nếu bạn đã nộp tờ khai này mà không có khoản đó, hãy ghi nhận tờ khai đúng như đã nộp.',
+    'vatReturn.contractorTaxUnpaid':
+      '[24] có {amount} thuế GTGT nộp thay cho {names}, nhưng sổ sách chưa có khoản nộp số thuế này vào ngân sách. Không có chứng từ nộp thuế thì không được khấu trừ. Nếu bỏ số thuế này, [24] là {v24}, [25] là {v25} và [40] là {last}. Hãy nộp thuế và nhờ agent của bạn ghi khoản nộp trước khi nộp tờ khai, hoặc nhờ kế toán nộp tờ khai không có số thuế này và khấu trừ trên tờ khai của kỳ bạn nộp thuế.',
+    'vatReturn.contractorTaxUnpaidCredit':
+      '[24] có {amount} thuế GTGT nộp thay cho {names}, nhưng sổ sách chưa có khoản nộp số thuế này vào ngân sách. Không có chứng từ nộp thuế thì không được khấu trừ. Nếu bỏ số thuế này, [24] là {v24}, [25] là {v25} và [43] là {last}. Hãy nộp thuế và nhờ agent của bạn ghi khoản nộp trước khi nộp tờ khai, hoặc nhờ kế toán nộp tờ khai không có số thuế này và khấu trừ trên tờ khai của kỳ bạn nộp thuế.',
+    'vatReturn.contractorTaxDay':
+      '{amount} của {names}, nộp ngày {date} ({entry})',
+    'vatReturn.contractorTaxLater':
+      'Thuế GTGT nộp thay nhà thầu nước ngoài có trong [24] của tờ khai này, nhưng nộp vào ngân sách sau kỳ này: {list}. Theo cách chúng tôi hiểu luật, số thuế này được khấu trừ kể từ ngày nộp, tức là trên tờ khai của kỳ có ngày đó. Hãy hỏi kế toán một lần xem họ dùng tháng nào.',
+    'vatReturn.contractorTaxEarlier':
+      'Thuế GTGT nộp thay nhà thầu nước ngoài đã nộp vào ngân sách trong kỳ này: {list}. Pacioli tính số thuế này trên tờ khai của tháng bạn trả tiền cho nhà thầu. Tờ khai đó đã nộp có số thuế này? Vậy đừng cộng thêm vào đây, nếu không sẽ khấu trừ hai lần. Tờ khai đó đã nộp mà không có số thuế này? Vậy số thuế này chưa được khấu trừ: hãy nhờ kế toán đưa vào chỉ tiêu [24] của tờ khai này.',
+    'vatReturn.contractorTaxRead':
+      'Có khoản nộp ở đây không ghi tên nhà thầu: Pacioli hiểu theo sổ sách là của nhà thầu. Nếu khoản đó là thuế GTGT của chính bạn, hãy nhờ agent của bạn ghi tên nhà thầu vào đúng khoản nộp.',
     'vatReturn.fctPaid':
       'Thuế GTGT nộp thay nhà thầu trong [24]: {amount}. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu đến hết kỳ này bạn chưa nộp, số thuế này có thể thuộc tờ khai kỳ sau. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.noticeCount':
