@@ -181,13 +181,14 @@ import {
   importsPartly,
   twiceBeforeBooks,
   LateItem,
+  laterHasOf,
   laterOf,
   ReturnRead,
   salesToSay,
 } from '../vat/filedLater';
 import { Gone, goneSince } from '../vat/filedGone';
 import { filedBelowOf, NamedVat } from '../vat/filedBelow';
-import { unclearBelow } from '../vat/unclearBelow';
+import { maybeLate, unclearBelow } from '../vat/unclearBelow';
 import { namedInFiled } from '../vat/filedNamed';
 import {
   filedAmount,
@@ -3338,6 +3339,14 @@ export const getVatReturnTool: ReadTool & {
           p.fromDate
         )
       : { vat: [], in22: [] };
+    unclear.vat.push(
+      ...(await maybeLate(
+        fyo,
+        { filed, ...vatBooks, below33311 },
+        ownRecord ? addDays(p.toDate, 1) : p.fromDate
+      ))
+    );
+    unclear.vat.sort((a, b) => a.period.localeCompare(b.period));
     if (filed.own) vatBooks.late.push(...salesToSay(await belowIn(filed.own)));
     // Where the books differ from what was filed: the return it begins with.
     if (
@@ -3362,7 +3371,10 @@ export const getVatReturnTool: ReadTool & {
             : differsIssue(
                 ownRecord,
                 await namedIn(ownRecord),
-                await belowIn(ownRecord)
+                await belowIn(ownRecord),
+                foreignBooks
+                  ? undefined
+                  : await laterHasOf(fyo, filed, ownRecord, vatBooks)
               )
           : [
               // Issue 419: there [22] isn't from the books; notFilled says it.

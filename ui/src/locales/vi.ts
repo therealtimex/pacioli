@@ -4489,6 +4489,7 @@ export default language({
     'vatReturn.unclear.papers': 'Hóa đơn trên các tài khoản chi tiết của 33311, có thể đã bị hủy: hãy đối chiếu số tổng với tờ khai đã nộp.',
     'vatReturn.unclear.cancelled': 'Hóa đơn trên các tài khoản chi tiết của 33311, có hóa đơn đã bị hủy sau đó: hãy đối chiếu số tổng với tờ khai đã nộp. Pacioli không biết việc này đã xong hay chưa, nên thông báo này không tự hết.',
     'vatReturn.unclear.bills': 'Có hóa đơn mua vào hoặc hóa đơn điều chỉnh giảm mua vào được nhập hoặc bị hủy sau tờ khai đầu tiên: hãy đối chiếu giá trị mua vào và thuế GTGT với tờ khai bổ sung.',
+    'vatReturn.unclear.late': 'Hóa đơn bán ra hoặc mua vào được nhập hoặc bị hủy sau tờ khai đầu tiên có thể chưa có trong tờ khai bổ sung: hãy đối chiếu với bảng kê bán ra và mua vào.',
     'vatReturn.unclear.papersBefore': 'Hóa đơn trên các tài khoản chi tiết của 33311, tính đến hết {period}: hãy báo kế toán.',
     'vatReturn.unclear.gap': 'Đã khai bổ sung, nhưng tờ khai {record} chưa được ghi nhận: hãy ghi nhận đúng như đã nộp.',
     'vatReturn.unclear.which22': 'Chỉ tiêu [22]: {shown} hay {filed}? Hãy xem tờ khai đã nộp.',

@@ -99,7 +99,7 @@ import {
 import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
 import { customsOf } from '../../vat/customs';
 import { leftOutIssues, unclearIssues } from '../../vat/filedIssues';
-import { unclearBelow } from '../../vat/unclearBelow';
+import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
 import { importsFiled, periodAt } from '../../vat/filedLater';
 import {
   filedAmount,
@@ -1247,22 +1247,27 @@ export async function vietnam(
         isOld: async (x) =>
           (await oldBelowOf(ctx, periods[0].kind)).includes(x.from),
       });
-      if (!foreign && periods.length)
-        ans.issues.push(
-          ...unclearIssues(
-            await unclearBelow(
-              fyo,
-              {
-                filed: { ...records, all: filed },
-                ...{ outputs: outs, inputs, held: allHeld, periodStart },
-                old: await oldBelowOf(ctx, periods[0].kind),
-                formFrom: VAT_RETURN_FORM_FROM,
-                below33311: belowIn,
-              },
-              dayAfter(asOf)
-            )
-          )
+      if (!foreign && periods.length) {
+        const by = {
+          filed: { ...records, all: filed },
+          ...{ inputs, below33311: belowIn },
+        };
+        const until = dayAfter(asOf);
+        const unclear = await unclearBelow(
+          fyo,
+          {
+            ...by,
+            ...{ outputs: outs, held: allHeld, periodStart },
+            old: await oldBelowOf(ctx, periods[0].kind),
+            formFrom: VAT_RETURN_FORM_FROM,
+          },
+          until
         );
+        const late = await maybeLate(fyo, { ...by, output: outs }, until);
+        unclear.vat.push(...late);
+        unclear.vat.sort((a, b) => a.period.localeCompare(b.period));
+        ans.issues.push(...unclearIssues(unclear));
+      }
       const notRead: { period: string; account: string; vat: string }[] = [];
       for (const p of foreign ? [] : periods) {
         const record = filed.find((x) => x.period === p.key);

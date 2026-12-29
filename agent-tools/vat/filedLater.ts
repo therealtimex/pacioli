@@ -41,7 +41,7 @@ import {
 } from './filedReturns';
 import type { High, Unanswered } from './filedHigh';
 import { BELOW, SaleBelow33311, vatBelow } from './below33311';
-import { IN22_OF, unexplainedBefore } from './filedBelow';
+import { IN22_OF, someOf, TRIED, unexplainedBefore } from './filedBelow';
 import type { AskedSale, FiledBelow, FiledBelowOf } from './filedBelow';
 import { importVatOf } from './importVat';
 import {
@@ -363,6 +363,36 @@ export async function enteredBetween(
 }
 
 /**
+ * Of some documents, those first posted after a moment, cancelled since or not:
+ * one that came and went after it is in `enteredBetween` at neither end.
+ */
+async function firstAfter(
+  fyo: Fyo,
+  refs: string[],
+  after: number
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const type of INVOICES) {
+    const names = refs
+      .filter((x) => x.startsWith(`${type}/`))
+      .map((x) => x.slice(type.length + 1));
+    const old = new Set<string>();
+    for (let i = 0; i < names.length; i += NAMES)
+      for (const r of (await fyo.db.getAllRaw(LEDGER, {
+        fields: ['referenceName'],
+        filters: {
+          referenceType: type,
+          referenceName: ['in', names.slice(i, i + NAMES)],
+          name: ['<=', numberText(after)],
+        } as never,
+      })) as { referenceName: unknown }[])
+        old.add(String(r.referenceName));
+    for (const name of names) if (!old.has(name)) out.add(`${type}/${name}`);
+  }
+  return out;
+}
+
+/**
  * The amounts by document. A bill is corrected by cancelling it and entering
  * it again: of the same party with the same printed number, or without one on
  * the same day, the two are one document, and only the difference counts.
@@ -528,6 +558,9 @@ const newestOf = (all: Entered[], type: string) => [
   ),
 ];
 type Accounts = Pick<VatBooks, 'inputs' | 'output'>;
+/** The same, with what books that aren't in đồng need. */
+type LateBooks = Accounts &
+  Partial<Pick<VatBooks, 'foreign' | 'billVatLeftOut' | 'takenBack'>>;
 
 /**
  * Issue 427: the sales and credit notes of a period with a cancelled one that
@@ -586,14 +619,14 @@ async function byRows(
   span: { from: string; to: string },
   after: number,
   upTo: number,
-  books: VatBooks,
+  books: LateBooks,
   below?: FiledBelow | null
 ): Promise<Since> {
   const entered = withoutSales(
     await enteredBetween(fyo, span, after, upTo, books),
     below
   );
-  let all = onReturns(entered, books.billVatLeftOut).filter(isTaxed);
+  let all = onReturns(entered, books.billVatLeftOut ?? []).filter(isTaxed);
   const documents = namesOf(all);
   const noDong: string[] = [];
   if (books.foreign && all.length) {
@@ -1868,6 +1901,12 @@ export async function gapAfter(
   return isSame ? null : reset;
 }
 
+/** By how much the first and the last return had more tax to pay: `was`, `off`. */
+interface LeftOut extends Both {
+  was: Units;
+  off: Units;
+}
+
 /**
  * What the last return for a period left out of what was entered since the
  * first; null: the sales below 33311 (issue 427) don't let it be told.
@@ -1875,8 +1914,8 @@ export async function gapAfter(
 async function leftOut(
   { first, last, ...one }: FiledReturn,
   below33311: FiledBelowOf | undefined
-): Promise<Both | null> {
-  if (first.number === last.number) return none();
+): Promise<LeftOut | null> {
+  if (first.number === last.number) return { ...none(), was: ZERO, off: ZERO };
   const its = { ...one, first, last };
   const [was, now] = [
     await below33311?.(its, first),
@@ -1896,6 +1935,317 @@ async function leftOut(
   return {
     favour: above(then.favour - before.favour),
     against: above(then.against - before.against),
+    was: before.against - before.favour,
+    off: then.against - then.favour,
+  };
+}
+
+/** What a later return has in [37] or [38] for something that nobody has said. */
+export interface OpenFigure {
+  period: string;
+  line: AskedLine;
+  amount: Units;
+}
+/** Issue 444: see `unsureOf`. */
+export interface Unsure {
+  /** `one`: `entered` is all that there is to name; `names`: see `papers`. */
+  rule: 'nothing' | 'one' | 'names';
+  /** What to name with an amount, before what later returns have is taken off. */
+  entered: Both;
+  /** The papers entered after the last return, and what of them is in that. */
+  now: Both;
+  after: Both;
+  /** One of them has no amount in đồng, so `now` isn't all of them. */
+  hasNoDong: boolean;
+  /** What later returns have for VAT below 33311: it has its own amount. */
+  apart: Units;
+  /** The sales and bills that can't be told, the last entered first. */
+  papers: string[];
+  /**
+   * How much more VAT to pay the books have than the last return and what later
+   * ones have for the period; null: it can't be said.
+   */
+  left: Units | null;
+  /** Of that, what is in [37] of later returns, below zero in [38]. */
+  later: Units;
+  /** In `left`: VAT below 33311 that has its own amount too. */
+  hasBelow?: true;
+  /** Not in `left`: the return has another [22]. */
+  has22?: true;
+  open: OpenFigure[];
+  /** All that was entered since the first return, for the owner to tick. */
+  offered: OnePaper[];
+}
+
+/** Whether one of these is a credit or debit note. */
+async function hasNote(fyo: Fyo, all: Entered[]): Promise<boolean> {
+  for (const type of INVOICES) {
+    const names = all.filter((x) => x.type === type).map((x) => x.name);
+    for (let i = 0; i < names.length; i += NAMES) {
+      const rows = (await fyo.db.getAllRaw(type, {
+        fields: ['name'],
+        filters: {
+          name: ['in', names.slice(i, i + NAMES)],
+          returnAgainst: ['!=', ''],
+        } as never,
+        limit: 1,
+      })) as unknown[];
+      if (rows.length) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Issue 444: the first return for a period was wrong, and the last one is off
+ * the same way. Whether that one corrected the mistake and lacks a paper, or
+ * has the paper and still the mistake, the records don't say. So an amount
+ * stands only where it is right either way:
+ *
+ * - 0: it adds up with what later returns have, and nothing that came after the
+ *   last return changes it: nothing is said;
+ * - 1: some papers make just what the difference changed by, and none make all
+ *   of it: the mistake is still there, and those papers aren't on it;
+ * - 2: else the papers are named, and the whole difference as one figure;
+ * - 3: beside that, what was entered after the last return has its amount, if
+ *   no other paper was cancelled or credited since the first one. If the rest
+ *   adds up, there is nothing but that amount.
+ *
+ * Null: another period, for which nothing changes.
+ */
+async function unsureOf(
+  fyo: Fyo,
+  one: FiledReturn,
+  records: FiledReturn[],
+  books: LateBooks,
+  left: LeftOut,
+  taken: Taken[]
+): Promise<Unsure | null> {
+  const { was, off } = left;
+  if (abs(was) <= ROUNDING || abs(off) <= ROUNDING) return null;
+  if (off > ZERO !== was > ZERO) return null;
+  const { period, first, last } = one;
+  const read = async (after: number, upTo: number) =>
+    (await enteredBetween(fyo, one, after, upTo, books)).filter(isTaxed);
+  const isPaper = (x: Entered) => INVOICES.includes(x.type);
+  const [from, to] = [first.ledgerUpTo, last.ledgerUpTo];
+  const between = (await read(from, to)).filter(isPaper);
+  if (!between.length) return null;
+  const later = await read(to, NOW);
+  const since = later.filter(isPaper);
+  const net = (x: Both) => x.against - x.favour;
+  const vatOfPaper = (x: OnePaper) => x.output - x.input;
+  const inBetween = await byRows(fyo, one, from, to, books);
+  const now = await byRows(fyo, one, to, NOW, books);
+  const { papers: offered } = await byRows(fyo, one, from, NOW, books);
+
+  const change = off - was;
+  const its = inBetween.papers.map((x) => ({ vat: vatOfPaper(x) }));
+  const makes = (amount: Units) =>
+    someOf(its).some((x) => abs(x.vat - amount) <= u(its.length + 1));
+  const isOne =
+    !inBetween.noDong && its.length <= TRIED && makes(change) && !makes(off);
+
+  const wayParts = partsHad(records.filter((x) => x.from > one.to)).filter(
+    (x) => x.period === period
+  );
+  const had = none();
+  /** Of that, what isn't for a paper: it has its own amount. */
+  const hadApart = none();
+  /** Part of it: the change of [43], which isn't in the month's difference. */
+  const had43 = none();
+  /** And what is for one that was entered after the last return. */
+  const hadSince = none();
+  for (const x of taken) had[x.way] += x.had;
+  const newer = await firstAfter(
+    fyo,
+    wayParts.map((x) => x.of),
+    to
+  );
+  for (const x of wayParts) {
+    if (x.of.startsWith(SUPPLEMENTARY_OF)) had43[x.way] += vatOf(x);
+    if (x.of.startsWith(SUPPLEMENTARY_OF) || x.of.startsWith(BELOW_OF))
+      hadApart[x.way] += vatOf(x);
+    else if (newer.has(x.of) || now.papers.some((p) => p.names.includes(x.of)))
+      hadSince[x.way] += vatOf(x);
+  }
+
+  const open = records.flatMap((x): OpenFigure[] =>
+    x.from <= one.to || !x.last.snapshot
+      ? []
+      : WAYS.flatMap((way) => {
+          const amount = told(x)[way].open;
+          return amount < ROUNDING
+            ? []
+            : [{ period: x.period, line: lineOf(way), amount }];
+        })
+  );
+  /** Without the change of [43], which has its own amount. */
+  const rest = off + net(now) - net(had) + net(hadApart);
+  const isSame = abs(net(now)) <= u(since.length + 1);
+  const result = {
+    ...{ papers: [], left: null, later: net(had) - net(had43), open, offered },
+    ...{ now: { favour: now.favour, against: now.against }, after: none() },
+    ...{ apart: net(hadApart) - net(had43), hasNoDong: !!now.noDong },
+  };
+  if (!now.noDong && isSame && abs(rest) <= ROUNDING)
+    return { ...result, rule: 'nothing', entered: papersHad() };
+  if (isOne)
+    return {
+      ...{ ...result, rule: 'one' },
+      entered: twoWays(-change),
+    };
+
+  /** As much as later returns have, so that nothing is left of it. */
+  function papersHad(): Both {
+    const out = none();
+    for (const way of WAYS) out[way] = above(had[way] - hadApart[way]);
+    return out;
+  }
+  const isTouched =
+    [...between, ...since].some((x) => x.gone) ||
+    (await hasNote(fyo, [...between, ...since])) ||
+    // Books in another currency: what was filed of these can't be told apart.
+    (!!books.foreign && since.length > 0 && net(had) !== ZERO);
+  const entered = papersHad();
+  if (!isTouched && !now.noDong)
+    for (const way of WAYS) {
+      result.after[way] = now[way] - least(now[way], hadSince[way]);
+      entered[way] += result.after[way];
+    }
+  const apart = isTouched ? ZERO : net(now) - net(hadSince);
+  if (!isTouched && !now.noDong && abs(rest - apart) <= ROUNDING)
+    return { ...result, rule: 'nothing', entered };
+
+  // What nobody has said the use of can be all of it: that is asked, no more.
+  const openNet = sum(
+    open.map((x) => (wayOf(x.line) === 'against' ? x.amount : -x.amount))
+  );
+  if (open.length && abs(rest - openNet) <= ROUNDING)
+    return { ...result, rule: 'nothing', entered };
+  const theirs = await contractors(fyo);
+  const isKnown =
+    !open.length &&
+    !now.noDong &&
+    !later.some((x) => [...x.parties].some((p) => theirs.has(p)));
+  const named = [...since, ...between];
+  return {
+    ...{ ...result, rule: 'names', entered },
+    papers: [
+      ...newestOf(named, ModelNameEnum.SalesInvoice),
+      ...newestOf(named, ModelNameEnum.PurchaseInvoice),
+    ],
+    left: isKnown ? rest : null,
+  };
+}
+
+/** What later returns have of a period's difference, and what may be of it. */
+export interface LaterHas {
+  had: OpenFigure[];
+  open: OpenFigure[];
+  /** Something was entered or cancelled since: other notices are about that. */
+  isChanged: boolean;
+}
+/**
+ * Issue 444: of what was in the books when a period's last return was recorded,
+ * what later returns have in [37] and [38] for it: by name, by the owner's
+ * answer, or as all that was named. What was entered after that isn't in the
+ * difference that the period's own page shows.
+ */
+export async function laterHasOf(
+  fyo: Fyo,
+  filed: FiledReturns,
+  one: FiledReturn,
+  books: Accounts
+): Promise<LaterHas> {
+  const later = filed.all.filter((x) => x.from > one.to && x.last.snapshot);
+  if (!later.length) return { had: [], open: [], isChanged: false };
+  const { ledgerUpTo } = one.last;
+  const after = await enteredBetween(fyo, one, ledgerUpTo, NOW, books);
+  const since = new Set([
+    ...after.filter((x) => !x.gone).map(refOf),
+    ...(await firstAfter(
+      fyo,
+      partsHad(later).map((x) => x.of),
+      ledgerUpTo
+    )),
+  ]);
+  const figures = (of: (x: FiledReturn, way: Way) => Units) =>
+    later.flatMap((x) =>
+      WAYS.map((way) => ({
+        ...{ period: x.period, line: lineOf(way), amount: of(x, way) },
+      })).filter((y) => y.amount >= ROUNDING)
+    );
+  return {
+    had: figures((x, way) =>
+      sum(
+        told(x)
+          [way].parts.filter(
+            (y) =>
+              y.period === one.period &&
+              !since.has(y.of) &&
+              !y.of.startsWith(SUPPLEMENTARY_OF) &&
+              !y.of.startsWith(BELOW_OF)
+          )
+          .map(vatOf)
+      )
+    ),
+    open: figures((x, way) => told(x)[way].open),
+    isChanged: after.some(isTaxed),
+  };
+}
+
+/** What later returns have for a period: the same for all that asks. */
+function takenFor(
+  filed: FiledReturns,
+  one: FiledReturn,
+  /** The first record of a later return whose [22] is the books' of then. */
+  from: number
+): Taken[] {
+  const { period, first } = one;
+  // An older return can have taken in what this one has as well: told only
+  // where the record says that it has all that Pacioli's own had.
+  const complete = !!first.snapshot && !filedDifference(first)?.rest;
+  return [
+    ...movedTwice(filed)
+      .filter((x) => x.of.period === period)
+      .map(({ by, way, amount }) => ({
+        record: by.period,
+        way,
+        all: amount,
+        had: amount,
+        root: by.last.root,
+        credit: lineOr0(by.last, '43'),
+      })),
+    ...takenBy(filed.all, one, Math.max(from, complete ? 0 : first.root), from),
+  ];
+}
+
+/** The same for one period, by its records and the ledger alone. */
+export async function unsureMonth(
+  fyo: Fyo,
+  filed: FiledReturns,
+  one: FiledReturn,
+  books: LateBooks,
+  below33311: FiledBelowOf | undefined
+): Promise<Unsure | null> {
+  const left = await leftOut(one, below33311);
+  if (!left) return null;
+  const records = recordsOf(filed);
+  if (resetAfter(await byBooks(records, one.to, { below33311 }), one.to))
+    return null;
+  const its = await unsureOf(
+    ...([fyo, one, records, books, left, takenFor(filed, one, 0)] as const)
+  );
+  if (its?.rule !== 'names' || its.left === null) return its;
+  // That VAT below 33311 which the return is without is due too. What the
+  // correction changed in [43] isn't in this: FILED_LATER has its amount.
+  const below = await below33311?.(one, one.last);
+  const missing = vatBelow(below?.missing ?? []);
+  return {
+    ...{ ...its, left: its.left - its.apart + missing },
+    ...(missing !== ZERO ? { hasBelow: true } : {}),
+    ...(below && abs(below.by22) > ROUNDING ? { has22: true } : {}),
   };
 }
 
@@ -1965,6 +2315,7 @@ export async function laterOf(
   for (const way of WAYS)
     entered[way] = above((since?.[way] ?? ZERO) - settled[way]);
   let changed = ZERO;
+  let unsure: Unsure | null = null;
   // Issue 427: one of its sales below 33311 is cancelled: only named.
   const isCancelled = below33311?.rule === 'cancelled';
   if (isCancelled) changed = ZERO;
@@ -1989,7 +2340,39 @@ export async function laterOf(
     // And what a supplementary return left out of what was entered for it. Not
     // known: no amount, but the bills are named (unclearBelow.ts).
     const left = await leftOut(one, books.below33311);
-    if (left) for (const way of WAYS) entered[way] += left[way];
+    // Whether these changed the return isn't known, so nor which lines of it.
+    unsure =
+      left &&
+      (await unsureOf(
+        ...([
+          fyo,
+          one,
+          records,
+          books,
+          left,
+          takenFor(filed, one, from),
+        ] as const)
+      ));
+    // What the return has more now that is for no paper, where that is needed.
+    const missing = twoWays(-vatBelow(below33311?.missing ?? []));
+    const noPaper = {
+      favour: (since?.theirs ?? ZERO) + missing.favour,
+      against: missing.against,
+    };
+    for (const way of WAYS)
+      if (!unsure) entered[way] += left?.[way] ?? ZERO;
+      else if (unsure.rule === 'one') entered[way] += unsure.entered[way];
+      else {
+        // Beside the papers: VAT withheld, or below 33311 (issue 427).
+        const all = since?.[way] ?? ZERO;
+        const other = unsure.hasNoDong
+          ? least(all, noPaper[way])
+          : above(all - unsure.now[way]);
+        const placed = least(settled[way], unsure.after[way]);
+        entered[way] = unsure.entered[way] - placed + other;
+      }
+    if (unsure?.rule === 'names' && !WAYS.some((x) => entered[x] > ZERO))
+      base.lines = [];
   } else if (last.root > from) {
     // Its [43] goes on nowhere. By as much as its credit is another one by
     // what the books didn't have yet, that later [22] was too low or too high.
@@ -2015,22 +2398,7 @@ export async function laterOf(
       changed = above(-net) - above(-(net + late));
   }
   const supplementary = twoWays(changed);
-  // An older return can have taken in what this one has as well: told only
-  // where the record says that it has all that Pacioli's own had.
-  const complete = !!first.snapshot && !filedDifference(first)?.rest;
-  const taken = [
-    ...movedTwice(filed)
-      .filter((x) => x.of.period === period)
-      .map(({ by, way, amount }) => ({
-        record: by.period,
-        way,
-        all: amount,
-        had: amount,
-        root: by.last.root,
-        credit: lineOr0(by.last, '43'),
-      })),
-    ...takenBy(filed.all, one, Math.max(from, complete ? 0 : first.root), from),
-  ];
+  const taken = takenFor(filed, one, from);
   const left = leftToName({ entered, supplementary }, taken, {
     root: last.root,
     less: filedNet(first) - filedNet(last),
@@ -2049,6 +2417,18 @@ export async function laterOf(
     [...partsHad(filed.all), ...parts],
     every
   );
+  // Issue 444: also those entered before the last return can be in a [37].
+  if (unsure && unsure.rule !== 'one') {
+    // Entered again with less, one can be there for what is less of it.
+    const isNew = (x: OnePaper) =>
+      !every.some(
+        (y) =>
+          x.names.includes(y.of) && twoWays(x.input - x.output)[y.way] > ZERO
+      );
+    const parts = partsHad(filed.all);
+    const offered = unsure.offered.filter(isNew);
+    itemsLeft(period, none(), offered, parts, every);
+  }
   books.late?.push(...every);
   const theirs = since?.theirs ?? ZERO;
   const byName = every.filter((x) => x.of.startsWith(CONTRACTOR_OF));

@@ -4600,6 +4600,7 @@ export default language({
     'vatReturn.unclear.papers': 'Papers on accounts below 33311, some may be cancelled: compare the totals with the return you filed.',
     'vatReturn.unclear.cancelled': 'Papers on accounts below 33311, some cancelled since: compare the totals with the return you filed. Pacioli can’t tell whether this is settled, so this notice stays.',
     'vatReturn.unclear.bills': 'Bills or debit notes entered or cancelled after the first return: compare the purchases and their VAT with the corrected return.',
+    'vatReturn.unclear.late': 'Sales or bills entered or cancelled after the first return may not be on the corrected one: compare it with the lists of sales and purchases.',
     'vatReturn.unclear.papersBefore': 'Papers on accounts below 33311, up to the end of {period}: show your accountant.',
     'vatReturn.unclear.gap': 'Corrected, and the return for {record} isn’t recorded: record it as you filed it.',
     'vatReturn.unclear.which22': '[22]: {shown} or {filed}? Look at the return you filed.',

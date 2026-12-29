@@ -4866,6 +4866,7 @@ export default language({
     'vatReturn.unclear.papers': 'Dokumenty na kontach poniżej 33311, niektóre mogą być anulowane: porównaj sumy ze złożoną deklaracją.',
     'vatReturn.unclear.cancelled': 'Dokumenty na kontach poniżej 33311, niektóre później anulowane: porównaj sumy ze złożoną deklaracją. Pacioli nie wie, czy sprawa jest załatwiona, więc to powiadomienie pozostaje.',
     'vatReturn.unclear.bills': 'Faktury lub korekty zakupu wprowadzone albo anulowane po pierwszej deklaracji: porównaj zakupy i ich VAT z deklaracją skorygowaną.',
+    'vatReturn.unclear.late': 'Sprzedaży lub zakupów wprowadzonych albo anulowanych po pierwszej deklaracji może nie być w skorygowanej: porównaj ją z ewidencją sprzedaży i zakupów.',
     'vatReturn.unclear.papersBefore': 'Dokumenty na kontach poniżej 33311 do końca okresu {period}: pokaż to księgowemu.',
     'vatReturn.unclear.gap': 'Skorygowana, a deklaracja za {record} nie jest zapisana: zapisz ją tak, jak ją złożono.',
     'vatReturn.unclear.which22': '[22]: {shown} czy {filed}? Sprawdź w złożonej deklaracji.',

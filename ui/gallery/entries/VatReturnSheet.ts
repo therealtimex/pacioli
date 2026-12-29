@@ -212,6 +212,20 @@ export default defineEntry({
         sheet({ ...VAT_RETURN_OCTOBER, issues: UNCLEAR.papers } as VatReturn),
     },
     {
+      id: 'late-444',
+      kind: 'other',
+      label: 'Entered late, and the corrected return may lack it (444)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          issues: (UNCLEAR.late as VatReturn['issues']).map((x) => ({
+            ...x,
+            periods: (x.periods as unknown[]).slice(0, 1),
+            say: x.say?.slice(0, 4),
+          })),
+        } as VatReturn),
+    },
+    {
       id: 'unclear-427-wrong',
       kind: 'other',
       label: 'The same before July 2026, and a wrong [22] (427)',
