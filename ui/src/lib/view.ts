@@ -1020,6 +1020,8 @@ export interface Batch extends RulesView {
   /** Issue 293: bills its payments pay in cash (not signed). */
   cashCosts?: { schemaName: string; name: string; cashCost: CashCost }[];
   /** Issues 245, 250: display only. */
+  /** Issue 379: display only. */
+  opensOnlyIn?: OpensOnlyIn;
   /** Issue 420: display only. */
   countAsPaid?: {
     schemaName: string;
@@ -1333,6 +1335,11 @@ export interface NotByBank {
   unread?: 'currency';
   note: string;
 }
+/** Issue 379: the oldest Pacioli that opens the file once it is posted. */
+export interface OpensOnlyIn {
+  needs: string;
+}
+
 /** Issue 420: invoices that the nearest whole amount pays in full. */
 export interface CountsAsPaid {
   invoices: string[];
@@ -1908,6 +1915,8 @@ export interface Approval extends RulesView {
   writeOffOnto?: WriteOffOnto;
   /** Issue 420: display only. */
   countsAsPaid?: CountsAsPaid;
+  /** Issue 379: display only. */
+  opensOnlyIn?: OpensOnlyIn;
   /** Issue 432: display only. */
   foreignPaidBefore?: ForeignPaidBefore;
   /** Issue 420: display only. */

@@ -172,6 +172,7 @@ import { withPayrollMonth } from './payroll/olderRules';
 import { payByBankNow, withCashCost } from './notByBank';
 import { withWriteOffOnto } from './writeOffOnto';
 import { withCountsAsPaid } from './countsAsPaid';
+import { withOpensOnlyIn } from './opensOnlyIn';
 import { withForeignPaidBefore } from './foreignPaidBefore';
 import { withForeignPaidTwice } from './foreignPaidTwice';
 import { withHeldTaxNotes } from './heldTaxNotes';
@@ -4944,6 +4945,7 @@ async function documentView(
     document,
     await withWriteOffOnto(fyo, { schemaName, name }),
     await withCountsAsPaid(fyo, { schemaName, name }),
+    await withOpensOnlyIn(fyo, { schemaName, name }),
     await withForeignPaidBefore(fyo, { schemaName, name }),
     await withForeignPaidTwice(fyo, { schemaName, name }),
     await withHeldTaxNotes(fyo, { schemaName, name }),

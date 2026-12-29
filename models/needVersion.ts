@@ -69,6 +69,19 @@ export const FOREIGN_BILL_NEED = '0.4.82';
  */
 export const ENTERED_PRICE_NEED = '0.4.82';
 
+/** The newest of all of them: a new one joins the list. */
+export const LAST_NEED = [
+  STOCK_REST_NEED,
+  OFF_BILL_NEED,
+  NOTE_WAITS_NEED,
+  BY_NOTES_NEED,
+  BY_PRICE_NEED,
+  WHOLE_CENT_NEED,
+  INSTEAD_NEED,
+  FOREIGN_BILL_NEED,
+  ENTERED_PRICE_NEED,
+].reduce((a, b) => (Version.gt(b, a) ? b : a));
+
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
     fieldname: MIN_APP_VERSION,

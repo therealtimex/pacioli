@@ -341,6 +341,7 @@ import { withDepreciationLeftOut } from './depreciationLeftOut';
 import { withPayrollMonth } from './payroll/olderRules';
 import { withWriteOffOnto } from './writeOffOnto';
 import { withCountsAsPaid } from './countsAsPaid';
+import { withOpensOnlyIn } from './opensOnlyIn';
 import { withForeignPaidBefore } from './foreignPaidBefore';
 import { withHeldTaxNotes } from './heldTaxNotes';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
@@ -3733,6 +3734,7 @@ export async function handleApprovalsRequest(
               // Issues 245, 250: display only.
               ...(await withWriteOffOnto(fyo, out.record)),
               ...(await withCountsAsPaid(fyo, out.record)),
+              ...(await withOpensOnlyIn(fyo, out.record)),
               ...(await withForeignPaidBefore(fyo, out.record)),
               ...(await withHeldTaxNotes(fyo, out.record)),
               ...(await withDepreciationLeftOut(fyo, out.record)),

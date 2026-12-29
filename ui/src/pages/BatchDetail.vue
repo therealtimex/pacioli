@@ -162,6 +162,7 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
+import OpensOnlyInNotice from '../components/OpensOnlyInNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
@@ -2453,6 +2454,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               <CountsAsPaidNotice
                 v-if="batch.countAsPaid?.length"
                 :documents="batch.countAsPaid"
+              />
+              <OpensOnlyInNotice
+                v-if="batch.opensOnlyIn"
+                :opens-only-in="batch.opensOnlyIn"
               />
               <WriteOffOntoNotice
                 v-if="batch.writeOffsOnto?.length"
