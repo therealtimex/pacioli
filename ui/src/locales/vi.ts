@@ -1460,6 +1460,8 @@ export default language({
       'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
     'vatReturn.boughtStill':
       'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Kế toán đã xử lý rồi? Vậy không cần làm gì. Nếu chưa, hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtStillOff':
+      '{off} đã được ghi giảm trên 1331 cho một số hóa đơn này, và sổ sách không cho biết là hóa đơn nào.',
     'vatReturn.boughtShow':
       'Xem tất cả {count} hóa đơn',
     'vatReturn.boughtHide':

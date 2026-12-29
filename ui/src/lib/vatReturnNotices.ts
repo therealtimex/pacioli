@@ -36,6 +36,7 @@ export function boughtBeforeNotices(b: BoughtBeforeDeduction, t: Words) {
   const list = (key: 'here' | 'still') => {
     const x = b[key];
     if (!x) return [];
+    const offForSome = key === 'still' && b.still?.offForSome;
     const documents = x.sales.slice(0, BILLS_NAMED).map((s) => ({
       ...s,
       schemaName: 'PurchaseInvoice',
@@ -64,7 +65,12 @@ export function boughtBeforeNotices(b: BoughtBeforeDeduction, t: Words) {
         text:
           key === 'here'
             ? t('vatReturn.boughtHere', vars)
-            : t('vatReturn.boughtStill', vars),
+            : t('vatReturn.boughtStill', vars) +
+              (offForSome
+                ? ` ${t('vatReturn.boughtStillOff', {
+                    off: amt(offForSome, x.currency),
+                  })}`
+                : ''),
         words: key === 'here' ? [t('vatReturn.boughtHereWhy')] : [],
         count: x.count,
         // The sentence has them already when there are only a few.

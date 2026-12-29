@@ -60,54 +60,102 @@ async function deductingSince(fyo: Fyo, day: string): Promise<string | null> {
 }
 
 /**
- * Those that an entry of 1331 is linked to, or takes exactly their VAT off.
- * What an entry sets off against the VAT on sales (`outputs`) is deducted, not
- * taken off.
+ * What entries left of these bills' VAT on 1331. An entry comes off:
+ * - the bills of the list that it is linked to, by its amount and no more;
+ * - with no link, the one bill with exactly that VAT, or all of them if it is
+ *   their sum. Where several have that VAT, one of them (`forSome`).
+ *
+ * One linked only to other documents doesn't count, nor one with a bank or
+ * cash account: a refund, no correction. What an entry sets off against the
+ * VAT on sales (`outputs`) is deducted, not taken off.
  */
-async function takenOff(
+async function stillOn(
   fyo: Fyo,
   found: SaleAcross[],
   { accounts, outputs }: { accounts: Set<string>; outputs: string[] },
   since: string,
   to: string
-): Promise<Set<string>> {
+): Promise<{ bills: SaleAcross[]; vat: Units; forSome: Units }> {
+  const ofEntries = {
+    referenceType: JournalEntry,
+    reverted: false,
+  };
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['account', 'date', 'credit', 'debit', 'referenceName'],
-    filters: {
-      account: ['in', [...accounts, ...outputs]],
-      referenceType: JournalEntry,
-      reverted: false,
-    },
+    filters: { account: ['in', [...accounts, ...outputs]], ...ofEntries },
   })) as Row[];
-  const off = new Map<string, number>();
+  const off = new Map<string, Units>();
   for (const r of rows) {
     const day = dayOf(r);
     if (day < since || day > to) continue;
     const name = text(r.referenceName);
-    const amount = Number(r.credit) - Number(r.debit);
-    off.set(name, (off.get(name) ?? 0) + amount);
+    const amount =
+      (parseUnits(text(r.credit)) ?? ZERO) -
+      (parseUnits(text(r.debit)) ?? ZERO);
+    off.set(name, (off.get(name) ?? ZERO) + amount);
   }
-  const entries = [...off].filter(([, amount]) => amount > 0);
+  const money = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType: ['in', ['Bank', 'Cash']] },
+  })) as Row[];
+  const paid = new Set(
+    (
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['referenceName'],
+        filters: {
+          account: ['in', money.map((a) => text(a.name))],
+          ...ofEntries,
+        },
+      })) as Row[]
+    ).map((r) => text(r.referenceName))
+  );
+  const entries = [...off].filter(
+    ([name, amount]) => amount > ZERO && !paid.has(name)
+  );
   const links = await inParts(
     fyo,
     JournalEntryLink,
-    ['linkedType', 'linkedName'],
+    ['parent', 'linkedType', 'linkedName'],
     'parent',
     entries.map(([name]) => name)
   );
-  const linked = new Set(
-    links
-      .filter((l) => l.linkedType === PurchaseInvoice)
-      .map((l) => text(l.linkedName))
-  );
-  const all = found.reduce((n, x) => n + Number(x.vat), 0);
-  const isOff = (vat: number) =>
-    entries.some(([, amount]) => Math.abs(amount - vat) < 0.005);
-  return new Set(
-    found
-      .filter((x) => linked.has(x.name) || isOff(Number(x.vat)) || isOff(all))
-      .map((x) => x.name)
-  );
+  const left = new Map(found.map((x) => [x.name, parseUnits(x.vat) ?? ZERO]));
+  const free: Units[] = [];
+  for (const [name, amount] of entries) {
+    const its = links.filter((l) => text(l.parent) === name);
+    if (!its.length) free.push(amount);
+    let rest = amount;
+    for (const l of its) {
+      const bill = text(l.linkedName);
+      if (l.linkedType !== PurchaseInvoice || !left.has(bill)) continue;
+      const took = least(rest, left.get(bill) ?? ZERO);
+      left.set(bill, (left.get(bill) ?? ZERO) - took);
+      rest -= took;
+    }
+  }
+  const sum = () => [...left.values()].reduce((a, b) => a + b, ZERO);
+  /** By an amount that several bills have: how many of them are off. */
+  const some = new Map<Units, number>();
+  for (const amount of free) {
+    if (amount === sum()) left.forEach((_, name) => left.set(name, ZERO));
+    const same = [...left].filter(([, vat]) => vat === amount);
+    if (same.length === 1) left.set(same[0][0], ZERO);
+    if (same.length < 2) continue;
+    const count = (some.get(amount) ?? 0) + 1;
+    some.set(amount, count);
+    if (count >= same.length) same.forEach(([name]) => left.set(name, ZERO));
+  }
+  let forSome = ZERO;
+  for (const [amount, count] of some)
+    if ([...left.values()].includes(amount)) forSome += amount * BigInt(count);
+  return {
+    bills: found.flatMap((x) => {
+      const vat = left.get(x.name) ?? ZERO;
+      return vat > ZERO ? [{ ...x, vat: formatUnits(vat, 2) }] : [];
+    }),
+    vat: sum() - forSome,
+    forSome,
+  };
 }
 
 /** Bills with VAT on `accounts` whose goods' or services' day isn't known. */
@@ -180,13 +228,6 @@ async function dayUnknown(
   };
 }
 
-/** No more VAT than [22] has. */
-function upTo(credit: Units, list: SalesAcross | null): SalesAcross | null {
-  if (!list) return null;
-  const vat = least(parseUnits(list.vat) ?? ZERO, credit);
-  return { ...list, vat: formatUnits(vat, 2) };
-}
-
 const named = (x: SalesAcross) =>
   x.sales
     .slice(0, 20)
@@ -216,9 +257,11 @@ function messageOf(x: Omit<BoughtBeforeDeduction, 'message'>): string {
             x.still.currency
           } of VAT for goods that came before ${
             x.since
-          }, billed on an earlier return: ${named(
-            x.still
-          )}. As we read the law, it can't be deducted. If the accountant has dealt with it already, there is nothing to do. If not, the Human asks them before this return is filed.`,
+          }, billed on an earlier return: ${named(x.still)}.${
+            x.still.offForSome
+              ? ` ${x.still.offForSome} ${x.still.currency} was taken off 1331 for some of these bills already, and the books don't say for which.`
+              : ''
+          } As we read the law, it can't be deducted. If the accountant has dealt with it already, there is nothing to do. If not, the Human asks them before this return is filed.`,
         ]
       : []),
     ...(x.maybe
@@ -264,20 +307,19 @@ export async function boughtBeforeDeduction(
     about.credit > ZERO && fromDate > since
       ? await came(await billed(since, dayBefore(fromDate)))
       : [];
-  const off = old.length
-    ? await takenOff(fyo, old, about, since, toDate)
-    : new Set<string>();
+  const on = old.length
+    ? await stillOn(fyo, old, about, since, toDate)
+    : { bills: [], vat: ZERO, forSome: ZERO };
+  const still = listOf(fyo, on.bills, Infinity);
   const lists = {
     // All of them: the owner has to find each one's papers.
     here: listOf(fyo, await came(bills), Infinity),
-    still: upTo(
-      about.credit,
-      listOf(
-        fyo,
-        old.filter((x) => !off.has(x.name)),
-        Infinity
-      )
-    ),
+    // No more VAT than [22] has.
+    still: still && {
+      ...still,
+      vat: formatUnits(least(on.vat, about.credit), 2),
+      ...(on.forSome > ZERO ? { offForSome: formatUnits(on.forSome, 2) } : {}),
+    },
     maybe: await dayUnknown(fyo, soon, accounts),
   };
   const some = Object.entries(lists).filter(([, x]) => x);

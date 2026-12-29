@@ -1697,6 +1697,8 @@ export default language({
       'Przepisy pozwalają na to przy zakupach powstałych po zmianie metody. Rozumiemy to jako dzień dostawy; przepisy tego nie mówią. Jeśli księgowy się zgadza, poprawia się dwie rzeczy: tę deklarację i konto 1331. Jeśli VAT zostanie na 1331, późniejsza deklaracja i tak go odliczy. Nie zmieniaj daty faktury i nie usuwaj z niej VAT. Nie wpisuj go w [37]: ta pozycja dotyczy VAT z wcześniejszych okresów. Nie księguj go na konto zapasów zapisem w dzienniku.',
     'vatReturn.boughtStill':
       'W [22] może być {vat} VAT od towarów, które przyszły przed {since}, czyli przed początkiem odliczania VAT: {list}. Tak jak rozumiemy przepisy, nie można go odliczyć. Czy księgowy już się tym zajął? Wtedy nie trzeba nic robić. Jeśli nie, zapytaj go przed złożeniem.',
+    'vatReturn.boughtStillOff':
+      '{off} zdjęto już z konta 1331 za część tych faktur, a księgi nie mówią, za które.',
     'vatReturn.boughtShow':
       'Pokaż wszystkie faktury ({count})',
     'vatReturn.boughtHide':

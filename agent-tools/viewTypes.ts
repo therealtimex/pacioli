@@ -5823,7 +5823,10 @@ export interface BoughtBeforeDeduction {
   /** Billed in this period: their VAT is on this return. */
   here?: SalesAcross;
   /** Billed before it; `vat`: what [22] can have of theirs, by the books. */
-  still?: SalesAcross;
+  still?: SalesAcross & {
+    /** Taken off 1331 for some of `sales`; the books don't say which. */
+    offForSome?: string;
+  };
   /** Billed soon after the change; the books don't say when it came. */
   maybe?: {
     count: number;
