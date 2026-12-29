@@ -203,7 +203,7 @@ import {
   lineOr0,
   NONE_FILED,
 } from '../vat/filedReturns';
-import { NamedLine, namedLines } from '../vat/namedLines';
+import { NamedFor, NamedLine, namedLines } from '../vat/namedLines';
 import { statedFor, StatedLines, statedLines } from '../vat/statedLines';
 import {
   importVatIssues,
@@ -1372,6 +1372,20 @@ export function withoutStated({ fyo, store }: ToolContext): ToolContext {
 }
 
 /**
+ * What Pacioli names for [37] and [38] of a return as if nothing were stated:
+ * for "named then" and "named now" alike, by the rule of the return's page.
+ */
+export async function namedNow(
+  ctx: ToolContext,
+  period: string
+): Promise<NamedFor[]> {
+  const { namedFor } = (await getVatReturnTool.run(withoutStated(ctx), {
+    period,
+  })) as { namedFor?: NamedFor[] };
+  return namedFor ?? [];
+}
+
+/**
  * A call that goes by these filed returns and no others. What it says is set
  * beside a filed return or the books, so nothing stated is in it (issue 455).
  */
@@ -1827,6 +1841,7 @@ export const getVatReturnTool: ReadTool & {
     const saved = ownRecord
       ? undefined
       : (await statedIn(ctx)).get(args.period);
+    const nowNamed = saved ? await namedNow(ctx, args.period) : [];
     const lineFrom = (line: NamedLine) => {
       const isGiven = st[line] !== null;
       const own = statedFor(saved, line);
@@ -1838,6 +1853,7 @@ export const getVatReturnTool: ReadTool & {
         by: saved.by,
         reason: saved.reason,
         namedThen: saved.namedThen.filter((x) => x.line === line),
+        namedNow: nowNamed.filter((x) => x.line === line),
         ...(saved.unchecked ? { unchecked: true } : {}),
       };
       if (isGiven)

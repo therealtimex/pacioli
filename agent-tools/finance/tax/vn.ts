@@ -105,6 +105,8 @@ import {
   NamedFor,
   namedLines,
   notNamedIn,
+  statedAsks,
+  StatedChoice,
 } from '../../vat/namedLines';
 import { statedFor } from '../../vat/statedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
@@ -2097,10 +2099,20 @@ export async function vietnam(
         const namedHere = namedLines(
           ((ret.issues ?? []) as { code: string }[]).filter(isOnPage)
         );
+        // Issue 455: what the owner stated is in the amount, and said beside it.
+        const own = (ret.choices ?? {}) as Record<string, StatedChoice>;
+        const byOwner = { 37: own.adjustmentDown, 38: own.adjustmentUp };
+        const saidOwn = (['37', '38'] as const).flatMap((line) =>
+          statedAsks(line, byOwner[line])
+        );
+        const toAsk = namedHere.filter(
+          (x) => byOwner[x.line]?.from !== 'saved'
+        );
         const isLater = namedFirst;
-        const named = isLater
-          ? namedAsks(notNamedIn(namedHere, namedSoFar))
-          : namedAsks(namedHere);
+        const named = [
+          ...saidOwn,
+          ...namedAsks(isLater ? notNamedIn(toAsk, namedSoFar) : toAsk),
+        ];
         const besides = isLater
           ? namedBefore(isLater.named, isLater.period)
           : [];

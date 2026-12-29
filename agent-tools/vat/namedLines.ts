@@ -118,3 +118,62 @@ export const notNamedIn = (one: NamedFor[], before: NamedFor[]): NamedFor[] =>
       ? [{ ...rest, amounts, ...(more ? { undecided } : {}) }]
       : [];
   });
+
+const sumFor = (line: NamedLine, named: NamedFor[]): Units =>
+  named
+    .filter((x) => x.line === line)
+    .flatMap((x) => x.amounts)
+    .reduce((n, x) => n + (parseUnits(x.amount) ?? ZERO), ZERO);
+
+/** The figure is exactly what is named, and nothing is left to decide. */
+export const isAsNamed = (
+  line: NamedLine,
+  figure: string,
+  named: NamedFor[]
+): boolean => {
+  const its = named.find((x) => x.line === line);
+  return !!its && !its.undecided && parseUnits(figure) === sumFor(line, named);
+};
+
+/** A line as the return's answer has it, once the owner stated it. */
+export interface StatedChoice {
+  value: string | null;
+  /** `argument`: this call gave another one; `none`: it can't be checked. */
+  from: 'saved' | 'argument' | 'none';
+  savedOn?: string | null;
+  namedNow?: NamedFor[];
+}
+const dayOf = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
+    ...{ day: 'numeric', month: 'long', year: 'numeric' },
+    timeZone: 'UTC',
+  });
+
+/** Beside the calendar's amount: what of it the owner stated (issue 455). */
+export function statedAsks(line: NamedLine, its?: StatedChoice): string[] {
+  if (its?.from === 'none')
+    return [
+      `What the owner stated for [${line}] can’t be checked with today’s approver key, so it isn’t in this amount. State it again on the return’s page.`,
+    ];
+  if (its?.from !== 'saved' || its.value === null) return [];
+  const { value, savedOn, namedNow = [] } = its;
+  const named = sumFor(line, namedNow);
+  const isOther = parseUnits(value) !== named;
+  return [
+    `With ${value} in [${line}], as stated by the owner${
+      savedOn ? ` on ${dayOf(savedOn)}` : ''
+    }.${
+      !isOther
+        ? ''
+        : named > ZERO
+        ? ` Pacioli names ${formatUnits(named)}.`
+        : ' Pacioli names nothing for it.'
+    }`,
+    // Only what isn't decided: the amounts are said above.
+    ...namedAsks(
+      namedNow
+        .filter((x) => x.line === line)
+        .map((x) => ({ ...x, amounts: [] }))
+    ),
+  ];
+}

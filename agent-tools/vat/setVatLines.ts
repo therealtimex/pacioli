@@ -9,19 +9,13 @@ import type { Fyo } from 'fyo';
 import { companyToday } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { requireApproverToken } from '../approvals';
-import { parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { nextActionId, recordApproverAction } from '../selfApproval';
 import { s } from '../spec';
 import { AgentCallStore } from '../store';
 import { vatPeriod } from '../tools/taxPeriod';
-import {
-  filedIn,
-  getVatReturnTool,
-  oneReading,
-  withoutStated,
-} from '../tools/vatReturn';
-import type { NamedFor, NamedLine } from './namedLines';
+import { filedIn, namedNow, oneReading } from '../tools/vatReturn';
+import { isAsNamed, NamedLine } from './namedLines';
 import { SET_VAT_LINES, StatedDetail, statedLines } from './statedLines';
 
 const KEY = 'vatLines';
@@ -66,21 +60,6 @@ function wholeOf(line: NamedLine, given?: string | null): string | null {
   return String(BigInt(text));
 }
 
-const sumOf = (named: NamedFor | undefined): Units =>
-  (named?.amounts ?? []).reduce(
-    (n, x) => n + (parseUnits(x.amount) ?? ZERO),
-    ZERO
-  );
-
-/** What Pacioli names for the lines of a return, as if nothing were stated. */
-export async function namedNow(fyo: Fyo, period: string): Promise<NamedFor[]> {
-  const ctx = { fyo, store: new AgentCallStore(fyo) };
-  const { namedFor } = (await getVatReturnTool.run(withoutStated(ctx), {
-    period,
-  })) as { namedFor?: NamedFor[] };
-  return namedFor ?? [];
-}
-
 export async function setVatLines(
   fyo: Fyo,
   input: VatLinesInput,
@@ -117,13 +96,10 @@ export async function setVatLines(
     const isNone = LINES.every((l) => lines[l] === null);
     if (isNone && !before)
       throw refuse('lines', 'Give a figure for [37] or [38].');
-    const namedThen = isNone ? [] : await namedNow(fyo, period);
+    const namedThen = isNone ? [] : await namedNow(ctx, period);
     for (const l of LINES) {
       if (lines[l] === null) continue;
-      const named = namedThen.find((x) => x.line === l);
-      const isAsNamed =
-        !!named && !named.undecided && parseUnits(lines[l]) === sumOf(named);
-      if (input.asNamed && !isAsNamed)
+      if (input.asNamed && !isAsNamed(l, lines[l], namedThen))
         throw refuse(
           'asNamed',
           `[${l}] isn't exactly what Pacioli names now: say why, or open the page again.`

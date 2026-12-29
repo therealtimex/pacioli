@@ -45,11 +45,11 @@ const calendarOf = async (c: Any) => {
   const { obligations, credits } = await at<Any>(NOW, () =>
     c.read('get_tax_calendar', { asOf: '2027-01-08', horizon: '13weeks' })
   );
-  return (period: string) =>
-    Number(
-      [...obligations, ...credits].find((x: Any) => x.label === `VAT ${period}`)
-        ?.amount ?? 0
-    );
+  const rowOf = (period: string) =>
+    [...obligations, ...credits].find((x: Any) => x.label === `VAT ${period}`);
+  return Object.assign((period: string) => Number(rowOf(period)?.amount ?? 0), {
+    asks: (period: string): string => (rowOf(period)?.ask ?? []).join(' '),
+  });
 };
 const netOf = async (c: Any, period: string) => {
   const { of } = await pageOf(c, period);
@@ -97,6 +97,21 @@ for (const line of ['37', '38'])
         t.equal(of('40') - of('43'), page.nov + plus, `${what}: to pay`);
         const calendar = await calendarOf(c);
         t.equal(calendar(NOV), page.nov + plus, `${what}: the calendar too`);
+        const names =
+          isRecorded && own !== '300000'
+            ? ' Pacioli names 300000.00.'
+            : isRecorded || own === '0'
+            ? ''
+            : ' Pacioli names nothing for it.';
+        const says = `With ${String(
+          own
+        )}.00 in [${line}], as stated by the owner on 8 January 2027.${names}`;
+        const asks = calendar.asks(NOV);
+        t.ok(asks.includes(says), `${what}: ${says}`);
+        t.notOk(
+          asks.includes(`named for [${line}]`),
+          `${what}: not as missing`
+        );
         // [22] of the page is from the books until November is recorded.
         t.equal(await netOf(c, DEC), page.dec, `${what}: December's page`);
         t.equal(
@@ -174,13 +189,16 @@ test('stated lines: who, when, and what goes before it', async (t) => {
   );
 
   // Signed with another key: named, and not counted.
-  await c.fyo.db
-    .knex('ApproverAction')
+  await (await knexOf(c.fyo))('ApproverAction')
     .where({ action: 'set_vat_lines' })
     .update({ reason: 'other' });
   const odd = await pageOf(c, NOV);
   t.equal(odd.of('37'), 0, 'an entry that was changed doesn’t count');
   t.ok(odd.page.choices.adjustmentDown?.unchecked, 'but it is named');
+  t.ok(
+    (await calendarOf(c)).asks(NOV).includes('can’t be checked with today’s'),
+    'in the calendar too'
+  );
   t.end();
 });
 test('close', async (t) => {
