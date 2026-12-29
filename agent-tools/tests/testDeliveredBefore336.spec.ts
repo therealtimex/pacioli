@@ -276,6 +276,31 @@ test('336: a sale delivered in two parts, one on each side', async (t) => {
   t.end();
 });
 
+test('336: from the direct method, inside a quarter', async (t) => {
+  for (const [second, date, delivered, vat] of [
+    ['2026-11-10', '2026-11-25', '2026-10-20', 0.1],
+    ['2026-10-25', '2026-11-25', '2026-10-25', 0.4],
+    // Invoiced before the change, on the direct method too.
+    ['2026-10-25', '2026-10-28', null, 0],
+  ] as [string, string, string | null, number][]) {
+    const { c } = await twoParts(
+      ['direct', '2026-11-01'],
+      ['2026-10-20', second],
+      date
+    );
+    const said = across(await back(c, '2026-Q4')).beforeDeduction;
+    t.deepEqual(said, delivered ? [[delivered, vat]] : undefined, date);
+    if (delivered)
+      t.deepEqual(
+        across(await back(c, '2026-11')).beforeDeduction,
+        said,
+        'as by the month'
+      );
+    await closeAll();
+  }
+  t.end();
+});
+
 /** Units credited, and the goods back for that note, the latest first. */
 async function credit(
   c: Company,

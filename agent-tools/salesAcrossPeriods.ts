@@ -1380,6 +1380,24 @@ export async function receivedNotBilled(
   );
 }
 
+/**
+ * Issue 336: delivered on the direct method, and invoiced from `from` to `to`
+ * after it. A change inside the period parts it: by the quarter, both days can
+ * be on the one return, and its VAT belongs on 04/GTGT all the same.
+ */
+async function deliveredOnRevenue(fyo: Fyo, from: string, to: string) {
+  const cuts = (await methodChangeDays(fyo)).filter(
+    (day) => day > from && day <= to
+  );
+  const found: SaleAcross[] = [];
+  for (const [i, first] of [from, ...cuts].entries()) {
+    const last = cuts[i] ? dayBefore(cuts[i]) : to;
+    const its = await byMethod(fyo, await deliveredEarlier(fyo, first, last));
+    found.push(...its.askMethod);
+  }
+  return found;
+}
+
 /** What the return of `fromDate` to `toDate` has to ask; null for nothing. */
 export async function salesAcrossPeriods(
   fyo: Fyo,
@@ -1407,7 +1425,10 @@ export async function salesAcrossPeriods(
       ...earlier.owed,
       ...earlier.notOwed,
     ]),
-    beforeDeduction: listOf(fyo, earlier.askMethod),
+    beforeDeduction: listOf(
+      fyo,
+      await deliveredOnRevenue(fyo, fromDate, toDate)
+    ),
     notInvoiced: await notInvoiced(fyo, out),
   };
   const some = Object.entries(lists).filter(([, x]) => x);
