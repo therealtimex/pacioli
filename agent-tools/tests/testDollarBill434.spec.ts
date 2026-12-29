@@ -4,9 +4,11 @@
  * has the price in đồng, rounded: its VAT goes to the goods all the same.
  */
 import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
+import { FOREIGN_BILL_NEED } from 'models/needVersion';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { RUNNING } from 'utils/appVersion';
+import { Version } from 'utils/version';
 import { closeAll } from './vatCompany287';
 import { day, goods, METHODS, VAT } from './vatGoods287';
 
@@ -101,11 +103,15 @@ const run = async (
     ...{ fieldname: 'minAppVersion', parent: 'SystemSettings' },
   });
   const isMoved = !more && (kind === 'household' || !!off);
+  // Until the release has its number, this very version has to open the file.
+  const mark = Version.gt(FOREIGN_BILL_NEED, RUNNING)
+    ? RUNNING
+    : FOREIGN_BILL_NEED;
   if (!more)
     t.equal(
-      its?.value === RUNNING,
+      its?.value === mark,
       isMoved,
-      `${name}: opens only in this version: ${String(its?.value)}`
+      `${name}: opens only from ${mark} on: ${String(its?.value)}`
     );
   if (lines.some(([came, billed]) => billed > came)) {
     const rest = await draftStockTransferFromInvoice(fyo, {
