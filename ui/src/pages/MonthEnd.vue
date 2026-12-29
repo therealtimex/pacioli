@@ -23,6 +23,7 @@
 import BooksChangedList from '../components/BooksChangedList.vue';
 import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import GoodsAcrossYearEndNotice from '../components/GoodsAcrossYearEndNotice.vue';
+import RestStaysNotice from '../components/RestStaysNotice.vue';
 import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
@@ -804,6 +805,18 @@ const owner = computed(hasOwnerMenu);
               <StockOffValueNotice
                 v-if="check.data.value.stockOffValue"
                 :stock="check.data.value.stockOffValue"
+              />
+              <!-- Issue 440: it stops nothing either. -->
+              <RestStaysNotice
+                v-if="check.data.value.restStays"
+                :rests="check.data.value.restStays"
+              />
+              <!-- Issue 443: a stock value outside the prices of the goods. -->
+              <RestStaysNotice
+                v-if="check.data.value.worthOutside"
+                :rests="check.data.value.worthOutside"
+                :title="t('worthOutside.title')"
+                data-test="worth-outside"
               />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice

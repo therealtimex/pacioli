@@ -14,6 +14,7 @@ import type {
   StockOffValue,
 } from '../../../agent-tools/viewTypes';
 import type { NotReady } from '../../../agent-tools/closeReasons';
+import type { RestStaysView } from '../../../agent-tools/viewTypes';
 import type { AllocationsView } from './assets';
 import type { ForeignPaidBefore } from './view';
 import type {
@@ -221,6 +222,10 @@ export interface PeriodCloseCheck {
   openAfterBills?: OpenAfterReturns;
   /** Issue 422: free goods that a bill left out; a reminder. */
   freeGoods?: { count: number; bills: FreeGoods[] };
+  /** Issue 440: what can stay on the cost of goods sold; a reminder. */
+  restStays?: RestStaysView;
+  /** Issue 443: goods returns that left a wrong stock value; the same. */
+  worthOutside?: RestStaysView;
   /** Issue 369: returns posted the wrong way round; a reminder. */
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
@@ -363,6 +368,8 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.openAfterReturns?.count ||
     !!c.openAfterBills?.count ||
     !!c.freeGoods?.count ||
+    !!c.restStays ||
+    !!c.worthOutside ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||

@@ -11357,6 +11357,8 @@ export default language({
       'A difference in price for goods that went back to the supplier',
     'stock.entry.averageInStock':
       'The difference to the average cost, for goods that went back to the supplier',
+    'restStays.title': 'The cost of goods sold can be off',
+    'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'averageRest.title': 'The difference to the average cost',
     'averageRest.goods': '{item} at {location}',
     'averageRest.more':

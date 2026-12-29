@@ -27,6 +27,7 @@ import {
   waitsWordsKey,
 } from '../lib/view';
 import AverageRestNote from '../components/AverageRestNote.vue';
+import RestStaysNotice from '../components/RestStaysNotice.vue';
 import RelatedRecords from '../components/RelatedRecords.vue';
 import {
   drafterOf,
@@ -1338,6 +1339,11 @@ const ratesAbove = computed(
               v-if="approval.receiptDiscount"
               :discount="approval.receiptDiscount"
               :currency="companyCurrency"
+            />
+            <!-- Issue 440: what can stay on the cost of goods sold. -->
+            <RestStaysNotice
+              v-if="approval.restStays"
+              :rests="approval.restStays"
             />
             <!-- Issue 404: goods sent back at average cost. -->
             <AverageRestNote

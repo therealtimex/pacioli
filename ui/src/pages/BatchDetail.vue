@@ -88,6 +88,7 @@ import {
   pricesPaidAbove,
 } from '../lib/tillPrices';
 import AverageRestNote from '../components/AverageRestNote.vue';
+import RestStaysNotice from '../components/RestStaysNotice.vue';
 import TillPricesNotice from '../components/TillPricesNotice.vue';
 import RulesOnRequest from '../components/RulesOnRequest.vue';
 import { rulesBlockers, rulesReason } from '../lib/approvalRules';
@@ -1920,6 +1921,12 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   v-if="item.receiptDiscount"
                   :discount="item.receiptDiscount"
                   :currency="companyCurrency"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
+                <!-- Issue 440: what can stay on the cost of goods sold. -->
+                <RestStaysNotice
+                  v-if="item.restStays"
+                  :rests="item.restStays"
                   class="mt-2 ml-0 sm:ml-11"
                 />
                 <!-- Issue 404: goods sent back at average cost. -->

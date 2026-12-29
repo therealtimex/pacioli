@@ -89,6 +89,15 @@ export interface AverageRestView {
 }
 
 /**
+ * Issues 440 and 443: what can be off at average cost (restStays.ts). `lines`:
+ * one for each item; `words`: what it means, and what to do.
+ */
+export interface RestStaysView {
+  lines: Record<'en' | 'vi' | 'pl', string>[];
+  words: Record<'en' | 'vi' | 'pl', string>;
+}
+
+/**
  * Issue 221: a Vietnamese purchase invoice's discount before tax on goods of
  * the receipt it was made from: it clears 3389 at the receipt's price and
  * takes the discount off those goods, off stock for units still in stock
@@ -1356,6 +1365,8 @@ export interface ApprovalView extends RulesView {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 404: display only, too (the signed posting holds the rows). */
   averageRest?: AverageRestView[];
+  /** Issue 440: what can stay on the cost of goods sold; display only. */
+  restStays?: RestStaysView;
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in
@@ -2775,6 +2786,8 @@ export interface BatchItemView extends DocumentFacts {
   receiptDiscount?: ReceiptDiscount;
   /** Issue 404: display only, too (the signed posting holds the rows). */
   averageRest?: AverageRestView[];
+  /** Issue 440: what can stay on the cost of goods sold; display only. */
+  restStays?: RestStaysView;
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in
