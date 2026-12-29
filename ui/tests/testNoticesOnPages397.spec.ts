@@ -150,6 +150,7 @@ const VAT_RETURN: Record<string, Said> = {
   'reducedRate.note': [SHEET, "t('vatReturn.secondaryWhy'"],
   vatCut: [SHEET, '<VatCutInvoices'],
   salesAcross: [SHEET, '<SalesAcrossPeriods'],
+  boughtBefore: [SHEET, '<BoughtBeforeDeduction'],
   'vatCut.note': [SHEET, '<VatCutInvoices'],
   ownTemplates: 'sales that are counted; the lists name each template',
   changes: [SHEET, '<VatReturnChanges'],
@@ -478,6 +479,36 @@ test('397: contractors’ VAT in [24] says when it can be deducted', async (t) =
   t.end();
 });
 
+test('450: every bill can be reached from the notice', async (t) => {
+  signIn();
+  const sales = SOLD.sales;
+  const p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    boughtBefore: {
+      since: '2026-10-01',
+      here: { ...SOLD, count: sales.length + 2 },
+      maybe: {
+        ...{ count: 1, vat: '1', currency: 'VND' },
+        bills: [
+          { name: 'PINV-77', party: 'A', invoiceDate: '2026-10-09', vat: '1' },
+        ],
+      },
+      message: '',
+    },
+  });
+  const list = flat(p.one('vat-return-bought-here-list'));
+  for (const s of sales) t.ok(list.includes(s.name), s.name);
+  t.ok(flat(p.one('vat-return-bought-maybe-list')).includes('PINV-77'));
+  t.ok(
+    String(p.one('vat-return-bought-here-list')?.props.class).includes(
+      'vat-return-print-only'
+    ),
+    'folded, and printed'
+  );
+  p.unmount();
+  t.end();
+});
+
 test('226: when contractors’ VAT was paid, loud only if it wasn’t', async (t) => {
   for (const lang of ['en', 'vi', 'pl'] as const) {
     signIn(lang);
@@ -565,6 +596,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
         notByBank: { off: noBills, back: noBills, toCheck: [{}] } as Any,
       },
     ],
+    ['boughtBefore', { boughtBefore: { here: SOLD } as Any }],
     ['vatInCost', { vatInCost: { invoices: 1, net: '10', vat: '1' } }],
     ['vatMethodNotSaved', { vatMethodNotSaved: { message: 'not saved' } }],
     [
@@ -599,7 +631,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
       },
     }
   );
-  const count = said('en', 'vatReturn.noticeCount', { count: '12' });
+  const count = said('en', 'vatReturn.noticeCount', { count: '13' });
   t.deepEqual(
     n.fileNotices(all, words, amt),
     [count, said('en', 'vatReturn.fctPaid', { amount: amt(PAID, 'VND') })],

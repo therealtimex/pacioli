@@ -128,7 +128,7 @@ const SHIPMENT = [
   'submitted',
   'cancelled',
 ];
-const INVOICE = [
+export const INVOICE = [
   'name',
   'date',
   'party',
@@ -163,13 +163,14 @@ async function statedSales(
 async function leftOf(
   fyo: Fyo,
   sales: Row[],
-  accounts: Set<string>
+  accounts: Set<string>,
+  schemaName: string = SalesInvoice
 ): Promise<Map<string, number>> {
   const names = sales.map((r) => text(r.name));
   const notes = (
     await inParts(
       fyo,
-      SalesInvoice,
+      schemaName,
       ['name', 'returnAgainst', 'submitted', 'cancelled'],
       'returnAgainst',
       names
@@ -200,17 +201,24 @@ async function leftOf(
   );
 }
 
-/** Goods of a sale, by item, that left on shipments made from it. */
+/**
+ * Goods of a sale, by item, that left on shipments made from it; of a bill,
+ * those that came on goods receipts made from it.
+ */
 async function shippedFrom(
   fyo: Fyo,
-  sale: string
+  sale: string,
+  isBill: boolean
 ): Promise<(item: string, quantity: number) => ShipmentDays | null> {
+  const { PurchaseReceipt, PurchaseReceiptItem } = ModelNameEnum;
+  const move = isBill ? PurchaseReceipt : Shipment;
+  const moved = isBill ? PurchaseReceiptItem : ShipmentItem;
   const days = new Map(
-    (await inParts(fyo, Shipment, SHIPMENT, 'backReference', [sale]))
+    (await inParts(fyo, move, SHIPMENT, 'backReference', [sale]))
       .filter((r) => isLive(r) && !r.returnAgainst)
       .map((r) => [text(r.name), dayOf(r)])
   );
-  const left = (await inParts(fyo, ShipmentItem, LINE, 'parent', days.keys()))
+  const left = (await inParts(fyo, moved, LINE, 'parent', days.keys()))
     .map(lineOf)
     .map((l) => ({ ...l, day: days.get(l.of) ?? '' }))
     .sort((a, b) => a.day.localeCompare(b.day));
@@ -243,9 +251,10 @@ async function shippedFrom(
 
 /**
  * The part of a sale's VAT delivered from `from` (null: from the beginning)
- * to `to`, in the books' currency, and the last such day.
+ * to `to`, in the books' currency, and the last such day. The same of a bill,
+ * by the days on which its goods came (issue 450).
  */
-async function deliveredVat(
+export async function deliveredVat(
   doc: Doc,
   accounts: Set<string>,
   from: string | null,
@@ -259,7 +268,8 @@ async function deliveredVat(
   );
   if (!rows.size) return null;
   const shares = (await taxRowShares(doc as Invoice, rows))?.shares;
-  const own = await shippedFrom(fyo, text(doc.name));
+  const isBill = doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  const own = await shippedFrom(fyo, text(doc.name), isBill);
   const posted = (doc as Invoice).getPostedLineAmounts().lines;
   const rate = (doc as Invoice).exchangeRate ?? 1;
   let vat = fyo.pesa(0);
@@ -291,23 +301,26 @@ async function deliveredVat(
   return vat.isZero() ? null : { vat, net, day: last };
 }
 
-async function acrossOf(
+export async function acrossOf(
   fyo: Fyo,
   sales: Row[],
   from: string | null,
-  to: string
+  to: string,
+  /** Bills instead of sales, with the accounts of their VAT (issue 450). */
+  bills?: { accounts: Set<string> }
 ): Promise<SaleAcross[]> {
+  const schemaName = bills ? ModelNameEnum.PurchaseInvoice : SalesInvoice;
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
   if (!sales.length) return [];
-  const accounts = await outputVatAccounts(fyo);
-  const left = await leftOf(fyo, sales, accounts);
+  const accounts = bills?.accounts ?? (await outputVatAccounts(fyo));
+  const left = await leftOf(fyo, sales, accounts, schemaName);
   const found: SaleAcross[] = [];
   for (const r of sales) {
     const name = text(r.name);
     const factor = left.get(name) ?? 1;
     if (factor <= 0) continue;
     const its = await deliveredVat(
-      await fyo.doc.getDoc(SalesInvoice, name),
+      await fyo.doc.getDoc(schemaName, name),
       accounts,
       from,
       to
@@ -327,7 +340,11 @@ async function acrossOf(
 }
 
 /** The list as the answer has it; null for none. */
-function listOf(fyo: Fyo, found: SaleAcross[]): SalesAcross | null {
+export function listOf(
+  fyo: Fyo,
+  found: SaleAcross[],
+  most = NAMED
+): SalesAcross | null {
   if (!found.length) return null;
   const total = (of: 'vat' | 'net') =>
     moneyToString(found.reduce((a, x) => a.add(x[of]), fyo.pesa(0)));
@@ -341,7 +358,7 @@ function listOf(fyo: Fyo, found: SaleAcross[]): SalesAcross | null {
     vat: total('vat'),
     net: total('net'),
     currency: companyCurrency(fyo),
-    sales: found.slice(0, NAMED),
+    sales: found.slice(0, most),
   };
 }
 
@@ -365,7 +382,7 @@ async function byMethod(fyo: Fyo, found: SaleAcross[]) {
 }
 
 /** How long after the change a sale is asked about, in days. */
-const ASKED_DAYS = 92;
+export const ASKED_DAYS = 92;
 
 /**
  * Sales of the first months on the direct method whose day of delivery the

@@ -5812,6 +5812,30 @@ export interface BudgetApprovalFacts {
   baseSuperseded: { base: string; by: string | null } | null;
 }
 
+/**
+ * Issue 450: bills dated after the change to the deduction method, for what
+ * came before it. `sales` are the bills, `delivered` the day the goods came,
+ * `vat` and `net` of that part. In none of the figures.
+ */
+export interface BoughtBeforeDeduction {
+  /** The first day on the deduction method. */
+  since: string;
+  /** Billed in this period: their VAT is on this return. */
+  here?: SalesAcross;
+  /** Billed before it; `vat`: what [22] can have of theirs, by the books. */
+  still?: SalesAcross;
+  /** Billed soon after the change; the books don't say when it came. */
+  maybe?: {
+    count: number;
+    vat: string;
+    currency: string;
+    /** All of them, as in the other two lists. */
+    bills: { name: string; party: string; invoiceDate: string; vat: string }[];
+  };
+  /** For the agent, in English. */
+  message: string;
+}
+
 /** Issue 226: a payment of VAT that was withheld for foreign contractors. */
 export interface ContractorTaxDay {
   parties: string[];

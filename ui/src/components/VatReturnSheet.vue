@@ -40,6 +40,7 @@ import {
 import { monthOf } from '../lib/foundation';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import BoughtBeforeDeduction from './BoughtBeforeDeduction.vue';
 import ContractorTaxDays from './ContractorTaxDays.vue';
 import NotByBankNotice from './NotByBankNotice.vue';
 import SalesAcrossPeriods from './SalesAcrossPeriods.vue';
@@ -404,6 +405,7 @@ onBeforeUnmount(() => {
 
     <!-- Issue 258: asked before the figures, which it doesn't change. -->
     <SalesAcrossPeriods v-if="ret.salesAcross" :across="ret.salesAcross" />
+    <BoughtBeforeDeduction v-if="ret.boughtBefore" :bought="ret.boughtBefore" />
 
     <!-- Issue 397: printed too, as it is about a figure on the form. -->
     <Notice v-if="fctVat" level="attention" data-test="vat-return-fct-paid">{{

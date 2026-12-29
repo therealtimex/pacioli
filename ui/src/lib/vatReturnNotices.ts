@@ -4,10 +4,14 @@
  * VAT in words. ui/tests/testNoticesOnPages397.spec.ts keeps the server's
  * answer, the page and this count together.
  */
-import { day } from './format';
+import { amt, day } from './format';
 import { hasNotByBank } from './notByBank';
 import { notFilledKey } from './vatReturn';
-import type { ContractorTaxDays, VatReturn } from './vatReturn';
+import type {
+  BoughtBeforeDeduction,
+  ContractorTaxDays,
+  VatReturn,
+} from './vatReturn';
 
 type Words = (key: string, vars?: Record<string, string>) => string;
 
@@ -21,6 +25,91 @@ export function contractorsVat(r: VatReturn): string | null {
   if (days?.unpaid || days?.later) return null;
   const vat = r.indicators.find((i) => i.id === '24')?.ofWhichFct;
   return vat && Number(vat) > 0 ? vat : null;
+}
+
+/** More than these are only counted. */
+const BILLS_NAMED = 3;
+
+/** Issue 450: bills for goods that came before the deduction method. */
+export function boughtBeforeNotices(b: BoughtBeforeDeduction, t: Words) {
+  const since = day(b.since);
+  const list = (key: 'here' | 'still') => {
+    const x = b[key];
+    if (!x) return [];
+    const documents = x.sales.slice(0, BILLS_NAMED).map((s) => ({
+      ...s,
+      schemaName: 'PurchaseInvoice',
+    }));
+    const names = documents
+      .map((s) =>
+        t('vatReturn.boughtBill', {
+          name: s.name,
+          came: day(s.delivered),
+          billed: day(s.invoiceDate),
+        })
+      )
+      .join('; ');
+    const more = x.count - documents.length;
+    const vars = {
+      since,
+      vat: amt(x.vat, x.currency),
+      list: more
+        ? `${names}; ${t('vatReturn.boughtMore', { count: String(more) })}`
+        : names,
+    };
+    return [
+      {
+        key,
+        documents,
+        text:
+          key === 'here'
+            ? t('vatReturn.boughtHere', vars)
+            : t('vatReturn.boughtStill', vars),
+        words: key === 'here' ? [t('vatReturn.boughtHereWhy')] : [],
+        count: x.count,
+        // The sentence has them already when there are only a few.
+        bills: more
+          ? x.sales.map((s) => ({
+              schemaName: 'PurchaseInvoice',
+              name: s.name,
+              text: `${s.party}: ${t('vatReturn.boughtBill', {
+                name: s.name,
+                came: day(s.delivered),
+                billed: day(s.invoiceDate),
+              })}`,
+            }))
+          : [],
+      },
+    ];
+  };
+  const { maybe } = b;
+  return [
+    ...list('here'),
+    ...list('still'),
+    ...(maybe
+      ? [
+          {
+            key: 'maybe' as const,
+            documents: [],
+            text: t('vatReturn.boughtMaybe', {
+              since,
+              count: String(maybe.count),
+              vat: amt(maybe.vat, maybe.currency),
+            }),
+            words: [],
+            count: maybe.count,
+            bills: maybe.bills.map((s) => ({
+              schemaName: 'PurchaseInvoice',
+              name: s.name,
+              text: `${s.party}: ${t('vatReturn.boughtUndated', {
+                name: s.name,
+                billed: day(s.invoiceDate),
+              })}`,
+            })),
+          },
+        ]
+      : []),
+  ];
 }
 
 /** Issue 226: contractors' VAT that the books haven't paid; '' without any. */
@@ -117,6 +206,7 @@ export function vatReturnNotices(r: VatReturn): string[] {
     ...(r.salesAcross?.deliveredEarlier ? ['deliveredEarlier'] : []),
     ...(r.salesAcross?.beforeDeduction ? ['beforeDeduction'] : []),
     ...(r.salesAcross?.notInvoiced ? ['notInvoiced'] : []),
+    ...(r.boughtBefore?.here ? ['boughtBefore'] : []),
     ...(r.changes ? ['changes'] : []),
     ...(r.contractorChanges ? ['contractorChanges'] : []),
     ...(hasNotByBank(r.notByBank) ? ['notByBank'] : []),

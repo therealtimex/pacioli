@@ -1450,6 +1450,24 @@ export default language({
       'Thuế GTGT nộp thay nhà thầu nước ngoài đã nộp vào ngân sách trong kỳ này: {list}. Pacioli tính số thuế này trên tờ khai của tháng bạn trả tiền cho nhà thầu. Tờ khai đó đã nộp có số thuế này? Vậy đừng cộng thêm vào đây, nếu không sẽ khấu trừ hai lần. Tờ khai đó đã nộp mà không có số thuế này? Vậy số thuế này chưa được khấu trừ: hãy nhờ kế toán đưa vào chỉ tiêu [24] của tờ khai này.',
     'vatReturn.contractorTaxRead':
       'Có khoản nộp ở đây không ghi tên nhà thầu: Pacioli hiểu theo sổ sách là của nhà thầu. Nếu khoản đó là thuế GTGT của chính bạn, hãy nhờ agent của bạn ghi tên nhà thầu vào đúng khoản nộp.',
+    'vatReturn.boughtBill':
+      '{name}, nhận hàng ngày {came}, hóa đơn ngày {billed}',
+    'vatReturn.boughtMore':
+      'và {count} hóa đơn khác',
+    'vatReturn.boughtHere':
+      'Hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT, nhưng hóa đơn ghi ngày sau đó: {list}. Tờ khai này có {vat} thuế GTGT của các hóa đơn đó. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtHereWhy':
+      'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
+    'vatReturn.boughtStill':
+      'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Kế toán đã xử lý rồi? Vậy không cần làm gì. Nếu chưa, hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtShow':
+      'Xem tất cả {count} hóa đơn',
+    'vatReturn.boughtHide':
+      'Ẩn các hóa đơn',
+    'vatReturn.boughtUndated':
+      '{name}, hóa đơn ngày {billed}',
+    'vatReturn.boughtMaybe':
+      '{count} hóa đơn với {vat} thuế GTGT ghi ngày không lâu sau {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT, và sổ sách không cho biết ngày nhận hàng hóa hay dịch vụ. Hãy xem giấy tờ giao nhận. Có hóa đơn nào nhận hàng trước ngày đó? Vậy hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.fctPaid':
       'Thuế GTGT nộp thay nhà thầu trong [24]: {amount}. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu đến hết kỳ này bạn chưa nộp, số thuế này có thể thuộc tờ khai kỳ sau. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.noticeCount':

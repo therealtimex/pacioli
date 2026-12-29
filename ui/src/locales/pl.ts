@@ -1687,6 +1687,24 @@ export default language({
       'VAT potrącony za zagranicznych wykonawców, wpłacony do budżetu państwa w tym okresie: {list}. Pacioli liczy go w deklaracji za miesiąc, w którym zapłacono wykonawcy. Czy tamta deklaracja została złożona z tą kwotą? Wtedy nie dodawaj jej tutaj, bo zostanie odliczona dwa razy. Czy została złożona bez niej? Wtedy ta kwota nie jest jeszcze odliczona: poproś księgowego o wpisanie jej w [24] tej deklaracji.',
     'vatReturn.contractorTaxRead':
       'Jedna z wpłat nie wskazuje wykonawcy: Pacioli przypisuje ją wykonawcom na podstawie ksiąg. Jeśli dotyczyła własnego VAT firmy, poproś agenta o wskazanie wykonawcy przy właściwej wpłacie.',
+    'vatReturn.boughtBill':
+      '{name}, dostawa {came}, faktura z {billed}',
+    'vatReturn.boughtMore':
+      'i jeszcze {count}',
+    'vatReturn.boughtHere':
+      'Towary, które przyszły przed {since}, czyli przed początkiem odliczania VAT, na fakturach z datą po tym dniu: {list}. W tej deklaracji jest {vat} ich VAT. Tak jak rozumiemy przepisy, nie można go odliczyć. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.boughtHereWhy':
+      'Przepisy pozwalają na to przy zakupach powstałych po zmianie metody. Rozumiemy to jako dzień dostawy; przepisy tego nie mówią. Jeśli księgowy się zgadza, poprawia się dwie rzeczy: tę deklarację i konto 1331. Jeśli VAT zostanie na 1331, późniejsza deklaracja i tak go odliczy. Nie zmieniaj daty faktury i nie usuwaj z niej VAT. Nie wpisuj go w [37]: ta pozycja dotyczy VAT z wcześniejszych okresów. Nie księguj go na konto zapasów zapisem w dzienniku.',
+    'vatReturn.boughtStill':
+      'W [22] może być {vat} VAT od towarów, które przyszły przed {since}, czyli przed początkiem odliczania VAT: {list}. Tak jak rozumiemy przepisy, nie można go odliczyć. Czy księgowy już się tym zajął? Wtedy nie trzeba nic robić. Jeśli nie, zapytaj go przed złożeniem.',
+    'vatReturn.boughtShow':
+      'Pokaż wszystkie faktury ({count})',
+    'vatReturn.boughtHide':
+      'Ukryj faktury',
+    'vatReturn.boughtUndated':
+      '{name}, faktura z {billed}',
+    'vatReturn.boughtMaybe':
+      'Faktury z datą niedługo po {since}, czyli po początku odliczania VAT: {count}, razem {vat} VAT. Księgi nie mówią, kiedy przyszły towary lub usługi. Sprawdź dokumenty dostawy. Czy coś przyszło przed tym dniem? Wtedy zapytaj księgowego przed złożeniem.',
     'vatReturn.fctPaid':
       'VAT zagranicznych wykonawców w [24]: {amount}. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli do końca tego okresu nie został wpłacony, może należeć do późniejszej deklaracji. Zapytaj księgowego przed złożeniem.',
     'vatReturn.noticeCount':

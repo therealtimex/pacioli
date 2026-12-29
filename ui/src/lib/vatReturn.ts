@@ -254,6 +254,9 @@ export interface SalesAcross {
   /** At most 50. */
   sales: SaleAcross[];
 }
+/** Issue 450: agent-tools/boughtBeforeDeduction.ts. */
+export type BoughtBeforeDeduction =
+  import('../../../agent-tools/viewTypes').BoughtBeforeDeduction;
 /** Issue 226: agent-tools/contractorTaxDays.ts. */
 export type ContractorTaxDays =
   import('../../../agent-tools/viewTypes').ContractorTaxDays;
@@ -380,6 +383,8 @@ export interface VatReturn extends VatFctPart {
   };
   /** Issue 258: sales of two periods, and goods without an invoice. */
   salesAcross?: SalesAcrossPeriods;
+  /** Issue 450: goods from before the deduction method, billed after it. */
+  boughtBefore?: BoughtBeforeDeduction;
   /** Issue 226: when the contractors' VAT in [24] was paid. */
   fctInput?: { taxDays?: ContractorTaxDays } | null;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];

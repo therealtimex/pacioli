@@ -1519,6 +1519,24 @@ export default language({
       'VAT withheld for foreign contractors that was paid to the State in this period: {list}. Pacioli counts it on the return for the month in which you paid the contractor. Was that return filed with it? Then don’t add it here, or it is deducted twice. Was it filed without it? Then it isn’t deducted yet: ask your accountant to put it in [24] of this return.',
     'vatReturn.contractorTaxRead':
       'A payment here names no contractor: it is theirs as Pacioli reads your books. If it was for your own VAT, have your agent name the contractor on the right one.',
+    'vatReturn.boughtBill':
+      '{name}, came on {came}, billed on {billed}',
+    'vatReturn.boughtMore':
+      'and {count} more',
+    'vatReturn.boughtHere':
+      'Goods that came before {since}, when you began to deduct VAT, on bills dated after it: {list}. {vat} of their VAT is on this return. As we read the law, it can’t be deducted. Ask your accountant before you file.',
+    'vatReturn.boughtHereWhy':
+      'The law allows it for purchases that arise after the change. We read that as the day the goods came; it doesn’t say so. If your accountant agrees, two things are corrected: this return, and account 1331. If the VAT stays on 1331, a later return deducts it after all. Don’t change the date of a bill, and don’t take its VAT off. Don’t put it in [37]: that line is for VAT of earlier periods. Don’t book it to the stock account with a journal entry.',
+    'vatReturn.boughtStill':
+      '{vat} of VAT in [22] can be for goods that came before {since}, when you began to deduct VAT: {list}. As we read the law, it can’t be deducted. Has your accountant dealt with it already? Then there is nothing to do. If not, ask them before you file.',
+    'vatReturn.boughtShow':
+      'Show all {count} bills',
+    'vatReturn.boughtHide':
+      'Hide the bills',
+    'vatReturn.boughtUndated':
+      '{name}, billed on {billed}',
+    'vatReturn.boughtMaybe':
+      '{count} bills with {vat} of VAT are dated soon after {since}, when you began to deduct VAT, and your books don’t say when the goods or services came. Look at the delivery papers. Did any come before that day? Then ask your accountant before you file.',
     'vatReturn.fctPaid':
       'Contractors’ VAT in [24]: {amount}. You can deduct it only with the voucher for paying it to the state. If you hadn’t paid it by the end of this period, it may belong in a later return. Ask your accountant before you file.',
     'vatReturn.noticeCount':
