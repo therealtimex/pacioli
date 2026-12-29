@@ -1676,6 +1676,8 @@ export default language({
       'Dostarczone w tym okresie (liczba wydań: {count}), a Pacioli nie znajduje faktury na część lub całość. Jeśli faktura na te towary jest, nie powiązano jej z wydaniem, a jej VAT jest w deklaracji za okres faktury. Jeśli jej nie ma, tego VAT nie ma w żadnej deklaracji. Fakturę za towar wystawia się w dniu dostawy: zapytaj księgowego, zanim ją wystawisz i zanim złożysz deklarację.',
     'vatReturn.acrossMore':
       'i jeszcze {count}',
+    'vatReturn.acrossPartly':
+      'bez faktury: {goods}',
     'vatReturn.acrossInvoiced':
       'faktura {date}',
     'vatReturn.acrossDelivered':
@@ -10249,7 +10251,7 @@ export default language({
     'close.goodsTitle': 'Zanim zamkniesz rok: towar, którego koszt i przychód nie są w nim razem',
     'close.goodsCredited': 'korekta z {date}',
     'close.goodsInvoicedLater': 'Wydane, zafakturowane później',
-    'close.goodsNotInvoiced': 'Wydane, bez faktury',
+    'close.goodsNotInvoiced': 'Wydane, bez faktury albo zafakturowane w części',
     'close.goodsShippedLater': 'Zafakturowane, wydane później',
     'close.goodsNotShipped': 'Zafakturowane, bez wydania',
     'close.goodsCost': 'koszt {amount}',
@@ -10257,6 +10259,8 @@ export default language({
     'close.goodsInvoiced': 'faktury: {names}',
     'close.goodsShipped': 'wydania: {names}',
     'close.goodsBack': 'towar wrócił {date}',
+    'close.goodsPartly': 'bez faktury: {goods} (zafakturowane w części: {names})',
+    'close.goodsRest': '{rest} z {shipped} {item}',
     'close.goodsDraft': 'czeka szkic: {name}',
     'close.goodsMaybeSame': 'może to ten sam towar co {names}',
     'close.rates.title': 'Salda w innej walucie do sprawdzenia: {count}',
@@ -13031,6 +13035,17 @@ export default language({
       'Klient ma oznaczenie zwolnienia, ale są tu wiersze z podatkiem od sprzedaży. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
     'exemptTaxed.aboveBatch':
       'Jest tu sprzedaż z podatkiem od sprzedaży, choć klient ma oznaczenie zwolnienia. Przeczytaj, co sprawdzić, zanim podejmiesz decyzję.',
+    'leavesOut.title': 'Na fakturze nie ma całego towaru z wydania',
+    'leavesOut.above':
+      'Części towaru z wydania nie ma na tej fakturze. Sprawdź, czy tak ma być, zanim podejmiesz decyzję.',
+    'leavesOut.inBatch': '{name}: {fact}',
+    'moreThanLeft.title': 'Więcej, niż zamówienie ma do zafakturowania',
+    'moreThanLeft.above':
+      'Na tej fakturze jest więcej towaru, niż całe zamówienie ma jeszcze do zafakturowania. Porównaj to, zanim podejmiesz decyzję.',
+    'moreThanLeft.titleMaybe': 'Może więcej, niż zamówienie ma do zafakturowania',
+    'moreThanLeft.aboveMaybe':
+      'Na tej fakturze może być więcej towaru, niż całe zamówienie ma jeszcze do zafakturowania. Zależy to od tego, czego dotyczyła faktura korygująca. Przeczytaj pytanie, zanim podejmiesz decyzję.',
+    'moreThanLeft.inBatch': '{name}: {fact}',
     'maybeTwice.title': 'Ten towar może już być ujęty',
     'maybeTwice.above':
       'Inny zaksięgowany dokument może dotyczyć tego samego towaru. Porównaj oba, zanim podejmiesz decyzję.',

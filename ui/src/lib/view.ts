@@ -338,6 +338,18 @@ export interface BilledAgain {
   schemaName?: string;
   name?: string;
 }
+/** Goods of its shipment that an invoice hasn't; in a batch, with the invoice. */
+export type LeavesOut =
+  import('../../../agent-tools/viewTypes').LeavesOutView & {
+    schemaName?: string;
+    name?: string;
+  };
+/** More than its order has left; in a batch, with the invoice. */
+export type MoreThanLeft =
+  import('../../../agent-tools/viewTypes').MoreThanLeftView & {
+    schemaName?: string;
+    name?: string;
+  };
 /** Issue 405; in a batch, with the document it is about. */
 export type MaybeTwice =
   import('../../../agent-tools/viewTypes').MaybeTwiceView & {
@@ -1061,6 +1073,10 @@ export interface Batch extends RulesView {
   billedTwices?: BilledTwice[];
   /** Issue 405: as maybeTwice, each with its document. */
   maybeTwices?: MaybeTwice[];
+  /** As leavesOut, each with its document. */
+  leavesOuts?: LeavesOut[];
+  /** As moreThanLeft, each with its document. */
+  moreThanLefts?: MoreThanLeft[];
   /** Issue 407: as exemptionMoved, each with its document. */
   exemptionsMoved?: ExemptionMoved[];
   /** Issue 407: as taxLeftOut, each with its document. */
@@ -1782,6 +1798,10 @@ export interface Approval extends RulesView {
   billedTwice?: BilledTwice;
   /** Issue 405: its goods may be invoiced or shipped already. */
   maybeTwice?: MaybeTwice;
+  /** Goods of its shipment that aren't on this invoice. */
+  leavesOut?: LeavesOut;
+  /** More units than its order has left to invoice. */
+  moreThanLeft?: MoreThanLeft;
   /** Issue 407: its customer's sales tax exemption is another one now. */
   exemptionMoved?: ExemptionMoved;
   /** Issue 407: lines of an exempt sale without their item's usual tax. */

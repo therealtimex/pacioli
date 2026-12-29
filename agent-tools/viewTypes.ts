@@ -1423,6 +1423,10 @@ export interface ApprovalView extends RulesView {
   billedTwice?: BilledTwiceView;
   /** Issue 405: its goods may be invoiced or shipped already. Display only. */
   maybeTwice?: MaybeTwiceView;
+  /** Goods of its shipment that aren't on it. Display only. */
+  leavesOut?: LeavesOutView;
+  /** More than its order has left to invoice. Display only. */
+  moreThanLeft?: MoreThanLeftView;
   /** Issue 407: its customer's sales tax exemption now. Display only. */
   exemptionMoved?: ExemptionMovedView;
   /** Issue 407: its lines without their item's usual tax. */
@@ -2405,6 +2409,37 @@ export interface MaybeTwiceView {
   others?: { name: string; date: string }[];
 }
 
+/** agent-tools/leavesOut.ts, on a draft invoice made from a shipment: what is
+ * left to invoice of it and isn't on the draft. */
+export interface LeavesOutView {
+  shipment: string;
+  /** In the stock unit. */
+  goods: { item: string; batch?: string; rest: number; shipped: number }[];
+  fact: { en: string; vi: string; pl: string };
+  todo: { en: string; vi: string; pl: string };
+}
+
+/** agent-tools/moreThanLeft.ts, on a draft invoice made from a shipment: units
+ * beyond what the whole order has left to invoice. */
+export interface MoreThanLeftView {
+  order: string;
+  /**
+   * In the stock unit. `notes`: only if these credit notes were for a price;
+   * `undoing`: only if these didn't take off units invoiced too many.
+   */
+  goods: {
+    item: string;
+    units: number;
+    left: number;
+    notes?: string[];
+    undoing?: string[];
+  }[];
+  /** All of those, for the links. */
+  notes: string[];
+  fact: { en: string; vi: string; pl: string };
+  todo: { en: string; vi: string; pl: string };
+}
+
 /** Issue 258: agent-tools/billedTwice.ts, on a draft sale. */
 export interface BilledTwiceView {
   /** This draft is the recurring sale; else it was entered by hand. */
@@ -3373,6 +3408,10 @@ export interface BatchView extends RulesView {
   billedTwices?: ({ schemaName: string; name: string } & BilledTwiceView)[];
   /** Issue 405: as maybeTwice, by document. Display only. */
   maybeTwices?: ({ schemaName: string; name: string } & MaybeTwiceView)[];
+  /** As leavesOut, by document. Display only. */
+  leavesOuts?: ({ schemaName: string; name: string } & LeavesOutView)[];
+  /** As moreThanLeft, by document. Display only. */
+  moreThanLefts?: ({ schemaName: string; name: string } & MoreThanLeftView)[];
   /** Issue 407: as exemptionMoved, by document. Display only. */
   exemptionsMoved?: ({
     schemaName: string;
@@ -5729,7 +5768,30 @@ export interface SalesAcross {
 export interface GoodsNotInvoiced {
   count: number;
   /** At most 50. */
-  shipments: { name: string; party: string; date: string }[];
+  shipments: {
+    name: string;
+    party: string;
+    date: string;
+    partly?: PartlyInvoiced;
+  }[];
+  /** Shipments with less than 1% of an item left; not in `count`. */
+  small?: SmallRests;
+  /** What to do about `partly`, then the sentence of `small`. */
+  words?: { en: string; vi: string; pl: string };
+}
+/** A shipment that posted invoices have a part of, and what is left of it. */
+export interface PartlyInvoiced {
+  invoices: string[];
+  /** In the stock unit; only goods that have something left. */
+  goods: { item: string; rest: number; shipped: number }[];
+}
+/** Documents with less than 1% of an item left, not in whole pieces. */
+export interface SmallRests {
+  count: number;
+  /** Together, before tax. */
+  amount: string;
+  documents: string[];
+  words: { en: string; vi: string; pl: string };
 }
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
@@ -5762,6 +5824,8 @@ export interface GoodsDocument {
    */
   maybeSame?: string[];
   maybeSameCount?: number;
+  /** On `notInvoiced`: invoices have a part of it. */
+  partly?: PartlyInvoiced;
 }
 export interface GoodsAcross {
   count: number;
@@ -5780,6 +5844,9 @@ export interface GoodsAcrossYearEnd {
   /** Invoices. */
   shippedLater?: GoodsAcross;
   notShipped?: GoodsAcross;
+  /** Less than 1% of an item: on none of the lists above. */
+  smallNotInvoiced?: SmallRests;
+  smallNotShipped?: SmallRests;
 }
 
 /** Issues 208, 404: goods in a place, with a value that doesn't fit them. */

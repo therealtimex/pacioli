@@ -417,7 +417,15 @@ test('credit notes: what is left brought its own price', async (t) => {
 test('part of a shipment, discounts, and a year that isn’t over', async (t) => {
   const s = await ship('2025-12-23', 10);
   const draft = await bill(s, '2025-12-23', 6);
-  t.deepEqual(await named(s, draft), {}, 'made from it: it counts as invoiced');
+  t.deepEqual(
+    await named(s, draft),
+    { notInvoiced: { [s]: [2400, null] } },
+    'made from it, for six: the other four are named'
+  );
+  t.deepEqual((await rowOf('notInvoiced', s)).partly, {
+    invoices: [draft],
+    goods: [{ item: 'Ghế 10', rest: 4, shipped: 10 }],
+  });
 
   await fyo.singles.AccountingSettings!.setAndSync({ enableDiscounting: true });
   const drafted = await write('create_draft_sales_invoice', {
@@ -514,8 +522,8 @@ test('the same customer and item, without a link: may be the same goods', async 
           w.split('\n').filter((l: string) => !l.includes(`, ${CUSTOMER}: `))
             .length
       ),
-      [3, 3, 3],
-      'found; the same goods; what to do'
+      kind === 'notInvoiced' ? [4, 4, 4] : [3, 3, 3],
+      'found; the same goods; invoiced in part (shipments); what to do'
     );
   }
 

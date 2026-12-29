@@ -1512,6 +1512,8 @@ export default language({
       'Delivered in this period, and Pacioli finds no invoice for some or all of it: {count} shipments. If there is one for those goods, it isn’t linked to the shipment, and its VAT is on the return for the invoice’s date. If there is none, their VAT is on no return. The invoice for goods is due on the day of delivery: ask your accountant before you invoice them and before you file.',
     'vatReturn.acrossMore':
       'and {count} more',
+    'vatReturn.acrossPartly':
+      '{goods} not invoiced',
     'vatReturn.acrossInvoiced':
       'invoiced {date}',
     'vatReturn.acrossDelivered':
@@ -9738,7 +9740,7 @@ export default language({
     'close.goodsTitle': 'Before you close the year: goods whose cost and revenue aren’t both in it',
     'close.goodsCredited': 'credited on {date}',
     'close.goodsInvoicedLater': 'Shipped, invoiced later',
-    'close.goodsNotInvoiced': 'Shipped, no invoice',
+    'close.goodsNotInvoiced': 'Shipped, not invoiced or only in part',
     'close.goodsShippedLater': 'Invoiced, shipped later',
     'close.goodsNotShipped': 'Invoiced, no shipment',
     'close.goodsCost': 'cost {amount}',
@@ -9746,6 +9748,8 @@ export default language({
     'close.goodsInvoiced': 'invoiced: {names}',
     'close.goodsShipped': 'shipped: {names}',
     'close.goodsBack': 'goods came back on {date}',
+    'close.goodsPartly': '{goods} not invoiced (invoiced in part: {names})',
+    'close.goodsRest': '{rest} of {shipped} {item}',
     'close.goodsDraft': 'a draft is waiting: {name}',
     'close.goodsMaybeSame': 'may be the same goods as {names}',
     'close.rates.title': 'Balances in another currency to check: {count}',
@@ -12419,6 +12423,17 @@ export default language({
       'The customer is marked as exempt, but lines of this sale have sales tax. Read what to check before you decide.',
     'exemptTaxed.aboveBatch':
       'A sale in this batch has sales tax, but its customer is marked as exempt. Read what to check before you decide.',
+    'leavesOut.title': 'Not all goods of the shipment are on the invoice',
+    'leavesOut.above':
+      'Some goods of its shipment aren’t on this invoice. Look whether that is meant before you decide.',
+    'leavesOut.inBatch': '{name}: {fact}',
+    'moreThanLeft.title': 'More than the order has left to invoice',
+    'moreThanLeft.above':
+      'This invoice has more goods than its whole order has left to invoice. Compare them before you decide.',
+    'moreThanLeft.titleMaybe': 'May be more than the order has left to invoice',
+    'moreThanLeft.aboveMaybe':
+      'This invoice may have more goods than its whole order has left to invoice. It depends on what a credit note was for. Read the question before you decide.',
+    'moreThanLeft.inBatch': '{name}: {fact}',
     'maybeTwice.title': 'These goods may have been entered already',
     'maybeTwice.above':
       'Another posted document may be for the same goods. Compare the two before you decide.',

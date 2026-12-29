@@ -17,6 +17,8 @@
  * asked.
  */
 import { withControlFindings } from '../controls/findings';
+import { leavesOutField } from '../leavesOut';
+import { moreThanLeftField } from '../moreThanLeft';
 import {
   InvoiceDiscount,
   applyInvoiceDiscount,
@@ -2522,6 +2524,8 @@ export const updateDraftInvoice: WriteTool = {
         ...(await fixedAssetLinesField(saved)),
         ...(await prepaidLinesField(saved)),
           ...(await deferredLinesField(saved)),
+        ...(await leavesOutField(saved)),
+        ...(await moreThanLeftField(saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         ...pricingRulesRemoved(rulesBefore, saved),

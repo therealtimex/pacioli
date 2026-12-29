@@ -71,6 +71,8 @@ import {
   vatCutShipped,
 } from '../vatCut';
 import { withControlFindings } from '../controls/findings';
+import { leavesOutField } from '../leavesOut';
+import { moreThanLeftField } from '../moreThanLeft';
 import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
@@ -309,7 +311,14 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
       "takes its order line's tax, else the item's, for this side"
     ),
     ...(what === 'shipment'
-      ? deliveredOnInput
+      ? {
+          ...deliveredOnInput,
+          restIsDue: s.optional(
+            s.boolean(
+              'Only when the refusal asks for it: true when the Human said that the customer still has to pay for a rest of less than 1%. Never guess.'
+            )
+          ),
+        }
       : {
           ...vatInvoiceInput,
           ...partOfInvoiceInput,
@@ -358,7 +367,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
     }, then call again with lineTaxes. The item is never changed.${
       receipt
         ? " Issue 346, Vietnam: when the supplier bills one delivery in parts, call this again for the same receipt with the next bill's own series and number: the draft has the units that no bill is for yet; when the bill is for fewer, correct the quantity with update_draft_invoice. Issue 343, Vietnam: when the supplier bills units again that a posted debit note took off, call this for the same receipt with the new bill's own series and number: the draft has those units, and any never billed, at the receipt's price; correct the quantity when the bill is for fewer; `billedAgain` names the receipt, the units and the notes (tell the Human). `notBilled`: items left out, and why. At another price, the goods keep the old one and the difference stays on goods received, not yet invoiced: tell the Human that the accountant puts it right. Issue 340, Vietnam: give the supplier's VAT invoice with it, `invoiceSeries`, `invoiceNumber` and `invoiceDate`, as printed: without them the same invoice can be entered again from a list, a claim or by hand. One that is in the books already is refused as CONFLICT, saying what to do. `controlFindings` when the bill looks like another: tell the Human."
-        : ' Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 405: `maybeInvoiced` ({ count, invoices }) names posted invoices of the same customer with the same item, from 31 days before the shipment on, or of its order, with units that no other shipment has: one may be for these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it is, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_invoice).'
+        : ' A shipment that is invoiced only in part: call this again with the `date` of the next invoice. The draft has the units that are left: shipped, less what came back and what is invoiced; a credit note counts only when its goods came back. The refusal says how many are left. `notBilled`: goods left out, and why. `counted`: a credit note taken to be for goods that came back, which leaves more to invoice; ask the Human before request_approval, and lower the quantity if it only lowered the price. `moreThanLeft`: the draft has more than the whole order has left to invoice, other drafts counted; give the Human its words before request_approval, and lower the quantity or discard one of the drafts, unless the customer still has to pay for more. `leavesOut` ({ shipment, goods, words }; also in the answer of update_draft_invoice, and on the approval): goods of the shipment that are left to invoice and not on this draft. Give the Human its `words` and wait for the answer. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 405: `maybeInvoiced` ({ count, invoices }) names posted invoices of the same customer with the same item, from 31 days before the shipment on, or of its order, with units that no other shipment has: one may be for these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it is, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_invoice).'
     }`,
     input,
     async run(ctx, args: Record<string, unknown>, call) {
@@ -429,6 +438,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       let chosen: ChosenTax[] = [];
       let notBilled: string[] | undefined;
       let returned: ReturnedGoods[] | undefined;
+      let counted: string[] | undefined;
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
           () =>
@@ -442,6 +452,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
                   deliveredOn,
                   vatInvoice,
                   exchangeRate,
+                  isRestDue: args.restIsDue === true,
                   microDeductsVat: (date) => microGroupOnDeducts(fyo, date),
                 }),
               field
@@ -451,6 +462,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
         chosen = drafted.taxChosen;
         notBilled = drafted.notBilled;
         returned = drafted.returned;
+        counted = drafted.counted;
         await call.attach(drafted.schemaName, drafted.name);
         if (chosen.length) await call.checkpoint({ taxChosen: chosen });
         const doc = await loadDoc(
@@ -474,6 +486,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           )),
           ...(notBilled ? { notBilled } : {}),
           ...(returned ? { returned } : {}),
+          ...(counted ? { counted } : {}),
           // Issue 340: as a typed bill's (237): a warning, never a refusal.
           ...(await withControlFindings(fyo, {
             schemaName: invoiceType,
@@ -500,6 +513,8 @@ async function fromTransferResult(
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),
+    ...(await leavesOutField(doc)),
+    ...(await moreThanLeftField(doc)),
     ...(await deliveredOnSaid(doc, deliveredOn)),
     ...(chosen.length ? { taxChosen: withNotes(doc.schemaName, chosen) } : {}),
     // Issue 258: goods that left at 8 %, taking the usual rate now.

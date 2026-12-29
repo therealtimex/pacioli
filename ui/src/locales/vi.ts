@@ -1445,6 +1445,8 @@ export default language({
       'Đã giao hàng trong kỳ này nhưng Pacioli không tìm thấy hóa đơn cho một phần hoặc toàn bộ số hàng: {count} phiếu xuất kho. Nếu đã lập hóa đơn cho phần hàng đó thì hóa đơn chưa được liên kết với phiếu xuất kho, và thuế GTGT nằm ở tờ khai của kỳ lập hóa đơn. Nếu chưa lập thì chưa có tờ khai nào có số thuế này. Hóa đơn bán hàng phải lập vào ngày giao hàng: hãy hỏi kế toán trước khi lập hóa đơn và trước khi nộp tờ khai.',
     'vatReturn.acrossMore':
       'và {count} chứng từ khác',
+    'vatReturn.acrossPartly':
+      'còn {goods} chưa có hóa đơn',
     'vatReturn.acrossInvoiced':
       'lập hóa đơn {date}',
     'vatReturn.acrossDelivered':
@@ -9532,7 +9534,7 @@ export default language({
     'close.goodsTitle': 'Trước khi khóa sổ năm: hàng có giá vốn và doanh thu không cùng nằm trong năm này',
     'close.goodsCredited': 'đã lập hóa đơn điều chỉnh giảm ngày {date}',
     'close.goodsInvoicedLater': 'Đã xuất giao, lập hóa đơn sau',
-    'close.goodsNotInvoiced': 'Đã xuất giao, chưa có hóa đơn',
+    'close.goodsNotInvoiced': 'Đã xuất giao, chưa có hóa đơn hoặc mới lập một phần',
     'close.goodsShippedLater': 'Đã lập hóa đơn, xuất giao sau',
     'close.goodsNotShipped': 'Đã lập hóa đơn, chưa có phiếu xuất kho',
     'close.goodsCost': 'giá vốn {amount}',
@@ -9540,6 +9542,8 @@ export default language({
     'close.goodsInvoiced': 'hóa đơn: {names}',
     'close.goodsShipped': 'phiếu xuất kho: {names}',
     'close.goodsBack': 'có hàng trả lại ngày {date}',
+    'close.goodsPartly': 'còn {goods} chưa có hóa đơn (đã lập một phần: {names})',
+    'close.goodsRest': '{rest} trong {shipped} {item}',
     'close.goodsDraft': 'có bản nháp đang chờ: {name}',
     'close.goodsMaybeSame': 'có thể là cùng số hàng với {names}',
     'close.rates.title': 'Số dư ngoại tệ cần kiểm tra: {count}',
@@ -12170,6 +12174,17 @@ export default language({
       'Khách hàng được đánh dấu miễn thuế, nhưng có dòng trên đơn bán này tính thuế bán hàng. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
     'exemptTaxed.aboveBatch':
       'Có đơn bán trong lô này tính thuế bán hàng, nhưng khách hàng được đánh dấu miễn thuế. Hãy đọc những điều cần kiểm tra trước khi quyết định.',
+    'leavesOut.title': 'Hóa đơn chưa có hết hàng của phiếu xuất kho',
+    'leavesOut.above':
+      'Một phần hàng của phiếu xuất kho không có trên hóa đơn này. Hãy xem đó có phải là chủ ý không trước khi quyết định.',
+    'leavesOut.inBatch': '{name}: {fact}',
+    'moreThanLeft.title': 'Nhiều hơn phần chưa lập hóa đơn của đơn hàng',
+    'moreThanLeft.above':
+      'Hóa đơn này ghi nhiều hàng hơn phần chưa lập hóa đơn của cả đơn hàng. Hãy đối chiếu trước khi quyết định.',
+    'moreThanLeft.titleMaybe': 'Có thể nhiều hơn phần chưa lập hóa đơn của đơn hàng',
+    'moreThanLeft.aboveMaybe':
+      'Hóa đơn này có thể ghi nhiều hàng hơn phần chưa lập hóa đơn của cả đơn hàng. Điều đó tùy vào lý do lập hóa đơn điều chỉnh giảm. Hãy đọc câu hỏi trước khi quyết định.',
+    'moreThanLeft.inBatch': '{name}: {fact}',
     'maybeTwice.title': 'Số hàng này có thể đã được nhập rồi',
     'maybeTwice.above':
       'Một chứng từ khác đã ghi sổ có thể là cho cùng số hàng. Hãy so sánh hai chứng từ trước khi quyết định.',

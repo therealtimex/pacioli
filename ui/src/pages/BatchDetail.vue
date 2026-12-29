@@ -40,6 +40,7 @@ import {
   waitsWordsKey,
 } from '../lib/view';
 import { isNamedApprover, session, t, tn } from '../lib/session';
+import { moreThanLeftAbove, moreThanLeftTitle } from '../lib/moreThanLeft';
 import { redirectFor } from '../lib/credentials';
 import {
   findingsLinkFor,
@@ -118,6 +119,8 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import LeavesOutNotice from '../components/LeavesOutNotice.vue';
+import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
 import ExemptionMovedNotice from '../components/ExemptionMovedNotice.vue';
 import TaxLeftOutNotice from '../components/TaxLeftOutNotice.vue';
@@ -1520,6 +1523,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.maybeTwices?.length"
             :notes="batch.maybeTwices"
           />
+          <!-- Goods of their shipments that aren't on the invoices. -->
+          <LeavesOutNotice
+            v-if="batch.leavesOuts?.length"
+            :notes="batch.leavesOuts"
+          />
+          <!-- More of them than the whole order has left to invoice. -->
+          <MoreThanLeftNotice
+            v-if="batch.moreThanLefts?.length"
+            :notes="batch.moreThanLefts"
+          />
           <!-- Issue 258: a recurring sale's period billed by hand too. -->
           <BilledTwiceNotice
             v-if="batch.billedTwices?.length"
@@ -2321,6 +2334,28 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('maybeTwice.title')"
               :text="t('maybeTwice.above')"
               target="maybe-twice-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.leavesOuts?.length
+              "
+              :title="t('leavesOut.title')"
+              :text="t('leavesOut.above')"
+              target="leaves-out-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.moreThanLefts?.length
+              "
+              :title="t(moreThanLeftTitle(batch.moreThanLefts))"
+              :text="t(moreThanLeftAbove(batch.moreThanLefts))"
+              target="more-than-left-heading"
             />
             <!-- Issue 258: the notice is far from here on a phone. -->
             <NoticeAbove

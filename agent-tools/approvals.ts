@@ -29,6 +29,8 @@ import type {
   BilledTwiceView,
   ExemptionMovedView,
   ExemptTaxedView,
+  LeavesOutView,
+  MoreThanLeftView,
   MaybeTwiceView,
   FctGoodsNoteView,
   GoodsBackView,
@@ -174,6 +176,8 @@ import {
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
+import { leavesOut } from './leavesOut';
+import { moreThanLeft } from './moreThanLeft';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2021,6 +2025,8 @@ export async function describeApproval(
   let twice: BilledTwiceView | null = null;
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
+  let isWithout: LeavesOutView | null = null;
+  let isOver: MoreThanLeftView | null = null;
   let exemptionMoved: ExemptionMovedView | null = null;
   // Issue 407: also once it is decided, as the request kept it.
   const taxLeftOut =
@@ -2185,6 +2191,8 @@ export async function describeApproval(
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') maybeTwice = await maybeTwiceNote(doc);
+    if (open && a.action === 'submit') isWithout = await leavesOut(doc);
+    if (open && a.action === 'submit') isOver = await moreThanLeft(doc);
     // It says how to decide, so not once that is done.
     if (open && a.status === 'pending')
       exemptionMoved = await exemptionMovedNote(doc);
@@ -2420,6 +2428,8 @@ export async function describeApproval(
     ...(again ? { billedAgain: again } : {}),
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
+    ...(isWithout ? { leavesOut: isWithout } : {}),
+    ...(isOver ? { moreThanLeft: isOver } : {}),
     ...(exemptionMoved ? { exemptionMoved } : {}),
     ...(taxLeftOut ? { taxLeftOut } : {}),
     ...(exemptTaxed ? { exemptTaxed } : {}),

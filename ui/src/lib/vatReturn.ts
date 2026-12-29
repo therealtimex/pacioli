@@ -247,11 +247,8 @@ export interface SalesAcross {
   /** At most 50. */
   sales: SaleAcross[];
 }
-export interface GoodsNotInvoiced {
-  count: number;
-  /** At most 50. */
-  shipments: { name: string; party: string; date: string }[];
-}
+export type GoodsNotInvoiced =
+  import('../../../agent-tools/viewTypes').GoodsNotInvoiced;
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
   invoicedLater?: SalesAcross;
