@@ -25,6 +25,7 @@ import BooksChangedNotice from '../components/BooksChangedNotice.vue';
 import GoodsAcrossYearEndNotice from '../components/GoodsAcrossYearEndNotice.vue';
 import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
+import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import RatesOfOneNotice from '../components/RatesOfOneNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
@@ -828,6 +829,10 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.heldTaxWrong"
                 :list="check.data.value.heldTaxWrong"
                 :currency="check.data.value.currency"
+              />
+              <ForeignPaidTwiceNotice
+                v-if="check.data.value.foreignPaidTwice"
+                :list="check.data.value.foreignPaidTwice"
               />
               <RatesOfOneNotice
                 v-if="check.data.value.ratesOfOne"

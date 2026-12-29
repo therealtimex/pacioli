@@ -257,6 +257,15 @@ export async function invoiceSettlements(
   const settlements: Settlement[] = [];
   const waitingPayments: WaitingSettlement[] = [];
 
+  // Issue 432: what a payment that Frappe Books recorded counts for.
+  const position =
+    foreign && !isReturn
+      ? await foreignInvoicePosition(fyo, schemaName, name)
+      : null;
+  const ofOld = (payment: string) =>
+    position?.old?.each
+      .filter((one) => one.payment === payment)
+      .reduce((sum, one) => sum + u(moneyToString(one.foreign)), ZERO);
   for (const p of await paymentRowsFor(fyo, schemaName, name)) {
     const row = {
       date: dateToISO(p.payment.date),
@@ -265,7 +274,13 @@ export async function invoiceSettlements(
       method: (p.payment.paymentMethod as string) || null,
       amount: formatUnits(abs(p.amount)),
     };
-    if (live(p.payment)) settlements.push({ ...row, kind: 'payment' });
+    const old = live(p.payment) ? ofOld(row.name) : undefined;
+    if (live(p.payment))
+      settlements.push({
+        ...row,
+        kind: 'payment',
+        ...(old === undefined ? {} : { foreignAmount: formatUnits(old) }),
+      });
     else if (draft(p.payment))
       waitingPayments.push({
         ...row,
@@ -396,7 +411,6 @@ export async function invoiceSettlements(
   let owedTies: boolean | null = null;
   let appliedTo: { name: string; amount: string } | null = null;
   if (posted && foreign && !isReturn) {
-    const position = await foreignInvoicePosition(fyo, schemaName, name);
     const left = settlements.reduce(
       (s, x) => s - u(x.foreignAmount),
       abs(u(inv.grandTotal))

@@ -9,7 +9,7 @@
  */
 import { computed } from 'vue';
 import { rateInWords } from '../lib/bankRate';
-import { amt } from '../lib/format';
+import { amt, amtShort } from '../lib/format';
 import { t } from '../lib/session';
 import type { ForeignLine, ForeignLines } from '../lib/view';
 
@@ -35,7 +35,7 @@ const shown = computed(() =>
 );
 const more = computed(() => props.lines.lines.length - shown.value.length);
 const books = (v: string) =>
-  `${amt(v, props.currency)} ${props.currency ?? ''}`.trim();
+  `${amtShort(v, props.currency)} ${props.currency ?? ''}`.trim();
 const state = computed(() => (props.cancel ? 'posted' : props.state));
 const words = (l: ForeignLine) => {
   const line = l.rate

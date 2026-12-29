@@ -2,7 +2,11 @@ import { h } from 'vue';
 import ForeignPaidBeforeNotice from '../../src/components/ForeignPaidBeforeNotice.vue';
 import type { ForeignPaidBefore } from '../../src/lib/view';
 import { as, SIGNED_IN } from '../as';
-import { LEFT_OUT_OF_RATES, PAYS_TOO_MUCH } from '../sample/foreignPaidBefore';
+import {
+  ONLY_A_ROUNDING,
+  PAYS_TOO_MUCH,
+  RATES_WITH_OLD_PAYMENTS,
+} from '../sample/foreignPaidBefore';
 import { LEFT_OUT_AT_ONE } from '../sample/ratesOfOne';
 import { defineEntry } from '../types';
 
@@ -17,7 +21,7 @@ export default defineEntry({
   group: 'Document',
   source: 'ForeignPaidBeforeNotice.vue',
   about:
-    'Frappe Books recorded a payment on an invoice in another currency without the amount in that currency (issue 432). An entry may pay more than is owed, or year-end rates leave the invoice out. Above the decision on an approval or a batch, and on the draft’s own page. It never refuses.',
+    'Frappe Books recorded a payment on an invoice in another currency without the amount in that currency (issue 432). An entry may pay more than is owed, or leave a rounding; year-end rates have the invoice for the first time, or leave it out. Above the decision on an approval or a batch, and on the draft’s own page. It never refuses.',
   states: [
     {
       id: 'default',
@@ -28,8 +32,14 @@ export default defineEntry({
     {
       id: 'rates',
       kind: 'long',
-      label: 'Year-end rates that leave three invoices out',
-      render: show(LEFT_OUT_OF_RATES),
+      label: 'Year-end rates: five invoices for the first time, one left out',
+      render: show(RATES_WITH_OLD_PAYMENTS),
+    },
+    {
+      id: 'rounding',
+      kind: 'other',
+      label: 'A last payment that leaves only a rounding',
+      render: show(ONLY_A_ROUNDING),
     },
     {
       id: 'vi',
@@ -41,7 +51,7 @@ export default defineEntry({
       id: 'vi-rates',
       kind: 'long',
       label: 'The rates in Vietnamese',
-      render: show(LEFT_OUT_OF_RATES, 'vi'),
+      render: show(RATES_WITH_OLD_PAYMENTS, 'vi'),
     },
     {
       id: 'pl',
@@ -53,7 +63,7 @@ export default defineEntry({
       id: 'pl-rates',
       kind: 'long',
       label: 'The rates in Polish',
-      render: show(LEFT_OUT_OF_RATES, 'pl'),
+      render: show(RATES_WITH_OLD_PAYMENTS, 'pl'),
     },
     {
       id: 'at-one',

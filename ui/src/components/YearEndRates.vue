@@ -11,7 +11,7 @@ import { computed, nextTick, ref } from 'vue';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
-import { leftOutLine } from '../lib/foreignPaidBefore';
+import { byHandLines, firstLine, leftOutLine } from '../lib/foreignPaidBefore';
 import type { PeriodCloseCheck } from '../lib/periodClose';
 import { isNamedApprover, t } from '../lib/session';
 import Button from './ui/Button.vue';
@@ -37,6 +37,12 @@ const invoices = computed(() => props.yearEnd.foreignInvoicesNotRevalued ?? []);
 /** Issue 432: rates leave these out, so they go to the accountant instead. */
 const leftOut = computed(
   () => invoices.value.filter((one) => one.leftOut).length
+);
+/** Issue 432: entries that rates of these would count twice, if any. */
+const byHand = computed(() =>
+  props.yearEnd.foreignRatesByHand
+    ? byHandLines(props.yearEnd.foreignRatesByHand, t)
+    : []
 );
 const others = computed(
   () => accounts.value.length + invoices.value.length - leftOut.value
@@ -125,6 +131,14 @@ const entry = (schemaName: string, name: string) => ({
         data-test="year-end-closed"
       >
         {{ t('close.rates.closingAgain') }}
+      </p>
+      <p
+        v-for="(line, n) in byHand"
+        :key="n"
+        class="text-sm break-words"
+        data-test="year-end-by-hand"
+      >
+        <LinkedText v-bind="line" />
       </p>
     </div>
 
@@ -245,6 +259,9 @@ const entry = (schemaName: string, name: string) => ({
                       : 'foreignPaidBefore.close'
                   )
                 }}
+              </p>
+              <p v-if="i.first" class="mt-1 text-sm" data-test="year-end-first">
+                <LinkedText v-bind="firstLine(i.first, currency, t)" />
               </p>
             </td>
             <td class="num" role="cell" :data-label="t('close.rates.owed')">

@@ -1,6 +1,6 @@
 import { h } from 'vue';
 import YearEndRates from '../../src/components/YearEndRates.vue';
-import { LEFT_OUT_OF_RATES } from '../sample/foreignPaidBefore';
+import { RATES_WITH_OLD_PAYMENTS } from '../sample/foreignPaidBefore';
 import { LEFT_OUT_AT_ONE } from '../sample/ratesOfOne';
 import { defineEntry } from '../types';
 
@@ -61,16 +61,20 @@ export default defineEntry({
       id: 'left-out',
       kind: 'long',
       label:
-        'Invoices that rates leave out, as Frappe Books recorded a payment',
+        'Invoices with payments from Frappe Books: for the first time, or left out',
       render: () =>
         render(
           [],
           [
             ...INVOICES,
-            ...LEFT_OUT_OF_RATES.leftOut.map((one) => ({
+            ...RATES_WITH_OLD_PAYMENTS.leftOut.map((one) => ({
+              ...one,
+              leftOut: one,
+            })),
+            ...RATES_WITH_OLD_PAYMENTS.first!.map((one) => ({
               ...one,
               // Month end knows no rate, so no gain at one.
-              leftOut: { ...one, gain: undefined },
+              first: { ...one, gain: undefined, right: undefined },
             })),
           ]
         ),

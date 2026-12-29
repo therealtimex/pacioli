@@ -667,7 +667,13 @@ export type StaleCause =
   /** Issue 379: the same accounts, at another value of the goods. */
   | 'RETURN_VALUE_NEW'
   /** As above, or with one: there are such documents since. */
-  | 'RETURN_GOODS_MOVED';
+  | 'RETURN_GOODS_MOVED'
+  /** Issue 432: approved before v0.4.78 counted a payment of Frappe Books. */
+  | 'LESS_LEFT_COUNTED'
+  /** Issue 432: other entries paid some of the invoice since. */
+  | 'LESS_LEFT_POSTED'
+  /** As either, but the entry pays no more than is left. */
+  | 'LEFT_COUNTED_ANEW';
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {
@@ -684,6 +690,8 @@ export interface StaleExemption {
 /** Issue 407: the customer's own mark, at the request and now. */
 export type StaleCustomer =
   import('../../../agent-tools/viewTypes').StaleCustomer;
+/** Issue 432: what is left of a foreign invoice. */
+export type StaleLeft = import('../../../agent-tools/viewTypes').StaleLeft;
 /** Issue 407; in a batch, with the document it is about. */
 export type ExemptionMoved =
   import('../../../agent-tools/viewTypes').ExemptionMovedView & {
@@ -736,6 +744,9 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   RETURN_COST_NEW: 'staleCause.returnCostNew',
   RETURN_VALUE_NEW: 'staleCause.returnValueNew',
   RETURN_GOODS_MOVED: 'staleCause.returnGoodsMoved',
+  LESS_LEFT_COUNTED: 'staleCause.lessLeftCounted',
+  LESS_LEFT_POSTED: 'staleCause.lessLeftPosted',
+  LEFT_COUNTED_ANEW: 'staleCause.leftCountedAnew',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 /** The causes that say nobody edited the document. */
@@ -748,6 +759,9 @@ const UNEDITED: (StaleCause | undefined)[] = [
   'RETURN_COST_NEW',
   'RETURN_VALUE_NEW',
   'RETURN_GOODS_MOVED',
+  'LESS_LEFT_COUNTED',
+  'LESS_LEFT_POSTED',
+  'LEFT_COUNTED_ANEW',
 ];
 const isUnedited = (cause: StaleCause | undefined) => UNEDITED.includes(cause);
 
@@ -961,6 +975,7 @@ export interface Batch extends RulesView {
     dates?: StaleDates;
     exemption?: StaleExemption;
     customer?: StaleCustomer;
+    left?: StaleLeft;
   }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
@@ -1344,25 +1359,74 @@ export interface ForeignPaidBefore {
     more: string;
     note: string;
   }[];
+  /** It pays the last of an invoice: the exchange line is only a rounding. */
+  rounding?: {
+    schemaName: string;
+    name: string;
+    currency: string;
+    payments: string[];
+    /** In the company's currency; below 0 a loss. */
+    amount: string;
+    /** The smallest amount in `currency`: it is less than this. */
+    unit: string;
+    note: string;
+  }[];
+  /** Year-end rates have no line for these: a payment is dated after them. */
   leftOut: {
     schemaName: string;
     name: string;
     party: string;
     currency: string;
+    /** The payments after the day of the rates. */
     payments: string[];
     atOne?: true;
     booked?: { dates: string[]; gain: string };
+    /** About what is owed on that day, in `currency`. */
     owed: string;
     bookValue: string;
+    note: string;
+  }[];
+  /** Year-end rates have a line for these for the first time. */
+  first?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    payments: string[];
+    /** `payments` were cancelled, so all of it is open. */
+    cancelled?: true;
+    /** About what is owed in `currency`; 0 when paid. */
+    owed: string;
+    /** What the line books: a gain positive. */
     gain?: string;
-    countedBefore?: {
+    /** With `earlier`: what is right in all. */
+    right?: string;
+    /** With `right`: the day of these rates. */
+    on?: string;
+    /** What rates posted before booked, taking all of it for open. */
+    earlier?: {
       dates: string[];
-      tooMuchGain: string;
+      gain: string;
+      counted: string;
       paid: 'before' | 'after' | 'mixed';
-      payments: string[];
+      /** Fiscal years, when those rates are in an earlier one. */
+      years?: { booked: string; now: string };
     };
     note: string;
   }[];
+  /** With `first`: entries that can be such a line, booked by hand. */
+  byHand?: {
+    entries: {
+      name: string;
+      date: string;
+      when: 'before' | 'sameDay';
+      takenBackBy?: { name: string; date: string };
+      /** Money and loans it has lines on: those stay when it is taken back. */
+      alsoOn?: string[];
+      invoices: { schemaName: string; name: string }[];
+    }[];
+    note: string;
+  };
 }
 /** Issue 245: a write-off onto cash or what a customer or supplier owes. */
 export interface WriteOffOnto {
@@ -1635,6 +1699,8 @@ export interface Approval extends RulesView {
   staleExemption?: StaleExemption;
   /** Issue 407: with it, the customer's own mark. */
   staleCustomer?: StaleCustomer;
+  /** Issue 432: with it, what is left of a foreign invoice. */
+  staleLeft?: StaleLeft;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**

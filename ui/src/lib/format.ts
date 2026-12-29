@@ -42,6 +42,18 @@ export function amtEach(value: unknown, currency?: string | null) {
   return amt(unitsToString(roundUnits(units, decimalsFor(code) + 2)), currency);
 }
 
+/**
+ * An amount within a sentence, to the currency's own decimals: books from
+ * Frappe Books can hold more (21355.09761). What is signed is shown exactly.
+ */
+export function amtShort(value: unknown, currency?: string | null) {
+  const units = toUnits(value);
+  if (units === null) return amt(value, currency);
+  const code = currency ?? session.company?.currency ?? null;
+  const short = roundUnits(units, decimalsFor(code));
+  return amt(short === 0n ? value : unitsToString(short), currency);
+}
+
 /** `amt`, naming the currency when it isn't the books' own (issue 318). */
 export function amtNamed(value: unknown, currency: string | null | undefined) {
   const books = session.company?.currency;

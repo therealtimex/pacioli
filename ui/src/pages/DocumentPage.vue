@@ -115,9 +115,11 @@ import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
+import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import VatOnDirectSaleNotice from '../components/VatOnDirectSaleNotice.vue';
+import type { ForeignPaidTwiceList } from '../lib/periodClose';
 import { isVietnam } from '../lib/vatReturn';
 import type { EInvoiceOne } from '../lib/einvoices';
 
@@ -164,6 +166,12 @@ const foreignPaidBefore = computed(
   () =>
     doc.data.value?.document?.foreignPaidBefore as ForeignPaidBefore | undefined
 );
+const foreignPaidTwice = computed(() => {
+  const one = doc.data.value?.document?.foreignPaidTwice as
+    | ForeignPaidTwiceList['invoices'][number]
+    | undefined;
+  return one ? { count: 1, invoices: [one] } : null;
+});
 const heldTaxNotes = computed(
   () => doc.data.value?.document?.heldTaxNotes as HeldTaxNotes | undefined
 );
@@ -686,6 +694,11 @@ const printing = printState();
       <ForeignPaidBeforeNotice
         v-if="state === 'draft' && foreignPaidBefore"
         :entries="[{ foreignPaidBefore }]"
+      />
+      <ForeignPaidTwiceNotice
+        v-if="foreignPaidTwice"
+        :list="foreignPaidTwice"
+        on-invoice
       />
       <HeldTaxNotesNotice
         v-if="state === 'draft' && heldTaxNotes"

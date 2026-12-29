@@ -1,15 +1,15 @@
 /**
  * Issue 432: payments that Frappe Books recorded on an invoice in a foreign
- * currency. They hold an amount in the company's currency only, so
- * `foreignInvoicePosition` doesn't count them, and the invoice looks unpaid in
- * its own currency. Pacioli makes none itself (assertNotForeignInvoice).
+ * currency. They hold an amount in the company's currency only. Pacioli makes
+ * none itself (assertNotForeignInvoice).
  *
  * What they paid in the invoice's currency is worked out at the invoice's own
  * rate. That is exact only when they paid all of it; else it is an estimate,
- * as the file doesn't say at which rate the money came.
+ * as the file doesn't say at which rate the money came. So it gives way to what
+ * Pacioli's own entries paid (`countOldPayments`), and never refuses money.
  *
- * Until the position counts them, an invoice that has one isn't paid again,
- * gets no credit note and is left out of year-end rates.
+ * `foreignInvoicePosition` counts them, by `countOldPayments`. An invoice that
+ * has one isn't paid again and gets no credit note.
  */
 import type { Fyo } from 'fyo';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -25,6 +25,8 @@ export interface OldForeignPayments {
   days: string[];
   /** What they paid of this invoice, in the company's currency. */
   paid: Money;
+  /** The same for each, the first one first; `estimate`: in its currency. */
+  each: { payment: string; day: string; paid: Money; estimate: Money }[];
   /** The same in the invoice's currency, at its rate, rounded. */
   paidForeign: Money;
   /** The invoice's total in its currency, and in the company's. */
@@ -92,21 +94,73 @@ export async function oldForeignPayments(
     foreign: money(invoice?.grandTotal).abs(),
     base: money(invoice?.baseGrandTotal).abs(),
   };
+  const atRate = (amount: Money) =>
+    total.base.isZero()
+      ? fyo.pesa(0)
+      : roundHalfAwayFromZero(
+          total.foreign.mul(amount).div(total.base),
+          decimalsOf(invoice.currency)
+        );
+  // Rounded together, so that those until any day add up to that day's.
+  let until = fyo.pesa(0);
+  const each = counted
+    .map((row) => ({
+      payment: row.parent,
+      day: live.get(row.parent)!,
+      paid: money(row.amount).abs(),
+    }))
+    .sort((a, b) => (a.day + a.payment < b.day + b.payment ? -1 : 1))
+    .map((one) => {
+      const before = until;
+      until = until.add(one.paid);
+      return { ...one, estimate: atRate(until).sub(atRate(before)) };
+    });
   return {
     payments: [...new Set(counted.map((row) => row.parent))].sort(),
     days: counted.map((row) => live.get(row.parent)!).sort(),
     paid,
+    each,
     total,
-    paidForeign: total.base.isZero()
-      ? fyo.pesa(0)
-      : roundHalfAwayFromZero(
-          total.foreign.mul(paid).div(total.base),
-          decimalsOf(invoice.currency)
-        ),
+    paidForeign: atRate(paid),
   };
 }
 
-/** `position` less the old payments; null for an invoice without one. */
+/** Old payments as a position counts them. */
+export interface CountedOldPayments extends OldForeignPayments {
+  /** What each counts for in the invoice's currency; together `counted`. */
+  each: (OldForeignPayments['each'][number] & { foreign: Money })[];
+  counted: Money;
+  /** The position without them. */
+  before: { foreign: Money; base: Money };
+}
+
+/**
+ * What the old payments take off `before`, the position without them. Their
+ * share in the invoice's currency is an estimate: where Pacioli's own entries
+ * paid more than that leaves, it counts for less, the last payment first, so
+ * nothing goes below 0.
+ */
+export function countOldPayments(
+  old: OldForeignPayments,
+  before: CountedOldPayments['before']
+): CountedOldPayments {
+  const zero = before.foreign.sub(before.foreign);
+  const most = before.foreign.isPositive() ? before.foreign : zero;
+  const counted = old.paidForeign.gt(most) ? most : old.paidForeign;
+  let left = counted;
+  return {
+    ...old,
+    counted,
+    before,
+    each: old.each.map((one) => {
+      const foreign = one.estimate.gt(left) ? left : one.estimate;
+      left = left.sub(foreign);
+      return { ...one, foreign };
+    }),
+  };
+}
+
+/** What is left by the estimate alone; null for an invoice without one. */
 export async function leftBesideOldPayments(
   fyo: Fyo,
   schemaName: string,
@@ -114,21 +168,21 @@ export async function leftBesideOldPayments(
   position: InvoicePosition | null,
   asOf?: string
 ): Promise<LeftBesideOldPayments | null> {
-  if (!position) return null;
-  const old = await oldForeignPayments(fyo, schemaName, name, asOf);
-  if (!old) return null;
+  const old = position?.old;
+  if (!position || !old) return null;
+  const { before } = old;
   const zero = fyo.pesa(0);
-  const rest = position.foreign.sub(old.paidForeign);
+  const rest = before.foreign.sub(old.paidForeign);
   const foreign = rest.isPositive() ? rest : zero;
-  const base = position.base.sub(old.paid);
+  const base = before.base.sub(old.paid);
   return {
     ...old,
     foreign,
     base,
     revaluedTooMuch: (await isRevalued(fyo, schemaName, name, asOf))
       ? rest.isPositive()
-        ? base.sub(foreign.mul(position.base).div(position.foreign))
-        : revaluedWhenPaid(position, old.total)
+        ? base.sub(foreign.mul(before.base).div(before.foreign))
+        : revaluedWhenPaid({ ...position, ...before }, old.total)
       : zero,
   };
 }
@@ -162,6 +216,27 @@ export function paidByOld(
     `${name} is paid, with the ${fyo.format(old.paid, 'Currency')} that ` +
     `Frappe Books recorded on it (${old.payments.join(', ')})`
   );
+}
+
+/** The payments on it that Frappe Books recorded and that were cancelled. */
+export async function cancelledOldPayments(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { parent: string }[];
+  if (!rows.length) return [];
+  const gone = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: ['name'],
+    filters: {
+      name: ['in', [...new Set(rows.map((row) => row.parent))]],
+      cancelled: true,
+    } as never,
+  })) as { name: string }[];
+  return gone.map((payment) => payment.name).sort();
 }
 
 async function isRevalued(

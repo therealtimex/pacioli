@@ -1167,6 +1167,8 @@ export interface ApprovalView extends RulesView {
   staleExemption?: StaleExemption;
   /** Issue 407: with it, the customer's own mark. */
   staleCustomer?: StaleCustomer;
+  /** Issue 432: with it, what is left of a foreign invoice. */
+  staleLeft?: StaleLeft;
   /** Issue 215: why posting would refuse it now. Read each time, unsigned. */
   cantPost?: CantPostView[];
   /**
@@ -2074,32 +2076,76 @@ export interface ForeignPaidBeforeView {
     /** For the agent. */
     note: string;
   }[];
-  /** Year-end rates have no line for these. */
+  /** It pays the last of an invoice: the exchange line is only a rounding. */
+  rounding?: {
+    schemaName: string;
+    name: string;
+    currency: string;
+    payments: string[];
+    /** In the company's currency; below 0 a loss. */
+    amount: string;
+    /** The smallest amount in `currency`: it is less than this. */
+    unit: string;
+    note: string;
+  }[];
+  /** Year-end rates have no line for these: a payment is dated after them. */
   leftOut: {
     schemaName: string;
     name: string;
     party: string;
     currency: string;
-    /** Empty for one that is left out for its rate of 1 only. */
+    /** The payments after the day of the rates; none for `atOne`. */
     payments: string[];
     /** Posted at a rate of 1. */
     atOne?: true;
     /** For `atOne`: what rates posted before booked on it; a gain positive. */
     booked?: { dates: string[]; gain: string };
-    /** About what is owed in `currency`; 0 when paid. */
+    /** About what is owed on that day, in `currency`. */
     owed: string;
     bookValue: string;
-    /** What a line would book: a gain positive. */
+    note: string;
+  }[];
+  /** Year-end rates have a line for these for the first time. */
+  first?: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    payments: string[];
+    /** `payments` were cancelled, so all of it is open. */
+    cancelled?: true;
+    /** About what is owed in `currency`; 0 when paid. */
+    owed: string;
+    /** What the line books: a gain positive. */
     gain?: string;
-    /** Rates posted before that counted what was paid. */
-    countedBefore?: {
+    /** With `earlier`: what is right in all. */
+    right?: string;
+    /** With `right`: the day of these rates. */
+    on?: string;
+    /** What rates posted before booked, taking all of it for open. */
+    earlier?: {
       dates: string[];
-      tooMuchGain: string;
+      gain: string;
+      counted: string;
       paid: 'before' | 'after' | 'mixed';
-      payments: string[];
+      /** Fiscal years, when those rates are in an earlier one. */
+      years?: { booked: string; now: string };
     };
     note: string;
   }[];
+  /** With `first`: entries that can be such a line, booked by hand. */
+  byHand?: {
+    entries: {
+      name: string;
+      date: string;
+      when: 'before' | 'sameDay';
+      takenBackBy?: { name: string; date: string };
+      /** Money and loans it has lines on: those stay when it is taken back. */
+      alsoOn?: string[];
+      invoices: { schemaName: string; name: string }[];
+    }[];
+    note: string;
+  };
 }
 
 /** Issue 420: invoices that the nearest whole amount pays in full. */
@@ -2856,7 +2902,28 @@ export type StaleCause =
   /** Issue 379: the same accounts, at another value of the goods. */
   | 'RETURN_VALUE_NEW'
   /** As above, or with one: there are such documents since. */
-  | 'RETURN_GOODS_MOVED';
+  | 'RETURN_GOODS_MOVED'
+  /** Issue 432: approved before v0.4.78 counted a payment of Frappe Books. */
+  | 'LESS_LEFT_COUNTED'
+  /** Issue 432: other entries paid some of the invoice since. */
+  | 'LESS_LEFT_POSTED'
+  /** As either, but the entry pays no more than is left. */
+  | 'LEFT_COUNTED_ANEW';
+
+/** Issue 432 (lessLeft.ts): about what is left of a foreign invoice. */
+export interface StaleLeft {
+  schemaName: string;
+  name: string;
+  currency: string;
+  /** What the approver was shown as open (none for LEFT_COUNTED_ANEW), and
+   * what is left now. */
+  before?: string;
+  now: string;
+  /** What the entry pays. */
+  pays: string;
+  /** What made it less: Frappe Books' payments, or the entries since. */
+  by: string[];
+}
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {
@@ -3218,6 +3285,7 @@ export interface BatchView extends RulesView {
     dates?: StaleDates;
     exemption?: StaleExemption;
     customer?: StaleCustomer;
+    left?: StaleLeft;
   }[];
   /** Issue 215: the unposted ones posting would refuse now, and why. */
   cantPost?: CantPostView[];

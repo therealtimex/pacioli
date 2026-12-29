@@ -611,6 +611,31 @@ const cardText = async (
   }
 };
 
+test('416: an approved payment of more than is owed says that it can’t post', async (t) => {
+  const over = { ...settle(false), overpayment: '10000.00' };
+  for (const [lang, owed, next] of [
+    ['en', 'Pays 10,000 VND more than is owed', 'it can’t post. Have your'],
+    ['vi', 'Trả nhiều hơn số nợ 10.000 VND', 'không ghi sổ được'],
+    ['pl', 'Płaci o 10 000 VND więcej', 'nie da się jej zaksięgować'],
+  ] as const) {
+    const plain = (s: string) => s.replace(/\s/g, ' ');
+    const said = plain(
+      await cardText({ settles: [over], approved: true }, lang)
+    );
+    t.ok(said.includes(owed) && said.includes(next), said);
+    const waiting = plain(await cardText({ settles: [over] }, lang));
+    t.ok(waiting.includes(owed) && !waiting.includes(next), 'only when it is');
+    const note = { ...over, isReturn: true };
+    t.notOk(
+      plain(await cardText({ settles: [note], approved: true }, lang)).includes(
+        next
+      ),
+      'not for a refund'
+    );
+  }
+  t.end();
+});
+
 test('245 r2 (Product/UX dw2-1 S2-1, lead amendment 4): "Settled" on the payment card only with a write-off', async (t) => {
   for (const posted of [false, true]) {
     const off = await cardText({ settles: [settle(posted)], writtenOff: true });

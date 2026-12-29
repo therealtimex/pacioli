@@ -2311,6 +2311,8 @@ export default language({
     'settles.this': 'This payment',
     'settles.after': 'Owed after',
     'settles.over': 'Pays {amount} more than is owed',
+    'settles.overRefused':
+      'So it can’t post. Have your agent ask again for what is left, or discard it.',
     'settles.notOwed': 'not posted',
     'cancel.danger': 'Approving cancels {name}. What it posted is reversed, and it can’t be used again.',
     'cancel.cancelled': 'Cancelled',
@@ -9648,6 +9650,20 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.paidTwice.title':
+      'Invoices that may have been paid twice: {count}',
+    'close.paidTwice.all':
+      '{invoice} comes to {total}. Frappe Books recorded {payments}, which paid all of it, and {entries} paid {paid} again.',
+    'close.paidTwice.part':
+      '{invoice} comes to {total}. Frappe Books recorded {payments}, about {old} at the invoice’s own rate, and {entries} paid {paid}. That is about {tooMuch} too much.',
+    'close.paidTwice.titleOne':
+      'This invoice may have been paid twice',
+    'close.paidTwice.lessSentBack':
+      '{total}, without the {sentBack} that was sent back',
+    'close.paidTwice.rate':
+      'If the rate on the day of {payments} was about {needed}, and not {invoice}, nothing is too much.',
+    'close.paidTwice.next':
+      'Check your bank statement, or ask the other side. If it was paid twice, agree whether the money comes back or counts for another invoice, and show this to your accountant. Pacioli changes nothing by itself.',
     'close.ratesOfOne.title': 'Invoices and bills in another currency at an exchange rate of 1: {count}. It stops nothing here.',
     'close.ratesOfOne.owed': '{name} of {date}, {party}: {total}, in the books as {books}. {owed} is open.',
     'close.ratesOfOne.settled': '{name} of {date}, {party}: {total}, in the books as {books}. Nothing is open.',
@@ -12029,32 +12045,16 @@ export default language({
       'About {left} is still open on {invoice}, at the invoice’s own rate: Frappe Books recorded {payments} without the amount in {currency}. This pays {more} more.',
     'foreignPaidBefore.tooMuch.next':
       'Approve it only if your bank or the other side shows that so much is still owed.',
+    'foreignPaidBefore.rounding.title':
+      'The exchange line here is only a rounding',
+    'foreignPaidBefore.rounding.gain':
+      'This settles {invoice}. {amount} of gain on the exchange line is a rounding of less than {unit}, not a change of the exchange rate: Frappe Books recorded {payments} without the amount in {currency}.',
+    'foreignPaidBefore.rounding.loss':
+      'This settles {invoice}. {amount} of loss on the exchange line is a rounding of less than {unit}, not a change of the exchange rate: Frappe Books recorded {payments} without the amount in {currency}.',
     'foreignPaidBefore.leftOut.title':
       'These rates leave invoices out',
-    'foreignPaidBefore.leftOut.part':
-      '{invoice}: Frappe Books recorded {payments} without the amount in {currency}. About {left} is still open, and {bookValue} is in the books for it.',
-    'foreignPaidBefore.leftOut.paid':
-      '{invoice} is paid.',
-    'foreignPaidBefore.counted.gain':
-      'The rates of {dates} counted what was already paid, so {amount} of gain too much is in the books.',
-    'foreignPaidBefore.counted.loss':
-      'The rates of {dates} counted what was already paid, so {amount} of loss too much is in the books.',
-    'foreignPaidBefore.later.gain':
-      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
-    'foreignPaidBefore.later.loss':
-      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid later. It belongs in the year in which that was paid.',
-    'foreignPaidBefore.mixed.gain':
-      '{amount} of gain from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
-    'foreignPaidBefore.mixed.loss':
-      '{amount} of loss from the rates of {dates} is still in the books for what {payments} paid. Compare the dates: it can belong in more than one year.',
-    'foreignPaidBefore.atRates.gain':
-      'At these rates it is about {amount} of gain.',
-    'foreignPaidBefore.atRates.loss':
-      'At these rates it is about {amount} of loss.',
-    'foreignPaidBefore.inAll.gain':
-      'With that put right, it is about {amount} of gain in all at these rates.',
-    'foreignPaidBefore.inAll.loss':
-      'With that put right, it is about {amount} of loss in all at these rates.',
+    'foreignPaidBefore.leftOut.line':
+      '{invoice}: {payments}, which Frappe Books recorded, is dated after these rates. About {left} was open on their day, and {bookValue} is in the books for it.',
     'foreignPaidBefore.atRateOne':
       '{invoice} was posted at an exchange rate of 1: the books have {owed} open for it, each as 1 {books}. That is right only if the two always have the same value. Otherwise the amount in {currency} is wrong, and rates leave it out.',
     'foreignPaidBefore.booked.gain':
@@ -12066,6 +12066,61 @@ export default language({
     'foreignPaidBefore.closeAtOne': 'Show your accountant.',
     'foreignPaidBefore.close':
       'Rates leave it out. Show your accountant.',
+    'foreignPaidBefore.first.title':
+      'For the first time in the rates with what is really open',
+    'foreignPaidBefore.first.brief':
+      'Have your accountant check these invoices before you approve: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Have your accountant check this invoice before you approve.',
+    'foreignPaidBefore.first.more': '{invoices} and {count} more',
+    'foreignPaidBefore.first.enterAgain':
+      'Cancelled since: {payments}. If that money was paid all the same, have it entered again first.',
+    'foreignPaidBefore.first.open':
+      '{invoice}: about {left} is open, at the invoice’s own rate.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice}: {left} is open. Cancelled since: {payments}, which Frappe Books recorded on it. So it counts like any other now. If that money was paid all the same, have it entered again first.',
+    'foreignPaidBefore.first.recorded':
+      'Frappe Books recorded {payments} without the amount in {currency}.',
+    'foreignPaidBefore.first.paid':
+      '{invoice} is paid.',
+    'foreignPaidBefore.first.counted.gain':
+      'The rates of {dates} counted all {counted} as open, {amount} of exchange gain.',
+    'foreignPaidBefore.first.counted.loss':
+      'The rates of {dates} counted all {counted} as open, {amount} of exchange loss.',
+    'foreignPaidBefore.first.still.gain':
+      '{amount} of gain from the rates of {dates} is still in the books.',
+    'foreignPaidBefore.first.still.loss':
+      '{amount} of loss from the rates of {dates} is still in the books.',
+    'foreignPaidBefore.first.right.gain':
+      'On {on}, {amount} of gain is right.',
+    'foreignPaidBefore.first.right.loss':
+      'On {on}, {amount} of loss is right.',
+    'foreignPaidBefore.first.books.gain':
+      'This books {amount} of exchange gain.',
+    'foreignPaidBefore.first.books.loss':
+      'This books {amount} of exchange loss.',
+    'foreignPaidBefore.first.years':
+      'The earlier rates were booked in {booked} and are put right in {now}. If {booked} isn’t closed or filed, ask your accountant whether to correct it there.',
+    'foreignPaidBefore.first.after':
+      'What {payments} paid belongs in the year of that payment.',
+    'foreignPaidBefore.first.mixed':
+      'Compare the dates of the payments: it can belong in more than one year.',
+    'foreignPaidBefore.byHand.none':
+      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: it may not find one on another account, without a party, or in one entry with other things, such as a payment or the bank’s rates.',
+    'foreignPaidBefore.byHand.before':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, with what moved it on to income or expense, on the day after it or on the first open day before these rates: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDay':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDayBack':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have that entry cancelled first, and {back}, which took it back, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, the gain or loss of that day is in your books already. Have it taken back first, with an entry of the same day, or don’t post rates for that day: else it counts twice.',
+    'foreignPaidBefore.byHand.leave':
+      'This entry also has lines on {accounts}. Leave those: don’t cancel the entry as a whole, but have your accountant take back only what it books on customers and suppliers.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} took it back later: have that undone in the same way, on its own day.',
+    'foreignPaidBefore.byHand.closed':
+      'If its year is closed, ask your accountant.',
     'depreciationLeftOut.title':
       'Some assets are left out of this depreciation',
     'depreciationLeftOut.missing':
@@ -14762,6 +14817,12 @@ export default language({
       'nobody edited it. It was asked for with an earlier version of Pacioli, and this version works out the value of the goods that go back differently.',
     'staleCause.returnGoodsMoved':
       'nobody edited it. Since the request, other documents for these goods were posted or cancelled, and what this goods return posts has changed.',
+    'staleCause.lessLeftCounted':
+      'nobody edited it. It was approved before v0.4.78, when {before} was shown as open on {invoice}. {by}, which Frappe Books recorded, wasn’t counted then: only about {now} is left, and this pays {pays}.',
+    'staleCause.leftCountedAnew':
+      'nobody edited it. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since.',
+    'staleCause.lessLeftPosted':
+      'nobody edited it. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

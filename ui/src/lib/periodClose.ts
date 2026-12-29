@@ -150,7 +150,11 @@ export interface PeriodCloseCheck {
       owed: string;
       /** Issue 432: rates leave it out; what to show the accountant. */
       leftOut?: ForeignPaidBefore['leftOut'][number];
+      /** Issue 432: rates would have it for the first time. */
+      first?: NonNullable<ForeignPaidBefore['first']>[number];
     }[];
+    /** Issue 432: entries that rates of the ones with `first` count twice. */
+    foreignRatesByHand?: ForeignPaidBefore['byHand'];
     /** Issue 186: the accounts; changedSince names the revaluation. */
     foreignAccountsNotRevalued?: {
       account: string;
@@ -211,6 +215,8 @@ export interface PeriodCloseCheck {
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
   heldTaxWrong?: HeldTaxWrongList;
+  /** Issue 432: invoices that Frappe Books and Pacioli both paid. */
+  foreignPaidTwice?: ForeignPaidTwiceList;
   /** Posted in another currency at a rate of 1 (agent-tools/ratesOfOne.ts). */
   ratesOfOne?: {
     count: number;
@@ -349,6 +355,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
+    !!c.foreignPaidTwice?.count ||
     !!c.ratesOfOne?.count ||
     notes.length + ask.length > 0
   );
@@ -433,6 +440,28 @@ export interface RaisedByReturn {
     entry: { account: string; side: 'debit' | 'credit'; amount: string }[];
     /** One with the receipt's number is posted already. */
     hasEntry: boolean;
+  }[];
+}
+
+/** agent-tools/foreignPaidTwice.ts; the amounts as text. */
+export interface ForeignPaidTwiceList {
+  count: number;
+  invoices: {
+    schemaName: string;
+    name: string;
+    party: string;
+    currency: string;
+    /** Less its credit notes; `sentBack`: what these took off. */
+    total: string;
+    sentBack?: string;
+    payments: string[];
+    old: string;
+    entries: string[];
+    paid: string;
+    tooMuch: string;
+    exact: boolean;
+    /** The rate on the day of `payments` that would make it right. */
+    rates?: { invoice: string; needed: string };
   }[];
 }
 

@@ -80,7 +80,7 @@ import type {
 } from './approvals';
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
-import { exemptionStopError } from './exemptionMoved';
+import { stopError } from './approvalStops';
 import { StaleWhy, whyFields, whyWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
@@ -722,10 +722,10 @@ function batchRefusal(
       }
     );
   }
-  // Issue 407: nor was it; its customer's own exemption changed since.
+  // Issues 407, 432: nor was it; what it depends on changed since.
   const remarked = batch.remarked?.[0];
   if (batch.stale.length && remarked)
-    return exemptionStopError(
+    return stopError(
       remarked.why,
       { ...remarked.item, status: remarked.batch.status },
       `Approval batch ${remarked.batch.id}`,

@@ -2496,6 +2496,8 @@ export default language({
     'settles.this': 'Ta płatność',
     'settles.after': 'Do zapłaty potem',
     'settles.over': 'Płaci o {amount} więcej, niż wynosi dług',
+    'settles.overRefused':
+      'Dlatego nie da się jej zaksięgować. Poproś agenta o nowy wniosek na to, co pozostało, albo o usunięcie szkicu.',
     'settles.notOwed': 'niezaksięgowana',
     'cancel.danger': 'Zatwierdzenie anuluje {name}. Jej księgowania zostaną odwrócone i nie da się jej użyć ponownie.',
     'cancel.cancelled': 'Anulowana',
@@ -10159,6 +10161,20 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.paidTwice.title':
+      'Faktury, które mogły zostać zapłacone dwa razy: {count}',
+    'close.paidTwice.all':
+      '{invoice} opiewa na {total}. Frappe Books zapisał {payments} na całą kwotę, a {entries} to ponowna zapłata {paid}.',
+    'close.paidTwice.part':
+      '{invoice} opiewa na {total}. Frappe Books zapisał {payments}, czyli około {old} według kursu faktury, a {entries} to zapłata {paid}. To około {tooMuch} za dużo.',
+    'close.paidTwice.titleOne':
+      'Ta faktura mogła zostać zapłacona dwa razy',
+    'close.paidTwice.lessSentBack':
+      '{total}, bez zwróconych {sentBack}',
+    'close.paidTwice.rate':
+      'Jeśli kurs w dniu {payments} wynosił około {needed}, a nie {invoice}, nic nie zapłacono za dużo.',
+    'close.paidTwice.next':
+      'Sprawdź wyciąg bankowy albo zapytaj drugą stronę. Jeśli zapłacono dwa razy, ustal, czy pieniądze wrócą, czy zostaną zaliczone na inną fakturę, i pokaż to księgowemu. Pacioli sam niczego nie zmienia.',
     'close.ratesOfOne.title': 'Faktury w innej walucie po kursie 1: {count}. Niczego tu nie blokuje.',
     'close.ratesOfOne.owed': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Do zapłaty pozostaje {owed}.',
     'close.ratesOfOne.settled': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Nic nie pozostaje do zapłaty.',
@@ -12613,32 +12629,16 @@ export default language({
       'Na {invoice} pozostało około {left} według kursu faktury: Frappe Books zapisał {payments} bez kwoty w {currency}. Ta płatność jest o {more} wyższa.',
     'foreignPaidBefore.tooMuch.next':
       'Zatwierdź tylko wtedy, gdy bank lub druga strona potwierdza, że tyle jeszcze pozostało do zapłaty.',
+    'foreignPaidBefore.rounding.title':
+      'Różnica kursowa jest tu tylko zaokrągleniem',
+    'foreignPaidBefore.rounding.gain':
+      'To rozlicza {invoice}. {amount} zysku w wierszu różnic kursowych to zaokrąglenie mniejsze niż {unit}, a nie zmiana kursu: Frappe Books zapisał {payments} bez kwoty w {currency}.',
+    'foreignPaidBefore.rounding.loss':
+      'To rozlicza {invoice}. {amount} straty w wierszu różnic kursowych to zaokrąglenie mniejsze niż {unit}, a nie zmiana kursu: Frappe Books zapisał {payments} bez kwoty w {currency}.',
     'foreignPaidBefore.leftOut.title':
       'Ta wycena pomija niektóre faktury',
-    'foreignPaidBefore.leftOut.part':
-      '{invoice}: Frappe Books zapisał {payments} bez kwoty w {currency}. Pozostało około {left}, a w księgach jest {bookValue}.',
-    'foreignPaidBefore.leftOut.paid':
-      '{invoice} jest zapłacona.',
-    'foreignPaidBefore.counted.gain':
-      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo zysku.',
-    'foreignPaidBefore.counted.loss':
-      'Wycena z dnia {dates} objęła też to, co było już zapłacone, więc w księgach jest o {amount} za dużo straty.',
-    'foreignPaidBefore.later.gain':
-      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
-    'foreignPaidBefore.later.loss':
-      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą {payments} spłaca później. Należy to do roku, w którym zapłacono.',
-    'foreignPaidBefore.mixed.gain':
-      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
-    'foreignPaidBefore.mixed.loss':
-      'W księgach nadal jest {amount} straty z wyceny z dnia {dates} od kwoty, którą spłaca {payments}. Porównaj daty: może to należeć do więcej niż jednego roku.',
-    'foreignPaidBefore.atRates.gain':
-      'Przy tych kursach to około {amount} zysku.',
-    'foreignPaidBefore.atRates.loss':
-      'Przy tych kursach to około {amount} straty.',
-    'foreignPaidBefore.inAll.gain':
-      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} zysku.',
-    'foreignPaidBefore.inAll.loss':
-      'Po poprawieniu tego i przy tych kursach to łącznie około {amount} straty.',
+    'foreignPaidBefore.leftOut.line':
+      '{invoice}: płatność z Frappe Books ({payments}) ma datę późniejszą niż ta wycena. W dniu wyceny pozostawało około {left}, a w księgach jest {bookValue}.',
     'foreignPaidBefore.atRateOne':
       '{invoice} zaksięgowano po kursie 1: w księgach pozostaje do zapłaty {owed}, każdy {currency} jako 1 {books}. To prawidłowe tylko wtedy, gdy obie waluty mają zawsze tę samą wartość. W innym wypadku kwota w {currency} jest błędna, a wycena pomija tę fakturę.',
     'foreignPaidBefore.booked.gain':
@@ -12650,6 +12650,61 @@ export default language({
     'foreignPaidBefore.closeAtOne': 'Pokaż to księgowemu.',
     'foreignPaidBefore.close':
       'Wycena ją pomija. Pokaż to księgowemu.',
+    'foreignPaidBefore.first.title':
+      'Pierwszy raz w wycenie z tym, co naprawdę pozostało',
+    'foreignPaidBefore.first.brief':
+      'Zanim zatwierdzisz, poproś księgowego o sprawdzenie tych faktur: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Zanim zatwierdzisz, poproś księgowego o sprawdzenie tej faktury.',
+    'foreignPaidBefore.first.more': '{invoices} i jeszcze {count}',
+    'foreignPaidBefore.first.enterAgain':
+      'Anulowano: {payments}. Jeśli te pieniądze jednak zapłacono, najpierw zleć ponowne wpisanie płatności.',
+    'foreignPaidBefore.first.open':
+      '{invoice}: pozostało około {left} według kursu faktury.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice}: pozostało {left}. Anulowano {payments} z Frappe Books, więc faktura liczy się teraz jak każda inna. Jeśli te pieniądze jednak zapłacono, najpierw zleć ponowne wpisanie płatności.',
+    'foreignPaidBefore.first.recorded':
+      'Frappe Books zapisał {payments} bez kwoty w {currency}.',
+    'foreignPaidBefore.first.paid':
+      '{invoice} jest zapłacona.',
+    'foreignPaidBefore.first.counted.gain':
+      'Wycena z dnia {dates} objęła całe {counted} jako niezapłacone: {amount} zysku.',
+    'foreignPaidBefore.first.counted.loss':
+      'Wycena z dnia {dates} objęła całe {counted} jako niezapłacone: {amount} straty.',
+    'foreignPaidBefore.first.still.gain':
+      'W księgach nadal jest {amount} zysku z wyceny z dnia {dates}.',
+    'foreignPaidBefore.first.still.loss':
+      'W księgach nadal jest {amount} straty z wyceny z dnia {dates}.',
+    'foreignPaidBefore.first.right.gain':
+      'Na dzień {on} prawidłowo jest {amount} zysku.',
+    'foreignPaidBefore.first.right.loss':
+      'Na dzień {on} prawidłowo jest {amount} straty.',
+    'foreignPaidBefore.first.books.gain':
+      'Ten zapis księguje {amount} zysku.',
+    'foreignPaidBefore.first.books.loss':
+      'Ten zapis księguje {amount} straty.',
+    'foreignPaidBefore.first.years':
+      'Wcześniejszą wycenę zaksięgowano w roku {booked}, a poprawka przypada na rok {now}. Jeśli rok {booked} nie jest zamknięty ani rozliczony, zapytaj księgowego, czy poprawić to tam.',
+    'foreignPaidBefore.first.after':
+      'To, co zapłacono przez {payments}, należy do roku tej płatności.',
+    'foreignPaidBefore.first.mixed':
+      'Porównaj daty płatności: może to należeć do więcej niż jednego roku.',
+    'foreignPaidBefore.byHand.none':
+      'Jeśli księgowy ręcznie zaksięgował zysk lub stratę dla tych faktur, wycena policzy to dwa razy. Pacioli nie znalazł takiego zapisu, ale nie ma pewności: może nie znaleźć zapisu na innym koncie, bez kontrahenta albo razem z czymś innym, na przykład z płatnością lub z różnicami kursowymi banku.',
+    'foreignPaidBefore.byHand.before':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, najpierw zleć jego odwrócenie, razem z tym, co przeniosło go na przychody lub koszty, z datą następnego dnia po nim albo pierwszego otwartego dnia przed tą wyceną: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDay':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDayBack':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć anulowanie tego zapisu oraz {back}, który go odwrócił, albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} z dnia {date} może być ręcznie zaksięgowanym zyskiem lub stratą dla {invoices}. Jeśli tak, zysk lub strata z tego dnia już jest w księgach. Najpierw zleć jego wycofanie zapisem z tego samego dnia albo nie księguj wyceny na ten dzień: inaczej liczy się to dwa razy.',
+    'foreignPaidBefore.byHand.leave':
+      'Ten zapis ma też wiersze na {accounts}. Zostaw je: nie anuluj całego zapisu, tylko poproś księgowego, by wycofał jedynie to, co dotyczy klientów i dostawców.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} później go odwrócił: zleć wycofanie go w ten sam sposób, z jego własną datą.',
+    'foreignPaidBefore.byHand.closed':
+      'Jeśli rok tego zapisu jest zamknięty, zapytaj księgowego.',
     'depreciationLeftOut.title':
       'Ta amortyzacja pomija część środków trwałych',
     'depreciationLeftOut.missing':
@@ -15447,6 +15502,12 @@ export default language({
       'nikt go nie edytował. Wniosek złożono w starszej wersji Pacioli, a ta wersja inaczej ustala wartość zwracanych towarów.',
     'staleCause.returnGoodsMoved':
       'nikt go nie edytował. Po złożeniu wniosku zaksięgowano lub anulowano inne dokumenty dotyczące tych towarów i zmieniło się to, co ten zwrot zaksięguje.',
+    'staleCause.lessLeftCounted':
+      'nikt go nie edytował. Zatwierdzono go przed v0.4.78, gdy na {invoice} widniało {before} do zapłaty. Nie liczono wtedy {by} z Frappe Books: pozostało tylko około {now}, a to jest {pays}.',
+    'staleCause.leftCountedAnew':
+      'nikt go nie edytował. Zmieniła się wartość w księgach, którą rozlicza dla {invoice}: ta wersja Pacioli liczy {by} z Frappe Books albo od tego czasu zaksięgowano lub anulowano zapis dotyczący tej faktury.',
+    'staleCause.lessLeftPosted':
+      'nikt go nie edytował. Przy zatwierdzaniu na {invoice} pozostawało około {before}. Zaksięgowano od tego czasu: {by}. Teraz pozostało tylko około {now}, a to jest {pays}.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainDate':

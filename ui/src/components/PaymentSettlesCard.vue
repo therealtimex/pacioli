@@ -26,6 +26,8 @@ const props = defineProps<{
    * money it moves: "Settled" (the Amounts box says the money).
    */
   writtenOff?: boolean;
+  /** Issue 416: approved, but posting refuses more than is owed. */
+  approved?: boolean;
 }>();
 
 /** The labels of a row: an invoice's, a credit note's or a debit note's. */
@@ -140,7 +142,9 @@ const refunds = computed(
             t(s.isReturn ? 'settles.overRefund' : 'settles.over', {
               amount: money(s.overpayment, s.currency),
             })
-          }}
+          }}<template v-if="approved && !s.isReturn">{{
+            `. ${t('settles.overRefused')}`
+          }}</template>
         </p>
         <!-- Issue 317: what refunded the note already, each by its own
              number, with the entry that ties it on a line of its own. -->

@@ -48,6 +48,22 @@ export default defineEntry({
       focus: '[data-test="settles-invoice"]',
     },
     {
+      id: 'over-approved',
+      kind: 'other',
+      label: 'Approved, but more than is owed now: it can’t post',
+      render: () =>
+        h(PaymentSettlesCard, {
+          approved: true,
+          settles: [
+            row({
+              outstandingNow: '150.00',
+              outstandingAfter: '-50.00',
+              overpayment: '50.00',
+            }),
+          ],
+        }),
+    },
+    {
       id: 'over',
       kind: 'other',
       label: 'Two invoices, one overpaid',

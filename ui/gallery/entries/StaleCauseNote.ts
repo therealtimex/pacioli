@@ -32,6 +32,16 @@ const BUYER = {
   now: null,
   sale: { certificate: 'EX-1' },
 };
+/** A bill in USD that Frappe Books recorded a payment on (issue 432). */
+const LEFT = {
+  schemaName: 'PurchaseInvoice',
+  name: 'PINV-1003',
+  currency: 'USD',
+  before: '256.64',
+  now: '204.64',
+  pays: '256.64',
+  by: ['PAY-1006'],
+};
 /** The Vietnamese sample company's approval, as its owner sees it. */
 const vn = (p: Props, lang?: 'vi') => (): VNodeChild =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(StaleCauseNote, p));
@@ -61,6 +71,33 @@ export default defineEntry({
       kind: 'other',
       label: 'The account’s rate moved',
       render: vn({ cause: 'ACCOUNT_RATE_MOVED' }),
+    },
+    {
+      id: 'less-left-counted',
+      kind: 'other',
+      label: 'Less is left: a payment of Frappe Books counts now',
+      render: vn({ cause: 'LESS_LEFT_COUNTED', left: LEFT }),
+    },
+    {
+      id: 'less-left-posted',
+      kind: 'other',
+      label: 'Less is left: another payment was posted since',
+      render: vn({
+        cause: 'LESS_LEFT_POSTED',
+        left: {
+          ...LEFT,
+          before: '204.64',
+          now: '100.00',
+          pays: '104.64',
+          by: ['JV-1013'],
+        },
+      }),
+    },
+    {
+      id: 'left-counted-anew',
+      kind: 'other',
+      label: 'What it settles in the books changed',
+      render: vn({ cause: 'LEFT_COUNTED_ANEW', left: LEFT }),
     },
     {
       id: 'date-changed',

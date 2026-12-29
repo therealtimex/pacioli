@@ -172,8 +172,8 @@ import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
 import PaymentMoney from '../components/PaymentMoney.vue';
 import { checkBuild } from '../lib/build';
-import { cancelState, money, quickApproveFor } from '../lib/review';
-import { amt, day } from '../lib/format';
+import { cancelState, quickApproveFor } from '../lib/review';
+import { amt, amtShort, day } from '../lib/format';
 import { budgetYearLabel } from '../lib/budgets';
 
 const props = defineProps<{ id: string }>();
@@ -374,7 +374,9 @@ const facts = computed(() => {
   return {
     date: (c.date as string | undefined) ?? null,
     party: a.overview?.parties.first ?? ((c.party as string | undefined) || null),
-    amount: total ? money(total.amount, total.currency) : '',
+    amount: total
+      ? `${amtShort(total.amount, total.currency)} ${total.currency}`
+      : '',
     // Task ac1 (issue 245): with a write-off, the money that moved comes first.
     payment: a.overview?.payment ?? null,
     // Issue 404: a return to a supplier that posts more than it credits.
@@ -746,6 +748,21 @@ async function requestOwnAgain() {
 }
 
 /**
+ * Issue 416: an approved payment that posting refuses, as it pays more than
+ * is owed now: something settled the invoice, or an update put its amount
+ * right.
+ */
+const paysTooMuch = computed(() => {
+  const a = approval.value;
+  return Boolean(
+    a?.schemaName === 'Payment' &&
+      a.action === 'submit' &&
+      a.effectiveStatus === 'approved' &&
+      a.settles?.some((s) => s.overpayment && !s.isReturn)
+  );
+});
+
+/**
  * Approved, not done yet: the agent's step is still to come, so the page
  * polls (the status line's words are AfterDecision's; v2, verifier note 5).
  */
@@ -753,7 +770,7 @@ const posting = computed(() => {
   const a = approval.value;
   if (!a || a.draftedBy) return false;
   // r36: posting would be refused: no "the agent posts it next".
-  if (a.postsDifferently) return false;
+  if (a.postsDifferently || paysTooMuch.value) return false;
   return Boolean(
     postingNotice({
       decision: a.decision,
@@ -1004,6 +1021,7 @@ const ratesAbove = computed(
               :dates="approval.staleDates"
               :exemption="approval.staleExemption"
               :customer="approval.staleCustomer"
+              :left="approval.staleLeft"
             />
             <SignedPostingStop
               v-else-if="r === 'changed' || r === 'closeStale'"
@@ -1258,6 +1276,7 @@ const ratesAbove = computed(
               v-if="approval.settles?.length"
               :settles="approval.settles"
               :written-off="hasWriteOff(approval.snapshot)"
+              :approved="paysTooMuch"
             />
             <!-- Issue 317: other refunds that could be this one, read live. -->
             <RefundCheckNote
@@ -1719,7 +1738,9 @@ const ratesAbove = computed(
               :documents="1"
               :effective-status="approval.effectiveStatus"
               :drafted-by="approval.draftedBy"
-              :cant-post="!!approval.vatWrongSide || !!stopShown.cantPost"
+              :cant-post="
+                !!approval.vatWrongSide || !!stopShown.cantPost || paysTooMuch
+              "
               :held="isHeldByRules(approval) || !!approval.overruled"
               :replayed="replayed"
               :next="next"

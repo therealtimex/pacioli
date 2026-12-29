@@ -109,6 +109,15 @@ async function refusedAtSubmit(t: Test, payment: Doc, code: string) {
     t.fail(`${payment.name!} submitted`);
   } catch (error) {
     t.equal((error as { code?: string }).code, code, `submit refused: ${code}`);
+    // Issue 416: only what is known, in the amounts an agent writes.
+    const words = String((error as Error).message);
+    if (code.endsWith('EXCEEDS_OUTSTANDING'))
+      t.ok(
+        /come to [\d.]+ VND, more than its outstanding \d+ VND now\. .*or an update put right/.test(
+          words
+        ),
+        words
+      );
   }
   t.notOk(
     (await stored(ModelNameEnum.Payment, payment.name!)).submitted,

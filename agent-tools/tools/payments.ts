@@ -1071,11 +1071,10 @@ async function foreignSettlement(
   }
   const position = await foreignInvoicePosition(fyo, args.invoiceType, args.invoice);
   if (position && invoice.submitted && !invoice.cancelled) {
-    // Issue 432: a payment from Frappe Books isn't in the position. Paid in
-    // full, nothing is owed; paid in part, what is left is an estimate, so it
-    // is no limit.
+    // Issue 432: beside a payment from Frappe Books. Paid in full, nothing is
+    // owed; paid in part, what is left is an estimate, so it is no limit.
     const old = await leftBesideOldPayments(fyo, args.invoiceType, args.invoice, position);
-    const owed = position.foreign;
+    const owed = position.old?.before.foreign ?? position.foreign;
     // Issue 436: what is open is probably the amount in the books.
     const atOne =
       Number(invoice.exchangeRate) === 1

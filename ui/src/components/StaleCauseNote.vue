@@ -7,7 +7,7 @@
  */
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
-import { day } from '../lib/format';
+import { amt, day } from '../lib/format';
 import {
   exemptionWords,
   markWords,
@@ -16,6 +16,7 @@ import {
   type StaleCustomer,
   type StaleDates,
   type StaleExemption,
+  type StaleLeft,
 } from '../lib/view';
 
 /** After the title it is a sentence of its own; in a list it follows a name. */
@@ -24,8 +25,20 @@ const words = (
   cause: StaleCause,
   dates?: StaleDates,
   exemption?: StaleExemption,
-  customer?: StaleCustomer
+  customer?: StaleCustomer,
+  left?: StaleLeft
 ) => {
+  if (left) {
+    const money = (amount: string) =>
+      `${amt(amount, left.currency)} ${left.currency}`;
+    return t(staleCauseKey(cause), {
+      invoice: left.name,
+      before: money(left.before ?? left.now),
+      now: money(left.now),
+      pays: money(left.pays),
+      by: left.by.join(', '),
+    });
+  }
   if (customer)
     return t(staleCauseKey(cause), {
       customer: customer.customer,
@@ -57,6 +70,8 @@ defineProps<{
   exemption?: StaleExemption;
   /** Issue 407: the customer's own mark, when only that changed. */
   customer?: StaleCustomer;
+  /** Issue 432: what is left of a foreign invoice, when that is less now. */
+  left?: StaleLeft;
   /** A batch: its documents, at most 20 named. */
   items?: {
     schemaName: string;
@@ -65,6 +80,7 @@ defineProps<{
     dates?: StaleDates;
     exemption?: StaleExemption;
     customer?: StaleCustomer;
+    left?: StaleLeft;
   }[];
   /** Issue 407: the batch is approved, and its agent can go on with it. */
   approved?: boolean;
@@ -76,7 +92,7 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(words(cause, dates, exemption, customer)) }}
+        {{ sentence(words(cause, dates, exemption, customer, left)) }}
         {{
           customer?.newerRequest
             ? ''
@@ -103,7 +119,7 @@ defineProps<{
           :data-cause="i.cause"
         >
           {{ documentTypeName(t, i.schemaName) }} {{ i.name }}:
-          {{ words(i.cause, i.dates, i.exemption, i.customer) }}
+          {{ words(i.cause, i.dates, i.exemption, i.customer, i.left) }}
         </li>
       </ul>
       <p>

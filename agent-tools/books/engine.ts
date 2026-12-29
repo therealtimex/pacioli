@@ -166,6 +166,7 @@ export interface BookRow {
     | 'invoice'
     | 'moneyLine'
     | 'setOff'
+    | 'oldPayment'
     | 'revaluation'
     | 'none';
   foreignMissing?: ForeignMissing;

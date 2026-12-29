@@ -94,6 +94,9 @@ export async function assertReferencesWithinOutstanding(
   const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
   const writeoff = (payment.writeoff as Money | undefined) ?? fyo.pesa(0);
   const label = payment.name ?? 'Payment';
+  const currency = String(fyo.singles.SystemSettings?.currency ?? '');
+  // As agents read amounts, not in the notation of the company's country.
+  const plain = (m: Money) => `${String(m.float)} ${currency}`.trim();
   for (const ref of totals.values()) {
     const [invoice] = (await fyo.db.getAllRaw(ref.schemaName, {
       fields: ['returnAgainst', 'submitted', 'cancelled', 'outstandingAmount'],
@@ -119,26 +122,26 @@ export async function assertReferencesWithinOutstanding(
     const stored = pending ?? fyo.pesa(invoice.outstandingAmount ?? 0);
     const outstanding = invoice.returnAgainst ? stored.neg() : stored;
     const amount = fyo.format(ref.amount, 'Currency');
-    const left = fyo.format(
-      outstanding.isNegative() ? fyo.pesa(0) : outstanding,
-      'Currency'
-    );
+    const open = outstanding.isNegative() ? fyo.pesa(0) : outstanding;
+    const left = fyo.format(open, 'Currency');
     if (ref.amount.gt(outstanding)) {
       const error = new PaymentReferenceError(
         'PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING',
-        `${label}: its rows against ${ref.name} come to ${amount}, more than ` +
-          `its outstanding ${left} now (it was settled after the payment was ` +
-          `drafted). The payment was not posted; re-draft it for what is ` +
-          `left.`
+        `${label}: its rows against ${ref.name} come to ${plain(
+          ref.amount
+        )}, more than its outstanding ${plain(open)} now. Something else ` +
+          `settled it since the payment was drafted, or an update put right ` +
+          `what is open on it. The payment was not posted; re-draft it for ` +
+          `what is left.`
       );
       error.exceeds = {
         invoice: ref.name,
         amount,
         owes: left,
         nothingLeft: !outstanding.isPositive(),
-        currency: String(fyo.singles.SystemSettings?.currency ?? ''),
+        currency,
         takes: ref.amount.store,
-        left: (outstanding.isNegative() ? fyo.pesa(0) : outstanding).store,
+        left: open.store,
       };
       throw error;
     }
@@ -163,8 +166,12 @@ export async function assertReferencesWithinOutstanding(
     ) {
       throw new PaymentReferenceError(
         'PAYMENT_REFERENCE_PARTIAL',
-        `${label}: its rows against ${ref.name} come to ${amount}, less ` +
-          `than its outstanding ${left}, and partial payments are off. The ` +
+        `${label}: its rows against ${ref.name} come to ${plain(
+          ref.amount
+        )}, less ` +
+          `than its outstanding ${plain(
+            open
+          )}, and partial payments are off. The ` +
           `payment was not posted.`
       );
     }

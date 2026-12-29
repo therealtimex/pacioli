@@ -48,7 +48,12 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { atStoredRate, divisorOf, rateString, toBooks } from './bookRate';
-import { leftBesideOldPayments } from './oldForeignPayments';
+import {
+  CountedOldPayments,
+  countOldPayments,
+  leftBesideOldPayments,
+  oldForeignPayments,
+} from './oldForeignPayments';
 
 export class ForeignInvoiceError extends ValidationError {
   code: string;
@@ -499,6 +504,8 @@ export interface InvoicePosition {
   foreign: Money;
   /** Still owed, company currency: the book value of `foreign`. */
   base: Money;
+  /** Issue 432: the payments that Frappe Books recorded, counted in both. */
+  old?: CountedOldPayments;
 }
 
 /** A pending (batch-projected) settlement line, see foreignCurrency.ts. */
@@ -518,7 +525,8 @@ export interface PendingSettlement {
  * projection), leaving out `except`'s own lines. A line counts net (a
  * sales invoice's credit − debit, a purchase invoice's debit − credit), so
  * a year-end revaluation (a company-amount line with no foreign amount)
- * moves the book value and not what is owed in the currency. With `asOf`
+ * moves the book value and not what is owed in the currency. A payment that
+ * Frappe Books recorded comes off too, at the invoice's rate (issue 432). With `asOf`
  * (YYYY-MM-DD), the position at the end of that day: credit notes and
  * journal entries dated after it are left out. Null for an invoice in the
  * company currency (or one that does not exist).
@@ -576,14 +584,24 @@ export async function foreignInvoicePosition(
     }
   }
 
-  return {
-    currency: String(invoice.currency),
-    rate: Number(invoice.exchangeRate),
-    foreign: roundHalfAwayFromZero(
-      foreign,
-      decimalsOf(String(invoice.currency))
-    ),
+  const currency = String(invoice.currency);
+  const before = {
+    foreign: roundHalfAwayFromZero(foreign, decimalsOf(currency)),
     base,
+  };
+  const position = {
+    currency,
+    rate: Number(invoice.exchangeRate),
+    ...before,
+  };
+  const paid = await oldForeignPayments(fyo, schemaName, name, asOf);
+  if (!paid) return position;
+  const old = countOldPayments(paid, before);
+  return {
+    ...position,
+    foreign: before.foreign.sub(old.counted),
+    base: before.base.sub(old.paid),
+    old,
   };
 }
 

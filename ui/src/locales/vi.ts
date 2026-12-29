@@ -2231,6 +2231,8 @@ export default language({
     'settles.this': 'Khoản thanh toán này',
     'settles.after': 'Còn nợ sau đó',
     'settles.over': 'Trả nhiều hơn số nợ {amount}',
+    'settles.overRefused':
+      'Vì vậy không ghi sổ được. Hãy bảo agent của bạn yêu cầu lại với số còn lại, hoặc bỏ bản nháp này.',
     'settles.notOwed': 'chưa ghi sổ',
     'cancel.danger': 'Phê duyệt sẽ hủy {name}. Các bút toán của nó được đảo ngược và không dùng lại được.',
     'cancel.cancelled': 'Bị hủy',
@@ -9442,6 +9444,20 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.paidTwice.title':
+      'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
+    'close.paidTwice.all':
+      '{invoice} có tổng số tiền {total}. Frappe Books đã ghi {payments}, trả hết hóa đơn, và {entries} lại trả thêm {paid}.',
+    'close.paidTwice.part':
+      '{invoice} có tổng số tiền {total}. Frappe Books đã ghi {payments}, khoảng {old} theo tỷ giá của hóa đơn, và {entries} đã trả {paid}. Như vậy thừa khoảng {tooMuch}.',
+    'close.paidTwice.titleOne':
+      'Hóa đơn này có thể đã được thanh toán hai lần',
+    'close.paidTwice.lessSentBack':
+      '{total}, không tính {sentBack} đã trả lại',
+    'close.paidTwice.rate':
+      'Nếu tỷ giá vào ngày của {payments} là khoảng {needed}, chứ không phải {invoice}, thì không có khoản nào thừa.',
+    'close.paidTwice.next':
+      'Hãy kiểm tra sao kê ngân hàng hoặc hỏi bên kia. Nếu đã thanh toán hai lần, hãy thỏa thuận trả lại tiền hoặc tính cho hóa đơn khác, và cho kế toán xem. Pacioli không tự thay đổi gì.',
     'close.ratesOfOne.title': 'Số hóa đơn bằng ngoại tệ có tỷ giá 1: {count}. Bạn vẫn làm tiếp được.',
     'close.ratesOfOne.owed': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Còn {owed} chưa thanh toán.',
     'close.ratesOfOne.settled': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Không còn khoản nào chưa thanh toán.',
@@ -11794,32 +11810,16 @@ export default language({
       '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Khoản này vượt số đó {more}.',
     'foreignPaidBefore.tooMuch.next':
       'Chỉ duyệt nếu ngân hàng hoặc bên kia cho thấy vẫn còn nợ đúng số này.',
+    'foreignPaidBefore.rounding.title':
+      'Dòng chênh lệch tỷ giá ở đây chỉ là làm tròn',
+    'foreignPaidBefore.rounding.gain':
+      'Khoản này tất toán {invoice}. {amount} lãi tỷ giá trên dòng chênh lệch tỷ giá là phần làm tròn nhỏ hơn {unit}, không phải do tỷ giá thay đổi: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}.',
+    'foreignPaidBefore.rounding.loss':
+      'Khoản này tất toán {invoice}. {amount} lỗ tỷ giá trên dòng chênh lệch tỷ giá là phần làm tròn nhỏ hơn {unit}, không phải do tỷ giá thay đổi: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}.',
     'foreignPaidBefore.leftOut.title':
       'Lần đánh giá lại này bỏ qua một số hóa đơn',
-    'foreignPaidBefore.leftOut.part':
-      '{invoice}: Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}. Còn khoảng {left} chưa thanh toán, và trên sổ đang ghi {bookValue}.',
-    'foreignPaidBefore.leftOut.paid':
-      '{invoice} đã được thanh toán.',
-    'foreignPaidBefore.counted.gain':
-      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} lãi chênh lệch tỷ giá.',
-    'foreignPaidBefore.counted.loss':
-      'Lần đánh giá lại ngày {dates} đã tính cả phần đã trả, nên sổ sách đang ghi thừa {amount} lỗ chênh lệch tỷ giá.',
-    'foreignPaidBefore.later.gain':
-      'Sổ sách vẫn còn {amount} lãi chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} trả sau đó. Khoản này thuộc về năm thanh toán.',
-    'foreignPaidBefore.later.loss':
-      'Sổ sách vẫn còn {amount} lỗ chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} trả sau đó. Khoản này thuộc về năm thanh toán.',
-    'foreignPaidBefore.mixed.gain':
-      'Sổ sách vẫn còn {amount} lãi chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} đã trả. Hãy so các ngày: khoản này có thể thuộc về nhiều năm.',
-    'foreignPaidBefore.mixed.loss':
-      'Sổ sách vẫn còn {amount} lỗ chênh lệch tỷ giá từ lần đánh giá lại ngày {dates} cho phần mà {payments} đã trả. Hãy so các ngày: khoản này có thể thuộc về nhiều năm.',
-    'foreignPaidBefore.atRates.gain':
-      'Theo tỷ giá này, lãi chênh lệch tỷ giá khoảng {amount}.',
-    'foreignPaidBefore.atRates.loss':
-      'Theo tỷ giá này, lỗ chênh lệch tỷ giá khoảng {amount}.',
-    'foreignPaidBefore.inAll.gain':
-      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lãi chênh lệch tỷ giá khoảng {amount}.',
-    'foreignPaidBefore.inAll.loss':
-      'Sau khi sửa phần đó, tính chung theo tỷ giá này là lỗ chênh lệch tỷ giá khoảng {amount}.',
+    'foreignPaidBefore.leftOut.line':
+      '{invoice}: {payments} do Frappe Books ghi có ngày sau lần đánh giá lại này. Vào ngày đánh giá lại còn khoảng {left} chưa thanh toán, và trên sổ đang ghi {bookValue}.',
     'foreignPaidBefore.atRateOne':
       '{invoice} đã được ghi sổ với tỷ giá 1: trên sổ còn {owed} chưa thanh toán, mỗi {currency} tính bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, số tiền bằng {currency} là sai, và lần đánh giá lại bỏ qua hóa đơn này.',
     'foreignPaidBefore.booked.gain':
@@ -11831,6 +11831,61 @@ export default language({
     'foreignPaidBefore.closeAtOne': 'Hãy cho kế toán xem.',
     'foreignPaidBefore.close':
       'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
+    'foreignPaidBefore.first.title':
+      'Lần đầu được đánh giá lại theo số thực sự còn nợ',
+    'foreignPaidBefore.first.brief':
+      'Hãy nhờ kế toán kiểm tra các hóa đơn này trước khi bạn duyệt: {invoices}.',
+    'foreignPaidBefore.first.briefOne':
+      'Hãy nhờ kế toán kiểm tra hóa đơn này trước khi bạn duyệt.',
+    'foreignPaidBefore.first.more': '{invoices} và {count} hóa đơn khác',
+    'foreignPaidBefore.first.enterAgain':
+      'Đã hủy: {payments}. Nếu thực ra số tiền đó đã được thanh toán, hãy cho ghi lại khoản đó trước.',
+    'foreignPaidBefore.first.open':
+      '{invoice} còn khoảng {left} chưa thanh toán, tính theo tỷ giá của hóa đơn.',
+    'foreignPaidBefore.first.cancelled':
+      '{invoice} còn {left} chưa thanh toán. Đã hủy {payments} do Frappe Books ghi, nên hóa đơn này nay được tính như mọi hóa đơn khác. Nếu thực ra số tiền đó đã được thanh toán, hãy cho ghi lại khoản đó trước.',
+    'foreignPaidBefore.first.recorded':
+      'Frappe Books đã ghi {payments} mà không có số tiền bằng {currency}.',
+    'foreignPaidBefore.first.paid':
+      '{invoice} đã được thanh toán.',
+    'foreignPaidBefore.first.counted.gain':
+      'Lần đánh giá lại ngày {dates} đã tính toàn bộ {counted} là chưa thanh toán, với {amount} lãi tỷ giá.',
+    'foreignPaidBefore.first.counted.loss':
+      'Lần đánh giá lại ngày {dates} đã tính toàn bộ {counted} là chưa thanh toán, với {amount} lỗ tỷ giá.',
+    'foreignPaidBefore.first.still.gain':
+      'Sổ sách vẫn còn {amount} lãi tỷ giá từ lần đánh giá lại ngày {dates}.',
+    'foreignPaidBefore.first.still.loss':
+      'Sổ sách vẫn còn {amount} lỗ tỷ giá từ lần đánh giá lại ngày {dates}.',
+    'foreignPaidBefore.first.right.gain':
+      'Ngày {on}, số đúng là {amount} lãi tỷ giá.',
+    'foreignPaidBefore.first.right.loss':
+      'Ngày {on}, số đúng là {amount} lỗ tỷ giá.',
+    'foreignPaidBefore.first.books.gain':
+      'Bút toán này ghi {amount} lãi tỷ giá.',
+    'foreignPaidBefore.first.books.loss':
+      'Bút toán này ghi {amount} lỗ tỷ giá.',
+    'foreignPaidBefore.first.years':
+      'Lần đánh giá lại trước được ghi vào năm {booked} và được sửa trong năm {now}. Nếu năm {booked} chưa khóa sổ hoặc chưa nộp báo cáo, hãy hỏi kế toán có nên sửa ngay trong năm đó không.',
+    'foreignPaidBefore.first.after':
+      'Phần mà {payments} đã trả thuộc về năm của khoản thanh toán đó.',
+    'foreignPaidBefore.first.mixed':
+      'Hãy so ngày của các khoản thanh toán: khoản này có thể thuộc về nhiều năm.',
+    'foreignPaidBefore.byHand.none':
+      'Nếu kế toán đã tự ghi lãi hoặc lỗ tỷ giá cho các hóa đơn này, đánh giá lại sẽ tính khoản đó hai lần. Pacioli không tìm thấy bút toán nào như vậy, nhưng không thể chắc chắn: có thể không tìm thấy bút toán ghi vào tài khoản khác, không có đối tượng, hoặc gộp chung với nội dung khác, như một khoản thanh toán hay chênh lệch tỷ giá của tiền gửi ngân hàng.',
+    'foreignPaidBefore.byHand.before':
+      '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, hãy cho ghi đảo bút toán đó trước, cùng với bút toán đã kết chuyển nó sang thu nhập hoặc chi phí, vào ngày liền sau ngày của nó hoặc ngày đầu tiên chưa khóa sổ trước lần đánh giá lại này: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.sameDay':
+      '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho hủy bút toán đó trước, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.sameDayBack':
+      '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho hủy bút toán đó trước, cùng với {back} đã ghi đảo nó, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.sameDayPart':
+      '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, lãi hoặc lỗ của ngày đó đã có trong sổ sách. Hãy cho ghi đảo trước, bằng một bút toán cùng ngày, hoặc đừng ghi sổ đánh giá lại cho ngày đó: nếu không, khoản này bị tính hai lần.',
+    'foreignPaidBefore.byHand.leave':
+      'Bút toán này còn ghi vào {accounts}. Hãy giữ nguyên các dòng đó: đừng hủy cả bút toán, mà nhờ kế toán chỉ ghi đảo phần của khách hàng và nhà cung cấp.',
+    'foreignPaidBefore.byHand.backToo':
+      '{back} đã ghi đảo bút toán này sau đó: hãy cho xử lý {back} theo cùng cách, vào đúng ngày của nó.',
+    'foreignPaidBefore.byHand.closed':
+      'Nếu năm của bút toán đó đã khóa sổ, hãy hỏi kế toán.',
     'depreciationLeftOut.title':
       'Bút toán khấu hao này còn thiếu tài sản',
     'depreciationLeftOut.missing':
@@ -14485,6 +14540,12 @@ export default language({
       'không ai sửa chứng từ. Yêu cầu được tạo bằng phiên bản Pacioli cũ hơn, và phiên bản này tính giá trị của số hàng trả lại theo cách khác.',
     'staleCause.returnGoodsMoved':
       'không ai sửa chứng từ. Sau khi có yêu cầu, chứng từ khác của số hàng này đã được ghi sổ hoặc bị hủy, và nội dung phiếu trả hàng này sẽ ghi sổ đã thay đổi.',
+    'staleCause.lessLeftCounted':
+      'không ai sửa chứng từ. Yêu cầu được duyệt trước v0.4.78, khi {invoice} còn hiện {before} chưa thanh toán. Lúc đó chưa tính {by} do Frappe Books ghi: thực ra chỉ còn khoảng {now}, mà khoản này là {pays}.',
+    'staleCause.leftCountedAnew':
+      'không ai sửa chứng từ. Giá trị trên sổ mà khoản này tất toán cho {invoice} đã thay đổi: phiên bản Pacioli này tính cả {by} do Frappe Books ghi, hoặc có bút toán về hóa đơn đã được ghi sổ hay bị hủy sau đó.',
+    'staleCause.lessLeftPosted':
+      'không ai sửa chứng từ. Khi được duyệt, {invoice} còn khoảng {before} chưa thanh toán. Đã ghi sổ sau đó: {by}. Nay chỉ còn khoảng {now}, mà khoản này là {pays}.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':

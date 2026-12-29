@@ -319,7 +319,7 @@ export async function outdatedStop(
   batch: BatchRecord,
   stopped: DraftRef & { code: string; details: unknown }
 ): Promise<{ outdated: Outdated[]; words: string } | null> {
-  const { staleCause, staleDates, staleExemption, staleCustomer } =
+  const { staleCause, staleDates, staleExemption, staleCustomer, staleLeft } =
     (stopped.details ?? {}) as Partial<ReturnType<typeof whyFields>>;
   if (stopped.code !== 'APPROVAL_STALE' || !staleCause) return null;
   if (batch.till || batch.draftedBy) return null;
@@ -334,6 +334,7 @@ export async function outdatedStop(
       ...(staleDates ? { staleDates } : {}),
       ...(staleExemption ? { staleExemption } : {}),
       ...(staleCustomer ? { staleCustomer } : {}),
+      ...(staleLeft ? { staleLeft } : {}),
     },
   ];
   // Not one with an approval of its own since. `coverOf` can also answer with

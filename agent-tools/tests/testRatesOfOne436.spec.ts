@@ -146,13 +146,12 @@ test('436: two currencies of about the same value', async (t) => {
   t.end();
 });
 
-test('436: also paid in part by Frappe Books: the rate of 1 is the reason', async (t) => {
-  const c = await trade();
-  const both = await bill(c, '1', '222739', '1');
+/** As Frappe Books recorded it: 100,000 đồng, no amount in dollars. */
+async function oldPayment(c: Company, bill: string, name = 'PAY-OLD-1') {
   const [at, party] = [new Date('2026-09-15T00:00:00.000Z'), 'Abroad'];
   const amount = c.fyo.pesa(100000);
   await c.fyo.db.insert('Payment', {
-    ...{ name: 'PAY-OLD-1', party, date: at, paymentType: 'Pay' },
+    ...{ name, party, date: at, paymentType: 'Pay' },
     ...{ account: c.acc('1111'), paymentAccount: c.acc('331') },
     ...{ paymentMethod: 'Cash', numberSeries: 'PAY-', submitted: true },
     ...{ amount, amountPaid: amount, writeoff: c.fyo.pesa(0) },
@@ -160,12 +159,18 @@ test('436: also paid in part by Frappe Books: the rate of 1 is the reason', asyn
     ...{ createdBy: 'old', modifiedBy: 'old' },
     for: [
       {
-        ...{ name: 'PAY-OLD-1-0', parent: 'PAY-OLD-1', idx: 0, amount },
+        ...{ name: `${name}-0`, parent: name, idx: 0, amount },
         ...{ parentSchemaName: 'Payment', parentFieldname: 'for' },
-        ...{ referenceType: PI, referenceName: both },
+        ...{ referenceType: PI, referenceName: bill },
       },
     ],
   } as Any);
+}
+
+test('436: also paid in part by Frappe Books: the rate of 1 is the reason', async (t) => {
+  const c = await trade();
+  const both = await bill(c, '1', '222739', '1');
+  await oldPayment(c, both);
   const { leftOut } = await rates(c, '26000');
   t.equal(leftOut.length, 1, 'named once');
   t.deepEqual(
@@ -174,8 +179,44 @@ test('436: also paid in part by Frappe Books: the rate of 1 is the reason', asyn
     'what is left, by the bill in whole đồng'
   );
   t.notOk('gain' in leftOut[0] || 'booked' in leftOut[0], 'no estimate');
-  const near = (await rates(c, '1')).leftOut;
-  t.deepEqual(near[0].payments, ['PAY-OLD-1'], 'at about 1: the other reason');
+  const near = await rates(c, '1.05');
+  t.notOk('leftOut' in near, 'at about 1 it counts, with what was paid');
+  t.deepEqual(
+    [near.first[0].name, near.first[0].payments, Number(near.first[0].owed)],
+    [both, ['PAY-OLD-1'], 145012.94]
+  );
+  t.equal(
+    Number(near.net),
+    Math.round(145012.94 - 145012.94 * 1.05),
+    'by what is left, not by the whole bill'
+  );
+  await c.post(JE, near.journalEntry.name);
+  t.deepEqual(
+    await foreignInvoicesNotRevalued(c.fyo, '2026-12-31'),
+    [],
+    'and the year’s list goes by those rates'
+  );
+  const far = await rates(c, '26000');
+  t.deepEqual(
+    [names(far.leftOut), far.leftOut[0].atOne, 'first' in far],
+    [[both], true, false],
+    'at another rate it is left out again'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('436: rates that left it out for its rate of 1 didn’t count it', async (t) => {
+  const c = await trade();
+  const right = await bill(c, '25340', '8.79', '1');
+  await oldPayment(c, right);
+  const both = await bill(c, '1', '222739', '2');
+  await oldPayment(c, both, 'PAY-OLD-2');
+  const far = await rates(c, '26000', '2026-11-30');
+  t.deepEqual([names(far.first), names(far.leftOut)], [[right], [both]]);
+  await c.post(JE, far.journalEntry.name);
+  const near = await rates(c, '1.05');
+  t.deepEqual(names(near.first), [both], 'so it is new in these');
   await closeAll();
   t.end();
 });

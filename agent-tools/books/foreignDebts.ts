@@ -101,6 +101,7 @@ interface Classified {
 const MARK: Partial<Record<Classified['from'], string>> = {
   moneyLine: 'nguyên tệ theo dòng tiền cùng chứng từ',
   setOff: 'nguyên tệ theo các dòng cấn trừ hóa đơn cùng chứng từ',
+  oldPayment: 'nguyên tệ ước tính theo tỷ giá của hóa đơn',
   revaluation: 'đánh giá lại, chỉ có số đồng',
   none: 'không ghi nhận nguyên tệ',
 };
@@ -492,6 +493,122 @@ export async function foreignDebtsBook(
     };
   };
 
+  /**
+   * Issue 432: a payment that Frappe Books recorded on foreign invoices, in
+   * đồng only: what it counts for on its own day, at the invoice's rate. Where
+   * an entry pays more than that leaves, the estimate gives way on the entry's
+   * day, in a row of its own (`gaveWay`): so a day's balance is the same in
+   * every book, and the last one is what the open invoices owe.
+   */
+  const oldPayments = new Map<number, Partial<Classified>>();
+  const gaveWay = new Map<number, Classified[]>();
+  const invoicesOf = new Map<
+    LedgerEntry,
+    { schemaName: string; name: string }[]
+  >();
+  for (const e of read) {
+    if (e.referenceType !== 'Payment') continue;
+    const of = new Map<string, { schemaName: string; name: string }>();
+    for (const f of (await fyo.db.getAllRaw('PaymentFor', {
+      fields: ['referenceType', 'referenceName'],
+      filters: { parent: e.referenceName },
+    })) as Raw[])
+      of.set(`${String(f.referenceType)}:${String(f.referenceName)}`, {
+        schemaName: String(f.referenceType),
+        name: String(f.referenceName),
+      });
+    invoicesOf.set(e, [...of.values()]);
+  }
+  const settled = new Map(
+    [...invoicesOf.values()]
+      .flat()
+      .map((of) => [`${of.schemaName}:${of.name}`, of])
+  );
+  /** Per payment and invoice: [đồng, foreign amount, currency]. */
+  const counts = new Map<string, [Money, Money, string]>();
+  for (const [key, of] of settled) {
+    const on = (day: string) =>
+      foreignInvoicePosition(fyo, of.schemaName, of.name, undefined, [], day);
+    const old = (await on(args.toDate))?.old;
+    if (!old) continue;
+    const entries = read.filter(
+      (e) =>
+        e.referenceType === 'JournalEntry' &&
+        linesOf(e).some(
+          (l) =>
+            l.referenceType === of.schemaName && l.referenceName === of.name
+        )
+    );
+    const days = new Set([
+      ...old.each.map((one) => one.day),
+      ...entries.map((e) => day(e)),
+    ]);
+    const shown = old.each.map((one) => ({ ...one, foreign: one.estimate }));
+    let gave = zero();
+    let currency = '';
+    for (const d of [...days].sort()) {
+      const at = await on(d);
+      if (!at?.old) continue;
+      currency = at.currency;
+      const now = at.old.paidForeign.sub(at.old.counted);
+      const more = now.sub(gave);
+      gave = now;
+      if (more.isZero()) continue;
+      const by = entries.filter((e) => day(e) === d).pop();
+      if (!by) {
+        // Paid in full before: this payment itself counts for less.
+        const own = shown.filter((one) => one.day === d).pop()!;
+        own.foreign = own.foreign.sub(more);
+        continue;
+      }
+      const sales = of.schemaName === ModelNameEnum.SalesInvoice;
+      gaveWay.set(by.name, [
+        ...(gaveWay.get(by.name) ?? []),
+        {
+          e: { ...by, name: --virtual, debit: zero(), credit: zero() },
+          account: takenOf(by.account)!,
+          party: by.party || '',
+          net: zero(),
+          currency,
+          foreign: sales ? more : more.neg(),
+          rate: '',
+          from: 'oldPayment',
+          invoices: [of],
+        },
+      ]);
+    }
+    for (const one of shown) {
+      const k = `${one.payment}\u0000${key}`;
+      const [paid, foreign] = counts.get(k) ?? [zero(), zero()];
+      counts.set(k, [paid.add(one.paid), foreign.add(one.foreign), currency]);
+    }
+  }
+  for (const [e, of] of invoicesOf) {
+    const net = netOf(e);
+    let paid = zero();
+    let foreign = zero();
+    const currencies = new Set<string | undefined>();
+    for (const i of of) {
+      const own = counts.get(
+        `${e.referenceName}\u0000${i.schemaName}:${i.name}`
+      );
+      currencies.add(own?.[2]);
+      paid = paid.add(own?.[0] ?? zero());
+      foreign = foreign.add(own?.[1] ?? zero());
+    }
+    // Not told when a part isn't on a foreign invoice, in one currency.
+    const [currency] = currencies;
+    if (currencies.size !== 1 || !currency || !paid.eq(net.abs())) continue;
+    oldPayments.set(e.name, {
+      currency,
+      foreign: net.isNegative() ? foreign.neg() : foreign,
+      rate: foreign.isZero()
+        ? ''
+        : rateText(net.abs().float / foreign.float, currency),
+      invoices: of,
+    });
+  }
+
   const classify = (e: LedgerEntry): Classified => {
     const account = takenOf(e.account)!;
     const party = e.party || '';
@@ -571,10 +688,15 @@ export async function foreignDebtsBook(
         from: 'moneyLine',
       });
     }
+    const old = oldPayments.get(e.name);
+    if (old) return row({ ...old, from: 'oldPayment' });
     return missing('notKept');
   };
 
-  const rows = read.map(classify);
+  const rows = read.flatMap((e) => [
+    classify(e),
+    ...(gaveWay.get(e.name) ?? []),
+  ]);
   /* The parties in the book: kept in a foreign currency, or with a row in one. */
   const inBook = new Set<string>();
   for (const r of rows)

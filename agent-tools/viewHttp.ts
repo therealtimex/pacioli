@@ -172,6 +172,7 @@ import { payByBankNow, withCashCost } from './notByBank';
 import { withWriteOffOnto } from './writeOffOnto';
 import { withCountsAsPaid } from './countsAsPaid';
 import { withForeignPaidBefore } from './foreignPaidBefore';
+import { withForeignPaidTwice } from './foreignPaidTwice';
 import { withHeldTaxNotes } from './heldTaxNotes';
 import { vndRatesView } from './vndRateOwner';
 import { IncomingMessage } from 'http';
@@ -4943,6 +4944,7 @@ async function documentView(
     await withWriteOffOnto(fyo, { schemaName, name }),
     await withCountsAsPaid(fyo, { schemaName, name }),
     await withForeignPaidBefore(fyo, { schemaName, name }),
+    await withForeignPaidTwice(fyo, { schemaName, name }),
     await withHeldTaxNotes(fyo, { schemaName, name }),
     await withDepreciationLeftOut(fyo, { schemaName, name })
   );
