@@ -5558,7 +5558,9 @@ export default language({
     'vatReturn.named.undecided': 'Something for this line isn’t decided yet: see the notices on the return’s page.',
     'vatReturn.named.without': 'Without the amounts named under [37] and [38].',
     'vatStated.title': 'Amounts for [37] and [38]',
-    'vatStated.none': 'You haven’t stated any. The figures below are without what Pacioli names for these lines.',
+    'vatStated.none': 'You haven’t stated any.',
+    'vatStated.noneNamed':
+      'The figures below are without what Pacioli names for these lines.',
     'vatStated.state': 'State them',
     'vatStated.change': 'Change',
     'vatStated.review': 'Review',
@@ -5573,7 +5575,7 @@ export default language({
       'Nothing was saved. What Pacioli names has changed since you opened this page. Look at the amounts again, then save.',
     'vatStated.refused.period':
       'Nothing was saved. This return is recorded as filed, or its month or quarter isn’t over yet. Open the page again.',
-    'vatStated.refused.other':
+    'vatStated.refused.again':
       'Nothing was saved. Check the amounts and save again. If that doesn’t help, open the page again, or ask the person who looks after Pacioli for you.',
     'vatStated.reason': 'Why isn’t it exactly what Pacioli names?',
     'vatStated.reasonMissing': 'Give the reason, such as what your accountant said.',
@@ -5589,7 +5591,8 @@ export default language({
     'vatStated.takenBack': 'Taken back. The return is without these amounts again.',
     'vatStated.notSaved': 'A link filled in these amounts. They aren’t saved: check them, then save.',
     'vatStated.unchecked': 'Amounts were stated here, but today’s approver key can’t check them, so no figure has them. State them again.',
-    'vatStated.since.more': 'Not in these figures yet: {amount} for {period}, for {line}.',
+    'vatStated.since.more':
+      'Since you stated it, Pacioli names {amount} more for {period}, for {line}. Check whether your amount has it already.',
     'vatStated.since.less37': 'For {period}, {amount} less is named for {line} than when you stated it, so the tax to pay can be too high here.',
     'vatStated.since.less38': 'For {period}, {amount} less is named for {line} than when you stated it, so the tax to pay can be too low here.',
     'vatStated.thenNow': '{line}: Pacioli named {then} then, and names {now} now.',

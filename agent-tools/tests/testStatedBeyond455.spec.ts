@@ -101,6 +101,21 @@ for (const isRecorded of [true, false])
         t.equal(calendar(NOV), nov, `${what}: the calendar`);
         t.ok(calendar.tie.ties, `${what}: ties ${calendar.tie.difference}`);
         t.equal(await netOf(c, DEC), page.dec, `${what}: December’s page`);
+        // The page's [22] is from the books: November isn't recorded. The
+        // calendar goes on from October's record, and has the amount then.
+        const { message = '' } =
+          (await pageOf(c, DEC)).page.issues.find(
+            (i: Any) => i.code === 'STATED_NOT_IN_22'
+          ) ?? {};
+        const way = `here can be too ${d > u ? 'low' : 'high'}.`;
+        t.match(message, /^For 2026-11 you stated/, `${what}: said there`);
+        t.ok(message.includes(way), `${what}: and which way`);
+        const asks = calendar.asks(DEC);
+        t.equal(
+          asks.includes('For 2026-11 you stated') && asks.includes(way),
+          !isRecorded,
+          `${what}: in the calendar only where it isn’t in`
+        );
         // Only a credit goes on, and only from one return to the next.
         const less = Math.min(nov, 0) - page.nov;
         t.equal(
@@ -112,6 +127,50 @@ for (const isRecorded of [true, false])
       t.end();
     });
   }
+
+test('stated lines: when December no longer says so', async (t) => {
+  const c = (await begin('new', MONTHS)) as Any;
+  const said = async () => {
+    const { issues } = (await pageOf(c, DEC)).page;
+    return [
+      issues.some((i: Any) => i.code === 'STATED_NOT_IN_22'),
+      (await calendarOf(c)).asks(DEC).includes('you stated'),
+    ];
+  };
+  t.deepEqual(await said(), [false, false], 'nothing is stated');
+  await state(c, NOV, { '37': '0', '38': '0' });
+  t.deepEqual(await said(), [false, false], 'a stated 0 changes nothing');
+  await state(c, NOV, { '37': '5000', '38': null });
+  t.deepEqual(await said(), [true, true]);
+  await state(c, DEC, { '37': '7000', '38': null });
+  t.deepEqual(await said(), [true, true], 'also beside its own');
+  await state(c, NOV, { '37': null, '38': null });
+  t.deepEqual(await said(), [false, false], 'taken back');
+  await state(c, NOV, { '37': '5000', '38': null });
+  const { page } = await pageOf(c, DEC, { carriedForwardIn: '9000' });
+  t.notOk(
+    page.issues.some((i: Any) => i.code === 'STATED_NOT_IN_22'),
+    '[22] is given: it isn’t from the books'
+  );
+  // The company files by quarters since: what a month has counts nowhere.
+  await c.set({
+    taxFilingFrequency: { stretches: [{ from: '2026-07', months: 3 }] },
+  });
+  const quarter = (await pageOf(c, '2026-Q4')).page.issues;
+  t.match(
+    quarter.find((i: Any) => i.code === 'STATED_FOR_OTHER_PERIOD')?.message,
+    /^For 2026-11 you stated 5000\.00 in \[37\]\. .* For 2026-12 you stated/,
+    'the quarter says it of both months'
+  );
+  await state(c, '2026-Q4', { '37': '5000', '38': null });
+  t.notOk(
+    (await pageOf(c, '2026-Q4')).page.issues.some((i: Any) =>
+      /^STATED_/.test(i.code)
+    ),
+    'stated there: nothing more to say'
+  );
+  t.end();
+});
 
 test('close', async (t) => {
   await closeAll();

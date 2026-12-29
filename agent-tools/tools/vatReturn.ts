@@ -211,6 +211,11 @@ import {
   sinceStated,
   statePage,
 } from '../vat/namedLines';
+import {
+  statedBefore,
+  statedBeforeIssues,
+  statedOtherIssues,
+} from '../vat/statedBefore';
 import { statedFor, StatedLines, statedLines } from '../vat/statedLines';
 import {
   importVatIssues,
@@ -1598,6 +1603,16 @@ async function ownVatPaid(
   return { payments: of('pay'), corrections: of('correction') };
 }
 
+/** A car's part of a period's [37], by the owner's answers (issue 381). */
+const carIn37 = (
+  answers: Awaited<ReturnType<typeof carLimitAnswers>>,
+  period: string
+): Units =>
+  [...answers.values()]
+    .flatMap((a) => a.counts)
+    .filter((c) => c.line === '37' && (c.enteredIn ?? c.period) === period)
+    .reduce((n, c) => n + u(c.amount), ZERO);
+
 /** What each period's return has to pay, below zero to carry forward. */
 function periodToPay(
   ctx: ToolContext,
@@ -1627,10 +1642,7 @@ function periodToPay(
       }
       const of = (id: string) => u(lines.find((x) => x.id === id)?.value);
       // [37] isn't in the books: what the owner's answers say belongs there.
-      const in37 = [...answers.values()]
-        .flatMap((a) => a.counts)
-        .filter((c) => c.line === '37' && (c.enteredIn ?? c.period) === period)
-        .reduce((n, c) => n + u(c.amount), ZERO);
+      const in37 = carIn37(answers, period);
       // Its [22] can be too low by older VAT that was still unpaid: that isn't
       // this period's tax, and would count as unpaid twice.
       const older = u(
@@ -3472,6 +3484,21 @@ export const getVatReturnTool: ReadTool & {
     // [22] from the books has what was entered late already.
     const chained = foreignBooks || st[22] !== null;
     const lastPeriod = periodStart(dayBefore(p.fromDate));
+    // Issue 455: what the owner stated for the returns before, since the last
+    // one that is recorded: only a record brings it into [22].
+    const statedNotIn22 = async () =>
+      statedBefore(
+        await statedIn(ctx),
+        (key) => {
+          const { toDate } = vatPeriod(key);
+          return (
+            toDate < p.fromDate &&
+            periodKey(periodStart(toDate), toDate) === key &&
+            !filed.all.some((x) => x.to >= toDate && x.to < p.fromDate)
+          );
+        },
+        (key) => carIn37(inForce(carHistory), key)
+      );
     const later =
       chained && !ownRecord
         ? await filedLater(fyo, filed, p.fromDate, vatBooks, (x) =>
@@ -3557,6 +3584,22 @@ export const getVatReturnTool: ReadTool & {
       if (older) issues.unshift(older);
     }
     issues.push(...unclearIssues(unclear));
+    if (!ownRecord)
+      issues.push(
+        ...(chained ? [] : statedBeforeIssues(await statedNotIn22())),
+        ...(saved
+          ? []
+          : statedOtherIssues(
+              statedBefore(
+                await statedIn(ctx),
+                (key) => {
+                  const { fromDate, toDate } = vatPeriod(key);
+                  return fromDate <= p.toDate && toDate >= p.fromDate;
+                },
+                () => ZERO
+              )
+            ))
+      );
     if (filed.all.length || filed.own || filed.leftOut.length)
       issues.push(
         ...leftOutIssues(filed.leftOut),

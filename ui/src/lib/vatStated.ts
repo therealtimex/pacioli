@@ -105,7 +105,7 @@ export function refusedFor(
     return null;
   const { field } = (err.details ?? {}) as { field?: unknown };
   const is = (name: string) => field === `vatLines.${name}`;
-  const key = is('asNamed') ? 'asNamed' : is('period') ? 'period' : 'other';
+  const key = is('asNamed') ? 'asNamed' : is('period') ? 'period' : 'again';
   return {
     key: `vatStated.refused.${key}`,
     detail: `${err.code}: ${err.message}`,

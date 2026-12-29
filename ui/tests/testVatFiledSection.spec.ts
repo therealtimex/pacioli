@@ -66,7 +66,12 @@ let sent: Any[] = [];
 let answer: () => unknown = () => ({ changed: true });
 async function show(
   page: VatFiledPage,
-  o: { owner?: boolean; lang?: Lang; ask?: '22' | 'Sales' } = {}
+  o: {
+    owner?: boolean;
+    lang?: Lang;
+    ask?: '22' | 'Sales';
+    stated?: { '37'?: string; '38'?: string };
+  } = {}
 ) {
   const s = ses();
   s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
@@ -309,7 +314,7 @@ test('issue 403 ui: an amount in [38] that Pacioli named nothing for', async (t)
 
 test('issue 455 ui: what was stated for [37] and [38] stands beside', async (t) => {
   const stated = { '37': '3000000', '38': '0' };
-  let { root } = await show(FILED_NONE, { stated } as Any);
+  let { root } = await show(FILED_NONE, { stated });
   await click(root, 'vat-filed-record');
   t.ok(
     ['37', '38'].every((l) => lines(root).includes(l)),
@@ -320,7 +325,7 @@ test('issue 455 ui: what was stated for [37] and [38] stands beside', async (t) 
   t.match(said(), /On this page you stated 0 đồng for it/);
   const typedNow = all(root, 'vat-filed-figure').map((n) => n.props.value);
   t.ok(
-    typedNow.every((x: string) => !x),
+    typedNow.every((x) => !x),
     'nothing is filled in'
   );
   await type(root, '37', '2000000');
@@ -330,7 +335,7 @@ test('issue 455 ui: what was stated for [37] and [38] stands beside', async (t) 
   await type(root, '38', '5000');
   t.match(said(), /\[38\] isn’t the 0 đồng that you stated/);
 
-  ({ root } = await show(FILED, { stated } as Any));
+  ({ root } = await show(FILED, { stated }));
   await click(root, 'vat-filed-view');
   await click(root, 'vat-filed-further');
   t.doesNotMatch(said(), /you stated/, 'not on a further return');

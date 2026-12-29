@@ -279,6 +279,9 @@ const takeBack = () =>
             </template>
             <p v-else class="text-sm" data-test="vat-stated-none">
               {{ t('vatStated.none') }}
+              <template v-if="STATED_LINES.some((l) => named[l])">{{
+                t('vatStated.noneNamed')
+              }}</template>
             </p>
           </template>
         </div>

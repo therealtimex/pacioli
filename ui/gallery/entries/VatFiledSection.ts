@@ -58,7 +58,7 @@ export default defineEntry({
   states: [
     {
       id: 'stated',
-      kind: 'state',
+      kind: 'other',
       label: 'What the owner stated for [37] and [38] stands beside',
       render: section(FILED_NONE, {
         act: RECORD,

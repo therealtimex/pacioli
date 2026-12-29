@@ -4671,7 +4671,9 @@ export default language({
     'vatReturn.named.undecided': 'Có khoản cho chỉ tiêu này chưa được quyết định: hãy xem các thông báo trên trang tờ khai.',
     'vatReturn.named.without': 'Chưa gồm các số tiền nêu ở chỉ tiêu [37] và [38].',
     'vatStated.title': 'Số tiền cho chỉ tiêu [37] và [38]',
-    'vatStated.none': 'Bạn chưa ghi số tiền nào. Các số liệu dưới đây chưa có khoản mà Pacioli nêu cho hai chỉ tiêu này.',
+    'vatStated.none': 'Bạn chưa ghi số tiền nào.',
+    'vatStated.noneNamed':
+      'Các số liệu dưới đây chưa có khoản mà Pacioli nêu cho hai chỉ tiêu này.',
     'vatStated.state': 'Ghi số tiền',
     'vatStated.change': 'Thay đổi',
     'vatStated.review': 'Xem lại',
@@ -4686,7 +4688,7 @@ export default language({
       'Chưa lưu gì. Số tiền Pacioli nêu đã thay đổi từ khi bạn mở trang này. Hãy xem lại các số tiền rồi lưu.',
     'vatStated.refused.period':
       'Chưa lưu gì. Tờ khai này đã được ghi nhận là đã nộp, hoặc tháng hay quý đó chưa kết thúc. Hãy mở lại trang.',
-    'vatStated.refused.other':
+    'vatStated.refused.again':
       'Chưa lưu gì. Hãy kiểm tra các số tiền rồi lưu lại. Nếu vẫn không được, hãy mở lại trang hoặc hỏi người quản lý Pacioli cho bạn.',
     'vatStated.reason': 'Vì sao không đúng với số tiền Pacioli nêu?',
     'vatStated.reasonMissing': 'Hãy ghi lý do, ví dụ ý kiến của kế toán.',
@@ -4702,7 +4704,8 @@ export default language({
     'vatStated.takenBack': 'Đã rút lại. Tờ khai lại không có các số tiền này.',
     'vatStated.notSaved': 'Một liên kết đã điền các số tiền này. Chúng chưa được lưu: hãy kiểm tra rồi lưu.',
     'vatStated.unchecked': 'Đã có số tiền được ghi ở đây, nhưng khóa phê duyệt hiện nay không kiểm tra được, nên không số liệu nào có chúng. Hãy ghi lại.',
-    'vatStated.since.more': 'Chưa có trong các số liệu này: {amount} của {period}, cho {line}.',
+    'vatStated.since.more':
+      'Từ khi bạn ghi, Pacioli nêu thêm {amount} của {period} cho {line}. Hãy xem số tiền bạn ghi đã gồm khoản đó chưa.',
     'vatStated.since.less37': 'Với {period}, số tiền nêu cho {line} ít hơn {amount} so với khi bạn ghi, nên thuế phải nộp ở đây có thể quá cao.',
     'vatStated.since.less38': 'Với {period}, số tiền nêu cho {line} ít hơn {amount} so với khi bạn ghi, nên thuế phải nộp ở đây có thể quá thấp.',
     'vatStated.thenNow': '{line}: khi đó Pacioli nêu {then}, nay nêu {now}.',

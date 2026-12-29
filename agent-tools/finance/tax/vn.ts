@@ -108,6 +108,7 @@ import {
   statedAsks,
   StatedChoice,
 } from '../../vat/namedLines';
+import { statedBefore, statedBeforeAsks } from '../../vat/statedBefore';
 import { statedFor } from '../../vat/statedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
 import { importsFiled, periodAt } from '../../vat/filedLater';
@@ -1393,6 +1394,25 @@ export async function vietnam(
        */
       let byStated = ZERO;
       let creditStated = ZERO;
+      /** Of the returns before, since the last recorded: not in the books. */
+      const statedNotIn22 = async (from: string) =>
+        statedBeforeAsks(
+          statedBefore(
+            await statedIn(ctx),
+            (key) => {
+              const its = periods.find((x) => x.key === key);
+              return (
+                !!its &&
+                its.to < from &&
+                !filed.some((x) => x.to >= its.to && x.to < from)
+              );
+            },
+            (key) => {
+              const its = periods.find((x) => x.key === key)!;
+              return cars.counted('37', its.from, its.to);
+            }
+          )
+        );
       const follow = (x: FiledReturn) => {
         const v43 = lineOr0(x.first, '43');
         if (!foreign) chain = v43;
@@ -1914,7 +1934,10 @@ export async function vietnam(
               date,
               extra: {
                 ...(ended ? {} : { soFar: true, to }),
-                ...asked.with(amount, dayAfter(to)),
+                ...withAsks(
+                  asked.with(amount, dayAfter(to)),
+                  byChain || foreign ? [] : await statedNotIn22(p.from)
+                ),
               },
             })
           );
@@ -2130,6 +2153,7 @@ export async function vietnam(
         creditStated = extra - taxStated;
         const isLater = namedFirst;
         const named = [
+          ...(byReturns ? [] : await statedNotIn22(p.from)),
           ...saidOwn,
           ...namedAsks(isLater ? notNamedIn(toAsk, namedSoFar) : toAsk),
         ];

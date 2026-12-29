@@ -5048,7 +5048,9 @@ export default language({
     'vatReturn.named.undecided': 'Coś dla tego pola nie jest jeszcze rozstrzygnięte: zobacz powiadomienia na stronie deklaracji.',
     'vatReturn.named.without': 'Bez kwot podanych przy polach [37] i [38].',
     'vatStated.title': 'Kwoty w wierszach [37] i [38]',
-    'vatStated.none': 'Nie podano żadnych. Liczby poniżej nie obejmują tego, co Pacioli wskazuje dla tych wierszy.',
+    'vatStated.none': 'Nie podano żadnych.',
+    'vatStated.noneNamed':
+      'Liczby poniżej nie obejmują tego, co Pacioli wskazuje dla tych wierszy.',
     'vatStated.state': 'Podaj kwoty',
     'vatStated.change': 'Zmień',
     'vatStated.review': 'Sprawdź',
@@ -5063,7 +5065,7 @@ export default language({
       'Nic nie zapisano. Od otwarcia tej strony zmieniło się to, co wskazuje Pacioli. Sprawdź kwoty jeszcze raz i zapisz.',
     'vatStated.refused.period':
       'Nic nie zapisano. Ta deklaracja jest zapisana jako złożona albo jej miesiąc lub kwartał jeszcze trwa. Otwórz stronę ponownie.',
-    'vatStated.refused.other':
+    'vatStated.refused.again':
       'Nic nie zapisano. Sprawdź kwoty i zapisz ponownie. Jeśli to nie pomoże, otwórz stronę ponownie albo zapytaj osobę, która opiekuje się Pacioli.',
     'vatStated.reason': 'Dlaczego to nie jest dokładnie to, co wskazuje Pacioli?',
     'vatStated.reasonMissing': 'Podaj powód, na przykład co powiedział księgowy.',
@@ -5079,7 +5081,8 @@ export default language({
     'vatStated.takenBack': 'Cofnięto. Deklaracja znów jest bez tych kwot.',
     'vatStated.notSaved': 'Te kwoty wpisał odnośnik. Nie są zapisane: sprawdź je i zapisz.',
     'vatStated.unchecked': 'Podano tu kwoty, ale dzisiejszy klucz zatwierdzającego nie może ich sprawdzić, więc żadna liczba ich nie obejmuje. Podaj je ponownie.',
-    'vatStated.since.more': 'Tych liczb jeszcze nie obejmuje: {amount} za {period}, w {line}.',
+    'vatStated.since.more':
+      'Odkąd podano kwotę, Pacioli wskazuje w {line} o {amount} więcej za {period}. Sprawdź, czy podana kwota już to obejmuje.',
     'vatStated.since.less37': 'Za {period} wskazano dla {line} o {amount} mniej niż wtedy, gdy podano kwotę, więc podatek do zapłaty może tu być za wysoki.',
     'vatStated.since.less38': 'Za {period} wskazano dla {line} o {amount} mniej niż wtedy, gdy podano kwotę, więc podatek do zapłaty może tu być za niski.',
     'vatStated.thenNow': '{line}: wtedy Pacioli wskazywał {then}, teraz wskazuje {now}.',
