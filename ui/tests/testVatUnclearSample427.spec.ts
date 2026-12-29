@@ -10,6 +10,10 @@ import { unclearIssues } from '../../agent-tools/vat/filedIssues';
 
 const FILE = path.resolve(__dirname, '../gallery/sample/vatUnclear427.ts');
 const u = (x: number) => parseUnits(x) ?? ZERO;
+const late = (left: number, later: number) => ({
+  ...{ left: u(left), later: u(later), open: [] },
+  ...{ isCredit: false, isCounted: false },
+});
 
 test('issue 427: the sample has the words of the server', (t) => {
   const beside = { of: 'in22/2026-08', shown: u(320e6), filed: u(230e6) };
@@ -45,12 +49,27 @@ test('issue 427: the sample has the words of the server', (t) => {
         { ...beside, period: '2026-10', isWrong: true, isCancelled: true },
       ],
     }),
+    // Issue 444.
+    late: unclearIssues({
+      vat: [
+        {
+          ...{ period: '2026-08', why: 'late' },
+          documents: ['SINV-1006', 'PINV-1003'],
+          late: late(40e6, 0),
+        },
+        {
+          ...{ period: '2026-09', why: 'late', documents: ['SINV-1007'] },
+          late: late(0, 25e6),
+        },
+      ],
+      in22: [],
+    }),
   };
   const now = JSON.stringify(its, null, 2);
   if (process.env.WRITE)
     fs.writeFileSync(
       FILE,
-      `/** Made by ui/tests/testVatUnclearSample427.spec.ts. */\nexport const UNCLEAR: Record<'unclear' | 'wrong' | 'papers', unknown> = ${now};\n`
+      `/** Made by ui/tests/testVatUnclearSample427.spec.ts. */\nexport const UNCLEAR: Record<'unclear' | 'wrong' | 'papers' | 'late', unknown> = ${now};\n`
     );
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { UNCLEAR } = require(FILE) as { UNCLEAR: unknown };

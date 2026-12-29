@@ -1536,6 +1536,37 @@ test('issue 427 ui: what can’t be told of old returns, month by month', async 
   p.unmount();
 });
 
+test('issue 444 ui: papers that a corrected return may lack', async (t) => {
+  asOwner();
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const issues = UNCLEAR.late as Any;
+    const p = await sheet({ ...VAT_RETURN_OCTOBER, issues }, lang);
+    const of = (name: string) =>
+      allNodes(p.root).filter((n) => n.props['data-test'] === name);
+    const [first, second] = of('vat-unclear-month').map((n) => flat(n));
+    t.match(first, /SINV-1006, PINV-1003/, `${lang}: by name`);
+    t.match(second, /SINV-1007/);
+    const short = of('vat-unclear-short').map((n) => flat(n));
+    t.equal(short.length, 2, `${lang}: a short line each`);
+    t.doesNotMatch(short.join(), /[{}]|vatReturn\.unclear/, 'whole words');
+    t.equal(of('vat-unclear-open').length, 2, 'and the way to that return');
+    p.unmount();
+    // Alone it is open: what it is, what to do, why, and when it ends.
+    const [all] = issues;
+    const alone = {
+      ...all,
+      ...{ periods: all.periods.slice(0, 1), say: all.say.slice(0, 4) },
+    };
+    const q = await sheet({ ...VAT_RETURN_OCTOBER, issues: [alone] }, lang);
+    const lines = allNodes(q.root)
+      .filter((n) => n.props['data-test'] === 'vat-unclear-full')
+      .map((n) => flat(n));
+    t.equal(lines.length, 4, `${lang}: a paragraph each`);
+    t.match(lines[0], /SINV-1006/, 'the facts first');
+    q.unmount();
+  }
+});
+
 test('issue 427 ui: from the notice to the question', async (t) => {
   asOwner();
   const its = {

@@ -8,6 +8,7 @@ import { defineEntry } from '../types';
 const [SALES, WHICH_22] = UNCLEAR.unclear as VatReturnIssue[];
 const [BEFORE] = UNCLEAR.wrong as VatReturnIssue[];
 const [PAPERS] = UNCLEAR.papers as VatReturnIssue[];
+const [LATE] = UNCLEAR.late as VatReturnIssue[];
 const view = (issue: VatReturnIssue, several: boolean, lang?: 'vi') => () =>
   as({ ...SIGNED_IN.vnOwner, lang }, () =>
     h(VatUnclearNotice, { issue, several })
@@ -49,6 +50,12 @@ export default defineEntry({
       kind: 'other',
       label: 'Papers one by one: no amount, some may be cancelled',
       render: view(PAPERS, true),
+    },
+    {
+      id: 'late',
+      kind: 'other',
+      label: 'Entered late, and the corrected return may lack it (444)',
+      render: view(LATE, true),
     },
     {
       id: 'focus',

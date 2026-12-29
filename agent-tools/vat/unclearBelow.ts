@@ -18,7 +18,9 @@ import {
   periodAt,
   salesSince,
   told,
+  unsureMonth,
 } from './filedLater';
+import type { OpenFigure } from './filedLater';
 import { filedNet, recordsOf } from './filedReturns';
 import type { FiledReturn, FiledReturns } from './filedReturns';
 
@@ -30,6 +32,20 @@ export interface UnclearVat {
   documents?: string[];
   /** Bills that a further return can lack, where nobody can tell. */
   bills?: string[];
+  /** For `late`: the difference that is left for the period as a whole. */
+  late?: {
+    /** More to pay, below zero less; null: nobody can say it yet. */
+    left: Units | null;
+    /** What later returns have for it, below zero in [38]. */
+    later: Units;
+    open: OpenFigure[];
+    /** The last return has a credit, and no tax to pay. */
+    isCredit: boolean;
+    /** A paper entered after the last return has an amount beside it. */
+    isCounted: boolean;
+    hasBelow?: true;
+    has22?: true;
+  };
   /** For `gap`: the return to record first. */
   record?: string;
   /**
@@ -40,11 +56,12 @@ export interface UnclearVat {
    * - `gap`: corrected, and a later [22] is from before that, with a return
    *   between that isn't recorded;
    * - `cancelled`: one of them was cancelled after its return was recorded;
-   * - `bills`: nothing but `bills` is named.
+   * - `bills`: nothing but `bills` is named;
+   * - `late`: issue 444, see `unsureOf` (filedLater.ts): `documents`.
    */
   why:
     | ('unrecorded' | 'unclear' | 'said' | 'before')
-    | ('gap' | 'cancelled' | 'bills');
+    | ('gap' | 'cancelled' | 'bills' | 'late');
 }
 /** A filed [22] that isn't [43] of the return before it, or can be. */
 export type Unclear22 = Filed22 & {
@@ -67,6 +84,46 @@ interface Reads {
   /** The form's first day. */
   formFrom: string;
   below33311: FiledBelowOf;
+}
+
+/**
+ * Issue 444, with or without VAT below 33311: the periods before a day whose
+ * first return was wrong, and whose last one may lack what was entered since.
+ * None of them is in `unclearBelow` too: that has those it can't work out.
+ */
+export async function maybeLate(
+  fyo: Fyo,
+  {
+    filed,
+    below33311,
+    ...books
+  }: {
+    filed: FiledReturns;
+    inputs: string[];
+    output: string[];
+    below33311?: FiledBelowOf;
+  },
+  before: string
+): Promise<UnclearVat[]> {
+  const out: UnclearVat[] = [];
+  const records = recordsOf(filed);
+  for (const one of records) {
+    if (one.from >= before) continue;
+    const its = await unsureMonth(fyo, filed, one, books, below33311);
+    if (its?.rule !== 'names') continue;
+    const { papers: documents, left, later, open, hasBelow, has22 } = its;
+    const isCounted = its.after.favour + its.after.against > ZERO;
+    out.push({
+      ...{ period: one.period, why: 'late', documents },
+      late: {
+        ...{ left, later, open, isCounted },
+        isCredit: filedNet(one.last) <= ZERO,
+        ...(hasBelow ? { hasBelow } : {}),
+        ...(has22 ? { has22 } : {}),
+      },
+    });
+  }
+  return out;
 }
 
 /** Of the periods before a day. */

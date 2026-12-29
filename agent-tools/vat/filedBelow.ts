@@ -122,7 +122,7 @@ export interface FiledBelowOf {
 
 const DONG = parseUnits(1) ?? ZERO;
 /** More accounts than this aren't tried in every way. */
-const TRIED = 10;
+export const TRIED = 10;
 const size = (x: Units) => (x < ZERO ? -x : x);
 /** On the return that this is about, and not on another one. */
 const isOnIt = (x: AskedSale) =>

@@ -804,6 +804,7 @@ export interface UnclearMonth {
     | 'cancelled'
     /** Bills that a further return can lack. */
     | 'bills'
+    | 'late'
     | ('which22' | 'wrong22');
   vat?: string;
   shown?: string;
@@ -847,7 +848,8 @@ export function unclearMonths(i: VatReturnIssue): UnclearMonth[] | null {
       ...(x.bills?.length && why !== 'bills' ? { hasBills: true } : {}),
     };
     if (why === 'gap') return { ...its, kind: 'gap', record };
-    if (why === 'cancelled' || why === 'bills') return { ...its, kind: why };
+    if (why === 'cancelled' || why === 'bills' || why === 'late')
+      return { ...its, kind: why };
     if (is22)
       return { ...its, kind: wrong ? 'wrong22' : 'which22', asks: '22' };
     const isNote = !!vat?.startsWith('-');

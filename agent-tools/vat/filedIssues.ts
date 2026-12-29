@@ -13,6 +13,8 @@ import {
   Higher,
   isNoDocument,
   LateItem,
+  LaterHas,
+  OpenFigure,
   ROUNDING,
 } from './filedLater';
 import type { Gone, GoneItem, GonePart } from './filedGone';
@@ -315,6 +317,91 @@ const W: Record<string, Words> = {
     vi: 'Pacioli còn câu hỏi nào về các tờ khai thuế GTGT mà bạn chưa trả lời, hoặc còn tờ khai nào ở giữa chưa được ghi nhận? Hãy làm việc đó trước: khi đó Pacioli có thể tự tính số tiền.',
     pl: 'Czy Pacioli pyta o coś w sprawie deklaracji VAT, na co jeszcze nie ma odpowiedzi, albo jakaś deklaracja pomiędzy nie jest zapisana? Zrób to najpierw: wtedy Pacioli może samo obliczyć kwotę.',
   },
+  maybeLate: {
+    en: 'The first return for {period} didn’t agree with the books, and neither did the corrected one when it was recorded. After the first one was recorded, these were entered or cancelled: {documents}. The corrected return may not have all of them. Pacioli can’t tell which of them it has.',
+    vi: 'Tờ khai đầu tiên của kỳ {period} không khớp với sổ kế toán, và tờ khai bổ sung khi được ghi nhận cũng không khớp. Sau khi tờ khai đầu tiên được ghi nhận, có hóa đơn được nhập hoặc bị hủy: {documents}. Tờ khai bổ sung có thể chưa tính đủ các hóa đơn đó. Pacioli không biết tờ khai đó đã tính những hóa đơn nào.',
+    pl: 'Pierwsza deklaracja za {period} nie zgadzała się z księgami a skorygowana w chwili zapisania też się nie zgadzała. Po zapisaniu pierwszej wprowadzono lub anulowano: {documents}. Skorygowana deklaracja może nie uwzględniać ich wszystkich. Pacioli nie wie, które z nich uwzględnia.',
+  },
+  lateEven: {
+    en: 'The last return recorded for {period} has as much VAT to pay as the books. So by the books the tax adds up, but Pacioli can’t tell whether the papers do: one of these may be on no return, or a cancelled one still on one. Compare them with the lists of sales and purchases, and show your accountant if one doesn’t fit.',
+    vi: 'Tờ khai cuối cùng đã ghi nhận của kỳ {period} có số thuế phải nộp bằng với sổ kế toán. Vậy theo sổ kế toán, số thuế đã khớp, nhưng Pacioli không biết từng hóa đơn có khớp hay không: có thể một hóa đơn trong số này chưa có trên tờ khai nào, hoặc một hóa đơn đã hủy vẫn còn trên tờ khai. Hãy đối chiếu với bảng kê bán ra và bảng kê mua vào, và báo kế toán nếu có hóa đơn không khớp.',
+    pl: 'Ostatnia zapisana deklaracja za {period} ma tyle samo VAT do zapłaty co księgi. Według ksiąg podatek się więc zgadza, ale Pacioli nie wie, czy zgadzają się dokumenty: jednego z nich może nie być w żadnej deklaracji, albo anulowany nadal w jakiejś jest. Porównaj je z ewidencjami sprzedaży i zakupów i powiedz księgowemu, jeśli któryś nie pasuje.',
+  },
+  lateEvenLater: {
+    en: 'The last return recorded for {period}, with what later returns have for it in [37] and [38], has as much VAT to pay as the books. So by the books the tax adds up, but Pacioli can’t tell whether the papers do: one of these may be on no return, or a cancelled one still on one. Compare them with the lists of sales and purchases, and show your accountant if one doesn’t fit.',
+    vi: 'Tờ khai cuối cùng đã ghi nhận của kỳ {period}, cùng với phần của kỳ này trong chỉ tiêu [37] và [38] của các tờ khai sau, có số thuế phải nộp bằng với sổ kế toán. Vậy theo sổ kế toán, số thuế đã khớp, nhưng Pacioli không biết từng hóa đơn có khớp hay không: có thể một hóa đơn trong số này chưa có trên tờ khai nào, hoặc một hóa đơn đã hủy vẫn còn trên tờ khai. Hãy đối chiếu với bảng kê bán ra và bảng kê mua vào, và báo kế toán nếu có hóa đơn không khớp.',
+    pl: 'Ostatnia zapisana deklaracja za {period}, razem z tym, co mają za ten okres pola [37] i [38] późniejszych deklaracji, ma tyle samo VAT do zapłaty co księgi. Według ksiąg podatek się więc zgadza, ale Pacioli nie wie, czy zgadzają się dokumenty: jednego z nich może nie być w żadnej deklaracji, albo anulowany nadal w jakiejś jest. Porównaj je z ewidencjami sprzedaży i zakupów i powiedz księgowemu, jeśli któryś nie pasuje.',
+  },
+  lateEvenEnd: {
+    en: 'If they all fit, there is nothing to file, and this notice can stay. Don’t file or record a return only to end it.',
+    vi: 'Nếu tất cả đều khớp, bạn không phải nộp gì thêm, và thông báo này có thể vẫn còn. Đừng nộp hoặc ghi nhận một tờ khai chỉ để thông báo này hết.',
+    pl: 'Jeśli wszystkie pasują, nie trzeba nic składać, a powiadomienie może pozostać. Nie składaj ani nie zapisuj deklaracji tylko po to, żeby zniknęło.',
+  },
+  lateCounted: {
+    en: 'What was entered after that return is named with its own amount as well. It is already counted in the difference above.',
+    vi: 'Hóa đơn được nhập sau tờ khai đó cũng được nêu riêng kèm số tiền. Số tiền đó đã nằm trong phần chênh lệch nêu trên.',
+    pl: 'To, co wprowadzono po tej deklaracji, jest też podane osobno z kwotą. Ta kwota jest już uwzględniona w powyższej różnicy.',
+  },
+  lateBelow: {
+    en: 'What that return lacks on accounts below 33311 is named with its own amount as well. It is already counted in the difference above.',
+    vi: 'Phần còn thiếu trên tờ khai đó ở các tài khoản cấp dưới của 33311 cũng được nêu riêng kèm số tiền. Số tiền đó đã nằm trong phần chênh lệch nêu trên.',
+    pl: 'To, czego w tej deklaracji brakuje z kont poniżej 33311, jest też podane osobno z kwotą. Ta kwota jest już uwzględniona w powyższej różnicy.',
+  },
+  late22: {
+    en: 'That return also has a different figure in [22] than Pacioli shows. That isn’t in the difference above. Show your accountant that, too.',
+    vi: 'Tờ khai đó còn có chỉ tiêu [22] khác với số Pacioli hiển thị. Phần này không nằm trong phần chênh lệch nêu trên. Hãy cho kế toán xem cả phần này.',
+    pl: 'W tej deklaracji pole [22] ma też inną kwotę, niż pokazuje Pacioli. Nie jest ona ujęta w powyższej różnicy. Pokaż to też księgowemu.',
+  },
+  lateOpen: {
+    en: 'The return for {later} has {amount} in {line}, and nobody has said for which period. Answer that first: then Pacioli can say how much is left for {period}.',
+    vi: 'Tờ khai {later} có {amount} ở chỉ tiêu {line}, và chưa ai cho biết số đó là của kỳ nào. Hãy trả lời câu hỏi đó trước: khi đó Pacioli có thể cho biết còn lại bao nhiêu cho kỳ {period}.',
+    pl: 'Deklaracja za {later} ma {amount} w polu {line} i nikt nie powiedział, za który okres. Odpowiedz na to najpierw: wtedy Pacioli może powiedzieć, ile zostało za {period}.',
+  },
+  lessThan: {
+    en: 'So {rest} less VAT was filed than Pacioli shows.',
+    vi: 'Vậy số thuế GTGT đã khai ít hơn số Pacioli hiển thị {rest}.',
+    pl: 'Zadeklarowano więc o {rest} mniej VAT, niż pokazuje Pacioli.',
+  },
+  moreThan: {
+    en: 'So {rest} more VAT was filed than Pacioli shows.',
+    vi: 'Vậy số thuế GTGT đã khai nhiều hơn số Pacioli hiển thị {rest}.',
+    pl: 'Zadeklarowano więc o {rest} więcej VAT, niż pokazuje Pacioli.',
+  },
+  laterHas: {
+    en: '{amount} of it is in {line} of the return for {later}.',
+    vi: 'Trong đó {amount} đã có ở chỉ tiêu {line} của tờ khai {later}.',
+    pl: '{amount} z tego jest w polu {line} deklaracji za {later}.',
+  },
+  laterHasAll: {
+    en: 'Nothing of it is left to correct.',
+    vi: 'Không còn phần nào phải điều chỉnh.',
+    pl: 'Nie zostało nic do skorygowania.',
+  },
+  lessLeft: {
+    en: 'That leaves {rest} less than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Còn lại {rest} ít hơn số Pacioli hiển thị, và không có gì được ghi nhận ở đây cho biết lý do. Nếu có số bị nhập sai, cần sửa bản ghi.',
+    pl: 'Zostaje {rest} mniej, niż pokazuje Pacioli, i nic, co tu zapisano, nie mówi dlaczego. Jeśli jakaś kwota została błędnie wpisana, zapis wymaga poprawy.',
+  },
+  moreLeft: {
+    en: 'That leaves {rest} more than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Còn lại {rest} nhiều hơn số Pacioli hiển thị, và không có gì được ghi nhận ở đây cho biết lý do. Nếu có số bị nhập sai, cần sửa bản ghi.',
+    pl: 'Zostaje {rest} więcej, niż pokazuje Pacioli, i nic, co tu zapisano, nie mówi dlaczego. Jeśli jakaś kwota została błędnie wpisana, zapis wymaga poprawy.',
+  },
+  maybeLateDo: {
+    en: 'Compare the sales, the purchases and their VAT on the corrected return with the totals of the lists of sales and purchases, and show the difference to your accountant before you file the next return.',
+    vi: 'Hãy đối chiếu doanh thu bán ra, giá trị mua vào và thuế GTGT trên tờ khai bổ sung với số tổng của bảng kê bán ra và bảng kê mua vào, rồi đưa phần chênh lệch cho kế toán xem trước khi nộp tờ khai tiếp theo.',
+    pl: 'Porównaj sprzedaż, zakupy i ich VAT w skorygowanej deklaracji z sumami ewidencji sprzedaży i zakupów i pokaż różnicę księgowemu przed złożeniem następnej deklaracji.',
+  },
+  maybeLateRisk: {
+    en: 'If a sale isn’t on the return, or a cancelled bill still is, tax can be missing, and interest runs for each day. If a bill isn’t on it, you may still be able to deduct its VAT. If a cancelled sale is still on it, you may have paid too much tax.',
+    vi: 'Nếu tờ khai thiếu một hóa đơn bán ra, hoặc vẫn còn một hóa đơn mua vào đã hủy, có thể đã nộp thiếu thuế; với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày. Nếu tờ khai thiếu một hóa đơn mua vào, bạn có thể vẫn được khấu trừ thuế của hóa đơn đó. Nếu tờ khai vẫn còn một hóa đơn bán ra đã hủy, có thể đã nộp thừa thuế.',
+    pl: 'Jeśli w deklaracji brakuje sprzedaży albo nadal jest w niej anulowana faktura zakupu, może brakować podatku, a odsetki są naliczane za każdy dzień. Jeśli brakuje faktury zakupu, być może nadal możesz odliczyć jej VAT. Jeśli nadal jest w niej anulowana sprzedaż, podatku mogło zostać zapłacone za dużo.',
+  },
+  maybeLateEnd: {
+    en: 'This notice ends when a further supplementary return for {period} that agrees with the books is recorded, or, if only bills are missing, when a later return has all of their VAT in [38]. Your accountant decides which. Was the corrected return right, and the books weren’t? Then correct the books. There is nothing more to file for this, and the notice can stay. Don’t file or record a return only to end it.',
+    vi: 'Thông báo này hết khi có thêm một tờ khai bổ sung của kỳ {period} khớp với sổ kế toán được ghi nhận, hoặc, nếu chỉ thiếu hóa đơn mua vào, khi một tờ khai sau có toàn bộ thuế GTGT của các hóa đơn đó ở chỉ tiêu [38]. Kế toán quyết định chọn cách nào. Nếu tờ khai bổ sung đã đúng, còn sổ kế toán chưa đúng, hãy sửa sổ kế toán. Khi đó bạn không phải nộp thêm tờ khai nào cho việc này, và thông báo có thể vẫn còn. Đừng nộp hoặc ghi nhận một tờ khai chỉ để thông báo này hết.',
+    pl: 'To powiadomienie zniknie, gdy zostanie zapisana kolejna korekta za {period}, która zgadza się z księgami, albo, jeśli brakuje tylko faktur zakupu, gdy późniejsza deklaracja będzie miała cały ich VAT w polu [38]. O sposobie decyduje księgowy. Czy skorygowana deklaracja była prawidłowa, a księgi nie? Popraw wtedy księgi. Nie trzeba już nic składać w tej sprawie, a powiadomienie może pozostać. Nie składaj ani nie zapisuj deklaracji tylko po to, żeby zniknęło.',
+  },
   unclearPapersBefore: {
     en: 'Up to {period} the books have sales or credit notes on accounts below 33311, such as 33311-01, which older versions of Pacioli left out, and some may have been cancelled since: {documents}. Of returns that early Pacioli keeps only [43], so it can’t tell whether they were on them. Show them to your accountant before you file the next return: too little or too much tax may have been paid, and interest on missing tax runs for each day.',
     vi: 'Đến hết kỳ {period}, sổ kế toán có hóa đơn bán ra hoặc hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, mà các phiên bản cũ của Pacioli đã bỏ sót, có thể có hóa đơn đã bị hủy sau đó: {documents}. Với các tờ khai của thời gian đó, Pacioli chỉ lưu chỉ tiêu [43], nên không biết chúng đã được khai hay chưa. Hãy đưa cho kế toán xem trước khi nộp tờ khai tiếp theo: có thể đã nộp thiếu hoặc nộp thừa thuế; với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày.',
@@ -591,6 +678,43 @@ export interface FiledIssue {
   message: string;
   [more: string]: unknown;
 }
+
+/**
+ * Issue 444: the difference that is left for a period as a whole. A return in
+ * credit has more or less of that, not VAT to pay.
+ */
+const lateLeft = (by: {
+  isLess: boolean;
+  isCredit: boolean;
+  hasLater: boolean;
+}): Words => {
+  const { isLess, isCredit, hasLater } = by;
+  const more = isCredit ? isLess : !isLess;
+  const later = (en: string, vi: string, pl: string) =>
+    hasLater ? { en, vi, pl } : { en: '', vi: '', pl: '' };
+  const its = later(
+    ', with what later returns have for it in [37] and [38],',
+    ', cùng với phần của kỳ này trong chỉ tiêu [37] và [38] của các tờ khai sau,',
+    ', razem z tym, co mają za ten okres pola [37] i [38] późniejszych deklaracji,'
+  );
+  return {
+    en: `The last return recorded for {period}${its.en} has {amount} ${
+      more ? 'more' : 'less'
+    } ${
+      isCredit ? 'credit' : 'VAT to pay'
+    } than the books. Compare it with the lists of sales and purchases before you file anything, and show your accountant the difference.`,
+    vi: `Tờ khai cuối cùng đã ghi nhận của kỳ {period}${its.vi} có số thuế ${
+      isCredit ? 'còn được khấu trừ' : 'phải nộp'
+    } ${
+      more ? 'nhiều' : 'ít'
+    } hơn sổ kế toán {amount}. Hãy đối chiếu với bảng kê bán ra và bảng kê mua vào trước khi nộp bất cứ tờ khai nào, và đưa phần chênh lệch cho kế toán xem.`,
+    pl: `Ostatnia zapisana deklaracja za {period}${its.pl} ma ${
+      isCredit ? 'nadwyżkę' : 'VAT do zapłaty'
+    } o {amount} ${
+      more ? (isCredit ? 'większą' : 'większy') : isCredit ? 'mniejszą' : 'mniejszy'
+    } niż w księgach. Zanim cokolwiek złożysz, porównaj ją z ewidencjami sprzedaży i zakupów i pokaż różnicę księgowemu.`,
+  };
+};
 
 const said = (
   words: Words,
@@ -1304,6 +1428,8 @@ export function higherIssues(
         : openSaid([{ line, period, amount }]);
       return [
         { ...first, apart: true as const },
+        // With what is gone it stands after that.
+        ...(beside || parts.length ? [] : [said(GONE.say, {})]),
         ...(once ? [said(HIGHER.can, {})] : []),
         ...goneWords(parts),
         ...(parts.length ? [said(GONE.say, {})] : []),
@@ -1395,6 +1521,48 @@ export function unclearIssues({
             : [said(W.unclearBillsEnd, {})]),
         ]
       : [];
+  /** The month's difference, or what stands in its way; else what to compare. */
+  const lateSaid = ({ period, late }: UnclearVat): Said[] => {
+    const ends = [
+      said(W.maybeLateRisk, {}),
+      said(W.maybeLateEnd, { period }),
+    ];
+    if (late?.open.length)
+      return [
+        ...late.open.map(({ period: later, line, amount }) =>
+          said(W.lateOpen, { period, later, line: `[${line}]` }, { amount })
+        ),
+        said(W.maybeLateDo, {}),
+        ...ends,
+      ];
+    const left = late?.left ?? null;
+    if (!late || left === null) return [said(W.maybeLateDo, {}), ...ends];
+    const hasLater = late.later !== ZERO;
+    const isLess = left > ZERO;
+    const { isCredit } = late;
+    const isCounted = late.isCounted || !!late.hasBelow;
+    const counted = [
+      ...(late.isCounted ? [said(W.lateCounted, {})] : []),
+      ...(late.hasBelow ? [said(W.lateBelow, {})] : []),
+      ...(late.has22 ? [said(W.late22, {})] : []),
+    ];
+    // The tax adds up: only the papers need a look, or what has an amount.
+    if (size(left) < ROUNDING)
+      return [
+        said(hasLater ? W.lateEvenLater : W.lateEven, { period }),
+        ...counted,
+        ...(isCounted || late.has22 ? [] : [said(W.lateEvenEnd, {})]),
+      ];
+    return [
+      said(
+        lateLeft({ isLess, isCredit, hasLater }),
+        { period },
+        { amount: size(left) }
+      ),
+      ...counted,
+      ...ends,
+    ];
+  };
   const vatSaid = (x: UnclearVat): Said[] => {
     const { period, vat = ZERO, documents, record = '', why } = x;
     if (why === 'bills') return [];
@@ -1407,6 +1575,11 @@ export function unclearIssues({
         }),
         ...billsSaid(x),
         said(W.unclearStays, {}),
+      ];
+    if (why === 'late')
+      return [
+        said(W.maybeLate, { period, documents: someNames(documents ?? []) }),
+        ...lateSaid(x),
       ];
     if (why === 'gap') return [said(W.unclearGap, { period, record })];
     const one = (sale: Words, note: Words) =>
@@ -1465,8 +1638,11 @@ export function unclearIssues({
               ])
             ),
             {
-              periods: all.map(({ vat, ...x }) => ({
+              periods: all.map(({ vat, late, ...x }) => ({
                 ...x,
+                ...(late && late.left !== null && !late.open.length
+                  ? { left: money(late.left) }
+                  : {}),
                 ...(vat === undefined ? {} : { vat: money(vat) }),
               })),
             }
@@ -1615,13 +1791,43 @@ function differenceSaid(
   rest: Units,
   isAll: boolean,
   named: NamedVat[],
-  below: FiledBelow | null
+  below: FiledBelow | null,
+  by?: LaterHas & { period: string }
 ): Said[] {
   const size = (n: Units) => (n < ZERO ? -n : n);
+  /** Issue 444: what later returns have of it, or may have. */
+  const withLater = (rest: Units): Said[] | null => {
+    const isLess = rest < ZERO;
+    const fits = (x: OpenFigure) => x.line === (isLess ? '37' : '38');
+    const had = by?.had.filter(fits) ?? [];
+    const open = by?.open.filter(fits) ?? [];
+    if (!by || !(had.length || open.length)) return null;
+    const sum = had.reduce((n, x) => n + x.amount, ZERO);
+    const left = isLess ? rest + sum : rest - sum;
+    return [
+      said(isLess ? W.lessThan : W.moreThan, {}, { rest: size(rest) }),
+      ...had.map(({ period: later, line, amount }) =>
+        said(W.laterHas, { later, line: `[${line}]` }, { amount })
+      ),
+      ...(size(left) < ROUNDING
+        ? by.isChanged
+          ? []
+          : [said(W.laterHasAll, {})]
+        : open.length
+        ? open.map(({ period: later, line, amount }) =>
+            said(
+              W.lateOpen,
+              { period: by.period, later, line: `[${line}]` },
+              { amount }
+            )
+          )
+        : [said(left < ZERO ? W.lessLeft : W.moreLeft, {}, { rest: size(left) })]),
+    ];
+  };
   const unknown = (rest: Units) =>
     rest === ZERO
       ? []
-      : [
+      : withLater(rest) ?? [
           said(
             rest < ZERO
               ? isAll
@@ -1661,7 +1867,9 @@ export function differsIssue(
   /** What of it is VAT that was named and not counted (filedNamed.ts). */
   named: NamedVat[] = [],
   /** What it has of the VAT below 33311 (filedBelow.ts). */
-  below: FiledBelow | null = null
+  below: FiledBelow | null = null,
+  /** What later returns have of it (issue 444). */
+  later?: LaterHas
 ): FiledIssue[] {
   // All of it is this return's own: FILED_LATER says it, with what to do.
   if (below?.isCounted && below.rule === 'without' && !below.unexplained)
@@ -1732,7 +1940,10 @@ export function differsIssue(
                 ? [said(W.thatIsAll, {}, {})]
                 : []),
             ]),
-        ...differenceSaid(rest, imports === ZERO, named, below),
+        ...differenceSaid(
+          ...([rest, imports === ZERO, named, below] as const),
+          later && { ...later, period }
+        ),
       ],
       more
     ),
