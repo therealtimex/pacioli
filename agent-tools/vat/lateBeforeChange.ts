@@ -34,6 +34,8 @@ export interface LateBeforeChange {
   documents: string[];
   /** Of what is named for the period; not said where a part isn't sure. */
   vat?: Units;
+  /** The period whose page asks what a late bill's VAT was for. */
+  asksOn?: string;
 }
 
 /** A bill for [38] or a sale for [37]; a note goes the other way. */
@@ -114,11 +116,16 @@ export async function withBeforeChange(
     accounts: Set<string>;
     /** Contractors, whose own VAT has sentences of its own. */
     not: Set<string>;
+    /** The first open period after this one that is over, if there is one. */
+    nextOpen: (period: string) => string | undefined;
   }
 ): Promise<FiledLater[]> {
   const out: FiledLater[] = [];
   for (const x of later) {
-    const beforeChange = await ofPeriod(fyo, x, about);
+    const asksOn = about.nextOpen(x.period);
+    const beforeChange = (await ofPeriod(fyo, x, about)).map((b) =>
+      b.way === 'favour' && asksOn ? { ...b, asksOn } : b
+    );
     out.push(beforeChange.length ? { ...x, beforeChange } : x);
   }
   return out;

@@ -12,6 +12,7 @@ import { laterIssues } from '../vat/filedIssues';
 import type { FiledLater } from '../vat/filedLater';
 import type { Any, Company } from './vatCompany287';
 import { closeAll, make, PI, TOKEN } from './vatCompany287';
+import { vatFiledPage } from '../vat/setVatFiled';
 import { file } from './vatFiled403';
 import { at } from './vatReturnMoment';
 
@@ -93,6 +94,12 @@ const CASES: Case[] = [
     ...{ name: 'a sale, tax too high', books: 1, filed: 1.3 },
     ...{ late: { vat: 0.4, way: 'against' }, line: null },
     ...{ ends: 'which return is to be corrected', isInterest: true },
+  },
+  {
+    // With it all is right, without it 0.4 less is to pay.
+    ...{ name: 'a sale that the return had already', books: 1, filed: 1.4 },
+    ...{ late: { vat: 0.4, way: 'against' }, line: null },
+    ...{ ends: 'which return is to be corrected', isInterest: false },
   },
 ];
 
@@ -222,6 +229,24 @@ test('454 beside 336: two papers, each page, and the answer', async (t) => {
       t.ok(words.includes(DEPENDS), `${where}: and why`);
   }
   t.ok(both.words.includes(DEPENDS), 'November says it');
+  // Issue 455: the page that it sends the owner to does ask it.
+  const CHOOSE = 'be deducted” for these bills on the ';
+  const asks = (period: string, day: string) =>
+    at(day, async () => {
+      const page = (await vatFiledPage(c.fyo, period)) as Any;
+      return JSON.stringify(page.now?.canBe ?? '').includes(paper);
+    });
+  for (const words of [both.words, own.words])
+    t.ok(words.includes(`${CHOOSE}page of the VAT return for 2026-11,`), words);
+  t.ok(await asks('2026-11', DEC_15), 'November’s page asks it');
+  t.notOk(await asks('2026-10', DEC_15), 'October’s own doesn’t');
+  const early = await at(NOV_25, () =>
+    c.read('get_vat_return', { period: '2026-10' })
+  );
+  t.ok(
+    JSON.stringify(early.issues).includes(`${CHOOSE}VAT return page, and`),
+    'none asks it yet'
+  );
 
   const r = (await at(DEC_15, () =>
     handleApprovalsRequest(
@@ -251,6 +276,31 @@ test('454 beside 336: two papers, each page, and the answer', async (t) => {
   t.ok(/Counting it, 100000\.00 more VAT is to pay/.test(after.words));
   t.ok(/interest runs for each day/.test(after.words), 'with interest');
   t.notOk(after.words.includes(DEPENDS), 'and nothing depends on it');
+  // With November recorded, December's page is the next that asks.
+  await at(DEC_15, async () => {
+    const filed = { '37': 0, '38': 0, '40': 0, '43': 0.9 };
+    const more = { filedOn: '2026-12-15' };
+    const { status } = await file(c as Any, '2026-11', filed, more);
+    t.equal(status, 200);
+  });
+  const third = await at('2026-12-20T03:00:00.000Z', () =>
+    bill(c, '2026-10-07', 0.1, '2026-09-27')
+  );
+  const JAN_5 = '2027-01-05T03:00:00.000Z';
+  const r5 = await at(JAN_5, () =>
+    c.read('get_vat_return', { period: '2026-10' })
+  );
+  t.ok(
+    JSON.stringify(r5.issues).includes(
+      `${CHOOSE}page of the VAT return for 2026-12,`
+    ),
+    'December is named'
+  );
+  const december = await at(
+    JAN_5,
+    async () => (await vatFiledPage(c.fyo, '2026-12')) as Any
+  );
+  t.ok(JSON.stringify(december.now?.canBe ?? '').includes(third), 'and asks');
 });
 
 test('454 beside 336: how much of it is from before isn’t known', (t) => {
@@ -277,6 +327,7 @@ test('454 beside 336: how much of it is from before isn’t known', (t) => {
   t.notOk(/interest runs/.test(month(600)), 'known: 300 less in any case');
   t.ok(/interest runs/.test(month()), 'not known: said, to be safe');
   t.ok(/Compare the return filed last/.test(month()));
+  t.ok(/interest runs/.test(month(200, null)), 'also for a small part');
   const none = month(600, null);
   t.ok(/interest runs/.test(none), 'a further return changed [43]: said too');
   t.notOk(none.includes(DEPENDS), 'there is no total there anyway');

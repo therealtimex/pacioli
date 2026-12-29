@@ -3695,6 +3695,12 @@ export const getVatReturnTool: ReadTool & {
         carIn37(inForce(carHistory), key)
       );
     };
+    const nextOpen = (period: string) =>
+      periodsBefore(periodStart(companyTodaySync(fyo)), periodStart).find(
+        (x) =>
+          x.from > vatPeriod(period).toDate &&
+          !filed.all.some((f) => f.to >= x.from && f.from <= x.to)
+      )?.key;
     const later =
       chained && !ownRecord
         ? await withBeforeChange(
@@ -3702,7 +3708,7 @@ export const getVatReturnTool: ReadTool & {
             await filedLater(fyo, filed, p.fromDate, vatBooks, (x) =>
               returnNow(ctx, x.period)
             ),
-            { accounts: new Set(inputs), not: inUse.parties }
+            { accounts: new Set(inputs), not: inUse.parties, nextOpen }
           )
         : [];
     // Issue 403: what a figure without an answer can have had, gone since.
@@ -3864,6 +3870,7 @@ export const getVatReturnTool: ReadTool & {
           await withBeforeChange(fyo, [sinceOwn], {
             accounts: new Set(inputs),
             not: inUse.parties,
+            nextOpen,
           })
         )
       );

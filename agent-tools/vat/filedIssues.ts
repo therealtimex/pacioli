@@ -1311,6 +1311,12 @@ export const BEFORE_CHANGE = {
     vi: 'Nếu kế toán cho biết số thuế này không được khấu trừ, cần làm hai việc: chọn “Thuế GTGT này không được khấu trừ” cho các hóa đơn này trên trang tờ khai thuế GTGT, và hỏi kế toán hạch toán số thuế này vào đâu.',
     pl: 'Jeśli powie, że nie można go odliczyć, trzeba zrobić dwie rzeczy: wybrać „Tego VAT nie można odliczyć” przy tych fakturach na stronie deklaracji VAT i zapytać, gdzie ująć go w księgach.',
   },
+  /** The month's own page doesn't list the bills, and the next open one does. */
+  twoStepsOn: {
+    en: 'If they say that it can’t be deducted, two things are to do: choose “Its VAT can’t be deducted” for these bills on the page of the VAT return for {next}, and ask them where it goes in the books.',
+    vi: 'Nếu kế toán cho biết số thuế này không được khấu trừ, cần làm hai việc: chọn “Thuế GTGT này không được khấu trừ” cho các hóa đơn này trên trang tờ khai thuế GTGT kỳ {next}, và hỏi kế toán hạch toán số thuế này vào đâu.',
+    pl: 'Jeśli powie, że nie można go odliczyć, trzeba zrobić dwie rzeczy: wybrać „Tego VAT nie można odliczyć” przy tych fakturach na stronie deklaracji VAT za {next} i zapytać, gdzie ująć go w księgach.',
+  },
   /** By itself: an owner's page leaves out sentences with account numbers. */
   on1331: {
     en: 'If an entry has taken it off 1331 already, only the first of the two is left to do.',
@@ -1324,7 +1330,7 @@ export const BEFORE_CHANGE = {
   },
 };
 function beforeChangeSaid(
-  { way, since, documents, vat }: LateBeforeChange,
+  { way, since, documents, vat, asksOn }: LateBeforeChange,
   period: string,
   /** The line that the sentence before it names, if it names one. */
   line: NamedLine | null
@@ -1344,7 +1350,9 @@ function beforeChangeSaid(
           line
             ? said(BEFORE_CHANGE.onLine, { line })
             : said(BEFORE_CHANGE.onNone, {}),
-          said(BEFORE_CHANGE.twoSteps, {}),
+          asksOn
+            ? said(BEFORE_CHANGE.twoStepsOn, { next: asksOn })
+            : said(BEFORE_CHANGE.twoSteps, {}),
           said(BEFORE_CHANGE.on1331, {}),
         ]),
   ];
@@ -1603,9 +1611,9 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         documents: x.documents,
         ...(x.beforeChange
           ? {
-              beforeChange: x.beforeChange.map(({ vat, ...b }) => ({
-                ...b,
-                ...(vat === undefined ? {} : { vat: money(vat) }),
+              beforeChange: x.beforeChange.map((b) => ({
+                ...{ way: b.way, since: b.since, documents: b.documents },
+                ...(b.vat === undefined ? {} : { vat: money(b.vat) }),
               })),
             }
           : {}),
