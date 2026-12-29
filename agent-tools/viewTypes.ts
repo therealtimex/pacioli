@@ -5921,6 +5921,8 @@ export interface SalesAcrossPeriods {
   beforeDirect?: SalesAcross;
   /** The same as a question: nobody said when these were delivered. */
   maybeBeforeDirect?: SalesAcross & { since: string };
+  /** Not asked: the agent gave a day (`delivered`) after the change. */
+  saidAfterDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
   /** Delivered while VAT was on revenue, invoiced in the period. */
   beforeDeduction?: SalesAcross;

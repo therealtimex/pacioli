@@ -586,6 +586,7 @@ test('397: the paper and the file say how many notices the page has', async (t) 
     // Issue 336.
     ['beforeDirect', { salesAcross: { beforeDirect: SOLD } as Any }],
     ['maybeBeforeDirect', { salesAcross: { maybeBeforeDirect: SOLD } as Any }],
+    ['saidAfterDirect', { salesAcross: { saidAfterDirect: SOLD } as Any }],
     ['beforeDeduction', { salesAcross: { beforeDeduction: SOLD } as Any }],
     ['notInvoiced', { salesAcross: { notInvoiced: LEFT } as Any }],
     ['changes', { changes: {} as Any }],

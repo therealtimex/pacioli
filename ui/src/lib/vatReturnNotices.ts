@@ -208,6 +208,7 @@ export function vatReturnNotices(r: VatReturn): string[] {
     ...(vatCutLeft(r).length ? ['vatCut'] : []),
     ...(r.salesAcross?.beforeDirect ? ['beforeDirect'] : []),
     ...(r.salesAcross?.maybeBeforeDirect ? ['maybeBeforeDirect'] : []),
+    ...(r.salesAcross?.saidAfterDirect ? ['saidAfterDirect'] : []),
     ...(r.salesAcross?.invoicedLater ? ['invoicedLater'] : []),
     ...(r.salesAcross?.deliveredEarlier ? ['deliveredEarlier'] : []),
     ...(r.salesAcross?.beforeDeduction ? ['beforeDeduction'] : []),

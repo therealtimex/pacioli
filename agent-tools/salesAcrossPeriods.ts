@@ -17,6 +17,7 @@
  *   less than 1% of goods that aren't counted in pieces is rounding (`small`).
  * - Around a change to or from the direct method (issue 336) the other return
  *   isn't there: `beforeDirect`, `maybeBeforeDirect` and `beforeDeduction`.
+ *   A sale delivered in parts is cut at each change: each part by its own day.
  *
  * The day is a posted shipment's, else the one stated on the line
  * (deliveryDay.ts `saleDay`), at any rate. A day is stated only
@@ -30,6 +31,7 @@ import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { taxRowShares } from 'models/baseModels/Invoice/vatInCost';
 import {
+  methodChangeDays,
   onRevenueSince,
   outputVatTaxes,
   paidAnotherWay,
@@ -45,6 +47,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
+import { statedDay } from './vatCutLeft';
 import { outputVatAccounts, vatOnSale } from './vatOnDirectSale';
 import type {
   GoodsNotInvoiced,
@@ -249,6 +252,107 @@ async function shippedFrom(
   };
 }
 
+type Sums = { vat: number; net: number; units: number };
+interface Delivered {
+  vat: Money;
+  net: Money;
+  day: string;
+  /** All that the document has with VAT, by item. */
+  items: Map<string, Sums>;
+}
+
+/**
+ * What of the VAT and the net delivered from `from` to `to` is left when `left`
+ * of the sale's VAT is, 0 to 1. A credit comes off the deliveries that the
+ * goods came back from, as far as a posted return names its shipment; the rest
+ * of it off everything alike.
+ */
+async function leftOfPart(
+  doc: Doc,
+  { vat, net, items }: Delivered,
+  left: number,
+  from: string | null,
+  to: string
+): Promise<{ vat: number; net: number }> {
+  const alike = { vat: left, net: left };
+  if (left >= 1 || doc.schemaName !== SalesInvoice) return alike;
+  const { fyo } = doc;
+  const invoiced = storedCalendarDate(doc.date as string) ?? '';
+  const orders = ((doc.items ?? []) as Doc[]).map((r) => text(r.orderItem));
+  const sent = [
+    ...(await inParts(fyo, Shipment, SHIPMENT, 'name', [
+      text(doc.backReference),
+      ...parentsOf(
+        await inParts(fyo, ShipmentItem, ['parent'], 'orderItem', orders)
+      ),
+    ])),
+    ...(await inParts(fyo, Shipment, SHIPMENT, 'backReference', [
+      text(doc.name),
+    ])),
+  ].filter((r) => isLive(r) && !r.returnAgainst);
+  const days = new Map(sent.map((r) => [text(r.name), dayOf(r)]));
+  const sentBack = await inParts(
+    fyo,
+    Shipment,
+    SHIPMENT,
+    'returnAgainst',
+    days.keys()
+  );
+  // Made for the credit note of another invoice of the order.
+  const others = new Set(
+    (
+      await inParts(
+        fyo,
+        SalesInvoice,
+        INVOICE,
+        'name',
+        sentBack.map((r) => text(r.backReference))
+      )
+    )
+      .filter((r) => r.returnAgainst && r.returnAgainst !== doc.name)
+      .map((r) => text(r.name))
+  );
+  // What came back before the invoice isn't on it.
+  const returns = new Map(
+    sentBack
+      .filter(
+        (r) =>
+          isLive(r) &&
+          dayOf(r) >= invoiced &&
+          !others.has(text(r.backReference))
+      )
+      .map((r) => [text(r.name), days.get(text(r.returnAgainst)) ?? ''])
+  );
+  const back = { all: { vat: 0, net: 0 }, here: { vat: 0, net: 0 } };
+  for (const r of await inParts(
+    fyo,
+    ShipmentItem,
+    LINE,
+    'parent',
+    returns.keys()
+  )) {
+    const its = items.get(text(r.item));
+    if (!its?.units) continue;
+    const day = returns.get(text(r.parent)) ?? '';
+    const part = Math.abs(Number(r.quantity ?? 0)) / its.units;
+    for (const of of ['vat', 'net'] as const) {
+      back.all[of] += its[of] * part;
+      if (day <= to && (!from || day >= from)) back.here[of] += its[of] * part;
+    }
+  }
+  if (!back.all.vat) return alike;
+  const share = (of: 'vat' | 'net', here: number) => {
+    const all = [...items.values()].reduce((n, x) => n + x[of], 0);
+    const credit = all * (1 - left);
+    const known = Math.min(credit, back.all[of]);
+    const own = back.all[of] ? (back.here[of] * known) / back.all[of] : 0;
+    const others = all - known;
+    const kept = others > 0 ? 1 - (credit - known) / others : 0;
+    return here ? Math.max(0, ((here - own) * kept) / here) : 0;
+  };
+  return { vat: share('vat', vat.float), net: share('net', net.float) };
+}
+
 /**
  * The part of a sale's VAT delivered from `from` (null: from the beginning)
  * to `to`, in the books' currency, and the last such day. The same of a bill,
@@ -259,7 +363,7 @@ export async function deliveredVat(
   accounts: Set<string>,
   from: string | null,
   to: string
-): Promise<{ vat: Money; net: Money; day: string } | null> {
+): Promise<Delivered | null> {
   const { fyo } = doc;
   const rows = new Set(
     ((doc.taxes ?? []) as Doc[]).flatMap((r, i) =>
@@ -275,6 +379,7 @@ export async function deliveredVat(
   let vat = fyo.pesa(0);
   let net = fyo.pesa(0);
   let last = '';
+  const items: Delivered['items'] = new Map();
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const share = shares?.get(i);
     const quantity = Number(row.quantity ?? 0);
@@ -283,6 +388,13 @@ export async function deliveredVat(
     const days =
       own(text(row.item), quantity) ?? (await shipmentDays(fyo, doc, row));
     if (!share || share.isZero()) continue;
+    const lineNet = posted[i].mul(rate);
+    const its = items.get(text(row.item)) ?? { vat: 0, net: 0, units: 0 };
+    items.set(text(row.item), {
+      vat: its.vat + share.float,
+      net: its.net + lineNet.float,
+      units: its.units + quantity,
+    });
     const stated = deliveredOnOf(row.description);
     let part = 0;
     let day = '';
@@ -295,10 +407,10 @@ export async function deliveredVat(
     }
     if (part <= 0) continue;
     vat = vat.add(share.mul(part / quantity));
-    net = net.add(posted[i].mul(rate).mul(part / quantity));
+    net = net.add(lineNet.mul(part / quantity));
     if (day > last) last = day;
   }
-  return vat.isZero() ? null : { vat, net, day: last };
+  return vat.isZero() ? null : { vat, net, day: last, items };
 }
 
 export async function acrossOf(
@@ -319,21 +431,21 @@ export async function acrossOf(
     const name = text(r.name);
     const factor = left.get(name) ?? 1;
     if (factor <= 0) continue;
-    const its = await deliveredVat(
-      await fyo.doc.getDoc(schemaName, name),
-      accounts,
-      from,
-      to
-    );
+    const doc = await fyo.doc.getDoc(schemaName, name);
+    const its = await deliveredVat(doc, accounts, from, to);
     if (!its) continue;
-    const vat = roundHalfAwayFromZero(its.vat.mul(factor), decimals);
+    const rest = await leftOfPart(doc, its, factor, from, to);
+    const vat = roundHalfAwayFromZero(its.vat.mul(rest.vat), decimals);
+    if (vat.isZero()) continue;
     found.push({
       name,
       party: text(r.party),
       invoiceDate: dayOf(r),
       delivered: its.day,
       vat: moneyToString(vat),
-      net: moneyToString(roundHalfAwayFromZero(its.net.mul(factor), decimals)),
+      net: moneyToString(
+        roundHalfAwayFromZero(its.net.mul(rest.net), decimals)
+      ),
     });
   }
   return found;
@@ -362,23 +474,75 @@ export function listOf(
   };
 }
 
+/** Sales to look at, and the days of delivery that count. */
+interface Asked {
+  sales: Row[];
+  from: string | null;
+  to: string;
+}
+type Way = 'usual' | 'owed' | 'askMethod' | 'notOwed';
+
 /**
  * Issue 336: those whose VAT goes another way on the two days, apart: `owed`
- * for delivered while the company deducted, `askMethod` for the other way.
+ * for delivered while the company deducted, `askMethod` for the other way,
+ * `notOwed` for a percentage of revenue on both. A sale delivered in parts
+ * goes by the day of each part.
  */
-async function byMethod(fyo: Fyo, found: SaleAcross[]) {
-  const out = {
-    usual: [] as SaleAcross[],
-    owed: [] as SaleAcross[],
-    askMethod: [] as SaleAcross[],
+async function byMethod(fyo: Fyo, { sales, from, to }: Asked) {
+  const out: Record<Way, SaleAcross[]> = {
+    usual: [],
+    owed: [],
+    askMethod: [],
+    notOwed: [],
   };
-  for (const x of found) {
-    const vat = (await paidAnotherWay(fyo, x.delivered, x.invoiceDate))
-      ? await saleVatOn(fyo, x.delivered, x.invoiceDate)
-      : 'usual';
-    out[vat === 'owed' || vat === 'askMethod' ? vat : 'usual'].push(x);
+  const cuts = (await methodChangeDays(fyo)).filter(
+    (day) => day > (from ?? '') && day <= to
+  );
+  const rows = new Map(sales.map((r) => [text(r.name), r]));
+  const spans = [from, ...cuts].map((first, i) => ({
+    first,
+    last: cuts[i] ? dayBefore(cuts[i]) : to,
+  }));
+  for (const whole of await acrossOf(fyo, sales, from, to)) {
+    const row = rows.get(whole.name);
+    const parts = new Map<Way, SaleAcross[]>();
+    for (const { first, last } of cuts.length ? spans : []) {
+      const [x] = await acrossOf(fyo, row ? [row] : [], first, last);
+      if (!x) continue;
+      const way = await wayOf(fyo, x);
+      parts.set(way, [...(parts.get(way) ?? []), x]);
+    }
+    if (!parts.size) {
+      out[await wayOf(fyo, whole)].push(whole);
+      continue;
+    }
+    // The last part is the whole less the others: no dong is lost.
+    const rest = { vat: fyo.pesa(whole.vat), net: fyo.pesa(whole.net) };
+    const all = [...parts];
+    for (const [i, [way, its]] of all.entries()) {
+      const own = (of: 'vat' | 'net') => {
+        if (i === all.length - 1) return moneyToString(rest[of]);
+        const sum = its.reduce((a, x) => a.add(x[of]), fyo.pesa(0));
+        rest[of] = rest[of].sub(sum);
+        return moneyToString(sum);
+      };
+      out[way].push({
+        ...whole,
+        delivered: its[its.length - 1].delivered,
+        ...{ vat: own('vat'), net: own('net') },
+      });
+    }
   }
   return out;
+}
+
+async function wayOf(fyo: Fyo, x: SaleAcross): Promise<Way> {
+  const vat = await saleVatOn(fyo, x.delivered, x.invoiceDate);
+  if (vat === 'askMethod' || vat === 'notOwed') return vat;
+  return vat === 'owed' &&
+    (await paidAnotherWay(fyo, x.delivered, x.invoiceDate))
+    ? vat
+    : 'usual';
 }
 
 /** How long after the change a sale is asked about, in days. */
@@ -391,7 +555,8 @@ export const ASKED_DAYS = 92;
 async function maybeBefore(fyo: Fyo, from: string, to: string) {
   const next = addDays(to, 1);
   const since = await onRevenueSince(fyo, next);
-  if (!since || since.taxpayer || since.day <= from) return null;
+  if (!since || since.taxpayer || since.day <= from)
+    return { asked: null, said: null };
   const sales = await postedIn(
     fyo,
     SalesInvoice,
@@ -402,6 +567,7 @@ async function maybeBefore(fyo: Fyo, from: string, to: string) {
   const accounts = await outputVatAccounts(fyo);
   const left = await leftOf(fyo, sales, accounts);
   const found: SaleAcross[] = [];
+  const said: SaleAcross[] = [];
   for (const r of sales) {
     const name = text(r.name);
     if (r.tillSession || !((left.get(name) ?? 1) > 0)) continue;
@@ -417,17 +583,24 @@ async function maybeBefore(fyo: Fyo, from: string, to: string) {
       moneyToString(
         roundHalfAwayFromZero(m.mul(left.get(name) ?? 1), decimals)
       );
-    found.push({
+    // Kept in the recorded call only, as it changes no VAT: said, not asked.
+    const day = (await statedDay(fyo, name, Infinity)) ?? '';
+    const isAfter = day >= since.day && day <= dayOf(r);
+    (isAfter ? said : found).push({
       name,
       party: text(r.party),
       invoiceDate: dayOf(r),
-      delivered: '',
+      delivered: isAfter ? day : '',
       vat: rest(vat.amount),
       net: rest(net),
     });
   }
-  const list = listOf(fyo, found);
-  return list ? { ...list, since: since.day } : null;
+  const withSince = (x: SalesAcross | null) =>
+    x ? { ...x, since: since.day } : null;
+  return {
+    asked: withSince(listOf(fyo, found)),
+    said: withSince(listOf(fyo, said)),
+  };
 }
 
 const parentsOf = (rows: Row[]) => rows.map((r) => text(r.parent));
@@ -435,7 +608,12 @@ const ordersOf = (rows: Row[]) =>
   rows.map((r) => text(r.orderItem)).filter(Boolean);
 
 /** Delivered from `from` to `to`, and invoiced after it. */
-async function invoicedLater(fyo: Fyo, from: string, to: string, out: Row[]) {
+async function invoicedLater(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  out: Row[]
+): Promise<Asked> {
   const shipped = out.map((r) => text(r.name));
   const lines = await inParts(
     fyo,
@@ -464,7 +642,7 @@ async function invoicedLater(fyo: Fyo, from: string, to: string, out: Row[]) {
       ...out.map((r) => text(r.backReference)),
     ])),
   ].filter((r) => isLive(r) && !r.returnAgainst && dayOf(r) > to);
-  return await acrossOf(fyo, byName(sales), from, to);
+  return { sales: byName(sales), from, to };
 }
 
 /** Units as a person has them, without float noise. */
@@ -475,7 +653,11 @@ const byName = (rows: Row[]) => [
 ];
 
 /** Invoiced from `from` to `to`, and delivered before it. */
-async function deliveredEarlier(fyo: Fyo, from: string, to: string) {
+async function deliveredEarlier(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<Asked> {
   const sales = await postedIn(fyo, SalesInvoice, INVOICE, from, to);
   const names = sales.map((r) => text(r.name));
   const lines = (
@@ -522,17 +704,16 @@ async function deliveredEarlier(fyo: Fyo, from: string, to: string) {
       )
       .map((r) => text(r.parent))
   );
-  return await acrossOf(
-    fyo,
-    sales.filter(
+  return {
+    sales: sales.filter(
       (r) =>
         found.has(text(r.name)) ||
         madeFrom.has(text(r.name)) ||
         before.has(text(r.backReference))
     ),
-    null,
-    dayBefore(from)
-  );
+    from: null,
+    to: dayBefore(from),
+  };
 }
 
 type Line = { of: string; item: string; order: string; quantity: number };
@@ -1126,6 +1307,14 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
         'invoiceDate'
       )}. Ask the Human for the day. Delivered before the change: as we read the law, their VAT belongs on the return for that day, so the Human asks the accountant before this is filed. Otherwise they have no VAT line: see get_sales_vat_check.`
     );
+  for (const s of x.saidAfterDirect?.sales ?? [])
+    out.push(
+      `${s.name}: you gave ${dmy(
+        s.delivered
+      )} as the day of delivery, after the change to the direct method on ${dmy(
+        x.saidAfterDirect!.since
+      )}. If that is right, there is nothing to do.`
+    );
   if (x.beforeDeduction)
     out.push(
       `Delivered before the change from the direct method, and invoiced in this period: ${salesNames(
@@ -1206,11 +1395,18 @@ export async function salesAcrossPeriods(
     fyo,
     await deliveredEarlier(fyo, fromDate, toDate)
   );
+  const maybe = await maybeBefore(fyo, fromDate, toDate);
   const lists = {
+    // On revenue on both days (`notOwed`): on no return of this form.
     invoicedLater: listOf(fyo, [...later.usual, ...later.askMethod]),
     beforeDirect: listOf(fyo, later.owed),
-    maybeBeforeDirect: await maybeBefore(fyo, fromDate, toDate),
-    deliveredEarlier: listOf(fyo, [...earlier.usual, ...earlier.owed]),
+    maybeBeforeDirect: maybe.asked,
+    saidAfterDirect: maybe.said,
+    deliveredEarlier: listOf(fyo, [
+      ...earlier.usual,
+      ...earlier.owed,
+      ...earlier.notOwed,
+    ]),
     beforeDeduction: listOf(fyo, earlier.askMethod),
     notInvoiced: await notInvoiced(fyo, out),
   };

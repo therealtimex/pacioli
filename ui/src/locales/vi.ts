@@ -1486,6 +1486,10 @@ export default language({
       'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {count} hóa đơn, tổng cộng {net} và thuế GTGT {vat}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
     'vatReturn.beforeDirectWhy':
       'Theo cách chúng tôi hiểu luật, các hóa đơn này thuộc tờ khai này: các chỉ tiêu theo thuế suất của chúng sẽ tăng thêm các số tiền đó, kéo theo số thuế ở chỉ tiêu [40] tăng, hoặc số còn được khấu trừ ở chỉ tiêu [43] giảm. Không tờ khai 01/GTGT nào khác có chúng. Nếu đã nộp tờ khai này, hãy hỏi về tờ khai bổ sung. Nếu kế toán đưa chúng vào tờ khai này thì không được đưa vào tờ khai 04/GTGT nữa, nếu không sẽ bị tính thuế hai lần.',
+    'vatReturn.saidAfterDirect':
+      'Trợ lý của bạn đã cho biết ngày giao hàng sau khi chuyển sang phương pháp trực tiếp ngày {since}: {names}. Nếu đúng, không cần làm gì.',
+    'vatReturn.saidAfterDirectMany':
+      'Trợ lý của bạn đã cho biết ngày giao hàng sau khi chuyển sang phương pháp trực tiếp ngày {since} cho {count} hóa đơn. Nếu các ngày đó đúng, không cần làm gì.',
     'vatReturn.maybeBeforeDirect':
       'Có hóa đơn nào sau đây được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? {names}. Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
     'vatReturn.maybeBeforeDirectMany':

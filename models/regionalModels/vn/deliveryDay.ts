@@ -93,6 +93,16 @@ export async function saleVatOn(
   return then ? 'askMethod' : 'owed';
 }
 
+/** The days from which VAT may be paid another way, the first one first. */
+export async function methodChangeDays(fyo: Fyo): Promise<string[]> {
+  const days = [
+    ...(await vatMethodHistory(fyo)).map((r) => r.effectiveFrom),
+    ...(await organizationTypeHistory(fyo)).map((r) => r.effectiveFrom),
+    ...(await microTaxGroupHistory(fyo)).map((r) => r.appliesFrom),
+  ];
+  return [...new Set(days)].sort();
+}
+
 /** How long after a change an invoice for goods delivered before it may come. */
 const STILL_INVOICED_DAYS = 366;
 
@@ -115,12 +125,10 @@ export async function onRevenueSince(
   const from = new Date(`${date}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - STILL_INVOICED_DAYS);
   const oldest = from.toISOString().slice(0, 10);
-  const changes = [
-    ...(await vatMethodHistory(fyo)).map((r) => r.effectiveFrom),
-    ...(await organizationTypeHistory(fyo)).map((r) => r.effectiveFrom),
-    ...(await microTaxGroupHistory(fyo)).map((r) => r.appliesFrom),
-  ].filter((day) => day <= date && day >= oldest);
-  for (const day of [...new Set(changes)].sort().reverse()) {
+  const changes = (await methodChangeDays(fyo)).filter(
+    (day) => day <= date && day >= oldest
+  );
+  for (const day of changes.reverse()) {
     const before = dayBefore(day);
     if (await onRevenue(fyo, before)) continue;
     if (day <= (await booksFromDay(fyo))) return null;
