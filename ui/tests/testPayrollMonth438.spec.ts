@@ -12,10 +12,19 @@ import { renderToString } from '@vue/server-renderer';
 import {
   BOTH_WAYS,
   BY_OLDER_RULES,
+  DAY_MISSING,
   HAS_ONE,
+  ONE_RUN,
+  PAID_TOGETHER,
+  TOLD,
+  TOLD_OTHERWISE,
 } from '../gallery/sample/payrollMonth';
 import { translate } from '../src/lib/i18n';
-import { payrollOlder } from '../src/lib/payrollMonth';
+import {
+  payrollOlder,
+  payrollTogether,
+  payrollTold,
+} from '../src/lib/payrollMonth';
 import { ledgerChecks } from '../src/lib/pitReturn';
 import { LANGS } from '../src/locales';
 import { loadSfc } from './sfc';
@@ -44,8 +53,71 @@ test('438: the month has a payroll entry already', async (t) => {
   t.deepEqual(links, ['JV-1012', 'JV-1014'], 'both can be opened');
   t.ok(/JV-1012\u2060? is posted/.test(text), text);
   t.ok(/JV-1014\u2060? is waiting/.test(text));
-  t.ok(text.includes('normal for a bonus or another group of staff'));
+  t.ok(/posted\. It is for other people, which is normal/.test(text));
+  t.ok(/waiting\. Pacioli can’t tell whether the same people/.test(text));
+  t.notOk(/normal for a bonus/.test(text), 'a bonus is never called normal');
   t.notOk(text.includes('rules that have ended'), 'only what there is');
+});
+
+test('438: the same people are paid twice in one month', async (t) => {
+  const { links, text } = await shown([{ payrollMonth: PAID_TOGETHER }]);
+  t.deepEqual([...new Set(links)], ['JV-1019', 'JV-1021']);
+  t.ok(/also in JV-1019.*JV-1021.*paid in .*: 3\. Each/.test(text), text);
+  t.ok(/4,185,000.VND is missing/.test(text));
+  t.ok(/Don’t approve this one yet.*less what JV-1019/.test(text));
+  t.notOk(/Don’t approve either/.test(text));
+  const one = (await shown([{ payrollMonth: ONE_RUN }])).text;
+  t.ok(/Don’t approve either.*in one payroll/.test(one), one);
+  t.ok(text.includes('Some of the same people are in it'));
+  t.notOk(text.includes('normal'));
+});
+
+test('445: a day of payment is missing', async (t) => {
+  const { links, text } = await shown([{ payrollMonth: DAY_MISSING }]);
+  t.ok(links.includes('JV-1035') && links.includes('JV-1032'));
+  t.ok(/missing for JV-1035.*If both were paid in.*: tell your agent/.test(text), text);
+  t.notOk(/Too little|Don’t approve|VND/.test(text.split('This month')[0]));
+  t.end();
+});
+
+test('445: what the agent gave as paid earlier in the month', async (t) => {
+  const same = (await shown([{ payrollMonth: TOLD }])).text;
+  t.ok(/paid: 60,000,000.VND\. Tax already withheld: 360,000.VND/.test(same));
+  t.ok(same.includes('Pacioli’s own payrolls have the same'), same);
+  t.notOk(/something else|no other payroll/.test(same));
+  const other = (await shown([{ payrollMonth: TOLD_OTHERWISE }])).text;
+  t.ok(/something else\. People: 2.*2,040,000.VND.*240,000.VND/.test(other));
+  t.ok(/Don’t approve it before you know why/.test(other), other);
+  t.ok(/knows no other payroll of that month.*People: 1/.test(other));
+  t.ok(/Dependants or tax residence aren’t the same.*People: 1/.test(other));
+  t.notOk(other.includes('have the same'));
+  const equal = { people: 2, paid: '40000000', taxWithheld: '240000' };
+  const insurance = (
+    await shown([
+      {
+        payrollMonth: {
+          ...TOLD,
+          told: { ...TOLD.told!, differs: { told: equal, inPacioli: equal } },
+        },
+      },
+    ])
+  ).text;
+  t.ok(/Pay and tax are the same, but the insurance/.test(insurance));
+  t.notOk(/Pacioli has 40,000,000/.test(insurance), 'no two equal pairs');
+  const one = { people: 1, paid: null, taxWithheld: null };
+  const told = { ...one, month: '2027-01', unknown: 0, otherPerson: 0 };
+  const single = (
+    await shown([
+      {
+        payrollMonth: {
+          ...TOLD,
+          told: { ...told, differs: { told: one, inPacioli: one } },
+        },
+      },
+    ])
+  ).text;
+  t.ok(/one person’s pay/.test(single), single);
+  t.notOk(/VND|null/.test(single), 'no amount of one person');
 });
 
 test('438: drafted by rules that had ended, in a batch', async (t) => {
@@ -69,14 +141,29 @@ test('438: in every language, with nothing left open', (t) => {
       translate(lang, key, params);
     const [older] = payrollOlder({ payrollMonth: BY_OLDER_RULES }, say);
     const [both] = payrollOlder({ payrollMonth: BOTH_WAYS }, say);
+    const [twice] = payrollTogether({ payrollMonth: PAID_TOGETHER }, say);
+    const told = payrollTold({ payrollMonth: TOLD_OTHERWISE }, say);
+    t.equal(told.length, 4, 'each finding on a line of its own');
     const lines = ledgerChecks(
-      ['PAYROLL_OLDER_RULES', 'PAYROLL_RULES_DIFFER'].map((code) => ({
+      [
+        'PAYROLL_OLDER_RULES',
+        'PAYROLL_RULES_DIFFER',
+        'PAYROLL_PAID_TOGETHER',
+        'PAYROLL_DEDUCTION_ONCE',
+        'PAYROLL_DAY_MISSING',
+      ].map((code) => ({
         ...{ code, message: '' },
         months: ['2026-07', '2026-08'],
       })),
       say
     ).map((x) => x.text);
-    for (const text of [older.text, both.text, ...lines])
+    for (const text of [
+      older.text,
+      both.text,
+      twice.text,
+      ...told.map((x) => x.text),
+      ...lines,
+    ])
       t.ok(text.length > 40 && !/[{}]/.test(text), `${lang}: ${text}`);
   }
   t.end();

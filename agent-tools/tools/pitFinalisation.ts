@@ -126,6 +126,7 @@ export const getPitFinalisationTool: ReadTool = {
       fromDate,
       toDate,
       String(year),
+      'year',
       args.pitAccount
     );
     const filed = new Map<string, Units>();
@@ -150,6 +151,7 @@ export const getPitFinalisationTool: ReadTool = {
     const res = all.filter((x) => x.resident);
     const non = all.filter((x) => !x.resident);
     const withheld = (xs: Person[]) => xs.filter((x) => x.pit > ZERO);
+    const taxed = (xs: Person[]) => xs.filter((x) => x.due > ZERO);
     const total = (
       xs: Person[],
       k: 'taxable' | 'assessable' | 'pit' | 'insurance' | 'familyDeduction'
@@ -193,13 +195,13 @@ export const getPitFinalisationTool: ReadTool = {
       amount(
         '30',
         'Tổng thu nhập chịu thuế trả cho cá nhân thuộc diện phải khấu trừ thuế',
-        total(withheld(all), 'taxable'),
+        total(taxed(all), 'taxable'),
         { formula: '[31]+[32]', basis: 'secondary' }
       ),
-      amount('31', 'Cá nhân cư trú', total(withheld(res), 'taxable'), {
+      amount('31', 'Cá nhân cư trú', total(taxed(res), 'taxable'), {
         basis: 'secondary',
       }),
-      amount('32', 'Cá nhân không cư trú', total(withheld(non), 'taxable'), {
+      amount('32', 'Cá nhân không cư trú', total(taxed(non), 'taxable'), {
         basis: 'secondary',
       }),
       amount('33', 'Tổng số thuế thu nhập cá nhân đã khấu trừ', v33, {

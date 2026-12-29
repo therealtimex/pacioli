@@ -47,16 +47,19 @@ test('438: a month that has a payroll entry, and a draft by the older rules', as
     c,
     runOf('2026-07', [A], { payrollDate: '2026-08-05' })
   );
-  const august = await draft(c, runOf('2026-08', [A]));
-  t.notOk('warnings' in august, 'August: another month, whatever the date');
+  const august = await draft(
+    c,
+    runOf('2026-08', [A], { payrollDate: '2026-09-05' })
+  );
+  t.notOk('warnings' in august, 'August, paid in September: another month');
   const second = await draft(c, runOf('2026-07', [B]));
   t.equal(second.warnings.length, 1);
   t.ok(second.warnings[0].includes(`${july} (posted)`));
-  t.ok(/bonus or another group of staff is normal/.test(second.warnings[0]));
+  t.ok(/other people, which is normal/.test(second.warnings[0]));
   const { payrollMonth } = await ask(second.journalEntry.name);
   t.deepEqual(
     [payrollMonth.month, payrollMonth.already],
-    ['2026-07', [{ name: july, status: 'Posted' }]]
+    ['2026-07', [{ name: july, status: 'Posted', people: 0 }]]
   );
   t.notOk('payrollMonth' in (await ask(august.journalEntry.name)));
 

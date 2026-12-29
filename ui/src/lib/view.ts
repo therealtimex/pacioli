@@ -1380,11 +1380,46 @@ export interface HeldTaxNotes {
   unknown: { schemaName: string; name: string; payments: string[] }[];
   note: string;
 }
+/** Issue 445: totals in VND; null: it would be one person's amount. */
+export interface PaidEarlierTotals {
+  people: number;
+  paid: string | null;
+  taxWithheld: string | null;
+}
 /** Issue 438: a payroll draft whose month has another, or by older rules. */
 export interface PayrollMonth {
   /** YYYY-MM. */
   month: string;
-  already: { name: string; status: 'Posted' | 'Draft' }[];
+  already: {
+    name: string;
+    status: 'Posted' | 'Draft';
+    /** How many of the draft's people are in it; null: not known. */
+    people: number | null;
+  }[];
+  /** Paid in the same calendar month to some of the same people. */
+  together?: {
+    month: string;
+    people: number;
+    /** null: it would be one person's amount. */
+    missing: string | null;
+    isOneRunPossible: boolean;
+    entries: { name: string; status: 'Posted' | 'Draft' }[];
+  };
+  /** May have been paid in one month: a day of payment is missing. */
+  dayMissing?: {
+    month: string;
+    entries: string[];
+    /** Those without a day, the draft too. */
+    without: string[];
+    isOwn: boolean;
+  }[];
+  /** What the agent gave as paid earlier in the month. */
+  told?: PaidEarlierTotals & {
+    month: string;
+    unknown: number;
+    otherPerson: number;
+    differs?: { told: PaidEarlierTotals; inPacioli: PaidEarlierTotals };
+  };
   older?: {
     employeeInsurance: string;
     employerInsurance: string;
