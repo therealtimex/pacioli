@@ -41,6 +41,7 @@ import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { quantityText } from 'models/inventory/quantities';
 import { companyCurrency } from './helpers';
 import { amountIn, dayWords } from './lateBills';
 import { moneyToString } from './money';
@@ -569,7 +570,9 @@ async function costs(fyo: Fyo, shipments: string[]) {
   }
   return (u: Unit, quantity: number) => {
     const its = sums.get(`${u.doc}\n${u.item}`);
-    return its?.quantity ? its.value.mul(quantity / its.quantity) : fyo.pesa(0);
+    return its?.quantity
+      ? its.value.mul(quantityText(quantity / its.quantity))
+      : fyo.pesa(0);
   };
 }
 
@@ -668,7 +671,7 @@ async function revenues(
       const its = items.get(key) ?? { value: fyo.pesa(0), units: 0 };
       if (total)
         its.value = its.value.add(
-          (net.get(name) ?? fyo.pesa(0)).mul(weight(r) / total)
+          (net.get(name) ?? fyo.pesa(0)).mul(quantityText(weight(r) / total))
         );
       its.units += Number(r.quantity ?? 0);
       items.set(key, its);
@@ -680,7 +683,7 @@ async function revenues(
     const units = (its?.units ?? 0) + (credited.get(key) ?? 0);
     return !its || its.value.isNegative() || units <= EPS
       ? fyo.pesa(0)
-      : its.value.mul(quantity / units);
+      : its.value.mul(quantityText(quantity / units));
   };
 }
 

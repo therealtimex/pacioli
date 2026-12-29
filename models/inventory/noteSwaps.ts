@@ -53,6 +53,7 @@ import {
   valuationMethodOf,
 } from './valuation';
 import type { SwapGone, SwapSold, UnitsAt } from './valuation';
+import { quantityText } from './quantities';
 
 export interface NoteSwap {
   /** The line of the note, or of the goods return. */
@@ -411,7 +412,7 @@ function changeOf(fyo: Fyo, { worth, part }: Told, s: LineSwap): Money {
   // A note's units that no bill was for, it seemed, take its line's place.
   const to = each(s.toPrice === undefined ? s.to : NEVER, s.toPrice);
   return roundHalfAwayFromZero(
-    fyo.pesa(s.units * (from - to + less)),
+    fyo.pesa(quantityText(s.units * (from - to + less))),
     decimalsOf(fyo)
   );
 }

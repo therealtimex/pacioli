@@ -29,7 +29,7 @@ import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { withNeverBilled } from './neverBilledBack';
 import { storedAverageRests } from './averageRest';
 import { storedSwaps } from './noteSwaps';
-import { leftToTransfer } from './quantities';
+import { leftToTransfer, quantityText } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
 import {
@@ -155,7 +155,9 @@ export abstract class StockTransfer extends Transfer {
             .lt(1);
       if (!net) continue;
       out = out.add(
-        netted.discount.abs().mul(Math.abs(row.quantity ?? 0) / lineQuantity)
+        netted.discount
+          .abs()
+          .mul(quantityText(Math.abs(row.quantity ?? 0) / lineQuantity))
       );
     }
     return invoice.roundToMinorUnit(out);
@@ -180,7 +182,9 @@ export abstract class StockTransfer extends Transfer {
         continue;
       }
       const share = Math.abs(row.quantity ?? 0) / lineQuantity;
-      carried = carried.add(invoice.getDiscountAmount(line).abs().mul(share));
+      carried = carried.add(
+        invoice.getDiscountAmount(line).abs().mul(quantityText(share))
+      );
     }
 
     await invoice.loadTaxBase();

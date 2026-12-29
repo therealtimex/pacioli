@@ -58,6 +58,7 @@ import {
   receiptRatesOf,
   valuationMethodOf,
 } from './valuation';
+import { quantityText } from './quantities';
 
 export interface ReceiptBilling {
   /** The receipt's rate per unit (its stock entries). */
@@ -1332,7 +1333,7 @@ async function storedNoteBack(
         toSales: zero,
       });
     }
-    const share = fyo.pesa(r * l.perUnit);
+    const share = fyo.pesa(quantityText(r * l.perUnit));
     const fromStock = out
       .filter((p) => p.item === l.item)
       .reduce((a, p) => a.add(p.toStock), zero);

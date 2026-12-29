@@ -17,6 +17,7 @@ import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { postedHere } from 'models/baseModels/Invoice/unclearInvoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { quantityText } from 'models/inventory/quantities';
 
 /** Amounts are in the note's currency; every one but `right` is positive. */
 export type NoteTotal =
@@ -312,7 +313,7 @@ async function besideShortInvoice(
   const given = percentFrom032(its);
   const invoiceShort = base.percent(its.percent).sub(given);
   if (invoiceShort.lt(note.minorUnit)) return null;
-  const share = given.mul(rest(sums).float / base.float);
+  const share = given.mul(quantityText(rest(sums).float / base.float));
   const right = sum(
     sums.net.abs(),
     sums.taxes.map((tax) => tax.abs())

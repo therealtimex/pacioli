@@ -29,6 +29,7 @@ import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
+import { quantityText } from 'models/inventory/quantities';
 import { amountIn, dayWords, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
 import type { StaysView } from './viewTypes';
@@ -379,7 +380,7 @@ export async function enteredAgainNotes(
   if (!leftOn && !(await isEnteredAgain(doc))) return { stays, above };
   for (const item of new Set(linesOf(doc).map((l) => l.item))) {
     const { units, most } = await mostOff(doc, item, true);
-    const amount = fyo.pesa(most).round();
+    const amount = fyo.pesa(quantityText(most)).round();
     if (units <= 1e-9 || !(Number(amount) >= 1)) continue;
     const off = fyo.pesa(amount);
     stays.push({
@@ -436,7 +437,7 @@ export async function cancelBackNote(doc: Doc) {
     sum += (await mostOff(doc, item, false)).byUnits;
   }
   const since = [...all.values()];
-  const most: Money = fyo.pesa(fyo.pesa(sum).round());
+  const most: Money = fyo.pesa(fyo.pesa(quantityText(sum)).round());
   let above: HouseholdWords | null = null;
   if (since.length && !most.isZero()) {
     count = Math.max(count, since.length);

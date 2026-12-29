@@ -23,6 +23,7 @@ import { CLOSING_ENTRY_TYPE } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import type { FormColumn, FormDefinition } from 'regional/forms/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
+import { quantityText } from 'models/inventory/quantities';
 import { AgentToolError } from '../errors';
 import { addDays, ledgerDateToISO, moneyToString } from '../money';
 import type { ColumnSpan, TbRow } from './engine';
@@ -484,7 +485,7 @@ export async function makeTranslator(
     let start = p(atStartOf(account) ?? 0);
     // By party: the account's start split by each party's share of it.
     if (party !== '' && !usdAccount.isZero())
-      start = start.mul(usdClosing.float / usdAccount.float);
+      start = start.mul(quantityText(usdClosing.float / usdAccount.float));
     let total = start.neg();
     for (const m of moves)
       if (
