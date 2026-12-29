@@ -6,6 +6,9 @@
  * Made-up company and figures, in millions of đồng.
  */
 import test from 'tape';
+import { parseUnits, ZERO } from '../decimal';
+import { laterIssues } from '../vat/filedIssues';
+import type { FiledLater } from '../vat/filedLater';
 import type { Any, Company } from './vatCompany287';
 import { closeAll, make, PI } from './vatCompany287';
 import { file } from './vatFiled403';
@@ -19,14 +22,14 @@ const NOV_25 = '2026-11-25T03:00:00.000Z';
 const DEC_15 = '2026-12-15T03:00:00.000Z';
 const nameOf = (r: Any) => String(r.draft?.name ?? r.name);
 
-/** Its goods came on `came`. */
-async function bill(c: Company, date: string, vat: number, came: string) {
+/** Its goods came on these days, as much on each. */
+async function bill(c: Company, date: string, vat: number, ...came: string[]) {
   const { name } = await c.write('create_draft_purchase_order', {
-    ...{ party: 'NCC', date: came },
+    ...{ party: 'NCC', date: came[0] },
     items: [
       {
-        ...{ item: 'Hàng', quantity: 1, tax: 'VAT-10-IN' },
-        rate: String(vat * 10 * M),
+        ...{ item: 'Hàng', quantity: came.length, tax: 'VAT-10-IN' },
+        rate: String(Math.round((vat * 10 * M) / came.length)),
       },
     ],
   });
@@ -35,11 +38,13 @@ async function bill(c: Company, date: string, vat: number, came: string) {
     fields: ['name'],
     filters: { parent: name },
   })) as Any[];
-  const r = await c.write('draft_receipt_from_order', {
-    ...{ order: name, date: came },
-    lines: [{ orderItem: line.name, quantity: 1 }],
-  });
-  await c.post('PurchaseReceipt', nameOf(r));
+  for (const day of came) {
+    const r = await c.write('draft_receipt_from_order', {
+      ...{ order: name, date: day },
+      lines: [{ orderItem: line.name, quantity: 1 }],
+    });
+    await c.post('PurchaseReceipt', nameOf(r));
+  }
   const b = await c.write('draft_invoice_from_order', { order: name, date });
   await c.post(PI, nameOf(b));
 }
@@ -62,7 +67,9 @@ interface Case {
   books: number;
   filed: number;
   /** The paper after that: a bill, or a sale. */
-  late: { vat: number; way: 'favour' | 'against' };
+  late: { vat: number; way: 'favour' | 'against'; isHalf?: true };
+  /** Tax is missing with it or without it. */
+  isInterest: boolean;
   line: '37' | '38' | null;
   ends: string;
 }
@@ -70,12 +77,19 @@ const CASES: Case[] = [
   {
     ...{ name: 'a bill, a credit too high', books: -0.6, filed: -0.9 },
     ...{ late: { vat: 0.6, way: 'favour' }, line: '38' },
-    ends: 'before you put it in [38].',
+    // With it 0.3 less is to pay, without it 0.3 more.
+    ...{ ends: 'before you put it in [38].', isInterest: true },
+  },
+  {
+    ...{ name: 'half a bill, a credit too high', books: -0.6, filed: -0.9 },
+    ...{ late: { vat: 0.8, way: 'favour', isHalf: true }, line: '38' },
+    // 0.5 less, or without its 0.4 still 0.1 less: only without all 0.8 more.
+    ...{ ends: 'before you put it in [38].', isInterest: false },
   },
   {
     ...{ name: 'a sale, tax too high', books: 1, filed: 1.3 },
     ...{ late: { vat: 0.4, way: 'against' }, line: null },
-    ends: 'which return is to be corrected',
+    ...{ ends: 'which return is to be corrected', isInterest: true },
   },
 ];
 
@@ -106,7 +120,10 @@ async function monthOf(x: Case, isBefore: boolean) {
   const day = isBefore ? '2026-09-26' : '2026-10-04';
   await at(NOV_25, () =>
     x.late.way === 'favour'
-      ? bill(c, '2026-10-05', x.late.vat, day)
+      ? bill(
+          ...([c, '2026-10-05', x.late.vat, day] as const),
+          ...(x.late.isHalf ? ['2026-10-05'] : [])
+        )
       : sale(c, '2026-10-05', x.late.vat, day)
   );
   const r = await at(DEC_15, () =>
@@ -139,7 +156,8 @@ for (const x of CASES)
     // By hand: what was filed twice, less October's books with that paper.
     const way = x.late.way === 'favour' ? 1 : -1;
     const left = x.filed - (x.books - way * x.late.vat);
-    const { difference, left: said } = month.notNamed;
+    const { difference } = month.notNamed;
+    const { left: said } = plain.month.notNamed;
     t.ok(near(Number(difference) / M, x.filed - x.books), 'the first mistake');
     t.ok(near(Number(said) / M, left), `what is left in all: ${said}`);
     t.ok(
@@ -154,7 +172,7 @@ for (const x of CASES)
     t.ok(old < words.indexOf('Entered or cancelled since'), 'before its list');
     t.ok(
       words.indexOf(x.ends) > old &&
-        words.indexOf(x.ends) < words.indexOf('Counting it'),
+        words.indexOf(x.ends) < words.indexOf('Not in the amounts here'),
       `before the other notice: ${x.ends}`
     );
     t.deepEqual(namedFor, plain.namedFor, 'named for the lines as without it');
@@ -166,8 +184,37 @@ for (const x of CASES)
       x.line ? [[x.line, [amount]]] : [],
       'and once'
     );
-    t.deepEqual(month.notNamed, plain.month.notNamed, 'the same difference');
+    t.ok(/Counting it/.test(plain.words), 'the control: the total is said');
+    t.notOk(/Counting it/.test(words), 'not with a paper that may not count');
+    t.deepEqual(month.notNamed, { difference }, 'nor beside the words');
+    t.equal(difference, plain.month.notNamed.difference, 'the same difference');
+    t.ok(/Compare the return filed last/.test(words), 'compare stays');
+    t.equal(/interest runs for each day/.test(words), x.isInterest, 'interest');
   });
+
+test('454 beside 336: how much of it is from before isn’t known', (t) => {
+  const u = (n: number) => parseUnits(n) ?? ZERO;
+  const month = (vat?: number) =>
+    laterIssues([
+      {
+        ...{ period: '2026-10', favour: u(600), against: ZERO, other: ZERO },
+        ...{ waiting: ZERO, documents: ['PINV-1'], lines: [], items: [] },
+        v43: { first: ZERO, last: ZERO },
+        causes: [{ kind: 'entered', way: 'favour', amount: u(600) }],
+        part: { amount: u(300), left: u(900), isKept: true, others: [] },
+        beforeChange: [
+          {
+            ...{ way: 'favour', since: '2026-10-01', documents: ['PINV-1'] },
+            ...(vat === undefined ? {} : { vat: u(vat) }),
+          },
+        ],
+      } as unknown as FiledLater,
+    ])[0].message;
+  t.notOk(/interest runs/.test(month(600)), 'known: 300 less in any case');
+  t.ok(/interest runs/.test(month()), 'not known: said, to be safe');
+  t.ok(/Compare the return filed last/.test(month()));
+  t.end();
+});
 
 test('close', async (t) => {
   await closeAll();

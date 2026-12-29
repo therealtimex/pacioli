@@ -1365,10 +1365,39 @@ const noIf = ({ en, vi, pl }: Words): Words => {
   };
 };
 
+/**
+ * Issue 454: what is left of a month in all; not said where a paper in it is
+ * from before the change to deduction (issue 336): as we read the law that one
+ * doesn't count, and without it the total can be the other way round.
+ */
+const leftSaid = ({ part, beforeChange }: FiledLater): Units | undefined =>
+  beforeChange?.length ? undefined : part?.left;
+
+/** The least and the most that can be left, by whether such papers count. */
+function leftBetween({ part, beforeChange = [] }: FiledLater): {
+  low: Units;
+  high: Units;
+  isSure: boolean;
+} {
+  const all = part?.left ?? part?.amount ?? ZERO;
+  // Without the total, the amount is without these papers already.
+  const its = part?.left === undefined ? [] : beforeChange;
+  const of = (way: Cause['way']) =>
+    its.reduce((n, b) => (b.way === way ? n + (b.vat ?? ZERO) : n), ZERO);
+  return {
+    low: all - of('favour'),
+    high: all + of('against'),
+    isSure: its.every((b) => b.vat !== undefined),
+  };
+}
+
 /** Issue 454: what the first return was off by, and what is left with it. */
-function partSaid({ period, part }: FiledLater, isAlone: boolean): Said[] {
+function partSaid(of: FiledLater, isAlone: boolean): Said[] {
+  const { period, part } = of;
   if (!part) return [];
-  const { amount, left, isKept, others } = part;
+  const { amount, isKept, others } = part;
+  const left = leftSaid(of);
+  const { low, high, isSure } = leftBetween(of);
   const size = (n: Units) => (n < ZERO ? -n : n);
   const way = (n: Units) => (n > ZERO ? 'More' : n < ZERO ? 'Less' : 'None');
   const what = isAlone ? 'Alone' : isKept ? 'Kept' : 'First';
@@ -1396,10 +1425,13 @@ function partSaid({ period, part }: FiledLater, isAlone: boolean): Said[] {
         )
       : []),
     // With less than what is left, the rest is still to be looked for.
-    ...(others.reduce((n, x) => n + x.amount, ZERO) < size(left ?? amount)
+    ...(!isSure ||
+    [low, high].some(
+      (n) => others.reduce((sum, x) => sum + x.amount, ZERO) < size(n)
+    )
       ? [said(W.partCompare, {})]
       : []),
-    ...((left ?? amount) < ZERO ? [said(W.partInterest, {})] : []),
+    ...(!isSure || low < ZERO ? [said(W.partInterest, {})] : []),
   ];
 }
 
@@ -1601,9 +1633,9 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           ? {
               notNamed: {
                 difference: money(x.part.amount),
-                ...(x.part.left === undefined
+                ...(leftSaid(x) === undefined
                   ? {}
-                  : { left: money(x.part.left) }),
+                  : { left: money(leftSaid(x)!) }),
                 ...(x.part.others.length
                   ? {
                       others: x.part.others.map((o) => ({
