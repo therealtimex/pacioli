@@ -160,6 +160,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
@@ -2462,6 +2463,10 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 :months="
                   batch.depreciationsLeftOut.map((d) => d.depreciationLeftOut)
                 "
+              />
+              <PayrollMonthNotice
+                v-if="batch.payrollMonths?.length"
+                :entries="batch.payrollMonths"
               />
               <ForeignPaidBeforeNotice
                 v-if="batch.foreignPaidBefores?.length"

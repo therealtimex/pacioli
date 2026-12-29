@@ -118,6 +118,7 @@ import AnswersBeside from '../components/AnswersBeside.vue';
 import NotesChanged from '../components/NotesChanged.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
@@ -1917,6 +1918,10 @@ const ratesAbove = computed(
                 !approval.decision && !reader && approval.depreciationLeftOut
               "
               :months="[approval.depreciationLeftOut]"
+            />
+            <PayrollMonthNotice
+              v-if="!approval.decision && !reader && approval.payrollMonth"
+              :entries="[{ payrollMonth: approval.payrollMonth }]"
             />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice

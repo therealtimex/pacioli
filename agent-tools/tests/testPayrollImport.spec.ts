@@ -161,7 +161,7 @@ test('setup: approver token, a management salary sub-account, a run', async (t) 
   ].join('\n');
   t.equal(
     run.totals.netPay,
-    '81971039',
+    '81646139',
     'the #40 run (its own spec checks it)'
   );
 });
@@ -250,7 +250,7 @@ test('import_payroll_run: the #40 run gives the #40 entry, per account', async (
   );
   t.equal(
     perAccount(je).get(management),
-    60000000 + 8190000 + 1404000 + 600000 + 936000,
+    60000000 + 8855000 + 1518000 + 600000 + 1012000,
     'the row’s expenseAccount takes its gross and employer costs'
   );
 
@@ -718,8 +718,8 @@ test('import_payroll_run: posts through approval; the transfer clears 3341', asy
   const b = await balances();
   const bal = (code: string) => b.get(accountName(code)) ?? 0;
   t.equal(bal('3341'), 0, '3341 cleared by the net pay transfer');
-  t.equal(bal('1121-02'), -81971039, 'the bank paid the net pay');
-  t.equal(bal('3335'), -2325400, '3335 holds the tax withheld');
+  t.equal(bal('1121-02'), -81646139, 'the bank paid the net pay');
+  t.equal(bal('3335'), -2289300, '3335 holds the tax withheld');
   const again = await write('import_payroll_run', {
     mapping: 'Default',
     period: '2026-07',

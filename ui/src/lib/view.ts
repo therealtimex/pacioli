@@ -1048,6 +1048,12 @@ export interface Batch extends RulesView {
     name: string;
     depreciationLeftOut: DepreciationLeftOut;
   }[];
+  /** Issue 438: display only. */
+  payrollMonths?: {
+    schemaName: string;
+    name: string;
+    payrollMonth: PayrollMonth;
+  }[];
   billedAgains?: BilledAgain[];
   /** Issue 258: recurring sales billed by hand too; display only. */
   billedTwices?: BilledTwice[];
@@ -1346,6 +1352,19 @@ export interface HeldTaxNotes {
   invoices: { schemaName: string; name: string }[];
   date: string;
   unknown: { schemaName: string; name: string; payments: string[] }[];
+  note: string;
+}
+/** Issue 438: a payroll draft whose month has another, or by older rules. */
+export interface PayrollMonth {
+  /** YYYY-MM. */
+  month: string;
+  already: { name: string; status: 'Posted' | 'Draft' }[];
+  older?: {
+    employeeInsurance: string;
+    employerInsurance: string;
+    tradeUnionFee: string;
+    taxTooMuch: string;
+  };
   note: string;
 }
 /** Issue 432: foreign invoices with a payment that Frappe Books recorded. */
@@ -1894,6 +1913,8 @@ export interface Approval extends RulesView {
   /** Issue 420: display only. */
   heldTaxNotes?: HeldTaxNotes;
   depreciationLeftOut?: DepreciationLeftOut;
+  /** Issue 438: display only. */
+  payrollMonth?: PayrollMonth;
   receiptDiscount?: ReceiptDiscount;
   averageRest?: AverageRestView[];
   /** Issue 256: the taxes Pacioli chose on it (not signed). */

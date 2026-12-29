@@ -41,6 +41,7 @@ import { CUSTOMS_PAPERS, isCustomsPaper } from '../vat/customsApproval';
 import { signOffOf } from './orders';
 import { InferShape, s, writeFields } from '../spec';
 import { withNotesShown } from '../notesShown';
+import { withPayrollMonth } from '../payroll/olderRules';
 import { ReadTool, WriteTool } from '../types';
 
 /** #53: what an approval can be for: a postable document, or an order (confirm). */
@@ -160,6 +161,7 @@ export const requestApproval: WriteTool = {
       ...(await withForeignPaidBefore(fyo, out.record)),
       ...(await withHeldTaxNotes(fyo, out.record)),
       ...(await withDepreciationLeftOut(fyo, out.record)),
+      ...(await withPayrollMonth(fyo, out.record)),
       // Task fa3 (#246): depreciation booked twice; read live, not signed.
       ...(await approvalFixedAssetWarnings(fyo, out.record)),
       ...(await withNotesShown(fyo, out.record.id)),
@@ -235,6 +237,7 @@ export const getApprovalTool: ReadTool = {
       ...(await withForeignPaidBefore(ctx.fyo, record)),
       ...(await withHeldTaxNotes(ctx.fyo, record)),
       ...(await withDepreciationLeftOut(ctx.fyo, record)),
+      ...(await withPayrollMonth(ctx.fyo, record)),
       // Task fa3 (#246): depreciation booked twice; read live, not signed.
       ...(await approvalFixedAssetWarnings(ctx.fyo, record)),
       ...(await withNotesShown(ctx.fyo, record.id)),

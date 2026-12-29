@@ -41,8 +41,8 @@ No payroll sheet? `calculate_vn_payroll` calculates the insurance, PIT and net p
 
 ## 2. Social insurance: BHXH, BHYT, BHTN, KPCĐ (monthly, voucher BH)
 
-Book from the month's BHXH notice (thông báo kết quả đóng), not from rates. The statutory rates in 2025–2026, for checking only:
-- company: BHXH 17.5% (including occupational accident 0.5%), BHYT 3%, BHTN 1%, KPCĐ 2%;
+Book from the month's BHXH notice (thông báo kết quả đóng), not from rates. The statutory rates in 2025–2027, for checking only:
+- company: BHXH 17.5% (including occupational accident 0.5%; from February to December 2027 that is 0.3%, so 17.3%), BHYT 3%, BHTN 1%, KPCĐ 2%;
 - employee: BHXH 8%, BHYT 1.5%, BHTN 1%.
 
 | Step | Debit | Credit |

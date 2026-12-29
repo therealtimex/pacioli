@@ -3,8 +3,9 @@
  *
  * Every table is a list of periods, each valid from a date (inclusive) until
  * the next one starts. A change in the law is a new row, not new code: the
- * calculation (agent-tools/payroll/vnPayroll.ts) takes, for a payroll date,
- * the row in force on that date.
+ * calculation (agent-tools/payroll/vnPayroll.ts) takes the row in force on a
+ * date. Issue 438: for insurance (base salary, minimum wage, rates) that is the
+ * last day of the month the pay is for; for income tax, the payroll date.
  *
  * PREVIEW: compiled from the decrees and resolutions named on each row, not
  * yet reviewed by a Vietnamese accountant (anh Nam, through the Human). Rows
@@ -21,12 +22,25 @@ export interface Effective<T> {
   /** The legal source. */
   source: string;
   pendingReview?: string;
+  /**
+   * Issue 438: the first Pacioli that has the row, where an older one went on
+   * by the row before after the date (agent-tools/payroll/olderRules.ts).
+   */
+  since?: string;
 }
 
 /** Mức lương cơ sở (base salary): BHXH and BHYT are capped at 20 times it. */
 export const BASE_SALARY: Effective<number>[] = [
   { from: '2023-07-01', value: 1_800_000, source: 'Nghị định 24/2023/NĐ-CP' },
   { from: '2024-07-01', value: 2_340_000, source: 'Nghị định 73/2024/NĐ-CP' },
+  {
+    from: '2026-07-01',
+    value: 2_530_000,
+    source: 'Nghị định 161/2026/NĐ-CP',
+    pendingReview:
+      'the base salary from July 2026: confirm the decree and the amount',
+    since: '0.4.82',
+  },
 ];
 
 export type Region = 'I' | 'II' | 'III' | 'IV';
@@ -50,6 +64,14 @@ export const REGIONAL_MINIMUM_WAGE: Effective<Record<Region, number>>[] = [
     pendingReview:
       'the 2026 regional minimum wages: confirm the decree and amounts',
   },
+  {
+    from: '2027-01-01',
+    value: { I: 5_700_000, II: 5_080_000, III: 4_450_000, IV: 4_040_000 },
+    source: 'Nghị định 399/2026/NĐ-CP',
+    pendingReview:
+      'the 2027 regional minimum wages: confirm the decree and amounts',
+    since: '0.4.82',
+  },
 ];
 
 /** Contribution rates, as fractions of the insurance salary (capped). */
@@ -57,7 +79,8 @@ export interface InsuranceRates {
   employee: { bhxh: number; bhyt: number; bhtn: number };
   /**
    * BHXH: 17% (3% sickness and maternity, 14% retirement and survivorship)
-   * + 0.5% occupational accident and disease.
+   * + 0.5% occupational accident and disease (0.3% from February to December
+   * 2027).
    */
   employer: { bhxh: number; bhyt: number; bhtn: number };
   /** Kinh phí công đoàn, paid by the employer when it applies. */
@@ -66,17 +89,37 @@ export interface InsuranceRates {
   capMultiple: number;
 }
 
+const RATES: InsuranceRates = {
+  employee: { bhxh: 0.08, bhyt: 0.015, bhtn: 0.01 },
+  employer: { bhxh: 0.175, bhyt: 0.03, bhtn: 0.01 },
+  tradeUnionFee: 0.02,
+  capMultiple: 20,
+};
+
 export const INSURANCE_RATES: Effective<InsuranceRates>[] = [
   {
     from: '2018-01-01',
-    value: {
-      employee: { bhxh: 0.08, bhyt: 0.015, bhtn: 0.01 },
-      employer: { bhxh: 0.175, bhyt: 0.03, bhtn: 0.01 },
-      tradeUnionFee: 0.02,
-      capMultiple: 20,
-    },
+    value: RATES,
     source:
       'Luật BHXH 2014 (and 2024, from 2025-07-01), Luật BHYT, Luật Việc làm; Nghị định 58/2020/NĐ-CP (0.5% TNLĐ-BNN); Luật Công đoàn (2% KPCĐ)',
+  },
+  {
+    from: '2027-02-01',
+    value: { ...RATES, employer: { ...RATES.employer, bhxh: 0.173 } },
+    source:
+      'Nghị định 424/2026/NĐ-CP (0.3% TNLĐ-BNN từ 01/02/2027 đến 31/12/2027); the others as before',
+    pendingReview:
+      'the lower work accident rate in 2027: confirm the decree, the rate and the months',
+    since: '0.4.82',
+  },
+  {
+    from: '2028-01-01',
+    value: RATES,
+    source:
+      'Nghị định 424/2026/NĐ-CP ended on 31/12/2027: 0.5% TNLĐ-BNN again; the others as before',
+    pendingReview:
+      'the work accident rate from 2028: confirm that it goes back to 0.5%',
+    since: '0.4.82',
   },
 ];
 

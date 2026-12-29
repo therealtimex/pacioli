@@ -168,6 +168,7 @@ import { goodsBillsView } from './fct/goodsView';
 import { relatedPartiesView } from './relatedPartyOwner';
 import { lateBillOf } from './lateBills';
 import { withDepreciationLeftOut } from './depreciationLeftOut';
+import { withPayrollMonth } from './payroll/olderRules';
 import { payByBankNow, withCashCost } from './notByBank';
 import { withWriteOffOnto } from './writeOffOnto';
 import { withCountsAsPaid } from './countsAsPaid';
@@ -4946,7 +4947,8 @@ async function documentView(
     await withForeignPaidBefore(fyo, { schemaName, name }),
     await withForeignPaidTwice(fyo, { schemaName, name }),
     await withHeldTaxNotes(fyo, { schemaName, name }),
-    await withDepreciationLeftOut(fyo, { schemaName, name })
+    await withDepreciationLeftOut(fyo, { schemaName, name }),
+    await withPayrollMonth(fyo, { schemaName, name })
   );
   // Issue 310: what people answered about one that posted, perhaps too late.
   if (who && doc.submitted)

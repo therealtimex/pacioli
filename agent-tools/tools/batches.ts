@@ -81,6 +81,7 @@ import { batchForeignPaidBefore } from '../foreignPaidBefore';
 import { batchHeldTaxNotes } from '../heldTaxNotes';
 import { batchPointsSpent } from '../pointsSpent';
 import { withNotesShown } from '../notesShown';
+import { batchPayrollMonths } from '../payroll/olderRules';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { submitChecked } from './invoices';
@@ -140,6 +141,7 @@ export const requestBatchApprovalTool: WriteTool = {
           ...(await batchForeignPaidBefore(fyo, items, out.batch.status)),
           ...(await batchHeldTaxNotes(fyo, out.items, out.batch.status)),
           ...(await batchDepreciationsLeftOut(fyo, items, out.batch.status)),
+          ...(await batchPayrollMonths(fyo, items, out.batch.status)),
           // Issue 273: what each return of a points sale gives back.
           ...(await batchPointsBack(fyo, items, out.batch.status)),
           // Issue 259: what posting may refuse, tried one by one.
@@ -201,6 +203,7 @@ export const getBatchApprovalTool: ReadTool = {
       ...(await batchForeignPaidBefore(ctx.fyo, items, batch.status)),
       ...(await batchHeldTaxNotes(ctx.fyo, items, batch.status)),
       ...(await batchDepreciationsLeftOut(ctx.fyo, items, batch.status)),
+      ...(await batchPayrollMonths(ctx.fyo, items, batch.status)),
       ...(await batchPointsBack(ctx.fyo, items, batch.status)),
       // Issue 259: tried again only when asked, as polling needn't.
       ...(input.checkCurrent

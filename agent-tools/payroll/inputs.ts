@@ -51,7 +51,7 @@ export const runFields = {
   }),
   payrollDate: s.optional(
     s.date(
-      "The date whose rules apply and, for the draft, the entry's date; default the period's last day."
+      "The day the pay is paid: its income tax rules apply, and it is the draft's date; default the period's last day. Insurance goes by `period`."
     )
   ),
   region: s.enum(

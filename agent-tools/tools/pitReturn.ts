@@ -52,6 +52,7 @@ import {
   validationError,
 } from '../errors';
 import { employeeSpec, runFields } from '../payroll/inputs';
+import { olderRulesIssues, runsAsPosted } from '../payroll/olderRules';
 import { calculateVnPayroll } from '../payroll/vnPayroll';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -182,20 +183,26 @@ type RunInput = PitReturnArgs['runs'][number];
  * rules, per anonymous code over the period, and the tax per payroll month.
  * A run outside [fromDate, toDate], a run #40 refuses, or a code that is a
  * resident in one run and not in another is an issue.
+ *
+ * Issue 438: a run that was posted by an older Pacioli's rules is taken as it
+ * was posted, where the ledger proves it (`told`: what the answer says of it).
  */
-export function collectRuns(
+export async function collectRuns(
+  fyo: Fyo,
   inputs: RunInput[],
   fromDate: string,
   toDate: string,
-  periodLabel: string
-): {
+  periodLabel: string,
+  pitAccount?: string
+): Promise<{
   people: Map<string, Person>;
   byMonth: Map<string, Units>;
   issues: FieldIssue[];
   runs: PitSourceRun[];
-} {
+  told: Record<string, unknown>[];
+}> {
   const issues: FieldIssue[] = [];
-  const runs: PitSourceRun[] = [];
+  const calculated: PitSourceRun[] = [];
   for (const [i, input] of inputs.entries()) {
     const month = `${input.period}-01`;
     if (
@@ -214,8 +221,17 @@ export function collectRuns(
       for (const x of out.issues)
         issues.push({ field: `runs[${i}].${x.field}`, message: x.message });
     else
-      runs.push({ index: i, run: out.run, journalEntry: input.journalEntry });
+      calculated.push({
+        index: i,
+        run: out.run,
+        journalEntry: input.journalEntry,
+      });
   }
+  const { runs, told } = await runsAsPosted(fyo, calculated, inputs, {
+    pit: pitAccount ?? VN_PAYROLL_ACCOUNTS.pit,
+    payable: VN_PAYROLL_ACCOUNTS.payable,
+    periodOf: payrollPeriodOf,
+  });
   const people = new Map<string, Person>();
   const byMonth = new Map<string, Units>();
   for (const { index, run } of runs) {
@@ -257,7 +273,7 @@ export function collectRuns(
       people.set(row.code, person);
     }
   }
-  return { people, byMonth, issues, runs };
+  return { people, byMonth, issues, runs, told: olderRulesIssues(told) };
 }
 
 /**
@@ -367,12 +383,21 @@ export async function pitLedgerTie(
     if (!inPeriod(doc.date)) continue;
     if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
       payments.push(docRow(doc, { kind: 'payment' }));
-    else
+    else {
+      // Issue 438: too much was withheld, and it goes back to the employees.
+      const isBack =
+        doc.owed < ZERO &&
+        !!payable &&
+        onlyAgainst(doc, new Set([payable.name]));
       differences.push(
         docRow(doc, {
-          why: 'on 3335 but neither a withholding (in an entry on 3341) nor a payment (against bank or cash alone)',
+          ...(isBack ? { kind: 'givenBack' } : {}),
+          why: isBack
+            ? 'takes tax off 3335 to give it back to the employees (3341)'
+            : 'on 3335 but neither a withholding (in an entry on 3341) nor a payment (against bank or cash alone)',
         })
       );
+    }
   }
   const months = [...new Set([...comparedRuns.keys(), ...ledgerByMonth.keys()])]
     .sort()
@@ -448,9 +473,11 @@ export async function pitLedgerTie(
           ),
         ...differences.map(
           (d) =>
-            `${String(d.name)} (${String(
-              d.date
-            )}) is on ${code} but is neither a withholding nor a payment`
+            `${String(d.name)} (${String(d.date)}) ${
+              d.kind === 'givenBack'
+                ? `takes tax off ${code} to give it back to the employees: the figures here stay what was withheld, and an accountant settles it with the year’s tax`
+                : `is on ${code} but is neither a withholding nor a payment`
+            }`
         ),
       ].join('; ')}.`,
     });
@@ -518,7 +545,15 @@ export const getPitReturnTool: ReadTool = {
       byMonth,
       issues,
       runs: calculatedRuns,
-    } = collectRuns(args.runs, p.fromDate, p.toDate, args.period);
+      told,
+    } = await collectRuns(
+      fyo,
+      args.runs,
+      p.fromDate,
+      p.toDate,
+      args.period,
+      args.pitAccount
+    );
     if (issues.length) throw validationError(issues);
 
     // The indicators.
@@ -634,7 +669,7 @@ export const getPitReturnTool: ReadTool = {
       payments,
     } = tie;
     const otherQuarter = tie.otherPeriod;
-    const out = tie.issues;
+    const out = [...told, ...tie.issues];
 
     return {
       preview: TAX_RETURN_PREVIEW_NOTE,
