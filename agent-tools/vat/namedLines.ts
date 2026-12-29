@@ -119,7 +119,8 @@ export const notNamedIn = (one: NamedFor[], before: NamedFor[]): NamedFor[] =>
       : [];
   });
 
-const sumFor = (line: NamedLine, named: NamedFor[]): Units =>
+/** All that is named for a line, in đồng. */
+export const sumFor = (line: NamedLine, named: NamedFor[]): Units =>
   named
     .filter((x) => x.line === line)
     .flatMap((x) => x.amounts)

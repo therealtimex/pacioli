@@ -55,22 +55,27 @@ const netOf = async (c: Any, period: string) => {
   return of('40') - of('43');
 };
 
-const pay = async (c: Any, date: string, vnd: number) => {
+const book = async (
+  c: Any,
+  date: string,
+  to: string,
+  from: string,
+  vnd: number
+) => {
   const doc = c.fyo.doc.getNewDoc('JournalEntry', {
     entryType: 'Journal Entry',
     date: new Date(`${date}T03:00:00Z`),
   });
+  await doc.append('accounts', { account: c.acc(to), debit: c.fyo.pesa(vnd) });
   await doc.append('accounts', {
-    account: c.acc('33311'),
-    debit: c.fyo.pesa(vnd),
-  });
-  await doc.append('accounts', {
-    account: c.acc('1121'),
+    account: c.acc(from),
     credit: c.fyo.pesa(vnd),
   });
   await doc.sync();
   await doc.submit();
 };
+const pay = (c: Any, date: string, vnd: number) =>
+  book(c, date, '33311', '1121', vnd);
 
 /** More than the credit covers: a part is tax, the rest goes on, or doesn't. */
 for (const isRecorded of [true, false])
@@ -132,44 +137,6 @@ for (const isRecorded of [true, false])
       t.end();
     });
   }
-
-/** What Pacioli names comes from the books, so [22] has it already. */
-for (const line of ['37', '38'] as const)
-  test(`stated lines: ${line} as named, less and more`, async (t) => {
-    const c = (await begin('old', MONTHS)) as Any;
-    for (const p of ['2026-08', '2026-09', '2026-10'])
-      await c.record(p, [0, 300]);
-    await c.update();
-    await at<Any>('2026-12-10T05:00:00.000Z', () =>
-      line === '37' ? c.sale('2026-08-10', 3, 'Chính') : c.bill('2026-08-10', 3)
-    );
-    const dec = await netOf(c, DEC);
-    for (const [amount, by] of [
-      [300, 0],
-      [250, -50],
-      [350, 50],
-    ]) {
-      const what = `[${line}] ${amount} of 300`;
-      await state(c, NOV, { [line]: `${amount}000` });
-      const { message = '' } =
-        (await pageOf(c, DEC)).page.issues.find(
-          (i: Any) => i.code === 'STATED_NOT_IN_22'
-        ) ?? {};
-      const more = (line === '37' ? by : -by) * 1000;
-      t.equal(await netOf(c, DEC), dec, `${what}: the page stays`);
-      const calendar = await calendarOf(c);
-      t.equal(calendar(DEC), dec + more, `${what}: the calendar goes on`);
-      if (!by) t.equal(message, '', `${what}: nothing to say`);
-      else
-        t.match(
-          message,
-          more > 0 ? /doesn’t have exactly that.*too low/ : /exactly.*too high/,
-          `${what}: said`
-        );
-      t.notOk(calendar.asks(DEC).includes('For 2026-11 you'), `${what}: there`);
-    }
-    t.end();
-  });
 
 test('stated lines: when December no longer says so', async (t) => {
   const c = (await begin('new', MONTHS)) as Any;

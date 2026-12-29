@@ -208,8 +208,10 @@ import {
   NamedFor,
   NamedLine,
   namedLines,
+  notNamedIn,
   sinceStated,
   statePage,
+  sumFor,
 } from '../vat/namedLines';
 import {
   StatedBefore,
@@ -1419,59 +1421,71 @@ function chainOf(ctx: ToolContext) {
     const { indicators } = (await getVatReturnTool.run(
       inner,
       input
-    )) as unknown as { indicators: { id: string; value: unknown }[] };
+    )) as { indicators: { id: string; value: unknown }[] };
     const of = (id: string) => u(indicators.find((x) => x.id === id)?.value);
     return { '40': of('40'), '43': of('43') };
   };
 }
 
 /**
- * Issue 455: which of these amounts the later return would be another one by,
+ * Issue 455: for which of these amounts the later return would be another one,
  * if it went on from the [43] of the returns before it. The books have what
- * Pacioli names, so for an amount stated as named there is nothing to say.
+ * Pacioli names, so the same returns with that instead are what it is set
+ * beside. The books' own [22] can be another one for other reasons too, such
+ * as a refund that was booked since.
  */
 async function statedMissing(
   ctx: ToolContext,
   its: StatedBefore[],
-  /** The periods before the later return, the oldest first. */
+  /** The open periods up to the later return, in order. */
   before: string[],
   input: VatReturnArgs,
   carIn: (period: string) => Units
 ): Promise<StatedBefore[]> {
-  if (!its.length) return [];
   const read = chainOf(ctx);
   const stated = await statedIn(ctx);
-  /** The later return's tax less credit, going on from this period's [43]. */
-  const from = async (start: number) => {
+  // An open amount is named on each return until it is on one: it counts once.
+  const named = new Map<string, NamedFor[]>();
+  /** The later return's tax less credit; these periods have what is named. */
+  const net = async (asNamed: string[]) => {
     let in22: string | undefined;
-    for (const period of before.slice(start)) {
-      const car =
-        statedFor(stated.get(period), '37') === null ? carIn(period) : ZERO;
+    for (const period of before) {
+      const car = carIn(period);
+      let lines: Pick<VatReturnArgs, 'adjustmentDown' | 'adjustmentUp'> = {};
+      if (asNamed.includes(period)) {
+        const now = named.get(period) ?? [];
+        const down = sumFor('37', now);
+        lines = {
+          adjustmentDown: formatUnits(down > car ? down : car),
+          adjustmentUp: formatUnits(sumFor('38', now)),
+        };
+      } else if (car > ZERO && statedFor(stated.get(period), '37') === null)
+        lines = { adjustmentDown: formatUnits(car) };
       const x = await read({
         period,
         ...(in22 === undefined ? {} : { carriedForwardIn: in22 }),
-        ...(car > ZERO ? { adjustmentDown: formatUnits(car) } : {}),
+        ...lines,
       });
       in22 = formatUnits(x['43']);
     }
-    const x = await read({
-      ...input,
-      ...(in22 === undefined ? {} : { carriedForwardIn: in22 }),
-    });
+    const x = await read({ ...input, carriedForwardIn: in22 });
     return x['40'] - x['43'];
   };
   try {
-    const now = await from(before.length);
-    const first = before.indexOf(its[0].period);
-    const all = await from(first);
-    if (all === now) return [];
+    const seen: NamedFor[] = [];
+    for (const period of before) {
+      const now = await namedNow(ctx, period);
+      named.set(period, notNamedIn(now, seen));
+      seen.push(...now);
+    }
+    const all = await net([]);
+    const asBooks = await net(before);
+    if (all === asBooks) return [];
     // Of several, only those that change something.
     const found: StatedBefore[] = [];
-    for (const x of its) {
-      const at = before.indexOf(x.period);
-      const [withIt, without] = [await from(at), await from(at + 1)];
-      if (withIt !== without) found.push({ ...x, isLow: all > now });
-    }
+    for (const x of its)
+      if ((await net([x.period])) !== all)
+        found.push({ ...x, isLow: all > asBooks });
     return found;
   } catch (e) {
     // A period between them has no return: it can't be told.
@@ -1489,7 +1503,7 @@ export async function statedBeforeOn(
   try {
     const { issues } = (await getVatReturnTool.run(ctx, {
       period,
-    })) as unknown as { issues: { code: string; say?: Said[] }[] };
+    })) as { issues: { code: string; say?: Said[] }[] };
     const its = issues.find((x) => x.code === 'STATED_NOT_IN_22');
     return (its?.say ?? []).map((x) => saidInEnglish([x]));
   } catch (e) {
@@ -3606,12 +3620,18 @@ export const getVatReturnTool: ReadTool & {
         vatPeriod(a.period).toDate < vatPeriod(b.period).toDate ? -1 : 1
       );
       if (!its.length) return [];
-      const before: string[] = [];
-      for (let to = dayBefore(p.fromDate); ; to = dayBefore(periodStart(to))) {
-        const key = periodKey(periodStart(to), to);
-        before.unshift(key);
-        if (key === its[0].period) break;
-      }
+      // From the last recorded return on, as the calendar goes; or else from
+      // the first of these.
+      const start = [...filed.all]
+        .map((x) => x.to)
+        .filter((to) => to < p.fromDate)
+        .sort()
+        .pop();
+      const before = periodsBefore(p.fromDate, periodStart)
+        .filter((x) =>
+          start ? x.from > start : x.from >= vatPeriod(its[0].period).fromDate
+        )
+        .map((x) => x.key);
       return statedMissing(ctx, its, before, args, (key) =>
         carIn37(inForce(carHistory), key)
       );
