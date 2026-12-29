@@ -460,8 +460,16 @@ type SessionState = Record<string, unknown>;
 interface SessionModule {
   session: SessionState;
 }
+/**
+ * The module, or the one last seen: a spec can forget it (forgetPageMocks in
+ * ui/tests/sfc.ts), and the files after it, which loaded before any test ran,
+ * still hold its session.
+ */
+let lastSessionModule: SessionModule | null = null;
 const sessionModule = (): SessionModule | null =>
-  (require.cache[SESSION]?.exports as SessionModule | undefined) ?? null;
+  (lastSessionModule =
+    (require.cache[SESSION]?.exports as SessionModule | undefined) ??
+    lastSessionModule);
 /** Plain data only (strings, numbers, null, plain objects): a deep copy. */
 const sessionNow = (): SessionState | null => {
   const m = sessionModule();
