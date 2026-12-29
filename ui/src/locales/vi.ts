@@ -497,6 +497,10 @@ export default language({
     'settings.log.action.user_confirm': 'Đã xem lần đăng nhập đầu tiên của {name}',
     'settings.log.action.user_end': 'Đã kết thúc mật khẩu và các trình duyệt của {name}',
     'settings.log.action.own_key_end': 'Đã kết thúc khoá cũ: {name}',
+    'signin.signOutUntold':
+      'Trình duyệt này đã đăng xuất, nhưng không báo được cho Pacioli: phiên đăng nhập này vẫn còn hiệu lực ở Pacioli cho đến khi tự hết hạn, sau một ngày không dùng. Hãy đăng xuất lại ở đây; chủ sở hữu cũng có thể kết thúc nó trong Người dùng.',
+    'signin.signOutTold': 'Pacioli đã kết thúc phiên đăng nhập này.',
+    'signin.signOutAgain': 'Đăng xuất lại',
     'signin.title': 'Đăng nhập',
     'signin.mainRefused.whatif_copy':
       'Tệp của công ty này là một bản sao giả định (what-if), không bao giờ được mở như sổ sách của công ty. Tệp chưa bị thay đổi gì. Mã của chủ doanh nghiệp vẫn đăng nhập được, và danh sách công ty cho biết cách đặt lại tệp của chính công ty.',

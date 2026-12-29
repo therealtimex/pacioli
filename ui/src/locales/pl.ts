@@ -604,6 +604,10 @@ export default language({
     'settings.log.action.user_confirm': 'Zobaczono pierwsze logowanie: {name}',
     'settings.log.action.user_end': 'Zakończono hasło i przeglądarki: {name}',
     'settings.log.action.own_key_end': 'Zakończono stary klucz: {name}',
+    'signin.signOutUntold':
+      'Ta przeglądarka się wylogowała, ale nie udało się powiadomić Pacioli: jej logowanie nadal działa w Pacioli, dopóki samo nie wygaśnie po dniu nieużywania. Wyloguj się ponownie tutaj; właściciel może je też zakończyć w Użytkownikach.',
+    'signin.signOutTold': 'Pacioli zakończyło to logowanie.',
+    'signin.signOutAgain': 'Wyloguj ponownie',
     'signin.title': 'Zaloguj się',
     'signin.mainRefused.whatif_copy':
       'Plik tej firmy to kopia „co jeśli”, która nigdy nie otwiera się jako księgi firmy. W pliku nic nie zmieniono. Klucz właściciela nadal loguje, a lista firm podpowie, jak odłożyć własny plik firmy na miejsce.',

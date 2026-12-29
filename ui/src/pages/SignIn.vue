@@ -35,6 +35,7 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import PasswordForm from '../components/PasswordSignIn.vue';
 import TokenWhere from '../components/TokenWhere.vue';
+import SignOutUntold from '../components/SignOutUntold.vue';
 
 const router = useRouter();
 // Without a browser (a test) it is this computer.
@@ -397,6 +398,7 @@ async function submit() {
         data-test="signin-notice"
         >{{ session.notice }}</Notice
       >
+      <SignOutUntold />
       <Alert v-if="entering" tone="error">{{ entering }}</Alert>
       <WaitForOwner
         v-if="waiting"
@@ -455,6 +457,7 @@ async function submit() {
         data-test="signin-notice"
         >{{ session.notice }}</Notice
       >
+      <SignOutUntold />
 
       <div class="space-y-2">
         <Label for="signin-token">{{ t('signin.token') }}</Label>

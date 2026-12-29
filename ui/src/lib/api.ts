@@ -163,7 +163,9 @@ export function createApi(
     token: string | null,
     method: 'GET' | 'POST' | 'PATCH',
     path: string,
-    body?: unknown
+    body?: unknown,
+    // Issue 414: a sign-out goes on when the tab is closed right after.
+    { keepalive = false }: { keepalive?: boolean } = {}
   ): Promise<T> {
     const marked = marking();
     const headers: Record<string, string> = {};
@@ -179,6 +181,7 @@ export function createApi(
         // Issue 414 U3.2a: the sign-in alone keeps the phone address's mark
         // of a known browser; every other call sends no cookie.
         credentials: path === 'api/sign-in' ? 'same-origin' : 'omit',
+        ...(keepalive ? { keepalive: true } : {}),
       });
     } catch (err) {
       throw new ApiError(
@@ -661,8 +664,14 @@ export function createApi(
         'api/my-sign-in/waiting/sign-out',
         {}
       ),
-    signOutMine: (token: string) =>
-      call<{ ended: string[] }>(token, 'POST', 'api/my-sign-in/sign-out', {}),
+    signOutMine: (token: string, opts?: { keepalive?: boolean }) =>
+      call<{ ended: string[] }>(
+        token,
+        'POST',
+        'api/my-sign-in/sign-out',
+        {},
+        opts
+      ),
     ownerAccount: (token: string) =>
       call<OwnerAccountView>(token, 'GET', 'api/owner-account'),
     prepareOwnerAccount: (
@@ -706,8 +715,14 @@ export function createApi(
         'api/owner-account/browsers/end',
         body
       ),
-    signOutOwner: (token: string) =>
-      call<{ ended: string[] }>(token, 'POST', 'api/owner-account/sign-out', {}),
+    signOutOwner: (token: string, opts?: { keepalive?: boolean }) =>
+      call<{ ended: string[] }>(
+        token,
+        'POST',
+        'api/owner-account/sign-out',
+        {},
+        opts
+      ),
 
     /**
      * A read-only view (`/api/view/<route>`, approver token; agent-tools/VIEW.md).

@@ -21,6 +21,7 @@ import {
   mountPage,
   settle,
   textOf,
+  waitFor,
 } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -1128,13 +1129,306 @@ test("414 users: the till's Sign out", async (t) => {
     t.ok(page.text('till-who').includes(say('till.who.is')));
     await page.click('till-sign-out');
     await settle();
-    t.deepEqual(did('signOutMine'), [['signOutMine', CASHIER_KEY]]);
+    t.deepEqual(did('signOutMine'), [
+      ['signOutMine', CASHIER_KEY, { keepalive: true }],
+    ]);
     const s = ses().session;
     t.deepEqual([s.token, s.cashier, s.isPassword], [null, null, false]);
     t.equal(s.notice, say('till.who.out'));
     t.notOk([...kept.values()].some((v) => v.includes(CASHIER_KEY)));
     page.unmount();
   }
+});
+
+test('414 users: a sign-out the server wasn’t told of', async (t) => {
+  // lib/leave afresh, bound to this file's imitated client; the one another
+  // file loaded goes back at the end (pt1, 29 Dec: a cached module keeps the
+  // client of whichever spec loaded it first).
+  const leaveFile = require.resolve('../src/lib/leave');
+  const before = require.cache[leaveFile];
+  delete require.cache[leaveFile];
+  // Each case: the till's Sign out, with what the server answers each try.
+  const signOut = async (answers: (Error | object)[]) => {
+    let n = 0;
+    const till = await mount(
+      'components/till/TillWho.vue',
+      { signOutMine: () => answers[Math.min(n++, answers.length - 1)] },
+      { who: 'cashier' }
+    );
+    const leaving =
+      require('../src/lib/leave') as typeof import('../src/lib/leave');
+    leaving.SIGN_OUT_RETRIES.splice(0, 3, 1, 1, 1);
+    await till.page.click('till-sign-out');
+    await waitFor(() => n >= Math.min(answers.length, 4) && n > 0);
+    await settle(20);
+    till.page.unmount();
+    return { leaving, tries: till.did('signOutMine'), n };
+  };
+  const down = new ApiError(0, 'NETWORK', 'Failed to fetch');
+  const busy = new ApiError(503, 'BUSY', 'busy');
+
+  // Pacioli didn't answer twice, then took it: nothing to say.
+  let r = await signOut([down, busy, { ended: ['SIB-1'] }]);
+  t.deepEqual(
+    [r.tries.length, r.leaving.untold.value],
+    [3, null],
+    'tried again until Pacioli took it; nothing to say'
+  );
+  t.ok(
+    r.tries.every(([, key, opts]) => key === CASHIER_KEY && opts?.keepalive),
+    'each try with keepalive, so a closed tab doesn’t lose it'
+  );
+
+  // A 401: that key had ended already.
+  r = await signOut([new ApiError(401, 'UNAUTHORIZED', 'ended')]);
+  t.deepEqual(
+    [r.tries.length, r.leaving.untold.value],
+    [1, null],
+    'a 401 counts as done'
+  );
+
+  // Another refusal won't change by asking again: once, and said.
+  r = await signOut([new ApiError(403, 'FORBIDDEN', 'a company route')]);
+  t.deepEqual(
+    [r.tries.length, r.leaving.untold.value],
+    [1, { trying: false }],
+    'a 403: not tried again, and the page says so'
+  );
+
+  // Never answered: four tries, then the sign-in page says so and offers it.
+  r = await signOut([down]);
+  t.deepEqual(
+    [r.tries.length, r.leaving.untold.value],
+    [4, { trying: false }],
+    'four tries, then it is said'
+  );
+  t.notOk(
+    [...kept.values()].some((v) => v.includes(CASHIER_KEY)),
+    'the key kept for it is in no storage'
+  );
+  for (const lang of LANGS) {
+    const page = (
+      await mount(
+        'pages/SignIn.vue',
+        { signInHelp: { mode: 'source', password: true } },
+        { lang, route: '/signin', who: 'nobody' }
+      )
+    ).page;
+    t.ok(
+      page
+        .text('sign-out-untold')
+        .includes(translate(lang, 'signin.signOutUntold')),
+      `${lang}: the sign-in page says it`
+    );
+    t.ok(
+      page
+        .text('sign-out-again')
+        .includes(translate(lang, 'signin.signOutAgain')),
+      `${lang}: and offers it again`
+    );
+    page.unmount();
+  }
+  const again = await mount(
+    'pages/SignIn.vue',
+    {
+      signInHelp: { mode: 'source', password: true },
+      signOutMine: { ended: ['SIB-1'] },
+    },
+    { route: '/signin', who: 'nobody' }
+  );
+  await again.page.click('sign-out-again');
+  await waitFor(() => r.leaving.untold.value === null);
+  await settle();
+  t.deepEqual(
+    again.did('signOutMine').map(([, key]) => key),
+    [CASHIER_KEY],
+    'Sign out again: the same key'
+  );
+  t.equal(again.page.byTest('sign-out-untold').length, 0, 'and it is gone');
+  const told = again.page.byTest('sign-out-told')[0];
+  t.deepEqual(
+    [textOf(told ?? null).trim(), told?.props.role],
+    [translate('en', 'signin.signOutTold'), 'status'],
+    'Product/UX’s S2: it says Pacioli ended it, as a status'
+  );
+  again.page.unmount();
+  const { leaving } = r;
+  const SIGN_IN = { mode: 'source', password: true };
+
+  // 339177b3's S3 (2): "Sign out again" stays said, and busy, until the answer.
+  await signOut([down]);
+  let answer: (v: unknown) => void = () => undefined;
+  const slow = await mount(
+    'pages/SignIn.vue',
+    {
+      signInHelp: SIGN_IN,
+      signOutMine: () => new Promise((ok) => (answer = ok)),
+    },
+    { route: '/signin', who: 'nobody' }
+  );
+  // The press waits for its answer: held back until the checks below.
+  const pressed = slow.page.click('sign-out-again');
+  await settle();
+  t.deepEqual(
+    [
+      leaving.untold.value,
+      slow.page.byTest('sign-out-untold').length,
+      slow.page.one('sign-out-again').props['aria-busy'],
+    ],
+    [{ trying: true }, 1, true],
+    'S3: while it waits for Pacioli it is still said, and the button busy'
+  );
+  answer({ ended: ['SIB-1'] });
+  await pressed;
+  await waitFor(() => leaving.untold.value === null);
+  await settle();
+  t.deepEqual(
+    [
+      slow.page.byTest('sign-out-untold').length,
+      slow.page.byTest('sign-out-told').length,
+    ],
+    [0, 1],
+    'then, with the answer, that Pacioli ended it'
+  );
+  slow.page.unmount();
+
+  // 339177b3's S3 (3): no answer at all is said after a while, and the
+  // request goes on (in a large batch Pacioli answers late and still does it).
+  leaving.SIGN_OUT_LATE.ms = 300;
+  let late: (v: unknown) => void = () => undefined;
+  const hang = await mount(
+    'components/till/TillWho.vue',
+    { signOutMine: () => new Promise((ok) => (late = ok)) },
+    { who: 'cashier' }
+  );
+  await hang.page.click('till-sign-out');
+  await settle();
+  t.equal(leaving.untold.value, null, 'S3: nothing said before the time');
+  await waitFor(() => leaving.untold.value !== null);
+  t.deepEqual(
+    [leaving.untold.value, hang.did('signOutMine').length],
+    [{ trying: false }, 1],
+    'S3: no answer: said after the time, the one request still going'
+  );
+  late({ ended: ['SIB-1'] });
+  await waitFor(() => leaving.untold.value === null);
+  t.equal(leaving.untold.value, null, 'and when the answer comes, it goes');
+  hang.page.unmount();
+  leaving.SIGN_OUT_LATE.ms = 10_000;
+
+  // 339177b3's S3 (4): a shared computer. One person's sign-out isn't told;
+  // the next person in the same tab signs out, and that one is: the first
+  // stays said, and "Sign out again" tells the first.
+  await signOut([down]);
+  const next = await mount(
+    'components/till/TillWho.vue',
+    { signOutMine: { ended: ['SIB-2'] } },
+    { who: 'cashier' }
+  );
+  ses().signIn(
+    VIEWER_KEY,
+    'Mai Sample',
+    'cashier',
+    { id: 'CSH-2', fullName: 'Mai Sample' },
+    null,
+    false,
+    true
+  );
+  await next.page.click('till-sign-out');
+  await waitFor(() => next.did('signOutMine').length > 0);
+  await settle(20);
+  t.deepEqual(
+    [next.did('signOutMine').map(([, key]) => key), leaving.untold.value],
+    [[VIEWER_KEY], { trying: false }],
+    'S3: the next one’s sign-out doesn’t take the first one’s warning away'
+  );
+  next.page.unmount();
+  const both = await mount(
+    'pages/SignIn.vue',
+    { signInHelp: SIGN_IN, signOutMine: { ended: ['SIB-1'] } },
+    { route: '/signin', who: 'nobody' }
+  );
+  await both.page.click('sign-out-again');
+  await waitFor(() => leaving.untold.value === null);
+  t.deepEqual(
+    both.did('signOutMine').map(([, key]) => key),
+    [CASHIER_KEY],
+    'Sign out again tells the first one (the next was told already)'
+  );
+  both.page.unmount();
+
+  // 339177b3's A: on a link that still doesn't answer, "Sign out again" is
+  // busy for SIGN_OUT_LATE at most, and can be pressed again; its request
+  // goes on, and the first answer that comes ends it.
+  leaving.SIGN_OUT_LATE.ms = 300;
+  const held: ((v: unknown) => void)[] = [];
+  const hold = () => new Promise((ok) => held.push(ok));
+  const firstTry = await mount(
+    'components/till/TillWho.vue',
+    { signOutMine: hold },
+    { who: 'cashier' }
+  );
+  await firstTry.page.click('till-sign-out');
+  await waitFor(() => leaving.untold.value !== null);
+  firstTry.page.unmount();
+  const stuck = await mount(
+    'pages/SignIn.vue',
+    { signInHelp: SIGN_IN, signOutMine: hold },
+    { route: '/signin', who: 'nobody' }
+  );
+  void stuck.page.click('sign-out-again');
+  await settle();
+  t.equal(stuck.page.one('sign-out-again').props['aria-busy'], true, 'A: busy');
+  await waitFor(() => leaving.untold.value?.trying === false);
+  await settle();
+  t.deepEqual(
+    [leaving.untold.value, stuck.page.one('sign-out-again').props['aria-busy']],
+    [{ trying: false }, undefined],
+    'A: after SIGN_OUT_LATE still said, and the button can be pressed again'
+  );
+  void stuck.page.click('sign-out-again');
+  await settle();
+  t.equal(
+    stuck.did('signOutMine').length,
+    2,
+    'A: pressed again, while the earlier request goes on'
+  );
+  held[0]({ ended: ['SIB-1'] });
+  // At once, well before the busy time of the second press ends.
+  await settle();
+  t.deepEqual(
+    [
+      stuck.page.byTest('sign-out-untold').length,
+      stuck.page.byTest('sign-out-told').length,
+    ],
+    [0, 1],
+    'A: the first answer that comes (here the sign-out’s own) ends it, and says so'
+  );
+  for (const ok of held) ok({ ended: [] });
+  stuck.page.unmount();
+  leaving.SIGN_OUT_LATE.ms = 10_000;
+
+  // 339177b3's B: that sentence is over once somebody signs in, or out with
+  // a key, which tells Pacioli nothing.
+  t.equal(leaving.toldAgain.value, true, 'B: said after it took');
+  ses().signIn('made-up-key', 'Sample Owner', 'approver', null, 'owner');
+  t.equal(leaving.toldAgain.value, false, 'B: over once somebody signs in');
+  leaving.toldAgain.value = true;
+  leaving.leave();
+  const after = await mount(
+    'pages/SignIn.vue',
+    { signInHelp: SIGN_IN },
+    { route: '/signin', who: 'nobody' }
+  );
+  t.deepEqual(
+    [after.page.byTest('sign-out-told').length, leaving.untold.value],
+    [0, null],
+    'B: a sign-out with a key says nothing of an earlier one'
+  );
+  after.page.unmount();
+  leaving.SIGN_OUT_RETRIES.splice(0, 3, 500, 1000, 2000);
+  if (before) require.cache[leaveFile] = before;
+  else delete require.cache[leaveFile];
 });
 
 test('414 users: their own new password', async (t) => {
