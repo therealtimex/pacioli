@@ -203,6 +203,37 @@ test('isolate: the ui session a spec signs in is put back; its own load-time sig
   t.end();
 });
 
+test('isolate: a spec that forgets the session’s module ends without a failure, and what it left is put back', (t) => {
+  const alone = runTape(true, [fixture('sessionForgets')]);
+  t.equal(alone.status, 0, 'alone it passes');
+  t.notOk(/^not ok/m.test(alone.tap), 'no "not ok" line');
+  t.ok(
+    /isolate: tests\/harness\/fixtures\/sessionForgets\S* left session lang, role, token/.test(
+      alone.tap
+    ),
+    'what it left is named'
+  );
+  const files = [fixture('sessionForgets'), fixture('sessionSecond')];
+  const both = runTape(true, files);
+  t.equal(both.status, 0, 'the next file, loaded before, starts signed out');
+  t.notEqual(runTape(false, files).status, 0, 'and without the harness not');
+  t.end();
+});
+
+test('isolate: after the session’s module is loaded anew, the new one counts', (t) => {
+  const files = [fixture('sessionReloads'), fixture('sessionLate')];
+  const { status, tap } = runTape(true, files);
+  t.equal(status, 0, 'a later file that takes it then is signed out');
+  t.ok(
+    /isolate: tests\/harness\/fixtures\/sessionReloads\S* left session role, token/.test(
+      tap
+    ),
+    'what was left on the new one is named'
+  );
+  t.notEqual(runTape(false, files).status, 0, 'and without the harness not');
+  t.end();
+});
+
 test('isolate: two files that sign the same company in while they load each start with it', (t) => {
   const on = runTape(true, [
     fixture('sessionSameOne'),
