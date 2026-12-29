@@ -373,8 +373,8 @@ test('289: a sale with a right line and one on the purchase side', async (t) => 
   );
   t.deepEqual(
     [
-      await earlierPeriodChanged(fyo, '2026-10-05', [], [], ''),
-      await earlierPeriodChanged(fyo, '2026-10-06', [], [], ''),
+      await earlierPeriodChanged(fyo, '2026-10-05', [], [], []),
+      await earlierPeriodChanged(fyo, '2026-10-06', [], [], []),
     ],
     [false, true],
     'and [22] of a later period is warned of'
@@ -612,7 +612,7 @@ test('419: such tax that the company owes itself', async (t) => {
   says(
     t,
     november.issues.find((i: Any) => i.code === 'BILLS_OWE_UNKNOWN_VAT'),
-    [/take back tax/, /Nothing is taken off \[24\], \[25\] or \[28\]/]
+    [/takes? back tax/, /Nothing is taken off \[24\], \[25\] or \[28\]/]
   );
   const theirs = (
     await invokeAgentTool(fyo, 'get_vat_return', {

@@ -273,7 +273,7 @@ test('291 changes: each kind by itself warns of [22], from its day on', async (t
   const of = async (others: string[], rows: typeof held, output: string) => {
     const out = [];
     for (const day of ['2026-08-05', '2026-08-06', '2026-09-05', '2026-09-07'])
-      out.push(await earlierPeriodChanged(fyo, day, others, rows, output));
+      out.push(await earlierPeriodChanged(fyo, day, others, rows, [output]));
     return out;
   };
   t.deepEqual(await of([], [], none), [false, false, false, false], 'nothing');

@@ -9,6 +9,7 @@ import { ModelNameEnum } from 'models/types';
 import { dateToISO } from '../money';
 import { vatPeriod } from '../tools/taxPeriod';
 import { PlaceAt } from './filedAnswers';
+import { IN22_OF } from './filedBelow';
 import { isNoDocument } from './filedLater';
 import { FiledReturn } from './filedReturns';
 
@@ -93,7 +94,7 @@ async function endedPeriods(
 }
 
 export async function listed<
-  T extends { of: string; period: string; gone?: true }
+  T extends { of: string; period: string; gone?: true; beside?: number }
 >(
   fyo: Fyo,
   g: {
@@ -119,6 +120,14 @@ export async function listed<
   });
   return items.map((x) => {
     if (!its.includes(x)) return x;
+    // Issue 427: one of the two figures that a filed [22] can have had.
+    if (x.of.startsWith(IN22_OF))
+      return x.beside
+        ? {
+            ...x,
+            places: { can: ['own', 'none'] as PlaceAt[], unrecorded: [] },
+          }
+        : x;
     const paper = papers.get(x.of);
     // What is gone is on no list of late documents: only a figure can have it.
     if (x.gone) return { ...x, ...(paper ? { paper } : {}) };

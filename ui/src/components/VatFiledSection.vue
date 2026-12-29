@@ -31,7 +31,10 @@ const props = defineProps<{
   owner: boolean;
   /** Reads the return and this record again, keeping what's shown. */
   reload: () => Promise<unknown>;
+  /** Issue 427: the question that a notice sent the owner to. */
+  ask?: '22' | 'Sales';
 }>();
+const emit = defineEmits<{ (e: 'asked'): void }>();
 
 const money = (n: bigint) => `${amt(String(n), 'VND')} đồng`;
 const name = (p: string) => periodName(p, session.lang, t);
@@ -304,6 +307,8 @@ async function undo() {
       :key="`places-${page.period}`"
       :page="page"
       :owner="owner && !page.overlaps"
+      :ask="ask"
+      @asked="emit('asked')"
       @saved="done"
       @changed="reload"
     />

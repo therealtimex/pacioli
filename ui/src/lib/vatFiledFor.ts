@@ -47,6 +47,10 @@ export interface FiledCanBe {
     cancelled?: true;
   };
   places?: { can: FiledPlace[]; unrecorded: string[] };
+  /** Issue 427: below 33311, said beside this record; on no [37] or [38]. */
+  beside?: number;
+  /** Of a filed [22]: the two figures it can have had. */
+  in22?: { shown: string; filed: string };
 }
 export interface FiledCounted {
   line: AskedLine;
@@ -184,7 +188,7 @@ export function nameOfItem(
     );
   if (kind === 'contractor')
     return t('vatFiled.for.contractor', { party: name, period });
-  if (['rest', 'supplementary', 'books'].includes(kind))
+  if (['rest', 'supplementary', 'books', 'below33311', 'in22'].includes(kind))
     return t(`vatFiled.for.${kind}`, { period });
   const gone = x.paper?.cancelled ? 'Cancelled' : '';
   const type = x.paper?.note

@@ -28,6 +28,7 @@ import {
   type VatReturnIssue,
   withheldParties,
   saidWords,
+  unclearMonths,
 } from '../lib/vatReturn';
 import { periodName } from '../lib/carLimit';
 import { vatFctShown } from '../lib/fctChoices';
@@ -46,6 +47,7 @@ import Notice from './ui/Notice.vue';
 import VatCutInvoices from './VatCutInvoices.vue';
 import VatReturnChanges from './VatReturnChanges.vue';
 import VatReturnContractorChanges from './VatReturnContractorChanges.vue';
+import VatUnclearNotice from './VatUnclearNotice.vue';
 
 const props = defineProps<{
   ret: VatReturn;
@@ -85,6 +87,10 @@ function sourceWords(i: VatReturnIndicator) {
       : t(key);
   }
   if (i.source === 'first return') return t('vatReturn.source.first');
+  if (i.byReturns)
+    return t('vatReturn.source.returns', {
+      period: periodName(i.byReturns.made, session.lang, t),
+    });
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {
@@ -103,6 +109,16 @@ const secondary = computed(() =>
     .filter((i) => isSecondary(i) && i.ofWhichFct === undefined)
     .map((i) => `[${i.id}]`)
 );
+/** Issue 427: whoever added this VAT by hand must not any more. */
+const below = computed(() => {
+  const x = props.ret.below33311;
+  if (!x || !Number(x.vat)) return '';
+  const its = t('vatReturn.below33311', {
+    amount: amt(x.vat, props.ret.currency),
+    accounts: x.accounts.join(', '),
+  });
+  return x.old ? `${its} ${t('vatReturn.below33311Old')}` : its;
+});
 /** A not-filled entry in the session's words (the server's, if new). */
 function whyWords(n: VatReturn['notFilled'][number]) {
   // issue 128 (task fc1): the contractors' omission points at the section
@@ -111,8 +127,11 @@ function whyWords(n: VatReturn['notFilled'][number]) {
     return t(
       isOwnerSignIn() ? 'vatReturn.notFilled.23choose' : 'vatReturn.notFilled.23ask'
     );
-  const key = plain(notFilledKey(n.ids, n.nothingBefore));
-  const words = t(key);
+  const key = plain(notFilledKey(n));
+  const words = t(key, {
+    period: n.period ? periodName(n.period, session.lang, t) : '',
+    n: String(n.more ?? ''),
+  });
   return words === key ? n.why : words;
 }
 /**
@@ -146,6 +165,10 @@ const documentsOf = (i: VatReturnIssue) => {
       ];
   return names.map((name) => ({ schemaName, name }));
 };
+/** Issue 427: how many months the notices on old returns name. */
+const unclear = computed(() =>
+  props.ret.issues.reduce((n, i) => n + (unclearMonths(i)?.length ?? 0), 0)
+);
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: VatReturnIssue) {
   if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
@@ -271,11 +294,19 @@ function issueWords(i: VatReturnIssue) {
  */
 const fold = ref<HTMLDetailsElement | null>(null);
 let shut = false;
+const sheet = ref<HTMLElement | null>(null);
+/** Issue 427: folded for everybody on the screen, and open on paper. */
+let folded: HTMLDetailsElement[] = [];
 function unfold() {
+  const all = sheet.value?.querySelectorAll?.('details[data-print-open]');
+  folded = ([...(all ?? [])] as HTMLDetailsElement[]).filter((x) => !x.open);
+  for (const x of folded) x.open = true;
   shut = hasOwnerMenu() && !!fold.value && !fold.value.open;
   if (shut && fold.value) fold.value.open = true;
 }
 function refold() {
+  for (const x of folded) x.open = false;
+  folded = [];
   if (shut && fold.value) fold.value.open = false;
   shut = false;
 }
@@ -291,7 +322,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="vat-return-sheet space-y-4" data-test="vat-return-sheet">
+  <div ref="sheet" class="vat-return-sheet space-y-4" data-test="vat-return-sheet">
     <header class="space-y-1">
       <p class="font-semibold" data-test="vat-return-form">
         <span lang="vi">{{ ret.form }} · {{ ret.periodLabel }}</span>
@@ -376,6 +407,10 @@ onBeforeUnmount(() => {
     <!-- Issue 397: printed too, as it is about a figure on the form. -->
     <Notice v-if="fctVat" level="attention" data-test="vat-return-fct-paid">{{
       t('vatReturn.fctPaid', { amount: amt(fctVat, ret.currency) })
+    }}</Notice>
+
+    <Notice v-if="below" level="note" data-test="vat-return-below-33311">{{
+      below
     }}</Notice>
 
     <Card as="div" class="overflow-x-auto">
@@ -488,6 +523,18 @@ onBeforeUnmount(() => {
         >
           <span class="font-semibold">{{ bracketIds(n.ids) }}</span>
           {{ whyWords(n) }}
+          <!-- Issue 427: the return whose record fills them. -->
+          <router-link
+            v-if="n.period && !n.nothingBefore"
+            :to="{ name: 'vat-return', query: { period: n.period } }"
+            class="link mt-1 block"
+            data-test="vat-return-not-filled-open"
+            >{{
+              t('vatReturn.issue.openReturn', {
+                period: periodName(n.period, session.lang, t),
+              })
+            }}</router-link
+          >
         </li>
       </ul>
     </section>
@@ -722,13 +769,20 @@ onBeforeUnmount(() => {
           :key="`${i.code} ${n}`"
           :data-code="i.code"
         >
-          <span
-            v-for="(line, k) in issueWords(i).split('\n')"
-            :key="k"
-            :class="k ? 'mt-1 block' : ''"
-            data-test="vat-return-issue-line"
-            >{{ line }}</span
-          >
+          <VatUnclearNotice
+            v-if="unclearMonths(i)"
+            :issue="i"
+            :several="unclear > 1"
+          />
+          <template v-else>
+            <span
+              v-for="(line, k) in issueWords(i).split('\n')"
+              :key="k"
+              :class="k ? 'mt-1 block' : ''"
+              data-test="vat-return-issue-line"
+              >{{ line }}</span
+            >
+          </template>
           <span
             v-if="documentsOf(i).length"
             class="mt-1 flex flex-wrap gap-x-3 gap-y-1"

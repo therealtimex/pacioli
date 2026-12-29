@@ -140,8 +140,23 @@ const AT_TILL =
 const NOTES =
   'They return invoices of another period with the same tax, so ask your accountant before changing anything.';
 
+const FOR_ONE: Record<string, string> = {
+  ...{ use: 'uses', put: 'puts', take: 'takes', have: 'has' },
+  ...{ hold: 'holds', carry: 'carries' },
+};
+
 /** The sentence, in English (the page has it in the session's language). */
 export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
+  const message = messageForMany(i);
+  const [one, ...more] = i.documents;
+  if (more.length || !one || !message.startsWith(`${one} `)) return message;
+  const [verb] = message.slice(one.length + 1).split(' ', 1);
+  return FOR_ONE[verb]
+    ? `${one} ${FOR_ONE[verb]}${message.slice(one.length + 1 + verb.length)}`
+    : message;
+}
+
+function messageForMany(i: Omit<VatSideIssue, 'message'>): string {
   const who = namedDocuments(i.documents);
   const { account = '', net = '', vat = '', charge = '', notes } = i;
   const last = (i.through ?? '').split('-').reverse().join('/');
@@ -224,8 +239,8 @@ export function vatSideMessage(i: Omit<VatSideIssue, 'message'>): string {
 
 /**
  * The accounts that tax templates post to and that can be VAT, though nothing
- * says so by number, or are for VAT on sales by their number, such as
- * 33311-01. Not those in `read`.
+ * says so by number, or are below 33311 with another number, such as 01. Not
+ * those in `read`.
  */
 export async function otherTaxAccounts(
   fyo: Fyo,
@@ -257,7 +272,8 @@ export async function otherTaxAccounts(
 /**
  * Those with money on them at the end of `asOf` (debit less credit). What waits
  * on an account for a payment (`held`) counts where it goes then, and not there,
- * unless nothing looks at where it goes.
+ * unless nothing looks at where it goes. What waits on one of `read` is counted
+ * there until the payment.
  */
 export async function unreadTaxAccounts(
   fyo: Fyo,
@@ -281,7 +297,9 @@ export async function unreadTaxAccounts(
       .reduce(
         (n, r) =>
           n +
-          (r.releasedTo === account ? u(r.amount) : ZERO) -
+          (r.releasedTo === account && !read.has(r.holding)
+            ? u(r.amount)
+            : ZERO) -
           (r.holding === account && seen.has(r.releasedTo)
             ? u(r.amount)
             : ZERO),
@@ -295,13 +313,16 @@ export async function unreadTaxAccounts(
 
 /**
  * Issue 427: the VAT on sales of a period that is on such accounts, by account:
- * a return filed as Pacioli showed it is without it. None where a document has
- * no VND figures: that period's own return says so.
+ * a return filed as Pacioli showed it is without it; below zero for more on
+ * credit notes. None where a document has no VND figures: that period's own
+ * return says so.
  */
 export async function salesVatElsewhere(
   fyo: Fyo,
   period: { from: string; to: string },
-  read: Set<string>
+  read: Set<string>,
+  /** Without what was posted after this ledger row. */
+  upTo = Infinity
 ): Promise<{ account: string; vat: Units }[]> {
   if (!(await otherTaxAccounts(fyo, read)).length) return [];
   const sums = new Map<string, Units>();
@@ -312,13 +333,26 @@ export async function salesVatElsewhere(
       toDate: period.to,
       mayBeVat: (account) => mayBeSalesVat(fyo, account),
     });
+    const later = new Set<string>();
+    const names = [...new Set(unread.map((r) => r.invoice))];
+    // At most so many names in one question to the database.
+    for (let i = 0; upTo !== Infinity && i < names.length; i += 500)
+      for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['name', 'referenceName'],
+        filters: {
+          referenceType: 'SalesInvoice',
+          referenceName: ['in', names.slice(i, i + 500)],
+        },
+      })) as { name: string; referenceName: string }[])
+        if (Number(r.name) > upTo) later.add(r.referenceName);
     for (const r of unread)
-      sums.set(r.account, (sums.get(r.account) ?? ZERO) + u(r.vat));
+      if (!later.has(r.invoice))
+        sums.set(r.account, (sums.get(r.account) ?? ZERO) + u(r.vat));
   } catch (error) {
     if (!(error instanceof VatVndMissingError)) throw error;
   }
   return [...sums]
-    .filter(([, vat]) => vat > ZERO)
+    .filter(([, vat]) => vat !== ZERO)
     .map(([account, vat]) => ({ account, vat }));
 }
 

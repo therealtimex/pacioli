@@ -248,9 +248,13 @@ const vatElsewhereNote = (
     ', '
   )}, and this list doesn't read VAT from there: it reads ${
     sales
-      ? 'VAT on sales only from the account with exactly the number 33311'
+      ? 'VAT on sales only from accounts whose own number begins with 33311'
       : 'VAT on bills only from the accounts under 133, by their number'
-  }. That tax is in none of the list's figures: not in the VAT, and not in the amount before tax. A number that is only part of an account's name doesn't count. Tell the Human the invoices and the amounts, and have the accountant say whether it is VAT, before the list is used${
+  }. That tax is in none of the list's figures: not in the VAT, and not in the amount before tax.${
+    accounts.some((name) => /33311|133\d/.test(name))
+      ? " A number that is only part of an account's name doesn't count."
+      : ''
+  } Tell the Human the invoices and the amounts, and have the accountant say whether it is VAT, before the list is used${
     all ? '' : ' or the return is filed'
   }. Don't cancel or correct one before that.${
     inCost.length

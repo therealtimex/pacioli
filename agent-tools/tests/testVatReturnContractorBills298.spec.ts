@@ -334,7 +334,7 @@ test('298: a debit note of one with no VAT withheld', async (t) => {
     [line(r, '24'), issues(r)],
     [[-100000], [['CONTRACTOR_OWN_VAT', [note.name], 100000, 'notes']]]
   );
-  t.match(r.issues[0].message, /take back VAT on bills of foreign contractors/);
+  t.match(r.issues[0].message, /takes back VAT on bills of foreign contractors/);
 });
 
 /** Of 1331, what no return deducts and [22] is without (issue 391). */

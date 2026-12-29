@@ -36,6 +36,7 @@ import {
   laterAnswerIn,
   Way,
 } from './filedAnswers';
+import { BELOW } from './below33311';
 
 export const SET_VAT_FILED = 'set_vat_filed';
 
@@ -153,6 +154,11 @@ export interface FiledReturn {
    * Sent again it keeps that [22], and what was entered since isn't in it.
    */
   base: Pick<FiledRow, 'root' | 'ledgerUpTo'>;
+  /**
+   * Issue 427: [22] from the books of an older version, as a record showed it
+   * that was taken back since.
+   */
+  was22?: Units;
 }
 
 /** Why a record is left out: changed since, or signed with an earlier key. */
@@ -269,8 +275,12 @@ export function slipsKnown({
  */
 export function foldFilings(
   rows: FiledRow[]
-): Pick<FiledReturn, 'first' | 'last' | 'rows' | 'standing' | 'base'> | null {
+): Pick<
+  FiledReturn,
+  'first' | 'last' | 'rows' | 'standing' | 'base' | 'was22'
+> | null {
   const standing: { as: VatFilingKind; row: FiledRow }[] = [];
+  let was22: Units | undefined;
   for (const row of rows) {
     if (row.kind !== 'corrected' && row.kind !== 'undone') {
       standing.push({ as: row.kind, row });
@@ -278,8 +288,12 @@ export function foldFilings(
     }
     const k = standing.findIndex((x) => x.row.number === row.refersTo);
     if (k < 0) continue;
-    if (row.kind === 'undone') standing.splice(k, 1);
-    else {
+    if (row.kind === 'undone') {
+      const [{ row: gone }] = standing.splice(k, 1);
+      const { booksAt, lines } = gone.snapshot ?? {};
+      if (booksAt && lines && !(BELOW in lines))
+        was22 = parseUnits(lines['22'] ?? 0) ?? ZERO;
+    } else {
       const { as, row: was } = standing[k];
       standing[k] = { as, row: { ...row, root: was.root } };
     }
@@ -307,6 +321,7 @@ export function foldFilings(
     rows: counted,
     standing: standing.map((x) => x.row),
     base: { root: read.root, ledgerUpTo: booksAt ?? read.ledgerUpTo },
+    ...(was22 === undefined ? {} : { was22 }),
   };
 }
 
@@ -438,7 +453,7 @@ async function laterAnswers(fyo: Fyo): Promise<LaterAnswer[]> {
 function placesOf(later: LaterAnswer[], all: FiledReturn[]): HeldPlace[] {
   const last = new Map<string, HeldPlace>();
   for (const x of later.flatMap(({ places }) => places))
-    last.set(JSON.stringify([x.of, x.way]), x);
+    last.set(JSON.stringify([x.of, x.way, !!x.beside]), x);
   return [...last.values()].filter(
     ({ at, root, period, in: by }) =>
       at !== 'open' &&

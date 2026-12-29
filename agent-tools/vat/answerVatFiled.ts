@@ -111,6 +111,7 @@ function checkedPlace(
     way: x.way,
     vat: its.vat.replace(/\.\d+$/, ''),
     at: x.at,
+    ...(its.beside ? { beside: its.beside } : {}),
   };
   if (x.at === 'open') return place;
   if (x.at === 'unrecorded') {

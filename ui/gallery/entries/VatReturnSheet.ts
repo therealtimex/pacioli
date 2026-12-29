@@ -22,8 +22,11 @@ import {
   VAT_RETURN_OCTOBER,
   VAT_RETURN_Q3,
 } from '../sample/vatReturn';
+import { UNCLEAR } from '../sample/vatUnclear427';
 
 const sheet = (ret: VatReturn) => h(VatReturnSheet, { ret });
+/** What goes by the return before (issue 427). */
+const BY_CREDIT = ['22', '40a', '40', '41', '43'];
 
 /** A long, unbroken entry name and a long issue list (it wraps). */
 const LONG_RETURN: VatReturn = {
@@ -185,6 +188,37 @@ export default defineEntry({
       render: () => sheet(VAT_RETURN_TOO_LITTLE),
     },
     {
+      id: 'unclear-427',
+      kind: 'other',
+      label: 'VAT below 33311 that can’t be told of old returns (427)',
+      render: () =>
+        sheet({ ...VAT_RETURN_OCTOBER, issues: UNCLEAR.unclear } as VatReturn),
+    },
+    {
+      id: 'unclear-427-one',
+      kind: 'other',
+      label: 'One month alone: nothing is folded (427)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          issues: (UNCLEAR.unclear as VatReturn['issues']).slice(1),
+        }),
+    },
+    {
+      id: 'unclear-427-papers',
+      kind: 'other',
+      label: 'Papers one by one, also cancelled ones: no amount (427)',
+      render: () =>
+        sheet({ ...VAT_RETURN_OCTOBER, issues: UNCLEAR.papers } as VatReturn),
+    },
+    {
+      id: 'unclear-427-wrong',
+      kind: 'other',
+      label: 'The same before July 2026, and a wrong [22] (427)',
+      render: () =>
+        sheet({ ...VAT_RETURN_OCTOBER, issues: UNCLEAR.wrong } as VatReturn),
+    },
+    {
       id: 'older-22',
       kind: 'other',
       label:
@@ -202,6 +236,80 @@ export default defineEntry({
               message: 'from the server',
             },
           ],
+        }),
+    },
+    {
+      id: 'old-below',
+      kind: 'other',
+      label:
+        'After an old month with VAT below 33311: [22] goes by its return (427)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+            BY_CREDIT.includes(i.id) ? { ...i, value: null } : i
+          ),
+          notFilled: [
+            {
+              ids: BY_CREDIT,
+              below33311: true,
+              period: '2026-09',
+              why: 'from the server',
+            },
+          ],
+        }),
+    },
+    {
+      id: 'old-below-more',
+      kind: 'other',
+      label: 'The same with more old returns to record (427)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+            BY_CREDIT.includes(i.id) ? { ...i, value: null } : i
+          ),
+          notFilled: [
+            {
+              ids: BY_CREDIT,
+              below33311: true,
+              period: '2026-08',
+              more: 1,
+              why: 'from the server',
+            },
+          ],
+        }),
+    },
+    {
+      id: 'by-returns',
+      kind: 'other',
+      label: '[22] by Pacioli’s own return for the month before (427)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+            i.id === '22'
+              ? {
+                  ...i,
+                  source: 'returns',
+                  byReturns: { since: '2026-08', made: '2026-09' },
+                }
+              : i
+          ),
+        }),
+    },
+    {
+      id: 'below-33311-old',
+      kind: 'other',
+      label: 'The old month itself, with VAT on 33311-01 and no record (427)',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          below33311: {
+            accounts: ['33311-01 - Thuế GTGT chi nhánh'],
+            vat: '1200000.00',
+            old: true,
+          },
         }),
     },
     {

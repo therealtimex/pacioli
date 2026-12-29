@@ -45,7 +45,7 @@ export type ContractorDocument = 'theirs' | 'ownBill' | null;
  */
 export async function ownVatEntries(
   fyo: Fyo,
-  output: string
+  output: string[]
 ): Promise<Set<string>> {
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountType', 'accountNumber', 'parentAccount'],
@@ -82,7 +82,7 @@ export async function ownVatEntries(
   for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['account', 'debit', 'credit', 'referenceName'],
     filters: {
-      account: ['in', [output, ...receivable, ...sales]],
+      account: ['in', [...output, ...receivable, ...sales]],
       referenceType: ModelNameEnum.JournalEntry,
       reverted: false,
     } as never,
@@ -94,7 +94,8 @@ export async function ownVatEntries(
   }[]) {
     const { account, referenceName: name } = r;
     const debit = u(r.debit) - u(r.credit);
-    if (account === output) vat.set(name, (vat.get(name) ?? ZERO) - debit);
+    if (output.includes(account))
+      vat.set(name, (vat.get(name) ?? ZERO) - debit);
     // A receivable credited can be set off against what a contractor is owed.
     else if (sales.has(account) || debit > ZERO) sold.add(name);
     if (sales.has(account) && debit > ZERO) takenBack.add(name);
@@ -114,7 +115,7 @@ export async function ownVatEntries(
 export function contractorDocuments(
   fyo: Fyo,
   { parties, noVat }: Contractors,
-  output: string
+  output: string[]
 ) {
   let found: Promise<Map<string, ContractorDocument>> | null = null;
   let own: Promise<Set<string>> | null = null;
@@ -213,6 +214,8 @@ interface LedgerVat {
 export interface ContractorVat {
   /** Still open before a day; below zero when more was paid than withheld. */
   before: (day: string) => Units;
+  /** What was withheld before a day, paid or not. */
+  withheldBefore: (day: string) => Units;
   /** On 33311 from the bills with no VAT withheld, and not paid yet. */
   ownBillsBefore: (day: string) => Units;
   /**
@@ -241,7 +244,7 @@ export interface ContractorVat {
  */
 export async function contractorVat(
   fyo: Fyo,
-  accounts: { output: string; inputs: string[]; held: HeldTaxRow[] },
+  accounts: { output: string[]; inputs: string[]; held: HeldTaxRow[] },
   documents: ReturnType<typeof contractorDocuments>,
   periodStart: (date: string) => string,
   /** The first day that isn't read any more. */
@@ -250,7 +253,9 @@ export async function contractorVat(
    * The input VAT of contractors' bills that no return deducts, by bill, up to
    * a day. It is the invoices' own, not read from 1331.
    */
-  leftOut: (day: string) => Promise<{ date: string; vat: Units }[]>
+  leftOut: (day: string) => Promise<{ date: string; vat: Units }[]>,
+  /** Issue 427: VAT known to be on no filed return: nothing was paid for it. */
+  notFiled: { to: string; vat: Units }[] = []
 ): Promise<ContractorVat> {
   const { output, inputs, held } = accounts;
   const isInput = new Set(inputs);
@@ -265,7 +270,7 @@ export async function contractorVat(
       'date',
     ],
     filters: {
-      account: ['in', [output, ...inputs]],
+      account: ['in', [...output, ...inputs]],
       reverted: false,
     } as never,
   })) as {
@@ -296,6 +301,8 @@ export async function contractorVat(
   const moves: TaxMove[] = held
     .filter((r) => r.date < until)
     .map((r) => ({ date: r.date, kind: 'own', amount: -u(r.amount) }));
+  for (const { to: date, vat } of notFiled)
+    if (date < until) moves.push({ date, kind: 'own', amount: -vat });
   let releases: Set<string> | null = null;
   let any = false;
   const read: { doc: LedgerVat; kind: ContractorDocument }[] = [];
@@ -366,7 +373,7 @@ export async function contractorVat(
         (
           (await fyo.db.getAllRaw('JournalEntryAccount', {
             fields: ['parent', 'heldTaxOf'],
-            filters: { account: output },
+            filters: { account: ['in', output] },
           })) as { parent: string; heldTaxOf?: string | null }[]
         )
           .filter((r) => r.heldTaxOf)
@@ -392,6 +399,7 @@ export async function contractorVat(
   return {
     before: (day) =>
       sum(theirs, day) + sum(parts.own, day) - sum(parts.theirs, day),
+    withheldBefore: (day) => sum(theirs, day),
     ownBillsBefore: (day) => sum(ownBills, day),
     withoutPayments: (day) => sum(unpaid, day),
     entriesOwe: (day) => {

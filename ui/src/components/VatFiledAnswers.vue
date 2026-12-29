@@ -31,7 +31,9 @@ const emit = defineEmits<{ (e: 'saved'): void; (e: 'changed'): void }>();
 
 const id = computed(() => `vat-filed-answers-${props.page.period}`);
 const lines = computed(() => props.page.countedFor ?? []);
-const items = computed(() => props.page.then?.canBe ?? []);
+const items = computed(() =>
+  (props.page.then?.canBe ?? []).filter((x) => !x.beside)
+);
 const open = ref<AskedLine | ''>('');
 const state = reactive<ForState>(emptyFor());
 const tried = ref(false);

@@ -124,8 +124,8 @@ export const mayBeVat = async (fyo: Fyo, account: string): Promise<boolean> =>
   !(await isNotVat(fyo, account));
 
 /**
- * A sale's tax on this account is VAT on sales by its number, such as
- * 33311-01, or can be. The lists and the return read only their own accounts,
+ * A sale's tax on this account is VAT on sales by its number or its group's,
+ * such as 01 below 33311, or can be. The lists and the return read only their own accounts,
  * so on another one it has to be named.
  */
 export const mayBeSalesVat = async (

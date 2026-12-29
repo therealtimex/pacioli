@@ -37,6 +37,7 @@
  * is the rest of its total. `vatInCost` of the result adds those up: the VAT
  * less it is what 1331 moved by.
  */
+import { outputVatAccounts } from 'models/baseModels/Tax/outputVatAccounts';
 import { fromBooks, inBooks } from 'models/baseModels/Invoice/bookRate';
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -112,7 +113,7 @@ export interface VatListInput {
   /**
    * For the lists: whether a tax on this account can be VAT though the list
    * doesn't read it, such as one without a number in a file from Frappe Books,
-   * or 33311-01 for sales.
+   * or 01 below 33311 for sales.
    * It is then named in `unread`, and isn't part of the amount before tax. The
    * return names such invoices by its own codes.
    */
@@ -363,6 +364,14 @@ export async function getVatInvoiceList(
     }
   }
 
+  // And the accounts below 33311, such as 33311-01 (issue 427).
+  if (sales) {
+    const out = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
+    if (out && vatAccounts.has(out.name))
+      for (const account of await outputVatAccounts(fyo, out.name))
+        vatAccounts.add(account);
+  }
+
   const hasVnFields = fyo.schemaMap[schemaName]?.fields.some(
     (f) => f.fieldname === 'invoiceSeries'
   );
@@ -436,7 +445,7 @@ export async function getVatInvoiceList(
           Promise.resolve(vatAccounts.has(a))
         )
       : null;
-  // The same, for one that the list doesn't read, such as 33311-01.
+  // The same, for one that the list doesn't read, such as 01 below 33311.
   const { mayBeVat } = input;
   const heldElsewhereOf =
     sales && now && mayBeVat

@@ -66,18 +66,19 @@ let sent: Any[] = [];
 let answer: () => unknown = () => ({ changed: true });
 async function show(
   page: VatFiledPage,
-  o: { owner?: boolean; lang?: Lang } = {}
+  o: { owner?: boolean; lang?: Lang; ask?: '22' | 'Sales' } = {}
 ) {
   const s = ses();
   s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, { lang: o.lang ?? 'en' });
   sent = [];
   answer = () => ({ changed: true });
-  let reloads = 0;
+  let [reloads, asked] = [0, 0];
   const root = (await mountPage(SECTION, {
     props: {
       page,
       owner: o.owner ?? true,
+      ...(o.ask ? { ask: o.ask, onAsked: () => asked++ } : {}),
       reload: async () => {
         reloads++;
       },
@@ -97,7 +98,11 @@ async function show(
       },
     },
   })) as Any;
-  return { root: (root.root ?? root) as TestNode, reloads: () => reloads };
+  return {
+    root: (root.root ?? root) as TestNode,
+    reloads: () => reloads,
+    asked: () => asked,
+  };
 }
 const all = (root: TestNode, name: string) =>
   allNodes(root).filter((n) => n.props?.['data-test'] === name);
@@ -693,6 +698,134 @@ test('issue 403 ui: said later, and which return has one', async (t) => {
       .length,
     0
   );
+});
+
+test('issue 427 ui: each sale below 33311 is asked about, on no line', async (t) => {
+  const page = JSON.parse(JSON.stringify(FILED_UNSAID)) as Any;
+  const sale = {
+    ...{ of: 'SalesInvoice/SINV-1', period: '2026-08', way: 'against' },
+    ...{ most: '50000.00', left: '50000.00', on: [], beside: 1 },
+    places: { can: ['own', 'none'], unrecorded: [] },
+  };
+  for (const x of [page.now, page.then]) x.canBe.push(sale);
+  const { root } = await show(page);
+  await click(root, 'vat-filed-answer-open');
+  t.ok(itemOf(root, BILL(1)));
+  t.notOk(
+    all(root, 'vat-filed-for-item').some((n) => n.props['data-of'] === sale.of),
+    'nothing that a [37] was for'
+  );
+  await click(root, 'vat-filed-places-open');
+  t.match(
+    flat(all(root, 'vat-filed-place-below')[0]),
+    /Answer for all of them/
+  );
+
+  page.now.canBe = [sale];
+  const only = (await show(page)).root;
+  t.match(
+    flat(all(only, 'vat-filed-places')[0]),
+    /^Sales on accounts below 33311/
+  );
+  await click(only, 'vat-filed-places-open');
+  const places = all(only, 'vat-filed-places')[0];
+  t.match(flat(places), /Was each sale/);
+  t.equal(all(only, 'vat-filed-place-help22').length, 0);
+  t.doesNotMatch(flat(places), /Leave the others/);
+  await fire(all(only, 'vat-filed-place-at')[0], 'onChange', {
+    target: { value: 'none' },
+  });
+  await submit(only, 'vat-filed-places');
+  t.deepEqual(sent[sent.length - 1].vatAnswered, {
+    period: '2026-08',
+    places: [{ of: sale.of, period: '2026-08', way: 'against', at: 'none' }],
+  });
+});
+
+test('issue 427 ui: [22] under its own heading, and asked at once', async (t) => {
+  const page = JSON.parse(JSON.stringify(FILED_UNSAID)) as Any;
+  const common = { period: '2026-08', way: 'against', on: [], beside: 1 };
+  const places = { can: ['own', 'none'], unrecorded: [] };
+  const sales = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+    ...{ ...common, of: `SalesInvoice/SINV-${n}`, places },
+    ...{ most: '50000.00', left: '50000.00' },
+  }));
+  const one = {
+    ...{ ...common, of: 'in22/2026-08', places },
+    ...{ most: '90000.00', left: '90000.00' },
+    in22: { shown: '320000.00', filed: '230000.00' },
+  };
+  page.now.canBe = [...sales, one];
+  const { root } = await show(page);
+  await click(root, 'vat-filed-places-open');
+  t.match(
+    flat(all(root, 'vat-filed-place-title22')[0]),
+    /^\[22\] of the filed/
+  );
+  const its = () =>
+    all(root, 'vat-filed-place').map((n) => String(n.props['data-of']));
+  t.equal(its().length, 6, 'five sales, and [22] though there are more');
+  t.equal(its()[5], one.of);
+  t.match(flat(all(root, 'vat-filed-place-all')[0]), /7/);
+  t.equal(all(root, 'vat-filed-place-save').length, 1, 'saved together');
+  await click(root, 'vat-filed-place-all');
+  t.equal(its().length, 8);
+
+  // From a notice: open, whichever question it was, and once.
+  for (const ask of ['22', 'Sales'] as const) {
+    const at = await show(page, { ask });
+    t.equal(all(at.root, 'vat-filed-place-save').length, 1, `${ask}: open`);
+    t.equal(at.asked(), 1, `${ask}: said once`);
+  }
+  const reader = await show(page, { ask: '22', owner: false });
+  t.equal(all(reader.root, 'vat-filed-place-save').length, 0, 'the owner only');
+  page.now.canBe = [sales[0]];
+  const none = await show(page, { ask: '22' });
+  t.equal(all(none.root, 'vat-filed-place-save').length, 0, 'nothing to ask');
+  t.equal(none.asked(), 1);
+});
+
+test('issue 427 ui: which [22] the filed return had', async (t) => {
+  const page = JSON.parse(JSON.stringify(FILED_UNSAID)) as Any;
+  const one = {
+    ...{ of: 'in22/2026-08', period: '2026-08', way: 'against' },
+    ...{ most: '90000.00', left: '90000.00', on: [], beside: 1 },
+    in22: { shown: '320000.00', filed: '230000.00' },
+    places: { can: ['own', 'none'], unrecorded: [] },
+  };
+  page.now.canBe = [one];
+  const { root } = await show(page);
+  const closed = flat(all(root, 'vat-filed-places')[0]);
+  t.match(closed, /^\[22\] of the filed return.*Say which \[22\] it had$/);
+  await click(root, 'vat-filed-places-open');
+  const places = all(root, 'vat-filed-places')[0];
+  t.match(flat(places), /\[22\] of the return for August 2026/);
+  t.match(flat(places), /Which figure did the filed return have\?/);
+  t.match(flat(places), /neither of the two figures, choose nothing/);
+  t.match(flat(places), /230[.,]000.*320[.,]000/, 'both figures to choose');
+  t.doesNotMatch(flat(places), /Was each sale|Which return has it|90[.,]000/);
+  await fire(all(root, 'vat-filed-place-at')[0], 'onChange', {
+    target: { value: 'none' },
+  });
+  await submit(root, 'vat-filed-places');
+  t.deepEqual(sent[sent.length - 1].vatAnswered, {
+    period: '2026-08',
+    places: [{ of: one.of, period: '2026-08', way: 'against', at: 'none' }],
+  });
+
+  page.now.canBe = [
+    { ...one, left: '0.00', on: [{ period: '2026-08', at: 'own' }] },
+  ];
+  for (const [lang, words] of [
+    ['en', /\[22\] of the return for August 2026: 230[.,]000/],
+    ['vi', /Chỉ tiêu \[22\] của tờ khai kỳ .*: 230[.,]000/],
+    ['pl', /Pole \[22\] deklaracji za .*: 230.000/],
+  ] as const)
+    t.match(
+      flat(all((await show(page, { lang })).root, 'vat-filed-place-said')[0]),
+      words,
+      lang
+    );
 });
 
 test('issue 419 ui: [22] is asked for where the books can’t say it', async (t) => {

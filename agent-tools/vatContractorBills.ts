@@ -136,7 +136,7 @@ export function contractorBills(
 export async function contractorVatBefore(
   fyo: Fyo,
   { parties, noVat }: ContractorsInUse,
-  accounts: { inputs: string[]; output: string },
+  accounts: { inputs: string[]; output: string[] },
   held: HeldTaxRow[],
   day: string
 ): Promise<Units> {
@@ -177,7 +177,7 @@ export async function contractorVatBefore(
         r.account,
         accounts.inputs.includes(r.account)
           ? 'input'
-          : r.account === accounts.output ||
+          : accounts.output.includes(r.account) ||
             (await isUnderCode(fyo, r.account, IMPORT_VAT_ACCOUNT))
           ? 'owed'
           : null
@@ -340,7 +340,7 @@ export function withoutBills(
 export async function contractorVatIn(
   fyo: Fyo,
   inUse: ContractorsInUse,
-  output: string,
+  output: string[],
   fromDate: string,
   toDate: string
 ): Promise<{ vat: Units; owed: Units }> {
@@ -354,7 +354,7 @@ export async function contractorVatIn(
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['debit', 'credit'],
     filters: {
-      account: output,
+      account: ['in', output],
       referenceType: ModelNameEnum.PurchaseInvoice,
       referenceName: ['in', [...dates.keys()]],
       reverted: false,

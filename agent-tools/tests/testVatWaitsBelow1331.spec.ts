@@ -269,6 +269,27 @@ test('a credit note for a bill that was paid was taken off twice', async (t) => 
   t.end();
 });
 
+test('a credit note of a credit note goes by the first bill', async (t) => {
+  const c = await company(true);
+  const back = async (doc: Any, date: string) => {
+    const note = (await doc.getReturnDoc()) as Any;
+    await note.set('date', parseCalendarDate(date));
+    await note.set('returnReason', 'Hàng trả lại (mẫu)');
+    await note.sync();
+    await note.submit();
+    return note;
+  };
+  const bill = await invoice(c, '2026-10-05', 1, false);
+  await back(await back(bill, '2026-10-10'), '2026-10-12');
+  await waitsAt(c.fyo);
+  const [it] = (await returnOf(c, '2026-11')).was;
+  t.deepEqual(
+    it.reasons.map((r: Any) => [r.why, thousands(r.amount)]),
+    [['twice', 100]]
+  );
+  t.end();
+});
+
 test('only for a month that an earlier version can have shown', async (t) => {
   const c = await company(true);
   // Its file had the rules of issue 391 before the bill.

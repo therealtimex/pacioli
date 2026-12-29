@@ -130,6 +130,11 @@ export interface Obligation {
    * books don't say which of the two a payment was for. Sums leave it out here.
    */
   elsewhere?: Units;
+  /**
+   * Issue 427: so much of `amount`, its last part, is on no return that was
+   * filed as far as the books know. A payment is hardly meant for that.
+   */
+  unfiled?: Units;
   /** Issue 410: not overdue before this day has passed, whatever it is. */
   overdueAfter?: string;
 }
@@ -168,12 +173,20 @@ export const countedOf = (o: Obligation): Units =>
  * then its obligations in period order. Payments and corrections, oldest
  * first, settle the oldest amount still open. What is paid beyond every
  * amount is `overpaid` (a credit, never cash).
+ *
+ * Issue 427: what is on no filed return comes after what is, and neither gets
+ * a payment made before its period was over, while there is another. Only an
+ * amount that is exactly what is open there, of that or of the whole period,
+ * and on no filed return, is for it. So it is too while a period that was over
+ * by then has no amount: the payment can be for that one.
  */
 export function allocate(
   opening: Obligation | null,
   items: Obligation[],
   payments: Payment[],
-  corrections: Correction[]
+  corrections: Correction[],
+  /** Issue 427: the last days of periods without an amount that have no item. */
+  unknown: string[] = []
 ): { overpaid: Units } {
   const open = [opening, ...items]
     .filter((o): o is Obligation => !!o && o.amount !== null && o.amount > ZERO)
@@ -189,12 +202,51 @@ export function allocate(
   ].sort(
     (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
   );
+  /** What is open of the part that no filed return has. */
+  const unfiledOf = (o: Obligation) => {
+    const part = o.unfiled ?? ZERO;
+    const rest = unpaidOf(o);
+    return part < rest ? part : rest;
+  };
+  const filedOf = (o: Obligation) => unpaidOf(o) - unfiledOf(o);
+  type Turn = { o: Obligation; roomOf: (o: Obligation) => Units };
+  const isApart = open.some((o) => o.unfiled);
+  const turnsOf = (e: { amount: Units; date: string }): Turn[] => {
+    if (!isApart) return open.map((o) => ({ o, roomOf: unpaidOf }));
+    const wasOver = (o: Obligation) => !o.period || o.period.to < e.date;
+    const over = open.filter(wasOver);
+    const later = open.filter((o) => !wasOver(o));
+    const isFiled = open.some((o) => filedOf(o) === e.amount);
+    // A period without an amount can be what this was paid for: what is on no
+    // filed return would look paid, and isn't.
+    const isUnsure =
+      unknown.some((to) => to < e.date) ||
+      items.some((o) => o.amount === null && !!o.period && wasOver(o));
+    const exactly =
+      !isFiled &&
+      [unfiledOf, unpaidOf].flatMap((roomOf) => {
+        const o = open.find(
+          (x) =>
+            x.unfiled &&
+            roomOf(x) === e.amount &&
+            (roomOf === unfiledOf || wasOver(x))
+        );
+        return o ? [{ o, roomOf }] : [];
+      })[0];
+    return [
+      ...(exactly ? [exactly] : []),
+      ...[over, later].flatMap((some) => [
+        ...some.map((o) => ({ o, roomOf: filedOf })),
+        ...(isUnsure ? [] : some.map((o) => ({ o, roomOf: unfiledOf }))),
+      ]),
+    ];
+  };
   let overpaid = ZERO;
   for (const e of events) {
     let left = e.amount;
-    for (const o of open) {
+    for (const { o, roomOf } of turnsOf(e)) {
       if (left <= ZERO) break;
-      const room = unpaidOf(o);
+      const room = roomOf(o);
       if (room <= ZERO) continue;
       const take = left < room ? left : room;
       left -= take;
@@ -361,21 +413,33 @@ export async function ledgerDocs(
 }
 
 /** Credit − debit of the document on `account`. */
-export const netCredit = (doc: LedgerDoc, account: string) =>
+export const netCredit = (
+  doc: LedgerDoc,
+  account: string | readonly string[]
+) =>
   sum(
-    doc.rows.filter((r) => r.account === account).map((r) => r.credit - r.debit)
+    doc.rows
+      .filter((r) =>
+        typeof account === 'string'
+          ? r.account === account
+          : account.includes(r.account)
+      )
+      .map((r) => r.credit - r.debit)
   );
 
-/** The account's credit balance at the end of `date` (credit − debit). */
+/** The credit balance of an account, or of several, at the end of `date` (credit − debit). */
 export async function creditBalance(
   fyo: Fyo,
-  account: string,
+  account: string | string[],
   date: string
 ): Promise<Units> {
   let b = ZERO;
   for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['debit', 'credit', 'date'],
-    filters: { account, reverted: false },
+    filters: {
+      account: typeof account === 'string' ? account : ['in', account],
+      reverted: false,
+    } as never,
   })) as unknown as RawRow[]) {
     if ((ledgerDateToISO(r.date) ?? '') > date) continue;
     b += u(r.credit) - u(r.debit);

@@ -54,7 +54,7 @@ export interface BookedApart {
 
 export async function contractorVatBooked(
   fyo: Fyo,
-  { output, inputs }: { output: string; inputs: string[] },
+  { output, inputs }: { output: string[]; inputs: string[] },
   /** Whoever VAT is withheld for. */
   contractors: Set<string>,
   /** The entries that withheld VAT in the period, and count by themselves. */
@@ -116,7 +116,7 @@ export async function contractorVatBooked(
       e.date = ledgerDateToISO(r.date) ?? '';
       const net = u(r.debit) - u(r.credit);
       if (inputs.includes(r.account)) e.on += net;
-      if (r.account === output) e.out -= net;
+      if (output.includes(r.account)) e.out -= net;
       if (apart.has(r.account)) mixed.add(e.name);
       // On a payable line, nobody named is a party left out, not a cost.
       if (!r.party) {

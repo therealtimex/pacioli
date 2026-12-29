@@ -40,6 +40,9 @@ import {
   recordsOf,
 } from './filedReturns';
 import type { High, Unanswered } from './filedHigh';
+import { BELOW, SaleBelow33311, vatBelow } from './below33311';
+import { IN22_OF, unexplainedBefore } from './filedBelow';
+import type { AskedSale, FiledBelow, FiledBelowOf } from './filedBelow';
 import { importVatOf } from './importVat';
 import {
   AnswerPart,
@@ -120,6 +123,34 @@ export interface FiledLater {
   noDong?: string[];
   /** What `favour` and `against` are made of, for the owner to tick. */
   items: LateItem[];
+  /**
+   * Issue 427: the VAT below 33311 that its return is without: what a
+   * supplementary return has to pay, and by what its credit was too high, for
+   * [37]. Together they are `vat`, less what is on a return by now. With more
+   * on credit notes than on sales it goes the other way: what was declared too
+   * much as payable, which is for no line, and the credit missing, for [38].
+   */
+  below?: {
+    way: Way;
+    vat: Units;
+    left: Units;
+    toPay: Units;
+    in37: Units;
+    lessToPay: Units;
+    in38: Units;
+    /** A credit note that corrects a wrong invoice belongs to its period. */
+    hasNote: boolean;
+    hasSale: boolean;
+    /** The owner said so of each: it isn't read from the figures. */
+    isTold?: true;
+    /** A later record has more tax than Pacioli can say why. */
+    maybeLater?: true;
+  };
+  /**
+   * Issue 427: nobody can tell from the record how much of this VAT it has. No
+   * amount is to pay or for a line until the owner says it of each sale.
+   */
+  asks?: { vat: Units; without: Units; with: Units; open: number; of: number };
 }
 
 /** One thing that a line of a later return can be for. */
@@ -138,6 +169,10 @@ export interface LateItem {
   on: { period: string; way: Way; vat: Units; at?: string }[];
   /** On none of the returns recorded when the owner said so. */
   none?: true;
+  /** Issue 427: the record that the owner says it beside; on no line. */
+  beside?: number;
+  /** For a filed [22]: the two figures it can have had. */
+  in22?: { shown: Units; filed: Units };
 }
 /** What of a period no document says: a supplementary return, a rounding. */
 export const REST_OF = 'rest/';
@@ -145,9 +180,11 @@ export const REST_OF = 'rest/';
 export const SUPPLEMENTARY_OF = 'supplementary/';
 /** What a [22] from the books had too low or too high, by its return. */
 const BOOKS_OF = 'books/';
+/** VAT on sales below 33311, which counts since issue 427, by its period. */
+export const BELOW_OF = 'below33311/';
 /** A line of the owner's list that isn't a document, nor a contractor's. */
 export const isNoDocument = (of: string) =>
-  [REST_OF, SUPPLEMENTARY_OF, BOOKS_OF].some((x) => of.startsWith(x));
+  [REST_OF, SUPPLEMENTARY_OF, BOOKS_OF, BELOW_OF].some((x) => of.startsWith(x));
 
 /** The indicators of a return, by line. */
 export type ReturnLines = Record<string, string>;
@@ -164,12 +201,17 @@ export interface ReturnRead {
     /** By contractor and month. */
     rows?: Record<string, unknown>[];
   } | null;
+  /** The part of [28] on accounts below 33311 (issue 427). */
+  below33311?: { vat: string };
 }
 /** One contractor's part of it, as a line's name and as an answer's. */
 const CONTRACTOR_OF = 'contractor/';
 export const returnLines = (ret: ReturnRead): ReturnLines => ({
-  ...Object.fromEntries(ret.indicators.map((x) => [x.id, String(x.value ?? '')])),
+  ...Object.fromEntries(
+    ret.indicators.map((x) => [x.id, String(x.value ?? '')])
+  ),
   [CONTRACTORS]: ret.fctInput?.vat24 ?? '0',
+  ...(ret.below33311 ? { [BELOW]: ret.below33311.vat } : {}),
   ...(ret.fctInput?.rows ?? []).reduce((all: ReturnLines, x) => {
     const key = `${CONTRACTOR_OF}${String(x.party)}`;
     return { ...all, [key]: formatUnits(u(all[key]) + u(x.vat)) };
@@ -191,6 +233,8 @@ export interface VatBooks {
   higher?: Higher;
   /** Gets every document of a period before, also with nothing left of it. */
   late?: LateItem[];
+  /** What a record has of the VAT below 33311 (issue 427). */
+  below33311?: FiledBelowOf;
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
 }
@@ -443,6 +487,9 @@ const OF_IMPORTS: Record<string, string> = {
   '25': '24a',
 };
 
+/** The lines for sales among them. */
+const OF_SALES = ['26', '29', '30', '31', '32', '33', '32a', '35'];
+
 type ReadNow = (filed: FiledReturn) => Promise<ReturnRead | null>;
 
 interface Since extends Both {
@@ -456,6 +503,69 @@ interface Since extends Both {
   noDong?: string[];
 }
 const NOW = Infinity;
+
+/**
+ * Issue 427: where a sale below 33311 is cancelled, one entered later can be
+ * the same one again, so no sale of that period has an amount: the notice
+ * names them (`salesSince`). Bills keep theirs.
+ */
+const withoutSales = (entered: Entered[], below?: FiledBelow | null) =>
+  below?.rule === 'cancelled'
+    ? entered.filter((x) => x.type !== ModelNameEnum.SalesInvoice)
+    : entered;
+
+/** Of a type, those entered last first, as only so many are named. */
+const newestOf = (all: Entered[], type: string) => [
+  ...new Set(
+    all
+      .filter((x) => x.type === type && isTaxed(x))
+      .sort(
+        (a, b) =>
+          Number(a.gone) - Number(b.gone) ||
+          b.name.localeCompare(a.name, 'en', { numeric: true })
+      )
+      .map((x) => x.name)
+  ),
+];
+type Accounts = Pick<VatBooks, 'inputs' | 'output'>;
+
+/**
+ * Issue 427: the sales and credit notes of a period with a cancelled one that
+ * were entered or cancelled since its first record, or since its last one.
+ */
+export async function salesSince(
+  fyo: Fyo,
+  one: FiledReturn,
+  books: Accounts
+): Promise<string[]> {
+  const [first, last] = [one.first.ledgerUpTo, one.last.ledgerUpTo];
+  const since = await enteredBetween(fyo, one, last, NOW, books);
+  if (first !== last)
+    since.push(...(await enteredBetween(fyo, one, first, NOW, books)));
+  return newestOf(since, ModelNameEnum.SalesInvoice);
+}
+
+/**
+ * The bills and debit notes that were entered or cancelled between the first
+ * return for a period and the last: after it they have an amount (`laterOf`).
+ */
+export async function billsBetween(
+  fyo: Fyo,
+  one: FiledReturn,
+  books: Accounts
+): Promise<string[]> {
+  const [first, last] = [one.first.ledgerUpTo, one.last.ledgerUpTo];
+  if (first === last) return [];
+  const between = await enteredBetween(fyo, one, first, last, books);
+  return newestOf(between, ModelNameEnum.PurchaseInvoice);
+}
+
+/** Its line in the owner's list. */
+const belowPaper = (period: string, to: string, vat: Units): OnePaper => {
+  const of = BELOW_OF + period;
+  return { of, names: [of], date: to, input: ZERO, output: vat };
+};
+
 /** Bills and sales whose own VAT is on a return. */
 export const onReturns = (all: Entered[], billVatLeftOut: string[]) =>
   all.filter(
@@ -476,9 +586,13 @@ async function byRows(
   span: { from: string; to: string },
   after: number,
   upTo: number,
-  books: VatBooks
+  books: VatBooks,
+  below?: FiledBelow | null
 ): Promise<Since> {
-  const entered = await enteredBetween(fyo, span, after, upTo, books);
+  const entered = withoutSales(
+    await enteredBetween(fyo, span, after, upTo, books),
+    below
+  );
   let all = onReturns(entered, books.billVatLeftOut).filter(isTaxed);
   const documents = namesOf(all);
   const noDong: string[] = [];
@@ -526,8 +640,16 @@ async function sinceFiled(
 ): Promise<Since | null> {
   const { snapshot, ledgerUpTo } = filed.last;
   if (!snapshot) return byRows(fyo, filed, ledgerUpTo, NOW, books);
-  const since = await enteredBetween(fyo, filed, ledgerUpTo, NOW, books);
-  if (!since.length && !anyway) return null;
+  // Counted since the update: the record doesn't have it, nor any document.
+  const below = (await books.below33311?.(filed, filed.last)) ?? null;
+  const isCancelled = below?.rule === 'cancelled';
+  const since = withoutSales(
+    await enteredBetween(fyo, filed, ledgerUpTo, NOW, books),
+    below
+  );
+  if (!since.length && !anyway && !below) return null;
+  /** What of the change of [35] is only that it counts now. */
+  const counts = below?.counts ?? ZERO;
   const now = await readNow(filed);
   if (!now)
     return {
@@ -543,8 +665,11 @@ async function sinceFiled(
     u(x[line]) - u(x[OF_IMPORTS[line]]);
   const change = (line: string) =>
     without(its, line) - without(snapshot.lines, line);
-  const lines = FROM_BOOKS.filter((x) => change(x) !== ZERO);
-  if (!lines.length) return null;
+  const lines = FROM_BOOKS.filter(
+    (x) => change(x) !== ZERO && !(isCancelled && OF_SALES.includes(x))
+  );
+  const named = vatBelow(below?.missing ?? []);
+  if (!lines.length && named === ZERO) return null;
   // Bills and sales are on the return, and VAT withheld for contractors, by
   // what was paid to them. An entry on the VAT accounts is on no line of it.
   const bills = onReturns(since, now.fctInput?.billVatLeftOut ?? []);
@@ -568,7 +693,11 @@ async function sinceFiled(
   const parts = (line: string, side: 'input' | 'output') => {
     const x = change(line);
     if (books.foreign && since.length) return explained(x, [x]);
-    if (side === 'output') return explained(x, paper.output);
+    if (side === 'output')
+      return explained(
+        isCancelled ? sum(paper.output) : x - counts,
+        paper.output
+      );
     const rest = explained(x - withheld, paper.input);
     return {
       up: rest.up + above(withheld),
@@ -578,9 +707,15 @@ async function sinceFiled(
   };
   const input = parts('25', 'input');
   const output = parts('35', 'output');
+  // It counts now: its lines for sales read otherwise by that alone.
+  const asFiled =
+    !!below &&
+    below.rule !== 'without' &&
+    paper.papers.every((x) => x.input === ZERO && x.output === ZERO) &&
+    lines.every((x) => OF_SALES.includes(x));
   return {
-    favour: input.up + output.down,
-    against: input.down + output.up,
+    favour: input.up + output.down + above(-named),
+    against: input.down + output.up + above(named),
     theirs: above(withheld),
     other: output.other - input.other,
     documents: namesOf(
@@ -589,13 +724,16 @@ async function sinceFiled(
         (bills.includes(x) && isTaxed(x)) ||
         (withheld !== ZERO && theirs.includes(x))
     ),
-    lines,
+    lines: asFiled ? [] : lines,
     // Not in đồng there, so no document has an amount.
     papers: books.foreign
       ? []
       : [
           ...paper.papers,
           ...(known ? byName.filter((x) => x.input !== ZERO) : []),
+          ...(named === ZERO
+            ? []
+            : [belowPaper(filed.period, filed.to, named)]),
         ],
   };
 }
@@ -913,6 +1051,26 @@ export function resetAfter(records: FiledReturn[], to: string) {
         ...x.base,
       }
     : null;
+}
+
+/**
+ * Issue 427: without those whose [22] is set against [43] of the return right
+ * before them. By the owner it was that, or it was wrong by just the difference
+ * from it: either way what the books had then settles nothing.
+ */
+async function byBooks(
+  records: FiledReturn[],
+  to: string,
+  books: Pick<VatBooks, 'below33311'>
+) {
+  const out: FiledReturn[] = [];
+  for (const x of records) {
+    const isFromBooks = x.from > to && !!x.first.snapshot?.booksAt;
+    const below = isFromBooks ? books.below33311 : undefined;
+    if (!below || !((await below(x, x.first))?.in22 || (await below.isAs43(x))))
+      out.push(x);
+  }
+  return out;
 }
 
 /** Less than this is rounding, in đồng. */
@@ -1559,6 +1717,206 @@ export async function twiceBeforeBooks(
     : ZERO;
 }
 
+/**
+ * How the VAT below 33311 that a return is without is corrected: it is due as
+ * far as that return then has more to pay, and the rest was credit too much.
+ * Credit notes the other way round.
+ */
+function belowLeft(
+  items: LateItem[],
+  left: Both,
+  /** As filed: to pay, or below zero the credit. */
+  net: Units,
+  kinds: {
+    hasNote: boolean;
+    hasSale: boolean;
+    isTold?: true;
+    maybeLater?: true;
+  }
+): FiledLater['below'] {
+  const its = items.find((x) => x.of.startsWith(BELOW_OF));
+  if (!its || its.left <= ZERO) return undefined;
+  const { way, vat } = its;
+  const isMore = way === 'against';
+  // What else goes the same way comes first, so that all of it adds up.
+  const others = isMore
+    ? net + left.against - its.left
+    : net - left.favour + its.left;
+  const tax = isMore
+    ? above(others + vat) - above(others)
+    : above(others) - above(others - vat);
+  const credit = vat - tax;
+  // On a later return already: in its [37] or [38], and only then in the tax.
+  const settled = vat - its.left;
+  const byLine = least(settled, credit);
+  const inLine = credit - byLine;
+  const inTax = tax - (settled - byLine);
+  return {
+    ...{ way, vat, left: its.left, ...kinds },
+    ...(isMore
+      ? { toPay: inTax, in37: inLine, lessToPay: ZERO, in38: ZERO }
+      : { toPay: ZERO, in37: ZERO, lessToPay: inTax, in38: inLine }),
+  };
+}
+
+/** A sale below 33311 on the owner's list, as said beside this record. */
+const lateOf =
+  (beside: number) =>
+  (x: AskedSale): LateItem => {
+    const vat = x.vat < ZERO ? -x.vat : x.vat;
+    const isOn = !!x.at && x.at !== 'none';
+    return {
+      ...{ of: x.of, period: x.period, way: x.way, vat, beside },
+      left: isOn ? ZERO : vat,
+      on: isOn ? [{ period: x.in ?? x.period, way: x.way, vat, at: x.at }] : [],
+      ...(x.at === 'none' ? { none: true as const } : {}),
+    };
+  };
+
+/** Which of two figures the filed [22] had: `own` is [43] of the one before. */
+const late22 = ({ in22 }: FiledBelow): LateItem[] => {
+  if (!in22?.beside) return [];
+  const { shown, filed, of, beside, isRight, isWrong } = in22;
+  const period = of.slice(IN22_OF.length);
+  const way: Way = shown > filed ? 'against' : 'favour';
+  const vat = above(shown - filed) + above(filed - shown);
+  return [
+    {
+      ...{ of, period, way, vat, beside, in22: { shown, filed } },
+      left: isRight ? ZERO : vat,
+      on: isRight ? [{ period, way, vat, at: 'own' }] : [],
+      ...(isWrong ? { none: true as const } : {}),
+    },
+  ];
+};
+
+/**
+ * The sales that the owner can say it of. On the period's own page also where
+ * the figures seem to tell it: they can agree by chance.
+ */
+export const salesToSay = (its: FiledBelow | null): LateItem[] =>
+  its ? [...its.sales.map(lateOf(its.beside)), ...late22(its)] : [];
+
+/**
+ * What to ask about, unless a later return has exactly the missing amount in
+ * [37], or in [38], and nobody has said that it is for something else.
+ */
+function asksOf(
+  one: FiledReturn,
+  its: FiledBelow,
+  { higher }: VatBooks
+): FiledLater['asks'] {
+  const { vat, without, with: missing, open, sales } = its;
+  const way: Way = missing > ZERO ? 'against' : 'favour';
+  const amount = missing > ZERO ? missing : -missing;
+  const free = higher?.net(otherWay(way), one).map((x) => x.amount) ?? [];
+  const of = sales.length;
+  const most = u(1) * BigInt(of + 1);
+  const isIt = (x: Units) => above(x - amount) + above(amount - x) <= most;
+  if (free.length && [...free, sum(free)].some(isIt)) {
+    higher?.(way, one, amount);
+    return undefined;
+  }
+  return { vat, without, with: missing, open, of };
+}
+
+/** No later [22] had the VAT below 33311: it is still missing (issue 427). */
+function withMissing(
+  since: Since,
+  one: FiledReturn,
+  missing: SaleBelow33311[]
+): Since {
+  const vat = vatBelow(missing);
+  if (vat === ZERO) return since;
+  const { favour, against } = twoWays(-vat);
+  return {
+    ...since,
+    favour: since.favour + favour,
+    against: since.against + against,
+    papers: [...since.papers, belowPaper(one.period, one.to, vat)],
+  };
+}
+
+/**
+ * Issue 427: a further return for the period has other VAT below 33311 than the
+ * first one, and the [22] after it came from the books of an older version with
+ * a return between that isn't recorded: nobody can tell what went on from it.
+ * The period of that [22]; null: it is known.
+ */
+export async function gapAfter(
+  one: FiledReturn,
+  records: FiledReturn[],
+  below33311: FiledBelowOf | undefined
+): Promise<{ period: string; from: string } | null> {
+  const { first, last, to } = one;
+  if (!below33311 || first.number === last.number) return null;
+  const reset = resetAfter(await byBooks(records, to, { below33311 }), to);
+  if (!reset || last.root <= reset.root) return null;
+  const [was, now] = [
+    await below33311(one, first),
+    await below33311(one, last),
+  ];
+  const papers = (its: FiledBelow | null) =>
+    (its?.sales ?? [])
+      .map((x) => x.name)
+      .sort()
+      .join();
+  const isSame =
+    papers(was) === papers(now) &&
+    (was ? was.on : ZERO) === (now ? now.on : ZERO) &&
+    was?.on !== null;
+  return isSame ? null : reset;
+}
+
+/**
+ * What the last return for a period left out of what was entered since the
+ * first; null: the sales below 33311 (issue 427) don't let it be told.
+ */
+async function leftOut(
+  { first, last, ...one }: FiledReturn,
+  below33311: FiledBelowOf | undefined
+): Promise<Both | null> {
+  if (first.number === last.number) return none();
+  const its = { ...one, first, last };
+  const [was, now] = [
+    await below33311?.(its, first),
+    await below33311?.(its, last),
+  ];
+  const rest = (row: FiledRow, below?: FiledBelow | null) => {
+    if (below?.rule === 'cancelled' || below?.rule === 'unclear') return null;
+    // The VAT below 33311 is no typing mistake: it is a line of its own.
+    if (below?.rule !== 'ask')
+      return below ? twoWays(below.unexplained) : restOf(row);
+    return row === first && now?.rule === 'told'
+      ? twoWays(unexplainedBefore(below, now))
+      : null;
+  };
+  const [then, before] = [rest(last, now), rest(first, was)];
+  if (!then || !before) return null;
+  return {
+    favour: above(then.favour - before.favour),
+    against: above(then.against - before.against),
+  };
+}
+
+/**
+ * Whether nobody can tell if the last return for a period has what was entered
+ * since the first one: then its bills are named, without an amount.
+ */
+export async function isLeftOutUnknown(
+  one: FiledReturn,
+  records: FiledReturn[],
+  below33311: FiledBelowOf
+): Promise<boolean> {
+  const { first, last, to } = one;
+  if (first.number === last.number) return false;
+  if ((await below33311(one, last))?.rule === 'cancelled') return true;
+  const reset = resetAfter(await byBooks(records, to, { below33311 }), to);
+  return reset
+    ? !!(await gapAfter(one, records, below33311))
+    : !(await leftOut(one, below33311));
+}
+
 /** What one filed period's return lacks, and no filed return has. */
 export async function laterOf(
   fyo: Fyo,
@@ -1571,11 +1929,19 @@ export async function laterOf(
   const { period, first, last } = one;
   // From a return on whose [22] came from the books, all before is settled.
   const records = recordsOf(filed);
-  const reset = resetAfter(records, one.to);
+  const reset = resetAfter(await byBooks(records, one.to, books), one.to);
   const from = reset?.root ?? 0;
+  const below33311 = await books.below33311?.(one, last);
   const since =
     reset && last.root < from
-      ? await byRows(fyo, one, reset.ledgerUpTo, NOW, books)
+      ? withMissing(
+          await byRows(
+            ...([fyo, one, reset.ledgerUpTo, NOW, books] as const),
+            below33311
+          ),
+          one,
+          below33311?.missing ?? []
+        )
       : await sinceFiled(fyo, one, books, readNow, anyway);
   const base = {
     period,
@@ -1599,12 +1965,31 @@ export async function laterOf(
   for (const way of WAYS)
     entered[way] = above((since?.[way] ?? ZERO) - settled[way]);
   let changed = ZERO;
-  if (!reset) {
+  // Issue 427: one of its sales below 33311 is cancelled: only named.
+  const isCancelled = below33311?.rule === 'cancelled';
+  if (isCancelled) changed = ZERO;
+  else if (!reset) {
     // [43] alone: what more is refunded doesn't go on.
     changed = lineOr0(last, '43') - lineOr0(first, '43');
-    // And what a supplementary return left out of what was entered for it.
-    for (const way of WAYS)
-      entered[way] += above(restOf(last)[way] - restOf(first)[way]);
+    // Issue 427: a wrong [22] whose part of the credit was in [37] or [38] of
+    // a later return before this one was filed.
+    if (
+      changed !== ZERO &&
+      (await books.below33311?.(one, last))?.in22?.isCorrected
+    ) {
+      const { favour, against } = twoWays(changed);
+      const [way, amount]: [Way, Units] =
+        against > ZERO ? ['against', against] : ['favour', favour];
+      const isIn = records.some((x) => {
+        const off = told(x)[way].above - amount;
+        return x.from > one.to && off <= u(1) && off >= -u(1);
+      });
+      if (isIn) changed = ZERO;
+    }
+    // And what a supplementary return left out of what was entered for it. Not
+    // known: no amount, but the bills are named (unclearBelow.ts).
+    const left = await leftOut(one, books.below33311);
+    if (left) for (const way of WAYS) entered[way] += left[way];
   } else if (last.root > from) {
     // Its [43] goes on nowhere. By as much as its credit is another one by
     // what the books didn't have yet, that later [22] was too low or too high.
@@ -1620,12 +2005,14 @@ export async function laterOf(
       sum([...by[way].periods.values()].map((x) => x.had));
     const late =
       its.favour -
-      its.against +
+      its.against -
       tookIn('favour') -
       tookIn('against') +
       (await importsSince(fyo, one, reset.ledgerUpTo, books, filed));
     const net = filedNet(last);
-    changed = above(-net) - above(-(net + late));
+    // Not known: no amount, but its month is named (unclearBelow.ts).
+    if (!(await gapAfter(one, records, books.below33311)))
+      changed = above(-net) - above(-(net + late));
   }
   const supplementary = twoWays(changed);
   // An older return can have taken in what this one has as well: told only
@@ -1680,9 +2067,39 @@ export async function laterOf(
       else if (!taking) c.theirs = least(c.amount, theirs);
     }
   left.causes = onTwo(left.causes, every, filed);
-  const later = withHigher(one, { ...base, ...left, items }, books, filed);
+  const its = await books.below33311?.(one, last);
+  const missing = its?.missing ?? [];
+  let maybeLater = false;
+  if (missing.length)
+    for (const x of records)
+      if (x.from > one.to) {
+        const later = await books.below33311?.(x, x.last);
+        if (later?.rule === 'unclear' && later.without >= u(1))
+          maybeLater = true;
+      }
+  const below = belowLeft(items, left, filedNet(last), {
+    ...(maybeLater ? { maybeLater: true as const } : {}),
+    hasNote: missing.some((x) => x.vat < ZERO),
+    hasSale: missing.some((x) => x.vat > ZERO),
+    ...(its?.rule === 'told' ? { isTold: true as const } : {}),
+  });
+  const asks = its?.rule === 'ask' ? asksOf(one, its, books) : undefined;
+  if (its && (asks || anyway)) books.late?.push(...salesToSay(its));
+  const later = withHigher(
+    one,
+    {
+      ...{ ...base, ...left, items },
+      ...(below ? { below } : {}),
+      ...(asks ? { asks } : {}),
+    },
+    books,
+    filed
+  );
   const any =
-    left.causes.length > 0 || later.other !== ZERO || !!later.noDong?.length;
+    left.causes.length > 0 ||
+    !!asks ||
+    later.other !== ZERO ||
+    !!later.noDong?.length;
   return any || (later.lines.length && !taken.length) ? later : null;
 }
 
@@ -1783,7 +2200,7 @@ async function unrecordedLater(
 }
 
 /** The filing period that begins on a day: its name and its last day. */
-function periodAt(start: string, periodStart: (day: string) => string) {
+export function periodAt(start: string, periodStart: (day: string) => string) {
   const month = start.slice(0, 7);
   const third = addDays(`${month}-28`, 40).slice(0, 7);
   return periodStart(`${third}-01`) === start

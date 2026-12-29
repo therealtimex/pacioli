@@ -23,6 +23,8 @@ import {
   FiledReturns,
   lineOr0,
 } from './filedReturns';
+import type { FiledBelow, NamedVat } from './filedBelow';
+import type { Unclear22, UnclearVat } from './unclearBelow';
 import {
   NOT_DEDUCTIBLE,
   REST,
@@ -73,6 +75,16 @@ const W: Record<string, Words> = {
     en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is what the notices here name, VAT not paid yet or paid beyond what was due, an amount in [37] or [38] that Pacioli hadn’t named, or an entry that is on no return: if none of these is clear, ask your accountant.',
     vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch là các khoản nêu trong những thông báo ở đây, thuế GTGT chưa nộp hoặc nộp thừa, số ở chỉ tiêu [37] hoặc [38] mà Pacioli chưa nêu, hoặc bút toán không có trên tờ khai nào. Nếu chưa rõ là khoản nào, hãy hỏi kế toán.',
     pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to kwoty z powiadomień poniżej, VAT jeszcze niezapłacony lub nadpłacony, kwota w polu [37] lub [38], której Pacioli nie podał, albo zapis, którego nie ma w żadnej deklaracji. Jeśli nie wiadomo co, zapytaj księgowego.',
+  },
+  booksLeftOut: {
+    en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is the {vat} of VAT on sales on accounts below 33311, which isn’t in what you filed. [22] stays as it is, as you filed that return. Don’t take this VAT off [22]: ask your accountant soon, before you file this return, about a supplementary return for the period it belongs to. What it changes in the credit goes into [37] of the return for the period in which you found it, once only.',
+    vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch chính là {vat} thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, khoản không có trong tờ khai đã nộp. Chỉ tiêu [22] giữ nguyên theo tờ khai đã nộp. Đừng trừ khoản này vào [22]: hãy sớm hỏi kế toán, trước khi nộp tờ khai này, về tờ khai bổ sung cho kỳ có khoản thuế đó. Phần làm giảm số thuế còn được khấu trừ kê vào chỉ tiêu [37] của tờ khai kỳ phát hiện sai sót, chỉ một lần.',
+    pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to {vat} VAT od sprzedaży na kontach poniżej 33311, którego nie ma w złożonej deklaracji. Pole [22] pozostaje bez zmian, zgodnie ze złożoną deklaracją. Nie odejmuj tego VAT od pola [22]: zapytaj wkrótce księgowego, zanim złożysz tę deklarację, o korektę za okres, do którego on należy. To, o ile zmienia on nadwyżkę, wpisuje się w pole [37] deklaracji za okres, w którym to wykryto, tylko raz.',
+  },
+  booksNamed: {
+    en: '[22] is [43] of the return filed for {period}: {filed}. The books have {books}. The difference is the {vat} of VAT on sales on {accounts}, which was in what you filed and which Pacioli names and doesn’t count. So nothing is left to do.',
+    vi: 'Chỉ tiêu [22] lấy từ chỉ tiêu [43] của tờ khai đã nộp cho kỳ {period}: {filed}. Sổ sách có {books}. Chênh lệch chính là {vat} thuế GTGT đầu ra trên tài khoản {accounts}, khoản đã có trong tờ khai đã nộp mà Pacioli chỉ nêu chứ không tính. Vậy không cần làm gì thêm.',
+    pl: 'Pole [22] to pole [43] deklaracji złożonej za {period}: {filed}. W księgach jest {books}. Różnica to {vat} VAT od sprzedaży na koncie {accounts}, który był w złożonej deklaracji, a Pacioli go wskazuje, ale nie liczy. Nic więcej nie trzeba robić.',
   },
   missing: {
     en: 'No filed return is recorded for {period}, so [22] comes from the books. Ask the owner to record it on the VAT return page.',
@@ -230,6 +242,240 @@ const W: Record<string, Words> = {
     vi: 'Trong đó {theirs} là thuế GTGT nộp thay nhà thầu nước ngoài. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu chưa khai và nộp, hãy làm việc đó trước: khoản này có thể đã quá hạn.',
     pl: 'Z tego {theirs} to VAT zagranicznego wykonawcy. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli nie został jeszcze zadeklarowany i wpłacony, zrób to najpierw: może być po terminie.',
   },
+  below: {
+    en: 'The return filed for {period} is without {vat} of VAT on sales on accounts below 33311, such as 33311-01. Older versions of Pacioli left that out. If you filed it with that VAT, correct the record.',
+    vi: 'Tờ khai đã nộp kỳ {period} không có {vat} thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, như 33311-01. Các phiên bản Pacioli cũ đã bỏ sót khoản này. Nếu tờ khai bạn đã nộp có khoản đó, hãy sửa bản ghi.',
+    pl: 'Deklaracja złożona za {period} jest bez {vat} VAT od sprzedaży na kontach poniżej 33311, takich jak 33311-01. Starsze wersje Pacioli go pomijały. Jeśli złożono ją z tym VAT, popraw zapis.',
+  },
+  /** With sales and credit notes in one period: `vat` is on no document. */
+  belowMixed: {
+    en: 'The return filed for {period} is without {vat} of VAT on sales, after credit notes, on accounts below 33311, such as 33311-01. Older versions of Pacioli left that out. If you filed it with that VAT, correct the record.',
+    vi: 'Tờ khai đã nộp kỳ {period} không có {vat} thuế GTGT đầu ra, sau khi trừ các hóa đơn điều chỉnh giảm, trên các tài khoản cấp dưới của 33311, như 33311-01. Các phiên bản Pacioli cũ đã bỏ sót khoản này. Nếu tờ khai bạn đã nộp có khoản đó, hãy sửa bản ghi.',
+    pl: 'Deklaracja złożona za {period} jest bez {vat} VAT od sprzedaży, po odjęciu faktur korygujących, na kontach poniżej 33311, takich jak 33311-01. Starsze wersje Pacioli go pomijały. Jeśli złożono ją z tym VAT, popraw zapis.',
+  },
+  belowPay: {
+    en: 'If not, it was too low: {toPay} more is to pay for {period}, with interest for late payment, on a supplementary return for {period}. Ask your accountant soon.',
+    vi: 'Nếu không, tờ khai đó đã khai thiếu: còn phải nộp thêm {toPay} cho kỳ {period}, kèm tiền chậm nộp, bằng tờ khai bổ sung cho kỳ {period}. Hãy sớm hỏi kế toán.',
+    pl: 'Jeśli nie, była za niska: do zapłaty jest jeszcze {toPay} za {period}, z odsetkami za zwłokę, na podstawie korekty za {period}. Jak najszybciej zapytaj księgowego.',
+  },
+  below37: {
+    en: 'Its credit was {in37} too high. Ask your accountant soon about a supplementary return for {period} and [37] of the return for the period in which you found it: {in37} there, on one return only.',
+    vi: 'Số thuế chuyển kỳ sau của tờ khai đó cao hơn thực tế {in37}. Hãy sớm hỏi kế toán về tờ khai bổ sung cho kỳ {period} và chỉ tiêu [37] của tờ khai kỳ phát hiện sai sót: ghi {in37} vào đó, chỉ trên một tờ khai.',
+    pl: 'Jej nadwyżka była za wysoka o {in37}. Jak najszybciej zapytaj księgowego o korektę za {period} i pole [37] deklaracji za okres, w którym to wykryto: {in37} tam, tylko w jednej deklaracji.',
+  },
+  belowLess: {
+    en: 'The return filed for {period} is without credit notes on accounts below 33311, such as 33311-01: with them it has {vat} less VAT on sales. Older versions of Pacioli left that out. If you filed it with them, correct the record.',
+    vi: 'Tờ khai đã nộp kỳ {period} không có các hóa đơn điều chỉnh giảm trên các tài khoản cấp dưới của 33311, như 33311-01: nếu tính cả các hóa đơn đó, thuế GTGT đầu ra giảm {vat}. Các phiên bản Pacioli cũ đã bỏ sót khoản này. Nếu tờ khai bạn đã nộp có các hóa đơn đó, hãy sửa bản ghi.',
+    pl: 'Deklaracja złożona za {period} jest bez faktur korygujących na kontach poniżej 33311, takich jak 33311-01: z nimi VAT od sprzedaży jest o {vat} niższy. Starsze wersje Pacioli je pomijały. Jeśli złożono ją z nimi, popraw zapis.',
+  },
+  belowLessMixed: {
+    en: 'The return filed for {period} is without sales and credit notes on accounts below 33311, such as 33311-01: with them it has {vat} less VAT on sales. Older versions of Pacioli left that out. If you filed it with them, correct the record.',
+    vi: 'Tờ khai đã nộp kỳ {period} không có các hóa đơn bán hàng và hóa đơn điều chỉnh giảm trên các tài khoản cấp dưới của 33311, như 33311-01: nếu tính cả các hóa đơn đó, thuế GTGT đầu ra giảm {vat}. Các phiên bản Pacioli cũ đã bỏ sót khoản này. Nếu tờ khai bạn đã nộp có các hóa đơn đó, hãy sửa bản ghi.',
+    pl: 'Deklaracja złożona za {period} jest bez sprzedaży i faktur korygujących na kontach poniżej 33311, takich jak 33311-01: z nimi VAT od sprzedaży jest o {vat} niższy. Starsze wersje Pacioli to pomijały. Jeśli złożono ją z nimi, popraw zapis.',
+  },
+  belowLessPay: {
+    en: 'If not, {lessToPay} too much was declared as payable for {period}. That goes into no line of a later return: ask your accountant about a supplementary return for {period}. If it is paid, it can be set off or refunded.',
+    vi: 'Nếu không, số thuế phải nộp đã khai cho kỳ {period} thừa {lessToPay}. Số này không kê vào chỉ tiêu nào của tờ khai sau: hãy hỏi kế toán về tờ khai bổ sung cho kỳ {period}. Nếu đã nộp, số thừa có thể được bù trừ hoặc hoàn trả.',
+    pl: 'Jeśli nie, za {period} zadeklarowano o {lessToPay} za dużo do zapłaty. Tej kwoty nie wpisuje się w żadne pole późniejszej deklaracji: zapytaj księgowego o korektę za {period}. Jeśli jest zapłacona, można ją zaliczyć na inny podatek lub odzyskać.',
+  },
+  below38: {
+    en: 'Its credit was {in38} too low. Ask your accountant about a supplementary return for {period} and [38] of the return for the period in which you found it: {in38} there, on one return only.',
+    vi: 'Số thuế chuyển kỳ sau của tờ khai đó thấp hơn thực tế {in38}. Hãy hỏi kế toán về tờ khai bổ sung cho kỳ {period} và chỉ tiêu [38] của tờ khai kỳ phát hiện sai sót: ghi {in38} vào đó, chỉ trên một tờ khai.',
+    pl: 'Jej nadwyżka była za niska o {in38}. Zapytaj księgowego o korektę za {period} i pole [38] deklaracji za okres, w którym to wykryto: {in38} tam, tylko w jednej deklaracji.',
+  },
+  /** Issue 427. */
+  by22: {
+    en: '{by22} of the difference is there because Pacioli showed another figure in [22] than the return before had in [43].',
+    vi: 'Trong chênh lệch này, {by22} là do khi đó số Pacioli hiển thị ở chỉ tiêu [22] khác với chỉ tiêu [43] của tờ khai kỳ trước.',
+    pl: '{by22} tej różnicy wynika stąd, że Pacioli pokazywało wtedy w [22] inną kwotę niż poprzednia deklaracja miała w [43].',
+  },
+  /** Issue 427: nobody can tell whether it was on the return (unclearBelow.ts). */
+  unclearVat: {
+    en: 'The books have {vat} of VAT on sales for {period} on accounts below 33311, such as 33311-01. Pacioli can’t tell whether it was on the return you filed. Compare that return with the list of sales. If it isn’t on it, show your accountant before you file the next return: if tax is missing, interest runs for each day.',
+    vi: 'Sổ kế toán có {vat} thuế GTGT đầu ra của kỳ {period} trên các tài khoản chi tiết của 33311, như 33311-01. Pacioli không biết số thuế này đã có trong tờ khai đã nộp hay chưa. Hãy đối chiếu tờ khai đó với bảng kê bán ra. Nếu chưa có, hãy báo kế toán trước khi nộp tờ khai tiếp theo: nếu còn thiếu thuế, tiền chậm nộp tính theo từng ngày.',
+    pl: 'W księgach jest {vat} VAT od sprzedaży za {period} na kontach poniżej 33311, np. 33311-01. Pacioli nie wie, czy ta kwota była w złożonej deklaracji. Porównaj deklarację z ewidencją sprzedaży. Jeśli jej tam nie ma, powiedz o tym księgowemu przed złożeniem następnej: od brakującego podatku odsetki rosną każdego dnia.',
+  },
+  unclearPapers: {
+    en: 'The books have sales or credit notes for {period} on accounts below 33311, such as 33311-01, and some may have been cancelled since: {documents}. Pacioli can’t tell which of them were on the return you filed. Compare the sales and the VAT on that return with the totals of the list of sales, which no longer has cancelled ones. If they differ, show both to your accountant before you file the next return. One of these can be missing on the return, or was on it and has been cancelled since. Then too little or too much tax may have been paid, and interest on missing tax runs for each day.',
+    vi: 'Kỳ {period} có hóa đơn bán ra hoặc hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, có thể có hóa đơn đã bị hủy sau đó: {documents}. Pacioli không biết hóa đơn nào đã có trong tờ khai đã nộp. Hãy đối chiếu doanh thu và thuế GTGT trên tờ khai đó với số tổng của bảng kê bán ra; bảng kê không còn các hóa đơn đã hủy. Nếu khác nhau, hãy đưa cả hai cho kế toán xem trước khi nộp tờ khai tiếp theo. Có thể tờ khai thiếu một trong các hóa đơn này, hoặc có một hóa đơn đã được khai rồi mới bị hủy. Khi đó có thể đã nộp thiếu hoặc nộp thừa thuế; với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Za {period} są faktury sprzedaży lub korekty na kontach poniżej 33311, np. 33311-01, a niektóre mogły zostać później anulowane: {documents}. Pacioli nie wie, które z nich były w złożonej deklaracji. Porównaj sprzedaż i VAT w tej deklaracji z sumami ewidencji sprzedaży, w której nie ma już anulowanych. Jeśli się różnią, pokaż jedno i drugie księgowemu przed złożeniem następnej. Którejś z nich może brakować w deklaracji albo była w niej i została później anulowana. Wtedy podatek mógł zostać zapłacony w za małej lub za dużej kwocie, a od brakującego odsetki rosną każdego dnia.',
+  },
+  unclearCancelled: {
+    en: 'Since the return for {period} was recorded, sales or credit notes on accounts below 33311, such as 33311-01, have been cancelled, and others may have been entered, also the same ones again. Pacioli can’t tell which of these papers were on the return you filed: {documents}. Compare the sales and the VAT on that return with the totals of the list of sales, which no longer has cancelled ones. If they differ, show both to your accountant before you file the next return. One of these can be missing on the return, or was on it and has been cancelled since. Then too little or too much tax may have been paid, and interest on missing tax runs for each day.',
+    vi: 'Sau khi ghi nhận tờ khai kỳ {period}, đã có hóa đơn bán ra hoặc hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, bị hủy, và có thể có hóa đơn khác được nhập, kể cả nhập lại chính hóa đơn đó. Pacioli không biết những hóa đơn nào sau đây đã có trong tờ khai đã nộp: {documents}. Hãy đối chiếu doanh thu và thuế GTGT trên tờ khai đó với số tổng của bảng kê bán ra; bảng kê không còn các hóa đơn đã hủy. Nếu khác nhau, hãy đưa cả hai cho kế toán xem trước khi nộp tờ khai tiếp theo. Có thể tờ khai thiếu một trong các hóa đơn này, hoặc có một hóa đơn đã được khai rồi mới bị hủy. Khi đó có thể đã nộp thiếu hoặc nộp thừa thuế; với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Od zapisania deklaracji za {period} anulowano faktury sprzedaży lub korekty na kontach poniżej 33311, np. 33311-01, a inne mogły zostać wprowadzone, także te same ponownie. Pacioli nie wie, które z tych dokumentów były w złożonej deklaracji: {documents}. Porównaj sprzedaż i VAT w tej deklaracji z sumami ewidencji sprzedaży, w której nie ma już anulowanych. Jeśli się różnią, pokaż jedno i drugie księgowemu przed złożeniem następnej. Którejś z nich może brakować w deklaracji albo była w niej i została później anulowana. Wtedy podatek mógł zostać zapłacony w za małej lub za dużej kwocie, a od brakującego odsetki rosną każdego dnia.',
+  },
+  unclearBills: {
+    en: 'Bills or debit notes for {period} were entered or cancelled after the first return for it was recorded: {bills}. Pacioli can’t tell whether the corrected return takes them into account. So compare the purchases and the VAT on it, including [25], with the totals of the list of purchases. If they differ, show both to your accountant before you file the next return. If a bill is missing on the return, you may still be able to deduct its VAT. If a cancelled bill is still on it, or a debit note is missing, too much was deducted: then tax can be missing, and interest runs for each day.',
+    vi: 'Sau khi tờ khai đầu tiên của kỳ {period} được ghi nhận, có hóa đơn mua vào hoặc hóa đơn điều chỉnh giảm mua vào của kỳ này được nhập hoặc bị hủy: {bills}. Pacioli không biết tờ khai bổ sung đã tính các hóa đơn đó hay chưa. Vì vậy hãy đối chiếu giá trị mua vào và thuế GTGT trên tờ khai đó, kể cả chỉ tiêu [25], với số tổng của bảng kê mua vào. Nếu khác nhau, hãy đưa cả hai cho kế toán xem trước khi nộp tờ khai tiếp theo. Nếu tờ khai còn thiếu một hóa đơn mua vào, có thể bạn vẫn được khấu trừ số thuế đó. Nếu tờ khai vẫn còn hóa đơn đã hủy, hoặc thiếu hóa đơn điều chỉnh giảm mua vào, thì đã khấu trừ thừa: khi đó có thể còn thiếu thuế, và tiền chậm nộp tính theo từng ngày.',
+    pl: 'Po zapisaniu pierwszej deklaracji za {period} wprowadzono lub anulowano faktury zakupu lub korekty zakupu z tego okresu: {bills}. Pacioli nie wie, czy uwzględnia je deklaracja skorygowana. Porównaj więc zakupy i VAT w tej deklaracji, w tym pole [25], z sumami ewidencji zakupów. Jeśli się różnią, pokaż jedno i drugie księgowemu przed złożeniem następnej. Jeśli w deklaracji brakuje faktury zakupu, być może nadal możesz odliczyć jej VAT. Jeśli nadal jest w niej anulowana faktura albo brakuje korekty zakupu, odliczono za dużo: wtedy może brakować podatku, a odsetki rosną każdego dnia.',
+  },
+  unclearBillsEnd: {
+    en: 'Is there a question from Pacioli about your VAT returns that you haven’t answered, or a return in between that isn’t recorded? Do that first: then Pacioli can work out the amount itself.',
+    vi: 'Pacioli còn câu hỏi nào về các tờ khai thuế GTGT mà bạn chưa trả lời, hoặc còn tờ khai nào ở giữa chưa được ghi nhận? Hãy làm việc đó trước: khi đó Pacioli có thể tự tính số tiền.',
+    pl: 'Czy Pacioli pyta o coś w sprawie deklaracji VAT, na co jeszcze nie ma odpowiedzi, albo jakaś deklaracja pomiędzy nie jest zapisana? Zrób to najpierw: wtedy Pacioli może samo obliczyć kwotę.',
+  },
+  unclearPapersBefore: {
+    en: 'Up to {period} the books have sales or credit notes on accounts below 33311, such as 33311-01, which older versions of Pacioli left out, and some may have been cancelled since: {documents}. Of returns that early Pacioli keeps only [43], so it can’t tell whether they were on them. Show them to your accountant before you file the next return: too little or too much tax may have been paid, and interest on missing tax runs for each day.',
+    vi: 'Đến hết kỳ {period}, sổ kế toán có hóa đơn bán ra hoặc hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, mà các phiên bản cũ của Pacioli đã bỏ sót, có thể có hóa đơn đã bị hủy sau đó: {documents}. Với các tờ khai của thời gian đó, Pacioli chỉ lưu chỉ tiêu [43], nên không biết chúng đã được khai hay chưa. Hãy đưa cho kế toán xem trước khi nộp tờ khai tiếp theo: có thể đã nộp thiếu hoặc nộp thừa thuế; với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Do końca okresu {period} w księgach są faktury sprzedaży lub korekty na kontach poniżej 33311, np. 33311-01, które starsze wersje Pacioli pomijały, a niektóre mogły zostać później anulowane: {documents}. Z tak wczesnych deklaracji Pacioli przechowuje tylko pole [43], więc nie wie, czy w nich były. Pokaż je księgowemu przed złożeniem następnej deklaracji: podatek mógł zostać zapłacony w za małej lub za dużej kwocie, a od brakującego odsetki rosną każdego dnia.',
+  },
+  unclearStays: {
+    en: 'This notice stays, as Pacioli can’t tell whether this is settled. If the totals agree, or the difference has been corrected, nothing is left to do about these papers. But if another sale or credit note of this period is cancelled or entered later, compare again: Pacioli only adds it here, without an amount.',
+    vi: 'Thông báo này không tự hết, vì Pacioli không biết việc này đã xong hay chưa. Nếu số tổng khớp nhau, hoặc phần chênh lệch đã được khai điều chỉnh, bạn không cần làm gì thêm về các hóa đơn này. Nhưng nếu sau đó có thêm hóa đơn bán ra hoặc hóa đơn điều chỉnh giảm của kỳ này bị hủy hoặc được nhập, hãy đối chiếu lại: Pacioli chỉ thêm hóa đơn đó vào đây, không kèm số tiền.',
+    pl: 'To powiadomienie pozostaje, bo Pacioli nie wie, czy sprawa jest załatwiona. Jeśli sumy się zgadzają albo różnicę skorygowano, z tymi fakturami nic więcej nie trzeba robić. Jeśli jednak później zostanie anulowana lub wprowadzona kolejna faktura sprzedaży lub korekta z tego okresu, porównaj ponownie: Pacioli tylko doda ją tutaj, bez kwoty.',
+  },
+  unclearGap: {
+    en: 'The return for {period} was corrected, and that can have changed the VAT on accounts below 33311, such as 33311-01. The return for {record} isn’t recorded, so Pacioli can’t tell what that changes in the returns after it. Record the return for {record} as you filed it.',
+    vi: 'Tờ khai kỳ {period} đã được khai bổ sung, và điều đó có thể đã làm thay đổi thuế GTGT trên các tài khoản chi tiết của 33311, như 33311-01. Tờ khai kỳ {record} chưa được ghi nhận, nên Pacioli không biết các tờ khai sau thay đổi thế nào. Hãy ghi nhận tờ khai kỳ {record} đúng như đã nộp.',
+    pl: 'Deklaracja za {period} została skorygowana, a to mogło zmienić VAT na kontach poniżej 33311, np. 33311-01. Deklaracja za {record} nie jest zapisana, więc Pacioli nie wie, co to zmienia w późniejszych. Zapisz deklarację za {record} tak, jak ją złożono.',
+  },
+  unclearNotes: {
+    en: 'Credit notes on accounts below 33311, such as 33311-01, take {vat} off the VAT on sales for {period}. Pacioli can’t tell whether that was on the return you filed. Compare that return with the list of sales. If it isn’t on it, show your accountant before you file the next return: too much tax may have been paid.',
+    vi: 'Các hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, làm giảm {vat} thuế GTGT đầu ra của kỳ {period}. Pacioli không biết khoản giảm này đã có trong tờ khai đã nộp hay chưa. Hãy đối chiếu tờ khai đó với bảng kê bán ra. Nếu chưa có, hãy báo kế toán trước khi nộp tờ khai tiếp theo: có thể đã nộp thừa thuế.',
+    pl: 'Korekty na kontach poniżej 33311, np. 33311-01, zmniejszają VAT od sprzedaży za {period} o {vat}. Pacioli nie wie, czy było to w złożonej deklaracji. Porównaj deklarację z ewidencją sprzedaży. Jeśli tego tam nie ma, powiedz o tym księgowemu przed złożeniem następnej: możliwe, że zapłacono za dużo podatku.',
+  },
+  unclearRecord: {
+    en: 'Then record the return for {period} as you filed it.',
+    vi: 'Sau đó hãy ghi nhận tờ khai kỳ {period} đúng như đã nộp.',
+    pl: 'Następnie zapisz deklarację za {period} tak, jak ją złożono.',
+  },
+  unclearSay: {
+    en: 'Then say of each sale whether it was on it, and this notice ends.',
+    vi: 'Sau đó hãy cho biết từng hóa đơn đã có trong tờ khai đó hay chưa, thông báo này sẽ hết.',
+    pl: 'Następnie wskaż dla każdej sprzedaży, czy była w tej deklaracji, a to powiadomienie zniknie.',
+  },
+  unclearSayPapers: {
+    en: 'Then say of each of them whether it was on the return, also of cancelled ones.',
+    vi: 'Sau đó hãy cho biết từng hóa đơn này đã có trong tờ khai đó hay chưa, kể cả hóa đơn đã hủy.',
+    pl: 'Następnie wskaż dla każdej z nich, czy była w tej deklaracji, także dla anulowanych.',
+  },
+  unclearSaid: {
+    en: 'By your answer, {vat} of VAT on sales on accounts below 33311 isn’t on the return for {period}. Show your accountant soon: if tax is missing, interest runs for each day.',
+    vi: 'Theo câu trả lời của bạn, tờ khai kỳ {period} chưa có {vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311. Hãy sớm báo kế toán: nếu còn thiếu thuế, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Zgodnie z Twoją odpowiedzią w deklaracji za {period} nie ma {vat} VAT od sprzedaży na kontach poniżej 33311. Jak najszybciej powiedz o tym księgowemu: od brakującego podatku odsetki rosną każdego dnia.',
+  },
+  unclearSaidNotes: {
+    en: 'By your answer, the return for {period} is without credit notes on accounts below 33311 that take {vat} off its VAT on sales. Show your accountant: too much tax may have been paid.',
+    vi: 'Theo câu trả lời của bạn, tờ khai kỳ {period} chưa có các hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, làm giảm {vat} thuế GTGT đầu ra. Hãy báo kế toán: có thể đã nộp thừa thuế.',
+    pl: 'Zgodnie z Twoją odpowiedzią w deklaracji za {period} nie ma korekt na kontach poniżej 33311, które zmniejszają VAT od sprzedaży o {vat}. Powiedz o tym księgowemu: możliwe, że zapłacono za dużo podatku.',
+  },
+  unclearSince: {
+    en: 'Is it on a supplementary return since? Record that one, then say of each sale once more whether it was on it.',
+    vi: 'Nếu sau đó đã có trong tờ khai bổ sung, hãy ghi nhận tờ khai đó rồi cho biết lại từng hóa đơn đã có trong đó hay chưa.',
+    pl: 'Czy jest już w korekcie deklaracji? Zapisz ją i ponownie wskaż dla każdej sprzedaży, czy w niej była.',
+  },
+  unclearSinceNotes: {
+    en: 'Are they on a supplementary return since? Record that one, then say of each credit note once more whether it was on it.',
+    vi: 'Nếu sau đó đã có trong tờ khai bổ sung, hãy ghi nhận tờ khai đó rồi cho biết lại từng hóa đơn điều chỉnh giảm đã có trong đó hay chưa.',
+    pl: 'Czy są już w korekcie deklaracji? Zapisz ją i ponownie wskaż dla każdej korekty sprzedaży, czy w niej była.',
+  },
+  unclearAgain: {
+    en: 'Do you want Pacioli to work out what is missing? Take the record for {period} back and save it again right away, with the same figures and the same day as on the return you filed, not with those that Pacioli shows now. Where the page asks for [22], enter the one on that return. Until you have saved it, [22] of the later returns is empty.',
+    vi: 'Bạn muốn Pacioli tính số còn thiếu? Hãy hủy bản ghi của kỳ {period} rồi lưu lại ngay, với đúng các số liệu và ngày nộp trên tờ khai đã nộp, không dùng số Pacioli đang hiển thị. Nếu trang hỏi chỉ tiêu [22], hãy nhập số trên tờ khai đó. Cho đến khi bạn lưu lại, chỉ tiêu [22] của các tờ khai sau sẽ để trống.',
+    pl: 'Chcesz, aby Pacioli wyliczyło brakującą kwotę? Cofnij zapis za {period} i od razu zapisz go ponownie, z tymi samymi kwotami i datą co w złożonej deklaracji, a nie z tymi, które Pacioli pokazuje teraz. Jeśli strona pyta o [22], wpisz kwotę z tej deklaracji. Dopóki go nie zapiszesz, [22] w późniejszych deklaracjach pozostaje puste.',
+  },
+  unclearBefore: {
+    en: 'Up to {period} the books have {vat} of VAT on sales on accounts below 33311, such as 33311-01, which older versions of Pacioli left out. Of returns that early Pacioli keeps only [43], so it can’t tell whether this VAT was on them. Show these sales to your accountant before you file the next return: if tax is missing, interest runs for each day.',
+    vi: 'Đến hết kỳ {period}, sổ kế toán có {vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, như 33311-01, mà các phiên bản cũ của Pacioli đã bỏ sót. Với các tờ khai của thời gian đó, Pacioli chỉ lưu chỉ tiêu [43], nên không biết số thuế này đã được khai hay chưa. Hãy đưa các hóa đơn này cho kế toán xem trước khi nộp tờ khai tiếp theo: nếu còn thiếu thuế, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Do końca okresu {period} w księgach jest {vat} VAT od sprzedaży na kontach poniżej 33311, np. 33311-01, który starsze wersje Pacioli pomijały. Z tak wczesnych deklaracji Pacioli przechowuje tylko pole [43], więc nie wie, czy ten VAT w nich był. Pokaż te faktury księgowemu przed złożeniem następnej deklaracji: od brakującego podatku odsetki rosną każdego dnia.',
+  },
+  unclearBeforeNotes: {
+    en: 'Up to {period}, credit notes on accounts below 33311, such as 33311-01, take {vat} off the VAT on sales. Older versions of Pacioli left them out. Of returns that early Pacioli keeps only [43], so it can’t tell whether they were on them. Show them to your accountant: too much tax may have been paid.',
+    vi: 'Đến hết kỳ {period}, các hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, làm giảm {vat} thuế GTGT đầu ra. Các phiên bản cũ của Pacioli đã bỏ sót chúng. Với các tờ khai của thời gian đó, Pacioli chỉ lưu chỉ tiêu [43], nên không biết chúng đã được khai hay chưa. Hãy đưa cho kế toán xem: có thể đã nộp thừa thuế.',
+    pl: 'Do końca okresu {period} korekty na kontach poniżej 33311, np. 33311-01, zmniejszają VAT od sprzedaży o {vat}. Starsze wersje Pacioli je pomijały. Z tak wczesnych deklaracji Pacioli przechowuje tylko pole [43], więc nie wie, czy w nich były. Pokaż je księgowemu: możliwe, że zapłacono za dużo podatku.',
+  },
+  in22Asks: {
+    en: 'When you recorded the return for {period}, Pacioli showed {shown} in [22]. The return before it ended with {filed} in [43]. Look at [22] on the return you filed. If it has {filed}, all is right: say so on the VAT return page. If it has {shown}, [22] was wrong: don’t change the record, and show both returns to your accountant before you file the next one.',
+    vi: 'Khi bạn ghi nhận tờ khai kỳ {period}, Pacioli hiển thị {shown} ở chỉ tiêu [22]. Tờ khai kỳ trước đó có {filed} ở chỉ tiêu [43]. Hãy xem chỉ tiêu [22] trên tờ khai đã nộp. Nếu là {filed} thì đã đúng: hãy xác nhận ở trang tờ khai thuế GTGT. Nếu là {shown} thì chỉ tiêu [22] đã sai: đừng sửa bản ghi nhận, và hãy đưa cả hai tờ khai cho kế toán xem trước khi nộp tờ khai tiếp theo.',
+    pl: 'Gdy zapisywano deklarację za {period}, Pacioli pokazywało w [22] kwotę {shown}. Poprzednia deklaracja kończyła się kwotą {filed} w [43]. Sprawdź [22] w złożonej deklaracji. Jeśli jest tam {filed}, wszystko się zgadza: potwierdź to na stronie deklaracji VAT. Jeśli jest {shown}, [22] było błędne: nie zmieniaj zapisu i pokaż obie deklaracje księgowemu przed złożeniem następnej.',
+  },
+  in22Wrong: {
+    en: 'The return for {period} was filed with {shown} in [22], but the return before it ended with {filed} in [43]. So its [22] was wrong by {gap}. Don’t change the record: show both returns to your accountant before you file the next one.',
+    vi: 'Tờ khai kỳ {period} đã nộp với {shown} ở chỉ tiêu [22], nhưng tờ khai kỳ trước đó có {filed} ở chỉ tiêu [43]. Như vậy chỉ tiêu [22] đã sai {gap}. Đừng sửa bản ghi nhận: hãy đưa cả hai tờ khai cho kế toán xem trước khi nộp tờ khai tiếp theo.',
+    pl: 'Deklarację za {period} złożono z kwotą {shown} w [22], ale poprzednia kończyła się kwotą {filed} w [43]. [22] było więc błędne o {gap}. Nie zmieniaj zapisu: pokaż obie deklaracje księgowemu przed złożeniem następnej.',
+  },
+  in22Line: {
+    en: 'This notice ends when a later return is recorded with that amount in {line}. If {line} has more than that, say there what the rest was for.',
+    vi: 'Thông báo này sẽ hết khi một tờ khai sau được ghi nhận với số tiền đó ở chỉ tiêu {line}. Nếu chỉ tiêu {line} có số lớn hơn, hãy cho biết ở đó phần còn lại là gì.',
+    pl: 'To powiadomienie zniknie, gdy zostanie zapisana późniejsza deklaracja z tą kwotą w polu {line}. Jeśli w polu {line} jest więcej, wskaż tam, czego dotyczy reszta.',
+  },
+  in22Stays: {
+    en: 'A sale or credit note of {period} was cancelled since, so Pacioli can’t tell how much of this changes the tax for {period} and how much only the credit. Your accountant has to divide it: what changes the tax goes on a supplementary return for {period}, only the rest into {line} of a later return. Interest on missing tax runs for each day. Don’t put the whole amount into {line} only to end this notice. It can stay when all is corrected: then nothing is left to do about it.',
+    vi: 'Sau đó có hóa đơn của kỳ {period} đã bị hủy, nên Pacioli không biết trong số này bao nhiêu làm thay đổi số thuế phải nộp của kỳ {period} và bao nhiêu chỉ làm thay đổi số thuế còn được khấu trừ. Kế toán cần tách số này: phần làm thay đổi số thuế phải nộp kê trên tờ khai bổ sung của kỳ {period}, chỉ phần còn lại ghi vào chỉ tiêu {line} của tờ khai sau. Với số thuế còn thiếu, tiền chậm nộp tính theo từng ngày. Đừng ghi toàn bộ số này vào chỉ tiêu {line} chỉ để thông báo này hết. Thông báo có thể vẫn còn khi mọi việc đã được điều chỉnh: khi đó bạn không cần làm gì thêm về việc này.',
+    pl: 'Później anulowano fakturę lub korektę z okresu {period}, więc Pacioli nie wie, jaka część tej kwoty zmienia podatek za {period}, a jaka tylko nadwyżkę do przeniesienia. Musi to podzielić księgowy: to, co zmienia podatek, należy do korekty deklaracji za {period}, a tylko reszta do pola {line} późniejszej. Od brakującego podatku odsetki rosną każdego dnia. Nie wpisuj całej kwoty w polu {line} tylko po to, by to powiadomienie zniknęło. Może ono pozostać, gdy wszystko jest już skorygowane: wtedy w tej sprawie nic więcej nie trzeba robić.',
+  },
+  in22Pay: {
+    en: 'With the right [22], {toPay} more is to pay for {period}. That goes on a supplementary return for {period}, not into [37] of a later one. Show your accountant soon: interest runs for each day.',
+    vi: 'Với chỉ tiêu [22] đúng, kỳ {period} còn phải nộp thêm {toPay}. Số này kê trên tờ khai bổ sung của kỳ {period}, không ghi vào chỉ tiêu [37] của tờ khai sau. Hãy sớm báo kế toán: tiền chậm nộp tính theo từng ngày.',
+    pl: 'Z prawidłowym [22] do zapłaty za {period} jest o {toPay} więcej. To należy do korekty deklaracji za {period}, a nie do pola [37] późniejszej. Powiedz o tym wkrótce księgowemu: odsetki rosną każdego dnia.',
+  },
+  in22PayLess: {
+    en: 'With the right [22], {toPay} less is to pay for {period}. That goes on a supplementary return for {period}, not into [38] of a later one.',
+    vi: 'Với chỉ tiêu [22] đúng, số thuế phải nộp của kỳ {period} giảm {toPay}. Số này kê trên tờ khai bổ sung của kỳ {period}, không ghi vào chỉ tiêu [38] của tờ khai sau.',
+    pl: 'Z prawidłowym [22] do zapłaty za {period} jest o {toPay} mniej. To należy do korekty deklaracji za {period}, a nie do pola [38] późniejszej.',
+  },
+  in22PayEnds: {
+    en: 'This notice ends when that return is recorded.',
+    vi: 'Thông báo này sẽ hết khi tờ khai bổ sung đó được ghi nhận.',
+    pl: 'To powiadomienie zniknie po zapisaniu tej korekty.',
+  },
+  in22Rest: {
+    en: 'The other {inLine} goes into {line} of the return being made.',
+    vi: '{inLine} còn lại ghi vào chỉ tiêu {line} của tờ khai đang lập.',
+    pl: 'Pozostałe {inLine} należy wpisać w polu {line} przygotowywanej deklaracji.',
+  },
+  unclearLess: {
+    en: 'For {period}, {rest} less VAT was filed than Pacioli showed when you recorded it. That can be VAT on sales on accounts below 33311, such as 33311-01, of this period or an earlier one: older versions left it out. Pacioli can’t tell. Compare the record with the return you filed. If they are the same, don’t change the record: show the return to your accountant.',
+    vi: 'Kỳ {period}, số thuế GTGT đã khai ít hơn {rest} so với số Pacioli hiển thị khi bạn ghi nhận tờ khai. Đó có thể là thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, như 33311-01, của kỳ này hoặc kỳ trước: các phiên bản cũ đã bỏ sót số này. Pacioli không xác định được. Hãy đối chiếu bản ghi nhận với tờ khai đã nộp. Nếu giống nhau, đừng sửa bản ghi nhận: hãy đưa tờ khai cho kế toán xem.',
+    pl: 'Za {period} zadeklarowano o {rest} mniej VAT, niż Pacioli pokazywało przy zapisywaniu deklaracji. Może to być VAT od sprzedaży na kontach poniżej 33311, np. 33311-01, z tego lub wcześniejszego okresu: starsze wersje go pomijały. Pacioli nie może tego rozstrzygnąć. Porównaj zapis ze złożoną deklaracją. Jeśli są zgodne, nie zmieniaj zapisu i pokaż deklarację księgowemu.',
+  },
+  unclearMore: {
+    en: 'For {period}, {rest} more VAT was filed than Pacioli showed when you recorded it. That can be VAT on sales on accounts below 33311, such as 33311-01, of this period or an earlier one: older versions left it out. Pacioli can’t tell. Compare the record with the return you filed. If they are the same, don’t change the record: show the return to your accountant.',
+    vi: 'Kỳ {period}, số thuế GTGT đã khai nhiều hơn {rest} so với số Pacioli hiển thị khi bạn ghi nhận tờ khai. Đó có thể là thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, như 33311-01, của kỳ này hoặc kỳ trước: các phiên bản cũ đã bỏ sót số này. Pacioli không xác định được. Hãy đối chiếu bản ghi nhận với tờ khai đã nộp. Nếu giống nhau, đừng sửa bản ghi nhận: hãy đưa tờ khai cho kế toán xem.',
+    pl: 'Za {period} zadeklarowano o {rest} więcej VAT, niż Pacioli pokazywało przy zapisywaniu deklaracji. Może to być VAT od sprzedaży na kontach poniżej 33311, np. 33311-01, z tego lub wcześniejszego okresu: starsze wersje go pomijały. Pacioli nie może tego rozstrzygnąć. Porównaj zapis ze złożoną deklaracją. Jeśli są zgodne, nie zmieniaj zapisu i pokaż deklarację księgowemu.',
+  },
+  belowPaidLater: {
+    en: 'Is it on a later return already? Then don’t pay it again: show both to your accountant.',
+    vi: 'Nếu số này đã có trong một tờ khai sau đó thì đừng nộp lần nữa: hãy đưa cả hai tờ khai cho kế toán xem.',
+    pl: 'Jeśli jest już w późniejszej deklaracji, nie płać tego drugi raz: pokaż obie księgowemu.',
+  },
+  /** Issue 427: the record tells nothing exact, so the owner has to. */
+  belowAsks: {
+    en: 'The return you recorded for {period} differs from Pacioli’s by {without} without, and by {with} with, the {vat} of VAT on sales on accounts below 33311, such as 33311-01. So Pacioli can’t tell which of these sales and credit notes were on it. Look at the return as you filed it. Is a figure in the record not as you filed it? Correct the record, but don’t enter there what the return should have had. If the record is right, say for each of them on the VAT return page whether it was on that return. Do it before you file the next one: if tax is missing, interest runs for each day.',
+    vi: 'Tờ khai kỳ {period} đã ghi nhận lệch {without} so với số liệu của Pacioli khi không tính, và lệch {with} khi tính cả {vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, như 33311-01. Vì vậy Pacioli không biết những hóa đơn bán hàng và hóa đơn điều chỉnh giảm nào đã có trong tờ khai đó. Hãy xem lại tờ khai đúng như đã nộp. Nếu số đã ghi nhận khác với tờ khai đã nộp, hãy sửa bản ghi nhận, nhưng đừng nhập số mà lẽ ra tờ khai phải có. Nếu bản ghi nhận đúng, hãy cho biết ở trang tờ khai thuế GTGT từng hóa đơn đã có trong tờ khai đó hay chưa. Hãy làm trước khi nộp tờ khai tiếp theo: nếu còn thiếu thuế, tiền chậm nộp tính theo từng ngày.',
+    pl: 'Zapisana deklaracja za {period} różni się od wyliczenia Pacioli o {without} bez kwoty {vat} VAT od sprzedaży na kontach poniżej 33311, np. 33311-01, a o {with} z tą kwotą. Pacioli nie wie więc, które z tych faktur sprzedaży i korekt w niej były. Sprawdź deklarację w takiej postaci, w jakiej ją złożono. Jeśli zapis się z nią nie zgadza, popraw go, ale nie wpisuj tego, co powinno było w niej być. Jeśli zapis jest prawidłowy, wskaż na stronie deklaracji VAT dla każdej z tych pozycji, czy była w tej deklaracji. Zrób to przed złożeniem następnej: od brakującego podatku odsetki rosną każdego dnia.',
+  },
+  belowOpen: {
+    en: 'So far {open} of {of} have no answer.',
+    vi: 'Còn {open} trên {of} hóa đơn chưa có câu trả lời.',
+    pl: 'Bez odpowiedzi: {open} z {of}.',
+  },
+  belowTold: {
+    en: 'As you said, the return filed for {period} is without {vat} of VAT on sales on accounts below 33311, such as 33311-01.',
+    vi: 'Theo câu trả lời của bạn, tờ khai đã nộp kỳ {period} chưa có {vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, như 33311-01.',
+    pl: 'Zgodnie z Twoją odpowiedzią w deklaracji złożonej za {period} nie ma {vat} VAT od sprzedaży na kontach poniżej 33311, np. 33311-01.',
+  },
+  belowToldLess: {
+    en: 'As you said, the return filed for {period} is without credit notes on accounts below 33311, such as 33311-01: with them it has {vat} less VAT on sales.',
+    vi: 'Theo câu trả lời của bạn, tờ khai đã nộp kỳ {period} chưa có các hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01: nếu tính cả thì thuế GTGT đầu ra giảm {vat}.',
+    pl: 'Zgodnie z Twoją odpowiedzią w deklaracji złożonej za {period} nie ma korekt na kontach poniżej 33311, np. 33311-01: z nimi VAT od sprzedaży jest o {vat} niższy.',
+  },
+  takenOn: {
+    en: 'The difference is just the {vat} of VAT on sales on accounts below 33311, so Pacioli takes it that it was on the return. If it wasn’t, say so for each of these sales on the VAT return page.',
+    vi: 'Chênh lệch đúng bằng {vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, nên Pacioli coi như khoản này đã có trong tờ khai. Nếu không phải vậy, hãy cho biết từng hóa đơn ở trang tờ khai thuế GTGT.',
+    pl: 'Różnica to dokładnie {vat} VAT od sprzedaży na kontach poniżej 33311, więc Pacioli przyjmuje, że był on w deklaracji. Jeśli nie, wskaż to dla każdej z tych sprzedaży na stronie deklaracji VAT.',
+  },
+  toldOn: {
+    en: 'Of the difference, {vat} is the VAT on sales on accounts below 33311 that was on the return, as you said.',
+    vi: 'Trong chênh lệch này, {vat} là thuế GTGT đầu ra trên các tài khoản chi tiết của 33311 đã có trong tờ khai, theo câu trả lời của bạn.',
+    pl: 'Z tej różnicy {vat} to VAT od sprzedaży na kontach poniżej 33311, który zgodnie z Twoją odpowiedzią był w deklaracji.',
+  },
+  belowIfNote: {
+    en: 'This holds if the credit note is for goods returned or a discount given afterwards. If it only corrects a wrong invoice, it normally belongs to the period of that invoice, and these amounts don’t apply: ask your accountant.',
+    vi: 'Điều này đúng nếu hóa đơn điều chỉnh giảm là do trả lại hàng hoặc chiết khấu sau khi bán. Nếu hóa đơn đó chỉ sửa một hóa đơn lập sai thì thường thuộc về kỳ của hóa đơn sai, và các số tiền này không áp dụng: hãy hỏi kế toán.',
+    pl: 'Dotyczy to faktury korygującej za zwrot towaru lub rabat udzielony później. Jeśli tylko poprawia ona błędną fakturę, należy zwykle do okresu tamtej faktury, a te kwoty nie mają zastosowania: zapytaj księgowego.',
+  },
   documents: {
     en: 'Entered or cancelled since: {documents}.',
     vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
@@ -281,24 +527,49 @@ const W: Record<string, Words> = {
     pl: 'To nie wyjaśnia wszystkiego.',
   },
   lessBeyond: {
-    en: 'Apart from that, {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
-    vi: 'Ngoài khoản đó, số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
-    pl: 'Poza tym złożono o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+    en: 'Apart from that, {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Ngoài khoản đó, số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
+    pl: 'Poza tym złożono o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
   },
   moreBeyond: {
-    en: 'Apart from that, {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
-    vi: 'Ngoài khoản đó, số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
-    pl: 'Poza tym złożono o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+    en: 'Apart from that, {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Ngoài khoản đó, số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
+    pl: 'Poza tym złożono o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
+  },
+  named: {
+    en: 'The difference is the {vat} of VAT on sales on {accounts}, which Pacioli named and didn’t count when that was recorded. So nothing is missing.',
+    vi: 'Chênh lệch chính là {vat} thuế GTGT đầu ra trên tài khoản {accounts}, khoản mà lúc ghi nhận Pacioli đã nêu nhưng không tính. Vậy không thiếu khoản nào.',
+    pl: 'Różnica to {vat} VAT od sprzedaży na koncie {accounts}, który Pacioli przy zapisie wskazało, ale go nie liczyło. Niczego więc nie brakuje.',
+  },
+  namedNotes: {
+    en: 'What is left of the difference is the {vat} of VAT that credit notes take back on {accounts}, which Pacioli named and didn’t count when that was recorded. So nothing is missing.',
+    vi: 'Phần chênh lệch còn lại chính là {vat} thuế GTGT giảm theo các hóa đơn điều chỉnh giảm trên tài khoản {accounts}, khoản mà lúc ghi nhận Pacioli đã nêu nhưng không tính. Vậy không thiếu khoản nào.',
+    pl: 'Pozostała różnica to {vat} VAT z korekt sprzedaży na koncie {accounts}, który Pacioli przy zapisie wskazało, ale go nie liczyło. Niczego więc nie brakuje.',
+  },
+  namedBeyond: {
+    en: 'The rest is the {vat} of VAT on sales on {accounts}, which Pacioli named and didn’t count when that was recorded. So nothing is missing.',
+    vi: 'Phần còn lại chính là {vat} thuế GTGT đầu ra trên tài khoản {accounts}, khoản mà lúc ghi nhận Pacioli đã nêu nhưng không tính. Vậy không thiếu khoản nào.',
+    pl: 'Reszta to {vat} VAT od sprzedaży na koncie {accounts}, który Pacioli przy zapisie wskazało, ale go nie liczyło. Niczego więc nie brakuje.',
+  },
+  countedNow: {
+    en: 'Since the update, this return counts {vat} of VAT on sales on accounts below 33311, which older versions of Pacioli left out. Did you file it before the update? Then record it as you filed it. Not filed yet? File it with this VAT.',
+    vi: 'Từ lần cập nhật, tờ khai này tính cả {vat} thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, khoản mà các phiên bản Pacioli cũ bỏ ra ngoài. Bạn đã nộp tờ khai này trước khi cập nhật? Vậy hãy ghi nhận đúng như đã nộp. Chưa nộp? Hãy nộp tờ khai có khoản thuế này.',
+    pl: 'Od aktualizacji ta deklaracja liczy {vat} VAT od sprzedaży na kontach poniżej 33311, który starsze wersje Pacioli pomijały. Złożono ją przed aktualizacją? Zapisz ją tak, jak została złożona. Jeszcze nie złożono? Złóż ją z tym VAT.',
+  },
+  countedBefore: {
+    en: 'Since the update, the return for {period} counts {vat} of VAT on sales on accounts below 33311, which older versions of Pacioli left out, and [22] here goes by it. Did you file it before the update? Then record it as you filed it: its [43] is [22] here.',
+    vi: 'Từ lần cập nhật, tờ khai kỳ {period} tính cả {vat} thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, khoản mà các phiên bản Pacioli cũ bỏ ra ngoài, và chỉ tiêu [22] ở đây tính theo đó. Bạn đã nộp tờ khai đó trước khi cập nhật? Vậy hãy ghi nhận đúng như đã nộp: chỉ tiêu [43] của tờ khai đó là chỉ tiêu [22] ở đây.',
+    pl: 'Od aktualizacji deklaracja za {period} liczy {vat} VAT od sprzedaży na kontach poniżej 33311, który starsze wersje Pacioli pomijały, i od niej zależy tutaj pole [22]. Złożono ją przed aktualizacją? Zapisz ją tak, jak została złożona: jej pole [43] to tutaj pole [22].',
   },
   lessFiled: {
-    en: 'So {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
-    vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
-    pl: 'Złożono więc o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+    en: 'So {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
+    pl: 'Złożono więc o {rest} mniej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
   },
   moreFiled: {
-    en: 'So {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the owner corrects the record.',
-    vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số, chủ doanh nghiệp sửa lại bản ghi.',
-    pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, właściciel poprawia zapis.',
+    en: 'So {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
+    vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
+    pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
   },
 };
 
@@ -312,7 +583,10 @@ export interface FiledIssue {
     | 'FILED_LATER'
     | 'FILED_HIGHER'
     | 'FILED_COUNTED_FOR'
-    | 'FILED_DIFFERS';
+    | 'FILED_DIFFERS'
+    | 'FILED_22_NOT_CARRIED'
+    | 'SALES_VAT_MAYBE_NOT_FILED'
+    | 'SALES_VAT_COUNTED_SINCE';
   say: Said[];
   message: string;
   [more: string]: unknown;
@@ -657,6 +931,8 @@ export const lateSaid = ({
   left,
   on,
   none,
+  beside,
+  in22,
 }: LateItem) => ({
   of,
   period,
@@ -669,6 +945,10 @@ export const lateSaid = ({
     vat: money(x.vat),
   })),
   ...(none ? { none } : {}),
+  ...(beside ? { beside } : {}),
+  ...(in22
+    ? { in22: { shown: money(in22.shown), filed: money(in22.filed) } }
+    : {}),
 });
 
 /** What is gone since a return was filed, for the same list. */
@@ -678,13 +958,46 @@ export const goneSaid = ({ of, period, way, vat, why }: GoneItem) => ({
   gone: true as const,
 });
 
+/** Right after "correct the record" it has to say that it is the other case. */
+function ifNot(words: Words, before: unknown[]): Words {
+  if (before.length > 1) return words;
+  const small = (x: string) => x[0].toLowerCase() + x.slice(1);
+  return {
+    en: `If not, ${small(words.en)}`,
+    vi: `Nếu không, ${small(words.vi)}`,
+    pl: `Jeśli nie, ${small(words.pl)}`,
+  };
+}
+
+/** And after the owner's answer there is no other case. */
+const noIf = ({ en, vi, pl }: Words): Words => {
+  const big = (x: string) => x[0].toUpperCase() + x.slice(1);
+  return {
+    en: big(en.replace(/^If not, /, '')),
+    vi: big(vi.replace(/^Nếu không(?: phải vậy)?(?: thì)?,? /, '')),
+    pl: big(pl.replace(/^Jeśli nie, /, '')),
+  };
+};
+
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {
   if (!later.length) return [];
   const say = later.flatMap((x): Said[] => {
     const { period } = x;
     if (x.unread) return [{ ...said(W.unread, { period }), apart: true }];
-    const out = x.causes.flatMap((c) => {
+    const { below } = x;
+    // Where a filed [37] can have it, the question comes first.
+    const isOpen = x.causes.some((c) => c.high && c.way === below?.way);
+    /** Said by itself: it was entered before, and counts since the update. */
+    let apart = below && !isOpen ? below.left : ZERO;
+    const causes = x.causes.flatMap((c) => {
+      if (c.way !== below?.way || c.kind !== 'entered' || apart === ZERO)
+        return [c];
+      const its = apart < c.amount ? apart : c.amount;
+      apart -= its;
+      return its === c.amount ? [] : [{ ...c, amount: c.amount - its }];
+    });
+    const out = causes.flatMap((c) => {
       const [first, ...more] = causeSaid(x, c);
       if (c.net) more.push(...netSaid(c.net, documentsOf(x, c)));
       if (c.theirs) more.push(said(W.theirs, {}, { theirs: c.theirs }));
@@ -694,6 +1007,60 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
       const names = said(W.documents, { documents: x.documents.join(', ') });
       // Beside one reason they are its own, else those of all of them.
       out.push(x.causes.length > 1 ? { ...names, apart: true } : names);
+    }
+    if (below) {
+      const isMixed = below.hasNote && below.hasSale;
+      const its = [
+        said(
+          below.isTold
+            ? below.way === 'against'
+              ? W.belowTold
+              : W.belowToldLess
+            : below.way === 'against'
+            ? isMixed
+              ? W.belowMixed
+              : W.below
+            : isMixed
+            ? W.belowLessMixed
+            : W.belowLess,
+          { period },
+          { vat: below.vat }
+        ),
+      ];
+      const { isTold } = below;
+      const or = (words: Words) => (isTold ? noIf(words) : words);
+      const first = (words: Words) => (isTold ? words : ifNot(words, its));
+      if (!isOpen && below.toPay > ZERO)
+        its.push(
+          said(or(W.belowPay), { period }, { toPay: below.toPay }),
+          ...(below.maybeLater ? [said(W.belowPaidLater, {})] : [])
+        );
+      if (!isOpen && below.in37 > ZERO)
+        its.push(said(first(W.below37), { period }, { in37: below.in37 }));
+      const { lessToPay, in38 } = below;
+      if (!isOpen && lessToPay > ZERO)
+        its.push(said(or(W.belowLessPay), { period }, { lessToPay }));
+      if (!isOpen && in38 > ZERO)
+        its.push(said(first(W.below38), { period }, { in38 }));
+      if (!isOpen && below.hasNote) its.push(said(W.belowIfNote, {}, {}));
+      out.unshift({ ...its[0], apart: true }, ...its.slice(1));
+    }
+    if (x.asks) {
+      const { vat, without, with: beside, open, of } = x.asks;
+      const size = (n: Units) => (n < ZERO ? -n : n);
+      out.unshift(
+        {
+          ...said(
+            W.belowAsks,
+            { period },
+            { vat: size(vat), without: size(without), with: size(beside) }
+          ),
+          apart: true,
+        },
+        ...(open < of
+          ? [said(W.belowOpen, { open: String(open), of: String(of) })]
+          : [])
+      );
     }
     if (x.noDong)
       out.push({
@@ -737,6 +1104,33 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           ...(vat === left ? {} : { all: money(vat) }),
         })),
         lines: x.lines,
+        ...(x.below
+          ? {
+              below33311: {
+                vat: money(x.below.vat),
+                left: money(x.below.left),
+                toPay: money(x.below.toPay),
+                in37: money(x.below.in37),
+                ...(x.below.way === 'favour'
+                  ? {
+                      lessToPay: money(x.below.lessToPay),
+                      in38: money(x.below.in38),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(x.asks
+          ? {
+              asks33311: {
+                vat: money(x.asks.vat),
+                without: money(x.asks.without),
+                with: money(x.asks.with),
+                open: x.asks.open,
+                of: x.asks.of,
+              },
+            }
+          : {}),
         ...(x.unread ? { unread: true } : {}),
         ...(x.unrecorded ? { recordedAfter: x.unrecorded } : {}),
         ...(x.noDong ? { noDong: x.noDong } : {}),
@@ -970,6 +1364,144 @@ export function countedIssues(
   });
 }
 
+/** So many by name, and how many more. */
+const NAMED = 10;
+const someNames = (all: string[]) =>
+  [
+    ...all.slice(0, NAMED),
+    ...(all.length > NAMED ? [`+${all.length - NAMED}`] : []),
+  ].join(', ');
+
+/** What can't be told of old returns: what to do, and no amount to pay. */
+export function unclearIssues({
+  vat: all,
+  in22,
+}: {
+  vat: UnclearVat[];
+  in22: Unclear22[];
+}): FiledIssue[] {
+  const size = (n: Units) => (n < ZERO ? -n : n);
+  const apart = ([first, ...more]: Said[]): Said[] => [
+    { ...first, apart: true },
+    ...more,
+  ];
+  const billsSaid = ({ period, bills, why }: UnclearVat) =>
+    bills?.length
+      ? [
+          said(W.unclearBills, { period, bills: someNames(bills) }),
+          // Nothing can be answered there.
+          ...(why === 'cancelled' || why === 'before'
+            ? []
+            : [said(W.unclearBillsEnd, {})]),
+        ]
+      : [];
+  const vatSaid = (x: UnclearVat): Said[] => {
+    const { period, vat = ZERO, documents, record = '', why } = x;
+    if (why === 'bills') return [];
+    const isLess = vat < ZERO;
+    if (why === 'cancelled')
+      return [
+        said(W.unclearCancelled, {
+          period,
+          documents: someNames(documents ?? []),
+        }),
+        ...billsSaid(x),
+        said(W.unclearStays, {}),
+      ];
+    if (why === 'gap') return [said(W.unclearGap, { period, record })];
+    const one = (sale: Words, note: Words) =>
+      documents
+        ? said(why === 'before' ? W.unclearPapersBefore : W.unclearPapers, {
+            period,
+            documents: someNames(documents),
+          })
+        : said(isLess ? note : sale, { period }, { vat: size(vat) });
+    if (why === 'before') return [one(W.unclearBefore, W.unclearBeforeNotes)];
+    const again = said(W.unclearAgain, { period });
+    if (why === 'said')
+      return [
+        one(W.unclearSaid, W.unclearSaidNotes),
+        said(isLess ? W.unclearSinceNotes : W.unclearSince, {}),
+        again,
+      ];
+    return [
+      one(W.unclearVat, W.unclearNotes),
+      ...(why === 'unrecorded'
+        ? [said(W.unclearRecord, { period })]
+        : [said(documents ? W.unclearSayPapers : W.unclearSay, {}), again]),
+    ];
+  };
+  const said22 = (x: Unclear22): Said[] => {
+    const { period, shown, filed, isWrong, toPay = ZERO, inLine = ZERO } = x;
+    if (!isWrong) return [said(W.in22Asks, { period }, { shown, filed })];
+    const isMore = shown > filed;
+    const line = isMore ? '[37]' : '[38]';
+    const gap = size(shown - filed);
+    if (x.isCancelled)
+      return [
+        said(W.in22Wrong, { period }, { shown, filed, gap }),
+        said(W.in22Stays, { period, line }),
+      ];
+    return [
+      said(W.in22Wrong, { period }, { shown, filed, gap }),
+      ...(toPay === ZERO
+        ? [said(W.in22Line, { line })]
+        : [
+            said(isMore ? W.in22Pay : W.in22PayLess, { period }, { toPay }),
+            ...(inLine > ZERO ? [said(W.in22Rest, { line }, { inLine })] : []),
+            said(W.in22PayEnds, {}),
+          ]),
+    ];
+  };
+  return [
+    ...(all.length
+      ? [
+          issue(
+            'SALES_VAT_MAYBE_NOT_FILED',
+            all.flatMap((x) =>
+              apart([
+                ...vatSaid(x),
+                ...(x.why === 'cancelled' ? [] : billsSaid(x)),
+              ])
+            ),
+            {
+              periods: all.map(({ vat, ...x }) => ({
+                ...x,
+                ...(vat === undefined ? {} : { vat: money(vat) }),
+              })),
+            }
+          ),
+        ]
+      : []),
+    ...(in22.length
+      ? [
+          issue(
+            'FILED_22_NOT_CARRIED',
+            in22.flatMap((x) => apart(said22(x))),
+            {
+              periods: in22.map((x) => ({
+                ...{ period: x.period, shown: money(x.shown) },
+                filed: money(x.filed),
+                ...(x.isWrong
+                  ? {
+                      wrong: true,
+                      // Not known is never 0.
+                      ...(x.isCancelled
+                        ? {}
+                        : {
+                            toPay: money(x.toPay ?? ZERO),
+                            inLine: money(x.inLine ?? ZERO),
+                          }),
+                    }
+                  : {}),
+              })),
+            }
+          ),
+        ]
+      : []),
+  ];
+}
+
 /** [22] and the record of the return right before this one. */
 export function carriedIssues(
   filed: FiledReturns,
@@ -982,6 +1514,10 @@ export function carriedIssues(
     given: Units | null;
     /** From the books in đồng; null: they aren't in đồng. */
     books: Units | null;
+    /** VAT that filed returns before have and Pacioli doesn't count. */
+    named?: { account: string; vat: Units }[];
+    /** VAT below 33311 that the return before is without. */
+    leftOut?: Units;
   }
 ): FiledIssue[] {
   const { record, given, books } = p;
@@ -1011,12 +1547,34 @@ export function carriedIssues(
           ),
         ];
   const second = lineOr0(last, '43');
+  const named = p.named ?? [];
+  const vat = sumOfVat(named);
+  const isNamed = vat !== ZERO && books !== null && books - v43 === vat;
+  const leftOut = p.leftOut ?? ZERO;
+  const isLeftOut = leftOut > ZERO && books !== null && v43 - books === leftOut;
+  const accounts = [...new Set(named.map((x) => x.account))].join(', ');
   return [
     ...(books !== null && books !== v43
       ? [
           issue(
             'FILED_22_NOT_BOOKS',
-            [said(W.books, { period }, { filed: v43, books })],
+            [
+              isNamed
+                ? said(
+                    W.booksNamed,
+                    { period, accounts },
+                    { filed: v43, books, vat: vat < ZERO ? -vat : vat }
+                  )
+                : said(
+                    isLeftOut ? W.booksLeftOut : W.books,
+                    { period },
+                    {
+                      filed: v43,
+                      books,
+                      ...(isLeftOut ? { vat: leftOut } : {}),
+                    }
+                  ),
+            ],
             { period, filed: money(v43), books: money(books) }
           ),
         ]
@@ -1033,12 +1591,109 @@ export function carriedIssues(
   ];
 }
 
+const sumOfVat = (all: { vat: Units }[]) =>
+  all.reduce((n, x) => n + x.vat, ZERO);
+
+/**
+ * Issue 427: over before the update that counts its VAT below 33311, and to be
+ * filed after it: it can have been filed without. On its own page, and on the
+ * next one.
+ */
+export const countedSinceIssue = (
+  period: string,
+  vat: Units,
+  isOwn: boolean
+): FiledIssue =>
+  issue(
+    'SALES_VAT_COUNTED_SINCE',
+    [said(isOwn ? W.countedNow : W.countedBefore, { period }, { vat })],
+    { period, vat: money(vat) }
+  );
+
+/** What the rest of a difference is, as far as it is known. */
+function differenceSaid(
+  rest: Units,
+  isAll: boolean,
+  named: NamedVat[],
+  below: FiledBelow | null
+): Said[] {
+  const size = (n: Units) => (n < ZERO ? -n : n);
+  const unknown = (rest: Units) =>
+    rest === ZERO
+      ? []
+      : [
+          said(
+            rest < ZERO
+              ? isAll
+                ? W.lessFiled
+                : W.lessBeyond
+              : isAll
+              ? W.moreFiled
+              : W.moreBeyond,
+            {},
+            { rest: size(rest) }
+          ),
+        ];
+  const counted = sumOfVat(named.filter((x) => x.counted));
+  // FILED_LATER asks about it, with the same figures.
+  if (below?.rule === 'ask') return [];
+  if (below?.rule === 'told')
+    return [
+      ...(counted !== ZERO ? [said(W.toldOn, {}, { vat: size(counted) })] : []),
+      ...unknown(below.unexplained),
+    ];
+  if (below?.rule === 'on' && counted !== ZERO && !below.unexplained)
+    return [said(W.takenOn, {}, { vat: size(counted) })];
+  if (rest === ZERO) return [];
+  if (!named.length) return unknown(rest);
+  return [
+    said(
+      rest < ZERO ? W.namedNotes : isAll ? W.named : W.namedBeyond,
+      { accounts: [...new Set(named.map((x) => x.account))].join(', ') },
+      { vat: size(rest) }
+    ),
+  ];
+}
+
 /** The typed figures beside Pacioli's of that day, where they differ. */
-export function differsIssue(record: FiledReturn): FiledIssue[] {
+export function differsIssue(
+  record: FiledReturn,
+  /** What of it is VAT that was named and not counted (filedNamed.ts). */
+  named: NamedVat[] = [],
+  /** What it has of the VAT below 33311 (filedBelow.ts). */
+  below: FiledBelow | null = null
+): FiledIssue[] {
+  // All of it is this return's own: FILED_LATER says it, with what to do.
+  if (below?.isCounted && below.rule === 'without' && !below.unexplained)
+    return [];
   const { period, last } = record;
   const d = filedDifference(last);
   if (!d) return [];
-  const { rest, imports, own24a } = d;
+  const { imports, own24a } = d;
+  const by22 = below?.by22 ?? ZERO;
+  /** What another [22] than Pacioli showed isn't. */
+  const rest = d.rest - by22;
+  const more = {
+    ...{ period, difference: money(d.net) },
+    ...{ byImports: money(imports), unexplained: money(rest) },
+  };
+  if (
+    (below?.rule === 'unclear' || below?.rule === 'cancelled') &&
+    rest !== ZERO
+  )
+    return [
+      issue(
+        'FILED_DIFFERS',
+        [
+          said(
+            rest < ZERO ? W.unclearLess : W.unclearMore,
+            { period },
+            { rest: rest < ZERO ? -rest : rest }
+          ),
+        ],
+        more
+      ),
+    ];
   const byImports =
     imports === ZERO
       ? []
@@ -1069,28 +1724,17 @@ export function differsIssue(record: FiledReturn): FiledIssue[] {
           }
         ),
         ...byImports,
-        ...(rest === ZERO
+        ...(by22 === ZERO
           ? []
           : [
-              said(
-                rest < ZERO
-                  ? imports === ZERO
-                    ? W.lessFiled
-                    : W.lessBeyond
-                  : imports === ZERO
-                  ? W.moreFiled
-                  : W.moreBeyond,
-                {},
-                { rest: rest < ZERO ? -rest : rest }
-              ),
+              said(W.by22, {}, { by22: by22 < ZERO ? -by22 : by22 }),
+              ...(rest === ZERO && imports === ZERO
+                ? [said(W.thatIsAll, {}, {})]
+                : []),
             ]),
+        ...differenceSaid(rest, imports === ZERO, named, below),
       ],
-      {
-        period,
-        difference: money(d.net),
-        byImports: money(imports),
-        unexplained: money(rest),
-      }
+      more
     ),
   ];
 }

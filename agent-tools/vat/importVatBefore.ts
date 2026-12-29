@@ -164,7 +164,9 @@ export async function importVatBefore(
       continue;
     }
     const inBooks = into(p.from, r.net22);
-    const has = p.after ? { ...inBooks, imported: ZERO, lowered: ZERO } : inBooks;
+    const has = p.after
+      ? { ...inBooks, imported: ZERO, lowered: ZERO }
+      : inBooks;
     const after = creditAfter(
       takenBackIn(vat.booked, p.from, p.to, by.opening),
       has,
