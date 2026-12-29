@@ -24,6 +24,7 @@ import {
   signedPostingState,
   unusedWords,
   type Approval,
+  waitsWordsKey,
 } from '../lib/view';
 import AverageRestNote from '../components/AverageRestNote.vue';
 import RelatedRecords from '../components/RelatedRecords.vue';
@@ -983,7 +984,7 @@ const ratesAbove = computed(
               :data-why="approval.waitsForOwner.why"
             >
               {{
-                t(`approval.waitsForOwner.${approval.waitsForOwner.why}`, {
+                t(`approval.waitsForOwner.${waitsWordsKey(approval.waitsForOwner)}`, {
                   approver:
                     approval.waitsForOwner.approver ?? t('approval.anApprover'),
                 })

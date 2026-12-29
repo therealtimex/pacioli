@@ -473,6 +473,16 @@ test('414 U3: "It wasn\'t them" for an approver: their approvals lapse, and the 
         ? 'said: what they approved lapses'
         : 'a forgotten password: not said'
     );
+    // The customer check: a forgotten password says what is kept.
+    t.equal(
+      page.byTest('users-asked-keeps').map(textOf).join('').trim(),
+      lapses
+        ? ''
+        : translate('en', 'users.ask.passphrase.keeps', { name: 'Mai Sample' }),
+      lapses
+        ? 'not them: nothing said kept'
+        : 'a forgotten password: kept, said'
+    );
     await press(page.one('users-asked-yes') ?? undefined);
     t.equal(
       did('userPassphrase')[0]?.[3]?.isNotThem,
@@ -976,6 +986,7 @@ test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (
   const { page, did } = await mount(
     'components/UsersPeople.vue',
     people([PK, LATE, TAP], {
+      users: { users: [PK, LATE, TAP], isCopy: false, passkeysOn: true },
       endOwnerBrowsers: { ended: ['SIB-4'], lapsed: ['APB-0002'] },
     })
   );
@@ -986,11 +997,21 @@ test('414 U3.1: the owner’s Users and Home, with passkeys on and after a day (
   const stateOf = (id: string) => textOf(inRow(id, 'user-state')[0] ?? null);
   t.equal(
     stateOf('APC-3'),
-    `${translate('en', 'users.state.waitsPasskeys', {
-      name: 'Hoa Sample',
-    })} ${translate('en', 'users.state.giveLongKey')}`,
-    'passkeys on: its own state, and the button that lets them in (V1)'
+    translate('en', 'users.state.waitsPasskeys'),
+    'passkeys on: a short state on the row (Product/UX S4 of U3.1)'
   );
+  t.equal(
+    page.text('users-passkeys-note'),
+    translate('en', 'users.passkeysNote'),
+    'said once above the approvers, naming the button that lets them in (V1)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.ok(
+      translate(lang, 'users.passkeysNote').includes(
+        translate(lang, 'users.do.long-key')
+      ),
+      `${lang}: the note names the button by its label`
+    );
   t.equal(
     stateOf('APC-4'),
     translate('en', 'users.state.tapLate', { name: 'Kim Sample' }),

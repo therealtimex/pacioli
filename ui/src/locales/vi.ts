@@ -116,6 +116,8 @@ export default language({
     'signin.password.askOwner':
       'Quên mật khẩu? Hãy xin chủ sở hữu một cụm mật khẩu tạm mới.',
     'signin.first.title': 'Xin chào, {name}',
+    'signin.first.passkeys':
+      'Công ty này đang bật passkey, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt: sau khi chọn mật khẩu, bạn sẽ phải chờ, và không đọc hay duyệt được. Bạn có thể chọn ngay để dùng sau. Muốn duyệt sớm hơn, hãy xin chủ sở hữu một mã dài.',
     'signin.first.what':
       'Cụm mật khẩu đúng. Giờ hãy chọn mật khẩu của riêng bạn: chỉ bạn biết, và cụm mật khẩu tạm hết hiệu lực.',
     'signin.first.save': 'Lưu và đăng nhập',
@@ -193,7 +195,9 @@ export default language({
     'users.state.tapLate':
       'Không ai xác nhận lần đăng nhập đầu tiên của {name} trong 24 giờ, nên nó đã kết thúc. Hãy cấp cho {name} một cụm mật khẩu mới.',
     'users.state.waitsPasskeys':
-      '{name} đăng nhập bằng mật khẩu, và passkey đang bật: phiên bản Pacioli này chưa xác nhận được điều đó, nên {name} chưa xem hay duyệt được bằng mật khẩu đó ở đây.',
+      'Đăng nhập bằng mật khẩu: không đọc hay duyệt được khi passkey đang bật.',
+    'users.passkeysNote':
+      'Passkey đang bật, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt: người duyệt đăng nhập bằng mật khẩu không đọc hay duyệt được. Nút “Cấp mã dài thay thế” ở dòng của họ cho họ vào.',
     'users.state.refused':
       'Bạn đã nói lần đăng nhập gần nhất không phải là {name}, {at}: nó đã kết thúc, và {name} hiện không có mật khẩu.',
     'users.state.refusedKey':
@@ -258,6 +262,8 @@ export default language({
       'Vì đó không phải {name}: những gì đã được duyệt trong trình duyệt đó mà chưa ghi sổ sẽ hết hiệu lực. Nếu chỉ quên mật khẩu thì vẫn được giữ.',
     'users.ask.passphrase.what':
       'Mật khẩu hiện tại của {name} kết thúc, và mọi trình duyệt đăng nhập bằng nó cũng vậy. Bạn thấy cụm mới một lần.',
+    'users.ask.passphrase.keeps':
+      'Những gì {name} đã duyệt mà chưa ghi sổ vẫn được giữ, các yêu cầu duyệt đang chờ {name} cũng vậy: quên mật khẩu không làm gì hết hiệu lực.',
     'users.ask.passphrase.yes': 'Tạo cụm mật khẩu',
     'users.ask.make-new.title': 'Tạo cách đăng nhập mới cho {name}?',
     'users.ask.make-new.what':
@@ -2038,6 +2044,8 @@ export default language({
     'approval.anApprover': 'một người duyệt',
     'approval.waitsForOwner.tap':
       'Được duyệt bởi {approver}, người đã đăng nhập bằng mật khẩu mới mà chủ sở hữu chưa xác nhận: sẽ ghi sổ khi chủ sở hữu xác nhận. Trang Cài đặt, Người dùng cho biết tình trạng đăng nhập của {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này.',
+    'approval.waitsForOwner.newPassphrase':
+      'Được duyệt bởi {approver}, người có cụm mật khẩu tạm mới do chủ sở hữu cấp mà chưa ai dùng để đăng nhập: sẽ ghi sổ khi {approver} đã đăng nhập bằng nó và chủ sở hữu đã xác nhận lần đăng nhập đó. Trang Cài đặt, Người dùng cho biết tình trạng đăng nhập của {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này.',
     'approval.waitsForOwner.peopleConfirmed':
       'Được duyệt bởi {approver}, người đăng nhập bằng mật khẩu khi passkey đang bật, điều mà phiên bản Pacioli này chưa xác nhận được: như hiện tại, nó không ghi sổ gì. Để được quyết định lại, chủ sở hữu kết thúc trình duyệt của {approver} ở trang Người dùng, hoặc thu hồi ở đó nếu trình duyệt đã đăng xuất: khi đó nó hết hiệu lực, và có thể yêu cầu duyệt lại.',
     'approval.waitsForOwner.noPassword':

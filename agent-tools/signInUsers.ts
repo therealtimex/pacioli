@@ -436,6 +436,12 @@ export interface Waiting {
    * `peopleConfirmed`: passkeys are on, which this version can't confirm.
    */
   why: 'tap' | 'peopleConfirmed' | 'noPassword';
+  /**
+   * 339177b3's S4 of U3.1: the account is a passphrase the owner gave that
+   * nobody has signed in with yet (a forgotten password, or "it wasn't them"),
+   * so nobody "signed in with a new password" yet.
+   */
+  unused?: true;
   user: string;
   /** Four digits, on their screen and on the owner's page; nowhere else. */
   number: string | null;
@@ -462,6 +468,7 @@ function waitingBy(
   const isRead = !Number.isNaN(at);
   return {
     why: passkeysOn ? 'peopleConfirmed' : 'tap',
+    ...(row.isTemporary ? { unused: true as const } : {}),
     user: String(row.name),
     number: !passkeysOn && row.checkNumber ? String(row.checkNumber) : null,
     since: isRead ? new Date(at).toISOString() : null,

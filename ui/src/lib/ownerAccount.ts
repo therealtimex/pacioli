@@ -36,6 +36,8 @@ export interface ChoosePassword {
   company: string;
   companyName: string | null;
   name: string;
+  /** An approver with passkeys on: their password won't let them in yet. */
+  passkeysWait?: true;
 }
 /** The same name and password fit in more than one company here. */
 export interface WhichCompany {

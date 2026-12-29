@@ -117,6 +117,8 @@ export default language({
     'signin.password.askOwner':
       'Forgot your password? Ask the owner for a new temporary passphrase.',
     'signin.first.title': 'Welcome, {name}',
+    'signin.first.passkeys':
+      'Passkeys are on in this company, and this version of Pacioli can’t confirm an approver’s password yet: after you choose one you will wait, and can neither read nor approve. You can choose it now for later. To approve sooner, ask the owner for a long key.',
     'signin.first.what':
       'The passphrase fits. Now choose your own password: only you will know it, and the passphrase stops working.',
     'signin.first.save': 'Save it and sign in',
@@ -195,7 +197,9 @@ export default language({
     'users.state.tapLate':
       'Nobody confirmed {name}’s first sign-in within 24 hours, so it has ended. Give {name} a new passphrase.',
     'users.state.waitsPasskeys':
-      '{name} signs in with a password, and passkeys are on: this version of Pacioli can’t confirm that yet, so {name} can’t read or approve with it here.',
+      'Signs in with a password: can’t read or approve while passkeys are on.',
+    'users.passkeysNote':
+      'Passkeys are on, and this version of Pacioli can’t confirm an approver’s password yet: an approver who signs in with one can neither read nor approve. “Give a long key instead”, on their row, lets them in.',
     'users.state.refused':
       'You said the last sign-in wasn’t {name}, {at}: it ended, and {name} has no password now.',
     'users.state.refusedKey':
@@ -268,6 +272,8 @@ export default language({
       'Because it wasn’t {name}: what was approved in that browser and hasn’t posted lapses. A forgotten password would keep it.',
     'users.ask.passphrase.what':
       'The password that {name} has now ends, and so does every browser signed in with it. You see the new passphrase once.',
+    'users.ask.passphrase.keeps':
+      'What {name} approved and hasn’t posted is kept, and so are the approvals that wait for {name}: a forgotten password makes nothing lapse.',
     'users.ask.passphrase.yes': 'Make the passphrase',
     'users.ask.make-new.title': 'Make {name} a new sign-in?',
     'users.ask.make-new.what':
@@ -2117,6 +2123,8 @@ export default language({
     'approval.anApprover': 'an approver',
     'approval.waitsForOwner.tap':
       'Approved by {approver}, who signed in with a new password that the owner hasn’t confirmed yet: it posts once the owner has. Settings, Users shows how {approver}’s sign-in stands, and there the owner can take this approval back.',
+    'approval.waitsForOwner.newPassphrase':
+      'Approved by {approver}, who has a new passphrase from the owner that nobody has signed in with yet: it posts once {approver} has signed in with it and the owner has confirmed that sign-in. Settings, Users shows how {approver}’s sign-in stands, and there the owner can take this approval back.',
     'approval.waitsForOwner.peopleConfirmed':
       'Approved by {approver}, who signs in with a password while passkeys are on, which this version of Pacioli can’t confirm: as it is, it posts nothing. To have it decided again, the owner ends {approver}’s browser on Users, or takes it back there if it signed out: then it lapses, and can be asked for again.',
     'approval.waitsForOwner.noPassword':

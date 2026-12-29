@@ -53,6 +53,7 @@ import {
   UserRow,
   userRows,
 } from '../agent-tools/signInUsers';
+import { passkeyMode } from '../agent-tools/approvalRules';
 import type { ApproverAct } from './cashiers';
 import { companyCard, ownerName } from './lastRead';
 import {
@@ -300,6 +301,11 @@ export interface ChoosePassword {
   company: string;
   companyName: string | null;
   name: string;
+  /**
+   * 339177b3's S4 of U3.1: an approver, with passkeys on. Their password
+   * won't let them in yet; the page says so before they choose one.
+   */
+  passkeysWait?: true;
 }
 
 export interface WhichCompany {
@@ -410,6 +416,11 @@ export async function signInWithPassword(
         company: company.id,
         companyName,
         name: user.name,
+        // In the company's write queue, as every read of its rules is.
+        ...(user.kind === 'approver' &&
+        (await serialized(() => passkeyMode(fyo)))
+          ? { passkeysWait: true as const }
+          : {}),
       };
     const fault = passwordFault(newPassword, [user.name, companyName]);
     if (fault) throw refusedField('newPassword', FAULTS[fault], fault);

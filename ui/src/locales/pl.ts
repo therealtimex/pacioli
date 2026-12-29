@@ -125,6 +125,8 @@ export default language({
     'signin.password.askOwner':
       'Nie pamiętasz hasła? Poproś właściciela o nowe hasło tymczasowe.',
     'signin.first.title': 'Witaj, {name}',
+    'signin.first.passkeys':
+      'W tej firmie klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego: po wybraniu hasła będziesz czekać, a czytać ani zatwierdzać się nie da. Możesz je wybrać teraz, na później. Aby zatwierdzać wcześniej, poproś właściciela o długi klucz.',
     'signin.first.what':
       'Hasło tymczasowe pasuje. Teraz wybierz własne hasło: będziesz je znać tylko ty, a tymczasowe przestanie działać.',
     'signin.first.save': 'Zapisz i zaloguj',
@@ -206,7 +208,9 @@ export default language({
     'users.state.tapLate':
       'Nikt nie potwierdził pierwszego logowania ({name}) w ciągu 24 godzin, więc się zakończyło. Daj nowe hasło tymczasowe: {name}.',
     'users.state.waitsPasskeys':
-      '{name} loguje się hasłem, a klucze dostępu są włączone: ta wersja Pacioli nie umie jeszcze tego potwierdzić, więc {name} nie może tym hasłem tu czytać ani zatwierdzać.',
+      'Loguje się hasłem: przy włączonych kluczach dostępu nie może czytać ani zatwierdzać.',
+    'users.passkeysNote':
+      'Klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego: kto loguje się hasłem, nie może czytać ani zatwierdzać. Przycisk „Daj długi klucz zamiast hasła” w jego wierszu go wpuszcza.',
     'users.state.refused':
       'Powiedziano, że ostatnie logowanie to nie {name}, {at}: zakończyło się, a ta osoba nie ma teraz hasła.',
     'users.state.refusedKey':
@@ -295,6 +299,8 @@ export default language({
       'Ponieważ to nie był(a) {name}: to, co zatwierdzono w tej przeglądarce i jeszcze nie zaksięgowano, wygasa. Przy zapomnianym haśle zostałoby.',
     'users.ask.passphrase.what':
       'Obecne hasło ({name}) przestaje działać, a z nim każda zalogowana nim przeglądarka. Nowe hasło tymczasowe zobaczysz raz.',
+    'users.ask.passphrase.keeps':
+      'To, co {name} zatwierdził(a), a co nie zostało jeszcze zaksięgowane, zostaje, podobnie jak zatwierdzenia czekające na {name}: zapomniane hasło niczego nie unieważnia.',
     'users.ask.passphrase.yes': 'Utwórz hasło tymczasowe',
     'users.ask.make-new.title': 'Utworzyć nowe logowanie: {name}?',
     'users.ask.make-new.what':
@@ -2303,6 +2309,8 @@ export default language({
     'approval.anApprover': 'zatwierdzający',
     'approval.waitsForOwner.tap':
       'Zatwierdził(a): {approver}, po zalogowaniu nowym hasłem, którego właściciel jeszcze nie potwierdził: zaksięguje się, gdy to zrobi. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
+    'approval.waitsForOwner.newPassphrase':
+      'Zatwierdził(a): {approver}, która ma od właściciela nowe hasło tymczasowe, którym nikt się jeszcze nie zalogował: zaksięguje się, gdy ta osoba się nim zaloguje, a właściciel potwierdzi to logowanie. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
     'approval.waitsForOwner.peopleConfirmed':
       'Zatwierdził(a): {approver}, logując się hasłem przy włączonych kluczach dostępu, czego ta wersja Pacioli nie umie potwierdzić: w tej postaci nic się nie zaksięguje. Aby zdecydować ponownie, właściciel kończy przeglądarkę tej osoby w Użytkownikach albo cofa ją tam, jeśli się wylogowała: wtedy wygasa i można poprosić ponownie.',
     'approval.waitsForOwner.noPassword':

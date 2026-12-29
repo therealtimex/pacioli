@@ -722,9 +722,10 @@ async function look(mode: string, state: string, w: Who): Promise<Offer[]> {
     mode,
     state,
     'own screen',
+    // U3.1b: the first sign-in's form says more before its fields.
     `${ses().session.token ? '(in) ' : ''}${flat(screen ?? own.root).slice(
       0,
-      600
+      1500
     )}`
   );
   own.unmount();
@@ -949,6 +950,149 @@ const ON_HOME: Record<string, string[]> = {
 const NOT_ON_USERS = ['10 removed, A open', 'K1 long key only, approved A'];
 /** By state, words a place must say (English), and must not. */
 const MUST: [string, 'off' | 'on' | 'both', string, RegExp, boolean][] = [
+  // U3.1b (339177b3's S4): said before the person chooses a password.
+  ['1 made', 'on', 'own screen', /after you choose one you will wait/, true],
+  ['1 made', 'off', 'own screen', /after you choose one you will wait/, false],
+  // The first sign-in's form itself, in both modes: no fault of the server
+  // (U3.1b read the passkey mode outside the write queue there).
+  ['1 made', 'on', 'own screen', /EXECUTION_ERROR|write queue/, false],
+  ['1 made', 'off', 'own screen', /EXECUTION_ERROR|write queue/, false],
+  ['1 made', 'off', 'own screen', /The passphrase fits/, true],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '7 forgot, new passphrase unused, A open',
+    'off',
+    'approval',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '7 forgot, new passphrase unused, A open',
+    'off',
+    'approval',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '7 forgot, new passphrase unused, A open',
+    'off',
+    'agent post',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '7 forgot, new passphrase unused, A open',
+    'off',
+    'agent post',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '7L forgot, new passphrase unused, late, A open',
+    'off',
+    'approval',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '7L forgot, new passphrase unused, late, A open',
+    'off',
+    'approval',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '7L forgot, new passphrase unused, late, A open',
+    'off',
+    'agent post',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '7L forgot, new passphrase unused, late, A open',
+    'off',
+    'agent post',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '8b forgot again before the Yes, A open',
+    'off',
+    'approval',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '8b forgot again before the Yes, A open',
+    'off',
+    'approval',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '8b forgot again before the Yes, A open',
+    'off',
+    'agent post',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '8b forgot again before the Yes, A open',
+    'off',
+    'agent post',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '8n it wasn\u2019t them (Home): new passphrase, A open',
+    'off',
+    'approval',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '8n it wasn\u2019t them (Home): new passphrase, A open',
+    'off',
+    'approval',
+    /who signed in with a new password/,
+    false,
+  ],
+  // U3.1b (339177b3's S4): nobody has signed in with the new passphrase.
+  [
+    '8n it wasn\u2019t them (Home): new passphrase, A open',
+    'off',
+    'agent post',
+    /new passphrase from the owner that nobody has signed in with yet/,
+    true,
+  ],
+  [
+    '8n it wasn\u2019t them (Home): new passphrase, A open',
+    'off',
+    'agent post',
+    /who signed in with a new password/,
+    false,
+  ],
+  [
+    '8 forgot, signed in again, waits, A open',
+    'off',
+    'approval',
+    /who signed in with a new password that the owner hasn.t confirmed yet/,
+    true,
+  ],
+  [
+    '8 forgot, signed in again, waits, A open',
+    'off',
+    'agent post',
+    /who signed in with a new password that the owner hasn.t confirmed yet/,
+    true,
+  ],
+
   [
     'K4 long key, then a password, said No; A by the key open',
     'both',
