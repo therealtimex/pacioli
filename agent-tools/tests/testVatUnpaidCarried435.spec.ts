@@ -220,7 +220,10 @@ test('the periods after it, and those with tax to pay', async (t) => {
   t.deepEqual(await shown(c, '2027-02'), [0, null], 'January had 200 to pay');
   const r = await c.read('2026-12');
   t.equal(r.of('43'), 800, 'and it goes on in [43]');
-  t.match(r.added.message, /isn't made up for in a later one/);
+  t.match(
+    r.added.message,
+    /into \[38\] of the return for the period in which it is found/
+  );
   t.equal(
     (await c.read('2026-12', { carriedForwardIn: '750000' })).of('22'),
     750,
@@ -349,6 +352,7 @@ test('the return where it began is named, by the record', async (t) => {
   );
   t.match(added.message, /recorded this return as filed, with 0.* and 350000/);
   t.doesNotMatch(added.message, /If a return was filed/);
+  t.match(added.message, /into \[38\] .* only there: \[22\] isn't raised/);
   const named = (issues: Any[]) =>
     issues
       .filter((i) => i.code === OLDER)
@@ -371,6 +375,9 @@ test('the return where it began is named, by the record', async (t) => {
   const more = { kind: 'supplementary', record: 1, filedOn: '2027-03-01' };
   await file(c, '2026-12', 0.85, more);
   t.deepEqual(named((await c.read('2027-02')).issues), [], 'supplementary');
+  // The 500 go into [38], so [22] mustn't have them as well.
+  const after = await c.read('2027-01');
+  t.equal(after.of('22'), 350, '[22] stays as first filed');
 
   const right = await own(0.85);
   for (const period of ['2026-12', '2027-01']) {

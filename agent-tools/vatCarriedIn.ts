@@ -444,9 +444,9 @@ export function carriedInIssues(
         unpaid.recorded
           ? `${recordedWords(
               unpaid.recorded
-            )} The owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one. If one has been filed since, record that too.`
-          : "If a return was filed with such a lower [22], the owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one."
-      } The unpaid VAT itself is still to pay, with interest once it is overdue. If it was paid before this period began, the payment isn't in the books: ask the owner.`,
+            )} The owner shows it to the accountant, who decides on a supplementary return. If one has been filed since, record that too.`
+          : 'If a return was filed with such a lower [22], the owner shows it to the accountant, who decides on a supplementary return.'
+      } What it changes in the credit normally goes into [38] of the return for the period in which it is found, and only there: [22] isn't raised as well. The unpaid VAT itself is still to pay, with interest once it is overdue. If it was paid before this period began, the payment isn't in the books: ask the owner.`,
     });
   else if (unpaid.amount > ZERO) {
     const { shownLow } = unpaid;

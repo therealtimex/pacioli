@@ -360,7 +360,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         before: '400000',
         now: '900000',
       },
-      /\[22\] is 900[.,]000.*earlier period, 500[.,]000.*showed 400[.,]000.*show it to your accountant.*payment is missing/,
+      /\[22\] is 900[.,]000.*earlier period, 500[.,]000.*showed 400[.,]000.*show it to your accountant.*into \[38\] of the return for the period in which you find it, and only there: don’t raise \[22\] as well.*payment is missing/,
     ],
     // Recorded as filed with the lower one: its figures, and no "if".
     [
@@ -375,7 +375,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
           now: { 40: '0', 43: '850000' },
         },
       },
-      /showed 400[.,]000\. You recorded this return as filed, with 0 in \[40\] and 350[.,]000 in \[43\]\. Pacioli has 0 and 850[.,]000 now\. Show it to your accountant(?!.*If you filed a return)/,
+      /showed 400[.,]000\. You recorded this return as filed, with 0 in \[40\] and 350[.,]000 in \[43\]\. Pacioli has 0 and 850[.,]000 now\. Show it to your accountant(?!.*If you filed a return).*into \[38\] of the return/,
     ],
     [
       {
