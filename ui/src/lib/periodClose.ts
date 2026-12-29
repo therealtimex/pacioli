@@ -226,6 +226,8 @@ export interface PeriodCloseCheck {
   restStays?: RestStaysView;
   /** Issue 443: goods returns that left a wrong stock value; the same. */
   worthOutside?: RestStaysView;
+  /** Issue 451: customers' returns posted the wrong way round; the same. */
+  returnsWrongWay?: RestStaysView;
   /** Issue 369: returns posted the wrong way round; a reminder. */
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
@@ -370,6 +372,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.freeGoods?.count ||
     !!c.restStays ||
     !!c.worthOutside ||
+    !!c.returnsWrongWay ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||

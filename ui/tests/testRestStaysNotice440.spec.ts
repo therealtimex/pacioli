@@ -7,7 +7,11 @@ import test from 'tape';
 import { createSSRApp, h } from 'vue';
 import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
-import { REST_STAYS, WORTH_OUTSIDE } from '../../agent-tools/restStaysWords';
+import {
+  REST_STAYS,
+  WORTH_OUTSIDE,
+  wrongWayWords,
+} from '../../agent-tools/restStaysWords';
 import { readFirst } from '../src/lib/periodClose';
 import type { PeriodCloseCheck } from '../src/lib/periodClose';
 import { loadSfc } from './sfc';
@@ -59,11 +63,40 @@ test('issue 443: a notice of its own, with its own title', async (t) => {
   t.end();
 });
 
+test('issue 451: the two ways are one list, in each language', async (t) => {
+  for (const way of ['exact', 'unsure'] as const) {
+    const html = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(Rests, {
+            rests: { lines: [line('SHPM-1')], words: wrongWayWords(way, true) },
+          }),
+      })
+    );
+    const list = /<ol[^>]*>(.*?)<\/ol>/s.exec(html)?.[1] ?? '';
+    t.equal((list.match(/<li/g) ?? []).length, way === 'exact' ? 2 : 0, way);
+    t.notOk(html.includes('{several}'));
+    t.equal(html.includes('There are several'), way === 'exact');
+    t.notOk(/>\s*1\. /.test(html), 'the list counts them, not the words');
+  }
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      wrongWayWords('exact', true)[lang].match(/^\d\. /gm),
+      ['1. ', '2. '],
+      `${lang}: both ways`
+    );
+  t.end();
+});
+
 test('issue 440: Month end asks to read it first', (t) => {
   const check = { restStays: { lines: [], words: REST_STAYS } };
   t.ok(readFirst(check as unknown as PeriodCloseCheck));
   const other = { worthOutside: { lines: [], words: WORTH_OUTSIDE } };
   t.ok(readFirst(other as unknown as PeriodCloseCheck));
+  const back = {
+    returnsWrongWay: { lines: [], words: wrongWayWords('exact', false) },
+  };
+  t.ok(readFirst(back as unknown as PeriodCloseCheck), 'issue 451');
   t.notOk(readFirst({} as PeriodCloseCheck));
   t.end();
 });
