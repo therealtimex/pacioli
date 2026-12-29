@@ -1192,9 +1192,9 @@ export const BEFORE_CHANGE = {
   },
   /** By itself: an owner's page leaves out sentences with account numbers. */
   on1331: {
-    en: 'It is still on 1331.',
-    vi: 'Số thuế này vẫn còn trên tài khoản 1331.',
-    pl: 'Nadal jest on na koncie 1331.',
+    en: 'If an entry has taken it off 1331 already, only the first of the two is left to do.',
+    vi: 'Nếu đã có bút toán đưa số thuế này ra khỏi tài khoản 1331, bạn chỉ còn phải làm việc thứ nhất.',
+    pl: 'Jeśli zapis zdjął go już z konta 1331, zostaje tylko pierwsza z nich.',
   },
   whichReturn: {
     en: 'Ask your accountant soon which return is to be corrected: the one for {period}, or your last 04/GTGT. Change nothing yourself before that: these invoices have VAT on them, and your customers can deduct it.',
