@@ -522,4 +522,48 @@ for (const { w, off, late, had = 0, after, left } of CHAINS)
     }
   });
 
+// 74ded1b8's V1 and V2: no difference stands above, so none is spoken of.
+test('the tax adds up, beside an amount below 33311 and another [22]', async (t) => {
+  const month = async (c: Any, last: number) => {
+    await enter(c, 40);
+    const gone = await enter(c, 25);
+    await c.record('2026-08', [last, 0], { kind: 'supplementary' });
+    await c.say([last === 340 ? 'none' : 'own'], '2026-08', '2026-08');
+    await cancel(c, 'SalesInvoice', gone);
+  };
+  const below = (await begin('old', {
+    ...MONTHS,
+    '2026-08': [130, 410, [20]],
+  })) as Any;
+  await below.record('2026-08', [250, 0]);
+  await below.record('2026-09', [100, 0]);
+  await below.record('2026-10', [100, 0]);
+  await below.update();
+  await month(below, 340);
+  const other22 = (await begin('old', {
+    '2026-07': [730, 410, [40]],
+    '2026-08': [130, 900, [20]],
+  } as Any)) as Any;
+  await other22.record('2026-08', [420, 0]);
+  await other22.update();
+  await other22.record('2026-07', [0, 280]);
+  await other22.say22('2026-08', 'shown');
+  await month(other22, 510);
+  for (const [c, says] of [
+    [
+      below,
+      /33311 is named with its own amount as well\. The VAT to pay by the books has that amount already/,
+    ],
+    [
+      other22,
+      /different figure in \[22\][^.]*, and only without that is the VAT to pay the same/,
+    ],
+  ] as const) {
+    const { maybe, words } = await told(c, '2026-11');
+    t.equal(Number(maybe?.left), 0, 'the control: it adds up');
+    t.match(words, says);
+    t.notOk(words.includes('difference above'), 'there is none above');
+  }
+});
+
 test('close', closeAll);

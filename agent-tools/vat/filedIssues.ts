@@ -353,6 +353,21 @@ const W: Record<string, Words> = {
     vi: 'Tờ khai đó còn có chỉ tiêu [22] khác với số Pacioli hiển thị. Phần này không nằm trong phần chênh lệch nêu trên. Hãy cho kế toán xem cả phần này.',
     pl: 'W tej deklaracji pole [22] ma też inną kwotę, niż pokazuje Pacioli. Nie jest ona ujęta w powyższej różnicy. Pokaż to też księgowemu.',
   },
+  evenCounted: {
+    en: 'What was entered after that return is named with its own amount as well. The VAT to pay by the books has that amount already: show your accountant both before you file it.',
+    vi: 'Hóa đơn được nhập sau tờ khai đó cũng được nêu riêng kèm số tiền. Thuế GTGT phải nộp theo sổ sách đã gồm số tiền đó: hãy cho kế toán xem cả hai trước khi kê khai số đó.',
+    pl: 'To, co wprowadzono po tej deklaracji, jest też podane osobno z kwotą. VAT do zapłaty według ksiąg już ją obejmuje: pokaż obie informacje księgowemu, zanim ją wykażesz.',
+  },
+  evenBelow: {
+    en: 'What that return lacks on accounts below 33311 is named with its own amount as well. The VAT to pay by the books has that amount already: show your accountant both before you file it.',
+    vi: 'Phần còn thiếu trên tờ khai đó ở các tài khoản cấp dưới của 33311 cũng được nêu riêng kèm số tiền. Thuế GTGT phải nộp theo sổ sách đã gồm số tiền đó: hãy cho kế toán xem cả hai trước khi kê khai số đó.',
+    pl: 'To, czego w tej deklaracji brakuje z kont poniżej 33311, jest też podane osobno z kwotą. VAT do zapłaty według ksiąg już ją obejmuje: pokaż obie informacje księgowemu, zanim ją wykażesz.',
+  },
+  even22: {
+    en: 'But that return has a different figure in [22] than Pacioli shows, and only without that is the VAT to pay the same. Show your accountant that, too.',
+    vi: 'Nhưng tờ khai đó có chỉ tiêu [22] khác với số Pacioli hiển thị, và chỉ khi không tính phần này thì thuế GTGT phải nộp mới bằng nhau. Hãy cho kế toán xem cả phần này.',
+    pl: 'W tej deklaracji pole [22] ma jednak inną kwotę, niż pokazuje Pacioli, i tylko bez tej różnicy VAT do zapłaty jest taki sam. Pokaż to też księgowemu.',
+  },
   lateOpen: {
     en: 'The return for {later} has {amount} in {line}, and nobody has said for which period. Answer that first: then Pacioli can say how much is left for {period}.',
     vi: 'Tờ khai {later} có {amount} ở chỉ tiêu {line}, và chưa ai cho biết số đó là của kỳ nào. Hãy trả lời câu hỏi đó trước: khi đó Pacioli có thể cho biết còn lại bao nhiêu cho kỳ {period}.',
@@ -569,6 +584,71 @@ const W: Record<string, Words> = {
     vi: 'Chứng từ ghi sổ hoặc hủy từ đó đến nay: {documents}.',
     pl: 'Wprowadzone lub anulowane od tego czasu: {documents}.',
   },
+  partKeptMore: {
+    en: 'Not in the amounts here: the first return for {period} already had {part} more VAT than Pacioli, for a reason it doesn’t know, and the one filed last still has that.',
+    vi: 'Chưa tính trong các số tiền ở đây: tờ khai lần đầu của kỳ {period} đã có thuế GTGT nhiều hơn Pacioli {part}, vì lý do Pacioli không biết, và tờ khai nộp gần nhất vẫn còn phần đó.',
+    pl: 'Nie ma tego w kwotach tutaj: już pierwsza deklaracja za {period} miała o {part} VAT więcej niż Pacioli, z powodu, którego Pacioli nie zna, i ostatnio złożona nadal to ma.',
+  },
+  partFirstMore: {
+    en: 'Not in the amounts here: the return for {period} already had {part} more VAT than Pacioli, for a reason it doesn’t know.',
+    vi: 'Chưa tính trong các số tiền ở đây: tờ khai của kỳ {period} đã có thuế GTGT nhiều hơn Pacioli {part}, vì lý do Pacioli không biết.',
+    pl: 'Nie ma tego w kwotach tutaj: już deklaracja za {period} miała o {part} VAT więcej niż Pacioli, z powodu, którego Pacioli nie zna.',
+  },
+  partAloneMore: {
+    en: 'The return filed last for {period} has {part} more VAT than Pacioli, for a reason it doesn’t know. The first one was off the same way already.',
+    vi: 'Tờ khai nộp gần nhất của kỳ {period} có thuế GTGT nhiều hơn Pacioli {part}, vì lý do Pacioli không biết. Tờ khai lần đầu cũng đã lệch theo hướng đó.',
+    pl: 'Ostatnio złożona deklaracja za {period} ma o {part} VAT więcej niż Pacioli, z powodu, którego Pacioli nie zna. Już pierwsza różniła się w tę samą stronę.',
+  },
+  leftMore: {
+    en: 'Counting it, {left} less VAT is to pay for {period} than was filed, as the books are today.',
+    vi: 'Tính cả phần này, theo sổ sách hôm nay, thuế GTGT phải nộp của kỳ {period} ít hơn số đã kê khai {left}.',
+    pl: 'Razem z tym do zapłaty za {period} jest o {left} VAT mniej, niż zadeklarowano, według ksiąg na dziś.',
+  },
+  leftLess: {
+    en: 'Counting it, {left} more VAT is to pay for {period} than was filed, as the books are today.',
+    vi: 'Tính cả phần này, theo sổ sách hôm nay, thuế GTGT phải nộp của kỳ {period} nhiều hơn số đã kê khai {left}.',
+    pl: 'Razem z tym do zapłaty za {period} jest o {left} VAT więcej, niż zadeklarowano, według ksiąg na dziś.',
+  },
+  leftNone: {
+    en: 'Counting it, nothing is left to put right for {period}, as the books are today.',
+    vi: 'Tính cả phần này, theo sổ sách hôm nay, kỳ {period} không còn gì phải điều chỉnh.',
+    pl: 'Razem z tym za {period} nie zostało nic do poprawienia, według ksiąg na dziś.',
+  },
+  partCompare: {
+    en: 'Compare the return filed last with the lists of sales and purchases, and show your accountant the difference before you put any of it on a return.',
+    vi: 'Hãy đối chiếu tờ khai nộp gần nhất với bảng kê bán ra và mua vào, rồi cho kế toán của bạn xem chênh lệch trước khi đưa phần nào vào tờ khai.',
+    pl: 'Porównaj ostatnio złożoną z rejestrami sprzedaży i zakupów i pokaż różnicę swojemu księgowemu, zanim wpiszesz cokolwiek z tego do deklaracji.',
+  },
+  partInterest: {
+    en: 'Show it soon: if tax was missing, interest runs for each day.',
+    vi: 'Hãy cho kế toán xem sớm: nếu còn thiếu thuế, tiền chậm nộp được tính theo từng ngày.',
+    pl: 'Pokaż to szybko: jeśli brakowało podatku, odsetki rosną z każdym dniem.',
+  },
+  partOthers: {
+    en: '{line} of the return for {later} has {amount} for something that isn’t in Pacioli. If that was for this, that much is done: don’t file it a second time. If not, show your accountant the difference.',
+    vi: '{line} của tờ khai kỳ {later} có {amount} cho việc khác không có trong Pacioli. Nếu số đó là cho phần này thì phần đó đã xong: đừng kê khai lần thứ hai. Nếu không phải, hãy cho kế toán của bạn xem chênh lệch.',
+    pl: '{line} deklaracji za {later} ma {amount} na coś, czego nie ma w Pacioli. Jeśli dotyczyło to tej różnicy, ta część jest załatwiona: nie wykazuj jej drugi raz. Jeśli nie, pokaż różnicę swojemu księgowemu.',
+  },
+  partSame: {
+    en: 'The same amount can be for one of these periods only.',
+    vi: 'Cùng một số tiền chỉ có thể là cho một trong các kỳ này.',
+    pl: 'Ta sama kwota może dotyczyć tylko jednego z tych okresów.',
+  },
+  partKeptLess: {
+    en: 'Not in the amounts here: the first return for {period} already had {part} less VAT than Pacioli, for a reason it doesn’t know, and the one filed last still has that.',
+    vi: 'Chưa tính trong các số tiền ở đây: tờ khai lần đầu của kỳ {period} đã có thuế GTGT ít hơn Pacioli {part}, vì lý do Pacioli không biết, và tờ khai nộp gần nhất vẫn còn phần đó.',
+    pl: 'Nie ma tego w kwotach tutaj: już pierwsza deklaracja za {period} miała o {part} VAT mniej niż Pacioli, z powodu, którego Pacioli nie zna, i ostatnio złożona nadal to ma.',
+  },
+  partFirstLess: {
+    en: 'Not in the amounts here: the return for {period} already had {part} less VAT than Pacioli, for a reason it doesn’t know.',
+    vi: 'Chưa tính trong các số tiền ở đây: tờ khai của kỳ {period} đã có thuế GTGT ít hơn Pacioli {part}, vì lý do Pacioli không biết.',
+    pl: 'Nie ma tego w kwotach tutaj: już deklaracja za {period} miała o {part} VAT mniej niż Pacioli, z powodu, którego Pacioli nie zna.',
+  },
+  partAloneLess: {
+    en: 'The return filed last for {period} has {part} less VAT than Pacioli, for a reason it doesn’t know. The first one was off the same way already.',
+    vi: 'Tờ khai nộp gần nhất của kỳ {period} có thuế GTGT ít hơn Pacioli {part}, vì lý do Pacioli không biết. Tờ khai lần đầu cũng đã lệch theo hướng đó.',
+    pl: 'Ostatnio złożona deklaracja za {period} ma o {part} VAT mniej niż Pacioli, z powodu, którego Pacioli nie zna. Już pierwsza różniła się w tę samą stronę.',
+  },
   other: {
     en: 'Pacioli’s return for {period} reads otherwise than when the filed one was recorded, by {other} of VAT that no document entered since explains, such as after an update, a changed setting or an answer given since. That alone is no reason to correct a filed return: ask your accountant which is right.',
     vi: 'Tờ khai của Pacioli cho kỳ {period} khác với lúc ghi nhận tờ khai đã nộp, chênh {other} thuế GTGT mà không chứng từ nào ghi sau đó giải thích được, chẳng hạn do cập nhật phần mềm, đổi cài đặt hoặc một câu trả lời được lưu sau đó. Riêng điều này chưa phải lý do để khai bổ sung: hãy hỏi kế toán số nào đúng.',
@@ -712,7 +792,13 @@ const lateLeft = (by: {
     pl: `Ostatnia zapisana deklaracja za {period}${its.pl} ma ${
       isCredit ? 'nadwyżkę' : 'VAT do zapłaty'
     } o {amount} ${
-      more ? (isCredit ? 'większą' : 'większy') : isCredit ? 'mniejszą' : 'mniejszy'
+      more
+        ? isCredit
+          ? 'większą'
+          : 'większy'
+        : isCredit
+        ? 'mniejszą'
+        : 'mniejszy'
     } niż w księgach. Zanim cokolwiek złożysz, porównaj ją z ewidencjami sprzedaży i zakupów i pokaż różnicę księgowemu.`,
   };
 };
@@ -901,7 +987,7 @@ function causeWithHigh(x: FiledLater, c: Cause, high: High): Said[] {
             ...highSaid(high, up ? then : 'thenOwn', period, documents),
           ]
         : [
-            said(H[c.way], { period }, { amount }),
+            said(byReturn(H[c.way], x), { period }, { amount }),
             ...highSaid(
               high,
               up ? then : x.v43.last >= amount ? 'thenCredit' : 'thenTooLow',
@@ -957,6 +1043,38 @@ function withSettled([first, ...more]: Said[], c: Cause) {
     amounts: { ...first.amounts, settled: money(settled) },
   };
   return [one, ...more];
+}
+
+/** Issue 454: "entered after" is untrue where nothing was entered. */
+const ENTERED: Words = {
+  en: 'Entered after the return for {period} was filed: ',
+  vi: 'Được ghi sổ sau khi nộp tờ khai kỳ {period}: ',
+  pl: 'Wprowadzono po złożeniu deklaracji za {period}: ',
+};
+/** After it comes what is to be put right. */
+const BY_RETURN: Record<NonNullable<FiledLater['byReturn']>, Words> = {
+  changed: {
+    en: 'The supplementary return for {period} is further from the books than the first one was. To put right what that added: ',
+    vi: 'Tờ khai bổ sung của kỳ {period} lệch so với sổ sách nhiều hơn tờ khai lần đầu. Để điều chỉnh phần lệch thêm này: ',
+    pl: 'Korekta za {period} odbiega od ksiąg bardziej niż pierwsza deklaracja. Aby wyrównać to, co doszło: ',
+  },
+  has: {
+    en: 'The supplementary return for {period} doesn’t agree with the books. To put that right: ',
+    vi: 'Tờ khai bổ sung của kỳ {period} không khớp với sổ sách. Để điều chỉnh: ',
+    pl: 'Korekta za {period} nie zgadza się z księgami. Aby to poprawić: ',
+  },
+  both: {
+    en: 'For {period}, from what was entered since and from the supplementary return: ',
+    vi: 'Kỳ {period}, do các chứng từ ghi sổ sau đó và do tờ khai bổ sung: ',
+    pl: 'Za {period}, z dokumentów wprowadzonych później i z korekty: ',
+  },
+};
+function byReturn(words: Words, { byReturn: how }: FiledLater): Words {
+  if (!how) return words;
+  const by = BY_RETURN[how];
+  const its = (lang: 'en' | 'vi' | 'pl') =>
+    words[lang].replace(ENTERED[lang], by[lang]);
+  return { en: its('en'), vi: its('vi'), pl: its('pl') };
 }
 
 /** Why an amount is named, in its own sentence. */
@@ -1045,11 +1163,14 @@ function causeWords(x: FiledLater, c: Cause): Said[] {
               { [way]: amount }
             )
           : said(
-              up
-                ? W.favour
-                : x.v43.last >= amount
-                ? W.tooMuchCredit
-                : W.against,
+              byReturn(
+                up
+                  ? W.favour
+                  : x.v43.last >= amount
+                  ? W.tooMuchCredit
+                  : W.against,
+                x
+              ),
               { period },
               { [way]: amount }
             ),
@@ -1151,6 +1272,44 @@ const noIf = ({ en, vi, pl }: Words): Words => {
     pl: big(pl.replace(/^Jeśli nie, /, '')),
   };
 };
+
+/** Issue 454: what the first return was off by, and what is left with it. */
+function partSaid({ period, part }: FiledLater, isAlone: boolean): Said[] {
+  if (!part) return [];
+  const { amount, left, isKept, others } = part;
+  const size = (n: Units) => (n < ZERO ? -n : n);
+  const way = (n: Units) => (n > ZERO ? 'More' : n < ZERO ? 'Less' : 'None');
+  const what = isAlone ? 'Alone' : isKept ? 'Kept' : 'First';
+  return [
+    {
+      ...said(
+        W[`part${what}${way(amount)}`],
+        { period },
+        { part: size(amount) }
+      ),
+      apart: true,
+    },
+    ...(isAlone || left === undefined
+      ? []
+      : [
+          said(
+            W[`left${way(left)}`],
+            { period },
+            left === ZERO ? {} : { left: size(left) }
+          ),
+        ]),
+    ...(others.length
+      ? others.map(({ period: later, line, amount }) =>
+          said(W.partOthers, { later, line: `[${line}]` }, { amount })
+        )
+      : []),
+    // With less than what is left, the rest is still to be looked for.
+    ...(others.reduce((n, x) => n + x.amount, ZERO) < size(left ?? amount)
+      ? [said(W.partCompare, {})]
+      : []),
+    ...((left ?? amount) < ZERO ? [said(W.partInterest, {})] : []),
+  ];
+}
 
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {
@@ -1263,6 +1422,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         ),
         apart: true,
       });
+    out.push(...partSaid(x, !out.length));
     return out.length
       ? out
       : [
@@ -1275,6 +1435,10 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           },
         ];
   });
+  const others = later.flatMap((x) => x.part?.others ?? []);
+  const keys = others.map((x) => `${x.period} ${x.line}`);
+  if (new Set(keys).size < keys.length)
+    say.push({ ...said(W.partSame, {}), apart: true });
   return [
     issue('FILED_LATER', say, {
       periods: later.map((x) => ({
@@ -1315,6 +1479,24 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
                 with: money(x.asks.with),
                 open: x.asks.open,
                 of: x.asks.of,
+              },
+            }
+          : {}),
+        ...(x.part
+          ? {
+              notNamed: {
+                difference: money(x.part.amount),
+                ...(x.part.left === undefined
+                  ? {}
+                  : { left: money(x.part.left) }),
+                ...(x.part.others.length
+                  ? {
+                      others: x.part.others.map((o) => ({
+                        ...o,
+                        amount: money(o.amount),
+                      })),
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -1607,13 +1789,17 @@ export function unclearIssues({
     const isLess = left > ZERO;
     const { isCredit } = late;
     const isCounted = late.isCounted || !!late.hasBelow;
+    // Where it adds up, no difference stands above.
+    const isEven = size(left) < ROUNDING;
     const counted = [
-      ...(late.isCounted ? [said(W.lateCounted, {})] : []),
-      ...(late.hasBelow ? [said(W.lateBelow, {})] : []),
-      ...(late.has22 ? [said(W.late22, {})] : []),
+      ...(late.isCounted
+        ? [said(isEven ? W.evenCounted : W.lateCounted, {})]
+        : []),
+      ...(late.hasBelow ? [said(isEven ? W.evenBelow : W.lateBelow, {})] : []),
+      ...(late.has22 ? [said(isEven ? W.even22 : W.late22, {})] : []),
     ];
     // The tax adds up: only the papers need a look, or what has an amount.
-    if (size(left) < ROUNDING)
+    if (isEven)
       return [
         said(hasLater ? W.lateEvenLater : W.lateEven, { period }),
         ...counted,
@@ -1896,7 +2082,13 @@ function differenceSaid(
               { amount }
             )
           )
-        : [said(left < ZERO ? W.lessLeft : W.moreLeft, {}, { rest: size(left) })]),
+        : [
+            said(
+              left < ZERO ? W.lessLeft : W.moreLeft,
+              {},
+              { rest: size(left) }
+            ),
+          ]),
     ];
   };
   const unknown = (rest: Units) =>

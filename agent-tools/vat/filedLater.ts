@@ -43,6 +43,7 @@ import type { High, Unanswered } from './filedHigh';
 import { BELOW, SaleBelow33311, vatBelow } from './below33311';
 import { IN22_OF, someOf, TRIED, unexplainedBefore } from './filedBelow';
 import type { AskedSale, FiledBelow, FiledBelowOf } from './filedBelow';
+import { namedInFiled } from './filedNamed';
 import { importVatOf } from './importVat';
 import {
   AnswerPart,
@@ -151,6 +152,29 @@ export interface FiledLater {
    * amount is to pay or for a line until the owner says it of each sale.
    */
   asks?: { vat: Units; without: Units; with: Units; open: number; of: number };
+  /** Issue 454: what the first return was off by already. */
+  part?: OffPart;
+  /**
+   * It comes from the supplementary return itself. `changed`: beside what the
+   * first was off by; `has`: all it is off by; `both`: and from documents.
+   */
+  byReturn?: 'changed' | 'has' | 'both';
+}
+
+/** What a period's returns are off by, that none of its amounts has. */
+export interface OffPart {
+  /** Above zero: too much VAT was filed; below zero: too little. */
+  amount: Units;
+  /**
+   * With all that is named: what is left to put right today, the same way.
+   * None where a further return changed [43]: what is named for that is for
+   * [37] or [38], as [22] went on with the first, and not for this period.
+   */
+  left?: Units;
+  /** There was a further return, and it still has that. */
+  isKept: boolean;
+  /** Later [37] or [38] for something that isn't in Pacioli: maybe for this. */
+  others: OpenFigure[];
 }
 
 /** One thing that a line of a later return can be for. */
@@ -2267,6 +2291,96 @@ export async function isLeftOutUnknown(
     : !(await leftOut(one, below33311));
 }
 
+/**
+ * Of a record's difference from the books of that day, what Pacioli has no
+ * reason for; null: it has one.
+ */
+async function unexplainedIn(
+  fyo: Fyo,
+  one: FiledReturn,
+  row: FiledRow,
+  books: VatBooks
+): Promise<Units | null> {
+  if (await books.below33311?.(one, row)) return null;
+  const rest = filedDifference(row)?.rest ?? ZERO;
+  if (rest === ZERO) return ZERO;
+  const { output: outputs, inputs } = books;
+  const named = await namedInFiled(fyo, { ...one, last: row }, null, {
+    ...{ outputs, inputs },
+  });
+  return named.length ? null : rest;
+}
+
+/**
+ * Issue 454: a further return is compared with the first one, and what is
+ * entered later with the last one. So where the first was off already, no
+ * amount has what the last one still has of that: its own difference, less
+ * what it changed or left out itself (`leftOut`), as that is named.
+ */
+async function partOf(
+  fyo: Fyo,
+  filed: FiledReturns,
+  one: FiledReturn,
+  books: VatBooks,
+  { noDong, leftOut: own }: { noDong: boolean; leftOut: Units }
+): Promise<Omit<OffPart, 'left'> | null> {
+  const { first, last } = one;
+  if (books.foreign || noDong) return null;
+  const isKept = first.number !== last.number;
+  const e2 = await unexplainedIn(fyo, one, last, books);
+  const e1 = isKept ? await unexplainedIn(fyo, one, first, books) : e2;
+  if (!e1 || e2 === null) return null;
+  const amount = e2 - own;
+  // Never more than the first one had, and the same way: "still has that".
+  if (abs(amount) < ROUNDING || amount > ZERO !== e1 > ZERO) return null;
+  if (abs(amount) > abs(e1)) return null;
+  const way: Way = amount > ZERO ? 'favour' : 'against';
+  const later = filed.all.filter((x) => x.from > one.to);
+  // Nobody has said what it was for, so it can be this: that is asked there.
+  if (later.some((x) => told(x)[way].open >= ROUNDING)) return null;
+  const others = later.flatMap((x) => {
+    // Said to be for something else, and not left unsaid.
+    const its = told(x)[way];
+    const had = its.above - its.open;
+    return had < ROUNDING
+      ? []
+      : [{ period: x.period, line: lineOf(way), amount: had }];
+  });
+  return { amount, isKept, others };
+}
+
+/**
+ * Only where the figures say so, to the đồng; otherwise it is said as ever,
+ * also where a later return's [37] or [38] has some of it.
+ */
+async function byReturnOf(
+  fyo: Fyo,
+  one: FiledReturn,
+  books: VatBooks,
+  {
+    named,
+    entered,
+  }: {
+    named: Units;
+    /** By documents since; null: there are none. */
+    entered: Units | null;
+  }
+): Promise<FiledLater['byReturn']> {
+  const { first, last } = one;
+  if (books.foreign || first.number === last.number || named === ZERO)
+    return undefined;
+  const off = (await unexplainedIn(fyo, one, last, books)) ?? ZERO;
+  const before = (await unexplainedIn(fyo, one, first, books)) ?? ZERO;
+  if (entered !== null) {
+    const isSame = off > ZERO === before > ZERO;
+    const part = isSame ? least(abs(off), abs(before)) : ZERO;
+    const own = off - (off > ZERO ? part : -part);
+    return own !== ZERO && named === own + entered ? 'both' : undefined;
+  }
+  if (off === named) return 'has';
+  return off - before === named ? 'changed' : undefined;
+}
+
 /** What one filed period's return lacks, and no filed return has. */
 export async function laterOf(
   fyo: Fyo,
@@ -2316,6 +2430,8 @@ export async function laterOf(
     entered[way] = above((since?.[way] ?? ZERO) - settled[way]);
   let changed = ZERO;
   let unsure: Unsure | null = null;
+  /** What the last return left out of all this, or has beside the books. */
+  let leftOutNet = ZERO;
   // Issue 427: one of its sales below 33311 is cancelled: only named.
   const isCancelled = below33311?.rule === 'cancelled';
   if (isCancelled) changed = ZERO;
@@ -2359,6 +2475,7 @@ export async function laterOf(
       favour: (since?.theirs ?? ZERO) + missing.favour,
       against: missing.against,
     };
+    const alone = entered.favour - entered.against;
     for (const way of WAYS)
       if (!unsure) entered[way] += left?.[way] ?? ZERO;
       else if (unsure.rule === 'one') entered[way] += unsure.entered[way];
@@ -2371,6 +2488,7 @@ export async function laterOf(
         const placed = least(settled[way], unsure.after[way]);
         entered[way] = unsure.entered[way] - placed + other;
       }
+    leftOutNet = entered.favour - entered.against - alone;
     if (unsure?.rule === 'names' && !WAYS.some((x) => entered[x] > ZERO))
       base.lines = [];
   } else if (last.root > from) {
@@ -2475,7 +2593,35 @@ export async function laterOf(
     books,
     filed
   );
+  const part =
+    // Whose month another notice names, without an amount (unclearBelow.ts).
+    reset || unsure?.rule === 'names' || below33311
+      ? null
+      : await partOf(fyo, filed, one, books, {
+          noDong: !!later.noDong,
+          leftOut: leftOutNet,
+        });
+  if (part && (part.isKept || left.causes.length))
+    later.part = {
+      ...part,
+      ...(later.v43.first === later.v43.last
+        ? { left: part.amount + later.favour + later.waiting - later.against }
+        : {}),
+    };
+  if (!unsure && !below33311 && !later.noDong)
+    later.byReturn = await byReturnOf(fyo, one, books, {
+      // A credit's change stands in [43] as well: that is said by itself.
+      named: sum(
+        left.causes
+          .filter((x) => x.kind === 'entered')
+          .map((x) => (x.way === 'favour' ? x.amount : -x.amount))
+      ),
+      entered: later.documents.length
+        ? (since?.favour ?? ZERO) - (since?.against ?? ZERO)
+        : null,
+    });
   const any =
+    !!later.part ||
     left.causes.length > 0 ||
     !!asks ||
     later.other !== ZERO ||
