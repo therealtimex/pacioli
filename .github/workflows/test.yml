@@ -6,7 +6,8 @@ name: Test
 # macOS runners are scarce (imac-ci-queue, 12-12), and since task ci2 each
 # macOS job is a run of its own: macos-test-utc.yml, macos-test-vietnam.yml,
 # macos-test-los-angeles.yml and macos-small.yml. A push to master starts one
-# of them, Vietnam's; a tag, the night and a person can start all four.
+# of them, Vietnam's; a tag, the day (macos-daily.yml) and a person can start
+# all four.
 # .github/release-runs.json lists the runs a release must have, and
 # `node scripts/releaseRuns.js <tag or commit>` says how each of them stands.
 # A release commit is tested once: its jobs are left out of the run on master

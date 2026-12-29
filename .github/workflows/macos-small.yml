@@ -5,18 +5,16 @@ name: Small checks on macOS
 # As four jobs of 1 to 4 minutes each waited for a Mac of its own. A step runs
 # also when an earlier one failed, so one run names every failure.
 # testCiWorkflow.spec.ts compares the months with test.yml's.
-# Started nightly, by a v* tag and by hand, not by a push to master.
+# Started daily (macos-daily.yml), by a v* tag and by hand, not by a push to
+# master.
 # .github/release-runs.json lists it among a release's runs.
 on:
   push:
     tags: ['v*']
-  schedule:
-    # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
-    - cron: '0 11 * * *'
   workflow_dispatch:
 
 concurrency:
-  group: macos-small-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
+  group: macos-small-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || 'push' }}
   cancel-in-progress: true
 
 jobs:
