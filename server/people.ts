@@ -495,7 +495,7 @@ export async function givePassphrase(
   sameAsNamed(
     toLapse,
     Array.isArray(lapses) ? lapses : [],
-    'press the same button on their row on Settings, Users again, and look at what it names. If it keeps happening, remove them on Users instead: that works at once.'
+    'press the same button on their row on Settings, Users again, and look at what it names. If it keeps happening, remove that approver on Users instead.'
   );
   const expiresAt = await ending(fyo, ended, async () => {
     await endRows(

@@ -209,7 +209,7 @@ export async function lapseLost(
   sameAsNamed(
     open,
     (statement as { lapses?: unknown }).lapses,
-    'start the revoke again on the device page, and look at what it names. If it keeps happening, remove the approver on Users first: that works at once, and then the revoke goes through.'
+    'start the revoke again on the device page, and look at what it names. If it keeps happening, remove the approver on Users first, then try the revoke again.'
   );
   void act;
   // core-dev's S4: no ids in the words the owner reads (older versions too).

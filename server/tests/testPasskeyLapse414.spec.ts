@@ -21,7 +21,7 @@ import { confirmations } from '../../agent-tools/peopleConfirmed';
 import { readPasskeys } from '../../agent-tools/passkeys';
 import { knexOf } from '../../agent-tools/tests/dbFailures';
 import { Device, ORIGIN } from '../../agent-tools/tests/passkeyDevice360';
-import { is, Person, told } from '../../agent-tools/tests/passkeyPerson360';
+import { is, Person } from '../../agent-tools/tests/passkeyPerson360';
 import { companyFyo } from '../companies';
 import { performer } from '../passkeyGuard';
 import { inOneTurn } from '../../agent-tools/writeQueue';
@@ -381,10 +381,17 @@ test('lapse414: an approval in between: the device signed another list', async (
     200,
     'Lan approves A4 meanwhile'
   );
-  t.equal(
-    await told(() => revokeSign(before, devices.tablet)),
-    'LAPSES_CHANGED',
-    'the revoke is refused: what lapses changed'
+  const held = await outcome(() => revokeSign(before, devices.tablet));
+  t.ok(
+    held.includes('LAPSES_CHANGED'),
+    `the revoke is refused: what lapses changed: ${held.slice(0, 200)}`
+  );
+  // The way out when it keeps happening (Product/UX's words).
+  t.ok(
+    held.includes(
+      'If it keeps happening, remove the approver on Users first, then try the revoke again.'
+    ),
+    'it names the way out'
   );
   t.equal(await statusOf(a4.id), 'approved', 'nothing lapsed by it');
   const step = await revokeStart(devices.laptop, devices.tablet);
@@ -633,6 +640,13 @@ test('lapse414: a new passphrase holds to what it named (339177b3’s I)', async
   );
   const refused = await outcome(() => signed(pressed.json?.change, fresh));
   t.ok(refused.includes('LAPSES_CHANGED'), `refused: ${refused.slice(0, 240)}`);
+  // The way out when it keeps happening (Product/UX's words).
+  t.ok(
+    refused.includes(
+      'If it keeps happening, remove that approver on Users instead.'
+    ),
+    'it names the way out'
+  );
   t.equal(await statusOf(a9.id), 'approved', 'nothing lapsed by it');
   t.equal(
     (await waits(mai.token)).json?.waits,
