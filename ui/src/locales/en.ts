@@ -4567,9 +4567,9 @@ export default language({
     'vatReturn.issue.partOnVat':
       ' Of that, {known} is on {vatAccount}, an account for VAT.',
     'vatReturn.issue.partAt8':
-      ' They also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. If the goods or service were delivered by {through}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference.',
+      ' These sales also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. If the goods or service were delivered by {through}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference.',
     'vatReturn.issue.partAt8.notes':
-      ' They also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. For a sale made while 8% applied, 8% is right.',
+      ' These credit notes also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. For a sale made while 8% applied, 8% is right.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
       'These sales have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return leaves those lines out: {net}, and {charge} of tax or charge.{known}{cut} Ask your accountant before you file how much of it is VAT, and which lines of the return they belong on.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':

@@ -242,7 +242,9 @@ function messageForMany(i: Omit<VatSideIssue, 'message'>): string {
           : ''
       }${
         i.through
-          ? ` They also have the company's own 8% VAT and are dated after ${last}, the last day of that rate. ${
+          ? ` These ${
+              notes ? 'credit notes' : 'sales'
+            } also have the company's own 8% VAT and are dated after ${last}, the last day of that rate. ${
               notes
                 ? 'For a sale made while 8% applied, 8% is right.'
                 : `If the goods or service were delivered by ${last}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference.`

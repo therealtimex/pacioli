@@ -312,8 +312,8 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     t.match(
       ended,
       notes
-        ? /for VAT\. They also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. For a sale made while 8% applied, 8% is right\. Ask/
-        : /for VAT\. They also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. If the goods .* owes the difference\. Ask/,
+        ? /for VAT\. These credit notes also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. For a sale made while 8% applied, 8% is right\. Ask/
+        : /for VAT\. These sales also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. If the goods .* owes the difference\. Ask/,
       ended
     );
   }

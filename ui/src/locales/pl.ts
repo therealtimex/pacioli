@@ -4833,9 +4833,9 @@ export default language({
     'vatReturn.issue.partOnVat':
       ' Z tego {known} jest na {vatAccount}, czyli na koncie VAT.',
     'vatReturn.issue.partAt8':
-      ' Mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Jeśli towar lub usługę dostarczono najpóźniej {through}, 8% może być poprawne. Jeśli nie, fakturę trzeba skorygować, a firma dopłaca różnicę.',
+      ' Te faktury sprzedaży mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Jeśli towar lub usługę dostarczono najpóźniej {through}, 8% może być poprawne. Jeśli nie, fakturę trzeba skorygować, a firma dopłaca różnicę.',
     'vatReturn.issue.partAt8.notes':
-      ' Mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Dla sprzedaży z czasu, gdy obowiązywało 8%, ta stawka jest poprawna.',
+      ' Te korekty sprzedaży mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Dla sprzedaży z czasu, gdy obowiązywało 8%, ta stawka jest poprawna.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
       'Te faktury sprzedaży mają podatek lub opłatę na {account}, a Pacioli nie wie, ile z tego to VAT. Ta deklaracja pomija te pozycje: {net} i {charge} podatku lub opłaty.{known}{cut} Przed złożeniem zapytaj księgowego, ile z tego to VAT i do których pól należą.',
     'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':
