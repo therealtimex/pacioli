@@ -25,6 +25,11 @@
 # files in N tape processes in parallel (scripts/testShards.js). It is taken
 # out of the arguments here; the rest are the files or patterns, as before.
 #
+# Several named files run in as many processes as the machine has cores and
+# memory for (scripts/testShards.js, `namedCount`); one file, or little memory:
+# one process. `--shards=1` or PACIOLI_TEST_SHARDS=1 asks for one. The results
+# then come together at the end, not as each file runs.
+#
 # Task ck1 (#152): `--ahead=<days>` (or `--ahead <days>`) runs the specs as
 # if it were that many days later: PACIOLI_TEST_NOW (tests/clock.cjs) is set
 # to the real now plus those days, and the first line says so. It finds a
@@ -211,18 +216,25 @@ if [ "$default" -eq 1 ] && [ "${PACIOLI_TEST_TYPECHECK:-1}" != 0 ]; then
 fi
 
 # The shards: as asked; else, for the full run, scripts/testShards.js picks
-# (min(4, cores), fewer when memory is short). A run of named files stays
-# one process, as before, unless --shards says otherwise.
+# (min(4, cores), fewer when memory is short), and for several named files too,
+# by a rule of their own. When that is one process, it is this one, below.
+named=
 if [ -n "$asked" ]; then
   shards=$asked
 elif [ "$default" -eq 1 ]; then
   shards=auto
-else
+elif [ "$((count - left_out))" -le 1 ]; then
   shards=1
+else
+  shards=$(node ./scripts/testShards.js --how-many "$((count - left_out))") || exit 1
+  [ "$shards" = 1 ] && [ -z "$part" ] || {
+    shards=auto
+    named=1
+  }
 fi
 if [ "$shards" != 1 ] || [ -n "$part" ]; then
   [ "$shards" = auto ] && shards=0
-  export PACIOLI_TEST_PART="$part" PACIOLI_TEST_SHARDS_ASKED="$shards"
+  export PACIOLI_TEST_PART="$part" PACIOLI_TEST_SHARDS_ASKED="$shards" PACIOLI_TEST_NAMED="$named"
   # exec, so that what stops this process stops the run.
   [ "$left_out" -eq 0 ] && exec node ./scripts/testShards.js "$@"
   node ./scripts/testShards.js "$@"
