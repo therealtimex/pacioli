@@ -26,6 +26,7 @@ import type { LineSwap } from './noteLines';
 import { asPosted, linesOf, storedSwaps, swapsAt } from './noteSwaps';
 import type { Line, NoteSwap } from './noteSwaps';
 import type { UnitEvent } from './billParts';
+import { goesByOwnLines } from './ownLines';
 import { noteBackParts } from './receiptBilling';
 import {
   receiptDiscountParts,
@@ -218,7 +219,9 @@ export class PriceStory {
   static async of(
     doc: Doc,
     receipt: string,
-    key: string
+    key: string,
+    /** Issue 415: false for a line that can't go at its own price. */
+    byOwnLines = true
   ): Promise<PriceStory | null> {
     // Issue 379: each document as it posted, so again from the start for each
     // that an earlier version posted another way.
@@ -226,6 +229,12 @@ export class PriceStory {
     const none = (): Ways => new Map();
     const ways: [Ways, Ways, Ways] = [none(), none(), none()];
     const said = () => JSON.stringify(ways.map((w) => [...w]));
+    if (byOwnLines) {
+      const own = await PriceStory.read(doc, receipt, key, ways, true);
+      // Null if a goods return so far moved anything but what its line says.
+      if (own) return own;
+      for (const w of ways) w.clear();
+    }
     for (;;) {
       const before = said();
       const own = await PriceStory.read(doc, receipt, key, ways);
@@ -237,26 +246,35 @@ export class PriceStory {
     doc: Doc,
     receipt: string,
     key: string,
-    [ofAll, ofParts, ways]: [Ways, Ways, Ways]
+    [ofAll, ofParts, ways]: [Ways, Ways, Ways],
+    isByOwn = false
   ): Promise<PriceStory | null> {
     const { fyo } = doc;
     const isFifo = valuationMethodOf(fyo) === 'FIFO';
     const [item] = key.split('\u0000');
-    const events = (
+    const told = (
       await receiptEvents(fyo, receipt, [item], {
         except: doc.name,
         byPrice: true,
       })
     ).get(key);
+    // Issue 415: then its bills and debit notes say nothing about the units.
+    if (isByOwn && !(told && (await goesByOwnLines(doc, receipt, key, told))))
+      return null;
+    const events = isByOwn
+      ? told?.filter((e) => e.kind !== 'bill' && e.kind !== 'note')
+      : told;
     const came = cameIn(events ?? []);
     const each = came.map((e) => e.price ?? 0);
     const billed =
       events &&
+      !isByOwn &&
       !isFifo &&
       (await PriceStory.billed(doc, receipt, key, events, ofAll));
     if (billed) return billed;
     const inParts =
       events &&
+      !isByOwn &&
       !isFifo &&
       (await PriceStory.inParts(doc, receipt, key, events, ofParts));
     if (inParts) return inParts;
@@ -278,6 +296,7 @@ export class PriceStory {
       : new AverageStory(lines, least);
     const own = new PriceStory(fyo, receipt, key, story, prices);
     own.ways = ways;
+    own.isByOwn = isByOwn;
     for (const [i, e] of events.entries()) {
       if (!own.add(e)) return null;
       if (e.kind === 'returned' && !(await own.isAsPosted(e, events[i + 1])))
@@ -317,6 +336,9 @@ export class PriceStory {
   private isOld(schemaName: string, name = ''): boolean {
     return !!this.ways.get(sourceOf(schemaName, name))?.isOld;
   }
+
+  /** Issue 415: its bills and debit notes change nothing (ownLines.ts). */
+  isByOwn = false;
 
   private moved = 0;
 
@@ -837,6 +859,7 @@ export class PriceStory {
 
   /** What a bill changes when it closes the receipt. */
   async close(bill: Invoice): Promise<NoteSwap[]> {
+    if (this.isByOwn) return [];
     this.forget();
     const index = (bill.items ?? []).findIndex(
       (l) => keyOf(l.item, l.batch) === this.key
@@ -976,6 +999,8 @@ export class PriceStory {
 
   /** What a debit note changes. */
   async credit(note: Invoice): Promise<NoteSwap[]> {
+    // Every unit that went took its own line's price: none waits for a note.
+    if (this.isByOwn) return [];
     this.forget();
     const its = this.bill ? await this.namedPart(note) : this.named(note);
     const out: NoteSwap[] = [];

@@ -28,6 +28,10 @@ import { ValidationError } from 'fyo/utils/errors';
 import { assertAllocationSourcesLive } from 'models/allocations/allocations';
 import type { Transfer } from 'models/inventory/Transfer';
 import { assertCancelCosts, KeepsCost } from 'models/inventory/costsTaken';
+import {
+  assertNoSwapStands,
+  LaterGoodsError,
+} from 'models/inventory/noteSwaps';
 import { returnProblem } from 'models/inventory/stockReturn';
 import {
   LaterDocument,
@@ -125,13 +129,18 @@ export async function assertDraftPostable(
  * first (`details.cancelFirst`, the latest first) and those that keep their
  * cost in any case (`details.keepsCost`). Nor one that leaves too few goods
  * for what followed when no steps are found for it (`TOO_FEW_GOODS_LEFT`).
+ * Nor, issue 415, one that a later document's goods counted on, with what to
+ * cancel first, the newest first (`LATER_GOODS_COUNTED_ON_IT`).
  */
 export async function assertCancelKeepsStockWorth(
   doc: Doc,
   field: string,
   what?: string
 ): Promise<void> {
+  // Issue 415: what posting the cancel asks first, by the same function.
   try {
+    if (['PurchaseReceipt', 'PurchaseInvoice'].includes(doc.schemaName))
+      await assertNoSwapStands(doc);
     await assertCancelCosts(doc);
   } catch (err) {
     if (!(err instanceof ValidationError)) throw err;
@@ -165,6 +174,11 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
       ...atLeast(err.dependents),
       ...rows(err.keeps),
     };
+  if (err instanceof LaterGoodsError)
+    return {
+      reason: 'LATER_GOODS_COUNTED_ON_IT',
+      cancelFirst: err.cancelFirst,
+    };
   if (err instanceof LaterDocumentsError)
     return {
       reason: err.reason,
@@ -181,6 +195,7 @@ async function laterDetails(fyo: Fyo, err: ValidationError) {
 export async function cancelRefusal(doc: Doc, err: unknown): Promise<unknown> {
   if (
     !(
+      err instanceof LaterGoodsError ||
       err instanceof LaterDocumentsError ||
       err instanceof TooFewLeftError ||
       err instanceof WorthLeftError

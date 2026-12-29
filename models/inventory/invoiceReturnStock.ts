@@ -327,6 +327,28 @@ export async function draftStockReturnForInvoiceReturn(
     w.quantity = goes;
     if (!goes) wanted.delete(k);
   }
+  // Issue 415: a bill entered after debit notes, for goods of one of them.
+  for (const w of wanted.values()) {
+    const at = w.prices.find((x) => x.units > 0 && x.after)?.after;
+    if (!at || at.prices.length < 2 || w.serial) continue;
+    const note = input.creditNote;
+    throw new StockLinkError(
+      'VALIDATION_ERROR',
+      `${invoice} can be for ${w.item} at ${
+        at.prices.length
+      } different prices, so Pacioli can't tell which goods go back for ${note}. ${
+        at.notes.length
+          ? `Ask the Human which ones go back, by their price on the goods receipt. Then draft the goods return for the earlier debit note that they belong to, not for ${note}: ${at.notes.join(
+              ' or '
+            )}.${
+              at.notes.length > 1
+                ? ' If goods of more than one of them go back, draft and post a goods return for each, one after the other. Compare each draft with the goods before you ask for its approval: if it has more units at a price than go back at that price, discard it, start with another of these debit notes, and then draft the first one again.'
+                : ''
+            }`
+          : 'Ask your accountant before any goods go back'
+      }`
+    );
+  }
   const picked = new Map<string, { source: Source; lines: SourceLine[] }>();
   for (const w of wanted.values()) {
     if (w.serial) {
