@@ -330,7 +330,7 @@ export interface BillableAgain {
   /** Units by item and batch (`item\u0000batch`). */
   units: Map<string, number>;
   /** Issue 355: of those that the receipt has at several prices, by price. */
-  at: Map<string, { price: number; units: number }[]>;
+  at: Map<string, { price: number; told: number; units: number }[]>;
   /** Per item with units open that a new bill can't take: why. */
   refused: string[];
 }
@@ -438,8 +438,9 @@ async function whatAgain(fyo: Fyo, receipt: string): Promise<BillableAgain> {
     }
     const all = await openAtPrices(fyo, receipt, key);
     // Those that a debit note took off a bill aren't billed again.
-    const at = all?.map(({ price, units: n, never }) => ({
+    const at = all?.map(({ price, told, units: n, never }) => ({
       price,
+      told,
       units: Math.max(0, isNoted ? Math.min(n, never) : n),
     }));
     if (isNoted && (!at || all!.some((x, i) => x.units > at[i].units)))

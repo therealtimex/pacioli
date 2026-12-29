@@ -336,15 +336,24 @@ const pricedLines = (
   lines.map((index) => {
     const zero = invoice.fyo.pesa(0);
     const item = invoice.items![index];
+    const rate = item.rate ?? zero;
     return {
       units: Math.abs(Number(item.quantity ?? 0)),
-      price: base(item.rate ?? zero).float,
+      // Issue 437: in the books' currency a price is as entered, 101,851.85 too.
+      price: (invoice.isMultiCurrency ? base(rate) : rate).float,
       vat: (byIndex.get(index)?.vat ?? zero).abs().float,
       ...(invoice.isMultiCurrency
         ? { near: 0.5 * 10 ** -decimalsOf(invoice.fyo) + 1e-6 }
         : {}),
     };
   });
+
+/** Issue 437: as up to v0.4.81, only to tell whether the file needs a newer one. */
+const pricedRounded = <T extends PricedLine>(
+  lines: T[],
+  base: (m: Money) => Money,
+  fyo: Fyo
+): T[] => lines.map((l) => ({ ...l, price: base(fyo.pesa(l.price)).float }));
 
 /** Posted bills of `receipt` and their debit notes, but `except`. */
 async function othersOf(
@@ -425,11 +434,14 @@ export async function openAtPrices(
   fyo: Fyo,
   receipt: string,
   key: string
-): Promise<{ price: number; units: number; never: number }[] | null> {
+): Promise<
+  { price: number; told: number; units: number; never: number }[] | null
+> {
   const its = await countAtPrices(fyo, receipt, key);
   return (
     its?.map((x) => ({
       price: x.price,
+      told: x.told,
       units: units(x.came - x.back - x.billed + x.noted),
       never: units(x.came - x.billed),
     })) ?? null
@@ -444,6 +456,27 @@ export interface CountAtPrice {
   billed: number;
   noted: number;
 }
+
+/**
+ * Which of a receipt's prices `price` is. In dollars it is rounded for each unit
+ * (`near`), so a receipt at the exact price is a little apart: the nearest one.
+ */
+const priceIn = <T extends { price: number; told: number }>(
+  list: T[],
+  price: number,
+  units: number,
+  least: number,
+  near = 0
+): T | undefined => {
+  const off = (p: T) => Math.abs(p.price - price);
+  return (
+    list.find(
+      (p) =>
+        isAtPrice(p.price, price, p.told, least) ||
+        isAtPrice(p.price, price, units, least)
+    ) ?? list.filter((p) => off(p) <= near).sort((a, b) => off(a) - off(b))[0]
+  );
+};
 
 /** What `openAtPrices` counts; `except`: a bill to leave out. */
 async function countAtPrices(
@@ -467,13 +500,10 @@ async function countAtPrices(
   const take = (
     price: number,
     units: number,
-    as: 'back' | 'billed' | 'noted'
+    as: 'back' | 'billed' | 'noted',
+    near?: number
   ) => {
-    const its = open.find(
-      (p) =>
-        isAtPrice(p.price, price, p.told, least) ||
-        isAtPrice(p.price, price, units, least)
-    );
+    const its = priceIn(open, price, units, least, near);
     if (its) its[as] += units;
     return Boolean(its);
   };
@@ -546,7 +576,8 @@ async function countAtPrices(
           !take(
             priceOf[way ?? only](l),
             l.units,
-            doc.isReturn ? 'noted' : 'billed'
+            doc.isReturn ? 'noted' : 'billed',
+            l.near
           )
         )
           return null;
@@ -576,11 +607,7 @@ export async function askedAtPrices(
     .map((way) => {
       const at = counts.map((x) => ({ ...x, asked: 0 }));
       for (const l of lines) {
-        const its = at.find(
-          (p) =>
-            isAtPrice(p.price, priceOf[way](l), p.told, least) ||
-            isAtPrice(p.price, priceOf[way](l), l.units, least)
-        );
+        const its = priceIn(at, priceOf[way](l), l.units, least, l.near);
         if (its) its.asked += l.units;
       }
       return at;
@@ -923,6 +950,7 @@ async function openByGoods(
     }`;
   const byIndex = new Map(lines.map((l) => [l.index, l]));
   const isPosted = Boolean(invoice.submitted || invoice.cancelled);
+  if (!isPosted) invoice._isPricedAsEntered = false;
   await invoice.loadTaxBase();
   const base = (m: Money) => toBooks(m, invoice.exchangeRate || 1, decimals);
   const all = (invoice.items ?? [])
@@ -968,10 +996,30 @@ async function openByGoods(
       pricedLines(invoice, byIndex, its.lines, base),
       // What others are for counts until it posts, not after.
       isPosted ? null : () => billedAt(invoice, receipt, account, key),
-      // Issue 434: a price in dollars is rounded for each unit, not once.
-      byAverage === false && !!invoice.isMultiCurrency
+      // Issues 434 and 437: also at one price. In dollars it is rounded for each
+      // unit; in đồng the bill and the receipt's share are, each as a whole.
+      byAverage === false
     );
     its.isAtPrices = !!its.fits;
+    if (!isPosted && !invoice.isMultiCurrency) {
+      const was = await atLinePrices(
+        fyo,
+        at.each,
+        pricedRounded(
+          pricedLines(invoice, byIndex, its.lines, base),
+          base,
+          fyo
+        ),
+        async () =>
+          pricedRounded(
+            await billedAt(invoice, receipt, account, key),
+            base,
+            fyo
+          )
+      );
+      if (was?.net !== its.fits?.net || was?.withVat !== its.fits?.withVat)
+        invoice._isPricedAsEntered = true;
+    }
     // Of a posted one, its units have to be counted yet.
     if ((isPosted || !its.fits) && byAverage === false && !invoice.isReturn)
       await withGoodsToCome(invoice, receipt, account, its, at.each, () =>
