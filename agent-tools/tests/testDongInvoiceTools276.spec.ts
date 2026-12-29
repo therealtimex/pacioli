@@ -3,6 +3,7 @@
  * it (vndRate) on books kept in USD: invoices, orders, what is made from an
  * order, payments and the revaluation. exchangeRate is refused on a new one.
  */
+import { decideApproval } from 'agent-tools/approvals';
 import { decideBatch } from 'agent-tools/batches';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
@@ -493,6 +494,73 @@ test('large payments in dong post to the cent', async (t) => {
     );
     t.equal((left as Any).round(2), '0.00', `${party}: nothing left owed`);
   }
+  t.end();
+});
+
+test('issue 439: a rate in dong is given back as the tool takes it', async (t) => {
+  const { name } = await write('create_draft_purchase_invoice', {
+    ...bill({ items: lines('254000000') }),
+    vndRate: '25400',
+  });
+  await post('PurchaseInvoice', name);
+  const { journalEntry: paid } = await write('create_draft_payment', {
+    invoiceType: 'PurchaseInvoice',
+    invoice: name,
+    amount: '254000000',
+    vndRate: '25400',
+    date: '2026-09-01',
+    cashAccount: accountName('1111'),
+    paymentMethod: 'Cash',
+  });
+  await post('JournalEntry', paid.name);
+  const date = '2026-12-31';
+  const { journalEntry: rates } = await write('create_draft_revaluation', {
+    date,
+    invoicesOnly: true,
+    rates: [{ currency: 'VND', vndRate: '26000' }],
+  });
+  await post('JournalEntry', rates.name);
+  const { approval } = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: paid.name,
+    action: 'cancel',
+  });
+  const decision = {
+    decision: 'approve',
+    approverId: 'o',
+    approverKind: 'human',
+    reason: 'issue 439',
+  };
+  await decideApproval(fyo, approval.id, decision as Any, TOKEN);
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: paid.name,
+  });
+
+  const check = async () =>
+    (
+      await read('get_period_close_check', {
+        fromDate: '2026-01-01',
+        toDate: date,
+      })
+    ).yearEnd;
+  const { foreignInvoicesNotRevalued: found, foreignRatesAgain } =
+    await check();
+  const one = found.find((x: Any) => x.name === name);
+  t.equal(one.changed.vndRate, '26000', 'the rate as the bank prints it');
+  t.equal(Number(one.changed.gain), 230.77, '10,000.00 less 9,769.23');
+  t.deepEqual(foreignRatesAgain, [{ currency: 'VND', vndRate: '26000' }]);
+  const again = await write('create_draft_revaluation', {
+    date,
+    invoicesOnly: true,
+    rates: foreignRatesAgain,
+  });
+  await post('JournalEntry', again.journalEntry.name);
+  const left = (await check()).foreignInvoicesNotRevalued ?? [];
+  t.notOk(
+    left.some((x: Any) => x.name === name),
+    'nothing left of it'
+  );
   t.end();
 });
 

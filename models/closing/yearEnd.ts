@@ -370,6 +370,35 @@ export async function closingEntryNames(
     .map((r) => String(r.name));
 }
 
+/**
+ * Issue 439: what closing entries drafted again would take, when the year's
+ * are posted and something of the year came after them (such as year-end
+ * rates made again): the part of its result that isn't in equity. A profit,
+ * or below 0 a loss. Null when nothing is left, none are posted, or new ones
+ * are drafted already.
+ */
+export async function leftAfterClosing(
+  fyo: Fyo,
+  date: string
+): Promise<Money | null> {
+  if (
+    !(await closingEntryNames(fyo, { date })).length ||
+    (await closingEntryNames(fyo, { date, drafts: true })).length
+  )
+    return null;
+  const { fromDate, toDate } = await fiscalYearEndingOn(fyo, date);
+  const accounts = await accountInfo(fyo);
+  const { summary } = await closingPack(fyo, accounts);
+  const names = [...accounts.values()]
+    .filter((a) => PL_ROOTS.includes(a.rootType) || a.name === summary)
+    .map((a) => a.name);
+  const left = [...(await movements(fyo, names, fromDate, toDate)).values()];
+  const places = fyo.singles.SystemSettings?.displayPrecision ?? 2;
+  return left.some((net) => Number(net.round(places)))
+    ? left.reduce((sum, net) => sum.sub(net), fyo.pesa(0))
+    : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* The plan                                                            */
 /* ------------------------------------------------------------------ */

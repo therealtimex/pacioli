@@ -2,6 +2,7 @@ import { h } from 'vue';
 import YearEndRates from '../../src/components/YearEndRates.vue';
 import { RATES_WITH_OLD_PAYMENTS } from '../sample/foreignPaidBefore';
 import { LEFT_OUT_AT_ONE } from '../sample/ratesOfOne';
+import type { PeriodCloseCheck } from '../../src/lib/periodClose';
 import { defineEntry } from '../types';
 
 // Made-up accounts, parties and figures.
@@ -21,7 +22,10 @@ const ACCOUNTS = [
   account('1112-01 - Tiền mặt (USD)', '100.00', '2500000'),
   account('3411-01 - Vay ngân hàng (USD)', '-500.00', '-12500000', 'JE-1042'),
 ];
-const INVOICES = [
+type Invoices = NonNullable<
+  NonNullable<PeriodCloseCheck['yearEnd']>['foreignInvoicesNotRevalued']
+>;
+const INVOICES: Invoices = [
   {
     schemaName: 'SalesInvoice',
     name: 'SINV-1051',
@@ -89,6 +93,45 @@ export default defineEntry({
           [
             ...INVOICES,
             ...LEFT_OUT_AT_ONE.leftOut.map((one) => ({ ...one, leftOut: one })),
+          ]
+        ),
+    },
+    {
+      id: 'changed',
+      kind: 'long',
+      label: 'Invoices whose payment was cancelled after the rates',
+      render: () =>
+        render(
+          [],
+          [
+            ...INVOICES,
+            {
+              ...INVOICES[0],
+              name: 'SINV-1052',
+              changed: {
+                since: 'JV-1042',
+                rate: '25400',
+                gain: '400000',
+                later: [],
+              },
+            },
+            {
+              ...INVOICES[0],
+              schemaName: 'PurchaseInvoice',
+              name: 'PINV-1031',
+              changed: {
+                since: 'JV-1042',
+                rate: '25400',
+                gain: '-400000',
+                later: ['JV-1057'],
+              },
+            },
+            {
+              ...INVOICES[0],
+              name: 'SINV-1053',
+              owed: '0.00',
+              stillInBooks: '-400000',
+            },
           ]
         ),
     },

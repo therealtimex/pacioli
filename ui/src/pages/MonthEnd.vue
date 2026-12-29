@@ -366,6 +366,8 @@ const ratesCount = computed(() => {
     (y?.foreignInvoicesNotRevalued?.length ?? 0)
   );
 });
+/** Issue 439: from the notice to the amount and the steps, at the foot. */
+const seeClosing = () => void focusAfter('#closing-left');
 /** Close anyway: to the reason and the close button (the lock card). */
 const closeAnyway = () => void focusAfter('#close-reason');
 
@@ -628,6 +630,30 @@ const owner = computed(hasOwnerMenu);
                 :lock="current"
                 :may-close="later && reviewFirst && !alreadyClosed"
               />
+              <!-- Issue 439: "posted" at the foot isn't all of the year. -->
+              <Notice
+                v-if="check.data.value.yearEnd?.closingLeft"
+                level="attention"
+                data-test="check-closing"
+              >
+                {{ t('close.closingLeft.short') }}
+                <template v-if="!alreadyClosed">{{
+                  t(
+                    isNamedApprover()
+                      ? 'close.rates.ownerCanClose'
+                      : 'close.rates.canClose'
+                  )
+                }}</template
+                >{{ ' '
+                }}<button
+                  type="button"
+                  class="link font-semibold"
+                  data-test="check-closing-link"
+                  @click="seeClosing"
+                >
+                  {{ t('close.closingLeft.see') }}
+                </button>
+              </Notice>
               <!-- v121 (issue 124): what the statements leave out, under ready. -->
               <template v-if="check.data.value.statementCompleteness">
                 <Notice
@@ -1257,6 +1283,21 @@ const owner = computed(hasOwnerMenu);
                         posted: check.data.value.yearEnd.closingEntries.length,
                         drafts: check.data.value.yearEnd.closingDrafts.length,
                       })
+                }}
+              </p>
+              <p
+                v-if="check.data.value.yearEnd?.closingLeft"
+                id="closing-left"
+                class="text-sm"
+                data-test="check-closing-left"
+              >
+                {{
+                  t('close.closingLeft', {
+                    amount: `${amt(
+                      check.data.value.yearEnd.closingLeft.replace('-', ''),
+                      check.data.value.currency
+                    )} ${check.data.value.currency}`,
+                  })
                 }}
               </p>
             </div>
