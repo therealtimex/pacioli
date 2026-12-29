@@ -24,6 +24,11 @@ export type CantTell =
    * average (issue 305); first in, first out: a customer's return (issue 344).
    */
   | 'twoAverages'
+  /**
+   * Issue 424: goods of several places went back, or only some are billed, and
+   * a unit's part of the bills isn't the same at each place.
+   */
+  | 'places'
   /** A bill at another price than its receipt, after a cancelled one. */
   | 'price'
   /** Issue 368: goods at several prices went back, and a document is to come. */
