@@ -27,6 +27,24 @@ import {
 import { UNCLEAR } from '../sample/vatUnclear427';
 
 const sheet = (ret: VatReturn) => h(VatReturnSheet, { ret });
+/** Issue 455: named for two lines, and in no figure. Made up. */
+const NAMED: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  notFilled: VAT_RETURN_OCTOBER.notFilled.filter(
+    ({ ids }) => !['37', '38'].includes(ids[0])
+  ),
+  namedFor: [
+    {
+      line: '37',
+      amounts: [
+        { period: '2026-08', amount: '300000.00' },
+        { period: '2026-09', amount: '1250000.00' },
+      ],
+      undecided: true,
+    },
+    { line: '38', amounts: [{ period: '2026-07', amount: '50000.00' }] },
+  ],
+};
 /** What goes by the return before (issue 427). */
 const BY_CREDIT = ['22', '40a', '40', '41', '43'];
 
@@ -524,6 +542,12 @@ export default defineEntry({
             message: '',
           },
         }),
+    },
+    {
+      id: 'named',
+      kind: 'other',
+      label: 'Named for [37] and [38], and in no figure yet (issue 455)',
+      render: () => sheet(NAMED),
     },
     {
       id: 'long',

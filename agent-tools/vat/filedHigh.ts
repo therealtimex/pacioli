@@ -207,11 +207,21 @@ export function highSaid(
   documents = ''
 ): Said[] {
   const words = high.way === 'favour' ? W.higher38 : W.higher37;
+  // Issue 455: what no filed return has is for this line, and nobody knows yet.
+  const line =
+    then === 'then38'
+      ? ('38' as const)
+      : then === 'then37' || then === 'thenCredit'
+      ? ('37' as const)
+      : undefined;
   const names = { documents };
   if (high.open.length && high.way === 'favour')
     return [
       ...openSaid(high.open),
-      { words: documents ? W.waits : W.waitsThis, amounts: {}, names },
+      {
+        words: documents ? W.waits : W.waitsThis,
+        ...{ amounts: {}, names, on: { line: '38' as const } },
+      },
     ];
   const known: Said[] = high.records.length
     ? [
@@ -248,6 +258,7 @@ export function highSaid(
       words: (high.open.length && ELSE[then]) || W[then],
       amounts: {},
       names: { of },
+      ...(line ? { on: { line } } : {}),
     },
   ];
 }

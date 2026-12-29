@@ -18,6 +18,7 @@ import {
   bracketIds,
   indicatorKey,
   isSecondary,
+  namedWords,
   notFilledKey,
   refundIssueKeys,
   recordedParts,
@@ -101,6 +102,15 @@ function sourceWords(i: VatReturnIndicator) {
       : t('vatReturn.source.stated');
   return '';
 }
+/** Issue 455: named for [37] or [38], and in no figure yet. */
+const namedOf = (id: string) =>
+  namedWords(
+    props.ret,
+    id,
+    t,
+    (value) => amt(value, 'VND'),
+    (p) => periodName(p, session.lang, t)
+  );
 /** Issue 397: their VAT in [24], deducted only once it is paid. */
 const fctVat = computed(() => contractorsVat(props.ret));
 /** Issue 397: the paper leaves out some of the page's notices. */
@@ -463,6 +473,14 @@ onBeforeUnmount(() => {
                 class="block text-xs text-text-muted"
                 data-test="source"
                 >{{ sourceWords(i) }}</span
+              >
+              <!-- Issue 455: printed too, as whoever copies the line needs it. -->
+              <span
+                v-for="words in namedOf(i.id)"
+                :key="words"
+                class="block text-sm font-medium"
+                data-test="named-for"
+                >{{ words }}</span
               >
               <!-- Issue 291: this figure can hold VAT declared elsewhere. -->
               <span

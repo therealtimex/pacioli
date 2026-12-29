@@ -6,7 +6,7 @@
  */
 import { amt, day } from './format';
 import { hasNotByBank } from './notByBank';
-import { notFilledKey } from './vatReturn';
+import { namedWords, notFilledKey } from './vatReturn';
 import type {
   BoughtBeforeDeduction,
   ContractorTaxDays,
@@ -259,6 +259,16 @@ export function fileNotices(
             })}`,
           ]
         : []
+    ),
+    // Issue 455: whoever copies the figures sees what they are without.
+    ...(r.namedFor ? ['37', '38', '40', '41', '43'] : []).flatMap((id) =>
+      namedWords(
+        r,
+        id,
+        t,
+        (value) => amount(value, 'VND'),
+        (p) => p
+      ).map((words) => `[${id}]: ${words}`)
     ),
     noticeCountWords(r, t),
     vat ? t('vatReturn.fctPaid', { amount: amount(vat, r.currency) }) : '',

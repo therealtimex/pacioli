@@ -94,6 +94,8 @@ test('issue 381: [37] in the calendar', async (t) => {
     [-200, -200, 140, 0]
   );
   t.match(cal.source('2026-10'), /40000000(\.00)? in \[37\] for the car on/);
+  // Issue 455: its amount has it, so it isn't named beside it too.
+  t.notOk(/named for/.test(cal.ask('2026-10').join()), 'not said twice');
   t.ok(cal.tie.ties);
   t.equal((await c.read('2026-10')).line('40'), 100, 'the return waits');
   const stated = await c.read('2026-10', { adjustmentDown: dong(40) });
