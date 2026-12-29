@@ -140,6 +140,11 @@ const sums = computed(() =>
   }))
 );
 
+async function focusOn(selector: string) {
+  await nextTick();
+  if (typeof document === 'undefined') return;
+  root.value?.querySelector<HTMLElement>(selector)?.focus();
+}
 async function begin(filled?: Partial<Record<StatedLine, string>>) {
   const show = new Intl.NumberFormat(session.lang);
   for (const l of STATED_LINES) {
@@ -153,8 +158,7 @@ async function begin(filled?: Partial<Record<StatedLine, string>>) {
   error.value = '';
   saved.value = '';
   open.value = true;
-  await nextTick();
-  root.value?.querySelector<HTMLElement>('input')?.focus();
+  await focusOn('input');
 }
 function close() {
   open.value = false;
@@ -200,10 +204,7 @@ async function send(lines: Record<StatedLine, string | null>, why: string) {
 async function save() {
   tried.value = true;
   if (isWrong.value || isEmpty.value || (!asNamed.value && !reason.value.trim())) {
-    await nextTick();
-    root.value
-      ?.querySelector<HTMLElement>('[aria-invalid=true], input')
-      ?.focus();
+    await focusOn('[aria-invalid=true], input');
     return;
   }
   await send(
