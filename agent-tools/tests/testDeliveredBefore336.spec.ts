@@ -1,0 +1,178 @@
+/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call */
+/**
+ * Issue 336: delivered while the company deducted VAT, and invoiced after its
+ * change to the direct method. The return for the delivery names it with its
+ * figures and counts nothing. Made-up company and figures (shared rule 9).
+ */
+import test from 'tape';
+import type { Any, Company } from './vatCompany287';
+import { closeAll, make } from './vatCompany287';
+
+const SI = 'SalesInvoice';
+const M = 1e6;
+const from = (effectiveFrom: string, method = 'direct') => ({
+  vatMethod: { method, effectiveFrom },
+});
+async function sale(c: Company, date: string, more: Any = {}, millions = 2) {
+  const { name } = await c.write('create_draft_sales_invoice', {
+    ...{ party: 'KH', date },
+    items: [
+      {
+        ...{ item: 'Dịch vụ', quantity: 1, tax: 'VAT-10-OUT' },
+        rate: String(millions * M),
+      },
+    ],
+    ...more,
+  });
+  await c.post(SI, name);
+  return name as string;
+}
+const back = (c: Company, period: string) =>
+  c.read('get_vat_return', { period });
+const at = (r: Any, id: string) =>
+  r.indicators.find((i: Any) => i.id === id)?.value;
+const lists = (r: Any) =>
+  Object.keys(r.salesAcross ?? {}).filter((k) => k !== 'message');
+const rows = (x: Any) =>
+  x.sales.map((s: Any) => [s.name, +s.net / M, +s.vat / M]);
+
+test('336: delivered in July, invoiced in August, direct from August', async (t) => {
+  const c = await make('tt133', from('2026-08-01'));
+  const name = await sale(c, '2026-08-02', { deliveredOn: '2026-07-30' });
+  const july = await back(c, '2026-07');
+  t.deepEqual(lists(july), ['beforeDirect']);
+  t.deepEqual(rows(july.salesAcross.beforeDirect), [[name, 2, 0.2]]);
+  t.equal(at(july, '21'), false, 'something was sold');
+  t.deepEqual([at(july, '32'), at(july, '33')].map(Number), [0, 0], 'named');
+  const words = july.salesAcross.message;
+  t.ok(
+    /delivered on 30\/07\/2026, invoiced on 02\/08\/2026/.test(words),
+    words
+  );
+  t.ok(/04\/GTGT/.test(words) && /No figure is changed/.test(words));
+  t.notOk(/the return for the invoice's period does/.test(words), 'none does');
+  await closeAll();
+  t.end();
+});
+
+test('336: a quarter, a credit note, and a change inside the quarter', async (t) => {
+  const c = await make('tt133', from('2026-10-01'));
+  const name = await sale(c, '2026-10-02', {
+    deliveredOn: '2026-09-30',
+    items: [
+      { item: 'Dịch vụ', quantity: 4, tax: 'VAT-10-OUT', rate: '500000' },
+    ],
+  });
+  const note = await c.write('create_draft_credit_note', {
+    ...{ invoiceType: SI, invoice: name, date: '2026-10-05' },
+    returnReason: 'trả lại',
+    lines: [{ item: 'Dịch vụ', quantity: 1 }],
+  });
+  await c.post(SI, note.name);
+  const q3 = await back(c, '2026-Q3');
+  t.deepEqual(lists(q3), ['beforeDirect']);
+  t.deepEqual(rows(q3.salesAcross.beforeDirect), [[name, 1.5, 0.15]]);
+  await closeAll();
+  // On one return with its invoice: nothing to say.
+  const in3 = await make('tt133', from('2026-08-01'));
+  await sale(in3, '2026-08-02', { deliveredOn: '2026-07-30' });
+  t.deepEqual(lists(await back(in3, '2026-Q3')), []);
+  await closeAll();
+  t.end();
+});
+
+test('336: nobody said when it was delivered', async (t) => {
+  const c = await make('tt133', from('2026-10-01'));
+  const near = await sale(c, '2026-10-02');
+  await sale(c, '2027-02-02');
+  const september = await back(c, '2026-09');
+  t.deepEqual(lists(september), ['maybeBeforeDirect']);
+  const asked = september.salesAcross.maybeBeforeDirect;
+  t.deepEqual(rows(asked), [[near, 2, 0.2]], 'not one of February');
+  t.equal(asked.since, '2026-10-01');
+  t.equal(at(september, '21'), true, 'a question changes nothing');
+  t.deepEqual(lists(await back(c, '2026-08')), [], 'the last return only');
+  await closeAll();
+  t.end();
+});
+
+test('336: delivered on the direct method, invoiced after it', async (t) => {
+  const c = await make('tt133', from('2026-01-01'));
+  await c.set(from('2026-08-01', 'deduction'));
+  const old = await sale(c, '2026-08-05', { deliveredOn: '2026-07-30' });
+  const august = await back(c, '2026-08');
+  t.deepEqual(lists(august), ['beforeDeduction']);
+  t.deepEqual(rows(august.salesAcross.beforeDeduction), [[old, 2, 0.2]]);
+  t.equal(Number(at(august, '33')), 0.2 * M, 'counted, as before');
+  t.ok(/last 04\/GTGT/.test(august.salesAcross.message));
+  await closeAll();
+  t.end();
+});
+
+/** Goods that left on `shipped`; with their invoice, if it has a day. */
+async function goods(c: Company, shipped: string, invoiced?: string) {
+  const stock = await c.write('create_draft_stock_movement', {
+    ...{ movementType: 'MaterialReceipt', date: '2026-07-01' },
+    items: [
+      { item: 'Hàng', quantity: 9, rate: '500000', toLocation: c.location },
+    ],
+  });
+  await c.post('StockMovement', stock.name);
+  const order = await c.write('create_draft_sales_order', {
+    ...{ party: 'KH', date: '2026-07-15' },
+    items: [{ item: 'Hàng', quantity: 1, rate: '1000000', tax: 'VAT-10-OUT' }],
+  });
+  const orderName = String(order.draft?.name ?? order.name);
+  await c.write('confirm_order', { order: orderName });
+  const sent = await c.write('draft_shipment_from_order', {
+    ...{ order: orderName, date: shipped },
+  });
+  const shipment = String(sent.draft?.name ?? sent.name);
+  await c.post('Shipment', shipment);
+  if (!invoiced) return shipment;
+  const bill = await c.write('draft_invoice_from_shipment', {
+    ...{ shipment, date: invoiced },
+  });
+  const name = String(bill.draft?.name ?? bill.name);
+  await c.post(SI, name);
+  return name;
+}
+
+test('336: goods on a shipment, with and without a change', async (t) => {
+  const changed = await make('tt133', from('2026-08-01'));
+  const sold = await goods(changed, '2026-07-30', '2026-08-02');
+  const its = await back(changed, '2026-07');
+  t.deepEqual(lists(its), ['beforeDirect']);
+  t.deepEqual(rows(its.salesAcross.beforeDirect), [[sold, 1, 0.1]]);
+  await closeAll();
+  const usual = await make('tt133');
+  const name = await goods(usual, '2026-07-30', '2026-08-02');
+  const july = await back(usual, '2026-07');
+  t.deepEqual(lists(july), ['invoicedLater'], 'as before');
+  t.deepEqual(rows(july.salesAcross.invoicedLater), [[name, 1, 0.1]]);
+  t.equal(at(july, '21'), false, 'something was sold');
+  await closeAll();
+  const none = await make('tt133');
+  await goods(none, '2026-07-30');
+  const open = await back(none, '2026-07');
+  t.deepEqual(lists(open), ['notInvoiced']);
+  t.equal(at(open, '21'), false, 'goods left, without an invoice yet');
+  await closeAll();
+  // Goods received: bought, also without a bill yet; not if it came before.
+  const bought = await make('tt133');
+  const got = await bought.write('create_draft_purchase_receipt', {
+    ...{ party: 'NCC', date: '2026-08-03' },
+    items: [
+      {
+        ...{ item: 'Hàng', quantity: 2, rate: '500000' },
+        location: bought.location,
+      },
+    ],
+  });
+  t.equal(at(await back(bought, '2026-08'), '21'), true, 'a draft: nothing');
+  await bought.post('PurchaseReceipt', got.name);
+  t.equal(at(await back(bought, '2026-08'), '21'), false, 'goods came in');
+  t.equal(at(await back(bought, '2026-09'), '21'), true, 'nothing then');
+  await closeAll();
+  t.end();
+});

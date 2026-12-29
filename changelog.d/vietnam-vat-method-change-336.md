@@ -1,0 +1,3 @@
+### Fixed
+
+- **Vietnam: a sale delivered before you changed your VAT method and invoiced after it** (Refs #336). The VAT return for the period of delivery now names such a sale with its amounts, says which lines would be higher and asks you to talk to your accountant before you file. Before, it said that the return for the invoice's period had the VAT, but after a change to the direct method there is no such return. If the books don't say when a sale was delivered, the last return before the change asks. The figures of the return don't change. Box [21], nothing bought or sold, is no longer ticked for a period in which goods were delivered or received and not yet invoiced.

@@ -1517,6 +1517,26 @@ export default language({
       'These invoices charge 8% VAT and are dated after that rate’s last day. The return counts them as posted. 8% can still be right if the goods or service were delivered by that day. Ask your accountant before you file. If a supplier’s bill is wrong, the supplier corrects it.',
     'vatReturn.cutKept':
       'These sales keep 8% because they were delivered while it applied. The return counts them by their posting date. Ask your accountant whether their VAT belongs in the return for the period of delivery. It goes on one return only.',
+    'vatReturn.beforeDirect':
+      'Delivered in this period and invoiced after your change to the direct method: {names}. This return doesn’t count them. Ask your accountant before you file.',
+    'vatReturn.beforeDirectMany':
+      'Delivered in this period and invoiced after your change to the direct method: {count}, together {net} and {vat} of VAT. This return doesn’t count them. Ask your accountant before you file.',
+    'vatReturn.beforeDirectWhy':
+      'As we read the law, they belong on this return: the lines of their rate would be higher by these amounts, and with them the tax in [40], or the credit in [43] lower. No other 01/GTGT has them. If you have filed this return already, ask about a supplementary one. If your accountant puts them on this return, they must stay out of 04/GTGT, or they are taxed twice.',
+    'vatReturn.maybeBeforeDirect':
+      'Were any of these delivered before you changed to the direct method on {since}? {names}. They have {vat} of VAT together. If any were, ask your accountant before you file.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Were any of these {count} sales delivered before you changed to the direct method on {since}? They have {vat} of VAT together. If any were, ask your accountant before you file.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'The books don’t say when they were delivered. As we read the law, the VAT on goods delivered before the change belongs on the return for the day of delivery.',
+    'vatReturn.beforeDeduction':
+      'Delivered while you were on the direct method, and invoiced in this period: {names}. This return has their VAT, {vat}. Ask your accountant before you file, and change nothing yourself.',
+    'vatReturn.beforeDeductionMany':
+      'Delivered while you were on the direct method, and invoiced in this period: {count}. This return has their VAT, {vat}. Ask your accountant before you file, and change nothing yourself.',
+    'vatReturn.beforeDeductionWhy':
+      'As we read the law, they belong on your last 04/GTGT, by the percentage of revenue.',
+    'vatReturn.acrossBoth':
+      'delivered {delivered}, invoiced {invoiced}: {net} and {vat} of VAT',
     'vatReturn.invoicedLater':
       'Delivered or completed in this period and invoiced after it: {count}, with {vat} of VAT after credit notes ({names}). This return doesn’t have that VAT; the return for the invoice’s period does. Before you file, ask your accountant which of the two it belongs on. It goes on one only: if it goes on this one, it has to come off the other. If you have filed this one already, ask them as well.',
     'vatReturn.deliveredEarlier':

@@ -49,9 +49,17 @@ const LONG_RETURN: VatReturn = {
 const across = (name: string, invoiceDate: string, vat: string) => ({
   count: 1,
   vat,
+  net: `${Number(vat) * 10}.00`,
   currency: 'VND',
   sales: [
-    { name, party: 'Khách Mẫu B', invoiceDate, delivered: '2026-10-30', vat },
+    {
+      name,
+      party: 'Khách Mẫu B',
+      invoiceDate,
+      delivered: '2026-10-30',
+      vat,
+      net: `${Number(vat) * 10}.00`,
+    },
   ],
 });
 

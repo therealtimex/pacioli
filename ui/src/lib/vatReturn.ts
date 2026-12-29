@@ -243,10 +243,13 @@ export interface SaleAcross {
   /** The last day some of it was delivered: in the period, or before it. */
   delivered: string;
   vat: string;
+  /** Before tax (issue 336). */
+  net: string;
 }
 export interface SalesAcross {
   count: number;
   vat: string;
+  net: string;
   currency: string;
   /** At most 50. */
   sales: SaleAcross[];
@@ -256,7 +259,13 @@ export type GoodsNotInvoiced =
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
   invoicedLater?: SalesAcross;
+  /** Issue 336: delivered before the change to the direct method. */
+  beforeDirect?: SalesAcross;
+  /** The same as a question: the books don't know the day. */
+  maybeBeforeDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
+  /** Delivered before the change from the direct method. */
+  beforeDeduction?: SalesAcross;
   notInvoiced?: GoodsNotInvoiced;
   /** For the agent, in English. */
   message: string;

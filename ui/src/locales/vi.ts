@@ -1448,6 +1448,26 @@ export default language({
       'Các hóa đơn này tính thuế 8% và ghi ngày sau ngày cuối của thuế suất đó. Tờ khai tính theo số đã ghi sổ. Mức 8% vẫn có thể đúng nếu hàng đã giao hoặc dịch vụ đã hoàn thành chậm nhất ngày đó. Hãy hỏi kế toán trước khi nộp. Nếu hóa đơn của nhà cung cấp sai thì nhà cung cấp điều chỉnh hoặc thay thế.',
     'vatReturn.cutKept':
       'Các hóa đơn bán này giữ mức 8% vì đã giao khi thuế suất còn hiệu lực. Tờ khai tính theo ngày ghi sổ. Hãy hỏi kế toán xem thuế của chúng có thuộc tờ khai của kỳ giao hàng không. Chỉ khai ở một tờ khai.',
+    'vatReturn.beforeDirect':
+      'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {names}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.beforeDirectMany':
+      'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {count} hóa đơn, tổng cộng {net} và thuế GTGT {vat}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.beforeDirectWhy':
+      'Theo cách chúng tôi hiểu luật, các hóa đơn này thuộc tờ khai này: các chỉ tiêu theo thuế suất của chúng sẽ tăng thêm các số tiền đó, kéo theo số thuế ở chỉ tiêu [40] tăng, hoặc số còn được khấu trừ ở chỉ tiêu [43] giảm. Không tờ khai 01/GTGT nào khác có chúng. Nếu đã nộp tờ khai này, hãy hỏi về tờ khai bổ sung. Nếu kế toán đưa chúng vào tờ khai này thì không được đưa vào tờ khai 04/GTGT nữa, nếu không sẽ bị tính thuế hai lần.',
+    'vatReturn.maybeBeforeDirect':
+      'Có hóa đơn nào sau đây được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? {names}. Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Trong {count} hóa đơn này, có hóa đơn nào được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'Sổ sách không ghi ngày giao hàng. Theo cách chúng tôi hiểu luật, thuế GTGT của hàng giao trước khi chuyển thuộc tờ khai của kỳ giao hàng.',
+    'vatReturn.beforeDeduction':
+      'Đã giao hàng khi còn áp dụng phương pháp trực tiếp, lập hóa đơn trong kỳ này: {names}. Tờ khai này có thuế GTGT của chúng, {vat}. Hãy hỏi kế toán trước khi nộp và đừng tự thay đổi gì.',
+    'vatReturn.beforeDeductionMany':
+      'Đã giao hàng khi còn áp dụng phương pháp trực tiếp, lập hóa đơn trong kỳ này: {count} hóa đơn. Tờ khai này có thuế GTGT của chúng, {vat}. Hãy hỏi kế toán trước khi nộp và đừng tự thay đổi gì.',
+    'vatReturn.beforeDeductionWhy':
+      'Theo cách chúng tôi hiểu luật, chúng thuộc tờ khai 04/GTGT cuối cùng, tính theo tỷ lệ % trên doanh thu.',
+    'vatReturn.acrossBoth':
+      'giao ngày {delivered}, hóa đơn ngày {invoiced}: {net} và thuế GTGT {vat}',
     'vatReturn.invoicedLater':
       'Đã giao hàng hoặc hoàn thành dịch vụ trong kỳ này nhưng lập hóa đơn sau kỳ: {count} hóa đơn, thuế GTGT {vat} sau khi trừ hóa đơn điều chỉnh giảm ({names}). Tờ khai này không có số thuế đó, tờ khai của kỳ lập hóa đơn thì có. Trước khi nộp, hãy hỏi kế toán số thuế này thuộc tờ khai nào. Chỉ khai ở một tờ khai: nếu khai ở tờ khai này thì phải trừ khỏi tờ khai kia. Nếu đã nộp tờ khai này, cũng hãy hỏi kế toán.',
     'vatReturn.deliveredEarlier':

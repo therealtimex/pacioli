@@ -24,14 +24,23 @@ interface Named {
   /** With what happened on it: the day to compare with the paper. */
   when: string;
 }
-const sales = (x: SalesAcross, key: 'acrossInvoiced' | 'acrossDelivered') =>
+type When = 'acrossInvoiced' | 'acrossDelivered' | 'acrossBoth';
+const sales = (x: SalesAcross, key: When) =>
   x.sales.map((s) => ({
     schemaName: 'SalesInvoice',
     name: s.name,
     party: s.party,
-    when: t(`vatReturn.${key}`, {
-      date: day(key === 'acrossInvoiced' ? s.invoiceDate : s.delivered),
-    }),
+    when:
+      key === 'acrossBoth'
+        ? t('vatReturn.acrossBoth', {
+            delivered: day(s.delivered),
+            invoiced: day(s.invoiceDate),
+            net: amt(s.net, x.currency),
+            vat: amt(s.vat, x.currency),
+          })
+        : t(`vatReturn.${key}`, {
+            date: day(key === 'acrossInvoiced' ? s.invoiceDate : s.delivered),
+          }),
   }));
 function noticeOf(
   key: string,
@@ -58,8 +67,28 @@ function noticeOf(
 }
 const notices = computed(() => {
   const { invoicedLater, deliveredEarlier, notInvoiced } = props.across;
+  const { beforeDirect, maybeBeforeDirect, beforeDeduction } = props.across;
   const vat = (x: SalesAcross) => ({ vat: amt(x.vat, x.currency) });
   return [
+    beforeDirect &&
+      noticeOf(
+        'beforeDirect',
+        beforeDirect.count,
+        sales(beforeDirect, 'acrossBoth'),
+        {
+          ...vat(beforeDirect),
+          net: amt(beforeDirect.net, beforeDirect.currency),
+        },
+        [t('vatReturn.beforeDirectWhy')]
+      ),
+    maybeBeforeDirect &&
+      noticeOf(
+        'maybeBeforeDirect',
+        maybeBeforeDirect.count,
+        sales(maybeBeforeDirect, 'acrossInvoiced'),
+        { ...vat(maybeBeforeDirect), since: day(maybeBeforeDirect.since) },
+        [t('vatReturn.maybeBeforeDirectWhy')]
+      ),
     invoicedLater &&
       noticeOf(
         'invoicedLater',
@@ -73,6 +102,14 @@ const notices = computed(() => {
         deliveredEarlier.count,
         sales(deliveredEarlier, 'acrossDelivered'),
         vat(deliveredEarlier)
+      ),
+    beforeDeduction &&
+      noticeOf(
+        'beforeDeduction',
+        beforeDeduction.count,
+        sales(beforeDeduction, 'acrossDelivered'),
+        vat(beforeDeduction),
+        [t('vatReturn.beforeDeductionWhy')]
       ),
     notInvoiced &&
       noticeOf(

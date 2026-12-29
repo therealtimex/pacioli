@@ -15,6 +15,8 @@
  *   on no return. One that isn't linked to the shipment isn't found. A
  *   shipment invoiced in part is named with what is left of it (`partly`);
  *   less than 1% of goods that aren't counted in pieces is rounding (`small`).
+ * - Around a change to or from the direct method (issue 336) the other return
+ *   isn't there: `beforeDirect`, `maybeBeforeDirect` and `beforeDeduction`.
  *
  * The day is a posted shipment's, else the one stated on the line
  * (deliveryDay.ts `saleDay`), at any rate. A day is stated only
@@ -27,7 +29,12 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { taxRowShares } from 'models/baseModels/Invoice/vatInCost';
-import { outputVatTaxes } from 'models/regionalModels/vn/deliveryDay';
+import {
+  onRevenueSince,
+  outputVatTaxes,
+  paidAnotherWay,
+  saleVatOn,
+} from 'models/regionalModels/vn/deliveryDay';
 import { deliveredOnOf, shipmentDays } from 'models/regionalModels/vn/vatCut';
 import type { ShipmentDays } from 'models/regionalModels/vn/vatCut';
 import { isSmallRest, unitsLeft } from 'models/inventory/uninvoiced';
@@ -38,7 +45,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
-import { outputVatAccounts } from './vatOnDirectSale';
+import { outputVatAccounts, vatOnSale } from './vatOnDirectSale';
 import type {
   GoodsNotInvoiced,
   PartlyInvoiced,
@@ -243,7 +250,7 @@ async function deliveredVat(
   accounts: Set<string>,
   from: string | null,
   to: string
-): Promise<{ vat: Money; day: string } | null> {
+): Promise<{ vat: Money; net: Money; day: string } | null> {
   const { fyo } = doc;
   const rows = new Set(
     ((doc.taxes ?? []) as Doc[]).flatMap((r, i) =>
@@ -253,7 +260,10 @@ async function deliveredVat(
   if (!rows.size) return null;
   const shares = (await taxRowShares(doc as Invoice, rows))?.shares;
   const own = await shippedFrom(fyo, text(doc.name));
+  const posted = (doc as Invoice).getPostedLineAmounts().lines;
+  const rate = (doc as Invoice).exchangeRate ?? 1;
   let vat = fyo.pesa(0);
+  let net = fyo.pesa(0);
   let last = '';
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const share = shares?.get(i);
@@ -275,9 +285,10 @@ async function deliveredVat(
     }
     if (part <= 0) continue;
     vat = vat.add(share.mul(part / quantity));
+    net = net.add(posted[i].mul(rate).mul(part / quantity));
     if (day > last) last = day;
   }
-  return vat.isZero() ? null : { vat, day: last };
+  return vat.isZero() ? null : { vat, net, day: last };
 }
 
 async function acrossOf(
@@ -285,13 +296,12 @@ async function acrossOf(
   sales: Row[],
   from: string | null,
   to: string
-): Promise<SalesAcross | null> {
+): Promise<SaleAcross[]> {
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
-  if (!sales.length) return null;
+  if (!sales.length) return [];
   const accounts = await outputVatAccounts(fyo);
   const left = await leftOf(fyo, sales, accounts);
   const found: SaleAcross[] = [];
-  let total = fyo.pesa(0);
   for (const r of sales) {
     const name = text(r.name);
     const factor = left.get(name) ?? 1;
@@ -304,16 +314,23 @@ async function acrossOf(
     );
     if (!its) continue;
     const vat = roundHalfAwayFromZero(its.vat.mul(factor), decimals);
-    total = total.add(vat);
     found.push({
       name,
       party: text(r.party),
       invoiceDate: dayOf(r),
       delivered: its.day,
       vat: moneyToString(vat),
+      net: moneyToString(roundHalfAwayFromZero(its.net.mul(factor), decimals)),
     });
   }
+  return found;
+}
+
+/** The list as the answer has it; null for none. */
+function listOf(fyo: Fyo, found: SaleAcross[]): SalesAcross | null {
   if (!found.length) return null;
+  const total = (of: 'vat' | 'net') =>
+    moneyToString(found.reduce((a, x) => a.add(x[of]), fyo.pesa(0)));
   found.sort(
     (a, b) =>
       a.invoiceDate.localeCompare(b.invoiceDate) ||
@@ -321,10 +338,79 @@ async function acrossOf(
   );
   return {
     count: found.length,
-    vat: moneyToString(total),
+    vat: total('vat'),
+    net: total('net'),
     currency: companyCurrency(fyo),
     sales: found.slice(0, NAMED),
   };
+}
+
+/**
+ * Issue 336: those whose VAT goes another way on the two days, apart: `owed`
+ * for delivered while the company deducted, `askMethod` for the other way.
+ */
+async function byMethod(fyo: Fyo, found: SaleAcross[]) {
+  const out = {
+    usual: [] as SaleAcross[],
+    owed: [] as SaleAcross[],
+    askMethod: [] as SaleAcross[],
+  };
+  for (const x of found) {
+    const vat = (await paidAnotherWay(fyo, x.delivered, x.invoiceDate))
+      ? await saleVatOn(fyo, x.delivered, x.invoiceDate)
+      : 'usual';
+    out[vat === 'owed' || vat === 'askMethod' ? vat : 'usual'].push(x);
+  }
+  return out;
+}
+
+/** How long after the change a sale is asked about, in days. */
+const ASKED_DAYS = 92;
+
+/**
+ * Sales of the first months on the direct method whose day of delivery the
+ * books don't know, for the last return before it.
+ */
+async function maybeBefore(fyo: Fyo, from: string, to: string) {
+  const next = addDays(to, 1);
+  const since = await onRevenueSince(fyo, next);
+  if (!since || since.taxpayer || since.day <= from) return null;
+  const sales = await postedIn(
+    fyo,
+    SalesInvoice,
+    [...INVOICE, 'tillSession'],
+    next,
+    addDays(since.day, ASKED_DAYS)
+  );
+  const accounts = await outputVatAccounts(fyo);
+  const left = await leftOf(fyo, sales, accounts);
+  const found: SaleAcross[] = [];
+  for (const r of sales) {
+    const name = text(r.name);
+    if (r.tillSession || !((left.get(name) ?? 1) > 0)) continue;
+    const doc = await fyo.doc.getDoc(SalesInvoice, name);
+    const vat = await vatOnSale(doc, accounts);
+    if (!vat?.dayUnknown || vat.ask) continue;
+    const posted = (doc as Invoice).getPostedLineAmounts().lines;
+    const net = vat.lines
+      .reduce((a, i) => a.add(posted[i]), fyo.pesa(0))
+      .mul((doc as Invoice).exchangeRate ?? 1);
+    const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
+    const rest = (m: Money) =>
+      moneyToString(
+        roundHalfAwayFromZero(m.mul(left.get(name) ?? 1), decimals)
+      );
+    found.push({
+      name,
+      party: text(r.party),
+      invoiceDate: dayOf(r),
+      delivered: '',
+      vat: rest(vat.amount),
+      net: rest(net),
+    });
+  }
+  const list = listOf(fyo, found);
+  return list ? { ...list, since: since.day } : null;
 }
 
 const parentsOf = (rows: Row[]) => rows.map((r) => text(r.parent));
@@ -994,6 +1080,44 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
     out.push(
       'The accountant says on which return it belongs. It goes on one only: put on the one, it comes off the other. Tell the Human before anything is filed, or if the earlier return is filed already.'
     );
+  for (const s of x.beforeDirect?.sales ?? [])
+    out.push(
+      `${s.name}: delivered on ${dmy(s.delivered)}, invoiced on ${dmy(
+        s.invoiceDate
+      )}, after the change to the direct method. As we read the law, its ${
+        s.net
+      } and ${s.vat} ${
+        x.beforeDirect!.currency
+      } of VAT belong on this return: the lines of its rate would be higher by them, and with them the tax in [40], or the credit in [43] lower. No other return of this form has them.`
+    );
+  if (x.beforeDirect)
+    out.push(
+      `${
+        x.beforeDirect.count > NAMED
+          ? `There are ${x.beforeDirect.count - NAMED} more of these. `
+          : ''
+      }The Human asks the accountant before this is filed. If this return is filed already, they ask about a supplementary one. If the accountant puts these sales on this return, they must stay out of 04/GTGT, or they are taxed twice. Don't take the VAT off, and don't change the invoice's date.`
+    );
+  if (x.maybeBeforeDirect)
+    out.push(
+      `Invoiced soon after the change to the direct method on ${dmy(
+        x.maybeBeforeDirect.since
+      )}, with ${x.maybeBeforeDirect.vat} ${
+        x.maybeBeforeDirect.currency
+      } of VAT, and the books don't say when they were delivered: ${salesNames(
+        x.maybeBeforeDirect,
+        'invoiceDate'
+      )}. Ask the Human for the day. Delivered before the change: as we read the law, their VAT belongs on the return for that day, so the Human asks the accountant before this is filed. Otherwise they have no VAT line: see get_sales_vat_check.`
+    );
+  if (x.beforeDeduction)
+    out.push(
+      `Delivered before the change from the direct method, and invoiced in this period: ${salesNames(
+        x.beforeDeduction,
+        'delivered'
+      )}. This return has their VAT, ${x.beforeDeduction.vat} ${
+        x.beforeDeduction.currency
+      }. As we read the law, they belong on the last 04/GTGT, by the percentage of revenue. The Human asks the accountant before this is filed. Change nothing.`
+    );
   if (x.notInvoiced)
     out.push(
       `Delivered in this period, and Pacioli finds no posted invoice for some or all of it: ${namesOf(
@@ -1009,6 +1133,47 @@ function messageOf(x: Omit<SalesAcrossPeriods, 'message'>): string {
   return out.join(' ');
 }
 
+/**
+ * Whether goods were received in the period that no bill until its end is for
+ * (issue 336): something was bought then, so [21] isn't ticked.
+ */
+export async function receivedNotBilled(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<boolean> {
+  const { PurchaseReceipt, PurchaseReceiptItem } = ModelNameEnum;
+  const { PurchaseInvoice, PurchaseInvoiceItem } = ModelNameEnum;
+  const receipts = await postedIn(fyo, PurchaseReceipt, SHIPMENT, from, to);
+  if (!receipts.length) return false;
+  const names = receipts.map((r) => text(r.name));
+  const linesOf = (schema: string, field: string, of: string[]) =>
+    inParts(fyo, schema, ['parent', 'orderItem'], field, of);
+  const lines = await linesOf(PurchaseReceiptItem, 'parent', names);
+  const itsOrders = ordersOf(lines);
+  const onOrder = await linesOf(PurchaseInvoiceItem, 'orderItem', itsOrders);
+  const bills = [
+    ...(await inParts(fyo, PurchaseInvoice, INVOICE, 'backReference', names)),
+    ...(await inParts(fyo, PurchaseInvoice, INVOICE, 'name', [
+      ...receipts.map((r) => text(r.backReference)),
+      ...parentsOf(onOrder),
+    ])),
+  ].filter((r) => isLive(r) && !r.returnAgainst && dayOf(r) <= to);
+  const billed = new Set(bills.map((r) => text(r.name)));
+  const ofReceipt = new Set(bills.map((r) => text(r.backReference)));
+  const orders = new Set(
+    ordersOf(onOrder.filter((l) => billed.has(text(l.parent))))
+  );
+  return receipts.some(
+    (r) =>
+      !ofReceipt.has(text(r.name)) &&
+      !billed.has(text(r.backReference)) &&
+      !lines.some(
+        (l) => text(l.parent) === text(r.name) && orders.has(text(l.orderItem))
+      )
+  );
+}
+
 /** What the return of `fromDate` to `toDate` has to ask; null for nothing. */
 export async function salesAcrossPeriods(
   fyo: Fyo,
@@ -1016,14 +1181,24 @@ export async function salesAcrossPeriods(
   toDate: string
 ): Promise<SalesAcrossPeriods | null> {
   const out = await postedIn(fyo, Shipment, SHIPMENT, fromDate, toDate);
-  const later = await invoicedLater(fyo, fromDate, toDate, out);
-  const earlier = await deliveredEarlier(fyo, fromDate, toDate);
-  const open = await notInvoiced(fyo, out);
-  if (!later && !earlier && !open) return null;
-  const found = {
-    ...(later ? { invoicedLater: later } : {}),
-    ...(earlier ? { deliveredEarlier: earlier } : {}),
-    ...(open ? { notInvoiced: open } : {}),
+  const later = await byMethod(
+    fyo,
+    await invoicedLater(fyo, fromDate, toDate, out)
+  );
+  const earlier = await byMethod(
+    fyo,
+    await deliveredEarlier(fyo, fromDate, toDate)
+  );
+  const lists = {
+    invoicedLater: listOf(fyo, [...later.usual, ...later.askMethod]),
+    beforeDirect: listOf(fyo, later.owed),
+    maybeBeforeDirect: await maybeBefore(fyo, fromDate, toDate),
+    deliveredEarlier: listOf(fyo, [...earlier.usual, ...earlier.owed]),
+    beforeDeduction: listOf(fyo, earlier.askMethod),
+    notInvoiced: await notInvoiced(fyo, out),
   };
+  const some = Object.entries(lists).filter(([, x]) => x);
+  if (!some.length) return null;
+  const found = Object.fromEntries(some) as Omit<SalesAcrossPeriods, 'message'>;
   return { ...found, message: messageOf(found) };
 }

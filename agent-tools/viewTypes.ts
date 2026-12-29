@@ -5820,10 +5820,13 @@ export interface SaleAcross {
   /** The last day some of it was delivered: in the period, or before it. */
   delivered: string;
   vat: string;
+  /** Before tax, in the currency of `vat` (issue 336). */
+  net: string;
 }
 export interface SalesAcross {
   count: number;
   vat: string;
+  net: string;
   currency: string;
   /** At most 50. */
   sales: SaleAcross[];
@@ -5859,7 +5862,16 @@ export interface SmallRests {
 /** What a VAT return asks about them; in none of its figures. */
 export interface SalesAcrossPeriods {
   invoicedLater?: SalesAcross;
+  /**
+   * Issue 336: delivered in the period, while the company deducted VAT, and
+   * invoiced when it paid VAT on revenue: on no return of this form.
+   */
+  beforeDirect?: SalesAcross;
+  /** The same as a question: nobody said when these were delivered. */
+  maybeBeforeDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
+  /** Delivered while VAT was on revenue, invoiced in the period. */
+  beforeDeduction?: SalesAcross;
   notInvoiced?: GoodsNotInvoiced;
   message: string;
 }

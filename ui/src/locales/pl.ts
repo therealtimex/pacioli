@@ -1685,6 +1685,26 @@ export default language({
       'Te faktury mają VAT 8% i datę po ostatnim dniu tej stawki. Deklaracja liczy je tak, jak zaksięgowano. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej tego dnia. Zapytaj księgowego przed złożeniem. Jeśli faktura dostawcy jest błędna, koryguje ją dostawca.',
     'vatReturn.cutKept':
       'Te sprzedaże zachowują 8%, bo dostarczono je, gdy stawka obowiązywała. Deklaracja liczy je według daty księgowania. Zapytaj księgowego, czy ich VAT należy do deklaracji za okres dostawy. Tylko do jednej deklaracji.',
+    'vatReturn.beforeDirect':
+      'Dostarczone w tym okresie, a zafakturowane po przejściu na metodę bezpośrednią: {names}. Ta deklaracja ich nie liczy. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.beforeDirectMany':
+      'Dostarczone w tym okresie, a zafakturowane po przejściu na metodę bezpośrednią: {count}, razem {net} i VAT {vat}. Ta deklaracja ich nie liczy. Zapytaj księgowego przed złożeniem.',
+    'vatReturn.beforeDirectWhy':
+      'Tak jak rozumiemy przepisy, należą do tej deklaracji: pozycje ich stawki byłyby wyższe o te kwoty, a przez to wyższy podatek w [40] albo niższa nadwyżka w [43]. Nie ma ich żadna inna deklaracja 01/GTGT. Jeśli ta deklaracja jest już złożona, zapytaj o uzupełniającą. Jeśli księgowy ujmie je w tej deklaracji, nie mogą być w 04/GTGT, bo byłyby opodatkowane dwa razy.',
+    'vatReturn.maybeBeforeDirect':
+      'Czy coś z tego dostarczono przed przejściem na metodę bezpośrednią {since}? {names}. VAT wynosi razem {vat}. Jeśli tak, zapytaj księgowego przed złożeniem.',
+    'vatReturn.maybeBeforeDirectMany':
+      'Czy coś z tych sprzedaży ({count}) dostarczono przed przejściem na metodę bezpośrednią {since}? VAT wynosi razem {vat}. Jeśli tak, zapytaj księgowego przed złożeniem.',
+    'vatReturn.maybeBeforeDirectWhy':
+      'Księgi nie podają dnia dostawy. Tak jak rozumiemy przepisy, VAT od towarów dostarczonych przed zmianą należy do deklaracji za dzień dostawy.',
+    'vatReturn.beforeDeduction':
+      'Dostarczone w czasie metody bezpośredniej, a zafakturowane w tym okresie: {names}. Ta deklaracja ma ich VAT, {vat}. Zapytaj księgowego przed złożeniem i nic na razie nie zmieniaj.',
+    'vatReturn.beforeDeductionMany':
+      'Dostarczone w czasie metody bezpośredniej, a zafakturowane w tym okresie: {count}. Ta deklaracja ma ich VAT, {vat}. Zapytaj księgowego przed złożeniem i nic na razie nie zmieniaj.',
+    'vatReturn.beforeDeductionWhy':
+      'Tak jak rozumiemy przepisy, należą do ostatniej deklaracji 04/GTGT, według procentu od przychodu.',
+    'vatReturn.acrossBoth':
+      'dostarczone {delivered}, zafakturowane {invoiced}: {net} i VAT {vat}',
     'vatReturn.invoicedLater':
       'Dostarczone lub wykonane w tym okresie, a zafakturowane po nim: {count}, z VAT {vat} po odjęciu faktur korygujących ({names}). Ta deklaracja nie ma tego VAT, ma go deklaracja za okres faktury. Przed złożeniem zapytaj księgowego, do której z nich należy. Tylko do jednej: jeśli do tej, trzeba go odjąć z drugiej. Jeśli ta jest już złożona, też go zapytaj.',
     'vatReturn.deliveredEarlier':

@@ -89,7 +89,7 @@ import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { LEFTOVER_NOTE, leftoversInReport } from '../leftoverDiscounts';
 import { NO_VAT_POSTED_NOTE, noVatPosted } from '../noVatPosted';
-import { salesAcrossPeriods } from '../salesAcrossPeriods';
+import { receivedNotBilled, salesAcrossPeriods } from '../salesAcrossPeriods';
 import { VAT_CUT_LISTED_NOTE, vatCutListed } from '../vatCut';
 import {
   EARLIER_PERIOD_CHANGED,
@@ -2369,11 +2369,19 @@ export const getVatReturnTool: ReadTool & {
           v41
         )} (the form: [42] ≤ [41])`
       );
+    // Issue 258: named, never recomputed.
+    const across = await salesAcrossPeriods(fyo, p.fromDate, p.toDate);
+    // Goods that left in the period were sold, and goods received in it were
+    // bought, also without an invoice yet (issue 336).
     const v21 =
+      !across?.invoicedLater &&
+      !across?.beforeDirect &&
+      !across?.notInvoiced &&
       sales.rows.length === 0 &&
       purchases.rows.length === 0 &&
       fctBase === ZERO &&
-      !imported?.value;
+      !imported?.value &&
+      !(await receivedNotBilled(fyo, p.fromDate, p.toDate));
 
     const line = (
       id: string,
@@ -3625,8 +3633,6 @@ export const getVatReturnTool: ReadTool & {
         ].join(' '),
       });
 
-    // Issue 258: named, never recomputed.
-    const across = await salesAcrossPeriods(fyo, p.fromDate, p.toDate);
     const afterCut = [
       ...(await vatCutListed(fyo, 'sales', sales.rows)),
       ...(await vatCutListed(fyo, 'purchase', purchases.rows)),

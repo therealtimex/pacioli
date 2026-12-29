@@ -394,6 +394,7 @@ const sheet = (ret: VatReturn) =>
 const SOLD = {
   count: 22,
   vat: '900000.00',
+  net: '9000000.00',
   currency: 'VND',
   sales: Array.from({ length: 21 }, (_, i) => ({
     name: `SINV-${i + 1}`,
@@ -401,6 +402,7 @@ const SOLD = {
     invoiceDate: '2027-01-05',
     delivered: '2026-12-30',
     vat: '40000.00',
+    net: '400000.00',
   })),
 };
 const LEFT = {
@@ -488,6 +490,10 @@ test('397: the paper and the file say how many notices the page has', async (t) 
     ['vatCut', { vatCut: CUT }],
     ['invoicedLater', { salesAcross: { invoicedLater: SOLD } as Any }],
     ['deliveredEarlier', { salesAcross: { deliveredEarlier: SOLD } as Any }],
+    // Issue 336.
+    ['beforeDirect', { salesAcross: { beforeDirect: SOLD } as Any }],
+    ['maybeBeforeDirect', { salesAcross: { maybeBeforeDirect: SOLD } as Any }],
+    ['beforeDeduction', { salesAcross: { beforeDeduction: SOLD } as Any }],
     ['notInvoiced', { salesAcross: { notInvoiced: LEFT } as Any }],
     ['changes', { changes: {} as Any }],
     ['contractorChanges', { contractorChanges: {} as Any }],

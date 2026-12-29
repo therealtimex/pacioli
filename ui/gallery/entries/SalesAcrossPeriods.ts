@@ -6,16 +6,18 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
 /** Issue 258: agent-tools/salesAcrossPeriods.ts. Made-up documents. */
-const sales = (count: number, party = 'Nội thất An Bình') => ({
+const sales = (count: number, party = 'Nội thất An Bình', first = 2008) => ({
   count,
   vat: `${count * 120000}.00`,
+  net: `${count * 1200000}.00`,
   currency: 'VND',
   sales: Array.from({ length: Math.min(count, 50) }, (_, i) => ({
-    name: `SINV-${2008 + i}`,
+    name: `SINV-${first + i}`,
     party,
     invoiceDate: '2027-01-05',
     delivered: '2026-12-29',
     vat: '120000.00',
+    net: '1200000.00',
   })),
 });
 const goods = (count: number) => ({
@@ -79,6 +81,32 @@ export default defineEntry({
       kind: 'other',
       label: 'A shipment invoiced in part',
       render: () => show(PARTLY),
+    },
+    {
+      id: 'method',
+      kind: 'other',
+      label: 'The company changed its VAT method (issue 336)',
+      render: () =>
+        show({
+          beforeDirect: sales(1),
+          maybeBeforeDirect: {
+            ...sales(2, undefined, 2015),
+            since: '2027-01-01',
+          },
+          beforeDeduction: sales(1, undefined, 2031),
+        }),
+    },
+    {
+      id: 'method-many',
+      kind: 'other',
+      label: 'The same, with many, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          show({
+            beforeDirect: sales(24),
+            beforeDeduction: sales(5, undefined, 2061),
+          })
+        ),
     },
     {
       id: 'many',
