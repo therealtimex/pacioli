@@ -19,6 +19,11 @@ import { toCalendarDate } from 'utils/dates';
 import { getFiscalYear } from 'utils/misc';
 
 const day = (iso: string) => DateTime.fromISO(iso);
+/**
+ * Today where the company is (#224), not where this machine is. A country with
+ * several zones, as the United States, goes by UTC until the owner picks one.
+ */
+const todayIn = (zone: string) => DateTime.now().setZone(zone);
 const fy = (start: string, end: string, today: string) =>
   [
     toCalendarDate(getFiscalYear(start, true, day(today))!),
@@ -49,7 +54,7 @@ test('getFiscalYear: the fiscal year that contains today', (t) => {
 test('a Vietnam company created with no fiscal year or date format', async (t) => {
   const fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, { country: 'Vietnam' });
-  const year = DateTime.local().year;
+  const { year } = todayIn('Asia/Ho_Chi_Minh');
   t.deepEqual(
     [
       toCalendarDate(options.fiscalYearStart as unknown as Date),
@@ -85,12 +90,12 @@ test('a Vietnam company created with no fiscal year or date format', async (t) =
 });
 
 test('r2 item 8: the end is start + 1 year − 1 day (South Africa)', async (t) => {
-  for (const country of [
-    'South Africa',
-    'India',
-    'Australia',
-    'Vietnam',
-    'Iran',
+  for (const [country, zone] of [
+    ['South Africa', 'Africa/Johannesburg'],
+    ['India', 'Asia/Kolkata'],
+    ['Australia', 'UTC'],
+    ['Vietnam', 'Asia/Ho_Chi_Minh'],
+    ['Iran', 'Asia/Tehran'],
   ]) {
     const fyo = getTestFyo();
     const options = await resolveSetupWizardOptions(fyo, { country });
@@ -103,8 +108,9 @@ test('r2 item 8: the end is start + 1 year − 1 day (South Africa)', async (t) 
       start.plus({ years: 1 }).minus({ days: 1 }).toISODate(),
       `${country}: ${String(start.toISODate())} … ${String(end.toISODate())}`
     );
+    const today = String(todayIn(zone).toISODate());
     t.ok(
-      start <= DateTime.local() && DateTime.local() <= end.endOf('day'),
+      String(start.toISODate()) <= today && today <= String(end.toISODate()),
       `${country}: contains today`
     );
   }
@@ -116,7 +122,7 @@ test('a US company keeps its defaults', async (t) => {
     country: 'United States',
   });
   await setupInstance(':memory:', options, fyo);
-  const year = DateTime.local().year;
+  const { year } = todayIn('UTC');
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   t.deepEqual(
     [
