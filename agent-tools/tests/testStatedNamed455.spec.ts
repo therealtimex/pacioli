@@ -115,8 +115,8 @@ for (const line of ['37', '38'] as const)
 
 /** Another reason why the books' [22] isn't the last [43]: not said of this. */
 test('stated lines: a refund in between, and two months', async (t) => {
-  const make = async (records: string[]) => {
-    const c = (await begin('old', MONTHS)) as Any;
+  const make = async (records: string[], months = MONTHS) => {
+    const c = (await begin('old', months)) as Any;
     for (const p of records) await c.record(p, [0, 300]);
     await c.update();
     await at<Any>('2026-12-10T05:00:00.000Z', () =>
@@ -166,6 +166,20 @@ test('stated lines: a refund in between, and two months', async (t) => {
     await state(two, period, lines);
     t.equal(await said(two), words, `${period}: ${JSON.stringify(lines)}`);
   }
+  // November pays more than any credit there is: nothing goes on to December.
+  const paid = await make(['2026-08', '2026-09'], {
+    ...MONTHS,
+    [NOV]: [100, 900, []],
+  });
+  await state(paid, '2026-10', { '37': '50000' });
+  t.match(
+    (await pageOf(paid, NOV)).page.issues.find(
+      (i: Any) => i.code === 'STATED_NOT_IN_22'
+    )?.message,
+    /too high/,
+    'said where the credit goes'
+  );
+  t.equal(await said(paid), '', 'and not after a month that used it up');
   t.end();
 });
 
