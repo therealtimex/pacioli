@@ -14,8 +14,9 @@ type Words = Said['words'];
 
 export interface StatedBefore {
   period: string;
-  '37': Units;
-  '38': Units;
+  /** null: the line isn't stated; 0 is an answer too. */
+  '37': Units | null;
+  '38': Units | null;
   /** Too low, or too high: the later return's tax to pay. */
   isLow: boolean;
 }
@@ -32,8 +33,8 @@ export function statedBefore(
   return [...stated].flatMap(([period, x]) => {
     if (!isAsked(period)) return [];
     const [down, up] = [statedFor(x, '37'), statedFor(x, '38')];
-    if (!down && !up) return [];
-    return [{ period, '37': down ?? ZERO, '38': up ?? ZERO, isLow: true }];
+    if (down === null && up === null) return [];
+    return [{ period, '37': down, '38': up, isLow: true }];
   });
 }
 
@@ -51,7 +52,7 @@ const AMOUNTS = {
 };
 const amountsOf = (x: StatedBefore, lang: keyof Words, and: string) =>
   (['37', '38'] as const)
-    .filter((l) => x[l] !== ZERO)
+    .filter((l) => x[l] !== null)
     .map((l) => AMOUNTS[l][lang])
     .join(and);
 const wordsFor = (x: StatedBefore): Words => {
@@ -100,12 +101,17 @@ const otherWordsFor = (x: StatedBefore): Words => ({
   )}. Firma rozlicza się teraz za inne okresy, więc ta deklaracja tego nie obejmuje. Jeśli kwota należy tutaj, podaj ją dla tej deklaracji.`,
 });
 
+/** By line, without one that isn't stated. */
+const stated = (x: StatedBefore) => ({
+  ...(x['37'] !== null ? { in37: formatUnits(x['37']) } : {}),
+  ...(x['38'] !== null ? { in38: formatUnits(x['38']) } : {}),
+});
+
 const saidOf = (x: StatedBefore, words = wordsFor(x)): Said => ({
   words,
   names: { period: x.period },
   amounts: {
-    ...(x['37'] !== ZERO ? { in37: formatUnits(x['37']) } : {}),
-    ...(x['38'] !== ZERO ? { in38: formatUnits(x['38']) } : {}),
+    ...stated(x),
   },
   apart: true,
 });
@@ -117,8 +123,7 @@ const issueOf = (code: string, its: StatedBefore[], say: Said[]) =>
           code,
           periods: its.map((x) => ({
             period: x.period,
-            in37: formatUnits(x['37']),
-            in38: formatUnits(x['38']),
+            ...stated(x),
           })),
           say,
           message: saidInEnglish(say),
@@ -133,9 +138,12 @@ export const statedBeforeIssues = (its: StatedBefore[]) =>
     its.map((x) => saidOf(x))
   );
 /** On the page of the return that holds those months, or that quarter. */
-export const statedOtherIssues = (its: StatedBefore[]) =>
-  issueOf(
+export const statedOtherIssues = (all: StatedBefore[]) => {
+  // A stated 0 changes nothing where it counts nowhere.
+  const its = all.filter((x) => x['37'] || x['38']);
+  return issueOf(
     'STATED_FOR_OTHER_PERIOD',
     its,
     its.map((x) => saidOf(x, otherWordsFor(x)))
   );
+};

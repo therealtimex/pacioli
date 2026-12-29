@@ -89,6 +89,7 @@ for (const line of ['37', '38'] as const)
       [300, 0],
       [250, -50],
       [350, 50],
+      [0, -300],
     ]) {
       const what = `[${line}] ${amount} of 300`;
       await state(c, NOV, { [line]: `${amount}000` });
@@ -129,7 +130,7 @@ test('stated lines: a refund in between, and two months', async (t) => {
         (i: Any) => i.code === 'STATED_NOT_IN_22'
       )?.message ?? ''
     )
-      .match(/For \S+ you stated \d+|too \w+/g)
+      .match(/For \S+ you stated \d+|and \d+|too \w+/g)
       ?.join(', ') ?? '';
   const c = await make(['2026-08', '2026-09', '2026-10']);
   await at<Any>('2026-12-11T05:00:00.000Z', () =>
@@ -152,12 +153,12 @@ test('stated lines: a refund in between, and two months', async (t) => {
     [
       NOV,
       { '37': '0', '38': '40000' },
-      'For 2026-11 you stated 40000, too high',
+      'For 2026-11 you stated 0, and 40000, too high',
     ],
     [
       '2026-10',
       { '37': null, '38': null },
-      'For 2026-11 you stated 40000, too high',
+      'For 2026-11 you stated 0, and 40000, too high',
     ],
     // Stated a month later than it was named first.
     [NOV, { '37': '300000', '38': '0' }, ''],

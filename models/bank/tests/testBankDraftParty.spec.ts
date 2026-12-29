@@ -306,9 +306,9 @@ test('no account of its own: not the first by name', async (t) => {
   await fyo.doc
     .getNewDoc(ModelNameEnum.Item, { name: 'Work', rate: fyo.pesa(1) })
     .sync();
-  const bill = async (account: string) => {
+  const bill = async (account: string, party = 'Old customer') => {
     const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
-      party: 'Old customer',
+      party,
       account,
       date: new Date('2026-06-30'),
       items: [{ item: 'Work', quantity: 1, rate: fyo.pesa(100) }],
@@ -316,7 +316,7 @@ test('no account of its own: not the first by name', async (t) => {
     await doc.sync();
     await doc.submit();
     t.equal(doc.account, account, `an invoice on ${account}`);
-    await clear('Old customer');
+    await clear(party);
   };
   await bill('Debtors');
   t.equal(await accountOf(3, 'Old customer'), 'Debtors', 'as its invoice');
@@ -326,6 +326,17 @@ test('no account of its own: not the first by name', async (t) => {
     () => accountOf(4, 'Old customer'),
     'BANK_PARTY_ACCOUNT_NEEDED',
     'its invoices stand on two'
+  );
+
+  // One is left that a payment can go to, and the invoices stand elsewhere.
+  const close = await fyo.doc.getDoc(ModelNameEnum.Account, 'Abroad');
+  await bill('Abroad', 'New customer');
+  await close.setAndSync('disabled', true);
+  await refused(
+    t,
+    () => accountOf(4, 'New customer'),
+    'BANK_PARTY_ACCOUNT_NEEDED',
+    'its invoice stands on a closed one'
   );
 });
 

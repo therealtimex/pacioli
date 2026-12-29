@@ -1445,6 +1445,15 @@ async function statedMissing(
   const stated = await statedIn(ctx);
   // An open amount is named on each return until it is on one: it counts once.
   const named = new Map<string, NamedFor[]>();
+  // What has no amount yet can be the rest of what the owner stated.
+  const open = new Set<string>();
+  const asIs = (line: '37' | '38', period: string, now: NamedFor[]) => {
+    const sum = sumFor(line, now);
+    const its = open.has(`${period} ${line}`)
+      ? statedFor(stated.get(period), line)
+      : null;
+    return its !== null && its > sum ? its : sum;
+  };
   /** The later return's tax less credit; these periods have what is named. */
   const net = async (asNamed: string[]) => {
     let in22: string | undefined;
@@ -1453,10 +1462,10 @@ async function statedMissing(
       let lines: Pick<VatReturnArgs, 'adjustmentDown' | 'adjustmentUp'> = {};
       if (asNamed.includes(period)) {
         const now = named.get(period) ?? [];
-        const down = sumFor('37', now);
+        const down = asIs('37', period, now);
         lines = {
           adjustmentDown: formatUnits(down > car ? down : car),
-          adjustmentUp: formatUnits(sumFor('38', now)),
+          adjustmentUp: formatUnits(asIs('38', period, now)),
         };
       } else if (car > ZERO && statedFor(stated.get(period), '37') === null)
         lines = { adjustmentDown: formatUnits(car) };
@@ -1476,6 +1485,7 @@ async function statedMissing(
       const now = await namedNow(ctx, period);
       named.set(period, notNamedIn(now, seen));
       seen.push(...now);
+      for (const x of now) if (x.undecided) open.add(`${period} ${x.line}`);
     }
     const all = await net([]);
     const asBooks = await net(before);

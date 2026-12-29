@@ -1205,7 +1205,7 @@ const draftInput = s.object({
     s.string({
       max: 200,
       description:
-        'type Payment: the Receivable/Payable account, by name or TT133 code (e.g. "131"). Default, for a customer or a supplier only: the party\'s own; without one, the company\'s only one, or the one that all the party\'s posted invoices stand on; else it is asked for (BANK_PARTY_ACCOUNT_NEEDED). Required for a party with role Both (BANK_PARTY_SIDE_NEEDED): receivable for its payments, deposits and refunds as a customer, payable as a supplier. Ask the owner when you don\'t know which.',
+        'type Payment: the Receivable/Payable account, by name or TT133 code (e.g. "131"). Default, for a customer or a supplier only: the party\'s own; without one, the one that all the party\'s posted invoices stand on, or without any the company\'s only one, if open; else it is asked for (BANK_PARTY_ACCOUNT_NEEDED). Required for a party with role Both (BANK_PARTY_SIDE_NEEDED): receivable for its payments, deposits and refunds as a customer, payable as a supplier. Ask the owner when you don\'t know which.',
     })
   ),
   paymentMethod: s.optional(

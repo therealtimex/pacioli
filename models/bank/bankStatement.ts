@@ -1400,10 +1400,10 @@ const PARTY_ROLES: Record<string, string[]> = {
 /**
  * Pacioli (Spike 05 / WP1.4, Spike 04 risk 8): the party's account a draft
  * payment uses, and the party's role checked against it. The account given,
- * else the party's default account, else the company's only receivable
- * (Customer) or payable (Supplier) account that is open and in the company's
- * currency; with several, the one that all its posted invoices stand on, or
- * it has to be given (BANK_PARTY_ACCOUNT_NEEDED). When no account is given,
+ * else the party's default account, else the one that all its posted invoices
+ * stand on, else the company's only receivable (Customer) or payable
+ * (Supplier) one; open and in the company's currency. Otherwise it has to be
+ * given (BANK_PARTY_ACCOUNT_NEEDED). When no account is given,
  * the one chosen must fit the party's role (PARTY_ROLE_MISMATCH); a given one
  * must be receivable or payable.
  *
@@ -1439,21 +1439,20 @@ async function partyAccountFor(
   if (!account) {
     const type = role === 'Supplier' ? 'Payable' : 'Receivable';
     const usable = await usablePartyAccounts(fyo, type);
-    // With several, only its own invoices can say which: the first by name
-    // was another one as soon as somebody opened an account.
-    const its =
-      usable.length > 1
-        ? await accountsOfInvoices(fyo, input.party, type)
-        : usable;
+    // Its own invoices say which. The first by name was another one as soon
+    // as somebody opened an account.
+    const invoiced = await accountsOfInvoices(fyo, input.party, type);
+    const its = invoiced.length ? invoiced : usable;
     const first = its.length === 1 && usable.includes(its[0]) ? its[0] : '';
     if (!first && usable.length) {
       throw new BankError(
         'BANK_PARTY_ACCOUNT_NEEDED',
-        `${input.party} has no ${type.toLowerCase()} account of its own, and ` +
-          `the company has ${usable.length}: ${usable.slice(0, 10).join(', ')}${
-            usable.length > 10 ? ', …' : ''
-          }. Give the ` +
-          `party's account for this payment, or set it on the party. ` +
+        `${input.party} has no ${type.toLowerCase()} account of its own` +
+          (invoiced.length
+            ? `, its posted invoices stand on ${someOf(invoiced)}, `
+            : ', ') +
+          `and a payment can go to ${someOf(usable)}. Give the party's ` +
+          `account for this payment, or set it on the party. ` +
           `Nothing was created.`
       );
     }
@@ -1496,6 +1495,9 @@ async function partyAccountFor(
 
   return account;
 }
+
+const someOf = (names: string[]) =>
+  `${names.slice(0, 10).join(', ')}${names.length > 10 ? ', …' : ''}`;
 
 /** Those that a payment in the company's currency can go to, by name. */
 async function usablePartyAccounts(

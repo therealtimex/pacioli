@@ -117,5 +117,45 @@ test('stated [37] beside a car’s part: the months after it', async (t) => {
     t.equal(x.status, 200, `paid ${paid}: stated ${x.payload?.error ?? ''}`);
     t.equal(await later(), before, `paid ${paid}: the same after it`);
   }
+});
+
+/** The books' [22] is without the car's part already. */
+test('a car’s part, and what a later return says of a stated amount', async (t) => {
+  const c = await company(MONTHLY);
+  const bill = await c.buy([[2000]]);
+  await c.answer(bill, [2000], { filed: { credit: dong(200), refund: '0' } });
+  await c.send({ bill: bill.name, period: '2026-08', enteredIn: OCT });
+  const said = async () =>
+    ((await c.read('2026-12')).issue('STATED_NOT_IN_22')?.message ?? '')
+      .match(/For \S+ you stated|\d+\.00 in \[\d+\]|too \w+/g)
+      ?.join(' ') ?? '';
+  for (const [oct, nov, words] of [
+    [{ '37': dong(40) }, {}, ''],
+    [
+      { '37': dong(55) },
+      {},
+      'For 2026-10 you stated 55000000.00 in [37] too low',
+    ],
+    [{ '37': dong(0) }, {}, 'For 2026-10 you stated 0.00 in [37] too high'],
+    // Not stated: the car's part counts in October all the same.
+    [{ '38': '0' }, {}, ''],
+    [
+      { '38': '0' },
+      { '37': dong(10) },
+      'For 2026-11 you stated 10000000.00 in [37] too low',
+    ],
+  ] as Any[]) {
+    for (const [period, its] of [
+      [OCT, oct],
+      ['2026-11', nov],
+    ] as Any[]) {
+      if (!Object.keys(its as Any).length) continue;
+      const x = (await save(c as Any, undefined, {
+        vatLines: { period, lines: { '37': null, '38': null, ...its } },
+      })) as Any;
+      t.equal(x.status, 200, String(x.payload?.error ?? 'saved'));
+    }
+    t.equal(await said(), words, JSON.stringify([oct, nov]));
+  }
   await closeAll();
 });
