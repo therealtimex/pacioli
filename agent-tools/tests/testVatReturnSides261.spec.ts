@@ -511,11 +511,19 @@ test('419: tax on accounts whose number doesn’t say that it is VAT', async (t)
     ['VAT-10-OUT', 1000000],
   ]);
   const sales = await read('2026-08');
-  t.deepEqual(
-    brief(sales.issues).filter((i) => (i[2] as string[]).includes(mixed)),
-    [['SALES_ON_OWN_TEMPLATE', null, [mixed], 3030000, 300000, false]],
-    'a sale with tax on both: all of it is told as VAT; the fee isn’t'
+  const [of, ...others] = sales.issues.filter((i: Any) =>
+    i.documents?.includes(mixed)
   );
+  t.deepEqual(
+    [of.code, of.account, Number(of.net), Number(of.charge), of.vat],
+    [
+      'SALES_ON_UNKNOWN_ACCOUNT',
+      '33311 - Thuế GTGT đầu ra, Old output tax',
+      ...[3030000, 300000, undefined],
+    ],
+    'a sale with tax on both: how much is VAT can’t be told (299); no fee'
+  );
+  t.equal(others.length, 0, 'and named once');
   t.deepEqual(
     [sales.line('32'), sales.line('33')],
     [august.line('32') + 1000000, august.line('33') + 100000],

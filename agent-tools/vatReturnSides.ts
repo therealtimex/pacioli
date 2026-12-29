@@ -38,7 +38,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   accountSideOf,
   IMPORT_VAT_ACCOUNT,
-  isNotVat,
+  isVatByNumber,
   isUnderCode,
   mayBeSalesVat,
   mayBeVat,
@@ -79,6 +79,7 @@ export type VatSideCode =
   | 'SALES_ON_OWN_TEMPLATE'
   | 'SALES_ON_OWN_CUT_TEMPLATE'
   | 'SALES_ON_UNKNOWN_TEMPLATE'
+  | 'SALES_ON_UNKNOWN_ACCOUNT'
   | 'SALES_WITH_CHARGE'
   | 'SALES_BESIDE_HELD_VAT';
 
@@ -93,7 +94,8 @@ export type VatSideIssue = {
   vat?: string;
   /**
    * Instead of `vat` (issue 299): SALES_WITH_CHARGE, a charge that isn't VAT;
-   * SALES_BESIDE_HELD_VAT, a tax or charge that may be VAT or not.
+   * SALES_BESIDE_HELD_VAT and SALES_ON_UNKNOWN_ACCOUNT, a tax or charge that
+   * may be VAT or not.
    */
   charge?: string;
   /** One of these sales was made at the till, which can't be cancelled. */
@@ -224,6 +226,12 @@ function messageForMany(i: Omit<VatSideIssue, 'message'>): string {
         : `${who} use the company's own 8% tax template and are dated after ${last}, the last day of that rate, so this return leaves them out: ${net} before tax and ${vat} VAT. If the goods or service were delivered by ${last}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference. Ask your accountant which it is, and add them before you file.`;
     case 'SALES_ON_UNKNOWN_TEMPLATE':
       return `${who} use a tax template this return doesn't know, so ${left}. ${add}`;
+    case 'SALES_ON_UNKNOWN_ACCOUNT':
+      return `${who} have a tax or charge on ${account}, and Pacioli can't tell how much of it is VAT. This return ${
+        notes ? "doesn't take those lines off" : 'leaves those lines out'
+      }: ${net}, and ${charge} of tax or charge. Ask the accountant before the return is filed how much of it is VAT, and which lines ${
+        notes ? 'to take them off' : 'they belong on'
+      }.`;
     case 'SALES_WITH_CHARGE':
       return `${who} have a charge that isn't VAT, so this return ${
         notes ? "doesn't take those lines off" : 'leaves those lines out'
@@ -362,7 +370,7 @@ interface Effect {
   account?: string;
   /** The accounts its VAT was posted to. */
   on: string[];
-  /** SALES_ON_OWN_TEMPLATE: others of them, which the list doesn't read. */
+  /** Others of them that are or can be for VAT, and the list doesn't read. */
   unread?: string[];
 }
 
@@ -396,6 +404,25 @@ async function effectOf(
   if (sales) {
     if (pack) return [];
     const own = side === 'sales' || !rows.length;
+    // Issue 299: with one that can be for a charge as well, beside 33311 or
+    // not, nobody can say how much is VAT. What is known not to be stays out.
+    const open: string[] = [];
+    let isOpen = false;
+    for (const { account, payment_account: later } of rows) {
+      const its = [await isVatByNumber(fyo, account)];
+      if (later) its.push(await isVatByNumber(fyo, later));
+      if (its.includes(null)) isOpen = true;
+      if (its.some((x) => x !== false) && !open.includes(account))
+        open.push(account);
+    }
+    const maybe: Effect | null = isOpen
+      ? {
+          code: 'SALES_ON_UNKNOWN_ACCOUNT',
+          account: open.join(', '),
+          on,
+          unread: open.filter((x) => !vatAccounts.includes(x)),
+        }
+      : null;
     if (own) {
       const unread: string[] = [];
       const isUnread = async (account: string) =>
@@ -407,12 +434,11 @@ async function effectOf(
           ((await isUnread(account)) || (later && (await isUnread(later))))
         )
           unread.push(account);
+      if (maybe) return [maybe];
       return [{ code: 'SALES_ON_OWN_TEMPLATE', on, unread }];
     }
-    const all = rows.flatMap((r) => [r.account, r.payment_account ?? '']);
-    for (const account of all.filter(Boolean))
-      if (!(await isNotVat(fyo, account)))
-        return [{ code: 'SALES_ON_UNKNOWN_TEMPLATE', on }];
+    if (maybe) return [maybe];
+    if (open.length) return [{ code: 'SALES_ON_UNKNOWN_TEMPLATE', on }];
     // A sale of the period holds its VAT there until it is paid.
     return on.some((account) => vatAccounts.includes(account))
       ? [{ code: 'SALES_BESIDE_HELD_VAT', account: on.join(', '), on }]
@@ -571,11 +597,16 @@ const LEFT_OUT: VatSideCode[] = [
   'SALES_ON_OWN_TEMPLATE',
   'SALES_ON_OWN_CUT_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
+  'SALES_ON_UNKNOWN_ACCOUNT',
   'SALES_WITH_CHARGE',
   'SALES_BESIDE_HELD_VAT',
 ];
 /** Their amount isn't called VAT. */
-const CHARGES: VatSideCode[] = ['SALES_WITH_CHARGE', 'SALES_BESIDE_HELD_VAT'];
+const CHARGES: VatSideCode[] = [
+  'SALES_ON_UNKNOWN_ACCOUNT',
+  'SALES_WITH_CHARGE',
+  'SALES_BESIDE_HELD_VAT',
+];
 
 /** One list's documents with a template that has such an effect. */
 async function rowsOf(

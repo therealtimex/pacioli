@@ -263,6 +263,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'SALES_ON_OWN_TEMPLATE',
       'SALES_ON_OWN_CUT_TEMPLATE',
       'SALES_ON_UNKNOWN_TEMPLATE',
+      'SALES_ON_UNKNOWN_ACCOUNT',
       'SALES_WITH_CHARGE',
       'SALES_BESIDE_HELD_VAT',
     ])

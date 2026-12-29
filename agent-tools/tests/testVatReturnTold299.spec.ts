@@ -341,8 +341,55 @@ test('299: an account in 333 without a number may be for VAT', async (t) => {
     .sync();
   const sale = await sell(fyo, '2097-11-05', ['Unnumbered', 20]);
   const r = await read('2097-11');
-  t.deepEqual(named(r, 'SALES_ON_UNKNOWN_TEMPLATE')?.documents, [sale.name]);
-  t.notOk(r.issues.some((i: Any) => i.code === 'SALES_WITH_CHARGE'));
+  const of = (its: Any, code: string) =>
+    its.issues.find((x: Any) => x.code === code);
+  const issue = of(r, 'SALES_ON_UNKNOWN_ACCOUNT');
+  t.deepEqual(
+    [issue.documents, issue.account, Number(issue.net), Number(issue.charge)],
+    [[sale.name], name, 20 * M, 2 * M]
+  );
+  t.notOk('vat' in issue, 'not called VAT');
+  t.match(issue.message, /can't tell how much of it is VAT/);
+  for (const code of ['SALES_WITH_CHARGE', 'SALES_ON_UNKNOWN_TEMPLATE'])
+    t.notOk(of(r, code), `not ${code}`);
+
+  // Beside a charge that isn't VAT, on 33311, and on a clear line's invoice.
+  const make = (its: string, rows: [string, number][]) =>
+    fyo.doc
+      .getNewDoc('Tax', {
+        name: its,
+        details: rows.map(([account, rate]) => ({ account, rate })),
+      })
+      .sync();
+  await make('UnnumberedFee', [
+    [name, 10],
+    [at('711'), 5],
+  ]);
+  await make('UnnumberedVat', [
+    [name, 5],
+    [at('33311'), 10],
+  ]);
+  for (const [i, [tax, net, charge]] of (
+    [
+      ['UnnumberedFee', 21, 2],
+      ['UnnumberedVat', 20, 3],
+    ] as [string, number, number][]
+  ).entries()) {
+    const period = `2097-0${i + 1}`;
+    await sell(fyo, `${period}-05`, [tax, 20], ['VAT-10-OUT', 10]);
+    const its = await read(period);
+    const found = of(its, 'SALES_ON_UNKNOWN_ACCOUNT');
+    t.deepEqual(
+      [Number(found?.net), Number(found?.charge)],
+      [net * M, charge * M],
+      `${tax}: what can be VAT; the fee isn’t in it`
+    );
+    t.equal(
+      Number(its.indicators.find((x: Any) => x.id === '33').value),
+      1 * M,
+      `${tax}: the clear line is on the return`
+    );
+  }
 });
 
 closeTestFyo(fyo, __filename);
