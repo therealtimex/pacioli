@@ -93,6 +93,10 @@ export default defineEntry({
             ...sales(2, undefined, 2015),
             since: '2027-01-01',
           },
+          saidAfterDirect: {
+            ...sales(1, undefined, 2027),
+            since: '2027-01-01',
+          },
           beforeDeduction: sales(1, undefined, 2031),
         }),
     },

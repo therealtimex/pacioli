@@ -298,7 +298,7 @@ test('446: the second part of a salary, without tax', async (t) => {
 
 test('446: two payrolls of a month, one of them not in the books', async (t) => {
   const c = await make('tt133');
-  await posted(c, run('2026-12', '2026-12-31'));
+  const journalEntry = await posted(c, run('2026-12', '2026-12-31'));
   const office = run('2026-12');
   const workshop = run('2026-12', undefined, pay(20, { code: 'NV002' }));
   t.equal(
@@ -308,6 +308,17 @@ test('446: two payrolls of a month, one of them not in the books', async (t) => 
   );
   const no = await refused(quarter(c, '2026-Q4', [office, workshop]));
   t.equal((no.details as Any).reason, 'PIT_PAYMENT_DAY_REQUIRED');
+  t.equal(
+    at(
+      await quarter(c, '2026-Q4', [
+        { ...office, journalEntry },
+        { ...workshop, payrollDate: '2026-12-30' },
+      ]),
+      '15'
+    ),
+    2,
+    'the one that names its entry has the day of it'
+  );
   await posted(c, { ...workshop, payrollDate: '2026-12-30' });
   t.equal(
     at(await quarter(c, '2026-Q4', [office, workshop]), '15'),
@@ -381,12 +392,12 @@ test('446: the month of the work is closed already', async (t) => {
 });
 
 test('446: the tax calendar: tax by payment, insurance by the month of work', async (t) => {
-  const items = async (runs: Any[]) => {
+  const items = async (runs: Any[], asOf = '2027-01-31') => {
     const c = await make('tt133');
     for (const r of runs) await posted(c, r);
     const { obligations } = await taxCalendar(
       { fyo: c.fyo } as Any,
-      { horizon: '13weeks', asOf: '2027-01-31' } as Any
+      { horizon: '13weeks', asOf } as Any
     );
     const all = JSON.parse(JSON.stringify(obligations)) as Any[];
     await closeAll();
@@ -406,5 +417,14 @@ test('446: the tax calendar: tax by payment, insurance by the month of work', as
   const [[period, ask]] = none.tax;
   t.equal(period, '2026-Q4');
   t.match(ask.join(), /120000\.00 counts here as paid in 2026-12\. .*2027-Q1/);
+  // Pacioli has the return's form from 1 July 2026: before it, no return asks.
+  for (const [month, asOf, listed, how] of [
+    ['2026-06', '2026-07-20', '2026-Q2', /no return for 2026-Q2\. Compare/],
+    ['2026-09', '2026-10-20', '2026-Q3', /2026-Q4\. Go by the return, which/],
+  ] as [string, string, string, RegExp][]) {
+    const [[at, said]] = (await items([run(month)], asOf)).tax;
+    t.equal(at, listed);
+    t.match(said.join(), how, month);
+  }
   t.end();
 });

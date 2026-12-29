@@ -294,3 +294,72 @@ test('450: a quarter with the change in it', async (t) => {
   await closeAll();
   t.end();
 });
+
+test('450: an entry comes off the bill that it is for, and no other', async (t) => {
+  // What it takes off 1331, what it is linked to: a bill by its place, or
+  // another document. Then what is named, and what is off for one of them.
+  type Entry = [millions: number, link: 0 | 1 | 'other' | null, from?: string];
+  const cases: [string, number, Entry[], number[], number, number?][] = [
+    ['nothing booked', 2, [], [1, 1], 2],
+    ['one of two, no link', 2, [[1, null]], [1, 1], 1, 1],
+    [
+      'both, one by one',
+      2,
+      [
+        [1, null],
+        [1, null],
+      ],
+      [],
+      0,
+    ],
+    ['both in one entry', 2, [[2, null]], [], 0],
+    ['linked to the first', 2, [[1, 0]], [1], 1],
+    ['a part, linked', 1, [[0.1, 0]], [0.9], 0.9],
+    ['more than its VAT, linked', 2, [[1.2, 0]], [1], 1],
+    ['linked to another bill', 1, [[1, 'other']], [1], 1],
+    ['a refund at the bank', 1, [[1, null, '1121']], [1], 1],
+  ];
+  for (const [what, count, entries, vat, total, off] of cases) {
+    const c = await changed();
+    const names: string[] = [];
+    for (let i = 0; i < count; i++)
+      names.push(await bill(c, '2026-10-05', await came(c, '2026-09-28')));
+    // Other VAT, so that [22] has enough.
+    const other = await bill(c, '2026-10-20', await came(c, '2026-10-15'));
+    await bill(c, '2026-10-21', await came(c, '2026-10-16', 20), 20);
+    for (const [millions, link, from] of entries) {
+      const e = await c.write('create_draft_journal_entry', {
+        date: '2026-10-31',
+        lines: [
+          { account: from ?? '6422', debit: String(millions * M) },
+          { account: '1331', credit: String(millions * M) },
+        ],
+        ...(link === null
+          ? {}
+          : {
+              links: [
+                {
+                  schemaName: PI,
+                  name: link === 'other' ? other : names[link],
+                },
+              ],
+            }),
+      });
+      await c.post('JournalEntry', e.name);
+    }
+    const x = (await back(c, '2026-11')).boughtBefore;
+    const still = x?.still;
+    t.deepEqual(
+      [
+        still?.sales.map((s: Any) => +s.vat / M) ?? [],
+        +(still?.vat ?? 0) / M,
+        still?.offForSome && +still.offForSome / M,
+      ],
+      [vat, total, off],
+      what
+    );
+    if (off) t.match(x.message, /1000000\.00 VND was taken off 1331 for some/);
+    await closeAll();
+  }
+  t.end();
+});

@@ -269,6 +269,8 @@ export interface SalesAcrossPeriods {
   beforeDirect?: SalesAcross;
   /** The same as a question: the books don't know the day. */
   maybeBeforeDirect?: SalesAcross & { since: string };
+  /** The agent gave a day after the change: said, not asked. */
+  saidAfterDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
   /** Delivered before the change from the direct method. */
   beforeDeduction?: SalesAcross;

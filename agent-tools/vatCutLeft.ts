@@ -99,7 +99,7 @@ const DRAFTED_BY = [
  * (stateDeliveredOn), so for the others it is read from the recorded request
  * of the last call that made or changed the draft.
  */
-async function statedDay(
+export async function statedDay(
   fyo: Fyo,
   invoice: string,
   asOf: number

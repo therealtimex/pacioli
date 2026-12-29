@@ -1529,6 +1529,8 @@ export default language({
       'The law allows it for purchases that arise after the change. We read that as the day the goods came; it doesn’t say so. If your accountant agrees, two things are corrected: this return, and account 1331. If the VAT stays on 1331, a later return deducts it after all. Don’t change the date of a bill, and don’t take its VAT off. Don’t put it in [37]: that line is for VAT of earlier periods. Don’t book it to the stock account with a journal entry.',
     'vatReturn.boughtStill':
       '{vat} of VAT in [22] can be for goods that came before {since}, when you began to deduct VAT: {list}. As we read the law, it can’t be deducted. Has your accountant dealt with it already? Then there is nothing to do. If not, ask them before you file.',
+    'vatReturn.boughtStillOff':
+      '{off} was taken off 1331 for some of these bills already, and your books don’t say for which.',
     'vatReturn.boughtShow':
       'Show all {count} bills',
     'vatReturn.boughtHide':
@@ -1553,6 +1555,10 @@ export default language({
       'Delivered in this period and invoiced after your change to the direct method: {count}, together {net} and {vat} of VAT. This return doesn’t count them. Ask your accountant before you file.',
     'vatReturn.beforeDirectWhy':
       'As we read the law, they belong on this return: the lines of their rate would be higher by these amounts, and with them the tax in [40], or the credit in [43] lower. No other 01/GTGT has them. If you have filed this return already, ask about a supplementary one. If your accountant puts them on this return, they must stay out of 04/GTGT, or they are taxed twice.',
+    'vatReturn.saidAfterDirect':
+      'By your agent’s word, these were delivered after the change to the direct method on {since}: {names}. If that is right, there is nothing to do.',
+    'vatReturn.saidAfterDirectMany':
+      'By your agent’s word, {count} sales were delivered after the change to the direct method on {since}. If the days are right, there is nothing to do.',
     'vatReturn.maybeBeforeDirect':
       'Were any of these delivered before you changed to the direct method on {since}? {names}. They have {vat} of VAT together. If any were, ask your accountant before you file.',
     'vatReturn.maybeBeforeDirectMany':

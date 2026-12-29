@@ -5831,7 +5831,10 @@ export interface BoughtBeforeDeduction {
   /** Billed in this period: their VAT is on this return. */
   here?: SalesAcross;
   /** Billed before it; `vat`: what [22] can have of theirs, by the books. */
-  still?: SalesAcross;
+  still?: SalesAcross & {
+    /** Taken off 1331 for some of `sales`; the books don't say which. */
+    offForSome?: string;
+  };
   /** Billed soon after the change; the books don't say when it came. */
   maybe?: {
     count: number;
@@ -5926,6 +5929,8 @@ export interface SalesAcrossPeriods {
   beforeDirect?: SalesAcross;
   /** The same as a question: nobody said when these were delivered. */
   maybeBeforeDirect?: SalesAcross & { since: string };
+  /** Not asked: the agent gave a day (`delivered`) after the change. */
+  saidAfterDirect?: SalesAcross & { since: string };
   deliveredEarlier?: SalesAcross;
   /** Delivered while VAT was on revenue, invoiced in the period. */
   beforeDeduction?: SalesAcross;

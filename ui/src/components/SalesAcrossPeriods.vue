@@ -68,6 +68,7 @@ function noticeOf(
 const notices = computed(() => {
   const { invoicedLater, deliveredEarlier, notInvoiced } = props.across;
   const { beforeDirect, maybeBeforeDirect, beforeDeduction } = props.across;
+  const { saidAfterDirect } = props.across;
   const vat = (x: SalesAcross) => ({ vat: amt(x.vat, x.currency) });
   return [
     beforeDirect &&
@@ -88,6 +89,13 @@ const notices = computed(() => {
         sales(maybeBeforeDirect, 'acrossInvoiced'),
         { ...vat(maybeBeforeDirect), since: day(maybeBeforeDirect.since) },
         [t('vatReturn.maybeBeforeDirectWhy')]
+      ),
+    saidAfterDirect &&
+      noticeOf(
+        'saidAfterDirect',
+        saidAfterDirect.count,
+        sales(saidAfterDirect, 'acrossDelivered'),
+        { since: day(saidAfterDirect.since) }
       ),
     invoicedLater &&
       noticeOf(

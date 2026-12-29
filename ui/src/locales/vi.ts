@@ -1460,6 +1460,8 @@ export default language({
       'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
     'vatReturn.boughtStill':
       'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Kế toán đã xử lý rồi? Vậy không cần làm gì. Nếu chưa, hãy hỏi kế toán trước khi nộp tờ khai.',
+    'vatReturn.boughtStillOff':
+      '{off} đã được ghi giảm trên 1331 cho một số hóa đơn này, và sổ sách không cho biết là hóa đơn nào.',
     'vatReturn.boughtShow':
       'Xem tất cả {count} hóa đơn',
     'vatReturn.boughtHide':
@@ -1484,6 +1486,10 @@ export default language({
       'Đã giao hàng trong kỳ này nhưng lập hóa đơn sau khi chuyển sang phương pháp trực tiếp: {count} hóa đơn, tổng cộng {net} và thuế GTGT {vat}. Tờ khai này chưa tính các hóa đơn đó. Hãy hỏi kế toán trước khi nộp.',
     'vatReturn.beforeDirectWhy':
       'Theo cách chúng tôi hiểu luật, các hóa đơn này thuộc tờ khai này: các chỉ tiêu theo thuế suất của chúng sẽ tăng thêm các số tiền đó, kéo theo số thuế ở chỉ tiêu [40] tăng, hoặc số còn được khấu trừ ở chỉ tiêu [43] giảm. Không tờ khai 01/GTGT nào khác có chúng. Nếu đã nộp tờ khai này, hãy hỏi về tờ khai bổ sung. Nếu kế toán đưa chúng vào tờ khai này thì không được đưa vào tờ khai 04/GTGT nữa, nếu không sẽ bị tính thuế hai lần.',
+    'vatReturn.saidAfterDirect':
+      'Theo trợ lý của bạn, các hóa đơn này được giao hàng sau ngày chuyển sang phương pháp trực tiếp {since}: {names}. Nếu đúng, không cần làm gì.',
+    'vatReturn.saidAfterDirectMany':
+      'Theo trợ lý của bạn, {count} hóa đơn được giao hàng sau ngày chuyển sang phương pháp trực tiếp {since}. Nếu các ngày đó đúng, không cần làm gì.',
     'vatReturn.maybeBeforeDirect':
       'Có hóa đơn nào sau đây được giao hàng trước khi chuyển sang phương pháp trực tiếp ngày {since} không? {names}. Tổng thuế GTGT là {vat}. Nếu có, hãy hỏi kế toán trước khi nộp.',
     'vatReturn.maybeBeforeDirectMany':
