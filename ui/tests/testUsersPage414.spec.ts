@@ -380,6 +380,12 @@ test('414 users: an old key goes on; a password in use is asked about first', as
       .text('users-asked')
       .includes(translate('en', 'users.ask.passphrase.what', { name: 'Tuan' }))
   );
+  // 339177b3's S4: what a forgotten password keeps is said for approvers only.
+  t.equal(
+    page.byTest('users-asked-keeps').length,
+    0,
+    'a viewer: nothing said about approvals kept'
+  );
   await page.click('users-asked-yes');
   await settle();
   t.equal(did('userPassphrase').length, 1);

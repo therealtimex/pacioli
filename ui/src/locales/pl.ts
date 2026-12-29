@@ -2310,7 +2310,7 @@ export default language({
     'approval.waitsForOwner.tap':
       'Zatwierdził(a): {approver}, po zalogowaniu nowym hasłem, którego właściciel jeszcze nie potwierdził: zaksięguje się, gdy to zrobi. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
     'approval.waitsForOwner.newPassphrase':
-      'Zatwierdził(a): {approver}, która ma od właściciela nowe hasło tymczasowe, którym nikt się jeszcze nie zalogował: zaksięguje się, gdy ta osoba się nim zaloguje, a właściciel potwierdzi to logowanie. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
+      'Zatwierdził(a): {approver}, osoba, która ma od właściciela nowe hasło tymczasowe, którym nikt się jeszcze nie zalogował: zaksięguje się, gdy ta osoba się nim zaloguje, a właściciel potwierdzi to logowanie. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
     'approval.waitsForOwner.peopleConfirmed':
       'Zatwierdził(a): {approver}, logując się hasłem przy włączonych kluczach dostępu, czego ta wersja Pacioli nie umie potwierdzić: w tej postaci nic się nie zaksięguje. Aby zdecydować ponownie, właściciel kończy przeglądarkę tej osoby w Użytkownikach albo cofa ją tam, jeśli się wylogowała: wtedy wygasa i można poprosić ponownie.',
     'approval.waitsForOwner.noPassword':
