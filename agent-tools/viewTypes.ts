@@ -328,6 +328,11 @@ export interface ForeignLinesView {
   lines: ForeignLineView[];
   /** The entry's own exchange line; null when it has none. */
   exchange: { kind: 'gain' | 'loss' | 'rounding'; amount: string } | null;
+  /**
+   * Issue 453: gain or loss of period-end rates booked before that goes back, by
+   * account, as the payment is of an earlier day. Not in `exchange`.
+   */
+  takenBack?: { kind: 'gain' | 'loss'; amount: string; account: string }[];
 }
 
 /** What a submit approval posts, per account and party (signed). */
@@ -3142,6 +3147,9 @@ export interface CantPostView {
     available?: string;
     date?: string;
     latest?: string;
+    /** Issue 453: rates to cancel first, in this order. */
+    invoice?: string;
+    rates?: { name: string; date: string }[];
   };
 }
 

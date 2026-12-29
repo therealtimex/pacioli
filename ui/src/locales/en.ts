@@ -1936,6 +1936,7 @@ export default language({
     'doc.total': 'Total',
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
+    'line.ratesTakenBack': 'period-end rates taken back',
     'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'line.loyaltyPointsBack': 'loyalty points given back: {count}',
     'pointsBack.title': 'Loyalty points',
@@ -2134,6 +2135,10 @@ export default language({
     'foreignLines.rounding': 'Rounding difference in this entry: {amount}.',
     'foreignLines.why':
       'What leaves an account in another currency, or pays off a debt or an invoice in one, is posted at the rate it has in your books.',
+    'foreignLines.takenBack.gain':
+      'Taken back from the gain that the period-end rates booked on {account}: {amount}. This payment isn’t dated after those rates, so this part was no longer owed at the end of their day.',
+    'foreignLines.takenBack.loss':
+      'Taken back from the loss that the period-end rates booked on {account}: {amount}. This payment isn’t dated after those rates, so this part was no longer owed at the end of their day.',
     'foreignLines.more': 'and {n} more',
     'field.referenceId': 'Reference id',
     'field.clearanceDate': 'Clearance date',
@@ -15075,6 +15080,22 @@ export default language({
       '{account}: the line is for {amount}, more than the account’s balance of {available} in the posted entries. If an earlier entry is missing or still a draft, that one has to be posted first. Otherwise, ask your agent to give the exchange rate for the whole line.',
     'cantPost.entryWhy.laterEntries':
       '{account} has entries up to {latest}. A line in {currency} dated {date} would change the rate those were posted at: entries on such an account have to be posted in the order of their dates.',
+    'cantPost.laterYear.why':
+      'Exchange rates of a later financial year stand on {invoice}. This payment is dated {date}, so a part of them would come into the wrong year.',
+    'cantPost.laterYear.cancel':
+      'First cancel the entries with those rates, the newest first.',
+    'cantPost.laterYear.post':
+      'Then post this payment.',
+    'cantPost.laterYear.again':
+      'Make the rates again, the oldest first.',
+    'cantPost.laterYear.stop':
+      'Cancel nothing. Ask your accountant.',
+    'cantPost.laterYear.closed':
+      'That time is closed.',
+    'cantPost.laterYear.paid':
+      'The invoice has payments after those rates.',
+    'cantPost.laterYear.entries':
+      'Entries with the rates: {count}',
     'cantPost.entryWhy.noGainAccount':
       'it has an exchange gain, and the company has no account for that. Ask your agent to set one in the accounting settings.',
     'cantPost.entryWhy.noLossAccount':

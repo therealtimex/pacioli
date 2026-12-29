@@ -38,6 +38,24 @@ const ENTRY = [
     },
   },
 ];
+/** Issue 453: a payment approved before the rates of a later year came. */
+const laterYear = (why: string, count: number) => [
+  {
+    schemaName: 'JournalEntry',
+    name: 'JV-1002',
+    message: 'The server’s words, in English.',
+    code: 'FOREIGN_PAYMENT_BEFORE_RATES',
+    facts: {
+      why,
+      invoice: 'SINV-1001',
+      date: '2026-12-20',
+      rates: Array.from({ length: count }, (_, i) => ({
+        name: `JV-${1060 + count - i}`,
+        date: `2027-${String(count - i).padStart(2, '0')}-28`,
+      })),
+    },
+  },
+];
 const PENDING = { status: 'pending', effectiveStatus: 'pending' };
 const APPROVED = { status: 'approved', effectiveStatus: 'approved' };
 type Props = InstanceType<typeof CantPostNow>['$props'];
@@ -88,6 +106,40 @@ export default defineEntry({
       kind: 'other',
       label: 'An entry in another currency, waiting: the page’s own words',
       render: vn({ record: PENDING, items: ENTRY }),
+    },
+    {
+      id: 'later-year-rates',
+      kind: 'other',
+      label: 'Issue 453: rates of a later year stand on the invoice',
+      render: vn({ record: APPROVED, items: laterYear('laterYearRates', 2) }),
+    },
+    {
+      id: 'later-year-twelve',
+      kind: 'other',
+      label: 'The same with twelve: folded',
+      render: vn({ record: APPROVED, items: laterYear('laterYearRates', 12) }),
+    },
+    {
+      id: 'later-year-twelve-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      alone: true,
+      render: vn(
+        { record: APPROVED, items: laterYear('laterYearRates', 12) },
+        'vi'
+      ),
+    },
+    {
+      id: 'later-year-closed',
+      kind: 'other',
+      label: 'That year is closed: cancel nothing',
+      render: vn({ record: APPROVED, items: laterYear('laterYearClosed', 12) }),
+    },
+    {
+      id: 'later-year-paid',
+      kind: 'other',
+      label: 'Paid after those rates: cancel nothing',
+      render: vn({ record: APPROVED, items: laterYear('laterYearPaid', 2) }),
     },
     {
       id: 'long',

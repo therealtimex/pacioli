@@ -86,5 +86,19 @@ const why = computed(
         })
       }}<template v-if="why">{{ ` ${t('foreignLines.why')}` }}</template>
     </p>
+    <!-- Issue 453: apart, as it may be taxed otherwise. -->
+    <p
+      v-for="b in lines.takenBack ?? []"
+      :key="`${b.account}/${b.kind}`"
+      class="break-words"
+      data-test="foreign-lines-taken-back"
+    >
+      {{
+        t(`foreignLines.takenBack.${b.kind}`, {
+          amount: books(b.amount),
+          account: b.account,
+        })
+      }}
+    </p>
   </div>
 </template>

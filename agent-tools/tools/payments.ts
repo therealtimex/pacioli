@@ -805,7 +805,8 @@ function fctExchangeOf(
   invoice: Record<string, unknown>
 ): FctExchange | null {
   const line = ((voucher.accounts as Doc[]) ?? []).find(
-    (l) => l.isExchangeDifference
+    // Issue 453: its own, not what it takes back of period-end rates.
+    (l) => l.isExchangeDifference && !l.fxAdjustment
   );
   if (!line) return null;
   const debit = (line.debit as Money | undefined) ?? fyo.pesa(0);

@@ -1857,6 +1857,7 @@ export default language({
     'doc.total': 'Tổng',
     'line.exchangeDifference': 'chênh lệch tỷ giá',
     'line.fxAdjustment': 'điều chỉnh tỷ giá',
+    'line.ratesTakenBack': 'trừ lại đánh giá lại cuối kỳ',
     'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
     'line.loyaltyPointsBack': 'điểm thưởng hoàn lại: {count}',
     'pointsBack.title': 'Điểm thưởng',
@@ -2053,6 +2054,10 @@ export default language({
     'foreignLines.rounding': 'Chênh lệch làm tròn trong bút toán này: {amount}.',
     'foreignLines.why':
       'Số tiền ra khỏi tài khoản bằng loại tiền khác, hoặc trả một khoản nợ hay hóa đơn bằng loại tiền khác, được ghi theo tỷ giá đang có trên sổ của bạn.',
+    'foreignLines.takenBack.gain':
+      'Trừ lại khỏi lãi tỷ giá mà bút toán đánh giá lại cuối kỳ đã ghi vào {account}: {amount}. Khoản thanh toán này có ngày không sau ngày đánh giá lại, nên đến cuối ngày đó phần này không còn nợ.',
+    'foreignLines.takenBack.loss':
+      'Trừ lại khỏi lỗ tỷ giá mà bút toán đánh giá lại cuối kỳ đã ghi vào {account}: {amount}. Khoản thanh toán này có ngày không sau ngày đánh giá lại, nên đến cuối ngày đó phần này không còn nợ.',
     'foreignLines.more': 'và {n} dòng nữa',
     'field.referenceId': 'Mã tham chiếu',
     'field.clearanceDate': 'Ngày thanh toán',
@@ -14796,6 +14801,22 @@ export default language({
       '{account}: dòng này là {amount}, nhiều hơn số dư {available} của tài khoản theo các bút toán đã ghi sổ. Nếu còn thiếu một bút toán trước đó hoặc bút toán đó vẫn là bản nháp, phải ghi sổ bút toán đó trước. Nếu không, hãy đề nghị agent nhập tỷ giá cho cả dòng.',
     'cantPost.entryWhy.laterEntries':
       '{account} đã có bút toán đến ngày {latest}. Một dòng bằng {currency} ngày {date} sẽ làm thay đổi tỷ giá đã dùng cho các bút toán đó: với tài khoản này, bút toán phải được ghi sổ theo thứ tự ngày.',
+    'cantPost.laterYear.why':
+      '{invoice} đã có bút toán đánh giá lại tỷ giá của năm tài chính sau. Khoản thanh toán này có ngày {date}, nên một phần của bút toán đó sẽ rơi vào sai năm.',
+    'cantPost.laterYear.cancel':
+      'Trước tiên hãy hủy các bút toán đánh giá lại, mới nhất trước.',
+    'cantPost.laterYear.post':
+      'Sau đó ghi sổ khoản thanh toán này.',
+    'cantPost.laterYear.again':
+      'Lập lại các bút toán đánh giá lại, cũ nhất trước.',
+    'cantPost.laterYear.stop':
+      'Đừng hủy chứng từ nào. Hãy hỏi kế toán.',
+    'cantPost.laterYear.closed':
+      'Thời gian đó đã khóa sổ.',
+    'cantPost.laterYear.paid':
+      'Hóa đơn có khoản thanh toán sau lần đánh giá lại đó.',
+    'cantPost.laterYear.entries':
+      'Số bút toán đánh giá lại: {count}',
     'cantPost.entryWhy.noGainAccount':
       'bút toán có lãi tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
     'cantPost.entryWhy.noLossAccount':

@@ -806,6 +806,8 @@ export const FX_CODES: Record<string, AgentToolErrorCode> = {
   FOREIGN_ACCOUNT_NEEDS_JOURNAL: 'BUSINESS_RULE_VIOLATION',
   EXCHANGE_ACCOUNT_MISSING: 'BUSINESS_RULE_VIOLATION',
   FOREIGN_LINE_BACKDATED: 'BUSINESS_RULE_VIOLATION',
+  // Issue 453: details.rates are to be cancelled first, in their order.
+  FOREIGN_PAYMENT_BEFORE_RATES: 'BUSINESS_RULE_VIOLATION',
   // The books moved since the revaluation was drafted: draft it again.
   REVALUATION_STALE: 'BUSINESS_RULE_VIOLATION',
   // A document dated after the revaluation already took from the book
@@ -878,7 +880,11 @@ function foreignCurrencyToolError(
   return new AgentToolError(
     FX_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
     message,
-    { ...core, fxCode: err.code }
+    {
+      ...core,
+      fxCode: err.code,
+      ...(err.facts && 'rates' in err.facts ? err.facts : {}),
+    }
   );
 }
 

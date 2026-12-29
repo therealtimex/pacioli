@@ -51,6 +51,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { inRequest, keptInRequest } from 'models/requestReads';
 import {
   foreignInvoicePosition,
@@ -79,6 +80,8 @@ import {
 } from 'utils/dates';
 import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
+import { cameBack, partsOf, ratesSince } from './ratesTakenBack';
+import type { RatesOnInvoice, RatesPart } from './ratesTakenBack';
 
 /** What a refusal's words say, for a page that words them per language. */
 export type ForeignRefusalFacts =
@@ -96,7 +99,18 @@ export type ForeignRefusalFacts =
       date: string;
       latest: string;
     }
-  | { why: 'noGainAccount' | 'noLossAccount' };
+  | { why: 'noGainAccount' | 'noLossAccount' }
+  | {
+      /**
+       * Issue 453: rates of a later financial year stand on the invoice.
+       * `laterYearRates`: cancel `rates`, in this order. The other two: ask
+       * the accountant, as that year is closed or has payments after them.
+       */
+      why: 'laterYearRates' | 'laterYearClosed' | 'laterYearPaid';
+      invoice: string;
+      date: string;
+      rates: { name: string; date: string }[];
+    };
 
 export class ForeignCurrencyError extends ValidationError {
   code: string;
@@ -143,6 +157,8 @@ export interface ForeignBalance {
   foreign: Money;
   /** Signed, company currency. */
   base: Money;
+  /** Issue 453: units that came back since later rates; they leave first. */
+  back?: { units: Money; rate: string; ratesAt: string };
 }
 
 function pesa(fyo: Fyo, value: unknown): Money {
@@ -979,8 +995,9 @@ export interface ForeignCurrencyEntry extends Doc {
 }
 
 /**
- * Sets the posted amounts of the entry's foreign-currency lines and its one
- * generated exchange-difference line. Returns the net difference (gain
+ * Sets the posted amounts of the entry's foreign-currency lines and its
+ * generated exchange-difference line (issue 453: and those of rates taken
+ * back). Returns the net difference (gain
  * positive), or 0. Leaves an entry without foreign-currency lines unchanged.
  */
 export async function applyForeignCurrency(
@@ -1014,13 +1031,17 @@ export async function applyForeignCurrency(
     return zero;
   }
 
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  // Issue 453: before a line is touched, so one that was approved before such
+  // rates still reads as approved, and its page can say why it can't post.
+  await assertNoLaterYearRates(fyo, foreignLines, invoiceOf, date);
+
   // Spike 05 r3: a rate-less line's company amount survives the first run.
   // A stored draft whose amount was lost is left exactly as it is.
   if (!(await settleTransactionAmounts(entry, lines, generated))) {
     return zero;
   }
 
-  const date = toCalendarDate(entry.date as Date | string) ?? '';
   const baseDecimals = currencyDecimals(companyCurrency(fyo));
   const round = (m: Money) => roundHalfAwayFromZero(m, baseDecimals);
   const self = entry.name
@@ -1077,6 +1098,21 @@ export async function applyForeignCurrency(
     });
   }
 
+  for (const { line, key, side } of moves) {
+    const invoice = invoiceOf.get(line);
+    const balance = opening.get(key)!;
+    if (!invoice || balance.back || !pays(invoice, side)) continue;
+    const currency = String(line.currency);
+    const rates = await ratesSince(fyo, { ...invoice, currency }, date);
+    const back =
+      rates &&
+      cameBack(rates, balance, {
+        books: baseDecimals,
+        foreign: currencyDecimals(currency),
+      });
+    if (back) opening.set(key, { ...balance, back });
+  }
+
   let result = postMoves(moves, opening, toBooks, baseDecimals);
   // Issue 276: an entry saved with the amounts its stored rate gave before
   // keeps them.
@@ -1100,26 +1136,36 @@ export async function applyForeignCurrency(
   // anything more is a wrong amount, refused as before.
   difference = roundingTaken(entry, lines, foreignLines.length, difference);
 
-  let rows: Doc[] = lines;
-  if (!difference.isZero()) {
-    const gain = difference.isPositive();
-    const account = await exchangeAccount(
-      fyo,
-      gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
-    );
-    const existing = generated[0];
-    const values = {
+  // Issue 453: what goes back of later rates, on lines of their own.
+  const parts = await ratesTakenBack(
+    fyo,
+    result.moves,
+    opening,
+    invoiceOf,
+    date
+  );
+  const own = parts.reduce((a, p) => a.sub(p.gain), difference);
+  const wanted: DocValueMap[] = [];
+  const add = (gain: Money, account: string, fxAdjustment: boolean) =>
+    wanted.push({
       account,
-      debit: gain ? zero : difference.abs(),
-      credit: gain ? difference.abs() : zero,
+      debit: gain.isPositive() ? zero : gain.abs(),
+      credit: gain.isPositive() ? gain : zero,
       isExchangeDifference: true,
       currency: null,
-    };
+      fxAdjustment,
+    });
+  if (!own.isZero()) add(own, await resultAccount(fyo, own), false);
+  for (const { gain, account } of parts) add(gain, account, true);
+
+  let rows: Doc[] = lines;
+  for (const [i, values] of wanted.entries()) {
+    const existing = generated[i];
     if (existing) {
       Object.assign(existing, values);
-      rows = [...lines, existing];
+      rows = [...rows, existing];
     } else {
-      entry.accounts = lines;
+      entry.accounts = rows;
       entry.push('accounts', values);
       rows = entry.accounts;
     }
@@ -1128,6 +1174,120 @@ export async function applyForeignCurrency(
   entry.accounts = rows;
   entry._setChildDocsIdx();
   return difference;
+}
+
+const resultAccount = (fyo: Fyo, gain: Money) =>
+  exchangeAccount(
+    fyo,
+    gain.isPositive() ? 'exchangeGainAccount' : 'exchangeLossAccount'
+  );
+
+/** Whether a line on this side takes from what the invoice owes. */
+const pays = (invoice: { schemaName: string }, side: 'debit' | 'credit') =>
+  (side === 'credit') === (invoice.schemaName === ModelNameEnum.SalesInvoice);
+
+async function assertNoLaterYearRates(
+  fyo: Fyo,
+  lines: Line[],
+  invoiceOf: Map<Line, { schemaName: string; name: string }>,
+  date: string
+) {
+  for (const line of lines) {
+    const invoice = invoiceOf.get(line);
+    const movement = invoice ? foreignMovement(fyo, line) : null;
+    if (!invoice || !movement || !pays(invoice, movement.side)) continue;
+    const currency = String(line.currency);
+    const rates = await ratesSince(fyo, { ...invoice, currency }, date);
+    if (rates?.since.some((r) => r.isLaterYear))
+      throw await laterYearRefusal(fyo, invoice, rates.since, date);
+  }
+}
+
+/** Issue 453: such a payment would put a part of the rates into a wrong year. */
+async function laterYearRefusal(
+  fyo: Fyo,
+  { schemaName, name }: { schemaName: string; name: string },
+  since: RatesOnInvoice[],
+  date: string
+): Promise<ForeignCurrencyError> {
+  // Newest first. Those of the payment's own year can stay.
+  const rates = since
+    .filter((r) => r.isLaterYear)
+    .map((r) => ({ name: r.name, date: r.day }))
+    .reverse();
+  const first = rates[rates.length - 1].date;
+  const all = new Set(rates.map((r) => r.name));
+  const { lockDate } = await getPeriodLock(fyo);
+  const cause =
+    String(lockDate ?? '') >= first
+      ? ('laterYearClosed' as const)
+      : (await laterDocumentsOf(fyo, schemaName, name, first)).some(
+          (n) => !all.has(n)
+        )
+      ? ('laterYearPaid' as const)
+      : ('laterYearRates' as const);
+  const listed = rates.map((r) => `${r.name} (${r.date})`).join(', then ');
+  const ask = 'Cancel nothing, and ask the accountant.';
+  return new ForeignCurrencyError(
+    'FOREIGN_PAYMENT_BEFORE_RATES',
+    `${name}: exchange rates of a later financial year stand on it ` +
+      `(${listed}). A payment dated ${date} would put a part of them into the ` +
+      `wrong year. Nothing was posted. ` +
+      {
+        laterYearClosed: `That time is closed. ${ask}`,
+        laterYearPaid: `It has payments or credit notes after those rates. ${ask}`,
+        laterYearRates:
+          `Cancel ${listed}. Then enter this payment, and make the rates ` +
+          `again, the oldest first.`,
+      }[cause],
+    { why: cause, invoice: name, date, rates }
+  );
+}
+
+/** Issue 453: of rates that came after a payment's day, but were in before it. */
+async function ratesTakenBack(
+  fyo: Fyo,
+  moves: PostedMoves['moves'],
+  opening: Map<string, ForeignBalance>,
+  invoiceOf: Map<Line, { schemaName: string; name: string }>,
+  date: string
+): Promise<RatesPart[]> {
+  const all = new Map<string, RatesPart>();
+  const back = new Map<string, Money>();
+  for (const { line, key, side, amount, posted } of moves) {
+    const invoice = invoiceOf.get(line);
+    if (!invoice) continue;
+    if (!pays(invoice, side)) continue;
+    const isReceivable = invoice.schemaName === ModelNameEnum.SalesInvoice;
+    const currency = String(line.currency);
+    const rates = await ratesSince(fyo, { ...invoice, currency }, date);
+    if (!rates) continue;
+    const accounts = {
+      gain: await exchangeAccount(fyo, 'exchangeGainAccount'),
+      loss: await exchangeAccount(fyo, 'exchangeLossAccount'),
+    };
+    const units = back.get(key) ?? opening.get(key)?.back?.units;
+    const first = units ? min(units, amount) : null;
+    if (units && first) back.set(key, units.sub(first));
+    for (const part of partsOf(rates, {
+      amount: first ? amount.sub(first) : amount,
+      posted: first
+        ? posted.sub(
+            toBooks(first, rates.before, currencyDecimals(companyCurrency(fyo)))
+          )
+        : posted,
+      isReceivable,
+      decimals: currencyDecimals(companyCurrency(fyo)),
+      accountOf: (isGain) => (isGain ? accounts.gain : accounts.loss),
+    }) ?? []) {
+      const has = all.get(part.account);
+      all.set(
+        part.account,
+        has ? { ...part, gain: has.gain.add(part.gain) } : part
+      );
+    }
+  }
+  return [...all.values()].filter((p) => !p.gain.isZero());
 }
 
 /** What an entry's lines take of an invoice, in its currency. */
@@ -1159,6 +1319,8 @@ interface ForeignMove {
   /** A rate-less line's company amount. */
   stated: Money;
 }
+
+const min = (a: Money, b: Money) => (a.lt(b) ? a : b);
 
 interface PostedMoves {
   moves: (ForeignMove & { posted: Money })[];
@@ -1196,8 +1358,13 @@ function postMoves(
       // Takes from the balance: the part up to the balance at the book rate.
       const available = balance.foreign.abs();
       const taken = amount.lte(available) ? amount : available;
+      const first = balance.back && min(balance.back.units, taken);
       const atBook = taken.eq(available)
         ? balance.base.abs()
+        : first && balance.back
+        ? toBooks(first, balance.back.rate, decimals).add(
+            toBooks(taken.sub(first), balance.back.ratesAt, decimals)
+          )
         : roundHalfAwayFromZero(
             balance.base.abs().mul(taken).div(available),
             decimals
@@ -1233,6 +1400,14 @@ function postMoves(
     running.set(key, {
       foreign: balance.foreign.add(signed),
       base: balance.base.add(side === 'debit' ? posted : posted.neg()),
+      ...(balance.back
+        ? {
+            back: {
+              ...balance.back,
+              units: balance.back.units.sub(min(balance.back.units, amount)),
+            },
+          }
+        : {}),
     });
   }
 
