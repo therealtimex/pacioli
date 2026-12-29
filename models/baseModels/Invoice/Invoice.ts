@@ -138,7 +138,7 @@ import { assertNoHeldTaxCorrection } from './heldTax';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
 import { leftToReceive } from 'models/inventory/leftToReceive';
-import { leftToTransfer } from 'models/inventory/quantities';
+import { leftToTransfer, NOTHING_LEFT } from 'models/inventory/quantities';
 import { assertNotBilledAgain } from 'models/inventory/billedAgain';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { DiscountAccountMissingError } from './discountAccount';
@@ -3744,7 +3744,8 @@ export abstract class Invoice extends Transactional {
       allocateReturnLines(state, returnLinesOf(ret));
     }
 
-    return state.remaining;
+    // Issue 456: a line sent back in parts leaves nothing of itself.
+    return state.remaining.map((left) => (left > NOTHING_LEFT ? left : 0));
   }
 
   /**
@@ -5020,7 +5021,8 @@ export abstract class Invoice extends Transactional {
           const returnData = totalQtyOfReturnedItems[item.item as string];
           if (typeof returnData === 'object' && returnData?.batches) {
             returnDocItems = docItems.map((docItem: DocValueMap) => {
-              const qty = -returnData?.batches![docItem.batch as string] || 0;
+              const its = returnData?.batches![docItem.batch as string] ?? 0;
+              const qty = its > NOTHING_LEFT ? -its : 0;
               const transferQty =
                 qty / ((docItem.unitConversionFactor as number) || 1);
               return {
@@ -7106,7 +7108,12 @@ function allocateReturnLines(
   ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
-        if (left[j] <= 0 || state.remaining[i] <= 0 || line.item !== ret.item) {
+        // Issue 456: what binary fractions leave of a line isn't a unit of it.
+        if (
+          left[j] <= NOTHING_LEFT ||
+          state.remaining[i] <= NOTHING_LEFT ||
+          line.item !== ret.item
+        ) {
           return;
         }
 
@@ -7142,7 +7149,7 @@ function allocateReturnLines(
         const quantity = Math.min(state.remaining[i], left[j]);
         // The last share takes what is left, so the shares add up exactly.
         const amount =
-          quantity >= left[j]
+          quantity >= left[j] - NOTHING_LEFT
             ? leftAmount[j]
             : ret.amount.mul(quantity).div(ret.quantity);
         state.remaining[i] -= quantity;

@@ -29,7 +29,7 @@ import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { withNeverBilled } from './neverBilledBack';
 import { storedAverageRests } from './averageRest';
 import { storedSwaps } from './noteSwaps';
-import { leftToTransfer, quantityText } from './quantities';
+import { leftToTransfer, NOTHING_LEFT, quantityText } from './quantities';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
 import {
@@ -1095,7 +1095,7 @@ export abstract class StockTransfer extends Transfer {
         returnDocItems.push({
           ...item,
           name: undefined,
-          quantity: leftOnLine[i] > 1e-9 ? -leftOnLine[i] : 0,
+          quantity: leftOnLine[i] > NOTHING_LEFT ? -leftOnLine[i] : 0,
         });
         continue;
       }
