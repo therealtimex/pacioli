@@ -47,7 +47,7 @@ const start = async (
       { party: 'NCC', date: day(date), returnAgainst: receipt.name },
       rows(lines, -1)
     );
-  const draft = async (receipt: Any, lines: Line[]) => {
+  const draft = async (receipt: Any, lines: Line[], tax: Any = VAT) => {
     const doc = g.fyo.doc.getNewDoc(PI, {
       party: 'NCC',
       date: day('2026-08-05'),
@@ -58,13 +58,13 @@ const start = async (
       await doc.append('items', {
         ...{ item, quantity, rate },
         account: g.acc('3389'),
-        tax: VAT,
+        tax,
       });
     await doc.sync();
     return doc;
   };
-  const bill = async (receipt: Any, lines: Line[]) => {
-    const doc = await draft(receipt, lines);
+  const bill = async (receipt: Any, lines: Line[], tax: Any = VAT) => {
+    const doc = await draft(receipt, lines, tax);
     await doc.submit();
     return doc;
   };
@@ -692,6 +692,79 @@ test('issue 425: two bills that have together what came', async (t) => {
     t.deepEqual(left.kinds, [], `${method}: with no question`);
     await closeAll();
   }
+  t.end();
+});
+
+test('issue 425: a household’s amount is what the supplier owes', async (t) => {
+  // Came at 80,000, went back, billed; what the supplier owes; the bill's price.
+  for (const [came, gone, billed, owed, price = 80000] of [
+    [10, 4, 8, 176000],
+    [8, 2, 8, 176000],
+    [8, 3, 6, 88000],
+    [8, 2, 15, 176000],
+    [8, 3, 9, 264000],
+    [8, 2, 8, 198000, 90000],
+    [8, 2, 8, 154000, 70000],
+    [8, 2, 15, 198000, 90000],
+  ])
+    for (const method of ['MovingAverage', 'FIFO'] as Method[]) {
+      const what = `${method}, ${came} came, ${gone} back, ${billed} billed at ${price}`;
+      const c = await start('household', method);
+      const receipt = await c.receive([[came, 80000]]);
+      await c.back(receipt, [[gone, 80000]]);
+      const bill = await c.bill(receipt, [[billed, price]]);
+      const named = async () =>
+        (await listed(c)).amounts.map((x: Any[]) => x.slice(0, 2));
+      t.deepEqual(await named(), [[owed, owed]], what);
+      const rest = await c.rest(bill);
+      if (rest.lines.length) {
+        await c.come(rest);
+        t.deepEqual(await named(), [[owed, owed]], `${what}, the rest is in`);
+      }
+      await closeAll();
+    }
+  t.end();
+});
+
+test('issue 425: nor the receipt’s price, on a bill without VAT', async (t) => {
+  for (const method of ['MovingAverage', 'FIFO'] as Method[])
+    for (const [price, owed] of [
+      [80000, 160000],
+      [90000, 180000],
+      [70000, 140000],
+    ]) {
+      const c = await start('household', method);
+      const receipt = await c.receive([[8, 80000]]);
+      await c.back(receipt, [[2, 80000]]);
+      await c.bill(receipt, [[8, price]], null);
+      const { amounts } = await listed(c);
+      t.deepEqual(amounts, [[owed, owed]], `${method}, at ${price}`);
+      await closeAll();
+    }
+  t.end();
+});
+
+test('issue 425: goods at two prices are rounded together', async (t) => {
+  const c = await start('household');
+  const receipt = await c.receive([
+    [3, 33333],
+    [3, 44443],
+  ]);
+  await c.g.post(
+    P,
+    { party: 'NCC', date: day('2026-08-02'), returnAgainst: receipt.name },
+    [33333, 44443].map((rate) => ({
+      ...{ item: c.item, rate, location: c.g.location, quantity: -1 },
+    }))
+  );
+  await c.bill(receipt, [
+    [3, 33333],
+    [3, 44443],
+  ]);
+  const [[amount, owed]] = (await listed(c)).amounts;
+  // 36,666.3 and 48,887.3 are 85,553.6: each by itself would give 85,553.
+  t.deepEqual([amount, owed], [85554, 85554]);
+  await closeAll();
   t.end();
 });
 

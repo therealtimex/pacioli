@@ -14,6 +14,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { linesOf as notedLines, movedBy } from './noteSwaps';
+import { vatGoesToCost } from '../baseModels/Invoice/vatInCost';
 import { postedAt } from './receiptBilling';
 import {
   receiptLineAmounts,
@@ -435,6 +436,7 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
       );
       out.backs.push({
         ...base(of),
+        ...(await vatIncluded(fyo, its, of)),
         ...(await owedFor(fyo, its, of)),
         later: later(of[0].paper, 'backs'),
         ...(ifOn.length ? { ifOn } : {}),
@@ -1020,6 +1022,32 @@ function goodsIn(of: Open[]): WaitingGoods[] {
     by.set(item, near((by.get(item) ?? 0) + units));
   }
   return [...by].map(([item, units]) => ({ item, units }));
+}
+
+/**
+ * Goods that had gone back before a bill whose VAT is a cost: what the bill has
+ * on the account for them is what they are owed. Its value here can have the VAT
+ * of goods that are still to come in it, or the goods receipt's price. So also of
+ * a bill without VAT: not `vatInCostOf`, which is null for one.
+ */
+async function vatIncluded(
+  fyo: Fyo,
+  bills: Paper[],
+  of: Open[]
+): Promise<{ amount?: Money }> {
+  const inCost: Open[] = [];
+  for (const o of of) {
+    if (!o.bill) continue;
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, o.bill)) as Invoice;
+    if (await vatGoesToCost(bill)) inCost.push(o);
+  }
+  if (!inCost.length) return {};
+  // Together, as the page has them: each by itself would be rounded apart.
+  const { owed } = await owedFor(fyo, bills, inCost);
+  const others = of
+    .filter((o) => !inCost.includes(o))
+    .reduce((a, o) => a + o.value, 0);
+  return { amount: owed.add(others.toFixed(decimalsOf(fyo))) };
 }
 
 /** What `bills` have for these goods, with VAT, less any discount. */
