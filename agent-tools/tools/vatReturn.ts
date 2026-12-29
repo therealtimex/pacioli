@@ -610,6 +610,14 @@ export async function ledgerTie(
       })) as { name: string }[]
     ).map((a) => a.name)
   );
+  const costs = new Set(
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType: 'Expense' } as never,
+      })) as { name: string }[]
+    ).map((a) => a.name)
+  );
   const otherDues = new Set(
     (
       (await fyo.db.getAllRaw('Account', {
@@ -746,7 +754,7 @@ export async function ledgerTie(
     // received). On a payment, Pacioli's own exchange difference goes with the
     // money, as the tax calendar reads it (#393).
     const refund = outNet === ZERO && inNet < ZERO;
-    let settles = (outNet < ZERO && inNet <= ZERO) || refund;
+    let settles = outNet < ZERO || refund;
     if (settles) {
       const all = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
         fields: ['account', 'debit', 'credit'],
@@ -766,6 +774,7 @@ export async function ledgerTie(
       );
       let paid = ZERO;
       let received = ZERO;
+      let cost = ZERO;
       for (const r of all) {
         if (out.includes(r.account) || isInput.has(r.account)) continue;
         if (exchange.has(r.account)) {
@@ -775,6 +784,12 @@ export async function ledgerTie(
         // Issue 410: another tax, or insurance, paid in the same transfer.
         if (!refund && u(r.debit) > ZERO && otherDues.has(r.account)) {
           paid -= u(r.debit);
+          continue;
+        }
+        // So are a bank fee and interest for paying late.
+        if (!refund && u(r.debit) > ZERO && costs.has(r.account)) {
+          paid -= u(r.debit);
+          cost += u(r.debit);
           continue;
         }
         if (!moneyAccounts.has(r.account)) settles = false;
@@ -787,6 +802,11 @@ export async function ledgerTie(
       } else if (settles && (paid < ZERO || -outNet !== -inNet + paid))
         // Below zero: input VAT "paid" another tax, which it can't.
         settles = false;
+      // A purchase with its VAT on 33311 by mistake looks the same, but there
+      // the cost is ten times the VAT or more: it stays a difference.
+      if (cost >= -outNet && cost > ZERO) settles = false;
+      // On 1331 beside it, only the VAT of such a cost (see below).
+      if (inNet > ZERO && inNet > cost) settles = false;
     }
     const row = {
       schemaName,
@@ -796,12 +816,17 @@ export async function ledgerTie(
       ...(parties.size ? { payableParties: [...parties] } : {}),
     };
     if (settles) {
+      // The VAT of a fee is on no return without the fee's bill: that part, and
+      // only that, is a difference.
+      const ofFee = inNet > ZERO ? inNet : ZERO;
+      if (ofFee > ZERO) differences.push({ ...row, outputVat: money(ZERO) });
       settlements.push({
         ...row,
+        inputVat: money(inNet - ofFee),
         kind: refund ? 'refund' : inNet < ZERO ? 'offset' : 'payment',
       });
       outputLedger -= outNet;
-      inputLedger -= inNet;
+      inputLedger -= inNet - ofFee;
       // What only moves from one of these accounts to another is no difference.
     } else if (outNet !== ZERO || inNet !== ZERO) differences.push(row);
   }

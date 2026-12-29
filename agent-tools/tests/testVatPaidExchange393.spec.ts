@@ -180,8 +180,9 @@ test('393: what else is in the entry isn’t money', async (t) => {
     await c.invoice(true, '2026-08-05', 1.25 * M);
     await c.invoice(true, '2026-09-05', 5 * M);
     const name = await c.entry('2026-09-15', rows);
-    // Issue 410: another tax in the same transfer. It is a payment.
-    const joint = rows.some(([account]) => account === '3334');
+    // Issue 410: another tax, a fee or late interest in the same transfer. It
+    // is a payment, if money left at all.
+    const joint = rows.some(([account]) => account.startsWith('1121'));
     t.deepEqual(
       tie(await vat(c, '2026-09')),
       joint ? [[], [[name, 'payment']], false] : [[name], [], true],
