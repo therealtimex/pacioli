@@ -28,6 +28,19 @@ export default defineEntry({
       render: () => block(VAT_RETURN_TOO_LITTLE),
     },
     {
+      id: 'recorded',
+      kind: 'other',
+      label: 'Recorded as filed, without the missed sale',
+      render: () =>
+        block(VAT_RETURN_TOO_LITTLE, {
+          recorded: {
+            as: 'before',
+            filed: { 40: '2900000.00', 43: '0.00' },
+            now: { 40: '3900000.00', 43: '0.00' },
+          },
+        }),
+    },
+    {
       id: 'too-much',
       kind: 'other',
       label: 'Missed purchase VAT: less to pay',

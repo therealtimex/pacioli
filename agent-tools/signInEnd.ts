@@ -5,11 +5,30 @@
  */
 import type { Fyo } from 'fyo';
 import { ApprovalEvent, lapseOf, recordApprovalEvent } from './approvalEvents';
-import { approverToken, keyIdFor, requireApproverToken } from './approvals';
+import {
+  ApprovalRecord,
+  approverToken,
+  keyIdFor,
+  requireApproverToken,
+  signatureValid,
+} from './approvals';
+import { BatchRecord, batchSignatureValid } from './batches';
 import { openCompanyOf } from './companyContext';
 import { AgentToolError } from './errors';
-import { SIGN_IN_UNVERIFIED_WORDS, loadedSignInOf } from './personCredential';
-import { isBrowserIn, isEndedByOwner } from './signInUsers';
+import {
+  credentialNameOf,
+  loadedSignInOf,
+  notConfirmedWords,
+  SIGN_IN_UNVERIFIED_WORDS,
+} from './personCredential';
+import { isKeptAsEnded } from './signInsBeside';
+import {
+  isBrowserIn,
+  isEndedByOwner,
+  isKeyEndRecorded,
+  Waiting,
+  waitingInFile,
+} from './signInUsers';
 import {
   keyReplacedAt,
   recordedRevokes,
@@ -27,6 +46,36 @@ export const APPROVER_SIGN_IN_UNVERIFIED = 'APPROVER_SIGN_IN_UNVERIFIED';
 export const APPROVER_BROWSER_ENDED = 'APPROVER_BROWSER_ENDED';
 export const BROWSER_ENDED_WORDS =
   'the owner ended the signed-in browser it was approved in before it posted (APPROVER_BROWSER_ENDED)';
+
+/**
+ * Issue 414: the owner ended the approver's long key that it was approved with,
+ * once that person signs in with a password.
+ */
+export const APPROVER_KEY_ENDED = 'APPROVER_KEY_ENDED';
+export const KEY_ENDED_WORDS =
+  'the owner ended the long key it was approved with before it posted (APPROVER_KEY_ENDED)';
+
+/**
+ * Issue 414 (339177b3's S2-1): decided without a browser by an approver who
+ * signs in only with a password and never had a long key, its signature good
+ * as it stands. Only 0.4.76 and 0.4.77 write that, past the owner's tap: it
+ * never counts. (A browser that a version before 0.4.76 dropped is found
+ * again by the signature, as before.)
+ */
+export const APPROVED_WITHOUT_BROWSER = 'APPROVED_WITHOUT_BROWSER';
+export const WITHOUT_BROWSER_WORDS =
+  'it was approved in version 0.4.76 or 0.4.77 of Pacioli by somebody who signs in only with a password, without a browser the owner confirmed (APPROVED_WITHOUT_BROWSER)';
+
+/** The way in that something was approved by, ended by the owner: in words. */
+const WAY_ENDED: Record<string, string> = {
+  [APPROVER_BROWSER_ENDED]: BROWSER_ENDED_WORDS,
+  [APPROVER_KEY_ENDED]: KEY_ENDED_WORDS,
+  [APPROVED_WITHOUT_BROWSER]: WITHOUT_BROWSER_WORDS,
+};
+export const isWayEnded = (code: string | null | undefined): code is string =>
+  !!code && code in WAY_ENDED;
+export const wayEndedWords = (codes: Iterable<string>): string =>
+  [...new Set(codes)].map((code) => WAY_ENDED[code]).join(', or ');
 
 export interface SignInEnd {
   code: typeof APPROVER_REVOKED | typeof APPROVER_SIGN_IN_UNVERIFIED;
@@ -104,15 +153,16 @@ export async function assertCredentialLive(
   /** Issue 414: the browser (SIB-…) it is done in, if by password. */
   device: string | null = null
 ): Promise<void> {
+  const isNamed = !!credential && credential !== 'owner';
   if (device && !isBrowserIn(fyo, requireApproverToken(fyo), device))
     throw new AgentToolError(
-      'OWNER_SIGN_IN_ENDED',
+      isNamed ? 'APPROVER_TOKEN_INVALID' : 'OWNER_SIGN_IN_ENDED',
       'The sign-in in this browser ended while the request waited: nothing was decided or posted. Sign in again.'
     );
-  if (!credential || credential === 'owner') return;
-  requireApproverToken(fyo);
+  if (!isNamed) return;
+  const key = requireApproverToken(fyo);
   const end = await signInEndOf(fyo, credential);
-  if (!end) return;
+  if (!end) return await assertWayInCounts(fyo, key, credential, device);
   if (end.code === APPROVER_SIGN_IN_UNVERIFIED)
     throw new AgentToolError('SIGN_IN_UNVERIFIED', SIGN_IN_UNVERIFIED_WORDS, {
       credential,
@@ -126,6 +176,118 @@ export async function assertCredentialLive(
     { credential, revokedAt }
   );
 }
+
+/**
+ * Issue 414: the way in that this approver uses still counts, as the file says
+ * it now: their password only once the owner said that it is them, their long
+ * key only while the owner hasn't ended it.
+ */
+async function assertWayInCounts(
+  fyo: Fyo,
+  key: string,
+  credential: string,
+  device: string | null
+): Promise<void> {
+  if (device) {
+    const waiting = await waitingInFile(fyo, key, credential);
+    if (waiting)
+      throw new AgentToolError(
+        'APPROVER_NOT_CONFIRMED',
+        `${notConfirmedWords(waiting)} Nothing was decided or posted.`
+      );
+  } else if (await isKeyEnded(fyo, credential))
+    throw new AgentToolError(
+      'APPROVER_TOKEN_INVALID',
+      'The owner ended this key: nothing was decided or posted. Sign in with your name and password.',
+      { credential }
+    );
+}
+
+/**
+ * Issue 414 U3 (plan 1, 11): a named approver who can't sign in now. Their
+ * long key never was (made with a password) or was ended, and no account of
+ * theirs is confirmed by the owner. The rules may name them; asking doesn't
+ * count them.
+ */
+export async function waitsForTapNow(
+  fyo: Fyo,
+  credential: string
+): Promise<boolean> {
+  const key = keyOf(fyo);
+  if (!key || credential === 'owner') return false;
+  const hasKey =
+    !(await madeWithPassword(fyo)).has(credential) &&
+    !(await isKeyEnded(fyo, credential));
+  return !hasKey && !!(await waitingInFile(fyo, key, credential));
+}
+
+/** Those made with a password, who never had a long key. */
+async function madeWithPassword(fyo: Fyo): Promise<Set<string>> {
+  const acts = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['detail'],
+    filters: { action: 'user_create' },
+  })) as { detail: unknown }[];
+  const out = new Set<string>();
+  for (const { detail } of acts)
+    try {
+      const { signIn } = JSON.parse(String(detail)) as { signIn?: unknown };
+      if (typeof signIn === 'string') out.add(signIn);
+    } catch {
+      // Damaged: then its long key is asked, as for anybody.
+    }
+  return out;
+}
+
+/** By its act, or by the list beside the file, whatever the file says. */
+async function isKeyEnded(fyo: Fyo, credential: string): Promise<boolean> {
+  const digest = loadedSignInOf(fyo, credential)?.digest;
+  return (
+    (!!digest && isKeptAsEnded(digest)) ||
+    (await isKeyEndRecorded(fyo, credential))
+  );
+}
+
+/** Of an approval that posts nothing yet: whom it waits for, and why. */
+export interface WaitsForOwner {
+  approver: string | null;
+  since: string | null;
+  why: Waiting['why'];
+}
+export const APPROVAL_WAITS = 'APPROVAL_WAITS_FOR_OWNER';
+
+/**
+ * Issue 414: approved by somebody in a browser signed in with their password,
+ * and the owner has to say first (again) that it is them. It hasn't lapsed; it
+ * posts nothing meanwhile, and never by itself afterwards. Ask `lapseNow` first.
+ */
+export async function waitsForOwner(
+  fyo: Fyo,
+  a: Decided
+): Promise<WaitsForOwner | null> {
+  const { approverCredential: credential, approverDevice } = a;
+  if (a.status !== 'approved' || !approverDevice) return null;
+  if (!credential || credential === 'owner') return null;
+  const key = keyOf(fyo);
+  const waiting = key ? await waitingInFile(fyo, key, credential) : null;
+  if (!waiting) return null;
+  const { since, why } = waiting;
+  return { approver: await credentialNameOf(fyo, credential), since, why };
+}
+
+/** For whoever would post it, an agent too. */
+export const waitsWords = ({ approver, why }: WaitsForOwner): string => {
+  const who = approver ?? 'an approver';
+  // 339177b3's S2-2: with passkeys on nobody can confirm them in this version,
+  // so nothing is on Home; the way out the owner has is named instead.
+  // 339177b3's V2: Home lists only one who signed in and waits; Settings,
+  // Users always has the person, and the way to take it back.
+  if (why === 'tap')
+    return `it was approved by ${who}, who signed in with a new password that the owner hasn't confirmed yet (${APPROVAL_WAITS}). It hasn't lapsed: it posts once the owner has. Tell the owner once that Settings, Users shows how ${who}'s sign-in stands, and that the approval can be taken back there; don't ask for approval again, don't discard the draft, and never ask for, pass on or confirm a number on anybody's screen`;
+  // S3-6: no password now (the owner's No, or a copy): no number can come.
+  if (why === 'noPassword')
+    return `it was approved by ${who}, who has no password now: the owner said the last sign-in wasn't them, or this is a copy of the company (${APPROVAL_WAITS}). It hasn't lapsed, and posts nothing until ${who} has a new passphrase and the owner confirms them. Tell the owner once that Settings, Users shows ${who}, and that taking the approval back there lets it be asked for again; don't discard the draft`;
+  return `it was approved by ${who}, who signs in with a password while passkeys are on, which this version of Pacioli can't confirm (${APPROVAL_WAITS}): as it is, it posts nothing. Tell the owner once: on Settings, Users, ending ${who}'s browser there, or taking it back if it signed out, lapses this approval; then ask for approval again, for the owner or another approver to decide. Don't discard the draft`;
+};
 
 export type Lapse = Pick<
   ApprovalEvent,
@@ -144,6 +306,8 @@ interface Decided {
   status: string;
   approverCredential: string | null;
   approverDevice: string | null;
+  /** Decided with a passkey: then no browser is needed. */
+  passkey?: string | null;
 }
 interface Of {
   schemaName: string;
@@ -174,6 +338,40 @@ export async function lapseNow(
       agentId: null,
       message: `approved in the signed-in browser ${a.approverDevice}, which the owner ended before it posted`,
     };
+  const { approverCredential } = a;
+  if (
+    !recorded &&
+    !a.approverDevice &&
+    approverCredential &&
+    approverCredential !== 'owner' &&
+    (await isKeyEnded(fyo, approverCredential))
+  )
+    return {
+      ...of,
+      at: null,
+      code: APPROVER_KEY_ENDED,
+      agentId: null,
+      message: `approved with the long key of sign-in ${approverCredential}, which the owner ended before it posted`,
+    };
+  // Not for one with a long key AND a password: a decision 0.4.76/0.4.77 wrote
+  // for them passes here; the browser tag alone protects (no released version
+  // writes an approver's browser row under the approvers' tag) (Lead 15:24Z).
+  if (
+    !recorded &&
+    !a.approverDevice &&
+    !a.passkey &&
+    approverCredential &&
+    approverCredential !== 'owner' &&
+    (await madeWithPassword(fyo)).has(approverCredential) &&
+    signedWithoutBrowser(fyo, a)
+  )
+    return {
+      ...of,
+      at: null,
+      code: APPROVED_WITHOUT_BROWSER,
+      agentId: null,
+      message: `approved without a browser with sign-in ${approverCredential}, which was made with a password and never had a long key`,
+    };
   const end = await signInEndOf(fyo, a.approverCredential);
   // Written down before Pacioli named the key's replacement: named now.
   if (!end || (recorded && !end.keyReplacedAt)) return recorded;
@@ -189,6 +387,21 @@ export async function lapseNow(
         : null,
     ...(end.keyReplacedAt ? { keyReplacedAt: end.keyReplacedAt } : {}),
   };
+}
+
+/**
+ * Its signature holds as it stands, without a browser: so it was decided
+ * without one (0.4.76, 0.4.77). Where a version before 0.4.76 dropped the
+ * browser the signature needs it, and the browser is found again
+ * (`droppedBrowser`): that decision goes on as before.
+ */
+function signedWithoutBrowser(fyo: Fyo, a: Decided): boolean {
+  const key = keyOf(fyo);
+  if (!key) return false;
+  // Every caller passes the whole record: an approval or a batch (APB-…).
+  return a.id.startsWith('APB-')
+    ? batchSignatureValid(key, a as unknown as BatchRecord)
+    : signatureValid(key, a as unknown as ApprovalRecord);
 }
 
 const IF_NOT_KNOWN = ' If not, the owner revokes it.';
@@ -234,8 +447,8 @@ export async function keepUnverifiedLapse(
   if (await lapseOf(fyo, a.id)) return;
   const lapse = await lapseNow(fyo, a, of);
   if (
-    lapse?.code !== APPROVER_SIGN_IN_UNVERIFIED &&
-    lapse?.code !== APPROVER_BROWSER_ENDED
+    !lapse ||
+    (lapse.code !== APPROVER_SIGN_IN_UNVERIFIED && !isWayEnded(lapse.code))
   )
     return;
   await recordApprovalEvent(fyo, {

@@ -26,6 +26,7 @@ import type {
   NoteSchema,
   OpenAmountOnList,
   OpenAmountsInDoubt,
+  WaitingSettlementView,
 } from './viewTypes';
 
 export type { OpenAmountOnList };
@@ -119,8 +120,9 @@ export async function openAmountsToLookAt(
   const out: OpenAmountOnList[] = [];
   for (const [key, its] of found) {
     if (withNote.has(key)) continue;
-    const one = await lookAt(fyo, its, opened, party);
-    if (!one) continue;
+    const looked = await lookAt(fyo, its, opened, party);
+    if (!looked) continue;
+    let one = looked();
     const answer = answers.get(key);
     // Said of another state or amount: what is asked now wasn't answered. But where
     // nothing is asked any more, that word was enough.
@@ -133,6 +135,8 @@ export async function openAmountsToLookAt(
       continue;
     }
     const { answer: word, by, reason, on } = answer;
+    // Nothing asked: that word was about what is put right since.
+    if (one.state !== 'putRight') one = looked(word);
     const toDo = TO_DO[one.state]?.includes(word) ? nextStep(one, word) : null;
     if (toDo || answered)
       out.push({
@@ -172,6 +176,8 @@ interface Said {
 function nextStep(its: OpenAmountOnList, answer: OpenAmountAnswer): string {
   const sale = its.schemaName === ModelNameEnum.SalesInvoice;
   const open = `${its.open} ${its.currency}`;
+  if (its.settling)
+    return `Nothing more to enter: ${its.settling[0].name} settles it once it is posted.`;
   if (answer === 'letGo')
     return `${
       sale ? 'The owner' : 'The supplier, as the owner says,'
@@ -280,7 +286,7 @@ async function lookAt(
   its: Invoice,
   opened: number | null,
   only?: string
-): Promise<OpenAmountOnList | null> {
+): Promise<((said?: string) => OpenAmountOnList) | null> {
   const { schemaName, name, before, then, live } = its;
   const [inv] = (await fyo.db.getAllRaw(schemaName, {
     fields: [
@@ -353,9 +359,20 @@ async function lookAt(
           other: show(other),
         }
       : null;
+  const drafts =
+    (state === 'putRight' || state === 'paidTooLittle') && !nothing(open)
+      ? await draftsFor(fyo, name, inv, open, waitingPayments)
+      : [];
   const theirs =
     state === 'putRight' || state === 'paidTooLittle'
-      ? await alreadyThere(fyo, schemaName, inv, open, show)
+      ? await alreadyThere(
+          fyo,
+          schemaName,
+          inv,
+          open,
+          show,
+          drafts.filter((one) => one.rejected).map((one) => one.name)
+        )
       : { onAccount: null, withoutParty: [] };
   const base = {
     schemaName,
@@ -391,9 +408,109 @@ async function lookAt(
     ...theirs,
     toDo: null,
   };
+  return (said) => {
+    const all = { ...base, ...byAnswer(drafts, show(open), state, said) };
+    return {
+      ...all,
+      words: wordsOf(all, { sale, say, open, over, last, other, live }),
+    };
+  };
+}
+
+interface DraftForAll {
+  schemaName: string;
+  name: string;
+  /** Whether it brings the money or lets it go; null: some of both. */
+  brings: boolean | null;
+  rejected: boolean;
+}
+
+/** The drafts that would settle exactly what is open. */
+async function draftsFor(
+  fyo: Fyo,
+  invoice: string,
+  inv: Row,
+  open: Money,
+  waiting: WaitingSettlementView[]
+): Promise<DraftForAll[]> {
+  const out: DraftForAll[] = [];
+  for (const { kind, schemaName, name, amount, approval } of waiting) {
+    if (kind !== 'payment' && kind !== 'journal') continue;
+    if (!fyo.pesa(amount).eq(open)) continue;
+    out.push({
+      schemaName,
+      name,
+      brings:
+        kind === 'payment' || (await bringsMoney(fyo, invoice, inv, name)),
+      rejected: approval?.effectiveStatus === 'rejected',
+    });
+  }
+  return out;
+}
+
+/** An entry's other side: money, or on account; a rounding is neither. */
+async function bringsMoney(
+  fyo: Fyo,
+  invoice: string,
+  inv: Row,
+  entry: string
+): Promise<boolean | null> {
+  const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['account', 'debit', 'credit', 'referenceName'],
+    filters: { parent: entry },
+  })) as Row[];
+  const net = (line: Row) =>
+    fyo.pesa(String(line.debit || 0)).sub(fyo.pesa(String(line.credit || 0)));
+  const mine = lines
+    .filter((line) => line.referenceName === invoice)
+    .reduce((sum, line) => sum.add(net(line)), fyo.pesa(0));
+  let [money, rest] = [fyo.pesa(0), fyo.pesa(0)];
+  for (const line of lines) {
+    // Only what stands against it: an entry can settle several.
+    if (net(line).isZero() || net(line).isPositive() === mine.isPositive())
+      continue;
+    const account = String(line.account);
+    const type = await fyo.getValue(
+      ModelNameEnum.Account,
+      account,
+      'accountType'
+    );
+    if (account === inv.account || type === 'Cash' || type === 'Bank')
+      money = money.add(net(line).abs());
+    else rest = rest.add(net(line).abs());
+  }
+  const cent = 1 / 10 ** companyDecimals(fyo);
+  if (rest.lt(cent)) return true;
+  return money.lt(cent) ? false : null;
+}
+
+/**
+ * Finding CO: a draft from the entry on account takes it off there, so without
+ * its name the old question came back, and the money in twice. But a draft
+ * that does the opposite of what the owner said answers nothing.
+ */
+function byAnswer(
+  drafts: DraftForAll[],
+  amount: string,
+  state: OpenAmountOnList['state'],
+  said?: string
+): Pick<OpenAmountOnList, 'settling' | 'otherDrafts'> {
+  const settling: NonNullable<OpenAmountOnList['settling']> = [];
+  const otherDrafts: NonNullable<OpenAmountOnList['otherDrafts']> = [];
+  for (const { schemaName, name, brings, rejected } of drafts) {
+    const one = { schemaName, name, amount };
+    if (rejected) otherDrafts.push({ ...one, why: 'rejected' });
+    else if (brings === (said !== 'letGo'))
+      if (settling.length) otherDrafts.push({ ...one, why: 'second' });
+      else settling.push(one);
+    else if (brings !== null && said)
+      otherDrafts.push({ ...one, why: 'answer' });
+    else if (brings === false && state === 'paidTooLittle')
+      otherDrafts.push({ ...one, why: 'writeOff' });
+  }
   return {
-    ...base,
-    words: wordsOf(base, { sale, say, open, over, last, other, live }),
+    ...(settling.length ? { settling } : {}),
+    ...(otherDrafts.length ? { otherDrafts } : {}),
   };
 }
 
@@ -403,7 +520,9 @@ async function alreadyThere(
   schemaName: NoteSchema,
   inv: Row,
   open: Money,
-  show: (value: Money) => string
+  show: (value: Money) => string,
+  /** Rejected drafts, which take nothing from the amount on account. */
+  without: string[]
 ): Promise<Pick<OpenAmountOnList, 'onAccount' | 'withoutParty'>> {
   if (Number(show(open)) === 0) return { onAccount: null, withoutParty: [] };
   const sale = schemaName === ModelNameEnum.SalesInvoice;
@@ -444,7 +563,8 @@ async function alreadyThere(
     fyo,
     String(inv.party),
     account,
-    schemaName
+    schemaName,
+    ...without
   );
   const named = of(String(inv.party));
   return {
@@ -541,7 +661,7 @@ function wordsOf(
       )} is still open, as its entries and payments say.`
     );
     // Where the rest was entered on account, that is all there is to ask.
-    if (!its.onAccount?.entry)
+    if (!its.onAccount?.entry && !its.settling)
       out.push(
         `Did only ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
           other!
@@ -555,7 +675,7 @@ function wordsOf(
         open
       )} is open now, as its entries and payments say.`
     );
-    if (state === 'paidTooLittle')
+    if (state === 'paidTooLittle' && !its.settling)
       out.push(
         `Did ${say(last!.amount)} ${moved} with ${last!.name}, or ${say(
           other!
@@ -582,6 +702,25 @@ function wordsOf(
         sale ? 'invoice' : 'bill'
       }?`
     );
+  for (const one of its.settling ?? [])
+    out.push(
+      `${one.name} waits with ${one.amount} ${currency} and settles this ${
+        sale ? 'invoice' : 'bill'
+      } once it is posted. Don't enter that money again. If ${
+        one.name
+      } isn't right, discard it.`
+    );
+  for (const one of its.otherDrafts ?? []) {
+    const waits = `${one.name} waits with ${one.amount} ${currency}`;
+    out.push(
+      {
+        rejected: `${one.name} of ${one.amount} ${currency} was rejected, but is still there: discard it.`,
+        answer: `${waits}, but doesn't fit what the owner said. It should not be posted: tell the Human, and discard it unless they take the answer back.`,
+        writeOff: `${waits} and lets that amount go, which the owner hasn't said. Ask the question first.`,
+        second: `${waits} too. Only one of them can settle it: ask the Human which is right, and discard the other.`,
+      }[one.why]
+    );
+  }
   for (const one of its.waiting)
     out.push(
       `${one.name} waits with ${

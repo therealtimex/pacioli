@@ -470,6 +470,7 @@ const stopShown = computed(() => {
     integrity: a.snapshotValid === false,
     unbalancedDocs: Boolean(imbalance.value),
     lapsed: Boolean(a.lapsed),
+    waitsForOwner: !a.lapsed && Boolean(a.waitsForOwner),
     vatWrongSide: Boolean(a.vatWrongSide),
     changed:
       (s === 'differs' && Boolean(a.postsDifferently)) ||
@@ -992,6 +993,19 @@ const ratesAbove = computed(
               :refusals="approval.submitRefusals ?? []"
               :again="newerRequest ? null : approvalAgainVia(approval)"
             />
+            <!-- Issue 414 (339177b3's S3-3): whom it waits for, and how. -->
+            <p
+              v-else-if="r === 'waitsForOwner' && approval.waitsForOwner"
+              data-test="waits-for-owner"
+              :data-why="approval.waitsForOwner.why"
+            >
+              {{
+                t(`approval.waitsForOwner.${approval.waitsForOwner.why}`, {
+                  approver:
+                    approval.waitsForOwner.approver ?? t('approval.anApprover'),
+                })
+              }}
+            </p>
             <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an
                older draft on the other side's VAT template: what's wrong and
                the way out, in the reader's words; Approve is withheld

@@ -3,7 +3,14 @@ import type { RateCheckView } from '../../../agent-tools/viewTypes';
 import RateCheckNote from '../../src/components/RateCheckNote.vue';
 import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
-import { far, near, noRate, notApproved } from '../rateCheck';
+import {
+  atOne,
+  booksAtOne,
+  far,
+  near,
+  noRate,
+  notApproved,
+} from '../rateCheck';
 import { defineEntry } from '../types';
 
 /** Issue 378: a document's rate beside the books'. */
@@ -51,6 +58,48 @@ export default defineEntry({
       kind: 'other',
       label: 'No person approved a rate, only a Delegate',
       render: shown([notApproved()]),
+    },
+    {
+      id: 'one',
+      kind: 'other',
+      label: 'A rate of 1 between two currencies',
+      render: shown([atOne()]),
+    },
+    {
+      id: 'one-again',
+      kind: 'other',
+      label: 'A rate of 1, and the books have 1 too',
+      render: shown([atOne(true)]),
+    },
+    {
+      id: 'books-one',
+      kind: 'other',
+      label: 'A right rate, and the books have 1',
+      render: shown([booksAtOne()]),
+    },
+    {
+      id: 'one-vi',
+      kind: 'other',
+      label: 'A rate of 1, in Vietnamese',
+      render: shown([atOne(true)], 'vi'),
+    },
+    {
+      id: 'one-pl',
+      kind: 'other',
+      label: 'A rate of 1, in Polish',
+      render: shown([atOne(true)], 'pl'),
+    },
+    {
+      id: 'books-one-vi',
+      kind: 'other',
+      label: 'The books have 1, in Vietnamese',
+      render: shown([booksAtOne()], 'vi'),
+    },
+    {
+      id: 'books-one-pl',
+      kind: 'other',
+      label: 'The books have 1, in Polish',
+      render: shown([booksAtOne()], 'pl'),
     },
     {
       id: 'two',

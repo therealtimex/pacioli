@@ -16,7 +16,7 @@ import { waitingChangeOf } from '../lib/passkeyWords';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { byRole } from '../lib/users';
+import { byRole, listedWithPassword } from '../lib/users';
 import type { MadeUser, UserAct, UserView } from '../lib/users';
 import AddUser from './AddUser.vue';
 import CashiersNotice from './CashiersNotice.vue';
@@ -45,6 +45,8 @@ const emit = defineEmits<{
   (e: 'approver'): void;
   /** Somebody was made, changed or removed: the page's other lists. */
   (e: 'changed'): void;
+  /** The Lead's V1: a long key in place of this approver's password. */
+  (e: 'long-key', signIn: string): void;
 }>();
 
 const page = useLoad(async () => {
@@ -55,12 +57,18 @@ const page = useLoad(async () => {
   return { ...users, ...cashiers };
 });
 const access = useLoad(() => api.agentAccess(token()));
-/** In the order of the page: the viewers, then the cashiers. */
+/**
+ * In the order of the page: approvers with a password (issue 414 U3; one with
+ * a key only is in the keys' list below), the viewers, then the cashiers.
+ */
 const people = computed(() =>
-  byRole(
-    (page.data.value?.users ?? []).filter((u) => u.kind !== 'approver')
-  ).flatMap((g) => g.users)
+  byRole((page.data.value?.users ?? []).filter(listedWithPassword)).flatMap(
+    (g) => g.users
+  )
 );
+/** Issue 414 U3: from Home's "It wasn't them": what they approved lapses. */
+const isNotThem = (user: UserView) =>
+  route.query.why === 'notThem' && user.signIn === props.person;
 const route = useRoute();
 const router = useRouter();
 const current = computed(() => pageOf(route.query.page, people.value.length));
@@ -150,6 +158,7 @@ const saysSession = computed(
 const asks = (act: UserAct, u: UserView) =>
   act !== 'confirm' && !(act === 'passphrase' && u.password !== 'own');
 function start(act: UserAct, user: UserView) {
+  if (act === 'long-key') return emit('long-key', user.signIn);
   notice.value = error.value = reason.value = '';
   tried.value = waits.value = false;
   if (asks(act, user)) asked.value = { act, user };
@@ -159,7 +168,8 @@ const why = (act: UserAct) =>
   asksReason.value ? reason.value.trim() : t(`users.reason.${act}`);
 
 async function run(act: UserAct, user: UserView) {
-  if (busy.value) return;
+  // The long key is the keys' list's step (Credentials): never an act here.
+  if (busy.value || act === 'long-key') return;
   tried.value = true;
   if (asksReason.value && !reason.value.trim()) {
     void focusAfter('#users-reason');
@@ -174,10 +184,13 @@ async function run(act: UserAct, user: UserView) {
     if (act === 'passphrase' || act === 'make-new') {
       const m =
         act === 'passphrase'
-          ? await api.userPassphrase(token(), signIn, by)
+          ? await api.userPassphrase(token(), signIn, {
+              ...by,
+              ...(isNotThem(user) ? { isNotThem: true } : {}),
+            })
           : await api.newUser(token(), {
               ...by,
-              kind: user.kind === 'cashier' ? 'cashier' : 'viewer',
+              kind: user.kind,
               fullName: name,
               replaces: signIn,
             });
@@ -198,7 +211,28 @@ async function run(act: UserAct, user: UserView) {
     busy.value = false;
   }
 }
-async function end(user: UserView, browser: string) {
+/**
+ * The Lead's V4 rule: a button that lapses something says so first, with the
+ * documents by name; with nothing to lapse it asks nothing more.
+ */
+const askedLapses = computed(() => {
+  const a = asked.value;
+  if (!a) return [];
+  if (a.act === 'remove') return a.user.openApprovals ?? [];
+  if (a.act === 'end-old-key') return a.user.keyApprovals ?? [];
+  return [];
+});
+const ending = ref<{ user: UserView; browser: string; ids: string[] } | null>(
+  null
+);
+function askEnd(user: UserView, browser: string) {
+  const ids = user.browsers.find((b) => b.id === browser)?.openApprovals ?? [];
+  if (ids.length) {
+    notice.value = error.value = '';
+    ending.value = { user, browser, ids };
+  } else void end(user, browser);
+}
+async function end(user: UserView, browser: string, isTakeBack = false) {
   if (busy.value) return;
   busy.value = true;
   notice.value = error.value = '';
@@ -207,7 +241,15 @@ async function end(user: UserView, browser: string) {
       ...ownerAct(session.name, t('users.reason.end')),
       ids: [browser],
     });
-    notice.value = t('users.done.end', { name: user.name });
+    ending.value = null;
+    notice.value = t(
+      isTakeBack
+        ? 'users.done.takeBack'
+        : user.kind === 'approver' && page.data.value?.passkeysOn
+        ? 'users.done.endOnly'
+        : 'users.done.end',
+      { name: user.name }
+    );
     await reload();
     void focusAfter('[data-test="users-notice"]');
   } catch (err) {
@@ -276,7 +318,12 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
             class="mb-4 last:mb-0"
             :aria-labelledby="`users-${g.role}`"
           >
-            <h3 :id="`users-${g.role}`" class="font-semibold" tabindex="-1">
+            <h3
+              :id="`users-${g.role}`"
+              class="font-semibold"
+              tabindex="-1"
+              :data-test="`users-group-${g.role}`"
+            >
               {{ t(`users.group.${g.role}`) }}
             </h3>
             <ul class="divide-y divide-border">
@@ -287,8 +334,10 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
                 :cashier="cashierOf(u.signIn)"
                 :busy="busy"
                 :no-passwords="noPasswords"
+                :passkeys-on="!!page.data.value?.passkeysOn"
                 @act="(a) => start(a, u)"
-                @end="(b) => end(u, b)"
+                @end="(b) => askEnd(u, b)"
+                @take-back="(b) => end(u, b, true)"
                 @reads="emit('reads', u)"
               />
             </ul>
@@ -359,6 +408,17 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
           {{ t('cashiers.renewChanged') }}
         </p>
         <p
+          v-if="
+            asked?.act === 'passphrase' &&
+            asked.user.kind === 'approver' &&
+            isNotThem(asked.user)
+          "
+          class="font-semibold"
+          data-test="users-asked-not-them"
+        >
+          {{ t('users.ask.passphrase.notThem', { name: asked.user.name }) }}
+        </p>
+        <p
           v-if="asked && saysSession"
           class="font-semibold"
           data-test="users-asked-session"
@@ -370,6 +430,18 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
                 : 'cashiers.openSession',
               { session: asked.user.openSession ?? '' }
             )
+          }}
+        </p>
+        <p
+          v-if="askedLapses.length"
+          class="font-semibold break-words"
+          data-test="users-asked-lapses"
+        >
+          {{
+            tn(`users.lapses.${asked?.act}`, askedLapses.length, {
+              name: asked?.user.name ?? '',
+              ids: askedLapses.join(', '),
+            })
           }}
         </p>
       </template>
@@ -406,6 +478,50 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
           data-test="users-asked-yes"
           @click="asked && run(asked.act, asked.user)"
           >{{ asked ? t(`users.ask.${asked.act}.yes`) : '' }}</Button
+        >
+      </template>
+    </Dialog>
+    <Dialog
+      id="users-end-asked"
+      :open="!!ending"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="users-end-asked"
+      @close="ending = null"
+    >
+      <template #title>{{
+        ending ? t('users.ask.end.title', { name: ending.user.name }) : ''
+      }}</template>
+      <template #description>
+        <p class="font-semibold break-words" data-test="users-end-lapses">
+          {{
+            ending
+              ? tn('users.lapses.end', ending.ids.length, {
+                  name: ending.user.name,
+                  ids: ending.ids.join(', '),
+                })
+              : ''
+          }}
+        </p>
+        <Alert v-if="error" tone="error" data-test="users-end-error">{{
+          error
+        }}</Alert>
+      </template>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="busy"
+          autofocus
+          data-test="users-end-no"
+          @click="ending = null"
+          >{{ t('decide.cancel') }}</Button
+        >
+        <Button
+          variant="destructive"
+          :loading="busy"
+          data-test="users-end-yes"
+          @click="ending && end(ending.user, ending.browser)"
+          >{{ t('ownerAccount.browser.end') }}</Button
         >
       </template>
     </Dialog>

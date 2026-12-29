@@ -135,12 +135,13 @@ export default language({
     'device.change.passphraseFor': 'For: {name} ({id})',
     'passkeys.what.user': 'A new viewer with a password',
     'passkeys.what.passphrase': 'A new temporary passphrase for a viewer',
-    'users.list': 'Viewers and cashiers',
+    'users.list': 'People with a password',
     'users.count.one': '{count} person',
     'users.count.other': '{count} people',
     'users.none':
       'Nobody but you yet. Add a viewer, who reads the books, or a cashier, who uses the till.',
     'users.group.viewer': 'Viewers',
+    'users.group.approver': 'Approvers',
     'users.group.cashier': 'Cashiers',
     'users.role.viewer': 'Viewer',
     'users.role.cashier': 'Cashier',
@@ -150,11 +151,12 @@ export default language({
     'users.roleHelp.cashier':
       'Uses only the till: no approvals, no books. Signs in with a name and a password.',
     'users.roleHelp.approver':
-      'Decides, posts and drafts under their own name. For now signs in with a key, not with a password.',
+      'Decides, posts and drafts under their own name. Signs in with a password; you confirm their first sign-in.',
     'users.add.title': 'Add a person',
     'users.add.approver':
-      'An approver gets a key, not a password, for now. You make it further down on this page, signed in with the approver key.',
-    'users.add.toApprover': 'Go to the approver’s key',
+      'They approve at this computer until they have a passkey or a long key: the phone’s approval address takes no password yet. After their first sign-in you check the number on their screen. Rather a long key of their own, as before?',
+    'users.add.toApprover':
+      'Make a long key instead',
     'users.add.nameHelp':
       'They sign in with this name, and what they do is recorded under it. Each name is for one person.',
     'users.add.next':
@@ -163,6 +165,7 @@ export default language({
       'Somebody signs in here with this name already. Use another one, such as with a second name.',
     'users.add.send.viewer': 'Add the viewer',
     'users.add.send.cashier': 'Add the cashier',
+    'users.add.send.approver': 'Add the approver',
     'users.agent.willNeed':
       'This is the first person beside you: from then on your agent needs its own key on this computer too. You connect it in the next step.',
     'users.agent.keyInUse':
@@ -187,6 +190,58 @@ export default language({
     'users.state.waits': 'Waits for the first sign-in, until {at}',
     'users.state.late':
       'The passphrase wasn’t used in its 24 hours and no longer works',
+    'users.state.waitsTap':
+      'Waiting for you to check their number: {name} can’t use the books yet.',
+    'users.state.tapLate':
+      'Nobody confirmed {name}’s first sign-in within 24 hours, so it has ended. Give {name} a new passphrase.',
+    'users.state.waitsPasskeys':
+      '{name} signs in with a password, and passkeys are on: this version of Pacioli can’t confirm that yet, so {name} can’t read or approve with it here.',
+    'users.state.refused':
+      'You said the last sign-in wasn’t {name}, {at}: it ended, and {name} has no password now.',
+    'users.state.refusedKey':
+      'Their long key goes on.',
+    'users.state.noPassword':
+      '{name} has no password to sign in with now.',
+    'users.state.tapLateAgain':
+      'Nobody confirmed {name}’s new sign-in within 24 hours, so it has ended. Give {name} a new passphrase.',
+    'users.state.giveLongKey':
+      '“Give a long key instead”, below, lets them in.',
+    'users.do.long-key':
+      'Give a long key instead',
+    'users.home.again.approver':
+      '{name}, an approver, signed in again with a new password {at}, and waits for you.',
+    'users.home.again.viewer':
+      '{name}, a viewer, signed in again with a new password {at}.',
+    'users.home.again.cashier':
+      '{name}, a cashier, signed in again with a new password {at}.',
+    'users.passkeysNoPassword':
+      'Passkeys are on, and this version of Pacioli can’t confirm an approver’s password yet, so nothing was made. Give them a long key instead: the button on their row, or a new key below.',
+    'users.lapses.remove.one':
+      '{count} request {name} approved lapses before it posts: {ids}.',
+    'users.lapses.remove.other':
+      '{count} requests {name} approved lapse before they post: {ids}.',
+    'users.lapses.end-old-key.one':
+      '{count} request {name} approved with the old key lapses before it posts: {ids}.',
+    'users.lapses.end-old-key.other':
+      '{count} requests {name} approved with the old key lapse before they post: {ids}.',
+    'users.lapses.end.one':
+      '{count} request {name} approved in this browser lapses before it posts: {ids}.',
+    'users.lapses.end.other':
+      '{count} requests {name} approved in this browser lapse before they post: {ids}.',
+    'users.ask.end.title':
+      'End this browser of {name}’s?',
+    'users.done.endOnly':
+      '{name} is signed out there.',
+    'credentials.longKeyTitle':
+      'Give {name} a long key instead of the password?',
+    'credentials.longKeyWhat':
+      'Only if you know {name}. Their password and the browsers signed in with it end. The long key is shown once, for you to hand over; it lets them in while passkeys are on too.',
+    'credentials.longKeyLapses.one':
+      'With the key, {count} request {name} approved lapses before it posts: {ids}.',
+    'credentials.longKeyLapses.other':
+      'With the key, {count} requests {name} approved lapse before they post: {ids}.',
+    'users.state.waitsAgain':
+      'A new passphrase, not used yet: it works until {at}.',
     'users.state.own': 'Signs in with their own password',
     'users.both': 'The old key works too, until you end it.',
     'users.first': 'First signed in {at}.',
@@ -196,6 +251,10 @@ export default language({
     'users.sessionWaits':
       'Till session {session} is closed and waits for you to approve and post it.',
     'users.browser': 'A browser, since {at}, last used {seen}',
+    'users.browser.open': 'Approved there, not posted yet:',
+    'users.signedOut': 'Signed out, with approvals that haven’t posted',
+    'users.signedOut.how':
+      'What {name} approved in these browsers hasn’t posted. If it shouldn’t post as it is, take it back: then it posts nothing, and whoever can decide now approves it again.',
     'users.browserEndOf': 'End {name}’s browser signed in since {at}',
     'users.do.give': 'Give a password',
     'users.do.again': 'Make a new one',
@@ -205,6 +264,8 @@ export default language({
     'users.do.confirm': 'Seen',
     'users.do.remove': 'Remove',
     'users.ask.passphrase.title': 'A new passphrase for {name}?',
+    'users.ask.passphrase.notThem':
+      'Because it wasn’t {name}: what was approved in that browser and hasn’t posted lapses. A forgotten password would keep it.',
     'users.ask.passphrase.what':
       'The password that {name} has now ends, and so does every browser signed in with it. You see the new passphrase once.',
     'users.ask.passphrase.yes': 'Make the passphrase',
@@ -222,6 +283,8 @@ export default language({
     'users.ask.remove.yes': 'Remove',
     'users.done.confirm': '{name}’s first sign-in is marked as seen.',
     'users.done.end': '{name} is signed out there. The password still works.',
+    'users.done.takeBack':
+      'Taken back: what was approved in that browser of {name}’s posts nothing now. It can be asked for again.',
     'users.done.end-old-key': '{name}’s old key has ended.',
     'users.done.remove': '{name} is removed and can’t get in any more.',
     'users.reason.make': 'Added on the Users page',
@@ -234,7 +297,76 @@ export default language({
       '{name}, a viewer, signed in for the first time {at}.',
     'users.home.who.cashier':
       '{name}, a cashier, signed in for the first time {at}.',
+    'confirmPerson.first':
+      '{name} signed in as an approver for the first time {at}, and waits.',
+    'confirmPerson.again':
+      '{name} chose a new password {at}, and waits before approving again.',
+    'confirmPerson.ask':
+      'Does {name}’s screen show this number?',
+    'confirmPerson.how':
+      'Ask {name} in person or by phone, not in a chat and not through your agent.',
+    'confirmPerson.yes':
+      'Yes, it’s {name}',
+    'confirmPerson.no':
+      'No: end it',
+    'confirmPerson.means.yes':
+      'Yes: {name} can read your books, approve and post.',
+    'confirmPerson.means.no':
+      'No: whoever is there is signed out, and the password ends. You can then make a new passphrase.',
+    'confirmPerson.means.yesAgain':
+      'Yes: {name} approves again, and what they approved that waits for you posts, after every check is done again.',
+    'confirmPerson.means.noAgain':
+      'No: this sign-in ends, and the password with it. What {name} approved before doesn’t lapse: it waits until {name} has a new passphrase and you confirm them, or until you take it back on Settings, Users.',
+    'confirmPerson.waiting': 'Waiting for this Yes:',
+    'confirmPerson.means.wait':
+      'Until you answer, nothing opens there. Without an answer it ends by itself {until}.',
+    'confirmPerson.done.yes':
+      '{name} can approve now.',
+    'confirmPerson.done.no':
+      'Ended: the password doesn’t work any more, and that browser is signed out. Whoever it was approved nothing. Make a new passphrase, and give it to {name} in person or by phone.',
+    'confirmPerson.done.noAgain':
+      'Ended: the password doesn’t work any more, and that browser is signed out. What {name} approved before still waits: it posts after a new passphrase and your Yes, or you take it back on Settings, Users. Make a new passphrase, and give it to {name} in person or by phone.',
+    'confirmPerson.title':
+      'Is it them?',
+    'confirmPerson.nobody':
+      'Nobody with this sign-in waits for you.',
+    'confirmPerson.reason.yes':
+      'Confirmed by the owner: the number was the same',
+    'confirmPerson.reason.no':
+      'Ended by the owner: it wasn’t them',
+    'users.home.who.approver':
+      '{name}, an approver, signed in for the first time {at}, and waits for you.',
+    'users.home.tap':
+      'Check {name}’s number',
+    'confirmPerson.home': 'Back to Home',
+    'confirmPerson.newPassphrase':
+      'New passphrase for {name}',
+    'waitOwner.title':
+      'Almost in, {name}',
+    'waitOwner.again':
+      'Your new password is saved, {name}',
+    'waitOwner.what':
+      '{owner} confirms once that it’s you. Call {owner} or show them this screen: their Home shows the same number.',
+    'waitOwner.how':
+      'Don’t send the number in a chat, and don’t give it to an agent.',
+    'waitOwner.waits':
+      'Waiting. This page goes on by itself once it’s confirmed; it waits until {until}.',
+    'waitOwner.passkeys.title':
+      'Signed in, {name}, but you can’t go on yet',
+    'waitOwner.passkeys.what':
+      'Passkeys are on in this company, and this version of Pacioli can’t yet confirm an approver who signs in with a password. Nothing opens here with it. Ask {owner} for a long key of your own: with it you read and approve as before.',
+    'waitOwner.offline':
+      'Pacioli can’t be reached just now. This page tries again by itself.',
+    'waitOwner.ended':
+      'This sign-in has ended: the owner said no, or nobody confirmed it within 24 hours. Your password doesn’t work any more. Ask {owner} for a new temporary passphrase, or for a long key of your own.',
+    'waitOwner.back':
+      'Back to the sign-in',
+    'waitOwner.theOwner': 'the owner',
+    'waitOwner.signOut':
+      'Sign out',
     'users.home.notThem': 'It wasn’t {name}: new passphrase',
+    'users.home.howApprover':
+      'An approver isn’t in until you check their number: the same four digits on their screen and here. If they differ, or it wasn’t them, say so there.',
     'users.home.how':
       'They are in already; “Seen” only takes this off Home. “End” signs that browser out, but the password still works. If it wasn’t them, make a new passphrase: that ends the password and every browser.',
     'users.tries.one':
@@ -258,6 +390,8 @@ export default language({
     'ownerAccount.signInAs': 'You will sign in as {name}.',
     'ownerAccount.nameHelp':
       'You sign in with it, and it stands on every decision you make.',
+    'ownerAccount.nameSets':
+      'It also becomes your name as the owner (Settings, Who approves). From then on the approver key alone decides only under this name: whoever signs in with your key under another name, a bookkeeper for example, can’t decide any more.',
     'ownerAccount.make': 'Make my password',
     'ownerAccount.change': 'Change my password',
     'ownerAccount.anew': 'Forgotten? Make a new password',
@@ -507,6 +641,16 @@ export default language({
       'The decision and its signature stay as they were. To post, a new approval is needed.',
     'lapsed.refusals': 'The refused submits:',
     'lapsed.refusedOther': '{at}, {document}: the server refused it.',
+    'lapsed.short.browser':
+      'Lapsed: the browser it was approved in was signed out before it posted. Ask for approval again',
+    'lapsed.short.key':
+      'Lapsed: the key it was approved with was ended before it posted. Ask for approval again',
+    'lapsed.short.oldVersion':
+      'Lapsed: approved in an older version of Pacioli, without a browser the owner confirmed. Ask for approval again',
+    'lapsed.short.revoked':
+      'Lapsed: the approver was removed before it posted. Ask for approval again',
+    'lapsed.short.unverified':
+      'Lapsed: the approver’s sign-in no longer counts. Ask for approval again',
     'lapsed.short': 'Draft discarded after a refused submit: cannot post',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.
     'refusal.BUSINESS_RULE_VIOLATION':
@@ -1873,6 +2017,12 @@ export default language({
       'Check the exchange rate',
     'rateCheck.aboveFar':
       'More than 5 percent away from the books’ rate: {names}.',
+    'rateCheck.aboveOne':
+      'An exchange rate of 1, though the currencies differ: {names}.',
+    'rateCheck.atOne':
+      'The exchange rate is 1: this document counts 1 {currency} as 1 {books}. That is right only if the two always have the same value. Otherwise reject it, and have your agent put in the prices in {currency} and the rate.',
+    'rateCheck.booksOne':
+      'The books’ rate is 1, so {name} was probably posted at a wrong rate. Don’t go by it: check this document’s rate against the contract, the customs declaration or the bank’s document. Then have {name} checked.',
     'rateCheck.aboveNone':
       'No books’ rate to compare with yet: {names}.',
     'rateCheck.aboveUnknown':
@@ -1964,6 +2114,15 @@ export default language({
       'This decision is missing something it needs. Check the fields above.',
     'decide.blocked': 'Approve is not offered:',
     // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'approval.anApprover': 'an approver',
+    'approval.waitsForOwner.tap':
+      'Approved by {approver}, who signed in with a new password that the owner hasn’t confirmed yet: it posts once the owner has. Settings, Users shows how {approver}’s sign-in stands, and there the owner can take this approval back.',
+    'approval.waitsForOwner.peopleConfirmed':
+      'Approved by {approver}, who signs in with a password while passkeys are on, which this version of Pacioli can’t confirm: as it is, it posts nothing. To have it decided again, the owner ends {approver}’s browser on Users, or takes it back there if it signed out: then it lapses, and can be asked for again.',
+    'approval.waitsForOwner.noPassword':
+      'Approved by {approver}, who has no password now: the owner said the last sign-in wasn’t them, or this is a copy of the company. It posts nothing until {approver} has a new passphrase and the owner confirms them. Settings, Users shows {approver}, and there the owner can take this approval back, to have it asked for again.',
+    'approval.waitsForOwner.post':
+      'Not posted: whoever approved it waits for the owner to confirm them. The approval says how.',
     'stop.titleSingle': 'This request can’t go ahead, for these reasons:',
     'stop.titleBatch': 'This batch can’t go ahead, for these reasons:',
     // task os1 (S3-1): DecidePanel's line when the page's stop says why.
@@ -4375,8 +4534,14 @@ export default language({
       'They took off {amount} of VAT on suppliers’ credit notes twice: until the supplier pays you back, it waits on an account that counts in [22] itself, such as 1331-01.',
     'vatReturn.issue.was22.refund':
       'They kept {amount} of a refund booked in this period.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'The difference in [22] begins with the return for {period}. It was filed with {before} in [22], as earlier versions of Pacioli showed it; it is {now} now. {why} Open that return first, and ask your accountant whether it needs a supplementary return. [22] here stays as it is: [43] of the return right before this one, as you first filed it.',
+    'vatReturn.issue.openReturn':
+      'Open the return for {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. Ask your accountant soon whether it needs a supplementary return. If you have filed one since, record that too.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4393,6 +4558,8 @@ export default language({
       'These bills are from suppliers marked as foreign contractors: {vat}. Their VAT is in [24] and [25], because “Put foreign contractors’ VAT in [23] and [24]” is off. If you withhold VAT for these suppliers, the VAT on their bills can’t be deducted: tick that box on the VAT return page. If they gave you a Vietnamese VAT invoice and no VAT is withheld, ask your agent to set their VAT to “Not subject to this VAT”. If you aren’t sure, or have filed this period already, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the lower figure, you may have paid too much VAT or carried too little forward: ask your accountant whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
+      'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. Ask your accountant soon whether it needs a supplementary return. If you have filed one since, record that too.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Earlier versions of Pacioli showed {before} in [22]; it is {now} now. {why} Pacioli doesn’t know what you filed. If you filed this period with the higher figure, you may have paid too little VAT or carried too much forward: ask your accountant soon whether it needs a supplementary return. If you haven’t filed it yet, use in [22] [43] of the return for the period just before this one, as you first filed it. If you have filed a supplementary return since, ask your accountant first.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
@@ -4413,6 +4580,10 @@ export default language({
       'other terms: {parties}',
     'vatReturn.changes.what':
       'This version counts invoices that earlier versions left out or put on other lines, so {period} has changed. “Before” is what version {version} would have shown. It isn’t a record of what you filed.',
+    'vatReturn.changes.recorded':
+      'You recorded this return as filed, with {filed40} in [40] and {filed43} in [43]. Pacioli has {now40} and {now43} now. It counts invoices that earlier versions left out or put on other lines, and that can be why:',
+    'vatReturn.changes.compare':
+      'Compare these invoices with the return you filed, and ask your accountant soon what has to be corrected, before the tax office announces an inspection.',
     'vatReturn.changes.filedOrNot':
       'If this return isn’t filed yet, use the new figures. If you filed it, compare them with the return you filed: if you added these invoices by hand then, there may be nothing left to correct.',
     'vatReturn.changes.tooLittle':
@@ -7271,6 +7442,8 @@ export default language({
       'The owner’s approver key decides as {name} (as the owner set it), not as {given}. Decide as {name}, or as a Delegate; another person decides with their own approver sign-in. Nothing was decided.',
     'credentials.refused.viewerTokenInvalid':
       'This viewer sign-in was revoked or isn’t known: ask the owner for a new one.',
+    'credentials.refused.notConfirmed':
+      'The owner hasn’t confirmed yet that this sign-in is yours. Until then nothing opens here. Keep this page open: it goes on by itself once they have.',
     'credentials.refused.signInUnverified':
       'This sign-in doesn’t count any more: the owner’s key hasn’t signed it. That is so for one made before version 0.4.55, after the owner’s key was replaced, or after the company file was changed. Nothing was read or decided. Ask the owner for a new sign-in.',
     'credentials.refused.approverTokenInvalid':
@@ -7757,6 +7930,10 @@ export default language({
       'First set the address of the approval pages below. Then you add your first passkey there.',
     'passkeys.do.title':
       'What passkeys stop, and what they don’t',
+    'passkeys.passwordApprovers.one':
+      '{names} approves with a password. Once passkeys are on, this version of Pacioli can’t confirm that: their browser waits, they can neither read nor approve, and what they approved posts nothing until you end that browser on Users. Give them a long key before you add the first passkey.',
+    'passkeys.passwordApprovers.other':
+      '{names} approve with a password. Once passkeys are on, this version of Pacioli can’t confirm that: their browsers wait, they can neither read nor approve, and what they approved posts nothing until you end those browsers on Users. Give them long keys before you add the first passkey.',
     'passkeys.do.stops':
       'They stop an agent or a program that has your key: it can’t approve what a rule covers with a passkey, nor loosen the approval settings.',
     'passkeys.address.title':
@@ -9471,6 +9648,11 @@ export default language({
       'If the rate on the day of {payments} was about {needed}, and not {invoice}, nothing is too much.',
     'close.paidTwice.next':
       'Check your bank statement, or ask the other side. If it was paid twice, agree whether the money comes back or counts for another invoice, and show this to your accountant. Pacioli changes nothing by itself.',
+    'close.ratesOfOne.title': 'Invoices and bills in another currency at an exchange rate of 1: {count}. It stops nothing here.',
+    'close.ratesOfOne.owed': '{name} of {date}, {party}: {total}, in the books as {books}. {owed} is open.',
+    'close.ratesOfOne.settled': '{name} of {date}, {party}: {total}, in the books as {books}. Nothing is open.',
+    'close.ratesOfOne.right': 'A rate of 1 is right only if the two currencies always have the same value, such as Brunei and Singapore dollars. Then there is nothing to do.',
+    'close.ratesOfOne.next': 'Otherwise the amount in the other currency is wrong. Show your accountant before you cancel it, before you pay or collect it, and before the rates at the year’s end are entered. What is owed is on the supplier’s own invoice, or in what you agreed with the customer.',
     'close.heldVat.title': 'Invoices whose payments moved, or may have moved, the wrong amount of {tax} that waits for payment: {count}. It stops nothing here.',
     'close.heldVat.group.paid': 'Paid in full',
     'close.heldVat.group.open': 'The last payment puts these right',
@@ -9480,8 +9662,8 @@ export default language({
     'close.heldVat.vat': 'VAT',
     'close.heldVat.tax': 'tax',
     'close.heldVat.row': '{invoice}: its payments and entries moved {moved} of {tax} from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
-    'close.heldVat.tooMuch': 'Together, {amount} too much was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each line of this list, linked to its invoice: Pacioli doesn’t recognise one for several lines. Your agent can draft them, and you can approve them together.',
-    'close.heldVat.tooLittle': 'Together, {amount} too little was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each line of this list, linked to its invoice: Pacioli doesn’t recognise one for several lines. Your agent can draft them, and you can approve them together.',
+    'close.heldVat.tooMuch': 'Together, {amount} too much was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each amount in this list, linked to its invoice: Pacioli doesn’t recognise one for several amounts. Your agent can draft them, and you can approve them together.',
+    'close.heldVat.tooLittle': 'Together, {amount} too little was moved from {held} to {account}, for {count} invoices. If entries are needed, make one for each amount in this list, linked to its invoice: Pacioli doesn’t recognise one for several amounts. Your agent can draft them, and you can approve them together.',
     'close.heldVat.filed': 'Has a tax return already been filed with one of these payments? Then ask your accountant before you change anything.',
     'close.heldVat.first': 'If an entry was made for this already without a link to the invoice, cancel that entry first. If its month is locked, your accountant reverses it with a new entry, also without a link.',
     'close.heldVat.again': 'Then cancel the invoice’s last payment, or the entry that settled it, and enter it again with the same date and amount.',
@@ -9490,6 +9672,16 @@ export default language({
     'close.heldVat.open': '{invoice} isn’t paid in full yet, but its payments moved {moved} of {tax} from {held} to {account}. The whole tax is {right}. The last payment takes {amount} back by itself. Has a return been filed with it already, or will you file one before that payment? Then show this to your accountant.',
     'close.heldVat.unknown': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved from {held} to {account}. Ask your accountant to compare it with the invoice. Don’t cancel a payment before that.',
     'close.heldVat.unknownNote': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved from {held} to {account}. Ask your accountant to compare it with the invoice and its credit note. Don’t cancel a payment before that.',
+    'close.heldVat.rows': '{invoice}: its payments and entries moved the wrong amount of {tax}:',
+    'close.heldVat.rowsPart': '{moved} from {held} to {account}, but {right} is right. The entry, if one is needed: {amount}, debit {debit}, credit {credit}.',
+    'close.heldVat.rowsAsk': 'If entries are needed, make one for each of these amounts, linked to this invoice.',
+    'close.heldVat.opens': '{invoice} isn’t paid in full yet, but its payments moved too much {tax}:',
+    'close.heldVat.opensPart': '{moved} was moved from {held} to {account}, but the whole tax is {right}. The last payment takes {amount} back by itself.',
+    'close.heldVat.opensAsk': 'Has a return been filed with it already, or will you file one before that payment? Then show this to your accountant.',
+    'close.heldVat.unknowns': 'Pacioli can’t tell how much {tax} the payments of {invoice} should have moved:',
+    'close.heldVat.unknownsPart': 'From {held} to {account}.',
+    'close.heldVat.unknownsAsk': 'Ask your accountant to compare it with the invoice. Don’t cancel a payment before that.',
+    'close.heldVat.unknownsAskNote': 'Ask your accountant to compare it with the invoice and its credit note. Don’t cancel a payment before that.',
     'wrongAmounts.title': "Goods whose bill has VAT or a discount in the wrong place in the books, or that Pacioli can't check: {count}. It stops nothing here.",
     'close.noSchedule': 'Accounts with a balance paid or received in advance and no schedule: {count}. You can still close the month.',
     'close.noScheduleLink': 'See the accounts',
@@ -11847,8 +12039,15 @@ export default language({
       'These rates leave invoices out',
     'foreignPaidBefore.leftOut.line':
       '{invoice}: {payments}, which Frappe Books recorded, is dated after these rates. About {left} was open on their day, and {bookValue} is in the books for it.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} was posted at an exchange rate of 1: the books have {owed} open for it, each as 1 {books}. That is right only if the two always have the same value. Otherwise the amount in {currency} is wrong, and rates leave it out.',
+    'foreignPaidBefore.booked.gain':
+      'The rates of {dates} have booked {amount} of gain on it.',
+    'foreignPaidBefore.booked.loss':
+      'The rates of {dates} have booked {amount} of loss on it.',
     'foreignPaidBefore.leftOut.next':
       'Show this to your accountant before you close the year.',
+    'foreignPaidBefore.closeAtOne': 'Show your accountant.',
     'foreignPaidBefore.close':
       'Rates leave it out. Show your accountant.',
     'foreignPaidBefore.first.title':
@@ -11891,7 +12090,7 @@ export default language({
     'foreignPaidBefore.first.mixed':
       'Compare the dates of the payments: it can belong in more than one year.',
     'foreignPaidBefore.byHand.none':
-      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: one on another account or without a party isn’t found.',
+      'If your accountant booked a gain or loss for these invoices by hand, rates count it twice. Pacioli found no such entry, but it can’t tell for sure: one on another account, without a party or in one entry with a payment isn’t found.',
     'foreignPaidBefore.byHand.before':
       '{entry} of {date} can be a gain or loss booked by hand for {invoices}. If it is, have it taken back first, with what moved it on to income or expense, on the day after it or on the first open day before these rates: else it counts twice.',
     'foreignPaidBefore.byHand.sameDay':
@@ -13137,6 +13336,20 @@ export default language({
       'An entry of {open} without a customer is on {account} since {date} ({entry}). Was it for this invoice? If so, show it to your accountant.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'An entry of {open} without a supplier is on {account} since {date} ({entry}). Was it for this bill? If so, show it to your accountant.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} waits with {amount} and settles this invoice once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} waits with {amount} and settles this bill once it is posted. Don’t enter that money again. If {draft} isn’t right, reject it if it waits for your approval, then ask your agent to discard it.',
+    'openAmounts.notForIt.SalesInvoice': 'It isn’t for this invoice',
+    'openAmounts.notForIt.PurchaseInvoice': 'It isn’t for this bill',
+    'openAmounts.draft.rejected':
+      '{draft} of {amount} was rejected, but is still there. Ask your agent to discard it.',
+    'openAmounts.draft.answer':
+      '{draft} waits with {amount}, but doesn’t fit your answer. If your answer is right, reject the draft if it waits for your approval, then ask your agent to discard it. If the draft is right, take your answer back.',
+    'openAmounts.draft.writeOff':
+      '{draft} waits and lets {amount} go. Answer here first: only then do you know whether it is right.',
+    'openAmounts.draft.second':
+      '{draft} waits with {amount} too. Only one of them can be right: reject the other if it waits for your approval, then ask your agent to discard it.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} waits with {amount}. If that is what really came in, leave it as it is. If it was another amount, or nothing has come in yet, ask your agent to draft it again.',
     'openAmounts.waiting.PurchaseInvoice':

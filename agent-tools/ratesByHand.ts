@@ -4,8 +4,10 @@
  * hand. Rates that name such an invoice for the first time would count it
  * twice. This finds the entries that can be one, for a person to look at: a
  * line on the invoice's own account and party (or an entry linked to the
- * invoice), since its date, whose other side is only income, expense or an
- * account of exchange gains and losses.
+ * invoice), since its date, against income, expense or an account of exchange
+ * gains and losses. Accountants book the whole year end in one entry, so it can
+ * also have lines on the bank, on loans and on other parties, unless it looks
+ * like a payment.
  *
  * Judged by the day of the rates (finance-architect, 28 December 2026):
  * - taken back on or before that day: nothing to say;
@@ -16,6 +18,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { companyCurrency } from './helpers';
 import { dateToISO } from './money';
 
 type Row = Record<string, unknown>;
@@ -46,10 +49,33 @@ interface Candidate {
 const at = (account: unknown, party: unknown) =>
   `${String(account)}\u0000${String(party ?? '')}`;
 
-/** Whether `b` is the opposite of `a` on every account and party. */
-const takesBack = (a: Candidate, b: Candidate) =>
-  a.moves.size === b.moves.size &&
-  [...a.moves].every(([key, sum]) => b.moves.get(key)?.eq(sum.neg()));
+/**
+ * What takes back each line of each entry: per account and party the next
+ * entry with the opposite, each used once; so a gain booked again for the next
+ * year isn't paired with the first, and one entry can take back several.
+ */
+function pairs(all: Candidate[]) {
+  const backOf = new Map<Candidate, Map<string, Candidate>>();
+  const backs = new Map<Candidate, Set<string>>();
+  for (const one of all) {
+    backOf.set(one, new Map());
+    backs.set(one, new Set());
+  }
+  all.forEach((one, n) => {
+    for (const [key, sum] of one.moves) {
+      if (sum.isZero() || backs.get(one)!.has(key)) continue;
+      const back = all
+        .slice(n + 1)
+        .find(
+          (x) => !backs.get(x)!.has(key) && x.moves.get(key)?.eq(sum.neg())
+        );
+      if (!back) continue;
+      backOf.get(one)!.set(key, back);
+      backs.get(back)!.add(key);
+    }
+  });
+  return { backOf, backs };
+}
 
 export async function ratesByHand(
   fyo: Fyo,
@@ -73,37 +99,35 @@ export async function ratesByHand(
   }
   const all = await candidates(fyo, new Set(known.map((i) => i.key)));
 
-  // Each entry takes back one, the next one that does; so a gain booked again
-  // for the next year isn't paired with the first.
-  const backOf = new Map<Candidate, Candidate>();
-  const used = new Set<Candidate>();
-  for (const one of all) {
-    if (used.has(one)) continue;
-    const back = all.find(
-      (x) =>
-        x !== one && !used.has(x) && x.date >= one.date && takesBack(one, x)
-    );
-    if (!back) continue;
-    backOf.set(one, back);
-    used.add(one);
-    used.add(back);
-  }
-  const backs = new Set(backOf.values());
-
+  const { backOf, backs } = pairs(all);
   const found: RateByHand[] = [];
   for (const one of all) {
-    if (one.date > date || backs.has(one)) continue;
-    const back = backOf.get(one);
-    if (back && back.date <= date) continue;
+    if (one.date > date) continue;
     const linked = known.filter((i) =>
       one.linked.some((l) => l.schemaName === i.schemaName && l.name === i.name)
     );
     // Linked to other invoices only: it is about those.
     if (!linked.length && one.linked.length) continue;
-    const of = linked.length
-      ? linked
-      : known.filter((i) => one.moves.has(i.key) && i.date <= one.date);
+    // Only what is not taken back by the day of the rates, nor takes back.
+    const takenBack: Candidate[] = [];
+    const of = (
+      linked.length ? linked : known.filter((i) => i.date <= one.date)
+    ).filter((i) => {
+      const moved = [...one.moves].filter(([, sum]) => !sum.isZero());
+      const own = moved.filter(([key]) => key === i.key);
+      if (!own.length && !linked.length) return false;
+      const open = (own.length ? own : moved).filter(([key]) => {
+        const back = backOf.get(one)!.get(key);
+        return !backs.get(one)!.has(key) && !(back && back.date <= date);
+      });
+      for (const [key] of open) {
+        const back = backOf.get(one)!.get(key);
+        if (back) takenBack.push(back);
+      }
+      return open.length > 0;
+    });
     if (!of.length) continue;
+    const [back] = takenBack;
     found.push({
       name: one.name,
       date: one.date,
@@ -120,10 +144,12 @@ export async function ratesByHand(
 
 /**
  * The posted entries, by date, that can be a rate booked by hand: they move
- * one of these accounts and parties, and income or expense, and nothing else.
+ * one of these accounts and parties, and income or expense, and else only what
+ * year-end rates move too.
  */
 async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
   const accounts = new Set([...keys].map((key) => key.split('\u0000')[0]));
+  const others = await otherAccounts(fyo);
   const touching = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: ['parent', 'account', 'party', 'referenceName', 'heldTaxOf'],
     filters: { account: ['in', [...accounts]] },
@@ -143,7 +169,10 @@ async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
     filters: { name: ['in', parents], submitted: true, cancelled: false },
   })) as Row[];
   const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-    fields: ['parent', 'account', 'party', 'debit', 'credit', 'referenceName'],
+    fields: [
+      ...['parent', 'account', 'party', 'debit', 'credit', 'referenceName'],
+      ...['foreignDebit', 'foreignCredit'],
+    ],
     filters: { parent: ['in', parents] },
   })) as Row[];
   const links = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryLink, {
@@ -186,13 +215,17 @@ async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
     let fits = true;
     let result = false;
     let onExchange = false;
-    for (const l of lines.filter((x) => x.parent === entry.name)) {
+    const own = lines.filter((x) => x.parent === entry.name);
+    for (const l of own) {
       if (exchange.has(String(l.account)) || results.has(String(l.account))) {
         result = true;
         if (exchange.has(String(l.account))) onExchange = true;
         continue;
       }
-      if (l.referenceName || !accounts.has(String(l.account))) {
+      if (
+        l.referenceName ||
+        !(accounts.has(String(l.account)) || others.has(String(l.account)))
+      ) {
         fits = false;
         break;
       }
@@ -202,6 +235,7 @@ async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
     }
     if (!fits || !result || [...moves.values()].every((m) => m.isZero()))
       continue;
+    if (isPayment(fyo, own, moves, others)) continue;
     out.push({
       name: String(entry.name),
       date: dateToISO(entry.date) ?? '',
@@ -211,4 +245,46 @@ async function candidates(fyo: Fyo, keys: Set<string>): Promise<Candidate[]> {
     });
   }
   return out.sort((a, b) => (a.date + a.name < b.date + b.name ? -1 : 1));
+}
+
+/**
+ * What year-end rates move besides an invoice: money, debts and loans, by
+ * name; `true` for money.
+ */
+async function otherAccounts(fyo: Fyo): Promise<Map<string, boolean>> {
+  const base = companyCurrency(fyo);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountType', 'currency', 'rootType'],
+    filters: { isGroup: false },
+  })) as Row[];
+  const out = new Map<string, boolean>();
+  for (const { name, accountType, currency, rootType } of rows) {
+    const isParty = /^(Receivable|Payable)$/.test(String(accountType));
+    const isMoney = /^(Bank|Cash)$/.test(String(accountType));
+    if (isParty || isMoney || (currency && currency !== base))
+      out.set(String(name), !isParty && (isMoney || rootType === 'Asset'));
+  }
+  return out;
+}
+
+/**
+ * Whether an entry with a line on money is a payment, with its exchange
+ * difference or a fee: an amount in the other currency moves, or what the bank
+ * gets and what the parties owe less are the same but for a small rest. Rates
+ * move each by its own difference.
+ */
+function isPayment(
+  fyo: Fyo,
+  lines: Row[],
+  moves: Map<string, Money>,
+  others: Map<string, boolean>
+): boolean {
+  if (!lines.some((l) => others.get(String(l.account)))) return false;
+  if (lines.some((l) => Number(l.foreignDebit) || Number(l.foreignCredit)))
+    return true;
+  let [money, rest] = [fyo.pesa(0), fyo.pesa(0)];
+  for (const [key, move] of moves)
+    if (others.get(key.split('\u0000')[0])) money = money.add(move);
+    else rest = rest.add(move);
+  return !rest.isZero() && money.add(rest).abs().mul(5).lte(rest.abs());
 }

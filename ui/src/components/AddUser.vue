@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * Issue 414: a new viewer or cashier: who, and what they do. The server makes
- * the passphrase, and the page shows it once (PassphraseOnce). An approver
- * still gets a key of their own: said here, with the way there, before
- * anything is filled in. So is that a RealTimeX cloud address lets neither a
- * viewer nor a cashier through.
+ * Issue 414: a new viewer, cashier or (U3) approver: who, and what they do.
+ * The server makes the passphrase, and the page shows it once
+ * (PassphraseOnce). An approver approves at this computer until they have a
+ * passkey or a long key, and the owner confirms their first sign-in: said
+ * before anything is filled in, with the way to a key of their own. So is
+ * that a RealTimeX cloud address lets nobody through with a password.
  */
 import { computed, ref } from 'vue';
 import { isCloudHost } from '../lib/cloudHost';
@@ -51,7 +52,7 @@ const nameError = computed(() => {
 const isCloud = computed(() => isCloudHost(props.hostname));
 
 async function add() {
-  if (busy.value || role.value === 'approver') return;
+  if (busy.value) return;
   tried.value = true;
   isTaken.value = waits.value = false;
   error.value = '';
@@ -119,7 +120,7 @@ async function add() {
         >
       </template>
     </Notice>
-    <template v-else>
+    <div class="space-y-4">
       <Notice v-if="isCloud" level="attention" data-test="users-cloud">{{
         t('users.cloud')
       }}</Notice>
@@ -156,6 +157,6 @@ async function add() {
       <Button type="submit" :loading="busy" data-test="users-add-send">{{
         t(`users.add.send.${role}`)
       }}</Button>
-    </template>
+    </div>
   </form>
 </template>

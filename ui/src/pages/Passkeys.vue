@@ -30,7 +30,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { when } from '../lib/format';
 import { errorWords } from '../lib/pageState';
 import { waitingChangeOf } from '../lib/passkeyWords';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { waitingWhat } from '../lib/waitingWords';
@@ -47,6 +47,17 @@ const troubles = computed(() =>
   state.value ? passkeyTroubles(t, state.value) : []
 );
 const isNew = computed(() => state.value && newPasskeys(state.value).length);
+/**
+ * Issue 414 (339177b3's S2-2, Lead): said before passkeys are on. This version
+ * can't confirm an approver's password then: they wait, and decide nothing.
+ */
+const people = useLoad(() => api.users(token()));
+onMounted(() => people.load().catch(() => undefined));
+const withPassword = computed(() =>
+  (people.data.value?.users ?? [])
+    .filter((u) => u.kind === 'approver' && u.password !== 'none')
+    .map((u) => u.name)
+);
 
 const notice = ref('');
 const error = ref('');
@@ -221,6 +232,17 @@ async function copyCertificate() {
         </SettingsGroup>
 
         <SettingsGroup id-base="passkeys-do" :title="t('passkeys.do.title')">
+          <Notice
+            v-if="withPassword.length && !state.passkeys.length"
+            level="attention"
+            class="m-4 sm:m-6"
+            data-test="passkeys-password-approvers"
+            >{{
+              tn('passkeys.passwordApprovers', withPassword.length, {
+                names: withPassword.join(', '),
+              })
+            }}</Notice
+          >
           <ul class="list-disc space-y-1 p-4 pl-8 text-sm sm:p-6 sm:pl-10">
             <li>{{ t('passkeys.do.stops') }}</li>
             <li>{{ t('device.first.limit') }}</li>

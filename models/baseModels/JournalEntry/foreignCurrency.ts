@@ -63,6 +63,7 @@ import {
   cancelledOldPayments,
   leftBesideOldPayments,
   oldForeignPayments,
+  revaluationsOf,
 } from 'models/baseModels/Invoice/oldForeignPayments';
 import {
   atStoredRate,
@@ -1547,8 +1548,12 @@ interface OldPaidInvoice {
   name: string;
   party: string;
   currency: string;
-  /** Those payments, by name. */
+  /** Those payments, by name; none for `atOne`. */
   payments: string[];
+  /** Left out for its rate of 1 (invoicesAtRateOne), whatever paid it. */
+  atOne?: true;
+  /** For `atOne`: what rates posted before booked on it, a gain positive. */
+  booked?: { dates: string[]; gain: string };
   /** About what is still owed at the date, in its currency; 0 when paid. */
   owed: string;
 }
@@ -1692,7 +1697,7 @@ export interface RevaluationBasis {
   invoices?: boolean;
   /**
    * Issue 432: its invoices have payments that Frappe Books recorded, and it
-   * counts them. Rates from before v0.4.80 don't have this.
+   * counts them. Rates from before v0.4.82 don't have this.
    */
   oldPayments?: true;
 }
@@ -1853,20 +1858,24 @@ async function openForeignInvoices(
   date: string,
   base: string
 ): Promise<
-  { schemaName: string; name: string; party: string; account: string }[]
-> {
-  const out: {
+  {
     schemaName: string;
     name: string;
     party: string;
     account: string;
-  }[] = [];
+    atOne: boolean;
+  }[]
+> {
+  const out: Awaited<ReturnType<typeof openForeignInvoices>> = [];
   for (const schemaName of [
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ]) {
     const rows = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'party', 'account', 'currency', 'date', 'returnAgainst'],
+      fields: [
+        ...['name', 'party', 'account', 'currency', 'date', 'returnAgainst'],
+        'exchangeRate',
+      ],
       filters: { submitted: true, cancelled: false },
     })) as Record<string, unknown>[];
     for (const r of rows) {
@@ -1885,6 +1894,7 @@ async function openForeignInvoices(
         name: String(r.name),
         party: String(r.party),
         account: String(r.account),
+        atOne: Number(r.exchangeRate) === 1,
       });
     }
   }
@@ -1919,18 +1929,26 @@ async function revaluationsDated(
   fyo: Fyo,
   date: string
 ): Promise<{ name: string; basis: RevaluationBasis }[]> {
+  return (await postedRevaluations(fyo)).filter(({ day }) => day === date);
+}
+
+/** The posted revaluations, with their day and what each was built from. */
+async function postedRevaluations(
+  fyo: Fyo
+): Promise<{ name: string; day: string; basis: RevaluationBasis }[]> {
   const entries = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
     fields: ['name', 'date', 'revaluationBasis'],
     filters: { submitted: true, cancelled: false },
   })) as { name: string; date: unknown; revaluationBasis?: string }[];
-  const out: { name: string; basis: RevaluationBasis }[] = [];
+  const out: Awaited<ReturnType<typeof postedRevaluations>> = [];
   for (const e of entries) {
-    if (!e.revaluationBasis || storedCalendarDate(e.date as string) !== date) {
+    if (!e.revaluationBasis) {
       continue;
     }
     try {
       out.push({
         name: e.name,
+        day: storedCalendarDate(e.date as string) ?? '',
         basis: JSON.parse(e.revaluationBasis) as RevaluationBasis,
       });
     } catch {
@@ -2089,7 +2107,9 @@ export async function foreignInvoicesNotRevalued(
     }
   }
 
-  const old = await oldPaidInvoices(fyo, date);
+  // One that the last rates counted, as theirs was about 1 too, is as others.
+  const last = revaluations[revaluations.length - 1]?.basis?.rates;
+  const old = await notAsOthers(fyo, { date, rates: last });
   const out: UnrevaluedInvoice[] = [];
   const add = (
     { schemaName, name, party, currency, owed }: OldPaidInvoice,
@@ -2098,9 +2118,14 @@ export async function foreignInvoicesNotRevalued(
   for (const { leftOut, first, counted, position } of old.values()) {
     if (leftOut) add(leftOut, { leftOut });
     else if (first) add(first, { first });
-    // Rates that count these payments have a line for it, if there was one to
-    // make; one of this day is enough.
-    else if (counted && !counted.includes(date) && !position.foreign.isZero())
+    // Rates of this day that count these payments are enough, also without a
+    // line for it, as there was nothing to change.
+    else if (
+      counted &&
+      position &&
+      !counted.includes(date) &&
+      !position.foreign.isZero()
+    )
       add(oldPaid(position.invoice, position), {});
   }
   for (const invoice of await openForeignInvoices(fyo, date, base)) {
@@ -2219,13 +2244,76 @@ async function ratesOn(
     .sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
+interface PostedRates {
+  day: string;
+  /** When they were posted. */
+  at: string;
+  basis: RevaluationBasis;
+}
+
+/** The posted rates with invoices, of every day up to `date`. */
+async function invoiceRates(fyo: Fyo, date: string): Promise<PostedRates[]> {
+  const out: PostedRates[] = [];
+  for (const { name, day, basis } of await postedRevaluations(fyo)) {
+    if (!basis?.invoices || day > date) continue;
+    out.push({ day, basis, at: (await postedAt(fyo, name)) ?? '' });
+  }
+  return out;
+}
+
+/**
+ * The days of rates that counted an invoice by its old payments but had no
+ * line for it, as it stood at that rate already: posted after it, of a day
+ * when none of its old payments was still to come. At a rate of 1 it was left
+ * out, unless theirs was about 1 too.
+ */
+async function countedWithoutLine(
+  fyo: Fyo,
+  invoice: Listed & { atOne: boolean },
+  { position, days }: { position: InvoicePosition; days: string[] },
+  rates: PostedRates[]
+): Promise<string[]> {
+  const { schemaName, name, atOne } = invoice;
+  const posted = await postedAt(fyo, name);
+  if (!posted) return [];
+  const [row] = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['date'],
+    filters: { name },
+  })) as { date: unknown }[];
+  const from = [storedCalendarDate(row.date as string) ?? '', ...days].sort();
+  const side =
+    schemaName === ModelNameEnum.SalesInvoice ? 'receivable' : 'payable';
+  return rates
+    .filter(
+      ({ day, at, basis }) =>
+        basis.oldPayments &&
+        day >= from[from.length - 1] &&
+        at >= posted &&
+        (!atOne || isAboutOne(rateFor(basis.rates?.[position.currency], side)))
+    )
+    .map(({ day }) => day);
+}
+
+/** When the last of these documents was cancelled: its last ledger rows. */
+async function lastWritten(fyo: Fyo, names: string[]): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['created'],
+    filters: { referenceName: ['in', names] } as never,
+  })) as { created?: unknown }[];
+  const times = rows
+    .map((r) => (r.created ? new Date(String(r.created)).toISOString() : ''))
+    .sort();
+  return times[times.length - 1] ?? '';
+}
+
 interface OldPaidAt {
-  position: InvoicePosition & { invoice: Listed };
+  /** Absent for one at a rate of 1. */
+  position?: InvoicePosition & { invoice: Listed };
   /** Rates of the day don't count it. */
   leftOut?: LeftOutInvoice;
   /** Else, while no rates have counted it with its old payments. */
   first?: FirstInRates;
-  /** The days of those that have. */
+  /** The days of those that have, also of those with nothing to change. */
   counted?: string[];
 }
 
@@ -2240,6 +2328,7 @@ async function oldPaidInvoices(
 ): Promise<Map<string, OldPaidAt>> {
   const found = new Map<string, OldPaidAt>();
   const decimals = currencyDecimals(companyCurrency(fyo));
+  let posted: PostedRates[] | undefined;
   for (const invoice of await openForeignInvoices(
     fyo,
     date,
@@ -2263,8 +2352,15 @@ async function oldPaidInvoices(
     if (!at) continue;
     const position = { ...at, invoice };
     const key = `${schemaName}:${name}`;
+    posted ??= await invoiceRates(fyo, date);
     if (!old) {
-      if (!at.foreign.isZero() && !(await ratesOn(fyo, invoice, date)).length)
+      const since = await lastWritten(fyo, cancelled);
+      // Rates posted after it was cancelled had it like any other.
+      if (
+        !at.foreign.isZero() &&
+        !(await ratesOn(fyo, invoice, date)).length &&
+        !(since && posted.some((x) => x.at > since))
+      )
         found.set(key, {
           position,
           first: {
@@ -2291,7 +2387,15 @@ async function oldPaidInvoices(
     }
 
     const rates = await ratesOn(fyo, invoice, date);
-    const counted = rates.filter((x) => x.oldPayments).map(({ day }) => day);
+    const counted = [
+      ...rates.filter((x) => x.oldPayments).map(({ day }) => day),
+      ...(await countedWithoutLine(
+        fyo,
+        invoice,
+        { position: at, days: old.days },
+        posted
+      )),
+    ];
     const nothing =
       at.foreign.isZero() &&
       (await restOfPaid(fyo, invoice, at, date)).isZero();
@@ -2335,6 +2439,84 @@ export async function oldPaidInRates(
 ): Promise<{ leftOut: LeftOutInvoice[]; first: FirstInRates[] }> {
   const { leftOut, first } = await buildRevaluation(fyo, input);
   return { leftOut, first };
+}
+
+/** Within 5 percent of 1, as two currencies of the same value are. */
+const isAboutOne = (rate: string | number | undefined) =>
+  rate !== undefined && Math.abs(Number(rate) - 1) < 0.0501;
+
+/**
+ * The open invoices in another currency that were posted at a rate of 1, so
+ * what they owe in it is probably the amount in the books: up to v0.4.78 a
+ * bill from a goods receipt was drafted so. Year-end rates would book a gain
+ * or loss of nearly the whole rate from it. Not those whose rate now is about
+ * 1 too: some currencies do have the same value.
+ */
+export async function invoicesAtRateOne(
+  fyo: Fyo,
+  { date, rates }: { date: string; rates?: RevaluationInput['rates'] }
+): Promise<LeftOutInvoice[]> {
+  const base = companyCurrency(fyo);
+  const decimals = currencyDecimals(base);
+  const out: LeftOutInvoice[] = [];
+  for (const invoice of await openForeignInvoices(fyo, date, base)) {
+    if (!invoice.atOne) continue;
+    const { schemaName, name, party } = invoice;
+    const position = await foreignInvoicePosition(
+      fyo,
+      schemaName,
+      name,
+      undefined,
+      [],
+      date
+    );
+    if (!position) continue;
+    const sales = schemaName === ModelNameEnum.SalesInvoice;
+    const side = sales ? 'receivable' : 'payable';
+    if (isAboutOne(rateFor(rates?.[position.currency], side))) continue;
+    const { foreign, base: book } =
+      (await leftBesideOldPayments(fyo, schemaName, name, position, date)) ??
+      position;
+    if (foreign.isZero()) continue;
+    // At a rate of 1 both amounts are the same; the rest came from rates.
+    const booked = roundHalfAwayFromZero(book.sub(foreign), decimals);
+    out.push({
+      schemaName,
+      name,
+      party,
+      currency: position.currency,
+      payments: [],
+      atOne: true,
+      owed: foreign.round(currencyDecimals(position.currency)),
+      bookValue: book.round(decimals),
+      ...(booked.isZero()
+        ? {}
+        : {
+            booked: {
+              dates: await revaluationsOf(fyo, schemaName, name, date),
+              gain: (sales ? booked : booked.neg()).round(decimals),
+            },
+          }),
+    });
+  }
+  return out;
+}
+
+/**
+ * The invoices that rates don't take like the others: those posted at a rate
+ * of 1, and those with old payments. A rate of 1 goes first: what is left
+ * beside an old payment is worked out at the invoice's own rate.
+ */
+async function notAsOthers(
+  fyo: Fyo,
+  input: { date: string; rates?: RevaluationInput['rates'] }
+): Promise<Map<string, OldPaidAt>> {
+  const found = new Map<string, OldPaidAt>();
+  for (const leftOut of await invoicesAtRateOne(fyo, input))
+    found.set(`${leftOut.schemaName}:${leftOut.name}`, { leftOut });
+  for (const [key, one] of await oldPaidInvoices(fyo, input.date))
+    if (!found.has(key)) found.set(key, one);
+  return found;
 }
 
 async function buildRevaluation(
@@ -2471,7 +2653,7 @@ async function buildRevaluation(
   // does not. Signed like an account (debit positive), so the rest is the
   // account revaluation's.
   if (input.invoices) {
-    const old = await oldPaidInvoices(fyo, date);
+    const old = await notAsOthers(fyo, { date, rates: input.rates });
     for (const invoice of await openForeignInvoices(fyo, date, base)) {
       const oldPaidAt = old.get(`${invoice.schemaName}:${invoice.name}`);
       if (oldPaidAt && !oldPaidAt.counted && !oldPaidAt.first) {

@@ -8,6 +8,8 @@
  * - Year-end rates that have the invoice for the first time say so, with what
  *   earlier ones booked and the entries that can be such a line made by hand;
  *   and they leave out one that such a payment settles after their day.
+ * One posted at a rate of 1 is left out too (`atOne`, atRateOneNote): 222,739
+ * đồng drafted as 222,739 dollars would book billions of loss.
  * Read live beside the draft and its approval, for display only: not in what
  * is signed, never a refusal.
  */
@@ -49,12 +51,38 @@ const resultIn = (base: string) => (amount: string) =>
     amount.startsWith('-') ? 'loss' : 'gain'
   }`;
 
+/** One that rates leave out as it was posted at a rate of 1. */
+function atRateOneNote(fyo: Fyo, one: LeftOutInvoice): string {
+  const base = companyCurrency(fyo);
+  const { name, currency, booked } = one;
+  return [
+    `${name} was posted at an exchange rate of 1: the books have ` +
+      `${one.owed} ${currency} open for it, each as 1 ${base}. That is right ` +
+      `only if ${currency} and ${base} always have the same value; then give ` +
+      `1 as the rate of ${currency}. Otherwise its amount in ${currency} is ` +
+      `wrong, and rates leave it out.`,
+    ...(booked
+      ? [
+          `The rates of ${listed(booked.dates)} have booked ` +
+            `${booked.gain.replace('-', '')} ${base} of ` +
+            `${booked.gain.startsWith('-') ? 'loss' : 'gain'} on it.`,
+        ]
+      : []),
+    'Show the accountant before it is paid or cancelled, and before the year ' +
+      'is closed.',
+  ].join(' ');
+}
+
 const leftOutNote = (fyo: Fyo, one: LeftOutInvoice) =>
-  `${one.name} is left out of these rates: ${listed(one.payments)}, that ` +
-  `Frappe Books recorded, is dated after them. About ${one.owed} ` +
-  `${one.currency} was open on their day; its book value is ` +
-  `${one.bookValue} ${companyCurrency(fyo)}. Ask the accountant whether it ` +
-  `needs a line.`;
+  one.atOne
+    ? atRateOneNote(fyo, one)
+    : `${one.name} is left out of these rates: ${listed(one.payments)}, that ` +
+      `Frappe Books recorded, is dated after them. About ${one.owed} ` +
+      `${one.currency} was open on their day; its book value is ` +
+      `${one.bookValue} ${companyCurrency(
+        fyo
+      )}. Ask the accountant whether it ` +
+      `needs a line.`;
 
 /** What a first line does with what earlier rates booked. */
 function firstNote(fyo: Fyo, one: First): string {
@@ -122,8 +150,8 @@ function byHandNote(entries: RateByHand[]): string {
     return (
       'Rates left these invoices out before. If your accountant booked a gain ' +
       'or loss for them by hand, these rates count it twice. Pacioli found no ' +
-      "such entry, but it can't tell for sure: one on another account or " +
-      "without a party isn't found."
+      "such entry, but it can't tell for sure: one on another account, " +
+      "without a party or in one entry with a payment isn't found."
     );
   return [
     ...entries.map(

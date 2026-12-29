@@ -10,6 +10,7 @@
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { foreignInvoicePosition } from 'models/baseModels/Invoice/foreignInvoice';
+import { foreignInvoicesNotRevalued } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -930,7 +931,10 @@ for (const schemaName of [SALE, BILL]) {
       const name = await invoice(schemaName);
       for (const amount of amounts)
         await oldPayment([{ schemaName, name, amount }]);
-      const paidBefore = amounts.reduce((a, b) => a + b, 0);
+      const paidBefore = [...(amounts as readonly number[])].reduce(
+        (a, b) => a + b,
+        0
+      );
       t.deepEqual(
         await left(name),
         [Number(rest), 6416000 - paidBefore, 6416000 - paidBefore],
@@ -1236,6 +1240,65 @@ test('the books of debts in a foreign currency count them too', async (t) => {
     [...year.balance],
     'and each day its balance'
   );
+});
+
+test('rates that change nothing for one count it all the same', async (t) => {
+  const listed = async (date: string) =>
+    (await foreignInvoicesNotRevalued(fyo, date)).filter((x) => !x.leftOut);
+  const make = async (rate: string, date: string) => {
+    const out = await rates(rate, date);
+    await post(ENTRY, out.journalEntry.name);
+    return out;
+  };
+  const line = (out: Any, name: string) =>
+    Number(out.lines.find((l: Any) => l.invoice?.name === name)?.difference);
+
+  // At 26,400 on 15 December already; on 31 December only another one moves.
+  const { name } = await paid(SALE, 1300000);
+  await make('26400', '2027-12-15');
+  t.ok(
+    (await listed('2027-12-31')).some((x) => x.name === name),
+    'no rates of that day yet'
+  );
+  await invoice(SALE);
+  const year = await make('26400', '2027-12-31');
+  t.equal(line(year, name), 0, 'nothing to change for it');
+  t.deepEqual(await listed('2027-12-31'), [], 'and Month end asks no more');
+
+  // The first rates are at the invoice's own rate.
+  const { name: own, by } = await paid(BILL, 1300000);
+  const first = await make('25000', '2028-12-31');
+  t.equal(line(first, own), 0);
+  t.ok(
+    first.first.some((x: Any) => x.name === own),
+    'new in them'
+  );
+  t.deepEqual(await listed('2028-12-31'), []);
+  const next = await rates('25100', '2029-12-31');
+  t.notOk(next.first, 'and not new a year later');
+  await write('discard_draft', {
+    schemaName: ENTRY,
+    name: next.journalEntry.name,
+  });
+
+  // Its payment is cancelled after them: new again, until the next rates.
+  const { approval } = await write('request_approval', {
+    ...{ schemaName: 'Payment', name: by, action: 'cancel' },
+  });
+  const yes = { ...REJECT, decision: 'approve' as const, reason: 'undo' };
+  await decideApproval(fyo, approval.id, yes, TOKEN);
+  await write('cancel_document', { schemaName: 'Payment', name: by });
+  const [again] = await listed('2028-12-31');
+  t.deepEqual([again.name, again.first?.cancelled], [own, true]);
+  // One more that these rates move, as nothing else changes.
+  const more = await write('create_draft_sales_invoice', {
+    ...{ party: 'Harbor Imports', date: '2028-12-20', exchangeRate: '26000' },
+    receivableAccount: acc('131'),
+    items: [{ item: 'Service', quantity: 1, rate: '100', tax: null }],
+  });
+  await post(SALE, more.name);
+  await make('25000', '2028-12-31');
+  t.deepEqual(await listed('2028-12-31'), []);
 });
 
 test('close', async (t) => {

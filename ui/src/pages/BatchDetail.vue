@@ -341,6 +341,7 @@ const stopShown = computed(() => {
     unbalanced: Boolean(issue.value),
     unbalancedDocs: warnings.value.size > 0,
     lapsed: Boolean(b.lapsed),
+    waitsForOwner: !b.lapsed && Boolean(b.waitsForOwner),
     superseded: superseded.value,
     // r29: not on a superseded batch: it was asked again already.
     changed:
@@ -1054,6 +1055,19 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :till-session="tillSectionOf(batch.summary)?.session ?? null"
               batch
             />
+            <!-- Issue 414 (339177b3's S3-3): whom it waits for, and how. -->
+            <p
+              v-else-if="r === 'waitsForOwner' && batch.waitsForOwner"
+              data-test="waits-for-owner"
+              :data-why="batch.waitsForOwner.why"
+            >
+              {{
+                t(`approval.waitsForOwner.${batch.waitsForOwner.why}`, {
+                  approver:
+                    batch.waitsForOwner.approver ?? t('approval.anApprover'),
+                })
+              }}
+            </p>
             <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
             <div v-else-if="r === 'superseded'" data-test="superseded">
               {{ t('batch.superseded') }}

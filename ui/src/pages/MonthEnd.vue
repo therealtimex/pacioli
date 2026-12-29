@@ -27,6 +27,7 @@ import StockOffValueNotice from '../components/StockOffValueNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import ForeignPaidTwiceNotice from '../components/ForeignPaidTwiceNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
+import RatesOfOneNotice from '../components/RatesOfOneNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
@@ -832,6 +833,11 @@ const owner = computed(hasOwnerMenu);
               <ForeignPaidTwiceNotice
                 v-if="check.data.value.foreignPaidTwice"
                 :list="check.data.value.foreignPaidTwice"
+              />
+              <RatesOfOneNotice
+                v-if="check.data.value.ratesOfOne"
+                :list="check.data.value.ratesOfOne"
+                :currency="check.data.value.currency"
               />
               <!-- Issue 186: apart from ready, and it stops nothing. -->
               <Notice

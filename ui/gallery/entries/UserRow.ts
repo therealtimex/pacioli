@@ -10,6 +10,8 @@ import {
   CHANGED,
   IN,
   KEY_ONLY,
+  LATE_APPROVER,
+  PASSKEYS_APPROVER,
   UNSIGNED,
   WAITS,
 } from '../sample/users';
@@ -64,6 +66,19 @@ export default defineEntry({
       kind: 'other',
       label: 'Changed in the company file: removing comes first',
       render: row(CHANGED, { cashier: CASHIER_ROWS.changed }),
+    },
+    {
+      id: 'passkeys',
+      kind: 'other',
+      label:
+        'An approver from before passkeys: waits; what was approved, also where they signed out',
+      render: row(PASSKEYS_APPROVER),
+    },
+    {
+      id: 'tap-late',
+      kind: 'other',
+      label: 'An approver nobody confirmed in a day: a new passphrase',
+      render: row(LATE_APPROVER),
     },
     {
       id: 'disabled',

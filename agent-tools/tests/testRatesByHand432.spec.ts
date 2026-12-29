@@ -75,6 +75,22 @@ test('setup: one invoice in USD for each party', async (t) => {
   t.equal(Object.keys(invoices).length, 3);
 });
 
+type Side = [string, 'debit' | 'credit', number];
+/** An entry of any lines, each on `account` or `account party`. */
+async function many(date: string, lines: Side[]) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: at(date),
+    accounts: lines.map(([of, side, amount]) => {
+      const [number, party] = of.split(' ');
+      return { account: code.get(number), party, [side]: fyo.pesa(amount) };
+    }),
+  });
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+
 /** Debits `to` and credits `from`, each `account` or `account party`. */
 async function entry(
   date: string,
@@ -182,6 +198,119 @@ test('which entries can be one', async (t) => {
     ],
     'a linked one is told first'
   );
+});
+
+test('the whole year end in one entry, as accountants book it', async (t) => {
+  const { Alpha, Bay, Cove } = invoices;
+  const day = '2026-12-30';
+  // Those of the cases above stay in the books.
+  const known = await found(DAY, [Alpha, Bay, Cove]);
+  const names = known.map((x) => x.split(' ')[0]);
+  const now = async (of: Any[]) =>
+    (await found(DAY, of)).filter((x) => !names.includes(x.split(' ')[0]));
+  const cases: [string, Side[], boolean][] = [
+    [
+      'the bank and a customer',
+      [
+        ['1122', 'debit', 300],
+        ['131 Alpha', 'debit', 550],
+        ['4131', 'credit', 850],
+      ],
+      true,
+    ],
+    [
+      'a customer and a supplier',
+      [
+        ['131 Alpha', 'debit', 550],
+        ['331 Cove', 'credit', 200],
+        ['4131', 'credit', 350],
+      ],
+      true,
+    ],
+    [
+      'the bank up, the customer down: two currencies',
+      [
+        ['1122', 'debit', 900],
+        ['131 Alpha', 'credit', 550],
+        ['4131', 'credit', 350],
+      ],
+      true,
+    ],
+    [
+      'money from the customer, with an exchange gain',
+      [
+        ['1121', 'debit', 2600000],
+        ['131 Alpha', 'credit', 2500000],
+        ['515', 'credit', 100000],
+      ],
+      false,
+    ],
+    [
+      'with a bank fee',
+      [
+        ['1121', 'debit', 2480000],
+        ['635', 'debit', 20000],
+        ['131 Alpha', 'credit', 2500000],
+      ],
+      false,
+    ],
+    [
+      'stock is no rate',
+      [
+        ['131 Alpha', 'debit', 550],
+        ['1561', 'debit', 100],
+        ['711', 'credit', 650],
+      ],
+      false,
+    ],
+  ];
+  for (const [what, lines, named] of cases) {
+    const doc = await many(day, lines);
+    t.deepEqual(
+      await now([Alpha]),
+      named ? [`${doc.name!} before - ${Alpha.name} exchange`] : [],
+      what
+    );
+    await doc.cancel();
+  }
+  const paid = await many(day, [
+    ['331 Cove', 'debit', 2500000],
+    ['635', 'debit', 50000],
+    ['1121', 'credit', 2550000],
+  ]);
+  const loss = await many(day, [
+    ['331 Cove', 'debit', 200],
+    ['4131', 'debit', 100],
+    ['1122', 'credit', 300],
+  ]);
+  t.deepEqual(
+    await now([Cove]),
+    [`${loss.name!} before - ${Cove.name} exchange`],
+    'a bill: rates that fell, and not the payment'
+  );
+  await paid.cancel();
+  await loss.cancel();
+
+  // One entry takes back what two had booked, and one of two customers.
+  const [a, b] = [
+    await entry(day, '131 Alpha', '4131', 550),
+    await entry(day, '131 Bay', '4131', 200),
+  ];
+  const both = await many(DAY, [
+    ['4131', 'debit', 750],
+    ['131 Alpha', 'credit', 550],
+    ['131 Bay', 'credit', 200],
+  ]);
+  t.deepEqual(await now([Alpha, Bay]), [], 'both taken back by one');
+  await b.cancel();
+  t.deepEqual(await now([Alpha]), [], 'its own is taken back');
+  t.deepEqual(
+    await now([Alpha, Bay]),
+    [`${both.name!} sameDay - ${Bay.name} exchange`],
+    'what is left of the other one is named for that customer only'
+  );
+  await both.cancel();
+  await a.cancel();
 });
 
 test('close', async (t) => {

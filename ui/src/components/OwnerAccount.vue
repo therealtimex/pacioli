@@ -355,6 +355,14 @@ async function end() {
                 <HelpText id="owner-account-name-help">{{
                   t('ownerAccount.nameHelp')
                 }}</HelpText>
+                <!-- Customer check of v0.4.75, CH: what the name changes for
+                     the key, said before it is saved. -->
+                <p
+                  class="text-sm text-text-muted"
+                  data-test="owner-account-name-sets"
+                >
+                  {{ t('ownerAccount.nameSets') }}
+                </p>
                 <FieldError v-if="nameError" field="fullName">{{
                   nameError
                 }}</FieldError>

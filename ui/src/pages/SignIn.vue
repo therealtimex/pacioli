@@ -4,7 +4,7 @@
  * (GET api/approvals?status=pending&limit=1). Nothing about approvals is
  * shown on this page.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
@@ -14,6 +14,7 @@ import { mainRefusal } from '../lib/setupGate';
 import { placeOf } from '../lib/signin';
 import type { MainRefusal } from '../lib/setupGate';
 import { isPrivate, type PasswordSignIn } from '../lib/ownerAccount';
+import type { MyWait } from '../lib/users';
 import { api, handleError } from '../lib/useApi';
 import { cashierRefusalKey, isCashierToken } from '../lib/cashiers';
 import {
@@ -23,6 +24,7 @@ import {
   personShapeOf,
   VIEWER_HOME,
 } from '../lib/credentials';
+import WaitForOwner from '../components/WaitForOwner.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -89,19 +91,96 @@ function use(which: 'password' | 'key') {
   void focusAfter(which === 'key' ? '#signin-token' : '#signin-user');
 }
 const entering = ref('');
+/**
+ * Issue 414 U3: an approver's password sign-in waits for the owner's tap.
+ * Their browser may ask one thing meanwhile, whether it still waits: the
+ * page asks every few seconds, and goes on by itself once it's confirmed.
+ */
+const WAIT_EVERY = 5_000;
+const waiting = ref<{
+  who: PasswordSignIn;
+  wait: Extract<MyWait, { waits: true }>;
+} | null>(null);
+const waitEnded = ref(false);
+const waitOffline = ref(false);
+let waitTimer: ReturnType<typeof setTimeout> | null = null;
+function stopWaiting() {
+  if (waitTimer) clearTimeout(waitTimer);
+  waitTimer = null;
+}
+onBeforeUnmount(stopWaiting);
+/** True: confirmed, go on. False: it waits, or has ended. */
+async function stillWaits(who: PasswordSignIn): Promise<boolean> {
+  try {
+    const wait = await api.myWait(who.token);
+    waitOffline.value = false;
+    if (!wait.waits) return false;
+    waiting.value = { who, wait };
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      waitEnded.value = true;
+      stopWaiting();
+    } else waitOffline.value = true;
+    // Ended at the first ask: the screen says so, with what is known.
+    waiting.value ??= {
+      who,
+      wait: {
+        ...{ waits: true, name: who.name, why: 'tap', number: null },
+        ...{ since: null, until: null, company: null, owner: null },
+      },
+    };
+    return true;
+  }
+}
+function askAgainLater(who: PasswordSignIn) {
+  stopWaiting();
+  if (waitEnded.value) return;
+  waitTimer = setTimeout(async () => {
+    if (await stillWaits(who)) askAgainLater(who);
+    else await enter(who);
+  }, WAIT_EVERY);
+}
+/** Waiting, or ended: back to the form; their browser is signed out. */
+async function leaveWaiting(signOut: boolean) {
+  const who = waiting.value?.who;
+  stopWaiting();
+  if (signOut && who && !waitEnded.value)
+    await api.signOutWaiting(who.token).catch(() => undefined);
+  waiting.value = null;
+  waitEnded.value = waitOffline.value = false;
+  void focusAfter('#signin-user');
+}
 async function enter(who: PasswordSignIn) {
   entering.value = '';
+  if (who.kind === 'approver' && (await stillWaits(who))) {
+    askAgainLater(who);
+    void focusAfter('[data-test="wait-for-owner"] h2, [data-test="wait-ended"]');
+    return;
+  }
+  stopWaiting();
+  waiting.value = null;
   try {
     const { device } = await api.session(who.token);
     if (who.kind !== 'owner') {
       const { signIn: id, name: fullName } = who;
       const cashier = who.kind === 'cashier' ? { id, fullName } : null;
       const credential = cashier ? null : id;
-      signIn(who.token, fullName, who.kind, cashier, credential, false, true);
+      // Issue 414 U3: a named approver, as with their own key.
+      const named = who.kind === 'approver';
+      signIn(
+        who.token,
+        fullName,
+        who.kind,
+        cashier,
+        credential,
+        named && device,
+        true
+      );
       // Not kept for the next one: a till's tablet is used by several.
       await router.replace(
-        landing(nextPage(), who.kind) ??
-          (cashier ? '/till' : { name: VIEWER_HOME })
+        landing(nextPage(), who.kind, named) ??
+          (cashier ? '/till' : named ? '/' : { name: VIEWER_HOME })
       );
       return;
     }
@@ -319,7 +398,21 @@ async function submit() {
         >{{ session.notice }}</Notice
       >
       <Alert v-if="entering" tone="error">{{ entering }}</Alert>
+      <WaitForOwner
+        v-if="waiting"
+        :name="waiting.wait.name"
+        :company-name="waiting.wait.company ?? ''"
+        :owner="waiting.wait.owner ?? t('waitOwner.theOwner')"
+        :number="waiting.wait.number ?? ''"
+        :until="waiting.wait.until ?? ''"
+        :why="waiting.wait.why"
+        :ended="waitEnded"
+        :offline="waitOffline"
+        @sign-out="leaveWaiting(true)"
+        @back="leaveWaiting(false)"
+      />
       <PasswordForm
+        v-else
         :name="remembered"
         @signed-in="enter"
         @use-key="use('key')"

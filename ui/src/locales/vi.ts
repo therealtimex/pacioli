@@ -134,11 +134,12 @@ export default language({
     'device.change.passphraseFor': 'Người nhận: {name} ({id})',
     'passkeys.what.user': 'Người xem mới có mật khẩu',
     'passkeys.what.passphrase': 'Cụm mật khẩu tạm mới cho người xem',
-    'users.list': 'Người xem và thu ngân',
+    'users.list': 'Người đăng nhập bằng mật khẩu',
     'users.count.other': '{count} người',
     'users.none':
       'Chưa có ai ngoài bạn. Hãy thêm người xem để xem sổ sách, hoặc thu ngân để dùng quầy.',
     'users.group.viewer': 'Người xem',
+    'users.group.approver': 'Người duyệt',
     'users.group.cashier': 'Thu ngân',
     'users.role.viewer': 'Người xem',
     'users.role.cashier': 'Thu ngân',
@@ -148,11 +149,12 @@ export default language({
     'users.roleHelp.cashier':
       'Chỉ dùng quầy: không duyệt, không xem sổ sách. Đăng nhập bằng tên và mật khẩu.',
     'users.roleHelp.approver':
-      'Duyệt, ghi sổ và lập nháp dưới tên của mình. Hiện đăng nhập bằng mã, chưa dùng mật khẩu.',
+      'Duyệt, ghi sổ và lập nháp dưới tên của mình. Đăng nhập bằng mật khẩu; bạn xác nhận lần đăng nhập đầu tiên của họ.',
     'users.add.title': 'Thêm người',
     'users.add.approver':
-      'Hiện người duyệt nhận mã đăng nhập, chưa phải mật khẩu. Bạn tạo mã ở phía dưới trang này, khi đăng nhập bằng mã người duyệt của chủ sở hữu.',
-    'users.add.toApprover': 'Đến phần mã người duyệt',
+      'Người này duyệt tại máy tính này cho đến khi có passkey hoặc mã dài: địa chỉ duyệt trên điện thoại chưa nhận mật khẩu. Sau lần đăng nhập đầu tiên, bạn kiểm tra con số trên màn hình của họ. Bạn muốn họ có mã dài riêng như trước?',
+    'users.add.toApprover':
+      'Tạo mã dài thay vào đó',
     'users.add.nameHelp':
       'Người này đăng nhập bằng tên này, và việc họ làm được ghi dưới tên này. Mỗi tên chỉ dành cho một người.',
     'users.add.next':
@@ -161,6 +163,7 @@ export default language({
       'Đã có người đăng nhập ở đây bằng tên này. Hãy dùng tên khác, chẳng hạn thêm tên đệm.',
     'users.add.send.viewer': 'Thêm người xem',
     'users.add.send.cashier': 'Thêm thu ngân',
+    'users.add.send.approver': 'Thêm người duyệt',
     'users.agent.willNeed':
       'Đây là người đầu tiên ngoài bạn: từ đó agent của bạn cũng cần mã riêng trên máy tính này. Bạn kết nối ở bước tiếp theo.',
     'users.agent.keyInUse':
@@ -185,6 +188,50 @@ export default language({
     'users.state.waits': 'Chờ lần đăng nhập đầu tiên, đến {at}',
     'users.state.late':
       'Cụm mật khẩu tạm không được dùng trong 24 giờ và đã hết hiệu lực',
+    'users.state.waitsTap':
+      'Đang chờ bạn kiểm tra con số: {name} chưa dùng được sổ sách.',
+    'users.state.tapLate':
+      'Không ai xác nhận lần đăng nhập đầu tiên của {name} trong 24 giờ, nên nó đã kết thúc. Hãy cấp cho {name} một cụm mật khẩu mới.',
+    'users.state.waitsPasskeys':
+      '{name} đăng nhập bằng mật khẩu, và passkey đang bật: phiên bản Pacioli này chưa xác nhận được điều đó, nên {name} chưa xem hay duyệt được bằng mật khẩu đó ở đây.',
+    'users.state.refused':
+      'Bạn đã nói lần đăng nhập gần nhất không phải là {name}, {at}: nó đã kết thúc, và {name} hiện không có mật khẩu.',
+    'users.state.refusedKey':
+      'Mã dài của họ vẫn dùng được.',
+    'users.state.noPassword':
+      '{name} hiện không có mật khẩu để đăng nhập.',
+    'users.state.tapLateAgain':
+      'Không ai xác nhận lần đăng nhập mới của {name} trong 24 giờ, nên nó đã kết thúc. Hãy cấp cho {name} một cụm mật khẩu mới.',
+    'users.state.giveLongKey':
+      'Nút “Cấp mã dài thay thế” bên dưới cho phép họ vào.',
+    'users.do.long-key':
+      'Cấp mã dài thay thế',
+    'users.home.again.approver':
+      '{name}, người duyệt, đã đăng nhập lại bằng mật khẩu mới {at}, và đang chờ bạn.',
+    'users.home.again.viewer':
+      '{name}, người xem, đã đăng nhập lại bằng mật khẩu mới {at}.',
+    'users.home.again.cashier':
+      '{name}, thu ngân, đã đăng nhập lại bằng mật khẩu mới {at}.',
+    'users.passkeysNoPassword':
+      'Passkey đang bật, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt, nên chưa tạo gì. Hãy cấp cho họ một mã dài: nút trên dòng của họ, hoặc một mã mới bên dưới.',
+    'users.lapses.remove.other':
+      '{count} yêu cầu {name} đã duyệt sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
+    'users.lapses.end-old-key.other':
+      '{count} yêu cầu {name} đã duyệt bằng mã cũ sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
+    'users.lapses.end.other':
+      '{count} yêu cầu {name} đã duyệt trong trình duyệt này sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
+    'users.ask.end.title':
+      'Kết thúc trình duyệt này của {name}?',
+    'users.done.endOnly':
+      '{name} đã bị đăng xuất ở đó.',
+    'credentials.longKeyTitle':
+      'Cấp cho {name} một mã dài thay cho mật khẩu?',
+    'credentials.longKeyWhat':
+      'Chỉ khi bạn biết {name}. Mật khẩu của họ và các trình duyệt đăng nhập bằng nó sẽ kết thúc. Mã dài chỉ hiện một lần để bạn trao cho người đó; nó cho phép họ vào cả khi passkey đang bật.',
+    'credentials.longKeyLapses.other':
+      'Khi cấp mã, {count} yêu cầu {name} đã duyệt sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
+    'users.state.waitsAgain':
+      'Cụm mật khẩu tạm mới, chưa dùng: dùng được đến {at}.',
     'users.state.own': 'Đăng nhập bằng mật khẩu riêng',
     'users.both': 'Mã cũ vẫn dùng được, đến khi bạn kết thúc nó.',
     'users.first': 'Đăng nhập lần đầu {at}.',
@@ -194,6 +241,10 @@ export default language({
     'users.sessionWaits':
       'Ca bán hàng {session} đã đóng và chờ bạn duyệt rồi ghi sổ.',
     'users.browser': 'Một trình duyệt, từ {at}, dùng lần cuối {seen}',
+    'users.browser.open': 'Đã duyệt ở đó, chưa ghi sổ:',
+    'users.signedOut': 'Đã đăng xuất, với các phê duyệt chưa ghi sổ',
+    'users.signedOut.how':
+      'Những gì {name} đã duyệt trên các trình duyệt này chưa được ghi sổ. Nếu không nên ghi sổ như vậy, hãy thu hồi: khi đó nó không ghi sổ gì, và người có thể quyết định bây giờ sẽ duyệt lại.',
     'users.browserEndOf': 'Kết thúc trình duyệt của {name} đăng nhập từ {at}',
     'users.do.give': 'Cấp mật khẩu',
     'users.do.again': 'Tạo cái mới',
@@ -203,6 +254,8 @@ export default language({
     'users.do.confirm': 'Đã xem',
     'users.do.remove': 'Xóa quyền',
     'users.ask.passphrase.title': 'Cụm mật khẩu tạm mới cho {name}?',
+    'users.ask.passphrase.notThem':
+      'Vì đó không phải {name}: những gì đã được duyệt trong trình duyệt đó mà chưa ghi sổ sẽ hết hiệu lực. Nếu chỉ quên mật khẩu thì vẫn được giữ.',
     'users.ask.passphrase.what':
       'Mật khẩu hiện tại của {name} kết thúc, và mọi trình duyệt đăng nhập bằng nó cũng vậy. Bạn thấy cụm mới một lần.',
     'users.ask.passphrase.yes': 'Tạo cụm mật khẩu',
@@ -220,6 +273,8 @@ export default language({
     'users.ask.remove.yes': 'Xóa quyền',
     'users.done.confirm': 'Đã đánh dấu là đã xem lần đăng nhập đầu của {name}.',
     'users.done.end': '{name} đã bị đăng xuất ở đó. Mật khẩu vẫn dùng được.',
+    'users.done.takeBack':
+      'Đã thu hồi: những gì được duyệt trên trình duyệt đó của {name} giờ không ghi sổ gì. Có thể yêu cầu duyệt lại.',
     'users.done.end-old-key': 'Mã cũ của {name} đã kết thúc.',
     'users.done.remove':
       'Đã xóa quyền của {name}, người này không vào được nữa.',
@@ -231,7 +286,76 @@ export default language({
     'users.reason.end': 'Chủ sở hữu đã kết thúc',
     'users.home.who.viewer': '{name}, người xem, đăng nhập lần đầu {at}.',
     'users.home.who.cashier': '{name}, thu ngân, đăng nhập lần đầu {at}.',
+    'confirmPerson.first':
+      '{name} đã đăng nhập lần đầu với vai trò người duyệt lúc {at} và đang chờ.',
+    'confirmPerson.again':
+      '{name} đã chọn mật khẩu mới lúc {at} và đang chờ trước khi duyệt tiếp.',
+    'confirmPerson.ask':
+      'Màn hình của {name} có hiện số này không?',
+    'confirmPerson.how':
+      'Hãy hỏi {name} trực tiếp hoặc qua điện thoại, không qua tin nhắn và không qua agent.',
+    'confirmPerson.yes':
+      'Đúng, là {name}',
+    'confirmPerson.no':
+      'Không: kết thúc',
+    'confirmPerson.means.yes':
+      'Đúng: {name} có thể đọc sổ sách của bạn, duyệt và ghi sổ.',
+    'confirmPerson.means.no':
+      'Không: người đang ở đó bị đăng xuất và mật khẩu hết hiệu lực. Sau đó bạn có thể tạo cụm mật khẩu tạm mới.',
+    'confirmPerson.means.yesAgain':
+      'Đúng: {name} được duyệt lại, và những gì họ đã duyệt đang chờ bạn sẽ được ghi sổ sau khi mọi kiểm tra được làm lại.',
+    'confirmPerson.means.noAgain':
+      'Không: lần đăng nhập này kết thúc, cùng với mật khẩu. Những gì {name} đã duyệt trước đó không hết hiệu lực: chúng chờ đến khi {name} có cụm mật khẩu tạm mới và bạn xác nhận họ, hoặc đến khi bạn thu hồi ở Cài đặt, Người dùng.',
+    'confirmPerson.waiting': 'Đang chờ lời Có này:',
+    'confirmPerson.means.wait':
+      'Khi bạn chưa trả lời, ở đó không mở được gì. Nếu không có câu trả lời, việc này tự kết thúc lúc {until}.',
+    'confirmPerson.done.yes':
+      '{name} có thể duyệt ngay bây giờ.',
+    'confirmPerson.done.no':
+      'Đã kết thúc: mật khẩu không dùng được nữa và trình duyệt đó đã bị đăng xuất. Người đó chưa duyệt gì. Hãy tạo cụm mật khẩu tạm mới và đưa cho {name} trực tiếp hoặc qua điện thoại.',
+    'confirmPerson.done.noAgain':
+      'Đã kết thúc: mật khẩu không dùng được nữa và trình duyệt đó đã bị đăng xuất. Những gì {name} đã duyệt trước đó vẫn chờ: sẽ ghi sổ sau cụm mật khẩu tạm mới và lời Có của bạn, hoặc bạn thu hồi ở Cài đặt, Người dùng. Hãy tạo cụm mật khẩu tạm mới và đưa cho {name} trực tiếp hoặc qua điện thoại.',
+    'confirmPerson.title':
+      'Có đúng là họ không?',
+    'confirmPerson.nobody':
+      'Không có ai với lần đăng nhập này đang chờ bạn.',
+    'confirmPerson.reason.yes':
+      'Chủ sở hữu đã xác nhận: số trùng khớp',
+    'confirmPerson.reason.no':
+      'Chủ sở hữu đã kết thúc: không phải họ',
+    'users.home.who.approver':
+      '{name}, người duyệt, đăng nhập lần đầu {at} và đang chờ bạn.',
+    'users.home.tap':
+      'Kiểm tra số của {name}',
+    'confirmPerson.home': 'Về Trang chủ',
+    'confirmPerson.newPassphrase':
+      'Cụm mật khẩu tạm mới cho {name}',
+    'waitOwner.title':
+      'Sắp xong rồi, {name}',
+    'waitOwner.again':
+      'Đã lưu mật khẩu mới của {name}',
+    'waitOwner.what':
+      '{owner} xác nhận một lần rằng đó là bạn. Hãy gọi cho {owner} hoặc cho xem màn hình này: Trang chủ của {owner} hiện cùng số đó.',
+    'waitOwner.how':
+      'Đừng gửi số này qua tin nhắn và đừng đưa cho agent.',
+    'waitOwner.waits':
+      'Đang chờ. Trang này tự đi tiếp khi được xác nhận; trang chờ đến {until}.',
+    'waitOwner.passkeys.title':
+      'Đã đăng nhập, {name}, nhưng bạn chưa thể tiếp tục',
+    'waitOwner.passkeys.what':
+      'Công ty này đang bật passkey, và phiên bản Pacioli này chưa xác nhận được người duyệt đăng nhập bằng mật khẩu. Ở đây không mở được gì bằng nó. Hãy xin {owner} một mã dài của riêng bạn: với nó bạn xem và duyệt như trước.',
+    'waitOwner.offline':
+      'Hiện không kết nối được với Pacioli. Trang này sẽ tự thử lại.',
+    'waitOwner.ended':
+      'Lần đăng nhập này đã kết thúc: chủ sở hữu trả lời không, hoặc không ai xác nhận trong 24 giờ. Mật khẩu của bạn không dùng được nữa. Hãy xin {owner} cụm mật khẩu tạm mới, hoặc một mã dài của riêng bạn.',
+    'waitOwner.back':
+      'Về trang đăng nhập',
+    'waitOwner.theOwner': 'chủ sở hữu',
+    'waitOwner.signOut':
+      'Đăng xuất',
     'users.home.notThem': 'Không phải {name}: tạo cụm mật khẩu mới',
+    'users.home.howApprover':
+      'Người duyệt chỉ vào được khi bạn kiểm tra con số: bốn chữ số trên màn hình của họ và ở đây phải giống nhau. Nếu khác, hoặc đó không phải họ, hãy chọn như vậy ở đó.',
     'users.home.how':
       'Họ đã vào rồi; “Đã xem” chỉ bỏ mục này khỏi Trang chủ. “Kết thúc” đăng xuất trình duyệt đó, nhưng mật khẩu vẫn dùng được. Nếu không phải họ, hãy tạo cụm mật khẩu tạm mới: việc đó kết thúc mật khẩu và mọi trình duyệt.',
     'users.tries.other':
@@ -253,6 +377,8 @@ export default language({
     'ownerAccount.signInAs': 'Bạn sẽ đăng nhập với tên {name}.',
     'ownerAccount.nameHelp':
       'Bạn đăng nhập bằng tên này, và tên này có trên mọi quyết định của bạn.',
+    'ownerAccount.nameSets':
+      'Tên này cũng trở thành tên của bạn với tư cách chủ sở hữu (Cài đặt, Ai phê duyệt). Từ đó, chỉ với khoá người duyệt thì chỉ duyệt được dưới tên này: ai đăng nhập bằng khoá của bạn dưới tên khác, ví dụ một kế toán viên, sẽ không duyệt được nữa.',
     'ownerAccount.make': 'Tạo mật khẩu của tôi',
     'ownerAccount.change': 'Đổi mật khẩu của tôi',
     'ownerAccount.anew': 'Quên mật khẩu? Tạo mật khẩu mới',
@@ -487,6 +613,16 @@ export default language({
       'Quyết định và chữ ký vẫn giữ nguyên. Muốn ghi sổ cần một phê duyệt mới.',
     'lapsed.refusals': 'Các lần ghi sổ bị từ chối:',
     'lapsed.refusedOther': '{at}, {document}: máy chủ đã từ chối.',
+    'lapsed.short.browser':
+      'Hết hiệu lực: trình duyệt đã duyệt bị đăng xuất trước khi ghi sổ. Hãy yêu cầu duyệt lại',
+    'lapsed.short.key':
+      'Hết hiệu lực: khoá dùng để duyệt đã bị kết thúc trước khi ghi sổ. Hãy yêu cầu duyệt lại',
+    'lapsed.short.oldVersion':
+      'Hết hiệu lực: được duyệt trong phiên bản Pacioli cũ hơn, không qua trình duyệt nào được chủ sở hữu xác nhận. Hãy yêu cầu duyệt lại',
+    'lapsed.short.revoked':
+      'Hết hiệu lực: người duyệt đã bị xoá trước khi ghi sổ. Hãy yêu cầu duyệt lại',
+    'lapsed.short.unverified':
+      'Hết hiệu lực: lần đăng nhập của người duyệt không còn được tính. Hãy yêu cầu duyệt lại',
     'lapsed.short':
       'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.
@@ -1802,6 +1938,12 @@ export default language({
       'Kiểm tra tỷ giá',
     'rateCheck.aboveFar':
       'Lệch hơn 5% so với tỷ giá trên sổ: {names}.',
+    'rateCheck.aboveOne':
+      'Tỷ giá bằng 1 dù khác loại tiền: {names}.',
+    'rateCheck.atOne':
+      'Tỷ giá là 1: chứng từ này tính 1 {currency} bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, hãy từ chối và yêu cầu trợ lý nhập đơn giá bằng {currency} và tỷ giá.',
+    'rateCheck.booksOne':
+      'Tỷ giá trên sổ là 1, nên có lẽ {name} đã được ghi sổ với tỷ giá sai. Đừng dựa vào tỷ giá đó: hãy đối chiếu tỷ giá của chứng từ này với hợp đồng, tờ khai hải quan hoặc chứng từ ngân hàng. Sau đó hãy cho kiểm tra lại {name}.',
     'rateCheck.aboveNone':
       'Trên sổ chưa có tỷ giá để so sánh: {names}.',
     'rateCheck.aboveUnknown':
@@ -1893,6 +2035,15 @@ export default language({
       'Quyết định này còn thiếu thông tin bắt buộc. Hãy kiểm tra các ô ở trên.',
     'decide.blocked': 'Không thể phê duyệt vì:',
     // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'approval.anApprover': 'một người duyệt',
+    'approval.waitsForOwner.tap':
+      'Được duyệt bởi {approver}, người đã đăng nhập bằng mật khẩu mới mà chủ sở hữu chưa xác nhận: sẽ ghi sổ khi chủ sở hữu xác nhận. Trang Cài đặt, Người dùng cho biết tình trạng đăng nhập của {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này.',
+    'approval.waitsForOwner.peopleConfirmed':
+      'Được duyệt bởi {approver}, người đăng nhập bằng mật khẩu khi passkey đang bật, điều mà phiên bản Pacioli này chưa xác nhận được: như hiện tại, nó không ghi sổ gì. Để được quyết định lại, chủ sở hữu kết thúc trình duyệt của {approver} ở trang Người dùng, hoặc thu hồi ở đó nếu trình duyệt đã đăng xuất: khi đó nó hết hiệu lực, và có thể yêu cầu duyệt lại.',
+    'approval.waitsForOwner.noPassword':
+      'Được duyệt bởi {approver}, người hiện không có mật khẩu: chủ sở hữu đã nói lần đăng nhập gần nhất không phải là họ, hoặc đây là bản sao của công ty. Không ghi sổ gì cho đến khi {approver} có cụm mật khẩu tạm mới và chủ sở hữu xác nhận họ. Trang Cài đặt, Người dùng có {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này để yêu cầu lại.',
+    'approval.waitsForOwner.post':
+      'Chưa ghi sổ: người đã duyệt đang chờ chủ sở hữu xác nhận họ. Phê duyệt cho biết cách làm.',
     'stop.titleSingle': 'Yêu cầu này chưa thể tiếp tục, vì những lý do sau:',
     'stop.titleBatch': 'Lô này chưa thể tiếp tục, vì những lý do sau:',
     // task os1 (S3-1): DecidePanel's line when the page's stop says why.
@@ -4274,8 +4425,14 @@ export default language({
       'Các phiên bản đó trừ hai lần {amount} thuế GTGT của các chứng từ trả lại hàng mua: khi nhà cung cấp chưa trả lại tiền, số thuế này chờ trên một tài khoản mà bản thân nó đã được tính vào [22], ví dụ 1331-01.',
     'vatReturn.issue.was22.refund':
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'Chênh lệch ở chỉ tiêu [22] bắt đầu từ tờ khai kỳ {period}. Tờ khai đó đã nộp với {before} ở chỉ tiêu [22], như các phiên bản Pacioli trước ghi; nay là {now}. {why} Hãy mở tờ khai đó trước và hỏi kế toán có cần khai bổ sung không. Chỉ tiêu [22] ở đây giữ nguyên: đó là chỉ tiêu [43] của tờ khai ngay trước kỳ này, như bạn đã nộp lần đầu.',
+    'vatReturn.issue.openReturn':
+      'Mở tờ khai kỳ {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số thấp hơn, có thể bạn đã nộp thừa thuế GTGT hoặc chuyển sang kỳ sau quá ít: hãy hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số cao hơn, có thể bạn đã nộp thiếu thuế GTGT hoặc chuyển sang kỳ sau quá nhiều: hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4292,6 +4449,8 @@ export default language({
       'Các hóa đơn này là của nhà cung cấp được đánh dấu là nhà thầu nước ngoài: {vat}. Thuế GTGT của các hóa đơn này đang có trong chỉ tiêu [24] và [25] vì ô “Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]” đang tắt. Nếu bạn giữ lại và nộp thay thuế GTGT cho họ thì thuế GTGT trên hóa đơn của họ không được khấu trừ: hãy đánh dấu ô đó trên trang tờ khai thuế GTGT. Nếu họ đã giao cho bạn hóa đơn GTGT của Việt Nam và bạn không phải nộp thay thuế GTGT, hãy nhờ trợ lý đặt thuế GTGT của họ thành “Không thuộc diện chịu thuế GTGT này”. Nếu chưa chắc, hoặc đã nộp tờ khai kỳ này, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số thấp hơn, có thể bạn đã nộp thừa thuế GTGT hoặc chuyển sang kỳ sau quá ít: hãy hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
+      'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Hãy sớm hỏi kế toán xem có cần nộp tờ khai bổ sung không. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy ghi nhận cả tờ khai đó.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Các phiên bản Pacioli trước ghi {before} ở chỉ tiêu [22], nay là {now}. {why} Pacioli không biết bạn đã nộp số liệu nào. Nếu bạn đã nộp tờ khai kỳ này với số cao hơn, có thể bạn đã nộp thiếu thuế GTGT hoặc chuyển sang kỳ sau quá nhiều: hãy sớm hỏi kế toán có cần khai bổ sung không. Nếu bạn chưa nộp tờ khai kỳ này, hãy ghi vào chỉ tiêu [22] số ở chỉ tiêu [43] của tờ khai lần đầu đã nộp cho kỳ liền trước. Nếu sau đó bạn đã nộp tờ khai bổ sung, hãy hỏi kế toán trước.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
@@ -4312,6 +4471,10 @@ export default language({
       'đổi điều khoản: {parties}',
     'vatReturn.changes.what':
       'Phiên bản này tính cả những hóa đơn mà các phiên bản trước bỏ sót hoặc đưa vào chỉ tiêu khác, nên số liệu của {period} đã thay đổi. “Trước” là số mà phiên bản {version} sẽ hiển thị, không phải số bạn đã nộp.',
+    'vatReturn.changes.recorded':
+      'Bạn đã ghi nhận tờ khai này là đã nộp, với {filed40} ở chỉ tiêu [40] và {filed43} ở chỉ tiêu [43]. Hiện nay Pacioli tính được {now40} và {now43}. Pacioli nay tính cả những hóa đơn mà các phiên bản trước bỏ sót hoặc ghi vào chỉ tiêu khác, và đó có thể là lý do:',
+    'vatReturn.changes.compare':
+      'Hãy đối chiếu các hóa đơn này với tờ khai bạn đã nộp và sớm hỏi kế toán cần sửa gì, trước khi cơ quan thuế công bố quyết định kiểm tra.',
     'vatReturn.changes.filedOrNot':
       'Nếu chưa nộp tờ khai này, hãy dùng số mới. Nếu đã nộp, hãy so với tờ khai đã nộp: nếu khi đó bạn đã tự bổ sung các hóa đơn này thì có thể không còn gì phải sửa.',
     'vatReturn.changes.tooLittle':
@@ -7114,6 +7277,8 @@ export default language({
       'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng khóa người duyệt của riêng họ. Chưa có gì được duyệt.',
     'credentials.refused.viewerTokenInvalid':
       'Mã đăng nhập người xem này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
+    'credentials.refused.notConfirmed':
+      'Chủ sở hữu chưa xác nhận lần đăng nhập này là của bạn. Cho đến lúc đó, ở đây không mở được gì. Hãy để trang này mở: trang sẽ tự tiếp tục khi chủ sở hữu xác nhận.',
     'credentials.refused.signInUnverified':
       'Mã đăng nhập này không còn hiệu lực: khóa của chủ sở hữu chưa ký mã đó. Điều này xảy ra khi mã được tạo trước phiên bản 0.4.55, sau khi khóa của chủ sở hữu được thay, hoặc sau khi tệp công ty bị thay đổi. Chưa có gì được đọc hay quyết định. Hãy xin chủ sở hữu mã mới.',
     'credentials.refused.approverTokenInvalid':
@@ -7591,6 +7756,8 @@ export default language({
       'Trước hết hãy đặt địa chỉ của các trang phê duyệt ở bên dưới. Sau đó bạn thêm passkey đầu tiên tại đó.',
     'passkeys.do.title':
       'Passkey chặn được gì và không chặn được gì',
+    'passkeys.passwordApprovers.other':
+      '{names} duyệt bằng mật khẩu. Khi passkey đã bật, phiên bản Pacioli này chưa xác nhận được điều đó: trình duyệt của họ phải chờ, họ không xem cũng không duyệt được, và những gì họ đã duyệt không ghi sổ cho đến khi bạn kết thúc trình duyệt đó ở trang Người dùng. Hãy cấp cho họ mã dài trước khi bạn thêm passkey đầu tiên.',
     'passkeys.do.stops':
       'Passkey chặn agent hoặc chương trình có khóa của bạn: nó không phê duyệt được những gì quy tắc yêu cầu passkey, cũng không nới lỏng được thiết lập phê duyệt.',
     'passkeys.address.title':
@@ -9275,6 +9442,11 @@ export default language({
       'Nếu tỷ giá vào ngày của {payments} là khoảng {needed}, chứ không phải {invoice}, thì không có khoản nào thừa.',
     'close.paidTwice.next':
       'Hãy kiểm tra sao kê ngân hàng hoặc hỏi bên kia. Nếu đã thanh toán hai lần, hãy thỏa thuận trả lại tiền hoặc tính cho hóa đơn khác, và cho kế toán xem. Pacioli không tự thay đổi gì.',
+    'close.ratesOfOne.title': 'Số hóa đơn bằng ngoại tệ có tỷ giá 1: {count}. Bạn vẫn làm tiếp được.',
+    'close.ratesOfOne.owed': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Còn {owed} chưa thanh toán.',
+    'close.ratesOfOne.settled': '{name} ngày {date}, {party}: {total}, trên sổ là {books}. Không còn khoản nào chưa thanh toán.',
+    'close.ratesOfOne.right': 'Tỷ giá 1 chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau, như đô la Brunei và đô la Singapore. Khi đó không cần làm gì.',
+    'close.ratesOfOne.next': 'Nếu không, số tiền bằng ngoại tệ là sai. Hãy cho kế toán xem trước khi hủy hóa đơn, trước khi trả hoặc thu tiền, và trước khi nhập tỷ giá cuối năm. Số tiền phải trả nằm trên hóa đơn của chính nhà cung cấp, số tiền phải thu là số đã thỏa thuận với khách hàng.',
     'close.heldVat.title': 'Số hóa đơn có {tax} chờ thanh toán đã hoặc có thể đã bị chuyển sai khi thanh toán: {count}. Bạn vẫn làm tiếp được.',
     'close.heldVat.group.paid': 'Đã thanh toán hết',
     'close.heldVat.group.open': 'Lần thanh toán cuối cùng sẽ sửa lại',
@@ -9284,8 +9456,8 @@ export default language({
     'close.heldVat.vat': 'thuế GTGT',
     'close.heldVat.tax': 'thuế',
     'close.heldVat.row': '{invoice}: các lần thanh toán và bút toán đã chuyển {moved} {tax} từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
-    'close.heldVat.tooMuch': 'Tổng cộng đã chuyển thừa {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng dòng trong danh sách này, có liên kết với hóa đơn của dòng đó: Pacioli không nhận ra một bút toán chung cho nhiều dòng. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
-    'close.heldVat.tooLittle': 'Tổng cộng đã chuyển thiếu {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng dòng trong danh sách này, có liên kết với hóa đơn của dòng đó: Pacioli không nhận ra một bút toán chung cho nhiều dòng. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
+    'close.heldVat.tooMuch': 'Tổng cộng đã chuyển thừa {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng số tiền trong danh sách này, có liên kết với hóa đơn của số tiền đó: Pacioli không nhận ra một bút toán chung cho nhiều số tiền. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
+    'close.heldVat.tooLittle': 'Tổng cộng đã chuyển thiếu {amount} từ {held} sang {account}, của {count} hóa đơn. Nếu cần bút toán, hãy lập riêng cho từng số tiền trong danh sách này, có liên kết với hóa đơn của số tiền đó: Pacioli không nhận ra một bút toán chung cho nhiều số tiền. Agent của bạn có thể soạn các bút toán, và bạn có thể duyệt chúng cùng một lần.',
     'close.heldVat.filed': 'Đã nộp tờ khai thuế nào có một trong các lần thanh toán này chưa? Nếu đã nộp, hãy hỏi kế toán trước khi thay đổi bất cứ điều gì.',
     'close.heldVat.first': 'Nếu trước đây đã có bút toán điều chỉnh việc này mà không liên kết với hóa đơn, hãy hủy bút toán đó trước. Nếu tháng của bút toán đó đã khóa, kế toán ghi một bút toán đảo lại, cũng không liên kết.',
     'close.heldVat.again': 'Sau đó hủy lần thanh toán cuối cùng của hóa đơn, hoặc bút toán đã thanh toán hóa đơn, rồi nhập lại với cùng ngày và cùng số tiền.',
@@ -9294,6 +9466,16 @@ export default language({
     'close.heldVat.open': '{invoice} chưa được thanh toán hết, nhưng các lần thanh toán đã chuyển {moved} {tax} từ {held} sang {account}. Toàn bộ số thuế là {right}. Lần thanh toán cuối cùng sẽ tự chuyển lại {amount}. Đã nộp tờ khai nào có số này chưa, hoặc bạn sẽ nộp trước lần thanh toán đó? Nếu có, hãy cho kế toán xem thông báo này.',
     'close.heldVat.unknown': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax} từ {held} sang {account}. Hãy nhờ kế toán đối chiếu với hóa đơn. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
     'close.heldVat.unknownNote': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax} từ {held} sang {account}. Hãy nhờ kế toán đối chiếu với hóa đơn và hóa đơn điều chỉnh giảm của nó. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
+    'close.heldVat.rows': '{invoice}: các lần thanh toán và bút toán đã chuyển không đúng số {tax}:',
+    'close.heldVat.rowsPart': '{moved} từ {held} sang {account}, nhưng số đúng là {right}. Bút toán, nếu cần: {amount}, Nợ {debit}, Có {credit}.',
+    'close.heldVat.rowsAsk': 'Nếu cần bút toán, hãy lập riêng cho từng số tiền này, có liên kết với hóa đơn này.',
+    'close.heldVat.opens': '{invoice} chưa được thanh toán hết, nhưng các lần thanh toán đã chuyển thừa {tax}:',
+    'close.heldVat.opensPart': 'Đã chuyển {moved} từ {held} sang {account}, nhưng toàn bộ số thuế chỉ là {right}. Lần thanh toán cuối cùng sẽ tự chuyển lại {amount}.',
+    'close.heldVat.opensAsk': 'Đã nộp tờ khai nào có số này chưa, hoặc bạn sẽ nộp trước lần thanh toán đó? Nếu có, hãy cho kế toán xem thông báo này.',
+    'close.heldVat.unknowns': 'Pacioli không xác định được các lần thanh toán của {invoice} phải chuyển bao nhiêu {tax}:',
+    'close.heldVat.unknownsPart': 'Từ {held} sang {account}.',
+    'close.heldVat.unknownsAsk': 'Hãy nhờ kế toán đối chiếu với hóa đơn. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
+    'close.heldVat.unknownsAskNote': 'Hãy nhờ kế toán đối chiếu với hóa đơn và hóa đơn điều chỉnh giảm của nó. Đừng hủy lần thanh toán nào trước khi đối chiếu.',
     'wrongAmounts.title': 'Số mục có thuế GTGT hoặc chiết khấu của hóa đơn mua hàng nằm sai chỗ trong sổ, hoặc chưa kiểm tra được: {count}. Bạn vẫn làm tiếp được.',
     'close.noSchedule': 'Số tài khoản có số dư trả trước hoặc nhận trước nhưng chưa có lịch phân bổ: {count}. Bạn vẫn có thể khóa sổ tháng.',
     'close.noScheduleLink': 'Xem các tài khoản',
@@ -11622,8 +11804,15 @@ export default language({
       'Lần đánh giá lại này bỏ qua một số hóa đơn',
     'foreignPaidBefore.leftOut.line':
       '{invoice}: {payments} do Frappe Books ghi có ngày sau lần đánh giá lại này. Vào ngày đánh giá lại còn khoảng {left} chưa thanh toán, và trên sổ đang ghi {bookValue}.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} đã được ghi sổ với tỷ giá 1: trên sổ còn {owed} chưa thanh toán, mỗi {currency} tính bằng 1 {books}. Chỉ đúng khi hai loại tiền luôn có giá trị bằng nhau. Nếu không, số tiền bằng {currency} là sai, và lần đánh giá lại bỏ qua hóa đơn này.',
+    'foreignPaidBefore.booked.gain':
+      'Lần đánh giá lại ngày {dates} đã ghi lãi {amount} cho hóa đơn này.',
+    'foreignPaidBefore.booked.loss':
+      'Lần đánh giá lại ngày {dates} đã ghi lỗ {amount} cho hóa đơn này.',
     'foreignPaidBefore.leftOut.next':
       'Hãy cho kế toán xem trước khi khóa sổ năm.',
+    'foreignPaidBefore.closeAtOne': 'Hãy cho kế toán xem.',
     'foreignPaidBefore.close':
       'Đánh giá lại bỏ qua hóa đơn này. Hãy cho kế toán xem.',
     'foreignPaidBefore.first.title':
@@ -11666,7 +11855,7 @@ export default language({
     'foreignPaidBefore.first.mixed':
       'Hãy so ngày của các khoản thanh toán: khoản này có thể thuộc về nhiều năm.',
     'foreignPaidBefore.byHand.none':
-      'Nếu kế toán đã tự ghi lãi hoặc lỗ tỷ giá cho các hóa đơn này, đánh giá lại sẽ tính khoản đó hai lần. Pacioli không tìm thấy bút toán nào như vậy, nhưng không thể chắc chắn: bút toán ghi vào tài khoản khác hoặc không có đối tượng sẽ không được tìm thấy.',
+      'Nếu kế toán đã tự ghi lãi hoặc lỗ tỷ giá cho các hóa đơn này, đánh giá lại sẽ tính khoản đó hai lần. Pacioli không tìm thấy bút toán nào như vậy, nhưng không thể chắc chắn: bút toán ghi vào tài khoản khác, không có đối tượng hoặc gộp chung với một khoản thanh toán sẽ không được tìm thấy.',
     'foreignPaidBefore.byHand.before':
       '{entry} ngày {date} có thể là lãi hoặc lỗ tỷ giá được tự ghi cho {invoices}. Nếu đúng, hãy cho ghi đảo bút toán đó trước, cùng với bút toán đã kết chuyển nó sang thu nhập hoặc chi phí, vào ngày liền sau ngày của nó hoặc ngày đầu tiên chưa khóa sổ trước lần đánh giá lại này: nếu không, khoản này bị tính hai lần.',
     'foreignPaidBefore.byHand.sameDay':
@@ -12896,6 +13085,20 @@ export default language({
       'Có một bút toán {open} không ghi khách hàng trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn này không? Nếu phải, hãy cho kế toán xem.',
     'openAmounts.withoutParty.PurchaseInvoice':
       'Có một bút toán {open} không ghi nhà cung cấp trên tài khoản {account} từ {date} ({entry}). Có phải cho hóa đơn mua này không? Nếu phải, hãy cho kế toán xem.',
+    'openAmounts.settling.SalesInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.settling.PurchaseInvoice':
+      '{draft} đang chờ với {amount} và sẽ tất toán hóa đơn mua này khi được ghi sổ. Đừng nhập lại khoản tiền đó. Nếu {draft} không đúng, hãy từ chối nếu bản nháp đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.notForIt.SalesInvoice': 'Khoản đó không phải cho hóa đơn này',
+    'openAmounts.notForIt.PurchaseInvoice': 'Khoản đó không phải cho hóa đơn mua này',
+    'openAmounts.draft.rejected':
+      '{draft} với số tiền {amount} đã bị từ chối nhưng vẫn còn đó. Hãy nhờ agent của bạn hủy bản nháp.',
+    'openAmounts.draft.answer':
+      '{draft} đang chờ với {amount} nhưng không khớp với câu trả lời của bạn. Nếu câu trả lời đúng, hãy từ chối bản nháp nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản nháp. Nếu bản nháp đúng, hãy rút lại câu trả lời.',
+    'openAmounts.draft.writeOff':
+      '{draft} đang chờ và bỏ qua khoản {amount}. Hãy trả lời ở đây trước: khi đó bạn mới biết bản nháp có đúng không.',
+    'openAmounts.draft.second':
+      '{draft} cũng đang chờ với {amount}. Chỉ một trong các bản nháp này có thể đúng: hãy từ chối bản còn lại nếu nó đang chờ bạn duyệt, rồi nhờ agent của bạn hủy bản đó.',
     'openAmounts.waiting.SalesInvoice':
       '{draft} đang chờ với số tiền {amount}. Nếu đó đúng là số thực thu, hãy để nguyên. Nếu thực thu số khác hoặc chưa thu, hãy nhờ agent soạn lại.',
     'openAmounts.waiting.PurchaseInvoice':

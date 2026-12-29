@@ -302,8 +302,12 @@ export interface RateCheckView {
         counts?: false;
         /** Nor did a person approve any: this is the highest that is posted. */
         approved?: false;
+        /** It is 1 for two currencies: that document is probably wrong. */
+        isOne?: true;
       })
     | null;
+  /** It has a rate of 1, though it is in another currency. */
+  isOne?: true;
   /** More than 5 percent apart. */
   warning?: 'RATE_FAR_FROM_BOOKS';
   /** With the warning: the document's own rate is below or above. */
@@ -865,6 +869,12 @@ export interface Together {
 export interface PersonRef {
   id: string;
   name: string | null;
+  /**
+   * Issue 414 U3: in `whoCanApprove`, an approver whose only way in is a
+   * password the owner hasn't confirmed yet. Named by the rules, not counted
+   * when asking: with nobody else it is NOBODY_CAN_APPROVE.
+   */
+  waitsForTap?: true;
 }
 
 /** What asking for an approval, and reading one, says about the rules. */
@@ -1549,6 +1559,23 @@ export interface OpenAmountOnList {
   }[];
   /** Payments not posted yet, at another amount than is open now. */
   waiting: { schemaName: string; name: string; amount: string }[];
+  /**
+   * A payment or an entry not posted yet, for exactly the open amount, that
+   * fits what the owner said, or brings the money where nothing was said: once
+   * it is posted the invoice is settled, so nothing is asked. Absent without.
+   */
+  settling?: { schemaName: string; name: string; amount: string }[];
+  /**
+   * The other drafts for exactly the open amount. `rejected`; `answer`: it does
+   * the opposite of what the owner said; `writeOff`: it lets the rest go, and
+   * the owner hasn't said so; `second`: one too many. Absent without one.
+   */
+  otherDrafts?: {
+    schemaName: string;
+    name: string;
+    amount: string;
+    why: 'rejected' | 'answer' | 'writeOff' | 'second';
+  }[];
   /** What the party has on account, and the entry for exactly the open amount. */
   onAccount: {
     amount: string;
@@ -2067,8 +2094,12 @@ export interface ForeignPaidBeforeView {
     name: string;
     party: string;
     currency: string;
-    /** The payments after the day of the rates. */
+    /** The payments after the day of the rates; none for `atOne`. */
     payments: string[];
+    /** Posted at a rate of 1. */
+    atOne?: true;
+    /** For `atOne`: what rates posted before booked on it; a gain positive. */
+    booked?: { dates: string[]; gain: string };
     /** About what is owed on that day, in `currency`. */
     owed: string;
     bookValue: string;

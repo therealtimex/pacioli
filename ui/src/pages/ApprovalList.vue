@@ -51,6 +51,7 @@ import {
   inboxWhat,
   inboxKept,
   inboxWho,
+  lapsedShortKey,
   noteText,
   replacedBy,
   showsPosted,
@@ -897,7 +898,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   class="text-sm font-semibold text-status-danger-fg mt-1"
                   data-test="row-lapsed"
                 >
-                  ⚠ {{ t('lapsed.short') }}
+                  ⚠ {{ t(lapsedShortKey(r.lapseCode)) }}
                 </p>
                 <!-- A person's draft (#11, #65): their note, not the agent's. -->
                 <p

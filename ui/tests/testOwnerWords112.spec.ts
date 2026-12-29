@@ -441,6 +441,32 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
     ],
     [
       {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-11',
+        before: '4100000',
+        now: '1100000',
+        reasons: [{ why: 'twice', amount: '3000000' }],
+      },
+      /begins with the return for November 2026\. It was filed with 4[.,]100[.,]000.*1[.,]100[.,]000 now\. They counted 3[.,]000[.,]000.*Open that return first/,
+    ],
+    // Recorded as filed: its figures, and nothing is asked about them.
+    [
+      {
+        code: 'VAT_ON_1331_WAS_IN_22',
+        before: '1510000',
+        now: '1310000',
+        higher: true,
+        reasons: [{ why: 'twice', amount: '200000' }],
+        recorded: {
+          as: 'before',
+          filed: { 40: '0', 43: '1210000' },
+          now: { 40: '0', 43: '1010000' },
+        },
+      },
+      /200[.,]000.*You recorded this return as filed, with 0 in \[40\] and 1[.,]210[.,]000 in \[43\]\. Pacioli has 0 and 1[.,]010[.,]000 now(?!.*(higher figure|If you haven))/,
+    ],
+    [
+      {
         code: 'CONTRACTOR_VAT_ADDED_TO_22',
         amount: '1000000',
         contractors: [

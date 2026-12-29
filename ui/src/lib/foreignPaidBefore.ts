@@ -35,6 +35,24 @@ export const tooMuchLine = (one: TooMuch, t: T): Line => ({
   documents: documents(one),
 });
 
+/** One that year-end rates leave out as it was posted at a rate of 1. */
+function atRateOneLine(one: LeftOut, currency: string, t: T): Line {
+  const lines = [
+    t('foreignPaidBefore.atRateOne', {
+      invoice: one.name,
+      currency: one.currency,
+      books: currency,
+      owed: `${amt(one.owed, one.currency)} ${one.currency}`,
+    }),
+  ];
+  if (one.booked) {
+    const { way, amount } = result(one.booked.gain, currency);
+    const dates = one.booked.dates.map((date) => day(date)).join(', ');
+    lines.push(t(`foreignPaidBefore.booked.${way}`, { dates, amount }));
+  }
+  return { text: lines.join(' '), documents: documents(one) };
+}
+
 /** Issue 432: the last payment, whose exchange line is only a rounding. */
 export function roundingLine(one: Rounding, currency: string, t: T): Line {
   const { way, amount } = result(one.amount, currency);
@@ -51,15 +69,18 @@ export function roundingLine(one: Rounding, currency: string, t: T): Line {
 }
 
 /** Issue 432: an invoice that rates leave out, with a payment after them. */
-export const leftOutLine = (one: LeftOut, currency: string, t: T): Line => ({
-  text: t('foreignPaidBefore.leftOut.line', {
-    invoice: one.name,
-    payments: one.payments.join(', '),
-    left: `${amt(one.owed, one.currency)} ${one.currency}`,
-    bookValue: `${amt(one.bookValue, currency)} ${currency}`,
-  }),
-  documents: documents(one),
-});
+export const leftOutLine = (one: LeftOut, currency: string, t: T): Line =>
+  one.atOne
+    ? atRateOneLine(one, currency, t)
+    : {
+        text: t('foreignPaidBefore.leftOut.line', {
+          invoice: one.name,
+          payments: one.payments.join(', '),
+          left: `${amt(one.owed, one.currency)} ${one.currency}`,
+          bookValue: `${amt(one.bookValue, currency)} ${currency}`,
+        }),
+        documents: documents(one),
+      };
 
 /** Issue 432: one that rates count for the first time by what is open. */
 export function firstLine(one: First, currency: string, t: T): Line {

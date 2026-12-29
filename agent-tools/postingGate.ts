@@ -51,7 +51,10 @@ import {
 import { lapseOf, recordApprovalEvent } from './approvalEvents';
 import {
   APPROVER_SIGN_IN_UNVERIFIED,
-  BROWSER_ENDED_WORDS,
+  APPROVAL_WAITS,
+  WaitsForOwner,
+  waitsWords,
+  wayEndedWords,
   UnverifiedLapse,
   forTillSession,
 } from './signInEnd';
@@ -422,6 +425,7 @@ export const approvalsPostingGate: PostingGate = {
       if (
         batch &&
         (batch.pending.length ||
+          batch.waiting.length ||
           batch.stale.length ||
           batch.invalid.length ||
           batch.uncheckable.length)
@@ -600,7 +604,8 @@ function batchRefusal(
     stale: string[];
     lapsed: string[];
     approverRevoked?: string[];
-    browserEnded?: string[];
+    wayEnded?: { id: string; code: string }[];
+    waiting?: { id: string; waits: WaitsForOwner }[];
     unverified?: UnverifiedLapse[];
     keyReplaced?: string[];
     unedited?: {
@@ -636,6 +641,17 @@ function batchRefusal(
       { ...details, batchIds: batch.pending }
     );
   }
+  const [waiting] = batch.waiting ?? [];
+  if (waiting)
+    return new AgentToolError(
+      APPROVAL_WAITS,
+      `${label} is in approval batch ${
+        waiting.id
+      }, which posts nothing yet: ${waitsWords(
+        waiting.waits
+      )}. Nothing was posted.`,
+      { ...details, batchIds: [waiting.id], waitsForOwner: waiting.waits }
+    );
   if (batch.invalid.length) {
     return new AgentToolError(
       'APPROVAL_INVALID',
@@ -700,8 +716,8 @@ function batchRefusal(
         ...(batch.approverRevoked?.length
           ? { approverRevoked: batch.approverRevoked }
           : {}),
-        ...(batch.browserEnded?.length
-          ? { browserEnded: batch.browserEnded }
+        ...(batch.wayEnded?.length
+          ? { browserEnded: batch.wayEnded.map((w) => w.id) }
           : {}),
       }
     );
@@ -870,7 +886,7 @@ export function lastRefusalOf(fyo: Fyo, error: unknown): unknown {
 function batchLapseWhy(batch: {
   lapsed: string[];
   approverRevoked?: string[];
-  browserEnded?: string[];
+  wayEnded?: { id: string; code: string }[];
   keyReplaced?: string[];
 }): string {
   // Task lp1 (#182): a till's return of a points sale, discarded.
@@ -880,13 +896,14 @@ function batchLapseWhy(batch: {
   )
     return 'when one of its drafts was discarded after the approver key was replaced (APPROVER_KEY_REPLACED)';
   const revoked = batch.approverRevoked ?? [];
-  const ended = batch.browserEnded ?? [];
+  const ended = batch.wayEnded ?? [];
+  const why = wayEndedWords(ended.map((w) => w.code));
   if (ended.length && ended.length === batch.lapsed.length)
-    return `because ${BROWSER_ENDED_WORDS}`;
+    return `because ${why}`;
   if (ended.length)
-    return `for more than one reason; for ${ended.join(
-      ', '
-    )}, ${BROWSER_ENDED_WORDS}`;
+    return `for more than one reason; for ${ended
+      .map((w) => w.id)
+      .join(', ')}, ${why}`;
   if (revoked.length && revoked.length === batch.lapsed.length)
     return 'because the named approver who approved it was revoked before it posted (APPROVER_REVOKED)';
   if (revoked.length)

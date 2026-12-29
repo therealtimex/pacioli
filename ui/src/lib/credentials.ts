@@ -209,6 +209,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'invoicenow-confirm',
   // issue 120 (task gn1): correcting a customer's GST registration number.
   'party-gst',
+  // Issue 414 U3: the owner's tap on an approver's first sign-in.
+  'confirm-approver',
 ]);
 
 /**
@@ -302,6 +304,9 @@ export const CREDENTIAL_REFUSALS: Record<string, string> = {
   // Issue 365: the owner's key didn't sign it.
   SIGN_IN_UNVERIFIED: 'credentials.refused.signInUnverified',
   sign_in_unverified: 'credentials.refused.signInUnverified',
+  // Issue 414: an approver's password, before the owner said it is them.
+  APPROVER_NOT_CONFIRMED: 'credentials.refused.notConfirmed',
+  approver_not_confirmed: 'credentials.refused.notConfirmed',
   // Issue 414: the owner's name and password.
   SIGN_IN_REFUSED: 'signin.password.refused',
   OWNER_SIGN_IN_ENDED: 'password.refused.ended',
