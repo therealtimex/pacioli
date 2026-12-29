@@ -73,7 +73,11 @@ export interface BackWithoutNote {
   party: string;
   receipt: string;
   goods: WaitingGoods[];
-  /** What it left on the account, without the VAT that can be deducted. */
+  /**
+   * What the goods return left on the account, without the VAT that can be
+   * deducted: at the goods receipt's price, also where the bill has another. Of
+   * goods that had gone back before a bill whose VAT is a cost, it is `owed`.
+   */
   amount: Money;
   /** What the bills have for these goods, with their VAT. */
   owed: Money;
