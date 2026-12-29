@@ -229,7 +229,14 @@ const less = (units: number, list: Its[], such: (key: string) => boolean) => {
   return left;
 };
 
-export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
+/** The goods receipt of a debit note's bill, or of a goods return. */
+export interface ReceiptOf {
+  receipt: string;
+  on: OnReceipt;
+}
+
+/** For a draft; read once for all that is asked about it. */
+export async function receiptOf(doc: Doc): Promise<ReceiptOf | null> {
   if (doc.submitted || doc.cancelled || !doc.returnAgainst) return null;
   const { fyo, schemaName } = doc;
   const isNote = schemaName === PurchaseInvoice;
@@ -244,7 +251,26 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
       )
     : doc.returnAgainst;
   const on = receipt ? await onReceipt(fyo, String(receipt)) : null;
-  if (!on) return null;
+  return on && { receipt: String(receipt), on };
+}
+
+export async function otherGoodsBack(
+  doc: Doc,
+  its?: ReceiptOf | null
+): Promise<OtherGoodsBack | null> {
+  const of = its === undefined ? await receiptOf(doc) : its;
+  if (!of) return null;
+  const { receipt } = of;
+  // What is counted off below is counted off here only: `its` is read again.
+  const own = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x }));
+  const on: OnReceipt = {
+    ...of.on,
+    notes: own(of.on.notes),
+    backs: own(of.on.backs),
+    free: own(of.on.free),
+  };
+  const { fyo } = doc;
+  const isNote = doc.schemaName === PurchaseInvoice;
   const rate = isNote ? Number(doc.exchangeRate) || 1 : 1;
   const mine = new Map<string, Its & { item: string }>();
   for (const l of (doc.items ?? []) as Doc[]) {
@@ -296,7 +322,7 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
     ? await sinceThen(doc, said, money, (x) => restOf(x) > 0)
     : { lines: [], documents: [], steps: [] };
   return {
-    receipt: String(receipt),
+    receipt,
     names,
     drafts,
     since,

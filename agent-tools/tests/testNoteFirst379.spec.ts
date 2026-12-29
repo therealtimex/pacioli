@@ -481,7 +481,12 @@ for (const method of METHODS)
     await c.post(P, gone.name);
     const all = await c.bill(4, 4, '2026-12-03');
     const note = await c.note(all, 1);
-    t.notOk('warnings' in note, 'the note is for them, as before');
+    // Issue 452 asks here, as the prices differ; not the question of 379.
+    t.deepEqual(
+      note.warnings.map((x: Any) => x.code),
+      ['OTHER_GOODS_BACK_BILLED'],
+      'the note is for them, as before, and Pacioli asks if that is right'
+    );
     await c.post(PI, note.name);
     const later = await c.back(c.dear, 1, '2026-12-08').then(
       (x: Any) => x.warnings.map((y: Any) => y.code),

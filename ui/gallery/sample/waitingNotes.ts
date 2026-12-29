@@ -1,5 +1,9 @@
 /** Issue 379: Month end's two lists as the server gives them; figures made up. */
-import type { BacksWithoutNote, WaitingNotes } from '../../src/lib/periodClose';
+import type {
+  BacksWithoutNote,
+  WaitingNotes,
+  MatchedAtOtherPrice,
+} from '../../src/lib/periodClose';
 
 const account = '3389 - Phải trả, phải nộp khác';
 
@@ -126,6 +130,32 @@ export const BACKS_WITHOUT_NOTE: BacksWithoutNote = {
       isPaid: false,
       later: [],
       ifOn: [{ item: 'Ống nhựa D27', bill: 'PINV-1019' }],
+    },
+  ],
+};
+
+/** Issue 452: too high, asked again in December; too low, for the last time. */
+export const MATCHED_AT_OTHER_PRICE: MatchedAtOtherPrice = {
+  count: 3,
+  documents: [
+    {
+      ...{ note: 'PINV-1021', back: 'PREC-1016', receipt: 'PREC-1012' },
+      ...{ party: 'Công ty Hoa Sen', date: '2026-08-21' },
+      ...{ backDate: '2026-08-14', item: 'Gạch men 60x60', units: 1 },
+      ...{ rate: 270000, price: 106000, amount: '164000', again: true },
+    },
+    {
+      ...{ note: 'PINV-1024', back: 'PREC-1019', receipt: 'PREC-1013' },
+      ...{ party: 'Công ty Hoa Sen', date: '2026-08-28' },
+      ...{ backDate: '2026-08-25', item: 'Keo dán gạch', units: 2 },
+      ...{ rate: 50000, price: 65000, amount: '-30000' },
+    },
+    {
+      ...{ note: 'PINV-1031', back: 'PREC-1028', receipt: 'PREC-1026' },
+      ...{ party: 'Công ty Hoa Sen', date: '2026-07-09' },
+      ...{ backDate: '2026-07-06', item: 'Trà sen', units: 1 },
+      ...{ rate: 270000, price: 106000, amount: '164000', other: 'PINV-1033' },
+      isFirstIn: true,
     },
   ],
 };

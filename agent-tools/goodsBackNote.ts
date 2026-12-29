@@ -45,7 +45,8 @@ import {
   restWords,
 } from './backBeforeBill';
 import type { OnBill } from './backBeforeBill';
-import { otherGoodsBack } from './otherGoodsBack';
+import { billedGoodsBack } from './billedGoodsBack';
+import { otherGoodsBack, receiptOf } from './otherGoodsBack';
 import { UNSURE, worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
@@ -317,10 +318,22 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     return doc.returnAgainst ? returnNote(doc) : restNote(doc);
   const schemaName = TRANSFER[doc.schemaName];
   if (schemaName && doc.returnAgainst) {
-    const other = await otherGoodsBack(doc);
-    if (!other) return beforeNote(doc);
+    const of = await receiptOf(doc);
+    const other = await otherGoodsBack(doc, of);
+    // Issue 452: the same question for goods that a bill was for.
+    const billed = await billedGoodsBack(doc, of);
+    const asked = other ?? billed;
     const before = await beforeNote(doc);
-    const { receipt, names, drafts, words, above, since, steps } = other;
+    if (!asked) return before;
+    const { drafts = [], since = [], steps = [] } = other ?? {};
+    const above = [
+      other ? null : before?.above,
+      other?.above,
+      billed?.above,
+    ].flatMap((x) => x ?? []);
+    const names = [
+      ...new Set([...(other?.names ?? []), ...(billed?.names ?? [])]),
+    ];
     const filters = { name: ['in', names] };
     const rows = await doc.fyo.db.getAll(schemaName, {
       fields: ['name', 'date'],
@@ -328,7 +341,7 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     });
     return {
       kind: 'note',
-      source: { schemaName, name: receipt },
+      source: { schemaName, name: asked.receipt },
       goods: [],
       returns: rows.map((r) => ({
         name: String(r.name),
@@ -337,8 +350,11 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
       ...(drafts.length ? { drafts } : {}),
       ...(since.length ? { since, steps } : {}),
       ...(before ? { bill: before.bill } : {}),
-      words: before ? linesOfWords([before.words!, words]) : words,
-      above,
+      ...(billed ? { billed: billed.names } : {}),
+      words: linesOfWords(
+        [before, other, billed].flatMap((x) => (x?.words ? [x.words] : []))
+      ),
+      ...(above.length ? { above: joinWords(above) } : {}),
     };
   }
   if (!schemaName || !doc.backReference) return null;

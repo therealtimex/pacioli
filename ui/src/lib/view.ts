@@ -395,6 +395,8 @@ export interface GoodsBack {
   returns: { name: string; date: string }[];
   /** `note`: those of `returns` that aren't posted yet. */
   drafts?: string[];
+  /** `note`: those of `returns` whose goods a bill was for (issue 452). */
+  billed?: string[];
   /** `note`: took the same goods after those returns; the words name them. */
   /** Issue 425: the bill that the words name, on another document. */
   bill?: string;

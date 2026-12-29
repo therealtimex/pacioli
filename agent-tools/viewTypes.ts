@@ -2375,8 +2375,9 @@ export interface StaysView {
 export interface GoodsBackView {
   /**
    * A goods return, a bill for goods of which some went back, or a debit note
-   * when goods at another price did, that no bill was for (issue 379); or a
-   * posted goods return whose cancel is asked for (issue 380).
+   * when goods at another price did, that no bill was for (issue 379), or that
+   * one was for and no debit note yet (issue 452); or a posted goods return
+   * whose cancel is asked for (issue 380).
    */
   kind: 'return' | 'bill' | 'note' | 'cancel';
   source: { schemaName: string; name: string };
@@ -2399,6 +2400,8 @@ export interface GoodsBackView {
   returns: { name: string; date: string }[];
   /** `note`: those of `returns` that aren't posted yet. */
   drafts?: string[];
+  /** `note`: those of `returns` whose goods a bill was for (issue 452). */
+  billed?: string[];
   /** `note`: took the same goods after those returns; the words name them. */
   since?: { schemaName: string; name: string }[];
   /** With `since`: how to put it right, one after the other. */

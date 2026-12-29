@@ -9610,6 +9610,26 @@ export default language({
       'Phiếu trả lại hàng {back} ngày {date}, sau kỳ này, đã có số hàng này: đừng nhập lại.',
     'close.waiting.yearEnd':
       'Hãy làm rõ việc này trước khi khóa sổ năm: kiểm kê số hàng này, và hỏi nhà cung cấp nếu chưa chắc.',
+    'close.matched.high':
+      '{units} {item} giá {price} đã trả lại ngày {day} nhưng chưa có hóa đơn điều chỉnh giảm. Hóa đơn điều chỉnh {note} là cho {units2} giá {price2}. Có phải cùng một số hàng không? Nếu phải thì số liệu này đúng. Nếu không, giá trị hàng tồn kho đang cao hơn {amount} cho đến khi có hóa đơn điều chỉnh cho số hàng đầu, rồi đến phiếu trả hàng cho {note2}: hãy yêu cầu nhà cung cấp lập, và cho kế toán xem trước khi khóa sổ năm.',
+    'close.matched.low':
+      '{units} {item} giá {price} đã trả lại ngày {day} nhưng chưa có hóa đơn điều chỉnh giảm. Hóa đơn điều chỉnh {note} là cho {units2} giá {price2}. Có phải cùng một số hàng không? Nếu phải thì số liệu này đúng. Nếu không, giá trị hàng tồn kho đang thấp hơn {amount} cho đến khi có hóa đơn điều chỉnh cho số hàng đầu, rồi đến phiếu trả hàng cho {note2}: hãy yêu cầu nhà cung cấp lập, và cho kế toán xem trước khi khóa sổ năm.',
+    'close.matched.unsure':
+      '{units} {item} giá {price} đã trả lại ngày {day} nhưng chưa có hóa đơn điều chỉnh giảm. Hóa đơn điều chỉnh {note} là cho {units2} giá {price2}. Có phải cùng một số hàng không? Nếu phải thì số liệu này đúng. Nếu không, giá trị hàng tồn kho chưa đúng cho đến khi có hóa đơn điều chỉnh cho số hàng đầu, rồi đến phiếu trả hàng cho {note2}: hãy yêu cầu nhà cung cấp lập, và cho kế toán xem trước khi khóa sổ năm.',
+    'close.matched.goHigh':
+      '{units} {item} giá {price} đã trả lại ngày {day}. Đã có hai hóa đơn điều chỉnh giảm: {note} giá {price2} và {other} giá {price3}. Trong Pacioli, số hàng của một trong hai hóa đơn chưa được trả lại. Số hàng đó đã rời kho chưa? Nếu rồi, hãy yêu cầu agent lập phiếu trả hàng từ {note2}, ghi ngày hàng rời kho. {after} Nếu hàng vẫn còn ở chỗ bạn, hãy nhập phiếu khi trả hàng. Cho đến khi có phiếu này, giá trị tồn kho có thể cao hơn thực tế {amount}.',
+    'close.matched.goLow':
+      '{units} {item} giá {price} đã trả lại ngày {day}. Đã có hai hóa đơn điều chỉnh giảm: {note} giá {price2} và {other} giá {price3}. Trong Pacioli, số hàng của một trong hai hóa đơn chưa được trả lại. Số hàng đó đã rời kho chưa? Nếu rồi, hãy yêu cầu agent lập phiếu trả hàng từ {note2}, ghi ngày hàng rời kho. {after} Nếu hàng vẫn còn ở chỗ bạn, hãy nhập phiếu khi trả hàng. Cho đến khi có phiếu này, giá trị tồn kho có thể thấp hơn thực tế {amount}.',
+    'close.matched.goUnsure':
+      '{units} {item} giá {price} đã trả lại ngày {day}. Đã có hai hóa đơn điều chỉnh giảm: {note} giá {price2} và {other} giá {price3}. Trong Pacioli, số hàng của một trong hai hóa đơn chưa được trả lại. Số hàng đó đã rời kho chưa? Nếu rồi, hãy yêu cầu agent lập phiếu trả hàng từ {note2}, ghi ngày hàng rời kho. {after} Nếu hàng vẫn còn ở chỗ bạn, hãy nhập phiếu khi trả hàng. Cho đến khi có phiếu này, giá trị tồn kho có thể chưa đúng.',
+    'close.matched.after':
+      'Sau đó giá trị tồn kho đúng, dù số hàng nào được trả trước.',
+    'close.matched.afterSold':
+      'Sau đó, giá trị tồn kho và giá vốn hàng đã bán cộng lại là đúng, dù số hàng nào được trả trước. Có thể có tối đa {amount} nằm ở sai một trong hai khoản này cho đến khi bán hết số hàng còn lại. Nếu năm tài chính kết thúc trước đó, hãy cho kế toán xem.',
+    'close.matched.afterSoldUnsure':
+      'Sau đó, giá trị tồn kho và giá vốn hàng đã bán cộng lại là đúng, dù số hàng nào được trả trước. Một phần có thể nằm ở sai một trong hai khoản này cho đến khi bán hết số hàng còn lại. Nếu năm tài chính kết thúc trước đó, hãy cho kế toán xem.',
+    'close.matched.again':
+      'Pacioli chỉ hỏi lại một lần nữa, vào tháng cuối của năm tài chính. Từ nay đến đó, hãy ghi lại rằng bạn đang chờ hóa đơn điều chỉnh giảm này.',
     'close.withoutNote.title':
       'Số phiếu trả lại hàng cho nhà cung cấp mà chưa có chứng từ giảm công nợ: {count}. Bạn vẫn làm tiếp được.',
     'close.withoutNote.unpaid':

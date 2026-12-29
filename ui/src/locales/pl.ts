@@ -10339,6 +10339,26 @@ export default language({
       'Zwrot towaru {back} z {date}, po tym okresie, obejmuje ten towar: nie wprowadzaj go drugi raz.',
     'close.waiting.yearEnd':
       'Wyjaśnij to przed zamknięciem roku: policz ten towar, a w razie wątpliwości zapytaj dostawcę.',
+    'close.matched.high':
+      '{units} × {item} po {price} wróciło {day} i nie ma faktury korygującej. Faktura korygująca {note} dotyczy {units2} po {price2}. Czy to ten sam towar? Wtedy wszystko się zgadza. Jeśli nie, wartość zapasów jest za wysoka o {amount}, dopóki nie będzie korekty za pierwszy towar, a potem zwrotu towaru do {note2}: poproś o nią dostawcę i pokaż to księgowemu przed zamknięciem roku.',
+    'close.matched.low':
+      '{units} × {item} po {price} wróciło {day} i nie ma faktury korygującej. Faktura korygująca {note} dotyczy {units2} po {price2}. Czy to ten sam towar? Wtedy wszystko się zgadza. Jeśli nie, wartość zapasów jest za niska o {amount}, dopóki nie będzie korekty za pierwszy towar, a potem zwrotu towaru do {note2}: poproś o nią dostawcę i pokaż to księgowemu przed zamknięciem roku.',
+    'close.matched.unsure':
+      '{units} × {item} po {price} wróciło {day} i nie ma faktury korygującej. Faktura korygująca {note} dotyczy {units2} po {price2}. Czy to ten sam towar? Wtedy wszystko się zgadza. Jeśli nie, wartość zapasów jest nieprawidłowa, dopóki nie będzie korekty za pierwszy towar, a potem zwrotu towaru do {note2}: poproś o nią dostawcę i pokaż to księgowemu przed zamknięciem roku.',
+    'close.matched.goHigh':
+      '{item}, {units}: wróciło po {price} dnia {day}. Są dwie faktury korygujące: {note} po {price2} i {other} po {price3}. W Pacioli towar z jednej z nich jeszcze nie wrócił. Czy już wyszedł? Wtedy poproś agenta o szkic zwrotu z {note2}, z datą, kiedy wyszedł. {after} Nadal jest u Ciebie? Wprowadź zwrot, gdy wyjdzie. Do tego czasu wartość zapasu może być za wysoka o {amount}.',
+    'close.matched.goLow':
+      '{item}, {units}: wróciło po {price} dnia {day}. Są dwie faktury korygujące: {note} po {price2} i {other} po {price3}. W Pacioli towar z jednej z nich jeszcze nie wrócił. Czy już wyszedł? Wtedy poproś agenta o szkic zwrotu z {note2}, z datą, kiedy wyszedł. {after} Nadal jest u Ciebie? Wprowadź zwrot, gdy wyjdzie. Do tego czasu wartość zapasu może być za niska o {amount}.',
+    'close.matched.goUnsure':
+      '{item}, {units}: wróciło po {price} dnia {day}. Są dwie faktury korygujące: {note} po {price2} i {other} po {price3}. W Pacioli towar z jednej z nich jeszcze nie wrócił. Czy już wyszedł? Wtedy poproś agenta o szkic zwrotu z {note2}, z datą, kiedy wyszedł. {after} Nadal jest u Ciebie? Wprowadź zwrot, gdy wyjdzie. Do tego czasu wartość zapasu może być nieprawidłowa.',
+    'close.matched.after':
+      'Potem wartość zapasu jest prawidłowa, niezależnie od tego, który towar wrócił pierwszy.',
+    'close.matched.afterSold':
+      'Potem wartość zapasu i koszt sprzedanego towaru są razem prawidłowe, niezależnie od tego, który towar wrócił pierwszy. Do czasu sprzedaży reszty tego towaru najwyżej {amount} może być po niewłaściwej stronie. Jeśli rok skończy się wcześniej, pokaż to księgowemu.',
+    'close.matched.afterSoldUnsure':
+      'Potem wartość zapasu i koszt sprzedanego towaru są razem prawidłowe, niezależnie od tego, który towar wrócił pierwszy. Do czasu sprzedaży reszty tego towaru część może być po niewłaściwej stronie. Jeśli rok skończy się wcześniej, pokaż to księgowemu.',
+    'close.matched.again':
+      'Pacioli zapyta o to jeszcze tylko raz, w ostatnim miesiącu roku obrotowego. Do tego czasu zanotuj, że czekasz na tę korektę.',
     'close.withoutNote.title':
       'Towar odesłany do dostawcy, do którego nie ma jeszcze faktury korygującej: {count}. Niczego tu nie blokuje.',
     'close.withoutNote.unpaid':
