@@ -1,3 +1,10 @@
+// The rules that need a TypeScript project. scripts/*.js aren't in one.
+const typed = Object.keys(
+  require('@typescript-eslint/eslint-plugin').configs[
+    'recommended-requiring-type-checking'
+  ].rules
+).filter((rule) => rule.startsWith('@typescript-eslint/'));
+
 module.exports = {
   root: true,
   env: {
@@ -46,6 +53,13 @@ module.exports = {
         '@typescript-eslint/no-unsafe-member-access': 'off',
         '@typescript-eslint/no-unsafe-call': 'off',
       },
+    },
+    {
+      files: ['scripts/*.js'],
+      extends: ['eslint:recommended'],
+      env: { es2021: true },
+      parserOptions: { project: null, ecmaVersion: 2022 },
+      rules: Object.fromEntries(typed.map((rule) => [rule, 'off'])),
     },
   ],
   ignorePatterns: [
