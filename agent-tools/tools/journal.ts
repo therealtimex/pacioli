@@ -8,7 +8,8 @@
  * submit_document.
  */
 import { withControlFindings } from '../controls/findings';
-import { checkLineDimension, dimensionInputs } from '../lineDimensions';
+import { dimensionInputs } from '../dimensionInputs';
+import { checkLineDimension } from '../lineDimensions';
 import {
   linePurposeInput,
   linePurposeIssues,

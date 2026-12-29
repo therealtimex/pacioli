@@ -51,6 +51,7 @@ import {
   FieldIssue,
   validationError,
 } from '../errors';
+import { employeeSpec, runFields } from '../payroll/inputs';
 import { calculateVnPayroll } from '../payroll/vnPayroll';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -60,7 +61,7 @@ import {
   PitSourceRun,
   changedPitRateMessage,
 } from '../payroll/vndPosting';
-import { employeeSpec, requireVietnam, runFields } from './payroll';
+import { requireVietnam } from './payroll';
 import {
   accountKinds,
   docRow,

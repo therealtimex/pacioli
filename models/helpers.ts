@@ -40,14 +40,14 @@ import { SalesInvoice } from './baseModels/SalesInvoice/SalesInvoice';
 import { SalesQuote } from './baseModels/SalesQuote/SalesQuote';
 import { leftToTransfer } from './inventory/quantities';
 import { StockMovement } from './inventory/StockMovement';
-import { StockTransfer } from './inventory/StockTransfer';
+import type { StockTransfer } from './inventory/StockTransfer';
 import { ValidationError } from 'fyo/utils/errors';
 import { isPesa } from 'fyo/utils';
 import { numberSeriesDefaultsMap } from './baseModels/Defaults/Defaults';
 import { safeParseFloat } from 'utils/index';
 import { PriceList } from './baseModels/PriceList/PriceList';
 import { InvoiceItem } from './baseModels/InvoiceItem/InvoiceItem';
-import { SalesInvoiceItem } from './baseModels/SalesInvoiceItem/SalesInvoiceItem';
+import type { SalesInvoiceItem } from './baseModels/SalesInvoiceItem/SalesInvoiceItem';
 import {
   ItemQtyMap,
   ItemVisibility,
@@ -312,6 +312,14 @@ export function getLedgerLink(
     },
   };
 }
+/**
+ * By its schema, not its class: this file loads before StockTransfer, whose
+ * own parent class leads back here (testLoadOrder.spec.ts).
+ */
+const isStockTransfer = (doc: Doc): doc is StockTransfer =>
+  doc.schemaName === ModelNameEnum.Shipment ||
+  doc.schemaName === ModelNameEnum.PurchaseReceipt;
+
 export function getMakeReturnDocAction(fyo: Fyo): Action {
   return {
     label: fyo.t`Return`,
@@ -324,7 +332,7 @@ export function getMakeReturnDocAction(fyo: Fyo): Action {
     action: async (doc: Doc, router) => {
       let returnDoc: Invoice | StockTransfer | undefined;
 
-      if (doc instanceof Invoice || doc instanceof StockTransfer) {
+      if (doc instanceof Invoice || isStockTransfer(doc)) {
         returnDoc = await doc.getReturnDoc();
       }
 
@@ -838,10 +846,7 @@ export async function addItem<M extends ModelsWithItems>(name: string, doc: M) {
     }
   }
 
-  if (
-    doc instanceof StockTransfer &&
-    doc.schemaName === ModelNameEnum.PurchaseReceipt
-  ) {
+  if (doc.schemaName === ModelNameEnum.PurchaseReceipt) {
     const serialNumbers = await generateSerialNumbersForItem(doc.fyo, name, 1);
     if (serialNumbers) {
       await item.set('serialNumber', serialNumbers);
@@ -2096,7 +2101,8 @@ export async function validateQty(
 
   const itemQtyMap: ItemQtyMap = await getItemQtyMap(sinvDoc);
 
-  if (item instanceof SalesInvoiceItem) {
+  // By its schema, not its class: this file loads before the lines' classes.
+  if ((item as Partial<Doc>).schemaName === ModelNameEnum.SalesInvoiceItem) {
     itemName = item.item as string;
   }
 
