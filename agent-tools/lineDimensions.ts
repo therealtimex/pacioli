@@ -46,29 +46,6 @@ import { ModelNameEnum } from 'models/types';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { AgentToolError, FieldIssue, dimensionPath, validationError } from './errors';
 import { notPostable } from './outflowsPostable';
-import { s } from './spec';
-
-/** The two inputs every dimension-bearing line takes. */
-export const dimensionInputs = {
-  costCenter: s.optional(
-    s.nullable(
-      s.string({
-        max: 140,
-        description:
-          "#42: the line's cost centre (list_dimensions): an enabled centre that isn't a group. Omitted or null: the item's default centre, else the account's, if any (null can't clear a default). Only on an income or expense line; it reaches that ledger row.",
-      })
-    )
-  ),
-  project: s.optional(
-    s.nullable(
-      s.string({
-        max: 140,
-        description:
-          "#42: the line's project (list_dimensions): an open, enabled project. Only on an income or expense line.",
-      })
-    )
-  ),
-};
 
 export interface LineDimensions {
   costCenter?: string | null;

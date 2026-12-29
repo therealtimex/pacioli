@@ -8,7 +8,7 @@ import { getCountryCodeFromCountry } from 'utils/misc';
 import { Version } from 'utils/version';
 import { ModelNameEnum } from '../../models/types';
 import { FieldTypeEnum, Schema, SchemaMap } from '../../schemas/types';
-import { DatabaseManager } from '../database/manager';
+import type { DatabaseManager } from '../database/manager';
 import { sqliteTypeMap } from '../helpers';
 
 const ignoreColumns = ['keywords'];
@@ -373,6 +373,8 @@ async function getDestinationDM(sourceDbPath: string, countryCode: string) {
   // journal goes first: it would be played into the new file.
   for (const end of ['-journal', '-wal', '-shm', ''])
     await fs.rm(`${dbPath}${end}`, { force: true });
+  // Loaded here: the manager loads the list of patches, and this one with it.
+  const { DatabaseManager } = await import('../database/manager');
   const dm = new DatabaseManager();
   await dm._connect(dbPath, countryCode);
   await dm.db!.migrate();

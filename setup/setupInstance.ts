@@ -7,7 +7,6 @@ import {
   ensureChartInventoryDefaults,
   ensureStockAdjustmentDefaults,
 } from 'models/inventory/stockAccounts';
-import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { createNumberSeries } from 'fyo/model/naming';
 import { DEFAULT_LOCALE, DEFAULT_SERIES_START } from 'fyo/utils/consts';
@@ -28,6 +27,8 @@ import { getDefaultLocations, getDefaultUOMs } from 'utils/defaults';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
 import { CountryInfo } from 'utils/types';
 import { COAPack, CreateCOA, getAccountName } from './createCOA';
+import { checkAndCreateDoc } from './createDoc';
+import { createDiscountAccount } from './discountAccount';
 import { seedHoaFunds } from 'models/fund/funds';
 import { US_HOA } from 'models/statements/packWords';
 import {
@@ -327,33 +328,6 @@ async function bankAccountName(
   }
 }
 
-export async function createDiscountAccount(fyo: Fyo) {
-  const incomeAccountName = fyo.t`Indirect Income`;
-  const accountExists = await fyo.db.exists(
-    ModelNameEnum.Account,
-    incomeAccountName
-  );
-
-  if (!accountExists) {
-    return;
-  }
-
-  const discountAccountName = fyo.t`Discounts`;
-  const discountAccountDoc = {
-    name: discountAccountName,
-    rootType: AccountRootTypeEnum.Income,
-    parentAccount: incomeAccountName,
-    accountType: 'Income Account',
-    isGroup: false,
-  };
-
-  await checkAndCreateDoc(ModelNameEnum.Account, discountAccountDoc, fyo);
-  await fyo.singles.AccountingSettings!.setAndSync(
-    'discountAccount',
-    discountAccountName
-  );
-}
-
 async function setDefaultAccounts(fyo: Fyo, pack?: COAPack) {
   // #89: a pack naming its defaults by number (the US nonprofit chart has
   // no "Write Off", "Round Off" or "Indirect Income") sets them so; a pack
@@ -414,58 +388,6 @@ async function setDefaultAccount(key: string, accountName: string, fyo: Fyo) {
 
 async function completeSetup(companyName: string, fyo: Fyo) {
   await fyo.singles.AccountingSettings!.setAndSync('setupComplete', true);
-}
-
-async function checkAndCreateDoc(
-  schemaName: string,
-  docObject: DocValueMap,
-  fyo: Fyo
-): Promise<Doc | undefined> {
-  const canCreate = await checkIfExactRecordAbsent(schemaName, docObject, fyo);
-  if (!canCreate) {
-    return;
-  }
-
-  const doc = fyo.doc.getNewDoc(schemaName, docObject);
-  return doc.sync();
-}
-
-async function checkIfExactRecordAbsent(
-  schemaName: string,
-  docMap: DocValueMap,
-  fyo: Fyo
-) {
-  const name = docMap.name as string;
-  const newDocObject = Object.assign({}, docMap);
-
-  const rows = await fyo.db.getAllRaw(schemaName, {
-    fields: ['*'],
-    filters: { name },
-  });
-
-  if (rows.length === 0) {
-    return true;
-  }
-
-  const storedDocObject = rows[0];
-  const matchList = Object.keys(newDocObject).map((key) => {
-    const newValue = newDocObject[key];
-    const storedValue = storedDocObject[key];
-    return newValue == storedValue; // Should not be type sensitive.
-  });
-
-  if (!matchList.every(Boolean)) {
-    // Pacioli (#1): a chart's own account is never deleted to make a
-    // default one (it may have children, or be the account a pack meant);
-    // the default is skipped instead.
-    if (schemaName === ModelNameEnum.Account) {
-      return false;
-    }
-    await fyo.db.delete(schemaName, name);
-    return true;
-  }
-
-  return false;
 }
 
 async function getBankAccountParentName(country: string, fyo: Fyo) {

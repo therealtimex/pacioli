@@ -34,74 +34,15 @@ import {
   serializeJournalEntry,
 } from '../helpers';
 import { loadAccountIndex, resolveAccountRef } from '../imports/accounts';
+import { employeeSpec, runFields } from '../payroll/inputs';
 import {
   calculateVnPayroll,
-  EMPLOYEE_CODE_HINT,
-  EMPLOYEE_CODE_PATTERN,
   PayrollInput,
   PayrollRun,
 } from '../payroll/vnPayroll';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntry, DraftLine } from './imports';
-
-export const employeeSpec = s.object({
-  code: s.string({
-    min: 1,
-    max: 40,
-    pattern: EMPLOYEE_CODE_PATTERN,
-    patternHint: EMPLOYEE_CODE_HINT,
-    description:
-      'An anonymous employee code, e.g. "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits (even with "-" or "_" between them, so not 012-345-678-901). Never a name, personal ID or bank detail.',
-  }),
-  grossPay: s.money({
-    description: 'Gross pay for the month, whole đồng (lương + phụ cấp).',
-  }),
-  insuranceSalary: s.optional(
-    s.money({
-      description:
-        'The salary insurance is paid on (tiền lương tháng đóng BHXH), whole đồng; default grossPay. Capped by the rules.',
-    })
-  ),
-  taxExemptPay: s.optional(
-    s.money({
-      description:
-        'The part of grossPay exempt from income tax (e.g. a meal allowance within its limit), whole đồng; default 0.',
-    })
-  ),
-  dependants: s.int({
-    min: 0,
-    max: 20,
-    description: 'Registered dependants (người phụ thuộc).',
-  }),
-  resident: s.optional(
-    s.boolean(
-      'Tax resident (cá nhân cư trú); default true. false: a non-resident, taxed at the flat non-resident rate on the taxable income with no family deduction (the dependants are ignored).'
-    )
-  ),
-});
-
-export const runFields = {
-  period: s.string({
-    min: 7,
-    max: 7,
-    description: 'The payroll month, YYYY-MM.',
-  }),
-  payrollDate: s.optional(
-    s.date(
-      "The date whose rules apply and, for the draft, the entry's date; default the period's last day."
-    )
-  ),
-  region: s.enum(
-    ['I', 'II', 'III', 'IV'] as const,
-    "The company's minimum-wage region (vùng): the BHTN cap is 20 × its minimum wage."
-  ),
-  tradeUnionFee: s.optional(
-    s.boolean(
-      'The employer pays the trade union fee (KPCĐ, 2% of the BHXH base); default false.'
-    )
-  ),
-};
 
 const calcInput = s.object({
   ...runFields,

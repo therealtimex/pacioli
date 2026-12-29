@@ -25,10 +25,10 @@ import {
   discountIssues,
   discountProblems,
 } from '../invoiceDiscount';
+import { dimensionInputs } from '../dimensionInputs';
 import {
   assertStoredLinesUnique,
   checkRowDimensions,
-  dimensionInputs,
   repeatedLineIssues,
   setLineDimensions,
 } from '../lineDimensions';

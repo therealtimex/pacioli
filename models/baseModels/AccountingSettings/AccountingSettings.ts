@@ -23,7 +23,7 @@ import { InventorySettings } from 'models/inventory/InventorySettings';
 import { calendarDateString } from 'models/posting/postingContent';
 import { PASSKEY_SETTINGS } from 'models/passkeySettings';
 import { ModelNameEnum } from 'models/types';
-import { createDiscountAccount } from 'setup/setupInstance';
+import { createDiscountAccount } from 'setup/discountAccount';
 import { getCountryInfo } from 'utils/misc';
 
 export class AccountingSettings extends Doc {

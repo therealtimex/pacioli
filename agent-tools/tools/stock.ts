@@ -44,11 +44,8 @@ import {
   validationError,
 } from '../errors';
 import { isRawDatabaseError } from 'utils/sqlError';
-import {
-  checkRowDimensions,
-  dimensionInputs,
-  setLineDimensions,
-} from '../lineDimensions';
+import { dimensionInputs } from '../dimensionInputs';
+import { checkRowDimensions, setLineDimensions } from '../lineDimensions';
 import {
   conflict,
   dimensionsOfRow,

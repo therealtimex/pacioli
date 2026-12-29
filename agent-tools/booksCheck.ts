@@ -33,7 +33,7 @@ import { BASIC_KINDS, KINDS } from './basicKinds';
 import { AGENT_APPROVAL_BATCH_ITEM } from './batches';
 import { companyCopy } from './companyCopy';
 import { AgentToolError } from './errors';
-import { afterThisAct, serialized } from './invoke';
+import { afterThisAct, serialized } from './writeQueue';
 import { moneyToString } from './money';
 import { endOf, noteEnd } from './ledgerEnd';
 import { renewBooksMark } from './booksMark';
