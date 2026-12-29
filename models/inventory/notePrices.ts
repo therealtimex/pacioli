@@ -16,6 +16,8 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Source, SourceLine } from './goodsBack';
 import { goodsKey, q, rateOf } from './goodsBack';
+import { PriceStory } from './linePrices';
+import { billedAfterNote } from './ownLines';
 import { receiptLineAmounts } from './receiptDiscount';
 import { decimalsOf } from './valuation';
 
@@ -28,6 +30,8 @@ export interface NotedPrice {
   cost: number;
   /** Its line's place in `billed`, if it is known. */
   place?: number;
+  /** Issue 415: what it came in at, for a bill after a debit note. */
+  after?: { prices: number[]; notes: string[] };
   /** The bill's lines of these goods. */
   billed: { units: number; price: number; cost: number }[];
 }
@@ -59,6 +63,14 @@ export async function notedPrices(
     });
   };
   const [lines, own] = [await costs(bill), await costs(note)];
+  const after = new Map<string, NotedPrice['after']>();
+  const receipt = String(bill.backReference ?? '');
+  for (const key of receipt ? new Set(own.map((l) => l.key)) : []) {
+    // Only where goods go by the receipt's own lines already (ownLines.ts).
+    const back = fyo.doc.getNewDoc(ModelNameEnum.PurchaseReceipt);
+    if ((await PriceStory.of(back, receipt, key))?.isByOwn)
+      after.set(key, await billedAfterNote(bill, receipt, key));
+  }
   return (row) => {
     const l = own.find((x) => x.row === row.name);
     if (!l) return undefined;
@@ -72,6 +84,7 @@ export async function notedPrices(
       price: l.price,
       cost: (at ?? l).cost,
       ...(at ? { place: its.indexOf(at) } : {}),
+      after: after.get(l.key),
       billed: its,
     };
   };
@@ -125,7 +138,8 @@ export function ratesIn(
   by: 0 | 1
 ): number[] {
   const prices = { each: its.map(rateOf), units: its.map((l) => l.units) };
-  const { place, billed, cost, price } = noted;
+  const { place, billed, cost, price, after } = noted;
+  if (after?.prices.length) return by ? [] : after.prices;
   const isAlike =
     billed.length === its.length &&
     billed.every(

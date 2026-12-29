@@ -26,14 +26,16 @@ export const METHODS = ['FIFO', 'MovingAverage'] as const;
 export async function goods(
   method: typeof METHODS[number],
   taxGroup: number | 'household' | 'tt133' = 2,
-  gate: false | PostingGate = false
+  gate: false | PostingGate = false,
+  /** More of the setup's choices, such as the currency of the books. */
+  setup: DocValueMap = {}
 ) {
   const c: Company =
     taxGroup === 'household'
-      ? await make('household', status('taxableIncome'), gate)
+      ? await make('household', status('taxableIncome'), gate, setup)
       : taxGroup === 'tt133'
-      ? await make('tt133', undefined, gate)
-      : await make('micro', group(taxGroup), gate);
+      ? await make('tt133', undefined, gate, setup)
+      : await make('micro', group(taxGroup), gate, setup);
   const { fyo } = c;
   const set = async (schemaName: string, value: DocValueMap) =>
     (await fyo.doc.getDoc(schemaName)).setAndSync(value);

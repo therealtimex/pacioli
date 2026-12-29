@@ -1008,6 +1008,18 @@ export async function writeSwaps(doc: Doc, swaps: NoteSwap[]): Promise<void> {
 }
 
 /**
+ * Issue 415: the refusal of a cancel that later documents counted on, with those
+ * to cancel first, the newest first.
+ */
+export class LaterGoodsError extends ValidationError {
+  cancelFirst: { schemaName: string; name: string }[];
+  constructor(message: string, cancelFirst: LaterGoodsError['cancelFirst']) {
+    super(message);
+    this.cancelFirst = cancelFirst;
+  }
+}
+
+/**
  * A goods return can't be cancelled while a debit note, or another return, that
  * posted after it has moved such a difference: it counted on these goods having
  * gone back. Nor a debit note while such a return stands: it went by the note.
@@ -1047,14 +1059,19 @@ export async function assertNoSwapStands(
     return source !== own && !without?.has(source);
   });
   const at = rows.length ? await postedOn(doc) : '';
-  const after = rows.filter((r) => String(r.created) > at);
+  // The newest first: in that order each can be cancelled.
+  const keyOf = (r: Row) => `${String(r.created)} ${String(r.referenceName)}`;
+  const after = rows
+    .filter((r) => String(r.created) > at)
+    .sort((a, b) => (keyOf(a) < keyOf(b) ? 1 : -1));
   const counted =
     isInvoice || after.length ? [] : await countedPast(doc, returns);
   if (counted.length)
-    throw new ValidationError(
+    throw new LaterGoodsError(
       `First cancel goods return ${counted.join(', ')}, then ${String(
         doc.name
-      )}: which goods went back later was counted without these.`
+      )}: which goods went back later was counted without these.`,
+      counted.map((name) => ({ schemaName: type, name }))
     );
   if (!after.length) return;
   const kindOf = (r: Row) =>
@@ -1066,7 +1083,7 @@ export async function assertNoSwapStands(
   const named = [
     ...new Set(after.map((r) => `${kindOf(r)} ${String(r.referenceName)}`)),
   ];
-  throw new ValidationError(
+  throw new LaterGoodsError(
     `First cancel ${named.join(', ')}, then ${String(
       doc.name
     )}: what other goods cost was changed, because ${
@@ -1075,7 +1092,13 @@ export async function assertNoSwapStands(
         : isInvoice
         ? 'this bill said which goods went back'
         : 'these went back'
-    }.`
+    }.`,
+    [...new Map(after.map((r) => [String(r.referenceName), r])).values()].map(
+      (r) => ({
+        schemaName: String(r.referenceType),
+        name: String(r.referenceName),
+      })
+    )
   );
 }
 

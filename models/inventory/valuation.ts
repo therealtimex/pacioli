@@ -1908,6 +1908,16 @@ export interface LineValues {
   rest?: AverageRest;
 }
 
+interface ValueOptions {
+  posting?: boolean;
+  /** Only whether it would post: a refusal looks for no way on. */
+  isTrial?: boolean;
+  /** Issue 380: what posting leaves without goods, when there is no way. */
+  onAlone?: (alone: WorthAlone | null) => void;
+  /** Issue 426: a receipt whose goods can be of several places' prices. */
+  onUnsure?: (receipt: string) => void;
+}
+
 /**
  * The values a document's lines will post, by the rule above, as at its
  * calendar date: the stock ledger replayed to that date (its own entries,
@@ -1922,15 +1932,35 @@ export async function documentLineValues(
    * (a draft, an approval, a batch) never refuses, and where posting would,
    * it costs from all the stock there.
    */
-  opts: {
-    posting?: boolean;
-    /** Only whether it would post: a refusal looks for no way on. */
-    isTrial?: boolean;
-    /** Issue 380: what posting leaves without goods, when there is no way. */
-    onAlone?: (alone: WorthAlone | null) => void;
-    /** Issue 426: a receipt whose goods can be of several places' prices. */
-    onUnsure?: (receipt: string) => void;
-  } = {}
+  opts: ValueOptions = {}
+): Promise<LineValues[]> {
+  // Issue 415: by receipt and goods, all lines of a document go one way. Where
+  // one can't go at its own price, the document is valued anew from the start.
+  const notByOwn = new Set<string>();
+  for (;;)
+    try {
+      return await lineValuesOf(doc, lines, opts, notByOwn);
+    } catch (e) {
+      if (!(e instanceof NotByOwnLines) || notByOwn.has(e.id)) throw e;
+      notByOwn.add(e.id);
+    }
+}
+
+/** Issue 415: a line whose units aren't worth what they came in at. */
+class NotByOwnLines extends Error {
+  constructor(readonly id: string) {
+    super(`not at its own price: ${id}`);
+  }
+}
+
+/** Rounded amounts that are less apart than this are the same. */
+const leastOff = (decimals: number) => 5.5 * 10 ** -decimals;
+
+async function lineValuesOf(
+  doc: Doc,
+  lines: TransferLine[],
+  opts: ValueOptions,
+  notByOwn: Set<string>
 ): Promise<LineValues[]> {
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
@@ -2165,7 +2195,7 @@ export async function documentLineValues(
     /** What it carries of a bill, which goes to other goods. */
     parts: ReceiptDiscountPart[] = []
   ) => {
-    const least = 5.5 * 10 ** -v.decimals;
+    const least = leastOff(v.decimals);
     const sum = (of: (s: NoteSwap) => Money) =>
       swaps.reduce((a, s) => a.add(of(s)), fyo.pesa(0));
     // At average cost `swaps` are for all its lines so far.
@@ -2184,7 +2214,9 @@ export async function documentLineValues(
   };
   const pricesOf = (receipt: string, key: string) => {
     const id = `${receipt}\u0000${key}`;
-    const own = priceStories.get(id) ?? PriceStory.of(doc, receipt, key);
+    const own =
+      priceStories.get(id) ??
+      PriceStory.of(doc, receipt, key, !notByOwn.has(id));
     priceStories.set(id, own);
     return own;
   };
@@ -2246,7 +2278,7 @@ export async function documentLineValues(
           );
         // Goods that cost nothing now: what was rounded isn't below that.
         const isNone =
-          worth.isNegative() && worth.abs().float < 5.5 * 10 ** -v.decimals;
+          worth.isNegative() && worth.abs().float < leastOff(v.decimals);
         const inValue = isNone ? zero : worth;
         v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
@@ -2529,6 +2561,13 @@ export async function documentLineValues(
           const { at, own, swaps, isHeld } = sent;
           const cost = v.valueAt(key, lot, at);
           const id = `${rate.receipt}\u0000${rateKey}`;
+          // Issue 415: units that a document cancelled since left at another
+          // value than they came in at.
+          const posted = swaps.reduce((a, s) => a.sub(s.amount), cost);
+          const its = v.round((line.rate ?? zero).mul(quantityText(all)));
+          const off = posted.sub(its).abs().float;
+          if (story.isByOwn && off > leastOff(v.decimals))
+            throw new NotByOwnLines(id);
           if (story.isAfterOlder && isBelow(key, id, { cost, swaps }))
             return null;
           return {
@@ -2570,7 +2609,7 @@ export async function documentLineValues(
           const fit = (leaves: Money) => {
             const isRounded =
               other.add(leaves).sub(left).abs().float <
-              5.5 * 10 ** -decimalsOf(fyo);
+              leastOff(decimalsOf(fyo));
             const isMore = !left.isNegative() && other.add(leaves).gt(left);
             // What is left can be less than nothing by rounding; a return's
             // cost can't: it would post the other way round.
@@ -2584,6 +2623,7 @@ export async function documentLineValues(
           const sent = await story?.send(doc, index, at, all, price, fit);
           if (!sent?.leaves) return null;
           const { own, swaps, leaves, isHeld, waits, isOwnWay } = sent;
+          // At average cost only, so in no try that is thrown away.
           if (sent.isUnsure) opts.onUnsure?.(rate.receipt);
           const cost = other.add(leaves);
           // Goods that went back before this rule can have left the stock short
@@ -2941,6 +2981,7 @@ export async function documentLineValues(
         (its) => laterWay(its, changes, true),
         (e) => pendingDocuments(fyo, e.referenceType).has(e.referenceName)
       );
+      // After all lines, so in no try that is thrown away.
       opts.onAlone?.(alone);
     }
   }
