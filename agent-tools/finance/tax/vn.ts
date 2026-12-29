@@ -106,6 +106,7 @@ import {
   namedLines,
   notNamedIn,
 } from '../../vat/namedLines';
+import { statedFor } from '../../vat/statedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
 import { importsFiled, periodAt } from '../../vat/filedLater';
 import {
@@ -123,6 +124,7 @@ import { inDayOrder } from '../../tools/taxLedger';
 import {
   balanceBefore,
   filedIn,
+  statedIn,
   differsOf,
   filedWithOlder22,
   getVatReturnTool,
@@ -1987,7 +1989,11 @@ export async function vietnam(
             period: p.key,
             ...(last43 === null ? {} : { carriedForwardIn: last43 }),
             // Nobody has stated it here, and the tax is due all the same.
-            ...(in37 > ZERO ? { adjustmentDown: formatUnits(in37) } : {}),
+            // The owner's own [37] has all of it (issue 455): the return reads it.
+            ...(in37 > ZERO &&
+            statedFor((await statedIn(ctx)).get(p.key), '37') === null
+              ? { adjustmentDown: formatUnits(in37) }
+              : {}),
           } as never)) as Record<string, unknown>;
         } catch (e) {
           const code = refusalCode(e);

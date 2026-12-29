@@ -203,7 +203,8 @@ import {
   lineOr0,
   NONE_FILED,
 } from '../vat/filedReturns';
-import { namedLines } from '../vat/namedLines';
+import { NamedLine, namedLines } from '../vat/namedLines';
+import { statedFor, StatedLines, statedLines } from '../vat/statedLines';
 import {
   importVatIssues,
   importVatTakenBack,
@@ -1232,6 +1233,8 @@ interface PeriodsRead {
   paid: Map<string, Promise<OwnVatPaid>>;
   /** The filed returns that the owner recorded (issue 403). */
   filed?: Promise<FiledReturns>;
+  /** Issue 455: [37] and [38] as the owner stated them. */
+  stated?: Promise<Map<string, StatedLines>>;
   /** Issue 427: the old periods with entries below 33311, by kind. */
   oldBelow: Map<string, Promise<string[]>>;
   /** And [22] of the periods after them, by kind and first day. */
@@ -1353,12 +1356,30 @@ export const filedIn = (ctx: ToolContext): Promise<FiledReturns> => {
   return read.filed;
 };
 
-/** A call that goes by these filed returns and no others. */
+/** What the owner stated for [37] and [38], each looked up once. */
+export const statedIn = (
+  ctx: ToolContext
+): Promise<Map<string, StatedLines>> => {
+  const read = readOf(ctx);
+  read.stated ??= statedLines(ctx.fyo);
+  return read.stated;
+};
+/** A call that reads as if the owner had stated nothing. */
+export function withoutStated({ fyo, store }: ToolContext): ToolContext {
+  const inner = oneReading({ fyo, store });
+  readOf(inner).stated = Promise.resolve(new Map());
+  return inner;
+}
+
+/**
+ * A call that goes by these filed returns and no others. What it says is set
+ * beside a filed return or the books, so nothing stated is in it (issue 455).
+ */
 export function readingWith(
   { fyo, store }: ToolContext,
   filed: FiledReturns
 ): ToolContext {
-  const inner = oneReading({ fyo, store });
+  const inner = withoutStated({ fyo, store });
   readOf(inner).filed = Promise.resolve(filed);
   return inner;
 }
@@ -1580,7 +1601,10 @@ function periodToPay(
       const older = u(
         issues.find((x) => x.code === 'UNPAID_VAT_IN_22')?.amount
       );
-      return of('40') - of('41') + in37 - older;
+      // The owner's own [37] is the whole line, a car's part in it too.
+      const isStated =
+        statedFor((await statedIn(ctx)).get(period), '37') !== null;
+      return of('40') - of('41') + (isStated ? ZERO : in37) - older;
     })();
     read.set(period, now);
     return now;
@@ -1798,6 +1822,30 @@ export const getVatReturnTool: ReadTool & {
     const filedBefore =
       filed.all.find((x) => x.to === dayBefore(p.fromDate)) ?? null;
     const ownRecord = filed.all.find((x) => x.period === args.period) ?? null;
+    // Issue 455: as the owner stated them on the page; a figure in this call
+    // goes before it, for this call only. A filed return has its own.
+    const saved = ownRecord
+      ? undefined
+      : (await statedIn(ctx)).get(args.period);
+    const lineFrom = (line: NamedLine) => {
+      const isGiven = st[line] !== null;
+      const own = statedFor(saved, line);
+      if (!saved || (own === null && !saved.unchecked)) return null;
+      const kept = {
+        value: own === null ? null : money(own),
+        savedOn: saved.savedOn,
+        actionId: saved.actionId,
+        by: saved.by,
+        reason: saved.reason,
+        namedThen: saved.namedThen.filter((x) => x.line === line),
+        ...(saved.unchecked ? { unchecked: true } : {}),
+      };
+      if (isGiven)
+        return { value: money(st[line]!), from: 'argument', saved: kept };
+      st[line] = own;
+      return { ...kept, from: own === null ? 'none' : 'saved' };
+    };
+    const [from37, from38] = [lineFrom('37'), lineFrom('38')];
     if (filedBefore) st[22] ??= lineOr0(filedBefore.first, '43');
     // Issue 419: from the books it would be wrong here, and nobody would see it.
     const numbers =
@@ -3790,7 +3838,12 @@ export const getVatReturnTool: ReadTool & {
           }
         : {}),
       // #128 (task fc1): where fctContractors came from, and the picker.
-      choices: { note: VAT_FCT_CHOICES_NOTE, fctContractors: fctChoice },
+      choices: {
+        note: VAT_FCT_CHOICES_NOTE,
+        fctContractors: fctChoice,
+        ...(from37 ? { adjustmentDown: from37 } : {}),
+        ...(from38 ? { adjustmentUp: from38 } : {}),
+      },
       fctCandidates,
       reducedRate: {
         rate: '8',

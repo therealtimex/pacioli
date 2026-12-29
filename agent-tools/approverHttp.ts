@@ -214,6 +214,7 @@ import {
 import { setVatCutExtensions, vatCutExtensionsInput } from './vatCutExtension';
 import { setCarLimit, vatCarLimitInput } from './carLimitOwner';
 import { answerVatFiled, vatAnsweredInput } from './vat/answerVatFiled';
+import { setVatLines, vatLinesInput } from './vat/setVatLines';
 import { setVatFiled, vatFiledInput } from './vat/setVatFiled';
 import {
   giveVatNumbers,
@@ -1737,6 +1738,8 @@ const settingsSpec = s.object({
   vatFiled: s.optional(vatFiledInput),
   // What its [37] and [38] were for, said later (vat/answerVatFiled.ts).
   vatAnswered: s.optional(vatAnsweredInput),
+  // Issue 455: [37] and [38] of a return that isn't filed yet.
+  vatLines: s.optional(vatLinesInput),
   // Issue 419: an existing account gets its number for VAT.
   vatNumbers: s.optional(vatNumbersInput),
   taxFilingFrequency: s.optional(
@@ -4035,6 +4038,12 @@ async function handleDrafting(
       "vatAnswered: only the owner says what a filed return had, with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
       { field: 'approverKind', route: 'settings' }
     );
+  if (input.vatLines !== undefined && input.approverKind === 'delegate')
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "vatLines: only the owner states [37] and [38], with the owner's approver key as a Human; a Delegate can't. Nothing was changed.",
+      { field: 'approverKind', route: 'settings' }
+    );
   if (input.vatNumbers !== undefined && input.approverKind === 'delegate')
     throw new AgentToolError(
       'OWNER_ONLY',
@@ -4349,6 +4358,12 @@ async function handleDrafting(
         : await answerVatFiled(fyo, input.vatAnswered, who, () => {
             authorizeOwner(request.headers, 'settings');
           });
+    const vatLines =
+      input.vatLines === undefined
+        ? null
+        : await setVatLines(fyo, input.vatLines, who, () => {
+            authorizeOwner(request.headers, 'settings');
+          });
     // Issue 419: accounts get their numbers, and the last return its record.
     const vatNumbers =
       input.vatNumbers === undefined
@@ -4593,6 +4608,7 @@ async function handleDrafting(
       ...(carLimit ? { vatCarLimitRequest: carLimit } : {}),
       ...(vatFiled ? { vatFiledRequest: vatFiled } : {}),
       ...(vatAnswered ? { vatAnsweredRequest: vatAnswered } : {}),
+      ...(vatLines ? { vatLinesRequest: vatLines } : {}),
       ...(vatNumbers ? { vatNumbersRequest: vatNumbers } : {}),
       ...(fctTaxLink ? { fctTaxForPaymentRequest: fctTaxLink } : {}),
       ...(goodsApart ? { goodsPricedApartRequest: goodsApart } : {}),
@@ -4660,6 +4676,7 @@ async function handleDrafting(
           vatCutSet?.changed ||
           vatFiled?.changed ||
           vatAnswered?.changed ||
+          vatLines?.changed ||
           goodsApart?.changed ||
           splitSaved.length > 0 ||
           fctTaxLink?.changed ||
@@ -4729,6 +4746,7 @@ async function handleDrafting(
         vatCutSet?.actionId ??
         vatFiled?.actionId ??
         vatAnswered?.actionId ??
+        vatLines?.actionId ??
         goodsApart?.actionId ??
         splitSaved[0]?.actionId ??
         fctTerms?.actionId ??
@@ -4792,6 +4810,7 @@ async function handleDrafting(
         vatCutSet?.actionId,
         vatFiled?.actionId,
         vatAnswered?.actionId,
+        vatLines?.actionId,
         goodsApart?.actionId,
         ...splitSaved.map((x) => x.actionId),
         fctTerms?.actionId,
