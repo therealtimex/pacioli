@@ -298,7 +298,7 @@ test('446: the second part of a salary, without tax', async (t) => {
 
 test('446: two payrolls of a month, one of them not in the books', async (t) => {
   const c = await make('tt133');
-  await posted(c, run('2026-12', '2026-12-31'));
+  const journalEntry = await posted(c, run('2026-12', '2026-12-31'));
   const office = run('2026-12');
   const workshop = run('2026-12', undefined, pay(20, { code: 'NV002' }));
   t.equal(
@@ -308,6 +308,17 @@ test('446: two payrolls of a month, one of them not in the books', async (t) => 
   );
   const no = await refused(quarter(c, '2026-Q4', [office, workshop]));
   t.equal((no.details as Any).reason, 'PIT_PAYMENT_DAY_REQUIRED');
+  t.equal(
+    at(
+      await quarter(c, '2026-Q4', [
+        { ...office, journalEntry },
+        { ...workshop, payrollDate: '2026-12-30' },
+      ]),
+      '15'
+    ),
+    2,
+    'the one that names its entry has the day of it'
+  );
   await posted(c, { ...workshop, payrollDate: '2026-12-30' });
   t.equal(
     at(await quarter(c, '2026-Q4', [office, workshop]), '15'),

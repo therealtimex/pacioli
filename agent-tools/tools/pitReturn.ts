@@ -563,7 +563,7 @@ export async function pitLedgerTie(
         .map(({ name, months: its }) => `${name} (${its.join(' and ')})`)
         .join(
           '; '
-        )}: the runs, \`paidOn\` and the call that drafted the entry don’t say the same. Ask the Human in which month it was paid, and correct what was given.`,
+        )}: the runs, \`paidOn\` and the call that drafted the entry don’t say the same. Ask the Human in which month it was paid, and correct what was given. If this salary was paid in two parts in two months, and one of them was booked by hand, nothing is wrong: change nothing.`,
     });
   // Issue 446: only where the ledger differs can a missing day be the reason.
   const before = shift(opts.fromDate, -1).slice(0, 7);
