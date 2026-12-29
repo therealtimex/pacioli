@@ -9,6 +9,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
+import { parseCalendarDate } from 'utils/dates';
 import { ratesByHand } from '../ratesByHand';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,7 +18,8 @@ const DAY = '2026-12-31';
 const fyo: Fyo = getTestFyo();
 const code = new Map<string, string>();
 const invoices: Record<string, { schemaName: string; name: string }> = {};
-const at = (day: string) => new Date(`${day}T00:00:00.000Z`);
+/** The day at local midnight, as the app and the tools give an entry's date. */
+const at = (day: string) => parseCalendarDate(day);
 
 test('setup: one invoice in USD for each party', async (t) => {
   const options = await resolveSetupWizardOptions(fyo, {
