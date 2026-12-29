@@ -330,9 +330,16 @@ export abstract class StockTransfer extends Transfer {
     let valued: Promise<LineValues[]> | undefined;
     const values = () => (valued ??= this.valuedLines());
     let amount = await this.getPostingAmount(values);
-    // Issue 369: goods sent back keep their sign, so that stock in hand moves
-    // as the stock ledger does also where they'd leave more value behind.
-    if (this.isSales && this.isReturn && amount.isNegative()) {
+    // Issue 369: what goes back keeps its sign, so that stock in hand moves as
+    // the stock ledger does. Issue 451: also what a customer brings back of a
+    // sale that cost less than nothing. Only Frappe Books' own amount of such a
+    // return is below zero because it is a return.
+    if (
+      this.isSales &&
+      this.isReturn &&
+      amount.isNegative() &&
+      (await this.postedBeforeValues())
+    ) {
       amount = amount.neg();
     }
     const posting = new LedgerPosting(this, this.fyo);
@@ -357,6 +364,7 @@ export abstract class StockTransfer extends Transfer {
             p.dims
           );
         }
+        await posting.moveNegativesToOtherSide();
       } else {
         for (const p of parts) {
           await posting.debit(
@@ -446,7 +454,7 @@ export abstract class StockTransfer extends Transfer {
       };
       const k = `${dims.costCenter ?? ''}\u0000${dims.project ?? ''}`;
       const p = parts.get(k) ?? { amount: zero, dims };
-      p.amount = p.amount.add(value.abs());
+      p.amount = p.amount.add(value);
       parts.set(k, p);
     }
     const list = [...parts.values()].filter((p) => !p.amount.isZero());
@@ -543,6 +551,12 @@ export abstract class StockTransfer extends Transfer {
       this._lineValues ??
       (await documentLineValues(this, this._getTransferDetails()))
     );
+  }
+
+  /** Posted before stock ledger entries stored a value (Frappe Books). */
+  private async postedBeforeValues(): Promise<boolean> {
+    if (!this.submitted || this._lineValues) return false;
+    return !(await postedEntryValues(this)).complete;
   }
 
   async getPostingAmount(valued = () => this.valuedLines()): Promise<Money> {
