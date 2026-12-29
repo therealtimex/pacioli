@@ -338,6 +338,7 @@ import { withDiscountGoes } from './discountGoes';
 import { withDateGoes } from './dateGoes';
 import { withCashCost } from './notByBank';
 import { withDepreciationLeftOut } from './depreciationLeftOut';
+import { withPayrollMonth } from './payroll/olderRules';
 import { withWriteOffOnto } from './writeOffOnto';
 import { withCountsAsPaid } from './countsAsPaid';
 import { withForeignPaidBefore } from './foreignPaidBefore';
@@ -3732,6 +3733,7 @@ export async function handleApprovalsRequest(
               ...(await withForeignPaidBefore(fyo, out.record)),
               ...(await withHeldTaxNotes(fyo, out.record)),
               ...(await withDepreciationLeftOut(fyo, out.record)),
+              ...(await withPayrollMonth(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),

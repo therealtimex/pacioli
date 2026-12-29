@@ -29,6 +29,7 @@ import {
   batchDepreciationsLeftOut,
   withDepreciationLeftOut,
 } from './depreciationLeftOut';
+import { batchPayrollMonths, withPayrollMonth } from './payroll/olderRules';
 import { withDiscountGoes } from './discountGoes';
 import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
 import { withForeignLines } from './foreignLines';
@@ -83,6 +84,7 @@ export async function approvalRead(
     ...(await withForeignPaidBefore(fyo, record)),
     ...(await withHeldTaxNotes(fyo, record)),
     ...(await withDepreciationLeftOut(fyo, record)),
+    ...(await withPayrollMonth(fyo, record)),
     // Issue 221: why a purchase invoice posts to stock and 632.
     ...(await withReceiptDiscount(fyo, record)),
     // Issue 256: a tax Pacioli chose, from the recorded call.
@@ -162,7 +164,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
     await batchCountAsPaid(fyo, all, status),
     await batchForeignPaidBefore(fyo, all, status),
     await batchHeldTaxNotes(fyo, all, status),
-    await batchDepreciationsLeftOut(fyo, all, status)
+    await batchDepreciationsLeftOut(fyo, all, status),
+    await batchPayrollMonths(fyo, all, status)
   );
   const dated = await datedAsInvoice(fyo, all);
   if (dated.length)

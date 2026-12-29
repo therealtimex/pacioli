@@ -13,6 +13,7 @@
  * plain CSV.
  */
 import { LANGUAGES } from '../locales';
+import { periodText } from './format';
 import { csvCell } from './vatReturn';
 import type { TaxDeadline } from './taxDue';
 
@@ -660,7 +661,9 @@ export function ledgerChecks(
 ): PitCheck[] {
   return issues.map((i) => {
     const key = `pitReturn.issue.${i.code}`;
-    const w = t(key);
+    const w = t(key, {
+      months: (i.months ?? []).map((m) => periodText(m)).join(', '),
+    });
     return {
       code: i.code,
       text: w === key ? i.message : w,

@@ -3,8 +3,8 @@
  * create_draft_vn_payroll_entry on a synthetic TT133 company.
  *
  * Every expected amount below is a hand calculation, written out next to
- * it, under the rules in force on the payroll date:
- * - 2026-07-31: base salary 2,340,000 (BHXH/BHYT cap 46,800,000), region I
+ * it, under the rules in force on the period's last day (issue 438):
+ * - 2026-07-31: base salary 2,530,000 (BHXH/BHYT cap 50,600,000), region I
  *   minimum 5,310,000 (BHTN cap 106,200,000), family deductions
  *   15,500,000 + 6,200,000 a dependant, and Law 109/2025's five brackets
  *   (Art. 9(2): to 10M 5%, 30M 10%, 60M 20%, 100M 30%, above 35%; issue
@@ -101,13 +101,13 @@ async function balances(): Promise<Map<string, number>> {
 //   net 20,000,000 − 2,100,000 − 120,000 = 17,780,000
 //   employer 17.5% 3,500,000, 3% 600,000, 1% 200,000, KPCĐ 2% 400,000
 const NV001 = { code: 'NV001', grossPay: '20000000', dependants: 0 };
-// NV002: 60,000,000 (above the BHXH/BHYT cap 46,800,000), 2 dependants.
-//   employee 8% × 46.8M 3,744,000 + 1.5% 702,000 + 1% × 60M 600,000 = 5,046,000
+// NV002: 60,000,000 (above the BHXH/BHYT cap 50,600,000), 2 dependants.
+//   employee 8% × 50.6M 4,048,000 + 1.5% 759,000 + 1% × 60M 600,000 = 5,407,000
 //   deductions 15,500,000 + 2 × 6,200,000 = 27,900,000
-//   assessable 60,000,000 − 5,046,000 − 27,900,000 = 27,054,000
-//   tax 10,000,000 × 5% 500,000 + 17,054,000 × 10% 1,705,400 = 2,205,400
-//   net 60,000,000 − 5,046,000 − 2,205,400 = 52,748,600
-//   employer 8,190,000, 1,404,000, 600,000, KPCĐ 936,000
+//   assessable 60,000,000 − 5,407,000 − 27,900,000 = 26,693,000
+//   tax 10,000,000 × 5% 500,000 + 16,693,000 × 10% 1,669,300 = 2,169,300
+//   net 60,000,000 − 5,407,000 − 2,169,300 = 52,423,700
+//   employer 8,855,000, 1,518,000, 600,000, KPCĐ 1,012,000
 const NV002 = { code: 'NV002', grossPay: '60000000', dependants: 2 };
 // NV003: 12,000,000 gross, insurance salary 5,310,100, 730,000 exempt, 1 dependant.
 //   employee 424,808 + 1.5% 79,651.5 → 79,652 (half away from zero) + 53,101 = 557,561
@@ -146,7 +146,7 @@ test('calculate_vn_payroll: hand calculations, July 2026, region I', async (t) =
   t.equal(run.status, 'preview', 'the run says preview');
   t.ok(/rà soát/.test(run.statusNote), 'with the review note');
   t.equal(run.payrollDate, '2026-07-31', "rules of the period's last day");
-  t.equal(run.rules.caps.bhxhBhyt, '46800000', 'BHXH/BHYT cap 20 × 2,340,000');
+  t.equal(run.rules.caps.bhxhBhyt, '50600000', 'BHXH/BHYT cap 20 × 2,530,000');
   t.equal(run.rules.caps.bhtn, '106200000', 'BHTN cap 20 × 5,310,000');
   t.equal(run.rules.familyDeductions.value.personal, 15500000);
   t.ok(run.rules.incomeTaxBrackets.source, 'each rule names its source');
@@ -172,26 +172,26 @@ test('calculate_vn_payroll: hand calculations, July 2026, region I', async (t) =
     by('NV002').amounts,
     {
       grossPay: '60000000',
-      employeeBhxh: '3744000',
-      employeeBhyt: '702000',
+      employeeBhxh: '4048000',
+      employeeBhyt: '759000',
       employeeBhtn: '600000',
-      pit: '2205400',
-      netPay: '52748600',
-      employerBhxh: '8190000',
-      employerBhyt: '1404000',
+      pit: '2169300',
+      netPay: '52423700',
+      employerBhxh: '8855000',
+      employerBhyt: '1518000',
       employerBhtn: '600000',
-      tradeUnionFee: '936000',
+      tradeUnionFee: '1012000',
     },
     'NV002, above the cap, 2 dependants'
   );
   t.deepEqual(
     by('NV002').bases,
-    { bhxhBhyt: '46800000', bhtn: '60000000' },
+    { bhxhBhyt: '50600000', bhtn: '60000000' },
     'NV002 bases: BHXH/BHYT capped, BHTN not'
   );
-  t.equal(by('NV002').assessableIncome, '27054000');
+  t.equal(by('NV002').assessableIncome, '26693000');
   t.ok(
-    by('NV002').warnings.some((w: string) => /capped at 46800000/.test(w)),
+    by('NV002').warnings.some((w: string) => /capped at 50600000/.test(w)),
     'NV002 warns of the cap'
   );
   t.deepEqual(
@@ -216,15 +216,15 @@ test('calculate_vn_payroll: hand calculations, July 2026, region I', async (t) =
     run.totals,
     {
       grossPay: '92000000',
-      employeeBhxh: '5768808',
-      employeeBhyt: '1081652',
+      employeeBhxh: '6072808',
+      employeeBhyt: '1138652',
       employeeBhtn: '853101',
-      pit: '2325400',
-      netPay: '81971039',
-      employerBhxh: '12619268',
-      employerBhyt: '2163303',
+      pit: '2289300',
+      netPay: '81646139',
+      employerBhxh: '13284268',
+      employerBhyt: '2277303',
       employerBhtn: '853101',
-      tradeUnionFee: '1442202',
+      tradeUnionFee: '1518202',
     },
     'totals by column'
   );
@@ -249,10 +249,10 @@ test('calculate_vn_payroll: hand calculations, July 2026, region I', async (t) =
 
 test('calculate_vn_payroll: BHTN cap in region IV, and the top bracket', async (t) => {
   // 130,000,000, region IV (minimum 3,700,000: BHTN cap 74,000,000).
-  //   employee 3,744,000 + 702,000 + 1% × 74M 740,000 = 5,186,000
-  //   assessable 130,000,000 − 5,186,000 − 15,500,000 = 109,314,000
+  //   employee 4,048,000 + 759,000 + 1% × 74M 740,000 = 5,547,000
+  //   assessable 130,000,000 − 5,547,000 − 15,500,000 = 108,953,000
   //   tax (Law 109/2025 Art. 9(2)) 500,000 + 2,000,000 + 6,000,000
-  //       + 12,000,000 + 9,314,000 × 35% 3,259,900 = 23,759,900
+  //       + 12,000,000 + 8,953,000 × 35% 3,133,550 = 23,633,550
   const run = await read('calculate_vn_payroll', {
     period: '2026-07',
     region: 'IV',
@@ -262,8 +262,8 @@ test('calculate_vn_payroll: BHTN cap in region IV, and the top bracket', async (
   t.equal(run.rules.caps.bhtn, '74000000', 'region IV BHTN cap');
   t.equal(a.employeeBhtn, '740000', 'employee BHTN capped');
   t.equal(a.employerBhtn, '740000', 'employer BHTN capped');
-  t.equal(a.pit, '23759900', 'tax through all five brackets');
-  t.equal(a.netPay, '101054100', 'net 130,000,000 − 5,186,000 − 23,759,900');
+  t.equal(a.pit, '23633550', 'tax through all five brackets');
+  t.equal(a.netPay, '100819450', 'net 130,000,000 − 5,547,000 − 23,633,550');
   t.equal(a.tradeUnionFee, '0', 'no KPCĐ unless tradeUnionFee');
 });
 
@@ -418,7 +418,7 @@ test('create_draft_vn_payroll_entry: draft, approve, post, pay', async (t) => {
     'vnpayroll-bl-07'
   );
   t.equal(out.run.status, 'preview', 'the result says preview');
-  t.equal(out.run.totals.netPay, '81971039', 'the same run as calculated');
+  t.equal(out.run.totals.netPay, '81646139', 'the same run as calculated');
   const je = out.journalEntry;
   t.equal(je.status, 'Draft', 'a draft, nothing posted');
   t.equal(je.date, '2026-07-31');
@@ -440,7 +440,7 @@ test('create_draft_vn_payroll_entry: draft, approve, post, pay', async (t) => {
   t.equal(debit, credit, 'balanced');
   t.equal(
     debit,
-    92000000 + 17077874 + 7703561 + 2325400,
+    92000000 + 17932874 + 8064561 + 2289300,
     'debits: gross, employer contributions, and the withholdings from 3341'
   );
 
@@ -458,12 +458,12 @@ test('create_draft_vn_payroll_entry: draft, approve, post, pay', async (t) => {
   const b = await balances();
   const bal = (code: string) => b.get(accountName(code)) ?? 0;
   const sub = (name: string) => b.get(name) ?? 0;
-  t.equal(bal('3341'), -81971039, '3341 holds the net pay');
-  t.equal(bal('3383'), -(5768808 + 12619268), '3383 employee + employer BHXH');
-  t.equal(bal('3384'), -(1081652 + 2163303), '3384 BHYT');
+  t.equal(bal('3341'), -81646139, '3341 holds the net pay');
+  t.equal(bal('3383'), -(6072808 + 13284268), '3383 employee + employer BHXH');
+  t.equal(bal('3384'), -(1138652 + 2277303), '3384 BHYT');
   t.equal(bal('3385'), -(853101 + 853101), '3385 BHTN');
-  t.equal(bal('3382'), -1442202, '3382 KPCĐ');
-  t.equal(bal('3335'), -2325400, '3335 income tax withheld');
+  t.equal(bal('3382'), -1518202, '3382 KPCĐ');
+  t.equal(bal('3335'), -2289300, '3335 income tax withheld');
   t.equal(
     bal('6421'),
     32000000 + 4700000 + 1247874,
@@ -471,7 +471,7 @@ test('create_draft_vn_payroll_entry: draft, approve, post, pay', async (t) => {
   );
   t.equal(
     sub(management),
-    60000000 + 8190000 + 1404000 + 600000 + 936000,
+    60000000 + 8855000 + 1518000 + 600000 + 1012000,
     '64221: NV002 gross and employer costs'
   );
 

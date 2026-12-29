@@ -119,7 +119,15 @@ export const getPitFinalisationTool: ReadTool = {
       byMonth,
       issues,
       runs: calculatedRuns,
-    } = collectRuns(args.runs, fromDate, toDate, String(year));
+      told,
+    } = await collectRuns(
+      fyo,
+      args.runs,
+      fromDate,
+      toDate,
+      String(year),
+      args.pitAccount
+    );
     const filed = new Map<string, Units>();
     for (const [i, q] of (args.filedQuarters ?? []).entries()) {
       const m = /^(\d{4})-Q([1-4])$/.exec(q.quarter);
@@ -314,7 +322,7 @@ export const getPitFinalisationTool: ReadTool = {
       otherCode: 'PIT_OTHER_YEAR',
       otherWord: 'year',
     });
-    const out: Record<string, unknown>[] = [];
+    const out: Record<string, unknown>[] = [...told];
     const differing = quarters.filter((q) => q.ties === false);
     if (differing.length)
       out.push({

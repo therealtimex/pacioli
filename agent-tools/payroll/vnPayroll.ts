@@ -1,7 +1,11 @@
 /**
  * Pacioli (#40): a Vietnamese payroll run from gross pay, by the rules in
- * force on the payroll date (regional/payroll/vnRules.ts). Pure: no ledger,
- * no fyo; exact decimals (agent-tools/decimal.ts), whole đồng.
+ * regional/payroll/vnRules.ts. Pure: no ledger, no fyo; exact decimals
+ * (agent-tools/decimal.ts), whole đồng.
+ *
+ * Issue 438: insurance goes by the month the pay is for (the rules on its last
+ * day), income tax by the payroll date, the day the pay is paid. July's pay
+ * paid in August has July's cap.
  *
  * Per employee (an anonymous code: never a name, personal ID or bank
  * detail):
@@ -9,7 +13,7 @@
  *   20 × the base salary for BHXH and BHYT, and at 20 × the regional
  *   minimum wage for BHTN;
  * - employee contributions (BHXH 8%, BHYT 1.5%, BHTN 1%) and employer ones
- *   (BHXH 17.5%, BHYT 3%, BHTN 1%; KPCĐ 2% of the BHXH base when the company
+ *   (BHXH 17.5%, 17.3% from February to December 2027, BHYT 3%, BHTN 1%; KPCĐ 2% of the BHXH base when the company
  *   pays it), each rounded to the đồng, half away from zero;
  * - personal income tax: taxable income (gross − tax-exempt pay) less the
  *   employee contributions and the family deductions, through the
@@ -19,8 +23,9 @@
  * For a resident employee on a labour contract of three months or more;
  * a non-resident (`resident: false`, r182) pays a flat rate on the taxable
  * income, with no deduction. Not handled: the flat 10% withholding (short
- * contracts), the state-sector BHTN cap, the reduced 0.3%
- * occupational-accident rate.
+ * contracts), the state-sector BHTN cap, a 0.3% occupational-accident rate
+ * granted to one company, or its 0% for a new company made from a household
+ * business or a cooperative.
  */
 import {
   formatUnits,
@@ -63,7 +68,7 @@ export interface PayrollEmployeeInput {
 export interface PayrollInput {
   /** YYYY-MM. */
   period: string;
-  /** The date whose rules apply (default: the period's last day). */
+  /** The day it is paid: its tax rules (default: the period's last day). */
   payrollDate?: string;
   region: Region;
   /** The employer pays KPCĐ (2%). */
@@ -107,6 +112,8 @@ export interface PayrollRules {
   familyDeductions: typeof FAMILY_DEDUCTIONS;
   pitBrackets: Effective<Bracket[]>[];
   nonResidentPitRate?: Effective<number>[];
+  /** Before issue 438: insurance by the payroll date as well. */
+  isInsuranceByPayDate?: true;
 }
 
 export const VN_PAYROLL_RULES: PayrollRules = {
@@ -192,6 +199,8 @@ export interface PayrollRun {
   currency: 'VND';
   period: string;
   payrollDate: string;
+  /** Issue 438: the days whose rules were taken. */
+  rulesOf: { insurance: string; incomeTax: string };
   region: Region;
   tradeUnionFee: boolean;
   /** The rule rows applied, each with its legal source and review note. */
@@ -217,18 +226,23 @@ export function calculateVnPayroll(
     return { ok: false, issues };
   }
   const date = input.payrollDate ?? lastDayOf(input.period);
-  const pick = <T>(table: Effective<T>[], what: string) => {
-    const row = inForce(table, date);
+  const insured = rules.isInsuranceByPayDate ? date : lastDayOf(input.period);
+  const pick = <T>(table: Effective<T>[], what: string, on = date) => {
+    const row = inForce(table, on);
     if (!row)
       issues.push({
-        field: input.payrollDate ? 'payrollDate' : 'period',
-        message: `no ${what} rule in force on ${date}`,
+        field: input.payrollDate && on === date ? 'payrollDate' : 'period',
+        message: `no ${what} rule in force on ${on}`,
       });
     return row;
   };
-  const base = pick(rules.baseSalary, 'base salary');
-  const regional = pick(rules.regionalMinimumWage, 'regional minimum wage');
-  const rates = pick(rules.insuranceRates, 'insurance rate');
+  const base = pick(rules.baseSalary, 'base salary', insured);
+  const regional = pick(
+    rules.regionalMinimumWage,
+    'regional minimum wage',
+    insured
+  );
+  const rates = pick(rules.insuranceRates, 'insurance rate', insured);
   const deductions = pick(rules.familyDeductions, 'family deduction');
   const brackets = pick(rules.pitBrackets, 'income tax bracket');
   const anyNonResident = input.employees.some((e) => e.resident === false);
@@ -381,6 +395,7 @@ export function calculateVnPayroll(
       currency: 'VND',
       period: input.period,
       payrollDate: date,
+      rulesOf: { insurance: insured, incomeTax: date },
       region: input.region,
       tradeUnionFee: !!input.tradeUnionFee,
       rules: {

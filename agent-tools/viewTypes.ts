@@ -1342,6 +1342,8 @@ export interface ApprovalView extends RulesView {
   heldTaxNotes?: HeldTaxNotesView;
   /** Issue 250: assets that a month's depreciation leaves out. Display only. */
   depreciationLeftOut?: DepreciationLeftOutView;
+  /** Issue 438: its month has another payroll, or older rules made it. */
+  payrollMonth?: PayrollMonthView;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -2123,6 +2125,23 @@ export interface CountsAsPaidView {
    * Null for an entry, and where the file needs that already.
    */
   needs: string | null;
+  /** For the agent. */
+  note: string;
+}
+
+/** Issue 438: what to know of a payroll draft's month. Display only. */
+export interface PayrollMonthView {
+  /** YYYY-MM. */
+  month: string;
+  /** The month's other payroll entries; Draft: also approved, not posted. */
+  already: { name: string; status: 'Posted' | 'Draft' }[];
+  /** Drafted by rules that had ended: what it has too little and too much. */
+  older?: {
+    employeeInsurance: string;
+    employerInsurance: string;
+    tradeUnionFee: string;
+    taxTooMuch: string;
+  };
   /** For the agent. */
   note: string;
 }

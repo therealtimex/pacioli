@@ -21,8 +21,9 @@ VND (`BUSINESS_RULE_VIOLATION`).
 ## What goes in
 
 - `period`: the month, `YYYY-MM`.
-- `payrollDate` (optional): the date whose rules apply, and the entry's
-  date. Default: the period's last day.
+- `payrollDate` (optional): the day the pay is paid: its income tax rules
+  apply, and it is the entry's date. Default: the period's last day.
+  Insurance goes by `period` (#438).
 - `region`: the company's minimum-wage region, `I` to `IV`.
 - `tradeUnionFee` (optional): the employer pays KPCĐ.
 - `employees`: one row per employee:
@@ -46,7 +47,10 @@ VND (`BUSINESS_RULE_VIOLATION`).
 
 ## How it calculates
 
-For each employee, by the rules in force on the payroll date:
+For each employee. Insurance goes by the rules in force on the last day of
+`period`, the month the pay is for; income tax by those on the payroll date
+(#438). So July's pay has July's cap, whenever it is paid. `rulesOf` in the
+result says both days.
 
 1. **Insurance bases.** The insurance salary, capped:
    - BHXH and BHYT at 20 × the base salary (mức lương cơ sở);
@@ -56,7 +60,7 @@ For each employee, by the rules in force on the payroll date:
    | | BHXH | BHYT | BHTN | KPCĐ |
    |---|---|---|---|---|
    | Employee | 8% | 1.5% | 1% | |
-   | Employer | 17.5% (3% sickness and maternity, 14% retirement, 0.5% occupational accident) | 3% | 1% | 2% of the BHXH base, with `tradeUnionFee` |
+   | Employer | 17.5% (3% sickness and maternity, 14% retirement, 0.5% occupational accident; from February to December 2027 it is 0.3%, so 17.3%) | 3% | 1% | 2% of the BHXH base, with `tradeUnionFee` |
 
 3. **Income tax.** Taxable income = gross − exempt pay. Assessable income =
    taxable income − the employee's contributions − the family deductions
@@ -80,10 +84,14 @@ result lists every rule row it applied, with its source and any review note.
 |---|---|---|---|
 | Base salary | 2023-07-01 | 1,800,000 | NĐ 24/2023/NĐ-CP |
 | | 2024-07-01 | 2,340,000 | NĐ 73/2024/NĐ-CP |
+| | 2026-07-01 | 2,530,000 | NĐ 161/2026/NĐ-CP, **to review** |
 | Regional minimum wage (I / II / III / IV) | 2022-07-01 | 4,680,000 / 4,160,000 / 3,640,000 / 3,250,000 | NĐ 38/2022/NĐ-CP |
 | | 2024-07-01 | 4,960,000 / 4,410,000 / 3,860,000 / 3,450,000 | NĐ 74/2024/NĐ-CP |
 | | 2026-01-01 | 5,310,000 / 4,730,000 / 4,140,000 / 3,700,000 | NĐ 293/2025/NĐ-CP, **to review** |
+| | 2027-01-01 | 5,700,000 / 5,080,000 / 4,450,000 / 4,040,000 | NĐ 399/2026/NĐ-CP, **to review** |
 | Insurance rates and caps | 2018-01-01 | as the table above; caps 20 × | Luật BHXH, Luật BHYT, Luật Việc làm, NĐ 58/2020, Luật Công đoàn |
+| | 2027-02-01 | the employer's work accident part 0.3% instead of 0.5% | NĐ 424/2026/NĐ-CP, **to review** |
+| | 2028-01-01 | 0.5% again | NĐ 424/2026/NĐ-CP ended on 31 December 2027, **to review** |
 | Family deductions (personal / per dependant) | 2020-07-01 | 11,000,000 / 4,400,000 | NQ 954/2020/UBTVQH14 |
 | | 2026-01-01 | 15,500,000 / 6,200,000 | Luật Thuế TNCN 109/2025/QH15, Điều 10 khoản 1 (from the 2026 tax period, Điều 29 khoản 2); NQ 110/2025/UBTVQH15 |
 | Income tax brackets | 2009-01-01 | 5% to 5M, 10% to 10M, 15% to 18M, 20% to 32M, 25% to 52M, 30% to 80M, 35% above | Luật Thuế TNCN 2007, Điều 22 (ended for residents' wages from the 2026 tax period: Luật 109/2025, Điều 29 khoản 3) |
@@ -94,12 +102,52 @@ result lists every rule row it applied, with its source and any review note.
 The 2026 rows from Law 109/2025 were read in its signed text (Công báo
 số 37, 22-01-2026, pp. 37–44). The law is in force from 1 July 2026, but
 its rules on residents' wages apply from the 2026 tax period, so they are
-dated 1 January 2026. A row is picked by the payroll date, the day the pay
+dated 1 January 2026. An income tax row is picked by the payroll date, the day the pay
 is paid (Điều 8 khoản 3), so December 2025's pay paid in January 2026 is
 taxed on the new table.
 
-The first payroll date with a full set of rules is 2023-07-01. An earlier
-one is refused, naming the missing rule.
+The first month with a full set of rules is July 2023. An earlier one is
+refused, naming the missing rule.
+
+## Months that an older Pacioli calculated (#438)
+
+Before v0.4.82 Pacioli had no base salary after 2,340,000, nor the rules of
+2027, and took insurance by the payroll date. For pay above 46.8 million a month
+since July 2026, the insurance was too low, and the tax too high.
+
+- **What is posted stays.** `calculate_vn_payroll` for such a month gives
+  today's figures and, in `rulesChanged`, the entry that has the older ones and
+  how much is missing or too much. So does `create_draft_vn_payroll_entry`.
+- **A draft with the older figures** says so on its page and its approval
+  (`payrollMonth.older`): discard it and draft the month again. It isn't
+  refused.
+- **The returns for the tax on wages** (05/KK-TNCN, 05/QTT-TNCN) need the tax
+  that was really withheld. The books have it only for the month. Where the
+  older calculation comes to the ledger's total, each person's figures are the
+  older ones (issue `PAYROLL_OLDER_RULES`, with both amounts). Tax and insurance
+  are compared apart, since the insurance may have been put right by hand. Where
+  neither fits, today's figures are shown with all three amounts
+  (`PAYROLL_RULES_DIFFER`). Books in another currency aren't compared.
+
+**The correcting entry,** for one person at 60 million and one month, Circular
+133, without the union fee:
+
+| Account | Debit | Credit |
+|---|---|---|
+| 6422 (the employer's part) | 779,000 | |
+| 3341 (the employee's part) | 361,000 | |
+| 3383 (304,000 + 665,000) | | 969,000 |
+| 3384 (57,000 + 114,000) | | 171,000 |
+
+When the tax is settled: debit 3335, credit 3341, 72,200. Ask the accountant
+when, and in which year the insurance comes off the income. Pay the missing
+insurance at once: the tax calendar shows it in the month of the correcting
+entry, which is too late.
+
+**A month with a payroll entry already:** a new draft names it (`warnings`), and
+so do the draft's page and its approval (`payrollMonth.already`). A bonus or
+another group of staff is normal. The month is the `period` that the entry was
+drafted for, so an entry made by hand isn't named.
 
 ## The draft entry
 
@@ -153,7 +201,11 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
   BHTN alone, so for a foreign employee the caller leaves their insurance
   salary out of BHTN: draft their BHXH and BHYT apart, or have an
   accountant remove their BHTN lines from the draft before approval.
-- The reduced 0.3% occupational-accident rate a company may be granted.
+- An occupational-accident rate of 0.3% that one company was granted: it keeps
+  it until its decision ends.
+- The 0% occupational-accident rate for 12 months of a company made from a
+  household business or a cooperative between 1 February 2027 and 31 December
+  2030, with 1 to 10 insured employees (NĐ 424/2026/NĐ-CP).
 - Tax on bonuses paid in another month, the year-end tax finalisation
   (quyết toán), and the forms: the monthly PIT declaration and the
   insurance contribution list (on the form engine, #32, later).
@@ -161,15 +213,16 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
 
 ## For the accountant's review
 
-1. **The 2026 minimum wages.** Regional minimum wages (NĐ 293/2025): the
-   amounts and the date they apply from.
+1. **The base salary from July 2026, the minimum wages of 2026 and 2027, the
+   work accident rate in 2027.** NĐ 161/2026, 293/2025, 399/2026 and 424/2026:
+   the amounts and the dates. The three from 2026 were read in the press, not in
+   the signed texts.
 2. **The new personal income tax law (109/2025).** Its brackets and family
    deductions are in, from 1 January 2026, read in the signed text. The
    guidance decree and circular aren't read yet; tell us if they change
    when the 2026 rows apply.
-3. **Which date picks the rules.** One date serves both: the payroll date.
-   Insurance follows the contribution month and income tax the date the
-   pay is paid; tell us if they should differ.
+3. **Which date picks the rules.** Since #438 insurance follows the month the
+   pay is for, and income tax the day it is paid. Is that right in every case?
 4. **The KPCĐ base.** 2% of the BHXH base, capped as BHXH is. The 2024
    Trade Union Law bases KPCĐ on the salary fund used for social insurance:
    does a per-employee cap apply to it?

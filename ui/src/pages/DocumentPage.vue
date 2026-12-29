@@ -30,6 +30,7 @@ import {
   type VatNotDeducted,
   type CashCost,
   type DepreciationLeftOut,
+  type PayrollMonth,
   type CountsAsPaid,
   type ForeignPaidBefore,
   type HeldTaxNotes,
@@ -113,6 +114,7 @@ import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
 import CashCostNotice from '../components/CashCostNotice.vue';
 import DepreciationLeftOutNotice from '../components/DepreciationLeftOutNotice.vue';
+import PayrollMonthNotice from '../components/PayrollMonthNotice.vue';
 import CountsAsPaidNotice from '../components/CountsAsPaidNotice.vue';
 import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
@@ -175,6 +177,9 @@ const depreciationLeftOut = computed(
     doc.data.value?.document?.depreciationLeftOut as
       | DepreciationLeftOut
       | undefined
+);
+const payrollMonth = computed(
+  () => doc.data.value?.document?.payrollMonth as PayrollMonth | undefined
 );
 /** Issue 293: what paying bills of 5 million đồng or more in cash may cost. */
 const cashCost = computed(
@@ -698,6 +703,10 @@ const printing = printState();
       <DepreciationLeftOutNotice
         v-if="state === 'draft' && depreciationLeftOut"
         :months="[depreciationLeftOut]"
+      />
+      <PayrollMonthNotice
+        v-if="state === 'draft' && payrollMonth"
+        :entries="[{ payrollMonth }]"
       />
       <!-- Issue 293: bills it pays in cash, while a bank still can. -->
       <CashCostNotice

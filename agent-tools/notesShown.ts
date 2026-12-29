@@ -142,6 +142,7 @@ export const APPROVAL_FIELDS: Kinds<ApprovalView> = {
   foreignPaidBefore: 'note',
   heldTaxNotes: 'note',
   depreciationLeftOut: 'note',
+  payrollMonth: 'note',
   receiptDiscount: 'note',
   averageRest: 'note',
   controlFindings: 'note',
