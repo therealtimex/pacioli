@@ -348,7 +348,7 @@ const pricedLines = (
     };
   });
 
-/** Issue 437: as up to v0.4.80, only to tell whether the file needs a newer one. */
+/** Issue 437: as up to v0.4.81, only to tell whether the file needs a newer one. */
 const pricedRounded = <T extends PricedLine>(
   lines: T[],
   base: (m: Money) => Money,

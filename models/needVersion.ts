@@ -67,7 +67,7 @@ export const FOREIGN_BILL_NEED = '0.4.81';
  * rounds it, finds no price of the receipt for it, and reads the bill's goods as
  * if their VAT had stayed on goods received, not yet invoiced.
  */
-export const ENTERED_PRICE_NEED = '0.4.81';
+export const ENTERED_PRICE_NEED = '0.4.82';
 
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
