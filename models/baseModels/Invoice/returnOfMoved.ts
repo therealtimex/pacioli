@@ -16,6 +16,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { getPostingGate } from 'models/posting/gate';
 import type { Money } from 'pesa';
+import { quantityText } from 'models/inventory/quantities';
 import {
   approvedTotalOf,
   comesTo,
@@ -834,7 +835,7 @@ export async function chargedFor(
     const amount = (its.amount ?? ret.fyo.pesa(0)).abs();
     const rate = (its.rate ?? ret.fyo.pesa(0)).abs();
     if (!comesTo(original, rate, units, amount)) moved = true;
-    sum = sum.add(amount.mul(quantity / units));
+    sum = sum.add(amount.mul(quantityText(quantity / units)));
   }
   return moved ? original.roundToMinorUnit(sum) : null;
 }

@@ -43,6 +43,7 @@ import type { Money } from 'pesa';
 import { dayBefore } from 'models/vatMethod';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
+import { quantityText } from 'models/inventory/quantities';
 import { companyCurrency } from './helpers';
 import { moneyToString } from './money';
 import { outputVatAccounts, vatOnSale } from './vatOnDirectSale';
@@ -294,8 +295,8 @@ export async function deliveredVat(
       day = stated;
     }
     if (part <= 0) continue;
-    vat = vat.add(share.mul(part / quantity));
-    net = net.add(posted[i].mul(rate).mul(part / quantity));
+    vat = vat.add(share.mul(quantityText(part / quantity)));
+    net = net.add(posted[i].mul(rate).mul(quantityText(part / quantity)));
     if (day > last) last = day;
   }
   return vat.isZero() ? null : { vat, net, day: last };
@@ -326,14 +327,19 @@ export async function acrossOf(
       to
     );
     if (!its) continue;
-    const vat = roundHalfAwayFromZero(its.vat.mul(factor), decimals);
+    const vat = roundHalfAwayFromZero(
+      its.vat.mul(quantityText(factor)),
+      decimals
+    );
     found.push({
       name,
       party: text(r.party),
       invoiceDate: dayOf(r),
       delivered: its.day,
       vat: moneyToString(vat),
-      net: moneyToString(roundHalfAwayFromZero(its.net.mul(factor), decimals)),
+      net: moneyToString(
+        roundHalfAwayFromZero(its.net.mul(quantityText(factor)), decimals)
+      ),
     });
   }
   return found;
@@ -724,7 +730,9 @@ export async function pricesOn(fyo: Fyo, shipments: Iterable<string>) {
   }
   return (shipment: string, item: string, units: number) => {
     const its = sums.get(`${shipment}\n${item}`);
-    return its?.units ? its.amount.mul(units / its.units) : fyo.pesa(0);
+    return its?.units
+      ? its.amount.mul(quantityText(units / its.units))
+      : fyo.pesa(0);
   };
 }
 

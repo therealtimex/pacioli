@@ -93,6 +93,7 @@ import {
 } from 'regional/vn';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
+import { quantityText } from 'models/inventory/quantities';
 import { taxNotPaidOf } from './taxNotPaid';
 
 export type VatListKind = 'sales' | 'purchase';
@@ -618,12 +619,12 @@ export async function getVatInvoiceList(
         !vat.isZero() &&
         !other.onOutput.isZero()
       ) {
-        const owes = round(other.onOutput.mul(other.deducted));
+        const owes = round(other.onOutput.mul(quantityText(other.deducted)));
         const heldElse = other.vat
           .filter((v) => v.held)
           .map((v) => {
             const own = other.heldOwn.get(v.account) ?? 0;
-            return [v.account, out(round(v.amount.mul(1 - own)))];
+            return [v.account, out(round(v.amount.mul(quantityText(1 - own))))];
           });
         selfOwed.push({
           invoice: record.name,
@@ -936,7 +937,7 @@ export async function getVatInvoiceList(
 
 /** All of it, to the đồng, where nothing has to be divided. */
 const shareOf = (amount: Money, part: number, round: (m: Money) => Money) =>
-  part === 1 ? amount : round(amount.mul(part));
+  part === 1 ? amount : round(amount.mul(quantityText(part)));
 
 /** The return's lines of one sale, by two rules; null when they are the same. */
 function changedLines(
@@ -1274,7 +1275,7 @@ function importVatIn(fyo: Fyo, vatAccounts: Set<string>, now: boolean) {
     if (!input || !own) return fyo.pesa(0);
     if (none(other)) return vat;
     if (none(inCost)) return posted;
-    return vat.mul(own / input);
+    return vat.mul(quantityText(own / input));
   };
 }
 

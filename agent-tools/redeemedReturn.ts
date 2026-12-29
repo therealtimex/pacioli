@@ -10,6 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { returnedPointsSpentWords } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { quantityText } from 'models/inventory/quantities';
 import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError } from './errors';
 import { moneyToString } from './money';
@@ -274,7 +275,7 @@ export async function pointsReturnOf(
   const share = sold
     ? Math.min(1, Math.abs((doc as Invoice).netTotal?.float ?? 0) / sold)
     : 1;
-  const due = (sale.grandTotal ?? fyo.pesa(0)).mul(share);
+  const due = (sale.grandTotal ?? fyo.pesa(0)).mul(quantityText(share));
   const over = paidBack.sub(due);
   return {
     invoice: doc.name as string,

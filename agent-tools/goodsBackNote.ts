@@ -34,6 +34,7 @@ import { atPricesOf, linesOf } from 'models/inventory/noteFirst';
 import type { Units } from 'models/inventory/noteFirst';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
+import { quantityText } from 'models/inventory/quantities';
 import { amountIn, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
 import { enteredAgainNotes } from './enteredAgain';
@@ -282,7 +283,9 @@ async function worthOf(
         : [];
       const rate = tax.reduce((a, d) => a + Number(d.rate ?? 0), 0);
       if (rate) hasVat = true;
-      sum = sum.add(r.amount!.mul(n / Number(r.quantity)).mul(1 + rate / 100));
+      sum = sum.add(
+        r.amount!.mul(quantityText(n / Number(r.quantity))).mul(1 + rate / 100)
+      );
       open = q(open - n);
     }
   }
