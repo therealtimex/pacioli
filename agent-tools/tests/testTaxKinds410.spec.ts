@@ -619,7 +619,7 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   t.deepEqual(r.open, [['pit-2026-Q2', 10, null]]);
   // Issue 446: nobody said when June's was paid.
   const june =
-    ' 5000000.00 counts here as paid in 2026-06. If that salary was paid in 2026-07, its tax belongs to 2026-Q3: go by the return, which asks for the day.';
+    ' 5000000.00 counts here as paid in 2026-06. If that salary was paid in 2026-07, its tax belongs to 2026-Q3. Pacioli makes no return for 2026-Q2. Compare the day of payment on the bank slip with the return as it was filed, and ask the accountant.';
   const said = r.asks('vn-pit-2026-Q2');
   t.ok(said.endsWith(june), said);
   t.match(said.replace(june, ''), says('15000000'), 'the higher amount');

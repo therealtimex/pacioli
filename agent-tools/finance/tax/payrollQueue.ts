@@ -11,7 +11,7 @@
 import type { Fyo } from 'fyo';
 import { OPENING_ENTRY_TYPE } from 'reports/statements/ledger';
 import type { TaxDoc } from '../../tools/taxLedger';
-import { payrollCreditOf } from '../../tools/pitReturn';
+import { payrollCreditOf, PIT_RETURN_FORM_FROM } from '../../tools/pitReturn';
 import { Units, ZERO } from '../../decimal';
 import {
   addMonths,
@@ -547,15 +547,22 @@ export async function payrollQueue(
   countOnce(all, split.twice);
   // Issue 446, for the last month of a quarter only, while it is to be paid.
   for (const [o, { month, next, net }] of noDay)
-    if (unpaidOf(o) > ZERO)
+    if (unpaidOf(o) > ZERO) {
+      const listed = quarterOf(month);
+      // Before the form that Pacioli has, its return can't ask for the day.
+      const how =
+        listed < quarterOf(PIT_RETURN_FORM_FROM.slice(0, 7))
+          ? `Pacioli makes no return for ${listed}. Compare the day of payment on the bank slip with the return as it was filed, and ask the accountant.`
+          : 'Go by the return, which asks for the day.';
       say(
         o,
         `${money(
           net
         )} counts here as paid in ${month}. If that salary was paid in ${next}, its tax belongs to ${quarterOf(
           next
-        )}: go by the return, which asks for the day.`
+        )}. ${how}`
       );
+    }
 
   let balance = ZERO;
   for (const a of q.accounts) balance += await creditBalance(fyo, a, asOf);

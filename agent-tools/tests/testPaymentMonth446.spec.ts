@@ -381,12 +381,12 @@ test('446: the month of the work is closed already', async (t) => {
 });
 
 test('446: the tax calendar: tax by payment, insurance by the month of work', async (t) => {
-  const items = async (runs: Any[]) => {
+  const items = async (runs: Any[], asOf = '2027-01-31') => {
     const c = await make('tt133');
     for (const r of runs) await posted(c, r);
     const { obligations } = await taxCalendar(
       { fyo: c.fyo } as Any,
-      { horizon: '13weeks', asOf: '2027-01-31' } as Any
+      { horizon: '13weeks', asOf } as Any
     );
     const all = JSON.parse(JSON.stringify(obligations)) as Any[];
     await closeAll();
@@ -406,5 +406,14 @@ test('446: the tax calendar: tax by payment, insurance by the month of work', as
   const [[period, ask]] = none.tax;
   t.equal(period, '2026-Q4');
   t.match(ask.join(), /120000\.00 counts here as paid in 2026-12\. .*2027-Q1/);
+  // Pacioli has the return's form from 1 July 2026: before it, no return asks.
+  for (const [month, asOf, listed, how] of [
+    ['2026-06', '2026-07-20', '2026-Q2', /no return for 2026-Q2\. Compare/],
+    ['2026-09', '2026-10-20', '2026-Q3', /2026-Q4\. Go by the return, which/],
+  ] as [string, string, string, RegExp][]) {
+    const [[at, said]] = (await items([run(month)], asOf)).tax;
+    t.equal(at, listed);
+    t.match(said.join(), how, month);
+  }
   t.end();
 });
