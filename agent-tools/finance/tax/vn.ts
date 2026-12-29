@@ -1867,6 +1867,8 @@ export async function vietnam(
               } has it.`,
             });
           onlyInBooks += theirs.vat;
+          // Its [22] is from the books again, without what the owner stated.
+          if (!byChain) creditStated = ZERO;
           prevNet = amount;
           periodIs(amount);
           straight = false;
