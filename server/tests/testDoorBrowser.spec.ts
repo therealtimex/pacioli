@@ -7,8 +7,8 @@
  * in a frame, and under each of its names, still works.
  *
  * Chromium as testApprovalUi finds one: PACIOLI_CHROMIUM, else on Linux
- * Playwright's headless shell, else Playwright's own. On Linux (the farm) it
- * must run. Synthetic company in the run's temp folder only.
+ * Playwright's headless shell, else Playwright's own. Without one it says so
+ * and skips. Synthetic company in the run's temp folder only.
  */
 import fs from 'fs';
 import http from 'http';
@@ -48,7 +48,13 @@ async function launch(): Promise<import('playwright').Browser | null> {
   const args = [`--host-resolver-rules=MAP ${REBOUND} 127.0.0.1`];
   if (envChromium && fs.existsSync(envChromium))
     return chromium.launch({ executablePath: envChromium, args });
-  if (process.platform === 'linux') return chromium.launch({ args });
+  if (process.platform === 'linux')
+    return chromium.launch({ args }).catch((err) => {
+      // Only a browser that isn't installed (GitHub's Linux machines) is a
+      // skip; any other fault at launch stays a failure, as testApprovalUi.
+      if (/Executable doesn't exist/i.test(String(err))) return null;
+      throw err;
+    });
   try {
     const own = chromium.executablePath();
     return fs.existsSync(own)
@@ -105,8 +111,11 @@ test('door, browser: setup', async (t) => {
   );
   await new Promise<void>((r) => foreign!.listen(0, '127.0.0.1', r));
   browser = await launch();
-  if (!browser) t.skip('SKIP: no Chromium on this host (not Linux)');
-  t.ok(browser || process.platform !== 'linux', 'on Linux a Chromium runs');
+  // "SKIP:" first, so a farm log can be searched for it.
+  if (!browser)
+    t.skip(
+      `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the door's browser checks did not run`
+    );
 });
 
 /** The owner's record of refused and keyless calls (Home's alert). */
