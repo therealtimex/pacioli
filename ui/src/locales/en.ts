@@ -529,6 +529,10 @@ export default language({
     'settings.log.action.user_confirm': 'First sign-in of {name} seen',
     'settings.log.action.user_end': 'Password and browsers of {name} ended',
     'settings.log.action.own_key_end': 'Old key ended: {name}',
+    'signin.signOutUntold':
+      'This browser signed out, but Pacioli couldn’t be told: its sign-in still works at Pacioli until it ends by itself, after a day unused. Sign out again here; the owner can also end it in Users.',
+    'signin.signOutTold': 'Pacioli has ended this sign-in.',
+    'signin.signOutAgain': 'Sign out again',
     'signin.title': 'Sign in',
     'signin.mainRefused.whatif_copy':
       'This company’s file is a what-if copy, which never opens as a company’s books. Nothing in the file was changed. The owner’s key still signs in, and the company list says how to put the company’s own file back.',
