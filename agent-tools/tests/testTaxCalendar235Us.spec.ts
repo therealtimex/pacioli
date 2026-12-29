@@ -542,6 +542,17 @@ test('a numeric due day; a stated holding account is no sales tax', async (t) =>
     'the holding account is never read as sales tax, even when stated'
   );
   t.equal(r.held.length, 1, 'it stays held');
+  const twice = await cal('2027-01-12', {
+    salesTax: [
+      { account: X, frequency: 'quarterly', dueDay: 'last' },
+      { account: X, frequency: 'monthly', dueDay: '20' },
+    ],
+  }).then(
+    () => null,
+    (e: Any) => e
+  );
+  t.equal(twice?.details?.field, 'salesTax[1].account', 'one account twice');
+  t.match(String(twice?.message), /is stated twice/);
   t.end();
 });
 

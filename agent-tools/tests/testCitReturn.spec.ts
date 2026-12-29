@@ -286,6 +286,11 @@ test('2027: a loss year; 2028: an overpayment carried in (G1)', async (t) => {
     ['5000000.00', '-5000000.00', 'overpaid'],
     'G1: 3334 overpaid on 1 January 2028'
   );
+  t.equal(ind(r28).B13, '0.00', '2028: exactly 0');
+  t.notOk(
+    r28.issues.some((i: Any) => i.code === 'CIT_LOSS_YEAR'),
+    'that is no loss year'
+  );
 });
 
 test('get_cit_return: refusals', async (t) => {
