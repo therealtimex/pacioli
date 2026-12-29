@@ -1269,6 +1269,35 @@ test("a newer Pacioli's rules", async (t) => {
   t.end();
 });
 
+test('each version once, and none skipped', async (t) => {
+  await history(1, 2);
+  const { hash } = (await rulesHistory(fyo)).find((v) => v.version === 2)!;
+  const { rules } = await rowOf(2);
+  const next = (version: number) =>
+    signedVersion(KEY_A, {
+      version,
+      prevHash: hash,
+      rules: rules.replace('"2"', '"9"'),
+    });
+  await next(3);
+  t.equal(await told(), 'in force 3:9', 'the next number: believed');
+  for (const [version, what] of [
+    [4, 'one that skips a number, though its hash joins'],
+    [2, 'a second one with the same number'],
+  ] as const) {
+    await knex(APPROVAL_RULE_SET).where({ name: 'NEWER' }).del();
+    t.equal(await told(), 'in force 2:2');
+    await next(version);
+    t.doesNotMatch(await told(), /^in force/, `${what}: not in force`);
+    t.equal(
+      await refusal(() => save(5)),
+      'APPROVAL_RULES_UNVERIFIED',
+      'and nothing is saved on top of it'
+    );
+  }
+  t.end();
+});
+
 test('a confirmation has room for the versions after it', async (t) => {
   for (const version of [999_999, MAX_RULES_VERSION]) {
     await history(1, 2);
