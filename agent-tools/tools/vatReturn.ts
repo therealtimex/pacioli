@@ -1237,6 +1237,29 @@ export async function returnNow(
   }
 }
 
+/** The return was filed with what an earlier version showed: that is why. */
+const isFiledAsBefore = (i: Record<string, unknown>) =>
+  (i.recorded as RecordedBeside | undefined)?.as === 'before';
+
+/** What a recorded return says of its figures, unless a notice explains them. */
+export async function differsOf(
+  ctx: ToolContext,
+  filed: FiledReturns,
+  record: FiledReturn
+): Promise<{ message: string }[]> {
+  const all = differsIssue(record);
+  if (!all.length) return all;
+  try {
+    const { issues } = (await getVatReturnTool.run(readingWith(ctx, filed), {
+      period: record.period,
+    })) as { issues: { code: string; message: string }[] };
+    return issues.filter((i) => i.code === 'FILED_DIFFERS');
+  } catch (e) {
+    if (e instanceof AgentToolError) return all;
+    throw e;
+  }
+}
+
 interface Was22Issue {
   code: string;
   before: string;
@@ -2436,6 +2459,8 @@ export const getVatReturnTool: ReadTool & {
     const ownTemplates = countedOwnTemplates(sales, money);
 
     const issues: Record<string, unknown>[] = [];
+    /** Recorded with what Pacioli has now, and not with what it had. */
+    let isFiledAsNow = false;
     // Issue 299: the same for the sales that versions before it split wrongly.
     const splitUntil = await shownBeforeUntil(
       fyo,
@@ -2663,7 +2688,10 @@ export const getVatReturnTool: ReadTool & {
           v22: figures.v22 - all22 + before,
           v36: figures.v36,
         });
-        if (recorded === undefined) return [];
+        if (recorded === undefined) {
+          isFiledAsNow = true;
+          return [];
+        }
         const higher = plain22 < before;
         const reasons = all.filter((r) => r.amount > ZERO);
         const issue = {
@@ -2744,6 +2772,7 @@ export const getVatReturnTool: ReadTool & {
         whole22 > ZERO
           ? besideRecord({ v22: by22(net22), v36: figures.v36 })
           : null;
+      if (beside435 === undefined) isFiledAsNow = true;
       issues.push(
         ...unnamedVatIssues(in22?.asks ?? [], money, '22'),
         ...carriedInIssues(
@@ -3109,7 +3138,9 @@ export const getVatReturnTool: ReadTool & {
       issues.push(
         ...leftOutIssues(filed.leftOut),
         ...(ownRecord
-          ? differsIssue(ownRecord)
+          ? isFiledAsNow || issues.some(isFiledAsBefore)
+            ? []
+            : differsIssue(ownRecord)
           : [
               // Issue 419: there [22] isn't from the books; notFilled says it.
               ...(numbers

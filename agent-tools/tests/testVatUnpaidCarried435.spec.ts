@@ -353,6 +353,18 @@ test('the return where it began is named, by the record', async (t) => {
   t.match(added.message, /recorded this return as filed, with 0.* and 350000/);
   t.doesNotMatch(added.message, /If a return was filed/);
   t.match(added.message, /into \[38\] .* only there: \[22\] isn't raised/);
+  const DIFFERS = 'FILED_DIFFERS';
+  const asks = async (c: Company) => {
+    const { obligations, credits } = await c.calendar('2027-02-05');
+    const its = [...obligations, ...credits].filter((o: Any) =>
+      /vat-2026-12/.test(o.id)
+    );
+    t.equal(its.length, 1, 'December in the calendar');
+    return its[0].ask ?? [];
+  };
+  // Whoever "corrects" that record to the right figure has the 500 twice.
+  t.notOk((await says(c, '2026-12')).includes(DIFFERS), 'that is why');
+  t.deepEqual(await asks(c), [], 'nor in the calendar');
   const named = (issues: Any[]) =>
     issues
       .filter((i) => i.code === OLDER)
@@ -390,6 +402,9 @@ test('the return where it began is named, by the record', async (t) => {
   }
   const other = await (await own(0.6)).read('2026-12');
   t.equal(other.added.recorded, undefined, 'another figure: not from this');
+  const mistyped = await own(0.6);
+  t.ok((await says(mistyped, '2026-12')).includes(DIFFERS), 'and is asked');
+  t.match((await asks(mistyped)).join(' '), /mistyped/, 'in the calendar too');
   // A file that no earlier version had: nobody was shown the lower one.
   const fresh = await start();
   await autumn(fresh);

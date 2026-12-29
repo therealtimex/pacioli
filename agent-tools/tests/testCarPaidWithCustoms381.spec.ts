@@ -62,8 +62,9 @@ interface Case {
   /** Of the plain company, and of the two with a car. */
   want: [number, number];
 }
-// 50 is right in each: September's own credit. In the plain company tax that
-// is unpaid takes some of it, and VAT at customs that nobody declared is in it.
+// 50 is right in each: September's own credit. VAT at customs that nobody
+// declared is still in it. Tax that is unpaid takes nothing of it (issue 435),
+// but with entries for customs the returns don't prove that.
 const CASES: Record<string, Case> = {
   'paid with it': { sold: 250, paid: [57, '2026-09-15'], want: [50, 50] },
   'paid with it, 7': { sold: 200, paid: [7, '2026-09-15'], want: [50, 50] },
@@ -80,7 +81,7 @@ const CASES: Record<string, Case> = {
     paid: [90, '2026-09-15'],
     want: [50, 50],
   },
-  'none, not paid': { sold: 200, customs: 0, want: [10, 50] },
+  'none, not paid': { sold: 200, customs: 0, want: [50, 50] },
   'not paid': { sold: 200, want: [43, 50] },
   'not paid, more to pay': { sold: 250, want: [0, 33] },
   // Right is 17: what customs takes back lowers September's credit.
@@ -106,7 +107,7 @@ const CASES: Record<string, Case> = {
     sold: 200,
     paid: [20, '2026-09-15'],
     back: [33, '2026-08-25'],
-    want: [30, 50],
+    want: [50, 50],
   },
 };
 

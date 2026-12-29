@@ -95,7 +95,7 @@ import {
 } from '../../vat/importVatBefore';
 import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
 import { customsOf } from '../../vat/customs';
-import { differsIssue, leftOutIssues } from '../../vat/filedIssues';
+import { leftOutIssues } from '../../vat/filedIssues';
 import { importsFiled } from '../../vat/filedLater';
 import {
   filedAmount,
@@ -111,6 +111,7 @@ import { inDayOrder } from '../../tools/taxLedger';
 import {
   balanceBefore,
   filedIn,
+  differsOf,
   filedWithOlder22,
   getVatReturnTool,
   inputVatAccounts,
@@ -1279,6 +1280,7 @@ export async function vietnam(
         notAsked(p, kept);
         return asked + kept;
       };
+      const differsBy = new Map<string, { message: string }[]>();
       /** A recorded period owes what was filed; `own`: what it would be here. */
       const putFiled = (
         p: Span,
@@ -1317,7 +1319,7 @@ export async function vietnam(
         const later = customs?.later(x.period) ?? ZERO;
         if (own.amount !== null) notAsBooks += net - own.amount - freed + later;
         prevNet = v43 > ZERO ? -v43 : net;
-        const differs = differsIssue(x);
+        const differs = differsBy.get(x.period) ?? [];
         if (amount === ZERO && !differs.length) return;
         const item = obligation({
           ...base,
@@ -1343,6 +1345,12 @@ export async function vietnam(
         });
         items.push(item);
       };
+      for (const x of filed)
+        if (periods.some((p) => p.key === x.period))
+          differsBy.set(
+            x.period,
+            await differsOf(ctx, { ...records, all: filed }, x)
+          );
       const eve = filed.find((x) => x.to === dayBefore(start));
       if (eve && periods.length)
         notAsBooks += above(creditAtStart) - follow(eve);
