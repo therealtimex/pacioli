@@ -97,11 +97,33 @@ test('a loss in the five years before, and not one from longer ago', async (t) =
     [[{ year: 2021, loss: '50000000.00' }], undefined]
   );
   t.equal(
-    found.message,
+    found.words.en,
     'Your books show a loss in earlier years: 2021 (50,000,000 đồng). This return takes none of it off. Before you pay, ask your accountant whether some of it can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not what the books show.'
   );
   t.ok(found.words.vi.includes('2021 (50.000.000 đồng)'), found.words.vi);
   t.notOk(/\{\w+\}/.test(JSON.stringify(found.words)), 'every place filled');
+  t.equal(
+    found.message,
+    [found.words, ...found.rules].map((w: Any) => w.en).join(' '),
+    'the agent reads all of it'
+  );
+  t.deepEqual(
+    found.rules.map((w: Any) => w.en),
+    [
+      'The amount isn’t yours to choose. Every year has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
+      'Did you file a loss for 2021? This is the last return that can use it. What is left of it after that is gone.',
+      'Did one of the years since the loss have a profit, and did its return take off less than it could? That part belongs to that year, not to this return. Ask your accountant to correct that year’s return first.',
+    ]
+  );
+  for (const lang of ['en', 'vi', 'pl']) {
+    const lines = found.rules.map((w: Any) => w[lang]);
+    t.deepEqual(
+      lines.map((w: string) => w.includes('2021')),
+      [false, true, false],
+      `${lang}: the oldest year of the five, once`
+    );
+    t.notOk(/\{\w+\}/.test(lines.join('')), `${lang}: every place filled`);
+  }
   t.deepEqual(figures, before.figures, 'no figure changes');
   t.equal((await said(2027)).found, null, 'six years ago: too long');
 });
@@ -124,7 +146,7 @@ test('a debit balance on 421 on 1 January, and the years beside it', async (t) =
     'the one of 2021 was never closed, so it isn’t on 421'
   );
   t.equal(
-    found.message,
+    found.words.en,
     'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January. Losses before tax by year in the books: 2021 (50,000,000 đồng), 2024 (120,000,000 đồng). The amount on 4212 can already hold these losses, so don’t add it to them. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not these amounts.'
   );
   t.ok(found.words.pl.includes('na 4212 na 1 stycznia. '), found.words.pl);

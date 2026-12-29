@@ -7309,7 +7309,7 @@ export default language({
     'citReturn.result.payable': 'Still to pay for {year}: {amount}',
     'citReturn.result.overpaid': 'Paid more than the tax for {year}: {amount} over',
     'citReturn.result.settled': 'Nothing more to pay for {year}: the tax is paid.',
-    'citReturn.loss': 'A loss of {amount} this year: no tax ([C4] is 0). The loss is carried to later years on appendix 03-2.',
+    'citReturn.loss': 'A loss of {amount} this year: no tax ([C4] is 0). The loss is carried to later years on appendix 03-2, for five years at most. Exempt income ([C2]) isn’t counted here. If you had any this year, the loss to carry is larger: ask your accountant.',
     'citReturn.source': 'Lines and formulas from Circular 89/2026/TT-BTC, form 03/TNDN; the rates from Decree 320/2025, Art. 11.',
     'citReturn.provisionalTitle': 'The 80% paid during the year',
     'citReturn.provisional.meets': 'The provisional payments reach {percent} of the tax ({amount}).',

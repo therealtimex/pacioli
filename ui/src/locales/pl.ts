@@ -7716,7 +7716,7 @@ export default language({
     'citReturn.result.payable': 'Do zapłaty za {year}: {amount}',
     'citReturn.result.overpaid': 'Nadpłata za {year}: {amount}',
     'citReturn.result.settled': 'Za {year} nie ma nic do zapłaty: podatek zapłacono.',
-    'citReturn.loss': 'Strata w tym roku: {amount}, bez podatku ([C4] wynosi 0). Stratę przenosi się na kolejne lata w załączniku 03-2.',
+    'citReturn.loss': 'Strata w tym roku: {amount}, bez podatku ([C4] wynosi 0). Stratę przenosi się na kolejne lata w załączniku 03-2, najdłużej przez pięć lat. Dochodu zwolnionego z podatku ([C2]) tu nie uwzględniono. Jeśli był w tym roku, strata do przeniesienia jest większa: zapytaj księgowego.',
     'citReturn.source': 'Wiersze i wzory z formularza 03/TNDN okólnika 89/2026/TT-BTC; stawki z art. 11 dekretu 320/2025.',
     'citReturn.provisionalTitle': '80% zapłacone w ciągu roku',
     'citReturn.provisional.meets': 'Zaliczki sięgają {percent} podatku ({amount}).',

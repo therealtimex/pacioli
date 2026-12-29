@@ -7142,7 +7142,7 @@ export default language({
     'citReturn.result.payable': 'Còn phải nộp cho năm {year}: {amount}',
     'citReturn.result.overpaid': 'Đã nộp thừa cho năm {year}: {amount}',
     'citReturn.result.settled': 'Năm {year} không còn phải nộp: đã nộp đủ thuế.',
-    'citReturn.loss': 'Năm nay lỗ {amount}: không phải nộp thuế ([C4] bằng 0). Khoản lỗ được chuyển sang các năm sau theo phụ lục 03-2.',
+    'citReturn.loss': 'Năm nay lỗ {amount}: không phải nộp thuế ([C4] bằng 0). Khoản lỗ được chuyển sang các năm sau theo phụ lục 03-2, tối đa 5 năm. Thu nhập được miễn thuế ([C2]) chưa được tính ở đây. Nếu năm nay có khoản này, số lỗ được chuyển sẽ lớn hơn: hãy hỏi kế toán.',
     'citReturn.source': 'Chỉ tiêu và công thức theo mẫu 03/TNDN của Thông tư 89/2026/TT-BTC; thuế suất theo Điều 11 Nghị định 320/2025/NĐ-CP.',
     'citReturn.provisionalTitle': 'Mức 80% tạm nộp trong năm',
     'citReturn.provisional.meets': 'Số tạm nộp đạt {percent} số thuế ({amount}).',

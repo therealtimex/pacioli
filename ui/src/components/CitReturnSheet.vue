@@ -144,9 +144,12 @@ const issues = computed(() =>
 );
 /** Issue 277: losses of earlier years in the books, said with the result. */
 const earlierLosses = computed(() => {
-  const words = props.ret.issues.find((i) => i.code === 'CIT_EARLIER_LOSSES')
-    ?.words as Words3 | undefined;
-  return words ? wordsIn(words, session.lang) : '';
+  const i = props.ret.issues.find((x) => x.code === 'CIT_EARLIER_LOSSES') as
+    | { words?: Words3; rules?: Words3[] }
+    | undefined;
+  return i?.words
+    ? [i.words, ...(i.rules ?? [])].map((w) => wordsIn(w, session.lang))
+    : [];
 });
 /** Issue 301: bills with a part in another year's costs, said above. */
 const lateBills = computed(
@@ -302,11 +305,14 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     </p>
 
     <Notice
-      v-if="earlierLosses && !comparison"
+      v-if="earlierLosses.length && !comparison"
       level="attention"
       data-test="cit-return-earlier-losses"
-      >{{ earlierLosses }}</Notice
     >
+      <p v-for="(line, k) in earlierLosses" :key="k" :class="k ? 'mt-2' : ''">
+        {{ line }}
+      </p>
+    </Notice>
     <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
     <WrongAmountsNotice v-if="wrongAmounts" :list="wrongAmounts" />
     <CitExchangeOmission
