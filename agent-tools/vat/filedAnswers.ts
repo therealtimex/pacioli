@@ -102,6 +102,11 @@ export interface AnswerPlace {
   root?: number;
   /** For `unrecorded`: the period of that return. */
   in?: string;
+  /**
+   * Issue 427, for a sale on an account below 33311: the number of the record
+   * that it was said beside. It doesn't hold beside another one.
+   */
+  beside?: number;
 }
 /** [37] and [38] of a return that was recorded when `none` was said. */
 export interface SeenReturn {
@@ -129,7 +134,7 @@ export function laterAnswerIn(detail: unknown): LaterAnswer | null {
   const seen = Array.isArray(x.seen) ? (x.seen as SeenReturn[]) : [];
   const places = (Array.isArray(x.places) ? x.places : []).flatMap(
     (p: unknown): HeldPlace[] => {
-      const { at, root, in: by } = (p ?? {}) as Record<string, unknown>;
+      const { at, root, in: by, beside } = (p ?? {}) as Record<string, unknown>;
       const part = partOf(p);
       return part &&
         (PLACES as readonly unknown[]).includes(at) &&
@@ -140,6 +145,7 @@ export function laterAnswerIn(detail: unknown): LaterAnswer | null {
               at: at as PlaceAt,
               ...(typeof root === 'number' ? { root } : {}),
               ...(at === 'unrecorded' ? { in: String(by) } : {}),
+              ...(typeof beside === 'number' ? { beside } : {}),
               seen,
             },
           ]

@@ -31,6 +31,8 @@ export interface VatReturnIndicator {
   otherAccounts?: string[];
   /** And those that hold sales VAT for 33311 (issue 296). */
   heldOutputAccounts?: string[];
+  /** [22] by the records up to one, and Pacioli's returns since (427). */
+  byReturns?: { since: string; made: string };
   /** [22] stated: what the ledger would have given. */
   fromLedger?: string;
   /** [23]–[25] (issue 128): the foreign contractors' part, in VND. */
@@ -154,6 +156,8 @@ export interface VatReturnIssue {
   bills?: { invoice: string; net: string; vat: string }[];
   /** Issue 403: sentences in each language, their amounts and names apart. */
   say?: SaidSentence[];
+  /** Issue 427: what the sentences are of, period by period. */
+  periods?: unknown[];
   code: string;
   message: string;
   invoices?: string[];
@@ -266,7 +270,27 @@ export interface TheirInvoices {
   vat: string;
 }
 
+/** Lines that the return leaves empty, or at 0, and why. */
+export interface NotFilled {
+  ids: string[];
+  why: string;
+  nothingBefore?: boolean;
+  /** Issue 427: it goes by returns filed before that VAT counted. */
+  below33311?: boolean;
+  /** The return to record first. */
+  period?: string;
+  /** It is an old one: how many more of them come after it. */
+  more?: number;
+}
+
 export interface VatReturn extends VatFctPart {
+  /** Issue 427: so much of [28] is on accounts below 33311. */
+  below33311?: {
+    accounts: string[];
+    vat: string;
+    /** From before it counted, and its return isn't recorded. */
+    old?: boolean;
+  };
   /** Issues 289, 291: only when the period differs from earlier versions. */
   changes?: VatReturnChanges;
   /** Issue 298: only when a line differs. */
@@ -346,7 +370,7 @@ export interface VatReturn extends VatFctPart {
   salesAcross?: SalesAcrossPeriods;
   purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
   /** `nothingBefore`: no return before it that could be recorded (419). */
-  notFilled: { ids: string[]; why: string; nothingBefore?: boolean }[];
+  notFilled: NotFilled[];
   ledger: VatReturnLedgerTie;
   issues: VatReturnIssue[];
   note?: string;
@@ -680,10 +704,27 @@ export const accountCodes = (account: string, others: string[] = []) =>
   [account, ...others].map(accountCode).join(' + ');
 
 /** A "not filled" entry's words, by its first indicator. */
-export const notFilledKey = (ids: string[], nothingBefore = false) =>
-  // Issue 419: with the lines that go by it.
+export const notFilledKey = ({
+  ids,
+  nothingBefore = false,
+  below33311 = false,
+  more,
+}: Pick<NotFilled, 'ids' | 'nothingBefore' | 'below33311' | 'more'>) =>
+  // Issue 419: with the lines that go by it. Issue 427: for another reason.
   ids[0] === '22' && ids.length > 1
-    ? `vatReturn.notFilled.${nothingBefore ? '22nothingBefore' : '22notKnown'}`
+    ? `vatReturn.notFilled.${
+        nothingBefore
+          ? below33311
+            ? '22belowNothingBefore'
+            : '22nothingBefore'
+          : below33311
+          ? more === undefined
+            ? '22below'
+            : more
+            ? '22belowOldMore'
+            : '22belowOld'
+          : '22notKnown'
+      }`
     : `vatReturn.notFilled.${ids[0] ?? ''}`;
 
 /**
@@ -751,6 +792,79 @@ export function vatPeriodWords(
  * issue 403: those sentences in one language, a line for each paragraph. Without `accounts`, for an owner
  * whose pages have no account numbers: one that is about accounts is left out.
  */
+/** Issue 427: one month of what can't be told of filed returns. */
+export interface UnclearMonth {
+  period: string;
+  /** `…Note`: more on credit notes, so too much tax may have been paid. */
+  kind:
+    | ('vat' | 'note' | 'said' | 'saidNote' | 'before' | 'beforeNote')
+    /** Papers one by one: together they come to nothing, or are cancelled. */
+    | ('papers' | 'papersBefore' | 'gap')
+    /** One was cancelled after the return: this one stays. */
+    | 'cancelled'
+    /** Bills that a further return can lack. */
+    | 'bills'
+    | ('which22' | 'wrong22');
+  vat?: string;
+  shown?: string;
+  filed?: string;
+  say: SaidSentence[];
+  /** Its return can be opened: one before July 2026 has no page. */
+  opens: boolean;
+  /** For `gap`: the return to record, which is opened instead. */
+  record?: string;
+  /** What the owner is asked there: the sales, or which [22]. */
+  asks?: 'Sales' | '22';
+  /** Beside another kind: bills that a further return can lack. */
+  hasBills?: boolean;
+}
+
+/** By month, each with its own sentences; null: not such a notice. */
+export function unclearMonths(i: VatReturnIssue): UnclearMonth[] | null {
+  const is22 = i.code === 'FILED_22_NOT_CARRIED';
+  if (!is22 && i.code !== 'SALES_VAT_MAYBE_NOT_FILED') return null;
+  const groups: SaidSentence[][] = [];
+  for (const s of i.say ?? []) {
+    if (s.apart || !groups.length) groups.push([]);
+    groups[groups.length - 1].push(s);
+  }
+  const periods = (i.periods ?? []) as {
+    period: string;
+    vat?: string;
+    why?: string;
+    shown?: string;
+    filed?: string;
+    wrong?: boolean;
+    documents?: string[];
+    bills?: string[];
+    record?: string;
+  }[];
+  if (!groups.length || groups.length !== periods.length) return null;
+  return periods.map((x, k) => {
+    const { period, vat, why, shown, filed, wrong, documents, record } = x;
+    const its = {
+      ...{ period, vat, shown, filed, say: groups[k], opens: true },
+      ...(x.bills?.length && why !== 'bills' ? { hasBills: true } : {}),
+    };
+    if (why === 'gap') return { ...its, kind: 'gap', record };
+    if (why === 'cancelled' || why === 'bills') return { ...its, kind: why };
+    if (is22)
+      return { ...its, kind: wrong ? 'wrong22' : 'which22', asks: '22' };
+    const isNote = !!vat?.startsWith('-');
+    if (why === 'before') {
+      const kind = isNote ? 'beforeNote' : 'before';
+      return { ...its, kind: documents ? 'papersBefore' : kind, opens: false };
+    }
+    if (why === 'said')
+      return { ...its, kind: isNote ? 'saidNote' : 'said', asks: 'Sales' };
+    return {
+      ...its,
+      kind: documents ? 'papers' : isNote ? 'note' : 'vat',
+      ...(why === 'unclear' ? { asks: 'Sales' as const } : {}),
+    };
+  });
+}
+
 export const saidWords = (
   say: SaidSentence[],
   lang: 'en' | 'vi' | 'pl',

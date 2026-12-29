@@ -30,7 +30,9 @@ import {
   VAT_RETURN_Q3,
   VAT_RETURN_REFUSAL,
 } from '../gallery/sample/vatReturn';
+import { FILED_UNSAID } from '../gallery/sample/vatFiled';
 import { NUMBERS_GIVEN, NUMBERS_PREVIEW } from '../gallery/sample/vatNumbers';
+import { UNCLEAR } from '../gallery/sample/vatUnclear427';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -1415,6 +1417,172 @@ test('issues 289, 291: what changed since earlier versions', async (t) => {
     page.unmount();
   }
   t.end();
+});
+
+test('issue 427 ui: what can’t be told of old returns, month by month', async (t) => {
+  const { unclear, wrong, papers } = UNCLEAR as Any;
+  const months = (p: Any) =>
+    allNodes(p.root).filter(
+      (n) => n.props['data-test'] === 'vat-unclear-month'
+    );
+  const linkOf = (n: TestNode) =>
+    allNodes(n).find((x) => x.props['data-test'] === 'vat-unclear-open');
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const p = await sheet({ ...VAT_RETURN_OCTOBER, issues: unclear }, lang);
+    const all = months(p);
+    t.deepEqual(
+      all.map((n) => n.props['data-period']),
+      ['2026-07', '2026-08', '2026-09', '2026-08'],
+      `${lang}: each month its own item`
+    );
+    t.doesNotMatch(flat(p.root), /[{}]|vatReturn\.unclear/, 'whole words');
+    t.equal(
+      all.filter((n) => allNodes(n).some((x) => x.tag === 'details')).length,
+      4,
+      'with several, the long text is folded'
+    );
+    const short = allNodes(all[0]).find(
+      (n) => n.props['data-test'] === 'vat-unclear-short'
+    );
+    t.match(flat(short), /90[.,\s]000[.,\s]000/, 'the amount is in sight');
+    p.unmount();
+  }
+  let p = await sheet({ ...VAT_RETURN_OCTOBER, issues: unclear });
+  const links = months(p).map((n) => linkOf(n));
+  t.match(flat(links[0]), /Open the return for July 2026/);
+  t.match(flat(links[1]), /Say of each sale for August 2026/);
+  t.match(flat(links[3]), /Say which \[22\] was filed for August 2026/);
+  t.match(JSON.stringify(links[3]!.props), /period=2026-08&(amp;)?ask=22/);
+  p.unmount();
+
+  p = await sheet({ ...VAT_RETURN_OCTOBER, issues: [unclear[1]] });
+  t.notOk(allNodes(p.root).some((n) => 'data-print-open' in n.props));
+  t.match(flat(months(p)[0]), /Look at \[22\] on the return you filed/);
+  p.unmount();
+  p = await sheet({ ...VAT_RETURN_OCTOBER, issues: wrong });
+  t.notOk(linkOf(months(p)[0]), 'no page before July 2026');
+  t.ok(linkOf(months(p)[1]));
+  p.unmount();
+  // Papers one by one: by name, never an amount, nor 0.
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    p = await sheet({ ...VAT_RETURN_OCTOBER, issues: papers }, lang);
+    const all = months(p);
+    t.equal(all.length, 7, `${lang}: papers, bills, and a wrong [22]`);
+    for (const n of all) {
+      const short = allNodes(n).find(
+        (x) => x.props['data-test'] === 'vat-unclear-short'
+      );
+      t.doesNotMatch(flat(short), /[{}]|vatReturn\.unclear|\b0\b/, 'whole');
+    }
+    t.match(flat(all[2]), /SINV-1003, SINV-1004/);
+    p.unmount();
+  }
+  p = await sheet({ ...VAT_RETURN_OCTOBER, issues: papers });
+  const ways = months(p).map((n) => linkOf(n));
+  t.notOk(ways[0], 'papers before July 2026: no page');
+  t.match(flat(ways[1]), /Open the return for July 2026/);
+  t.match(flat(ways[2]), /Say of each sale for August 2026/);
+  t.match(flat(ways[3]), /Open the return for October 2026/, 'the missing one');
+  t.match(JSON.stringify(ways[3]!.props), /period=2026-10/);
+  t.match(flat(ways[4]), /Open the return for October 2026/, 'nothing to say');
+  const stays = allNodes(months(p)[4]).find(
+    (x) => x.props['data-test'] === 'vat-unclear-short'
+  );
+  t.match(flat(stays), /so this notice stays/, 'without opening the details');
+  t.match(flat(months(p)[4]), /This notice stays/);
+  t.match(flat(months(p)[4]), /: PINV-1001\./, 'its bills in the details');
+  t.match(flat(ways[5]), /Open the return for November 2026/);
+  t.match(
+    flat(months(p)[5]),
+    /Bills or debit notes entered or cancelled after the first return: compare/
+  );
+  t.match(flat(months(p)[5]), /: PINV-1002\./, 'nothing but bills');
+  t.deepEqual(
+    months(p).map((n) =>
+      allNodes(n).some((x) => x.props['data-test'] === 'vat-unclear-bills')
+    ),
+    [false, false, false, false, true, false, false],
+    'its own short line where another one comes first'
+  );
+  p.unmount();
+  // More on credit notes: never as if tax were missing.
+  const two = (whys: string[], vat: string) =>
+    whys.map((why) => ({
+      ...{ code: 'SALES_VAT_MAYBE_NOT_FILED', message: '' },
+      say: [{ words: { en: 'x', vi: 'x', pl: 'x' }, amounts: {} }],
+      periods: [{ period: '2026-Q2', vat, why }],
+    }));
+  for (const [vat, words] of [
+    ['50000.00', [/50,000 on accounts.*isn’t on/, /of VAT on sales/]],
+    ['-50000.00', [/Credit notes with 50,000/, /Credit notes took 50,000/]],
+  ] as const) {
+    p = await sheet({
+      ...VAT_RETURN_OCTOBER,
+      issues: two(['said', 'before'], vat),
+    });
+    const [said, before] = months(p).map((n) => flat(n));
+    t.match(said, words[0]);
+    t.match(before, words[1]);
+    t.match(before, /up to the end of .*Q?2.*2026/, 'by its name');
+    p.unmount();
+  }
+  // Words that this page can't divide by month are shown as they are.
+  p = await sheet({
+    ...VAT_RETURN_OCTOBER,
+    issues: [{ ...unclear[0], periods: [] }],
+  });
+  t.equal(months(p).length, 0);
+  t.match(flat(p.root), /Pacioli can’t tell whether it was on the return/);
+  p.unmount();
+});
+
+test('issue 427 ui: from the notice to the question', async (t) => {
+  asOwner();
+  const its = {
+    ...{ of: 'in22/2026-10', period: '2026-10', way: 'against', beside: 1 },
+    ...{ most: '90000.00', left: '90000.00', on: [] },
+    in22: { shown: '320000.00', filed: '230000.00' },
+    places: { can: ['own', 'none'], unrecorded: [] },
+  };
+  const base = JSON.parse(JSON.stringify(FILED_UNSAID)) as Any;
+  const p = await mountPage(PAGE, {
+    route: '/vat-return?period=2026-11',
+    mocks: mocks((q) => ({
+      vatReturn: VAT_RETURN_OCTOBER,
+      vatFiledPage: {
+        ...{ ...base, period: q.period },
+        now: { ...base.now, canBe: q.period === '2026-10' ? [its] : [] },
+      },
+    })),
+  });
+  await settle(8);
+  const form = () =>
+    allNodes(p.root).filter(
+      (n) => n.props['data-test'] === 'vat-filed-place-save'
+    ).length;
+  t.equal(form(), 0);
+  await p.push('/vat-return?period=2026-10&ask=22');
+  await settle(12);
+  t.equal(form(), 1, 'the form is open there');
+  t.deepEqual(p.route().query, { period: '2026-10' }, 'and only once');
+  const select = () =>
+    allNodes(p.root).find(
+      (n) => n.props['data-test'] === 'vat-filed-place-at'
+    )!;
+  (select().props.onChange as (e: unknown) => void)({
+    target: { value: 'none' },
+  });
+  await settle(4);
+  const value = () => select().props.value;
+  t.equal(value(), 'none');
+  await p.push('/vat-return?period=2026-10&ask=22');
+  await settle(12);
+  t.equal(value(), 'none', 'the link again: what was chosen stays');
+  t.deepEqual(p.route().query, { period: '2026-10' });
+  await p.push('/vat-return?period=2026-11');
+  await settle(8);
+  t.equal(form(), 0, 'not on another month');
+  p.unmount();
 });
 
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>

@@ -1054,12 +1054,14 @@ async function invariant17(fyo2026: Fyo | undefined) {
   const tt = await tt133Problems(fyo, q3.fromDate, q3.toDate);
   const tq = await read(fyo, 'get_trial_balance_tt133', q3);
   const move = (code: string, sign: 1n | -1n) => {
-    const r = (tq.rows as Record<string, string>[]).find(
-      (x) => x.accountNumber === code
-    );
-    return r
-      ? sign * (parseUnits(r.periodDebit)! - parseUnits(r.periodCredit)!)
-      : ZERO;
+    // With those below it, such as 33311-01 (issue 427).
+    return (tq.rows as Record<string, string>[])
+      .filter((x) => x.accountNumber?.startsWith(code))
+      .reduce(
+        (n, r) =>
+          n + sign * (parseUnits(r.periodDebit)! - parseUnits(r.periodCredit)!),
+        ZERO
+      );
   };
   const reportProblems = [
     ...Object.entries(fromList)

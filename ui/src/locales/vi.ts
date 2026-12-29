@@ -1430,6 +1430,10 @@ export default language({
     'vatCutLeft.part':
       'Nếu đến lúc đó chỉ một phần của dòng đã xuất, phần đó phải lập hóa đơn riêng ở mức 8%, phần còn lại lập hóa đơn khác ở mức 10%.',
     'vatCutLeft.unchecked': 'Cách hiểu này chưa được kế toán xác nhận.',
+    'vatReturn.below33311':
+      'Trong thuế GTGT đầu ra ở đây có {amount} trên các tài khoản cấp dưới của 33311 ({accounts}). Khoản này đã được tính: đừng cộng thêm lần nữa.',
+    'vatReturn.below33311Old':
+      'Các phiên bản Pacioli trước lần cập nhật không tính khoản này. Nếu bạn đã nộp tờ khai này mà không có khoản đó, hãy ghi nhận tờ khai đúng như đã nộp.',
     'vatReturn.fctPaid':
       'Thuế GTGT nộp thay nhà thầu trong [24]: {amount}. Chỉ được khấu trừ khi có chứng từ đã nộp số thuế này vào ngân sách. Nếu đến hết kỳ này bạn chưa nộp, số thuế này có thể thuộc tờ khai kỳ sau. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.noticeCount':
@@ -3887,6 +3891,14 @@ export default language({
     'vatReturn.ledgerCurrency': "Đối chiếu sổ bằng {currency}: so sánh hóa đơn đã ghi sổ với sổ cái. Tờ khai phía trên bằng VND.",
     'vatReturn.col.postedInvoices': "Hóa đơn đã ghi sổ",
     "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
+    'vatReturn.notFilled.22below':
+      'để trống: từ lần cập nhật, Pacioli tính cả thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, như 33311-01. Sổ sách không cho biết các tờ khai bạn đã nộp trước đó có khoản này hay không, mà số thuế còn được khấu trừ chuyển kỳ sau lại phụ thuộc vào đó. Hãy ghi nhận tờ khai kỳ {period} đúng như đã nộp, rồi các số này sẽ được tính. Hãy ghi nhận từng tờ khai khi nộp, thì Pacioli sẽ không hỏi nữa. Nếu bạn không còn tờ khai, hãy xem trên trang thuế điện tử hoặc hỏi kế toán.',
+    'vatReturn.notFilled.22belowOld':
+      'để trống: từ lần cập nhật, Pacioli tính cả thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, như 33311-01. Sổ sách không cho biết các tờ khai bạn đã nộp trước đó có khoản này hay không, mà số thuế còn được khấu trừ chuyển kỳ sau lại phụ thuộc vào đó. Hãy ghi nhận tờ khai kỳ {period} đúng như đã nộp. Hãy ghi nhận từng tờ khai khi nộp, thì Pacioli sẽ không hỏi nữa. Nếu bạn không còn tờ khai, hãy xem trên trang thuế điện tử hoặc hỏi kế toán.',
+    'vatReturn.notFilled.22belowOldMore':
+      'để trống: từ lần cập nhật, Pacioli tính cả thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, như 33311-01. Sổ sách không cho biết các tờ khai bạn đã nộp trước đó có khoản này hay không, mà số thuế còn được khấu trừ chuyển kỳ sau lại phụ thuộc vào đó. Hãy ghi nhận tờ khai kỳ {period} đúng như đã nộp, rồi đến {n} tờ khai nữa. Hãy ghi nhận từng tờ khai khi nộp, thì Pacioli sẽ không hỏi nữa. Nếu bạn không còn tờ khai, hãy xem trên trang thuế điện tử hoặc hỏi kế toán.',
+    'vatReturn.notFilled.22belowNothingBefore':
+      'để trống: từ lần cập nhật, Pacioli tính cả thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, nên sổ sách không cho biết chỉ tiêu [22]. Ở kỳ liền trước bạn không theo phương pháp khấu trừ nên không có tờ khai 01/GTGT của kỳ đó. Hãy hỏi kế toán về chỉ tiêu [22]: thường là 0.',
     'vatReturn.notFilled.22notKnown':
       'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [43] của tờ khai gần nhất. Hãy ghi nhận tờ khai đã nộp của kỳ liền trước, rồi các số này sẽ được tính.',
     'vatReturn.notFilled.22nothingBefore': 'để trống: các tài khoản thuế GTGT được đánh số sau, nên sổ sách không cho biết chỉ tiêu [22]. Ở kỳ liền trước bạn không theo phương pháp khấu trừ nên không có tờ khai 01/GTGT của kỳ đó. Hãy hỏi kế toán về chỉ tiêu [22]: thường là 0.',
@@ -3904,6 +3916,8 @@ export default language({
       'Theo sổ cái ({accounts} trừ {output} ngày trước kỳ)',
     'vatReturn.source.ledger': 'Theo sổ cái (1331 trừ 33311 ngày trước kỳ)',
     'vatReturn.source.ledger.owner': 'Theo sổ của bạn, ngày trước kỳ',
+    'vatReturn.source.returns':
+      'Theo tờ khai kỳ {period} do Pacioli lập. Nếu bạn đã nộp khác, hãy ghi nhận tờ khai đó.',
     'vatReturn.source.first': 'Tờ khai đầu tiên của bạn, nên bằng 0',
     'vatReturn.source.stated': 'Theo số đã nhập',
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
@@ -4175,6 +4189,8 @@ export default language({
     'vatFiled.for.rest': 'Phần còn lại của {period}, không thuộc chứng từ nào',
     'vatFiled.for.supplementary': 'Phần thay đổi do tờ khai bổ sung kỳ {period}',
     'vatFiled.for.books': 'Phần sai ở chỉ tiêu [22] của tờ khai kỳ {period}',
+    'vatFiled.for.below33311': 'Thuế GTGT đầu ra kỳ {period} trên các tài khoản cấp dưới của 33311',
+    'vatFiled.for.in22': 'Chỉ tiêu [22] của tờ khai kỳ {period}',
     'vatFiled.for.imports': 'Thuế GTGT hàng nhập khẩu chưa có tờ khai hải quan trong Pacioli',
     'vatFiled.for.importsBack': 'Thuế GTGT hàng nhập khẩu khai giảm lại',
     'vatFiled.for.slips': 'Giấy nộp thuế GTGT hàng nhập khẩu đã nhập trong Pacioli',
@@ -4206,7 +4222,12 @@ export default language({
     'vatFiled.for.save': 'Lưu câu trả lời',
     'vatFiled.place.title': 'Hóa đơn của các kỳ trước',
     'vatFiled.place.help': 'Chỉ trả lời cho những hóa đơn đã có trên một tờ khai đã nộp. Các hóa đơn khác cứ để nguyên.',
+    'vatFiled.place.titleBelow': 'Hóa đơn bán hàng trên các tài khoản chi tiết của 33311',
+    'vatFiled.place.title22': 'Chỉ tiêu [22] của tờ khai đã nộp',
+    'vatFiled.place.help22': 'Với chỉ tiêu [22], hãy xem trên tờ khai đã nộp, đừng đoán. Nếu tờ khai không có số nào trong hai số này, đừng chọn gì ở đó và hãy đưa tờ khai cho kế toán xem.',
+    'vatFiled.place.helpBelow': 'Từng hóa đơn bán hàng và hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311, như 33311-01, đã có trong tờ khai bạn đã nộp chưa? Hãy trả lời cho tất cả, kể cả hóa đơn chưa có trong tờ khai nào.',
     'vatFiled.place.which': 'Tờ khai nào đã có?',
+    'vatFiled.place.which22': 'Tờ khai đã nộp có số nào?',
     'vatFiled.place.choose': 'Chọn',
     'vatFiled.place.own': 'Tờ khai lần đầu kỳ {period}',
     'vatFiled.place.supplementary': 'Tờ khai bổ sung kỳ {period}',
@@ -4221,6 +4242,7 @@ export default language({
     'vatFiled.for.net38': '[38] đã khai sau khi bù trừ hóa đơn bán ra',
     'vatFiled.for.net37': '[37] đã khai sau khi bù trừ hóa đơn mua vào',
     'vatFiled.place.button': 'Cho biết tờ khai nào đã có hóa đơn',
+    'vatFiled.place.button22': 'Cho biết chỉ tiêu [22] đã nộp',
     'vatFiled.place.open': 'Rút lại câu trả lời',
     'vatFiled.kind.resent': 'Tờ khai này thay cho tờ khai lần đầu.',
     'vatFiled.kind.supplementary':
@@ -4454,6 +4476,22 @@ export default language({
       'Các phiên bản đó vẫn để trong chỉ tiêu [22] {amount} của một khoản hoàn thuế ghi sổ trong kỳ này.',
     'vatReturn.issue.FILED_WITH_OLDER_22':
       'Chênh lệch ở chỉ tiêu [22] bắt đầu từ tờ khai kỳ {period}. Tờ khai đó đã nộp với {before} ở chỉ tiêu [22], như các phiên bản Pacioli trước ghi; nay là {now}. {why} Hãy mở tờ khai đó trước và hỏi kế toán có cần khai bổ sung không. Chỉ tiêu [22] ở đây giữ nguyên: đó là chỉ tiêu [43] của tờ khai ngay trước kỳ này, như bạn đã nộp lần đầu.',
+    'vatReturn.unclear.vat': '{vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311: hãy so với tờ khai đã nộp.',
+    'vatReturn.unclear.note': '{vat} thuế GTGT của hóa đơn điều chỉnh giảm trên các tài khoản chi tiết của 33311: hãy so với tờ khai đã nộp.',
+    'vatReturn.unclear.said': 'Theo câu trả lời của bạn, tờ khai đã nộp chưa có {vat} trên các tài khoản chi tiết của 33311: hãy sớm báo kế toán.',
+    'vatReturn.unclear.saidNote': 'Theo câu trả lời của bạn, tờ khai đã nộp chưa có các hóa đơn điều chỉnh giảm với {vat} thuế GTGT trên các tài khoản chi tiết của 33311: hãy báo kế toán.',
+    'vatReturn.unclear.before': '{vat} thuế GTGT đầu ra trên các tài khoản chi tiết của 33311, tính đến hết {period}: hãy báo kế toán.',
+    'vatReturn.unclear.beforeNote': 'Đến hết {period}, các hóa đơn điều chỉnh giảm đã làm giảm {vat} thuế GTGT trên các tài khoản chi tiết của 33311: hãy báo kế toán.',
+    'vatReturn.unclear.papers': 'Hóa đơn trên các tài khoản chi tiết của 33311, có thể đã bị hủy: hãy đối chiếu số tổng với tờ khai đã nộp.',
+    'vatReturn.unclear.cancelled': 'Hóa đơn trên các tài khoản chi tiết của 33311, có hóa đơn đã bị hủy sau đó: hãy đối chiếu số tổng với tờ khai đã nộp. Pacioli không biết việc này đã xong hay chưa, nên thông báo này không tự hết.',
+    'vatReturn.unclear.bills': 'Có hóa đơn mua vào hoặc hóa đơn điều chỉnh giảm mua vào được nhập hoặc bị hủy sau tờ khai đầu tiên: hãy đối chiếu giá trị mua vào và thuế GTGT với tờ khai bổ sung.',
+    'vatReturn.unclear.papersBefore': 'Hóa đơn trên các tài khoản chi tiết của 33311, tính đến hết {period}: hãy báo kế toán.',
+    'vatReturn.unclear.gap': 'Đã khai bổ sung, nhưng tờ khai {record} chưa được ghi nhận: hãy ghi nhận đúng như đã nộp.',
+    'vatReturn.unclear.which22': 'Chỉ tiêu [22]: {shown} hay {filed}? Hãy xem tờ khai đã nộp.',
+    'vatReturn.unclear.wrong22': 'Chỉ tiêu [22] đã nộp là {shown}, số đúng là {filed}: đừng sửa bản ghi nhận, hãy sớm báo kế toán.',
+    'vatReturn.unclear.details': 'Chi tiết',
+    'vatReturn.unclear.askSales': 'Trả lời cho từng hóa đơn của {period}',
+    'vatReturn.unclear.ask22': 'Cho biết chỉ tiêu [22] đã nộp của {period}',
     'vatReturn.issue.openReturn':
       'Mở tờ khai kỳ {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

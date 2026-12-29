@@ -227,7 +227,7 @@ test('299: a charge that isn’t VAT isn’t called VAT', async (t) => {
     [issue.documents, Number(issue.net), Number(issue.charge), issue.vat],
     [[sale.name], 20 * M, 2 * M, undefined]
   );
-  t.match(issue.message, /have a charge that isn't VAT/);
+  t.match(issue.message, /has a charge that isn't VAT/);
   t.notOk(/add them before you file|VAT:|[0-9] VAT/.test(issue.message));
   t.notOk(r.issues.some((i: Any) => i.code === 'SALES_ON_UNKNOWN_TEMPLATE'));
   const both = await sell(fyo, '2097-10-05', ['Both', 20]);

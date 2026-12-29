@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
 /**
- * VAT on sales on an account below 33311, such as 33311-01 (issue 427): the lists, the
- * return and the calendar read 33311 itself, so the sale stood in the list with
- * VAT 0, the calendar had nothing for the month, and neither said so. They name
- * it now, and the return has its right amounts.
+ * VAT on sales on an account below 33311 with a number of its own, such as 01
+ * (issue 427): the lists, the return and the calendar read the accounts whose
+ * number begins with 33311, so they name this one and what is on it. 33311-01 is
+ * counted: testVatOnSalesTwin427.
  * Synthetic companies (shared rule 9).
  */
 import test from 'tape';
@@ -14,7 +14,8 @@ import { Any, closeAll, Company, make } from './vatCompany287';
 import { file } from './vatFiled403';
 
 const OCTOBER = { fromDate: '2026-10-01', toDate: '2026-10-31' };
-const BELOW = '33311-01 - VAT chi nhánh';
+const GROUP = 'Nhóm 33311-9';
+const BELOW = '01 - VAT chi nhánh';
 const HELD = '3387-VAT - Thuế chờ thu tiền';
 const OLD = 'Thuế chờ (tệp cũ)';
 const OLD_TO = 'Thuế bán ra (tệp cũ)';
@@ -29,8 +30,18 @@ async function company(
   const { fyo } = c;
   const parentOf = async (code: string) =>
     (await fyo.getValue('Account', c.acc(code), 'parentAccount')) as string;
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: GROUP,
+      accountNumber: '33311-9',
+      parentAccount: await parentOf('33311'),
+      rootType: 'Liability',
+      isGroup: true,
+    })
+    .sync();
   for (const [name, accountNumber, parentAccount, rootType] of [
-    [BELOW, '33311-01', await parentOf('33311'), 'Liability'],
+    // Below 33311, by a number of its own: not read.
+    [BELOW, '01', GROUP, 'Liability'],
     [HELD, '3387-VAT', await parentOf('33311'), 'Liability'],
     [HELD_BELOW, '33311-02', await parentOf('33311'), 'Liability'],
     [OLD, null, await parentOf('33311'), 'Liability'],
@@ -132,7 +143,7 @@ test('a sale with VAT on 33311-01 is named, with its right amounts', async (t) =
   t.deepEqual(rowsOf(list), [['1000000', '0']], 'its price without the VAT');
   t.deepEqual(named(list), [[BELOW, '100000']], 'and the VAT is named');
   t.ok(
-    list.vatElsewhere.note.includes('exactly the number 33311'),
+    list.vatElsewhere.note.includes('own number begins with 33311'),
     'with why it isn’t read'
   );
   const { csv } = await listOf(c, 'sales', { format: 'csv' });
@@ -146,7 +157,7 @@ test('a sale with VAT on 33311-01 is named, with its right amounts', async (t) =
   );
   const cal = await calendarOf(c);
   t.deepEqual([cal.accounts, cal.unknown], [[BELOW], true], 'the calendar');
-  t.ok(cal.message.includes('exactly the number 33311'));
+  t.ok(cal.message.includes('own number begins with 33311'));
   t.deepEqual((await calendarOf(c, '2026-10-04')).accounts, [], 'not before');
 
   const note = (await sale.getReturnDoc()) as Any;
@@ -206,6 +217,102 @@ test('the month before is recorded as filed without it', async (t) => {
   t.end();
 });
 
+test('recorded as filed with it, as the page asks (finding CN)', async (t) => {
+  const differs = async (c: Company, period: string) => {
+    const { issues } = await c.read('get_vat_return', { period });
+    return String(
+      issues.find((i: Any) => i.code === 'FILED_DIFFERS')?.message ?? ''
+    );
+  };
+  const notCounted = async (c: Company, asOf = '2026-11-30') => {
+    const cal = await c.read('get_tax_calendar', {
+      asOf,
+      horizon: '13weeks',
+    });
+    const row = cal.unknown.find((o: Any) => o.id === 'vn-vat-elsewhere');
+    const said = cal.issues.find(
+      (i: Any) => i.code === 'TAX_ON_OTHER_ACCOUNTS'
+    );
+    const all = (row?.notCounted ?? []).map((x: Any) => [x.period, x.vat]);
+    t.deepEqual(said?.notCounted ?? [], row?.notCounted ?? [], 'in both');
+    for (const [period, vat] of all)
+      t.ok(said.message.includes(`${vat} in ${period} on ${BELOW}`));
+    return all;
+  };
+  const books = async () => {
+    const c = await company(MONTHLY);
+    await post(c, 'SalesInvoice', ['Bán 10']);
+    await post(c, 'PurchaseInvoice', ['Mua 10', 'Mua 10', 'Mua 10']);
+    return c;
+  };
+
+  const c = await books();
+  t.deepEqual(await notCounted(c), [['2026-10', '100000.00']], 'its month');
+  await file(c as Any, '2026-10', { '40': 0, '43': 0.2 });
+  const said = await differs(c, '2026-10');
+  t.match(said, /is the 100000\.00 of VAT on sales on /);
+  t.ok(said.includes(BELOW), 'by its account');
+  t.doesNotMatch(said, /mistyped|nothing recorded/);
+  const next = await returnOf(c, '2026-11');
+  t.deepEqual(next.issues, [['FILED_22_NOT_BOOKS', null, null]], 'not asked');
+  t.match(next.messages[0], /books have 300000\.00.* is the 100000\.00 of VAT/);
+  t.match(next.messages[0], /nothing is left to do/);
+  t.deepEqual(await notCounted(c), [], 'nor in the calendar');
+
+  // One more since: that one isn't on the record.
+  await post(c, 'SalesInvoice', ['Bán 10', 'Bán 10'], '2026-10-09');
+  t.equal(await differs(c, '2026-10'), said, 'the record is as it was');
+  t.deepEqual((await returnOf(c, '2026-11')).issues, [
+    ['SALES_VAT_NOT_IN_FILED', null, '200000.00'],
+    ['FILED_22_NOT_BOOKS', null, null],
+  ]);
+  t.deepEqual(await notCounted(c), [['2026-10', '200000.00']]);
+  // And two that count: then this VAT isn't all of the difference.
+  await post(c, 'SalesInvoice', ['Bán đúng 10', 'Bán đúng 10'], '2026-10-10');
+  const both = (await returnOf(c, '2026-11')).messages;
+  t.ok(
+    both.some((x: string) =>
+      /books have 100000\.00.*ask your accountant/.test(x)
+    )
+  );
+
+  // Another amount than what was named is no reason.
+  const other = await books();
+  await file(other as Any, '2026-10', { '40': 0, '43': 0.15 });
+  t.match(await differs(other, '2026-10'), /150000\.00 more .* mistyped/);
+  const asked = await returnOf(other, '2026-11');
+  t.deepEqual(asked.issues, [
+    ['SALES_VAT_NOT_IN_FILED', null, '100000.00'],
+    ['FILED_22_NOT_BOOKS', null, null],
+  ]);
+  t.match(asked.messages[1], /ask your accountant/, 'with no reason named');
+  // A credit note goes the other way.
+  const noted = await books();
+  const [{ name }] = (await noted.fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['name'],
+  })) as { name: string }[];
+  await file(noted as Any, '2026-10', { '40': 0, '43': 0.2 });
+  const back = (await (
+    (await noted.fyo.doc.getDoc('SalesInvoice', name)) as Any
+  ).getReturnDoc()) as Any;
+  await back.set('returnReason', 'Trả hàng (mẫu)');
+  await back.set('date', parseCalendarDate('2026-11-20'));
+  await back.sync();
+  await back.submit();
+  t.deepEqual(await notCounted(noted), [['2026-11', '-100000.00']]);
+  await file(noted as Any, '2026-11', { '40': 0, '43': 0.3 });
+  const less100 = await differs(noted, '2026-11');
+  t.match(less100, /is the 100000\.00 of VAT that credit notes take back on /);
+  t.doesNotMatch(less100, /mistyped/);
+  t.deepEqual(await notCounted(noted, '2026-12-31'), []);
+
+  // And less than Pacioli's own neither.
+  const less = await books();
+  await file(less as Any, '2026-10', { '40': 0, '43': 0.4 });
+  t.match(await differs(less, '2026-10'), /100000\.00 less .* mistyped/);
+  t.end();
+});
+
 test('beside VAT on 33311, each line has its own', async (t) => {
   const c = await company();
   await post(c, 'SalesInvoice', ['Bán đúng 10', 'Bán 10']);
@@ -255,13 +362,8 @@ test('VAT that waits below 33311 is named once, where something looks', async (t
   for (const [template, vat, to, notices, credit] of [
     // It is counted: nothing is wrong.
     ['Chờ 02 đúng', '100000', [], [], 200_000],
-    [
-      'Chờ 02',
-      '0',
-      [BELOW],
-      [['SALES_VAT_NOT_IN_22', null, '100000.00']],
-      300_000,
-    ],
+    // And here, for as long as it waits.
+    ['Chờ 02', '100000', [], [], 200_000],
     // Nothing looks at where it goes: then it is named where it waits.
     ...['Chờ cũ', 'Chờ cũ khác'].map((name) => [
       name,
@@ -282,6 +384,23 @@ test('VAT that waits below 33311 is named once, where something looks', async (t
     t.deepEqual(next.issues, notices, `${template}: the month after`);
     t.equal(next.line('22'), credit, `${template}: [22]`);
   }
+  t.end();
+});
+
+test('VAT that a payment moves away from 33311-02 is named then', async (t) => {
+  const c = await company();
+  const sale = await post(c, 'SalesInvoice', ['Chờ 02']);
+  await post(c, 'PurchaseInvoice', ['Mua 10', 'Mua 10', 'Mua 10']);
+  const pay = sale.getPayment() as Any;
+  await pay.set('date', parseCalendarDate('2026-10-20'));
+  await pay.set('referenceId', 'mẫu-2');
+  await pay.set('clearanceDate', parseCalendarDate('2026-10-20'));
+  await pay.sync();
+  await pay.submit();
+  t.deepEqual((await calendarOf(c)).accounts, [BELOW]);
+  const next = await returnOf(c, '2026-11');
+  t.deepEqual(next.issues, [['SALES_VAT_NOT_IN_22', null, '100000.00']]);
+  t.equal(next.line('22'), 300_000);
   t.end();
 });
 

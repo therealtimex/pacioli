@@ -426,4 +426,23 @@ test('the tax calendar has the same credit', async (t) => {
   t.end();
 });
 
+test('added since: a return recorded as filed says which [22] it had', async (t) => {
+  // September's 500 isn't paid; October carries 900 on. Shown up to then: 400.
+  const own = async (net?: number) => {
+    const c = await start();
+    await c.sale('2026-09-05', 500);
+    await c.bill('2026-10-05', 900);
+    await c.sale('2026-11-05', 100);
+    await unpaidAt(c.fyo);
+    if (net) await c.filed('2026-11', { '40': 0, '43': net / 1000 });
+    return c.read('2026-11');
+  };
+  const none = await own();
+  t.equal(none.of('22'), 900, 'as October left it');
+  t.ok(none.added, 'not recorded: what was shown before is said');
+  t.notOk((await own(800)).added, 'filed with 900: nothing to say');
+  t.ok((await own(300)).added, 'filed with 400: still said');
+  t.end();
+});
+
 test('close', closeAll);

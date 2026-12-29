@@ -38,7 +38,7 @@ export interface CarEntries {
 }
 
 export interface VatAccounts {
-  output: string;
+  output: string[];
   /** 1331 first. */
   inputs: string[];
 }
@@ -148,7 +148,7 @@ export async function carLimitEntries(
     const account = String(r.account);
     const credit = u(r.credit) - u(r.debit);
     if (inputs.includes(account)) e.amount += credit;
-    else if (account === output) {
+    else if (output.includes(account)) {
       e.amount += credit;
       e.onOutput += credit;
     } else if (costs.has(account)) e.cost = true;

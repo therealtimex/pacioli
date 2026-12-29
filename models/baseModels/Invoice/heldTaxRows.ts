@@ -59,12 +59,21 @@ export const heldBesides = (
 export function heldBothWays(
   rows: HeldTaxRow[]
 ): { above: Money[]; below: Money[] } | null {
-  /** A note's own row has its bill, its refund has the note. */
-  const billOf = new Map(rows.map((r) => [r.name, r.invoice]));
+  /** A note's own row has its bill, its refund has the note; a note of a note. */
+  const next = new Map(rows.map((r) => [r.name, r.invoice]));
+  const billOf = (name: string) => {
+    const seen = new Set<string>();
+    let at = name;
+    for (let to = next.get(at); to && !seen.has(to); to = next.get(at)) {
+      seen.add(to);
+      at = to;
+    }
+    return at;
+  };
   const left = new Map<string, Money>();
   for (const r of rows) {
     if (r.invoice === null) return null;
-    const bill = billOf.get(r.invoice) ?? r.invoice;
+    const bill = billOf(r.invoice);
     left.set(bill, left.get(bill)?.add(r.amount) ?? r.amount);
   }
   const all = [...left.values()];

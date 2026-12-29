@@ -1499,6 +1499,10 @@ export default language({
     'vatCutLeft.part':
       'Where only part of a line had left by then, that part goes on its own invoice at 8%, and the rest on another at 10%.',
     'vatCutLeft.unchecked': 'This reading isn’t checked by an accountant yet.',
+    'vatReturn.below33311':
+      '{amount} of the VAT on sales here is on accounts below 33311 ({accounts}). It is counted already: don’t add it again.',
+    'vatReturn.below33311Old':
+      'Versions of Pacioli before the update left it out. If you filed this return without it, record the return as you filed it.',
     'vatReturn.fctPaid':
       'Contractors’ VAT in [24]: {amount}. You can deduct it only with the voucher for paying it to the state. If you hadn’t paid it by the end of this period, it may belong in a later return. Ask your accountant before you file.',
     'vatReturn.noticeCount':
@@ -3993,6 +3997,14 @@ export default language({
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
     "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
+    'vatReturn.notFilled.22below':
+      'are empty: since the update, Pacioli counts VAT on sales on accounts below 33311, such as 33311-01. Your books can’t say whether the returns you filed before had it, and what you carry forward goes by that. Record the return for {period} as you filed it, then they are worked out. Record each return when you file it, then Pacioli doesn’t ask. If you don’t have it any more, look on the tax portal or ask your accountant.',
+    'vatReturn.notFilled.22belowOld':
+      'are empty: since the update, Pacioli counts VAT on sales on accounts below 33311, such as 33311-01. Your books can’t say whether the returns you filed before had it, and what you carry forward goes by that. Record the return for {period} as you filed it. Record each return when you file it, then Pacioli doesn’t ask. If you don’t have it any more, look on the tax portal or ask your accountant.',
+    'vatReturn.notFilled.22belowOldMore':
+      'are empty: since the update, Pacioli counts VAT on sales on accounts below 33311, such as 33311-01. Your books can’t say whether the returns you filed before had it, and what you carry forward goes by that. Record the return for {period} as you filed it, then {n} more. Record each return when you file it, then Pacioli doesn’t ask. If you don’t have it any more, look on the tax portal or ask your accountant.',
+    'vatReturn.notFilled.22belowNothingBefore':
+      'are empty: since the update, Pacioli counts VAT on sales on accounts below 33311, and your books can’t say what goes into [22]. You weren’t on the deduction method in the period before this one, so there is no 01/GTGT return for it. Ask your accountant for [22]: usually it is 0.',
     'vatReturn.notFilled.22notKnown':
       "are empty: the accounts for VAT got their numbers late, so your books can't say what your last return had in [43]. Record the return for the period before this one as filed, then they are worked out.",
     'vatReturn.notFilled.22nothingBefore': 'are empty: the accounts for VAT got their numbers late, so your books can’t say what goes into [22]. You weren’t on the deduction method in the period before this one, so there is no 01/GTGT return for it. Ask your accountant for [22]: usually it is 0.',
@@ -4012,6 +4024,8 @@ export default language({
       'From the ledger ({accounts} less {output} the day before the period)',
     'vatReturn.source.ledger': 'From the ledger (1331 less 33311 the day before the period)',
     'vatReturn.source.ledger.owner': 'From your books, the day before the period',
+    'vatReturn.source.returns':
+      'As Pacioli makes the return for {period}. If you filed it otherwise, record it.',
     'vatReturn.source.first': 'Your first return, so 0',
     'vatReturn.source.stated': 'As stated',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
@@ -4280,6 +4294,8 @@ export default language({
     'vatFiled.for.rest': 'The rest for {period}, on no document',
     'vatFiled.for.supplementary': 'What the supplementary return for {period} changed',
     'vatFiled.for.books': 'What [22] of the return for {period} had wrong',
+    'vatFiled.for.below33311': 'VAT on sales for {period} on accounts below 33311',
+    'vatFiled.for.in22': '[22] of the return for {period}',
     'vatFiled.for.imports': 'VAT on imports without a customs declaration in Pacioli',
     'vatFiled.for.importsBack': 'VAT on imports taken back',
     'vatFiled.for.slips': 'Customs slips for import VAT entered in Pacioli',
@@ -4311,7 +4327,12 @@ export default language({
     'vatFiled.for.save': 'Save the answer',
     'vatFiled.place.title': 'Bills and sales of earlier periods',
     'vatFiled.place.help': 'Say it only for those that a filed return has already. Leave the others as they are.',
+    'vatFiled.place.titleBelow': 'Sales on accounts below 33311',
+    'vatFiled.place.title22': '[22] of the filed return',
+    'vatFiled.place.help22': 'For [22], look at the return you filed. Don’t guess. If it has neither of the two figures, choose nothing there and show the return to your accountant.',
+    'vatFiled.place.helpBelow': 'Was each sale and credit note on an account below 33311, such as 33311-01, on the return you filed? Answer for all of them, also where no return has it.',
     'vatFiled.place.which': 'Which return has it?',
+    'vatFiled.place.which22': 'Which figure did the filed return have?',
     'vatFiled.place.choose': 'Choose',
     'vatFiled.place.own': 'The return for {period}, as first filed',
     'vatFiled.place.supplementary': 'The supplementary return for {period}',
@@ -4326,6 +4347,7 @@ export default language({
     'vatFiled.for.net38': '[38] was filed net of sales',
     'vatFiled.for.net37': '[37] was filed net of bills',
     'vatFiled.place.button': 'Say which return has one of them',
+    'vatFiled.place.button22': 'Say which [22] it had',
     'vatFiled.place.open': 'Take my answer back',
     'vatFiled.kind.resent': 'It takes the place of the first return.',
     'vatFiled.kind.supplementary':
@@ -4565,6 +4587,22 @@ export default language({
       'They kept {amount} of a refund booked in this period.',
     'vatReturn.issue.FILED_WITH_OLDER_22':
       'The difference in [22] begins with the return for {period}. It was filed with {before} in [22], as earlier versions of Pacioli showed it; it is {now} now. {why} Open that return first, and ask your accountant whether it needs a supplementary return. [22] here stays as it is: [43] of the return right before this one, as you first filed it.',
+    'vatReturn.unclear.vat': '{vat} of VAT on sales on accounts below 33311: compare it with the return you filed.',
+    'vatReturn.unclear.note': '{vat} of VAT on credit notes on accounts below 33311: compare it with the return you filed.',
+    'vatReturn.unclear.said': '{vat} on accounts below 33311 isn’t on the filed return, as you said: show your accountant soon.',
+    'vatReturn.unclear.saidNote': 'Credit notes with {vat} of VAT on accounts below 33311 aren’t on the filed return, as you said: show your accountant.',
+    'vatReturn.unclear.before': '{vat} of VAT on sales on accounts below 33311, up to the end of {period}: show your accountant.',
+    'vatReturn.unclear.beforeNote': 'Credit notes took {vat} off the VAT on accounts below 33311, up to the end of {period}: show your accountant.',
+    'vatReturn.unclear.papers': 'Papers on accounts below 33311, some may be cancelled: compare the totals with the return you filed.',
+    'vatReturn.unclear.cancelled': 'Papers on accounts below 33311, some cancelled since: compare the totals with the return you filed. Pacioli can’t tell whether this is settled, so this notice stays.',
+    'vatReturn.unclear.bills': 'Bills or debit notes entered or cancelled after the first return: compare the purchases and their VAT with the corrected return.',
+    'vatReturn.unclear.papersBefore': 'Papers on accounts below 33311, up to the end of {period}: show your accountant.',
+    'vatReturn.unclear.gap': 'Corrected, and the return for {record} isn’t recorded: record it as you filed it.',
+    'vatReturn.unclear.which22': '[22]: {shown} or {filed}? Look at the return you filed.',
+    'vatReturn.unclear.wrong22': '[22] was filed as {shown}, and {filed} is right: don’t change the record, and show your accountant soon.',
+    'vatReturn.unclear.details': 'Details',
+    'vatReturn.unclear.askSales': 'Say of each sale for {period}',
+    'vatReturn.unclear.ask22': 'Say which [22] was filed for {period}',
     'vatReturn.issue.openReturn':
       'Open the return for {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

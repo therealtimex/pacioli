@@ -152,6 +152,7 @@ const VAT_RETURN: Record<string, Said> = {
   ownTemplates: 'sales that are counted; the lists name each template',
   changes: [SHEET, '<VatReturnChanges'],
   contractorChanges: [SHEET, '<VatReturnContractorChanges'],
+  below33311: [SHEET, "t('vatReturn.below33311'"],
   carLimit: [CARS, "t('carLimit.amount'"],
   filed: [FILED, "'vatFiled.on'"],
   lateDocuments:

@@ -115,7 +115,7 @@ interface Entry {
 
 export async function contractorVatOff1331(
   fyo: Fyo,
-  { output, inputs }: { output: string; inputs: string[] },
+  { output, inputs }: { output: string[]; inputs: string[] },
   /** The bills no return deducts; below zero for a debit note. */
   bills: BillLeftOut[],
   /** The last day read. */
@@ -560,7 +560,7 @@ export function maybeTwice(
  */
 export async function vatRefunds(
   fyo: Fyo,
-  { output, inputs }: { output: string; inputs: string[] },
+  { output, inputs }: { output: string[]; inputs: string[] },
   contractors: Set<string>,
   bills: BillLeftOut[]
 ): Promise<{ name: string; date: string; amount: Units }[]> {
@@ -606,7 +606,7 @@ export async function vatRefunds(
 /** The journal entries on 33311 or 1331, the first one first. */
 async function vatEntries(
   fyo: Fyo,
-  output: string,
+  output: string[],
   inputs: string[]
 ): Promise<Entry[]> {
   const read = async (filters: Record<string, unknown>) =>
@@ -626,7 +626,7 @@ async function vatEntries(
       credit: unknown;
     }[];
   const names = new Set(
-    (await read({ account: ['in', [output, ...inputs]] })).map(
+    (await read({ account: ['in', [...output, ...inputs]] })).map(
       (r) => r.referenceName
     )
   );
@@ -651,7 +651,7 @@ async function vatEntries(
     accounts
       .filter(
         (a) =>
-          a.name !== output &&
+          !output.includes(a.name) &&
           !inputs.includes(a.name) &&
           (['Bank', 'Cash', 'Receivable'].includes(a.accountType ?? '') ||
             /^(1[123]|333)/.test(a.accountNumber ?? ''))
@@ -680,10 +680,14 @@ async function vatEntries(
       parties: new Map<string, Units>(),
     };
     if (refunds.has(r.account)) e.money.add(r.account);
-    if (debit > ZERO && r.account !== output && !inputs.includes(r.account))
+    if (
+      debit > ZERO &&
+      !output.includes(r.account) &&
+      !inputs.includes(r.account)
+    )
       e.debits = true;
     if (inputs.includes(r.account)) e.off -= debit;
-    else if (r.account === output) e.out += debit;
+    else if (output.includes(r.account)) e.out += debit;
     else if (debit > ZERO && refunds.has(r.account)) {
       e.refund = true;
       if (taxes.has(r.account)) e.toTax = true;

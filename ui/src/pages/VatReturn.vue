@@ -163,6 +163,19 @@ const filed = computed(() => {
   const p = a && 'ret' in a ? a.filed : null;
   return p && (p.record || !p.notAPeriod) ? p : null;
 });
+/** Issue 427: a notice sent the owner here, to one question of this return. */
+const asked = computed(() => {
+  const x = route.query.ask;
+  return filed.value?.period === period.value && (x === '22' || x === 'Sales')
+    ? x
+    : undefined;
+});
+/** Once only: not again on another period, or after an answer. */
+function askedNow() {
+  const query = { ...route.query };
+  delete query.ask;
+  void router.replace({ query });
+}
 /** Issue 419: accounts for VAT without their numbers, or that got them here. */
 const numbers = computed(() => !!view.data.value?.numbers);
 const refused = computed(() =>
@@ -567,6 +580,8 @@ watch(period, () => {
       :page="filed"
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
+      :ask="asked"
+      @asked="askedNow"
     />
     <VatNumbersSection
       v-if="numbers"

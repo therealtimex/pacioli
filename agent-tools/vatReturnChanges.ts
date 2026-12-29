@@ -69,6 +69,9 @@ export const VAT_UNPAID_RULES = 'vatUnpaidCarried';
 /** The last version where it did. Only named to the owner. */
 export const VAT_UNPAID_BEFORE = '0.4.81';
 
+/** And by this: VAT on sales on accounts below 33311 counts (issue 427). */
+export const VAT_BELOW_RULES = 'vatBelow33311';
+
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
   'An earlier period has changed. In [22], use [43] of the return for the period just before this one, as first filed (carriedForwardIn), not the figure from the books. Otherwise the same VAT can be counted twice, here and in [37] or [38]. Ask the owner whether a supplementary return has been filed since. If so, the accountant decides [22], [37] and [38] first.';
@@ -451,7 +454,7 @@ export function withRecord(
 }
 
 /** The moment this file began to count by `rules`, or null. */
-async function updatedTo(fyo: Fyo, rules: string): Promise<Date | null> {
+export async function updatedTo(fyo: Fyo, rules: string): Promise<Date | null> {
   const [run] = (await fyo.db.getAllRaw(ModelNameEnum.PatchRun, {
     fields: ['created'],
     filters: { name: rules },
@@ -531,7 +534,7 @@ export async function earlierPeriodChanged(
   otherInputs: string[],
   held: HeldTaxRow[],
   /** The account Pacioli's own sales templates post to. */
-  output: string
+  output: string[]
 ): Promise<boolean> {
   if (held.some((r) => r.schemaName.endsWith('Invoice') && r.date < day))
     return true;
@@ -565,7 +568,7 @@ export async function earlierPeriodChanged(
       })) as { parent: string; tax: string }[])
     : [];
   if (!lines.length) return false;
-  const categoryOf = ownSalesCategories(fyo, new Set([output]));
+  const categoryOf = ownSalesCategories(fyo, new Set(output));
   for (const sale of (await fyo.db.getAllRaw('SalesInvoice', {
     fields: ['name', 'date', 'returnAgainst'],
     filters: {

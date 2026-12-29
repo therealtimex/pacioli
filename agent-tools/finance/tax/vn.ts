@@ -24,6 +24,7 @@
  */
 import type { Fyo } from 'fyo';
 import { companyTodaySync } from 'models/companyTimeZone';
+import { outputVatAccounts } from 'models/baseModels/Tax/outputVatAccounts';
 import {
   heldBesides,
   heldTaxRows,
@@ -62,7 +63,7 @@ import {
   filingPeriodStart,
 } from '../../contractorTax';
 import { least, TaxPart } from '../../contractorTaxPaid';
-import { unreadTaxAccounts } from '../../vatReturnSides';
+import { salesVatElsewhere, unreadTaxAccounts } from '../../vatReturnSides';
 import {
   contractorVatOff1331,
   UnnamedVatEntry,
@@ -89,14 +90,17 @@ import {
   getCitReturnTool,
 } from '../../tools/citReturn';
 import { ImportVatPart, importVatOf } from '../../vat/importVat';
+import { filedBelowOf } from '../../vat/filedBelow';
+import { namedInFiled } from '../../vat/filedNamed';
 import {
   creditAfter,
   takenBackIn as importsTakenBack,
 } from '../../vat/importVatBefore';
 import { dongOf, openingHasInputVat } from '../../vat/importVatReturn';
 import { customsOf } from '../../vat/customs';
-import { leftOutIssues } from '../../vat/filedIssues';
-import { importsFiled } from '../../vat/filedLater';
+import { leftOutIssues, unclearIssues } from '../../vat/filedIssues';
+import { unclearBelow } from '../../vat/unclearBelow';
+import { importsFiled, periodAt } from '../../vat/filedLater';
 import {
   filedAmount,
   filedBy,
@@ -105,6 +109,7 @@ import {
   lineOr0,
 } from '../../vat/filedReturns';
 import { vatBeforeFirst } from '../../vat/beforeFirst';
+import type { ReturnToRecord } from '../../vat/creditByReturns';
 import { isFirstReturn, vatNumbersGiven } from '../../vat/numbersGiven';
 import { FCT_DUE_NOTE, monthDueOn, paymentDueOn } from '../../tools/fctReturn';
 import { inDayOrder } from '../../tools/taxLedger';
@@ -114,6 +119,8 @@ import {
   differsOf,
   filedWithOlder22,
   getVatReturnTool,
+  creditAfterOld,
+  oldBelowOf,
   inputVatAccounts,
   inputVatBefore,
   ledgerTie,
@@ -173,6 +180,10 @@ import {
   payrollQueue as payrollQueueOf,
 } from './payrollQueue';
 import { heldTaxLines, vatEntriesOf } from './vatEntries';
+
+/** Issue 427: beside VAT that is on no filed return (`allocate`). */
+const PAID_FOR_WHICH =
+  'Pacioli doesn’t know which debt a payment was for. It takes the returns that were filed first, the oldest first, and VAT that is on no return last. Whoever pays chooses the amount by its number, so go by the tax account with the tax office.';
 
 /** A [22] as filed: nothing in it is taken off or told apart. */
 const AS_FILED = { off: ZERO, imported: ZERO, lowered: ZERO };
@@ -467,7 +478,7 @@ const BEFORE_THE_RULE =
 const NO_TAX_ACCOUNT =
   'Pacioli finds the tax accounts by their number in the chart, and this one isn’t there';
 const NOT_READ =
-  'Pacioli reads VAT on sales only from the account with exactly the number 33311, and VAT on bills from the accounts under 133, and this tax is on another one';
+  'Pacioli reads VAT on sales only from accounts whose own number begins with 33311, and VAT on bills from the accounts under 133, and this tax is on another one';
 
 const taxAccountsNotFound = (numbers: string[]) =>
   `The calendar can’t see all of the company’s tax: Pacioli finds the tax accounts by their number, and the chart has no account with the number ${numbers.join(
@@ -477,7 +488,7 @@ const taxAccountsNotFound = (numbers: string[]) =>
 const taxElsewhere = (accounts: string[]) =>
   `Invoices put tax on ${accounts.join(
     ', '
-  )}, and the calendar doesn’t read it: it reads VAT on sales only from the account with exactly the number 33311, and VAT on bills from the accounts under 133. What stands there can be VAT that is owed or can be deducted. Tell the Human the accounts and their balances, and have the accountant say what it is.`;
+  )}, and the calendar doesn’t read it: it reads VAT on sales only from accounts whose own number begins with 33311, and VAT on bills from the accounts under 133. What stands there can be VAT that is owed or can be deducted. Tell the Human the accounts and their balances, and have the accountant say what it is.`;
 /** Of what an entry pays and corrects, this much: from the payment first. */
 const dayAfter = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
@@ -537,6 +548,8 @@ export async function vietnam(
   const win = windowStart(asOf);
   const payrollCodes = vnPayrollAccountsFor(orgType);
   const out = await codeOf(fyo, '33311');
+  // 33311 first, and the accounts below it, such as 33311-01 (issue 427).
+  const outs = out ? await outputVatAccounts(fyo, out) : [];
   const inp = await codeOf(fyo, '1331');
   // 1331, and the chart's other input VAT accounts (1332, issue 291).
   const inputs = inp ? await inputVatAccounts(fyo, inp) : [];
@@ -548,10 +561,10 @@ export async function vietnam(
   // ledger reads count the tax rows held for 33311 and 1331 with them. The
   // rows, not the account: 1388 holds other receivables too (issue 291).
   const allHeld = await heldTaxRows(fyo);
-  const heldRows = heldBesides(allHeld, [...(out ? [out] : []), ...inputs]);
+  const heldRows = heldBesides(allHeld, [...outs, ...inputs]);
   /** To list what waits, also on an account that is read anyway. */
   const waiting = allHeld.filter(
-    (r) => r.releasedTo === out || inputs.includes(r.releasedTo)
+    (r) => outs.includes(r.releasedTo) || inputs.includes(r.releasedTo)
   );
   /** Debit less credit of the held rows dated in `from`..`to`. */
   const heldIn = (from: string, to: string, rows = heldRows) =>
@@ -629,11 +642,10 @@ export async function vietnam(
   const elsewhere = await unreadTaxAccounts(
     fyo,
     asOf,
-    new Set([...(out ? [out] : []), ...inputs]),
+    new Set([...outs, ...inputs]),
     allHeld
   );
-  if (elsewhere.length && out && inp) {
-    const accounts = elsewhere.map((e) => e.account);
+  const putElsewhere = (accounts: string[]) => {
     ans.issues.push({
       code: 'TAX_ON_OTHER_ACCOUNTS',
       accounts,
@@ -649,7 +661,9 @@ export async function vietnam(
         accounts
       )
     );
-  }
+  };
+  if (elsewhere.length && out && inp)
+    putElsewhere(elsewhere.map((e) => e.account));
 
   // Foreign contractors: whoever was one at any time (issue 390).
   const setups = fctSetups(fyo);
@@ -665,7 +679,7 @@ export async function vietnam(
           .map(([party]) => party)
       ),
     },
-    out ?? ''
+    outs
   );
   const isFct = async (doc: LedgerDoc) =>
     (await contractorDocs.of(doc)) !== null;
@@ -708,23 +722,23 @@ export async function vietnam(
   /** Issue 390: the parts that name nobody and count as the contractors'. */
   let countedAsTheirs: TaxPart[] = [];
   if (out && inp) {
-    ans.coveredAccounts.push(out, inp);
+    ans.coveredAccounts.push(...outs, inp);
     // FCT withholdings and payments on 33311 (and 3334 below), and the
     // company's own VAT payments, from the window's start.
     // Issue 390: one reading for the return's [22] and for this. A part that
     // counts otherwise than its entry says goes to the other queue.
     const theirVat = await contractorVat(
       fyo,
-      { output: out, inputs, held: heldRows },
+      { output: outs, inputs, held: heldRows },
       contractorDocs,
       filingPeriodStart(vatStretches, 'month'),
       dayAfter(asOf),
       (day) => billsLeftOut(fyo, setups, VAT_RETURN_FORM_FROM, day)
     );
     countedAsTheirs = theirVat.parts.theirs.filter((x) => x.date >= win);
-    const before = await ledgerDocs(fyo, [out], '0000-01-01', dayBefore(win));
+    const before = await ledgerDocs(fyo, outs, '0000-01-01', dayBefore(win));
     for (const doc of before)
-      if (await isFct(doc)) fctOpening += netCredit(doc, out);
+      if (await isFct(doc)) fctOpening += netCredit(doc, outs);
     fctOpening +=
       sum(theirVat.parts.own.filter((x) => x.date < win).map((x) => x.amount)) -
       sum(
@@ -735,7 +749,7 @@ export async function vietnam(
     // part of those entries is in fctOpening.
     const vatDocs = await ledgerDocs(
       fyo,
-      [out],
+      outs,
       filingPeriodStart(vatStretches, 'month')(win),
       asOf
     );
@@ -745,13 +759,13 @@ export async function vietnam(
     const corrected = new Map<string, Units>();
     const declares = await savedDeclareByMonth(fyo);
     const vatEntries = await vatEntriesOf(vatDocs, {
-      out,
+      out: outs,
       inputs,
       parts: theirVat.parts,
       isFct,
       isHeld: async (doc) =>
         doc.schemaName === 'JournalEntry' &&
-        !!(await heldTaxLines(fyo, doc.name, out)),
+        !!(await heldTaxLines(fyo, doc.name, outs)),
       payPart,
     });
     for (const { doc, fct, net, own, theirs, offset, ...e } of vatEntries) {
@@ -804,7 +818,7 @@ export async function vietnam(
         label: `Foreign contractor tax withheld by ${doc.name}`,
         country: 'VN',
         period: { from: doc.date, to: doc.date },
-        accounts: [out as string, ...(cit ? [cit] : [])],
+        accounts: [...outs, ...(cit ? [cit] : [])],
         amount,
         currency,
         basis: 'owed',
@@ -855,7 +869,7 @@ export async function vietnam(
           label: 'VAT (the company’s own)',
           country: 'VN',
           period: null,
-          accounts: [out, inp],
+          accounts: [...outs, inp],
           amount: null,
           currency,
           basis: 'unknown',
@@ -925,7 +939,7 @@ export async function vietnam(
         ? await contractorVatIn(
             fyo,
             atStart,
-            out,
+            outs,
             VAT_RETURN_FORM_FROM,
             dayBefore(start)
           )
@@ -944,7 +958,7 @@ export async function vietnam(
       );
       const { taken, asks, ahead, moves } = await contractorVatOff1331(
         fyo,
-        { output: out, inputs },
+        { output: outs, inputs },
         listedBills,
         asOf,
         new Set(
@@ -982,7 +996,7 @@ export async function vietnam(
       // Issue 381: a car's VAT over the limit, by the owner's answers.
       const cars = await carsInCalendar(
         ctx,
-        { output: out, inputs },
+        { output: outs, inputs },
         asOf,
         currency !== 'VND'
       );
@@ -1002,7 +1016,7 @@ export async function vietnam(
       /** The books' own credit before a day: without that, nor the FCT. */
       const creditBefore = async (day: string) =>
         (await inputVatBefore(fyo, inputs, [], day)) +
-        (await balanceBefore(fyo, out, day)) +
+        (await balanceBefore(fyo, outs, day)) +
         heldBefore(day) +
         theirVat.before(day) -
         (onlyInBooks - takenBefore(day)) -
@@ -1091,7 +1105,7 @@ export async function vietnam(
         : null;
       const exact = [];
       for (const x of imports ? ownPayments : []) {
-        const dong = await paidDong?.part(x, [out, ...inputs], x.amount);
+        const dong = await paidDong?.part(x, [...outs, ...inputs], x.amount);
         if (!foreign) exact.push({ ...x, within: DONG });
         else if (dong)
           exact.push({
@@ -1206,7 +1220,7 @@ export async function vietnam(
       });
       const refunds = await vatRefunds(
         fyo,
-        { output: out, inputs },
+        { output: outs, inputs },
         contractors,
         listedBills
       );
@@ -1225,6 +1239,75 @@ export async function vietnam(
       // [43] of the return before, no more the books' credit.
       const filed = filedBy(records, asOf);
       ans.issues.push(...leftOutIssues(records.leftOut));
+      // Issue 427: VAT on sales that is in no amount here, by period.
+      const periodStart = filingPeriodStart(vatStretches, 'month');
+      const belowIn = filedBelowOf(fyo, {
+        filed: { ...records, all: filed },
+        ...{ outputs: outs, inputs, held: allHeld },
+        isOld: async (x) =>
+          (await oldBelowOf(ctx, periods[0].kind)).includes(x.from),
+      });
+      if (!foreign && periods.length)
+        ans.issues.push(
+          ...unclearIssues(
+            await unclearBelow(
+              fyo,
+              {
+                filed: { ...records, all: filed },
+                ...{ outputs: outs, inputs, held: allHeld, periodStart },
+                old: await oldBelowOf(ctx, periods[0].kind),
+                formFrom: VAT_RETURN_FORM_FROM,
+                below33311: belowIn,
+              },
+              dayAfter(asOf)
+            )
+          )
+        );
+      const notRead: { period: string; account: string; vat: string }[] = [];
+      for (const p of foreign ? [] : periods) {
+        const record = filed.find((x) => x.period === p.key);
+        const had = record
+          ? await namedInFiled(
+              fyo,
+              record,
+              await belowIn(record, record.last),
+              { outputs: outs, inputs }
+            )
+          : [];
+        for (const x of await salesVatElsewhere(
+          fyo,
+          { from: p.from, to: p.to <= asOf ? p.to : asOf },
+          new Set([...outs, ...inputs])
+        )) {
+          const by = had.find((h) => h.account === x.account)?.vat ?? ZERO;
+          if (x.vat !== by)
+            notRead.push({
+              period: p.key,
+              account: x.account,
+              vat: formatUnits(x.vat - by),
+            });
+        }
+      }
+      // Its balance can be zero again, after a credit note or an entry.
+      if (notRead.length && !elsewhere.length)
+        putElsewhere([...new Set(notRead.map((x) => x.account))]);
+      const row = ans.obligations.find((o) => o.id === 'vn-vat-elsewhere');
+      const words = ans.issues.find((i) => i.code === 'TAX_ON_OTHER_ACCOUNTS');
+      if (row && words && notRead.length) {
+        const by = `By the sales of each period, this is in none of the amounts here: ${notRead
+          .map((x) => `${x.vat} in ${x.period} on ${x.account}`)
+          .join('; ')}.`;
+        row.extra = { ...row.extra, notCounted: notRead };
+        row.fact = `${row.fact ?? ''}: ${notRead
+          .map((x) => `${x.vat} of VAT on sales in ${x.period}`)
+          .join(', ')}`;
+        Object.assign(words, {
+          notCounted: notRead,
+          message: `${String(
+            words.message
+          )} ${by} If it is VAT on sales, that much more is due for the period, or less is carried forward; an amount below zero, for credit notes, is the other way round.`,
+        });
+      }
       /** [22] of the next return by the returns; null: by the books. */
       let chain: Units | null = null;
       const numbers = await vatNumbersGiven(fyo);
@@ -1233,11 +1316,45 @@ export async function vietnam(
       // not settle the later ones. So these count what comes after the first
       // period that has a figure.
       let noFigureBefore = false;
-      let firstFigure: { key: string; to: string } | null = null;
+      let inGap = false;
+      /** The first period with a figure after each gap. */
+      const restarts: Span[] = [];
       let paidEarlier = false;
+      // Issue 427: [22] is known only from the return before, where an old one
+      // may lack VAT below 33311. So there can be a gap at any time.
+      const old427 =
+        foreign || numbers || outs.length < 2 || !periods.length
+          ? []
+          : await oldBelowOf(ctx, periods[periods.length - 1].kind);
+      /** Which return is to be recorded first, by the period that needs it. */
+      const toRecord = new Map<string, ReturnToRecord>();
+      for (const p of periods)
+        if (
+          old427.some((from) => from < p.from) &&
+          !filed.some((x) => x.to === dayBefore(p.from))
+        ) {
+          const its = await creditAfterOld(ctx, p.kind, p.from);
+          if ('ask' in its) toRecord.set(p.key, its);
+        }
+      const needsRecord = (p: Span) => toRecord.has(p.key);
+      const isGap = (p: Span) =>
+        needsRecord(p) &&
+        !(p.to <= asOf && filed.some((x) => x.period === p.key));
       /** The last period that is over, or else the one that runs. */
       const askedAt =
         [...periods].reverse().find((p) => p.to <= asOf) ?? periods[0];
+      let tail = periods.length;
+      while (tail > 0 && isGap(periods[tail - 1])) tail--;
+      const asked427 =
+        periods
+          .slice(tail)
+          .filter((p) => p.to <= asOf)
+          .pop() ?? periods[tail];
+      /** The name of the period before one. */
+      const periodBefore = (p: { kind: 'month' | 'quarter'; from: string }) => {
+        const startOf = filingPeriodStart(vatStretches, p.kind);
+        return periodAt(startOf(dayBefore(p.from)), startOf).key;
+      };
       /** The return just before is recorded: its [43] is without refunds. */
       let straight = false;
       /** Asked for in [42] of recorded returns, and not booked yet. */
@@ -1281,12 +1398,44 @@ export async function vietnam(
         return asked + kept;
       };
       const differsBy = new Map<string, { message: string }[]>();
+      /** Issue 427: what a filed return is without, as its own page says it. */
+      interface MissingBelow {
+        toPay?: string;
+        in37?: string;
+        /** Nobody can tell yet: the owner says it of each sale. */
+        asks?: { vat: string; without: string };
+      }
+      const missingIn = (
+        ret: Record<string, unknown>,
+        period: string
+      ): MissingBelow | undefined => {
+        const its = (
+          (ret.issues ?? []) as {
+            code: string;
+            periods?: {
+              period: string;
+              below33311?: { toPay: string; in37: string };
+              asks33311?: { vat: string; without: string };
+            }[];
+          }[]
+        )
+          .filter((i) => i.code === 'FILED_LATER')
+          .flatMap((i) => i.periods ?? [])
+          .find((x) => x.period === period);
+        return its?.asks33311 ? { asks: its.asks33311 } : its?.below33311;
+      };
       /** A recorded period owes what was filed; `own`: what it would be here. */
       const putFiled = (
         p: Span,
         x: FiledReturn,
         /** As it would be here. */
-        own: { amount: Units | null; in22: Units; lowered: Units },
+        own: {
+          amount: Units | null;
+          in22: Units;
+          lowered: Units;
+          /** Issue 427: what a supplementary return has to pay, and [37]. */
+          below?: MissingBelow;
+        },
         /** What was refunded in it, and that beyond its [22]. */
         refund: Units,
         beyond: Units,
@@ -1320,6 +1469,65 @@ export async function vietnam(
         if (own.amount !== null) notAsBooks += net - own.amount - freed + later;
         prevNet = v43 > ZERO ? -v43 : net;
         const differs = differsBy.get(x.period) ?? [];
+        const toPay = u(own.below?.toPay);
+        const in37 = u(own.below?.in37);
+        if (toPay > ZERO) {
+          notAsBooks -= toPay;
+          items.push(
+            obligation({
+              ...base,
+              currency: 'VND',
+              id: `vn-vat-${p.key}-supplementary`,
+              label: `VAT ${p.key}, missing from the return`,
+              amount: toPay,
+              unfiled: toPay,
+              basis: 'owed',
+              method: 'filedReturn',
+              source: `get_vat_return ${p.key}, FILED_LATER: VAT on sales on accounts below 33311 that the return filed for ${p.key} is without`,
+              extra: {
+                ask: [
+                  `The return filed for ${
+                    p.key
+                  } is without VAT on sales on accounts below 33311, which older versions of Pacioli left out. ${money(
+                    toPay
+                  )} of it is still to pay, on a supplementary return for ${
+                    p.key
+                  }, with interest for each day: ask the accountant soon.`,
+                  PAID_FOR_WHICH,
+                ],
+              },
+            })
+          );
+        }
+        if (own.below?.asks)
+          items.push(
+            obligation({
+              ...base,
+              currency: 'VND',
+              id: `vn-vat-${p.key}-supplementary`,
+              label: `VAT ${p.key}, maybe missing from the return`,
+              amount: null,
+              basis: 'unknown',
+              method: null,
+              source: `get_vat_return ${p.key}, FILED_LATER`,
+              code: 'SALES_VAT_MAYBE_NOT_FILED',
+              reason: `the books have ${own.below.asks.vat} of VAT on sales on accounts below 33311 for ${p.key}, and the return recorded as filed differs from Pacioli’s by ${own.below.asks.without} without it, so nobody can tell from the record how much of it was on that return`,
+              fact: `which of these sales were on the return for ${p.key}: the Human looks at the return as filed, and says it for each of them on the VAT return page. If tax is missing, interest runs for each day`,
+            })
+          );
+        if (in37 > ZERO)
+          ans.issues.push({
+            code: 'FILED_CREDIT_TOO_HIGH',
+            period: p.key,
+            amount: formatUnits(in37),
+            message: `The credit on the return filed for ${
+              p.key
+            } was ${formatUnits(
+              in37
+            )} đồng too high: it is without VAT on sales on accounts below 33311, which older versions of Pacioli left out. The figures here stay as filed. The Human asks the accountant soon about a supplementary return for ${
+              p.key
+            } and [37] of the return for the period in which this was found.`,
+          });
         if (amount === ZERO && !differs.length) return;
         const item = obligation({
           ...base,
@@ -1361,7 +1569,7 @@ export async function vietnam(
       const first =
         said && filed.reduce((a, x) => (x.from < a ? x.from : a), said);
       const early = first
-        ? await vatBeforeFirst(fyo, [out, ...inputs], first)
+        ? await vatBeforeFirst(fyo, [...outs, ...inputs], first)
         : null;
       if (first && early) {
         const until = dayBefore(first);
@@ -1378,7 +1586,7 @@ export async function vietnam(
             kind: 'VAT',
             country: 'VN',
             period: { from: early.from, to: until },
-            accounts: [out, inp],
+            accounts: [...outs, inp],
             currency,
             layer: 1,
             queue: 'vn-vat-before-first',
@@ -1401,19 +1609,21 @@ export async function vietnam(
           })
         );
       }
+      /** The last days of those without an amount, and without an item. */
+      const unknown427: string[] = [];
       for (const p of periods) {
         const record = filed.find((x) => x.period === p.key);
         const ended = p.to <= asOf;
         const by = p.from < VAT_RETURN_FORM_FROM ? null : inUseOn(p.from);
         const theirs = by
-          ? await contractorVatIn(fyo, by, out, p.from, ended ? p.to : asOf)
+          ? await contractorVatIn(fyo, by, outs, p.from, ended ? p.to : asOf)
           : { vat: ZERO, owed: ZERO };
         const leftOut = theirs.vat - theirs.owed;
         const base = {
           kind: 'VAT',
           country: 'VN',
           period: { from: p.from, to: p.to },
-          accounts: [out, inp],
+          accounts: [...outs, inp],
           currency,
           layer: 1 as const,
           queue: 'vn-vat',
@@ -1421,24 +1631,40 @@ export async function vietnam(
         const date = ruleDate(await returnDeadline(fyo, p.kind, p.to));
         const isFirst = !!numbers && isFirstReturn(numbers, p.from, filed);
         if (
-          noFigureBefore &&
+          inGap &&
+          !isGap(p) &&
           (chain !== null ||
             isFirst ||
             (record && ended && p.from >= VAT_RETURN_FORM_FROM))
-        )
-          firstFigure ??= p;
+        ) {
+          restarts.push(p);
+          inGap = false;
+        }
         // Issue 419: [22] by the returns only, and none is recorded yet.
-        if (numbers && !foreign && chain === null) {
+        if ((numbers && !foreign && chain === null) || needsRecord(p)) {
           if (isFirst) chain = ZERO;
           else if (record && ended) {
             due = null;
             // Only [43] is recorded of one before the form of July 2026.
-            if (p.from < VAT_RETURN_FORM_FROM) noFigureBefore = true;
+            if (p.from < VAT_RETURN_FORM_FROM) noFigureBefore = inGap = true;
             if (p.from >= VAT_RETURN_FORM_FROM)
               putFiled(
                 p,
                 record,
-                { amount: null, in22: ZERO, lowered: ZERO },
+                {
+                  ...{ amount: null, in22: ZERO, lowered: ZERO },
+                  // Its [22] isn't known, and still it can be without some.
+                  ...(needsRecord(p)
+                    ? {
+                        below: missingIn(
+                          (await getVatReturnTool.run(ctx, {
+                            period: p.key,
+                          } as never)) as Record<string, unknown>,
+                          p.key
+                        ),
+                      }
+                    : {}),
+                },
                 ZERO,
                 ZERO,
                 { ...base, date }
@@ -1449,16 +1675,30 @@ export async function vietnam(
             }
             continue;
           } else {
-            noFigureBefore = true;
+            noFigureBefore = inGap = true;
             prevNet = null;
             due = null;
+            chain = null;
+            straight = false;
             // One answer does for all periods, so it is asked for once. None is
             // needed for those before the first return.
-            if (p !== askedAt || p.from < (numbers.firstReturnFrom ?? ''))
+            if (p !== asked427 && !numbers) {
+              unknown427.push(p.to);
+              continue;
+            }
+            if (
+              numbers &&
+              (p !== askedAt || p.from < (numbers.firstReturnFrom ?? ''))
+            )
               continue;
             withImports(p, null, ZERO);
             asked.again();
             const direct = await whoCannotDeductOn(fyo, dayBefore(p.from));
+            const { ask, more = 0 } = toRecord.get(p.key) ?? {};
+            const last = ask ?? periodBefore(p);
+            const whyNot = numbers
+              ? 'the accounts for VAT got their numbers late'
+              : "the books have VAT on accounts below 33311 from before this version, which counts it, and don't say whether the returns filed then had it";
             items.push(
               obligation({
                 ...base,
@@ -1472,12 +1712,18 @@ export async function vietnam(
                 code: 'CREDIT_BEFORE_NOT_KNOWN',
                 ...(direct
                   ? {
-                      reason: `the accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before ${p.key}, so no return gives its [22]`,
+                      reason: `${whyNot}, and the company wasn't on the deduction method in the period before ${p.key}, so no return gives its [22]`,
                       fact: `[22] of the return for ${p.key}, from the accountant: usually it is 0`,
                     }
                   : {
-                      reason: `the accounts for VAT got their numbers late, and no return before ${p.key} is recorded as filed, so its [22] isn't known`,
-                      fact: 'the last VAT return that was filed, with its [43]: the Human records it on the VAT return page',
+                      reason: numbers
+                        ? `${whyNot}, and no return before ${p.key} is recorded as filed, so its [22] isn't known`
+                        : `${whyNot}. The credit goes by that, so [22] of ${p.key} isn't known. The return for ${last} is to be recorded`,
+                      fact: numbers
+                        ? 'the last VAT return that was filed, with its [43]: the Human records it on the VAT return page'
+                        : `the VAT return filed for ${last}, with its [43]: the Human records it on the VAT return page${
+                            more ? `, then ${more} more that it asks for` : ''
+                          }`,
                     }),
               })
             );
@@ -1489,7 +1735,7 @@ export async function vietnam(
           const to = ended ? p.to : asOf;
           const tie = await ledgerTie(
             fyo,
-            out,
+            outs,
             inputs,
             p.from,
             to,
@@ -1777,10 +2023,15 @@ export async function vietnam(
           lowered: chain === null ? lowered + taken.lowered : ZERO,
         };
         if (record) {
-          putFiled(p, record, { amount, ...importsIn }, refund, beyondCredit, {
-            ...base,
-            date,
-          });
+          const below = missingIn(ret, p.key);
+          putFiled(
+            p,
+            record,
+            { amount, ...importsIn, below },
+            refund,
+            beyondCredit,
+            { ...base, date }
+          );
           continue;
         }
         // Nor is a period known without its credit from before in đồng.
@@ -1829,6 +2080,12 @@ export async function vietnam(
           !(month && toSay(month))
         )
           continue;
+        // Issue 427: an old return can have been filed and paid without it.
+        const { old: isOld, vat: oldVat } = (ret.below33311 ?? {}) as {
+          old?: boolean;
+          vat?: string;
+        };
+        const unfiled = isOld ? least(above(u(oldVat)), above(amount)) : ZERO;
         items.push(
           obligation({
             ...base,
@@ -1836,6 +2093,7 @@ export async function vietnam(
             id: `vn-vat-${p.key}`,
             label: `VAT ${p.key}`,
             amount,
+            ...(unfiled > ZERO ? { unfiled } : {}),
             basis: 'owed',
             method: 'returnTool',
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
@@ -1902,6 +2160,8 @@ export async function vietnam(
       if (
         open43 &&
         !filed.some((x) => x.from > open43.to) &&
+        // The line without a figure asks for it, or for the one before it.
+        !(asked427 && asked427.to <= asOf) &&
         !records.leftOut.some((x) => x.period === open43.key)
       )
         ans.issues.push({
@@ -1910,7 +2170,9 @@ export async function vietnam(
           message: `Pacioli has no record of the VAT return filed for ${
             open43.key
           }. ${
-            numbers
+            old427.some((from) => from <= open43.from)
+              ? "The books have VAT on accounts below 33311 from before this version, which counts it, so the next return's [22] stays empty until that return is recorded, and the VAT here has no figure after it."
+              : numbers
               ? "The accounts for VAT got their numbers late, so the next return's [22] stays empty until that return is recorded. The VAT here goes on by Pacioli's own returns."
               : "So the credit that goes from it into the next one ([22]) comes from the books, not from its [43], and the VAT here goes by Pacioli's own returns."
           } Nobody has to have missed a filing: Pacioli can't see the tax office. Ask the owner to open the VAT return for ${
@@ -2004,7 +2266,7 @@ export async function vietnam(
               label: `VAT owed before ${start}`,
               country: 'VN',
               period: null,
-              accounts: [out, inp],
+              accounts: [...outs, inp],
               amount: openingNet,
               currency,
               basis: 'owed',
@@ -2028,22 +2290,46 @@ export async function vietnam(
           : null;
       // Issue 391: the opening is the balance the day before, so it is
       // already without what was paid or corrected by then.
+      const starts = restarts.map((p) => dayAfter(p.to));
       const countsFrom = !noFigureBefore
         ? start
-        : firstFigure
-        ? dayAfter(firstFigure.to)
-        : null;
+        : starts[starts.length - 1] ?? null;
       const counts = (x: { date: string }) =>
         countsFrom !== null && x.date >= countsFrom;
       const paidSince = ownPayments.filter(counts);
       const correctedSince = ownCorrections.filter(counts);
-      if (noFigureBefore) {
-        const before = (x: { date: string }) => x.date >= start && !counts(x);
-        const paidBefore = ownPayments.filter(before);
-        // What was owed at the start comes first, as always.
-        allocate(opening, [], paidBefore, ownCorrections.filter(before));
-        paidEarlier = paidBefore.some((x) => x.amount > ZERO);
-      }
+      const firstFigure = restarts[restarts.length - 1] ?? null;
+      /** The items from the last gap on. */
+      const itemsSince = firstFigure
+        ? items.filter((o) => (o.period?.from ?? '') >= firstFigure.from)
+        : noFigureBefore
+        ? []
+        : items;
+      // From gap to gap: what is left of a payment is for the periods without
+      // a figure, or can be.
+      if (noFigureBefore)
+        for (const [i, until] of [...starts, null].entries()) {
+          if (until === null && starts.length) break;
+          const from = starts[i - 1] ?? start;
+          const within = (x: { date: string }) =>
+            x.date >= from && (until === null || x.date < until);
+          const paid = ownPayments.filter(within);
+          // What was owed at the start comes first, as always.
+          allocate(
+            i ? null : opening,
+            items.filter((o) => {
+              const its = o.period?.from ?? '';
+              return (
+                (!i || its >= restarts[i - 1].from) &&
+                (!restarts[i] || its < restarts[i].from)
+              );
+            }),
+            paid,
+            ownCorrections.filter(within),
+            unknown427
+          );
+          paidEarlier ||= paid.some((x) => x.amount > ZERO);
+        }
       if (foreign) {
         const { overpaid, noDong } = allocateInTwo(
           opening,
@@ -2051,7 +2337,7 @@ export async function vietnam(
           await settlingOf(
             await dongFigures(fyo, [...paidSince, ...correctedSince]),
             // Input VAT set off in the same entry isn't money paid.
-            [out, ...inputs],
+            [...outs, ...inputs],
             paidSince,
             correctedSince
           ),
@@ -2062,11 +2348,12 @@ export async function vietnam(
       } else {
         const { overpaid } = allocate(
           opening,
-          items,
+          itemsSince,
           paidSince,
-          correctedSince
+          correctedSince,
+          unknown427
         );
-        if (overpaid > ZERO)
+        if (overpaid > ZERO && !inGap)
           ans.overpaid.push({ queue: 'vn-vat', amount: overpaid });
       }
       // Issue 403: what was decided for a month is lost once it isn't listed.
@@ -2082,7 +2369,39 @@ export async function vietnam(
         if (opening) opening.source += `; ${asFiled}`;
         else ans.assumptions.push(`${asFiled}.`);
       }
+      // Issue 427: by a [22] that isn't known, unless it is all paid.
+      const eveFrom = filingPeriodStart(
+        vatStretches,
+        'month'
+      )(dayBefore(start));
+      if (
+        opening &&
+        unpaidOf(opening) > ZERO &&
+        old427.some((from) => from < eveFrom)
+      ) {
+        opening.amount = null;
+        opening.basis = 'unknown';
+        opening.reason = `the books have VAT on accounts below 33311 from before ${start}, and don't say whether the returns filed then had it`;
+        opening.fact = `whether VAT is still owed for the time before ${start}: the Human asks the accountant`;
+      }
       if (opening) ans.obligations.push(opening);
+      // An old month without a record: nobody can tell how it was filed.
+      for (const p of periods) {
+        const item = items.find((x) => x.id === `vn-vat-${p.key}`);
+        if (
+          item?.amount &&
+          old427.includes(p.from) &&
+          !filed.some((x) => x.period === p.key)
+        )
+          item.extra = {
+            ...item.extra,
+            ask: [
+              ...((item.extra?.ask as string[] | undefined) ?? []),
+              `This is VAT ${p.key} as Pacioli makes the return, with VAT on sales on accounts below 33311, which older versions left out. If it was filed otherwise, the Human records it on the VAT return page as it was filed.`,
+              PAID_FOR_WHICH,
+            ],
+          };
+      }
       ans.obligations.push(...items);
       // The tie (§4.4): own 33311 less 1331 against Σ unpaid; only the last
       // credit counts (an earlier one is the next period's [22]).
@@ -2124,9 +2443,9 @@ export async function vietnam(
               anyPaid: paidEarlier || paidSince.length > 0,
             }
           : {}),
-        accounts: [out, inp],
+        accounts: [...outs, inp],
         balance:
-          (await creditBalance(fyo, out, asOf)) +
+          (await creditBalance(fyo, outs, asOf)) +
           sum(
             await Promise.all(inputs.map((a) => creditBalance(fyo, a, asOf)))
           ) -
@@ -2153,7 +2472,7 @@ export async function vietnam(
     // rows still hold (a settlement's count with the invoice they name).
     const holdings = new Map<string, string>();
     for (const p of await heldTaxPairs(fyo))
-      if (p.releasedTo === out || inputs.includes(p.releasedTo))
+      if (outs.includes(p.releasedTo) || inputs.includes(p.releasedTo))
         holdings.set(p.holding, p.releasedTo);
     for (const r of waiting) holdings.set(r.holding, r.releasedTo);
     for (const [holding, releasedTo] of [...holdings].sort(([a], [b]) =>
@@ -2163,7 +2482,7 @@ export async function vietnam(
       const rows = waiting.filter(
         (r) => r.holding === holding && r.date <= asOf
       );
-      const output = releasedTo === out;
+      const output = outs.includes(releasedTo);
       const side = output ? -1n : 1n;
       const documents = new Map<
         string,
@@ -2185,7 +2504,7 @@ export async function vietnam(
       const unclear = output
         ? await unclearSales(
             fyo,
-            out,
+            outs,
             docs.filter((d) => d.schemaName === 'SalesInvoice')
           )
         : [];
@@ -3075,7 +3394,7 @@ export async function vietnam(
             label: `Foreign contractor VAT withheld before ${win}`,
             country: 'VN',
             period: null,
-            accounts: [out as string],
+            accounts: [...outs],
             amount: fctOpening,
             currency,
             basis: 'owed',
@@ -3459,12 +3778,12 @@ async function otherTaxAccounts(fyo: Fyo, asOf: string) {
 /** The sales among `docs` that the return leaves out (ownSalesTax.ts). */
 async function unclearSales(
   fyo: Fyo,
-  out: string,
+  out: string[],
   docs: { name: string }[]
 ): Promise<string[]> {
   if (!docs.length) return [];
   const names = docs.map((d) => d.name);
-  const categoryOf = ownSalesCategories(fyo, new Set([out]));
+  const categoryOf = ownSalesCategories(fyo, new Set(out));
   const days = new Map(
     (
       (await fyo.db.getAllRaw('SalesInvoice', {
@@ -3479,7 +3798,7 @@ async function unclearSales(
         fields: ['parent', 'payment_account'],
       })) as { parent: string; payment_account?: string | null }[]
     )
-      .filter((d) => d.payment_account === out)
+      .filter((d) => !!d.payment_account && out.includes(d.payment_account))
       .map((d) => d.parent)
   );
   const unclear = new Set<string>();

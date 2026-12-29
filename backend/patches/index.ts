@@ -13,6 +13,7 @@ import vatReturnRules390 from './vatReturnRules390';
 import vatReturnRules391 from './vatReturnRules391';
 import vatReturnRules423 from './vatReturnRules423';
 import vatReturnWaits from './vatReturnWaits';
+import vatBelow33311 from './vatBelow33311';
 import vatUnpaidCarried from './vatUnpaidCarried';
 import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
@@ -185,5 +186,12 @@ export default [
     name: 'vatUnpaidCarried',
     version: '0.37.0',
     patch: vatUnpaidCarried,
+  },
+  {
+    // Pacioli (issue 427): the time this file began to count VAT on sales on
+    // accounts below 33311. Read and kept up like the ones above.
+    name: 'vatBelow33311',
+    version: '0.37.0',
+    patch: vatBelow33311,
   },
 ] as Patch[];

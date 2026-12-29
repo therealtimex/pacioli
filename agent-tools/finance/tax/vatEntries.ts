@@ -42,7 +42,7 @@ const NONE: Paid = { pay: ZERO, correction: ZERO };
 export async function vatEntriesOf(
   docs: LedgerDoc[],
   by: {
-    out: string;
+    out: string[];
     inputs: string[];
     /** The parts that count otherwise than their entry says (issue 390). */
     parts: { own: TaxPart[]; theirs: TaxPart[] };
@@ -82,7 +82,7 @@ export async function vatEntriesOf(
         (await by.isHeld(doc)))
     )
       continue;
-    const p = by.payPart(doc, [by.out], fct ? null : by.inputs);
+    const p = by.payPart(doc, by.out, fct ? null : by.inputs);
     // An offset alone: inside [40].
     if (!fct && p.pay === ZERO && p.correction === ZERO) continue;
     const other = split(p, partOf(fct ? by.parts.own : by.parts.theirs, doc));
@@ -100,11 +100,11 @@ export async function vatEntriesOf(
   return entries;
 }
 
-/** A journal entry's held-tax lines on `account` (issue 229): not payments. */
-export async function heldTaxLines(fyo: Fyo, name: string, account: string) {
+/** A journal entry's held-tax lines on `accounts` (issue 229): not payments. */
+export async function heldTaxLines(fyo: Fyo, name: string, accounts: string[]) {
   const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
     fields: ['account', 'heldTaxOf'],
     filters: { parent: name },
   })) as { account: string; heldTaxOf?: string | null }[];
-  return rows.some((r) => r.account === account && !!r.heldTaxOf);
+  return rows.some((r) => accounts.includes(r.account) && !!r.heldTaxOf);
 }

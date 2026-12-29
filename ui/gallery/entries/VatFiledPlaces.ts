@@ -1,12 +1,33 @@
 import { h } from 'vue';
 import VatFiledPlaces from '../../src/components/VatFiledPlaces.vue';
 import type { VatFiledPage } from '../../src/lib/vatFiled';
+import type { FiledCanBe } from '../../src/lib/vatFiledFor';
 import { as, SIGNED_IN, steps } from '../as';
 import { FILED_SAID, FILED_UNSAID, FILED_FOR_MANY } from '../sample/vatFiled';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
 
+/** Issue 427: which [22] a filed return had. */
+const WHICH_22: FiledCanBe = {
+  ...{ of: 'in22/2026-08', period: '2026-08', way: 'against' },
+  ...{ most: '90000000.00', left: '90000000.00', on: [], beside: 1 },
+  in22: { shown: '320000000.00', filed: '230000000.00' },
+  places: { can: ['own', 'none'], unrecorded: [] },
+};
+const sale = (n: number, vat: string): FiledCanBe => ({
+  ...{ of: `SalesInvoice/SINV-10${n}`, period: '2026-08', way: 'against' },
+  ...{ most: vat, left: vat, on: [], beside: 1 },
+  places: { can: ['own', 'none'], unrecorded: [] },
+});
+const asking = (...canBe: FiledCanBe[]): VatFiledPage => ({
+  ...FILED_UNSAID,
+  now: FILED_UNSAID.now && { ...FILED_UNSAID.now, canBe },
+});
+const SAID_22: FiledCanBe = {
+  ...{ ...WHICH_22, left: '0.00' },
+  on: [{ period: '2026-08', at: 'own' }],
+};
 const SAVED = {
   settings: { requireSecondApprover: false },
   changed: true,
@@ -31,13 +52,14 @@ const view =
       lang?: 'vi';
       api?: Answers;
       owner?: boolean;
+      ask?: '22' | 'Sales';
     } = {}
   ) =>
   () =>
     as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
       answered(o.api ?? { setApprovalSettings: SAVED }, () =>
         steps(o.act ?? [], () =>
-          h(VatFiledPlaces, { page, owner: o.owner ?? true })
+          h(VatFiledPlaces, { page, owner: o.owner ?? true, ask: o.ask })
         )
       )
     );
@@ -82,6 +104,48 @@ export default defineEntry({
       kind: 'other',
       label: 'Many documents: the first five',
       render: view(FILED_FOR_MANY, { act: OPEN }),
+    },
+    {
+      id: 'which-22',
+      kind: 'other',
+      label: 'Which [22] the filed return had (issue 427)',
+      render: view(asking(WHICH_22)),
+    },
+    {
+      id: 'which-22-form',
+      kind: 'other',
+      label: 'Which [22]: the owner opens it',
+      render: view(asking(WHICH_22), { act: OPEN }),
+    },
+    {
+      id: 'which-22-said',
+      kind: 'other',
+      label: 'Which [22]: said',
+      render: view(asking(SAID_22)),
+    },
+    {
+      id: 'which-22-and-sales',
+      kind: 'other',
+      label: 'Which [22], and sales on accounts below 33311',
+      render: view(
+        asking(sale(21, '40000000.00'), sale(22, '50000000.00'), WHICH_22),
+        { act: OPEN }
+      ),
+    },
+    {
+      id: 'which-22-asked',
+      kind: 'other',
+      label: 'The same, from the notice: at the question on [22]',
+      render: view(
+        asking(sale(21, '40000000.00'), sale(22, '50000000.00'), WHICH_22),
+        { ask: '22' }
+      ),
+    },
+    {
+      id: 'which-22-vi',
+      kind: 'other',
+      label: 'Which [22], in Vietnamese',
+      render: view(asking(WHICH_22), { act: OPEN, lang: 'vi' }),
     },
     {
       id: 'reader',

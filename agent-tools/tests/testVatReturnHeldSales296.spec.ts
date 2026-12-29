@@ -338,7 +338,7 @@ test('296: a held sale before the period is reason enough to warn of [22]', asyn
           invoice: 'X',
         },
       ],
-      at('33311')
+      [at('33311')]
     );
   t.deepEqual(
     [

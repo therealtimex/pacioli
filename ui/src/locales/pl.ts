@@ -1667,6 +1667,10 @@ export default language({
     'vatCutLeft.part':
       'Gdy do tego dnia wydano tylko część wiersza, ta część trafia na osobną fakturę z 8%, a reszta na inną z 10%.',
     'vatCutLeft.unchecked': 'Księgowy jeszcze tego nie sprawdził.',
+    'vatReturn.below33311':
+      '{amount} VAT od sprzedaży w tej deklaracji jest na kontach podrzędnych konta 33311 ({accounts}). Jest już policzony: nie dodawaj go drugi raz.',
+    'vatReturn.below33311Old':
+      'Wersje Pacioli sprzed aktualizacji go pomijały. Jeśli ta deklaracja została złożona bez niego, zapisz ją tak, jak została złożona.',
     'vatReturn.fctPaid':
       'VAT zagranicznych wykonawców w [24]: {amount}. Można go odliczyć tylko z dowodem jego wpłaty do budżetu państwa. Jeśli do końca tego okresu nie został wpłacony, może należeć do późniejszej deklaracji. Zapytaj księgowego przed złożeniem.',
     'vatReturn.noticeCount':
@@ -4239,6 +4243,14 @@ export default language({
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
     "vatReturn.notFilled.23": "VAT zagranicznych wykonawców nie jest uwzględniony bez ich danych. Poproś agenta lub księgowego o przygotowanie go z każdego dokumentu płatności w VND.",
+    'vatReturn.notFilled.22below':
+      'są puste: od aktualizacji Pacioli liczy VAT od sprzedaży na kontach poniżej 33311, takich jak 33311-01. Z ksiąg nie wynika, czy deklaracje złożone wcześniej go miały, a od tego zależy kwota przeniesiona na następny okres. Zapisz deklarację za {period} tak, jak została złożona, a kwoty zostaną obliczone. Zapisuj każdą deklarację przy jej złożeniu, wtedy Pacioli nie pyta. Jeśli już jej nie masz, sprawdź w portalu podatkowym albo zapytaj księgowego.',
+    'vatReturn.notFilled.22belowOld':
+      'są puste: od aktualizacji Pacioli liczy VAT od sprzedaży na kontach poniżej 33311, takich jak 33311-01. Z ksiąg nie wynika, czy deklaracje złożone wcześniej go miały, a od tego zależy kwota przeniesiona na następny okres. Zapisz deklarację za {period} tak, jak została złożona. Zapisuj każdą deklarację przy jej złożeniu, wtedy Pacioli nie pyta. Jeśli już jej nie masz, sprawdź w portalu podatkowym albo zapytaj księgowego.',
+    'vatReturn.notFilled.22belowOldMore':
+      'są puste: od aktualizacji Pacioli liczy VAT od sprzedaży na kontach poniżej 33311, takich jak 33311-01. Z ksiąg nie wynika, czy deklaracje złożone wcześniej go miały, a od tego zależy kwota przeniesiona na następny okres. Zapisz deklarację za {period} tak, jak została złożona, a potem kolejne (jeszcze {n}). Zapisuj każdą deklarację przy jej złożeniu, wtedy Pacioli nie pyta. Jeśli już jej nie masz, sprawdź w portalu podatkowym albo zapytaj księgowego.',
+    'vatReturn.notFilled.22belowNothingBefore':
+      'są puste: od aktualizacji Pacioli liczy VAT od sprzedaży na kontach poniżej 33311, więc z ksiąg nie wynika, co wpisać w pole [22]. W poprzednim okresie nie obowiązywała u Ciebie metoda odliczenia, więc nie ma za niego deklaracji 01/GTGT. Zapytaj księgowego o pole [22]: zwykle wynosi 0.',
     'vatReturn.notFilled.22notKnown':
       'są puste: konta VAT dostały numery późno, więc z ksiąg nie wynika, co ostatnia deklaracja miała w polu [43]. Zapisz deklarację za poprzedni okres jako złożoną, a kwoty zostaną obliczone.',
     'vatReturn.notFilled.22nothingBefore': 'są puste: konta VAT dostały numery późno, więc z ksiąg nie wynika, co wpisać w pole [22]. W poprzednim okresie nie obowiązywała u Ciebie metoda odliczenia, więc nie ma za niego deklaracji 01/GTGT. Zapytaj księgowego o pole [22]: zwykle wynosi 0.',
@@ -4262,6 +4274,8 @@ export default language({
       'Z księgi ({accounts} minus {output} w dniu przed okresem)',
     'vatReturn.source.ledger': 'Z księgi (1331 minus 33311 w dniu przed okresem)',
     'vatReturn.source.ledger.owner': 'Z twoich ksiąg, z dnia przed okresem',
+    'vatReturn.source.returns':
+      'Według deklaracji za {period}, jak ją liczy Pacioli. Jeśli złożono ją inaczej, zapisz ją.',
     'vatReturn.source.first': 'Twoja pierwsza deklaracja, więc 0',
     'vatReturn.source.stated': 'Jak podano',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
@@ -4534,6 +4548,8 @@ export default language({
     'vatFiled.for.rest': 'Reszta za {period}, bez dokumentu',
     'vatFiled.for.supplementary': 'Zmiana z deklaracji uzupełniającej za {period}',
     'vatFiled.for.books': 'Błąd w polu [22] deklaracji za {period}',
+    'vatFiled.for.below33311': 'VAT od sprzedaży za {period} na kontach poniżej 33311',
+    'vatFiled.for.in22': 'Pole [22] deklaracji za {period}',
     'vatFiled.for.imports': 'VAT od importu bez zgłoszenia celnego w Pacioli',
     'vatFiled.for.importsBack': 'Cofnięty VAT od importu',
     'vatFiled.for.slips': 'Dowody zapłaty VAT od importu wpisane w Pacioli',
@@ -4565,7 +4581,12 @@ export default language({
     'vatFiled.for.save': 'Zapisz odpowiedź',
     'vatFiled.place.title': 'Faktury z wcześniejszych okresów',
     'vatFiled.place.help': 'Podaj to tylko dla tych, które są już w złożonej deklaracji. Pozostałe zostaw bez zmian.',
+    'vatFiled.place.titleBelow': 'Sprzedaż na kontach poniżej 33311',
+    'vatFiled.place.title22': 'Pole [22] złożonej deklaracji',
+    'vatFiled.place.help22': 'Pole [22] sprawdź w złożonej deklaracji, nie zgaduj. Jeśli nie ma w nim żadnej z tych dwóch kwot, niczego tam nie wybieraj i pokaż deklarację księgowemu.',
+    'vatFiled.place.helpBelow': 'Czy każda faktura sprzedaży i korekta na koncie poniżej 33311, np. 33311-01, była w złożonej deklaracji? Odpowiedz dla wszystkich, także dla tych, których nie ma w żadnej deklaracji.',
     'vatFiled.place.which': 'W której deklaracji jest?',
+    'vatFiled.place.which22': 'Jaka kwota była w złożonej deklaracji?',
     'vatFiled.place.choose': 'Wybierz',
     'vatFiled.place.own': 'Pierwsza deklaracja za {period}',
     'vatFiled.place.supplementary': 'Deklaracja uzupełniająca za {period}',
@@ -4580,6 +4601,7 @@ export default language({
     'vatFiled.for.net38': '[38] złożono po odjęciu sprzedaży',
     'vatFiled.for.net37': '[37] złożono po odjęciu zakupów',
     'vatFiled.place.button': 'Podaj, w której deklaracji jest faktura',
+    'vatFiled.place.button22': 'Wskaż złożoną kwotę [22]',
     'vatFiled.place.open': 'Cofnij moją odpowiedź',
     'vatFiled.kind.resent': 'Zastępuje pierwszą deklarację.',
     'vatFiled.kind.supplementary':
@@ -4831,6 +4853,22 @@ export default language({
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
     'vatReturn.issue.FILED_WITH_OLDER_22':
       'Różnica w polu [22] zaczyna się od deklaracji za {period}. Złożono ją z kwotą {before} w polu [22], jak podawały wcześniejsze wersje Pacioli; teraz jest to {now}. {why} Najpierw otwórz tamtą deklarację i zapytaj księgowego, czy trzeba ją skorygować. Pole [22] tutaj zostaje bez zmian: to pole [43] deklaracji tuż przed tą, tak jak złożono ją pierwszy raz.',
+    'vatReturn.unclear.vat': '{vat} VAT od sprzedaży na kontach poniżej 33311: porównaj ze złożoną deklaracją.',
+    'vatReturn.unclear.note': '{vat} VAT z korekt sprzedaży na kontach poniżej 33311: porównaj ze złożoną deklaracją.',
+    'vatReturn.unclear.said': 'Zgodnie z Twoją odpowiedzią w złożonej deklaracji nie ma {vat} z kont poniżej 33311: pokaż to wkrótce księgowemu.',
+    'vatReturn.unclear.saidNote': 'Zgodnie z Twoją odpowiedzią w złożonej deklaracji nie ma korekt sprzedaży z {vat} VAT na kontach poniżej 33311: pokaż to księgowemu.',
+    'vatReturn.unclear.before': '{vat} VAT od sprzedaży na kontach poniżej 33311 do końca okresu {period}: pokaż to księgowemu.',
+    'vatReturn.unclear.beforeNote': 'Do końca okresu {period} korekty zmniejszyły VAT na kontach poniżej 33311 o {vat}: pokaż to księgowemu.',
+    'vatReturn.unclear.papers': 'Dokumenty na kontach poniżej 33311, niektóre mogą być anulowane: porównaj sumy ze złożoną deklaracją.',
+    'vatReturn.unclear.cancelled': 'Dokumenty na kontach poniżej 33311, niektóre później anulowane: porównaj sumy ze złożoną deklaracją. Pacioli nie wie, czy sprawa jest załatwiona, więc to powiadomienie pozostaje.',
+    'vatReturn.unclear.bills': 'Faktury lub korekty zakupu wprowadzone albo anulowane po pierwszej deklaracji: porównaj zakupy i ich VAT z deklaracją skorygowaną.',
+    'vatReturn.unclear.papersBefore': 'Dokumenty na kontach poniżej 33311 do końca okresu {period}: pokaż to księgowemu.',
+    'vatReturn.unclear.gap': 'Skorygowana, a deklaracja za {record} nie jest zapisana: zapisz ją tak, jak ją złożono.',
+    'vatReturn.unclear.which22': '[22]: {shown} czy {filed}? Sprawdź w złożonej deklaracji.',
+    'vatReturn.unclear.wrong22': '[22] złożono z kwotą {shown}, a prawidłowa to {filed}: nie zmieniaj zapisu i pokaż to wkrótce księgowemu.',
+    'vatReturn.unclear.details': 'Szczegóły',
+    'vatReturn.unclear.askSales': 'Wskaż dla każdej sprzedaży: {period}',
+    'vatReturn.unclear.ask22': 'Wskaż, które [22] złożono: {period}',
     'vatReturn.issue.openReturn':
       'Otwórz deklarację za {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':

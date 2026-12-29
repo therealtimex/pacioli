@@ -229,7 +229,7 @@ export function byParty(all: Unbooked[]): AddedVat[] {
  */
 export async function contractorsIn22(
   fyo: Fyo,
-  accounts: { output: string; inputs: string[] },
+  accounts: { output: string[]; inputs: string[] },
   /** Up to `end`. */
   allBills: BillLeftOut[],
   /** The day before the period, and its last day. */
@@ -292,7 +292,7 @@ export interface RefundIn22 {
 /** What entries of the period take off a [22] of `credit`; null: nothing. */
 export async function refundIn22(
   fyo: Fyo,
-  accounts: { output: string; inputs: string[] },
+  accounts: { output: string[]; inputs: string[] },
   contractors: Set<string>,
   bills: BillLeftOut[],
   period: { fromDate: string; toDate: string },

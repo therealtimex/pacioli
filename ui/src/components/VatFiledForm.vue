@@ -229,7 +229,9 @@ const higher = computed((): string[] => {
 /** What [37] and [38] were for: asked where the figure doesn't tell. */
 const fors = reactive({ '37': emptyFor(), '38': emptyFor() });
 const isAsked = (l: FiledLine): l is AskedLine => l === '37' || l === '38';
-const canBe = computed(() => beside.value?.canBe ?? []);
+const canBe = computed(() =>
+  (beside.value?.canBe ?? []).filter((x) => !x.beside)
+);
 const askOf = (l: AskedLine) =>
   lines.value.includes(l)
     ? askFor(l, typed.value[l], props.page, beside.value)

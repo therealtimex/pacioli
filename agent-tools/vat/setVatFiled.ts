@@ -28,7 +28,7 @@ import { carLimitAnswers } from '../carLimitAnswers';
 import { above, least } from '../contractorTaxPaid';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
-import { dateToISO } from '../money';
+import { addDays, dateToISO } from '../money';
 import { returnDeadline } from '../returnDeadline';
 import { timeOfAct } from '../recordedAct';
 import { nextActionId, recordApproverAction } from '../selfApproval';
@@ -61,6 +61,7 @@ import {
   slipsKnown,
 } from './filedReturns';
 import {
+  BELOW_OF,
   countedFor,
   countsUnasked,
   mostNamed,
@@ -70,6 +71,7 @@ import {
 import { listed } from './filedList';
 import { speaksAgainst } from './filedIssues';
 import { customsToday } from './customs';
+import { IN22_OF } from './filedBelow';
 import { importVatOf } from './importVat';
 import {
   AnswerPart,
@@ -197,7 +199,13 @@ interface Issue {
   in38High?: unknown;
   amountHigh?: unknown;
   period?: string;
-  periods?: FiledSnapshot['named'];
+  periods?: (FiledSnapshot['named'][number] & {
+    asks33311?: unknown;
+    below33311?: Record<'toPay' | 'in37', string> & {
+      lessToPay?: string;
+      in38?: string;
+    };
+  })[];
 }
 
 /** What a record for one period goes by, before anything is typed. */
@@ -301,6 +309,10 @@ export interface LateDocument {
   none?: true;
   /** On no list of what is late: only what the return can have had. */
   gone?: true;
+  /** Issue 427: said beside this record, and for no [37] or [38]. */
+  beside?: number;
+  /** Of a filed [22]: the two figures it can have had. */
+  in22?: { shown: string; filed: string };
 }
 
 /** The moment of a record: what is entered later has a higher number. */
@@ -343,6 +355,18 @@ function askedOf<T extends { period: string; rest: Units }>(
   return of;
 }
 
+/** Issue 427: one that is only asked about has no amount for a line. */
+const isNamed = (x: {
+  asks33311?: unknown;
+  favour: string;
+  against: string;
+  items?: unknown[];
+}) =>
+  !x.asks33311 ||
+  !!x.items?.length ||
+  u(x.favour) !== ZERO ||
+  u(x.against) !== ZERO;
+
 /** Pacioli's own return now, as if this period had no record. */
 export async function snapshotOf(
   fyo: Fyo,
@@ -364,12 +388,23 @@ export async function snapshotOf(
   // books it would have what was entered since for the periods before.
   const was = g.record?.first.snapshot;
   const held = was?.booksAt && !given.carriedForwardIn ? was : null;
+  // Issue 427: once the owner said which [22] was filed, [43] of the return
+  // before is the right one for whatever corrects it.
+  const eve = g.filed.places?.some(
+    (p) =>
+      p.of === `${IN22_OF}${g.period}` &&
+      p.beside === g.record?.first.number &&
+      p.at !== 'open'
+  )
+    ? g.filed.all.find((x) => x.to === addDays(g.from, -1))
+    : undefined;
+  const held22 = eve ? money(lineOr0(eve.first, '43')) : held?.lines['22'];
   const ret =
     ready ??
     ((await getVatReturnTool.run(ctx, {
       period: g.period,
       ...given,
-      ...(held ? { carriedForwardIn: held.lines['22'] } : {}),
+      ...(held ? { carriedForwardIn: held22 } : {}),
     })) as OwnReturn);
   const issue = (code: string) => ret.issues.find((x) => x.code === code);
   const back = u(issue('IMPORT_VAT_NOT_ON_RETURN')?.amount);
@@ -421,24 +456,44 @@ export async function snapshotOf(
     ...(booksAt ? { booksAt } : {}),
     car37: money(in37.reduce((n, c) => n + u(c.amount), ZERO)),
     lines: returnLines(ret),
-    named: (issue('FILED_LATER')?.periods ?? []).map(
-      ({ period, favour, against, favourHigh, againstHigh, items }) => ({
-        period,
-        favour,
-        against,
-        ...(favourHigh ? { favourHigh } : {}),
-        ...(againstHigh ? { againstHigh } : {}),
-        ...(items?.length
-          ? {
-              items: items.map(({ of, way, vat }) => ({
-                of,
-                way,
-                vat: dongIn(vat),
-              })),
-            }
-          : {}),
-      })
-    ),
+    named: (issue('FILED_LATER')?.periods ?? [])
+      .filter(isNamed)
+      .map(
+        ({
+          period,
+          favour,
+          against,
+          favourHigh,
+          againstHigh,
+          items,
+          below33311,
+        }) => ({
+          period,
+          // Issue 427: what a supplementary return pays was not for [37], and
+          // what was too much to pay not for [38].
+          favour: money(u(favour) - u(below33311?.lessToPay)),
+          against: money(u(against) - u(below33311?.toPay)),
+          ...(favourHigh ? { favourHigh } : {}),
+          ...(againstHigh ? { againstHigh } : {}),
+          ...(items?.length
+            ? {
+                items: items
+                  .map(({ of, way, vat }) => ({
+                    of,
+                    way,
+                    vat: dongIn(
+                      of.startsWith(BELOW_OF)
+                        ? (way === 'against'
+                            ? below33311?.in37
+                            : below33311?.in38) ?? vat
+                        : vat
+                    ),
+                  }))
+                  .filter((x) => u(x.vat) !== ZERO),
+              }
+            : {}),
+        })
+      ),
     imports: String(before?.in38 ?? '0'),
     ...(before?.in38AtMost ? { importsAsked: String(before.in38AtMost) } : {}),
     ...(before?.overAtMost
@@ -823,8 +878,10 @@ function mostOf(
     return of(x.way, snapshot).reduce((n, v) => n + v, ZERO);
   }
   return u(
-    late.find((d) => d.of === x.of && d.period === x.period && d.way === x.way)
-      ?.vat
+    late.find(
+      (d) =>
+        d.of === x.of && d.period === x.period && d.way === x.way && !d.beside
+    )?.vat
   );
 }
 
@@ -839,16 +896,21 @@ export function canBeFor(snapshot: FiledSnapshot, late: LateDocument[]) {
     [SLIPS, slipsIn],
   ] as const;
   return [
-    ...late.map(({ of, period, way, vat, left, on, none, gone }) => ({
-      of,
-      period,
-      way,
-      most: money(u(vat)),
-      left: money(u(left)),
-      on,
-      ...(none ? { none } : {}),
-      ...(gone ? { gone } : {}),
-    })),
+    ...late.map((x) => {
+      const { of, period, way, vat, left, on, none, gone, beside, in22 } = x;
+      return {
+        of,
+        period,
+        way,
+        most: money(u(vat)),
+        left: money(u(left)),
+        on,
+        ...(none ? { none } : {}),
+        ...(gone ? { gone } : {}),
+        ...(beside ? { beside } : {}),
+        ...(in22 ? { in22 } : {}),
+      };
+    }),
     ...customs.flatMap(([of, its]) =>
       (['favour', 'against'] as const).flatMap((way) => {
         const [left, asked] = its(way, snapshot);
@@ -1114,7 +1176,7 @@ export async function setVatFiled(
       if (snapshot && !snapshot.lines['22'])
         throw refuse(
           'carriedForwardIn',
-          "The books don't say what this return had in [22], as the accounts for VAT got their numbers late. Give [22] as filed, 0 if there was none.",
+          "The books don't say what this return had in [22], as the accounts for VAT got their numbers late, or as an earlier return can be without VAT on accounts below 33311. Give [22] as filed, 0 if there was none.",
           'VALIDATION_ERROR',
           { reason: 'CREDIT_BEFORE_NOT_KNOWN' }
         );

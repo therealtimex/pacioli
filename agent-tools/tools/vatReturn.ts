@@ -57,6 +57,7 @@ import {
   TheirInvoices,
   withoutTheirs,
 } from '../ownDeclaration';
+import { outputVatAccounts } from 'models/baseModels/Tax/outputVatAccounts';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import {
   heldBesides,
@@ -158,6 +159,10 @@ import { recordedAs } from '../vat/recordedAs';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
+import { salesBelow33311, vatBelow } from '../vat/below33311';
+import { oldBelowPeriods } from '../vat/oldBelow';
+import { creditByReturns } from '../vat/creditByReturns';
+import type { CreditByReturns, ReturnToRecord } from '../vat/creditByReturns';
 import {
   carriedIssues,
   countedIssues,
@@ -165,6 +170,7 @@ import {
   goneSaid,
   higherIssues,
   laterIssues,
+  unclearIssues,
   leftOutIssues,
   lateSaid,
 } from '../vat/filedIssues';
@@ -177,10 +183,15 @@ import {
   LateItem,
   laterOf,
   ReturnRead,
+  salesToSay,
 } from '../vat/filedLater';
 import { Gone, goneSince } from '../vat/filedGone';
+import { filedBelowOf, NamedVat } from '../vat/filedBelow';
+import { unclearBelow } from '../vat/unclearBelow';
+import { namedInFiled } from '../vat/filedNamed';
 import {
   filedAmount,
+  filedDifference,
   FiledReturn,
   FiledReturns,
   filedReturns,
@@ -461,13 +472,16 @@ interface LedgerRow {
 
 export async function balanceBefore(
   fyo: Fyo,
-  account: string,
+  account: string | string[],
   fromDate: string
 ): Promise<Units> {
   let b = ZERO;
   for (const r of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['debit', 'credit', 'date'],
-    filters: { account, reverted: false },
+    filters: {
+      account: typeof account === 'string' ? account : ['in', account],
+      reverted: false,
+    } as never,
   })) as unknown as LedgerRow[]) {
     if ((ledgerDateToISO(r.date) ?? '') >= fromDate) continue;
     b += u(r.debit) - u(r.credit);
@@ -489,8 +503,8 @@ export async function inputVatBefore(
   return b;
 }
 
-/** Of [22]'s figure: the accounts besides 1331 that hold part of it. */
-async function otherInputsBefore(
+/** Of [22]'s figure: the accounts besides 1331, or 33311, that hold part of it. */
+async function otherAccountsBefore(
   fyo: Fyo,
   others: string[],
   held: HeldTaxRow[],
@@ -542,7 +556,7 @@ export async function inputVatAccounts(
  */
 export async function ledgerTie(
   fyo: Fyo,
-  out: string,
+  out: string[],
   inputs: string[],
   fromDate: string,
   toDate: string,
@@ -571,7 +585,10 @@ export async function ledgerTie(
         'referenceName',
         'date',
       ],
-      filters: { account: ['in', [out, ...inputs]], reverted: false } as never,
+      filters: {
+        account: ['in', [...out, ...inputs]],
+        reverted: false,
+      } as never,
     })) as unknown as LedgerRow[]
   ).filter((r) => {
     const d = ledgerDateToISO(r.date) ?? '';
@@ -601,7 +618,7 @@ export async function ledgerTie(
     )
       .filter(
         (a) =>
-          a.name !== out &&
+          !out.includes(a.name) &&
           !isInput.has(a.name) &&
           /^(333|338[2-6])/.test(a.accountNumber ?? '')
       )
@@ -613,7 +630,7 @@ export async function ledgerTie(
   let inputLedger = ZERO;
   const byDoc = new Map<string, LedgerRow[]>();
   for (const r of rows) {
-    if (r.account === out) outputLedger += u(r.credit) - u(r.debit);
+    if (out.includes(r.account)) outputLedger += u(r.credit) - u(r.debit);
     else inputLedger += u(r.debit) - u(r.credit);
     if (isInvoice(r.referenceType)) continue;
     const key = `${r.referenceType}\u0000${r.referenceName}`;
@@ -625,7 +642,7 @@ export async function ledgerTie(
   const releasedOut = new Map<string, Units>();
   for (const r of heldIn) {
     // Issue 296: a sale's VAT held for 33311, credit less debit.
-    const output = r.releasedTo === out;
+    const output = out.includes(r.releasedTo);
     if (output) outputLedger -= u(r.amount);
     else inputLedger += u(r.amount);
     if (isInvoice(r.schemaName)) continue;
@@ -646,7 +663,7 @@ export async function ledgerTie(
     let outNet = ZERO; // credit − debit on 33311
     let inNet = ZERO; // debit − credit on 1331
     for (const r of docRows) {
-      if (r.account === out) outNet += u(r.credit) - u(r.debit);
+      if (out.includes(r.account)) outNet += u(r.credit) - u(r.debit);
       else inNet += u(r.debit) - u(r.credit);
     }
     // Issue 403: what a customs declaration has of it is explained by it.
@@ -750,7 +767,7 @@ export async function ledgerTie(
       let paid = ZERO;
       let received = ZERO;
       for (const r of all) {
-        if (r.account === out || isInput.has(r.account)) continue;
+        if (out.includes(r.account) || isInput.has(r.account)) continue;
         if (exchange.has(r.account)) {
           paid += u(r.credit) - u(r.debit);
           continue;
@@ -791,13 +808,18 @@ export async function ledgerTie(
   const others = [
     ...new Set([
       ...rows.map((r) => r.account).filter((a) => a !== inp && isInput.has(a)),
-      ...heldIn.filter((r) => r.releasedTo !== out).map((r) => r.holding),
+      ...heldIn
+        .filter((r) => !out.includes(r.releasedTo))
+        .map((r) => r.holding),
     ]),
   ].sort();
   const heldOutput = [
-    ...new Set(
-      heldIn.filter((r) => r.releasedTo === out).map((r) => r.holding)
-    ),
+    ...new Set([
+      ...rows
+        .map((r) => r.account)
+        .filter((a) => a !== out[0] && out.includes(a)),
+      ...heldIn.filter((r) => out.includes(r.releasedTo)).map((r) => r.holding),
+    ]),
   ].sort();
   const outDiff = outputLedger - declared.output;
   const input = declared.input + fctExpected;
@@ -807,7 +829,7 @@ export async function ledgerTie(
   return {
     ties: outDiff === ZERO && inDiff === ZERO,
     outputVat: {
-      account: out,
+      account: out[0],
       ...(heldOutput.length ? { otherAccounts: heldOutput } : {}),
       ledger: money(outputLedger),
       declared28: money(declared.output),
@@ -1180,6 +1202,10 @@ interface PeriodsRead {
   paid: Map<string, Promise<OwnVatPaid>>;
   /** The filed returns that the owner recorded (issue 403). */
   filed?: Promise<FiledReturns>;
+  /** Issue 427: the old periods with entries below 33311, by kind. */
+  oldBelow: Map<string, Promise<string[]>>;
+  /** And [22] of the periods after them, by kind and first day. */
+  byReturns: Map<string, Promise<CreditByReturns | ReturnToRecord>>;
   /** Issue 435: the periods as an earlier version showed them. */
   asBefore?: (period: string) => Promise<OwnLines | null>;
   /** This is such a reading: unpaid VAT is only named. */
@@ -1198,10 +1224,97 @@ export function oneReading(ctx: ToolContext): ToolContext {
     toPay: new Map(),
     net22: new Map(),
     paid: new Map(),
+    oldBelow: new Map(),
+    byReturns: new Map(),
   });
   return inner;
 }
 const readOf = (ctx: ToolContext) => periodsRead.get(ctx) as PeriodsRead;
+
+/** Issue 427: `oldBelowPeriods` of this file, read once in a call. */
+export const oldBelowOf = (
+  ctx: ToolContext,
+  kind: 'month' | 'quarter'
+): Promise<string[]> => {
+  const read = readOf(ctx);
+  const known = read.oldBelow.get(kind);
+  if (known) return known;
+  const now = (async () => {
+    const { fyo } = ctx;
+    const main = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
+    const outputs = main ? await outputVatAccounts(fyo, main.name) : [];
+    if (outputs.length < 2) return [];
+    return await oldBelowPeriods(
+      fyo,
+      outputs,
+      await heldTaxRows(fyo),
+      filingPeriodStart((await savedFiling(fyo)).stretches, kind)
+    );
+  })();
+  read.oldBelow.set(kind, now);
+  return now;
+};
+
+/**
+ * Issue 427: [22] of a period after an old one, where the return right before
+ * isn't recorded: worked out from earlier records, or which one to record.
+ */
+export function creditAfterOld(
+  ctx: ToolContext,
+  kind: 'month' | 'quarter',
+  before: string
+): Promise<CreditByReturns | ReturnToRecord> {
+  const { byReturns } = readOf(ctx);
+  const id = `${kind} ${before}`;
+  const known = byReturns.get(id);
+  if (known) return known;
+  const { fyo } = ctx;
+  const read = async (filed: FiledReturns, args: Record<string, string>) => {
+    try {
+      return (await getVatReturnTool.run(
+        readingWith(ctx, filed),
+        args as never
+      )) as ReturnRead & {
+        ledger: { settlementsLeftOut: { kind: string }[] };
+      };
+    } catch (e) {
+      if (e instanceof AgentToolError) return null;
+      throw e;
+    }
+  };
+  const lineOf = (ret: ReturnRead | null, id: string) => {
+    const value = ret?.indicators.find((x) => x.id === id)?.value;
+    return value === undefined || value === null ? null : u(value);
+  };
+  const now = (async () => {
+    const filed = await filedIn(ctx);
+    return await creditByReturns(
+      (await oldBelowOf(ctx, kind)).filter((from) => from < before),
+      before,
+      filed.all.filter((x) => x.to < before),
+      filingPeriodStart((await savedFiling(fyo)).stretches, kind),
+      {
+        own36: async (period) => lineOf(await returnNow(ctx, period), '36'),
+        booksInto: async (period) =>
+          lineOf(await read(NONE_FILED, { period }), '22'),
+        made: async (period, credit) => {
+          const ret = await read(filed, {
+            period,
+            carriedForwardIn: money(credit),
+          });
+          const refunded = ret?.ledger.settlementsLeftOut.some(
+            (x) => x.kind === 'refund'
+          );
+          return refunded ? null : lineOf(ret, '43');
+        },
+        isWithoutReturn: async ({ to }) => !!(await whoCannotDeductOn(fyo, to)),
+      },
+      VAT_RETURN_FORM_FROM
+    );
+  })();
+  byReturns.set(id, now);
+  return now;
+}
 
 /** The filed returns by which this call reads, each looked up once. */
 export const filedIn = (ctx: ToolContext): Promise<FiledReturns> => {
@@ -1247,15 +1360,14 @@ export async function differsOf(
   filed: FiledReturns,
   record: FiledReturn
 ): Promise<{ message: string }[]> {
-  const all = differsIssue(record);
-  if (!all.length) return all;
+  if (!filedDifference(record.last)) return [];
   try {
     const { issues } = (await getVatReturnTool.run(readingWith(ctx, filed), {
       period: record.period,
     })) as { issues: { code: string; message: string }[] };
     return issues.filter((i) => i.code === 'FILED_DIFFERS');
   } catch (e) {
-    if (e instanceof AgentToolError) return all;
+    if (e instanceof AgentToolError) return differsIssue(record);
     throw e;
   }
 }
@@ -1369,13 +1481,13 @@ interface OwnVatPaid {
 /** As the tax calendar reads them: one reader for both (vatEntries.ts). */
 async function ownVatPaid(
   fyo: Fyo,
-  books: { output: string; inputs: string[] },
+  books: { output: string[]; inputs: string[] },
   parts: { own: TaxPart[]; theirs: TaxPart[] },
   documents: ReturnType<typeof contractorDocuments>
 ): Promise<OwnVatPaid> {
   const today = companyTodaySync(fyo);
   const entries = await vatEntriesOf(
-    await ledgerDocs(fyo, [books.output], VAT_RETURN_FORM_FROM, today),
+    await ledgerDocs(fyo, books.output, VAT_RETURN_FORM_FROM, today),
     {
       out: books.output,
       inputs: books.inputs,
@@ -1443,7 +1555,7 @@ function unpaidVat(
   ctx: ToolContext,
   answers: Awaited<ReturnType<typeof carLimitAnswers>>,
   books: {
-    output: string;
+    output: string[];
     inputs: string[];
     held: HeldTaxRow[];
     fctParties: Set<string>;
@@ -1649,16 +1761,31 @@ export const getVatReturnTool: ReadTool & {
     // Issue 419: from the books it would be wrong here, and nobody would see it.
     const numbers =
       st[22] === null && !foreignBooks ? await vatNumbersGiven(fyo) : null;
+    // Issue 427: nor where a return filed before the update may lack VAT that
+    // the books have below 33311.
+    const isOldBelow =
+      st[22] === null &&
+      !foreignBooks &&
+      !numbers &&
+      (await oldBelowOf(ctx, p.kind)).some((from) => from < p.fromDate);
     // This return's own record has it, where the owner gave it there.
+    const own = (ownRecord ?? filed.own)?.first.snapshot;
+    // Recorded before the update, it kept the [22] of then.
     const own22 =
-      numbers &&
-      (ownRecord ?? filed.own)?.first.snapshot?.given.carriedForwardIn;
+      own?.given.carriedForwardIn ?? (isOldBelow ? own?.lines['22'] : null);
     const isFirst = !!numbers && isFirstReturn(numbers, p.fromDate, filed.all);
-    const creditNotKnown = !!numbers && !isFirst && !own22;
+    const afterOld =
+      isOldBelow && !own22
+        ? await creditAfterOld(ctx, p.kind, p.fromDate)
+        : null;
+    const toRecord = afterOld && 'ask' in afterOld ? afterOld : null;
+    const byReturns = afterOld && 'credit' in afterOld ? afterOld : null;
+    const creditNotKnown = !!toRecord || (!!numbers && !isFirst && !own22);
     // No return before it that could be recorded: the direct method then.
     const nothingBefore =
       creditNotKnown && !!(await whoCannotDeductOn(fyo, dayBefore(p.fromDate)));
-    if (numbers) st[22] = own22 ? u(own22) : ZERO;
+    if (numbers || isOldBelow)
+      st[22] = own22 ? u(own22) : byReturns?.credit ?? ZERO;
     if (creditNotKnown)
       for (const [id, key] of [
         ['40b', 'investmentOffset'],
@@ -1774,8 +1901,10 @@ export const getVatReturnTool: ReadTool & {
 
     // Issue 291: the input VAT accounts, and the tax rows held for them.
     const inputs = await inputVatAccounts(fyo, inAccount.name);
+    // 33311 first, and the accounts below it, such as 33311-01 (issue 427).
+    const outputs = await outputVatAccounts(fyo, outAccount.name);
     const allHeld = await heldTaxRows(fyo);
-    const besides = heldBesides(allHeld, [outAccount.name, ...inputs]);
+    const besides = heldBesides(allHeld, [...outputs, ...inputs]);
     // Up to 0.4.77, what waits on one of these accounts was added to it.
     const read = new Set([outAccount.name, ...inputs]);
     const waited = allHeld.filter(
@@ -1783,9 +1912,9 @@ export const getVatReturnTool: ReadTool & {
         read.has(r.releasedTo) && read.has(r.holding) && r.date < p.fromDate
     );
     const twice22 = waited.reduce((n, r) => n + u(r.amount), ZERO);
-    const held = besides.filter((r) => r.releasedTo !== outAccount.name);
+    const held = besides.filter((r) => !outputs.includes(r.releasedTo));
     // Issue 296: and the sales' VAT held for 33311.
-    const heldOut = besides.filter((r) => r.releasedTo === outAccount.name);
+    const heldOut = besides.filter((r) => outputs.includes(r.releasedTo));
 
     // Issue 390: what is withheld for contractors isn't the company's own.
     const named = contractorsInUse(
@@ -1813,7 +1942,7 @@ export const getVatReturnTool: ReadTool & {
     const carriedImports = customs?.carried(p.fromDate) ?? ZERO;
     const net22 =
       (await inputVatBefore(fyo, inputs, [...held, ...heldOut], p.fromDate)) +
-      (await balanceBefore(fyo, outAccount.name, p.fromDate)) +
+      (await balanceBefore(fyo, outputs, p.fromDate)) +
       carriedImports;
     const documents = contractorDocuments(
       fyo,
@@ -1829,14 +1958,14 @@ export const getVatReturnTool: ReadTool & {
             .map(([party]) => party),
         ]),
       },
-      outAccount.name
+      outputs
     );
     const partsTo = p.fromDate > tomorrow ? p.fromDate : tomorrow;
     const theirVat = foreignBooks
       ? null
       : await contractorVat(
           fyo,
-          { output: outAccount.name, inputs, held: [...held, ...heldOut] },
+          { output: outputs, inputs, held: [...held, ...heldOut] },
           documents,
           periodStart,
           partsTo,
@@ -1847,7 +1976,7 @@ export const getVatReturnTool: ReadTool & {
     const without22 = foreignBooks ? ZERO : above(net22 + twice22);
     // The contractors' VAT that is on 1331 and in no return, or in one and not
     // on 1331; then what a refund booked in the period takes off.
-    const accounts = { output: outAccount.name, inputs };
+    const accounts = { output: outputs, inputs };
     const eve = dayBefore(p.fromDate);
     // With one named in the call, every marked one is in use, as below; and for
     // the earlier periods too, as there is nothing else to go by.
@@ -2003,7 +2132,7 @@ export const getVatReturnTool: ReadTool & {
     const earlier22 = periodsBefore(p.fromDate, periodStart);
     const withoutPaid =
       // Also beside a record: what the books have is compared with it.
-      theirVat && in22 && given22 === null && !numbers
+      theirVat && in22 && given22 === null && !numbers && !isOldBelow
         ? [...earlier22.map((x) => x.from), p.fromDate].map(
             (day) =>
               theirVat.withoutPayments(day) +
@@ -2070,15 +2199,15 @@ export const getVatReturnTool: ReadTool & {
     const others22 =
       foreignBooks || st[22] !== null
         ? []
-        : await otherInputsBefore(fyo, inputs.slice(1), held, p.fromDate);
+        : await otherAccountsBefore(fyo, inputs.slice(1), held, p.fromDate);
     const heldOut22 =
       foreignBooks || st[22] !== null
         ? []
-        : await otherInputsBefore(fyo, [], heldOut, p.fromDate);
+        : await otherAccountsBefore(fyo, outputs.slice(1), heldOut, p.fromDate);
     // What earlier versions had here: 1331 alone, nothing held.
     const old22 =
       (await inputVatBefore(fyo, inputs.slice(0, 1), [], p.fromDate)) +
-      (await balanceBefore(fyo, outAccount.name, p.fromDate)) +
+      (await balanceBefore(fyo, outputs, p.fromDate)) +
       carriedImports;
     // Without the contractors' VAT too, as `changes` is about invoices: what
     // that changed has a notice of its own.
@@ -2262,6 +2391,11 @@ export const getVatReturnTool: ReadTool & {
           : money(value),
       ...extra,
     });
+    /** The return whose [43] is [22] here. */
+    const lastPeriodKey = periodKey(
+      periodStart(dayBefore(p.fromDate)),
+      dayBefore(p.fromDate)
+    );
     // agent r186: a line holding FCT VAT says so, and its basis.
     const fctPart = (v: Units) =>
       fctRows.length
@@ -2281,6 +2415,8 @@ export const getVatReturnTool: ReadTool & {
             ? 'not known'
             : isFirst
             ? 'first return'
+            : byReturns
+            ? 'returns'
             : given22 === null && !own22
             ? 'filed'
             : 'stated',
@@ -2291,6 +2427,11 @@ export const getVatReturnTool: ReadTool & {
                 filedOn: filedBefore.first.filedOn,
               },
             }
+          : {}),
+        // Issue 427: by the records up to one, and what Pacioli makes of the
+        // returns since then. Filed otherwise, the last of them changes it.
+        ...(byReturns
+          ? { byReturns: { since: byReturns.since, made: lastPeriodKey } }
           : {}),
         ...(!foreignBooks && st[22] !== null
           ? { fromLedger: money(fromLedger22) }
@@ -2400,12 +2541,34 @@ export const getVatReturnTool: ReadTool & {
             {
               ids: BY_CREDIT_BEFORE,
               ...(nothingBefore ? { nothingBefore } : {}),
+              ...(isOldBelow
+                ? {
+                    below33311: true,
+                    period: toRecord?.ask ?? lastPeriodKey,
+                    ...(toRecord?.old ? { more: toRecord.more } : {}),
+                  }
+                : {}),
               why: nothingBefore
-                ? "The accounts for VAT got their numbers late, and the company wasn't on the deduction method in the period before this one, so there is no 01/GTGT return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn)."
-                : `The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]. These lines stay empty until the return for ${periodKey(
-                    periodStart(dayBefore(p.fromDate)),
-                    dayBefore(p.fromDate)
-                  )} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`,
+                ? `${
+                    isOldBelow
+                      ? 'The books have VAT on accounts below 33311 from before this version, which counts it'
+                      : 'The accounts for VAT got their numbers late'
+                  }, and the company wasn't on the deduction method in the period before this one, so there is no 01/GTGT return for it. [22] is a question for the accountant: usually it is 0. State it (carriedForwardIn).`
+                : `${
+                    isOldBelow
+                      ? "The books have VAT on accounts below 33311, such as 33311-01, from before this version, which counts it. They don't say whether the returns filed then had it, and the credit goes by that."
+                      : "The accounts for VAT got their numbers late, so the books don't say what the last return had in [43]."
+                  } ${
+                    toRecord?.old
+                      ? `The owner records the return for ${
+                          toRecord.ask
+                        } as filed on the VAT return page${
+                          toRecord.more
+                            ? `, then ${toRecord.more} more that this page names one after the other`
+                            : ''
+                        }. Where these returns were filed without that VAT, the page then asks for the one for ${lastPeriodKey}. Its [43] can also be stated (carriedForwardIn).`
+                      : `These lines stay empty until the return for ${lastPeriodKey} is recorded as filed on the VAT return page, or its [43] is stated (carriedForwardIn).`
+                  } A return that is recorded when it is filed is never asked for.`,
             },
           ]
         : []),
@@ -2469,14 +2632,14 @@ export const getVatReturnTool: ReadTool & {
     );
     if (
       !foreignBooks &&
-      st[22] === null &&
+      (st[22] === null || byReturns) &&
       ((until &&
         (await earlierPeriodChanged(
           fyo,
           p.fromDate < until ? p.fromDate : until,
           inputs.slice(1),
           [...held, ...heldOut],
-          outAccount.name
+          outputs
         ))) ||
         (splitUntil &&
           (await earlierSplitAnew(
@@ -2816,7 +2979,7 @@ export const getVatReturnTool: ReadTool & {
       const most = await contractorVatBefore(
         fyo,
         inUse,
-        { inputs, output: outAccount.name },
+        { inputs, output: outputs },
         held,
         VAT_RETURN_FORM_FROM
       );
@@ -2829,13 +2992,18 @@ export const getVatReturnTool: ReadTool & {
           )}. If the return for the period just before this one is filed, use its [43], as first filed (carriedForwardIn).`,
         });
     }
+    // The page leaves numbers out for an owner; here the number is the point.
+    const numberOf = async (account: string) => {
+      const number = await fyo.getValue('Account', account, 'accountNumber');
+      return number ? { accountNumber: String(number) } : {};
+    };
     // Issue 427: what stood on an account that this return doesn't read, such
-    // as 33311-01, wasn't taken off the credit.
+    // as 01 below 33311, wasn't taken off the credit.
     if (!foreignBooks && st[22] === null && v22 > ZERO)
       for (const { account, balance } of await unreadTaxAccounts(
         fyo,
         dayBefore(p.fromDate),
-        new Set([outAccount.name, ...inputs]),
+        new Set([...outputs, ...inputs]),
         allHeld
       )) {
         if (balance >= ZERO) continue;
@@ -2843,20 +3011,51 @@ export const getVatReturnTool: ReadTool & {
         issues.push({
           code: 'SALES_VAT_NOT_IN_22',
           account,
+          ...(await numberOf(account)),
           vat: most,
           message: `[22] comes from the books, and this return doesn't read ${account}. If the tax that stood there before this period is VAT on sales, [22] is too high by up to ${most}. If the return for the period just before this one is filed with that VAT in it, use its [43], as first filed (carriedForwardIn), also if it is 0. If it is filed without that VAT, its [43] is too high and tax can be missing there: ask the accountant soon, and before this return is filed. If it isn't filed yet, do that one first.`,
         });
       }
     // And a return recorded as filed can be without it: its [43] is [22] here.
-    if (filedBefore && given22 === null)
-      for (const { account, vat } of await salesVatElsewhere(
+    const below33311 =
+      outputs.length > 1 && !foreignBooks
+        ? filedBelowOf(fyo, {
+            ...{ filed, outputs, inputs, held: allHeld },
+            isOld: async (one) =>
+              (
+                await oldBelowOf(
+                  ctx,
+                  one.period.includes('Q') ? 'quarter' : 'month'
+                )
+              ).includes(one.from),
+          })
+        : undefined;
+    const belowIn = async (record: FiledReturn | null) =>
+      (record && (await below33311?.(record, record.last))) ?? null;
+    const namedIn = async (record: FiledReturn) =>
+      namedInFiled(fyo, record, await belowIn(record), { outputs, inputs });
+    const notCounted: NamedVat[] = [];
+    if (filedBefore && given22 === null) {
+      const had = await namedIn(filedBefore);
+      for (const one of filed.all)
+        if (one.to < p.fromDate)
+          notCounted.push(
+            ...(one === filedBefore ? had : await namedIn(one)).filter(
+              (x) => !x.counted
+            )
+          );
+      for (const { account, vat: all } of await salesVatElsewhere(
         fyo,
         filedBefore,
-        new Set([outAccount.name, ...inputs])
-      ))
+        new Set([...outputs, ...inputs])
+      )) {
+        // Not again what the filed figures have (finding CN).
+        const vat = all - (had.find((x) => x.account === account)?.vat ?? ZERO);
+        if (vat <= ZERO) continue;
         issues.push({
           code: 'SALES_VAT_NOT_IN_FILED',
           account,
+          ...(await numberOf(account)),
           period: filedBefore.period,
           vat: money(vat),
           message: `The return that the Human recorded for ${
@@ -2865,13 +3064,15 @@ export const getVatReturnTool: ReadTool & {
             vat
           )} of VAT on sales, which is on ${account}. Ask whether it was in what they filed. If it was, there is nothing to do. If not, its [43], which is [22] here, is too high, or tax is missing there: ask the accountant soon, and before this return is filed.`,
         });
+      }
+    }
 
     const booksLeftOut = foreignBooks
       ? contractorBills(bookPurchases, inUse).total
       : theirs.total;
     const tie = await ledgerTie(
       fyo,
-      outAccount.name,
+      outputs,
       inputs,
       p.fromDate,
       p.toDate,
@@ -2953,7 +3154,7 @@ export const getVatReturnTool: ReadTool & {
     const higher = higherOf(filed);
     // Issue 403: what the owner recorded as filed, beside the books.
     const vatBooks = {
-      output: [outAccount.name, ...heldOut.map((r) => r.holding)],
+      output: [...outputs, ...heldOut.map((r) => r.holding)],
       inputs: [...inputs, ...held.map((r) => r.holding)],
       foreign: foreignBooks,
       billVatLeftOut,
@@ -2961,6 +3162,7 @@ export const getVatReturnTool: ReadTool & {
       declaredIn,
       higher,
       late: [] as LateItem[],
+      ...(below33311 ? { below33311 } : {}),
     };
     let importsLeft: { left: Units; over: Units } | null = null;
     // Issue 403: VAT paid at customs, which no line of this return has.
@@ -3121,6 +3323,22 @@ export const getVatReturnTool: ReadTool & {
         if (one.to < p.fromDate && higher.isOpen(one.period))
           gone.push(await goneFrom(one));
     const goneOwn = chained && filed.own ? await goneFrom(filed.own) : null;
+    const unclear = below33311
+      ? await unclearBelow(
+          fyo,
+          {
+            ...{ filed, outputs, held: allHeld, periodStart },
+            inputs: vatBooks.inputs,
+            old: await oldBelowOf(ctx, p.kind),
+            formFrom: VAT_RETURN_FORM_FROM,
+            below33311,
+          },
+          // With its own record, what that can't tell is named here as well.
+          ownRecord ? addDays(p.toDate, 1) : p.fromDate,
+          p.fromDate
+        )
+      : { vat: [], in22: [] };
+    if (filed.own) vatBooks.late.push(...salesToSay(await belowIn(filed.own)));
     // Where the books differ from what was filed: the return it begins with.
     if (
       !ownRecord &&
@@ -3134,16 +3352,21 @@ export const getVatReturnTool: ReadTool & {
       const older = await filedWithOlder22(ctx, filed, filedBefore);
       if (older) issues.unshift(older);
     }
+    issues.push(...unclearIssues(unclear));
     if (filed.all.length || filed.own || filed.leftOut.length)
       issues.push(
         ...leftOutIssues(filed.leftOut),
         ...(ownRecord
           ? isFiledAsNow || issues.some(isFiledAsBefore)
             ? []
-            : differsIssue(ownRecord)
+            : differsIssue(
+                ownRecord,
+                await namedIn(ownRecord),
+                await belowIn(ownRecord)
+              )
           : [
               // Issue 419: there [22] isn't from the books; notFilled says it.
-              ...(numbers
+              ...(numbers || isOldBelow
                 ? []
                 : carriedIssues(filed, {
                     from: p.fromDate,
@@ -3151,6 +3374,13 @@ export const getVatReturnTool: ReadTool & {
                     record: filedBefore,
                     given: given22,
                     books: foreignBooks ? null : fromLedger22,
+                    // Of each return before: it goes on from one [43] to the next.
+                    leftOut: later.reduce(
+                      (n, { below: x }) =>
+                        !x ? n : x.way === 'against' ? n + x.left : n - x.left,
+                      ZERO
+                    ),
+                    named: notCounted,
                   })),
               ...laterIssues(later),
               ...countedIssues(filed, p.fromDate),
@@ -3441,6 +3671,32 @@ export const getVatReturnTool: ReadTool & {
               ...vatBooks.late.map(lateSaid),
               ...(goneOwn?.items ?? []).map(goneSaid),
             ],
+          }
+        : {}),
+      // Issue 427: how much of [28] is on accounts below 33311.
+      ...(vatBooks.below33311
+        ? {
+            below33311: {
+              accounts: outputs.slice(1),
+              // From before it counted: its return can have been without.
+              ...(!ownRecord &&
+              (await oldBelowOf(ctx, p.kind)).includes(p.fromDate)
+                ? { old: true }
+                : {}),
+              vat: money(
+                vatBelow(
+                  (
+                    await salesBelow33311(
+                      fyo,
+                      { from: p.fromDate, to: p.toDate },
+                      Infinity,
+                      outputs,
+                      allHeld
+                    )
+                  ).still
+                )
+              ),
+            },
           }
         : {}),
       // #128 (task fc1): where fctContractors came from, and the picker.

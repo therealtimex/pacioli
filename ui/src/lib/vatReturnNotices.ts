@@ -76,10 +76,21 @@ export function fileNotices(
       .filter((n) => n.ids[0] === '22' && n.ids.length > 1)
       .map(
         (n) =>
-          `${n.ids.map((id) => `[${id}]`).join(', ')} ${t(
-            notFilledKey(n.ids, n.nothingBefore)
-          )}`
+          `${n.ids.map((id) => `[${id}]`).join(', ')} ${t(notFilledKey(n), {
+            period: n.period ?? '',
+            n: String(n.more ?? ''),
+          })}`
       ),
+    // Issue 427: and on what [22] rests where that return isn't recorded.
+    ...r.indicators.flatMap(({ id, byReturns }) =>
+      byReturns
+        ? [
+            `[${id}]: ${t('vatReturn.source.returns', {
+              period: byReturns.made,
+            })}`,
+          ]
+        : []
+    ),
     noticeCountWords(r, t),
     vat ? t('vatReturn.fctPaid', { amount: amount(vat, r.currency) }) : '',
   ].filter(Boolean);
