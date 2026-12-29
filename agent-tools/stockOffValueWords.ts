@@ -30,6 +30,7 @@ type Said =
   | 'left'
   | 'leftSteps'
   | 'unexplained'
+  | 'returnsSteps'
   | 'unexplainedSteps';
 
 export const STOCK_OFF_WORDS: Record<
