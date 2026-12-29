@@ -9,11 +9,14 @@
 import type { IncomingMessage } from 'http';
 import type { SignedOnDevice } from './approvalRules';
 import type { ApproverWho } from './approverHttp';
+import type { KeptSecret } from './keptSecrets';
 
 export interface SignedRequest {
   who: ApproverWho;
   /** For a version of the approval rules, which the passkey signs itself. */
   passkey: SignedOnDevice;
+  /** Issue 414 U3.2b: the passphrase or key the passkey signed for. */
+  secret?: KeptSecret;
 }
 const requests = new WeakMap<object, SignedRequest>();
 

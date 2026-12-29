@@ -32,10 +32,15 @@ import { AgentToolError } from '../../agent-tools/errors';
 import { bearerOf } from '../../agent-tools/http';
 import { serialized } from '../../agent-tools/invoke';
 import {
+  documentsOfApprovals,
+  openApprovalsByBrowser,
+} from '../../agent-tools/openApprovals';
+import {
   admittedOwnerBrowser,
   KEY_ITSELF_WORDS,
 } from '../../agent-tools/ownerPassword';
 import { signInOf } from '../../agent-tools/personCredential';
+import { signedRequest } from '../../agent-tools/signedRequest';
 import type { OwnerBrowser } from '../../agent-tools/signInUsers';
 import {
   browserRows,
@@ -58,8 +63,10 @@ import {
   givePassphrase,
   listUsers,
   makeUser,
+  confirmWithPasskey,
   noteSeenByOwner,
   notThem,
+  passphraseLapses,
   removeUser,
   toConfirm,
 } from '../people';
@@ -202,13 +209,37 @@ export function register(router: Router) {
     answer(async (ctx) => {
       const { fyo } = await here(ctx);
       return {
-        body: await serialized(async () => ({
-          users: await listUsers(fyo),
-          isCopy: isCopyOfCompany(fyo),
-          // 339177b3's N3: an approver gets no password while passkeys are
-          // on, so the page offers none (and a long key instead).
-          passkeysOn: await passkeyMode(fyo),
-        })),
+        body: await serialized(async () => {
+          const users = await listUsers(fyo);
+          // Issue 414 U3.2b (the Lead, 29 Dec 19:52Z): what a new passphrase
+          // lapses, by the one function the act uses too.
+          const passphraseLapsesBy: Record<string, string[]> = {};
+          // 339177b3's ZA: all approvals read once, not once per person.
+          const readOnce = await openApprovalsByBrowser(fyo);
+          for (const u of users)
+            if (u.kind !== 'cashier')
+              passphraseLapsesBy[u.signIn] = (
+                await passphraseLapses(fyo, u.signIn, '', readOnce)
+              ).map((o) => o.id);
+          // Issue 414 U3.2b (Product/UX): what lapses, by its documents.
+          const ids = new Set(
+            users.flatMap((u) => [
+              ...u.openApprovals,
+              ...u.browsers.flatMap((b) => b.openApprovals),
+              ...(u.signedOut ?? []).flatMap((b) => b.openApprovals),
+              ...(passphraseLapsesBy[u.signIn] ?? []),
+            ])
+          );
+          return {
+            users,
+            passphraseLapses: passphraseLapsesBy,
+            approvalDocuments: await documentsOfApprovals(fyo, [...ids]),
+            isCopy: isCopyOfCompany(fyo),
+            // 339177b3's N3: an approver gets no password while passkeys are
+            // on, so the page offers none (and a long key instead).
+            passkeysOn: await passkeyMode(fyo),
+          };
+        }),
       };
     })
   );
@@ -222,7 +253,12 @@ export function register(router: Router) {
       return {
         status: 201,
         body: await serialized(() =>
-          makeUser(fyo, { kind, fullName, replaces }, who)
+          makeUser(
+            fyo,
+            { kind, fullName, replaces },
+            who,
+            signedRequest(ctx.req.headers)?.secret
+          )
         ),
       };
     }),
@@ -247,12 +283,16 @@ export function register(router: Router) {
     '/api/users/:id/passphrase',
     answer(async (ctx) => {
       const { fyo, body } = await here(ctx);
-      onlyKnown(body, [...ACT, 'isNotThem']);
+      onlyKnown(body, [...ACT, 'isNotThem', 'lapses']);
       const who = actOf(body);
       const isNotThem = body.isNotThem === true;
       return {
         body: await serialized(() =>
-          givePassphrase(fyo, ctx.params.id, who, { isNotThem })
+          givePassphrase(fyo, ctx.params.id, who, {
+            isNotThem,
+            kept: signedRequest(ctx.req.headers)?.secret,
+            lapses: body.lapses,
+          })
         ),
       };
     }),
@@ -290,6 +330,8 @@ export function register(router: Router) {
       SMALL
     );
   act('confirm', noteSeenByOwner);
+  // Issue 414 U3.2b: with passkeys on, through the owner's device only.
+  act('passkey-confirm', confirmWithPasskey);
   act('end-old-key', endOldKey);
   act('remove', removeUser);
 

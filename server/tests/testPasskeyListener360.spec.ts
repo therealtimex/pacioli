@@ -791,10 +791,12 @@ test('414 U3: an approver with a password decides nothing at the listener while 
     kind: 'approver',
     fullName: 'Kim Sample (synthetic)',
   });
-  t.deepEqual(
-    [another.status, another.json?.details?.reason],
-    [409, 'APPROVER_PASSWORD_PASSKEYS'],
-    `passkeys on: no new approver with a password (${JSON.stringify(
+  // Issue 414 U3.2b: an approver with a password again, made on the owner's
+  // device like any person; nothing is made before it.
+  t.equal(
+    another.status,
+    202,
+    `passkeys on: a new approver waits for the owner’s device (${JSON.stringify(
       another.json
     ).slice(0, 120)})`
   );

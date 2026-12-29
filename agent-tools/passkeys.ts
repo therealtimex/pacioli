@@ -313,6 +313,9 @@ async function link(
   write: (actionId: string, before: PasskeyChain) => Promise<string>
 ): Promise<PasskeyChain> {
   return withDbTransaction(fyo, async () => {
+    // Issue 414 U3.2b: who the owner's passkeys confirm, before this link.
+    const lapse = await import('./peopleLapse');
+    const confirmed = await lapse.confirmedNow(fyo);
     const before = await readPasskeys(fyo);
     const { damaged, traces } = await damageOf(fyo, before);
     const ends = what.settles
@@ -347,6 +350,7 @@ async function link(
       after.head !== head
     )
       throw refused("This passkey's signature doesn't hold.", 'NOT_A_LINK');
+    await lapse.lapseLost(fyo, confirmed, what.statement, id);
     await needVersion(fyo, PASSKEYS_NEED);
     await fyo.singles.AccountingSettings?.load();
     return after;

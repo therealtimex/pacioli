@@ -40,6 +40,15 @@ import { undone } from './postingTrial';
 import { RecordedAct, whatIsRecorded } from './recordedAct';
 import { approvalOrigin, recordApproverAction } from './selfApproval';
 import type { SignedRequest } from './signedRequest';
+import {
+  forget,
+  handsOut,
+  keep,
+  keptFor,
+  madeAhead,
+  signedDigest,
+} from './keptSecrets';
+import type { KeptSecret } from './keptSecrets';
 import { canonical } from './store';
 
 const TABLE = 'ApproverChange';
@@ -272,13 +281,28 @@ export async function proposeChange(
     const same = waiting.find((r) =>
       (['route', 'new', 'proposedBy'] as const).every((k) => r[k] === row[k])
     );
+    // Issue 414 U3.2b (the Lead, 29 Dec 19:52Z): one waiting passphrase per
+    // person. A new press takes the older one away, so it can never give a
+    // second passphrase later.
+    const older = ONE_WAITS.test(row.route)
+      ? waiting.filter((r) => r.route === row.route && r !== same)
+      : [];
     // Each person's own, so nobody can fill up somebody else's.
-    const mine = waiting.filter((r) => r.proposedBy === credential).length;
+    const mine = waiting.filter(
+      (r) => r.proposedBy === credential && !older.includes(r)
+    ).length;
     if (!same && mine >= WAITING_AT_MOST)
       throw refused(
         `${mine} changes wait for your passkey already. Confirm or discard those first; one that isn't confirmed ends after a day.`,
         'TOO_MANY_CHANGES'
       );
+    await endWaiting(
+      fyo,
+      older,
+      asked.body,
+      'The same button was pressed again.',
+      now
+    );
     const name = same?.name ?? (await nextName(fyo));
     const proposedAt = same?.proposedAt ?? now.toISOString();
     const confirmOn = await approvalOrigin(fyo);
@@ -369,6 +393,7 @@ export async function discardChanges(
           ? []
           : which.filter((id) => !rows.some((r) => r.name === id));
       if (gone.length) throw notWaiting(gone.join(', '));
+      for (const { name } of wanted) forget(fyo, name);
       for (const { name } of wanted)
         await fyo.db.updateOneWay(TABLE, name, 'decidedAt', {
           decidedAt: now.toISOString(),
@@ -394,6 +419,12 @@ export async function discardChanges(
 const notWaiting = (id: string) =>
   refused(
     `${id} doesn't wait for a passkey: it was confirmed or discarded, or it ended after a day.`,
+    'NOT_PENDING'
+  );
+/** core-dev's D4: the secret that the device signed for is gone. */
+const secretGone = (id: string) =>
+  refused(
+    `${id} can't be finished any more: Pacioli was restarted, or the change was asked on another device since, and what it would hand out was never kept. Discard it and ask again.`,
     'NOT_PENDING'
   );
 
@@ -455,6 +486,8 @@ export async function startChange(
     // Under another name no passkey works, and only the code registers one
     // there. So whoever moves it shows that they have it; it isn't used up.
     if (does?.some(renames)) (await rightCode(here, typed)).fill(0);
+    // core-dev's D4: made now, so that the passkey signs for this very one.
+    const kept = handsOut(asked) ? await madeAhead(asked, fyo) : null;
     const statement: ChangeStatement = {
       v: 'passkey-change-1',
       chain: chain.id!,
@@ -475,8 +508,12 @@ export async function startChange(
             reason: row.reason,
             does,
           }),
+      ...(kept ? { secret: signedDigest(kept) } : {}),
     };
-    return changes.ask(here, statement);
+    const asking = await changes.ask(here, statement);
+    if (kept)
+      keep(here.fyo, row.name, kept, Date.parse(row.proposedAt) + CHANGE_MS);
+    return asking;
   });
 }
 
@@ -492,6 +529,10 @@ export async function finishChange(
   return inOneTurn(async () => {
     let rulesSigned = false;
     let rulesConfirmed = false;
+    /** core-dev's D4: handed out with this answer only, then forgotten. */
+    let handedOut: string | null = null;
+    /** Issue 414 U3.2b: the change being confirmed, if it gets that far. */
+    let confirming: ChangeRow | null = null;
     const done = await changes
       .finish(here, ceremony, answer, async ({ statement, columns }) => {
         const row = await waitingRow(
@@ -500,7 +541,21 @@ export async function finishChange(
           here.who.approverCredential,
           nowOf(here)
         );
+        confirming = row;
         const at = statement.issuedAt;
+        const asked = askedOf(row);
+        // core-dev's D4: only the secret that the device signed for.
+        let secret: KeptSecret | null = null;
+        if (handsOut(asked)) {
+          secret = keptFor(
+            fyo,
+            row.name,
+            statement.secret,
+            nowOf(here).getTime()
+          );
+          if (!secret) throw secretGone(row.name);
+          handedOut = row.name;
+        }
         // All of it is undone together if the request is refused after all.
         const first = await fyo.db.updateOneWay(TABLE, row.name, 'decidedAt', {
           decidedAt: at,
@@ -510,8 +565,9 @@ export async function finishChange(
         if (!first) throw refused('This was confirmed already.', 'NOT_PENDING');
         const { result, does } = await whatIsRecorded(
           () =>
-            perform(askedOf(row), {
+            perform(asked, {
               who,
+              ...(secret ? { secret } : {}),
               passkey: {
                 at,
                 sign: (v) => {
@@ -550,6 +606,10 @@ export async function finishChange(
         clearPostedReadingCaches();
         if (error instanceof Refused) return error.answer;
         throw error;
+      })
+      .finally(() => {
+        // Taken or refused: a new ceremony makes a new one.
+        if (handedOut) forget(fyo, handedOut);
       });
     // Within the transaction the copy beside the file couldn't be written. Only
     // where the owner saved or confirmed the rules: while the file is older than
@@ -557,7 +617,58 @@ export async function finishChange(
     // other change would confirm them without a word.
     if (done.status < 400 && (rulesSigned || rulesConfirmed))
       await keepConfirmed(fyo);
+    // Issue 414 U3.2b (the Lead, 29 Dec 19:52Z): its list is fixed, so a
+    // change refused because what lapses changed is over: pressed again on
+    // Users, a new one names the list as it is.
+    const reason = (done.payload as { details?: { reason?: unknown } } | null)
+      ?.details?.reason;
+    const row = confirming as ChangeRow | null;
+    if (done.status === 409 && reason === LAPSES_CHANGED && row)
+      await endWaiting(
+        fyo,
+        [row],
+        askedOf(row).body,
+        'What would lapse with it changed.',
+        nowOf(here)
+      );
     return done;
+  });
+}
+
+/** Routes of which one change waits at a time, per path (its person). */
+const ONE_WAITS = /^POST \/api\/users\/[^/]+\/passphrase$/;
+/** Issue 414 U3.2b: what lapses with it changed, so it is over. */
+const LAPSES_CHANGED = 'LAPSES_CHANGED';
+
+/** Ends waiting changes that can never be confirmed rightly, recorded. */
+async function endWaiting(
+  fyo: Fyo,
+  rows: { name: string; route: string; member: string; proposedBy: string }[],
+  body: Record<string, unknown>,
+  reason: string,
+  now: Date
+) {
+  if (!rows.length) return;
+  for (const { name } of rows) {
+    forget(fyo, name);
+    await fyo.db.updateOneWay(TABLE, name, 'decidedAt', {
+      decidedAt: now.toISOString(),
+      status: 'discarded',
+    });
+  }
+  await recordApproverAction(fyo, {
+    action: 'passkey_change_discarded',
+    approverId: String(body.approverId ?? OWNERS_PASSKEY),
+    approverKind: body.approverKind === 'delegate' ? 'delegate' : 'human',
+    reason,
+    detail: {
+      changes: rows.map(({ name, route, member, proposedBy }) => ({
+        change: name,
+        route,
+        member,
+        proposedBy,
+      })),
+    },
   });
 }
 

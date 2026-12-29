@@ -74,6 +74,12 @@ export type ChangeStatement = Common & {
   /** Rules only: the head they follow, and the SHA-256 of all of the new. */
   prevHash?: string | null;
   payloadHash?: string;
+  /**
+   * Issue 414 U3.2b (core-dev's D4): a request that hands out a passphrase or
+   * a long key: the SHA-256 (hex) of what the company file will keep of it,
+   * made when the device was asked. Never the secret itself.
+   */
+  secret?: string;
 };
 
 /**
@@ -125,12 +131,19 @@ export interface NextChainStatement extends Link {
   newPasskey: string;
   publicKey: string;
   algorithm: number;
+  /** Issue 414 U3.2b: what lapses with it, as for a revoke. */
+  lapses?: string[];
 }
 
 /** An owner's passkey that counts ends another one, or itself. */
 export interface RevokedPasskeyStatement extends Link {
   v: 'passkey-revoked-1';
   revoked: string;
+  /**
+   * Issue 414 U3.2b: the approvals that lapse with it (peopleLapse.ts), as the
+   * device was shown them. Another list when it is made: refused.
+   */
+  lapses?: string[];
 }
 
 /**

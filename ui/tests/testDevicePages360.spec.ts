@@ -884,6 +884,61 @@ test('414 device: whose new passphrase it is, before and after', async (t) => {
   t.end();
 });
 
+test('414 U3.2b device: what a new passphrase lapses, by its documents, before the press (339177b3’s m8, V)', async (t) => {
+  const route = 'POST /api/users/APC-000007/passphrase';
+  const una = { id: 'APC-000007', kind: 'approver', name: 'Una Sample' };
+  const documents = {
+    'APR-0001': { schemaName: 'JournalEntry', name: 'JV-1001' },
+  };
+  for (const [lapses, docs, said] of [
+    [['APR-0001'], documents, 'Journal entry JV-1001 (APR-0001)'],
+    [['APR-0001'], undefined, 'APR-0001'],
+  ] as const) {
+    const { page, fire } = await part(
+      CHANGE,
+      { change: { ...waits, route }, by: 'PK-1', mine: true },
+      {
+        startChange: [
+          {
+            ...shownAs({ does: null, new: { lapses } }),
+            user: una,
+            documents: docs,
+          },
+        ],
+      }
+    );
+    try {
+      await fire('change-look', 'onClick');
+      const shown = words(page, 'change-lapses');
+      t.ok(shown.includes(said), `named: ${shown.slice(0, 200)}`);
+      t.equal(
+        shown.split('APR-0001').length - 1,
+        1,
+        'V: once, not in the sentence too'
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  const { page, fire } = await part(
+    CHANGE,
+    { change: { ...waits, route }, by: 'PK-1', mine: true },
+    {
+      startChange: [
+        { ...shownAs({ does: null, new: { lapses: [] } }), user: una },
+      ],
+    }
+  );
+  await fire('change-look', 'onClick');
+  t.equal(
+    words(page, 'change-lapses'),
+    translate('en', 'device.change.lapsesNone'),
+    'nothing lapses: said so'
+  );
+  page.unmount();
+  t.end();
+});
+
 test('360 device: what a change does, when it can’t be tried', async (t) => {
   for (const [statement, id, said] of [
     [{ does: null, new: { x: 'y1' } }, 'change-shown', 'couldn’t try'],
@@ -916,13 +971,49 @@ test('360 device: what a lost one confirmed, and what a revoke does', async (t) 
     {
       device: [
         wholeState({
-          passkeys: [passkey('PK-1', { signed }), passkey('PK-2')],
+          passkeys: [
+            passkey('PK-1', {
+              signed,
+              confirms: [
+                {
+                  fullName: 'Dung Sample',
+                  approvals: ['APR-7'],
+                  documents: [{ schemaName: 'JournalEntry', name: 'JV-1007' }],
+                },
+                { fullName: 'Lan Sample', approvals: [], documents: [] },
+                // 339177b3's m12: another passkey confirms her too.
+                {
+                  fullName: 'Thu Sample',
+                  approvals: ['APR-9'],
+                  documents: [{ schemaName: 'JournalEntry', name: 'JV-1009' }],
+                  staysIn: true,
+                },
+              ],
+            }),
+            passkey('PK-2'),
+          ],
         }),
       ],
       waitingCount: [0],
     }
   );
   try {
+    // Issue 414 U3.2b (the Lead's D2): named before the revoke.
+    t.deepEqual(
+      [words(page, 'passkey-wait-again')],
+      [
+        'Revoking it makes these people wait again, unable to read or approve until you confirm them on Users with another passkey: Dung Sample and Lan Sample. If the device was lost, give them a new passphrase there instead of confirming them again: whoever has the device may know their password. What Dung Sample and Thu Sample approved that isn’t posted yet lapses, also once they are confirmed again: Journal entry JV-1007 and Journal entry JV-1009. Your agent has to ask for approval again.',
+      ],
+      'D2: whom the revoke makes wait again (m12: not Thu, whom another confirms), and what lapses, under that passkey only'
+    );
+    // 339177b3's m13: "Give this file its own passkeys" names it first.
+    const chain = words(page, 'device-chain-lapses');
+    t.ok(
+      ['Dung Sample', 'JV-1007', 'Thu Sample', 'JV-1009'].every((w) =>
+        chain.includes(w)
+      ),
+      `m13: a chain of its own names everybody first: ${chain}`
+    );
     t.equal(page.byTest('passkey-signed').length, 1, 'nothing for the other');
     t.match(
       words(page, 'passkey-signed'),
@@ -1006,6 +1097,21 @@ test('360: what waits, in words, whatever the route and the language', (t) => {
     t.deepEqual(bad, [], `${lang}: no name of Pacioli's own`);
     const said = (action: string, detail: object) =>
       actInWords(action, detail as Any, { t: tr, lang, currency: 'VND' });
+    // Issue 414 U3.2b (the Lead): whose password, and in which role.
+    const confirmed = said('people_confirmed', {
+      people: [
+        { fullName: 'Dung Sample', kind: 'approver', signIn: 'SIU-1' },
+        { fullName: 'Mai Sample', kind: 'viewer', signIn: 'SIU-2' },
+      ],
+    }).words;
+    for (const [name, role] of [
+      ['Dung Sample', 'users.role.approver'],
+      ['Mai Sample', 'users.role.viewer'],
+    ])
+      t.ok(
+        confirmed.includes(`${name} (${tr(role)})`),
+        `${lang}: the passkey is shown ${name} as ${tr(role)}: ${confirmed}`
+      );
     t.ok(
       said('set_company_time_zone', {
         ...{ from: 'Asia/Ho_Chi_Minh', fromSource: 'country' },
@@ -1178,6 +1284,111 @@ test('360 device: another’s change, or without a passkey: only discard', async
     await fire('change-discard', 'onClick');
     t.deepEqual(calls[0][1].changes, ['CHG-000001']);
     t.equal(calls[0][1].approverKind, 'human');
+    page.unmount();
+  }
+  t.end();
+});
+
+test('414 U3.2b device: after the recovery code, the lost device first (the Lead)', async (t) => {
+  const lost = passkey('PK-1', {
+    confirms: [
+      {
+        fullName: 'Lan Sample',
+        approvals: ['APR-3'],
+        documents: [{ schemaName: 'JournalEntry', name: 'JV-1003' }],
+      },
+    ],
+  });
+  const fresh = passkey('PK-2', { addedWith: 'code', deviceName: 'New phone' });
+  const { page, fire, type } = await part(
+    DEVICE,
+    {},
+    {
+      device: [
+        wholeState({ passkeys: [lost] }),
+        wholeState({ passkeys: [lost, fresh] }),
+      ],
+      waitingCount: [0],
+      startPasskeyStep: [{ ceremony: 'C1', next: 'create', options: 'x' }],
+      passkeyStep: [{ ceremony: 'C1', next: 'done' }],
+    }
+  );
+  try {
+    t.equal(page.byTest('device-after-recovery').length, 0, 'not before');
+    await type('device-name', 'New phone');
+    await type('device-code', 'ABCD-EFGH');
+    await fire('device-add-recover', 'onClick');
+    await fire('passkey-next', 'onSubmit');
+    const card = words(page, 'device-after-recovery');
+    t.ok(
+      card.startsWith('Is any old device lost?') &&
+        card.includes('Revoke the passkey for each lost device.'),
+      `right after it: ${card.slice(0, 80)}`
+    );
+    t.ok(
+      card.includes('Until you revoke it, a lost device still counts'),
+      'why'
+    );
+    t.deepEqual(
+      page.byTest('device-after-recovery-revoke').map((b) => textOf(b).trim()),
+      ['Revoke Phone PK-1'],
+      'a button for the device before it, none for the new one'
+    );
+    t.ok(
+      card.includes('Lan Sample') && card.includes('Journal entry JV-1003'),
+      'with whom it makes wait, and what lapses'
+    );
+    const all = textOf(page.root);
+    t.ok(
+      all.indexOf('Is any old device lost?') < all.indexOf('Done.') &&
+        all.indexOf('Is any old device lost?') <
+          all.indexOf(words(page, 'device-passkeys').slice(0, 20)),
+      'before anything else'
+    );
+    t.deepEqual(
+      page.byTest('device-after-recovery-keep').map((b) => textOf(b).trim()),
+      ['No old device is lost'],
+      'never “this device”, which could be the new phone (Product/UX’s S2)'
+    );
+    // 339177b3's S4: a reload doesn't take it away.
+    const reloaded = await part(
+      DEVICE,
+      {},
+      {
+        device: [wholeState({ passkeys: [lost, fresh] })],
+        waitingCount: [0],
+        startPasskeyStep: [{ ceremony: 'C2', next: 'create', options: 'x' }],
+      }
+    );
+    try {
+      t.equal(
+        reloaded.page.byTest('device-after-recovery').length,
+        1,
+        'still there after a reload'
+      );
+      t.deepEqual(
+        reloaded.page
+          .byTest('device-after-recovery-revoke')
+          .map((b) => textOf(b).trim()),
+        ['Revoke Phone PK-1'],
+        'and still signed by the new passkey, never the lost one'
+      );
+      // The mock answers the page mounted last: the press is made there.
+      await reloaded.fire('device-after-recovery-revoke', 'onClick');
+      t.deepEqual(
+        reloaded.calls.filter((c) => c[0] === 'startPasskeyStep'),
+        [['startPasskeyStep', { kind: 'revoke', by: 'PK-2', revoked: 'PK-1' }]],
+        'it revokes the old one, signed by the new one'
+      );
+      t.equal(
+        reloaded.page.byTest('device-after-recovery').length,
+        0,
+        'and goes'
+      );
+    } finally {
+      reloaded.page.unmount();
+    }
+  } finally {
     page.unmount();
   }
   t.end();

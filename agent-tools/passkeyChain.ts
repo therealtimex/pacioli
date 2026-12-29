@@ -166,6 +166,11 @@ export interface PasskeyChain {
   setAside: string[];
   /** Revoked by the row alone, or sooner by the signed action than there. */
   halfRevoked: string[];
+  /**
+   * Issue 414 U3.2b: when a signed action revoked each, by credential id (a
+   * row alone can say so too). Who was confirmed is read by these.
+   */
+  signedRevokes?: Map<string, string>;
 }
 
 const at = (iso: unknown) => (typeof iso === 'string' ? Date.parse(iso) : NaN);
@@ -614,6 +619,7 @@ export function passkeyChain(
           : !!signed !== !!r.revokedAt;
       })
       .map((r) => r.name),
+    signedRevokes: new Map(end.revokes),
   };
 }
 

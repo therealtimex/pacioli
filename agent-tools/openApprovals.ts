@@ -41,6 +41,43 @@ async function openBatch(fyo: Fyo, id: string): Promise<LapsedApproval | null> {
   return { id, kind: 'batch', schemaName: open.schemaName, name: open.name };
 }
 
+/**
+ * Issue 414 U3.2b (Product/UX): the document of each approval, so a list of
+ * what lapses names documents beside the ids; a batch by its first item and
+ * how many it has.
+ */
+export async function documentsOfApprovals(
+  fyo: Fyo,
+  ids: string[]
+): Promise<
+  Record<string, { schemaName: string; name: string; items?: number }>
+> {
+  const out: Record<
+    string,
+    { schemaName: string; name: string; items?: number }
+  > = {};
+  const singles = ids.filter((id) => !id.startsWith('APB-'));
+  if (singles.length)
+    for (const a of (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+      fields: ['name', 'referenceType', 'referenceName'],
+      filters: { name: ['in', singles] },
+    })) as Record<string, unknown>[])
+      out[String(a.name)] = {
+        schemaName: String(a.referenceType),
+        name: String(a.referenceName),
+      };
+  for (const id of ids.filter((i) => i.startsWith('APB-'))) {
+    const items = await getBatchItems(fyo, id);
+    if (items[0])
+      out[id] = {
+        schemaName: items[0].schemaName,
+        name: items[0].name,
+        items: items.length,
+      };
+  }
+  return out;
+}
+
 const SINGLE = ['name', 'referenceType', 'referenceName', 'consumedAt'];
 const approved = async (
   fyo: Fyo,

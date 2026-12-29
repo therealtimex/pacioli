@@ -124,8 +124,10 @@ export default language({
     'signin.password.askOwner':
       'Forgot your password? Ask the owner for a new temporary passphrase.',
     'signin.first.title': 'Welcome, {name}',
+    'myPassword.passkeysAgain':
+      'Passkeys are on in this company: after you change your password, the owner confirms you with their passkey again. Until then you can neither read nor approve.',
     'signin.first.passkeys':
-      'Passkeys are on in this company, and this version of Pacioli can’t confirm an approver’s password yet: after you choose one you will wait, and can neither read nor approve. You can choose it now for later. To approve sooner, ask the owner for a long key.',
+      'Passkeys are on in this company: after you choose your password, the owner confirms you with their passkey. Until then you can neither read nor approve.',
     'signin.first.what':
       'The passphrase fits. Now choose your own password: only you will know it, and the passphrase stops working.',
     'signin.first.save': 'Save it and sign in',
@@ -142,8 +144,9 @@ export default language({
     'device.change.whoseNone':
       'Whose: {id}. Pacioli finds nobody with this number now: don’t confirm.',
     'device.change.passphraseFor': 'For: {name} ({id})',
-    'passkeys.what.user': 'A new viewer with a password',
-    'passkeys.what.passphrase': 'A new temporary passphrase for a viewer',
+    'passkeys.what.user': 'A new person with a password',
+    'passkeys.what.passphrase': 'A new temporary passphrase for a person',
+    'passkeys.what.confirmPerson': 'An approver confirmed for password sign-in',
     'users.list': 'People with a password',
     'users.count.one': '{count} person',
     'users.count.other': '{count} people',
@@ -162,6 +165,8 @@ export default language({
     'users.roleHelp.approver':
       'Decides, posts and drafts under their own name. Signs in with a password; you confirm their first sign-in.',
     'users.add.title': 'Add a person',
+    'users.add.approverPasskeys':
+      'Passkeys are on: making them waits for your device. After they choose their own password, your passkey confirms them: “Confirm with your passkey” on their row. Until then they neither read nor approve. Rather a long key of their own, as before?',
     'users.add.approver':
       'They approve at this computer until they have a passkey or a long key: the phone’s approval address takes no password yet. After their first sign-in you check the number on their screen. Rather a long key of their own, as before?',
     'users.add.toApprover':
@@ -204,9 +209,9 @@ export default language({
     'users.state.tapLate':
       'Nobody confirmed {name}’s first sign-in within 24 hours, so it has ended. Give {name} a new passphrase.',
     'users.state.waitsPasskeys':
-      'Signs in with a password: can’t read or approve while passkeys are on.',
+      'Signs in with a password: can’t read or approve until your passkey confirms them.',
     'users.passkeysNote':
-      'Passkeys are on, and this version of Pacioli can’t confirm an approver’s password yet: an approver who signs in with one can neither read nor approve. “Give a long key instead”, on their row, lets them in.',
+      'Passkeys are on: an approver who signs in with a password reads and approves only after your passkey confirms them. “Confirm with your passkey”, on their row, asks your device. If they wait because you revoked a lost device, give them a new passphrase instead of confirming them again: whoever has the device may know their password.',
     'users.state.refused':
       'You said the last sign-in wasn’t {name}, {at}: it ended, and {name} has no password now.',
     'users.state.refusedKey':
@@ -225,12 +230,20 @@ export default language({
       '{name}, a viewer, signed in again with a new password {at}.',
     'users.home.again.cashier':
       '{name}, a cashier, signed in again with a new password {at}.',
-    'users.passkeysNoPassword':
-      'Passkeys are on, and this version of Pacioli can’t confirm an approver’s password yet, so nothing was made. Give them a long key instead: the button on their row, or a new key below.',
     'users.lapses.remove.one':
       '{count} request {name} approved lapses before it posts: {ids}.',
     'users.lapses.remove.other':
       '{count} requests {name} approved lapse before they post: {ids}.',
+    'users.lapses.passphrase.one':
+      'Passkeys are on: {count} request {name} approved lapses before it posts, also once your passkey confirms them again: {ids}. Your agent has to ask for approval again.',
+    'users.lapses.passphrase.other':
+      'Passkeys are on: {count} requests {name} approved lapse before they post, also once your passkey confirms them again: {ids}. Your agent has to ask for approval again.',
+    'users.lapseList.batch':
+      '{doc} and {count} more in one batch ({id})',
+    'users.lapseList.more':
+      'and {count} more',
+    'users.lapseList.showAll':
+      'Show all {count} approvals that lapse',
     'users.lapses.end-old-key.one':
       '{count} request {name} approved with the old key lapses before it posts: {ids}.',
     'users.lapses.end-old-key.other':
@@ -272,6 +285,12 @@ export default language({
     'users.do.make-new': 'Make a new one',
     'users.do.reset': 'Forgot the password',
     'users.do.end-old-key': 'End the old key',
+    'users.do.passkey-confirm':
+      'Confirm with your passkey',
+    'users.done.passkey-confirm':
+      '{name} can read and approve now: your passkey confirmed them.',
+    'users.reason.passkey-confirm':
+      'Confirmed with the owner’s passkey',
     'users.do.confirm': 'Seen',
     'users.do.remove': 'Remove',
     'users.ask.passphrase.title': 'A new passphrase for {name}?',
@@ -280,7 +299,7 @@ export default language({
     'users.ask.passphrase.what':
       'The password that {name} has now ends, and so does every browser signed in with it. You see the new passphrase once.',
     'users.ask.passphrase.keeps':
-      'What {name} approved and hasn’t posted is kept, and so are the approvals that wait for {name}: a forgotten password makes nothing lapse.',
+      'What {name} approved and hasn’t posted is kept, and so are the approvals that wait for {name}: a forgotten password makes nothing lapse. If somebody else may know the password, end {name}’s browsers first.',
     'users.ask.passphrase.yes': 'Make the passphrase',
     'users.ask.make-new.title': 'Make {name} a new sign-in?',
     'users.ask.make-new.what':
@@ -367,7 +386,7 @@ export default language({
     'waitOwner.passkeys.title':
       'Signed in, {name}, but you can’t go on yet',
     'waitOwner.passkeys.what':
-      'Passkeys are on in this company, and this version of Pacioli can’t yet confirm an approver who signs in with a password. Nothing opens here with it. Ask {owner} for a long key of your own: with it you read and approve as before.',
+      'Passkeys are on in this company: before you read or approve, {owner} confirms you with their passkey. Nothing opens here until then. Ask {owner} to press “Confirm with your passkey” on Users.',
     'waitOwner.offline':
       'Pacioli can’t be reached just now. This page tries again by itself.',
     'waitOwner.ended':
@@ -504,10 +523,20 @@ export default language({
       'This batch cannot post: the browser it was approved in was signed out by the owner.',
     'lapsed.browser':
       '{document} was approved in a signed-in browser that was ended before it posted ({at}). It posts nothing. If the approval was right, ask for it again and decide the new request.',
+    'lapsed.confirmation':
+      'Before {document} posted ({at}), the owner revoked the passkey that had confirmed its approver, or gave the approver a new passphrase. Confirming the approver again doesn’t restore this approval: if it was right, ask for a new approval and decide the new request.',
+    'lapsed.confirmationBatchTitle':
+      'This batch approval has lapsed and cannot post',
+    'lapsed.confirmationTitle':
+      'This approval has lapsed and cannot post',
     'own.requestAgainBrowser':
       'Drafted here and approved, but the owner ended the browser it was approved in. Ask for approval again; the new request needs a new decision.',
+    'own.requestAgainConfirmation':
+      'This approval has lapsed: the owner revoked the passkey that had confirmed its approver, or gave the approver a new passphrase. Confirming them again doesn’t restore it. Ask for a new approval; the new request needs a new decision.',
     'till.session.why.browser':
       'The session’s batch can’t post as it is: the owner ended the browser it was approved in.',
+    'till.session.why.confirmation':
+      'The session’s batch approval has lapsed and cannot post: the owner revoked the passkey that had confirmed its approver, or gave the approver a new passphrase. Confirming them again doesn’t restore it.',
     'agentAccess.reason.cashier_key':
       'Your agent sent a cashier’s sign-in at {at}. Pacioli refused it here, but whoever holds that key can sell at the till as that cashier. Look in your agent’s settings whose it is and take it out. On the Users page, press “Forgot the password” for them: that ends their password and every browser. If they still have a long key, press “End the old key” or “Remove”. Then give your agent its agent key.',
     'agentAccess.short.cashier_key':
@@ -664,6 +693,8 @@ export default language({
     'lapsed.refusedOther': '{at}, {document}: the server refused it.',
     'lapsed.short.browser':
       'Lapsed: the browser it was approved in was signed out before it posted. Ask for approval again',
+    'lapsed.short.confirmation':
+      'Lapsed: the passkey that had confirmed its approver was revoked, or the approver got a new passphrase. Ask for a new approval',
     'lapsed.short.key':
       'Lapsed: the key it was approved with was ended before it posted. Ask for approval again',
     'lapsed.short.oldVersion':
@@ -2208,7 +2239,7 @@ export default language({
     'approval.waitsForOwner.newPassphrase':
       'Approved by {approver}, who has a new passphrase from the owner that nobody has signed in with yet: it posts once {approver} has signed in with it and the owner has confirmed that sign-in. Settings, Users shows how {approver}’s sign-in stands, and there the owner can take this approval back.',
     'approval.waitsForOwner.peopleConfirmed':
-      'Approved by {approver}, who signs in with a password while passkeys are on, which this version of Pacioli can’t confirm: as it is, it posts nothing. To have it decided again, the owner ends {approver}’s browser on Users, or takes it back there if it signed out: then it lapses, and can be asked for again.',
+      'Approved by {approver}, who signs in with a password while passkeys are on, and the owner’s passkey hasn’t confirmed them as they are now: it posts nothing yet. It has not lapsed: it can be considered for posting after the owner presses “Confirm with your passkey” on {approver}’s row on Users and confirms on their device; the other posting checks still apply. If it shouldn’t post, the owner ends {approver}’s browser there, or takes it back if it signed out: then it lapses, and can be asked for again.',
     'approval.waitsForOwner.noPassword':
       'Approved by {approver}, who has no password now: the owner said the last sign-in wasn’t them, or this is a copy of the company. It posts nothing until {approver} has a new passphrase and the owner confirms them. Settings, Users shows {approver}, and there the owner can take this approval back, to have it asked for again.',
     'approval.waitsForOwner.post':
@@ -8123,9 +8154,9 @@ export default language({
     'passkeys.do.title':
       'What passkeys stop, and what they don’t',
     'passkeys.passwordApprovers.one':
-      '{names} approves with a password. Once passkeys are on, this version of Pacioli can’t confirm that: their browser waits, they can neither read nor approve, and what they approved posts nothing until you end that browser on Users. Give them a long key before you add the first passkey.',
+      '{names} approves with a password. Once passkeys are on, they wait, and can neither read nor approve, until your passkey confirms them on Users: “Confirm with your passkey” on their row. The same after each new password.',
     'passkeys.passwordApprovers.other':
-      '{names} approve with a password. Once passkeys are on, this version of Pacioli can’t confirm that: their browsers wait, they can neither read nor approve, and what they approved posts nothing until you end those browsers on Users. Give them long keys before you add the first passkey.',
+      '{names} approve with a password. Once passkeys are on, they wait, and can neither read nor approve, until your passkey confirms them on Users: “Confirm with your passkey” on their row. The same after each new password.',
     'passkeys.do.stops':
       'They stop an agent or a program that has your key: it can’t approve what a rule covers with a passkey, nor loosen the approval settings.',
     'passkeys.address.title':
@@ -8346,6 +8377,13 @@ export default language({
       'Signed in as {name}, {company}',
     'device.done':
       'Done.',
+    'device.recovered.title':
+      'Is any old device lost?',
+    'device.recovered.what':
+      'Revoke the passkey for each lost device. Until you revoke it, a lost device still counts: whoever has it can confirm changes, and the approvers it confirmed stay confirmed, so what they approved can still post. Revoking it makes them wait for you again, and what they approved and hasn’t posted lapses.',
+    'device.recovered.revoke':
+      'Revoke {name}',
+    'device.recovered.keep': 'No old device is lost',
     'device.requests':
       'Requests to decide',
     'device.requests.none':
@@ -8970,6 +9008,10 @@ export default language({
       'Pacioli’s action log doesn’t record this kind of change. This is what was asked for:',
     'device.change.notAsked':
       'If you didn’t ask for this yourself, don’t confirm it. Discard it, and replace your key.',
+    'device.change.lapses':
+      'If something else of theirs was approved after the button was pressed, nothing is changed: press the same button on their row on Users again. Otherwise what they approved that isn’t posted yet lapses with it, for good:',
+    'device.change.lapsesNone':
+      'Nothing they approved lapses with it.',
     'device.change.code':
       'Recovery code. A new address needs it: your passkeys don’t work there.',
     'device.change.confirm':
@@ -9002,6 +9044,12 @@ export default language({
       'Doesn’t count',
     'device.passkey.signed':
       'Changes it confirmed',
+    'device.revoke.waitAgain':
+      'Revoking it makes these people wait again, unable to read or approve until you confirm them on Users with another passkey: {names}. If the device was lost, give them a new passphrase there instead of confirming them again: whoever has the device may know their password.',
+    'device.revoke.waitAgainOnePerson':
+      'Revoking it makes {names} wait again, unable to read or approve until you confirm them on Users with another passkey. If the device was lost, give them a new passphrase there instead of confirming them again: whoever has the device may know their password.',
+    'device.revoke.waitAgainLapse':
+      'What {names} approved that isn’t posted yet lapses, also once they are confirmed again: {approvals}. Your agent has to ask for approval again.',
     'device.revoke.help':
       'Lost a device? Revoke its passkey. Approvals made with it that aren’t posted yet have to be given again. Changes that it confirmed stay: look through them, and undo the ones you don’t know.',
     'device.revoke.hereOnly':
@@ -16466,6 +16514,7 @@ export default language({
     'settings.log.action.passkeys_put_back': "Passkeys put back from the copy beside the company file",
     'settings.log.action.passkey_count_went_back': "A passkey signed out of turn: there may be a copy of it",
     'settings.log.action.passkey_change': "Change confirmed with a passkey",
+    'settings.log.action.people_confirmed': 'Approvers confirmed for password sign-in',
     'settings.log.action.passkey_change_discarded': 'Change that waited for a passkey was discarded',
     'settings.log.action.set_approval_address': "Address or certificate of the approval pages changed",
     'settings.log.action.approval_certificate_used': "First sign-in through the new certificate: the old one ended",

@@ -35,6 +35,7 @@ const signInGone = computed(
   () =>
     props.lapsed?.code === 'APPROVER_REVOKED' ||
     props.lapsed?.code === 'APPROVER_BROWSER_ENDED' ||
+    props.lapsed?.code === 'APPROVER_CONFIRMATION_ENDED' ||
     props.lapsed?.code === 'APPROVER_SIGN_IN_UNVERIFIED'
 );
 
@@ -59,6 +60,10 @@ const doc = (d: { schemaName: string; name: string }) =>
             ? batch
               ? 'lapsed.browserBatchTitle'
               : 'lapsed.browserTitle'
+            : lapsed.code === 'APPROVER_CONFIRMATION_ENDED'
+            ? batch
+              ? 'lapsed.confirmationBatchTitle'
+              : 'lapsed.confirmationTitle'
             : batch && lapsed.code === 'APPROVER_KEY_REPLACED'
             ? 'lapsed.batchKeyReplacedTitle'
             : batch
@@ -73,7 +78,8 @@ const doc = (d: { schemaName: string; name: string }) =>
     <template
       v-if="
         lapsed.code === 'APPROVER_REVOKED' ||
-        lapsed.code === 'APPROVER_BROWSER_ENDED'
+        lapsed.code === 'APPROVER_BROWSER_ENDED' ||
+        lapsed.code === 'APPROVER_CONFIRMATION_ENDED'
       "
     >
       <p data-test="lapsed-revoked">
@@ -82,6 +88,8 @@ const doc = (d: { schemaName: string; name: string }) =>
             t(
               lapsed.code === 'APPROVER_REVOKED'
                 ? 'lapsed.revoked'
+                : lapsed.code === 'APPROVER_CONFIRMATION_ENDED'
+                ? 'lapsed.confirmation'
                 : 'lapsed.browser',
               { document: doc(lapsed.discarded), at: when(lapsed.at) }
             )

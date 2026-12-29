@@ -1738,6 +1738,7 @@ export function whyAgain(
     const { code, keyReplacedAt: at } = batch.lapsed;
     if (code === 'APPROVER_REVOKED') return why('revoked');
     if (code === 'APPROVER_BROWSER_ENDED') return why('browser');
+    if (code === 'APPROVER_CONFIRMATION_ENDED') return why('confirmation');
     if (code !== 'APPROVER_SIGN_IN_UNVERIFIED') return why('discarded');
     return at ? why('signInKey', { at: when(at) }) : why('signIn');
   }

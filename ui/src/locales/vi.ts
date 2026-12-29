@@ -123,8 +123,10 @@ export default language({
     'signin.password.askOwner':
       'Quên mật khẩu? Hãy xin chủ sở hữu một cụm mật khẩu tạm mới.',
     'signin.first.title': 'Xin chào, {name}',
+    'myPassword.passkeysAgain':
+      'Công ty này đang bật passkey: sau khi bạn đổi mật khẩu, chủ sở hữu phải xác nhận lại bạn bằng passkey của họ. Cho đến lúc đó bạn chưa xem hay duyệt được.',
     'signin.first.passkeys':
-      'Công ty này đang bật passkey, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt: sau khi chọn mật khẩu, bạn sẽ phải chờ, và không đọc hay duyệt được. Bạn có thể chọn ngay để dùng sau. Muốn duyệt sớm hơn, hãy xin chủ sở hữu một mã dài.',
+      'Công ty này đang bật passkey: sau khi bạn chọn mật khẩu, chủ sở hữu sẽ xác nhận bạn bằng passkey của họ. Cho đến lúc đó bạn chưa xem hay duyệt được.',
     'signin.first.what':
       'Cụm mật khẩu đúng. Giờ hãy chọn mật khẩu của riêng bạn: chỉ bạn biết, và cụm mật khẩu tạm hết hiệu lực.',
     'signin.first.save': 'Lưu và đăng nhập',
@@ -141,8 +143,9 @@ export default language({
     'device.change.whoseNone':
       'Của ai: {id}. Pacioli không còn thấy ai có số này: đừng xác nhận.',
     'device.change.passphraseFor': 'Người nhận: {name} ({id})',
-    'passkeys.what.user': 'Người xem mới có mật khẩu',
-    'passkeys.what.passphrase': 'Cụm mật khẩu tạm mới cho người xem',
+    'passkeys.what.user': 'Người mới có mật khẩu',
+    'passkeys.what.passphrase': 'Cụm mật khẩu tạm mới cho một người',
+    'passkeys.what.confirmPerson': 'Một người duyệt được xác nhận để đăng nhập bằng mật khẩu',
     'users.list': 'Người đăng nhập bằng mật khẩu',
     'users.count.other': '{count} người',
     'users.none':
@@ -160,6 +163,8 @@ export default language({
     'users.roleHelp.approver':
       'Duyệt, ghi sổ và lập nháp dưới tên của mình. Đăng nhập bằng mật khẩu; bạn xác nhận lần đăng nhập đầu tiên của họ.',
     'users.add.title': 'Thêm người',
+    'users.add.approverPasskeys':
+      'Passkey đang bật: việc tạo người này sẽ chờ thiết bị của bạn. Sau khi họ chọn mật khẩu riêng, passkey của bạn xác nhận họ: nút “Xác nhận bằng passkey của bạn” ở dòng của họ. Cho đến lúc đó họ chưa xem hay duyệt được. Hay cấp cho họ một khóa dài riêng như trước?',
     'users.add.approver':
       'Người này duyệt tại máy tính này cho đến khi có passkey hoặc mã dài: địa chỉ duyệt trên điện thoại chưa nhận mật khẩu. Sau lần đăng nhập đầu tiên, bạn kiểm tra con số trên màn hình của họ. Bạn muốn họ có mã dài riêng như trước?',
     'users.add.toApprover':
@@ -202,9 +207,9 @@ export default language({
     'users.state.tapLate':
       'Không ai xác nhận lần đăng nhập đầu tiên của {name} trong 24 giờ, nên nó đã kết thúc. Hãy cấp cho {name} một cụm mật khẩu mới.',
     'users.state.waitsPasskeys':
-      'Đăng nhập bằng mật khẩu: không đọc hay duyệt được khi passkey đang bật.',
+      'Đăng nhập bằng mật khẩu: chưa xem hay duyệt được cho đến khi passkey của bạn xác nhận họ.',
     'users.passkeysNote':
-      'Passkey đang bật, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt: người duyệt đăng nhập bằng mật khẩu không đọc hay duyệt được. Nút “Cấp mã dài thay thế” ở dòng của họ cho họ vào.',
+      'Passkey đang bật: người duyệt đăng nhập bằng mật khẩu chỉ xem và duyệt được sau khi passkey của bạn xác nhận họ. Nút “Xác nhận bằng passkey của bạn” ở dòng của họ sẽ hỏi thiết bị của bạn. Nếu họ phải chờ vì bạn đã thu hồi một thiết bị bị mất, hãy cấp cho họ cụm mật khẩu tạm mới thay vì xác nhận lại: người giữ thiết bị có thể biết mật khẩu của họ.',
     'users.state.refused':
       'Bạn đã nói lần đăng nhập gần nhất không phải là {name}, {at}: nó đã kết thúc, và {name} hiện không có mật khẩu.',
     'users.state.refusedKey':
@@ -223,10 +228,16 @@ export default language({
       '{name}, người xem, đã đăng nhập lại bằng mật khẩu mới {at}.',
     'users.home.again.cashier':
       '{name}, thu ngân, đã đăng nhập lại bằng mật khẩu mới {at}.',
-    'users.passkeysNoPassword':
-      'Passkey đang bật, và phiên bản Pacioli này chưa xác nhận được mật khẩu của người duyệt, nên chưa tạo gì. Hãy cấp cho họ một mã dài: nút trên dòng của họ, hoặc một mã mới bên dưới.',
     'users.lapses.remove.other':
       '{count} yêu cầu {name} đã duyệt sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
+    'users.lapses.passphrase.other':
+      'Passkey đang bật: {count} yêu cầu {name} đã duyệt sẽ hết hiệu lực trước khi ghi sổ, kể cả khi passkey của bạn xác nhận lại họ: {ids}. Agent của bạn phải xin duyệt lại.',
+    'users.lapseList.batch':
+      '{doc} và {count} chứng từ khác trong cùng một lô ({id})',
+    'users.lapseList.more':
+      'và {count} mục khác',
+    'users.lapseList.showAll':
+      'Xem tất cả {count} phê duyệt sẽ hết hiệu lực',
     'users.lapses.end-old-key.other':
       '{count} yêu cầu {name} đã duyệt bằng mã cũ sẽ hết hiệu lực trước khi ghi sổ: {ids}.',
     'users.lapses.end.other':
@@ -262,6 +273,12 @@ export default language({
     'users.do.make-new': 'Tạo cái mới',
     'users.do.reset': 'Quên mật khẩu',
     'users.do.end-old-key': 'Kết thúc mã cũ',
+    'users.do.passkey-confirm':
+      'Xác nhận bằng passkey của bạn',
+    'users.done.passkey-confirm':
+      '{name} giờ đã xem và duyệt được: passkey của bạn đã xác nhận họ.',
+    'users.reason.passkey-confirm':
+      'Chủ sở hữu xác nhận bằng passkey',
     'users.do.confirm': 'Đã xem',
     'users.do.remove': 'Xóa quyền',
     'users.ask.passphrase.title': 'Cụm mật khẩu tạm mới cho {name}?',
@@ -270,7 +287,7 @@ export default language({
     'users.ask.passphrase.what':
       'Mật khẩu hiện tại của {name} kết thúc, và mọi trình duyệt đăng nhập bằng nó cũng vậy. Bạn thấy cụm mới một lần.',
     'users.ask.passphrase.keeps':
-      'Những gì {name} đã duyệt mà chưa ghi sổ vẫn được giữ, các yêu cầu duyệt đang chờ {name} cũng vậy: quên mật khẩu không làm gì hết hiệu lực.',
+      'Những gì {name} đã duyệt mà chưa ghi sổ vẫn được giữ, các yêu cầu duyệt đang chờ {name} cũng vậy: quên mật khẩu không làm gì hết hiệu lực. Nếu người khác có thể biết mật khẩu, hãy kết thúc các trình duyệt của {name} trước.',
     'users.ask.passphrase.yes': 'Tạo cụm mật khẩu',
     'users.ask.make-new.title': 'Tạo cách đăng nhập mới cho {name}?',
     'users.ask.make-new.what':
@@ -356,7 +373,7 @@ export default language({
     'waitOwner.passkeys.title':
       'Đã đăng nhập, {name}, nhưng bạn chưa thể tiếp tục',
     'waitOwner.passkeys.what':
-      'Công ty này đang bật passkey, và phiên bản Pacioli này chưa xác nhận được người duyệt đăng nhập bằng mật khẩu. Ở đây không mở được gì bằng nó. Hãy xin {owner} một mã dài của riêng bạn: với nó bạn xem và duyệt như trước.',
+      'Công ty này đang bật passkey: trước khi bạn xem hay duyệt, {owner} xác nhận bạn bằng passkey của họ. Cho đến lúc đó không mở được gì ở đây. Hãy nhờ {owner} bấm “Xác nhận bằng passkey của bạn” ở trang Người dùng.',
     'waitOwner.offline':
       'Hiện không kết nối được với Pacioli. Trang này sẽ tự thử lại.',
     'waitOwner.ended':
@@ -471,10 +488,20 @@ export default language({
       'Lô này không thể ghi sổ: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt nó.',
     'lapsed.browser':
       '{document} được duyệt trong một trình duyệt đang đăng nhập đã bị kết thúc trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Nếu phê duyệt đó là đúng, hãy yêu cầu duyệt lại và quyết định yêu cầu mới.',
+    'lapsed.confirmation':
+      'Trước khi {document} được ghi sổ ({at}), chủ sở hữu đã thu hồi passkey từng xác nhận người duyệt, hoặc đã cấp cho người duyệt cụm mật khẩu tạm mới. Xác nhận lại người duyệt không khôi phục phê duyệt này: nếu phê duyệt đó là đúng, hãy yêu cầu một phê duyệt mới và quyết định yêu cầu mới.',
+    'lapsed.confirmationBatchTitle':
+      'Phê duyệt lô này đã hết hiệu lực và không thể ghi sổ',
+    'lapsed.confirmationTitle':
+      'Phê duyệt này đã hết hiệu lực và không thể ghi sổ',
     'own.requestAgainBrowser':
       'Được soạn tại đây và đã duyệt, nhưng chủ sở hữu đã kết thúc trình duyệt dùng để duyệt. Hãy xin duyệt lại; yêu cầu mới cần một quyết định mới.',
+    'own.requestAgainConfirmation':
+      'Phê duyệt này đã hết hiệu lực: chủ sở hữu đã thu hồi passkey từng xác nhận người duyệt, hoặc đã cấp cho người duyệt cụm mật khẩu tạm mới. Xác nhận lại họ không khôi phục được. Hãy yêu cầu một phê duyệt mới; yêu cầu mới cần một quyết định mới.',
     'till.session.why.browser':
       'Lô của ca này không thể ghi sổ như hiện tại: chủ sở hữu đã kết thúc trình duyệt dùng để duyệt lô.',
+    'till.session.why.confirmation':
+      'Phê duyệt lô của ca này đã hết hiệu lực và không thể ghi sổ: chủ sở hữu đã thu hồi passkey từng xác nhận người duyệt, hoặc đã cấp cho người duyệt cụm mật khẩu tạm mới. Xác nhận lại họ không khôi phục được.',
     'agentAccess.reason.cashier_key':
       'Agent của bạn đã gửi thông tin đăng nhập của một thu ngân lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ khóa đó vẫn có thể bán hàng tại quầy với tên thu ngân ấy. Hãy xem trong cài đặt của agent đó là khóa của ai và gỡ ra. Tại trang Người dùng, hãy bấm “Quên mật khẩu” cho họ: việc này kết thúc mật khẩu và mọi trình duyệt của họ. Nếu họ vẫn còn mã dài, hãy bấm “Kết thúc mã cũ” hoặc “Xóa quyền”. Sau đó hãy đưa cho agent mã agent của nó.',
     'agentAccess.short.cashier_key':
@@ -634,6 +661,8 @@ export default language({
     'lapsed.refusedOther': '{at}, {document}: máy chủ đã từ chối.',
     'lapsed.short.browser':
       'Hết hiệu lực: trình duyệt đã duyệt bị đăng xuất trước khi ghi sổ. Hãy yêu cầu duyệt lại',
+    'lapsed.short.confirmation':
+      'Hết hiệu lực: passkey từng xác nhận người duyệt đã bị thu hồi, hoặc người duyệt được cấp cụm mật khẩu tạm mới. Hãy yêu cầu một phê duyệt mới',
     'lapsed.short.key':
       'Hết hiệu lực: khoá dùng để duyệt đã bị kết thúc trước khi ghi sổ. Hãy yêu cầu duyệt lại',
     'lapsed.short.oldVersion':
@@ -2127,7 +2156,7 @@ export default language({
     'approval.waitsForOwner.newPassphrase':
       'Được duyệt bởi {approver}, người có cụm mật khẩu tạm mới do chủ sở hữu cấp mà chưa ai dùng để đăng nhập: sẽ ghi sổ khi {approver} đã đăng nhập bằng nó và chủ sở hữu đã xác nhận lần đăng nhập đó. Trang Cài đặt, Người dùng cho biết tình trạng đăng nhập của {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này.',
     'approval.waitsForOwner.peopleConfirmed':
-      'Được duyệt bởi {approver}, người đăng nhập bằng mật khẩu khi passkey đang bật, điều mà phiên bản Pacioli này chưa xác nhận được: như hiện tại, nó không ghi sổ gì. Để được quyết định lại, chủ sở hữu kết thúc trình duyệt của {approver} ở trang Người dùng, hoặc thu hồi ở đó nếu trình duyệt đã đăng xuất: khi đó nó hết hiệu lực, và có thể yêu cầu duyệt lại.',
+      'Được duyệt bởi {approver}, người đăng nhập bằng mật khẩu khi passkey đang bật, và passkey của chủ sở hữu chưa xác nhận họ như hiện tại: nó chưa ghi sổ. Nó chưa hết hiệu lực: nó có thể được xem xét ghi sổ sau khi chủ sở hữu bấm “Xác nhận bằng passkey của bạn” ở dòng của {approver} trên trang Người dùng và xác nhận trên thiết bị của mình; các kiểm tra ghi sổ khác vẫn áp dụng. Nếu không nên ghi sổ, chủ sở hữu kết thúc trình duyệt của {approver} ở đó, hoặc thu hồi nếu trình duyệt đã đăng xuất: khi đó nó hết hiệu lực, và có thể yêu cầu duyệt lại.',
     'approval.waitsForOwner.noPassword':
       'Được duyệt bởi {approver}, người hiện không có mật khẩu: chủ sở hữu đã nói lần đăng nhập gần nhất không phải là họ, hoặc đây là bản sao của công ty. Không ghi sổ gì cho đến khi {approver} có cụm mật khẩu tạm mới và chủ sở hữu xác nhận họ. Trang Cài đặt, Người dùng có {approver}, và ở đó chủ sở hữu có thể thu hồi phê duyệt này để yêu cầu lại.',
     'approval.waitsForOwner.post':
@@ -7947,7 +7976,7 @@ export default language({
     'passkeys.do.title':
       'Passkey chặn được gì và không chặn được gì',
     'passkeys.passwordApprovers.other':
-      '{names} duyệt bằng mật khẩu. Khi passkey đã bật, phiên bản Pacioli này chưa xác nhận được điều đó: trình duyệt của họ phải chờ, họ không xem cũng không duyệt được, và những gì họ đã duyệt không ghi sổ cho đến khi bạn kết thúc trình duyệt đó ở trang Người dùng. Hãy cấp cho họ mã dài trước khi bạn thêm passkey đầu tiên.',
+      '{names} duyệt bằng mật khẩu. Khi passkey đã bật, họ phải chờ, không xem cũng không duyệt được, cho đến khi passkey của bạn xác nhận họ ở trang Người dùng: “Xác nhận bằng passkey của bạn” ở dòng của họ. Sau mỗi lần đổi mật khẩu cũng vậy.',
     'passkeys.do.stops':
       'Passkey chặn agent hoặc chương trình có khóa của bạn: nó không phê duyệt được những gì quy tắc yêu cầu passkey, cũng không nới lỏng được thiết lập phê duyệt.',
     'passkeys.address.title':
@@ -8166,6 +8195,13 @@ export default language({
       'Đăng nhập với tên {name}, {company}',
     'device.done':
       'Đã xong.',
+    'device.recovered.title':
+      'Có thiết bị cũ nào bị mất không?',
+    'device.recovered.what':
+      'Hãy thu hồi passkey của từng thiết bị bị mất. Cho đến khi bạn thu hồi, thiết bị bị mất vẫn có hiệu lực: ai giữ nó có thể xác nhận các thay đổi, và những người duyệt mà nó đã xác nhận vẫn được xác nhận, nên những gì họ đã duyệt vẫn có thể được ghi sổ. Thu hồi nó sẽ khiến họ phải chờ bạn xác nhận lại, và những gì họ đã duyệt mà chưa ghi sổ sẽ mất hiệu lực.',
+    'device.recovered.revoke':
+      'Thu hồi {name}',
+    'device.recovered.keep': 'Không có thiết bị cũ nào bị mất',
     'device.requests':
       'Yêu cầu cần quyết định',
     'device.requests.none':
@@ -8790,6 +8826,10 @@ export default language({
       'Nhật ký của Pacioli không ghi loại thay đổi này. Đây là điều được yêu cầu:',
     'device.change.notAsked':
       'Nếu bạn không tự yêu cầu việc này, đừng xác nhận. Hãy bỏ nó và thay khóa của bạn.',
+    'device.change.lapses':
+      'Nếu họ duyệt thêm mục khác sau khi nút được bấm, sẽ không có gì thay đổi: hãy bấm lại nút đó ở dòng của họ trên trang Người dùng. Nếu không, những gì họ đã duyệt mà chưa ghi sổ sẽ hết hiệu lực vĩnh viễn cùng với thay đổi này:',
+    'device.change.lapsesNone':
+      'Không có gì họ đã duyệt bị hết hiệu lực cùng với thay đổi này.',
     'device.change.code':
       'Mã khôi phục. Địa chỉ mới cần mã này: passkey của bạn không dùng được ở đó.',
     'device.change.confirm':
@@ -8822,6 +8862,12 @@ export default language({
       'Không có giá trị',
     'device.passkey.signed':
       'Các thay đổi đã xác nhận bằng passkey này',
+    'device.revoke.waitAgain':
+      'Thu hồi passkey này sẽ khiến những người sau phải chờ lại, chưa xem hay duyệt được cho đến khi bạn xác nhận họ ở trang Người dùng bằng một passkey khác: {names}. Nếu thiết bị bị mất, hãy cấp cho họ cụm mật khẩu tạm mới ở đó thay vì xác nhận lại: người giữ thiết bị có thể biết mật khẩu của họ.',
+    'device.revoke.waitAgainOnePerson':
+      'Thu hồi passkey này sẽ khiến {names} phải chờ lại, chưa xem hay duyệt được cho đến khi bạn xác nhận họ ở trang Người dùng bằng một passkey khác. Nếu thiết bị bị mất, hãy cấp cho họ cụm mật khẩu tạm mới ở đó thay vì xác nhận lại: người giữ thiết bị có thể biết mật khẩu của họ.',
+    'device.revoke.waitAgainLapse':
+      'Những gì {names} đã duyệt mà chưa ghi sổ sẽ mất hiệu lực, kể cả sau khi được xác nhận lại: {approvals}. Agent của bạn phải xin duyệt lại.',
     'device.revoke.help':
       'Bị mất thiết bị? Hãy thu hồi passkey của nó. Những phê duyệt bằng passkey đó mà chưa ghi sổ thì phải phê duyệt lại. Những thay đổi đã xác nhận bằng nó vẫn giữ nguyên: hãy xem lại và hoàn tác những thay đổi bạn không biết.',
     'device.revoke.hereOnly':
@@ -16151,6 +16197,7 @@ export default language({
     'settings.log.action.passkeys_put_back': "Đã khôi phục passkey từ bản sao bên cạnh tệp công ty",
     'settings.log.action.passkey_count_went_back': "Một passkey ký sai thứ tự: có thể có một bản sao của nó",
     'settings.log.action.passkey_change': "Đã xác nhận thay đổi bằng passkey",
+    'settings.log.action.people_confirmed': 'Người duyệt được xác nhận để đăng nhập bằng mật khẩu',
     'settings.log.action.passkey_change_discarded': 'Đã bỏ một thay đổi đang chờ passkey',
     'settings.log.action.set_approval_address': "Đã thay đổi địa chỉ hoặc chứng chỉ của trang phê duyệt",
     'settings.log.action.approval_certificate_used': "Lần đăng nhập đầu tiên qua chứng chỉ mới: chứng chỉ cũ đã hết hiệu lực",

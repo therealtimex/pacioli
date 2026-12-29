@@ -66,9 +66,20 @@ export const APPROVED_WITHOUT_BROWSER = 'APPROVED_WITHOUT_BROWSER';
 export const WITHOUT_BROWSER_WORDS =
   'it was approved in version 0.4.76 or 0.4.77 of Pacioli by somebody who signs in only with a password, without a browser the owner confirmed (APPROVED_WITHOUT_BROWSER)';
 
+/**
+ * Issue 414 U3.2b (the Lead, 29 Dec): with passkeys on, the owner's passkey
+ * that confirmed the approver's password stands behind it no more: revoked,
+ * the passkeys started anew, or the owner gave them a new passphrase. For
+ * good: a new confirmation doesn't bring it back (agent-tools/peopleLapse.ts).
+ */
+export const APPROVER_CONFIRMATION_ENDED = 'APPROVER_CONFIRMATION_ENDED';
+export const CONFIRMATION_ENDED_WORDS =
+  "the owner's passkey that confirmed the approver's password stood behind it no more before it posted: revoked, the passkeys started anew, or the owner gave them a new passphrase (APPROVER_CONFIRMATION_ENDED)";
+
 /** The way in that something was approved by, ended by the owner: in words. */
 const WAY_ENDED: Record<string, string> = {
   [APPROVER_BROWSER_ENDED]: BROWSER_ENDED_WORDS,
+  [APPROVER_CONFIRMATION_ENDED]: CONFIRMATION_ENDED_WORDS,
   [APPROVER_KEY_ENDED]: KEY_ENDED_WORDS,
   [APPROVED_WITHOUT_BROWSER]: WITHOUT_BROWSER_WORDS,
 };
@@ -317,8 +328,6 @@ export const waitsWords = ({
   // 339177b3's S4 of U3.1: a new passphrase nobody has used yet.
   if (why === 'tap' && unused)
     return `it was approved by ${who}, who has a new passphrase from the owner that nobody has signed in with yet (${APPROVAL_WAITS}). It hasn't lapsed: it posts once ${who} has signed in with it and the owner has confirmed that sign-in. Tell the owner once that Settings, Users shows how ${who}'s sign-in stands, and that the approval can be taken back there; don't ask for approval again, don't discard the draft, and never ask for, pass on or confirm a passphrase or a number on anybody's screen`;
-  // 339177b3's S2-2: with passkeys on nobody can confirm them in this version,
-  // so nothing is on Home; the way out the owner has is named instead.
   // 339177b3's V2: Home lists only one who signed in and waits; Settings,
   // Users always has the person, and the way to take it back.
   if (why === 'tap')
@@ -326,7 +335,8 @@ export const waitsWords = ({
   // S3-6: no password now (the owner's No, or a copy): no number can come.
   if (why === 'noPassword')
     return `it was approved by ${who}, who has no password now: the owner said the last sign-in wasn't them, or this is a copy of the company (${APPROVAL_WAITS}). It hasn't lapsed, and posts nothing until ${who} has a new passphrase and the owner confirms them. Tell the owner once that Settings, Users shows ${who}, and that taking the approval back there lets it be asked for again; don't discard the draft`;
-  return `it was approved by ${who}, who signs in with a password while passkeys are on, which this version of Pacioli can't confirm (${APPROVAL_WAITS}): as it is, it posts nothing. Tell the owner once: on Settings, Users, ending ${who}'s browser there, or taking it back if it signed out, lapses this approval; then ask for approval again, for the owner or another approver to decide. Don't discard the draft`;
+  // Issue 414 U3.2b: with passkeys on, the owner's passkey confirms them.
+  return `it was approved by ${who}, who signs in with a password that the owner's passkey hasn't confirmed as it is now (${APPROVAL_WAITS}). It has not lapsed. It can be considered for posting after the owner confirms ${who} with their passkey on Settings, Users ("Confirm with your passkey" on ${who}'s row); the other posting checks still apply. Tell the owner once. If it shouldn't post, the owner ends ${who}'s browser there, or takes it back if it signed out. Don't ask for approval again, and don't discard the draft`;
 };
 
 export type Lapse = Pick<

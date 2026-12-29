@@ -23,6 +23,7 @@ import {
   openApprovalsByBrowser,
   openApprovalsOf,
 } from '../agent-tools/openApprovals';
+import type { LapsedApproval } from '../agent-tools/openApprovals';
 import { AgentToolError } from '../agent-tools/errors';
 import {
   hashPassword,
@@ -71,7 +72,6 @@ import {
   USER_CONFIRM,
   UserRow,
   userRows,
-  refuseApproverPassword,
   Waiting,
   waitingOf,
 } from '../agent-tools/signInUsers';
@@ -83,6 +83,13 @@ import {
 } from './credentials';
 import { ownerName } from './lastRead';
 import { loadPeople, userNamed, usersOf } from './userNames';
+import {
+  ConfirmedPerson,
+  PEOPLE_CONFIRMED,
+} from '../agent-tools/peopleConfirmed';
+import { passkeyMode } from '../agent-tools/approvalRules';
+import { lapseAll, openOf, sameAsNamed } from '../agent-tools/peopleLapse';
+import type { KeptSecret } from '../agent-tools/keptSecrets';
 import {
   busyTold,
   digestsOf,
@@ -181,8 +188,12 @@ interface Ready {
   passphrase: string;
   secretHash: string;
 }
-/** Hashed before the transaction; nobody but the answer has the passphrase. */
-async function readyPassphrase(fyo: Fyo): Promise<Ready> {
+/**
+ * Hashed before the transaction; nobody but the answer has the passphrase.
+ * Issue 414 U3.2b (core-dev's D4): with passkeys on it was made when the
+ * owner's device was asked (`passphraseAhead`), and the passkey signed for it.
+ */
+async function readyPassphrase(fyo: Fyo, kept?: KeptSecret): Promise<Ready> {
   await loadPeople(fyo);
   refuseInCopy(fyo);
   const key = ownerKey(fyo)?.token;
@@ -191,12 +202,37 @@ async function readyPassphrase(fyo: Fyo): Promise<Ready> {
       'APPROVER_SURFACE_DISABLED',
       'Without an approver key nobody can sign in with a password.'
     );
+  if (kept) {
+    // Hashed with the approver key of then: a new key since opens nothing.
+    if (!kept.row || kept.keyed !== sha256(key))
+      throw new AgentToolError(
+        'CONFLICT',
+        "The approver key changed since this was confirmed, so the passphrase wouldn't open anything. Discard the change and ask again."
+      );
+    return {
+      key,
+      user: kept.row,
+      passphrase: kept.secret,
+      secretHash: kept.stored,
+    };
+  }
   const user = newId('USR');
   const passphrase = makePassphrase();
   const secretHash = await busyTold(
     hashPassword(key, user, passphraseOf(passphrase))
   );
   return { key, user, passphrase, secretHash };
+}
+
+/** core-dev's D4: a passphrase made when the owner's device is asked. */
+export async function passphraseAhead(fyo: Fyo): Promise<KeptSecret> {
+  const { key, user, passphrase, secretHash } = await readyPassphrase(fyo);
+  return {
+    secret: passphrase,
+    stored: secretHash,
+    row: user,
+    keyed: sha256(key),
+  };
 }
 
 /** The account that waits for its first sign-in, in this transaction. */
@@ -296,14 +332,15 @@ export interface MadeUser {
 export async function makeUser(
   fyo: Fyo,
   input: { kind: unknown; fullName: unknown; replaces?: unknown },
-  who: ApproverAct
+  who: ApproverAct,
+  /** Issue 414 U3.2b: what the owner's passkey signed for. */
+  kept?: KeptSecret
 ): Promise<MadeUser> {
   const { kind } = input;
   if (kind !== 'approver' && kind !== 'viewer' && kind !== 'cashier')
     throw refusedField('kind', 'approver, viewer or cashier');
   const name = personName(input.fullName, 'fullName');
-  if (kind === 'approver') await refuseApproverPassword(fyo, name);
-  const ready = await readyPassphrase(fyo);
+  const ready = await readyPassphrase(fyo, kept);
   const replaces =
     input.replaces === undefined ? undefined : String(input.replaces);
   // The till's own check says 400 only on its own route; here it would be 500.
@@ -398,6 +435,28 @@ function personHere(fyo: Fyo, key: string, id: string): Person {
 }
 
 /**
+ * Issue 414 U3.2b (the Lead, 29 Dec 19:52Z): the one list of what a new
+ * passphrase lapses, for Users, the device, the check and the act. With
+ * passkeys on, what every account of that sign-in approved and isn't carried
+ * out; with passkeys off nothing (it stays, as released).
+ */
+export async function passphraseLapses(
+  fyo: Fyo,
+  signIn: string,
+  fullName = '',
+  read?: Map<string, LapsedApproval[]>
+): Promise<(LapsedApproval & { by: string })[]> {
+  if (!(await passkeyMode(fyo))) return [];
+  return openOf(
+    fyo,
+    (await userRows(fyo))
+      .filter((u) => u.signIn === signIn)
+      .map((u) => ({ user: String(u.name), signIn, fullName })),
+    read
+  );
+}
+
+/**
  * A temporary passphrase for somebody who is here: they forgot their password,
  * closed the page too early, or had a long key. The password before it and
  * their browsers end; their long key and their till session go on.
@@ -410,18 +469,34 @@ export async function givePassphrase(
    * Issue 414 U3: somebody else had that sign-in, so what was approved there
    * lapses; a forgotten password keeps it.
    */
-  { isNotThem = false }: { isNotThem?: boolean } = {}
+  {
+    isNotThem = false,
+    kept,
+    lapses,
+  }: {
+    isNotThem?: boolean;
+    /** Issue 414 U3.2b: what the owner's passkey signed for. */
+    kept?: KeptSecret;
+    /** 339177b3's I: what the page named as lapsing, signed with the request. */
+    lapses?: unknown;
+  } = {}
 ): Promise<MadeUser> {
-  const ready = await readyPassphrase(fyo);
+  const ready = await readyPassphrase(fyo, kept);
   const { key } = ready;
   const person = personHere(fyo, key, id);
   const { kind, fullName: name } = person;
-  if (kind === 'approver') await refuseApproverPassword(fyo, name);
   // From memory: this act signs only the new row that it writes itself.
   if (!person.isSigned) throw makeNewOne(name);
   await assertFree(fyo, key, name, { without: id, others: false });
   const { users, browsers } = await openAccounts(fyo, id);
   const ended = [...idsOf(users), ...idsOf(browsers)];
+  const toLapse = await passphraseLapses(fyo, id, name);
+  // The Lead's W: what isn't named doesn't lapse, so it is refused.
+  sameAsNamed(
+    toLapse,
+    Array.isArray(lapses) ? lapses : [],
+    'press the same button on their row on Settings, Users again, and look at what it names. If it keeps happening, remove them on Users instead: that works at once.'
+  );
   const expiresAt = await ending(fyo, ended, async () => {
     await endRows(
       fyo,
@@ -429,6 +504,13 @@ export async function givePassphrase(
       { users, browsers },
       who.approverId,
       'a new passphrase'
+    );
+    const lapsed = await lapseAll(
+      fyo,
+      toLapse,
+      (by) =>
+        `approved by ${by}, who was given a new passphrase by ${who.approverId} before it posted`,
+      `human:${who.approverId}`
     );
     const made = await writeAccount(fyo, ready, id, who);
     await recordApproverAction(fyo, {
@@ -443,6 +525,7 @@ export async function givePassphrase(
         ended,
         ...made,
         ...(isNotThem ? { isNotThem: true } : {}),
+        ...(lapsed.length ? { lapsed } : {}),
       },
     });
     await atTheEnd(fyo, (saved) => {
@@ -596,6 +679,73 @@ export async function confirmApprover(
   noteUser(fyo, row);
   noteConfirmed(fyo, row);
   return { confirmedAt: at.toISOString() };
+}
+
+/**
+ * Issue 414 U3.2b: with passkeys on, the owner's passkey behind an approver
+ * who signs in with a password, as they are now. The route waits for the
+ * owner's device like every change (passkeyGuard.ts); what the device signs
+ * holds the act below, so the confirmed change is the proof
+ * (peopleConfirmed.ts). Their own new password, or a new passphrase, needs it
+ * again: the values differ.
+ */
+export async function confirmWithPasskey(
+  fyo: Fyo,
+  id: string,
+  who: ApproverAct
+): Promise<{ confirmed: string }> {
+  if (!(await passkeyMode(fyo)))
+    throw new AgentToolError(
+      'CONFLICT',
+      'Passkeys are off in this company: you confirm an approver by the number on their screen. Nothing was changed.',
+      { reason: 'passkeys_off' }
+    );
+  await loadPeople(fyo);
+  const key = ownerKey(fyo)?.token ?? '';
+  const user = (await usersOf(fyo, key)).find(
+    (u) => u.signIn === id && u.kind === 'approver'
+  );
+  if (!user) throw notFound(id);
+  const { account } = user;
+  if (account.isTemporary)
+    throw new AgentToolError(
+      'CONFLICT',
+      `${user.name} hasn't chosen their own password yet: you confirm them once they have. Nothing was changed.`,
+      { reason: 'not_chosen' }
+    );
+  const waiting = waitingOf(fyo, account);
+  if (!waiting)
+    throw new AgentToolError(
+      'CONFLICT',
+      `Your passkey already stands behind ${user.name}. Nothing was changed.`,
+      { reason: 'not_waiting' }
+    );
+  if (isTapLate(waiting))
+    throw new AgentToolError(
+      'CONFLICT',
+      `Nobody answered for ${user.name} in 24 hours, so that sign-in ended. Make a new passphrase. Nothing was changed.`,
+      { reason: 'late' }
+    );
+  await withDbTransaction(fyo, async () => {
+    const inFile = await signedUser(fyo, key, String(account.name));
+    if (inFile?.signature !== account.signature) throw makeNewOne(user.name);
+    const person: ConfirmedPerson = {
+      user: String(account.name),
+      signIn: id,
+      kind: 'approver',
+      fullName: user.name,
+      secret: sha256(String(account.secretHash)),
+      keyId: String(account.keyId),
+    };
+    await recordApproverAction(fyo, {
+      action: PEOPLE_CONFIRMED,
+      approverId: who.approverId,
+      approverKind: who.approverKind,
+      reason: who.reason,
+      detail: { people: [person] },
+    });
+  });
+  return { confirmed: id };
 }
 
 /**
@@ -930,10 +1080,12 @@ export async function listUsers(
     // on, nobody can confirm them (it waits on, and isn't late). What their
     // approvals wait for is unchanged (waitingInFile).
     const waiting =
-      inFile?.why === 'peopleConfirmed'
-        ? { ...inFile, until: null }
-        : inFile && account?.isTemporary
+      // 339177b3's ZB: a passphrase nobody used yet, or one that ran out,
+      // waits for nobody's passkey: its own words say so.
+      inFile && account?.isTemporary
         ? null
+        : inFile?.why === 'peopleConfirmed'
+        ? { ...inFile, until: null }
         : inFile;
     const theirs = allBrowsers.filter((b) => b.signIn === p.signIn);
     const firstOf = (rows: typeof allBrowsers) =>

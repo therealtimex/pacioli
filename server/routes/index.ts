@@ -30,8 +30,12 @@ import * as ui from './ui';
 import * as uiDrafts from './uiDrafts';
 import * as users from './users';
 import * as view from './view';
+import { makeSecretsWith } from '../../agent-tools/keptSecrets';
+import { secretAhead } from '../secretsAhead';
 
 export function registerRoutes(router: Router) {
+  // Issue 414 U3.2b (core-dev's D4): what a passkey signs for is made first.
+  makeSecretsWith(secretAhead);
   health.register(router);
   localApp.register(router);
   agentTools.register(router);

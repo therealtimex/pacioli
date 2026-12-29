@@ -31,6 +31,8 @@ const props = defineProps<{
   /** From the till: a cashier is meant. */
   role?: UserRole;
   hostname?: string;
+  /** U3.2b: the owner's passkey confirms an approver, not a number. */
+  passkeysOn?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'made', made: MadeUser): void;
@@ -109,7 +111,7 @@ async function add() {
       </template>
     </fieldset>
     <Notice v-if="role === 'approver'" level="note" data-test="users-approver">
-      {{ t('users.add.approver') }}
+      {{ t(passkeysOn ? 'users.add.approverPasskeys' : 'users.add.approver') }}
       <template #action>
         <Button
           size="sm"

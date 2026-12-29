@@ -280,6 +280,10 @@ const CALLERS: Record<string, string[]> = {
   finishDecision: ['server/routes/device.ts'],
   startChange: ['server/routes/device.ts'],
   finishChange: ['server/routes/device.ts'],
+  // Issue 414 U3.2b (core-dev's D4): a passphrase or key the device signs for.
+  makeSecretsWith: ['server/routes/index.ts'],
+  madeAhead: ['agent-tools/passkeyChanges.ts'],
+  passphraseAhead: ['server/secretsAhead.ts'],
   proposeChange: ['server/passkeyGuard.ts'],
   headersOfSigned: ['server/passkeyGuard.ts'],
   startCeremony: ['server/routes/device.ts'],

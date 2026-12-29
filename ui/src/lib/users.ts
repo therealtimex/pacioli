@@ -53,8 +53,8 @@ export interface UserView {
   }[];
   /**
    * Issue 414 U3: an approver who waits for the owner. `tap`: for the owner to
-   * compare the number; `peopleConfirmed`: passkeys are on, and this version
-   * can't confirm a password then. `isLate`: nobody answered within 24 hours.
+   * compare the number; `peopleConfirmed`: passkeys are on, and the owner's
+   * passkey confirms them (U3.2b). `isLate`: nobody answered within 24 hours.
    */
   waits?: {
     why: 'tap' | 'peopleConfirmed';
@@ -64,11 +64,19 @@ export interface UserView {
   /** A cashier's till session that isn't posted yet. */
   openSession: string | null;
 }
+/** Issue 414 U3.2b: each approval's document; a batch's first, and how many. */
+export type ApprovalDocuments = Record<
+  string,
+  { schemaName: string; name: string; items?: number }
+>;
 export interface UsersAnswer {
   users: UserView[];
   isCopy: boolean;
-  /** 339177b3's N3: no approver gets a password while passkeys are on. */
+  /** Passkeys are on: the owner's passkey confirms an approver's password. */
   passkeysOn?: boolean;
+  approvalDocuments?: ApprovalDocuments;
+  /** Issue 414 U3.2b: by sign-in, what a new passphrase lapses (the act's list). */
+  passphraseLapses?: Record<string, string[]>;
 }
 /** The passphrase in it is shown once, and kept nowhere. */
 /**
@@ -100,7 +108,7 @@ export type MyWait =
       company: string | null;
       owner: string | null;
     }
-  | { waits: false; name: string };
+  | { waits: false; name: string; byPasskey?: true };
 
 export interface MadeUser {
   signIn: string;
@@ -157,6 +165,7 @@ export type UserAct =
   | 'long-key'
   | 'end-old-key'
   | 'confirm'
+  | 'passkey-confirm'
   | 'remove';
 /**
  * What the owner can do with this person now, the likeliest first. `isChanged`:
@@ -171,12 +180,19 @@ export function actsFor(
     return isChanged ? ['remove', 'make-new'] : ['make-new', 'remove'];
   const isIn = u.password === 'own';
   const isApprover = u.kind === 'approver';
-  // 339177b3's N3: with passkeys on Pacioli refuses an approver a password.
-  const noPassword = isApprover && passkeysOn;
+  // Issue 414 U3.2b: with passkeys on, the owner's passkey behind them; as the
+  // server takes it, once they chose their own password, within the day.
+  const byPasskey =
+    isApprover &&
+    passkeysOn &&
+    isIn &&
+    u.waits?.why === 'peopleConfirmed' &&
+    !u.waits.isLate;
   return [
+    ...(byPasskey ? (['passkey-confirm'] as const) : []),
     // Issue 414 U3: an approver's "seen" is the owner's tap (its own page).
     ...(isIn && !u.isSeen && !isApprover ? (['confirm'] as const) : []),
-    ...(noPassword ? [] : (['passphrase'] as const)),
+    'passphrase' as const,
     // The Lead's V1: what the words say lets them in, as a button: the long
     // key in place of the password, in one step.
     ...(isApprover && !u.hasOldKey ? (['long-key'] as const) : []),

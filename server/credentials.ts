@@ -25,6 +25,7 @@ import { ModelNameEnum } from 'models/types';
 import { recordApprovalEvent } from '../agent-tools/approvalEvents';
 import { agentKeyAlways } from '../agent-tools/agentKeyAlways';
 import { LapsedApproval, openApprovalsOf } from '../agent-tools/openApprovals';
+import type { KeptSecret } from '../agent-tools/keptSecrets';
 import {
   APPROVER_TOKEN_PREFIX,
   PersonKind,
@@ -225,6 +226,8 @@ export async function makeCredential(
     fullName: unknown;
     /** Issue 365: this person's sign-in that ends with it, in one go. */
     replaces?: unknown;
+    /** Issue 414 U3.2b: the key the owner's passkey signed for. */
+    kept?: KeptSecret;
   },
   who: ApproverAct,
   /**
@@ -284,8 +287,14 @@ export async function makeCredential(
   await assertNotAUsersName(fyo, fullName, old?.id);
   const prefix =
     input.kind === 'approver' ? APPROVER_TOKEN_PREFIX : VIEWER_TOKEN_PREFIX;
-  const token = `${prefix}${randomBytes(32).toString('hex')}`;
+  const token = input.kept?.secret ?? `${prefix}${randomBytes(32).toString('hex')}`;
   const tokenDigest = personDigestHex(token);
+  // core-dev's D4: made when the device was asked, for this kind of person.
+  if (input.kept && (!token.startsWith(prefix) || tokenDigest !== input.kept.stored))
+    throw new AgentToolError(
+      'CONFLICT',
+      "What was confirmed is a key for another kind of person. Discard the change and ask again."
+    );
   const madeAt = new Date();
   let lapsed: LapsedApproval[] = [];
   const write = async () => {

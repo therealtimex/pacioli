@@ -141,6 +141,11 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/users/:id/tap-no': may(LESS),
   'POST /api/users/:id/end-old-key': may(LESS),
   'POST /api/users/:id/remove': may(LESS),
+  // Issue 414 U3.2b (the Lead, 29 Dec): the press only asks; the owner's
+  // passkey decides, on their device, and names the person and the role.
+  'POST /api/users/:id/passkey-confirm': recent(
+    'It only asks: the owner’s passkey decides, on their own device.'
+  ),
 
   'POST /api/agent-token': recent(AGENT_KEY),
   'POST /api/companies/:id/agent-token': recent(ANY_AGENT_KEY),

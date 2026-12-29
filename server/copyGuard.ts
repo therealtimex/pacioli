@@ -74,6 +74,8 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/users': refused(LETS_IN),
   'POST /api/users/:id/passphrase': refused(LETS_IN),
   'POST /api/users/:id/confirm': refused(LETS_IN),
+  // Issue 414 U3.2b: the owner's passkey behind a person's password.
+  'POST /api/users/:id/passkey-confirm': refused(LETS_IN),
   'POST /api/users/:id/tap-yes': refused(LETS_IN),
   'POST /api/users/:id/tap-no': works(TAKES_AWAY),
   'POST /api/users/:id/end-old-key': works(TAKES_AWAY),

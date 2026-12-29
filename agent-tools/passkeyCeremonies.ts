@@ -609,11 +609,14 @@ export async function startCeremony(here: Here, asked: Start): Promise<Step> {
         // Revoked by its row alone, it can still be signed for.
         if (revoked.revokedAt && !chain.halfRevoked.includes(revoked.name))
           throw refused('This passkey is revoked already.', 'REVOKED_ALREADY');
+        // Issue 414 U3.2b: the device signs for what lapses with it.
+        const { lapsesOfRevoke } = await import('./peopleLapse');
         step = await askToSign(here, c, {
           v: 'passkey-revoked-1',
           ...common(here, chain.id!, by.credentialId),
           follows: chain.head!,
           revoked: revoked.credentialId,
+          lapses: await lapsesOfRevoke(here.fyo, revoked.credentialId),
         });
       } else {
         // It wouldn't work: nobody knows which code came last.
@@ -736,12 +739,16 @@ export async function created(
   if (c.start.kind === 'chain') {
     const known = await soundChain(here.fyo);
     const by = signerOf(here, known, c.start.by);
+    // Issue 414 U3.2b (339177b3): a chain of its own confirms nobody yet, so
+    // what everybody confirmed approved lapses; the device signs for it.
+    const { lapsesOfNewChain } = await import('./peopleLapse');
     return askToSign(here, c, {
       v: 'passkey-chain-1',
       ...common(here, known.id!, by.credentialId),
       follows: known.head!,
       nextChain: c.chain,
       ...newOne(made.key),
+      lapses: await lapsesOfNewChain(here.fyo),
     });
   }
   c.check = drawNumber(here.fyo);

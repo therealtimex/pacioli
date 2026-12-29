@@ -17,6 +17,8 @@ import {
 } from '../lib/device';
 import { approverActionWords } from '../lib/approverLog';
 import { focusAfter } from '../lib/focusHeading';
+import { listNames } from '../lib/companies';
+import { documentTypeName } from '../lib/docTypes';
 import { when } from '../lib/format';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -105,6 +107,10 @@ const running = ref<{
   title: string;
   /** Whether a passkey comes of it. */
   makes: boolean;
+  /** Issue 414 U3.2b: a recovery asks next about the device that was lost. */
+  isRecovery?: boolean;
+  /** The passkeys before it: the one it makes is the one on this device. */
+  before?: string[];
   begin: () => Promise<PasskeyStep>;
 } | null>(null);
 /** Of the passkeys made or let in here, this device needs no warning. */
@@ -114,6 +120,8 @@ function start(title: string, begin: PasskeyStart) {
   running.value = {
     title: t(title),
     makes: ['first', 'add', 'recover', 'chain'].includes(begin.kind),
+    isRecovery: begin.kind === 'recover',
+    before: (state.value?.passkeys ?? []).map((p) => p.name),
     begin: () => api.startPasskeyStep(token(), begin),
   };
 }
@@ -151,6 +159,61 @@ function letIn(w: { ceremony: string; approverId: string }) {
     begin: () => api.passkeyStep(token(), w.ceremony, 'let-in', { by: by.value }),
   };
 }
+/**
+ * Issue 414 U3.2b (the Lead): right after the recovery code, before anything
+ * else. Until it is revoked, a lost device still confirms changes and people,
+ * and nothing they approved lapses.
+ */
+const RECOVERED = 'pacioli.device.recovered';
+const tab = (): Storage | null =>
+  typeof window === 'undefined' ? null : window.sessionStorage ?? null;
+/**
+ * 339177b3's S4: the card stays after a reload, until revoked or closed, and
+ * so does the new passkey it signs with, never the lost one.
+ */
+const keptBy = tab()?.getItem(RECOVERED) ?? '';
+const recovered = ref(Boolean(keptBy));
+if (keptBy) chosen.value = keptBy;
+function setRecovered(on: boolean) {
+  recovered.value = on;
+  if (on && by.value) tab()?.setItem(RECOVERED, by.value);
+  else tab()?.removeItem(RECOVERED);
+}
+/** Closed: the focus goes on to the passkeys, not to the page's body. */
+function keepAll() {
+  setRecovered(false);
+  void focusAfter('[data-test=device-passkeys] h2');
+}
+const othersAfterRecovery = computed(() =>
+  (state.value?.passkeys ?? []).filter(
+    (p) => !p.revokedAt && !p.halfRevoked && p.name !== by.value
+  )
+);
+/** Everybody a passkey of this file confirmed: a chain of its own ends it. */
+const everyoneConfirmed = computed(() => {
+  const all = new Map<
+    string,
+    {
+      fullName: string;
+      documents: { schemaName: string; name: string }[];
+    }
+  >();
+  for (const p of state.value?.passkeys ?? [])
+    for (const c of p.confirms ?? []) {
+      const had = all.get(c.fullName);
+      const docs = [...(had?.documents ?? []), ...c.documents];
+      all.set(c.fullName, {
+        fullName: c.fullName,
+        documents: docs.filter(
+          (d, i) =>
+            docs.findIndex(
+              (x) => x.schemaName === d.schemaName && x.name === d.name
+            ) === i
+        ),
+      });
+    }
+  return [...all.values()];
+});
 const putBackError = ref('');
 async function putBack() {
   putBackError.value = '';
@@ -165,10 +228,65 @@ async function putBack() {
 async function done(words: string) {
   // Closed without a word: nothing was made.
   if (words && running.value?.makes) made.value++;
+  const before = running.value?.isRecovery ? running.value.before : null;
   running.value = null;
   notice.value = words;
   await lookAgain();
-  void focusAfter('[data-test=device-notice]');
+  // Issue 414 U3.2b: after the recovery code, the new passkey signs here,
+  // never the lost one it is about to revoke.
+  const fresh = before
+    ? mine.value.filter((p) => !before.includes(p.name))
+    : [];
+  if (fresh.length) chosen.value = fresh[fresh.length - 1].name;
+  if (recovered.value) setRecovered(true);
+  void focusAfter(
+    recovered.value && othersAfterRecovery.value.length
+      ? '[data-test=device-after-recovery] h2'
+      : '[data-test=device-notice]'
+  );
+}
+
+/** Issue 414 U3.2b: the people a revoke makes wait again, and what lapses. */
+function waitAgainWords(
+  people: {
+    fullName: string;
+    documents: { schemaName: string; name: string }[];
+    staysIn?: boolean;
+  }[]
+): string {
+  const namesOf = (some: typeof people) =>
+    listNames(
+      some.map((p) => p.fullName),
+      session.lang
+    );
+  // 339177b3's H: whom another passkey confirms as they are now doesn't wait.
+  const waiting = people.filter((p) => !p.staysIn);
+  const approving = people.filter((p) => p.documents.length);
+  // core-dev's S4: by the documents, as the owner knows them.
+  const lapse = approving.flatMap((p) =>
+    p.documents.map((d) => `${documentTypeName(t, d.schemaName)} ${d.name}`)
+  );
+  return [
+    ...(waiting.length
+      ? [
+          // 339177b3's S4: one person is said as one.
+          t(
+            waiting.length === 1
+              ? 'device.revoke.waitAgainOnePerson'
+              : 'device.revoke.waitAgain',
+            { names: namesOf(waiting) }
+          ),
+        ]
+      : []),
+    ...(lapse.length
+      ? [
+          t('device.revoke.waitAgainLapse', {
+            names: namesOf(approving),
+            approvals: listNames(lapse, session.lang),
+          }),
+        ]
+      : []),
+  ].join(' ');
 }
 </script>
 
@@ -193,6 +311,43 @@ async function done(words: string) {
         :can-act="Boolean(isOwner && by && !running)"
         @go="(to) => void focusAfter(to)"
       />
+      <Card
+        v-if="recovered && isOwner && by && othersAfterRecovery.length"
+        class="p-4 sm:p-6 space-y-3 border-warning"
+        data-test="device-after-recovery"
+      >
+        <h2 class="font-semibold text-lg" tabindex="-1">
+          {{ t('device.recovered.title') }}
+        </h2>
+        <p>{{ t('device.recovered.what') }}</p>
+        <div
+          v-for="p in othersAfterRecovery"
+          :key="p.name"
+          class="space-y-1"
+          data-test="device-after-recovery-one"
+        >
+          <Button
+            variant="primary"
+            :disabled="Boolean(running)"
+            data-test="device-after-recovery-revoke"
+            @click="
+              setRecovered(othersAfterRecovery.length > 1);
+              start('device.revoke', { kind: 'revoke', by, revoked: p.name });
+            "
+            >{{ t('device.recovered.revoke', { name: p.deviceName }) }}</Button
+          >
+          <p v-if="p.confirms?.length" class="text-sm">
+            {{ waitAgainWords(p.confirms) }}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="device-after-recovery-keep"
+          @click="keepAll()"
+          >{{ t('device.recovered.keep') }}</Button
+        >
+      </Card>
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="device-notice">{{
         notice
       }}</Alert>
@@ -299,6 +454,7 @@ async function done(words: string) {
         :begin="running.begin"
         @done="
           deviceName = '';
+          setRecovered(!!running?.isRecovery);
           done(t('device.done'));
         "
         @close="done('')"
@@ -371,7 +527,9 @@ async function done(words: string) {
       </Card>
 
       <Card class="p-4 sm:p-6 space-y-4" data-test="device-passkeys">
-        <h2 class="font-semibold text-lg">{{ t('device.passkeys') }}</h2>
+        <h2 class="font-semibold text-lg" tabindex="-1">
+          {{ t('device.passkeys') }}
+        </h2>
         <PasskeyList :passkeys="state.passkeys">
           <template #action="{ passkey: p }">
             <Button
@@ -386,6 +544,14 @@ async function done(words: string) {
               "
               >{{ t('device.revoke') }}</Button
             >
+            <!-- Issue 414 U3.2b: whom it makes wait again, before the press. -->
+            <p
+              v-if="isOwner && !p.revokedAt && p.confirms?.length"
+              class="text-sm"
+              data-test="passkey-wait-again"
+            >
+              {{ waitAgainWords(p.confirms) }}
+            </p>
           </template>
         </PasskeyList>
 
@@ -510,6 +676,14 @@ async function done(words: string) {
                 <summary>{{ t('device.chain') }}</summary>
                 <div class="space-y-3 pt-3">
                   <p class="text-sm">{{ t('device.chain.help') }}</p>
+                  <!-- Issue 414 U3.2b: what it lapses, before the press. -->
+                  <p
+                    v-if="everyoneConfirmed.length"
+                    class="text-sm"
+                    data-test="device-chain-lapses"
+                  >
+                    {{ waitAgainWords(everyoneConfirmed) }}
+                  </p>
                   <Button
                     variant="outline"
                     data-test="device-add-chain"
