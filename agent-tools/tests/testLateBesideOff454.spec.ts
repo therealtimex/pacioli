@@ -6,11 +6,12 @@
  * Made-up company and figures, in millions of đồng.
  */
 import test from 'tape';
+import { handleApprovalsRequest } from '../approverHttp';
 import { parseUnits, ZERO } from '../decimal';
 import { laterIssues } from '../vat/filedIssues';
 import type { FiledLater } from '../vat/filedLater';
 import type { Any, Company } from './vatCompany287';
-import { closeAll, make, PI } from './vatCompany287';
+import { closeAll, make, PI, TOKEN } from './vatCompany287';
 import { file } from './vatFiled403';
 import { at } from './vatReturnMoment';
 
@@ -47,6 +48,7 @@ async function bill(c: Company, date: string, vat: number, ...came: string[]) {
   }
   const b = await c.write('draft_invoice_from_order', { order: name, date });
   await c.post(PI, nameOf(b));
+  return nameOf(b);
 }
 async function sale(c: Company, date: string, vat: number, went: string) {
   const { name } = await c.write('create_draft_sales_invoice', {
@@ -59,6 +61,7 @@ async function sale(c: Company, date: string, vat: number, went: string) {
     ],
   });
   await c.post('SalesInvoice', name);
+  return name as string;
 }
 
 interface Case {
@@ -118,7 +121,7 @@ async function monthOf(x: Case, isBefore: boolean) {
       if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
     });
   const day = isBefore ? '2026-09-26' : '2026-10-04';
-  await at(NOV_25, () =>
+  const paper = await at(NOV_25, () =>
     x.late.way === 'favour'
       ? bill(
           ...([c, '2026-10-05', x.late.vat, day] as const),
@@ -126,9 +129,11 @@ async function monthOf(x: Case, isBefore: boolean) {
         )
       : sale(c, '2026-10-05', x.late.vat, day)
   );
-  const r = await at(DEC_15, () =>
-    c.read('get_vat_return', { period: '2026-11' })
-  );
+  return { c, paper, ...(await said(c)) };
+}
+/** What November's return says of October. */
+async function said(c: Company, period = '2026-11') {
+  const r = await at(DEC_15, () => c.read('get_vat_return', { period }));
   const issue = r.issues.find((i: Any) => i.code === 'FILED_LATER');
   return {
     words: String(issue?.message),
@@ -185,6 +190,8 @@ for (const x of CASES)
       'and once'
     );
     t.ok(/Counting it/.test(plain.words), 'the control: the total is said');
+    t.ok(words.includes(DEPENDS), 'why there is no total');
+    t.notOk(plain.words.includes(DEPENDS), 'the control: only then');
     t.notOk(/Counting it/.test(words), 'not with a paper that may not count');
     t.deepEqual(month.notNamed, { difference }, 'nor beside the words');
     t.equal(difference, plain.month.notNamed.difference, 'the same difference');
@@ -192,16 +199,73 @@ for (const x of CASES)
     t.equal(/interest runs for each day/.test(words), x.isInterest, 'interest');
   });
 
+const DEPENDS =
+  'How much is to pay in all for 2026-10 depends on what your accountant says about the documents from before 2026-10-01.';
+test('454 beside 336: two papers, each page, and the answer', async (t) => {
+  const { c, paper } = await monthOf(CASES[0], true);
+  // One more, from after the change: 0.2 of VAT.
+  await at(NOV_25, () => bill(c, '2026-10-06', 0.2, '2026-10-04'));
+  const both = await said(c);
+  t.equal(both.month.favour, '800000.00', 'both are named');
+  t.ok(both.words.includes(`600000.00 of this VAT is on bills`), 'one is said');
+  const own = await said(c, '2026-10');
+  const calendar = JSON.stringify(
+    await at(DEC_15, () =>
+      c.read('get_tax_calendar', { asOf: '2026-12-15', horizon: '13weeks' })
+    )
+  );
+  t.ok(own.words.includes(DEPENDS), 'October’s own page says it too');
+  const all = { November: both.words, October: own.words, calendar };
+  for (const [where, words] of Object.entries(all)) {
+    t.notOk(/Counting it/.test(words), `${where}: no total`);
+    if (/Not in the amounts here/.test(words))
+      t.ok(words.includes(DEPENDS), `${where}: and why`);
+  }
+  t.ok(both.words.includes(DEPENDS), 'November says it');
+
+  const r = (await at(DEC_15, () =>
+    handleApprovalsRequest(
+      {
+        ...{ method: 'POST', action: 'settings', query: {} },
+        body: {
+          vatAnswered: {
+            period: '2026-11',
+            places: [
+              {
+                ...{ of: `${PI}/${paper}`, period: '2026-10' },
+                ...{ way: 'favour', at: 'cannot' },
+              },
+            ],
+          },
+          ...{ approverId: 'Chủ', approverKind: 'human', reason: 'test' },
+        },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => c.fyo } as Any
+    )
+  )) as Any;
+  t.equal(r.status, 200, JSON.stringify(r.payload));
+  const after = await said(c);
+  // 0.9 filed as a credit, 0.6 and 0.2 by the books without that bill.
+  t.equal(after.month.notNamed.left, '-100000.00', 'the total is back');
+  t.ok(/Counting it, 100000\.00 more VAT is to pay/.test(after.words));
+  t.ok(/interest runs for each day/.test(after.words), 'with interest');
+  t.notOk(after.words.includes(DEPENDS), 'and nothing depends on it');
+});
+
 test('454 beside 336: how much of it is from before isn’t known', (t) => {
   const u = (n: number) => parseUnits(n) ?? ZERO;
-  const month = (vat?: number) =>
+  const month = (vat?: number, left: number | null = 900) =>
     laterIssues([
       {
         ...{ period: '2026-10', favour: u(600), against: ZERO, other: ZERO },
         ...{ waiting: ZERO, documents: ['PINV-1'], lines: [], items: [] },
         v43: { first: ZERO, last: ZERO },
         causes: [{ kind: 'entered', way: 'favour', amount: u(600) }],
-        part: { amount: u(300), left: u(900), isKept: true, others: [] },
+        part: {
+          ...{ amount: u(300), isKept: true, others: [] },
+          ...(left === null ? {} : { left: u(left) }),
+        },
         beforeChange: [
           {
             ...{ way: 'favour', since: '2026-10-01', documents: ['PINV-1'] },
@@ -213,6 +277,9 @@ test('454 beside 336: how much of it is from before isn’t known', (t) => {
   t.notOk(/interest runs/.test(month(600)), 'known: 300 less in any case');
   t.ok(/interest runs/.test(month()), 'not known: said, to be safe');
   t.ok(/Compare the return filed last/.test(month()));
+  const none = month(600, null);
+  t.ok(/interest runs/.test(none), 'a further return changed [43]: said too');
+  t.notOk(none.includes(DEPENDS), 'there is no total there anyway');
   t.end();
 });
 

@@ -615,6 +615,12 @@ const W: Record<string, Words> = {
     vi: 'Tính cả phần này, theo sổ sách hôm nay, kỳ {period} không còn gì phải điều chỉnh.',
     pl: 'Razem z tym za {period} nie zostało nic do poprawienia, według ksiąg na dziś.',
   },
+  /** In the place of that total (issue 336). */
+  leftDepends: {
+    en: 'How much is to pay in all for {period} depends on what your accountant says about the documents from before {since}.',
+    vi: 'Tổng số thuế phải nộp cho kỳ {period} tùy thuộc vào ý kiến của kế toán về các chứng từ của hàng giao, nhận trước ngày {since}.',
+    pl: 'Ile razem jest do zapłaty za {period}, zależy od tego, co księgowy powie o dokumentach sprzed {since}.',
+  },
   partCompare: {
     en: 'Compare the return filed last with the lists of sales and purchases, and show your accountant the difference before you put any of it on a return.',
     vi: 'Hãy đối chiếu tờ khai nộp gần nhất với bảng kê bán ra và mua vào, rồi cho kế toán của bạn xem chênh lệch trước khi đưa phần nào vào tờ khai.',
@@ -1380,14 +1386,19 @@ function leftBetween({ part, beforeChange = [] }: FiledLater): {
   isSure: boolean;
 } {
   const all = part?.left ?? part?.amount ?? ZERO;
-  // Without the total, the amount is without these papers already.
-  const its = part?.left === undefined ? [] : beforeChange;
   const of = (way: Cause['way']) =>
-    its.reduce((n, b) => (b.way === way ? n + (b.vat ?? ZERO) : n), ZERO);
+    beforeChange.reduce(
+      (n, b) => (b.way === way ? n + (b.vat ?? ZERO) : n),
+      ZERO
+    );
   return {
     low: all - of('favour'),
     high: all + of('against'),
-    isSure: its.every((b) => b.vat !== undefined),
+    // Nor where a further return changed [43]: then there is no total at all.
+    isSure:
+      !beforeChange.length ||
+      (part?.left !== undefined &&
+        beforeChange.every((b) => b.vat !== undefined)),
   };
 }
 
@@ -1410,6 +1421,9 @@ function partSaid(of: FiledLater, isAlone: boolean): Said[] {
       ),
       apart: true,
     },
+    ...(!isAlone && part.left !== undefined && of.beforeChange?.length
+      ? [said(W.leftDepends, { period, since: of.beforeChange[0].since })]
+      : []),
     ...(isAlone || left === undefined
       ? []
       : [

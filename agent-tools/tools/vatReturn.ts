@@ -3502,7 +3502,16 @@ export const getVatReturnTool: ReadTool & {
           }),
         true
       ));
-    if (sinceOwn) issues.push(...laterIssues([sinceOwn]));
+    // As on the next return: what is from before the change to deduction.
+    if (sinceOwn)
+      issues.push(
+        ...laterIssues(
+          await withBeforeChange(fyo, [sinceOwn], {
+            accounts: new Set(inputs),
+            not: inUse.parties,
+          })
+        )
+      );
     if (fctUndecided.length)
       issues.push({
         code: 'FCT_UNDECIDED',
