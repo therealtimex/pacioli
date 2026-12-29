@@ -11084,6 +11084,8 @@ export default language({
       'Chênh lệch giá của hàng đã trả lại nhà cung cấp',
     'stock.entry.averageInStock':
       'Chênh lệch so với giá bình quân của hàng đã trả lại nhà cung cấp',
+    'restStays.title': 'Giá vốn hàng bán có thể bị lệch',
+    'worthOutside.title': 'Giá trị hàng còn lại không khớp với giá mua',
     'averageRest.title': 'Chênh lệch so với giá bình quân',
     'averageRest.goods': '{item} tại {location}',
     'averageRest.more':

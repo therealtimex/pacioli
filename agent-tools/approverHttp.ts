@@ -345,6 +345,7 @@ import { withOpensOnlyIn } from './opensOnlyIn';
 import { withForeignPaidBefore } from './foreignPaidBefore';
 import { withHeldTaxNotes } from './heldTaxNotes';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withRestStays } from './restStays';
 import { withTaxChosen } from './taxChosen';
 import { findingRead, withControlFindings } from './controls/findings';
 import { approvalFixedAssetWarnings } from './fixedAssetDraftWarnings';
@@ -3741,6 +3742,7 @@ export async function handleApprovalsRequest(
               ...(await withPayrollMonth(fyo, out.record)),
               // Issue 221: why a purchase invoice posts to stock and 632.
               ...(await withReceiptDiscount(fyo, out.record)),
+              ...(await withRestStays(fyo, out.record)),
               ...(await withTaxChosen(fyo, out.record)),
               // Issue 237: open control findings; information only.
               ...(await withControlFindings(fyo, out.record)),

@@ -235,6 +235,7 @@ import {
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withRestStays } from './restStays';
 import { withForeignLines } from './foreignLines';
 import { rateChecker } from './rateCheck';
 import { refundKey } from './refunds';
@@ -2787,7 +2788,7 @@ export async function describeBatch(
   const discounts =
     options.items && options.costsNothing
       ? await receiptDiscountsIn(fyo, items)
-      : new Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>();
+      : new Map<string, ReceiptBeside>();
   // Issue 326: stock drafts dated before a bill entered earlier; as above.
   const beforeBills =
     options.items &&
@@ -3978,6 +3979,9 @@ async function itemState(
   return 'current';
 }
 
+type ReceiptBeside = Awaited<ReturnType<typeof withReceiptDiscount>> &
+  Awaited<ReturnType<typeof withRestStays>>;
+
 /**
  * Issue 221 (Product/UX S2-1): beside each purchase invoice or correction of
  * one in a batch, why it posts to stock and to the cost of goods sold, worked
@@ -3988,18 +3992,19 @@ async function itemState(
 async function receiptDiscountsIn(
   fyo: Fyo,
   items: BatchItem[]
-): Promise<Map<string, Awaited<ReturnType<typeof withReceiptDiscount>>>> {
-  const out = new Map<
-    string,
-    Awaited<ReturnType<typeof withReceiptDiscount>>
-  >();
+): Promise<Map<string, ReceiptBeside>> {
+  const out = new Map<string, ReceiptBeside>();
   const asks = (i: BatchItem) =>
     i.schemaName === ModelNameEnum.PurchaseInvoice ||
     i.schemaName === ModelNameEnum.JournalEntry;
   // Issue 404: a goods return at average cost.
   const mayRest = (i: BatchItem) =>
     i.schemaName === ModelNameEnum.PurchaseReceipt;
-  if (!items.some((i) => asks(i) || mayRest(i))) return out;
+  // Issue 440: a customer's return, after the batch's goods returns.
+  const isBack = (i: BatchItem) =>
+    i.schemaName === ModelNameEnum.Shipment &&
+    Boolean(documentContentOf(i.snapshot ?? {})?.returnAgainst);
+  if (!items.some((i) => asks(i) || mayRest(i) || isBack(i))) return out;
   const pending: PendingStockEntry[] = [];
   for (const i of [...items].sort((a, b) => a.position - b.position)) {
     if (asks(i)) {
@@ -4017,6 +4022,12 @@ async function receiptDiscountsIn(
         )
       );
       if (value?.averageRest) out.set(i.id, { averageRest: value.averageRest });
+    }
+    if (isBack(i) && !i.consumedAt) {
+      const extra = await withPendingStockEntries(fyo, [...pending], () =>
+        withRestStays(fyo, i)
+      );
+      if (extra.restStays) out.set(i.id, extra);
     }
     if (
       i.consumedAt ||

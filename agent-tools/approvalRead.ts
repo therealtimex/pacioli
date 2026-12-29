@@ -18,6 +18,7 @@ import {
 } from './approvals';
 import { batchPointsBackByName, withLoyaltyPoints } from './approvalPointsBack';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withRestStays } from './restStays';
 import { withTaxRates } from './approvalTaxRates';
 import { BatchRecord, describeBatch, getBatchItems } from './batches';
 import { withBeforeItsBill } from './beforeItsBill';
@@ -89,6 +90,8 @@ export async function approvalRead(
     ...(await withPayrollMonth(fyo, record)),
     // Issue 221: why a purchase invoice posts to stock and 632.
     ...(await withReceiptDiscount(fyo, record)),
+    // Issue 440: what can stay on the cost of goods sold.
+    ...(await withRestStays(fyo, record)),
     // Issue 256: a tax Pacioli chose, from the recorded call.
     ...(await withTaxChosen(fyo, record)),
     // Issue 237: open control findings, outside what is signed: one appearing

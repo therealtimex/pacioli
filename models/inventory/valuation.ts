@@ -535,6 +535,10 @@ export async function withPendingStockEntries<T>(
   }
 }
 
+/** Issue 440: the stock entries that count as posted now, in their order. */
+export const pendingEntries = (fyo: Fyo): PendingStockEntry[] =>
+  pendingStock.get(fyo) ?? [];
+
 /** Issue 364: the documents of a type whose entries count as posted now. */
 export const pendingDocuments = (fyo: Fyo, schemaName: string): Set<string> =>
   new Set(
