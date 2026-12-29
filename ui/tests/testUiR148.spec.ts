@@ -197,6 +197,10 @@ async function openOn(
   await settle(8);
   if (id === 'pit-return') {
     await choose(page.root, 'pit-return-region', 'I');
+    // Issue 446: when they were paid.
+    await choose(page.root, 'pit-return-paid-when', 'same');
+    fill(page.one('pit-return-paid-day'), '31');
+    await settle(2);
     fill(page.one('pit-return-runs'), PASTED);
     await page.click('pit-return-show');
     await settle(8);

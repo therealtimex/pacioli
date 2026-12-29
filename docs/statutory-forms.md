@@ -945,7 +945,9 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 
 **Non-residents** (#40, r182): `resident: false` is taxed at 20% of the taxable income, with no family deduction (Luật Thuế TNCN Art. 25; the rule row is pending review under the 2025 law).
 
-**The tie:** each month's tax from the runs is compared with the credits to 3335 from that payroll month's entries that post to 3341 (the payroll entry). An entry's month is the payroll period its payroll call was given (r183), or its posting month when no payroll call made it. One posted after its month is named (`PIT_POSTED_LATE`); one posted in the quarter for another quarter's payroll is named and left out (`PIT_OTHER_QUARTER`). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
+**The tie:** each month's tax from the runs is compared with the credits to 3335 from that month's entries that post to 3341 (the payroll entry). An entry's month is the month of payment (issue 446): the `payrollDate` of the payroll call that made it, or the day that the run or `paidOn` gives it. If nobody gave a day, it is the payroll period of its call, or its posting month when no payroll call made it, and it is named if the months don't tie (`PIT_PAYMENT_DAY_UNKNOWN`). Days that disagree are named, never decided (`PIT_PAYMENT_DAYS_DIFFER`). One posted after its month is named (`PIT_POSTED_LATE`); one posted in the quarter for pay of another quarter is named and left out (`PIT_OTHER_QUARTER`). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
+
+**The day of payment** (issue 446; Law 109/2025/QH15 Art. 8(3)): the tax on wages belongs to the quarter and the year in which they are paid. Every run needs its `payrollDate`. Without one, the return takes the day of payment from the call that drafted that month's payroll, or `payday`, one answer for all runs such as "the 5th of the next month". If the two have different months, it refuses and names both (`PIT_PAYMENT_DAYS_DIFFER`). An entry's date is never taken as the day of payment: not an import's `date`, and not a `payrollDate` given before v0.4.82, when it was the entry's date. With neither, it refuses and asks (`PIT_PAYMENT_DAY_REQUIRED`). `salaries` lists whose months are in the return and when they were paid. Up to v0.4.86 the return went by `period`: where that makes a difference, `PIT_FILED_BY_PERIOD` says so once, for the return after the one that may have the salary already.
 
 ### The CIT quarters
 
@@ -1095,19 +1097,19 @@ The CIT rates by line, from Decree 320/2025 Art. 12.3:
 **The annex 05-1** lists the residents by their anonymous code, never a name. [07]–[09] are left to the accountant. Each row has:
 - [12] the taxable income;
 - [15] the dependants;
-- [16] the family deduction;
+- [16] the family deduction: one for each month of work, at most twelve a year (`PIT_TWELVE_DEDUCTIONS`; fewer than twelve: `PIT_FEWER_DEDUCTIONS`);
 - [18] the compulsory insurance;
-- [20] the assessable income;
+- [20] the assessable income of the year: [12] less [16] and [18], not below 0 (issue 448);
 - [21] the tax withheld.
 
 The totals by code are [26]–[35]. [15] is the person's highest number of dependants in any run of the year, so a change in the middle of the year shows the larger number; the accountant corrects it where the registration says otherwise. The non-residents' annex 05-2 isn't built.
 
 **The ties:**
 - **The quarters:** each quarter's tax from the runs is compared with `filedQuarters`, the [42] figures as filed (`QUARTER_DIFFERS`). From 2026-Q3 the figure is `get_pit_return`'s [42]. Q1–Q2 2026 were declared on the earlier form.
-- **3335:** the year's tax by payroll month is tied to 3335, as `get_pit_return` ties it (`LEDGER_DIFFERS`, `PIT_POSTED_LATE`). An entry posted in the year for another year's payroll is named and left out (`PIT_OTHER_YEAR`).
+- **3335:** the year's tax by month of payment is tied to 3335, as `get_pit_return` ties it (`LEDGER_DIFFERS`, `PIT_POSTED_LATE`). An entry posted in the year for pay of another year is named and left out (`PIT_OTHER_YEAR`).
 
 **The page** (task vn11, Product/UX 14): Reports → PIT returns (05/KK and 05/QTT), `/pit-return?period=2026` for the year, `?period=2026-Q3` for a quarter (`ui/src/pages/PitReturn.vue`). The list of periods puts each year above its own quarters, and the page opens on the return due next: a quarter until its day, then the year until 31 March (both moved past a weekend, `duePeriod`).
-- **One paste for both.** The runs are pasted once. A whole year serves any of its quarters: the quarter takes its own months and says which months it used and which it left. A quarter's paste with none of its months says so, with the months there are. A code resident on one line and not another is refused at the second line, naming the first.
+- **One paste for both.** The runs are pasted once. A whole year serves any of its quarters: the quarter takes the salaries that were paid in it (a "payment date" column, or one answer for all lines) and says which months it used and which it left. A quarter's paste with none of its months says so, with the months there are. A code resident on one line and not another is refused at the second line, naming the first.
 - **The checks first** ("To look at"): the months of the year that have ended with no payroll in the paste (S2-2: the tool can't tell a month with no payroll from one left out, so the page names them above the form and in the CSV); a quarter whose filed figure differs; the ledger's ties. Each links to its section. A quarter names its own months with no payroll the same way (Product/UX 15).
 - **What was filed.** The four quarters' tax from the runs, beside a box for the tax withheld on each return as filed ([42] from 2026-Q3; the earlier form's total before). It is compared on the page, in whole đồng (`18.000.000 đ` is read), and **never sent or saved**: the page sends no `filedQuarters`, so the form's figures never depend on a typed one. Q3 and Q4 open that quarter's own return with the same paste and region.
 - **The page is 72 rem** (`PAGE_WIDTHS`), so the annex's eight columns fit at 1280 with the sidebar; its headings wrap, codes and months don't.

@@ -14,6 +14,7 @@ import type { TaxDoc } from '../../tools/taxLedger';
 import { payrollCreditOf } from '../../tools/pitReturn';
 import { Units, ZERO } from '../../decimal';
 import {
+  addMonths,
   allocate,
   Correction,
   creditBalance,
@@ -154,6 +155,11 @@ export async function payrollQueue(
   const main = new Map<string, Obligation>();
   const others = new Map<string, Obligation>();
   const late = new Map<string, string[]>();
+  /** Tax of a quarter's last month whose day of payment nobody gave. */
+  const noDay = new Map<
+    Obligation,
+    { month: string; next: string; net: Units }
+  >();
   const events: Event[] = [];
   /** Payments whose kind only a link can tell. */
   const toLink: Event[] = [];
@@ -209,7 +215,9 @@ export async function payrollQueue(
       carriedIn += net;
       owe(doc, 'main', OPENING, net, null, byAccount);
     } else if (net > ZERO) {
-      const w = await wagesOf(books, doc, net, other);
+      // Tax by the day of payment (issue 446), insurance by the month of work.
+      const by = q.other === 'tax' ? 'payment' : 'period';
+      const w = await wagesOf(books, doc, net, other, by);
       const debited = [...other.values()].every((x) => x > ZERO);
       const fromMoney = sum(
         [...other]
@@ -247,6 +255,14 @@ export async function payrollQueue(
           date: q.dateOf(span.to),
         }));
         owe(doc, 'main', key, net, o.date.used, byAccount);
+        const next = addMonths(month, 1);
+        if (by === 'payment' && w && w.monthFrom !== 'paymentDay')
+          if (quarterOf(next) !== key)
+            noDay.set(o, {
+              month,
+              next,
+              net: (noDay.get(o)?.net ?? ZERO) + net,
+            });
       } else if (debited && fromMoney > ZERO) {
         // From the bank; what is above it came from other accounts.
         const came = least(net, fromMoney);
@@ -529,6 +545,17 @@ export async function payrollQueue(
   const issues = askWhatFor(q, mine, rest, split);
   sayEarly(mine, rest, split.placed, lastEntry, itsItem, q.paidAhead);
   countOnce(all, split.twice);
+  // Issue 446, for the last month of a quarter only, while it is to be paid.
+  for (const [o, { month, next, net }] of noDay)
+    if (unpaidOf(o) > ZERO)
+      say(
+        o,
+        `${money(
+          net
+        )} counts here as paid in ${month}. If that salary was paid in ${next}, its tax belongs to ${quarterOf(
+          next
+        )}: go by the return, which asks for the day.`
+      );
 
   let balance = ZERO;
   for (const a of q.accounts) balance += await creditBalance(fyo, a, asOf);
@@ -606,7 +633,8 @@ async function wagesOf(
   books: PayrollBooks,
   doc: LedgerDoc,
   net: Units,
-  other: Map<string, Units>
+  other: Map<string, Units>,
+  by: 'payment' | 'period'
 ) {
   const taxDoc: TaxDoc = {
     ...ref(doc),
@@ -617,7 +645,7 @@ async function wagesOf(
     exchange: new Set(),
   };
   for (const a of other.keys())
-    if (books.wages.has(a)) return payrollCreditOf(books.fyo, taxDoc, a);
+    if (books.wages.has(a)) return payrollCreditOf(books.fyo, taxDoc, a, by);
   return null;
 }
 

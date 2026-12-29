@@ -617,7 +617,12 @@ test('410: paid before its entry, and the amount is the same', async (t) => {
   for (const m of ['05', '06']) await wages(c, `2026-${m}-25`);
   r = await read(c, '2026-06-30');
   t.deepEqual(r.open, [['pit-2026-Q2', 10, null]]);
-  t.match(r.asks('vn-pit-2026-Q2'), says('15000000'), 'the higher amount');
+  // Issue 446: nobody said when June's was paid.
+  const june =
+    ' 5000000.00 counts here as paid in 2026-06. If that salary was paid in 2026-07, its tax belongs to 2026-Q3: go by the return, which asks for the day.';
+  const said = r.asks('vn-pit-2026-Q2');
+  t.ok(said.endsWith(june), said);
+  t.match(said.replace(june, ''), says('15000000'), 'the higher amount');
   t.equal(r.by('vn-pit-2026-Q2').unpaidAtMost, '15000000.00');
   t.ok(r.ties);
   await closeAll();

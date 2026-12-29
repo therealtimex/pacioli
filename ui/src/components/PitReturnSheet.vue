@@ -12,7 +12,7 @@
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
-import { ledgerChecks, monthsShort } from '../lib/pitReturn';
+import { ledgerChecks, monthsShort, salariesText } from '../lib/pitReturn';
 import { missingCheck } from '../lib/pitYearWords';
 import type { PitIndicator, PitReturn } from '../lib/pitReturn';
 import Card from './ui/Card.vue';
@@ -79,6 +79,9 @@ const checks = computed(() => [
         <strong v-if="missing?.length" data-test="pit-return-missing">{{
           t('pitYear.monthsMissing', { months: monthsShort(missing) })
         }}</strong>
+      </p>
+      <p v-if="ret.salaries?.length" class="text-sm" data-test="pit-salaries">
+        {{ salariesText(ret.salaries, t, day) }}
       </p>
       <TaxDueLine
         v-if="ret.deadline"

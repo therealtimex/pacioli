@@ -123,81 +123,93 @@ export interface Counted {
   tax: Units;
 }
 
+/** A tax year's family deductions (Decree 253/2026 Art. 48). */
+const MOST_MONTHS = 12;
+
 /**
  * The year's settlement gives a deduction for each month of work (Decree
  * 253/2026 Art. 48(1)(b)), also where two months' salaries were paid in one, so
  * there it is one for each `period`. A run that was told what was paid earlier
- * took none itself.
+ * took none itself. A year by the day of payment can have thirteen months'
+ * salaries (issue 446): the oldest gets none, as a year has twelve deductions.
+ *
+ * The assessable income is the year's too (Art. 46(2), 66(1)(a), issue 448): a
+ * month below its deductions leaves the rest of them to the others.
  */
-function byPeriod(runs: PayrollRun[]) {
-  const rowsOf = new Map<string, { row: PayrollRow; date: string }[]>();
+function ofYear(runs: PayrollRun[]) {
+  type Row = { row: PayrollRow; date: string };
+  const byCode = new Map<string, Map<string, Row[]>>();
   for (const run of runs)
     for (const row of run.rows.filter((r) => r.resident)) {
-      const key = `${run.period} ${row.code}`;
-      const its = rowsOf.get(key) ?? [];
-      rowsOf.set(key, [...its, { row, date: run.payrollDate }]);
+      const months = byCode.get(row.code) ?? new Map<string, Row[]>();
+      months.set(run.period, [
+        ...(months.get(run.period) ?? []),
+        { row, date: run.payrollDate },
+      ]);
+      byCode.set(row.code, months);
     }
   const persons: Counted[] = [];
   const once = new Map<string, number>();
-  for (const [key, its] of rowsOf) {
-    const rows = its.map((x) => x.row);
-    const full = its.map(({ row, date }) => {
-      const rule = inForce(VN_PAYROLL_RULES.familyDeductions, date)!.value;
-      return (
-        u(String(rule.personal)) +
-        u(String(rule.perDependant)) * BigInt(row.dependants)
-      );
-    });
-    const deduction = full.reduce((a, d) => (d > a ? d : a), ZERO);
+  const counted = new Map<number, number>();
+  let above = 0;
+  for (const [code, months] of byCode) {
+    const periods = [...months.keys()].sort();
+    let deductions = ZERO;
+    for (const period of periods.slice(-MOST_MONTHS)) {
+      const its = months.get(period)!;
+      const deduction = its
+        .map(({ row, date }) => {
+          const rule = inForce(VN_PAYROLL_RULES.familyDeductions, date)!.value;
+          return (
+            u(String(rule.personal)) +
+            u(String(rule.perDependant)) * BigInt(row.dependants)
+          );
+        })
+        .reduce((a, d) => (d > a ? d : a), ZERO);
+      deductions += deduction;
+      if (
+        deduction <
+        total(
+          its.map((x) => x.row),
+          (r) => r.familyDeduction
+        )
+      )
+        once.set(period, (once.get(period) ?? 0) + 1);
+    }
+    const n = periods.length;
+    if (n < MOST_MONTHS) counted.set(n, (counted.get(n) ?? 0) + 1);
+    if (n > MOST_MONTHS) above += 1;
+    const rows = [...months.values()].flat().map((x) => x.row);
     const left =
       total(rows, (r) => r.taxableIncome) -
       total(rows, (r) => r.employeeInsurance) -
-      deduction;
-    const more = deduction - total(rows, (r) => r.familyDeduction);
+      deductions;
     persons.push({
-      code: rows[0].code,
+      code,
       assessable:
         (left > ZERO ? left : ZERO) - total(rows, (r) => r.assessableIncome),
-      familyDeduction: more,
+      familyDeduction: deductions - total(rows, (r) => r.familyDeduction),
       tax: ZERO,
     });
-    const period = key.slice(0, 7);
-    if (more < ZERO) once.set(period, (once.get(period) ?? 0) + 1);
   }
-  return { persons, once };
+  return { persons, once, counted, above };
 }
 
 /** For a tax return: what it shows for people paid twice, and says of it. */
-export function paidTogetherOf(
-  given: { run: PayrollRun; payrollDate?: string }[],
-  form: 'quarter' | 'year'
-) {
-  const runs = given.map((x) => x.run);
+export function paidTogetherOf(runs: PayrollRun[], form: 'quarter' | 'year') {
   const byName = (a: { month: string }, b: { month: string }) =>
     a.month < b.month ? -1 : 1;
-  const all = given.map(({ run, payrollDate }) => ({
-    run,
-    days: { period: run.period, payrollDate },
-  }));
+  // A return has every run's day of payment (issue 446).
   const byMonth = new Map<string, PayrollRun[]>();
-  const asked = new Map<string, Set<string>>();
-  for (const [i, a] of all.entries()) {
-    const own = a.days.payrollDate ? paidIn(a.days) : `${a.run.period} ${i}`;
-    byMonth.set(own, [...(byMonth.get(own) ?? []), a.run]);
-    for (const b of all.slice(i + 1)) {
-      const one = paidInOne(a.days, b.days);
-      if (!one || one.is || !taxTogether([a.run, b.run]).people) continue;
-      const without = [a, b].filter((x) => !x.days.payrollDate);
-      const its = asked.get(one.month) ?? new Set<string>();
-      for (const x of without) its.add(x.run.period);
-      asked.set(one.month, its);
-    }
+  for (const run of runs) {
+    const month = paidIn(run);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), run]);
   }
   const months = [...byMonth]
-    .map(([month, its]) => ({ month: month.slice(0, 7), ...taxTogether(its) }))
+    .map(([month, its]) => ({ month, ...taxTogether(its) }))
     .sort(byName);
   const persons: Counted[] = months.flatMap((x) => x.persons);
-  const year = form === 'year' ? byPeriod(runs) : null;
+  const year = form === 'year' ? ofYear(runs) : null;
   if (year)
     persons.splice(
       0,
@@ -231,29 +243,7 @@ export function paidTogetherOf(
           '; '
         )}. The form counts one family deduction for each ${isPeriod}; the tax withheld stays what was really withheld. Don’t file it before the accountant has said how the missing tax is settled. Never change a posted entry, and don’t draft a correction by yourself. If the missing tax has been booked since: pay for the same \`period\` is given as one run with everything; pay for two periods stays two runs, the second with \`paidEarlier\`.`,
     });
-  if (asked.size)
-    issues.push({
-      code: 'PAYROLL_DAY_MISSING',
-      months: [...asked.keys()].sort(),
-      details: [...asked].map(([month, periods]) => ({
-        ...{ month, periods: [...periods].sort() },
-      })),
-      message: `The same people are in more than one payroll, and the day of payment is missing: ${[
-        ...asked,
-      ]
-        .map(
-          ([month, periods]) =>
-            `the payroll for ${[...periods]
-              .sort()
-              .join(', ')}, perhaps paid in ${month}`
-        )
-        .join(
-          '; '
-        )}. If both were paid in that month, their income tax has to be worked out together. The figures don’t do that. Ask the Human before anything is filed. If both were, give both runs their \`payrollDate\` for this calculation only; don’t change or draft an entry for it. If they were paid in different months, nothing is missing here.`,
-    });
-  const quiet = once.filter(
-    (x) => !less.some((y) => y.month === x.month) && !asked.has(x.month)
-  );
+  const quiet = once.filter((x) => !less.some((y) => y.month === x.month));
   if (quiet.length)
     issues.push({
       code: 'PAYROLL_DEDUCTION_ONCE',
@@ -265,5 +255,23 @@ export function paidTogetherOf(
           '; '
         )}. By Pacioli’s calculation, no tax is missing for these months.`,
     });
+  if (year?.above)
+    issues.push({
+      code: 'PIT_TWELVE_DEDUCTIONS',
+      people: year.above,
+      message: `More than twelve months’ salaries were paid in the year (people: ${year.above}). A year has at most twelve family deductions, so the oldest month has none here.`,
+    });
+  if (year?.counted.size) {
+    const its = [...year.counted].sort(([a], [b]) => a - b);
+    issues.push({
+      code: 'PIT_FEWER_DEDUCTIONS',
+      details: its.map(([months, people]) => ({ ...{ months, people } })),
+      message: `Deductions are counted for ${its
+        .map(([months, people]) => `${months} months (people: ${people})`)
+        .join(
+          ', '
+        )}. At the yearly settlement, a person’s own deduction can be for all 12: ask your accountant.`,
+    });
+  }
   return { persons, issues };
 }

@@ -19,6 +19,7 @@
  * Each boundary b is read at b − 1,000, b and b + 1,000, so the rate below
  * and above it shows in the last digits.
  */
+import { paydayOf } from '../payroll/paymentDay';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
@@ -172,6 +173,7 @@ test('each run names the table it used, and stays a preview', (t) => {
  */
 const runOf = (period: string) => ({
   period,
+  payrollDate: paydayOf(period, { day: 31, of: 'same' }),
   region: 'I',
   employees: AT_NEW_BOUNDARIES.map(([a], i) =>
     employee(codeOf(i), a, 15_500_000)

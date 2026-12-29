@@ -10,6 +10,7 @@
  * PREVIEW until a Vietnamese accountant has reviewed the rules.
  */
 import { Fyo } from 'fyo';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   VND_RATE,
@@ -24,7 +25,12 @@ import {
   VN_PAYROLL_STATUS_NOTE,
 } from 'regional/payroll/vnRules';
 import { parseUnits, Units, ZERO } from '../decimal';
-import { fieldError, FieldIssue, validationError } from '../errors';
+import {
+  AgentToolError,
+  fieldError,
+  FieldIssue,
+  validationError,
+} from '../errors';
 import { householdPayrollWarnings } from '../householdOwnerMoney';
 import {
   companyCurrency,
@@ -35,6 +41,7 @@ import {
 } from '../helpers';
 import { loadAccountIndex, resolveAccountRef } from '../imports/accounts';
 import { employeeSpec, runFields } from '../payroll/inputs';
+import { entryDateOf } from '../payroll/paymentDay';
 import {
   calculateVnPayroll,
   PayrollInput,
@@ -148,12 +155,17 @@ const accountOverrides = s.object({
 const draftInput = s.object({
   ...writeFields,
   ...runFields,
+  entryDate: s.optional(
+    s.date(
+      'Issue 446: the date of the journal entry, if it has to be another than the default. Default: the day of payment, or the period’s last day if the pay is paid in a later month, so that the wages stay a cost of the month of the work (December’s salary paid in January stays in December).'
+    )
+  ),
   vndRate: s.optional(
     s.string({
       max: 19,
       pattern: VND_RATE_PATTERN,
       description:
-        'For books kept in another currency: VND for one unit of that currency on the payroll date. Required with vndRateSource.',
+        'For books kept in another currency: VND for one unit of that currency on the entry’s date. Required with vndRateSource.',
     })
   ),
   vndRateSource: s.optional(
@@ -251,7 +263,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
   name: 'create_draft_vn_payroll_entry',
   kind: 'write',
   description:
-    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. On foreign-currency books give vndRate and vndRateSource; calculated payroll remains VND, the draft is converted by account to the books currency, and any minor-unit residual is disclosed on the existing rounding account. The draft and immutable rate are saved together. Issue 438: `warnings` names the payroll entries that the month has already: this is a whole payroll, not a difference; ask the Human what it is. If the same people are paid by both in one calendar month, `warnings` says that too little income tax is withheld, and what to do. Employees are anonymous codes.',
+    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Issue 446: pay paid in a later month is dated on the last day of `period`, and the tax returns count it by `payrollDate`, the day of payment; `entryDate` gives another date. Posts nothing: request_approval (or request_batch_approval), then submit_document. On foreign-currency books give vndRate and vndRateSource; calculated payroll remains VND, the draft is converted by account to the books currency, and any minor-unit residual is disclosed on the existing rounding account. The draft and immutable rate are saved together. Issue 438: `warnings` names the payroll entries that the month has already: this is a whole payroll, not a difference; ask the Human what it is. If the same people are paid by both in one calendar month, `warnings` says that too little income tax is withheld, and what to do. Employees are anonymous codes.',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -269,7 +281,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
           fyo
         )}: give vndRate, the VND for one ${companyCurrency(
           fyo
-        )} on the pay date.`
+        )} on the entry’s date.`
       );
     if (foreign && !source)
       throw fieldError(
@@ -336,6 +348,19 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
 
     await requireVietnam(fyo, undefined, true);
     const run = calculate(args);
+    if (args.entryDate && args.entryDate < `${args.period}-01`)
+      throw fieldError(
+        'entryDate',
+        `${args.entryDate} is before ${args.period}, the month of the work.`
+      );
+    const date = entryDateOf(args);
+    const { lockDate } = await getPeriodLock(fyo);
+    if (lockDate && date <= lockDate && !args.entryDate)
+      throw new AgentToolError(
+        'PERIOD_LOCKED',
+        `${args.period} is closed. With an entryDate in a later month, these wages are a cost of that month: for December, of the new year. Ask the owner or the accountant first.`,
+        { field: 'entryDate', date, lockDate }
+      );
     const month = await monthByOlderRules(fyo, args);
 
     const index = await loadAccountIndex(fyo);
@@ -416,12 +441,16 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
     }
     return withDbTransaction(fyo, async () => {
       const name = await createDraftJournalEntry(fyo, {
-        date: run.payrollDate,
+        date,
         referenceNumber: args.referenceNumber ?? null,
         referenceDate: null,
         userRemark:
           args.userRemark ??
-          `Lương tháng ${periodLabel(run.period)} (bảng tính bản xem trước)`,
+          `Lương tháng ${periodLabel(run.period)}${
+            run.payrollDate.slice(0, 7) > run.period
+              ? `, trả ngày ${run.payrollDate.split('-').reverse().join('/')}`
+              : ''
+          } (bảng tính bản xem trước)`,
         lines,
       });
       await call.attach(JOURNAL_ENTRY, name);

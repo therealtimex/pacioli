@@ -424,7 +424,8 @@ test('445: two months paid in one month, in the quarter and the year', async (t)
   // Of 12 x 2.4 million left; the deduction of twelve months.
   const y = await year(months);
   t.deepEqual(y.row, [186000000, 28800000, 1440000]);
-  t.deepEqual(y.codes, ['PAYROLL_PAID_TOGETHER', 'PIT_POSTED_LATE']);
+  // November's entry is dated in its own month, December the month of payment.
+  t.deepEqual(y.codes, ['PAYROLL_PAID_TOGETHER']);
   const q = await c.read('get_pit_return', {
     period: '2026-Q4',
     runs: months.slice(9),
@@ -453,7 +454,7 @@ test('445: two months paid in one month, in the quarter and the year', async (t)
   ]);
   const right = [...months.slice(0, 11), december];
   t.deepEqual(await year(right), {
-    ...{ row: [186000000, 28800000, 2730000], codes: ['PIT_POSTED_LATE'] },
+    ...{ row: [186000000, 28800000, 2730000], codes: [] },
     ties: true,
   });
   const q2 = await c.read('get_pit_return', {
@@ -468,7 +469,7 @@ test('445: two months paid in one month, in the quarter and the year', async (t)
       at(q2, '35'),
       at(q2, '42'),
     ],
-    [true, 1, 22700000, 1650000, 1650000]
+    [true, 0, 22700000, 1650000, 1650000]
   );
   await closeAll();
   t.end();
@@ -614,13 +615,17 @@ test('445: a day of payment is missing: a question, never an amount', async (t) 
           words(d)
         );
       }
-      // The quarter, for those that are in it by their period.
-      if (![x, y].some((r) => r.period === JAN)) {
-        const runs = [first, second];
+      // The quarter needs every day (issue 446).
+      const runs = [first, second];
+      if (runs.some((r) => !r.payrollDate)) {
+        const no = await c
+          .read('get_pit_return', { period: '2026-Q4', runs })
+          .catch((e: Any) => e.details?.reason);
+        t.equal(no, 'PIT_PAYMENT_DAY_REQUIRED', `${name}: the return asks`);
+      } else if (runs.every((r) => r.payrollDate.startsWith(DEC))) {
         const q = await c.read('get_pit_return', { period: '2026-Q4', runs });
         const codes = q.issues.map((i: Any) => i.code);
         t.equal(codes.includes('PAYROLL_PAID_TOGETHER'), is === 'amount');
-        t.equal(codes.includes('PAYROLL_DAY_MISSING'), is === 'asks');
         const alone = x.period === DEC ? 345000 : 240000;
         t.equal(
           at(q, '35'),
@@ -668,7 +673,7 @@ test('445: the answer to the question, followed in the books', async (t) => {
   const last = await draft(c2, run('2026-12', [pay()], null));
   t.equal(last.run.totals.pit, '120000');
   t.notOk(/Too little/.test(words(last)), 'no false notice in January');
-  t.ok(/Ask the Human whether.*Don’t draft a December/.test(words(last)));
+  t.ok(/Ask the Human whether/.test(words(last)));
   await closeAll();
   t.end();
 });

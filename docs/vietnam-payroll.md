@@ -22,10 +22,12 @@ VND (`BUSINESS_RULE_VIOLATION`).
 
 - `period`: the month, `YYYY-MM`.
 - `payrollDate` (optional): the day the pay is paid: its income tax rules
-  apply, and it is the entry's date. Default: the period's last day. Leave it
-  out for a salary of December that is paid in January, or the wages become a
-  cost of the new year (#446).
-  Insurance goes by `period` (#438).
+  apply, and the tax returns count the pay in that month (#446). Default for the
+  rules: the period's last day; the returns ask.
+- `entryDate` (optional): the entry's date. Default: the day of payment, or the
+  nearest day of `period` if it is paid in another month, so that the wages stay
+  a cost of the month of work. If that month is closed, ask the accountant.
+- Insurance goes by `period` (#438), also in the tax calendar.
 - `region`: the company's minimum-wage region, `I` to `IV`.
 - `tradeUnionFee` (optional): the employer pays KPCĐ.
 - `employees`: one row per employee:
@@ -178,8 +180,8 @@ ways:
 **A day of payment is missing:** Pacioli counts two payrolls together only if both
 have their `payrollDate`, in one month. Without one it can't know: December's
 salary may have been paid in January. It then asks, on the draft, its page and
-its approval (`payrollMonth.dayMissing`), and on the returns
-(`PAYROLL_DAY_MISSING`), without an amount. If both were paid in that month,
+its approval (`payrollMonth.dayMissing`), without an amount. The returns need
+every day of payment (`PIT_PAYMENT_DAY_REQUIRED`). If both were paid in that month,
 calculate the new run with the `paidEarlier` from `paymentDayMissing`.
 
 Never draft the whole month again beside an entry that is posted, and never put
@@ -268,9 +270,6 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
   more, without deductions. Pacioli would take the table: enter them by hand.
 - A person who takes the family deduction at another employer: Pacioli always
   takes it.
-- The quarter of a return by the day of payment (#446): Pacioli goes by `period`,
-  so December's salary paid in January counts in the fourth quarter. Tell the
-  accountant on which days the salaries were paid.
 - The missing tax of two runs that are posted already, the year-end tax
   finalisation (quyết toán), and the forms: the monthly PIT declaration and the
   insurance contribution list (on the form engine, #32, later).
@@ -295,3 +294,8 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
    Does the BHXH notice round the same way?
 6. **The accounts.** 3341, 3383, 3384, 3385, 3382 and 3335, the employer
    contributions on the employee's expense account (6421 or 6422).
+7. **December's salary paid in January.** Its cost stays in December, its income
+   tax counts in January (#446), and the insurance withheld from it is of
+   December. Is the entry on 31 December right for the tax withheld (3335) too?
+8. **A year with thirteen months' salaries paid,** because the day of payment
+   changed: Pacioli gives twelve family deductions, none for the oldest month.

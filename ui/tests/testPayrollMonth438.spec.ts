@@ -75,7 +75,10 @@ test('438: the same people are paid twice in one month', async (t) => {
 test('445: a day of payment is missing', async (t) => {
   const { links, text } = await shown([{ payrollMonth: DAY_MISSING }]);
   t.ok(links.includes('JV-1035') && links.includes('JV-1032'));
-  t.ok(/missing for JV-1035.*If both were paid in.*: tell your agent/.test(text), text);
+  t.ok(
+    /missing for JV-1035.*If both were paid in.*: tell your agent/.test(text),
+    text
+  );
   t.notOk(/Too little|Don’t approve|VND/.test(text.split('This month')[0]));
   t.end();
 });
@@ -150,7 +153,11 @@ test('438: in every language, with nothing left open', (t) => {
         'PAYROLL_RULES_DIFFER',
         'PAYROLL_PAID_TOGETHER',
         'PAYROLL_DEDUCTION_ONCE',
-        'PAYROLL_DAY_MISSING',
+        'PIT_PAYMENT_DAY_UNKNOWN',
+        'PIT_PAYMENT_DAYS_DIFFER',
+        'PIT_FILED_BY_PERIOD',
+        'PIT_TWELVE_DEDUCTIONS',
+        'PIT_FEWER_DEDUCTIONS',
       ].map((code) => ({
         ...{ code, message: '' },
         months: ['2026-07', '2026-08'],

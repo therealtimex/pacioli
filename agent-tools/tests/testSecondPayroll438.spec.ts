@@ -172,6 +172,7 @@ test('438: an imported month, one call twice, and books in dollars', async (t) =
   );
   await usd.post(JE, journalEntry.name);
   const q = await usd.read('get_pit_return', {
+    payday: { day: 31, of: 'same' },
     period: '2026-Q3',
     runs: [{ ...run, journalEntry: journalEntry.name }],
   });

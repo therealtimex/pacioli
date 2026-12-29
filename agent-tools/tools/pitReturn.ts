@@ -29,15 +29,18 @@
  *   month by runs that each took the deductions, issue 445);
  * - [23], [24]–[28], [36]–[41], [45]: not in the books (`notFilled`).
  *
- * The ledger tie (r183, verifier r137 S3-1: by payroll period, not posting
- * month): each month's tax from the runs against 3335's credits from the
- * withholding entries (3335 credited in an entry on 3341: the payroll
- * entry) of that payroll period. An entry's period is the one its payroll
- * call (create_draft_vn_payroll_entry, import_payroll_run) was given, from
- * the tool-call log; an entry no payroll call made counts in its posting
- * month. One posted after its period is named (`latePostings`); one posted
- * in the quarter for another quarter's period is named and left out
- * (`otherQuarter`).
+ * Issue 446: tax on wages goes by the day of payment (Decree 253/2026 Art.
+ * 46(3)), so a run belongs to the quarter of its payrollDate, whatever its
+ * period.
+ *
+ * The ledger tie: each month's tax from the runs against 3335's credits from
+ * the withholding entries (3335 credited in an entry on 3341: the payroll
+ * entry) paid in that month. The day is that of the run which names the entry,
+ * of `paidOn`, of the payroll call that drafted it, or of the runs of the same
+ * period; without one it counts in its period, and an entry by hand in its
+ * posting month. One posted after the month of payment is named
+ * (`latePostings`); one posted in the quarter but paid in another is named and
+ * left out (`otherQuarter`).
  * Payments (Dr 3335 against bank or cash alone) are left out and listed;
  * any other entry on 3335 is a difference, named.
  */
@@ -54,7 +57,19 @@ import {
 } from '../errors';
 import { employeeSpec, runFields } from '../payroll/inputs';
 import { olderRulesIssues, runsAsPosted } from '../payroll/olderRules';
-import { paidTogetherOf } from '../payroll/paidTogether';
+import { paidIn, paidTogetherOf } from '../payroll/paidTogether';
+import {
+  filedBeforeIssues,
+  PaidOn,
+  paidOnSpec,
+  Payday,
+  paydaySpec,
+  payrollDaysOf,
+  quarterOf,
+  runsWithDays,
+  Salary,
+  salariesOf,
+} from '../payroll/paymentDay';
 import { calculateVnPayroll } from '../payroll/vnPayroll';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -74,41 +89,13 @@ import {
   taxMoney as money,
 } from './taxLedger';
 import { VAT_RETURN_PREVIEW_NOTE, vatPeriod } from './taxPeriod';
-import { AGENT_TOOL_CALL } from '../store';
-
-/** The tools that draft a payroll entry, with its `period` (#40, #39). */
-const PAYROLL_TOOLS = new Set([
-  'create_draft_vn_payroll_entry',
-  'import_payroll_run',
-]);
 
 /**
  * r183 (S3-1): the payroll period (YYYY-MM) a journal entry was drafted
  * for, from the payroll call that drafted it; null when none did.
  */
-export async function payrollPeriodOf(
-  fyo: Fyo,
-  journalEntry: string
-): Promise<string | null> {
-  const rows = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
-    fields: ['tool', 'request'],
-    filters: { referenceType: 'JournalEntry', referenceName: journalEntry },
-  })) as { tool: string; request: unknown }[];
-  for (const r of rows) {
-    if (!PAYROLL_TOOLS.has(r.tool)) continue;
-    let req: unknown = r.request;
-    if (typeof req === 'string')
-      try {
-        req = JSON.parse(req);
-      } catch {
-        continue;
-      }
-    const period = (req as { period?: unknown } | null)?.period;
-    if (typeof period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(period))
-      return period;
-  }
-  return null;
-}
+export const payrollPeriodOf = async (fyo: Fyo, journalEntry: string) =>
+  (await payrollDaysOf(fyo, journalEntry))?.period ?? null;
 
 /** "2026-09-30" plus or minus days. */
 const shift = (date: string, days: number) =>
@@ -153,8 +140,10 @@ const pitReturnInput = s.object({
     min: 1,
     max: 36,
     description:
-      'The quarter’s payroll runs, each as calculate_vn_payroll takes it (period YYYY-MM inside the quarter, region, employees with anonymous codes, `resident` false for a non-resident). Recalculated here; the same code in two runs is the same person.',
+      'The payroll runs PAID in the quarter, each as calculate_vn_payroll takes it (period YYYY-MM; payrollDate, the day of payment, which has to be in the quarter; region, employees with anonymous codes, `resident` false for a non-resident). Recalculated here; the same code in two runs is the same person.',
   }),
+  payday: paydaySpec,
+  paidOn: paidOnSpec,
   pitAccount: s.optional(
     s.string({
       max: 40,
@@ -185,8 +174,8 @@ type RunInput = PitReturnArgs['runs'][number];
 
 /**
  * #109q (shared with get_pit_finalisation): the runs recalculated by #40's
- * rules, per anonymous code over the period, and the tax per payroll month.
- * A run outside [fromDate, toDate], a run #40 refuses, or a code that is a
+ * rules, per anonymous code over the period, and the tax per month of payment
+ * (issue 446). A run paid outside [fromDate, toDate], a run #40 refuses, or a code that is a
  * resident in one run and not in another is an issue.
  *
  * Issue 438: a run that was posted by an older Pacioli's rules is taken as it
@@ -194,31 +183,31 @@ type RunInput = PitReturnArgs['runs'][number];
  */
 export async function collectRuns(
   fyo: Fyo,
-  inputs: RunInput[],
+  given: RunInput[],
   fromDate: string,
   toDate: string,
   periodLabel: string,
   form: 'quarter' | 'year',
-  pitAccount?: string
+  pitAccount?: string,
+  payday?: Payday
 ): Promise<{
   people: Map<string, Person>;
   byMonth: Map<string, Units>;
   issues: FieldIssue[];
   runs: PitSourceRun[];
   told: Record<string, unknown>[];
+  salaries: Salary[];
 }> {
   const issues: FieldIssue[] = [];
+  const inputs = await runsWithDays(fyo, given, payday);
   const calculated: PitSourceRun[] = [];
   for (const [i, input] of inputs.entries()) {
-    const month = `${input.period}-01`;
-    if (
-      !/^\d{4}-\d{2}$/.test(input.period) ||
-      month < fromDate ||
-      month > toDate
-    ) {
+    const day = input.payrollDate;
+    if (day < fromDate || day > toDate) {
+      const own = form === 'year' ? day.slice(0, 4) : quarterOf(day);
       issues.push({
-        field: `runs[${i}].period`,
-        message: `${input.period} is not a month of ${periodLabel}`,
+        field: `runs[${i}].payrollDate`,
+        message: `The salary of ${input.period}, paid on ${day}, belongs to ${own}, not to ${periodLabel}: income tax goes by the day of payment.`,
       });
       continue;
     }
@@ -241,10 +230,8 @@ export async function collectRuns(
   const people = new Map<string, Person>();
   const byMonth = new Map<string, Units>();
   for (const { index, run } of runs) {
-    byMonth.set(
-      run.period,
-      (byMonth.get(run.period) ?? ZERO) + u(run.totals.pit)
-    );
+    const month = paidIn(run);
+    byMonth.set(month, (byMonth.get(month) ?? ZERO) + u(run.totals.pit));
     for (const [j, row] of run.rows.entries()) {
       const p0 = people.get(row.code);
       if (p0 && p0.resident !== row.resident) {
@@ -269,7 +256,7 @@ export async function collectRuns(
         familyDeduction: ZERO,
         dependants: 0,
       };
-      person.months.add(run.period);
+      person.months.add(month);
       person.taxable += u(row.taxableIncome);
       person.assessable += u(row.assessableIncome);
       person.exempt += u(row.amounts.grossPay) - u(row.taxableIncome);
@@ -281,12 +268,10 @@ export async function collectRuns(
       people.set(row.code, person);
     }
   }
+  const salaries = salariesOf(runs.map(({ run }) => run));
   // Issue 445: the salary and a bonus, each with the month's deductions.
   const twice = paidTogetherOf(
-    runs.map(({ run, index }) => ({
-      run,
-      payrollDate: inputs[index].payrollDate,
-    })),
+    runs.map(({ run }) => run),
     form
   );
   for (const x of twice.persons) {
@@ -300,7 +285,12 @@ export async function collectRuns(
     byMonth,
     issues,
     runs,
-    told: [...olderRulesIssues(told), ...twice.issues],
+    told: [
+      ...filedBeforeIssues(salaries, form, periodLabel),
+      ...olderRulesIssues(told),
+      ...twice.issues,
+    ],
+    salaries,
   };
 }
 
@@ -308,34 +298,99 @@ export async function collectRuns(
  * #235 (factored out of pitLedgerTie, unchanged): a payroll credit to a
  * liability (3335 withheld; the tax calendar's insurance on 338x too): the
  * account credited in an entry that posts to 3341 (the payroll entry, where
- * 3341 nets to the net pay, or a separate Dr 3341 / Cr 3335). Its month is
- * the payroll period of the payroll call that drafted the entry, else the
- * posting month. Null when the document isn't one.
+ * 3341 nets to the net pay, or a separate Dr 3341 / Cr 3335). `by`: tax goes
+ * by the month of payment (issue 446), insurance by the month of the work. The
+ * days are those of the payroll call that drafted the entry; without a day of
+ * payment its period, and without a call the posting month. Null when the
+ * document isn't one.
  */
 export async function payrollCreditOf(
   fyo: Fyo,
   doc: TaxDoc,
-  payableName: string | undefined
+  payableName: string | undefined,
+  by: 'payment' | 'period' = 'payment'
 ): Promise<PayrollCredit | null> {
   const on3341 = !!payableName && (doc.other.get(payableName) ?? ZERO) !== ZERO;
   if (!(doc.owed > ZERO && on3341)) return null;
   const posted = doc.date.slice(0, 7);
-  const period =
+  const days =
     doc.schemaName === 'JournalEntry'
-      ? await payrollPeriodOf(fyo, doc.name)
+      ? await payrollDaysOf(fyo, doc.name)
       : null;
+  const day = by === 'payment' ? days?.day : null;
   return {
-    month: period ?? posted,
-    monthFrom: period ? 'payrollPeriod' : 'postingDate',
+    month: day?.slice(0, 7) ?? days?.period ?? posted,
+    monthFrom: day ? 'paymentDay' : days ? 'payrollPeriod' : 'postingDate',
     posted,
+    period: days?.period ?? null,
   };
 }
 
 export interface PayrollCredit {
   month: string;
-  monthFrom: 'payrollPeriod' | 'postingDate';
+  monthFrom: 'paymentDay' | 'payrollPeriod' | 'postingDate';
   /** The posting month. */
   posted: string;
+  /** The month of the work, where a payroll call says it. */
+  period: string | null;
+}
+
+/**
+ * Issue 446: the month of payment that the return's caller gives an entry: by a
+ * run that names it, or `paidOn`; else, if its call had no day, by the runs of
+ * its period with tax, when they were all paid in one month and it is the only
+ * entry of that period. Days that disagree are named, never decided in silence.
+ */
+async function statedDays(
+  fyo: Fyo,
+  runs: PitSourceRun[],
+  paidOn: PaidOn[],
+  credits: { name: string; credit: PayrollCredit }[]
+) {
+  const said = new Map<string, Set<string>>();
+  const say = (name: string, month: string) =>
+    said.set(name, (said.get(name) ?? new Set<string>()).add(month));
+  const byPeriod = new Map<string, Set<string>>();
+  for (const { run, journalEntry } of runs) {
+    const month = paidIn(run);
+    if (journalEntry?.trim()) say(journalEntry.trim(), month);
+    // The entry of a run without tax has nothing on the account.
+    if (u(run.totals.pit) === ZERO) continue;
+    byPeriod.set(
+      run.period,
+      (byPeriod.get(run.period) ?? new Set<string>()).add(month)
+    );
+  }
+  for (const [i, { journalEntry, day }] of paidOn.entries()) {
+    const name = journalEntry.trim();
+    if (!(await fyo.db.exists('JournalEntry', name)))
+      throw fieldError(
+        `paidOn[${i}].journalEntry`,
+        `No journal entry named ${name}.`,
+        'NOT_FOUND'
+      );
+    say(name, day.slice(0, 7));
+  }
+  const differ: { name: string; months: string[] }[] = [];
+  const monthOf = new Map<string, string>();
+  for (const { name, credit } of credits) {
+    const { period, month, monthFrom } = credit;
+    const own = [...(said.get(name) ?? [])];
+    if (own.length) {
+      monthOf.set(name, own[0]);
+      const all = new Set(monthFrom === 'paymentDay' ? [...own, month] : own);
+      if (all.size > 1) differ.push({ name, months: [...all] });
+    } else if (period) {
+      const months = [...(byPeriod.get(period) ?? [])];
+      const isOnly =
+        credits.filter((x) => x.credit.period === period).length === 1;
+      if (!isOnly || months.length !== 1) continue;
+      if (monthFrom === 'payrollPeriod') monthOf.set(name, months[0]);
+      else if (months[0] !== month)
+        differ.push({ name, months: [months[0], month] });
+    }
+  }
+  return { monthOf, differ };
 }
 
 /**
@@ -351,6 +406,7 @@ export async function pitLedgerTie(
     months: Set<string>;
     byMonth: Map<string, Units>;
     runs?: PitSourceRun[];
+    paidOn?: PaidOn[];
     periodLabel: string;
     otherCode: string;
     otherWord: string;
@@ -376,12 +432,12 @@ export async function pitLedgerTie(
   const comparedRuns = fx?.byMonth ?? opts.byMonth;
   const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
   const kinds = await accountKinds(fyo);
-  // r183 (S3-1): a quarter's withholdings may be posted after it (a
-  // September payroll posted in October), so read around the quarter.
+  // r183 (S3-1): a quarter's withholdings may be posted after it, or before
+  // it (issue 446: December's salary, paid in January), so read around it.
   const docs = await taxDocs(
     fyo,
     account.name,
-    shift(opts.fromDate, -92),
+    shift(opts.fromDate, -183),
     shift(opts.toDate, 183)
   );
   const inPeriod = (d: string) => d >= opts.fromDate && d <= opts.toDate;
@@ -391,15 +447,27 @@ export async function pitLedgerTie(
   const otherPeriod: Record<string, unknown>[] = [];
   const payments: Record<string, unknown>[] = [];
   const differences: Record<string, unknown>[] = [];
+  const noDay: Record<string, unknown>[] = [];
+  const credits: { doc: TaxDoc; name: string; credit: PayrollCredit }[] = [];
   for (const doc of docs) {
-    const w = await payrollCreditOf(fyo, doc, payable?.name);
+    const credit = await payrollCreditOf(fyo, doc, payable?.name);
+    if (credit) credits.push({ doc, name: doc.name, credit });
+  }
+  const { monthOf, differ } = await statedDays(
+    fyo,
+    opts.runs ?? [],
+    opts.paidOn ?? [],
+    credits
+  );
+  for (const doc of docs) {
+    const w = credits.find((x) => x.doc === doc)?.credit;
     if (w) {
-      const { month: m, posted } = w;
-      const row = docRow(doc, {
-        month: m,
-        monthFrom: w.monthFrom,
-        postedIn: posted,
-      });
+      const { posted } = w;
+      const stated = monthOf.get(doc.name);
+      const m = stated ?? w.month;
+      const monthFrom = stated ? 'paymentDay' : w.monthFrom;
+      const row = docRow(doc, { month: m, monthFrom, postedIn: posted });
+      if (monthFrom !== 'paymentDay') noDay.push(row);
       if (opts.months.has(m)) {
         ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
         withholdings.push(row);
@@ -466,26 +534,51 @@ export async function pitLedgerTie(
     rows
       .map(
         (d) =>
-          `${String(d.name)} (payroll ${String(d.month)}, posted ${String(
-            d.date
-          )})`
+          `${String(d.name)} (${
+            d.monthFrom === 'paymentDay' ? 'paid' : 'counted'
+          } in ${String(d.month)}, posted ${String(d.date)})`
       )
       .join('; ');
   if (latePostings.length)
     out.push({
       code: 'PIT_POSTED_LATE',
       entries: latePostings.map((d) => d.name),
-      message: `Counted in their payroll month, though posted later: ${named(
+      message: `Counted in the month of payment, though posted later: ${named(
         latePostings
-      )}. The return takes the tax in the payroll month; an accountant confirms the month the pay was paid in.`,
+      )}. The return takes the tax in the month in which the pay was paid.`,
     });
   if (otherPeriod.length)
     out.push({
       code: opts.otherCode,
       entries: otherPeriod.map((d) => d.name),
-      message: `Posted in ${opts.periodLabel} but for another ${
+      message: `Posted in ${opts.periodLabel} but paid in another ${
         opts.otherWord
-      }'s payroll, so left out: ${named(otherPeriod)}.`,
+      }, so left out: ${named(otherPeriod)}.`,
+    });
+  if (differ.length)
+    out.push({
+      code: 'PIT_PAYMENT_DAYS_DIFFER',
+      entries: differ.map((d) => d.name),
+      message: `Pacioli has more than one month of payment for ${differ
+        .map(({ name, months: its }) => `${name} (${its.join(' and ')})`)
+        .join(
+          '; '
+        )}: the runs, \`paidOn\` and the call that drafted the entry don’t say the same. Ask the Human in which month it was paid, and correct what was given.`,
+    });
+  // Issue 446: only where the ledger differs can a missing day be the reason.
+  const before = shift(opts.fromDate, -1).slice(0, 7);
+  const asked = months.every((m) => m.ties)
+    ? []
+    : noDay.filter(
+        (d) => opts.months.has(String(d.month)) || d.month === before
+      );
+  if (asked.length)
+    out.push({
+      code: 'PIT_PAYMENT_DAY_UNKNOWN',
+      entries: asked.map((d) => d.name),
+      message: `Pacioli doesn’t know on which day the pay of these entries was paid: ${named(
+        asked
+      )}. Ask the Human, and give each day in \`paidOn\`: the tax belongs to the month of payment.`,
     });
   if (!ties)
     out.push({
@@ -535,7 +628,7 @@ export const getPitReturnTool: ReadTool = {
   name: 'get_pit_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from that payroll period’s withholding entries (the period from the payroll call that drafted each entry, else its posting month; one posted late is named in `latePostings`, issue PIT_POSTED_LATE, up to 183 days after the quarter: one posted later than that isn’t read; one posted in the quarter for another quarter’s payroll in `otherQuarter`, left out) (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: payroll runs and form figures are VND. On foreign-currency books, each nonzero-tax run needs journalEntry so the ledger check converts its PIT at that document’s recorded VND rate, in the books currency. Missing rates are refused together (VND_RATE_MISSING); changed rates and their histories are named in ledger.rateSources; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. Issue 446: a run belongs to the quarter in which it was PAID (`payrollDate`), not the one of its `period`: December’s salary paid in January is in Q1. A run without a day is refused (details.reason PIT_PAYMENT_DAY_REQUIRED), unless the call that drafted its entry had one: ask the Human, never assume it; one answer for all runs goes in `payday`. `salaries` lists which months’ salaries the return has and when they were paid. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from the withholding entries paid in that month (the day from the run that names the entry, `paidOn`, the payroll call that drafted it, or the runs of the same `period`; without one its period, for an entry made by hand its posting month, and issue PIT_PAYMENT_DAY_UNKNOWN if the ledger differs; one posted after the month of payment is named in `latePostings`, issue PIT_POSTED_LATE; entries up to 183 days before and after the quarter are read; one posted in the quarter but paid in another in `otherQuarter`, left out) (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: payroll runs and form figures are VND. On foreign-currency books, each nonzero-tax run needs journalEntry so the ledger check converts its PIT at that document’s recorded VND rate, in the books currency. Missing rates are refused together (VND_RATE_MISSING); changed rates and their histories are named in ledger.rateSources; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
   input: pitReturnInput,
   async run(ctx, args: PitReturnArgs) {
     const { fyo } = ctx;
@@ -574,6 +667,7 @@ export const getPitReturnTool: ReadTool = {
       issues,
       runs: calculatedRuns,
       told,
+      salaries,
     } = await collectRuns(
       fyo,
       args.runs,
@@ -581,7 +675,8 @@ export const getPitReturnTool: ReadTool = {
       p.toDate,
       args.period,
       'quarter',
-      args.pitAccount
+      args.pitAccount,
+      args.payday
     );
     if (issues.length) throw validationError(issues);
 
@@ -685,6 +780,7 @@ export const getPitReturnTool: ReadTool = {
       months: quarterMonths,
       byMonth,
       runs: calculatedRuns,
+      paidOn: args.paidOn,
       periodLabel: args.period,
       otherCode: 'PIT_OTHER_QUARTER',
       otherWord: 'quarter',
@@ -714,6 +810,7 @@ export const getPitReturnTool: ReadTool = {
       // issue 109 F: the form and the tax, the same day.
       deadline: await returnDeadline(ctx.fyo, 'quarter', p.toDate),
       currency: 'VND',
+      salaries,
       indicators,
       notFilled,
       people: all.map((x) => ({

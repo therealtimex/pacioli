@@ -333,6 +333,14 @@ const INDIA = {
 /* 1. One read on open                                                 */
 /* ------------------------------------------------------------------ */
 
+/** Issue 446: these salaries were paid on their month's last day. */
+const LAST_DAY = { day: 31, of: 'same' as const };
+async function paidOnLastDay(page: Any) {
+  await choose(page.root, 'pit-return-paid-when', 'same');
+  fill(page.one('pit-return-paid-day'), '31');
+  await settle(2);
+}
+
 test('ui r143 1a: a period with the same values is the same period', async (t) => {
   const vue = await import('vue');
   const p = await import('../src/lib/period');
@@ -881,13 +889,14 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
     ['2027-Q1', '2026-Q4', '2026-Q3'],
     'the quarters to choose, latest first'
   );
-  const out = p.parseRuns(PASTED, '2026-Q3', 'I');
+  const out = p.parseRuns(PASTED, '2026-Q3', 'I', [], LAST_DAY);
   t.deepEqual(out.problems, [], 'a sheet pasted from a spreadsheet: read');
   t.deepEqual(
     out.runs,
     [
       {
         period: '2026-07',
+        payrollDate: '2026-07-31',
         region: 'I',
         employees: [
           { code: 'NV001', grossPay: '15000000', dependants: 1 },
@@ -901,6 +910,7 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
       },
       {
         period: '2026-08',
+        payrollDate: '2026-08-31',
         region: 'I',
         employees: [{ code: 'NV001', grossPay: '15000000', dependants: 1 }],
       },
@@ -911,7 +921,13 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
     JSON.stringify(out.runs).includes('Sample Person'),
     'no name in what is sent'
   );
-  const csv = p.parseRuns(p.runsTemplate('2026-Q3'), '2026-Q3', 'II');
+  const csv = p.parseRuns(
+    p.runsTemplate('2026-Q3'),
+    '2026-Q3',
+    'II',
+    [],
+    LAST_DAY
+  );
   t.deepEqual(
     [csv.problems, csv.runs.map((r) => r.period)],
     [[], ['2026-07', '2026-08', '2026-09']],
@@ -927,7 +943,9 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
       '2026-07,NV003,1000,0',
     ].join('\n'),
     '2026-Q3',
-    ''
+    '',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     bad.problems.map((x) => [x.line, x.key]),
@@ -950,7 +968,9 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
       '2026-11,NV001,1000,0',
     ].join('\n'),
     '2026-Q3',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     [year.problems, year.used, year.left],
@@ -960,7 +980,7 @@ test('ui r143 2a: the PIT return’s quarter, and the pasted runs read for the v
   t.deepEqual(bad.runs, [], 'and nothing to send');
   t.deepEqual(
     p
-      .parseRuns('code,grossPay\nNV001,1', '2026-Q3', 'I')
+      .parseRuns('code,grossPay\nNV001,1', '2026-Q3', 'I', [], LAST_DAY)
       .problems.map((x) => [x.key, x.params?.columns]),
     [['pitReturn.problem.columns', 'month, dependants']],
     'a header without the needed columns'
@@ -1084,6 +1104,7 @@ for (const lang of LANGS) {
         'said: the region'
       );
       await choose(page.root, 'pit-return-region', 'I');
+      await paidOnLastDay(page);
       fill(page.one('pit-return-runs'), PASTED);
       await page.click('pit-return-show');
       await settle(6);
@@ -1147,6 +1168,7 @@ test('ui r143 2d: the PIT page: the view’s refusal in words', async (t) => {
   });
   try {
     await settle(6);
+    await paidOnLastDay(page);
     fill(page.one('pit-return-runs'), PASTED);
     await page.click('pit-return-show');
     await settle(6);
@@ -1463,7 +1485,7 @@ test('ui r143 4a: an amount is whole đồng: groups of three, a final .00 or ,0
       '\n'
     );
   for (const [typed, read] of AMOUNTS_READ) {
-    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I');
+    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I', [], LAST_DAY);
     t.equal(
       r.runs[0]?.employees[0]?.grossPay,
       read,
@@ -1482,7 +1504,7 @@ test('ui r143 4a: an amount is whole đồng: groups of three, a final .00 or ,0
     );
   }
   for (const typed of AMOUNTS_REFUSED) {
-    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I');
+    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I', [], LAST_DAY);
     t.deepEqual(
       r.problems.map((x) => [x.line, x.key]),
       [[2, 'pitReturn.problem.amount']],
@@ -1506,7 +1528,9 @@ test('ui r143 4a: an amount is whole đồng: groups of three, a final .00 or ,0
       '2026-07\tNV001\t25.000.000,00\t0\t5.000.000,00\t1,000,000.00',
     ].join('\n'),
     '2026-Q3',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     both.runs[0]?.employees[0],
@@ -1535,6 +1559,7 @@ for (const lang of ['en', 'vi'] as Lang[]) {
     });
     try {
       await settle(6);
+      await paidOnLastDay(pit);
       fill(
         pit.one('pit-return-runs'),
         [
@@ -1549,6 +1574,7 @@ for (const lang of ['en', 'vi'] as Lang[]) {
         '25000000',
         'PIT: 25,000,000.00 is sent as 25000000, not 2500000000'
       );
+      await paidOnLastDay(pit);
       fill(
         pit.one('pit-return-runs'),
         [
@@ -1632,7 +1658,9 @@ test('ui r143 4c: the PIT runs’ headings in the reader’s words (en, vi, pl, 
         '2026-07\tNV001\t25.000.000\t1\t20.000.000\t1.000.000\tkhông',
       ].join('\n'),
       '2026-Q3',
-      'I'
+      'I',
+      [],
+      LAST_DAY
     );
     t.deepEqual(
       [r.problems, r.runs[0]?.employees[0]],
@@ -1664,7 +1692,9 @@ test('ui r143 4c: the PIT runs’ headings in the reader’s words (en, vi, pl, 
   const bad = p.parseRuns(
     ['month\tcode\tgrossPay\tdependants', 'Oct-26\tNV001\t1\t0'].join('\n'),
     '2026-Q4',
-    'I'
+    'I',
+    [],
+    LAST_DAY
   );
   t.deepEqual(
     bad.problems[0]?.params,
@@ -1694,7 +1724,7 @@ for (const lang of LANGS) {
     try {
       await settle(6);
       const cols = page.byTest('pit-return-column');
-      t.equal(cols.length, 7, 'the seven columns listed');
+      t.equal(cols.length, 8, 'the eight columns listed');
       for (const [i, c] of [
         'month',
         'code',
@@ -1703,6 +1733,7 @@ for (const lang of LANGS) {
         'insuranceSalary',
         'taxExemptPay',
         'resident',
+        'paidOn',
       ].entries()) {
         const s = flat(cols[i]);
         t.ok(
@@ -1729,6 +1760,7 @@ for (const lang of LANGS) {
         /\{columns\}/.test(m['pitReturn.runsHelp']),
         'the help names no program list'
       );
+      await paidOnLastDay(page);
       fill(page.one('pit-return-runs'), 'Tháng\tCode\n2026-07\tNV001');
       await page.click('pit-return-show');
       await settle(4);
@@ -1795,7 +1827,9 @@ test('ui r143 4f: the PIT runs: dependants from 0 to 20, 21 named at its line (v
         '\n'
       ),
       '2026-Q3',
-      'I'
+      'I',
+      [],
+      LAST_DAY
     );
   t.equal(run('20').runs[0]?.employees[0]?.dependants, 20, '20 read');
   t.deepEqual(
@@ -2013,7 +2047,7 @@ test('ui v128: USD payroll runs keep separate document rates and discard private
   const p = await import('../src/lib/pitReturn');
   const sheet =
     'month\tcode\tgrossPay\tdependants\tjournalEntry\tprivateName\n2026-07\tNV001\t40000000\t0\tJV-PAY-USD-A\tPrivate synthetic name\n2026-07\tNV001\t30000000\t0\tJV-PAY-USD-B\tPrivate synthetic name';
-  const parsed = p.parseRuns(sheet, '2026-Q3', 'I');
+  const parsed = p.parseRuns(sheet, '2026-Q3', 'I', [], LAST_DAY);
   t.deepEqual(
     parsed.problems,
     [],
@@ -2055,6 +2089,7 @@ for (const lang of LANGS) {
     try {
       await settle(6);
       await choose(page.root, 'pit-return-region', 'I');
+      await paidOnLastDay(page);
       fill(
         page.one('pit-return-runs'),
         'month\tcode\tgrossPay\tdependants\tjournalEntry\n2026-07\tNV001\t40000000\t0\tJV-PAY-USD-A'
@@ -2100,6 +2135,7 @@ for (const owner of [true, false]) {
     });
     try {
       await settle(6);
+      await paidOnLastDay(page);
       fill(page.one('pit-return-runs'), PASTED);
       await page.click('pit-return-show');
       await settle(6);
@@ -2130,7 +2166,7 @@ test('ui v128: entry-required diagnostics map the refused run back to each paste
   const sheet =
     'month\tcode\tgrossPay\tdependants\tjournalEntry\n2026-07\tNV001\t40000000\t0\tJV-A\n2026-07\tNN002\t30000000\t0\t';
   t.deepEqual(
-    p.parseRuns(sheet, '2026-Q3', 'I', [0]).problems,
+    p.parseRuns(sheet, '2026-Q3', 'I', [0], LAST_DAY).problems,
     [
       {
         line: 3,
@@ -2141,7 +2177,7 @@ test('ui v128: entry-required diagnostics map the refused run back to each paste
     'only the refused blank-entry run is named by line, code and month'
   );
   t.deepEqual(
-    p.parseRuns(sheet, '2026-Q3', 'I').problems,
+    p.parseRuns(sheet, '2026-Q3', 'I', [], LAST_DAY).problems,
     [],
     'the browser never guesses whether a run owes PIT'
   );
@@ -2157,6 +2193,7 @@ test('ui v128: entry-required diagnostics map the refused run back to each paste
   });
   try {
     await settle(6);
+    await paidOnLastDay(page);
     fill(page.one('pit-return-runs'), sheet);
     await page.click('pit-return-show');
     await settle(6);
