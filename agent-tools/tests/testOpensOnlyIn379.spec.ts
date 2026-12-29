@@ -18,7 +18,11 @@ import { day, goods, VAT } from './vatGoods287';
 
 const { PurchaseReceipt: P, PurchaseInvoice: PI } = ModelNameEnum;
 type Lines = [units: number, price: number][];
-const NOTE = `Once it is posted, this company file opens only in Pacioli ${RUNNING} or later.`;
+/** Before its release is numbered, this very version (needVersion.ts). */
+const markOf = (release: string) =>
+  Version.gt(release, RUNNING) ? RUNNING : release;
+const FOREIGN = markOf(needVersions.FOREIGN_BILL_NEED);
+const NOTE = `Once it is posted, this company file opens only in Pacioli ${FOREIGN} or later.`;
 
 async function start(kind: 'household' | 'tt133', gated: boolean) {
   const g: Any = await goods('FIFO', kind, gated && forBills);
@@ -164,7 +168,7 @@ test('issue 434: a bill in dollars, if its VAT goes to the goods', async (t) => 
     await bill.submit();
     const now = await needs();
     t.equal(said, now === was ? null : now, `${kind}: ${said}`);
-    t.equal(now === RUNNING, kind === 'household', `${kind}: marked or not`);
+    t.equal(now === FOREIGN, kind === 'household', `${kind}: marked or not`);
     await closeAll();
   }
   t.end();
@@ -195,7 +199,8 @@ test('issue 437: bills in parts, at a price with a fraction of a đồng', async
       const what = `${kind}, the bill for ${quantity}`;
       t.equal(said, now === was ? null : now, `${what}: ${said}`);
     }
-    const isMarked = (await needs()) === RUNNING;
+    const isMarked =
+      (await needs()) === markOf(needVersions.ENTERED_PRICE_NEED);
     t.equal(isMarked, kind === 'household', `${kind}: marked or not`);
     await closeAll();
   }
@@ -226,7 +231,7 @@ test('issue 379: beside the draft, its approval and a batch', async (t) => {
   t.notOk((await ask(plain.name)).opensOnlyIn, 'nothing for a plain bill');
 
   const bill = await dollarBill(c);
-  const want = { needs: RUNNING, note: NOTE };
+  const want = { needs: FOREIGN, note: NOTE };
   const asked = await ask(bill.name);
   t.deepEqual(asked.opensOnlyIn, want, 'to the agent that asks');
   const record = (await getApproval(fyo, asked.id))!;
