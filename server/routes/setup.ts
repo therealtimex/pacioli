@@ -17,6 +17,9 @@
  *     "same-origin", and an Origin that is this server on the loopback
  *     address. A page on another site cannot read the answer, and an
  *     Authorization header (an agent's credential) is refused;
+ *   - refuses a request that came through a web server (it says so in a
+ *     forwarding header): the token is for a browser on this computer only.
+ *     On a server the Human opens a tunnel and the page on their own side;
  *   - creates approver.claimed with O_EXCL and mode 0600 *before* answering.
  *     Two requests cannot both get the token, and a failed answer loses it
  *     rather than showing it twice (reset below);
@@ -41,7 +44,7 @@ import { approverToken } from 'agent-tools/approvals';
 import { runInCompany } from 'agent-tools/companyContext';
 import { mainCompany } from '../companies';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
-import { assertOwnPage } from '../ownPage';
+import { assertNotThroughWebServer, assertOwnPage } from '../ownPage';
 
 const PAGE_DIR = path.resolve(__dirname, '..', 'setup');
 const FILES: Record<string, string> = {
@@ -185,6 +188,13 @@ function assertSameOriginBrowser(ctx: RouteContext) {
       'The first-run setup takes no credentials. It is for the Human, in the browser; agents must not call it.'
     );
   }
+
+  // The key goes to a browser on this computer, never through a web server.
+  assertNotThroughWebServer(ctx.req, {
+    code: 'setup_through_web_server',
+    shows: 'the approver token',
+    page: '/setup',
+  });
 
   // The same check as the sign-in's and the agent's tools' (server/ownPage.ts).
   assertOwnPage(ctx.req, 'browserOnly', {

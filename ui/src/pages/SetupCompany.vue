@@ -221,8 +221,10 @@ async function showToken() {
     approverToken.value = shown.value.token;
   } catch (err) {
     const key = err instanceof ApiError ? SETUP_REFUSALS[err.code] : undefined;
+    // Through a web server: the tunnel and the page, with the server's port.
+    const named = err instanceof ApiError ? err.details : undefined;
     claimError.value = key
-      ? t(key)
+      ? t(key, (named ?? {}) as Record<string, string>)
       : t('setup.failed', {
           message:
             err instanceof ApiError

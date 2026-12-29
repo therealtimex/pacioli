@@ -79,6 +79,7 @@ import { HttpError, RouteContext, Router } from '../http';
 import { companyCard, ownerName } from '../lastRead';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf, contestOf } from '../workspaceBinding';
+import { assertNotThroughWebServer, KEYS_THROUGH_WEB_SERVER } from '../ownPage';
 
 /** #83 P3: the refusals that say a company's agent key is out of place. */
 const WORKSPACE_REASONS: readonly RefusalReason[] = [
@@ -307,6 +308,8 @@ const FIELDS = [
 
 async function create(ctx: RouteContext) {
   try {
+    // Its answer shows the new company's keys.
+    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     authorizeOwner(ctx.req.headers, 'companies');
     if (company().id !== MAIN_COMPANY)
       throw new HttpError(
@@ -473,6 +476,7 @@ async function rename(ctx: RouteContext) {
 
 async function approverToken(ctx: RouteContext) {
   try {
+    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     assertOwner(ctx);
     const body = bodyOf(ctx);
     if (body.confirm !== 'show')

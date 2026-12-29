@@ -74,7 +74,7 @@ interface Reply {
   body: string;
   json: () => {
     [k: string]: unknown;
-    error?: { code: string; message: string };
+    error?: { code: string; message: string; details?: { page?: string } };
   };
 }
 
@@ -266,6 +266,58 @@ test('setup: the claim refuses anything but the page in a browser', async (t) =>
     403,
     'setup_not_for_agents',
     'any Authorization'
+  );
+  // Through a web server, also one that makes the names look like this
+  // computer's: each header a web server adds, alone, on the page's own
+  // request otherwise.
+  for (const header of [
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    'x-forwarded-port',
+    'forwarded',
+    'x-real-ip',
+  ]) {
+    await refuse(
+      {
+        ...browser(),
+        [header]: header === 'forwarded' ? 'for=192.0.2.7' : '192.0.2.7',
+      },
+      ok,
+      403,
+      'setup_through_web_server',
+      `through a web server (${header})`
+    );
+  }
+  const through = await request(
+    'POST',
+    '/api/setup/claim',
+    { ...browser(), 'x-forwarded-for': '192.0.2.7' },
+    ok
+  );
+  t.match(
+    String(through.json().error?.message),
+    /ssh -L (\d+):127\.0\.0\.1:\1 /,
+    'it names the tunnel, with this port'
+  );
+  t.equal(
+    through.json().error?.details?.page,
+    `http://${host}/setup`,
+    'and the page on this side, for the screen'
+  );
+  // A proxy on the way out may add Via: the page on this computer still works
+  // (the claim itself is in the next test).
+  t.equal(
+    (
+      await request(
+        'POST',
+        '/api/setup/claim',
+        { ...browser(), via: '1.1 proxy.example' },
+        {}
+      )
+    ).json().error?.code,
+    'confirm_required',
+    'Via alone is not a web server in front'
   );
   await refuse(browser(), {}, 400, 'confirm_required', 'no confirm');
   await refuse(browser(), undefined, 400, 'confirm_required', 'no body');

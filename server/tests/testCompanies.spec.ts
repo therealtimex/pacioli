@@ -1570,6 +1570,60 @@ test("companies (#64): rename changes the name only; the owner sees a company's 
     [400, 'main_token_not_shown'],
     "never main's"
   );
+  // A company's keys go to this computer only, never through a web server:
+  // with any header a web server adds, neither shown nor a company made.
+  for (const header of ['x-forwarded-for', 'forwarded', 'x-real-ip']) {
+    const through = {
+      [header]: header === 'forwarded' ? 'for=192.0.2.7' : '192.0.2.7',
+    };
+    const again = await call(
+      'POST',
+      '/api/companies/acme-vn/approver-token',
+      MAIN_TOKEN,
+      owner({ confirm: 'show' }),
+      through
+    );
+    t.deepEqual(
+      [again.status, code(again), again.json.approverToken],
+      [403, 'keys_through_web_server', undefined],
+      `acme's key is not shown through a web server (${header})`
+    );
+    const made = await call(
+      'POST',
+      '/api/companies',
+      MAIN_TOKEN,
+      owner({
+        id: 'through-vn',
+        companyName: 'Through Co',
+        country: 'Vietnam',
+      }),
+      through
+    );
+    t.deepEqual(
+      [made.status, code(made), made.json.approverToken],
+      [403, 'keys_through_web_server', undefined],
+      `no company is made through a web server (${header})`
+    );
+  }
+  const listed = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.notOk(
+    (listed.json.companies as { id: string }[]).some(
+      (c) => c.id === 'through-vn'
+    ),
+    'and none was made'
+  );
+  const viaOnly = await call(
+    'POST',
+    '/api/companies/acme-vn/approver-token',
+    MAIN_TOKEN,
+    owner({ confirm: 'show' }),
+    { via: '1.1 proxy.example' }
+  );
+  t.deepEqual(
+    [viaOnly.status, viaOnly.json.approverToken],
+    [200, acme.approverToken],
+    'a proxy on the way out (Via) is not a web server in front'
+  );
   const log = await ownerActions();
   const shownRow = log.find((a) => a.action === 'company_token_shown');
   t.deepEqual(

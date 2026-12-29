@@ -10938,6 +10938,8 @@ export default language({
       'Mã người duyệt đã được hiển thị. Hãy nhập mã bạn đã lưu ở dưới.',
     'setup.claim.browserOnly':
       'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
+    'setup.claim.throughWebServer':
+      'Trang này đi qua một máy chủ web. Mã chỉ hiển thị cho trình duyệt trên chính máy chạy Pacioli. Trong RealTimeX, hãy mở Pacioli trên máy đó. Trên máy chủ, hãy mở một đường hầm từ máy của bạn ({tunnel}), rồi mở {page} trong trình duyệt của bạn.',
     'setup.dateFormatExample': '{pattern} (ví dụ {example})',
     'sources.pdf.prev': 'Trang trước',
     'sources.pdf.next': 'Trang sau',

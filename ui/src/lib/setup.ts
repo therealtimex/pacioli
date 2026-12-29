@@ -327,6 +327,7 @@ export const SETUP_REFUSALS: Record<string, string> = {
   setup_claim_pending: 'setup.refused.claim',
   already_shown: 'setup.claim.shown',
   setup_browser_only: 'setup.claim.browserOnly',
+  setup_through_web_server: 'setup.claim.throughWebServer',
   company_exists: 'setup.refused.exists',
   approver_not_configured: 'setup.refused.notConfigured',
   invalid_setup: 'setup.refused.invalid',

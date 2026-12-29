@@ -11727,6 +11727,8 @@ export default language({
       'Klucz zatwierdzającego został już pokazany. Podaj poniżej zapisany klucz.',
     'setup.claim.browserOnly':
       'Klucz pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+    'setup.claim.throughWebServer':
+      'Ta strona przyszła przez serwer WWW. Klucz pokazuje się tylko przeglądarce na komputerze, na którym działa Pacioli. W RealTimeX otwórz Pacioli na tym komputerze. Na serwerze otwórz tunel ze swojego komputera ({tunnel}), a potem otwórz {page} w swojej przeglądarce.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
     'sources.pdf.prev': 'Poprzednia strona',
     'sources.pdf.next': 'Następna strona',

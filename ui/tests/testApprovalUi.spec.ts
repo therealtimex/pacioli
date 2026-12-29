@@ -5843,6 +5843,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
       'setup_browser_only',
       'setup_claim_pending',
       'setup_not_for_agents',
+      'setup_through_web_server',
     ],
     'every refusal the server gives is said in words'
   );

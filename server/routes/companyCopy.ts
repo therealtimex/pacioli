@@ -41,6 +41,7 @@ import { noteCompanyApproverKey } from '../approverKeys';
 import { CompanyError, mainCompany } from '../companies';
 import { replaceBothTokens } from '../companyFolders';
 import { RouteContext, Router, sendJson } from '../http';
+import { assertNotThroughWebServer, KEYS_THROUGH_WEB_SERVER } from '../ownPage';
 import { refusalOf } from '../passkeyGuard';
 import { approverAct } from './cashiers';
 import type { Fyo } from 'fyo';
@@ -175,8 +176,8 @@ export function register(router: Router) {
     '/api/company-copy/books',
     owners((ctx) => books(ctx))
   );
-  router.post(
-    '/api/company-copy/new-keys',
-    owners((ctx) => newKeys(ctx))
-  );
+  router.post('/api/company-copy/new-keys', (ctx) => {
+    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
+    return owners((c) => newKeys(c))(ctx);
+  });
 }

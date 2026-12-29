@@ -11168,6 +11168,8 @@ export default language({
       'The approver key was already shown. Give the one you saved below.',
     'setup.claim.browserOnly':
       'The key is shown only to this page, opened in a browser on this computer.',
+    'setup.claim.throughWebServer':
+      'This page came through a web server. The key is shown only to a browser on the computer that runs Pacioli. In RealTimeX, open Pacioli on that computer. On a server, open a tunnel from your own computer ({tunnel}), then open {page} in your own browser.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
     'sources.pdf.prev': 'Previous page',
     'sources.pdf.next': 'Next page',

@@ -115,3 +115,44 @@ export function assertSignInNotFromAnotherSite(
   if (isLoopback(host) && isLoopback(from) && withPort(from) !== withPort(host))
     throw refuse();
 }
+
+/**
+ * Headers a web server adds when it passes a request on. A browser sends none
+ * of them itself. `Via` is not among them: a proxy on the way out can add it.
+ */
+export function throughWebServer(headers: http.IncomingHttpHeaders): boolean {
+  return Object.keys(headers).some(
+    (name) =>
+      name.startsWith('x-forwarded-') ||
+      name === 'forwarded' ||
+      name === 'x-real-ip'
+  );
+}
+
+/**
+ * An answer that shows the owner's key goes only to this computer: a request
+ * that came through a web server is refused, with what to do on a server (a
+ * tunnel from one's own computer, and the page on that side).
+ */
+export function assertNotThroughWebServer(
+  req: http.IncomingMessage,
+  { code, shows, page }: { code: string; shows: string; page: string }
+): void {
+  if (!throughWebServer(req.headers)) return;
+  const port = req.socket.localPort ?? 7430;
+  const tunnel = `ssh -L ${port}:127.0.0.1:${port} you@the-server`;
+  const at = `http://127.0.0.1:${port}${page}`;
+  throw new HttpError(
+    403,
+    code,
+    `This came through a web server, and Pacioli shows ${shows} only to a browser on the computer that runs it. In RealTimeX, open Pacioli on that computer. On a server, open a tunnel from your own computer (${tunnel}), then open ${at} in your own browser.`,
+    { tunnel, page: at }
+  );
+}
+
+/** A company's keys (making a company, showing its key, a copy's new keys). */
+export const KEYS_THROUGH_WEB_SERVER = {
+  code: 'keys_through_web_server',
+  shows: "a company's keys",
+  page: '/',
+};

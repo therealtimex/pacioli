@@ -36,12 +36,17 @@ const act = {
 };
 
 let running: RunningServer | null = null;
-async function post(p: string, body: object) {
+async function post(
+  p: string,
+  body: object,
+  headers: Record<string, string> = {}
+) {
   const res = await fetch(`${running!.url}${p}`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${OWNER}`,
       'content-type': 'application/json',
+      ...headers,
     },
     body: JSON.stringify({ ...act, ...body }),
   });
@@ -121,6 +126,19 @@ test('376: passkeys and the mark', async (t) => {
     200,
     'a name refuses nothing'
   );
+
+  // New keys are shown on this computer only, never through a web server.
+  const through = await post(
+    '/api/company-copy/new-keys',
+    {},
+    { 'x-forwarded-for': '192.0.2.7' }
+  );
+  t.deepEqual(
+    [through.status, through.json.error?.code, through.json.approverToken],
+    [403, 'keys_through_web_server', undefined],
+    'new keys are not made through a web server'
+  );
+  t.deepEqual(keysNow(), keys, 'and the keys are as they were');
 
   // Whoever has the owner's key can mark the books, but not shut the owner out.
   const anew = await post('/api/company-copy/new-keys', {});
