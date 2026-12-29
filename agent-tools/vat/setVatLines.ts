@@ -98,8 +98,9 @@ export async function setVatLines(
       throw refuse('lines', 'Give a figure for [37] or [38].');
     const namedThen = isNone ? [] : await namedNow(ctx, period);
     for (const l of LINES) {
-      if (lines[l] === null) continue;
-      if (input.asNamed && !isAsNamed(l, lines[l], namedThen))
+      const figure = lines[l];
+      if (figure === null) continue;
+      if (input.asNamed && !isAsNamed(l, figure, namedThen))
         throw refuse(
           'asNamed',
           `[${l}] isn't exactly what Pacioli names now: say why, or open the page again.`

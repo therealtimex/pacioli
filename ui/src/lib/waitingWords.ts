@@ -56,6 +56,7 @@ export const RECORDED_AS: Record<string, string> = {
   vatCarLimit: 'set_vat_car_limit',
   vatFiled: 'set_vat_filed',
   vatAnswered: 'answer_vat_filed',
+  vatLines: 'set_vat_lines',
   // Or take_back_vat_account_numbers: its own words say which.
   vatNumbers: 'give_vat_account_numbers',
   fctTaxForPayment: 'set_fct_tax_for_payment',

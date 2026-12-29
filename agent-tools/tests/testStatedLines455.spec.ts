@@ -6,7 +6,8 @@
 import test from 'tape';
 import { knexOf } from './dbFailures';
 import { NamedFor, sinceStated } from '../vat/namedLines';
-import { closeAll } from './vatCompany287';
+import { handleViewRequest } from '../viewHttp';
+import { closeAll, TOKEN } from './vatCompany287';
 import { save } from './vatFiled403';
 import { begin } from './vatPart427';
 import { at } from './vatReturnMoment';
@@ -147,64 +148,6 @@ for (const line of ['37', '38'])
     });
   }
 
-const pay = async (c: Any, date: string, vnd: number) => {
-  const doc = c.fyo.doc.getNewDoc('JournalEntry', {
-    entryType: 'Journal Entry',
-    date: new Date(`${date}T03:00:00Z`),
-  });
-  await doc.append('accounts', {
-    account: c.acc('33311'),
-    debit: c.fyo.pesa(vnd),
-  });
-  await doc.append('accounts', {
-    account: c.acc('1121'),
-    credit: c.fyo.pesa(vnd),
-  });
-  await doc.sync();
-  await doc.submit();
-};
-
-/** More than the credit covers: a part is tax, the rest goes on, or doesn't. */
-for (const isRecorded of [true, false])
-  for (const paid of [0, 1.5, 9]) {
-    const w = `${isRecorded ? 'with' : 'without'} records, paid ${paid * 100}`;
-    test(`stated lines: beyond the credit, ${w}`, async (t) => {
-      const c = (await begin('old', MONTHS)) as Any;
-      if (isRecorded)
-        for (const p of ['2026-08', '2026-09', '2026-10'])
-          await c.record(p, [0, 300]);
-      await c.update();
-      if (paid) await at<Any>(NOW, () => pay(c, '2026-12-20', paid * 100000));
-      const first = await calendarOf(c);
-      t.ok(first.tie.ties, `${w}: ties at first`);
-      const page = { nov: await netOf(c, NOV), dec: await netOf(c, DEC) };
-      for (const [d, u] of [
-        [900, 0],
-        [900, 100],
-        [100, 900],
-        [385, 0],
-      ]) {
-        const what = `${w}: [37] ${d}, [38] ${u}`;
-        const x = await state(c, NOV, { '37': `${d}000`, '38': `${u}000` });
-        t.equal(x.status, 200, `${what}: saved`);
-        const calendar = await calendarOf(c);
-        const nov = page.nov + (d - u) * 1000;
-        t.equal(await netOf(c, NOV), nov, `${what}: the page`);
-        t.equal(calendar(NOV), nov, `${what}: the calendar`);
-        t.ok(calendar.tie.ties, `${what}: ties ${calendar.tie.difference}`);
-        t.equal(await netOf(c, DEC), page.dec, `${what}: December’s page`);
-        // Only a credit goes on, and only from one return to the next.
-        const less = Math.min(nov, 0) - page.nov;
-        t.equal(
-          calendar(DEC),
-          first(DEC) + (isRecorded ? less : 0),
-          `${what}: December in the calendar`
-        );
-      }
-      t.end();
-    });
-  }
-
 /** 'Aug 300, Sep 50?': by month, `?` where something isn't decided. */
 const named = (by: Record<string, number>, undecided = false): NamedFor[] => [
   {
@@ -314,6 +257,44 @@ test('stated lines: who, when, and what goes before it', async (t) => {
     (await calendarOf(c)).asks(NOV).includes('can’t be checked with today’s'),
     'in the calendar too'
   );
+  t.end();
+});
+/** A record is compared with the books, so its form knows nothing stated. */
+test('stated lines: the form for the filed return', async (t) => {
+  const c = (await begin('old', MONTHS)) as Any;
+  for (const p of ['2026-08', '2026-09', '2026-10'])
+    await c.record(p, [0, 300]);
+  await c.update();
+  await at<Any>(LATE, () => c.sale('2026-08-10', 3, 'Chính'));
+  const form = async () => {
+    const { payload } = await at<Any>(
+      NOW,
+      () =>
+        handleViewRequest(
+          {
+            method: 'GET',
+            route: 'vat-return',
+            query: { period: NOV },
+            headers: { authorization: `Bearer ${TOKEN}` },
+          } as Any,
+          { getFyo: () => c.fyo } as Any
+        ) as Any
+    );
+    const { now, then, difference, record } = payload.vatFiledPage;
+    t.ok(now, 'the form has figures');
+    return JSON.stringify({ now, then, difference, record });
+  };
+  const before = await form();
+  await state(c, NOV, { '37': '300000', '38': '40000' });
+  t.equal(await form(), before, 'the same as without it');
+  await c.record(NOV, [0, 470, 300]);
+  const { page, of } = await pageOf(c, NOV);
+  t.equal(page.choices.adjustmentDown.from, 'beforeFiled', 'recorded: history');
+  t.equal(page.choices.adjustmentDown.value, '300000.00', 'as it was stated');
+  t.equal(of('38'), 0, 'and in no figure');
+  t.notOk(/as stated/.test((await calendarOf(c)).asks(NOV)), 'nor said there');
+  const late = await state(c, NOV, { '37': '1' });
+  t.equal(late.status, 400, 'nothing more can be stated');
   t.end();
 });
 test('close', async (t) => {

@@ -1845,10 +1845,9 @@ export const getVatReturnTool: ReadTool & {
     const ownRecord = filed.all.find((x) => x.period === args.period) ?? null;
     // Issue 455: as the owner stated them on the page; a figure in this call
     // goes before it, for this call only. A filed return has its own.
-    const saved = ownRecord
-      ? undefined
-      : (await statedIn(ctx)).get(args.period);
-    const nowNamed = saved ? await namedNow(ctx, args.period) : [];
+    const saved = (await statedIn(ctx)).get(args.period);
+    const nowNamed =
+      saved && !ownRecord ? await namedNow(ctx, args.period) : [];
     const lineFrom = (line: NamedLine) => {
       const isGiven = st[line] !== null;
       const own = statedFor(saved, line);
@@ -1867,6 +1866,11 @@ export const getVatReturnTool: ReadTool & {
               since: sinceStated(line, money(own!), saved.namedThen, nowNamed),
             }),
       };
+      // Only what was said before the return was recorded: no figure has it.
+      if (ownRecord) {
+        const { namedNow: _now, since: _since, ...then } = kept;
+        return own === null ? null : { ...then, from: 'beforeFiled' };
+      }
       if (isGiven)
         return { value: money(st[line]!), from: 'argument', saved: kept };
       st[line] = own;

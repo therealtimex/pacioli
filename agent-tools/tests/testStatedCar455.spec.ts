@@ -6,7 +6,8 @@
  */
 import test from 'tape';
 import { company, dong, M, MONTHLY } from './carCompany381';
-import { Any, closeAll } from './vatCompany287';
+import { handleViewRequest } from '../viewHttp';
+import { Any, closeAll, TOKEN } from './vatCompany287';
 import { save } from './vatFiled403';
 
 const OCT = '2026-10';
@@ -27,7 +28,20 @@ test('stated [37] beside a car’s part', async (t) => {
       ret: oct.ret as Any,
     };
   };
+  /** The form that records the return: it goes by the books alone. */
+  const form = async () => {
+    const { payload } = (await handleViewRequest(
+      {
+        ...{ method: 'GET', route: 'vat-return', query: { period: OCT } },
+        headers: { authorization: `Bearer ${TOKEN}` },
+      } as Any,
+      { getFyo: () => c.fyo } as Any
+    )) as Any;
+    t.ok(payload.vatFiledPage.now, 'the form has figures');
+    return JSON.stringify(payload.vatFiledPage);
+  };
   const first = await look();
+  const formFirst = await form();
   t.equal(first.calendar, 140, 'before: the car’s part is in the calendar');
   const named = first.ret.namedFor as Any[];
   t.equal(Number(named?.[0]?.amounts?.[0]?.amount) / M, 40, 'and named');
@@ -50,6 +64,7 @@ test('stated [37] beside a car’s part', async (t) => {
       v !== 40,
       `${v}: and what is named`
     );
+    t.equal(await form(), formFirst, `${v}: the filed form is the same`);
     const own = now.ret.choices.adjustmentDown;
     t.equal(own.since, null, `${v}: nothing changed since`);
   }

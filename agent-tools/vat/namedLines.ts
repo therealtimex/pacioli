@@ -139,7 +139,8 @@ export const isAsNamed = (
 export interface StatedChoice {
   value: string | null;
   /** `argument`: this call gave another one; `none`: it can't be checked. */
-  from: 'saved' | 'argument' | 'none';
+  /** `beforeFiled`: the return is recorded since, and only that counts. */
+  from: 'saved' | 'argument' | 'none' | 'beforeFiled';
   savedOn?: string | null;
   namedNow?: NamedFor[];
 }
