@@ -1,3 +1,0 @@
-### Fixed
-
-- **Vietnam: later VAT returns say what the first return for a month or quarter was off by** (Refs #454). Example: 100 million đồng is right for August, the first return had 130 million and the supplementary one 135 million. November's page named only the 5 million that the supplementary return added. Now it also says that the first return already had 30 million more, for a reason that isn't in Pacioli, and how much less VAT is to pay for August in all. The tax calendar says it too. No amount that was named before changes, and none of it goes on a return by itself: compare the return you filed last with the lists of sales and purchases, and show your accountant the difference.
