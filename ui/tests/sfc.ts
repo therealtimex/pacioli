@@ -100,6 +100,13 @@ export function forgetCompiled(): number {
  * tests/harness/isolate.ts calls this before each file, beside
  * forgetCompiled, so each file starts with the real modules and only its
  * own mounts' mocks. Returns how many mocks were forgotten.
+ *
+ * And the app's own modules that were first loaded while a page was mounted:
+ * each may have bound a mock, or a module that did, and Node would hand it to
+ * every later file, whose own mocks or the real module it then never meets.
+ * 187 of 270 page specs left one behind; which specs that broke went by how a
+ * shard grouped them. With them go the app's modules that hold one of these,
+ * whenever they were loaded: else the next file has two copies of it.
  */
 export function forgetPageMocks(): number {
   // The objects stay (a module loaded under them is bound to them, and a
@@ -108,6 +115,23 @@ export function forgetPageMocks(): number {
   activeMocks.clear();
   mountsOpen = 0;
   liveRoots.clear();
+  const kept = new Map(
+    Object.entries(require.cache).filter(([k]) => k.startsWith(SRC + path.sep))
+  );
+  const forgotten = new Set<NodeModule>();
+  const forget = (file: string) => {
+    const its = kept.get(file);
+    if (its) forgotten.add(its);
+    kept.delete(file);
+    delete require.cache[file];
+  };
+  loadedMocked.forEach(forget);
+  loadedMocked.clear();
+  for (let before = -1; before !== forgotten.size; ) {
+    before = forgotten.size;
+    for (const [file, its] of [...kept])
+      if (its?.children.some((x) => forgotten.has(x))) forget(file);
+  }
   return n;
 }
 
@@ -318,6 +342,8 @@ const pageMocks = new Map<string, Record<string, unknown>>();
  * doesn't reach this file's pages.
  */
 const activeMocks = new Set<string>();
+/** The files under ui/src that were first loaded while a page was mounted. */
+const loadedMocked = new Set<string>();
 let loadPatched = false;
 /**
  * Pages mounted and not yet unmounted: the mocks answer imports only then,
@@ -378,6 +404,8 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
       const key = file.replace(/\.(ts|js)$/, '');
       const hit = activeMocks.has(key) ? pageMocks.get(key) : undefined;
       if (hit) return hit;
+      if (file.startsWith(SRC + path.sep) && !require.cache[file])
+        loadedMocked.add(file);
     }
     return original.apply(this, args as [string, unknown, boolean]);
   };

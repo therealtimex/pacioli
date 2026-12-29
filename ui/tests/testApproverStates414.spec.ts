@@ -949,17 +949,8 @@ async function closeCompany() {
  * every spec file is loaded before the first test, and holds what it took.
  */
 let cachedBefore = new Set<string>();
-/**
- * Another spec's lib/leave can be bound to that spec's own useApi
- * (testApprovalUi, in the same process): then a sign-out here never reaches
- * the server. So this file loads its own, and gives the other one back.
- */
-const leavePath = require.resolve('../src/lib/leave');
-let leaveBefore: NodeModule | undefined;
 test('414 states: setup', (t) => {
   cachedBefore = new Set(Object.keys(require.cache));
-  leaveBefore = require.cache[leavePath];
-  delete require.cache[leavePath];
   process.env.PACIOLI_APPROVER_TOKEN = KEY;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   t.end();
@@ -2162,8 +2153,6 @@ test('414 states: the own screen at the phone address (U3.2a), passkeys off', as
 test('414 states: done', (t) => {
   for (const k of Object.keys(require.cache))
     if (!cachedBefore.has(k) && k.startsWith(src)) delete require.cache[k];
-  if (leaveBefore) require.cache[leavePath] = leaveBefore;
-  else delete require.cache[leavePath];
   ses().signOut();
   forgetCompiled();
   forgetPageMocks();
