@@ -1254,10 +1254,12 @@ interface PeriodsRead {
   stated?: Promise<Map<string, StatedLines>>;
   /** The same call as if nothing were stated. */
   bare?: ToolContext;
-  /** The same call, for returns that go on from each other's [43]. */
-  chain?: ToolContext;
-  /** It is that call: it doesn't ask again what it is asked for. */
-  isChain?: boolean;
+  /** And without the proof of [22] that issue 435 needs, for `openNow`. */
+  light?: ToolContext;
+  /** This is one of these two; it is made for this one. */
+  bareFor?: ToolContext;
+  /** The periods' returns with nothing given but the period, as answered. */
+  pages: Map<string, Promise<VatReturnAnswer>>;
   /** Issue 427: the old periods with entries below 33311, by kind. */
   oldBelow: Map<string, Promise<string[]>>;
   /** And [22] of the periods after them, by kind and first day. */
@@ -1278,6 +1280,7 @@ export function oneReading(ctx: ToolContext): ToolContext {
   const inner = { ...ctx };
   periodsRead.set(inner, {
     toPay: new Map(),
+    pages: new Map(),
     net22: new Map(),
     paid: new Map(),
     oldBelow: new Map(),
@@ -1396,34 +1399,72 @@ export function withoutStated({ fyo, store }: ToolContext): ToolContext {
 /** One such call for all that this one asks: it goes through many periods. */
 function bareOf(ctx: ToolContext): ToolContext {
   const read = readOf(ctx);
-  read.bare ??= withoutStated(ctx);
+  if (!read.bare) {
+    read.bare = withoutStated(ctx);
+    readOf(read.bare).bareFor = ctx;
+  }
   return read.bare;
 }
 
-/** What a return has to pay, and what goes on to the next one. */
-interface ToPayAndOn {
-  '40': Units;
-  '43': Units;
+type VatReturnAnswer = Awaited<ReturnType<typeof getVatReturnTool.run>>;
+
+/**
+ * A period's return as its page has it, worked out once in a call: the tax
+ * calendar, tax unpaid before a period and what is stated all go by it.
+ */
+export function pageNow(
+  ctx: ToolContext,
+  period: string
+): Promise<VatReturnAnswer> {
+  const { pages } = readOf(ctx);
+  let its = pages.get(period);
+  if (!its) {
+    its = getVatReturnTool.run(ctx, { period });
+    pages.set(period, its);
+  }
+  return its;
 }
-/** The returns of one call that go on from each other's [43]. */
-function chainOf(ctx: ToolContext) {
-  const read = readOf(ctx);
-  if (!read.chain) {
-    read.chain = oneReading({ fyo: ctx.fyo, store: ctx.store });
-    Object.assign(readOf(read.chain), {
-      stated: read.stated,
-      filed: read.filed,
-      isChain: true,
+
+/**
+ * The same without what the owner stated for the period. Only that makes its
+ * lines another figure, so a period with nothing stated is read once for both.
+ */
+async function bareNow(
+  ctx: ToolContext,
+  period: string
+): Promise<VatReturnAnswer> {
+  const caller = callerOf(ctx);
+  const isStated = (await statedIn(caller)).has(period);
+  return pageNow(isStated ? bareOf(caller) : caller, period);
+}
+
+/** Whom a call that reads as if nothing were stated is made for. */
+const callerOf = (ctx: ToolContext): ToolContext => readOf(ctx).bareFor ?? ctx;
+
+/** Issue 455: such a call, for the lines of open returns, and not for [22]. */
+function lightOf(caller: ToolContext): ToolContext {
+  const read = readOf(caller);
+  if (!read.light) {
+    read.light = withoutStated(caller);
+    Object.assign(readOf(read.light), {
+      bareFor: caller,
+      filed: filedIn(caller),
+      unpaidIsNamed: true,
     });
   }
-  const inner = read.chain;
-  return async (input: VatReturnArgs): Promise<ToPayAndOn> => {
-    const { indicators } = (await getVatReturnTool.run(inner, input)) as {
-      indicators: { id: string; value: unknown }[];
-    };
-    const of = (id: string) => u(indicators.find((x) => x.id === id)?.value);
-    return { '40': of('40'), '43': of('43') };
-  };
+  return read.light;
+}
+/** An open return without what is stated; its [22] only where that is asked. */
+async function openNow(
+  caller: ToolContext,
+  period: string,
+  with22: boolean
+): Promise<VatReturnAnswer> {
+  const isStated = (await statedIn(caller)).has(period);
+  const isKnown = readOf(isStated ? bareOf(caller) : caller).pages.has(period);
+  return with22 || isKnown
+    ? bareNow(caller, period)
+    : pageNow(lightOf(caller), period);
 }
 
 /**
@@ -1432,75 +1473,80 @@ function chainOf(ctx: ToolContext) {
  * Pacioli names, so the same returns with that instead are what it is set
  * beside. The books' own [22] can be another one for other reasons too, such
  * as a refund that was booked since.
+ *
+ * [22], [37] and [38] are only added to a return's other lines, so each return
+ * is worked out once, and the rest is arithmetic.
  */
 async function statedMissing(
   ctx: ToolContext,
   its: StatedBefore[],
   /** The open periods up to the later return, in order. */
   before: string[],
-  input: VatReturnArgs,
   carIn: (period: string) => Units
 ): Promise<StatedBefore[]> {
-  const read = chainOf(ctx);
-  const stated = await statedIn(ctx);
+  const caller = callerOf(ctx);
+  const stated = await statedIn(caller);
+  interface Open {
+    period: string;
+    /** To pay without [22], [37] and [38]; below zero a credit. */
+    own: Units;
+    /** [37] less [38]: as it counts, and with what is named instead. */
+    stated: Units;
+    named: Units;
+  }
+  const all: Open[] = [];
+  let in22 = ZERO;
   // An open amount is named on each return until it is on one: it counts once.
-  const named = new Map<string, NamedFor[]>();
-  // What has no amount yet can be the rest of what the owner stated.
-  const open = new Set<string>();
-  const asIs = (line: '37' | '38', period: string, now: NamedFor[]) => {
-    const sum = sumFor(line, now);
-    const its = open.has(`${period} ${line}`)
-      ? statedFor(stated.get(period), line)
-      : null;
-    return its !== null && its > sum ? its : sum;
-  };
-  /** The later return's tax less credit; these periods have what is named. */
-  const net = async (asNamed: string[]) => {
-    let in22: string | undefined;
-    for (const period of before) {
-      const car = carIn(period);
-      let lines: Pick<VatReturnArgs, 'adjustmentDown' | 'adjustmentUp'> = {};
-      if (asNamed.includes(period)) {
-        const now = named.get(period) ?? [];
-        const down = asIs('37', period, now);
-        lines = {
-          adjustmentDown: formatUnits(down > car ? down : car),
-          adjustmentUp: formatUnits(asIs('38', period, now)),
-        };
-      } else if (car > ZERO && statedFor(stated.get(period), '37') === null)
-        lines = { adjustmentDown: formatUnits(car) };
-      const x = await read({
-        period,
-        ...(in22 === undefined ? {} : { carriedForwardIn: in22 }),
-        ...lines,
-      });
-      in22 = formatUnits(x['43']);
-    }
-    const x = await read({ ...input, carriedForwardIn: in22 });
-    return x['40'] - x['43'];
-  };
+  const seen: NamedFor[] = [];
   try {
-    const seen: NamedFor[] = [];
     for (const period of before) {
-      const now = await namedNow(ctx, period);
-      named.set(period, notNamedIn(now, seen));
-      seen.push(...now);
-      for (const x of now) if (x.undecided) open.add(`${period} ${x.line}`);
+      const { indicators, namedFor = [] } = (await openNow(
+        caller,
+        period,
+        !all.length
+      )) as unknown as {
+        indicators: { id: string; value: unknown }[];
+        namedFor?: NamedFor[];
+      };
+      const of = (id: string) => u(indicators.find((x) => x.id === id)?.value);
+      if (!all.length) in22 = of('22');
+      const now = notNamedIn(namedFor, seen);
+      seen.push(...namedFor);
+      const lines = stated.get(period);
+      const car = carIn(period);
+      const [down, up] = [statedFor(lines, '37'), statedFor(lines, '38')];
+      const asNamed = (line: '37' | '38', its: Units | null) => {
+        const sum = sumFor(line, now);
+        // What has no amount yet can be the rest of what the owner stated.
+        const isOpen = namedFor.some((x) => x.line === line && x.undecided);
+        return isOpen && its !== null && its > sum ? its : sum;
+      };
+      const down37 = asNamed('37', down);
+      all.push({
+        period,
+        own: of('40') - of('43') + of('22') - of('37') + of('38'),
+        stated: (down ?? car) - (up ?? ZERO),
+        named: (down37 > car ? down37 : car) - asNamed('38', up),
+      });
     }
-    const all = await net([]);
-    const asBooks = await net(before);
-    if (all === asBooks) return [];
-    // Of several, only those that change something.
-    const found: StatedBefore[] = [];
-    for (const x of its)
-      if ((await net([x.period])) !== all)
-        found.push({ ...x, isLow: all > asBooks });
-    return found;
   } catch (e) {
     // A period between them has no return: it can't be told.
     if (e instanceof AgentToolError) return [];
     throw e;
   }
+  /** What goes on to the later return; for these periods, as it is named. */
+  const credit = (isNamed: (period: string) => boolean) =>
+    all.reduce((n, x) => {
+      const toPay = x.own - n + (isNamed(x.period) ? x.named : x.stated);
+      return toPay < ZERO ? -toPay : ZERO;
+    }, in22);
+  const now = credit(() => false);
+  const asBooks = credit(() => true);
+  if (now === asBooks) return [];
+  // Of several, only those that change something.
+  return its
+    .filter((x) => credit((period) => period === x.period) !== now)
+    .map((x) => ({ ...x, isLow: now < asBooks }));
 }
 
 /** What the page says of it, for the tax calendar. */
@@ -1510,9 +1556,9 @@ export async function statedBeforeOn(
 ): Promise<string[]> {
   if (![...(await statedIn(ctx)).keys()].some((x) => x !== period)) return [];
   try {
-    const { issues } = (await getVatReturnTool.run(ctx, {
-      period,
-    })) as { issues: { code: string; say?: Said[] }[] };
+    const { issues } = (await pageNow(lightOf(ctx), period)) as unknown as {
+      issues: { code: string; say?: Said[] }[];
+    };
     const its = issues.find((x) => x.code === 'STATED_NOT_IN_22');
     return (its?.say ?? []).map((x) => saidInEnglish([x]));
   } catch (e) {
@@ -1529,9 +1575,13 @@ export async function namedNow(
   ctx: ToolContext,
   period: string
 ): Promise<NamedFor[]> {
-  const { namedFor } = (await getVatReturnTool.run(bareOf(ctx), {
+  const { namedFor } = (await openNow(
+    callerOf(ctx),
     period,
-  })) as { namedFor?: NamedFor[] };
+    false
+  )) as unknown as {
+    namedFor?: NamedFor[];
+  };
   return namedFor ?? [];
 }
 
@@ -1670,7 +1720,7 @@ function shownBefore(
   filed: FiledReturns,
   updated: Date | null
 ) {
-  const read = readOf(ctx);
+  const read = readOf(callerOf(ctx));
   if (read.asBefore) return read.asBefore;
   // A return recorded since the update gave no earlier version its [22].
   const known = ({ rows: [{ snapshot }] }: FiledReturn) =>
@@ -1757,14 +1807,11 @@ function periodToPay(
       let issues: { code: string; amount?: unknown }[];
       // What the owner stated is on no account, so it isn't unpaid there (issue
       // 455): the same as without it.
-      const isStated = (await statedIn(ctx)).has(period);
       try {
-        ({ indicators: lines, issues } = (await getVatReturnTool.run(
-          isStated ? bareOf(ctx) : ctx,
-          {
-            period,
-          }
-        )) as { indicators: typeof lines; issues: typeof issues });
+        ({ indicators: lines, issues } = (await bareNow(
+          ctx,
+          period
+        )) as unknown as { indicators: typeof lines; issues: typeof issues });
       } catch (e) {
         // Another method then, or a rate that is missing: it can't be told.
         if (e instanceof AgentToolError) return null;
@@ -3617,15 +3664,21 @@ export const getVatReturnTool: ReadTool & {
     // Issue 455: what the owner stated for the returns before, since the last
     // one that is recorded: only a record brings it into [22].
     const statedNotIn22 = async () => {
-      if (chained || readOf(ctx).isChain) return [];
-      const its = statedBefore(await statedIn(ctx), (key) => {
-        const { toDate } = vatPeriod(key);
-        return (
-          toDate < p.fromDate &&
-          periodKey(periodStart(toDate), toDate) === key &&
-          !filed.all.some((x) => x.to >= toDate && x.to < p.fromDate)
-        );
-      }).sort((a, b) =>
+      if (chained) return [];
+      // The light call says it for the tax calendar; the bare one doesn't.
+      const caller = callerOf(ctx);
+      const isLight = readOf(caller).light === ctx;
+      const its = statedBefore(
+        await statedIn(isLight ? caller : ctx),
+        (key) => {
+          const { toDate } = vatPeriod(key);
+          return (
+            toDate < p.fromDate &&
+            periodKey(periodStart(toDate), toDate) === key &&
+            !filed.all.some((x) => x.to >= toDate && x.to < p.fromDate)
+          );
+        }
+      ).sort((a, b) =>
         vatPeriod(a.period).toDate < vatPeriod(b.period).toDate ? -1 : 1
       );
       if (!its.length) return [];
@@ -3641,7 +3694,7 @@ export const getVatReturnTool: ReadTool & {
           start ? x.from > start : x.from >= vatPeriod(its[0].period).fromDate
         )
         .map((x) => x.key);
-      return statedMissing(ctx, its, before, args, (key) =>
+      return statedMissing(ctx, its, before, (key) =>
         carIn37(inForce(carHistory), key)
       );
     };

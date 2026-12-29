@@ -130,6 +130,7 @@ import {
   differsOf,
   filedWithOlder22,
   getVatReturnTool,
+  pageNow,
   statedBeforeOn,
   creditAfterOld,
   oldBelowOf,
@@ -2003,16 +2004,20 @@ export async function vietnam(
         const in37 = cars.counted('37', p.from, p.to);
         let ret: Record<string, unknown> | null = null;
         try {
-          ret = (await getVatReturnTool.run(ctx, {
-            period: p.key,
-            ...(last43 === null ? {} : { carriedForwardIn: last43 }),
-            // Nobody has stated it here, and the tax is due all the same.
-            // The owner's own [37] has all of it (issue 455): the return reads it.
-            ...(in37 > ZERO &&
+          // Nobody has stated it here, and the tax is due all the same.
+          // The owner's own [37] has all of it (issue 455): the return reads it.
+          const car =
+            in37 > ZERO &&
             statedFor((await statedIn(ctx)).get(p.key), '37') === null
               ? { adjustmentDown: formatUnits(in37) }
-              : {}),
-          } as never)) as Record<string, unknown>;
+              : null;
+          ret = (await (last43 === null && !car
+            ? pageNow(ctx, p.key)
+            : getVatReturnTool.run(ctx, {
+                period: p.key,
+                ...(last43 === null ? {} : { carriedForwardIn: last43 }),
+                ...car,
+              } as never))) as Record<string, unknown>;
         } catch (e) {
           const code = refusalCode(e);
           if (!code) throw e;
