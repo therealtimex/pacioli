@@ -116,6 +116,35 @@ const byBill = (puts: Put[]): Put[] => {
   }
   return [...out.values()];
 };
+const lineKey = (receipt: string, goods: string, line: number) =>
+  JSON.stringify([receipt, goods, line]);
+/** The bills of its lines. */
+const billsOf = (g: Goods) =>
+  new Set(g.lines.flatMap((l) => l.puts.map((p) => p.bill)));
+/**
+ * Issue 424: a bill's units go on the first line at their price, also more than
+ * it has: one line of a bill can be for several of the receipt. Those at one
+ * price then have the same part of it on each unit.
+ */
+function shared(g: Goods): Line[] {
+  const isFull = (l: Line) => Math.abs(l.billed - l.units) < 1e-6;
+  return g.lines.map((l) => {
+    const same = g.lines.filter((x) => x.price === l.price);
+    if (same.every(isFull)) return l;
+    const sum = (of: (x: Line) => number) =>
+      same.reduce((a, x) => a + of(x), 0);
+    const share = l.units / sum((x) => x.units);
+    const billed = Math.round(sum((x) => x.billed) * share * 1e6) / 1e6;
+    return { ...l, billed, up: sum((x) => x.up) * share };
+  });
+}
+/** Several bills for all of it, and none went back: they're on it evenly. */
+const isSpread = (g: Goods): boolean =>
+  billsOf(g).size > 1 &&
+  !g.sent &&
+  !g.notes.length &&
+  !g.again.length &&
+  shared(g).every((l) => l.billed === l.units);
 const emptyPool = (): Pool => ({
   units: 0,
   base: 0,
@@ -155,6 +184,8 @@ export async function walk(
   const { rests: tookBeside } = out;
   const at = new Map<string, Piece[]>();
   const came = new Map<string, number>();
+  /** Issue 424: where each line of a receipt's goods came in. */
+  const cameTo = new Map<string, string>();
   const carried = new Map<string, Piece[]>();
   const sold = new Map<string, Piece[]>();
   const sales = new Map<string, Sale>();
@@ -312,7 +343,8 @@ export async function walk(
           units: e.quantity,
           price: value / e.quantity,
         });
-        comesIn(e, value);
+        cameTo.set(lineKey(e.referenceName, goods, line), place);
+        comesIn(e, value, lines[line]);
         continue;
       }
       if (e.referenceType === ModelNameEnum.Shipment) {
@@ -336,6 +368,10 @@ export async function walk(
           back.push(...t.out);
           short = t.short;
         }
+        // Issue 424: whose part comes back isn't followed by place.
+        if (average)
+          for (const p of back)
+            if (byPlace(p.receipt, goods)) cantGoods(goods, 'places');
         // Of a sale from before lots were recorded.
         if (short > 0)
           here.push({
@@ -523,14 +559,21 @@ export async function walk(
     if (r) r.cant ??= why;
   }
 
-  function comesIn(e: ValuedEntry, base: number) {
+  function comesIn(e: ValuedEntry, base: number, line?: Line) {
     const latest = Date.parse(e.created);
     const goods = goodsKey(e.item, e.batch);
     const isReceipt = e.referenceType === ModelNameEnum.PurchaseReceipt;
     const g = isReceipt
       ? receipts.get(e.referenceName)?.goods.get(goods)
       : undefined;
-    const whole = g ? partOf(wholeOf(g), e.quantity / unitsOf(g)) : new Map();
+    const own = g && line ? shared(g)[g.lines.indexOf(line)] : undefined;
+    const isOwn =
+      own && !isSpread(g!) && shared(g!).every((l) => l.billed === l.units);
+    const whole = isOwn
+      ? new Map([[own.year, (own.up * e.quantity) / own.units]])
+      : g
+      ? partOf(wholeOf(g), e.quantity / unitsOf(g))
+      : new Map();
     const units = e.quantity;
     addPool(poolAt(placeOf(e)), { units, base, up: 0, whole, latest });
   }
@@ -581,9 +624,63 @@ export async function walk(
     return issued;
   }
 
+  /**
+   * Issue 424: a unit's part of the bills, by the place it came in at, when
+   * goods of one receipt came in at several places and it isn't the same.
+   */
+  function byPlace(
+    receipt: string,
+    goods: string
+  ): ((line: number) => number) | null {
+    const g = receipts.get(receipt)?.goods.get(goods);
+    if (!g || isSpread(g)) return null;
+    const all = new Map<string, { units: number; up: number }>();
+    const placeAt = (i: number) => cameTo.get(lineKey(receipt, goods, i)) ?? '';
+    for (const [i, l] of shared(g).entries()) {
+      const x = all.get(placeAt(i)) ?? { units: 0, up: 0 };
+      all.set(placeAt(i), { units: x.units + l.units, up: x.up + l.up });
+    }
+    const each = [...all.values()].map((x) => x.up / x.units);
+    const least = 10 ** -decimalsOf(fyo);
+    const isEven = each.every(
+      (n) => Math.abs(n - each[0]) * unitsOf(g) <= least * (g.lines.length + 1)
+    );
+    if (isEven) return null;
+    return (line) => {
+      const { units, up } = all.get(placeAt(line))!;
+      return up / units;
+    };
+  }
+
+  /** Then the one bill for all units goes on them, wherever they are now. */
+  async function putByPlace(x: Paper & Put, each: (line: number) => number) {
+    const { r, g, goods } = x;
+    if (
+      g.sent ||
+      g.notes.length ||
+      g.again.length ||
+      shared(g).some((l) => l.billed !== l.units)
+    )
+      cantGoods(goods, 'places');
+    const year = await later(x.date, x.date);
+    for (const [place, pieces] of at) {
+      const [item, , batch] = place.split('\u0000');
+      if (goodsKey(item, batch) !== goods) continue;
+      for (const p of pieces)
+        if (p.receipt === r.name) poolAt(place).up += each(p.line) * p.units;
+    }
+    for (const y of [...out.gone]) {
+      if (y.receipt !== r.name || y.goods !== goods || !y.account) continue;
+      const n = each(y.line) * y.units;
+      addCost('right', goods, y.account, year, n);
+    }
+  }
+
   /** Average cost: a bill's part goes on what is here, the rest on the cost. */
   async function put(x: Paper & Put) {
     const { r, g, goods } = x;
+    const uneven = byPlace(r.name, goods);
+    if (uneven) return putByPlace(x, uneven);
     const units = g.lines.reduce((a, l) => a + l.units, 0);
     const billed = g.lines.reduce((a, l) => a + l.billed, 0);
     const year = await later(x.date, x.date);
@@ -853,6 +950,7 @@ export async function walk(
       took.latest = latest;
     } else if (account === null) {
       const g = receipts.get(e.lot)?.goods.get(goods);
+      if (g && byPlace(e.lot, goods)) cantGoods(goods, 'places');
       // Of a receipt without a bill: as it was stored.
       took.base = g ? units * priceOf(g) : Math.abs(value);
       if (g) {

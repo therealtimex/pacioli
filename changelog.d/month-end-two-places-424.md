@@ -1,0 +1,6 @@
+### Fixed
+
+- **At average cost, Month end calls right amounts wrong much less often when one goods receipt puts an item in two or more storage places** (Refs #424). This happened when the places had different prices, a free line or a discount on one line only, and the bill had VAT that can't be deducted, or that discount. Month end spread it evenly over all units, and named other amounts for the stock in each place and for the cost of goods sold. It now counts each place's own part. An amount that is really in the wrong place is still named.
+  - **Did Month end name amounts for such goods before?** Look again after the update. If it names nothing any more, correct nothing. If you have corrected them already, ask your accountant to reverse that.
+  - **After goods went back, or if only some of them are billed,** Month end can say that it can't check these goods. Your accountant can compare them with the bills.
+  - **Does Month end still name amounts for such goods? Correct nothing before your accountant has compared them with the bills.** The books can be right all the same, if lines at the same price don't have the same discount, and there are several bills for them, or one line of a bill is for several lines of the goods receipt.
