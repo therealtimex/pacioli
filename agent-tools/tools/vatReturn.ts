@@ -1504,7 +1504,7 @@ async function statedMissing(
         caller,
         period,
         !all.length
-      )) as unknown as {
+      )) as {
         indicators: { id: string; value: unknown }[];
         namedFor?: NamedFor[];
       };
@@ -1556,7 +1556,7 @@ export async function statedBeforeOn(
 ): Promise<string[]> {
   if (![...(await statedIn(ctx)).keys()].some((x) => x !== period)) return [];
   try {
-    const { issues } = (await pageNow(lightOf(ctx), period)) as unknown as {
+    const { issues } = (await pageNow(lightOf(ctx), period)) as {
       issues: { code: string; say?: Said[] }[];
     };
     const its = issues.find((x) => x.code === 'STATED_NOT_IN_22');
@@ -1575,11 +1575,7 @@ export async function namedNow(
   ctx: ToolContext,
   period: string
 ): Promise<NamedFor[]> {
-  const { namedFor } = (await openNow(
-    callerOf(ctx),
-    period,
-    false
-  )) as unknown as {
+  const { namedFor } = (await openNow(callerOf(ctx), period, false)) as {
     namedFor?: NamedFor[];
   };
   return namedFor ?? [];
@@ -1808,10 +1804,10 @@ function periodToPay(
       // What the owner stated is on no account, so it isn't unpaid there (issue
       // 455): the same as without it.
       try {
-        ({ indicators: lines, issues } = (await bareNow(
-          ctx,
-          period
-        )) as unknown as { indicators: typeof lines; issues: typeof issues });
+        ({ indicators: lines, issues } = (await bareNow(ctx, period)) as {
+          indicators: typeof lines;
+          issues: typeof issues;
+        });
       } catch (e) {
         // Another method then, or a rate that is missing: it can't be told.
         if (e instanceof AgentToolError) return null;
