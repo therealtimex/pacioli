@@ -237,3 +237,40 @@ test('436: before the yes, also where the books have one already', async (t) => 
   await closeAll();
   t.end();
 });
+
+test('436: half a đồng is no loss from rates, and a payment’s refusal', async (t) => {
+  const c = await trade();
+  const right = await bill(c, '25340', '100', '1');
+  // 1,113,695 + 10% = 1,225,064.50 "USD"; the ledger has 1,225,065.
+  const wrong = await bill(c, '1', '1113695', '2');
+  const { leftOut } = await rates(c, '26000');
+  t.deepEqual(names(leftOut), [wrong]);
+  t.notEqual(Number(leftOut[0].owed), Number(leftOut[0].bookValue), 'half');
+  t.notOk('booked' in leftOut[0], 'no rates were posted');
+  t.notOk(/have booked/.test(leftOut[0].note), leftOut[0].note);
+
+  const refused = async (invoice: string, amount: string) => {
+    try {
+      await c.write('create_draft_payment', {
+        ...{ invoiceType: PI, invoice, amount, exchangeRate: '25340' },
+        ...{ date: '2026-09-15', cashAccount: c.acc('1111') },
+        paymentMethod: 'Cash',
+      });
+    } catch (error) {
+      const { message, details } = error as Any;
+      return `${message} ${JSON.stringify(details ?? '')}`;
+    }
+    return '';
+  };
+  for (const amount of ['48.35', '2000000']) {
+    const words = await refused(wrong, amount);
+    t.ok(/posted at an exchange rate of 1/.test(words), `${amount}: ${words}`);
+    t.ok(/show the accountant before it is paid/.test(words));
+    t.notOk(/or pay the full|enable them with/.test(words), 'proposes neither');
+  }
+  const usual = await refused(right, '48.35');
+  t.ok(/enable them with/.test(usual), 'another bill: as before');
+  t.notOk(/rate of 1/.test(usual));
+  await closeAll();
+  t.end();
+});
