@@ -41,6 +41,28 @@ export const employeeSpec = s.object({
       'Tax resident (cá nhân cư trú); default true. false: a non-resident, taxed at the flat non-resident rate on the taxable income with no family deduction (the dependants are ignored).'
     )
   ),
+  // What the employer paid this resident in the same calendar month already.
+  paidEarlier: s.optional(
+    s.object({
+      taxablePay: s.money({
+        description:
+          'Issue 445: other pay that this employer paid the person in the SAME calendar month as this run (e.g. the salary, for a bonus); the tax is then that of both together, less what was withheld. Its gross pay without the exempt part, whole đồng. Needs insuranceSalary.',
+      }),
+      employeeInsurance: s.money({
+        description:
+          'What was deducted from it for BHXH, BHYT and BHTN, whole đồng.',
+      }),
+      taxWithheld: s.money({
+        description: 'The income tax withheld from it, whole đồng.',
+      }),
+      insuranceSalary: s.optional(
+        s.money({
+          description:
+            'The insurance salary counted already for the SAME `period`, whole đồng, so the caps count once; leave out if that pay was for another period.',
+        })
+      ),
+    })
+  ),
 });
 
 export const runFields = {
@@ -51,7 +73,7 @@ export const runFields = {
   }),
   payrollDate: s.optional(
     s.date(
-      "The day the pay is paid: its income tax rules apply, and it is the draft's date; default the period's last day. Insurance goes by `period`."
+      "The day the pay is paid: its income tax rules apply, and it is the draft's date; default the period's last day. For a salary of December paid in January leave it out, or the wages become a cost of the new year (issue 446), and tell the Human that the accountant needs the day. Insurance goes by `period`."
     )
   ),
   region: s.enum(

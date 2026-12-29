@@ -22,10 +22,11 @@
  * - [20]=[21]+[22] taxable income (gross − taxExemptPay);
  * - [29]=[30]+[31] the taxable income of those with tax withheld
  *   (`basis: "secondary"`: the form doesn't define "thuộc diện phải khấu
- *   trừ thuế"; read here as the people withheld from);
+ *   trừ thuế"; read here as the people whose tax had to be withheld);
  * - [32]=[33]+[34] assessable income (thu nhập tính thuế);
  * - [35] tax to withhold; [42]=[43]+[44] tax withheld (= [35]: the books
- *   record no exempt tax, [36]–[41]);
+ *   record no exempt tax, [36]–[41]; less where a person was paid twice in a
+ *   month by runs that each took the deductions, issue 445);
  * - [23], [24]–[28], [36]–[41], [45]: not in the books (`notFilled`).
  *
  * The ledger tie (r183, verifier r137 S3-1: by payroll period, not posting
@@ -53,6 +54,7 @@ import {
 } from '../errors';
 import { employeeSpec, runFields } from '../payroll/inputs';
 import { olderRulesIssues, runsAsPosted } from '../payroll/olderRules';
+import { paidTogetherOf } from '../payroll/paidTogether';
 import { calculateVnPayroll } from '../payroll/vnPayroll';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -169,7 +171,10 @@ export interface Person {
   taxable: Units;
   assessable: Units;
   exempt: Units;
+  /** What was withheld. */
   pit: Units;
+  /** Issue 445: what had to be, all pay of a month together. */
+  due: Units;
   /** #109q: for the annual annex 05-1/BK-QTT-TNCN. */
   insurance: Units;
   familyDeduction: Units;
@@ -193,6 +198,7 @@ export async function collectRuns(
   fromDate: string,
   toDate: string,
   periodLabel: string,
+  form: 'quarter' | 'year',
   pitAccount?: string
 ): Promise<{
   people: Map<string, Person>;
@@ -258,6 +264,7 @@ export async function collectRuns(
         assessable: ZERO,
         exempt: ZERO,
         pit: ZERO,
+        due: ZERO,
         insurance: ZERO,
         familyDeduction: ZERO,
         dependants: 0,
@@ -267,13 +274,34 @@ export async function collectRuns(
       person.assessable += u(row.assessableIncome);
       person.exempt += u(row.amounts.grossPay) - u(row.taxableIncome);
       person.pit += u(row.amounts.pit);
+      person.due += u(row.amounts.pit);
       person.insurance += u(row.employeeInsurance);
       person.familyDeduction += u(row.familyDeduction);
       person.dependants = Math.max(person.dependants, row.dependants);
       people.set(row.code, person);
     }
   }
-  return { people, byMonth, issues, runs, told: olderRulesIssues(told) };
+  // Issue 445: the salary and a bonus, each with the month's deductions.
+  const twice = paidTogetherOf(
+    runs.map(({ run, index }) => ({
+      run,
+      payrollDate: inputs[index].payrollDate,
+    })),
+    form
+  );
+  for (const x of twice.persons) {
+    const person = people.get(x.code)!;
+    person.assessable += x.assessable;
+    person.familyDeduction += x.familyDeduction;
+    person.due += x.tax;
+  }
+  return {
+    people,
+    byMonth,
+    issues,
+    runs,
+    told: [...olderRulesIssues(told), ...twice.issues],
+  };
 }
 
 /**
@@ -552,6 +580,7 @@ export const getPitReturnTool: ReadTool = {
       p.fromDate,
       p.toDate,
       args.period,
+      'quarter',
       args.pitAccount
     );
     if (issues.length) throw validationError(issues);
@@ -561,9 +590,10 @@ export const getPitReturnTool: ReadTool = {
     const res = all.filter((x) => x.resident);
     const non = all.filter((x) => !x.resident);
     const withheld = (xs: Person[]) => xs.filter((x) => x.pit > ZERO);
+    const taxed = (xs: Person[]) => xs.filter((x) => x.due > ZERO);
     const total = (
       xs: Person[],
-      k: 'taxable' | 'assessable' | 'pit' | 'exempt'
+      k: 'taxable' | 'assessable' | 'pit' | 'due' | 'exempt'
     ) => xs.reduce((a, x) => a + x[k], ZERO);
     const count = (id: string, label: string, n: number, extra = {}) => ({
       id,
@@ -579,7 +609,8 @@ export const getPitReturnTool: ReadTool = {
       value: money(v),
       ...extra,
     });
-    const v35 = total(all, 'pit');
+    const v35 = total(all, 'due');
+    const v42 = total(all, 'pit');
     const indicators = [
       count('15', 'Tổng số người lao động', all.length),
       count('16', 'Trong đó: Cá nhân cư trú có hợp đồng lao động', res.length),
@@ -601,13 +632,13 @@ export const getPitReturnTool: ReadTool = {
       amount(
         '29',
         'Tổng thu nhập chịu thuế trả cho cá nhân thuộc diện phải khấu trừ thuế',
-        total(withheld(all), 'taxable'),
+        total(taxed(all), 'taxable'),
         { formula: '[30]+[31]', basis: 'secondary' }
       ),
-      amount('30', 'Cá nhân cư trú', total(withheld(res), 'taxable'), {
+      amount('30', 'Cá nhân cư trú', total(taxed(res), 'taxable'), {
         basis: 'secondary',
       }),
-      amount('31', 'Cá nhân không cư trú', total(withheld(non), 'taxable'), {
+      amount('31', 'Cá nhân không cư trú', total(taxed(non), 'taxable'), {
         basis: 'secondary',
       }),
       amount('32', 'Thu nhập tính thuế', total(all, 'assessable'), {
@@ -616,7 +647,7 @@ export const getPitReturnTool: ReadTool = {
       amount('33', 'Cá nhân cư trú', total(res, 'assessable')),
       amount('34', 'Cá nhân không cư trú', total(non, 'assessable')),
       amount('35', 'Số thuế thu nhập cá nhân phải khấu trừ trong kỳ', v35),
-      amount('42', 'Tổng số thuế thu nhập cá nhân đã khấu trừ', v35, {
+      amount('42', 'Tổng số thuế thu nhập cá nhân đã khấu trừ', v42, {
         formula: '[43]+[44]',
       }),
       amount('43', 'Cá nhân cư trú', total(res, 'pit')),
@@ -636,7 +667,7 @@ export const getPitReturnTool: ReadTool = {
       },
       {
         ids: ['36', '37', '38', '39', '40', '41'],
-        why: 'Tax exempted (high-tech and digital-industry staff, others; note on [38], [40]: Decree 253/2026 Art. 41–42): not in the runs; 0, so [42] = [35].',
+        why: 'Tax exempted (high-tech and digital-industry staff, others; note on [38], [40]: Decree 253/2026 Art. 41–42): not in the runs; 0, so [42] = [35], unless too little was withheld (PAYROLL_PAID_TOGETHER).',
       },
     ];
 
@@ -697,7 +728,7 @@ export const getPitReturnTool: ReadTool = {
         account: code,
         ties,
         withheld: money(ledgerTotal),
-        declared42: money(tie.declaredTotal ?? v35),
+        declared42: money(tie.declaredTotal ?? v42),
         ...(tie.currency
           ? { currency: tie.currency, rateSources: tie.rateSources }
           : {}),

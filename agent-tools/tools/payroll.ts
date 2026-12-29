@@ -40,7 +40,12 @@ import {
   PayrollInput,
   PayrollRun,
 } from '../payroll/vnPayroll';
-import { alreadyDrafted, monthByOlderRules } from '../payroll/olderRules';
+import {
+  dayMissingWords,
+  monthByOlderRules,
+  payrollMonthWarnings,
+  togetherWords,
+} from '../payroll/olderRules';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntry, DraftLine } from './imports';
@@ -92,13 +97,37 @@ export const calculateVnPayrollTool: ReadTool = {
   name: 'calculate_vn_payroll',
   kind: 'read',
   description:
-    "PREVIEW (rules not yet reviewed by a Vietnamese accountant; every result says so). A Vietnamese payroll run from each employee's gross pay, insurance salary and dependants, insurance by the rules on the period's last day, income tax by those on the payroll date: BHXH 8% / BHYT 1.5% / BHTN 1% from the employee and 17.5% (17.3% from February to December 2027) / 3% / 1% from the employer (KPCĐ 2% when tradeUnionFee), BHXH and BHYT capped at 20 × the base salary, BHTN at 20 × the region's minimum wage; personal income tax on gross − exempt pay − employee insurance − family deductions (personal + per dependant), through the progressive brackets; net pay. Every amount is whole đồng, rounded half away from zero per amount. Returns per employee code the bases, the amounts and warnings (below the regional minimum, capped, negative net), the totals by column, and each rule applied with its legal source. Issue 438: Pacioli before v0.4.82 used rules that had ended, for pay above 46.8 million since July 2026: `rulesChanged` then names that month's entry and what is missing; tell the Human, and never change a posted entry. Posts nothing; create_draft_vn_payroll_entry drafts the entry. Employees are anonymous codes: never send a name, personal ID or bank detail.",
+    "PREVIEW (rules not yet reviewed by a Vietnamese accountant; every result says so). A Vietnamese payroll run from each employee's gross pay, insurance salary and dependants, insurance by the rules on the period's last day, income tax by those on the payroll date: BHXH 8% / BHYT 1.5% / BHTN 1% from the employee and 17.5% (17.3% from February to December 2027) / 3% / 1% from the employer (KPCĐ 2% when tradeUnionFee), BHXH and BHYT capped at 20 × the base salary, BHTN at 20 × the region's minimum wage; personal income tax on gross − exempt pay − employee insurance − family deductions (personal + per dependant), through the progressive brackets; net pay. Every amount is whole đồng, rounded half away from zero per amount. Returns per employee code the bases, the amounts and warnings (below the regional minimum, capped, negative net), the totals by column, and each rule applied with its legal source. Issue 438: Pacioli before v0.4.82 used rules that had ended, for pay above 46.8 million since July 2026: `rulesChanged` then names that month's entry and what is missing; tell the Human, and never change a posted entry. Income tax counts all pay of a calendar month together: for a bonus or other pay beside a payroll paid in the same month, give each person `paidEarlier` (and `insuranceSalary`: 0 for a bonus on its own); `paidTogether` says when it is missing, with the figures of the payrolls Pacioli knows; if one has no day of payment, `paymentDayMissing` asks instead, with the figures for the case that both were paid in that month. Posts nothing; create_draft_vn_payroll_entry drafts the entry. Employees are anonymous codes: never send a name, personal ID or bank detail.",
   input: calcInput,
   async run(ctx, args: CalcArgs) {
     await requireVietnam(ctx.fyo, undefined, true);
     const run = calculate(args);
-    const { rulesChanged } = await monthByOlderRules(ctx.fyo, args);
-    return rulesChanged ? { ...run, rulesChanged } : run;
+    const month = await monthByOlderRules(ctx.fyo, args);
+    const { rulesChanged, together, dayMissing, statedOtherwise } = month;
+    return {
+      ...run,
+      ...(rulesChanged ? { rulesChanged } : {}),
+      ...(together
+        ? {
+            paidTogether: {
+              ...together,
+              paidEarlier: month.paidEarlier,
+              note: `${togetherWords(
+                together
+              )} If this only calculates an entry again that Pacioli has, it doesn’t matter here.`,
+            },
+          }
+        : {}),
+      ...(dayMissing.length
+        ? {
+            paymentDayMissing: dayMissing.map((x) => ({
+              ...x,
+              note: dayMissingWords([x]),
+            })),
+          }
+        : {}),
+      ...(statedOtherwise ? { statedOtherwise } : {}),
+    };
   },
 };
 
@@ -222,7 +251,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
   name: 'create_draft_vn_payroll_entry',
   kind: 'write',
   description:
-    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. On foreign-currency books give vndRate and vndRateSource; calculated payroll remains VND, the draft is converted by account to the books currency, and any minor-unit residual is disclosed on the existing rounding account. The draft and immutable rate are saved together. Issue 438: `warnings` names the payroll entries that the month has already: this is a whole payroll, not a difference; ask the Human whether it is a bonus or another group of staff. Employees are anonymous codes.',
+    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. On foreign-currency books give vndRate and vndRateSource; calculated payroll remains VND, the draft is converted by account to the books currency, and any minor-unit residual is disclosed on the existing rounding account. The draft and immutable rate are saved together. Issue 438: `warnings` names the payroll entries that the month has already: this is a whole payroll, not a difference; ask the Human what it is. If the same people are paid by both in one calendar month, `warnings` says that too little income tax is withheld, and what to do. Employees are anonymous codes.',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -402,7 +431,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
       const warnings = [
         ...(await householdPayrollWarnings(fyo, run.payrollDate)),
         // Issue 438: the month asked again would be a second payroll.
-        ...alreadyDrafted(month.entries, run.period),
+        ...payrollMonthWarnings(month, run.period),
       ];
       return {
         result: {

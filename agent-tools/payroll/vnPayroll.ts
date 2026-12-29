@@ -63,6 +63,19 @@ export interface PayrollEmployeeInput {
   resident?: boolean;
   /** The expense account the gross pay and employer costs go to. */
   expenseAccount?: string;
+  /**
+   * Issue 445: other pay of this person paid in the same calendar month. Its
+   * tax and this one's are worked out together, less what was withheld.
+   */
+  paidEarlier?: PaidEarlier;
+}
+
+export interface PaidEarlier {
+  taxablePay: string;
+  employeeInsurance: string;
+  taxWithheld: string;
+  /** Counted for the same `period`: the insurance caps count once. */
+  insuranceSalary?: string;
 }
 
 export interface PayrollInput {
@@ -151,7 +164,7 @@ export function progressiveTax(income: Units, brackets: Bracket[]): Units {
   return tax;
 }
 
-const lastDayOf = (period: string) => {
+export const lastDayOf = (period: string) => {
   const [y, m] = period.split('-').map(Number);
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 };
@@ -301,8 +314,34 @@ export function calculateVnPayroll(
       continue;
     }
 
-    const bhxhBase = min(insuranceSalary, capBhxh);
-    const bhtnBase = min(insuranceSalary, capBhtn);
+    const given = e.paidEarlier;
+    const at = `${path}.paidEarlier`;
+    const earlier = {
+      taxable: wholeDong(given?.taxablePay, `${at}.taxablePay`, issues) ?? ZERO,
+      insurance:
+        wholeDong(
+          given?.employeeInsurance,
+          `${at}.employeeInsurance`,
+          issues
+        ) ?? ZERO,
+      tax: wholeDong(given?.taxWithheld, `${at}.taxWithheld`, issues) ?? ZERO,
+      insured:
+        wholeDong(given?.insuranceSalary, `${at}.insuranceSalary`, issues) ??
+        ZERO,
+    };
+    // Not by default: a bonus on its own mostly has none.
+    if (given && e.insuranceSalary === undefined)
+      issues.push({
+        field: `${path}.insuranceSalary`,
+        message:
+          'give it together with paidEarlier: the part of this pay that insurance is paid on, 0 for a bonus on its own',
+      });
+    if (issues.length > before) continue;
+    // What is left of a cap once the same period's earlier pay took its part.
+    const baseUpTo = (cap: Units) =>
+      min(earlier.insured + insuranceSalary, cap) - min(earlier.insured, cap);
+    const bhxhBase = baseUpTo(capBhxh);
+    const bhtnBase = baseUpTo(capBhtn);
     const amounts = {
       grossPay: gross,
       employeeBhxh: dong(mul(bhxhBase, u(r.employee.bhxh))),
@@ -326,31 +365,50 @@ export function calculateVnPayroll(
       ? u(deductions.value.personal) +
         u(deductions.value.perDependant) * BigInt(e.dependants)
       : ZERO;
-    let assessable = resident
-      ? taxable - employeeInsurance - familyDeduction
+    const aboveZero = (a: Units) => (a > ZERO ? a : ZERO);
+    // The month's earlier pay took the deductions and its share of the rates.
+    const beforeThis = resident
+      ? aboveZero(earlier.taxable - earlier.insurance - familyDeduction)
+      : ZERO;
+    const together = resident
+      ? aboveZero(
+          earlier.taxable -
+            earlier.insurance +
+            taxable -
+            employeeInsurance -
+            familyDeduction
+        )
       : taxable;
-    if (assessable < ZERO) assessable = ZERO;
-    amounts.pit = dong(
-      resident
-        ? progressiveTax(assessable, brackets.value)
-        : mul(assessable, u(nonResident!.value))
-    );
+    const assessable = together - beforeThis;
+    const due = resident
+      ? dong(progressiveTax(together, brackets.value)) - earlier.tax
+      : dong(mul(together, u(nonResident!.value)));
+    amounts.pit = aboveZero(due);
     amounts.netPay = gross - employeeInsurance - amounts.pit;
 
     const warnings: string[] = [];
-    if (insuranceSalary > ZERO && insuranceSalary < regionalWage)
+    if (due < ZERO)
+      warnings.push(
+        `${fmt(
+          -due
+        )} more tax was withheld earlier in the month than all of its pay needs, so nothing is withheld here`
+      );
+    if (
+      insuranceSalary > ZERO &&
+      earlier.insured + insuranceSalary < regionalWage
+    )
       warnings.push(
         `the insurance salary ${fmt(insuranceSalary)} is below region ${
           input.region
         }'s minimum wage ${fmt(regionalWage)}`
       );
-    if (insuranceSalary > capBhxh)
+    if (earlier.insured + insuranceSalary > capBhxh)
       warnings.push(
         `BHXH and BHYT are capped at ${fmt(capBhxh)} (${
           r.capMultiple
         } × the base salary)`
       );
-    if (insuranceSalary > capBhtn)
+    if (earlier.insured + insuranceSalary > capBhtn)
       warnings.push(
         `BHTN is capped at ${fmt(capBhtn)} (${r.capMultiple} × region ${
           input.region
@@ -370,7 +428,8 @@ export function calculateVnPayroll(
       bases: { bhxhBhyt: fmt(bhxhBase), bhtn: fmt(bhtnBase) },
       taxableIncome: fmt(taxable),
       employeeInsurance: fmt(employeeInsurance),
-      familyDeduction: fmt(familyDeduction),
+      // Once for a month: the run with the earlier pay has it.
+      familyDeduction: fmt(given ? ZERO : familyDeduction),
       assessableIncome: fmt(assessable),
       amounts: Object.fromEntries(
         AMOUNT_KEYS.map((k) => [k, fmt(amounts[k])])

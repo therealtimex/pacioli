@@ -2188,12 +2188,62 @@ export interface CountsAsPaidView {
   note: string;
 }
 
+/** Issue 445: totals in VND; null: it would be one person's amount. */
+export interface PaidEarlierTotals {
+  people: number;
+  paid: string | null;
+  taxWithheld: string | null;
+}
+
 /** Issue 438: what to know of a payroll draft's month. Display only. */
 export interface PayrollMonthView {
   /** YYYY-MM. */
   month: string;
   /** The month's other payroll entries; Draft: also approved, not posted. */
-  already: { name: string; status: 'Posted' | 'Draft' }[];
+  already: {
+    name: string;
+    status: 'Posted' | 'Draft';
+    /** How many of this draft's people are in it; null: not known. */
+    people: number | null;
+  }[];
+  /**
+   * Payrolls paid in the same calendar month, whatever their period, with
+   * some of the same people: together they withhold too little income tax.
+   */
+  together?: {
+    /** The month of payment, YYYY-MM. */
+    month: string;
+    people: number;
+    /** VND; null: it would be one person's amount. */
+    missing: string | null;
+    /** None is posted and all are for the draft's period. */
+    isOneRunPossible: boolean;
+    entries: { name: string; status: 'Posted' | 'Draft' }[];
+  };
+  /**
+   * Payrolls that may have been paid in one month with this one, and would then
+   * have too little tax: a question, as a day of payment is missing.
+   */
+  dayMissing?: {
+    /** The month in question, YYYY-MM. */
+    month: string;
+    /** The other payrolls. */
+    entries: string[];
+    /** Those without a day, this draft too. */
+    without: string[];
+    /** This draft has none. */
+    isOwn: boolean;
+  }[];
+  /** What the agent gave as paid earlier in the month; it decides the tax. */
+  told?: PaidEarlierTotals & {
+    month: string;
+    /** For how many Pacioli has no other payroll to compare with. */
+    unknown: number;
+    /** With other dependants or tax residence than in Pacioli's payroll. */
+    otherPerson: number;
+    /** For whom Pacioli's own payrolls have something else. */
+    differs?: { told: PaidEarlierTotals; inPacioli: PaidEarlierTotals };
+  };
   /** Drafted by rules that had ended: what it has too little and too much. */
   older?: {
     employeeInsurance: string;

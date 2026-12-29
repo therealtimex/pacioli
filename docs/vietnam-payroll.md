@@ -22,7 +22,9 @@ VND (`BUSINESS_RULE_VIOLATION`).
 
 - `period`: the month, `YYYY-MM`.
 - `payrollDate` (optional): the day the pay is paid: its income tax rules
-  apply, and it is the entry's date. Default: the period's last day.
+  apply, and it is the entry's date. Default: the period's last day. Leave it
+  out for a salary of December that is paid in January, or the wages become a
+  cost of the new year (#446).
   Insurance goes by `period` (#438).
 - `region`: the company's minimum-wage region, `I` to `IV`.
 - `tradeUnionFee` (optional): the employer pays KPCĐ.
@@ -145,9 +147,64 @@ insurance at once: the tax calendar shows it in the month of the correcting
 entry, which is too late.
 
 **A month with a payroll entry already:** a new draft names it (`warnings`), and
-so do the draft's page and its approval (`payrollMonth.already`). A bonus or
-another group of staff is normal. The month is the `period` that the entry was
-drafted for, so an entry made by hand isn't named.
+so do the draft's page and its approval (`payrollMonth.already`), with how many
+of the same people are in it. Another group of staff is normal. The month is the
+`period` that the entry was drafted for, so an entry made by hand isn't named,
+and of an imported sheet Pacioli can't tell who is in it.
+
+**A bonus, or any second pay in a month (#445):** income tax counts all pay that a
+person gets in one calendar month together, whatever month it is for. The family
+deduction and the lowest rates count once. A run on its own takes them again, so
+too little is withheld: 20 million of salary and 20 million of bonus need
+1,740,000 of tax, not 120,000 + 225,000. Pacioli says so on the draft, its page
+and its approval (`payrollMonth.together`) when it drafted both. There are two
+ways:
+- **Nothing is posted yet, and both are for the same `period`:** discard both,
+  and draft one run with all pay of the month, `insuranceSalary` without the
+  bonus. The same if the salary is posted but nobody has been paid: cancel it
+  first.
+- **The salary is posted and paid, or is for another month:** give each person
+  `paidEarlier` in the new run: `taxablePay`, `employeeInsurance` and
+  `taxWithheld` of what is paid in the same month already, and `insuranceSalary`
+  if that pay is for the same `period`, so the insurance caps count once.
+  `calculate_vn_payroll` gives these figures (`paidTogether.paidEarlier`):
+  discard a draft of the bonus first, or it counts as paid itself. The
+  tax is that of both together, less what was withheld, and never below zero:
+  if too much was withheld, the row says so. `insuranceSalary` has to be given
+  then: normally 0 for a bonus on its own. If the contract has it as a fixed part
+  of each pay, insurance is due on it: ask the accountant. `dependants` has to
+  be the same as in the other run; Pacioli says so if it isn't.
+
+**A day of payment is missing:** Pacioli counts two payrolls together only if both
+have their `payrollDate`, in one month. Without one it can't know: December's
+salary may have been paid in January. It then asks, on the draft, its page and
+its approval (`payrollMonth.dayMissing`), and on the returns
+(`PAYROLL_DAY_MISSING`), without an amount. If both were paid in that month,
+calculate the new run with the `paidEarlier` from `paymentDayMissing`.
+
+Never draft the whole month again beside an entry that is posted, and never put
+two months' salaries in one run.
+
+What was given as `paidEarlier` decides the tax, so the draft's page and its
+approval show it (`payrollMonth.told`): for how many people, the pay and the tax
+withheld in all, and whether Pacioli's own payrolls of that month have the same.
+No codes, and no amount that would be one person's of several.
+
+If both runs are posted already, leave them as they are. The wage tax returns
+name such months (`PAYROLL_PAID_TOGETHER`) and don't add up the deductions:
+- **The quarter (05/KK-TNCN)** counts one family deduction for each month of
+  payment. [32] is then the assessable income and [35] the tax that had to be
+  withheld, while [42] stays what was really withheld.
+- **The year (05/QTT-TNCN)** counts one for each month that the pay is for, also
+  if two months' salaries were paid in one month.
+- Don't file it before the accountant has said how the missing tax is settled. If
+  that tax has been booked since: pay for the same `period` is given as one run
+  with everything; pay for two periods stays two runs, the second with
+  `paidEarlier`. A run drafted with `paidEarlier` is given with it.
+- If no tax is missing, as with low pay, the return only says that the deduction
+  was counted once (`PAYROLL_DEDUCTION_ONCE`).
+
+A non-resident has one flat rate, so nothing is missing for them.
 
 ## The draft entry
 
@@ -206,8 +263,16 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
 - The 0% occupational-accident rate for 12 months of a company made from a
   household business or a cooperative between 1 February 2027 and 31 December
   2030, with 1 to 10 insured employees (NĐ 424/2026/NĐ-CP).
-- Tax on bonuses paid in another month, the year-end tax finalisation
-  (quyết toán), and the forms: the monthly PIT declaration and the
+- People without a contract, with one under 3 months, or whose contract has ended
+  (such as a bonus to a former employee): 10% of each payment of 5 million or
+  more, without deductions. Pacioli would take the table: enter them by hand.
+- A person who takes the family deduction at another employer: Pacioli always
+  takes it.
+- The quarter of a return by the day of payment (#446): Pacioli goes by `period`,
+  so December's salary paid in January counts in the fourth quarter. Tell the
+  accountant on which days the salaries were paid.
+- The missing tax of two runs that are posted already, the year-end tax
+  finalisation (quyết toán), and the forms: the monthly PIT declaration and the
   insurance contribution list (on the form engine, #32, later).
 - Filing anything to a government portal: Pacioli never does.
 
