@@ -45,6 +45,7 @@ export function rateAbove(
     ];
   };
   const said = [
+    ...named('aboveOne', (d) => !!d.rateCheck?.some((r) => r.isOne)),
     ...named('aboveFar', (d) => !!d.rateCheck?.some((r) => r.warning)),
     ...named('aboveNone', (d) => !!d.rateCheck?.some((r) => !r.books)),
     ...named('aboveUnknown', (d) => !!d.rateCheckUnavailable),

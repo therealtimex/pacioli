@@ -302,8 +302,12 @@ export interface RateCheckView {
         counts?: false;
         /** Nor did a person approve any: this is the highest that is posted. */
         approved?: false;
+        /** It is 1 for two currencies: that document is probably wrong. */
+        isOne?: true;
       })
     | null;
+  /** It has a rate of 1, though it is in another currency. */
+  isOne?: true;
   /** More than 5 percent apart. */
   warning?: 'RATE_FAR_FROM_BOOKS';
   /** With the warning: the document's own rate is below or above. */
@@ -865,6 +869,12 @@ export interface Together {
 export interface PersonRef {
   id: string;
   name: string | null;
+  /**
+   * Issue 414 U3: in `whoCanApprove`, an approver whose only way in is a
+   * password the owner hasn't confirmed yet. Named by the rules, not counted
+   * when asking: with nobody else it is NOBODY_CAN_APPROVE.
+   */
+  waitsForTap?: true;
 }
 
 /** What asking for an approval, and reading one, says about the rules. */
@@ -2070,7 +2080,12 @@ export interface ForeignPaidBeforeView {
     name: string;
     party: string;
     currency: string;
+    /** Empty for one that is left out for its rate of 1 only. */
     payments: string[];
+    /** Posted at a rate of 1. */
+    atOne?: true;
+    /** For `atOne`: what rates posted before booked on it; a gain positive. */
+    booked?: { dates: string[]; gain: string };
     /** About what is owed in `currency`; 0 when paid. */
     owed: string;
     bookValue: string;

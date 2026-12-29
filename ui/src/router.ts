@@ -15,6 +15,7 @@ import ApprovalRules from './pages/ApprovalRules.vue';
 import BooksCheck from './pages/BooksCheck.vue';
 import Asking from './pages/Asking.vue';
 import Passkeys from './pages/Passkeys.vue';
+import ConfirmApprover from './pages/ConfirmApprover.vue';
 import Credentials from './pages/Credentials.vue';
 import TillCashiers from './pages/TillCashiers.vue';
 import Activity from './pages/Activity.vue';
@@ -460,6 +461,13 @@ export const router = createRouter({
       path: '/settings/sign-ins',
       name: 'credentials',
       component: Credentials,
+    },
+    // Issue 414 U3: the owner's tap on an approver's first sign-in.
+    {
+      path: '/settings/users/:id/confirm',
+      name: 'confirm-approver',
+      component: ConfirmApprover,
+      props: true,
     },
     // Issue 359: who has to approve what (the owner only), from Settings.
     {

@@ -34,3 +34,15 @@ export const notApproved = (): RateCheckView => {
   const low = far('below');
   return { ...low, books: { ...low.books!, approved: false } };
 };
+/** A rate of 1 between two currencies: the books have none, or 1 as well. */
+export const atOne = (inBooks = false): RateCheckView => ({
+  currency: 'USD',
+  own: { perOne: '1', ...OF },
+  books: inBooks ? { ...books(), perOne: '1', isOne: true } : null,
+  isOne: true,
+});
+/** A right rate, beside a document that was posted at 1. */
+export const booksAtOne = (): RateCheckView => ({
+  ...far('above'),
+  books: { ...books(), perOne: '1', isOne: true },
+});

@@ -20,6 +20,7 @@ import {
   isSecondary,
   notFilledKey,
   refundIssueKeys,
+  recordedParts,
   sideIssueKey,
   was22Reasons,
   type VatReturn,
@@ -202,6 +203,7 @@ function issueWords(i: VatReturnIssue) {
       amount: amt(i.amount ?? '0', props.ret.currency),
       before: amt(i.before ?? '0', props.ret.currency),
       now: amt(i.now ?? '0', props.ret.currency),
+      ...recordedParts(i.recorded, (x) => amt(x, props.ret.currency)),
       by: amt(i.by ?? '0', props.ret.currency),
       from: i.from ? day(i.from) : '',
       through: i.through ? day(i.through) : '',
@@ -740,6 +742,17 @@ onBeforeUnmount(() => {
               >{{ d.name }}</router-link
             >
           </span>
+          <router-link
+            v-if="i.code === 'FILED_WITH_OLDER_22' && i.period"
+            :to="{ name: 'vat-return', query: { period: i.period } }"
+            class="link mt-1 block"
+            data-test="vat-return-issue-open"
+            >{{
+              t('vatReturn.issue.openReturn', {
+                period: periodName(i.period, session.lang, t),
+              })
+            }}</router-link
+          >
           <!-- Issue 298: the lines as earlier versions showed them, and now. -->
           <table
             v-if="i.earlier"

@@ -570,6 +570,46 @@ test('360 page: in Vietnamese and Polish: no key shown', async (t) => {
   t.end();
 });
 
+test('414 page: before passkeys, the approvers who sign in with a password are named (339177b3’s S2-2, Lead)', async (t) => {
+  const approver = (name: string, password: string) => ({
+    kind: 'approver',
+    name,
+    password,
+  });
+  const users = {
+    users: [
+      approver('Hoa Sample', 'own'),
+      approver('Kim Sample', 'none'),
+      { kind: 'viewer', name: 'Vy Sample', password: 'own' },
+    ],
+    isCopy: false,
+  };
+  const { page } = await open(PAGE, NOTHING, { users });
+  try {
+    const said = page.byTest('passkeys-password-approvers');
+    t.equal(said.length, 1, 'said once');
+    const words = textOf(said[0]);
+    t.ok(words.includes('Hoa Sample'), 'the approver with a password');
+    t.notOk(
+      words.includes('Kim Sample') || words.includes('Vy Sample'),
+      'not one without, nor a viewer'
+    );
+  } finally {
+    page.unmount();
+  }
+  const without = await open(PAGE, NOTHING);
+  try {
+    t.equal(
+      without.page.byTest('passkeys-password-approvers').length,
+      0,
+      'nobody to name, or the list unread: nothing'
+    );
+  } finally {
+    without.page.unmount();
+  }
+  t.end();
+});
+
 test('360 page: put back what the tests set', (t) => {
   Object.assign(ses.session, before);
   Object.assign(ses.session.decider, before.decider);

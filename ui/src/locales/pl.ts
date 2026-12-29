@@ -144,7 +144,7 @@ export default language({
     'device.change.passphraseFor': 'Osoba: {name} ({id})',
     'passkeys.what.user': 'Nowy przeglądający z hasłem',
     'passkeys.what.passphrase': 'Nowe hasło tymczasowe dla przeglądającego',
-    'users.list': 'Przeglądający i kasjerzy',
+    'users.list': 'Osoby z hasłem',
     'users.count.one': '{count} osoba',
     'users.count.few': '{count} osoby',
     'users.count.many': '{count} osób',
@@ -152,6 +152,7 @@ export default language({
     'users.none':
       'Na razie tylko ty. Dodaj przeglądającego, który czyta księgi, albo kasjera, który używa kasy.',
     'users.group.viewer': 'Przeglądający',
+    'users.group.approver': 'Zatwierdzający',
     'users.group.cashier': 'Kasjerzy',
     'users.role.viewer': 'Przeglądający',
     'users.role.cashier': 'Kasjer',
@@ -161,11 +162,12 @@ export default language({
     'users.roleHelp.cashier':
       'Używa tylko kasy: bez zatwierdzeń i bez ksiąg. Loguje się nazwiskiem i hasłem.',
     'users.roleHelp.approver':
-      'Zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem. Na razie loguje się kluczem, nie hasłem.',
+      'Zatwierdza, księguje i tworzy szkice pod własnym nazwiskiem. Loguje się hasłem; pierwsze logowanie potwierdzasz Ty.',
     'users.add.title': 'Dodaj osobę',
     'users.add.approver':
-      'Zatwierdzający dostaje na razie klucz, a nie hasło. Tworzysz go niżej na tej stronie, po zalogowaniu kluczem właściciela.',
-    'users.add.toApprover': 'Przejdź do klucza zatwierdzającego',
+      'Zatwierdza przy tym komputerze, dopóki nie ma klucza dostępu ani długiego klucza: adres zatwierdzania na telefonie nie przyjmuje jeszcze hasła. Po pierwszym logowaniu sprawdzasz numer na jego ekranie. Wolisz, żeby miał własny długi klucz, jak dotąd?',
+    'users.add.toApprover':
+      'Zamiast tego utwórz długi klucz',
     'users.add.nameHelp':
       'Tym nazwiskiem osoba się loguje i pod nim zapisuje się to, co robi. Każde nazwisko jest dla jednej osoby.',
     'users.add.next':
@@ -174,6 +176,7 @@ export default language({
       'Ktoś już się tu loguje tym nazwiskiem. Użyj innego, na przykład z drugim imieniem.',
     'users.add.send.viewer': 'Dodaj przeglądającego',
     'users.add.send.cashier': 'Dodaj kasjera',
+    'users.add.send.approver': 'Dodaj zatwierdzającego',
     'users.agent.willNeed':
       'To pierwsza osoba oprócz ciebie: od tej chwili twój agent też potrzebuje własnego klucza na tym komputerze. Podłączysz go w następnym kroku.',
     'users.agent.keyInUse':
@@ -198,6 +201,74 @@ export default language({
     'users.state.waits': 'Czeka na pierwsze logowanie, do {at}',
     'users.state.late':
       'Hasło tymczasowe nie zostało użyte w ciągu 24 godzin i już nie działa',
+    'users.state.waitsTap':
+      'Czeka, aż sprawdzisz numer: {name} nie może jeszcze korzystać z ksiąg.',
+    'users.state.tapLate':
+      'Nikt nie potwierdził pierwszego logowania ({name}) w ciągu 24 godzin, więc się zakończyło. Daj nowe hasło tymczasowe: {name}.',
+    'users.state.waitsPasskeys':
+      '{name} loguje się hasłem, a klucze dostępu są włączone: ta wersja Pacioli nie umie jeszcze tego potwierdzić, więc {name} nie może tym hasłem tu czytać ani zatwierdzać.',
+    'users.state.refused':
+      'Powiedziano, że ostatnie logowanie to nie {name}, {at}: zakończyło się, a ta osoba nie ma teraz hasła.',
+    'users.state.refusedKey':
+      'Jej długi klucz nadal działa.',
+    'users.state.noPassword':
+      '{name}: nie ma teraz hasła do logowania.',
+    'users.state.tapLateAgain':
+      'Nikt nie potwierdził nowego logowania ({name}) w ciągu 24 godzin, więc się zakończyło. Daj nowe hasło tymczasowe: {name}.',
+    'users.state.giveLongKey':
+      'Wpuści ją przycisk „Daj długi klucz zamiast hasła” poniżej.',
+    'users.do.long-key':
+      'Daj długi klucz zamiast hasła',
+    'users.home.again.approver':
+      '{name} (zatwierdzający): ponowne logowanie nowym hasłem {at}, czeka na Ciebie.',
+    'users.home.again.viewer':
+      '{name} (podgląd): ponowne logowanie nowym hasłem {at}.',
+    'users.home.again.cashier':
+      '{name} (kasjer): ponowne logowanie nowym hasłem {at}.',
+    'users.passkeysNoPassword':
+      'Klucze dostępu są włączone, a ta wersja Pacioli nie umie jeszcze potwierdzić hasła zatwierdzającego, więc nic nie utworzono. Daj tej osobie długi klucz: przycisk przy jej wierszu albo nowy klucz poniżej.',
+    'users.lapses.remove.one':
+      '{count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.remove.few':
+      '{count} wnioski zatwierdzone przez {name} wygasną przed zaksięgowaniem: {ids}.',
+    'users.lapses.remove.many':
+      '{count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.remove.other':
+      '{count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end-old-key.one':
+      '{count} wniosek zatwierdzony starym kluczem ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end-old-key.few':
+      '{count} wnioski zatwierdzone starym kluczem ({name}) wygasną przed zaksięgowaniem: {ids}.',
+    'users.lapses.end-old-key.many':
+      '{count} wniosków zatwierdzonych starym kluczem ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end-old-key.other':
+      '{count} wniosku zatwierdzonego starym kluczem ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end.one':
+      '{count} wniosek zatwierdzony w tej przeglądarce ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end.few':
+      '{count} wnioski zatwierdzone w tej przeglądarce ({name}) wygasną przed zaksięgowaniem: {ids}.',
+    'users.lapses.end.many':
+      '{count} wniosków zatwierdzonych w tej przeglądarce ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.lapses.end.other':
+      '{count} wniosku zatwierdzonego w tej przeglądarce ({name}) wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.ask.end.title':
+      'Zakończyć tę przeglądarkę ({name})?',
+    'users.done.endOnly':
+      'Wylogowano tam: {name}.',
+    'credentials.longKeyTitle':
+      'Dać długi klucz zamiast hasła: {name}?',
+    'credentials.longKeyWhat':
+      'Tylko jeśli znasz tę osobę: {name}. Jej hasło i przeglądarki zalogowane nim przestają działać. Długi klucz jest pokazany raz, aby go przekazać; wpuszcza też przy włączonych kluczach dostępu.',
+    'credentials.longKeyLapses.one':
+      'Z kluczem {count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.longKeyLapses.few':
+      'Z kluczem {count} wnioski zatwierdzone przez {name} wygasną przed zaksięgowaniem: {ids}.',
+    'credentials.longKeyLapses.many':
+      'Z kluczem {count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.longKeyLapses.other':
+      'Z kluczem {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'users.state.waitsAgain':
+      'Nowe hasło tymczasowe, jeszcze nieużyte: działa do {at}.',
     'users.state.own': 'Loguje się własnym hasłem',
     'users.both': 'Stary klucz też działa, dopóki go nie zakończysz.',
     'users.first': 'Pierwsze logowanie {at}.',
@@ -207,6 +278,10 @@ export default language({
     'users.sessionWaits':
       'Zmiana kasowa {session} jest zamknięta i czeka na twoje zatwierdzenie i zaksięgowanie.',
     'users.browser': 'Przeglądarka, od {at}, ostatnio użyta {seen}',
+    'users.browser.open': 'Zatwierdzone tam, jeszcze niezaksięgowane:',
+    'users.signedOut': 'Wylogowane, z zatwierdzeniami, które jeszcze nie zaksięgowały się',
+    'users.signedOut.how':
+      'To, co {name} zatwierdziła w tych przeglądarkach, nie jest jeszcze zaksięgowane. Jeśli nie powinno się tak zaksięgować, cofnij to: wtedy nic nie księguje, a zatwierdza ponownie ten, kto może teraz decydować.',
     'users.browserEndOf': 'Zakończ przeglądarkę: {name}, zalogowana od {at}',
     'users.do.give': 'Daj hasło',
     'users.do.again': 'Utwórz nowe',
@@ -216,6 +291,8 @@ export default language({
     'users.do.confirm': 'Widziane',
     'users.do.remove': 'Usuń',
     'users.ask.passphrase.title': 'Nowe hasło tymczasowe: {name}?',
+    'users.ask.passphrase.notThem':
+      'Ponieważ to nie był(a) {name}: to, co zatwierdzono w tej przeglądarce i jeszcze nie zaksięgowano, wygasa. Przy zapomnianym haśle zostałoby.',
     'users.ask.passphrase.what':
       'Obecne hasło ({name}) przestaje działać, a z nim każda zalogowana nim przeglądarka. Nowe hasło tymczasowe zobaczysz raz.',
     'users.ask.passphrase.yes': 'Utwórz hasło tymczasowe',
@@ -234,6 +311,8 @@ export default language({
     'users.done.confirm':
       'Pierwsze logowanie ({name}) oznaczono jako widziane.',
     'users.done.end': 'Wylogowano tam: {name}. Hasło nadal działa.',
+    'users.done.takeBack':
+      'Cofnięto: to, co zatwierdzono w tej przeglądarce ({name}), niczego teraz nie księguje. Można o to poprosić ponownie.',
     'users.done.end-old-key': 'Stary klucz zakończony: {name}.',
     'users.done.remove': 'Usunięto: {name}. Ta osoba nie może już wejść.',
     'users.reason.make': 'Dodano na stronie Użytkownicy',
@@ -244,7 +323,76 @@ export default language({
     'users.reason.end': 'Zakończone przez właściciela',
     'users.home.who.viewer': '{name} (przeglądający): pierwsze logowanie {at}.',
     'users.home.who.cashier': '{name} (kasjer): pierwsze logowanie {at}.',
+    'confirmPerson.first':
+      'Pierwsze logowanie osoby zatwierdzającej: {name}, {at}. Czeka na Ciebie.',
+    'confirmPerson.again':
+      'Nowe hasło: {name}, {at}. Dalsze zatwierdzanie czeka na Ciebie.',
+    'confirmPerson.ask':
+      'Czy na ekranie tej osoby ({name}) jest ta liczba?',
+    'confirmPerson.how':
+      'Zapytaj osobę {name} osobiście albo przez telefon, nie na czacie i nie przez agenta.',
+    'confirmPerson.yes':
+      'Tak, to {name}',
+    'confirmPerson.no':
+      'Nie: zakończ',
+    'confirmPerson.means.yes':
+      'Tak: {name} może czytać Twoje księgi, zatwierdzać i księgować.',
+    'confirmPerson.means.no':
+      'Nie: ktokolwiek tam jest, zostaje wylogowany, a hasło przestaje działać. Potem możesz utworzyć nowe hasło tymczasowe.',
+    'confirmPerson.means.yesAgain':
+      'Tak: {name} znowu zatwierdza, a to, co ta osoba zatwierdziła i co czeka na Ciebie, zostanie zaksięgowane po ponownym sprawdzeniu wszystkiego.',
+    'confirmPerson.means.noAgain':
+      'Nie: to logowanie się kończy, a z nim hasło. To, co {name} zatwierdził(a) wcześniej, nie wygasa: czeka, aż ta osoba dostanie nowe hasło tymczasowe i ją potwierdzisz, albo aż cofniesz to w Ustawieniach, w Użytkownikach.',
+    'confirmPerson.waiting': 'Czeka na to Tak:',
+    'confirmPerson.means.wait':
+      'Dopóki nie odpowiesz, nic się tam nie otworzy. Bez odpowiedzi skończy się to samo {until}.',
+    'confirmPerson.done.yes':
+      '{name} może już zatwierdzać.',
+    'confirmPerson.done.no':
+      'Zakończono: hasło już nie działa, a tamta przeglądarka jest wylogowana. Nic tam nie zatwierdzono. Utwórz nowe hasło tymczasowe i przekaż je osobiście albo przez telefon: {name}.',
+    'confirmPerson.done.noAgain':
+      'Zakończono: hasło już nie działa, a tamta przeglądarka jest wylogowana. To, co {name} zatwierdził(a) wcześniej, nadal czeka: zaksięguje się po nowym haśle tymczasowym i Twoim „tak”, albo cofniesz to w Ustawieniach, w Użytkownikach. Utwórz nowe hasło tymczasowe i przekaż je osobiście albo przez telefon: {name}.',
+    'confirmPerson.title':
+      'Czy to na pewno ta osoba?',
+    'confirmPerson.nobody':
+      'Nikt z tym logowaniem na Ciebie nie czeka.',
+    'confirmPerson.reason.yes':
+      'Potwierdzone przez właściciela: numer był ten sam',
+    'confirmPerson.reason.no':
+      'Zakończone przez właściciela: to nie była ta osoba',
+    'users.home.who.approver':
+      '{name} (zatwierdzający): pierwsze logowanie {at}, czeka na Ciebie.',
+    'users.home.tap':
+      'Sprawdź numer: {name}',
+    'confirmPerson.home': 'Wróć do strony głównej',
+    'confirmPerson.newPassphrase':
+      'Nowe hasło tymczasowe: {name}',
+    'waitOwner.title':
+      'Już prawie, {name}',
+    'waitOwner.again':
+      'Nowe hasło zapisane, {name}',
+    'waitOwner.what':
+      '{owner} potwierdza raz, że to Ty. Zadzwoń albo pokaż ten ekran: strona główna właściciela ({owner}) pokazuje tę samą liczbę.',
+    'waitOwner.how':
+      'Nie wysyłaj tej liczby na czacie i nie podawaj jej agentowi.',
+    'waitOwner.waits':
+      'Czekamy. Po potwierdzeniu ta strona przejdzie dalej sama; czeka do {until}.',
+    'waitOwner.passkeys.title':
+      'Zalogowano, {name}, ale nie możesz jeszcze przejść dalej',
+    'waitOwner.passkeys.what':
+      'W tej firmie są włączone klucze dostępu, a ta wersja Pacioli nie umie jeszcze potwierdzić zatwierdzającego, który loguje się hasłem. Nic się tu nim nie otworzy. Poproś właściciela ({owner}) o własny długi klucz: z nim czytasz i zatwierdzasz jak dotąd.',
+    'waitOwner.offline':
+      'Pacioli jest teraz nieosiągalne. Ta strona spróbuje ponownie sama.',
+    'waitOwner.ended':
+      'To logowanie się skończyło: właściciel odpowiedział „nie” albo nikt nie potwierdził go w ciągu 24 godzin. Twoje hasło już nie działa. Poproś o nowe hasło tymczasowe albo o własny długi klucz: {owner}.',
+    'waitOwner.back':
+      'Wróć do logowania',
+    'waitOwner.theOwner': 'właściciel',
+    'waitOwner.signOut':
+      'Wyloguj',
     'users.home.notThem': 'To nie {name}: nowe hasło tymczasowe',
+    'users.home.howApprover':
+      'Zatwierdzający wchodzi dopiero, gdy sprawdzisz numer: te same cztery cyfry na jego ekranie i tutaj. Jeśli się różnią albo to nie ta osoba, wskaż to tam.',
     'users.home.how':
       'Te osoby już weszły; „Widziane” tylko zdejmuje to ze strony głównej. „Zakończ” wylogowuje tę przeglądarkę, ale hasło nadal działa. Jeśli to nie ta osoba, utwórz nowe hasło tymczasowe: kończy ono hasło i każdą przeglądarkę.',
     'users.tries.one':
@@ -274,6 +422,8 @@ export default language({
     'ownerAccount.signInAs': 'Będziesz się logować jako {name}.',
     'ownerAccount.nameHelp':
       'Tym nazwiskiem się logujesz i widnieje ono przy każdej Twojej decyzji.',
+    'ownerAccount.nameSets':
+      'Staje się też Twoim nazwiskiem jako właściciela (Ustawienia, Kto zatwierdza). Od tej chwili sam klucz zatwierdzającego decyduje tylko pod tym nazwiskiem: kto loguje się Twoim kluczem pod innym nazwiskiem, na przykład księgowy, nie może już decydować.',
     'ownerAccount.make': 'Ustaw moje hasło',
     'ownerAccount.change': 'Zmień moje hasło',
     'ownerAccount.anew': 'Nie pamiętasz? Ustaw nowe hasło',
@@ -564,6 +714,16 @@ export default language({
       'Decyzja i jej podpis pozostają bez zmian. Aby zaksięgować, potrzebne jest nowe zatwierdzenie.',
     'lapsed.refusals': 'Odmowy zaksięgowania:',
     'lapsed.refusedOther': '{at}, {document}: serwer odmówił.',
+    'lapsed.short.browser':
+      'Wygasło: przeglądarka, w której zatwierdzono, została wylogowana przed zaksięgowaniem. Poproś o zatwierdzenie ponownie',
+    'lapsed.short.key':
+      'Wygasło: klucz, którym zatwierdzono, zakończono przed zaksięgowaniem. Poproś o zatwierdzenie ponownie',
+    'lapsed.short.oldVersion':
+      'Wygasło: zatwierdzono w starszej wersji Pacioli, bez przeglądarki potwierdzonej przez właściciela. Poproś o zatwierdzenie ponownie',
+    'lapsed.short.revoked':
+      'Wygasło: osobę zatwierdzającą usunięto przed zaksięgowaniem. Poproś o zatwierdzenie ponownie',
+    'lapsed.short.unverified':
+      'Wygasło: logowanie osoby zatwierdzającej już się nie liczy. Poproś o zatwierdzenie ponownie',
     'lapsed.short':
       'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
     // r28: refusal codes in words; accounts on groups; received, not invoiced.
@@ -2043,6 +2203,12 @@ export default language({
       'Sprawdź kurs waluty',
     'rateCheck.aboveFar':
       'Ponad 5% różnicy względem kursu z ksiąg: {names}.',
+    'rateCheck.aboveOne':
+      'Kurs 1, choć waluty są różne: {names}.',
+    'rateCheck.atOne':
+      'Kurs wynosi 1: ten dokument liczy 1 {currency} jako 1 {books}. To prawidłowe tylko wtedy, gdy obie waluty mają zawsze tę samą wartość. W innym wypadku odrzuć go i poproś agenta o wpisanie cen w {currency} oraz kursu.',
+    'rateCheck.booksOne':
+      'Kurs z ksiąg wynosi 1, więc {name} prawdopodobnie zaksięgowano po błędnym kursie. Nie opieraj się na nim: sprawdź kurs tego dokumentu z umową, zgłoszeniem celnym lub dokumentem z banku. Potem zleć sprawdzenie {name}.',
     'rateCheck.aboveNone':
       'Brak kursu z ksiąg do porównania: {names}.',
     'rateCheck.aboveUnknown':
@@ -2134,6 +2300,15 @@ export default language({
     'decide.incomplete': 'Tej decyzji czegoś brakuje. Sprawdź pola powyżej.',
     'decide.blocked': 'Zatwierdzenie nie jest dostępne:',
     // task os1: the stop of an approval's or a batch's page, 2+ reasons.
+    'approval.anApprover': 'zatwierdzający',
+    'approval.waitsForOwner.tap':
+      'Zatwierdził(a): {approver}, po zalogowaniu nowym hasłem, którego właściciel jeszcze nie potwierdził: zaksięguje się, gdy to zrobi. W Ustawieniach, w Użytkownikach widać, jak wygląda logowanie tej osoby, i tam właściciel może cofnąć to zatwierdzenie.',
+    'approval.waitsForOwner.peopleConfirmed':
+      'Zatwierdził(a): {approver}, logując się hasłem przy włączonych kluczach dostępu, czego ta wersja Pacioli nie umie potwierdzić: w tej postaci nic się nie zaksięguje. Aby zdecydować ponownie, właściciel kończy przeglądarkę tej osoby w Użytkownikach albo cofa ją tam, jeśli się wylogowała: wtedy wygasa i można poprosić ponownie.',
+    'approval.waitsForOwner.noPassword':
+      'Zatwierdził(a): {approver}, osoba, która nie ma teraz hasła: właściciel powiedział, że ostatnie logowanie to nie ona, albo to kopia firmy. Nic się nie zaksięguje, dopóki ta osoba nie dostanie nowego hasła tymczasowego i właściciel jej nie potwierdzi. W Ustawieniach, w Użytkownikach jest ta osoba i tam właściciel może cofnąć to zatwierdzenie, by poprosić ponownie.',
+    'approval.waitsForOwner.post':
+      'Nie zaksięgowano: osoba, która zatwierdziła, czeka, aż właściciel ją potwierdzi. Zatwierdzenie mówi, jak.',
     'stop.titleSingle': 'Ten wniosek nie może przejść dalej z tych powodów:',
     'stop.titleBatch': 'Ten pakiet nie może przejść dalej z tych powodów:',
     // task os1 (S3-1): DecidePanel's line when the page's stop says why.
@@ -4604,13 +4779,17 @@ export default language({
     'vatReturn.issue.UNPAID_VAT_IN_22':
       'Zanim złożysz deklarację, poproś księgowego o porównanie pola [22] z nadwyżką z poprzedniego okresu i niezapłaconym VAT: wartość z ksiąg może być zaniżona najwyżej o {amount}. Tyle VAT z wcześniejszego okresu było jeszcze niezapłacone, gdy zaczynał się ten okres, choć późniejszy okres zakończył się nadwyżką. Niezapłacony VAT nie zmniejsza nadwyżki do przeniesienia. Jeśli deklaracja za poprzedni okres jest już złożona, użyj pola [43] jej pierwotnej wersji. Niezapłacony VAT nadal trzeba zapłacić.',
     'vatReturn.issue.UNPAID_VAT_IN_22.shownLow':
-      'Pole [22] może być zaniżone. VAT z wcześniejszego okresu, {amount}, był jeszcze niezapłacony, gdy zaczynał się ten okres, a to nie zmniejsza nadwyżki do przeniesienia. Pacioli 0.4.79 i starsze pokazywały pole [22] za okres {period} zaniżone o {by}, a Pacioli nie wie, czy deklaracja została tak złożona. Zapisz deklarację złożoną za okres tuż przed tym: jej pole [43] będzie tu polem [22]. Będzie to {now} tylko wtedy, gdy deklaracja za okres {period} została złożona z właściwą kwotą. Jeśli złożono ją z niższą, pokaż ją księgowemu, który zdecyduje o korekcie. Niezapłacony VAT nadal trzeba zapłacić.',
+      'Pole [22] może być zaniżone. VAT z wcześniejszego okresu, {amount}, był jeszcze niezapłacony, gdy zaczynał się ten okres, a to nie zmniejsza nadwyżki do przeniesienia. Pacioli 0.4.80 i starsze pokazywały pole [22] za okres {period} zaniżone o {by}, a Pacioli nie wie, czy deklaracja została tak złożona. Zapisz deklarację złożoną za okres tuż przed tym: jej pole [43] będzie tu polem [22]. Będzie to {now} tylko wtedy, gdy deklaracja za okres {period} została złożona z właściwą kwotą. Jeśli złożono ją z niższą, pokaż ją księgowemu, który zdecyduje o korekcie. Niezapłacony VAT nadal trzeba zapłacić.',
     'vatReturn.issue.UNPAID_VAT_NOT_IN_22':
-      'Pole [22] wynosi {now}. Według ksiąg VAT z wcześniejszego okresu, {amount}, był jeszcze niezapłacony, gdy zaczynał się ten okres. Nie zmniejsza to nadwyżki do przeniesienia. Pacioli 0.4.79 i starsze odejmowały tę kwotę i pokazywały {before}. Jeśli złożona deklaracja ma takie zaniżone pole [22], pokaż ją księgowemu, który zdecyduje o korekcie. Nie wyrównuj tego w późniejszej deklaracji. Niezapłacony VAT nadal trzeba zapłacić. Jeśli został zapłacony przed początkiem tego okresu, w księgach brakuje tej płatności.',
+      'Pole [22] wynosi {now}. Według ksiąg VAT z wcześniejszego okresu, {amount}, był jeszcze niezapłacony, gdy zaczynał się ten okres. Nie zmniejsza to nadwyżki do przeniesienia. Pacioli 0.4.80 i starsze odejmowały tę kwotę i pokazywały {before}. Jeśli złożona deklaracja ma takie zaniżone pole [22], pokaż ją księgowemu, który zdecyduje o korekcie. Nie wyrównuj tego w późniejszej deklaracji. Niezapłacony VAT nadal trzeba zapłacić. Jeśli został zapłacony przed początkiem tego okresu, w księgach brakuje tej płatności.',
+    'vatReturn.issue.UNPAID_VAT_NOT_IN_22.recorded':
+      'Pole [22] wynosi {now}. Według ksiąg VAT z wcześniejszego okresu, {amount}, był jeszcze niezapłacony, gdy zaczynał się ten okres. Nie zmniejsza to nadwyżki do przeniesienia. Pacioli 0.4.80 i starsze odejmowały tę kwotę i pokazywały {before}. Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Pokaż ją księgowemu, który zdecyduje o korekcie. Jeśli korekta została już złożona, zapisz także ją. Nie wyrównuj tego w późniejszej deklaracji. Niezapłacony VAT nadal trzeba zapłacić. Jeśli został zapłacony przed początkiem tego okresu, w księgach brakuje tej płatności.',
     'vatReturn.issue.VAT_REFUND_NOT_BOOKED':
       'Pole [22] z ksiąg to {amount}. Od 300 mln dongów można wystąpić o zwrot VAT. Jeśli wystąpiono o niego we wcześniejszej deklaracji, a do końca tego okresu nie zaksięgowano go na 1331, nadal jest w tej kwocie: użyj pola [43] pierwotnej deklaracji za poprzedni okres.',
     'vatReturn.issue.was22.unpaid':
       'Odejmowały {amount} VAT potrąconego zagranicznym wykonawcom i jeszcze niezapłaconego.',
+    'vatReturn.issue.was22.unpaidOwn':
+      'Odejmowały {amount} VAT z wcześniejszego okresu, który był jeszcze niezapłacony.',
     'vatReturn.issue.was22.notBooked':
       'Pomijały {amount} VAT potrąconego zagranicznym wykonawcom, który deklaracja odlicza, a którego na początku tego okresu nie było na 1331.',
     'vatReturn.issue.was22.paid':
@@ -4623,8 +4802,14 @@ export default language({
       'Odejmowały podwójnie {amount} VAT z korekt od dostawców: dopóki dostawca nie odda pieniędzy, czeka on na koncie, które samo wchodzi do pola [22], na przykład 1331-01.',
     'vatReturn.issue.was22.refund':
       'Zostawiały w polu [22] {amount} zwrotu zaksięgowanego w tym okresie.',
+    'vatReturn.issue.FILED_WITH_OLDER_22':
+      'Różnica w polu [22] zaczyna się od deklaracji za {period}. Złożono ją z kwotą {before} w polu [22], jak podawały wcześniejsze wersje Pacioli; teraz jest to {now}. {why} Najpierw otwórz tamtą deklarację i zapytaj księgowego, czy trzeba ją skorygować. Pole [22] tutaj zostaje bez zmian: to pole [43] deklaracji tuż przed tą, tak jak złożono ją pierwszy raz.',
+    'vatReturn.issue.openReturn':
+      'Otwórz deklarację za {period}',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
+    'vatReturn.issue.VAT_ON_1331_WAS_IN_22.recorded':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Zapytaj wkrótce księgowego, czy potrzebna jest korekta. Jeśli została już złożona, zapisz także ją.',
     'vatReturn.issue.VAT_ON_1331_WAS_IN_22.higher':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_VAT_ENTRY_UNNAMED.own':
@@ -4641,6 +4826,8 @@ export default language({
       'Te faktury pochodzą od dostawców oznaczonych jako zagraniczni wykonawcy: {vat}. Ich VAT jest w [24] i [25], bo pole „Wpisz VAT zagranicznych wykonawców do [23] i [24]” jest wyłączone. Jeśli firma potrąca VAT tym dostawcom, VAT z ich faktur nie podlega odliczeniu: zaznacz to pole na stronie deklaracji VAT. Jeśli wystawili wietnamską fakturę VAT i nie potrąca się im VAT, poproś agenta o ustawienie ich VAT na „Nie podlega temu VAT”. Jeśli nie masz pewności albo ten okres jest już złożony, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z niższą kwotą, firma mogła zapłacić za dużo VAT albo przenieść za mało na następny okres: zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
+    'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.recorded':
+      'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Zapytaj wkrótce księgowego, czy potrzebna jest korekta. Jeśli została już złożona, zapisz także ją.',
     'vatReturn.issue.CONTRACTOR_TAX_WAS_IN_22.higher':
       'Wcześniejsze wersje Pacioli podawały w polu [22] kwotę {before}, teraz jest to {now}. {why} Pacioli nie wie, co złożono. Jeśli deklarację za ten okres złożono z wyższą kwotą, firma mogła zapłacić za mało VAT albo przenieść za dużo na następny okres: jak najszybciej zapytaj księgowego, czy trzeba ją skorygować. Jeśli jeszcze jej nie złożono, wpisz w polu [22] kwotę z pola [43] pierwotnej deklaracji za poprzedni okres. Jeśli potem złożono korektę deklaracji, najpierw zapytaj księgowego.',
     'vatReturn.issue.CONTRACTOR_TAX_PAYMENT_UNNAMED':
@@ -4661,6 +4848,10 @@ export default language({
       'inne warunki: {parties}',
     'vatReturn.changes.what':
       'Ta wersja liczy faktury, które wcześniejsze wersje pomijały lub ujmowały w innych polach, więc {period} się zmienił. „Przedtem” to kwoty, które pokazałaby wersja {version}, a nie zapis tego, co złożono.',
+    'vatReturn.changes.recorded':
+      'Ta deklaracja jest zapisana jako złożona: {filed40} w polu [40] i {filed43} w polu [43]. Pacioli ma teraz {now40} i {now43}. Uwzględnia faktury, które wcześniejsze wersje pomijały lub umieszczały w innych polach, i to może być powód:',
+    'vatReturn.changes.compare':
+      'Porównaj te faktury ze złożoną deklaracją i zapytaj wkrótce księgowego, co trzeba poprawić, zanim urząd skarbowy zapowie kontrolę.',
     'vatReturn.changes.filedOrNot':
       'Jeśli ta deklaracja nie jest jeszcze złożona, użyj nowych kwot. Jeśli jest, porównaj je ze złożoną deklaracją: jeśli te faktury dodano wtedy ręcznie, być może nie ma już czego poprawiać.',
     'vatReturn.changes.tooLittle':
@@ -7667,6 +7858,8 @@ export default language({
       'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym kluczem zatwierdzającego. Nic nie zostało zatwierdzone.',
     'credentials.refused.viewerTokenInvalid':
       'Ten login przeglądającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
+    'credentials.refused.notConfirmed':
+      'Właściciel nie potwierdził jeszcze, że to logowanie jest Twoje. Do tego czasu nic się tu nie otworzy. Zostaw tę stronę otwartą: przejdzie dalej sama, gdy właściciel potwierdzi.',
     'credentials.refused.signInUnverified':
       'Ten login już nie działa: klucz właściciela go nie podpisał. Tak jest, gdy login utworzono przed wersją 0.4.55, po wymianie klucza właściciela albo po zmianie pliku firmy. Niczego nie odczytano ani nie zdecydowano. Poproś właściciela o nowy login.',
     'credentials.refused.approverTokenInvalid':
@@ -8174,6 +8367,14 @@ export default language({
       'Najpierw ustaw poniżej adres stron zatwierdzania. Potem dodasz tam pierwszy klucz dostępu.',
     'passkeys.do.title':
       'Co klucze dostępu zatrzymują, a czego nie',
+    'passkeys.passwordApprovers.one':
+      'Zatwierdza hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: przeglądarka czeka, nie można czytać ani zatwierdzać, a to, co zatwierdzono, nie księguje się, dopóki nie zakończysz tej przeglądarki w Użytkownikach. Daj długi klucz, zanim dodasz pierwszy klucz dostępu.',
+    'passkeys.passwordApprovers.few':
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
+    'passkeys.passwordApprovers.many':
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
+    'passkeys.passwordApprovers.other':
+      'Zatwierdzają hasłem: {names}. Gdy klucze dostępu są włączone, ta wersja Pacioli nie umie tego potwierdzić: ich przeglądarki czekają, nie mogą czytać ani zatwierdzać, a to, co zatwierdzili, nie księguje się, dopóki nie zakończysz tych przeglądarek w Użytkownikach. Daj im długie klucze, zanim dodasz pierwszy klucz dostępu.',
     'passkeys.do.stops':
       'Zatrzymują agenta lub program, który ma Twój klucz do Pacioli: nie zatwierdzi tego, do czego reguła wymaga klucza dostępu, ani nie poluzuje ustawień zatwierdzania.',
     'passkeys.address.title':
@@ -9950,6 +10151,11 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.ratesOfOne.title': 'Faktury w innej walucie po kursie 1: {count}. Niczego tu nie blokuje.',
+    'close.ratesOfOne.owed': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Do zapłaty pozostaje {owed}.',
+    'close.ratesOfOne.settled': '{name} z dnia {date}, {party}: {total}, w księgach jako {books}. Nic nie pozostaje do zapłaty.',
+    'close.ratesOfOne.right': 'Kurs 1 jest prawidłowy tylko wtedy, gdy obie waluty mają zawsze tę samą wartość, jak dolar Brunei i dolar singapurski. Wtedy nie trzeba nic robić.',
+    'close.ratesOfOne.next': 'W innym wypadku kwota w tej drugiej walucie jest błędna. Pokaż to księgowemu, zanim anulujesz fakturę, zapłacisz ją lub przyjmiesz zapłatę, i przed wprowadzeniem kursów na koniec roku. Kwota do zapłaty jest na fakturze dostawcy, a od klienta należy się kwota, którą z nim uzgodniono.',
     'close.heldVat.title': 'Faktury, w których płatności przeniosły lub mogły przenieść błędną kwotę {tax} czekającego na zapłatę: {count}. Niczego tu nie blokuje.',
     'close.heldVat.group.paid': 'Zapłacone w całości',
     'close.heldVat.group.open': 'Te poprawi ostatnia płatność',
@@ -9959,8 +10165,8 @@ export default language({
     'close.heldVat.vat': 'VAT',
     'close.heldVat.tax': 'podatku',
     'close.heldVat.row': '{invoice}: płatności i zapisy przeniosły {moved} {tax} z {held} na {account}, a prawidłowa kwota to {right}. Zapis, jeśli jest potrzebny: {amount}, Wn {debit}, Ma {credit}.',
-    'close.heldVat.tooMuch': 'Razem przeniesiono z {held} na {account} o {amount} za dużo; liczba faktur: {count}. Jeśli zapisy są potrzebne, wprowadź osobny dla każdego wiersza tej listy, powiązany z jego fakturą: jednego zapisu dla kilku wierszy Pacioli nie rozpozna. Agent może przygotować ich szkice, a Ty możesz zatwierdzić je razem.',
-    'close.heldVat.tooLittle': 'Razem przeniesiono z {held} na {account} o {amount} za mało; liczba faktur: {count}. Jeśli zapisy są potrzebne, wprowadź osobny dla każdego wiersza tej listy, powiązany z jego fakturą: jednego zapisu dla kilku wierszy Pacioli nie rozpozna. Agent może przygotować ich szkice, a Ty możesz zatwierdzić je razem.',
+    'close.heldVat.tooMuch': 'Razem przeniesiono z {held} na {account} o {amount} za dużo; liczba faktur: {count}. Jeśli zapisy są potrzebne, wprowadź osobny dla każdej kwoty z tej listy, powiązany z jej fakturą: jednego zapisu dla kilku kwot Pacioli nie rozpozna. Agent może przygotować ich szkice, a Ty możesz zatwierdzić je razem.',
+    'close.heldVat.tooLittle': 'Razem przeniesiono z {held} na {account} o {amount} za mało; liczba faktur: {count}. Jeśli zapisy są potrzebne, wprowadź osobny dla każdej kwoty z tej listy, powiązany z jej fakturą: jednego zapisu dla kilku kwot Pacioli nie rozpozna. Agent może przygotować ich szkice, a Ty możesz zatwierdzić je razem.',
     'close.heldVat.filed': 'Czy złożono już deklarację podatkową z jedną z tych płatności? Jeśli tak, zapytaj księgowego, zanim cokolwiek zmienisz.',
     'close.heldVat.first': 'Jeśli wprowadzono już zapis korygujący bez powiązania z fakturą, najpierw go anuluj. Jeśli jego miesiąc jest zablokowany, księgowy odwraca go nowym zapisem, też bez powiązania.',
     'close.heldVat.again': 'Potem anuluj ostatnią płatność tej faktury albo zapis, który ją rozliczył, i wprowadź to ponownie z tą samą datą i kwotą.',
@@ -9969,6 +10175,16 @@ export default language({
     'close.heldVat.open': '{invoice} nie jest jeszcze w pełni zapłacona, ale jej płatności przeniosły {moved} {tax} z {held} na {account}. Cały podatek to {right}. Ostatnia płatność sama cofnie {amount}. Czy złożono już z tym deklarację albo złożysz ją przed tą płatnością? Jeśli tak, pokaż to księgowemu.',
     'close.heldVat.unknown': 'Pacioli nie może ustalić, ile {tax} płatności faktury {invoice} powinny były przenieść z {held} na {account}. Poproś księgowego o porównanie z fakturą. Nie anuluj przedtem żadnej płatności.',
     'close.heldVat.unknownNote': 'Pacioli nie może ustalić, ile {tax} płatności faktury {invoice} powinny były przenieść z {held} na {account}. Poproś księgowego o porównanie z fakturą i jej fakturą korygującą. Nie anuluj przedtem żadnej płatności.',
+    'close.heldVat.rows': '{invoice}: płatności i zapisy przeniosły błędną kwotę {tax}:',
+    'close.heldVat.rowsPart': '{moved} z {held} na {account}, a prawidłowa kwota to {right}. Zapis, jeśli jest potrzebny: {amount}, Wn {debit}, Ma {credit}.',
+    'close.heldVat.rowsAsk': 'Jeśli zapisy są potrzebne, wprowadź osobny dla każdej z tych kwot, powiązany z tą fakturą.',
+    'close.heldVat.opens': '{invoice} nie jest jeszcze w pełni zapłacona, ale jej płatności przeniosły za dużo {tax}:',
+    'close.heldVat.opensPart': 'Przeniesiono {moved} z {held} na {account}, a cały podatek to {right}. Ostatnia płatność sama cofnie {amount}.',
+    'close.heldVat.opensAsk': 'Czy złożono już z tym deklarację albo złożysz ją przed tą płatnością? Jeśli tak, pokaż to księgowemu.',
+    'close.heldVat.unknowns': 'Pacioli nie może ustalić, ile {tax} powinny były przenieść płatności faktury {invoice}:',
+    'close.heldVat.unknownsPart': 'Z {held} na {account}.',
+    'close.heldVat.unknownsAsk': 'Poproś księgowego o porównanie z fakturą. Nie anuluj przedtem żadnej płatności.',
+    'close.heldVat.unknownsAskNote': 'Poproś księgowego o porównanie z fakturą i jej fakturą korygującą. Nie anuluj przedtem żadnej płatności.',
     'wrongAmounts.title': 'Pozycje, w których VAT lub rabat z faktury zakupu jest w księgach w niewłaściwym miejscu albo nie można tego sprawdzić: {count}. Niczego tu nie blokuje.',
     'close.noSchedule': 'Konta z saldem opłaconym lub otrzymanym z góry i bez harmonogramu: {count}. Nadal możesz zamknąć miesiąc.',
     'close.noScheduleLink': 'Zobacz konta',
@@ -12415,8 +12631,15 @@ export default language({
       'Po poprawieniu tego i przy tych kursach to łącznie około {amount} zysku.',
     'foreignPaidBefore.inAll.loss':
       'Po poprawieniu tego i przy tych kursach to łącznie około {amount} straty.',
+    'foreignPaidBefore.atRateOne':
+      '{invoice} zaksięgowano po kursie 1: w księgach pozostaje do zapłaty {owed}, każdy {currency} jako 1 {books}. To prawidłowe tylko wtedy, gdy obie waluty mają zawsze tę samą wartość. W innym wypadku kwota w {currency} jest błędna, a wycena pomija tę fakturę.',
+    'foreignPaidBefore.booked.gain':
+      'Wycena z dnia {dates} zaksięgowała na niej {amount} zysku.',
+    'foreignPaidBefore.booked.loss':
+      'Wycena z dnia {dates} zaksięgowała na niej {amount} straty.',
     'foreignPaidBefore.leftOut.next':
       'Pokaż to księgowemu przed zamknięciem roku.',
+    'foreignPaidBefore.closeAtOne': 'Pokaż to księgowemu.',
     'foreignPaidBefore.close':
       'Wycena ją pomija. Pokaż to księgowemu.',
     'depreciationLeftOut.title':

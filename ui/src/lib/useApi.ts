@@ -49,6 +49,15 @@ export function handleError(err: unknown): string {
     // Issue 414: a wrong name or password is no refused key: nobody was
     // signed in with it, so nothing is said of one.
     if (err.code === 'SIGN_IN_REFUSED') return t('signin.password.refused');
+    // Issue 414 (339177b3's S3-3): the agent's sentence isn't for a person.
+    if (err.code === 'APPROVAL_WAITS_FOR_OWNER')
+      return t('approval.waitsForOwner.post');
+    // 339177b3's S3-8: with passkeys on, no approver gets a password.
+    if (
+      (err.details as { reason?: unknown } | undefined)?.reason ===
+      'APPROVER_PASSWORD_PASSKEYS'
+    )
+      return t('users.passkeysNoPassword');
     // #79 (verifier-2 r83 note): a till view's refusal is a 403 FORBIDDEN
     // with `details.reason` and no `field`, which isTokenRefusal would take
     // for a refused token. It never is one: the cashier stays signed in and

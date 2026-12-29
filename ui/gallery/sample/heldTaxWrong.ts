@@ -91,7 +91,9 @@ export const HELD_MANY: HeldTaxWrongList = {
         { ...paid(name, `PAY-${1201 + i}`), held: 'SGST', credit: 'SGST' },
       ]
     ),
-    ...HELD_THREE_KINDS.invoices.filter(({ kind }) => kind !== 'paid'),
+    ...HELD_THREE_KINDS.invoices
+      .filter(({ kind }) => kind !== 'paid')
+      .flatMap((x) => [x, { ...x, held: 'SGST' }]),
   ],
   totals: ['CGST', 'SGST'].map((held) => ({
     ...{ held, account: 'IGST', tooMuch: true, amount: '173.60', count: 20 },

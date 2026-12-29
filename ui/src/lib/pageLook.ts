@@ -53,6 +53,8 @@ export const READ_AGAIN: ReadonlySet<string> = new Set([
 export const STAYS: ReadonlySet<string> = new Set([
   ...['device', 'companies', 'agent-key', 'credentials', 'approval-rules'],
   ...['passkeys', 'till-sessions', 'till-session'],
+  // Issue 414: the number the owner compares must not change under them.
+  ...['confirm-approver'],
   ...['activity', 'csv-imports', 'contacts', 'lead', 'tax-templates'],
   ...['loyalty', 'pricing', 'prices', 'price-list', 'vnd-rates'],
   ...['einvoices', 'einvoice', 'statutory-forms', 'shareholders', 'partners'],

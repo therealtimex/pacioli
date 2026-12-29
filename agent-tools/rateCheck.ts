@@ -12,6 +12,9 @@
  *   highest that is posted, and that nobody did is said (`approved: false`).
  * - **A journal entry** has a rate per line: each currency's is the one that
  *   is farthest from the books' rate.
+ * - **A rate of 1** is said by itself (`isOne`), whatever the books have:
+ *   once such a document is posted, 1 is the books' rate. It is right only for
+ *   two currencies of the same value.
  * - Only while it can still post, and not for a cancel, which changes no rate.
  * - A fault gives `rateCheckUnavailable`: the page opens and says so.
  */
@@ -52,6 +55,7 @@ interface RateCheckFound {
   rateCheckUnavailable?: true;
 }
 
+const ONE = parseUnits('1')!;
 /** Any document that a person approved. */
 const ANYBODY: RateRule = { approvers: null };
 /** Any posted document: "the books have none" is said only when it is so. */
@@ -149,8 +153,14 @@ export function rateChecker(
     for (const [currency, own] of ratesIn(fyo, content)) {
       const view = (rate: string) => rateView(fyo, currency, Number(rate))!;
       const books = await booksOf(currency);
+      const isOne = own.some((x) => x.rate === ONE)
+        ? { isOne: true as const }
+        : {};
       if (!books) {
-        rateCheck.push({ currency, own: view(own[0].stored), books: null });
+        rateCheck.push({
+          ...{ currency, own: view(own[0].stored), books: null },
+          ...isOne,
+        });
         continue;
       }
       const at = parseUnits(books.rate)!;
@@ -166,7 +176,9 @@ export function rateChecker(
           document: books.document,
           ...(books.counts === false ? { counts: false } : {}),
           ...(books.approved === false ? { approved: false } : {}),
+          ...(at === ONE ? { isOne: true } : {}),
         },
+        ...isOne,
         ...(direction ? { warning: 'RATE_FAR_FROM_BOOKS', direction } : {}),
       });
     }

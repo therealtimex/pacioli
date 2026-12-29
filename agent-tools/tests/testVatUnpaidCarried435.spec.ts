@@ -305,6 +305,82 @@ test('a return that an earlier version showed too low', async (t) => {
   t.end();
 });
 
+test('the return where it began is named, by the record', async (t) => {
+  // October has 500 to pay, unpaid; November 900 to carry on; December 50 less.
+  const file = (c: Company, period: string, on: number, more: Any = {}) =>
+    at('2027-03-10T03:00:00.000Z', () =>
+      c.filed(period, { '40': 0, '43': on }, more)
+    );
+  const own = async (on?: number) => {
+    const c = await start();
+    await autumn(c);
+    await c.sale('2026-12-05', 50);
+    await unpaidAt(c.fyo);
+    if (on !== undefined) await file(c, '2026-12', on);
+    return c;
+  };
+  const says = async (c: Company, period: string) => {
+    const { issues } = await c.read(period);
+    return issues.map((i: Any) => i.code as string);
+  };
+  const OLDER = 'FILED_WITH_OLDER_22';
+  const none = await (await own()).read('2026-12');
+  t.equal(none.added.recorded, undefined, 'nothing recorded: as before');
+  t.match(none.added.message, /If a return was filed with such a lower/);
+
+  const c = await own(0.35);
+  const { added } = await c.read('2026-12');
+  t.deepEqual(
+    [added.recorded.as, added.recorded.filed[43], added.recorded.now[43]].map(
+      String
+    ),
+    ['before', '350000.00', '850000.00'],
+    'its own page: filed so'
+  );
+  t.match(added.message, /recorded this return as filed, with 0.* and 350000/);
+  t.doesNotMatch(added.message, /If a return was filed/);
+  const named = (issues: Any[]) =>
+    issues
+      .filter((i) => i.code === OLDER)
+      .map((i) => [i.period, i.before, i.now, i.reasons[0].why].join(' '));
+  const want = ['2026-12 400000.00 900000.00 unpaidOwn'];
+  const january = await c.read('2027-01');
+  t.equal(january.of('22'), 0.35 * 1000, 'the record gives [22]');
+  t.deepEqual(named(january.issues), want, 'and the next page says why');
+  t.match(
+    january.issues[0].message,
+    /took off 500000\.00 of VAT .*still unpaid/
+  );
+  t.deepEqual(named((await c.calendar('2027-02-05')).issues), want);
+  await file(c, '2027-01', 0.35);
+  t.deepEqual(named((await c.read('2027-02')).issues), want, 'a month later');
+  // Paid since: what was filed doesn't change by it.
+  await c.pay('2027-01-15', 500);
+  t.deepEqual(named((await c.read('2027-02')).issues), want, 'paid since');
+  // Put right by a supplementary return.
+  const more = { kind: 'supplementary', record: 1, filedOn: '2027-03-01' };
+  await file(c, '2026-12', 0.85, more);
+  t.deepEqual(named((await c.read('2027-02')).issues), [], 'supplementary');
+
+  const right = await own(0.85);
+  for (const period of ['2026-12', '2027-01']) {
+    const codes = await says(right, period);
+    for (const code of [
+      ...['UNPAID_VAT_IN_22', 'UNPAID_VAT_NOT_IN_22'],
+      ...[OLDER, 'FILED_22_NOT_BOOKS'],
+    ])
+      t.notOk(codes.includes(code), `filed right: ${period} without ${code}`);
+  }
+  const other = await (await own(0.6)).read('2026-12');
+  t.equal(other.added.recorded, undefined, 'another figure: not from this');
+  // A file that no earlier version had: nobody was shown the lower one.
+  const fresh = await start();
+  await autumn(fresh);
+  await file(fresh, '2026-12', 0.4);
+  t.notOk((await says(fresh, '2027-01')).includes(OLDER), 'a new file');
+  t.end();
+});
+
 test('the tax calendar has the same credit', async (t) => {
   const c = await start();
   await autumn(c);

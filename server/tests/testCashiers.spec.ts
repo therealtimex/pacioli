@@ -361,6 +361,11 @@ const PUBLIC = new Set([
   'GET /api/sign-in-help',
   // Issue 414: whoever signs in has no sign-in yet; the name and password say.
   'POST /api/sign-in',
+  // Issue 414 U3: a route of no company; only an approver's waiting browser
+  // gets an answer there (tested below: any other key is refused).
+  'GET /api/my-sign-in/waiting',
+  // And its own sign-out (339177b3's S3-1), refused the same way.
+  'POST /api/my-sign-in/waiting/sign-out',
   'GET /',
   'GET /assets/:file',
   'GET /pdf-frame/:file',
@@ -418,6 +423,23 @@ test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every rout
   }
   t.ok(routes.length >= 40, `${routes.length} routes swept`);
   t.deepEqual(wrong, [], 'each one: 403 CASHIER_NOT_ALLOWED');
+  const waiting = await call('GET', '/api/my-sign-in/waiting', lan.token);
+  t.deepEqual(
+    [waiting.status, code(waiting)],
+    [401, 'SIGN_IN_REFUSED'],
+    'the one route of a waiting approver: refused, nothing told'
+  );
+  const out = await call(
+    'POST',
+    '/api/my-sign-in/waiting/sign-out',
+    lan.token,
+    {}
+  );
+  t.deepEqual(
+    [out.status, code(out)],
+    [401, 'SIGN_IN_REFUSED'],
+    'and its own sign-out: refused, nothing ended'
+  );
   t.ok(
     !routes.some((r) => r.pattern.startsWith('/api/till/sessions')) &&
       routes.some((r) => r.pattern === '/api/till/cashiers') &&

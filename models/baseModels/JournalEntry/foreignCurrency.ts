@@ -1513,8 +1513,12 @@ export interface LeftOutInvoice {
   name: string;
   party: string;
   currency: string;
-  /** The payments Frappe Books recorded, by name. */
+  /** The payments Frappe Books recorded, by name; none for `atOne`. */
   payments: string[];
+  /** Left out for its rate of 1 (invoicesAtRateOne), whatever paid it. */
+  atOne?: true;
+  /** For `atOne`: what rates posted before booked on it, a gain positive. */
+  booked?: { dates: string[]; gain: string };
   /** About what is still owed at the date, in its currency; 0 when paid. */
   owed: string;
   /** The book value left at the date, positive while owed. */
@@ -1790,20 +1794,24 @@ async function openForeignInvoices(
   date: string,
   base: string
 ): Promise<
-  { schemaName: string; name: string; party: string; account: string }[]
-> {
-  const out: {
+  {
     schemaName: string;
     name: string;
     party: string;
     account: string;
-  }[] = [];
+    atOne: boolean;
+  }[]
+> {
+  const out: Awaited<ReturnType<typeof openForeignInvoices>> = [];
   for (const schemaName of [
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ]) {
     const rows = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'party', 'account', 'currency', 'date', 'returnAgainst'],
+      fields: [
+        ...['name', 'party', 'account', 'currency', 'date', 'returnAgainst'],
+        'exchangeRate',
+      ],
       filters: { submitted: true, cancelled: false },
     })) as Record<string, unknown>[];
     for (const r of rows) {
@@ -1822,6 +1830,7 @@ async function openForeignInvoices(
         name: String(r.name),
         party: String(r.party),
         account: String(r.account),
+        atOne: Number(r.exchangeRate) === 1,
       });
     }
   }
@@ -2024,7 +2033,9 @@ export async function foreignInvoicesNotRevalued(
     }
   }
 
-  const leftOut = await leftOutOfRevaluation(fyo, { date });
+  // One that the last rates counted, as theirs was about 1 too, is as others.
+  const last = revaluations[revaluations.length - 1]?.basis?.rates;
+  const leftOut = await notInRates(fyo, { date }, last);
   const out: UnrevaluedInvoice[] = leftOut.told.map((one) => ({
     schemaName: one.schemaName,
     name: one.name,
@@ -2172,6 +2183,89 @@ export async function leftOutOfRevaluation(
   return { names, told };
 }
 
+/** Within 5 percent of 1, as two currencies of the same value are. */
+const isAboutOne = (rate: string | number | undefined) =>
+  rate !== undefined && Math.abs(Number(rate) - 1) < 0.0501;
+
+/**
+ * The open invoices in another currency that were posted at a rate of 1, so
+ * what they owe in it is probably the amount in the books: up to v0.4.78 a
+ * bill from a goods receipt was drafted so. Year-end rates would book a gain
+ * or loss of nearly the whole rate from it. Not those whose rate now is about
+ * 1 too: some currencies do have the same value.
+ */
+export async function invoicesAtRateOne(
+  fyo: Fyo,
+  { date, rates }: { date: string; rates?: RevaluationInput['rates'] }
+): Promise<LeftOutInvoice[]> {
+  const base = companyCurrency(fyo);
+  const decimals = currencyDecimals(base);
+  const out: LeftOutInvoice[] = [];
+  for (const invoice of await openForeignInvoices(fyo, date, base)) {
+    if (!invoice.atOne) continue;
+    const { schemaName, name, party } = invoice;
+    const position = await foreignInvoicePosition(
+      fyo,
+      schemaName,
+      name,
+      undefined,
+      [],
+      date
+    );
+    if (!position) continue;
+    const sales = schemaName === ModelNameEnum.SalesInvoice;
+    const side = sales ? 'receivable' : 'payable';
+    if (isAboutOne(rateFor(rates?.[position.currency], side))) continue;
+    const { foreign, base: book } =
+      (await leftBesideOldPayments(fyo, schemaName, name, position, date)) ??
+      position;
+    if (foreign.isZero()) continue;
+    // At a rate of 1 both amounts are the same; the rest came from rates.
+    const booked = roundHalfAwayFromZero(book.sub(foreign), decimals);
+    out.push({
+      schemaName,
+      name,
+      party,
+      currency: position.currency,
+      payments: [],
+      atOne: true,
+      owed: foreign.round(currencyDecimals(position.currency)),
+      bookValue: book.round(decimals),
+      ...(booked.isZero()
+        ? {}
+        : {
+            booked: {
+              dates: await revaluationsOf(fyo, schemaName, name, date),
+              gain: (sales ? booked : booked.neg()).round(decimals),
+            },
+          }),
+    });
+  }
+  return out;
+}
+
+/**
+ * All that year-end rates have no line for. A rate of 1 goes first: what is
+ * left beside an old payment is worked out at the invoice's own rate.
+ */
+export async function notInRates(
+  fyo: Fyo,
+  input: { date: string; rates?: RevaluationInput['rates'] },
+  ratesNow = input.rates
+): Promise<{ names: Set<string>; told: LeftOutInvoice[] }> {
+  const key = (one: LeftOutInvoice) => `${one.schemaName}:${one.name}`;
+  const atOne = await invoicesAtRateOne(fyo, {
+    date: input.date,
+    rates: ratesNow,
+  });
+  const first = new Set(atOne.map(key));
+  const { names, told } = await leftOutOfRevaluation(fyo, input);
+  return {
+    names: new Set([...names, ...first]),
+    told: [...atOne, ...told.filter((one) => !first.has(key(one)))],
+  };
+}
+
 async function buildRevaluation(
   fyo: Fyo,
   input: RevaluationInput,
@@ -2301,7 +2395,7 @@ async function buildRevaluation(
   // does not. Signed like an account (debit positive), so the rest is the
   // account revaluation's.
   if (input.invoices) {
-    const out = await leftOutOfRevaluation(fyo, { date, rates: input.rates });
+    const out = await notInRates(fyo, { date, rates: input.rates });
     leftOut.push(...out.told);
     for (const invoice of await openForeignInvoices(fyo, date, base)) {
       if (out.names.has(`${invoice.schemaName}:${invoice.name}`)) {

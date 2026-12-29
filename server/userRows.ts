@@ -23,6 +23,7 @@ import { APPROVER_BROWSER_ENDED } from '../agent-tools/signInEnd';
 import {
   BrowserRow,
   browserRows,
+  approverSignIns,
   browserSignature,
   isCopyOfCompany,
   isUserSigned,
@@ -131,7 +132,10 @@ export async function signBrowser(
 ): Promise<BrowserRow> {
   await writeRow(fyo, BROWSER, id, { keyId: keyIdFor(key) });
   const [row] = await browserRows(fyo, id);
-  await writeRow(fyo, BROWSER, id, { signature: browserSignature(key, row) });
+  const isApprovers = (await approverSignIns(fyo)).has(String(row.signIn));
+  await writeRow(fyo, BROWSER, id, {
+    signature: browserSignature(key, row, isApprovers),
+  });
   return (await browserRows(fyo, id))[0];
 }
 

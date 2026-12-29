@@ -9,7 +9,13 @@ import { computed } from 'vue';
 import type { Cashier } from '../lib/cashiers';
 import { when } from '../lib/format';
 import { t, tn } from '../lib/session';
-import { actsFor, lastSeen, passphraseWord } from '../lib/users';
+import {
+  actsFor,
+  lastSeen,
+  passphraseWord,
+  toTap,
+  waitsOf,
+} from '../lib/users';
 import type { UserAct, UserView } from '../lib/users';
 import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
@@ -21,17 +27,21 @@ const props = defineProps<{
   busy?: boolean;
   /** In a copy, and without a private way here, nobody gets a password. */
   noPasswords?: boolean;
+  /** 339177b3's N3: with passkeys on, an approver gets no password. */
+  passkeysOn?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'act', act: UserAct): void;
   (e: 'end', browser: string): void;
+  /** Issue 414: one that signed out, with approvals that still wait or post. */
+  (e: 'take-back', browser: string): void;
   (e: 'reads'): void;
 }>();
 
 /** Changed in the company file after it was signed: look before anything. */
 const isChanged = computed(() => props.cashier?.makeNew === 'changed');
 const acts = computed(() =>
-  actsFor(props.user, isChanged.value).filter(
+  actsFor(props.user, isChanged.value, props.passkeysOn).filter(
     (a) => !props.noPasswords || !['passphrase', 'make-new'].includes(a)
   )
 );
@@ -43,7 +53,36 @@ const state = computed(() => {
       : props.cashier.makeNew === 'changed'
       ? t('cashiers.old.changedRow')
       : t(`cashiers.old.${props.cashier.makeNew ?? 'none'}`);
-  return t(`users.state.${u.password}`, { at: when(u.expiresAt ?? '') });
+  // Issue 414 U3 (Product/UX S2): can't use the books before the owner's tap.
+  // 339177b3's S2-4, V5: no password: after the owner's No, then since when
+  // (a long key goes on); else (a copy, or something left open) just that.
+  if (u.kind === 'approver' && u.password === 'none')
+    return u.refusedAt
+      ? [
+          t('users.state.refused', { name: u.name, at: when(u.refusedAt) }),
+          ...(u.hasOldKey
+            ? [t('users.state.refusedKey')]
+            : props.passkeysOn
+            ? [t('users.state.giveLongKey')]
+            : []),
+        ].join(' ')
+      : t('users.state.noPassword', { name: u.name });
+  const waits = waitsOf(u);
+  // N1 and 339177b3's A11: after a forgotten password it isn't the first.
+  if (waits?.isLate)
+    return t(u.isAgain ? 'users.state.tapLateAgain' : 'users.state.tapLate', {
+      name: u.name,
+    });
+  // The Lead's V1: the words name the button that lets them in.
+  if (waits?.why === 'peopleConfirmed')
+    return [
+      t('users.state.waitsPasskeys', { name: u.name }),
+      t(u.hasOldKey ? 'users.state.refusedKey' : 'users.state.giveLongKey'),
+    ].join(' ');
+  if (waits) return t('users.state.waitsTap', { name: u.name });
+  // Rule 1 (339177b3): after a forgotten password it isn't the first.
+  const word = u.password === 'waits' && u.isAgain ? 'waitsAgain' : u.password;
+  return t(`users.state.${word}`, { at: when(u.expiresAt ?? '') });
 });
 const seen = computed(() => lastSeen(props.user));
 const wordOf = (act: UserAct) =>
@@ -51,7 +90,10 @@ const wordOf = (act: UserAct) =>
 const isMain = (act: UserAct) =>
   act === (isChanged.value ? 'remove' : 'make-new') ||
   act === 'confirm' ||
-  (act === 'passphrase' && ['waits', 'late'].includes(props.user.password));
+  (act === 'passphrase' &&
+    (['waits', 'late'].includes(props.user.password) ||
+      !!waitsOf(props.user)?.isLate));
+const signedOut = computed(() => props.user.signedOut ?? []);
 </script>
 
 <template>
@@ -69,6 +111,17 @@ const isMain = (act: UserAct) =>
         }}</span>
       </p>
       <p class="text-sm" data-test="user-state">{{ state }}</p>
+      <!-- Issue 414 U3: an approver the owner hasn't confirmed yet. -->
+      <Button
+        v-if="toTap(user)"
+        size="sm"
+        :to="{ name: 'confirm-approver', params: { id: user.signIn } }"
+        class="max-w-full whitespace-normal"
+        data-test="user-tap"
+        ><span class="min-w-0 break-words">{{
+          t('users.home.tap', { name: user.name })
+        }}</span></Button
+      >
       <p
         v-if="isChanged"
         class="text-sm font-semibold"
@@ -119,9 +172,21 @@ const isMain = (act: UserAct) =>
         :data-id="b.id"
         data-test="user-browser"
       >
-        <span>{{
-          t('users.browser', { at: when(b.madeAt), seen: when(b.seenAt) })
-        }}</span>
+        <span class="min-w-0"
+          >{{
+            t('users.browser', { at: when(b.madeAt), seen: when(b.seenAt) })
+          }}
+          <template v-if="b.openApprovals?.length">
+            <br />{{ t('users.browser.open') }}
+            <template v-for="id in b.openApprovals" :key="id"
+              ><router-link
+                :to="{ name: 'detail', params: { id } }"
+                class="link id"
+                >{{ id }}</router-link
+              >{{ ' ' }}</template
+            >
+          </template></span
+        >
         <Button
           size="sm"
           variant="outline"
@@ -135,6 +200,47 @@ const isMain = (act: UserAct) =>
         >
       </li>
     </ul>
+    <div
+      v-if="signedOut.length"
+      class="space-y-2 text-sm"
+      data-test="user-signed-out"
+    >
+      <p class="font-semibold">{{ t('users.signedOut') }}</p>
+      <p>{{ t('users.signedOut.how', { name: user.name }) }}</p>
+      <ul class="space-y-2">
+        <li
+          v-for="b in signedOut"
+          :key="b.id"
+          class="flex flex-wrap items-center justify-between gap-2"
+          :data-id="b.id"
+          data-test="user-signed-out-browser"
+        >
+          <span class="min-w-0"
+            >{{
+              b.endedAt
+                ? t('ownerAccount.signedOut.at', { at: when(b.endedAt) })
+                : t('ownerAccount.signedOut.unused', { at: when(b.madeAt) })
+            }}
+            <template v-for="id in b.openApprovals" :key="id"
+              ><router-link
+                :to="{ name: 'detail', params: { id } }"
+                class="link id"
+                >{{ id }}</router-link
+              >{{ ' ' }}</template
+            ></span
+          >
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="busy"
+            :aria-label="t('ownerAccount.takeBackOf', { id: b.id })"
+            data-test="user-take-back"
+            @click="emit('take-back', b.id)"
+            >{{ t('ownerAccount.takeBack') }}</Button
+          >
+        </li>
+      </ul>
+    </div>
     <div class="flex flex-wrap gap-2">
       <Button
         v-for="a in acts"

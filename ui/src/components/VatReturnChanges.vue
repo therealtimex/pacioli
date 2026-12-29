@@ -10,6 +10,7 @@ import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
 import { plain } from '../lib/ownerWords';
 import {
+  recordedParts,
   vatPeriodWords,
   type VatReturnChangeCause,
   type VatReturnChanges,
@@ -29,7 +30,9 @@ const DOCUMENTS_SHOWN = 10;
 const money = (v?: string) => amt(v ?? '0', props.currency);
 /** What to do if the period is filed; none when [40] and [43] are the same. */
 const whatNow = computed(() => {
-  const { effect, amount, carried } = props.changes;
+  const { effect, amount, carried, recorded } = props.changes;
+  // With figures that no version showed: no amount can be said.
+  if (recorded?.as === 'other') return t('vatReturn.changes.compare');
   if (!effect) return '';
   return t(`vatReturn.changes.${effect}`, {
     period: period.value,
@@ -61,10 +64,15 @@ const typeOf = (c: VatReturnChangeCause) =>
     <div class="space-y-3 text-sm">
       <p>
         {{
-          t('vatReturn.changes.what', {
-            period,
-            version: changes.version,
-          })
+          changes.recorded
+            ? t(
+                'vatReturn.changes.recorded',
+                recordedParts(changes.recorded, money)
+              )
+            : t('vatReturn.changes.what', {
+                period,
+                version: changes.version,
+              })
         }}
       </p>
       <ul class="list-disc space-y-1 pl-5" data-test="vat-return-changes-why">
@@ -99,8 +107,10 @@ const typeOf = (c: VatReturnChangeCause) =>
           </component>
         </li>
       </ul>
-      <VatReturnChangedLines :lines="changes.lines" :currency="currency" />
-      <p>{{ t('vatReturn.changes.filedOrNot') }}</p>
+      <template v-if="!changes.recorded">
+        <VatReturnChangedLines :lines="changes.lines" :currency="currency" />
+        <p>{{ t('vatReturn.changes.filedOrNot') }}</p>
+      </template>
       <p
         v-if="changes.carriedForwardChanged"
         data-test="vat-return-changes-earlier"

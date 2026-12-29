@@ -362,6 +362,31 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       },
       /\[22\] is 900[.,]000.*earlier period, 500[.,]000.*showed 400[.,]000.*show it to your accountant.*payment is missing/,
     ],
+    // Recorded as filed with the lower one: its figures, and no "if".
+    [
+      {
+        code: 'UNPAID_VAT_NOT_IN_22',
+        amount: '500000',
+        before: '400000',
+        now: '900000',
+        recorded: {
+          as: 'before',
+          filed: { 40: '0', 43: '350000' },
+          now: { 40: '0', 43: '850000' },
+        },
+      },
+      /showed 400[.,]000\. You recorded this return as filed, with 0 in \[40\] and 350[.,]000 in \[43\]\. Pacioli has 0 and 850[.,]000 now\. Show it to your accountant(?!.*If you filed a return)/,
+    ],
+    [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-12',
+        before: '400000',
+        now: '900000',
+        reasons: [{ why: 'unpaidOwn', amount: '500000' }],
+      },
+      /begins with the return for December 2026\..*900[.,]000 now\. They took off 500[.,]000 of VAT of an earlier period.*Open that return first/,
+    ],
     [
       {
         code: 'UNPAID_VAT_IN_22',
@@ -458,6 +483,32 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
         higher: true,
       },
       /1[.,]510[.,]000 in \[22\]; it is 1[.,]310[.,]000 now.*higher figure/,
+    ],
+    [
+      {
+        code: 'FILED_WITH_OLDER_22',
+        period: '2026-11',
+        before: '4100000',
+        now: '1100000',
+        reasons: [{ why: 'twice', amount: '3000000' }],
+      },
+      /begins with the return for November 2026\. It was filed with 4[.,]100[.,]000.*1[.,]100[.,]000 now\. They counted 3[.,]000[.,]000.*Open that return first/,
+    ],
+    // Recorded as filed: its figures, and nothing is asked about them.
+    [
+      {
+        code: 'VAT_ON_1331_WAS_IN_22',
+        before: '1510000',
+        now: '1310000',
+        higher: true,
+        reasons: [{ why: 'twice', amount: '200000' }],
+        recorded: {
+          as: 'before',
+          filed: { 40: '0', 43: '1210000' },
+          now: { 40: '0', 43: '1010000' },
+        },
+      },
+      /200[.,]000.*You recorded this return as filed, with 0 in \[40\] and 1[.,]210[.,]000 in \[43\]\. Pacioli has 0 and 1[.,]010[.,]000 now(?!.*(higher figure|If you haven))/,
     ],
     [
       {

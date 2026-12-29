@@ -123,6 +123,8 @@ export interface VatReturnIssue {
   /** Issue 390: [22] as earlier versions had it, and now. */
   before?: string;
   now?: string;
+  /** This return is recorded as filed, with other figures than now. */
+  recorded?: RecordedBeside;
   /** Issue 435: how much too low an earlier version showed `period`'s [22]. */
   by?: string;
   /** Issue 391: whose VAT an entry on 1331 counts as; `on`: it put it there. */
@@ -173,8 +175,16 @@ export interface VatReturnChangeCause {
   vat?: string;
 }
 
+/** What the owner recorded as filed, beside what Pacioli has now. */
+export interface RecordedBeside {
+  as: 'before' | 'other';
+  filed: { 40: string; 43: string };
+  now: { 40: string; 43: string };
+}
 /** What changed since `version`; never what was filed. */
 export interface VatReturnChanges {
+  /** The period is recorded as filed, with other figures than now. */
+  recorded?: RecordedBeside;
   version: string;
   period: string;
   lines: { id: string; before: string; now: string }[];
@@ -457,6 +467,7 @@ export function vatPeriodTo(period: string): string {
 
 /** Issue 261: the codes named by document, each with its words. */
 const SIDE_CODES = [
+  'FILED_WITH_OLDER_22',
   'BILLS_ON_SALES_VAT',
   'BILLS_VAT_HELD',
   'BILLS_VAT_MOVED_WRONG',
@@ -529,6 +540,8 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
           ? '.notes'
           : i.linesOnly
           ? '.lines'
+          : i.recorded
+          ? '.recorded'
           : i.higher
           ? '.higher'
           : ''
@@ -536,6 +549,20 @@ export const sideIssueKey = (i: VatReturnIssue): string | null =>
         i.countedAs ? `.${i.countedAs}` : ''
       }${i.twice ? '.twice' : ''}`
     : null;
+
+/** The amounts of `recorded` for its sentence. */
+export const recordedParts = (
+  r: RecordedBeside | undefined,
+  money: (v: string) => string
+): Record<string, string> =>
+  r
+    ? {
+        filed40: money(r.filed[40]),
+        filed43: money(r.filed[43]),
+        now40: money(r.now[40]),
+        now43: money(r.now[43]),
+      }
+    : {};
 
 /** Issues 390 and 391: why [22] was another figure, as keys with amounts. */
 export const was22Reasons = (i: VatReturnIssue) =>

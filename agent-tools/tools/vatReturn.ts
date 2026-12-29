@@ -115,9 +115,11 @@ import {
   countsSince,
   billsPriceAnew,
   vatReturnChanges,
+  withRecord,
   VAT_CARRIED_BEFORE,
   VAT_ON_1331_BEFORE,
   Was22Reason,
+  was22Why,
   was22Words,
 } from '../vatReturnChanges';
 import {
@@ -151,6 +153,8 @@ import {
   vatNumbersGiven,
   isFirstReturn,
 } from '../vat/numbersGiven';
+import type { NetFigures, RecordedBeside } from '../vat/recordedAs';
+import { recordedAs } from '../vat/recordedAs';
 import { billedOf, customsOf } from '../vat/customs';
 import { customsIssues } from '../vat/customsIssues';
 import { filedImportsLeft, importVatBefore } from '../vat/importVatBefore';
@@ -1233,6 +1237,72 @@ export async function returnNow(
   }
 }
 
+interface Was22Issue {
+  code: string;
+  before: string;
+  now: string;
+  reasons: { why: string; amount: string }[];
+  recorded?: RecordedBeside;
+}
+
+/**
+ * Recorded returns one after the other, up to `last`, carry each other's [43].
+ * Where the first of them was filed with the [22] that an earlier version
+ * showed, all of them have that: it is named, with the reason, as the one to
+ * put right first. Null: it wasn't.
+ */
+export async function filedWithOlder22(
+  ctx: ToolContext,
+  filed: FiledReturns,
+  last: FiledReturn
+) {
+  let first = last;
+  for (
+    let its: FiledReturn | undefined = last;
+    its;
+    its = filed.all.find((x) => x.to === dayBefore(first.from))
+  )
+    first = its;
+  const { period, from: its } = first;
+  const untils = await Promise.all(
+    [
+      VAT_CARRIED_RULES,
+      VAT_ON_1331_RULES,
+      VAT_WAITS_RULES,
+      VAT_UNPAID_RULES,
+    ].map((rules) => shownBeforeUntil(ctx.fyo, period.includes('Q'), rules))
+  );
+  if (!untils.some((until) => until && its < until)) return null;
+  let issues: Was22Issue[];
+  try {
+    ({ issues } = (await getVatReturnTool.run(readingWith(ctx, filed), {
+      period,
+    })) as { issues: Was22Issue[] });
+  } catch (e) {
+    if (e instanceof AgentToolError) return null;
+    throw e;
+  }
+  const was = issues.find(
+    (i) =>
+      (WAS_IN_22.has(i.code) || i.code === 'UNPAID_VAT_NOT_IN_22') &&
+      i.recorded?.as === 'before'
+  );
+  if (!was) return null;
+  const { before, now, reasons } = was;
+  return {
+    code: 'FILED_WITH_OLDER_22',
+    period,
+    before,
+    now,
+    reasons,
+    message: `The difference between the filed returns and the books begins with the return for ${period}: it was filed with ${before} in [22], as earlier versions of Pacioli showed it, and it is ${now} now. ${reasons
+      .map((r) => was22Why(r.why, r.amount))
+      .join(
+        ' '
+      )} Look at the return for ${period} first, and ask the accountant whether it needs a supplementary return. The [22] of a later return stays [43] of the return before it, as first filed.`,
+  };
+}
+
 /** Issue 435: each period's own return, with unpaid VAT only named. */
 function shownBefore(
   ctx: ToolContext,
@@ -1909,7 +1979,8 @@ export const getVatReturnTool: ReadTool & {
     /** What VAT of earlier periods, still unpaid, takes off [22]. */
     const earlier22 = periodsBefore(p.fromDate, periodStart);
     const withoutPaid =
-      theirVat && in22 && st[22] === null
+      // Also beside a record: what the books have is compared with it.
+      theirVat && in22 && given22 === null && !numbers
         ? [...earlier22.map((x) => x.from), p.fromDate].map(
             (day) =>
               theirVat.withoutPayments(day) +
@@ -1933,7 +2004,6 @@ export const getVatReturnTool: ReadTool & {
       unpaid22 > ZERO &&
       !readOf(ctx).unpaidIsNamed &&
       !customs &&
-      !theirVat?.entriesOwe(p.fromDate) &&
       !(
         p.fromDate <
           ((await shownBeforeUntil(
@@ -2007,6 +2077,28 @@ export const getVatReturnTool: ReadTool & {
     };
     const figures = returnFigures(purchases, sales, stated0);
     const { v23, v24, v25 } = figures;
+    /**
+     * Beside other figures of an earlier version: this return as the owner
+     * recorded it. Undefined: filed with what is here now, so there is nothing
+     * to say; null: no record tells the two apart. `nothingToDo`: other lines
+     * alone, and nothing to do about them, are no news of a return as filed.
+     */
+    const besideRecord = (
+      before: NetFigures,
+      nothingToDo = false
+    ): RecordedBeside | null | undefined => {
+      const as =
+        ownRecord && recordedAs(ownRecord.last, before, figures, stated0.v39a);
+      if (!ownRecord || !as) return null;
+      if (as === 'now' || (as === 'same' && nothingToDo)) return undefined;
+      if (as === 'same') return null;
+      const filed = (line: '40' | '43') => money(lineOr0(ownRecord.last, line));
+      return {
+        as,
+        filed: { 40: filed('40'), 43: filed('43') },
+        now: { 40: money(figures.v40), 43: money(figures.v43) },
+      };
+    };
     // And with the contractors as they were when this return was due.
     const due =
       args.fctContractors === undefined
@@ -2021,20 +2113,17 @@ export const getVatReturnTool: ReadTool & {
       // Without a rate that it needed, no such return was shown that day.
       if (!then.missing.length) {
         const { named, base, vat } = withheldIn(list, then.answers);
-        const lines = changedFigures(
-          returnFigures(purchases, sales, {
-            ...stated0,
-            fctBase: base,
-            fctVat: vat,
-            contractorVat: contractorBills(
-              purchases,
-              contractorsInUse(terms, named, [])
-            ).total,
-          }),
-          figures,
-          money
-        );
-        if (lines.length)
+        const thenFigures = returnFigures(purchases, sales, {
+          ...stated0,
+          fctBase: base,
+          fctVat: vat,
+          contractorVat: contractorBills(
+            purchases,
+            contractorsInUse(terms, named, [])
+          ).total,
+        });
+        const lines = changedFigures(thenFigures, figures, money);
+        if (lines.length && besideRecord(thenFigures) !== undefined)
           contractorChanges = {
             day: due.day,
             ...changed,
@@ -2070,14 +2159,17 @@ export const getVatReturnTool: ReadTool & {
             ).list,
           }
         : null;
-    const changes = before
+    const beforeFigures =
+      before &&
+      returnFigures(before.purchases, before.sales, {
+        ...stated0,
+        v22: before22,
+        contractorVat: contractorBills(before.purchases, inUse).total,
+      });
+    const changed289 = beforeFigures
       ? vatReturnChanges(
           args.period,
-          returnFigures(before.purchases, before.sales, {
-            ...stated0,
-            v22: before22,
-            contractorVat: contractorBills(before.purchases, inUse).total,
-          }),
+          beforeFigures,
           // This period's own change: with the [22] shown before.
           returnFigures(purchases, sales, { ...stated0, v22: before22 }),
           figures,
@@ -2088,6 +2180,14 @@ export const getVatReturnTool: ReadTool & {
           money
         )
       : null;
+    const changedBeside =
+      beforeFigures &&
+      changed289 &&
+      besideRecord(beforeFigures, !changed289.effect);
+    const changes =
+      changed289 && changedBeside !== undefined
+        ? withRecord(changed289, changedBeside)
+        : null;
     const withoutVat = purchases.byRate
       .filter((r) => u(r.vat) === ZERO)
       .map((r) => ({
@@ -2380,11 +2480,18 @@ export const getVatReturnTool: ReadTool & {
       splitUntil && p.fromDate < splitUntil
         ? salesSplitAnew(
             await countedBefore(fyo, sales.splitAnew),
-            changes,
+            changed289,
             money
           )
         : null;
-    if (split) issues.push(split);
+    if (
+      split &&
+      besideRecord({
+        v22: figures.v22,
+        v36: figures.v36 - u(split.vat) + u(split.vatBefore),
+      }) !== undefined
+    )
+      issues.push(split);
 
     // Issue 423: the same for the bills with tax that the supplier isn't paid.
     const priceUntil =
@@ -2396,7 +2503,7 @@ export const getVatReturnTool: ReadTool & {
       ));
     const price =
       priceUntil && p.fromDate < priceUntil
-        ? await billsPriceAnew(fyo, purchases.notPaid, changes, money)
+        ? await billsPriceAnew(fyo, purchases.notPaid, changed289, money)
         : null;
     if (price) issues.push(price);
 
@@ -2480,12 +2587,12 @@ export const getVatReturnTool: ReadTool & {
       VAT_CONTRACTOR_RULES
     );
     if (contractorIssue && contractorUntil && p.fromDate < contractorUntil) {
-      const earlier = changedFigures(
-        returnFigures(purchases, sales, { ...stated0, contractorVat: ZERO }),
-        figures,
-        money
-      );
-      if (earlier.length)
+      const allBills = returnFigures(purchases, sales, {
+        ...stated0,
+        contractorVat: ZERO,
+      });
+      const earlier = changedFigures(allBills, figures, money);
+      if (earlier.length && besideRecord(allBills) !== undefined)
         Object.assign(contractorIssue, {
           earlier: { lines: earlier },
           message: `${String(contractorIssue.message)} ${contractorChangeWords(
@@ -2544,10 +2651,22 @@ export const getVatReturnTool: ReadTool & {
         { why: 'refund', amount: refund22?.off ?? ZERO },
         ...byTwice,
       ];
-      const was22 = (before: Units, version: string, all: Was22Reason[]) => {
+      const was22 = (
+        code: string,
+        before: Units,
+        version: string,
+        all: Was22Reason[]
+      ) => {
+        const recorded = besideRecord({
+          // What unpaid VAT adds since (issue 435) was in none of them.
+          v22: figures.v22 - all22 + before,
+          v36: figures.v36,
+        });
+        if (recorded === undefined) return [];
         const higher = plain22 < before;
         const reasons = all.filter((r) => r.amount > ZERO);
-        return {
+        const issue = {
+          code,
           before: money(before),
           now: money(plain22),
           ...(higher ? { higher } : {}),
@@ -2558,9 +2677,12 @@ export const getVatReturnTool: ReadTool & {
             money(plain22),
             higher,
             reasons,
-            money
+            money,
+            recorded ?? undefined
           ),
+          ...(recorded ? { recorded } : {}),
         };
+        return [issue];
       };
       if (
         by390 !== plain22 &&
@@ -2568,19 +2690,22 @@ export const getVatReturnTool: ReadTool & {
         p.fromDate < byBooksUntil &&
         (!only390 || !carriedUntil || byBooksUntil > carriedUntil)
       )
-        issues.push({
-          code: 'VAT_ON_1331_WAS_IN_22',
-          ...was22(by390, VAT_ON_1331_BEFORE, reasons391),
-        });
+        issues.push(
+          ...was22(
+            'VAT_ON_1331_WAS_IN_22',
+            by390,
+            VAT_ON_1331_BEFORE,
+            reasons391
+          )
+        );
       if (only390 && plain22 !== without22 && older)
-        issues.push({
-          code: 'CONTRACTOR_TAX_WAS_IN_22',
-          ...was22(without22, VAT_CARRIED_BEFORE, [
+        issues.push(
+          ...was22('CONTRACTOR_TAX_WAS_IN_22', without22, VAT_CARRIED_BEFORE, [
             { why: 'unpaid', amount: added22 },
             { why: 'paid', amount: -added22 },
             ...reasons391,
-          ]),
-        });
+          ])
+        );
       // Neither of the two: the file had both rules, and this one not yet.
       // A refund came off the [22] of then, so more of it could.
       const booked = booked22 + twice22;
@@ -2610,10 +2735,14 @@ export const getVatReturnTool: ReadTool & {
             )
           : null;
       if (waitsUntil && p.fromDate < waitsUntil)
-        issues.push({
-          code: 'VAT_ON_1331_WAS_IN_22',
-          ...was22(byWaits, VAT_WAITS_BEFORE, byTwice),
-        });
+        issues.push(
+          ...was22('VAT_ON_1331_WAS_IN_22', byWaits, VAT_WAITS_BEFORE, byTwice)
+        );
+      // Undefined: recorded as filed with the whole credit, so nothing is said.
+      const beside435 =
+        whole22 > ZERO
+          ? besideRecord({ v22: by22(net22), v36: figures.v36 })
+          : null;
       issues.push(
         ...unnamedVatIssues(in22?.asks ?? [], money, '22'),
         ...carriedInIssues(
@@ -2622,8 +2751,15 @@ export const getVatReturnTool: ReadTool & {
           st[42] ?? ZERO,
           v22,
           {
-            amount: whole22 > ZERO ? whole22 : unpaid22,
-            was: whole22 > ZERO ? by22(net22) : null,
+            amount:
+              beside435 === undefined
+                ? ZERO
+                : whole22 > ZERO
+                ? whole22
+                : unpaid22,
+            was: whole22 > ZERO && beside435 !== undefined ? by22(net22) : null,
+            // Another figure can be from what was entered since.
+            recorded: beside435?.as === 'before' ? beside435 : null,
             shownLow: typeof proved22 === 'string' ? null : proved22,
           },
           money
@@ -2955,6 +3091,19 @@ export const getVatReturnTool: ReadTool & {
         if (one.to < p.fromDate && higher.isOpen(one.period))
           gone.push(await goneFrom(one));
     const goneOwn = chained && filed.own ? await goneFrom(filed.own) : null;
+    // Where the books differ from what was filed: the return it begins with.
+    if (
+      !ownRecord &&
+      !numbers &&
+      filedBefore &&
+      given22 === null &&
+      !foreignBooks &&
+      // With VAT unpaid, the books are as low as what was filed (issue 435).
+      (unpaid22 > ZERO || fromLedger22 !== lineOr0(filedBefore.first, '43'))
+    ) {
+      const older = await filedWithOlder22(ctx, filed, filedBefore);
+      if (older) issues.unshift(older);
+    }
     if (filed.all.length || filed.own || filed.leftOut.length)
       issues.push(
         ...leftOutIssues(filed.leftOut),

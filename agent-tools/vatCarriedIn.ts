@@ -21,6 +21,7 @@ import {
   WithheldMove,
 } from './contractorVatOff1331';
 import { parseUnits, Units, ZERO } from './decimal';
+import { RecordedBeside, recordedWords } from './vat/recordedAs';
 import { VAT_UNPAID_BEFORE } from './vatReturnChanges';
 import { namedDocuments } from './vatReturnSides';
 import type { BillLeftOut } from './vatContractorBills';
@@ -350,6 +351,8 @@ export function carriedInIssues(
     amount: Units;
     /** Issue 435: it is added, and [22] was this without it. */
     was: Units | null;
+    /** The owner recorded this return as filed with that. */
+    recorded: RecordedBeside | null;
     /** An earlier version showed this period's [22] too low by it. */
     shownLow: { shownLow: string; by: Units } | null;
   },
@@ -431,11 +434,19 @@ export function carriedInIssues(
       amount: money(unpaid.amount),
       before: money(unpaid.was),
       now: money(shown),
+      reasons: [{ why: 'unpaidOwn', amount: money(unpaid.amount) }],
+      ...(unpaid.recorded ? { recorded: unpaid.recorded } : {}),
       message: `[22] is ${money(
         shown
       )}. VAT of an earlier period was still unpaid when this one began, by the books, and it doesn't lower the credit carried forward. Pacioli ${VAT_UNPAID_BEFORE} and earlier took it off and showed ${money(
         unpaid.was
-      )}. If a return was filed with such a lower [22], the owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one. The unpaid VAT itself is still to pay, with interest once it is overdue. If it was paid before this period began, the payment isn't in the books: ask the owner.`,
+      )}. ${
+        unpaid.recorded
+          ? `${recordedWords(
+              unpaid.recorded
+            )} The owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one. If one has been filed since, record that too.`
+          : "If a return was filed with such a lower [22], the owner shows it to the accountant, who decides on a supplementary return: it isn't made up for in a later one."
+      } The unpaid VAT itself is still to pay, with interest once it is overdue. If it was paid before this period began, the payment isn't in the books: ask the owner.`,
     });
   else if (unpaid.amount > ZERO) {
     const { shownLow } = unpaid;

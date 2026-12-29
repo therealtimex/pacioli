@@ -66,7 +66,8 @@ export async function start(filing: Any = MONTHLY) {
     const of = (id: string) =>
       thousand(r.indicators.find((i: Any) => i.id === id).value);
     const issue = (code: string) => r.issues.find((i: Any) => i.code === code);
-    return { of, low: issue(LOW), added: issue(ADDED) };
+    const issues = r.issues as Any[];
+    return { of, issues, low: issue(LOW), added: issue(ADDED) };
   };
   return {
     ...{ fyo, entry, read },
@@ -79,8 +80,12 @@ export async function start(filing: Any = MONTHLY) {
       ]),
     calendar: (asOf: string) =>
       c.read('get_tax_calendar', { asOf, horizon: '13weeks' }),
-    filed: async (period: string, f: Record<string, number>) => {
-      const out = await file(c, period, f);
+    filed: async (
+      period: string,
+      f: Record<string, number>,
+      more: Any = {}
+    ) => {
+      const out = await file(c, period, f, more);
       if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
     },
   };

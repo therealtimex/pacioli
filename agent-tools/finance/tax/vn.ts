@@ -111,6 +111,7 @@ import { inDayOrder } from '../../tools/taxLedger';
 import {
   balanceBefore,
   filedIn,
+  filedWithOlder22,
   getVatReturnTool,
   inputVatAccounts,
   inputVatBefore,
@@ -1908,6 +1909,14 @@ export async function vietnam(
             open43.key
           } and use "Record filed return".`,
         });
+      // The next return's [22] is as filed. Where that began with a [22] of an
+      // earlier version: which return, and why, as its own page says it.
+      const last = filed[filed.length - 1];
+      const older =
+        last && !numbers && notAsBooks !== ZERO
+          ? await filedWithOlder22(ctx, { ...records, all: filed }, last)
+          : null;
+      if (older) ans.issues.push(older);
       for (const [i, m] of months.months.entries()) {
         const item = itemOf.get(m.key);
         if (!item || m.shown === null || m.figure === null) continue;
