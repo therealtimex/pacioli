@@ -29,6 +29,11 @@ const { partFiles } = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
   ) => string[];
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { FILES } = require(path.join(ROOT, 'scripts', 'dailyMacs.js')) as {
+  FILES: string[];
+};
+
 const FOLDER = path.join(ROOT, '.github', 'workflows');
 /** Each workflow file's text, without its comments. */
 const workflows = new Map(
@@ -58,6 +63,7 @@ const MACS = [
   'macos-test-utc.yml',
   'macos-test-vietnam.yml',
 ];
+const DAILY = 'macos-daily.yml';
 const ZONES = ['America/Los_Angeles', 'Asia/Ho_Chi_Minh', 'UTC'];
 
 /** A file's jobs, each name with its lines. */
@@ -296,7 +302,7 @@ test('ci: every step of the test runs is as written here', (t) => {
 
 test('ci: what starts each run, and what cancels it', (t) => {
   const squeezed = (s: string) => s.trim().replace(/\s+/g, ' ');
-  const NIGHT = "schedule: - cron: '0 11 * * *' workflow_dispatch:";
+  const DAY = "schedule: - cron: '0 11 * * *' workflow_dispatch:";
   const MASTER =
     "push: branches: [master] tags: ['v*'] paths-ignore: - '**.md' pull_request: paths-ignore: - '**.md'";
   for (const { workflow } of list.runs) {
@@ -313,15 +319,16 @@ test('ci: what starts each run, and what cancels it', (t) => {
     const master = ['test.yml', 'macos-test-vietnam.yml'].includes(workflow);
     t.equal(
       squeezed(startedBy(workflow)),
-      `${master ? MASTER : "push: tags: ['v*']"} ${NIGHT}`,
+      `${master ? MASTER : "push: tags: ['v*']"} ${
+        workflow === 'test.yml' ? DAY : 'workflow_dispatch:'
+      }`,
       `${workflow}: what starts it`
     );
     t.equal(
       squeezed(own),
-      `group: ${workflow.replace(
-        '.yml',
-        ''
-      )}-\${{ github.ref }}-\${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || ${
+      `group: ${workflow.replace('.yml', '')}-\${{ github.ref }}-\${{ (${
+        workflow === 'test.yml' ? "github.event_name == 'schedule' || " : ''
+      }github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'full' || ${
         workflow === 'test.yml'
           ? "github.event_name == 'push' && github.sha || "
           : ''
@@ -497,12 +504,17 @@ test('ci: which runs take a Mac, and when', (t) => {
   for (const file of MACS) {
     t.equal(jobNames(file).length, 1, `${file}: one job, so one Mac`);
     t.ok(/^ {2}workflow_dispatch:$/m.test(startedBy(file)), 'by hand');
-    t.ok(/^ {2}schedule:$/m.test(startedBy(file)), 'nightly');
+    t.notOk(/schedule/.test(workflows.get(file) ?? ''), 'by no clock itself');
   }
   t.deepEqual(
     MACS.filter((f) => /branches:|pull_request:/.test(startedBy(f))),
     ['macos-test-vietnam.yml'],
     'a push to master or a pull request starts one of them'
+  );
+  t.deepEqual(
+    [...workflows.keys()].filter((f) => /schedule:/.test(startedBy(f))),
+    [DAILY, 'test.yml'],
+    'what the clock starts'
   );
   // A newer run cancels an older one of its own file only.
   const groups = list.runs
@@ -510,5 +522,46 @@ test('ci: which runs take a Mac, and when', (t) => {
     .filter(Boolean);
   t.equal(new Set(groups).size, groups.length, 'each its own group');
   t.equal(groups.length, MACS.length + 1);
+  t.end();
+});
+
+test('ci: the day starts the Macs from one job, which takes nothing from outside', (t) => {
+  t.deepEqual(FILES, MACS, 'all four files, and no other');
+  const text = workflows.get(DAILY) ?? '';
+  t.equal(
+    startedBy(DAILY).trim().replace(/\s+/g, ' '),
+    "schedule: - cron: '0 11 * * *' workflow_dispatch:",
+    'the clock and a person start it, without inputs'
+  );
+  t.deepEqual(
+    jobsOf(DAILY).map(([name]) => name),
+    ['start']
+  );
+  const start = job(DAILY, 'start');
+  t.ok(/^permissions: \{\}$/m.test(text), 'the file has no rights');
+  t.ok(
+    /^ {4}permissions:\n {6}contents: read\n {6}actions: write\n {4}\w/m.test(
+      start
+    ),
+    'its job may read, and start runs'
+  );
+  t.deepEqual(
+    [...workflows.keys()].filter((f) =>
+      /actions: write|write-all/.test(workflows.get(f) ?? '')
+    ),
+    [DAILY],
+    'no other file may'
+  );
+  t.ok(start.includes("if: ${{ github.ref == 'refs/heads/master' }}\n"));
+  t.ok(start.includes('runs-on: ubuntu-latest\n'), 'not on a Mac');
+  t.deepEqual(
+    stepsOf(start).map(said),
+    [
+      'uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 with: persist-credentials: false',
+      'env: GH_TOKEN: ${{ github.token }} run: node scripts/dailyMacs.js',
+    ],
+    'its steps: the one action held at a commit, since it gets the token'
+  );
+  t.notOk(/secrets\.|inputs\.|github\.event\b/.test(text), 'nothing given');
   t.end();
 });

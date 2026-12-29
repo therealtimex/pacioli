@@ -1,0 +1,37 @@
+name: Daily tests on macOS
+
+# Starts the four macOS files on master once a day, on a Linux machine. One
+# that a version tag of the same commit has already is left out: macOS
+# machines are scarce, and a release needs them. scripts/dailyMacs.js has the
+# rule, and the run's page says what was left out.
+# It takes no part in a release (.github/release-runs.json).
+# `actions: write` is there to start those files, for this one job. With it a
+# run can also be stopped or deleted, so as little as possible gets the token:
+# actions/checkout, held at one commit, and the script, which the machine's own
+# Node runs. No inputs, no secrets, nothing installed.
+on:
+  schedule:
+    # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
+    - cron: '0 11 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  start:
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Start what no version tag has
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/dailyMacs.js
