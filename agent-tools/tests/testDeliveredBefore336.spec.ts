@@ -185,7 +185,9 @@ async function twoParts(
   /** The units of each invoice; one has them all. */
   invoices: (number | null)[] = [null],
   /** What leaves on the two days, and the price in millions. */
-  { out, rate }: { out: number[]; rate: number } = { out: [1, 3], rate: 1 }
+  { out, rate }: { out: number[]; rate: number } = { out: [1, 3], rate: 1 },
+  /** Units of the last delivery that come back before the invoice. */
+  early?: { quantity: number; date: string }
 ) {
   const c = await make('tt133', from('2026-07-01', first));
   await c.set(from(change, first === 'direct' ? 'deduction' : 'direct'));
@@ -211,12 +213,22 @@ async function twoParts(
     fields: ['name'],
     filters: { parent: order },
   })) as Any[];
+  let last = '';
   for (const [i, day] of days.entries()) {
     const s = await c.write('draft_shipment_from_order', {
       ...{ order, date: day },
       lines: [{ orderItem, quantity: out[i] }],
     });
-    await c.post('Shipment', String(s.draft?.name ?? s.name));
+    last = String(s.draft?.name ?? s.name);
+    await c.post('Shipment', last);
+  }
+  if (early) {
+    const r = await c.write('draft_stock_return', {
+      against: { schemaName: 'Shipment', name: last },
+      lines: [{ item: 'Hàng', quantity: early.quantity }],
+      ...{ date: early.date, invoiceSent: false },
+    });
+    await c.post('Shipment', String(r.draft?.name ?? r.name));
   }
   const names: string[] = [];
   for (const quantity of invoices) {
@@ -308,17 +320,34 @@ test('336: from the direct method, inside a quarter', async (t) => {
   t.end();
 });
 
+test('336: delivered before a quarter with the change in it', async (t) => {
+  const { c } = await twoParts(
+    ['direct', '2026-11-01'],
+    ['2026-09-20', '2026-10-20'],
+    '2026-11-25'
+  );
+  t.deepEqual(
+    across(await back(c, '2026-Q4')).beforeDeduction,
+    [['2026-10-20', 0.4]],
+    'once, with both parts'
+  );
+  await closeAll();
+  t.end();
+});
+
 /** Units credited, and the goods back for that note, the latest first. */
 async function credit(
   c: Company,
   invoice: string,
   units: number,
-  goods = true
+  goods = true,
+  /** Of an invoice that has the item on several lines. */
+  line?: number
 ) {
   const { name: note } = await c.write('create_draft_credit_note', {
     ...{ invoiceType: SI, invoice, date: '2026-11-20' },
     ...{ returnReason: 'trả lại' },
-    lines: [{ item: 'Hàng', quantity: units }],
+    lines: [{ item: 'Hàng', quantity: units, ...(line ? { line } : {}) }],
   });
   await c.post(SI, note);
   if (!goods) return;
@@ -418,6 +447,111 @@ test('336: goods back to a delivery that the invoice has none of', async (t) => 
     'what is left of each, and the months add up to it'
   );
   await closeAll();
+  t.end();
+});
+
+test('336: goods back before the invoice aren’t of its credit', async (t) => {
+  // Two and two left, one of October's came back; three were invoiced: two of
+  // September and one of October. Then one is credited, and no goods come.
+  const { c } = await twoParts(
+    EARLY,
+    ['2026-09-20', '2026-10-10'],
+    '2026-11-05',
+    [3],
+    { out: [2, 2], rate: 1 },
+    { quantity: 1, date: '2026-10-20' }
+  );
+  const [{ name }] = (await back(c, '2026-09')).salesAcross.invoicedLater.sales;
+  await credit(c, name, 1, false);
+  const vat = async (period: string) =>
+    Math.round(+(await back(c, period)).salesAcross.invoicedLater.sales[0].vat);
+  t.deepEqual(
+    [await vat('2026-09'), await vat('2026-10')],
+    [133333, 66667],
+    'off both alike'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('336: one item on two lines, and one unit of it came back', async (t) => {
+  const c = await make('tt133', from('2026-07-01'));
+  await c.set(from('2026-08-01', 'deduction'));
+  const stock = await c.write('create_draft_stock_movement', {
+    ...{ movementType: 'MaterialReceipt', date: '2026-07-01' },
+    items: [
+      { item: 'Hàng', quantity: 9, rate: '100000', toLocation: c.location },
+    ],
+  });
+  await c.post('StockMovement', stock.name);
+  for (const name of ['Miền Bắc', 'Miền Nam'])
+    await c.write('create_cost_center', { name });
+  const o = await c.write('create_draft_sales_order', {
+    ...{ party: 'KH', date: '2026-07-15' },
+    // Lines of one item differ by their cost centre.
+    items: [3, 1].map((quantity, i) => ({
+      costCenter: ['Miền Bắc', 'Miền Nam'][i],
+      ...{ item: 'Hàng', quantity, rate: String(M), tax: 'VAT-10-OUT' },
+    })),
+  });
+  const order = String(o.draft?.name ?? o.name);
+  await c.write('confirm_order', { order });
+  const names = (
+    (await c.fyo.db.getAllRaw('SalesOrderItem', {
+      fields: ['name', 'idx'],
+      filters: { parent: order },
+    })) as Any[]
+  )
+    .sort((a, b) => a.idx - b.idx)
+    .map((r) => r.name as string);
+  for (const [date, ...units] of [
+    ['2026-09-20', 1, 0],
+    ['2026-10-10', 2, 1],
+  ] as [string, number, number][]) {
+    const s = await c.write('draft_shipment_from_order', {
+      ...{ order, date },
+      lines: units.flatMap((quantity, i) =>
+        quantity ? [{ orderItem: names[i], quantity }] : []
+      ),
+    });
+    await c.post('Shipment', String(s.draft?.name ?? s.name));
+  }
+  const b = await c.write('draft_invoice_from_order', {
+    ...{ order, date: '2026-11-05' },
+  });
+  const name = String(b.draft?.name ?? b.name);
+  await c.post(SI, name);
+  // One unit with its goods, of October's three; one without.
+  await credit(c, name, 1, true, 1);
+  await credit(c, name, 1, false, 1);
+  const vat = async (period: string) =>
+    Math.round(+(await back(c, period)).salesAcross.invoicedLater.sales[0].vat);
+  t.deepEqual(
+    [await vat('2026-09'), await vat('2026-10')],
+    [66667, 133333],
+    'one unit off October, the other off all three that are left'
+  );
+  await closeAll();
+  t.end();
+});
+
+test('336: the last goods leave on the day of the change itself', async (t) => {
+  for (const second of ['2026-10-10', '2026-10-01']) {
+    const { c } = await twoParts(
+      FROM_DIRECT,
+      ['2026-09-20', second],
+      '2026-11-15'
+    );
+    t.deepEqual(
+      across(await back(c, '2026-11')),
+      {
+        deliveredEarlier: [[second, 0.3]],
+        beforeDeduction: [['2026-09-20', 0.1]],
+      },
+      second
+    );
+    await closeAll();
+  }
   t.end();
 });
 

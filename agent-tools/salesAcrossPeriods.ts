@@ -264,6 +264,8 @@ interface LineOut {
 interface Delivered {
   vat: Money;
   net: Money;
+  /** The first and the last day of what was delivered. */
+  first: string;
   day: string;
   /** All lines with VAT, whenever they were delivered. */
   lines: LineOut[];
@@ -402,6 +404,7 @@ export async function deliveredVat(
   let vat = fyo.pesa(0);
   let net = fyo.pesa(0);
   let last = '';
+  let first = '';
   const lines: LineOut[] = [];
   for (const [i, row] of ((doc.items ?? []) as Doc[]).entries()) {
     const share = shares?.get(i);
@@ -432,8 +435,10 @@ export async function deliveredVat(
     vat = vat.add(share.mul(quantityText(part / quantity)));
     net = net.add(lineNet.mul(quantityText(part / quantity)));
     if (day > last) last = day;
+    const began = days.first ?? day;
+    if (!first || began < first) first = began;
   }
-  return vat.isZero() ? null : { vat, net, day: last, lines };
+  return vat.isZero() ? null : { vat, net, first, day: last, lines };
 }
 
 export async function acrossOf(
@@ -442,7 +447,9 @@ export async function acrossOf(
   from: string | null,
   to: string,
   /** Bills instead of sales, with the accounts of their VAT (issue 450). */
-  bills?: { accounts: Set<string> }
+  bills?: { accounts: Set<string> },
+  /** Filled in: by sale, the first day of what was delivered. */
+  firstDays?: Map<string, string>
 ): Promise<SaleAcross[]> {
   const schemaName = bills ? ModelNameEnum.PurchaseInvoice : SalesInvoice;
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
@@ -460,6 +467,7 @@ export async function acrossOf(
     const rest = await leftOfPart(doc, its, factor, from, to);
     const vat = roundHalfAwayFromZero(rest.vat, decimals);
     if (vat.isZero()) continue;
+    firstDays?.set(name, its.first);
     found.push({
       name,
       party: text(r.party),
@@ -541,10 +549,21 @@ async function byMethod(fyo: Fyo, { sales, from, to }: Asked) {
     first,
     last: cuts[i] ? dayBefore(cuts[i]) : to,
   }));
-  for (const whole of await acrossOf(fyo, sales, from, to)) {
+  const firstDays = new Map<string, string>();
+  for (const whole of await acrossOf(
+    fyo,
+    sales,
+    from,
+    to,
+    undefined,
+    firstDays
+  )) {
     const row = rows.get(whole.name);
+    // Most sales are on one side of every change: read only once.
+    const first = firstDays.get(whole.name) ?? '';
+    const isCut = cuts.some((day) => first < day && day <= whole.delivered);
     const parts = new Map<Way, SaleAcross[]>();
-    for (const { first, last } of cuts.length ? spans : []) {
+    for (const { first, last } of isCut ? spans : []) {
       const [x] = await acrossOf(fyo, row ? [row] : [], first, last);
       if (!x) continue;
       const way = await wayOf(fyo, x);
@@ -1429,10 +1448,17 @@ export async function receivedNotBilled(
  * after it. A change inside the period parts it: by the quarter, both days can
  * be on the one return, and its VAT belongs on 04/GTGT all the same.
  */
-async function deliveredOnRevenue(fyo: Fyo, from: string, to: string) {
+async function deliveredOnRevenue(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  /** Those delivered before `from`: all there are without a change. */
+  before: SaleAcross[]
+) {
   const cuts = (await methodChangeDays(fyo)).filter(
     (day) => day > from && day <= to
   );
+  if (!cuts.length) return before;
   const found: SaleAcross[] = [];
   for (const [i, first] of [from, ...cuts].entries()) {
     const last = cuts[i] ? dayBefore(cuts[i]) : to;
@@ -1470,7 +1496,7 @@ export async function salesAcrossPeriods(
     ),
     beforeDeduction: listOf(
       fyo,
-      await deliveredOnRevenue(fyo, fromDate, toDate)
+      await deliveredOnRevenue(fyo, fromDate, toDate, earlier.askMethod)
     ),
     notInvoiced: await notInvoiced(fyo, out),
   };
