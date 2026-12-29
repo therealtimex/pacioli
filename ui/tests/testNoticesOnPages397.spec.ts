@@ -163,6 +163,7 @@ const VAT_RETURN: Record<string, Said> = {
   purchasesWithoutVat: PLAIN,
   notByBank: [SHEET, '<NotByBankNotice'],
   namedFor: [SHEET, 'namedOf(i.id)'],
+  statePage: 'the way to this page, for an agent to give to the owner',
   vatInCost: [RETURN_PAGE, "t('vatReturn.vatInCost'"],
   'vatInCost.message': [RETURN_PAGE, "t('vatReturn.vatInCost'"],
   fctInput: [SHEET, "t('vatReturn.fctPaid'"],

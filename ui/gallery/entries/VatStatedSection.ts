@@ -27,7 +27,7 @@ const choice = (more: Partial<StatedChoice> = {}): StatedChoice =>
     value: THREE,
     savedOn: '2026-11-12',
     by: 'Lan Nguyen',
-    reason: 'Exactly what Pacioli names',
+    reason: 'Matched what Pacioli named when stated',
     namedThen: [named(THREE)],
     namedNow: [named(THREE)],
     since: null,
@@ -177,7 +177,8 @@ export default defineEntry({
           setApprovalSettings: refused(
             400,
             'VALIDATION_ERROR',
-            'Nothing was saved.'
+            "vatLines.asNamed: [37] isn't exactly what Pacioli names now: say why, or open the page again. Nothing was saved.",
+            { field: 'vatLines.asNamed' }
           ),
         },
       }),

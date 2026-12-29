@@ -4175,6 +4175,9 @@ export default language({
     'vatFiled.then': 'Lúc đó Pacioli có',
     'vatFiled.named':
       'Pacioli đã nêu {amount} cho chỉ tiêu này. Nhập 0 nếu tờ khai không có.',
+    'vatFiled.stated': 'Trên trang này bạn đã ghi {amount} cho chỉ tiêu này.',
+    'vatFiled.statedOther':
+      'Chỉ tiêu {line} khác với số {amount} mà bạn đã ghi trên trang này. Khi bạn lưu, chỉ tờ khai đã nộp được tính.',
     'vatFiled.higher':
       'Chỉ tiêu {line} cao hơn số Pacioli đã nêu {amount}. Tờ khai đã nộp có đúng số này không?',
     'vatFiled.needed': 'Nhập số tiền như đã nộp, nhập 0 nếu không có.',
@@ -4678,7 +4681,13 @@ export default language({
     'vatStated.namedNone': 'Pacioli không nêu số tiền nào cho chỉ tiêu này.',
     'vatStated.undecided': 'Có khoản cho chỉ tiêu này chưa được quyết định: xem các thông báo bên dưới.',
     'vatStated.take': 'Dùng số này cho {line}',
-    'vatStated.asNamed': 'Đúng số tiền Pacioli nêu',
+    'vatStated.asNamed': 'Đúng với số tiền Pacioli nêu vào lúc ghi',
+    'vatStated.refused.asNamed':
+      'Chưa lưu gì. Số tiền Pacioli nêu đã thay đổi từ khi bạn mở trang này. Hãy xem lại các số tiền rồi lưu.',
+    'vatStated.refused.period':
+      'Chưa lưu gì. Tờ khai này đã được ghi nhận là đã nộp, hoặc tháng hay quý đó chưa kết thúc. Hãy mở lại trang.',
+    'vatStated.refused.other':
+      'Chưa lưu gì. Hãy kiểm tra các số tiền rồi lưu lại. Nếu vẫn không được, hãy mở lại trang hoặc hỏi người quản lý Pacioli cho bạn.',
     'vatStated.reason': 'Vì sao không đúng với số tiền Pacioli nêu?',
     'vatStated.reasonMissing': 'Hãy ghi lý do, ví dụ ý kiến của kế toán.',
     'vatStated.wrong': 'Ghi số đồng nguyên, từ 0 trở lên.',

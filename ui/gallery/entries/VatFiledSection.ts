@@ -31,6 +31,7 @@ const section =
       who?: keyof typeof SIGNED_IN;
       lang?: 'vi';
       api?: Answers;
+      stated?: { '37'?: string; '38'?: string };
     } = {}
   ) =>
   () =>
@@ -39,6 +40,7 @@ const section =
         steps(o.act ?? [], () =>
           h(VatFiledSection, {
             page,
+            stated: o.stated,
             owner: (o.who ?? 'vnOwner') === 'vnOwner',
             reload: () => Promise.resolve(),
           })
@@ -54,6 +56,15 @@ export default defineEntry({
   about:
     'Vietnam (issue 403): the owner records the figures of the VAT return that was filed. The next return then takes [22] from its [43]. What Pacioli shows stands beside the typed figures, with the difference in words before saving. Nothing is sent to the tax office. Here the save is answered from sample data.',
   states: [
+    {
+      id: 'stated',
+      kind: 'state',
+      label: 'What the owner stated for [37] and [38] stands beside',
+      render: section(FILED_NONE, {
+        act: RECORD,
+        stated: { '37': '3000000', '38': '0' },
+      }),
+    },
     {
       id: 'default',
       kind: 'default',

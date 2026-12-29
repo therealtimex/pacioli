@@ -7,7 +7,7 @@ import test from 'tape';
 import { FILED, FILED_NONE } from '../gallery/sample/vatFiled';
 import { VAT_RETURN_OCTOBER } from '../gallery/sample/vatReturn';
 import type { VatNamedFor, VatReturn } from '../src/lib/vatReturn';
-import { filledFrom, resultOf } from '../src/lib/vatStated';
+import { filledFrom, resultOf, statedIn } from '../src/lib/vatStated';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -145,7 +145,7 @@ test('issue 455: the named amount, taken over by a press', async (t) => {
     asNamed: true,
   });
   t.equal(body.approverKind, 'human');
-  t.equal(body.reason, 'Exactly what Pacioli names');
+  t.equal(body.reason, 'Matched what Pacioli named when stated');
   t.equal(reloads(), 1, 'the return is read again');
   t.match(flat(all(root, 'vat-stated-status')[0]), /^Saved\./);
   t.end();
@@ -184,6 +184,42 @@ test('issue 455: a link fills in and saves nothing', async (t) => {
   const other = await show(NAMED, { owner: false, filled: { '37': '2' } });
   t.equal(all(other.root, 'vat-stated').length, 0, 'nothing for a reader');
   t.deepEqual(filledFrom({ line37: '5', line38: '-1' }), { '37': '5' });
+  t.end();
+});
+
+test('issue 455: a link leaves the other stated line as it is', async (t) => {
+  const down = NAMED.namedFor;
+  const both = (reason: string): VatReturn => {
+    const ret = stated({ value: null, namedNow: down }) as Any;
+    ret.choices.adjustmentUp = {
+      ...{ from: 'saved', value: '40000.00', savedOn: '2026-11-12', reason },
+      ...{ by: 'Lan Nguyen', since: null, namedThen: [], namedNow: down },
+    };
+    delete ret.choices.adjustmentDown;
+    return { ...ret, namedFor: down };
+  };
+  const { root } = await show(both('Our accountant'), {
+    filled: { '37': '3000000' },
+  });
+  t.equal(field(root, 'vat-stated-38')?.props.value, '40,000', '[38] stays');
+  await send(root);
+  t.deepEqual(
+    [sent[0]?.vatLines.lines, sent[0]?.reason],
+    [{ '37': '3000000', '38': '40000' }, 'Our accountant'],
+    'both are saved, with the reason that the owner gave for [38]'
+  );
+  const other = await show(both('Our accountant'), { filled: { '37': '5' } });
+  await send(other.root);
+  t.equal(sent.length, 0, 'another figure than named needs its own reason');
+  t.end();
+});
+
+test('issue 455: what was stated, for the form that records it', (t) => {
+  t.deepEqual(statedIn(stated()), { '37': '3000000.00' });
+  t.deepEqual(statedIn(stated({ value: '0.00' })), { '37': '0.00' }, '0 too');
+  t.deepEqual(statedIn(stated({ from: 'beforeFiled' })), {});
+  t.deepEqual(statedIn(stated({ from: 'none', value: null })), {});
+  t.deepEqual(statedIn(NAMED), {});
   t.end();
 });
 
@@ -247,6 +283,27 @@ test('issue 455: a refusal stays on the form', async (t) => {
   await send(root);
   t.equal(flat(all(root, 'vat-stated-error')[0]), 'Refused');
   t.equal(field(root, 'vat-stated-37')?.props.value, '3,000,000', 'kept');
+  const { ApiError } =
+    require('../src/lib/apiError') as typeof import('../src/lib/apiError');
+  for (const [where, words] of [
+    ['asNamed', /has changed since you opened this page/],
+    ['period', /recorded as filed/],
+    ['lines.37', /Check the amounts and save again/],
+  ] as const) {
+    const it = await show(NAMED);
+    await click(it.root, 'vat-stated-open');
+    await click(it.root, 'vat-stated-take');
+    answer = () =>
+      new ApiError(400, 'VALIDATION_ERROR', 'Its words', {
+        field: `vatLines.${where}`,
+      });
+    await send(it.root);
+    const said = flat(all(it.root, 'vat-stated-error')[0]);
+    t.match(said, /^Nothing was saved\. /, `${where}: plain first`);
+    t.match(said, words, where);
+    t.match(said, /Details for support: VALIDATION_ERROR: Its words$/);
+    t.equal(it.reloads(), where === 'asNamed' ? 1 : 0, 'read again if changed');
+  }
   t.end();
 });
 

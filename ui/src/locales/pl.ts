@@ -4532,6 +4532,9 @@ export default language({
     'vatFiled.then': 'Pacioli pokazywał wtedy',
     'vatFiled.named':
       'Pacioli podał dla tego pola {amount}. Wpisz 0, jeśli nie było tego w deklaracji.',
+    'vatFiled.stated': 'Na tej stronie podano dla tego pola {amount}.',
+    'vatFiled.statedOther':
+      'Pole {line} ma inną kwotę niż podana na tej stronie: {amount}. Po zapisaniu liczy się tylko złożona deklaracja.',
     'vatFiled.higher':
       'Pole {line} jest o {amount} wyższe niż kwota, którą podał Pacioli. Czy taka kwota jest w złożonej deklaracji?',
     'vatFiled.needed': 'Wpisz kwotę tak, jak ją złożono, 0 jeśli jej nie było.',
@@ -5055,7 +5058,13 @@ export default language({
     'vatStated.namedNone': 'Pacioli nie wskazuje tu żadnej kwoty.',
     'vatStated.undecided': 'Coś dla tego wiersza nie jest jeszcze rozstrzygnięte: zobacz uwagi poniżej.',
     'vatStated.take': 'Użyj tego w {line}',
-    'vatStated.asNamed': 'Dokładnie to, co wskazuje Pacioli',
+    'vatStated.asNamed': 'Zgodnie z tym, co Pacioli wskazywał w chwili podania',
+    'vatStated.refused.asNamed':
+      'Nic nie zapisano. Od otwarcia tej strony zmieniło się to, co wskazuje Pacioli. Sprawdź kwoty jeszcze raz i zapisz.',
+    'vatStated.refused.period':
+      'Nic nie zapisano. Ta deklaracja jest zapisana jako złożona albo jej miesiąc lub kwartał jeszcze trwa. Otwórz stronę ponownie.',
+    'vatStated.refused.other':
+      'Nic nie zapisano. Sprawdź kwoty i zapisz ponownie. Jeśli to nie pomoże, otwórz stronę ponownie albo zapytaj osobę, która opiekuje się Pacioli.',
     'vatStated.reason': 'Dlaczego to nie jest dokładnie to, co wskazuje Pacioli?',
     'vatStated.reasonMissing': 'Podaj powód, na przykład co powiedział księgowy.',
     'vatStated.wrong': 'Podaj pełne dongi, 0 lub więcej.',

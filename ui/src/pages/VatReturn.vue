@@ -64,7 +64,7 @@ import VatReturnSheet from '../components/VatReturnSheet.vue';
 import CarLimitSection from '../components/CarLimitSection.vue';
 import VatFiledSection from '../components/VatFiledSection.vue';
 import VatStatedSection from '../components/VatStatedSection.vue';
-import { filledFrom } from '../lib/vatStated';
+import { filledFrom, statedIn } from '../lib/vatStated';
 import VatNumbersSection from '../components/VatNumbersSection.vue';
 import FctContractorsSection from '../components/FctContractorsSection.vue';
 import type { CarLimitPage } from '../lib/carLimit';
@@ -594,6 +594,7 @@ watch(period, () => {
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
       :ask="asked"
+      :stated="ret ? statedIn(ret) : undefined"
       @asked="askedNow"
     />
     <VatStatedSection

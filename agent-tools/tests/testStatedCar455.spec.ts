@@ -7,6 +7,7 @@
 import test from 'tape';
 import { company, dong, M, MONTHLY } from './carCompany381';
 import { handleViewRequest } from '../viewHttp';
+import { knexOf } from './dbFailures';
 import { Any, closeAll, TOKEN } from './vatCompany287';
 import { save } from './vatFiled403';
 
@@ -73,6 +74,16 @@ test('stated [37] beside a car’s part', async (t) => {
   });
   const last = await look();
   t.equal(last.calendar, 140, 'taken back: as before');
+
+  await save(c as Any, undefined, {
+    vatLines: { period: OCT, lines: { '37': dong(50), '38': null } },
+  });
+  await (await knexOf(c.fyo))('ApproverAction')
+    .where({ action: 'set_vat_lines' })
+    .update({ reason: 'other' });
+  const odd = await look();
+  t.equal(odd.calendar, 140, 'it can’t be checked: only the car’s part');
+  t.ok(odd.ask.includes('can’t be checked with today’s'), 'and that is said');
 });
 
 /** All that later months say of [22] and of tax that is still unpaid. */

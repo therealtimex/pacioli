@@ -46,6 +46,8 @@ const props = defineProps<{
   mode: 'first' | 'further' | 'corrected';
   /** Issue 419: only gives the figures; another act saves them. */
   collect?: boolean;
+  /** Issue 455: [37] and [38] as the owner stated them on this page. */
+  stated?: { '37'?: string; '38'?: string };
 }>();
 const emit = defineEmits<{
   (e: 'saved'): void;
@@ -80,7 +82,10 @@ const has = reactive({
   '42': dongOf(was?.figures['42']) > 0n,
   '40b': dongOf(was?.figures['40b']) > 0n,
   earlier:
-    dongOf(was?.figures['37']) > 0n || dongOf(was?.figures['38']) > 0n,
+    dongOf(was?.figures['37']) > 0n ||
+    dongOf(was?.figures['38']) > 0n ||
+    dongOf(props.stated?.['37']) > 0n ||
+    dongOf(props.stated?.['38']) > 0n,
 });
 const tried = ref(false);
 const saving = ref(false);
@@ -171,7 +176,13 @@ function pacioli(l: FiledLine): string {
   if (l === '40' || l === '43') return own.value ? money(own.value[l]) : '';
   if (l !== '37' && l !== '38') return '';
   const named = beside.value?.asks[l];
-  return named ? t('vatFiled.named', { amount: money(dongOf(named)) }) : '';
+  const stated = props.stated?.[l];
+  return [
+    ...(named ? [t('vatFiled.named', { amount: money(dongOf(named)) })] : []),
+    ...(stated == null
+      ? []
+      : [t('vatFiled.stated', { amount: money(dongOf(stated)) })]),
+  ].join(' ');
 }
 const wrong = computed(() => {
   const out: Partial<Record<FiledLine, string>> = {};
@@ -214,16 +225,27 @@ const differences = computed((): string[] => {
   return higher.value.length ? [] : [t(`vatFiled.same${now}`)];
 });
 
-/** [37] or [38] above all that Pacioli has for it: a typing mistake, or not. */
+/**
+ * [37] or [38] above all that Pacioli has for it, or not as the owner stated
+ * it on this page: a typing mistake, or not.
+ */
 const higher = computed((): string[] => {
   const most = beside.value?.most;
-  if (!most) return [];
-  return (['37', '38'] as const).flatMap((l) => {
+  const other = (['37', '38'] as const).flatMap((l) => {
+    const stated = props.stated?.[l];
+    if (stated == null || typed.value[l] == null) return [];
+    if (typed.value[l] === dongOf(stated)) return [];
+    const amount = money(dongOf(stated));
+    return [t('vatFiled.statedOther', { line: `[${l}]`, amount })];
+  });
+  if (!most) return other;
+  const above = (['37', '38'] as const).flatMap((l) => {
     const more = (typed.value[l] ?? 0n) - dongOf(most[l]);
     // Less than that is rounding, as in the return's own notice.
     if (more < 1000n) return [];
     return [t('vatFiled.higher', { line: `[${l}]`, amount: money(more) })];
   });
+  return [...above, ...other];
 });
 
 /** What [37] and [38] were for: asked where the figure doesn't tell. */

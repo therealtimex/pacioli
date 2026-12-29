@@ -231,7 +231,7 @@ test('stated lines: who, when, and what goes before it', async (t) => {
   t.equal(x?.from, 'saved', 'the return says that it is saved');
   t.equal(
     x?.says,
-    '[37] is 5000.00 đồng, the whole line, as the owner stated it on the VAT return page on 2027-01-08.'
+    '[37] is 5000.00 đồng, the whole line, as the owner stated it on the VAT return page on 8 January 2027.'
   );
   t.equal(x?.reason, 'Kế toán', 'why');
   t.equal(x?.savedOn, '2027-01-08', 'and when');
@@ -302,6 +302,23 @@ test('stated lines: the form for the filed return', async (t) => {
   await state(c, NOV, { '37': '300000', '38': '40000' });
   t.notOk((await pageOf(c, NOV)).page.statePage, 'stated: no link');
   t.equal(await form(), before, 'the same as without it');
+  // Half past midnight in Vietnam is still the day before in UTC.
+  await at<Any>('2027-01-08T17:30:00.000Z', () =>
+    save(c, undefined, {
+      ...{ vatLines: { period: NOV, lines: { '37': '300000', '38': '1' } } },
+      reason: 'Kế toán',
+    })
+  );
+  const { page: next } = await pageOf(c, NOV);
+  t.equal(next.choices.adjustmentUp.savedOn, '2027-01-09', 'the company’s day');
+  await at<Any>(LATE, () => c.sale('2026-08-11', 1, 'Chính'));
+  const { page: more } = await pageOf(c, NOV);
+  t.ok(more.choices.adjustmentDown.since, 'more is named since');
+  t.equal(
+    more.statePage,
+    '/#/vat-return?period=2026-11',
+    'the way there again, with no figure filled in'
+  );
   await c.record(NOV, [0, 470, 300]);
   const { page, of } = await pageOf(c, NOV);
   t.equal(page.choices.adjustmentDown.from, 'beforeFiled', 'recorded: history');

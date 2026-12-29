@@ -3,6 +3,7 @@
  * page, each the whole line. What is named comes from the server; nothing is
  * taken over by itself.
  */
+import { ApiError } from './apiError';
 import type { VatFiledPage } from './vatFiled';
 import { besideFiled, dongOf, typedDong } from './vatFiled';
 import type { VatNamedFor, VatReturn } from './vatReturn';
@@ -51,6 +52,18 @@ export const namedOf = (ret: VatReturn, line: StatedLine): VatNamedFor | null =>
   (keptOf(ret, line)?.namedNow ?? ret.namedFor ?? []).find(
     (x) => x.line === line
   ) ?? null;
+/** What counts as stated until the return is recorded, for its form. */
+export const statedIn = (ret: VatReturn) =>
+  Object.fromEntries(
+    STATED_LINES.flatMap((line) => {
+      const x = ret.choices?.[KEYS[line]];
+      const value =
+        x?.from === 'saved' || x?.from === 'argument'
+          ? keptOf(ret, line)?.value
+          : null;
+      return value == null ? [] : [[line, value]];
+    })
+  ) as Partial<Record<StatedLine, string>>;
 export const sumNamed = (x: VatNamedFor | null): bigint =>
   (x?.amounts ?? []).reduce((n, a) => n + dongOf(a.amount), 0n);
 
@@ -79,6 +92,25 @@ export function resultOf(
     { id: '43' as const, value: net['43'] > 0n ? net['43'] : 0n },
   ].filter((x) => x.value > 0n);
   return some.length ? some : [{ id: '40', value: 0n }];
+}
+
+/**
+ * A refusal of what was given, in words for the owner; its own code and words
+ * are for whoever helps. Null: it isn't about the figures.
+ */
+export function refusedFor(
+  err: unknown
+): { key: string; detail: string; isStale: boolean } | null {
+  if (!(err instanceof ApiError) || err.code !== 'VALIDATION_ERROR')
+    return null;
+  const { field } = (err.details ?? {}) as { field?: unknown };
+  const is = (name: string) => field === `vatLines.${name}`;
+  const key = is('asNamed') ? 'asNamed' : is('period') ? 'period' : 'other';
+  return {
+    key: `vatStated.refused.${key}`,
+    detail: `${err.code}: ${err.message}`,
+    isStale: key === 'asNamed',
+  };
 }
 
 /** From an address: a link fills the fields in, and saves nothing. */

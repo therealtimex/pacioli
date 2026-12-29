@@ -155,8 +155,10 @@ export interface StatedChoice {
   from: 'saved' | 'argument' | 'none' | 'beforeFiled';
   savedOn?: string | null;
   namedNow?: NamedFor[];
+  /** With `argument`: what the owner stated. */
+  saved?: { unchecked?: boolean } | null;
 }
-const dayOf = (day: string) =>
+export const dayOf = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
     ...{ day: 'numeric', month: 'long', year: 'numeric' },
     timeZone: 'UTC',
@@ -164,7 +166,8 @@ const dayOf = (day: string) =>
 
 /** Beside the calendar's amount: what of it the owner stated (issue 455). */
 export function statedAsks(line: NamedLine, its?: StatedChoice): string[] {
-  if (its?.from === 'none')
+  // The calendar gives a car's part itself where nothing stated counts.
+  if (its?.from === 'none' || its?.saved?.unchecked)
     return [
       `What the owner stated for [${line}] can’t be checked with today’s approver key, so it isn’t in this amount. State it again on the return’s page.`,
     ];

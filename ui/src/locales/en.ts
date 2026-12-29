@@ -4281,6 +4281,9 @@ export default language({
     'vatFiled.then': 'Pacioli showed then',
     'vatFiled.named':
       'Pacioli named {amount} for this line. Enter 0 if it wasn’t on the return.',
+    'vatFiled.stated': 'On this page you stated {amount} for it.',
+    'vatFiled.statedOther':
+      '{line} isn’t the {amount} that you stated on this page. Once you save, only the filed return counts.',
     'vatFiled.higher':
       '{line} is {amount} higher than what Pacioli named. Is that what you filed?',
     'vatFiled.needed': 'Enter the amount as filed, 0 if there was none.',
@@ -5565,7 +5568,13 @@ export default language({
     'vatStated.namedNone': 'Pacioli names no amount for it.',
     'vatStated.undecided': 'Something for it isn’t decided yet: see the notices below.',
     'vatStated.take': 'Use this for {line}',
-    'vatStated.asNamed': 'Exactly what Pacioli names',
+    'vatStated.asNamed': 'Matched what Pacioli named when stated',
+    'vatStated.refused.asNamed':
+      'Nothing was saved. What Pacioli names has changed since you opened this page. Look at the amounts again, then save.',
+    'vatStated.refused.period':
+      'Nothing was saved. This return is recorded as filed, or its month or quarter isn’t over yet. Open the page again.',
+    'vatStated.refused.other':
+      'Nothing was saved. Check the amounts and save again. If that doesn’t help, open the page again, or ask the person who looks after Pacioli for you.',
     'vatStated.reason': 'Why isn’t it exactly what Pacioli names?',
     'vatStated.reasonMissing': 'Give the reason, such as what your accountant said.',
     'vatStated.wrong': 'Give whole đồng, 0 or more.',

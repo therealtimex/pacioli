@@ -79,6 +79,7 @@ async function show(
       page,
       owner: o.owner ?? true,
       ...(o.ask ? { ask: o.ask, onAsked: () => asked++ } : {}),
+      ...(o.stated ? { stated: o.stated } : {}),
       reload: async () => {
         reloads++;
       },
@@ -303,6 +304,36 @@ test('issue 403 ui: an amount in [38] that Pacioli named nothing for', async (t)
   t.doesNotMatch(flat(all(root, 'vat-filed-form')[0]), /Pacioli named/);
   await tick(root, 'vat-filed-has-earlier', false);
   t.deepEqual(lines(root), before);
+  t.end();
+});
+
+test('issue 455 ui: what was stated for [37] and [38] stands beside', async (t) => {
+  const stated = { '37': '3000000', '38': '0' };
+  let { root } = await show(FILED_NONE, { stated } as Any);
+  await click(root, 'vat-filed-record');
+  t.ok(
+    ['37', '38'].every((l) => lines(root).includes(l)),
+    'both are asked'
+  );
+  const said = () => flat(all(root, 'vat-filed-form')[0]);
+  t.match(said(), /On this page you stated 3[.,]000[.,]000 đồng for it/);
+  t.match(said(), /On this page you stated 0 đồng for it/);
+  const typedNow = all(root, 'vat-filed-figure').map((n) => n.props.value);
+  t.ok(
+    typedNow.every((x: string) => !x),
+    'nothing is filled in'
+  );
+  await type(root, '37', '2000000');
+  t.match(said(), /\[37\] isn’t the 3[.,]000[.,]000 đồng that you stated/);
+  await type(root, '37', '3000000');
+  t.doesNotMatch(said(), /that you stated/, 'the same: nothing to say');
+  await type(root, '38', '5000');
+  t.match(said(), /\[38\] isn’t the 0 đồng that you stated/);
+
+  ({ root } = await show(FILED, { stated } as Any));
+  await click(root, 'vat-filed-view');
+  await click(root, 'vat-filed-further');
+  t.doesNotMatch(said(), /you stated/, 'not on a further return');
   t.end();
 });
 

@@ -33,6 +33,8 @@ const props = defineProps<{
   reload: () => Promise<unknown>;
   /** Issue 427: the question that a notice sent the owner to. */
   ask?: '22' | 'Sales';
+  /** Issue 455: [37] and [38] as the owner stated them on this page. */
+  stated?: { '37'?: string; '38'?: string };
 }>();
 const emit = defineEmits<{ (e: 'asked'): void }>();
 
@@ -212,6 +214,7 @@ async function undo() {
       :key="open"
       :page="page"
       :mode="open"
+      :stated="open === 'first' ? stated : undefined"
       @saved="done"
       @cancel="open = ''"
       @changed="reload"

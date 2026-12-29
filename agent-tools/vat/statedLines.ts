@@ -8,6 +8,7 @@
  * figure can't be checked isn't the same as that there is none.
  */
 import type { Fyo } from 'fyo';
+import { companyTimeZoneSync, dateIn } from 'models/companyTimeZone';
 import { parseUnits, Units } from '../decimal';
 import {
   ACTION_SIGNED_FIELDS,
@@ -31,7 +32,7 @@ export interface StatedLines extends StatedDetail {
   actionId: string;
   by: string;
   reason: string;
-  /** The day, YYYY-MM-DD. */
+  /** The company's day, YYYY-MM-DD. */
   savedOn: string | null;
   /** It can't be checked with today's key, so it isn't counted. */
   unchecked?: true;
@@ -40,7 +41,11 @@ export interface StatedLines extends StatedDetail {
 type Row = Record<string, unknown>;
 const placeOf = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
 
-function readRow(row: Row, key: string | null): StatedLines | null {
+function readRow(
+  row: Row,
+  key: string | null,
+  timeZone: string
+): StatedLines | null {
   let detail: StatedDetail;
   try {
     detail = (JSON.parse(String(row.detail)) as { stated: StatedDetail })
@@ -56,7 +61,7 @@ function readRow(row: Row, key: string | null): StatedLines | null {
     actionId: String(row.name),
     by: String(row.approverId),
     reason: String(row.reason ?? ''),
-    savedOn: Number.isNaN(at.getTime()) ? null : at.toISOString().slice(0, 10),
+    savedOn: Number.isNaN(at.getTime()) ? null : dateIn(at, timeZone),
     ...(isChecked ? {} : { unchecked: true as const }),
   };
 }
@@ -69,9 +74,10 @@ export async function statedLines(fyo: Fyo): Promise<Map<string, StatedLines>> {
   })) as Row[];
   if (!rows.length) return new Map();
   const key = keyOf(fyo);
+  const { timeZone } = companyTimeZoneSync(fyo);
   const last = new Map<string, StatedLines>();
   for (const x of rows
-    .flatMap((r) => readRow(r, key) ?? [])
+    .flatMap((r) => readRow(r, key, timeZone) ?? [])
     .sort((a, b) => placeOf(a.actionId) - placeOf(b.actionId)))
     last.set(x.period, x);
   for (const [period, x] of last)

@@ -19,6 +19,7 @@ import {
   isAsNamed,
   keptOf,
   namedOf,
+  refusedFor,
   resultOf,
   STATED_LINES,
   STATED_SINCE,
@@ -66,6 +67,8 @@ const fromLink = ref(false);
 const tried = ref(false);
 const saving = ref(false);
 const error = ref('');
+/** For whoever helps: the code and the server's own words. */
+const detail = ref('');
 const saved = ref('');
 const statusEl = shallowRef<HTMLElement | null>(null);
 const root = shallowRef<HTMLElement | null>(null);
@@ -148,14 +151,19 @@ async function focusOn(selector: string) {
 async function begin(filled?: Partial<Record<StatedLine, string>>) {
   const show = new Intl.NumberFormat(session.lang);
   for (const l of STATED_LINES) {
-    const v = filled?.[l] ?? (filled ? null : kept.value[l]?.value);
+    // A line that the link hasn't stays as it is stated.
+    const v = filled?.[l] ?? kept.value[l]?.value;
     text[l] = v == null ? '' : show.format(dongOf(v));
   }
-  reason.value = filled ? '' : entry.value?.reason ?? '';
+  // The owner's own reason stays with a line that they gave it for.
+  const isKept = STATED_LINES.every(
+    (l) => !filled?.[l] || isAsNamed(dongOf(filled[l]), named.value[l])
+  );
+  reason.value = isKept ? entry.value?.reason ?? '' : '';
   if (reason.value === t('vatStated.asNamed')) reason.value = '';
   fromLink.value = !!filled;
   tried.value = false;
-  error.value = '';
+  error.value = detail.value = '';
   saved.value = '';
   open.value = true;
   await focusOn('input');
@@ -179,7 +187,7 @@ watch(
 async function send(lines: Record<StatedLine, string | null>, why: string) {
   if (saving.value) return;
   saving.value = true;
-  error.value = '';
+  error.value = detail.value = '';
   const isNone = STATED_LINES.every((l) => lines[l] === null);
   try {
     await api.setApprovalSettings(token(), {
@@ -196,7 +204,11 @@ async function send(lines: Record<StatedLine, string | null>, why: string) {
     await nextTick();
     focusTarget(statusEl.value);
   } catch (err) {
-    error.value = handleError(err);
+    const why = refusedFor(err);
+    error.value = why ? t(why.key) : handleError(err);
+    detail.value = why?.detail ?? '';
+    // What is named beside the fields can be another amount now.
+    if (why?.isStale) await props.reload();
   } finally {
     saving.value = false;
   }
@@ -414,9 +426,12 @@ const takeBack = () =>
             {{ t(`vatStated.line.${r.id}`) }}: {{ dongText(r.value) }}
           </p>
         </div>
-        <Alert v-if="error" tone="error" data-test="vat-stated-error">{{
-          error
-        }}</Alert>
+        <Alert v-if="error" tone="error" data-test="vat-stated-error">
+          <p>{{ error }}</p>
+          <p v-if="detail" class="pt-2 text-xs break-words">
+            {{ t('till.notRecorded.support') }}: {{ detail }}
+          </p>
+        </Alert>
         <div class="flex flex-wrap gap-2">
           <Button type="submit" :loading="saving" data-test="vat-stated-save">{{
             t('vatStated.save')
