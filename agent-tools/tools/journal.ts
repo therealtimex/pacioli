@@ -789,6 +789,11 @@ const revaluationInput = s.object({
       "Also revalue open foreign-currency invoices (#5): each sales invoice's foreign amount still owed at the date at the receivable rate, each purchase invoice's at the payable rate, against its book value. The line is on the invoice's receivable or payable account and names it; what it owes in its currency does not change, its book value does, so a later payment books only the difference since the revaluation. Default false (accounts only)."
     )
   ),
+  invoicesOnly: s.optional(
+    s.boolean(
+      'Issue 439: only open foreign-currency invoices, no account, so a bank account keeps the rate of the bank that holds it. For rates made again after a payment, a credit note or other rates of that day were cancelled: give the rates get_period_close_check has in yearEnd.foreignRatesAgain. Not together with accounts.'
+    )
+  ),
   accounts: s.optional(
     s.array(
       s.string({
@@ -883,6 +888,11 @@ export const createDraftRevaluationTool: WriteTool = {
         });
       }
     }
+    if (args.invoicesOnly && args.accounts?.length)
+      issues.push({
+        field: 'accounts',
+        message: 'leave accounts out with invoicesOnly: it takes no account',
+      });
     if (issues.length) throw validationError(issues);
 
     const out = await revalueForeignCurrencyAccounts(fyo, {
@@ -890,6 +900,7 @@ export const createDraftRevaluationTool: WriteTool = {
       rates,
       ...(args.accounts?.length ? { accounts: args.accounts } : {}),
       ...(args.invoices ? { invoices: true } : {}),
+      ...(args.invoicesOnly ? { invoicesOnly: true } : {}),
     });
     const oldPaid = await ratesViews(fyo, args.date, out);
     if (!out.journalEntry) {

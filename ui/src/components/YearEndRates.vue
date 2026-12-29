@@ -8,6 +8,7 @@
  * (Product/UX 186 S3-3): some owners see this every year with nothing to do.
  */
 import { computed, nextTick, ref } from 'vue';
+import { shownRate } from '../lib/bankRate';
 import { amt, day } from '../lib/format';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
@@ -44,9 +45,55 @@ const byHand = computed(() =>
     ? byHandLines(props.yearEnd.foreignRatesByHand, t)
     : []
 );
-const others = computed(
-  () => accounts.value.length + invoices.value.length - leftOut.value
+/** Issue 439: they changed after the rates of that day: the same ones again. */
+const changed = computed(
+  () => invoices.value.filter((one) => one.changed || one.stillInBooks).length
 );
+/** Issue 439: rates of that day had them, and would change them again. */
+const accountsAgain = computed(() =>
+  accounts.value.some((one) => one.ratesAgain)
+);
+const others = computed(
+  () =>
+    accounts.value.length +
+    invoices.value.length -
+    leftOut.value -
+    changed.value
+);
+type Invoice = typeof invoices.value[number];
+function changedLine(one: Invoice) {
+  if (one.stillInBooks) {
+    const amount = amt(one.stillInBooks.replace('-', ''), props.currency);
+    return {
+      text: t('close.rates.changed.paid', {
+        amount: `${amount} ${props.currency}`,
+      }),
+      documents: [],
+    };
+  }
+  const { since, rate, gain, later } = one.changed!;
+  const loss = gain.startsWith('-');
+  const lines = [
+    t(`close.rates.changed.${loss ? 'loss' : 'gain'}`, {
+      rates: since,
+      rate: shownRate(rate, one.currency, props.currency),
+      amount: `${amt(loss ? gain.slice(1) : gain, props.currency)} ${
+        props.currency
+      }`,
+    }),
+    ...(later.length
+      ? [t('close.rates.changed.later', { documents: later.join(', ') })]
+      : []),
+  ];
+  return {
+    text: lines.join(' '),
+    // A later document is an entry, or a credit note of the invoice's kind.
+    documents: [since, ...later].map((name) => ({
+      schemaName: /^[SP]INV/.test(name) ? one.schemaName : 'JournalEntry',
+      name,
+    })),
+  };
+}
 const all = ref({ accounts: false, invoices: false });
 const few = accounts.value.length + invoices.value.length <= FEW;
 const opened = ref({ accounts: few, invoices: few });
@@ -119,14 +166,24 @@ const entry = (schemaName: string, name: string) => ({
       <p v-if="leftOut" class="text-sm" data-test="year-end-accountant">
         {{ t('close.rates.accountant', { count: String(leftOut) }) }}
       </p>
+      <p v-if="changed" class="text-sm" data-test="year-end-changed">
+        {{ t('close.rates.changed', { ...vars, count: String(changed) }) }}
+      </p>
       <p v-if="others" class="text-sm" data-test="year-end-help">
-        <template v-if="leftOut">{{
+        <template v-if="leftOut || changed">{{
           `${t('close.rates.forTheRest')} `
         }}</template>
         <WholeText :text="t(help, vars)" />
       </p>
       <p
-        v-if="closedEntries && others"
+        v-if="accountsAgain"
+        class="text-sm"
+        data-test="year-end-accounts-again"
+      >
+        {{ t('close.rates.accountsAgain') }}
+      </p>
+      <p
+        v-if="closedEntries && (others || changed)"
         class="text-sm"
         data-test="year-end-closed"
       >
@@ -259,6 +316,13 @@ const entry = (schemaName: string, name: string) => ({
                       : 'foreignPaidBefore.close'
                   )
                 }}
+              </p>
+              <p
+                v-if="i.changed || i.stillInBooks"
+                class="mt-1 text-sm"
+                data-test="year-end-changed-line"
+              >
+                <LinkedText v-bind="changedLine(i)" />
               </p>
               <p v-if="i.first" class="mt-1 text-sm" data-test="year-end-first">
                 <LinkedText v-bind="firstLine(i.first, currency, t)" />

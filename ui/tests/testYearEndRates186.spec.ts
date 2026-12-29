@@ -8,6 +8,7 @@ import path from 'path';
 import test from 'tape';
 import { amt, day } from '../src/lib/format';
 import { translate } from '../src/lib/i18n';
+import * as focusHeading from '../src/lib/focusHeading';
 import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -67,6 +68,8 @@ const checkOf = (yearEnd: Record<string, unknown> | null) => ({
   },
 });
 
+/** What the page moved the focus to. */
+const focused: string[] = [];
 async function open(
   yearEnd: Record<string, unknown> | null,
   lockDate = '2026-11-30',
@@ -84,6 +87,13 @@ async function open(
     {
       route: `/month-end?from=2026-12-01&to=${END}`,
       mocks: {
+        'lib/focusHeading': {
+          ...focusHeading,
+          focusAfter: async (selector: string) => {
+            focused.push(selector);
+            return true;
+          },
+        },
         'lib/useApi': {
           api,
           token: () => 'synthetic',
@@ -258,5 +268,100 @@ test('closing entries already posted: they are drafted again after a revaluation
     foreignAccountsNotRevalued: [account(1)],
   });
   t.equal(flat(m.one('year-end-closed')), en('close.rates.closingAgain'));
+  m.unmount();
+});
+
+test('issue 439: changed after the rates: the same rates again, with what is missing', async (t) => {
+  const changed = {
+    since: 'JV-1042',
+    rate: '25400',
+    gain: '400000',
+    later: [] as string[],
+  };
+  const m = await open({
+    closingEntries: ['JE-SYN-5'],
+    foreignInvoicesNotRevalued: [
+      { ...invoice(1), changed },
+      {
+        ...invoice(2),
+        changed: { ...changed, gain: '-300000', later: ['JV-1057'] },
+      },
+      { ...invoice(3), owed: '0.00', changed, stillInBooks: '-400000' },
+    ],
+  });
+  try {
+    t.equal(
+      flat(m.one('year-end-changed')),
+      en('close.rates.changed', { date: day(END), count: 3 })
+    );
+    t.equal(
+      m.one('year-end-help'),
+      null,
+      'not that there is nothing to do when the rate hasn’t changed'
+    );
+    t.ok(m.one('year-end-closed'), 'closing entries are drafted again after');
+    const [gain, loss, paid] = rows(m.one('year-end-invoices')).map(flat);
+    const said = (way: string, amount: string) =>
+      en(`close.rates.changed.${way}`, {
+        rates: 'JV-1042',
+        rate: '25,400',
+        amount: `${amt(amount, 'VND')} VND`,
+      });
+    t.ok(gain.includes(said('gain', '400000')), gain);
+    t.ok(loss.includes(said('loss', '300000')), loss);
+    const amount = `${amt('400000', 'VND')} VND`;
+    t.ok(paid.includes(en('close.rates.changed.paid', { amount })), paid);
+    t.notOk(paid.includes('JV-1042'), 'and nothing else of it');
+    const later = en('close.rates.changed.later', { documents: 'JV-1057' });
+    t.ok(loss.includes(later) && !gain.includes(later), 'what comes first');
+  } finally {
+    m.unmount();
+  }
+  const both = await open({
+    foreignInvoicesNotRevalued: [{ ...invoice(1), changed }, invoice(3)],
+  });
+  t.ok(
+    flat(both.one('year-end-help')).startsWith(en('close.rates.forTheRest')),
+    'the usual words for the rest'
+  );
+  both.unmount();
+});
+
+test('issue 439: an account that rates had: the accountant first, when the year is closed', async (t) => {
+  const again = [{ currency: 'USD', rate: '25400' }];
+  const words = en('close.rates.accountsAgain');
+  for (const one of [
+    account(1),
+    { ...account(2, 'JV-1'), ratesAgain: again },
+  ]) {
+    const m = await open({ foreignAccountsNotRevalued: [one] });
+    const line = m.one('year-end-accounts-again');
+    t.equal(line && flat(line), 'ratesAgain' in one ? words : null);
+    m.unmount();
+  }
+});
+
+test('issue 439: something came after the closing entries', async (t) => {
+  for (const closingLeft of ['400000', '-400000']) {
+    const m = await open({ closingEntries: ['JE-SYN-5'], closingLeft });
+    const amount = `${amt('400000', 'VND')} VND`;
+    t.equal(
+      flat(m.one('check-closing-left')),
+      en('close.closingLeft', { amount })
+    );
+    const top = flat(m.one('check-closing'));
+    t.ok(top.startsWith(en('close.closingLeft.short')), 'said at the top too');
+    t.ok(top.includes(en('close.rates.canClose')), 'it stops nothing');
+    await m.click('check-closing-link');
+    await settle();
+    t.equal(focused.pop(), '#closing-left', 'to the amount and the steps');
+    t.equal(m.one('check-closing-left')?.props.id, 'closing-left');
+    m.unmount();
+  }
+  const m = await open({ closingEntries: ['JE-SYN-5'] });
+  t.deepEqual(
+    [m.one('check-closing-left'), m.one('check-closing')],
+    [null, null]
+  );
   m.unmount();
 });

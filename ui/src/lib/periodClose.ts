@@ -141,6 +141,8 @@ export interface PeriodCloseCheck {
     otherLength?: true;
     closingEntries: unknown[];
     closingDrafts: unknown[];
+    /** Issue 439: the net of what the posted closing entries didn’t take. */
+    closingLeft?: string;
     /** Open invoices in another currency no revaluation that day covers. */
     foreignInvoicesNotRevalued?: {
       schemaName: string;
@@ -152,7 +154,13 @@ export interface PeriodCloseCheck {
       leftOut?: ForeignPaidBefore['leftOut'][number];
       /** Issue 432: rates would have it for the first time. */
       first?: NonNullable<ForeignPaidBefore['first']>[number];
+      /** Issue 439: it changed after the rates of that day (`since`). */
+      changed?: { since: string; rate: string; gain: string; later: string[] };
+      /** Issue 439: paid, but this of cancelled rates is still in the books. */
+      stillInBooks?: string;
     }[];
+    /** Issue 439: for the agent, each currency's last rates of that day. */
+    foreignRatesAgain?: Record<string, unknown>[];
     /** Issue 432: entries that rates of the ones with `first` count twice. */
     foreignRatesByHand?: ForeignPaidBefore['byHand'];
     /** Issue 186: the accounts; changedSince names the revaluation. */
@@ -164,6 +172,8 @@ export interface PeriodCloseCheck {
       /** A loan or a payable: its credit balance is what is owed. */
       liability?: boolean;
       changedSince: string | null;
+      /** Issue 439: for the agent, the rate it had there. */
+      ratesAgain?: Record<string, unknown>[];
     }[];
   } | null;
   /** Issues 329, 349: Vietnam, last year's result from 4212 to 4211. */

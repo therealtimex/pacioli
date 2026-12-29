@@ -536,8 +536,26 @@ test('an old payment that is cancelled, and entered again', async (t) => {
   const rest = await at255(counted.name);
   t.equal(rest.gain, 26000, 'so all of it is at 25,500');
   t.notOk(rest.first, 'not new: earlier rates have it');
+
+  // Issue 439: one of two that rates counted: Month end names it.
+  const two = await paid(SALE, 1300000);
+  const second = await oldPayment([
+    { schemaName: SALE, name: two.name, amount: 1300000 },
+  ]);
+  const both = await at255(two.name);
+  await post(ENTRY, both.out.journalEntry.name);
+  const named = async () =>
+    (await foreignInvoicesNotRevalued(fyo, '2026-12-31')).find(
+      (one) => one.name === two.name
+    );
+  t.equal(await named(), undefined, 'at the rates');
+  await cancel('Payment', second);
+  const { changed } = (await named()) ?? {};
+  t.equal(changed?.since, both.out.journalEntry.name);
+  t.equal(Number(changed?.gain), 26000, '52 x 500');
+  t.equal((await at255(two.name)).gain, 26000, 'as the same rates would');
   for (const name of drafts)
-    if (![out, undone.out].some((x) => x.journalEntry.name === name))
+    if (![out, undone.out, both.out].some((x) => x.journalEntry.name === name))
       await write('discard_draft', { schemaName: ENTRY, name });
 });
 
