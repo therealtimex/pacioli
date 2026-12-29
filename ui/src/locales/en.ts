@@ -9912,6 +9912,9 @@ export default language({
       '{back} ({party}): {goods}. The supplier owes you {amount} for these goods, and the books don’t show it.',
     'close.withoutNote.laterNote':
       'Debit note {note} of {date}, after this period, is for these goods: don’t enter it again.',
+    'close.withoutNote.about': 'about {amount}',
+    'close.withoutNote.average':
+      'The bill has these goods at several prices or discounts, so this amount is an average. Go by the supplier’s credit note. Until it is there, take the price on the bill’s line for the goods that went back, with its VAT. Not sure which line that is? Ask the supplier.',
     'close.withoutNote.ifOn':
       '{item}: this holds only if the supplier’s invoice for {bill} has these goods. Read the question about {bill} above first.',
     'close.withoutNote.ask':

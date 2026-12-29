@@ -9702,6 +9702,9 @@ export default language({
       '{back} ({party}): {goods}. Nhà cung cấp còn nợ bạn {amount} cho số hàng này, và sổ sách chưa thể hiện.',
     'close.withoutNote.laterNote':
       'Chứng từ {note} ngày {date}, sau kỳ này, là cho số hàng này: đừng nhập lại.',
+    'close.withoutNote.about': 'khoảng {amount}',
+    'close.withoutNote.average':
+      'Hóa đơn có số hàng này với nhiều đơn giá hoặc chiết khấu khác nhau, nên số tiền này là mức bình quân. Hãy căn cứ vào chứng từ giảm công nợ của nhà cung cấp. Khi chưa có chứng từ đó, hãy lấy đơn giá trên dòng hóa đơn của số hàng đã trả, cộng thuế GTGT của dòng đó. Không chắc là dòng nào? Hãy hỏi nhà cung cấp.',
     'close.withoutNote.ifOn':
       '{item}: điều này chỉ đúng nếu hóa đơn của nhà cung cấp cho {bill} có số hàng đó. Hãy đọc câu hỏi về {bill} ở trên trước.',
     'close.withoutNote.ask':

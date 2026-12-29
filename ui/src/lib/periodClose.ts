@@ -473,6 +473,8 @@ export interface BacksWithoutNote {
     isPaid: boolean;
     /** What is unpaid of the bill, when that is less than `owed`. */
     open?: string;
+    /** The bill has them at several prices: `owed` is an average. */
+    isAverage?: true;
     /** Issue 425: only if that bill has them; `backBeforeBill` asks. */
     ifOn?: { item: string; bill: string }[];
   })[];

@@ -121,9 +121,12 @@ test('379: goods that went back with no debit note', async (t) => {
   });
   t.deepEqual(links, [
     ...['PREC-1008', 'PREC-1010', 'PREC-1012', 'PINV-1016'],
-    ...['PREC-1018', 'PINV-1019', 'PINV-1019'],
+    ...['PREC-1018', 'PINV-1019', 'PINV-1019', 'PREC-1021'],
   ]);
   t.equal(text.split('this holds only if').length, 2, 'asked about: only one');
+  t.equal(text.split('is an average').length, 2, 'an average: only one');
+  t.ok(/you still owe about \D*209,000/.test(text), 'and its amount says so');
+  t.equal(text.split('owe about').length, 2, 'the others don’t');
   t.ok(/you still owe \D*220,000/.test(text), 'the bill isn’t paid');
   t.ok(
     /\D*110,000\D* with VAT\. Only \D*49,500\D* of the bill/.test(text),

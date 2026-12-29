@@ -74,14 +74,12 @@ export interface BackWithoutNote {
   party: string;
   receipt: string;
   goods: WaitingGoods[];
-  /**
-   * What the goods return left on the account, without the VAT that can be
-   * deducted: at the goods receipt's price, also where the bill has another. Of
-   * goods that had gone back before a bill whose VAT is a cost, it is `owed`.
-   */
+  /** What the bills have for these goods, without the VAT that is deducted. */
   amount: Money;
   /** What the bills have for these goods, with their VAT. */
   owed: Money;
+  /** The bill's lines for them have several prices: both are an average. */
+  isAverage?: true;
   /** Nothing of those bills is unpaid today, so the supplier owes it. */
   isPaid: boolean;
   /** What is unpaid of them today, when that is less than `owed`. */
@@ -540,7 +538,6 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
       );
       out.backs.push({
         ...base(of),
-        ...(await vatIncluded(fyo, its, of)),
         ...(await owedFor(fyo, its, of)),
         later: later(of[0].paper, 'backs'),
         ...(ifOn.length ? { ifOn } : {}),
@@ -1221,44 +1218,28 @@ function goodsIn(of: Open[]): WaitingGoods[] {
 }
 
 /**
- * Goods that had gone back before a bill whose VAT is a cost: what the bill has
- * on the account for them is what they are owed. Its value here can have the VAT
- * of goods that are still to come in it, or the goods receipt's price. So also of
- * a bill without VAT: not `vatInCostOf`, which is null for one.
+ * What `bills` have for these goods, less any discount: `owed` with VAT, and
+ * `amount` without the VAT that can be deducted. By the lines at the price that
+ * the goods came at; with none, or too few, by all lines of the item. `isAverage`: those
+ * don't have one amount for each unit, so nobody can tell which one it is.
  */
-async function vatIncluded(
-  fyo: Fyo,
-  bills: Paper[],
-  of: Open[]
-): Promise<{ amount?: Money }> {
-  const inCost: Open[] = [];
-  for (const o of of) {
-    if (!o.bill) continue;
-    const bill = (await fyo.doc.getDoc(PurchaseInvoice, o.bill)) as Invoice;
-    if (await vatGoesToCost(bill)) inCost.push(o);
-  }
-  if (!inCost.length) return {};
-  // Together, as the page has them: each by itself would be rounded apart.
-  const { owed } = await owedFor(fyo, bills, inCost);
-  const others = of
-    .filter((o) => !inCost.includes(o))
-    .reduce((a, o) => a + o.value, 0);
-  return { amount: owed.add(others.toFixed(decimalsOf(fyo))) };
-}
-
-/** What `bills` have for these goods, with VAT, less any discount. */
 async function owedFor(
   fyo: Fyo,
   bills: Paper[],
   of: Open[]
-): Promise<Pick<BackWithoutNote, 'owed' | 'isPaid' | 'open'>> {
+): Promise<
+  Pick<BackWithoutNote, 'amount' | 'owed' | 'isPaid' | 'open' | 'isAverage'>
+> {
   const least = 10 ** -decimalsOf(fyo);
   let owed = 0;
+  let amount = 0;
+  let isAverage = false;
   /** What is unpaid of each bill that has some of them. */
   const unpaid = new Map<string, number>();
   const read = [];
   for (const { name } of bills) {
     const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+    const isCost = await vatGoesToCost(bill);
     const lines = [];
     for (const l of bill.items ?? []) {
       const amount = (l.amount as Money).float;
@@ -1271,7 +1252,8 @@ async function owedFor(
         0
       );
       const total = (amount - off) * (1 + rate / 100);
-      lines.push({ goods: goodsOf(l as unknown as Row), total, l });
+      const net = isCost ? total : amount - off;
+      lines.push({ goods: goodsOf(l as unknown as Row), total, net, l });
     }
     // Its own total has a discount on the whole bill, and the books' currency.
     const all = lines.reduce((a, l) => a + l.total, 0);
@@ -1281,7 +1263,8 @@ async function owedFor(
     read.push({ lines, scale, name, by, left });
   }
   for (const o of of) {
-    const [item, batch, price] = o.key.split('\u0000');
+    const [item, batch] = o.key.split('\u0000');
+    const { price, least: came } = await cameAt(fyo, o, of);
     const its = read.flatMap(({ lines, ...bill }) =>
       lines
         .filter(({ goods }) => goods === `${item}\u0000${batch}`)
@@ -1289,27 +1272,74 @@ async function owedFor(
     );
     const at = its.filter(
       ({ l, by }) =>
-        price === undefined ||
+        price !== null &&
         isPrice(
-          Number(price),
+          price,
           (l.rate as Money).float * by,
           Number(l.quantity ?? 0),
           least
         )
     );
-    const mine = at.length ? at : its;
-    const units = mine.reduce((a, x) => a + Number(x.l.quantity ?? 0), 0);
+    const unitsIn = (lines: typeof its) =>
+      lines.reduce((a, x) => a + Number(x.l.quantity ?? 0), 0);
+    const mine = at.length && unitsIn(at) + 1e-6 >= came ? at : its;
+    const units = unitsIn(mine);
     const sum = mine.reduce((a, x) => a + x.total * x.scale, 0);
     owed += units ? (sum * o.units) / units : 0;
+    const net = mine.reduce((a, x) => a + x.net * x.scale, 0);
+    amount += units ? (net * o.units) / units : 0;
+    const each = mine.flatMap((x) => {
+      const n = Number(x.l.quantity ?? 0);
+      return n ? [(x.total * x.scale) / n] : [];
+    });
+    // Apart by more than their rounding can be, for all the units together.
+    if ((Math.max(...each) - Math.min(...each)) * o.units > 2 * least)
+      isAverage = true;
     for (const x of mine) unpaid.set(x.name, Math.max(0, x.left));
   }
   const open = [...unpaid.values()].reduce((a, n) => a + n, 0);
   const money = (n: number) => fyo.pesa(n.toFixed(decimalsOf(fyo)));
   return {
+    amount: money(amount),
     owed: money(owed),
+    ...(isAverage ? { isAverage } : {}),
     isPaid: !(open > 0),
     ...(open > 0 && open + least < owed ? { open: money(open) } : {}),
   };
+}
+
+/**
+ * The price at which these goods came. `least`: with fewer on the bill at that
+ * price, they can be other goods, still to come, while these are on a line at a
+ * new price. As many as came at that price; where every price on the bill is
+ * one of the receipt's (the key has it then), as many as went back.
+ */
+async function cameAt(
+  fyo: Fyo,
+  o: Open,
+  of: Open[]
+): Promise<{ price: number | null; least: number }> {
+  const [item, batch, known] = o.key.split('\u0000');
+  if (known !== undefined)
+    return {
+      price: Number(known),
+      least: total(of.filter((x) => x.key === o.key)),
+    };
+  const linesOf = async (name: string) => {
+    const doc = await fyo.doc.getDoc(PurchaseReceipt, name);
+    return ((doc.items ?? []) as Row[])
+      .filter((l) => goodsOf(l) === `${item}\u0000${batch}`)
+      .map((l) => ({
+        rate: (l.rate as unknown as Money).float,
+        units: unitsOf(l),
+      }));
+  };
+  const came = await linesOf(String(o.paper.returnAgainst));
+  const [back] = await linesOf(o.paper.name);
+  // Its own goods return can have been given another price by hand.
+  const isOne = new Set(came.map((l) => l.rate)).size === 1;
+  const price = (isOne ? came[0] : back)?.rate ?? null;
+  return { price, least: total(came.filter((l) => l.rate === price)) };
 }
 
 /** What each document left on `account`, without its sign. */

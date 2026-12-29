@@ -10431,6 +10431,9 @@ export default language({
       '{back} ({party}): {goods}. Dostawca jest Ci winien {amount} za ten towar, a księgi tego nie pokazują.',
     'close.withoutNote.laterNote':
       'Faktura korygująca {note} z {date}, po tym okresie, dotyczy tego towaru: nie wprowadzaj jej drugi raz.',
+    'close.withoutNote.about': 'około {amount}',
+    'close.withoutNote.average':
+      'Faktura ma ten towar w kilku cenach lub z różnymi rabatami, więc ta kwota jest średnią. Kieruj się fakturą korygującą dostawcy. Dopóki jej nie ma, weź cenę z pozycji faktury dla zwróconego towaru, razem z jej VAT. Nie masz pewności, która to pozycja? Zapytaj dostawcę.',
     'close.withoutNote.ifOn':
       '{item}: dotyczy to tylko sytuacji, gdy faktura dostawcy do {bill} obejmuje ten towar. Najpierw przeczytaj pytanie o {bill} powyżej.',
     'close.withoutNote.ask':
