@@ -60,7 +60,18 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
     cores?: number,
     mem?: number
   ) => { n: number; why: string };
-  shardNodeOptions: (n: number, mem?: number, given?: string) => string;
+  namedCount: (
+    fileCount: number,
+    cores?: number,
+    mem?: number,
+    platform?: string
+  ) => { n: number; why: string };
+  shardNodeOptions: (
+    n: number,
+    mem?: number,
+    given?: string,
+    share?: boolean
+  ) => string;
   groupCount: (asked: number, n: number, fileCount: number) => number;
   atMost: <T, R>(
     n: number,
@@ -158,6 +169,47 @@ test('tools r193: the shard count by files as well as memory; each shard’s hea
       '--max-old-space-size=1234',
     ],
     'at least 1.5 GB, else the shard’s share; a given ceiling is kept'
+  );
+  t.end();
+});
+
+test('several named files: as many processes as cores, files and memory allow', (t) => {
+  const n = (files: number, cores: number, gb: number, platform = 'linux') =>
+    shards.namedCount(files, cores, gb * GB, platform).n;
+  t.deepEqual(
+    [n(1, 16, 31.4), n(3, 16, 31.4), n(60, 16, 31.4), n(600, 16, 31.4)],
+    [1, 3, 12, 12],
+    'a farm machine of 8 cores: never more than files, 2.5 GB each'
+  );
+  t.deepEqual(
+    [n(60, 4, 7.8), n(62, 2, 3.9), n(60, 2, 1)],
+    [3, 1, 1],
+    'of 2 cores three; of 1 core one, where two were killed for memory'
+  );
+  t.deepEqual(
+    [n(60, 10, 40, 'darwin'), n(60, 3, 3.9, 'darwin'), n(2, 10, 40, 'darwin')],
+    [4, 1, 2],
+    'on a Mac at most four, as the full run'
+  );
+  const o = shards.shardNodeOptions;
+  t.deepEqual(
+    [
+      o(3, 7.8 * GB, '--max-old-space-size=6500', true),
+      o(3, 7.8 * GB, '--foo --max-old-space-size=6500 --bar', true),
+      o(3, 7.8 * GB, '--max-old-space-size=1234', true),
+      o(1, 7.8 * GB, '--max-old-space-size=6500', true),
+      o(3, 7.8 * GB, '--max-old-space-size=6500'),
+      o(3, 7.8 * GB, '', true),
+    ],
+    [
+      '--max-old-space-size=2662',
+      '--foo --max-old-space-size=2662 --bar',
+      '--max-old-space-size=1234',
+      '--max-old-space-size=6500',
+      '--max-old-space-size=6500',
+      '--max-old-space-size=2662',
+    ],
+    'a ceiling given for one process is lowered to the share of each, if nobody asked for so many'
   );
   t.end();
 });
@@ -361,6 +413,37 @@ test('test.sh --shards 2, all passing: push-gated reads the joined summary as a 
     "push-gated's checks: a passing line, no failures, no SKIP"
   );
   t.ok(/^\s*total:\s+2$/m.test(out.stdout), 'total: 2, from both shards');
+  t.end();
+});
+
+test('test.sh with three named files: one summary, however many processes; PACIOLI_TEST_SHARDS=1 is one', (t) => {
+  const files = ['first', 'second', 'third'].map((k) =>
+    spec(
+      `named${k}.spec.cjs`,
+      `test('the ${k} file', (t) => { t.${
+        k === 'second' ? "equal(1, 2, 'planted')" : "ok(true, 'fine')"
+      }; t.end(); });`
+    )
+  );
+  const facts = (out: ReturnType<typeof testSh>) => [
+    out.status === 0,
+    /^\s*total:\s+(\d+)$/m.exec(out.stdout)?.[1],
+    /^\s*passing:\s+(\d+)$/m.exec(out.stdout)?.[1],
+    /^\s*failing:\s+(\d+)$/m.exec(out.stdout)?.[1],
+    out.stdout.includes('planted'),
+  ];
+  const own = testSh(files);
+  const one = testSh(files, undefined, { PACIOLI_TEST_SHARDS: '1' });
+  t.deepEqual(facts(own), [false, '3', '2', '1', true], 'by the rule');
+  t.deepEqual(facts(one), facts(own), 'the same in one process');
+  t.notOk(/shards \(/.test(one.stderr), 'asked for one: no shards');
+  t.comment(/\d+ shards \(.*/.exec(own.stderr)?.[0] ?? 'one process here');
+  const single = testSh([files[0]]);
+  t.deepEqual(
+    [single.status, /shards \(/.test(single.stderr)],
+    [0, false],
+    'one file: one process'
+  );
   t.end();
 });
 
