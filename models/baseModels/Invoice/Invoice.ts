@@ -3735,6 +3735,7 @@ export abstract class Invoice extends Transactional {
       project: dimensionOf(d.project),
       tax: dimensionOf(d.tax),
       discount: lineDiscountOf(d),
+      batch: dimensionOf(d.batch),
       // Issue 386: as getReturnableByLine: a return that took the rest of a
       // line's discount is that line's, not another's of the same item.
       unit: this.minorUnit,
@@ -5017,40 +5018,23 @@ export abstract class Invoice extends Transactional {
           });
           continue;
         }
-        if (item.batch) {
-          const returnData = totalQtyOfReturnedItems[item.item as string];
-          if (typeof returnData === 'object' && returnData?.batches) {
-            returnDocItems = docItems.map((docItem: DocValueMap) => {
-              const its = returnData?.batches![docItem.batch as string] ?? 0;
-              const qty = its > NOTHING_LEFT ? -its : 0;
-              const transferQty =
-                qty / ((docItem.unitConversionFactor as number) || 1);
-              return {
-                ...docItem,
-                name: undefined,
-                quantity: qty,
-                transferQuantity: transferQty,
-              };
-            });
-          }
-        } else {
-          // Pacioli (Spike 03 / WP1.3, finding 2): upstream gave every line
-          // the item's total returnable quantity, so an item on two lines was
-          // returned twice. Each line now gets what is left of its own
-          // quantity (getReturnableQuantities).
-          const returnable = await this.getReturnableQuantities(docItems);
-          returnDocItems = docItems.map((docItem: DocValueMap, i: number) => {
-            const quantity = -returnable[i];
-            const factor = (docItem.unitConversionFactor as number) || 1;
-            return {
-              ...docItem,
-              name: undefined,
-              quantity,
-              qty: quantity / factor,
-              transferQuantity: quantity / factor,
-            };
-          });
-        }
+        // Pacioli (Spike 03 / WP1.3, finding 2): upstream gave every line
+        // the item's total returnable quantity, so an item on two lines was
+        // returned twice. Each line now gets what is left of its own
+        // quantity (getReturnableQuantities). Issue 457: also goods in a batch;
+        // the first line's batches said how much of every line was left.
+        const returnable = await this.getReturnableQuantities(docItems);
+        returnDocItems = docItems.map((docItem: DocValueMap, i: number) => {
+          const quantity = -returnable[i];
+          const factor = (docItem.unitConversionFactor as number) || 1;
+          return {
+            ...docItem,
+            name: undefined,
+            quantity,
+            qty: quantity / factor,
+            transferQuantity: quantity / factor,
+          };
+        });
 
         for (const row of returnDocItems) {
           row.itemDiscountedTotal = await this.getItemsDiscountedTotal(
@@ -6759,6 +6743,8 @@ interface AllocLine {
   tax: string | null;
   /** #173: the line's own discount, as stored, or null (lineDiscountOf). */
   discount: LineDiscount | null;
+  /** Issue 457: the batch its goods are of, or null. */
+  batch: string | null;
   /** Issue 192: the currency's minor unit, what one amount rounds by. */
   unit?: Money;
 }
@@ -7030,6 +7016,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     project: dimensionOf(row.project),
     tax: dimensionOf(row.tax),
     discount: lineDiscountOf(row),
+    batch: dimensionOf(row.batch),
     unit: invoice.minorUnit,
   }));
 }
@@ -7104,7 +7091,8 @@ function allocateReturnLines(
     sameRate: boolean,
     sameDimensions: boolean,
     sameTax: boolean,
-    sameDisc: boolean
+    sameDisc: boolean,
+    sameBatch: boolean
   ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
@@ -7129,6 +7117,10 @@ function allocateReturnLines(
         }
 
         if (sameTax && line.tax !== ret.tax) {
+          return;
+        }
+
+        if (sameBatch && line.batch !== ret.batch) {
           return;
         }
 
@@ -7169,11 +7161,14 @@ function allocateReturnLines(
   // discount, so one item on a line without a discount and a line at 10% off
   // returns each line's own units (the note completing the sale was not
   // exact).
+  // Issue 457: last, of lines alike in all of that, the one with the return
+  // line's own batch, so a note names the batch whose goods went back.
+  const inBatches = state.lines.some((line) => line.batch);
   const step = (sameRate: boolean, sameDimensions: boolean) => {
-    pass(sameRate, sameDimensions, true, true);
-    pass(sameRate, sameDimensions, true, false);
-    pass(sameRate, sameDimensions, false, true);
-    pass(sameRate, sameDimensions, false, false);
+    for (const sameTax of [true, false])
+      for (const sameDisc of [true, false])
+        for (const sameBatch of inBatches ? [true, false] : [false])
+          pass(sameRate, sameDimensions, sameTax, sameDisc, sameBatch);
   };
   step(true, true);
   if (!strict) {

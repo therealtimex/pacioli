@@ -212,12 +212,13 @@ async function remainingByLine(invoice: Doc, opts: { includeDrafts: boolean; exc
  */
 const shownQuantity = (q: number) => Math.max(Number(q.toFixed(6)), 0);
 
-/** A line's cost centre or project: '' and null are none. */
+/** A line's cost centre, project or batch: '' and null are none. */
 const dim = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
-/** "line 2 (cost centre North, project P1)": which line, by its dimensions. */
+/** "line 2 (batch L1, cost centre North, project P1)": which line it is. */
 function lineWithDimensions(row: Doc, index: number): string {
   const parts = [
+    dim(row.batch) && `batch ${String(row.batch)}`,
     dim(row.costCenter) && `cost centre ${String(row.costCenter)}`,
     dim(row.project) && `project ${String(row.project)}`,
   ].filter(Boolean);
@@ -583,7 +584,13 @@ async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[])
   const invoiceRows = (invoice.items as Doc[]) ?? [];
   const sameLine = (r: Doc, k: number) => {
     const line = invoiceRows[indexes[k]];
-    return !!line && r.item === line.item && dim(r.costCenter) === dim(line.costCenter) && dim(r.project) === dim(line.project);
+    return (
+      !!line &&
+      r.item === line.item &&
+      dim(r.costCenter) === dim(line.costCenter) &&
+      dim(r.project) === dim(line.project) &&
+      dim(r.batch) === dim(line.batch)
+    );
   };
   if (rows.length !== indexes.length || rows.some((r, k) => !sameLine(r, k))) {
     throw coreChanged(

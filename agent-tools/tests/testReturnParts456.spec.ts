@@ -151,6 +151,38 @@ test('456: the rest of a line, after parts of the same goods', async (t) => {
   t.end();
 });
 
+test('456: the same goods at one price on three lines, back in parts', async (t) => {
+  // What is left of the first line, 1.7e-17, is no unit for the next return.
+  const SI = 'SalesInvoice';
+  const c = await company();
+  const sale = await c.post(
+    SI,
+    [0.15, 1.3, 0.11].map((quantity) => ({
+      ...{ item: 'Dịch vụ A', quantity, rate: 436000 },
+    }))
+  );
+  for (const quantity of [0.05, 0.38, 1, 0.02, null]) {
+    const note = await (await c.get(SI, sale)).getReturnDoc();
+    if (quantity !== null) {
+      const at = note.items.findIndex((l: Any) => -l.quantity >= quantity);
+      for (let i = note.items.length - 1; i >= 0; i--)
+        if (i !== at) await note.remove('items', i);
+      await note.items[0].set('quantity', -quantity);
+    }
+    await note.set({ returnReason: 'Trả lại', date: day('2026-11-05') });
+    await note.sync();
+    await note.submit();
+    const right = (quantity ?? 0.11) * 436000 * 1.1;
+    t.ok(
+      Math.abs(note.grandTotal.float + right) <= 1,
+      `${quantity ?? 'the rest'} gives back ${note.grandTotal.float}`
+    );
+  }
+  t.equal(await c.owed('131'), 0, 'nothing is owed in the end');
+  await closeAll();
+  t.end();
+});
+
 test('456: goods in batches, one batch back in parts', async (t) => {
   const SI = 'SalesInvoice';
   const c = await company();
