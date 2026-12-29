@@ -98,6 +98,12 @@ export class Total {
   }
 }
 
+/**
+ * Up to this much left of a quantity is nothing: 0.8 less 0.1 and 0.7 is
+ * -1.1e-16 in floating point.
+ */
+export const NOTHING_LEFT = 1e-9;
+
 /** A quantity as text for pesa, which refuses the exponent form (2.2e-16). */
 export const quantityText = (n: number): string => {
   const text = String(n);

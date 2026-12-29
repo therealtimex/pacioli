@@ -896,6 +896,142 @@ const notesOf = async (sale: string) =>
     })) as Any[]
   ).map((r) => r.name as string);
 
+/** Two goods in stock, 10 of each; their names. */
+async function stocked() {
+  const [like] = (await fyo.db.getAllRaw('Item', {
+    fields: ['incomeAccount'],
+    filters: { name: 'Hai A' },
+  })) as Any[];
+  const [{ name: location }] = (await fyo.db.getAllRaw('Location', {
+    fields: ['name'],
+    limit: 1,
+  })) as Any[];
+  const names = ['Kho A', 'Kho B'];
+  const receipt = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: CUSTOMER,
+    date: daysAgo(5),
+  }) as Any;
+  for (const name of names) {
+    await fyo.doc
+      .getNewDoc('Item', {
+        ...{ name, rate: fyo.pesa(C.rate), for: 'Both', trackItem: true },
+        incomeAccount: like.incomeAccount,
+      })
+      .sync();
+    await receipt.append('items', {
+      ...{ item: name, location, quantity: 10, rate: fyo.pesa(C.rate / 3) },
+    });
+  }
+  await receipt.sync();
+  await postAgent([receipt]);
+  return { names, location: location as string };
+}
+
+/** What the stock ledger has of `item`. */
+const inStock = async (item: string) =>
+  cents(
+    (
+      (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['quantity'],
+        filters: { item },
+      })) as Any[]
+    ).reduce((sum, r) => sum + Number(r.quantity), 0)
+  );
+
+/**
+ * Issue 456: 0.8 of a line back in two parts, both posted, leaves -1.1e-16 of
+ * it. The next return of the sale ended in an error of the money type.
+ */
+async function byWeight(t: tape.Test) {
+  const wholes = (await fyo.db.getAllRaw('UOM', {
+    fields: ['name'],
+    filters: { isWhole: true },
+  })) as Any[];
+  const setWhole = async (isWhole: boolean) => {
+    for (const { name } of wholes)
+      await (await fyo.doc.getDoc('UOM', name)).setAndSync({ isWhole });
+  };
+  await setWhole(false);
+  const goods = await stocked();
+  for (const [what, [a, b]] of [
+    ['services', ['Hai A', 'Hai B']],
+    ['goods', goods.names],
+  ] as const) {
+    const sale = await sell([
+      [a, 0.8, 0],
+      [b, 2, 0],
+    ]);
+    if (what === 'goods') {
+      const shipment = fyo.doc.getNewDoc('Shipment', {
+        party: CUSTOMER,
+        date: daysAgo(4),
+        backReference: sale.name,
+      }) as Any;
+      for (const [item, quantity] of [
+        [a, 0.8],
+        [b, 2],
+      ] as const)
+        await shipment.append('items', {
+          ...{ item, quantity, location: goods.location },
+          rate: fyo.pesa(C.rate),
+        });
+      await shipment.sync();
+      await postAgent([shipment]);
+    }
+    // The two parts in one session, the other item in the next, in cash.
+    for (const returns of [
+      [
+        [a, 0.1],
+        [a, 0.7],
+      ],
+      [[b, 1]],
+    ] as [string, number][][]) {
+      const session = await open();
+      let paid = 0;
+      const notes: string[] = [];
+      for (const line of returns) {
+        const note = await giveBack(session, sale.name, [line]);
+        notes.push(note);
+        paid += (await read(note)).cash;
+      }
+      const said = `${what}, ${returns.map((r) => r[1]).join(' and ')} back`;
+      const end = await closeAndPost(session, cents(opening() - paid));
+      t.equal(end.step, 'done', `${said}: the session posts`);
+      for (const note of notes) {
+        const { total, cash, posted } = await read(note);
+        t.ok(posted && total > 0 && total === cash, `${said}: paid in cash`);
+      }
+    }
+    if (what === 'goods')
+      t.deepEqual(
+        [await inStock(a), await inStock(b)],
+        [10, 9],
+        'the goods are back in stock'
+      );
+    // The rest of the other item, by the agent.
+    const before = await open131(sale);
+    const { name } = await write('create_draft_credit_note', {
+      ...{ invoiceType: 'SalesInvoice', invoice: sale.name },
+      ...{ date: toCalendarDate(new Date()), returnReason: 'Sent back' },
+      lines: [{ item: b, quantity: 1 }],
+    });
+    const note = (await fyo.doc.getDoc('SalesInvoice', name)) as Any;
+    t.deepEqual(
+      note.items.map((r: Any) => [r.item, r.quantity]),
+      [[b, -1]],
+      `${what}: one line, none of almost nothing`
+    );
+    await postAgent([note]);
+    t.equal(
+      cents((await open131(sale)) - before),
+      0 - cents(Math.abs(note.grandTotal.float)),
+      `${what}: the note is owed to the customer`
+    );
+  }
+  await setWhole(true);
+  t.end();
+}
+
 for (const [country, setup] of [
   ['Vietnam', setupVietnam],
   ['United States', setupUnitedStates],
@@ -934,6 +1070,7 @@ for (const [country, setup] of [
     `${country}: issue 254: the discount account removed before the close, and while its batch waits`,
     discountAccountRemoved
   );
+  test(`${country}: issue 456: goods by weight, back in parts`, byWeight);
 }
 
 test('close', async (t) => {
