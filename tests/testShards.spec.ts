@@ -52,6 +52,8 @@ const shards = require(path.join(ROOT, 'scripts', 'testShards.js')) as {
       signal: string | null;
       tap: string;
       at?: { step: string; file: string } | null;
+      stopped?: string;
+      began?: boolean;
     }[]
   ) => { text: string; failed: number; crashed: number };
   shardCount: (
@@ -563,6 +565,132 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     t.ok(await until(() => !shardPids.some(lives), 5000), 'no shard goes on');
     for (const pid of shardPids.filter(lives)) process.kill(pid, 'SIGKILL');
   });
+
+// 518a791c, 29 Dec 2026: a stopped run said nothing of what it had done.
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  test(`a run stopped by ${signal} shows its results, and names the file that hangs`, async (t) => {
+    const mark = path.join(dir, `hangs-${signal}`);
+    const fine = spec(
+      `stop-${signal}-fine.spec.cjs`,
+      `test('ends well', (t) => { t.ok(true, 'a result of the shard that ended'); t.end(); });`
+    );
+    const hangs = spec(
+      `stop-${signal}-hangs.spec.cjs`,
+      `test('goes on for ever', (t) => {
+  t.ok(true, 'a result before it hangs');
+  t.equal(1, 2, 'a failure before it hangs');
+  require('fs').writeFileSync(${JSON.stringify(mark)}, 'x');
+  setInterval(() => {}, 1000);
+});`
+    );
+    // And a spec of the repo, whose process never ends.
+    const real = 'tests/testArabicLocaleFormatting.spec.ts';
+    const realMark = path.join(dir, `hangs-real-${signal}`);
+    const keep = path.join(dir, `keep-${signal}.cjs`);
+    fs.writeFileSync(
+      keep,
+      `const fs = require('fs');
+const at = process.env.PACIOLI_TEST_AT;
+const write = fs.writeFileSync;
+if (at)
+  fs.writeFileSync = function (file, text, ...more) {
+    write.call(this, file, text, ...more);
+    if (file === at && JSON.parse(text).step === 'testing') {
+      setInterval(() => {}, 1000);
+      write.call(this, ${JSON.stringify(realMark)}, 'x');
+    }
+  };
+`
+    );
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_OPTIONS: `--require ${keep}`,
+    };
+    delete env.PACIOLI_TEST_TIMES;
+    const run = spawn(
+      'sh',
+      [
+        path.join(ROOT, 'scripts', 'test.sh'),
+        '--shards',
+        '3',
+        fine,
+        hangs,
+        real,
+      ],
+      { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let said = '';
+    for (const from of [run.stdout, run.stderr])
+      from.on(
+        'data',
+        (b) => (said += String(b).replace(/\u001b\[[0-9;]*m/g, ''))
+      );
+    const ended = new Promise((resolve) => run.on('close', resolve));
+    const ready = () =>
+      fs.existsSync(mark) &&
+      fs.existsSync(realMark) &&
+      /shard \d finished/.test(said);
+    for (const end = Date.now() + 90000; !ready() && Date.now() < end; )
+      await new Promise((r) => setTimeout(r, 100));
+    t.ok(ready(), 'one shard has ended, two hang');
+    run.kill(signal);
+    t.equal(await ended, 130, 'the run ends with 130');
+    for (const what of [
+      'a result of the shard that ended',
+      'a result before it hangs',
+      'a failure before it hangs',
+    ])
+      t.ok(said.includes(what), `shown: ${what}`);
+    const where = `stopped (${signal}) while testing ${real} (file 1 of 1)`;
+    t.ok(said.includes(where), where);
+    t.equal(
+      (said.match(/✖ shard \d stopped/g) ?? []).length,
+      4,
+      'both that hang are failures, in the results and in the list at the end'
+    );
+    t.ok(
+      /^\s*failing:\s+3$/m.test(said),
+      'counted as failed: the failure, and the two that were stopped'
+    );
+    t.equal(pushGated(said), 'suite has failures', 'never a green suite');
+  });
+
+test('the joined TAP of a stopped run: every shard is in it, also one that had not begun', (t) => {
+  const green =
+    'TAP version 13\n# one\nok 1 fine\n\n1..1\n# tests 1\n# pass  1\n\n# ok\n';
+  const j = shards.joinTap([
+    { index: 0, shard: { files: ['one'] }, code: 0, signal: null, tap: green },
+    {
+      index: 1,
+      shard: { files: ['two', 'three'] },
+      code: null,
+      signal: null,
+      stopped: 'SIGTERM',
+      began: true,
+      tap: 'TAP version 13\n# two\nok 1 so far\n',
+      at: { step: 'testing', file: 'three' },
+    },
+    {
+      index: 2,
+      shard: { files: ['four'] },
+      code: null,
+      signal: null,
+      stopped: 'SIGTERM',
+      began: false,
+      tap: '',
+    },
+  ]);
+  t.deepEqual([j.failed, j.crashed], [2, 0], 'two failing, no crash');
+  for (const line of [
+    'ok 1 fine',
+    'ok 2 so far',
+    'not ok 3 shard 2 stopped (SIGTERM) while testing three (file 2 of 2)',
+    'not ok 4 shard 3 had not begun when the run was stopped (SIGTERM)',
+    '1..4',
+  ])
+    t.ok(j.text.split('\n').includes(line), line);
+  t.end();
+});
 
 test('test.sh --shards 2: a shard whose process is killed fails the run', (t) => {
   const ok = spec(

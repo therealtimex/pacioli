@@ -23,6 +23,9 @@
  *   failing test, or no closing plan) is a failing test of its own,
  *   `shard N crashed`, naming the file it was in and all of its files; the
  *   run exits non-zero.
+ * - **A run that is stopped** (Ctrl-C, SIGTERM) says what it did until then:
+ *   the results of every shard, and for one that hadn't ended a failing test,
+ *   `shard N stopped`, naming the file it was in (`stopAll`).
  * - Each shard's time and peak memory (its process tree's resident memory,
  *   sampled every 2 s) are printed after the run, on stderr.
  *
@@ -34,7 +37,7 @@
  * measures it).
  */
 'use strict';
-const { spawn, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -284,7 +287,10 @@ function partFiles(files, part, times) {
 /* Running                                                             */
 /* ------------------------------------------------------------------ */
 
-const children = new Set();
+/** The shards that run now, by index: what `stopAll` needs of them. */
+const running = new Map();
+/** The run, for `stopAll`: its shards, and the results of those that ended. */
+const run = { shards: [], ended: [], joined: false };
 
 /** The resident memory of a process and everything under it, in bytes. */
 function treeRss(rootPid) {
@@ -333,6 +339,15 @@ function whereOf({ at, shard }) {
   }`;
 }
 
+/** A shard of a stopped run, in words. */
+function stoppedWords(r) {
+  return r.began
+    ? `shard ${r.index + 1} stopped (${r.stopped}) ${whereOf(r)}`
+    : `shard ${r.index + 1} had not begun when the run was stopped (${
+        r.stopped
+      })`;
+}
+
 function runShard(index, shard, timesFile, nodeOptions) {
   return new Promise((resolve) => {
     const pty = fs.mkdtempSync(
@@ -357,8 +372,9 @@ function runShard(index, shard, timesFile, nodeOptions) {
       ],
       { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
     );
-    children.add(child);
     const out = [];
+    const atFile = path.join(pty, 'at.json');
+    running.set(index, { child, out, atFile });
     child.stdout.on('data', (b) => out.push(b));
     // stderr as it comes, each line named by its shard.
     let partial = '';
@@ -375,9 +391,9 @@ function runShard(index, shard, timesFile, nodeOptions) {
     }, 2000);
     child.on('close', (code, signal) => {
       clearInterval(sampler);
-      children.delete(child);
+      running.delete(index);
       if (partial) process.stderr.write(`[shard ${index + 1}] ${partial}\n`);
-      const at = readAt(path.join(pty, 'at.json'));
+      const at = readAt(atFile);
       fs.rmSync(pty, { recursive: true, force: true });
       const seconds = (Date.now() - started) / 1000;
       log(
@@ -385,7 +401,7 @@ function runShard(index, shard, timesFile, nodeOptions) {
           signal ? `signal ${signal}` : `exit ${code}`
         }) in ${seconds.toFixed(0)} s`
       );
-      resolve({
+      const result = {
         index,
         shard,
         code,
@@ -394,7 +410,9 @@ function runShard(index, shard, timesFile, nodeOptions) {
         seconds,
         peak,
         at,
-      });
+      };
+      run.ended.push(result);
+      resolve(result);
     });
   });
 }
@@ -439,6 +457,20 @@ function joinTap(results) {
     }
     // A shard that died inside a failure's block: close it.
     if (inYaml) lines.push('  ...');
+    // The run was stopped before this shard ended, or began.
+    if (r.stopped) {
+      n += 1;
+      failed += 1;
+      lines.push(`# shard ${r.index + 1} stopped`);
+      lines.push(`not ok ${n} ${stoppedWords(r)}`);
+      lines.push('  ---');
+      lines.push('    operator: stop');
+      lines.push('    expected: 0');
+      lines.push(`    actual:   ${r.stopped}`);
+      lines.push(`    at: shard ${r.index + 1} (${r.shard.files.join(', ')})`);
+      lines.push('  ...');
+      continue;
+    }
     // A shard ended by a signal, or one that failed with no failing test
     // to show for it, or never closed its plan (tape prints it last), even
     // after a failing test (verifier-2 r103 S3-1): it crashed.
@@ -511,26 +543,62 @@ function readRunTimes(file) {
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * Every shard of a stopped run, in order: as it ended, or with what it wrote
+ * until now and the file it was in.
+ */
+function resultsAtStop(signal) {
+  const ended = new Map(run.ended.map((r) => [r.index, r]));
+  return run.shards.map((shard, index) => {
+    if (ended.has(index)) return ended.get(index);
+    const now = running.get(index);
+    return {
+      index,
+      shard,
+      code: null,
+      signal: null,
+      stopped: signal,
+      began: !!now,
+      tap: now ? Buffer.concat(now.out).toString('utf8') : '',
+      at: now ? readAt(now.atFile) : null,
+    };
+  });
+}
+
+/** Ctrl-C or a time limit: ends the shards, and says what they did. */
 function stopAll(signal) {
-  for (const c of children) {
+  const results = run.joined ? [] : resultsAtStop(signal);
+  for (const { child } of running.values()) {
     try {
-      process.kill(-c.pid, 'SIGTERM');
+      process.kill(-child.pid, 'SIGTERM');
     } catch {
       // gone already
     }
   }
   log(`stopped by ${signal}: the shards are killed`);
+  // First in short, as whoever stops a run may not wait long.
+  const stopped = results.filter((r) => r.stopped);
+  for (const r of stopped) log(stoppedWords(r));
+  if (stopped.length) {
+    const { text } = joinTap(results);
+    const spec = spawnSync('./node_modules/.bin/tap-spec', [], {
+      cwd: ROOT,
+      input: text,
+      stdio: ['pipe', 'inherit', 'inherit'],
+    });
+    if (spec.error) fs.writeSync(1, text);
+  }
   process.exit(130);
 }
 
-/** `run` for each item, at most `n` at once, in order; the results in order. */
-async function atMost(n, items, run) {
+/** `work` for each item, at most `n` at once, in order; the results in order. */
+async function atMost(n, items, work) {
   const results = [];
   let next = 0;
   const slot = async () => {
     while (next < items.length) {
       const i = next++;
-      results[i] = await run(items[i], i);
+      results[i] = await work(items[i], i);
     }
   };
   await Promise.all(Array.from({ length: n }, slot));
@@ -568,6 +636,7 @@ async function main() {
     known
   );
   const atOnce = Math.min(n, shards.length);
+  run.shards = shards;
   const nodeOptions = shardNodeOptions(
     atOnce,
     availableMemory(),
@@ -593,6 +662,7 @@ async function main() {
   const results = await atMost(atOnce, shards, (s, i) =>
     runShard(i, s, timesFile, nodeOptions)
   );
+  run.joined = true;
   const joined = joinTap(results);
   // The files this run was given (a spec may run tape on fixtures of its own).
   const given = new Set(files);
