@@ -67,7 +67,7 @@ export const VAT_WAITS_BEFORE = '0.4.77';
 /** And by this (issue 435): unpaid VAT takes nothing off [22]. */
 export const VAT_UNPAID_RULES = 'vatUnpaidCarried';
 /** The last version where it did. Only named to the owner. */
-export const VAT_UNPAID_BEFORE = '0.4.80';
+export const VAT_UNPAID_BEFORE = '0.4.81';
 
 export const EARLIER_PERIOD_CHANGED = 'EARLIER_PERIOD_CHANGED';
 export const EARLIER_PERIOD_CHANGED_WORDS =
