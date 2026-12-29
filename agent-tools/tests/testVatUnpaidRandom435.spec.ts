@@ -201,7 +201,13 @@ async function book(t: test.Test, seed: number, count: Record<string, number>) {
           q.next <= updated &&
           right[k] > inBooks[k]
       );
-    if (r.added) {
+    // Recorded as it should be: the whole credit, and nothing is said of it.
+    const isRight = record?.i === i && record.as;
+    if (isRight && r.added) wrong.push(`${p.key}: filed right, and named`);
+    if (isRight && !r.low && v !== inBooks[i] && habit !== 'refund') {
+      add('filed right');
+      if (v !== right[i]) wrong.push(`${p.key}: filed right, not right`);
+    } else if (r.added) {
       add('added');
       if (v !== right[i]) wrong.push(`${p.key}: added, not right`);
       if (shownLow) wrong.push(`${p.key}: added over a low one`);

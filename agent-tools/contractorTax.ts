@@ -221,6 +221,11 @@ export interface ContractorVat {
    * neither how `parts` shares them.
    */
   withoutPayments: (day: string) => Units;
+  /**
+   * Issue 435: before a day, a journal entry put tax on the account that is
+   * on no list, such as what was owed from before the books.
+   */
+  entriesOwe: (day: string) => boolean;
   /** The entries that don't count as they are named, up to the last day. */
   parts: TaxParts;
   /** The books have VAT of theirs, also after the last day that is read. */
@@ -389,6 +394,18 @@ export async function contractorVat(
       sum(theirs, day) + sum(parts.own, day) - sum(parts.theirs, day),
     ownBillsBefore: (day) => sum(ownBills, day),
     withoutPayments: (day) => sum(unpaid, day),
+    entriesOwe: (day) => {
+      const owed = new Map<string, Units>();
+      const add = (key: string, n: Units) =>
+        owed.set(key, (owed.get(key) ?? ZERO) + n);
+      for (const { doc, kind } of read)
+        if (doc.date < day && doc.schemaName === 'JournalEntry')
+          if (kind !== 'theirs') add(keyOf(doc.schemaName, doc.name), doc.out);
+      // What it moves from where a sale's VAT waited is the sale's.
+      for (const r of held)
+        if (r.date < day) add(keyOf(r.schemaName, r.name), -u(r.amount));
+      return [...owed.values()].some((n) => n > ZERO);
+    },
     parts,
     any,
   };

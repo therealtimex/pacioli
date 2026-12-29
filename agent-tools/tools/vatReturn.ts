@@ -2004,6 +2004,7 @@ export const getVatReturnTool: ReadTool & {
       unpaid22 > ZERO &&
       !readOf(ctx).unpaidIsNamed &&
       !customs &&
+      !theirVat?.entriesOwe(p.fromDate) &&
       !(
         p.fromDate <
           ((await shownBeforeUntil(

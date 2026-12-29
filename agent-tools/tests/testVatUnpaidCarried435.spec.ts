@@ -112,6 +112,16 @@ test('what the books can’t prove stays as it was, and is named', async (t) => 
     await c.entry('2026-10-01', rows);
     t.deepEqual(await shown(c), want, what);
   }
+  // Owed in a month that ended in credit: 600 less October's 500 is 100 to
+  // carry on, and the books have 100 to pay then. So 1,000 is right, not 900.
+  const credit = await start();
+  await credit.bill('2026-09-05', 600);
+  await credit.entry('2026-09-01', [
+    ['4111', 200],
+    ['33311', -200],
+  ]);
+  await autumn(credit);
+  t.deepEqual(await shown(credit), [800, ['low', 100]], 'owed, then a credit');
   // Moved to cost in October, which ended in credit: the books say 150 to pay.
   const cost = await start();
   await cost.bill('2026-10-05', 100);
