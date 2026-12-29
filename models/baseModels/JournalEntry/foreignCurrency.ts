@@ -1570,7 +1570,7 @@ export interface LeftOutInvoice extends OldPaidInvoice {
 
 /**
  * One that no rates have counted by what is really open: before v0.4.78 they
- * took all of it for open, and v0.4.78 and v0.4.79 left it out. A person reads
+ * took all of it for open, and v0.4.78 to v0.4.81 left it out. A person reads
  * it before the yes, apart from the invoices that always had a line.
  */
 export interface FirstInRates extends OldPaidInvoice {

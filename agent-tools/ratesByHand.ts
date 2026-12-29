@@ -1,5 +1,5 @@
 /**
- * Issue 432: v0.4.78 and v0.4.79 left invoices with a payment from Frappe Books
+ * Issue 432: v0.4.78 to v0.4.81 left invoices with a payment from Frappe Books
  * out of year-end rates, so an accountant may have booked their gain or loss by
  * hand. Rates that name such an invoice for the first time would count it
  * twice. This finds the entries that can be one, for a person to look at: a
