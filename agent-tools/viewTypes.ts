@@ -1052,6 +1052,91 @@ export interface OverruledView {
   words?: string;
 }
 
+/** Issue 268: an approval that a person withdrew before it posted. */
+export interface WithdrawnView {
+  /** The recorded act; null: known from the note beside the file alone. */
+  number: string | null;
+  by: string;
+  at: string | null;
+  reason: string;
+  /** `owner`: the owner stopped somebody else's. */
+  scope: 'own' | 'owner';
+  documents: {
+    schemaName: string;
+    name: string;
+    /** Of a payment that goes out: what the person said of its money. */
+    money?: 'notSent' | 'sentOther' | 'unknown';
+    /** `wait`: the draft stays as it is; `change`: it has to change. */
+    then: 'wait' | 'change';
+  }[];
+  /** Made with it; null: nothing was asked for again. */
+  newRequest: { id: string; isBatch: boolean } | null;
+  /** Who may approve it now, beside the owner; null: the owner alone. */
+  mayDecide: string | null;
+}
+
+/** Issue 268: a request that was made after somebody withdrew the last yes. */
+export interface AfterWithdrawalView {
+  /** The approval that was withdrawn, and when that one was asked for. */
+  approval: string;
+  askedAt: string | null;
+  by: string;
+  at: string | null;
+  reason: string;
+  scope: 'own' | 'owner';
+  mayDecide: string | null;
+  /** Another draft like this one was withdrawn, not this one. */
+  as?: string;
+  /** Its money may have left already: what was said of it then, by draft. */
+  money?: { name: string; said: 'unknown' | 'sentOther' }[];
+}
+
+/**
+ * Issue 268: something else for the same customer or supplier was withdrawn
+ * lately and hasn't posted. It only informs: whether this replaces it can't be
+ * told.
+ */
+export interface WithdrawnNearbyView {
+  approval: string;
+  schemaName: string;
+  name: string;
+  party: string;
+  by: string;
+  at: string | null;
+  reason: string;
+  /** As AfterWithdrawalView's. */
+  money?: 'unknown' | 'sentOther';
+}
+
+/** Issue 268: how a document of a decided request stands now. */
+export interface WithdrawStateView {
+  schemaName: string;
+  name: string;
+  /** `done`: posted, cancelled or confirmed; `gone`: the draft is discarded. */
+  state: 'open' | 'done' | 'gone' | 'withdrawn';
+}
+
+/** Issue 268: what this reader can withdraw of it now. */
+export interface WithdrawOfferView {
+  scope: 'own' | 'owner';
+  approvedBy: string | null;
+  /** Approved with a passkey, so only a passkey withdraws it. */
+  passkey: boolean;
+  /** Its documents post together: all of them or none. */
+  together: boolean;
+  documents: (WithdrawStateView & {
+    /** The company's money goes out by it: asked about before anything else. */
+    pays?: {
+      to: string | null;
+      /** As it leaves: in the account's own currency. Null: can't be read. */
+      amounts: { amount: string; currency: string }[] | null;
+      from: string[];
+    };
+    /** Money comes in by it. */
+    receives?: true;
+  })[];
+}
+
 /** Issue 383: a document of a batch that its approval doesn't post any more. */
 export interface NotPostedView {
   schemaName: string;
@@ -1062,6 +1147,14 @@ export interface NotPostedView {
   /** As OverruledView's. */
   as?: string;
   undoes?: { schemaName: string; name: string };
+  /** Issue 268: `by` withdrew its approval; `who` may approve it, as words. */
+  withdrawn?: {
+    then: 'wait' | 'change';
+    byOwner: boolean;
+    who: string;
+    /** Waits for a decision, made with the withdrawal. */
+    newRequest: string | null;
+  };
   on?: string;
 }
 
@@ -1228,6 +1321,16 @@ export interface ApprovalView extends RulesView {
   /** Issues 328, 383: a person rejected it before, so one decides it. */
   needsPerson?: true;
   overruled?: OverruledView;
+  /** Issue 268: withdrawn by a person, the newest first. */
+  withdrawn?: WithdrawnView[];
+  /** Issue 268: asked for after a withdrawal. */
+  afterWithdrawal?: AfterWithdrawalView[];
+  /** Issue 268: others for the same party, the newest five. */
+  withdrawnNearby?: WithdrawnNearbyView[];
+  /** Issue 268: only for a reader who can withdraw it now. */
+  withdraw?: WithdrawOfferView;
+  /** Issue 268: each document of it, also where nothing can be withdrawn. */
+  withdrawStates?: WithdrawStateView[];
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
@@ -3669,6 +3772,16 @@ export interface BatchView extends RulesView {
    * 20: its approval no longer counts for them. Read live, as those below.
    */
   overruled?: ({ schemaName: string; name: string } & OverruledView)[];
+  /** Issue 268: withdrawn by a person, the newest first. */
+  withdrawn?: WithdrawnView[];
+  /** Issue 268: asked for after a withdrawal. */
+  afterWithdrawal?: AfterWithdrawalView[];
+  /** Issue 268: others for the same party, the newest five. */
+  withdrawnNearby?: WithdrawnNearbyView[];
+  /** Issue 268: only for a reader who can withdraw it now. */
+  withdraw?: WithdrawOfferView;
+  /** Issue 268: each document of it, also where nothing can be withdrawn. */
+  withdrawStates?: WithdrawStateView[];
   /** All it doesn't post for that: those, and what waits for one of them. */
   leftOut?: {
     count: number;

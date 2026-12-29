@@ -2463,6 +2463,213 @@ export default language({
     'after.cancelledOne': 'Cancelled',
     'after.next': 'Next: {what}',
     'after.caughtUp': 'You’re all caught up',
+    // Issue 268: an approval withdrawn until it has posted.
+    'status.withdrawn':
+      'Approval withdrawn',
+    'status.stopped':
+      'Posting stopped by owner',
+    'block.withdrawn':
+      'its approval was withdrawn, and only who withdrew it, or the owner, can approve it now',
+    'withdraw.mine':
+      'Withdraw my approval',
+    'withdraw.stop':
+      'Stop this from posting',
+    'withdraw.stopCancel':
+      'Stop this cancellation',
+    'withdraw.stopConfirm':
+      'Stop this from being confirmed',
+    'withdraw.limits':
+      'Pacioli then doesn’t post it with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'withdraw.limitsCancel':
+      'The document then stays as it is: nothing is cancelled with this approval.',
+    'withdraw.limitsConfirm':
+      'It is then not confirmed with this approval. What was already sent to the supplier isn’t called back.',
+    'withdraw.staysOnRecord':
+      '{who} approved it; that decision stays on record.',
+    'withdraw.needsPasskey':
+      'This was approved with a passkey, so it takes a passkey to withdraw it. Open this page on the device where you use yours.',
+    'withdraw.done':
+      'Posted already, and stays posted: {names}.',
+    'withdraw.which':
+      'Will be stopped',
+    'withdraw.together':
+      'These documents post together, so all of them are stopped.',
+    'withdraw.needDocuments':
+      'Choose at least one document.',
+    'withdraw.askPayee':
+      'Has this money already been sent, to this payee and in this amount?',
+    'withdraw.askAccount':
+      'Has this money already left {account}, in this amount?',
+    'withdraw.askEach':
+      'Has the money already been sent, to this payee and in this amount?',
+    'withdraw.answerAll':
+      'The same answer for all',
+    'withdraw.choose':
+      'Choose an answer',
+    'withdraw.needMoney':
+      'Answer this first, for each payment.',
+    'withdraw.paysTo':
+      '{name}: {amount} to {to}',
+    'withdraw.paysFrom':
+      '{name}: {amount} from {account}',
+    'withdraw.money.sent':
+      'Yes',
+    'withdraw.money.sentOther':
+      'Yes, but another amount or another payee',
+    'withdraw.money.sentOtherAccount':
+      'Yes, but another amount, or from another account',
+    'withdraw.money.notSent':
+      'No',
+    'withdraw.money.unknown':
+      'I don’t know',
+    'withdraw.sent':
+      'Then it can’t be withdrawn: the money has left, and the books have to show it. Let it post. If something else is wrong, have it cancelled after that and entered again as it was sent.',
+    'withdraw.sentAll':
+      'Then none of it can be withdrawn: these documents post together, and money of one has left. Let them post. If something else is wrong, have it cancelled after that and entered again as it was sent.',
+    'withdraw.sentStays':
+      'Sent, so it stays approved and still posts: {names}.',
+    'withdraw.then.sentOther':
+      'Will be stopped, and has to change to what was really sent: {names}.',
+    'withdraw.then.notSent':
+      'Will be stopped. Take care that it isn’t sent or paid out either: {names}.',
+    'withdraw.then.unknown':
+      'Will be stopped. Then find out whether the money was sent or paid out: {names}.',
+    'withdraw.receives':
+      'If this money has come in, the books don’t show it until this is posted.',
+    'withdraw.till':
+      'The session’s sales are missing from the books until it is posted.',
+    'withdraw.sale':
+      'If this was already given to the customer, the books don’t show it or its tax until it is posted. The tax return for its period then isn’t right either.',
+    'withdraw.bill':
+      'If the supplier did send this, what you owe and its tax aren’t right in the books until it is posted.',
+    'withdraw.goods':
+      'If these goods have already moved, your stock doesn’t show it until this is posted.',
+    'withdraw.reason':
+      'Why?',
+    'withdraw.next':
+      'What happens to the draft?',
+    'withdraw.next.wait':
+      'Let it wait as it is',
+    'withdraw.next.waitHelp':
+      'It is asked for again as it is. Only {who} can approve it.',
+    'withdraw.next.waitHelpTill':
+      'It is asked for again from the session’s page. Only {who} can approve it.',
+    'withdraw.next.change':
+      'It has to change',
+    'withdraw.next.changeHelp':
+      'It is corrected or made again first, and then asked for again. Only {who} can approve it.',
+    'withdraw.late':
+      'Too late to stop: {names} posted before this. Nothing was withdrawn.',
+    'withdraw.lateCancel':
+      'Too late to stop: {names} was cancelled before this. Nothing was withdrawn.',
+    'withdraw.lateConfirm':
+      'Too late to stop: {names} was confirmed before this. Nothing was withdrawn.',
+    'withdraw.lateNext':
+      'What is wrong can be put right on its own page.',
+    'withdraw.lateRest':
+      'The rest still counts as approved. You can stop it below; what you wrote is kept.',
+    'withdraw.kept':
+      'What you wrote: “{reason}”',
+    'withdraw.failed':
+      'Not stopped. The approval still counts, and this can still be posted. Try again.',
+    'withdraw.notKept':
+      'Your answer about the money isn’t kept',
+    'withdraw.notKeptEach':
+      'The approval for {name} was already withdrawn on another screen. The answer kept from there on whether the money had been sent: “{kept}”. Your answer: “{mine}”.',
+    'withdraw.notKeptThen':
+      'Find out which is right, for instance on the bank statement, before this is approved again or any money is sent. Tell the person who decides on it now. Otherwise the money can be sent twice, or not at all.',
+    'withdraw.unknown':
+      'No answer from Pacioli, so it isn’t known whether this was stopped. Load the page again before you rely on it.',
+    'withdraw.changed':
+      'Nothing was stopped now: it was decided on another screen meanwhile. The page shows how it stands.',
+    'withdraw.needThen':
+      'Choose what happens to the draft.',
+    'withdraw.lateGone':
+      '{names}: the draft was discarded before this.',
+    'withdraw.lateHeld':
+      'Nothing was withdrawn: this approval changed meanwhile, and you can’t withdraw it any more.',
+    'withdraw.held':
+      'Not posted yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.lateNothing':
+      'Nothing was withdrawn.',
+    'withdraw.lateGoneMoney':
+      'Has this money been sent all the same? Then the books need it: have your agent enter the payment again.',
+    'withdraw.heldCancel':
+      'Not cancelled yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.heldConfirm':
+      'Not confirmed yet: {names}. The top of this page shows whether this approval still counts.',
+    'withdraw.heldTogether':
+      'Not stopped, and can still be posted: {names}. These documents belong together: once one of them has posted, the rest can’t be withdrawn here.',
+    'withdraw.partly':
+      'Not stopped: {names}. This can still be posted. Already withdrawn on another screen: {others}. Look at what is left, then try again.',
+    'withdrawn.limitsBatch':
+      'These don’t post with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'withdrawn.title':
+      'Approval withdrawn',
+    'withdrawn.titleOwner':
+      'Posting stopped by owner',
+    'withdrawn.titleOwnerCancel':
+      'Cancellation stopped by owner',
+    'withdrawn.titleOwnerConfirm':
+      'Confirmation stopped by owner',
+    'withdrawn.by':
+      '{who}, {at}: “{reason}”',
+    'withdrawn.byNoDate':
+      '{who}: “{reason}”',
+    'withdrawn.documents':
+      'Not posted by this approval any more: {names}.',
+    'withdrawn.andMore':
+      '{names} and {count} more',
+    'withdrawn.limits':
+      'Nothing of it posts with this approval. Nothing outside Pacioli is stopped by it: no bank transfer, no e-invoice, no delivery.',
+    'withdrawn.limitsCancel':
+      'Nothing is cancelled with this approval: the document stays as it is.',
+    'withdrawn.limitsConfirm':
+      'Nothing is confirmed with this approval.',
+    'withdrawn.checkMoney':
+      'Find out whether the money was sent or paid out: {names}.',
+    'withdrawn.moneyUnknown':
+      'When the approval was withdrawn, nobody knew whether this money had been sent. Find that out before you approve it or send anything.',
+    'withdrawn.moneySentOther':
+      'Money had already been sent, in another amount or to another payee. Compare this with the bank statement before you approve it, and don’t send it again.',
+    'withdrawn.otherMoney':
+      'Another amount was sent, or to another payee: {names}. Tell your agent what the bank statement shows: amount, payee and day. The books need that payment. Did it go to the wrong one? Ask your bank at once.',
+    'withdrawn.askedAgain':
+      'Asked again as',
+    'withdrawn.onlyThey':
+      'Only {who} can approve it.',
+    'withdrawn.who':
+      '{name} or the owner',
+    'withdrawn.whoOwner':
+      'the owner',
+    'withdrawn.notAsked':
+      'It wasn’t asked for again by itself. Your agent has to ask again, and only {who} can approve it.',
+    'withdrawn.hasToChange':
+      'The draft has to change first. Then your agent asks again, and only {who} can approve it.',
+    'withdrawn.afterTitle':
+      'Asked again after its approval was withdrawn',
+    'withdrawn.afterTitleAs':
+      'The approval of {name}, a document like this one, was withdrawn',
+    'withdrawn.nearbyTitle':
+      'Withdrawn lately for the same customer or supplier',
+    'withdrawn.nearbyNext':
+      'If this one replaces it, check that what was wrong has been put right.',
+    'withdrawn.times':
+      'First asked {first}; asked again {again}.',
+    'withdrawn.personOnly':
+      'Its approval was withdrawn before, so a person has to approve it, not a Delegate.',
+    'withdrawn.overruled':
+      'This approval doesn’t count: an earlier one of the same document was withdrawn, so only the person who withdrew it, or the owner, can approve it.',
+    'withdrawn.overruledAs':
+      'This approval doesn’t count: that of {name}, a document like it, was withdrawn, so only the person who withdrew it, or the owner, can approve this one.',
+    'withdrawn.leftOut':
+      'Its approval was withdrawn.',
+    'withdrawn.leftOutAs':
+      'The approval of {name}, a document like it, was withdrawn.',
+    'withdrawn.leftOutRest':
+      'The others can still be posted.',
+    'withdrawn.leftOutAll':
+      'Nothing more of this batch will be posted.',
     'settles.title': 'What this payment settles',
     'distChecks.title': 'For your tax preparer',
     'distChecks.intro': 'Checked when this distribution was asked for. They don’t stop the approval and aren’t part of what you sign: your tax preparer reads them.',

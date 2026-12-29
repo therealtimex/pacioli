@@ -12,6 +12,7 @@ import { AGENT_TOOLS } from '../registry';
 import { setOwnerApproverName } from '../selfApproval';
 import { closeSession, openSession, recordSale } from '../till/tillWrites';
 import { withdrawApproval } from '../withdraw';
+import { withdrawView } from '../withdrawOffer';
 import { withdrawalsIn } from '../withdrawals';
 import type { Company } from './rulesCompany359';
 import { INVOICE, rule, told, withCompany } from './rulesCompany359';
@@ -423,6 +424,12 @@ withCompany('268, rule 6: a till session', async (t, c) => {
     ),
     'BUSINESS_RULE_VIOLATION WHOLE_BATCH',
     'its documents post together'
+  );
+  const { withdraw: offer } = await withdrawView(fyo, batch, 'owner');
+  t.ok(offer!.documents.length > 1);
+  t.notOk(
+    offer!.documents.some((d) => d.pays || d.receives),
+    'nobody is asked whether a till’s money was sent'
   );
   const w = await withdraw(c, batch);
   t.equal(w.newRequest, null, 'its cashier asks again, from its page');

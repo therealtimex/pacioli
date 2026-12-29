@@ -802,6 +802,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                     :cant-post="r.cantPost"
                     :overruled="r.overruled"
                     :wont-post="r.wontPost"
+                    :withdrawn="r.withdrawn"
                     :budget="r.overview.kind === 'budget'"
                     :customs="r.overview.kind === 'customs'"
                   />

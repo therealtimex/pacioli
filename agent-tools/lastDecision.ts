@@ -50,6 +50,7 @@ import {
   getApproval,
   listApprovalRecords,
 } from './approvals';
+import { partiesOf } from './approvalOverview';
 import type { BatchItem, BatchRecord } from './batches';
 import {
   AGENT_APPROVAL_BATCH,
@@ -879,6 +880,37 @@ async function withdrawnAlike(
     }
   }
   return out;
+}
+
+const NEARBY_DAYS = 30;
+/**
+ * Issue 268: for the approver of `drafts`, what was withdrawn for the same
+ * customer or supplier in the last days and hasn't posted since. Those like one
+ * of the drafts (`isAlike`) also leave it to who withdrew them; the others only
+ * inform, as another total under another name can't be told to be the same.
+ */
+export async function withdrawnNearby(
+  fyo: Fyo,
+  drafts: (Decision & Document)[]
+): Promise<{ w: Withdrawal; of: Document; party: string; isAlike: boolean }[]> {
+  const like = new Set(
+    [...(await withdrawnAlike(fyo, drafts)).values()].flatMap((all) =>
+      all.map((r) => `${r.id} ${r.as ?? ''}`)
+    )
+  );
+  const names = new Set(drafts.map(keyOf));
+  const partiesIn = (d: Decision) =>
+    partiesOf(documentContentOf(d.snapshot) ?? {});
+  const parties = new Set(drafts.flatMap(partiesIn));
+  const from = Date.now() - NEARBY_DAYS * DAY;
+  return (await withdrawnDrafts(fyo)).flatMap(({ r, of }) => {
+    const w = r.withdrawal!;
+    const isAlike = like.has(`${r.id} ${r.as ?? ''}`);
+    const party = partiesIn(r).find((p) => parties.has(p)) ?? '';
+    if (names.has(keyOf(of)) || (!isAlike && !party)) return [];
+    if (!isAlike && timeOf(r) < from) return [];
+    return [{ w, of, party, isAlike }];
+  });
 }
 
 /**

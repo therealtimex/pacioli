@@ -1,5 +1,6 @@
 /**
- * Issue 383: what a later rejection leaves out of an approved batch.
+ * Issue 383: what a later rejection, or a person who withdrew the approval of
+ * it (issue 268), leaves out of an approved batch.
  * `submit_batch` asks it before the first posting, and the batch's view says
  * the same.
  */
@@ -16,7 +17,12 @@ import { undoesWords } from './undoesRejected';
 import { AgentToolError } from './errors';
 import { coverOf } from './lapse';
 import type { Decision, TakenBack } from './lastDecision';
-import { overruledView, takenBackIn, unposted } from './lastDecision';
+import {
+  overruledView,
+  takenBackIn,
+  unposted,
+  whoDecidesAfter,
+} from './lastDecision';
 import type { DraftRef } from './postingTrial';
 import { whyFields } from './staleCause';
 import type { NotPostedView } from './viewTypes';
@@ -24,7 +30,7 @@ import type { NotPostedView } from './viewTypes';
 export interface LeftOut {
   /** By item id. */
   out: Map<string, NotPostedView>;
-  /** Those of `out` that were rejected. */
+  /** Those of `out` that were rejected or withdrawn. */
   taken: TakenBack[];
   /** The journal entry for which nothing of the batch posts. */
   entry: NotPostedView | null;
@@ -132,7 +138,7 @@ async function approvedElsewhere(
 }
 
 /**
- * The documents that were rejected, unless they were approved again since,
+ * The documents that were rejected or withdrawn, unless approved again since,
  * and those that name one of them. Journal entries can belong together with
  * nothing in them that says so (a year-end close; wages and the entry that
  * pays them), so with one left out nothing of the batch posts.
@@ -167,6 +173,7 @@ export async function leftOutOf(
       by,
       ...(as ? { as } : {}),
       ...(undoes ? { undoes } : {}),
+      ...withdrawnIn(x),
     });
   }
 
@@ -195,21 +202,46 @@ export async function leftOutOf(
   return { out, taken, entry: entry ?? null };
 }
 
+/** Issue 268: what a withdrawal, as one of a batch's rejections, says of it. */
+function withdrawnIn({ item, rejection }: TakenBack): Partial<NotPostedView> {
+  const w = rejection.withdrawal;
+  if (!w) return {};
+  const its = w.documents.find((d) => keyOf(d) === keyOf(item));
+  return {
+    withdrawn: {
+      then: (its ?? w.documents[0]).then,
+      byOwner: w.scope === 'owner',
+      who: whoDecidesAfter(w),
+      newRequest: w.newRequest?.id ?? null,
+    },
+  };
+}
+
 /** `SINV-7 was rejected after …, and PAY-3 waits for SINV-7`; at most five. */
 export function leftOutWords(left: NotPostedView[]): string {
   const said = left
     .slice(0, 5)
     .map((x) =>
       x.why === 'overruled' && x.undoes
-        ? `${x.name} ${undoesWords(
-            x.undoes.name
-          )}, and a person rejected cancelling that in ${x.by!}, so only a person can approve it`
+        ? `${x.name} ${undoesWords(x.undoes.name)}, and a person ${
+            x.withdrawn
+              ? 'withdrew the approval to cancel that'
+              : 'rejected cancelling that'
+          } in ${x.by!}, so only ${
+            x.withdrawn?.who ?? 'a person'
+          } can approve it`
         : x.why === 'overruled' && x.as
         ? `${x.name} has the same type${
             x.schemaName === 'JournalEntry' ? '' : ', party'
-          } and total as ${
-            x.as
-          }, which a person rejected in ${x.by!}, so only a person can approve it`
+          } and total as ${x.as}, ${
+            x.withdrawn
+              ? `whose approval was withdrawn in ${x.by!}`
+              : `which a person rejected in ${x.by!}`
+          }, so only ${x.withdrawn?.who ?? 'a person'} can approve it`
+        : x.why === 'overruled' && x.withdrawn
+        ? `the approval of ${x.name} was ${
+            x.withdrawn.byOwner ? 'stopped by the owner' : 'withdrawn'
+          } in ${x.by!} before it posted`
         : x.why === 'overruled'
         ? `${x.name} was rejected in ${x.by!} after this batch was approved`
         : `${x.name} waits for ${x.on!}`
@@ -227,20 +259,22 @@ export function nothingPosts(
 ): AgentToolError | null {
   if (!left.entry) return null;
   const { over, rejection } = left.taken[0];
+  const did = rejection.withdrawal ? 'withdrawn' : 'rejected';
   const notPosted = [...left.out.values()];
   return new AgentToolError(
-    'APPROVAL_REJECTED',
+    rejection.withdrawal ? 'APPROVAL_WITHDRAWN' : 'APPROVAL_REJECTED',
     `Approval batch ${batch.id}: ${leftOutWords(notPosted)} (“${
       rejection.decisionReason ?? 'no reason given'
     }”). Journal entries of a batch can belong together, so without ${
       left.entry.name
-    } nothing of it posts. Tell the Human why it was rejected and ask whether the others stand without it; only then ask for them in a new batch. Nothing was posted.`,
+    } nothing of it posts. Tell the Human why it was ${did} and ask whether the others stand without it; only then ask for them in a new batch. Nothing was posted.`,
     {
       field: 'batchId',
       batchId: batch.id,
       reason: 'JOURNAL_ENTRY_TAKEN_BACK',
       overruledBy: overruledView(over, rejection),
       notPosted,
+      ...(rejection.withdrawal ? { withdrawal: rejection.id } : {}),
     }
   );
 }
@@ -279,16 +313,56 @@ export function sameGoodsLeftOut(
   if (!GOODS.includes(stopped.schemaName)) return '';
   const at = items.find((i) => keyOf(i) === keyOf(stopped));
   const needs = new Set(at ? itemsOf(at) : []);
-  const names = left.taken
-    .map((x) => x.item)
-    .filter((i) => GOODS.includes(i.schemaName))
-    .filter((i) => itemsOf(i).some((n) => needs.has(n)))
-    .map((i) => i.name);
+  const taken = left.taken
+    .filter(({ item }) => GOODS.includes(item.schemaName))
+    .filter(({ item }) => itemsOf(item).some((n) => needs.has(n)));
+  const names = taken.map((x) => x.item.name);
   if (!names.length) return '';
   const said = [...names.slice(0, 3), ...(names.length > 3 ? ['…'] : [])];
-  return ` ${said.join(
-    ', '
-  )}, with the same goods, was left out, as it was rejected.`;
+  return ` ${said.join(', ')}, with the same goods, was left out, as ${
+    taken.every((x) => x.rejection.withdrawal)
+      ? 'its approval was withdrawn'
+      : taken.some((x) => x.rejection.withdrawal)
+      ? 'it was rejected or its approval withdrawn'
+      : 'it was rejected'
+  }.`;
+}
+
+/** Issue 268: the same after a withdrawal, one sentence for each case. */
+function withdrawnNext(left: NotPostedView[]): string {
+  const its = left.filter((x) => x.withdrawn && !x.undoes);
+  if (!its.length) return '';
+  const of = (all: NotPostedView[]) =>
+    `${all
+      .slice(0, 5)
+      .map((x) => x.name)
+      .join(', ')}${all.length > 5 ? ` and ${all.length - 5} more` : ''}`;
+  const who = [...new Set(its.map((x) => x.withdrawn!.who))].join('; ');
+  // A draft like one that was withdrawn isn't locked itself.
+  const own = its.filter((x) => !x.as);
+  const waits = own.filter(
+    (x) => x.withdrawn!.then === 'wait' && x.withdrawn!.newRequest
+  );
+  const ask = own.filter(
+    (x) => x.withdrawn!.then === 'wait' && !x.withdrawn!.newRequest
+  );
+  const change = own.filter((x) => x.withdrawn!.then === 'change');
+  const alike = its.filter((x) => x.as);
+  const by = `, for ${who} to decide.`;
+  return [
+    waits.length
+      ? ` Don't change ${of(waits)} and don't ask again: ${[
+          ...new Set(waits.map((x) => x.withdrawn!.newRequest)),
+        ].join(', ')} waits for ${who} to decide.`
+      : '',
+    ask.length
+      ? ` Don't change ${of(ask)}: ask for approval of it as it is${by}`
+      : '',
+    change.length
+      ? ` ${of(change)} has to change first: correct it, then ask again${by}`
+      : '',
+    alike.length ? ` Ask for approval of ${of(alike)} by itself${by}` : '',
+  ].join('');
 }
 
 /** What to do about them, after `leftOutWords`. */
@@ -298,10 +372,10 @@ export const leftOutNext = (left: NotPostedView[]): string =>
       ? " Don't undo another way what a person wanted to keep: go on with such a draft only if the Human wants it, and a person has to approve it."
       : ''
   }${
-    left.some((x) => x.why === 'overruled' && !x.undoes)
+    left.some((x) => x.why === 'overruled' && !x.undoes && !x.withdrawn)
       ? " Ask for approval of what was rejected again, or change that draft first; what waits for it can't post before it."
       : ''
-  }`;
+  }${withdrawnNext(left)}`;
 
 type Outdated = DraftRef & Partial<ReturnType<typeof whyFields>>;
 

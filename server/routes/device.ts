@@ -44,12 +44,19 @@ import {
   finishDecision,
   startDecision,
 } from '../../agent-tools/passkeyDecisions';
+import {
+  finishWithdrawal,
+  startWithdrawal,
+} from '../../agent-tools/passkeyWithdrawals';
 import type { PasskeyRegistration } from '../../agent-tools/passkeyRegistration';
 import { refused } from '../../agent-tools/passkeys';
 import type { ChangeStatement } from '../../agent-tools/passkeyStatements';
 import { passkeyState } from '../../agent-tools/passkeyState';
 import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
+import { withdrawnView } from '../../agent-tools/withdrawnViews';
+import type { Said } from '../../agent-tools/withdrawSaid';
+import { readSaid } from '../../agent-tools/withdrawSaid';
 import { RouteContext, Router, sendJson } from '../http';
 import { personShown } from '../people';
 import { performer, refusalOf } from '../passkeyGuard';
@@ -129,6 +136,10 @@ const notesOf = ({ notesShown }: Body) => ({
   mark: readNotesShown(notesShown),
   page: true,
 });
+
+/** Issue 268: what they say of it, checked as the other route does. */
+const saidOf = ({ reason, money, then, documents }: Body): Said =>
+  readSaid({ reason, money, then, documents });
 
 function startOf(body: Body): Start {
   const kind = text(body, 'kind');
@@ -284,6 +295,27 @@ function steps(
           notesOf(body)
         );
         return plain({ id, status });
+      },
+    ],
+    [
+      'POST',
+      '/api/device/withdrawals/:id/start',
+      async ({ here, params, body }) => {
+        const by = text(body, 'by');
+        const said = saidOf(body);
+        return plain(await startWithdrawal(here, { id: params.id, by, said }));
+      },
+    ],
+    [
+      'POST',
+      '/api/device/withdrawals/signed/:ceremony',
+      async ({ here, params, body }) => {
+        const { withdrawal } = await finishWithdrawal(
+          here,
+          params.ceremony,
+          body
+        );
+        return plain({ withdrawn: withdrawnView(withdrawal) });
       },
     ],
     [

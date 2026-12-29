@@ -1,7 +1,8 @@
 /**
  * Issue 360: a statement that one of the person's passkeys signs, and what is
- * done with it: an approval (passkeyDecisions.ts), a change of a setting or
- * of the rules (passkeyChanges.ts).
+ * done with it: an approval (passkeyDecisions.ts), its withdrawal
+ * (passkeyWithdrawals.ts), a change of a setting or of the rules
+ * (passkeyChanges.ts).
  *
  * What the device signs is built here on the server and kept until the answer
  * comes. The answer, the passkey's count and the act are one transaction.
@@ -30,7 +31,11 @@ import {
   readPasskeys,
   refused,
 } from './passkeys';
-import type { ChangeStatement, DecisionStatement } from './passkeyStatements';
+import type {
+  ChangeStatement,
+  DecisionStatement,
+  WithdrawalStatement,
+} from './passkeyStatements';
 import { canonical } from './store';
 
 interface Asked<S> {
@@ -39,9 +44,9 @@ interface Asked<S> {
   whose: string;
 }
 
-export function signing<S extends DecisionStatement | ChangeStatement>(
-  subjectOf: (statement: S) => string
-) {
+export function signing<
+  S extends DecisionStatement | ChangeStatement | WithdrawalStatement
+>(subjectOf: (statement: S) => string) {
   const open = new WeakMap<Fyo, Map<string, Asked<S>>>();
   const askedOn = (fyo: Fyo) => {
     const all = open.get(fyo) ?? new Map<string, Asked<S>>();

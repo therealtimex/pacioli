@@ -46,7 +46,11 @@ export function shownStatus(r: {
   overruled?: boolean;
   /** Issue 383: approved, but a rejection took that back (WontPost). */
   wontPost?: WontPost;
+  /** Issue 268: a person withdrew all of it before it posted. */
+  withdrawn?: 'own' | 'owner';
 }): string {
+  if (r.withdrawn && r.effectiveStatus === 'lapsed')
+    return r.withdrawn === 'owner' ? 'stopped' : 'withdrawn';
   const e = r.effectiveStatus;
   const was = e && e !== r.status ? e : r.status;
   const s =

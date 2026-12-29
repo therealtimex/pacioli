@@ -166,6 +166,7 @@ import {
   withdrawnError,
 } from './lastDecision';
 import { isOvertaken, isWithdrawnWhy, WITHDRAWN } from './withdrawals';
+import { withWithdrawals } from './withdrawnViews';
 import type { Decision as OnDocument, Overruled } from './lastDecision';
 import { entryRefusal, EntryRefusal } from './entryPostable';
 import {
@@ -2411,6 +2412,7 @@ export async function describeApproval(
     ...(await requestChain(fyo, a, token, siblings)),
     // Issue 328: read live, not signed.
     ...rejections,
+    ...(await withWithdrawals(fyo, a)),
     selfApproved: a.selfApproved,
     decision: a.decidedAt
       ? {

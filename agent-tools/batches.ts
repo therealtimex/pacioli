@@ -163,6 +163,7 @@ import {
   withdrawnError,
 } from './lastDecision';
 import { isOvertaken, WITHDRAWN } from './withdrawals';
+import { withWithdrawals } from './withdrawnViews';
 import type { Overruled } from './lastDecision';
 import { blockedBatch } from './batchRest';
 import { returnsMovedSentence, returnsMovedSince } from './returnsMoved';
@@ -2958,6 +2959,7 @@ export async function describeBatch(
   return {
     ...byRules,
     ...rejected,
+    ...(await withWithdrawals(fyo, batch)),
     id: batch.id,
     kind: 'batch',
     action: batch.action,

@@ -16,7 +16,7 @@ const options = {
 async function respond(
   ctx: RouteContext,
   id?: string,
-  action?: 'decide' | 'request' | 'post' | 'settings' | 'actions'
+  action?: 'decide' | 'withdraw' | 'request' | 'post' | 'settings' | 'actions'
 ) {
   const out = await handleApprovalsRequest(
     {
@@ -115,6 +115,10 @@ export function register(router: Router) {
   );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
+  );
+  // Issue 268: a person takes an approval back, as long as nothing posted.
+  router.post('/api/approvals/:id/withdraw', (ctx) =>
+    respond(ctx, ctx.params.id, 'withdraw')
   );
   router.post('/api/approvals/:id/post', (ctx) =>
     respond(ctx, ctx.params.id, 'post')

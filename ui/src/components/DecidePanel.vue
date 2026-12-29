@@ -102,6 +102,8 @@ const props = defineProps<{
    * before: as `personOnly`.
    */
   rejectedByPerson?: boolean;
+  /** Issue 268: its approval was withdrawn: likewise. */
+  afterWithdrawal?: boolean;
   /** Issue 407: a sale has an exemption that its customer doesn't: likewise. */
   exemptionMoved?: boolean;
   /** Issue 407: a sale leaves out an item's usual sales tax: likewise. */
@@ -341,6 +343,7 @@ const personOnlyHidesApprove = computed(
     Boolean(
       props.personOnly ||
         props.rejectedByPerson ||
+        props.afterWithdrawal ||
         props.exemptionMoved ||
         props.taxLeftOut ||
         props.byRules
@@ -854,6 +857,8 @@ async function send() {
               ? 'customsApproval.personOnly'
               : personOnly
               ? 'budgetApproval.personOnly'
+              : afterWithdrawal
+              ? 'withdrawn.personOnly'
               : rejectedByPerson
               ? cancel
                 ? 'rejectedBefore.personOnly'

@@ -43,7 +43,7 @@ import {
 import { BUDGET } from './budgets/budgets';
 import { AgentToolError } from './errors';
 import type { PasskeyColumns } from './passkeyDecision';
-import { NO_PASSKEY_COLUMNS } from './passkeyDecision';
+import { NO_PASSKEY_COLUMNS, passkeySigned } from './passkeyDecision';
 import type { PostingLine } from './postingPreview';
 import { bankAccounts, moneyMoved } from './ruleMoney';
 import {
@@ -99,8 +99,10 @@ export interface Withdrawn {
 }
 
 /** One of what the approval covers, as the withdrawal needs it. */
-interface Covered extends Named {
+export interface Covered extends Named {
   posting: PostingLine[] | null;
+  /** As it was approved. */
+  snapshot: Record<string, unknown>;
   state: 'open' | 'done' | 'gone';
   /** The last withdrawal that took this approval's yes to it back, if one did. */
   stopped?: Withdrawal;
@@ -111,6 +113,16 @@ export function withdrawApproval(
   ...args: Parameters<typeof withdrawNow>
 ): Promise<Withdrawn> {
   return inOneRequest(args[0], () => withdrawNow(...args));
+}
+
+export function reasonOf(input: { reason?: string }): string {
+  const reason = input.reason?.trim();
+  if (reason) return reason;
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    'reason: say why the approval is withdrawn. Nothing was withdrawn.',
+    { field: 'reason' }
+  );
 }
 
 async function withdrawNow(
@@ -130,87 +142,22 @@ async function withdrawNow(
       'Only a person withdraws an approval, not a Delegate. Nothing was withdrawn.',
       { field: 'approverKind', reason: 'NEEDS_PERSON' }
     );
-  const reason = input.reason?.trim();
-  if (!reason)
-    throw new AgentToolError(
-      'VALIDATION_ERROR',
-      'reason: say why the approval is withdrawn. Nothing was withdrawn.',
-      { field: 'reason' }
-    );
+  const reason = reasonOf(input);
   await assertDeciderName(fyo, credential, input);
   const token = requireApproverToken(fyo);
 
   return await withDbTransaction(fyo, async () => {
     // First of all, and in the transaction that writes: see above.
-    const single = await getApproval(fyo, id);
-    const batch = single ? null : await getBatch(fyo, id);
-    const of = single ?? batch;
-    if (!of)
-      throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, {
-        field: 'id',
-      });
-    const items = batch ? await getBatchItems(fyo, id) : [];
-    const action: ApprovalAction = single?.action ?? 'submit';
-    const covered: Covered[] = [];
-    const all = await withdrawalsIn(fyo);
-    for (const d of single ? [single] : items)
-      covered.push({
-        schemaName: d.schemaName,
-        name: d.name,
-        posting: d.posting ?? null,
-        state: await stateOf(fyo, d, action),
-        stopped: all.find(
-          (w) =>
-            w.action === action &&
-            isBefore(w, { id, isBatch: !!batch }) &&
-            w.documents.some((x) => isSame(x, d))
-        ),
-      });
-    const same = saidBefore({ ...input, reason }, covered, credential);
-    if (same) {
-      const { documents: named } = input;
-      await assertNotSince(
-        fyo,
-        id,
-        covered.filter((d) => !named || named.some((x) => isSame(x, d)))
-      );
-      return { withdrawal: same, replayed: true };
-    }
-
-    const lapse = of.status === 'approved' ? await lapseNow(fyo, of) : null;
-    if (lapse?.code === WITHDRAWN) {
-      await assertNotSince(fyo, id, covered);
-      throw conflict(id, 'ALREADY_WITHDRAWN', 'was withdrawn already');
-    }
-    if (of.status !== 'approved')
-      throw conflict(
-        id,
-        'NOT_APPROVED',
-        `is ${of.status}, so there is no approval to withdraw`
-      );
-    if (lapse)
-      throw conflict(id, 'LAPSED', 'lapsed already, so it posts nothing');
-    const check = single
-      ? approvalSignatureCheck(token, single)
-      : batchSignatureCheck(token, batch!);
-    if (check !== 'valid')
-      throw conflict(
-        id,
-        'NOT_CHECKED',
-        "can't be checked with the approver key in use now, so it posts nothing"
-      );
-    if (
-      covered.some(
-        (d) => d.schemaName === BUDGET || isCustomsPaper(d.schemaName)
-      )
-    )
-      throw conflict(
-        id,
-        'IN_FORCE',
-        'took effect when it was approved, so there is nothing left to withdraw: cancel or revise the document instead'
-      );
-
-    const scope = scopeOf(of, credential);
+    const meant = await meantBy(
+      fyo,
+      id,
+      { ...input, reason },
+      credential,
+      token
+    );
+    if ('same' in meant) return { withdrawal: meant.same, replayed: true };
+    const { read, scope, documents } = meant;
+    const { batch, of, items, action, covered } = read;
     if (of.passkey && !passkey.passkey)
       throw new AgentToolError(
         'PASSKEY_REQUIRED',
@@ -218,15 +165,6 @@ async function withdrawNow(
         { field: 'passkey', approvalId: id }
       );
 
-    const documents = await chosen(
-      fyo,
-      id,
-      input,
-      covered,
-      action,
-      batch,
-      items
-    );
     const wasAsked = await lastPlaces(fyo);
     const open = covered.filter((d) => d.state === 'open');
     // Some of a batch: it doesn't lapse as a whole. The gate and submit_batch
@@ -261,9 +199,12 @@ async function withdrawNow(
           approverId: input.approverId,
           approverKind: 'human',
           reason,
-          detail: { ...detail, newRequest },
+          // With a passkey, its signature is named in what this key signs.
+          detail: { ...detail, newRequest, ...passkeySigned(passkey) },
         },
-        { id: actionId, token, rulesVersion: null, rulesHash: null }
+        { id: actionId, token, rulesVersion: null, rulesHash: null },
+        [],
+        passkey
       );
     };
     const waits = documents.filter((d) => d.then === 'wait');
@@ -283,7 +224,117 @@ async function withdrawNow(
   });
 }
 
-const isSame = (a: Named, b: Named) =>
+/**
+ * What this call would withdraw, with all the checks and nothing written; or
+ * the withdrawal that said the same before.
+ */
+export async function meantBy(
+  fyo: Fyo,
+  id: string,
+  input: WithdrawInput,
+  credential: string,
+  token: string
+): Promise<
+  | { same: Withdrawal }
+  | {
+      read: ReadCovered;
+      scope: 'own' | 'owner';
+      documents: WithdrawnDocument[];
+    }
+> {
+  const read = await readCovered(fyo, id);
+  const { batch, items, action, covered } = read;
+  const same = saidBefore(input, covered, credential);
+  if (same) {
+    const { documents: named } = input;
+    await assertNotSince(
+      fyo,
+      id,
+      covered.filter((d) => !named || named.some((x) => isSame(x, d)))
+    );
+    return { same };
+  }
+  const scope = await scopeNow(fyo, read, credential, token);
+  return {
+    read,
+    scope,
+    documents: await chosen(fyo, id, input, covered, action, batch, items),
+  };
+}
+
+/** An approval and what it covers, by the documents' own rows. */
+export async function readCovered(fyo: Fyo, id: string) {
+  const single = await getApproval(fyo, id);
+  const batch = single ? null : await getBatch(fyo, id);
+  const of = single ?? batch;
+  if (!of)
+    throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, {
+      field: 'id',
+    });
+  const items = batch ? await getBatchItems(fyo, id) : [];
+  const action: ApprovalAction = single?.action ?? 'submit';
+  const covered: Covered[] = [];
+  const all = await withdrawalsIn(fyo);
+  for (const d of single ? [single] : items)
+    covered.push({
+      schemaName: d.schemaName,
+      name: d.name,
+      posting: d.posting ?? null,
+      snapshot: d.snapshot,
+      state: await stateOf(fyo, d, action),
+      stopped: all.find(
+        (w) =>
+          w.action === action &&
+          isBefore(w, { id, isBatch: !!batch }) &&
+          w.documents.some((x) => isSame(x, d))
+      ),
+    });
+  return { single, batch, of, items, action, covered };
+}
+export type ReadCovered = Awaited<ReturnType<typeof readCovered>>;
+
+/** Whether this person can withdraw it now, and as whom; else it throws. */
+export async function scopeNow(
+  fyo: Fyo,
+  { single, batch, of, covered }: ReadCovered,
+  credential: string,
+  token: string
+): Promise<'own' | 'owner'> {
+  const { id } = of;
+  const lapse = of.status === 'approved' ? await lapseNow(fyo, of) : null;
+  if (lapse?.code === WITHDRAWN) {
+    await assertNotSince(fyo, id, covered);
+    throw conflict(id, 'ALREADY_WITHDRAWN', 'was withdrawn already');
+  }
+  if (of.status !== 'approved')
+    throw conflict(
+      id,
+      'NOT_APPROVED',
+      `is ${of.status}, so there is no approval to withdraw`
+    );
+  if (lapse)
+    throw conflict(id, 'LAPSED', 'lapsed already, so it posts nothing');
+  const check = single
+    ? approvalSignatureCheck(token, single)
+    : batchSignatureCheck(token, batch!);
+  if (check !== 'valid')
+    throw conflict(
+      id,
+      'NOT_CHECKED',
+      "can't be checked with the approver key in use now, so it posts nothing"
+    );
+  if (
+    covered.some((d) => d.schemaName === BUDGET || isCustomsPaper(d.schemaName))
+  )
+    throw conflict(
+      id,
+      'IN_FORCE',
+      'took effect when it was approved, so there is nothing left to withdraw: cancel or revise the document instead'
+    );
+  return scopeOf(of, credential);
+}
+
+export const isSame = (a: Named, b: Named) =>
   a.schemaName === b.schemaName && a.name === b.name;
 
 /**
@@ -359,7 +410,7 @@ async function assertNotSince(
 }
 
 /** It posts together or not at all: a till session, a close, wages. */
-const isWhole = (batch: BatchRecord, items: BatchItem[]): boolean =>
+export const isWhole = (batch: BatchRecord, items: BatchItem[]): boolean =>
   !!batch.till || items.some((i) => i.schemaName === 'JournalEntry');
 
 const conflict = (id: string, reason: string, why: string) =>
@@ -393,18 +444,19 @@ async function stateOf(
   { schemaName, name }: Named,
   action: ApprovalAction
 ): Promise<Covered['state']> {
-  const field =
-    action === 'confirm'
-      ? 'status'
-      : action === 'cancel'
-      ? 'cancelled'
-      : 'submitted';
+  // An order or a budget has a status; customs papers stand once confirmed.
+  const hasStatus = action === 'confirm' && !isCustomsPaper(schemaName);
+  const field = hasStatus
+    ? 'status'
+    : action === 'cancel'
+    ? 'cancelled'
+    : 'submitted';
   const [row] = (await fyo.db.getAllRaw(schemaName, {
     fields: [field],
     filters: { name },
   })) as Record<string, unknown>[];
   if (!row) return 'gone';
-  if (action !== 'confirm') return Number(row[field] ?? 0) ? 'done' : 'open';
+  if (!hasStatus) return Number(row[field] ?? 0) ? 'done' : 'open';
   return row.status === 'draft' ? 'open' : 'done';
 }
 
@@ -546,7 +598,7 @@ async function chosen(
 }
 
 /** Money of the company's goes out by it, or that can't be read. */
-function paysOut(d: Covered, banks: Set<string>): boolean {
+export function paysOut(d: Covered, banks: Set<string>): boolean {
   if (d.schemaName !== 'Payment' && d.schemaName !== 'JournalEntry')
     return false;
   if (!d.posting) return true;

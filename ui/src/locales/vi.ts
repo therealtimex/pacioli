@@ -2379,6 +2379,213 @@ export default language({
     'after.cancelledOne': 'Đã hủy',
     'after.next': 'Tiếp theo: {what}',
     'after.caughtUp': 'Bạn đã xử lý hết',
+    // Issue 268: an approval withdrawn until it has posted.
+    'status.withdrawn':
+      'Đã rút lại phê duyệt',
+    'status.stopped':
+      'Chủ doanh nghiệp đã dừng ghi sổ',
+    'block.withdrawn':
+      'phê duyệt trước đã được rút lại, nên chỉ người đã rút hoặc chủ doanh nghiệp mới duyệt được',
+    'withdraw.mine':
+      'Rút lại phê duyệt của tôi',
+    'withdraw.stop':
+      'Không cho ghi sổ',
+    'withdraw.stopCancel':
+      'Không cho hủy chứng từ',
+    'withdraw.stopConfirm':
+      'Không cho xác nhận',
+    'withdraw.limits':
+      'Pacioli sẽ không ghi sổ theo phê duyệt này nữa. Việc này không dừng bất cứ điều gì bên ngoài Pacioli: lệnh chuyển khoản, hóa đơn điện tử hay việc giao hàng.',
+    'withdraw.limitsCancel':
+      'Chứng từ sẽ giữ nguyên: không có gì bị hủy theo phê duyệt này.',
+    'withdraw.limitsConfirm':
+      'Đơn sẽ không được xác nhận theo phê duyệt này. Những gì đã gửi cho nhà cung cấp không được thu hồi.',
+    'withdraw.staysOnRecord':
+      '{who} đã duyệt; quyết định đó vẫn được lưu lại.',
+    'withdraw.needsPasskey':
+      'Yêu cầu này được duyệt bằng passkey, nên phải dùng passkey để rút lại. Hãy mở trang này trên thiết bị có passkey của bạn.',
+    'withdraw.done':
+      'Đã ghi sổ và giữ nguyên: {names}.',
+    'withdraw.which':
+      'Sẽ được dừng',
+    'withdraw.together':
+      'Các chứng từ này được ghi sổ cùng nhau, nên tất cả đều được dừng.',
+    'withdraw.needDocuments':
+      'Hãy chọn ít nhất một chứng từ.',
+    'withdraw.askPayee':
+      'Khoản tiền này đã được chuyển đi chưa, cho đúng người nhận này và đúng số tiền này?',
+    'withdraw.askAccount':
+      'Khoản tiền này đã rời khỏi {account} chưa, với đúng số tiền này?',
+    'withdraw.askEach':
+      'Tiền đã được chuyển đi chưa, cho đúng người nhận và đúng số tiền này?',
+    'withdraw.answerAll':
+      'Cùng một câu trả lời cho tất cả',
+    'withdraw.choose':
+      'Chọn câu trả lời',
+    'withdraw.needMoney':
+      'Hãy trả lời câu này trước, cho từng khoản thanh toán.',
+    'withdraw.paysTo':
+      '{name}: {amount} cho {to}',
+    'withdraw.paysFrom':
+      '{name}: {amount} từ {account}',
+    'withdraw.money.sent':
+      'Rồi',
+    'withdraw.money.sentOther':
+      'Rồi, nhưng khác số tiền hoặc khác người nhận',
+    'withdraw.money.sentOtherAccount':
+      'Rồi, nhưng khác số tiền hoặc từ tài khoản khác',
+    'withdraw.money.notSent':
+      'Chưa',
+    'withdraw.money.unknown':
+      'Tôi không biết',
+    'withdraw.sent':
+      'Vậy thì không rút lại được: tiền đã đi và sổ sách phải thể hiện khoản đó. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
+    'withdraw.sentAll':
+      'Vậy thì không rút lại được chứng từ nào: các chứng từ này được ghi sổ cùng nhau và tiền của một chứng từ đã đi. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
+    'withdraw.sentStays':
+      'Đã chuyển tiền, nên vẫn giữ phê duyệt và vẫn được ghi sổ: {names}.',
+    'withdraw.then.sentOther':
+      'Sẽ được dừng và phải sửa theo đúng khoản đã chuyển: {names}.',
+    'withdraw.then.notSent':
+      'Sẽ được dừng. Hãy chắc chắn khoản này cũng không được chuyển hoặc chi ra: {names}.',
+    'withdraw.then.unknown':
+      'Sẽ được dừng. Sau đó hãy tìm hiểu xem tiền đã được chuyển hoặc chi ra chưa: {names}.',
+    'withdraw.receives':
+      'Nếu tiền đã về, sổ sách chưa thể hiện khoản này cho đến khi ghi sổ.',
+    'withdraw.till':
+      'Doanh thu của ca bán hàng này chưa có trong sổ sách cho đến khi được ghi sổ.',
+    'withdraw.sale':
+      'Nếu chứng từ này đã giao cho khách, sổ sách chưa thể hiện chứng từ đó và thuế của nó cho đến khi ghi sổ. Khi đó tờ khai thuế của kỳ đó cũng chưa đúng.',
+    'withdraw.bill':
+      'Nếu nhà cung cấp đã gửi chứng từ này, số tiền bạn còn nợ và thuế trong sổ sách chưa đúng cho đến khi ghi sổ.',
+    'withdraw.goods':
+      'Nếu hàng đã được chuyển, tồn kho chưa thể hiện việc đó cho đến khi ghi sổ.',
+    'withdraw.reason':
+      'Vì sao?',
+    'withdraw.next':
+      'Bản nháp sẽ thế nào?',
+    'withdraw.next.wait':
+      'Để nguyên và chờ',
+    'withdraw.next.waitHelp':
+      'Sẽ được yêu cầu duyệt lại như cũ. Chỉ {who} mới duyệt được.',
+    'withdraw.next.waitHelpTill':
+      'Yêu cầu duyệt lại được gửi từ trang của ca bán hàng. Chỉ {who} mới duyệt được.',
+    'withdraw.next.change':
+      'Phải sửa lại',
+    'withdraw.next.changeHelp':
+      'Trước hết được sửa hoặc lập lại, rồi mới yêu cầu duyệt lại. Chỉ {who} mới duyệt được.',
+    'withdraw.late':
+      'Đã quá muộn để dừng: {names} đã được ghi sổ trước đó. Không có gì được rút lại.',
+    'withdraw.lateCancel':
+      'Đã quá muộn để dừng: {names} đã bị hủy trước đó. Không có gì được rút lại.',
+    'withdraw.lateConfirm':
+      'Đã quá muộn để dừng: {names} đã được xác nhận trước đó. Không có gì được rút lại.',
+    'withdraw.lateNext':
+      'Có thể sửa điều sai trên trang của chứng từ.',
+    'withdraw.lateRest':
+      'Phần còn lại vẫn đang được duyệt. Bạn có thể dừng ở bên dưới; nội dung bạn đã viết được giữ lại.',
+    'withdraw.kept':
+      'Bạn đã viết: “{reason}”',
+    'withdraw.failed':
+      'Chưa dừng được. Phê duyệt vẫn còn hiệu lực và chứng từ này vẫn có thể được ghi sổ. Hãy thử lại.',
+    'withdraw.notKept':
+      'Câu trả lời của bạn về khoản tiền không được lưu',
+    'withdraw.notKeptEach':
+      'Phê duyệt cho {name} đã được rút lại trước đó trên một màn hình khác. Câu trả lời được lưu ở đó cho câu hỏi tiền đã được chuyển chưa: “{kept}”. Câu trả lời của bạn: “{mine}”.',
+    'withdraw.notKeptThen':
+      'Trước khi khoản này được duyệt lại hoặc tiền được chuyển, hãy tìm hiểu câu trả lời nào đúng, chẳng hạn qua sao kê ngân hàng, và báo cho người đang quyết định khoản này. Nếu không, tiền có thể bị chuyển hai lần, hoặc không được chuyển.',
+    'withdraw.unknown':
+      'Pacioli không trả lời, nên chưa biết đã dừng được hay chưa. Hãy tải lại trang trước khi dựa vào kết quả.',
+    'withdraw.changed':
+      'Lần này không dừng gì: trong lúc đó đã có quyết định trên màn hình khác. Trang này cho thấy tình trạng hiện tại.',
+    'withdraw.needThen':
+      'Hãy chọn bản nháp sẽ thế nào.',
+    'withdraw.lateGone':
+      '{names}: bản nháp đã bị bỏ trước đó.',
+    'withdraw.lateHeld':
+      'Không có gì được rút lại: phê duyệt này đã thay đổi trong lúc đó, và bạn không thể rút lại nữa.',
+    'withdraw.held':
+      'Chưa ghi sổ: {names}. Đầu trang này cho biết phê duyệt này còn hiệu lực hay không.',
+    'withdraw.lateNothing':
+      'Không có gì được rút lại.',
+    'withdraw.lateGoneMoney':
+      'Nếu tiền vẫn đã được chuyển, sổ sách cần có khoản đó: hãy nhờ agent của bạn nhập lại khoản thanh toán.',
+    'withdraw.heldCancel':
+      'Chưa hủy: {names}. Đầu trang này cho biết phê duyệt này còn hiệu lực hay không.',
+    'withdraw.heldConfirm':
+      'Chưa xác nhận: {names}. Đầu trang này cho biết phê duyệt này còn hiệu lực hay không.',
+    'withdraw.heldTogether':
+      'Chưa dừng, và vẫn có thể được ghi sổ: {names}. Các chứng từ này đi cùng nhau: khi một chứng từ đã ghi sổ thì không thể rút phần còn lại ở đây.',
+    'withdraw.partly':
+      'Chưa dừng: {names}. Vẫn có thể được ghi sổ. Đã được rút lại trên màn hình khác: {others}. Hãy xem phần còn lại rồi thử lại.',
+    'withdrawn.limitsBatch':
+      'Các chứng từ này sẽ không được ghi sổ theo phê duyệt này nữa. Việc này không dừng bất cứ điều gì bên ngoài Pacioli: lệnh chuyển khoản, hóa đơn điện tử hay việc giao hàng.',
+    'withdrawn.title':
+      'Đã rút lại phê duyệt',
+    'withdrawn.titleOwner':
+      'Chủ doanh nghiệp đã dừng ghi sổ',
+    'withdrawn.titleOwnerCancel':
+      'Chủ doanh nghiệp đã dừng việc hủy',
+    'withdrawn.titleOwnerConfirm':
+      'Chủ doanh nghiệp đã dừng việc xác nhận',
+    'withdrawn.by':
+      '{who}, {at}: “{reason}”',
+    'withdrawn.byNoDate':
+      '{who}: “{reason}”',
+    'withdrawn.documents':
+      'Không còn được ghi sổ theo phê duyệt này: {names}.',
+    'withdrawn.andMore':
+      '{names} và {count} chứng từ khác',
+    'withdrawn.limits':
+      'Không có gì được ghi sổ theo phê duyệt này. Việc này không dừng bất cứ điều gì bên ngoài Pacioli: lệnh chuyển khoản, hóa đơn điện tử hay việc giao hàng.',
+    'withdrawn.limitsCancel':
+      'Không có gì bị hủy theo phê duyệt này: chứng từ giữ nguyên.',
+    'withdrawn.limitsConfirm':
+      'Không có gì được xác nhận theo phê duyệt này.',
+    'withdrawn.checkMoney':
+      'Hãy tìm hiểu xem tiền đã được chuyển hoặc chi ra chưa: {names}.',
+    'withdrawn.moneyUnknown':
+      'Khi rút lại phê duyệt, chưa ai biết khoản tiền này đã được chuyển hay chưa. Hãy tìm hiểu trước khi phê duyệt hoặc chuyển tiền.',
+    'withdrawn.moneySentOther':
+      'Tiền đã được chuyển, nhưng khác số tiền hoặc khác người nhận. Hãy đối chiếu với sao kê ngân hàng trước khi phê duyệt, và đừng chuyển lại lần nữa.',
+    'withdrawn.otherMoney':
+      'Đã chuyển số tiền khác hoặc cho người nhận khác: {names}. Hãy cho agent của bạn biết sao kê ngân hàng ghi gì: số tiền, người nhận và ngày. Sổ sách cần có khoản đó. Chuyển nhầm người? Hãy liên hệ ngân hàng ngay.',
+    'withdrawn.askedAgain':
+      'Đã yêu cầu duyệt lại trong',
+    'withdrawn.onlyThey':
+      'Chỉ {who} mới duyệt được.',
+    'withdrawn.who':
+      '{name} hoặc chủ doanh nghiệp',
+    'withdrawn.whoOwner':
+      'chủ doanh nghiệp',
+    'withdrawn.notAsked':
+      'Chưa có yêu cầu duyệt lại tự động. Agent của bạn phải yêu cầu lại, và chỉ {who} mới duyệt được.',
+    'withdrawn.hasToChange':
+      'Trước hết phải sửa bản nháp. Sau đó agent của bạn yêu cầu lại, và chỉ {who} mới duyệt được.',
+    'withdrawn.afterTitle':
+      'Yêu cầu lại sau khi phê duyệt được rút lại',
+    'withdrawn.afterTitleAs':
+      'Phê duyệt của {name}, một chứng từ giống chứng từ này, đã được rút lại',
+    'withdrawn.nearbyTitle':
+      'Gần đây đã rút lại phê duyệt cho cùng khách hàng hoặc nhà cung cấp',
+    'withdrawn.nearbyNext':
+      'Nếu chứng từ này thay thế, hãy kiểm tra xem điều sai đã được sửa chưa.',
+    'withdrawn.times':
+      'Yêu cầu lần đầu {first}; yêu cầu lại {again}.',
+    'withdrawn.personOnly':
+      'Phê duyệt trước đã được rút lại, nên phải do một người duyệt, không phải Delegate.',
+    'withdrawn.overruled':
+      'Phê duyệt này không có hiệu lực: phê duyệt trước của cùng chứng từ đã được rút lại, nên chỉ người đã rút hoặc chủ doanh nghiệp mới duyệt được.',
+    'withdrawn.overruledAs':
+      'Phê duyệt này không có hiệu lực: phê duyệt của {name}, một chứng từ tương tự, đã được rút lại, nên chỉ người đã rút hoặc chủ doanh nghiệp mới duyệt được chứng từ này.',
+    'withdrawn.leftOut':
+      'Phê duyệt đã được rút lại.',
+    'withdrawn.leftOutAs':
+      'Phê duyệt của {name}, một chứng từ tương tự, đã được rút lại.',
+    'withdrawn.leftOutRest':
+      'Các chứng từ khác vẫn có thể được ghi sổ.',
+    'withdrawn.leftOutAll':
+      'Không có gì thêm trong lô này được ghi sổ.',
     'settles.title': 'Khoản thanh toán này tất toán gì',
     'distChecks.title': 'Để chuyên viên thuế của bạn xem',
     'distChecks.intro': 'Được kiểm tra khi khoản chia lợi nhuận này được đề nghị duyệt. Chúng không chặn việc duyệt và không thuộc nội dung bạn ký: chuyên viên thuế của bạn sẽ đọc.',

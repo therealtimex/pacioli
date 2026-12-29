@@ -22,6 +22,7 @@ import { AGENT_APPROVAL_BATCH_ITEM, getBatch, rowToItem } from '../batches';
 import { AgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { ensureRedactionKey } from '../secretInputs';
+import { isOvertaken } from '../withdrawals';
 import { Question, readQuestions } from './questions';
 import { inOneGo } from './oneGo';
 import { AskReply, readReplies, writeReply } from './replies';
@@ -244,7 +245,10 @@ async function openApprovals(
   const singles = (
     await listApprovalRecords(fyo, { schemaName, name, action })
   ).filter((a) => a.status === 'approved' && !a.consumedAt);
-  const all = singles.map((of) => ({ id: of.id, of: of as Stored }));
+  const all = singles.map((of) => ({
+    ...{ id: of.id, isBatch: false },
+    of: of as Stored,
+  }));
   const inBatches =
     action === 'submit'
       ? await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -255,15 +259,28 @@ async function openApprovals(
   for (const row of inBatches) {
     const item = rowToItem(row);
     const batch = item.consumedAt ? null : await getBatch(fyo, item.batch);
-    if (batch?.status === 'approved') all.push({ id: batch.id, of: item });
+    if (batch?.status === 'approved')
+      all.push({ id: batch.id, isBatch: true, of: item });
   }
+  // Issue 268: one from before a withdrawal of it posts nothing any more.
+  const open: typeof all = [];
+  for (const a of all)
+    if (
+      !(await isOvertaken(
+        fyo,
+        { id: a.id, isBatch: a.isBatch },
+        [{ schemaName, name }],
+        action
+      ))
+    )
+      open.push(a);
   const now = approvalContent(doc, action);
-  const current = all.filter((a) => contentMatches(a.of, now));
+  const current = open.filter((a) => contentMatches(a.of, now));
   // If none is current the gate refuses, and says why. The answer is told
   // first all the same, but never as if the owner's yes could post it.
   return current.length
     ? { ids: current.map((a) => a.id) }
-    : { ids: all.map((a) => a.id), stale: all.length > 0 };
+    : { ids: open.map((a) => a.id), stale: open.length > 0 };
 }
 
 /**

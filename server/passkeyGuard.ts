@@ -73,6 +73,9 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/:id/decide': {
     why: 'What a rule covers with a passkey can’t be approved this way (ruleJudgement.ts); rejecting only refuses.',
   },
+  'POST /api/approvals/:id/withdraw': {
+    why: 'It only stops what was approved; what a passkey approved needs one here too (withdraw.ts).',
+  },
   'POST /api/approvals/:id/post': { why: 'Posting meets the gate.' },
   'POST /api/approvals/request': { why: 'It only asks for an approval.' },
   'POST /api/approvals/changes/discard': {

@@ -32,6 +32,8 @@ const ACTION_ROUTES: Record<string, string[]> = {
   request: ['POST /api/approvals/request'],
   settings: ['GET /api/approvals/settings', 'POST /api/approvals/settings'],
   actions: ['GET /api/approvals/actions'],
+  // Issue 268: whoever approved it, or the owner; the act checks who.
+  withdraw: ['POST /api/approvals/:id/withdraw'],
 };
 
 test('every id and action handleApprovalsRequest takes has its route', (t) => {

@@ -82,6 +82,23 @@ export type ChangeStatement = Common & {
   secret?: string;
 };
 
+/** Issue 268: an approval taken back; what is said of each document too. */
+export type WithdrawalStatement = Common & {
+  v: 'passkey-withdrawal-1';
+  approval: string;
+  decision: 'withdraw';
+  /** What the approval would have done with them. */
+  action: ApprovalAction;
+  documents: {
+    schemaName: string;
+    name: string;
+    money?: 'notSent' | 'sentOther' | 'unknown';
+    then: 'wait' | 'change';
+  }[];
+  reason: string;
+  approverDevice?: string;
+};
+
 /**
  * What changes who can sign is a link of one chain: `follows` is the SHA-256
  * (hex) of the statement of the link before it. So the order is signed too,

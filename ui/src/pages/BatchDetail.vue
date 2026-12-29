@@ -39,7 +39,14 @@ import {
   disabledWarning,
   waitsWordsKey,
 } from '../lib/view';
-import { isNamedApprover, session, t, tn } from '../lib/session';
+import { deciderName } from '../lib/decider';
+import {
+  isNamedApprover,
+  isOwnerSignIn,
+  session,
+  t,
+  tn,
+} from '../lib/session';
 import { moreThanLeftAbove, moreThanLeftTitle } from '../lib/moreThanLeft';
 import { redirectFor } from '../lib/credentials';
 import {
@@ -160,6 +167,10 @@ import { useTillNotes } from '../lib/useTillNotes';
 import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
+import AfterWithdrawal from '../components/AfterWithdrawal.vue';
+import WithdrawPanel from '../components/WithdrawPanel.vue';
+import WithdrawnNotice from '../components/WithdrawnNotice.vue';
+import { withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
@@ -330,6 +341,7 @@ const blockers = computed(() =>
     ? [
         ...batchApproveBlockers(batch.value),
         ...rulesBlockers(batch.value, session.credential),
+        ...withdrawnBlockers(batch.value, isOwnerSignIn(), deciderName()),
       ]
     : []
 );
@@ -356,7 +368,8 @@ const stopShown = computed(() => {
     integrity: !b.integrity.ok,
     unbalanced: Boolean(issue.value),
     unbalancedDocs: warnings.value.size > 0,
-    lapsed: Boolean(b.lapsed),
+    // Issue 268: withdrawn is said by its own notice.
+    lapsed: Boolean(b.lapsed) && !withdrawnAs(b),
     waitsForOwner: !b.lapsed && Boolean(b.waitsForOwner),
     superseded: superseded.value,
     // r29: not on a superseded batch: it was asked again already.
@@ -854,6 +867,15 @@ async function focusStatus() {
   document.querySelector<HTMLElement>('[data-test=decision-status]')?.focus();
 }
 
+/** Issue 268: what it is now, with the form left standing. */
+async function rereadNow() {
+  batch.value = (await api.getBatch(token(), props.id)).batch;
+}
+async function withdrawn() {
+  await load();
+  await focusAfter('[data-test=withdrawn]');
+  watchPosting();
+}
 async function decided(wasReplayed: boolean) {
   faStatus.value = '';
   await load();
@@ -885,6 +907,10 @@ async function checkPosting() {
       postedElsewhere: fresh.postedElsewhere,
       decision: fresh.decision,
       lapsed: fresh.lapsed,
+      withdraw: fresh.withdraw,
+      withdrawStates: fresh.withdrawStates,
+      withdrawn: fresh.withdrawn,
+      leftOut: fresh.leftOut,
       submitRefusals: fresh.submitRefusals,
       // r45: an account enabled again (or disabled) since the page opened.
       postsToDisabled: fresh.postsToDisabled,
@@ -988,6 +1014,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           :out-of-date="batchOutOfDate(batch)"
           :cant-post="batchCantPost(batch)"
           :wont-post="batchWontPost(batch)"
+          :withdrawn="withdrawnAs(batch)"
         />
       </template>
     </PageHeader>
@@ -1014,9 +1041,25 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           decided
           top
         />
+        <!-- Issue 268: a person withdrew it, or it was asked for after that. -->
+        <WithdrawnNotice
+          v-if="batch.withdrawn"
+          :withdrawn="batch.withdrawn"
+          :action="batch.action"
+          :till="!!tillSectionOf(batch.summary)"
+          :states="batch.withdrawStates"
+          batch
+        />
+        <AfterWithdrawal
+          v-if="batch.afterWithdrawal || batch.withdrawnNearby"
+          :after="batch.afterWithdrawal"
+          :nearby="batch.withdrawnNearby"
+          :requested-at="batch.requestedAt"
+          batch
+        />
         <!-- Issue 383: what a later rejection took back. -->
         <TakenBackNotice
-          v-if="batch.leftOut"
+          v-if="batch.leftOut && !withdrawnAs(batch)"
           :batch="batch"
           @jump="jumpToItem"
         />
@@ -2307,6 +2350,19 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :replayed="replayed"
               :next="batch.needsSecondApprover && !next ? null : next"
             />
+            <!-- Issue 268: until it has posted, a person can stop it. -->
+            <WithdrawPanel
+              v-if="batch.decision && !reader"
+              :id="batch.id"
+              :offer="batch.withdraw"
+              :action="batch.action"
+              :till="!!tillSectionOf(batch.summary)"
+              :states="batch.withdrawStates"
+              :withdrawn="batch.withdrawn"
+              :lapsed="!!batch.lapsed"
+              :reread="rereadNow"
+              @withdrawn="withdrawn"
+            />
             <!-- Issue 321: the notice may be out of sight from here. -->
             <VatOnDirectSaleAbove
               v-if="!batch.decision && !reader && !superseded"
@@ -2735,6 +2791,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :quick-reasons="quickReasons"
               :drafted-by="batch.draftedBy"
               :rejected-by-person="!!batch.needsPerson"
+              :after-withdrawal="!!batch.afterWithdrawal"
               :exemption-moved="
                 !!batch.exemptionsMoved?.some((n) => n.needsPerson)
               "

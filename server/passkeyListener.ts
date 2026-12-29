@@ -79,6 +79,8 @@ export const HANDED_ON: readonly [method: string, pattern: string][] = [
   ['GET', '/api/view/source-file/:sha256'],
   // Refusing needs no passkey. Approving here without one is refused too.
   ['POST', '/api/approvals/:id/decide'],
+  // Issue 268: it only stops. What a passkey approved is refused here too.
+  ['POST', '/api/approvals/:id/withdraw'],
   ['POST', '/api/approvals/changes/discard'],
   // Issue 414 U3.2a: an approver's name and password, over https only, and
   // whether their browser still waits for the owner (server/phoneDoor.ts).

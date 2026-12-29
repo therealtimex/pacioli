@@ -1048,6 +1048,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
+      // Issue 268: a person withdraws an approval until it has posted: it only
+      // stops (testWithdrawRoute268).
+      '/api/approvals/:id/withdraw',
       '/api/approvals/card-clearing',
       // Issue 360: a change that waits for a passkey, taken back: it only
       // refuses (testPasskeyChanges360).
