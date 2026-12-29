@@ -438,6 +438,20 @@ async function orderLineShipped(
   };
 }
 
+/** What an order's line is for; 0 when nothing more is to come of it. */
+async function stillOrdered(fyo: Fyo, orderItem: string): Promise<number> {
+  const [line] = (await fyo.db.getAllRaw(ModelNameEnum.SalesOrderItem, {
+    fields: ['parent', 'quantity'],
+    filters: { name: orderItem },
+  })) as Row[];
+  if (!line) return 0;
+  const [order] = (await fyo.db.getAllRaw(ModelNameEnum.SalesOrder, {
+    fields: ['status'],
+    filters: { name: String(line.parent) },
+  })) as Row[];
+  return order?.status === 'confirmed' ? Number(line.quantity) : 0;
+}
+
 /**
  * How many units of an order's line this draft may bill at 8 % by its
  * shipments: those that left by `through`, less those the line's other live
@@ -445,7 +459,8 @@ async function orderLineShipped(
  * out, so without this an earlier draft could be raised onto units that a
  * later one already bills at 8 % (issue 264). Not counted: an invoice dated
  * while the rate applied, which has 8 % by its own date, and units no
- * shipment covers whose delivery day was stated.
+ * shipment covers whose delivery day was stated: no more than were ordered
+ * and are on no shipment.
  *
  * Goods that came back come off when they had left in time, or it isn't known
  * when: January's returns leave December's units as they were. An invoice made
@@ -457,8 +472,11 @@ export async function unitsLeftAtCut(
   invoice: Doc,
   orderItem: string,
   through: string,
-  spans: VatCutSpan[]
+  spans: VatCutSpan[],
+  /** What the draft has of the line at 8 %; what it is refused for. */
+  asked = 0
 ): Promise<{
+  /** Enough for `asked`; else the most that would be taken instead of it. */
   units: number;
   shipped: number;
   others: string[];
@@ -494,9 +512,13 @@ export async function unitsLeftAtCut(
       },
     ];
   });
-  const own = ((invoice.items ?? []) as Doc[])
-    .filter((r) => r.orderItem === orderItem)
-    .map((r) => ({ quantity: Number(r.quantity) }));
+  // Of the line at another rate on this draft.
+  const own =
+    total(
+      ((invoice.items ?? []) as Doc[])
+        .filter((r) => r.orderItem === orderItem)
+        .map((r) => ({ quantity: Number(r.quantity) }))
+    ) - asked;
   const at8 = others.filter((r) => r.at8);
   // Goods that had left in time and came back, or it isn't known when.
   const gone = back.filter((r) => r.left === null || r.left <= through);
@@ -516,16 +538,22 @@ export async function unitsLeftAtCut(
   });
   // A return and its credit note both take units off; one alone doesn't.
   const credited = -total(others.filter((r) => r.quantity < 0));
-  const unshipped =
-    total(own) + total(others) - (total(out) - Math.min(total(back), credited));
-  const byWord = Math.max(
-    0,
-    Math.min(total(at8.filter((r) => r.stated)), unshipped)
-  );
+  const stated = total(at8.filter((r) => r.stated));
   const shipped = total(out.filter((s) => s.day <= through)) - total(gone);
   const claimed = claims.reduce((sum, n) => sum + n, 0);
-  // Below 0 when goods billed elsewhere have come back since.
-  const free = shipped - Math.max(0, claimed - byWord);
+  const open = await stillOrdered(invoice.fyo, orderItem);
+  /** Units on no shipment, by the order. */
+  const toShip = open - (total(out) - total(back));
+  /**
+   * The same by what is billed, for an order that is closed or billed beyond,
+   * without this draft's units at 8 %: once a credit note for `noted` more is
+   * posted.
+   */
+  const beyond = (noted: number) =>
+    own +
+    total(others) -
+    noted -
+    (total(out) - Math.min(total(back), credited + noted));
   // The same for this draft, when it is made from a shipment.
   const mine = returnedOn(invoice.backReference);
   const room = (n: number) =>
@@ -533,6 +561,29 @@ export async function unitsLeftAtCut(
       0,
       Number((mine.came && n >= mine.stayed ? n + mine.came : n).toFixed(6))
     );
+  /**
+   * What is free for `asked`, when it fits. If not, the most that fits when
+   * the draft is lowered to it. What a stated day covers can get less then, one
+   * for one, so it is a quantity where that starts or ends, or what is free
+   * there.
+   */
+  const most = (noted: number) => {
+    const alone = beyond(noted);
+    const claim = claimed - noted;
+    const free = (n: number) => {
+      const unshipped = Math.max(0, toShip, alone + n);
+      const byWord = Math.min(stated, unshipped);
+      // Below 0 when goods billed elsewhere have come back since.
+      return room(shipped - Math.max(0, claim - byWord));
+    };
+    const fits = (n: number) => n <= free(n) + 1e-6;
+    if (fits(asked)) return free(asked);
+    const turns = [toShip, stated, claim, claim - shipped + mine.stayed, 0]
+      .map((at) => at - alone)
+      .filter((n) => n > 0 && n < asked);
+    const all = [...turns, ...[asked, 0, ...turns].map(free)];
+    return Math.max(0, ...all.filter((n) => n < asked && fits(n)));
+  };
   // Goods back to a shipment no invoice is made from: an invoice made from the
   // order may bill them, and claims them until it is credited. Not those of
   // this draft's own shipment: crediting them elsewhere to bill them here
@@ -550,12 +601,12 @@ export async function unitsLeftAtCut(
     total(onOrder.filter((r) => r.quantity < 0));
   const uncredited = Math.max(0, Math.min(pending, total(onOrder)));
   return {
-    units: room(free),
+    units: most(0),
     shipped: Math.max(0, Number(shipped.toFixed(6))),
     others: [...new Set(at8.map((r) => r.name))],
     uncredited: {
       units: Number(uncredited.toFixed(6)),
-      after: room(shipped - Math.max(0, claimed - uncredited - byWord)),
+      after: most(uncredited),
       on: [...new Set(onOrder.map((r) => r.name))].filter(
         (name) => total(onOrder.filter((r) => r.name === name)) > 0
       ),

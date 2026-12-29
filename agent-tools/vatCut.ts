@@ -357,7 +357,7 @@ async function assertUnitsLeft(
   const issues: FieldIssue[] = [];
   for (const [orderItem, { line: l, quantity }] of asked) {
     const { through } = reading.cut;
-    const left = await unitsLeftAtCut(doc, orderItem, through, spans);
+    const left = await unitsLeftAtCut(doc, orderItem, through, spans, quantity);
     if (quantity <= left.units + 1e-6) continue;
     const rest = l.usual ?? 'another template';
     const { uncredited } = left;

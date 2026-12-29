@@ -73,8 +73,10 @@ interface Order {
   orderItem: string;
   shipments: string[];
 }
-async function order(parts: [day: string, quantity: number][]): Promise<Order> {
-  const quantity = parts.reduce((n, [, q]) => n + q, 0);
+async function order(
+  parts: [day: string, quantity: number][],
+  quantity = parts.reduce((n, [, q]) => n + q, 0)
+): Promise<Order> {
   const so = await write('create_draft_sales_order', {
     party: CUSTOMER,
     date: '2026-12-20',
@@ -591,6 +593,69 @@ test('a later one at 8 % by its own date, or a stated day', async (t) => {
     lines: [{ orderItem: p.orderItem, quantity: 4 }],
   });
   t.equal(await raise(six, 6), '6480000.00', 'the shipped 6: still theirs');
+  t.end();
+});
+
+/** 10 ordered, 4 of them left in December: a draft for those, and one for the
+ * other 6 by the owner's word. Then 3 of those 6 leave in January. */
+async function byWord() {
+  const o = await order([[DEC, 4]], 10);
+  const four = await bill(o, 4);
+  await write('draft_invoice_from_order', {
+    order: o.name,
+    date: LATE,
+    deliveredOn: '2026-12-31',
+    lines: [{ orderItem: o.orderItem, quantity: 6 }],
+  });
+  const before = await raise(four, 4);
+  await ship(o, JAN, 3);
+  return { o, four, before };
+}
+/** How many a refused draft is told it can have at 8 %. */
+const canHave = (e: Any) =>
+  Number(/can have ([\d.]+) at 8%, not/.exec(String(e.message))?.[1]);
+
+test('a stated day covers only units on no shipment', async (t) => {
+  const { four, before } = await byWord();
+  t.equal(before, '4320000.00', 'all 6 may be delivered: taken');
+  // At most 7 were delivered in time, 4 by shipment and 3 by the word, and
+  // the other draft has 6 of them.
+  const e = await raise(four, 4);
+  t.equal(e.details?.reason, 'VAT_CUT_ENDED');
+  t.equal(canHave(e), 1);
+  t.equal((await raise(four, 2)).details?.reason, 'VAT_CUT_ENDED', 'not 2');
+  t.equal(await raise(four, 1), '1080000.00', 'the 1 that it named is taken');
+  t.end();
+});
+
+test('of a closed order nothing more is to come', async (t) => {
+  const { o, four } = await byWord();
+  await write('close_order', { order: o.name, reason: 'xong' });
+  // Billed for all 10, 3 of them are on no shipment, and the word has those.
+  // Lowered to 1, all that is billed is on a shipment: the word covers none.
+  const e = await raise(four, 4);
+  t.equal(canHave(e), 0, 'so it isn’t told that it can have 1');
+  t.equal((await raise(four, 1)).details?.reason, 'VAT_CUT_ENDED');
+  t.end();
+});
+
+test('each refusal names the most that is taken', async (t) => {
+  const o = await order([[DEC, 5]], 8);
+  const mine = await bill(o, 5);
+  await write('draft_invoice_from_order', {
+    order: o.name,
+    date: LATE,
+    deliveredOn: '2026-12-31',
+    lines: [{ orderItem: o.orderItem, quantity: 3 }],
+  });
+  await ship(o, JAN, 2);
+  // 5 by shipment and 1 by the word, less the 3 of the other draft.
+  const named: (number | 'taken')[] = [];
+  for (let quantity = 1; quantity <= 5; quantity++) {
+    const e = await raise(mine, quantity);
+    named.push(typeof e === 'string' ? 'taken' : canHave(e));
+  }
+  t.deepEqual(named, ['taken', 'taken', 'taken', 3, 3]);
   t.end();
 });
 
