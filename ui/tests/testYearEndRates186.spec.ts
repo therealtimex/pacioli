@@ -294,6 +294,11 @@ test('issue 439: changed after the rates: the same rates again, with what is mis
       flat(m.one('year-end-changed')),
       en('close.rates.changed', { date: day(END), count: 3 })
     );
+    // Followed without these two, the year is wrong.
+    t.match(
+      flat(m.one('year-end-changed')),
+      /by hand already\? Then don’t revalue again, for the others either: .* cancelled payment .* Do that first, .* If Pacioli refuses it, don’t revalue yet/
+    );
     t.equal(
       m.one('year-end-help'),
       null,
