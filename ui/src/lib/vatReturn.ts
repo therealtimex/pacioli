@@ -99,6 +99,9 @@ export interface VatReturnIssue {
   vat?: string;
   /** Issue 299: a charge that isn't VAT, and what earlier versions counted. */
   charge?: string;
+  /** What of `charge` is on an account for VAT. */
+  known?: string;
+  vatAccount?: string;
   netBefore?: string;
   vatBefore?: string;
   /** The totals are the same, on other lines of the return. */
@@ -564,6 +567,7 @@ const SIDE_CODES = [
   'SALES_ON_OWN_TEMPLATE',
   'SALES_ON_OWN_CUT_TEMPLATE',
   'SALES_ON_UNKNOWN_TEMPLATE',
+  'SALES_ON_UNKNOWN_ACCOUNT',
   'SALES_WITH_CHARGE',
   'SALES_BESIDE_HELD_VAT',
   'SALES_BESIDE_CHARGE',

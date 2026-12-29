@@ -4598,6 +4598,16 @@ export default language({
       'These sales use a tax template this return doesn’t know, so it leaves them out: {net} before tax and {vat} VAT. Ask your accountant which lines they belong on, and add them before you file.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'These credit notes use a tax template this return doesn’t know, so it doesn’t take them off: {net} before tax and {vat} VAT. Ask your accountant which lines to take them off before you file.',
+    'vatReturn.issue.partOnVat':
+      ' Of that, {known} is on {vatAccount}, an account for VAT.',
+    'vatReturn.issue.partAt8':
+      ' These sales also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. If the goods or service were delivered by {through}, 8% may be right. If not, the invoice has to be corrected and the company owes the difference.',
+    'vatReturn.issue.partAt8.notes':
+      ' These credit notes also have the company’s own 8% VAT and are dated after {through}, the last day of that rate. For a sale made while 8% applied, 8% is right.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
+      'These sales have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return leaves those lines out: {net}, and {charge} of tax or charge.{known}{cut} Ask your accountant before you file how much of it is VAT, and which lines of the return they belong on.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':
+      'These credit notes have a tax or charge on {account}, and Pacioli can’t tell how much of it is VAT. This return doesn’t take those lines off: {net}, and {charge} of tax or charge.{known}{cut} Ask your accountant before you file how much of it is VAT, and which lines of the return to take them off.',
     'vatReturn.issue.SALES_WITH_CHARGE':
       'These sales have a charge that isn’t VAT, so this return leaves those lines out: {net}, and {charge} of charge. Ask your accountant which lines they belong on. Money you collect for others isn’t part of your price, but a surcharge of your own is, and it can need VAT.',
     'vatReturn.issue.SALES_WITH_CHARGE.notes':

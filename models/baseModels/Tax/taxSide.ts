@@ -96,10 +96,13 @@ export async function accountSideOf(
 }
 
 /**
- * Whether an account is known not to be for VAT, by its number: its own, or
- * that of the group above it. One in 333 without a number can be for VAT.
+ * Whether an account is for VAT, by its number: its own, or that of the group
+ * above it. null: that doesn't say, as for one in 333 without a number.
  */
-export async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
+export async function isVatByNumber(
+  fyo: Fyo,
+  account: string
+): Promise<boolean | null> {
   const seen = new Set<string>();
   for (let at = account; at && !seen.has(at); ) {
     seen.add(at);
@@ -108,15 +111,18 @@ export async function isNotVat(fyo: Fyo, account: string): Promise<boolean> {
       filters: { name: at },
     })) as { parentAccount?: string | null; accountNumber?: string | null }[];
     const number = String(row?.accountNumber ?? '');
+    if (/^(133|3331)/.test(number)) return true;
     if (number)
-      return (
-        !/^(133|3331)/.test(number) &&
-        (at === account || (number.length > 2 && number !== '333'))
-      );
+      return at === account || (number.length > 2 && number !== '333')
+        ? false
+        : null;
     at = row?.parentAccount ?? '';
   }
-  return false;
+  return null;
 }
+/** Known not to be for VAT. */
+export const isNotVat = async (fyo: Fyo, account: string): Promise<boolean> =>
+  (await isVatByNumber(fyo, account)) === false;
 
 /** A tax on this account can be VAT, and its number doesn't say which side's. */
 export const mayBeVat = async (fyo: Fyo, account: string): Promise<boolean> =>

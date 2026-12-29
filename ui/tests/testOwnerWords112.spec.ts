@@ -263,6 +263,7 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
       'SALES_ON_OWN_TEMPLATE',
       'SALES_ON_OWN_CUT_TEMPLATE',
       'SALES_ON_UNKNOWN_TEMPLATE',
+      'SALES_ON_UNKNOWN_ACCOUNT',
       'SALES_WITH_CHARGE',
       'SALES_BESIDE_HELD_VAT',
     ])
@@ -290,6 +291,31 @@ test('issue 261: the VAT return says what an invoice’s tax does to its lines, 
           'each document is linked'
         );
       }
+  }
+  // Issue 299: what of it is on an account for VAT.
+  for (const notes of [undefined, true]) {
+    const { text } = await show({
+      ...{ ...issue, code: 'SALES_ON_UNKNOWN_ACCOUNT', notes },
+      ...{ account: 'Old, 33311', known: '70000', vatAccount: '33311' },
+      through: undefined,
+    });
+    t.match(
+      text,
+      /of tax or charge\. Of that, 70[.,]000.* is on 33311, an account for VAT\. Ask/,
+      text
+    );
+    const { text: ended } = await show({
+      ...{ ...issue, code: 'SALES_ON_UNKNOWN_ACCOUNT', notes },
+      ...{ account: 'Old, 33311', known: '70000', vatAccount: '33311' },
+      through: '2026-12-31',
+    });
+    t.match(
+      ended,
+      notes
+        ? /for VAT\. These credit notes also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. For a sale made while 8% applied, 8% is right\. Ask/
+        : /for VAT\. These sales also have the company’s own 8% VAT and are dated after [^,{]*, the last day of that rate\. If the goods .* owes the difference\. Ask/,
+      ended
+    );
   }
   // Issue 381: each bill with its own amounts.
   {

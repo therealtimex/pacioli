@@ -4868,6 +4868,16 @@ export default language({
       'Te faktury sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc je pomija: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, do których pozycji należą, i dodaj je przed złożeniem.',
     'vatReturn.issue.SALES_ON_UNKNOWN_TEMPLATE.notes':
       'Te korekty sprzedaży używają szablonu podatku, którego ta deklaracja nie zna, więc ich nie odejmuje: {net} przed podatkiem i {vat} VAT. Zapytaj księgowego, od których pozycji je odjąć przed złożeniem.',
+    'vatReturn.issue.partOnVat':
+      ' Z tego {known} jest na {vatAccount}, czyli na koncie VAT.',
+    'vatReturn.issue.partAt8':
+      ' Te faktury sprzedaży mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Jeśli towar lub usługę dostarczono najpóźniej {through}, 8% może być poprawne. Jeśli nie, fakturę trzeba skorygować, a firma dopłaca różnicę.',
+    'vatReturn.issue.partAt8.notes':
+      ' Te korekty sprzedaży mają też VAT 8% z własnego szablonu firmy i datę po {through}, ostatnim dniu tej stawki. Dla sprzedaży z czasu, gdy obowiązywało 8%, ta stawka jest poprawna.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT':
+      'Te faktury sprzedaży mają podatek lub opłatę na {account}, a Pacioli nie wie, ile z tego to VAT. Ta deklaracja pomija te pozycje: {net} i {charge} podatku lub opłaty.{known}{cut} Przed złożeniem zapytaj księgowego, ile z tego to VAT i do których pól należą.',
+    'vatReturn.issue.SALES_ON_UNKNOWN_ACCOUNT.notes':
+      'Te korekty sprzedaży mają podatek lub opłatę na {account}, a Pacioli nie wie, ile z tego to VAT. Ta deklaracja nie odejmuje tych pozycji: {net} i {charge} podatku lub opłaty.{known}{cut} Przed złożeniem zapytaj księgowego, ile z tego to VAT i od których pól je odjąć.',
     'vatReturn.issue.SALES_WITH_CHARGE':
       'Te faktury sprzedaży mają opłatę, która nie jest VAT-em, więc ta deklaracja pomija te pozycje: {net} i {charge} opłaty. Zapytaj księgowego, do których pól należą. Kwoty pobierane dla innych nie są częścią ceny, ale własna dopłata tak, i może podlegać VAT.',
     'vatReturn.issue.SALES_WITH_CHARGE.notes':
