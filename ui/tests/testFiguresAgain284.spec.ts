@@ -506,6 +506,12 @@ const isTicked = (p: Cit, list: string, code: string) =>
     ) ?? null
   )[0];
 
+/** With no year in the address: last year, never before the form's first, 2026. */
+const openingYear = async () => {
+  const { today } = await import('../src/lib/format');
+  return String(Math.max(2026, Number(today().slice(0, 4)) - 1));
+};
+
 for (const [route, how] of [
   ['/cit-return', 'no year in the address'],
   ['/cit-return?year=2026', 'the year in the address'],
@@ -514,18 +520,19 @@ for (const [route, how] of [
     signedIn();
     const c = await citServer();
     const p = await openCit(route, c.api);
+    const year = route.includes('year=') ? '2026' : await openingYear();
     try {
       t.ok(p.one('cit-return-cap-prompt'), 'it asks for the accounts');
       const n = c.returns();
       await tick(p, 'interestAccounts', '635');
       await fire(p.one('cit-return-show'), 'onClick');
       t.deepEqual(c.saved.interestAccounts.value, ['635']);
-      t.equal(p.route().query.year, '2026');
+      t.equal(p.route().query.year, year);
       t.equal(c.returns() - n, 1, 'read once more');
       t.notOk(p.one('cit-return-cap-prompt'), 'and asks no more');
       t.ok(isTicked(p, 'interestAccounts', '635'));
       const again = c.returns();
-      await p.push('/cit-return?year=2026');
+      await p.push(`/cit-return?year=${year}`);
       t.equal(c.returns(), again, 'the same address again: no read');
     } finally {
       p.unmount();
