@@ -593,6 +593,10 @@ async function byMethod(fyo: Fyo, { sales, from, to }: Asked) {
   return out;
 }
 
+/** What of these sales was delivered up to `to` on the direct method. */
+export const onRevenueOf = async (fyo: Fyo, sales: Row[], to: string) =>
+  (await byMethod(fyo, { sales, from: null, to })).askMethod;
+
 async function wayOf(fyo: Fyo, x: SaleAcross): Promise<Way> {
   const vat = await saleVatOn(fyo, x.delivered, x.invoiceDate);
   if (vat === 'askMethod' || vat === 'notOwed') return vat;

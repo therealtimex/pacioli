@@ -58,6 +58,7 @@ import {
   Way,
   wayOf,
 } from './filedAnswers';
+import type { LateBeforeChange } from './lateBeforeChange';
 
 const WAYS: Way[] = ['favour', 'against'];
 const otherWay = (way: Way): Way => (way === 'favour' ? 'against' : 'favour');
@@ -121,6 +122,8 @@ export interface FiledLater {
   unrecorded?: string;
   /** Their VAT isn't known in đồng, so it is in no amount here. */
   noDong?: string[];
+  /** Of `items`, from before the change to deduction (lateBeforeChange.ts). */
+  beforeChange?: LateBeforeChange[];
   /** What `favour` and `against` are made of, for the owner to tick. */
   items: LateItem[];
   /**

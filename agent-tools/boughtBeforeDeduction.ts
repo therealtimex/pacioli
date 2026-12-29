@@ -42,7 +42,10 @@ const { PurchaseInvoice, JournalEntryLink, JournalEntry } = ModelNameEnum;
 const text = (v: unknown) => String(v ?? '');
 
 /** The last day up to `day` on which the company began to deduct VAT. */
-async function deductingSince(fyo: Fyo, day: string): Promise<string | null> {
+export async function deductingSince(
+  fyo: Fyo,
+  day: string
+): Promise<string | null> {
   const isOnRevenue = async (on: string) => {
     const who = (await whoCannotDeductOn(fyo, on))?.who;
     return who === 'direct' || who === 'micro';

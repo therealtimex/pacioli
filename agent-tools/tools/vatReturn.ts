@@ -189,6 +189,7 @@ import {
   ReturnRead,
   salesToSay,
 } from '../vat/filedLater';
+import { withBeforeChange } from '../vat/lateBeforeChange';
 import { Gone, goneSince } from '../vat/filedGone';
 import { filedBelowOf, NamedVat } from '../vat/filedBelow';
 import { maybeLate, unclearBelow } from '../vat/unclearBelow';
@@ -3342,8 +3343,12 @@ export const getVatReturnTool: ReadTool & {
     const lastPeriod = periodStart(dayBefore(p.fromDate));
     const later =
       chained && !ownRecord
-        ? await filedLater(fyo, filed, p.fromDate, vatBooks, (x) =>
-            returnNow(ctx, x.period)
+        ? await withBeforeChange(
+            fyo,
+            await filedLater(fyo, filed, p.fromDate, vatBooks, (x) =>
+              returnNow(ctx, x.period)
+            ),
+            { accounts: new Set(inputs), not: inUse.parties }
           )
         : [];
     // Issue 403: what a figure without an answer can have had, gone since.

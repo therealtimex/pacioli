@@ -26,6 +26,7 @@ import {
   lineOr0,
 } from './filedReturns';
 import type { FiledBelow, NamedVat } from './filedBelow';
+import type { LateBeforeChange } from './lateBeforeChange';
 import type { NamedLine } from './namedLines';
 import type { Unclear22, UnclearVat } from './unclearBelow';
 import {
@@ -712,7 +713,13 @@ const lateLeft = (by: {
     pl: `Ostatnia zapisana deklaracja za {period}${its.pl} ma ${
       isCredit ? 'nadwyżkę' : 'VAT do zapłaty'
     } o {amount} ${
-      more ? (isCredit ? 'większą' : 'większy') : isCredit ? 'mniejszą' : 'mniejszy'
+      more
+        ? isCredit
+          ? 'większą'
+          : 'większy'
+        : isCredit
+        ? 'mniejszą'
+        : 'mniejszy'
     } niż w księgach. Zanim cokolwiek złożysz, porównaj ją z ewidencjami sprzedaży i zakupów i pokaż różnicę księgowemu.`,
   };
 };
@@ -1131,6 +1138,97 @@ export const goneSaid = ({ of, period, way, vat, why }: GoneItem) => ({
   gone: true as const,
 });
 
+/** For documents from before the change to deduction (lateBeforeChange.ts). */
+export const BEFORE_CHANGE = {
+  favour: {
+    all: {
+      en: '{vat} of this VAT is on bills for goods or services that came before {since}, while you were on the direct method: {documents}.',
+      vi: 'Trong đó, {vat} thuế GTGT thuộc các hóa đơn của hàng hóa, dịch vụ nhận trước ngày {since}, khi bạn còn theo phương pháp trực tiếp: {documents}.',
+      pl: '{vat} tego VAT jest na fakturach za towary lub usługi otrzymane przed {since}, gdy obowiązywała Cię metoda bezpośrednia: {documents}.',
+    },
+    some: {
+      en: 'Some of this VAT is on bills for goods or services that came before {since}, while you were on the direct method: {documents}.',
+      vi: 'Một phần số thuế này thuộc các hóa đơn của hàng hóa, dịch vụ nhận trước ngày {since}, khi bạn còn theo phương pháp trực tiếp: {documents}.',
+      pl: 'Część tego VAT jest na fakturach za towary lub usługi otrzymane przed {since}, gdy obowiązywała Cię metoda bezpośrednia: {documents}.',
+    },
+    law: {
+      en: 'As we read the law, it can’t be deducted on any return.',
+      vi: 'Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ trên bất kỳ tờ khai nào.',
+      pl: 'Tak jak rozumiemy przepisy, nie można go odliczyć w żadnej deklaracji.',
+    },
+  },
+  against: {
+    all: {
+      en: '{vat} of this VAT is on sales delivered before {since}, while you were on the direct method: {documents}.',
+      vi: 'Trong đó, {vat} thuế GTGT thuộc các hóa đơn bán hàng đã giao trước ngày {since}, khi bạn còn theo phương pháp trực tiếp: {documents}.',
+      pl: '{vat} tego VAT jest na sprzedaży dostarczonej przed {since}, gdy obowiązywała Cię metoda bezpośrednia: {documents}.',
+    },
+    some: {
+      en: 'Some of this VAT is on sales delivered before {since}, while you were on the direct method: {documents}.',
+      vi: 'Một phần số thuế này thuộc các hóa đơn bán hàng đã giao trước ngày {since}, khi bạn còn theo phương pháp trực tiếp: {documents}.',
+      pl: 'Część tego VAT jest na sprzedaży dostarczonej przed {since}, gdy obowiązywała Cię metoda bezpośrednia: {documents}.',
+    },
+    law: {
+      en: 'As we read the law, these sales belong on your last 04/GTGT, by the percentage of revenue.',
+      vi: 'Theo cách chúng tôi hiểu luật, chúng thuộc tờ khai 04/GTGT cuối cùng của bạn, tính theo tỷ lệ % trên doanh thu.',
+      pl: 'Tak jak rozumiemy przepisy, należy ona do Twojej ostatniej deklaracji 04/GTGT, według procentu od przychodu.',
+    },
+  },
+  onLine: {
+    en: 'Ask your accountant before you put it in [{line}].',
+    vi: 'Hãy hỏi kế toán trước khi ghi vào [{line}].',
+    pl: 'Zapytaj księgowego, zanim wpiszesz go w [{line}].',
+  },
+  onNone: {
+    en: 'Ask your accountant before you declare it.',
+    vi: 'Hãy hỏi kế toán trước khi kê khai số thuế này.',
+    pl: 'Zapytaj księgowego, zanim go zadeklarujesz.',
+  },
+  /** With the page's own words for that answer (`vatFiled.place.cannot`). */
+  twoSteps: {
+    en: 'If they say that it can’t be deducted, two things are to do: choose “Its VAT can’t be deducted” for these bills on the VAT return page, and ask them where it goes in the books.',
+    vi: 'Nếu kế toán cho biết số thuế này không được khấu trừ, cần làm hai việc: chọn “Thuế GTGT này không được khấu trừ” cho các hóa đơn này trên trang tờ khai thuế GTGT, và hỏi kế toán hạch toán số thuế này vào đâu.',
+    pl: 'Jeśli powie, że nie można go odliczyć, trzeba zrobić dwie rzeczy: wybrać „Tego VAT nie można odliczyć” przy tych fakturach na stronie deklaracji VAT i zapytać, gdzie ująć go w księgach.',
+  },
+  /** By itself: an owner's page leaves out sentences with account numbers. */
+  on1331: {
+    en: 'It is still on 1331.',
+    vi: 'Số thuế này vẫn còn trên tài khoản 1331.',
+    pl: 'Nadal jest on na koncie 1331.',
+  },
+  whichReturn: {
+    en: 'Ask your accountant soon which return is to be corrected: the one for {period}, or your last 04/GTGT. Change nothing yourself before that: these invoices have VAT on them, and your customers can deduct it.',
+    vi: 'Hãy sớm hỏi kế toán cần khai bổ sung tờ khai nào: tờ khai kỳ {period} hay tờ khai 04/GTGT cuối cùng của bạn. Trước đó đừng tự thay đổi gì: các hóa đơn này có ghi thuế GTGT và khách hàng của bạn có thể khấu trừ số thuế đó.',
+    pl: 'Zapytaj wkrótce księgowego, którą deklarację trzeba skorygować: tę za {period} czy Twoją ostatnią 04/GTGT. Do tego czasu nic sam(a) nie zmieniaj: na tych fakturach jest VAT, a Twoi klienci mogą go odliczyć.',
+  },
+};
+function beforeChangeSaid(
+  { way, since, documents, vat }: LateBeforeChange,
+  period: string,
+  /** The line that the sentence before it names, if it names one. */
+  line: NamedLine | null
+): Said[] {
+  const words = BEFORE_CHANGE[way];
+  return [
+    said(
+      vat === undefined ? words.some : words.all,
+      { since, documents: documents.join(', ') },
+      vat === undefined ? {} : { vat }
+    ),
+    said(words.law, {}),
+    // Left out until the answer, a bill does no harm; a sale does.
+    ...(way === 'against'
+      ? [said(BEFORE_CHANGE.whichReturn, { period })]
+      : [
+          line
+            ? said(BEFORE_CHANGE.onLine, { line })
+            : said(BEFORE_CHANGE.onNone, {}),
+          said(BEFORE_CHANGE.twoSteps, {}),
+          said(BEFORE_CHANGE.on1331, {}),
+        ]),
+  ];
+}
+
 /** Right after "correct the record" it has to say that it is the other case. */
 function ifNot(words: Words, before: unknown[]): Words {
   if (before.length > 1) return words;
@@ -1178,10 +1276,22 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         ZERO
       )
     );
-    const out = causes.flatMap((c) => {
+    // Once for each way: after its last cause, or else beside what is below.
+    const change = new Map((x.beforeChange ?? []).map((b) => [b.way, b]));
+    const changeOf = (way: Cause['way'], line: NamedLine | null = null) => {
+      const its = change.get(way);
+      change.delete(way);
+      return its ? beforeChangeSaid(its, period, line) : [];
+    };
+    const out = causes.flatMap((c, i) => {
       const [first, ...more] = causeSaid(x, c);
       if (c.net) more.push(...netSaid(c.net, documentsOf(x, c)));
       if (c.theirs) more.push(said(W.theirs, {}, { theirs: c.theirs }));
+      if (!causes.slice(i + 1).some((o) => o.way === c.way)) {
+        const its = causes.filter((o) => o.way === c.way);
+        const named = its.find((o) => namedBy(x, o) > ZERO);
+        more.push(...changeOf(c.way, named ? causeLine(x, named) : null));
+      }
       return [{ ...first, apart: true as const }, ...more];
     });
     if (out.length && x.documents.length) {
@@ -1230,6 +1340,8 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         its.push(more > ZERO ? on(its38, '38', period, more) : its38);
       }
       if (!isOpen && below.hasNote) its.push(said(W.belowIfNote, {}, {}));
+      const line = below.in37 > ZERO ? '37' : below.in38 > ZERO ? '38' : null;
+      its.push(...changeOf(below.way, isOpen ? null : line));
       out.unshift({ ...its[0], apart: true }, ...its.slice(1));
     }
     if (x.asks) {
@@ -1249,6 +1361,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
           : [])
       );
     }
+    out.push(...changeOf('favour'), ...changeOf('against'));
     if (x.noDong)
       out.push({
         ...said(W.noDong, { period, documents: x.noDong.join(', ') }),
@@ -1284,6 +1397,14 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
         ...(x.waiting > ZERO ? { waiting: money(x.waiting) } : {}),
         other: money(x.other),
         documents: x.documents,
+        ...(x.beforeChange
+          ? {
+              beforeChange: x.beforeChange.map(({ vat, ...b }) => ({
+                ...b,
+                ...(vat === undefined ? {} : { vat: money(vat) }),
+              })),
+            }
+          : {}),
         items: x.items.map(({ of, way, vat, left }) => ({
           of,
           way,
@@ -1896,7 +2017,13 @@ function differenceSaid(
               { amount }
             )
           )
-        : [said(left < ZERO ? W.lessLeft : W.moreLeft, {}, { rest: size(left) })]),
+        : [
+            said(
+              left < ZERO ? W.lessLeft : W.moreLeft,
+              {},
+              { rest: size(left) }
+            ),
+          ]),
     ];
   };
   const unknown = (rest: Units) =>
