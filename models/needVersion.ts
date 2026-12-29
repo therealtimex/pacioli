@@ -55,6 +55,13 @@ export const WHOLE_CENT_NEED = '0.4.77';
  */
 export const INSTEAD_NEED = '0.4.78';
 
+/**
+ * Issue 434: the release that puts the VAT or the discount of a bill in dollars
+ * on goods that came at its price, rounded. An older one finds no such price,
+ * and would read those goods as if nothing had moved.
+ */
+export const FOREIGN_BILL_NEED = '0.4.82';
+
 async function neededNow(fyo: Fyo): Promise<string> {
   const rows = await fyo.db.getSingleValues({
     fieldname: MIN_APP_VERSION,

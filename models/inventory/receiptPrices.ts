@@ -38,7 +38,15 @@ export interface PricedLine {
   units: number;
   price: number;
   vat: number;
+  /**
+   * Issue 434: of a bill in a foreign currency, how far its price for one can be
+   * from the receipt's, which was rounded to the company's currency.
+   */
+  near?: number;
 }
+
+const isNearly = (a: number, b: number, l: PricedLine) =>
+  l.near !== undefined && Math.abs(a - b) <= l.near;
 
 /** Whether a receipt's prices have no VAT, or have it. */
 export type Way = 'net' | 'withVat';
@@ -73,7 +81,8 @@ export async function atLinePrices(
     prices.find(
       (p) =>
         isAtPrice(p.price, priceOf[way](l), p.told, least) ||
-        isAtPrice(p.price, priceOf[way](l), l.units, least)
+        isAtPrice(p.price, priceOf[way](l), l.units, least) ||
+        isNearly(p.price, priceOf[way](l), l)
     );
   const lines = bill.filter((l) => l.units);
   const isAt = (way: Way) => lines.every((l) => at(l, way));
@@ -131,7 +140,13 @@ export function linesOfReceipt(
     left.set(p, round(left.get(p)! - units));
   }
   const at = bill.map((l) =>
-    l.units ? prices.find((p) => isAt(p, priceOf[way](l), l.units)) : undefined
+    l.units
+      ? prices.find(
+          (p) =>
+            isAt(p, priceOf[way](l), l.units) ||
+            isNearly(p.price, priceOf[way](l), l)
+        )
+      : undefined
   );
   const out = new Map<number, number>();
   for (const [p, n] of left) {
