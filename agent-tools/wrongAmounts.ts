@@ -840,6 +840,8 @@ export interface WrongAmountOptions {
   costOnly?: boolean;
   /** `allGoneParts`, when it was read already. */
   gone?: GonePart[];
+  /** Month end's one reading of goods received, not yet invoiced. */
+  notBilled?: typeof receivedNotBilled;
   /** The receipts of `raisedByReturn`, when it was read already. */
   named?: string[];
 }
@@ -957,7 +959,7 @@ export async function wrongAmountList(
     (f) => !added.has(f) || (withThese.get(f)!.off && withAll.get(f)!.off)
   );
   const open = found.some((f) => f.cant === 'price')
-    ? (await receivedNotBilled(fyo, toDate)).receipts
+    ? (await (options.notBilled ?? receivedNotBilled)(fyo, toDate)).receipts
     : [];
   const lines: WrongAmountLine[] = [];
   const cant: WrongAmounts[] = [];

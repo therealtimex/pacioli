@@ -341,6 +341,15 @@ export interface FreeGoods {
   documents: { schemaName: string; name: string }[];
   words: { en: string; vi: string; pl: string };
 }
+/** Issue 460: at another price; in a batch, with the bill. */
+export type OtherPrice =
+  import('../../../agent-tools/viewTypes').OtherPriceView & {
+    schemaName?: string;
+    name?: string;
+  };
+/** Issue 460: Month end's list. */
+export type OtherPricesLeft =
+  import('../../../agent-tools/viewTypes').OtherPricesLeft;
 
 /** Issue 330: agent-tools/viewTypes.ts KeptVatView. */
 export interface KeptVat {
@@ -1079,6 +1088,8 @@ export interface Batch extends RulesView {
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
+  /** As itemTaxNow, each with its document. */
+  itemTaxesNow?: ItemTaxNow[];
   vatsNotDeclared?: ({ schemaName: string; name: string } & VatNotDeclared)[];
   /** Issue 326: its documents dated before a bill, one row per bill. */
   beforeItsBill?: BeforeItsBill[];
@@ -1114,6 +1125,7 @@ export interface Batch extends RulesView {
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
   freeGoodsOf?: FreeGoods[];
+  otherPrices?: OtherPrice[];
   /** Issue 298: VAT on foreign contractors' bills; display only. */
   contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
@@ -1739,6 +1751,13 @@ export interface VatInCost {
   earlierYear: string | null;
 }
 
+/** Lines without tax whose item has one now (agent-tools/itemTaxNow.ts). */
+export type ItemTaxNow = import('../../../agent-tools/viewTypes').ItemTaxNowView & {
+  /** In a batch: which document it is about. */
+  schemaName?: string;
+  name?: string;
+};
+
 /** Issue 462: the server's VatNotDeclaredNote (agent-tools/fuelVat.ts). */
 export interface VatNotDeclared {
   /** The question and the rule, once above the lines. */
@@ -1914,6 +1933,8 @@ export interface Approval extends RulesView {
   vatWrongSide?: VatWrongSideMark;
   /** Issue 258: 8 % VAT after that rate ended; display only (VatCutNotice). */
   vatCut?: VatCutNote;
+  /** Lines without tax whose item has one now (ItemTaxNowNotice). */
+  itemTaxNow?: ItemTaxNow;
   /** Issue 462: maybe fuel, with no VAT; display only (FuelNotice). */
   vatNotDeclared?: VatNotDeclared;
   /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
@@ -1934,6 +1955,7 @@ export interface Approval extends RulesView {
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
   freeGoods?: FreeGoods;
+  otherPrice?: OtherPrice;
   /** Issue 298: VAT on a foreign contractor's bill; display only. */
   contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;
@@ -3106,6 +3128,7 @@ export function approvalRow(a: Approval): ListRow {
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
+  if (a.itemTaxNow) flags.push('flag.itemTaxNow');
   if (a.vatNotDeclared) flags.push('flag.vatNotDeclared');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');

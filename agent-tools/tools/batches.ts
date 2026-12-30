@@ -68,6 +68,7 @@ import {
 } from '../batchRest';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import { assertAnswersKnown, openInBatch } from '../asking/beside';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
@@ -675,14 +676,20 @@ export async function postApprovedBatch(
   const exemptNow: { name: string; taxes: string[]; message: string }[] =
     [];
   const taxesSince: { name: string; message: string }[] = [];
-  for (const d of posted)
-    if (d.schemaName === ModelNameEnum.SalesInvoice) {
-      const doc = await loadDoc(fyo, d.schemaName, d.name, 'name');
+  const noTaxes: { name: string; message: string }[] = [];
+  for (const d of posted) {
+    const isSale = d.schemaName === ModelNameEnum.SalesInvoice;
+    if (!isSale && d.schemaName !== ModelNameEnum.PurchaseInvoice) continue;
+    const doc = await loadDoc(fyo, d.schemaName, d.name, 'name');
+    const { postedWithoutTax: bare } = await postedWithoutTax(doc);
+    if (bare) noTaxes.push({ name: d.name, ...bare });
+    if (isSale) {
       const { customerExemptNow: said } = await customerExemptNow(doc);
       if (said) exemptNow.push({ name: d.name, ...said });
       const { usualTaxSince: since } = await taxSetSince(doc, batch.id);
       if (since) taxesSince.push({ name: d.name, ...since });
     }
+  }
 
   // Remaining: drafts of this batch not posted yet (an item whose
   // document was posted on another approval stays unconsumed but is done).
@@ -715,6 +722,7 @@ export async function postApprovedBatch(
     documents: posted,
     ...(pricesPaid.length ? { pricesPaid } : {}),
     ...(exemptNow.length ? { customersExemptNow: exemptNow } : {}),
+    ...(noTaxes.length ? { postedWithoutTax: noTaxes } : {}),
     ...(taxesSince.length ? { usualTaxesSince: taxesSince } : {}),
   };
 }

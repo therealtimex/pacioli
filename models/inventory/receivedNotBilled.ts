@@ -18,7 +18,7 @@
  * neither has a link of its own.
  *
  * A correction as #460 describes it is a posted journal entry that names a goods
- * receipt in its reference or remark, alone or with the same goods taken out and
+ * receipt or its bill in its reference or remark, alone or with the same goods taken out and
  * in on this account. It counts only if it brings the entry to exactly 0; then
  * the entry says so (`correctedBy`) and has no price differences any more.
  *
@@ -33,11 +33,24 @@
  * Not to be mistaken for salesAcrossPeriods.ts's function of the same name.
  */
 import { inBooks } from 'models/baseModels/Invoice/bookRate';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
-import { BilledLine, CameLine, priceDifferencesOf } from './billedPrices';
+import {
+  afterNotes,
+  afterReturns,
+  BilledLine,
+  CameLine,
+  comparePrices,
+  isRounding,
+  isUnsure,
+  NoteLine,
+  OfOrders,
+  priceDifferencesOf,
+} from './billedPrices';
+import { receiptLineAmounts } from './receiptDiscount';
 import { decimalsOf } from './valuation';
 import {
   CORRECTION_LINK,
@@ -81,6 +94,13 @@ export interface ReceiptNotBilled {
   open: Money;
   priceDifferences: ReceiptPriceDifference[];
   /**
+   * Issue 460: what other prices alone leave of `open`, without what is still
+   * to be billed or to come; null when no price differs but by rounding, or a
+   * debit note put it right, or when it isn't sure which goods a bill is for
+   * (isUnsure). Two items can come to 0.
+   */
+  byPrice: { amount: Money; differences: ReceiptPriceDifference[] } | null;
+  /**
    * Issue 221: linked invoices posted before their discount before tax was
    * taken off stock and the cost of goods sold, whose discount is still
    * here: draft_receipt_discount_correction clears it.
@@ -106,6 +126,7 @@ export interface ReceivedNotBilled {
 }
 
 type Row = Record<string, unknown>;
+const NAMES = 500;
 
 export async function receivedNotBilled(
   fyo: Fyo,
@@ -163,11 +184,12 @@ export async function receivedNotBilled(
         String(a.day).localeCompare(String(b.day)) ||
         String(a.name).localeCompare(String(b.name))
     );
-  const { firstOf, invoiceOwner } = await together(
+  const { firstOf, invoiceOwner, onlyOrder } = await together(
     fyo,
     originals,
     invoices.filter((x) => !x.isReturn)
   );
+  const orders = await readOrders(fyo, onlyOrder.values());
   const owner = new Map<string, string>();
   for (const r of receipts) {
     const of = firstOf.get(String(r.isReturn ? r.returnAgainst : r.name));
@@ -195,8 +217,19 @@ export async function receivedNotBilled(
 
   const byReceipt = new Map<
     string,
-    { received: Money; billed: Money; invoices: Set<string> }
+    {
+      received: Money;
+      billed: Money;
+      invoices: Set<string>;
+      /** Its goods returns and debit notes. */
+      returns: Set<string>;
+      notes: Set<string>;
+    }
   >();
+  const isReturn = new Set(
+    receipts.filter((r) => r.isReturn).map((r) => String(r.name))
+  );
+  const invoiceOf = new Map(invoices.map((x) => [String(x.name), x]));
   const unattributed = new Map<string, Money>();
   let balance = zero;
   for (const e of entries) {
@@ -216,24 +249,46 @@ export async function receivedNotBilled(
       received: zero,
       billed: zero,
       invoices: new Set<string>(),
+      returns: new Set<string>(),
+      notes: new Set<string>(),
     };
     if (type === ModelNameEnum.PurchaseReceipt) {
       acc.received = acc.received.add(amount);
+      if (isReturn.has(name)) acc.returns.add(name);
     } else {
       acc.billed = acc.billed.sub(amount);
-      const inv = invoices.find((x) => String(x.name) === name);
-      if (inv && !inv.isReturn) {
-        acc.invoices.add(name);
-      }
+      const inv =
+        type === ModelNameEnum.PurchaseInvoice ? invoiceOf.get(name) : null;
+      if (inv) (inv.isReturn ? acc.notes : acc.invoices).add(name);
     }
     byReceipt.set(of, acc);
   }
 
+  const originalsOf = new Map<string, Row[]>();
+  for (const r of originals) {
+    const first = firstOf.get(String(r.name)) ?? '';
+    originalsOf.set(first, [...(originalsOf.get(first) ?? []), r]);
+  }
+  const lines = await linesFor(
+    fyo,
+    [...byReceipt].flatMap(([first, acc]) =>
+      acc.invoices.size
+        ? [
+            {
+              receipts: (originalsOf.get(first) ?? []).map((x) =>
+                String(x.name)
+              ),
+              ...acc,
+            },
+          ]
+        : []
+    )
+  );
   const out: ReceiptNotBilled[] = [];
   for (const [first, acc] of byReceipt) {
     // A receipt dated after the date is listed when its invoice is on the
     // account by then (invoiced before the goods came).
-    const its = originals.filter((r) => firstOf.get(String(r.name)) === first);
+    const its = originalsOf.get(first) ?? [];
     const [r] = its;
     if (!r) continue;
     const names = its.map((x) => String(x.name));
@@ -255,7 +310,14 @@ export async function receivedNotBilled(
       corrected: zero,
       correctedBy: [],
       open: acc.received.sub(acc.billed),
-      priceDifferences: await differences(fyo, names, own),
+      ...differences(lines, {
+        receipts: names,
+        invoices: own,
+        returns: [...acc.returns].sort(),
+        notes: [...acc.notes].sort(),
+        open: acc.received.sub(acc.billed),
+        orders: ordersOf(own, onlyOrder, orders),
+      }),
       discountsNotCleared,
     });
   }
@@ -296,9 +358,10 @@ export async function receivedNotBilled(
 
 /**
  * Which goods receipts belong together, by their bills: each one's first, and
- * each bill's. Oldest first in `originals`.
+ * each bill's. Oldest first in `originals`. `onlyOrder`: the bills that have an
+ * order and no goods receipt of their own, with that order.
  */
-async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
+export async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
   const at = new Map(originals.map((r, i) => [String(r.name), i]));
   const parent = originals.map((_, i) => i);
   const root = (i: number): number => {
@@ -355,7 +418,103 @@ async function together(fyo: Fyo, originals: Row[], bills: Row[]) {
   return {
     firstOf: new Map([...at].map(([name, i]) => [name, first(i)])),
     invoiceOwner: new Map([...ofBill].map(([name, i]) => [name, first(i)])),
+    onlyOrder: new Map(unlinked.map((b) => [String(b.name), String(b.order)])),
   };
+}
+
+/**
+ * What these purchase orders say (isUnsure): nothing more comes for a closed
+ * one. `before`: drafts that a batch posts first.
+ */
+export async function readOrders(
+  fyo: Fyo,
+  orders: Iterable<string>,
+  before: string[] = []
+): Promise<Map<string, OfOrders>> {
+  const { PurchaseOrder, PurchaseOrderItem, PurchaseReceipt } = ModelNameEnum;
+  const { PurchaseReceiptItem } = ModelNameEnum;
+  const read = async (
+    schemaName: string,
+    of: string,
+    names: Iterable<string>,
+    fields: string[]
+  ) => {
+    const all = [...new Set(names)];
+    const out: Row[] = [];
+    for (let i = 0; i < all.length; i += NAMES)
+      out.push(
+        ...((await fyo.db.getAllRaw(schemaName, {
+          fields,
+          filters: { [of]: ['in', all.slice(i, i + NAMES)] },
+        })) as Row[])
+      );
+    return out;
+  };
+  const heads = await read(PurchaseOrder, 'name', orders, ['name', 'status']);
+  const out = new Map<string, OfOrders>(
+    heads.map((o) => [String(o.name), { toCome: new Set(), came: [] }])
+  );
+  const lines = await read(PurchaseOrderItem, 'parent', out.keys(), [
+    ...['name', 'parent', 'item', 'quantity'],
+  ]);
+  const orderOf = new Map(lines.map((l) => [String(l.name), String(l.parent)]));
+  const left = new Map(
+    lines.map((l) => [String(l.name), Number(l.quantity ?? 0)])
+  );
+  const rows = await read(PurchaseReceiptItem, 'orderItem', orderOf.keys(), [
+    ...['parent', 'orderItem', 'item', 'quantity', 'rate'],
+  ]);
+  const live = new Map(
+    (
+      await read(
+        PurchaseReceipt,
+        'name',
+        rows.map((r) => String(r.parent)),
+        ['name', 'submitted', 'cancelled', 'returnAgainst']
+      )
+    )
+      .filter(
+        (r) =>
+          !Number(r.cancelled) &&
+          (Number(r.submitted) || before.includes(String(r.name)))
+      )
+      .map((r) => [String(r.name), r])
+  );
+  for (const r of rows) {
+    const receipt = String(r.parent);
+    if (!live.has(receipt)) continue;
+    // A return's quantity is below 0: it can come again.
+    const line = String(r.orderItem);
+    left.set(line, left.get(line)! - Number(r.quantity ?? 0));
+    if (!live.get(receipt)!.returnAgainst)
+      out.get(orderOf.get(line)!)!.came.push({
+        ...{ receipt, item: String(r.item) },
+        rate: fyo.pesa(String(r.rate ?? 0)),
+      });
+  }
+  const closed = new Set(
+    heads.filter((o) => o.status === 'closed').map((o) => String(o.name))
+  );
+  for (const l of lines)
+    if (!closed.has(String(l.parent)) && left.get(String(l.name))! > 1e-6)
+      out.get(String(l.parent))!.toCome.add(String(l.item));
+  return out;
+}
+
+/** Of bills that belong together: null when each has its goods receipt. */
+export function ordersOf(
+  bills: string[],
+  onlyOrder: Map<string, string>,
+  read: Map<string, OfOrders>
+): OfOrders | null {
+  const names = new Set(bills.flatMap((name) => onlyOrder.get(name) ?? []));
+  const all = [...names].flatMap((name) => read.get(name) ?? []);
+  return all.length
+    ? {
+        toCome: new Set(all.flatMap((x) => [...x.toCome])),
+        came: all.flatMap((x) => x.came),
+      }
+    : null;
 }
 
 async function linesOf(
@@ -384,9 +543,41 @@ function hasName(text: unknown, name: string): boolean {
   return false;
 }
 
+/** What journal entries say, by name, in one read. */
+export async function textsOf(
+  fyo: Fyo,
+  names: string[]
+): Promise<Map<string, Row>> {
+  const out = new Map<string, Row>();
+  for (let i = 0; i < names.length; i += NAMES)
+    for (const doc of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: [
+        'name',
+        'entryType',
+        'referenceNumber',
+        'userRemark',
+        'remarkEn',
+      ],
+      filters: { name: ['in', names.slice(i, i + NAMES)] },
+    })) as Row[])
+      out.set(String(doc.name), doc);
+  return out;
+}
+
+/** Whether an entry names one of its goods receipts or bills. */
+export const isNamedIn = (
+  x: Pick<ReceiptNotBilled, 'receipts' | 'invoices'>,
+  doc: Row
+): boolean =>
+  [...x.receipts, ...x.invoices].some((name) =>
+    [doc.referenceNumber, doc.userRemark, doc.remarkEn].some((text) =>
+      hasName(text, name)
+    )
+  );
+
 /**
  * Issue 460: puts what corrected an entry's difference to it, if it brings it
- * to exactly 0. The journal entry says which goods receipt it is for; a stock
+ * to exactly 0. The journal entry says which goods receipt or bill it is for; a stock
  * movement can't, so it goes by the items, and only where one entry has them.
  * Both on or after the first goods receipt, not the bill: #460 has goods of
  * December corrected on 31 December, before the bill of January is entered.
@@ -413,16 +604,12 @@ async function putCorrections(
   const nameOf = (k: string) => k.split('\u0000')[1];
 
   const byEntry = new Map<ReceiptNotBilled, string[]>();
-  for (const k of left(JournalEntry)) {
-    const [doc] = (await fyo.db.getAllRaw(JournalEntry, {
-      fields: ['referenceNumber', 'userRemark', 'remarkEn'],
-      filters: { name: nameOf(k) },
-    })) as Row[];
+  const own = left(JournalEntry);
+  const docs = await textsOf(fyo, own.map(nameOf));
+  for (const k of own) {
+    const doc = docs.get(nameOf(k));
     if (!doc) continue;
-    const said = [doc.referenceNumber, doc.userRemark, doc.remarkEn];
-    const its = out.filter((x) =>
-      x.receipts.some((name) => said.some((text) => hasName(text, name)))
-    );
+    const its = out.filter((x) => isNamedIn(x, doc));
     const [one] = its;
     if (its.length !== 1 || !isWrong(one)) continue;
     if ((dayOf.get(k) ?? '') < one.date) continue;
@@ -465,6 +652,7 @@ async function putCorrections(
         corrected,
         open: zero,
         priceDifferences: [],
+        byPrice: null,
         correctedBy: all.map((k) => {
           const [referenceType, referenceName] = k.split('\u0000');
           return { referenceType, referenceName };
@@ -476,48 +664,239 @@ async function putCorrections(
   }
 }
 
-/** Units billed at another price than they came at, by item. */
-async function differences(
+interface Lines {
+  fyo: Fyo;
+  /** By goods receipt or goods return. */
+  came: Map<string, CameLine[]>;
+  /** By bill or debit note. */
+  billed: Map<string, BilledLine[]>;
+  /** What came less what went back, and what is billed after debit notes. */
+  goodsOf: (its: DocumentsOf) => {
+    all: CameLine[];
+    came: CameLine[];
+    billed: BilledLine[];
+    forPrice: NoteLine[];
+  };
+}
+
+interface DocumentsOf {
+  receipts: string[];
+  returns: string[];
+  invoices: string[];
+  notes: string[];
+}
+
+/** The lines of all these documents, in one read of each kind. */
+export async function linesFor(
   fyo: Fyo,
-  receipts: string[],
-  invoices: string[]
-): Promise<ReceiptPriceDifference[]> {
-  if (!invoices.length) return [];
-  const came: CameLine[] = [];
-  for (const parent of receipts)
-    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
-      fields: ['item', 'rate', 'quantity', 'location', 'batch'],
-      filters: { parent },
-    })) as Row[])
-      came.push({
-        item: String(l.item),
-        rate: fyo.pesa(String(l.rate ?? 0)),
-        quantity: Number(l.quantity ?? 0),
-        place: `${String(l.location ?? '')}\u0000${String(l.batch ?? '')}`,
-      });
-  // Half of the smallest amount, and what a number can be off.
-  const near = 0.5 * 10 ** -decimalsOf(fyo) + 1e-6;
-  const billed: BilledLine[] = [];
-  for (const invoice of invoices) {
-    const exchangeRate =
-      Number(
-        (await fyo.getValue(
-          ModelNameEnum.PurchaseInvoice,
-          invoice,
-          'exchangeRate'
-        )) ?? 1
-      ) || 1;
-    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoiceItem, {
-      fields: ['item', 'rate', 'quantity'],
-      filters: { parent: invoice },
-    })) as Row[])
-      billed.push({
-        item: String(l.item),
-        invoice,
-        rate: inBooks(fyo.pesa(String(l.rate ?? 0)), exchangeRate),
-        quantity: Number(l.quantity ?? 0),
-        ...(exchangeRate === 1 ? {} : { near }),
-      });
+  all: {
+    receipts: Iterable<string>;
+    returns: Iterable<string>;
+    invoices: Iterable<string>;
+    notes: Iterable<string>;
+  }[]
+): Promise<Lines> {
+  const read = async (
+    schemaName: string,
+    of: string,
+    names: string[],
+    fields: string[]
+  ) => {
+    const out: Row[] = [];
+    for (let i = 0; i < names.length; i += NAMES)
+      out.push(
+        ...((await fyo.db.getAllRaw(schemaName, {
+          fields,
+          filters: { [of]: ['in', names.slice(i, i + NAMES)] },
+          ...(of === 'parent' ? { orderBy: 'idx', order: 'asc' } : {}),
+        })) as Row[])
+      );
+    return out;
+  };
+  const by = <T>(rows: Row[], to: (l: Row) => T) => {
+    const out = new Map<string, T[]>();
+    for (const l of rows) {
+      const its = out.get(String(l.parent));
+      if (its) its.push(to(l));
+      else out.set(String(l.parent), [to(l)]);
+    }
+    return out;
+  };
+  const receipts = all.flatMap((x) => [...x.receipts, ...x.returns]);
+  const invoices = all.flatMap((x) => [...x.invoices, ...x.notes]);
+  const {
+    PurchaseReceipt,
+    PurchaseReceiptItem,
+    PurchaseInvoiceItem,
+    PurchaseInvoice,
+  } = ModelNameEnum;
+  const heads = new Map(
+    (
+      await read(PurchaseInvoice, 'name', invoices, [
+        ...['name', 'exchangeRate', 'vatPostedTo'],
+        ...['discountAmount', 'discountPercent'],
+      ])
+    ).map((r) => [String(r.name), r])
+  );
+  /** What a price with VAT, rounded for each unit, can be off. */
+  const half = 0.5 * 10 ** -decimalsOf(fyo) + 1e-6;
+  const isInCost = [...heads.values()].some((r) => r.vatPostedTo === 'Cost');
+  /** By tax, what it adds to a price of 1. */
+  const vat = new Map<string, number>();
+  if (isInCost)
+    for (const d of (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+      fields: ['parent', 'rate'],
+    })) as Row[]) {
+      const tax = String(d.parent);
+      vat.set(tax, (vat.get(tax) ?? 0) + Number(d.rate ?? 0) / 100);
+    }
+  const came = by(
+    await read(PurchaseReceiptItem, 'parent', receipts, [
+      ...['parent', 'item', 'rate', 'quantity', 'location', 'batch'],
+    ]),
+    (l) => cameLine(fyo, l)
+  );
+  const billLines = await read(PurchaseInvoiceItem, 'parent', invoices, [
+    ...['name', 'parent', 'item', 'rate', 'quantity', 'tax'],
+    ...['itemDiscountAmount', 'itemDiscountPercent'],
+  ]);
+  const hasAny = (r: Row, fields: string[]) =>
+    fields.some((f) => Math.abs(Number(r[f] ?? 0)) > 0);
+  /**
+   * Bills that post another amount than their price: less a discount, or with
+   * their VAT, a line's part of which is rounded for the whole bill, and in
+   * dollars with the exchange. `withVat` alone misses both.
+   */
+  const postsOther = new Set([
+    ...[...heads.values()]
+      .filter(
+        (r) =>
+          r.vatPostedTo === 'Cost' ||
+          hasAny(r, ['discountAmount', 'discountPercent'])
+      )
+      .map((r) => String(r.name)),
+    ...billLines
+      .filter((l) => hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent']))
+      .map((l) => String(l.parent)),
+  ]);
+  /** By line, what a unit posted at: after its discount, with VAT in the cost. */
+  const own = new Map<string, Money>();
+  if (postsOther.size) {
+    const made = await read(PurchaseReceipt, 'name', receipts, [
+      ...['name', 'backReference'],
+    ]);
+    for (const { name, backReference } of made)
+      if (postsOther.has(String(backReference ?? '')))
+        for (const l of came.get(String(name)) ?? [])
+          l.from = String(backReference);
+    // Only bills that goods were received from: the others lower them.
+    for (const name of postsOther) {
+      if (!made.some((r) => r.backReference === name)) continue;
+      const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+      for (const l of await receiptLineAmounts(bill))
+        if (l.quantity)
+          own.set(l.row, l.posted.abs().div(Math.abs(l.quantity)));
+    }
   }
-  return priceDifferencesOf(came, billed);
+  const billed = by(billLines, (l) => {
+    const head = heads.get(String(l.parent));
+    const net = own.get(String(l.name));
+    const line: BilledLine = {
+      ...billedLine(fyo, l, Number(head?.exchangeRate ?? 1) || 1),
+      ...(net ? { own: { rate: net, near: half } } : {}),
+    };
+    const part = vat.get(String(l.tax ?? ''));
+    return part && head?.vatPostedTo === 'Cost'
+      ? { ...line, withVat: { rate: line.rate.mul(1 + part), near: half } }
+      : line;
+  });
+  const of = <T>(lines: Map<string, T[]>, names: string[]) =>
+    names.flatMap((name) => lines.get(name) ?? []);
+  return {
+    fyo,
+    came,
+    billed,
+    goodsOf: (its) => {
+      const all = of(came, its.receipts);
+      const left = afterReturns(all, of(came, its.returns));
+      return {
+        all,
+        came: left,
+        ...afterNotes(left, of(billed, its.invoices), of(billed, its.notes)),
+      };
+    },
+  };
+}
+
+const cameLine = (fyo: Fyo, l: Row): CameLine => ({
+  item: String(l.item),
+  rate: fyo.pesa(String(l.rate ?? 0)),
+  quantity: Math.abs(Number(l.quantity ?? 0)),
+  place: `${String(l.location ?? '')}\u0000${String(l.batch ?? '')}`,
+});
+
+/** `near`: half of the smallest amount, and what a number can be off. */
+export const billedLine = (
+  fyo: Fyo,
+  l: Row,
+  exchangeRate: number
+): BilledLine => ({
+  item: String(l.item),
+  invoice: String(l.parent),
+  rate: inBooks(fyo.pesa(String(l.rate ?? 0)), exchangeRate),
+  quantity: Math.abs(Number(l.quantity ?? 0)),
+  ...(exchangeRate === 1 ? {} : { near: 0.5 * 10 ** -decimalsOf(fyo) + 1e-6 }),
+});
+
+/** Units billed at another price than they came at, by item. */
+function differences(
+  { fyo, goodsOf }: Lines,
+  its: DocumentsOf & { open: Money; orders: OfOrders | null }
+): Pick<ReceiptNotBilled, 'priceDifferences' | 'byPrice'> {
+  if (!its.invoices.length) return { priceDifferences: [], byPrice: null };
+  const { all, came: left, ...after } = goodsOf(its);
+  // All went back: against what came, as a bill for it has a price too.
+  const goods = all.filter((l) => !left.some((x) => x.item === l.item));
+  const off = (item: string) =>
+    after.forPrice
+      .filter((n) => n.item === item)
+      .reduce((a, n) => a.add(n.rate.mul(n.quantity)), fyo.pesa(0));
+  /** Without the items that debit notes put right. */
+  const wrong = (all: ReceiptPriceDifference[]) =>
+    all.filter((x) => {
+      const sum = all
+        .filter((y) => y.item === x.item)
+        .reduce((a, y) => a.add(y.difference), fyo.pesa(0));
+      const noted = off(x.item);
+      return noted.isZero() || !sum.eq(noted);
+    });
+  const priceDifferences = wrong(
+    priceDifferencesOf([...left, ...goods], after.billed)
+  );
+  const { notBilled, notCome, ...now } = comparePrices(
+    left,
+    after.billed,
+    true
+  );
+  // All of it or nothing: what one item leaves can't be told from the rest.
+  const { orders, receipts } = its;
+  if (
+    orders &&
+    now.differences.some((x) =>
+      isUnsure(x.item, left, notBilled, receipts, orders)
+    )
+  )
+    return { priceDifferences, byPrice: null };
+  const decimals = decimalsOf(fyo);
+  const other = wrong(now.differences).filter((x) => !isRounding(x, decimals));
+  if (!other.length) return { priceDifferences, byPrice: null };
+  const worth = (
+    lines: Pick<BilledLine, 'rate' | 'quantity' | 'withVat' | 'own'>[]
+  ) =>
+    lines.reduce(
+      (a, l) => a.add(((l.own ?? l.withVat)?.rate ?? l.rate).mul(l.quantity)),
+      fyo.pesa(0)
+    );
+  const amount = its.open.sub(worth(notBilled)).add(worth(notCome));
+  return { priceDifferences, byPrice: { amount, differences: other } };
 }

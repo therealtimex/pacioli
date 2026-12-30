@@ -32,12 +32,14 @@ import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { taxExemptionField } from './taxExemption';
 import { vatNotDeclaredField } from './fuelVat';
+import { itemTaxNowField } from './itemTaxNow';
 import { vatCutField } from './vatCut';
 import { billedAgainField } from './billedAgainNote';
 import { billedTwiceField } from './billedTwice';
 import { goodsBackField } from './goodsBackNote';
 import { contractorVatField } from './contractorVatNote';
 import { freeGoodsField } from './freeGoodsNote';
+import { otherPriceField } from './otherPriceNote';
 import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
 import { partOfInvoiceField } from './partOfInvoice';
@@ -418,6 +420,8 @@ export async function serializeInvoice(
     grandTotal: moneyToString(doc.grandTotal),
     // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
     ...(await vatCutField(doc)),
+    // A line without tax whose item has one now.
+    ...(await itemTaxNowField(doc)),
     // Issue 462: maybe fuel, on a sale from 1 January 2027 (Vietnam).
     ...(await vatNotDeclaredField(doc, deliveredOn)),
     // Issue 407: a US sale to a customer exempt from sales tax.
@@ -436,6 +440,7 @@ export async function serializeInvoice(
     ...(await contractorVatField(doc)),
     // Issue 343: units billed again after a debit note.
     ...(await billedAgainField(doc)),
+    ...(await otherPriceField(doc)),
     // Issue 258: a period of a recurring sale, billed by hand as well.
     ...(await billedTwiceField(doc)),
     // Issue 364: goods that went back before the bill.

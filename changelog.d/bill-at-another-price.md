@@ -1,0 +1,3 @@
+### Added
+
+- A supplier's bill at another price than its goods receipt left the difference on goods received, not yet invoiced, and nothing said so before it was posted. The bill's draft, its approval and a batch now name the goods, both prices and the amount, and say what to do if the bill or the goods receipt is wrong. Month end lists what posted bills have left, every month until an entry with the number of the goods receipt or its bill puts it right. For a bill made from an order instead of its goods receipt, this is said only when it is sure which goods the bill is for. Nothing is refused, and what is posted stays the same. (Refs #460)

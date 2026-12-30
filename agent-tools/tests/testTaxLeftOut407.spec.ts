@@ -294,14 +294,20 @@ test('the default comes after a Delegate’s yes: posting stops', async (t) => {
     [late],
     'only the one whose tax came later'
   );
-  // Any other customer's sale has to be approved again, as before.
+  // Any other customer's sale keeps its lines too: it posts as approved, and
+  // the approval page and the answer ask about it (itemTaxNow.ts).
   await c.mark(false);
   await c.tool('update_item', { name: 'Bare', tax: null });
   const plain = await c.draft(['Bare', null]);
   await c.decide(await c.ask(plain));
   await c.tool('update_item', { name: 'Bare', tax: 'FL 6%' });
-  const other = await refusal(() => c.post(plain));
-  t.equal(other.code, 'APPROVAL_STALE', 'no mark: approved again');
+  const { postedWithoutTax, usualTaxSince: none } = await c.post(plain);
+  t.deepEqual(await c.stored(plain), [300, [null], true], 'no mark: likewise');
+  t.deepEqual(
+    [postedWithoutTax?.lines, none],
+    [[{ line: 1, item: 'Bare', tax: 'FL 6%' }], undefined],
+    'and the answer says that it has no tax'
+  );
   await c.fyo.close();
 });
 

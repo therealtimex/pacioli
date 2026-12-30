@@ -27,9 +27,11 @@ import { memberAgreementOf } from './linePurpose';
 import { atOnce, oneByOne, withMoments } from './moments';
 import { openingBeside } from './openings';
 import type {
+  OtherPriceView,
   BilledAgainView,
   BilledTwiceView,
   ExemptionMovedView,
+  ItemTaxNowView,
   LeavesOutView,
   MoreThanLeftView,
   MaybeTwiceView,
@@ -332,8 +334,10 @@ import {
 } from './vatSide';
 import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
 import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
+import { itemTaxNow } from './itemTaxNow';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { otherPriceNote } from './otherPriceNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
@@ -2386,6 +2390,11 @@ export async function describeBatch(
   const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
   // Issue 258: as the single approval's vatCut, display only.
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
+  // As the single approval's itemTaxNow, display only.
+  const itemTaxesNow: ({
+    schemaName: string;
+    name: string;
+  } & ItemTaxNowView)[] = [];
   // Issue 462: as the single approval's vatNotDeclared, display only.
   const vatsNotDeclared: ({
     schemaName: string;
@@ -2439,6 +2448,9 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & ContractorVatView)[] = [];
+  // Issue 460: as the single approval's otherPrice.
+  const otherPrices: ({ schemaName: string; name: string } & OtherPriceView)[] =
+    [];
   // Issue 343: as the single approval's billedAgain.
   const billedAgains: ({
     schemaName: string;
@@ -2542,6 +2554,8 @@ export async function describeBatch(
       const doc = await fyo.doc.getDoc(schemaName, name);
       const cut = await vatCutNote(doc);
       if (cut) vatCuts.push({ schemaName, name, ...cut });
+      const noTax = await itemTaxNow(doc, batch.status === 'approved');
+      if (noTax) itemTaxesNow.push({ schemaName, name, ...noTax });
       const undeclared = await vatNotDeclaredNote(doc);
       if (undeclared) vatsNotDeclared.push({ schemaName, name, ...undeclared });
       const left = await vatCutLeft(doc, batch.requestedAt);
@@ -2571,6 +2585,11 @@ export async function describeBatch(
       if (free) freeGoodsOf.push({ schemaName, name, ...free });
       const theirs = await contractorVatNote(doc);
       if (theirs) contractorVats.push({ schemaName, name, ...theirs });
+      const price = await otherPriceNote(
+        doc,
+        items.slice(0, items.indexOf(i)).map((x) => x.name)
+      );
+      if (price) otherPrices.push({ schemaName, name, ...price });
       const again = await billedAgainNote(doc);
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
@@ -2984,6 +3003,7 @@ export async function describeBatch(
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
+    ...(itemTaxesNow.length ? { itemTaxesNow } : {}),
     ...(vatsNotDeclared.length ? { vatsNotDeclared } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     ...(returnNotes.length ? { returnNotes } : {}),
@@ -3000,6 +3020,7 @@ export async function describeBatch(
     ...(freeGoodsOf.length ? { freeGoodsOf } : {}),
     ...(contractorVats.length ? { contractorVats } : {}),
     ...(billedAgains.length ? { billedAgains } : {}),
+    ...(otherPrices.length ? { otherPrices } : {}),
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(leavesOuts.length ? { leavesOuts } : {}),

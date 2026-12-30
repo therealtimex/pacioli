@@ -204,21 +204,34 @@ test('said for an invoice made from an order or a shipment: the same', async (t)
   await c.fyo.close();
 });
 
-test('the item gets a default after the draft', async (t) => {
+test('the item gets a default after the draft: a saved line keeps none', async (t) => {
   const c = await company('United States', 'USD');
   const exempt = await c.draft('Reseller', ['Bare', false]);
   const other = await c.draft('Shopper', ['Bare', false]);
   const item = await c.fyo.doc.getDoc('Item', 'Bare');
   await item.setAndSync('tax', 'T6');
-  for (const [doc, want] of [
-    [exempt, null],
-    [other, 'T6'],
-  ] as [Any, string | null][]) {
+  for (const doc of [exempt, other]) {
+    const shown = await c.open(doc.name);
+    await shown._applyFormula();
+    t.deepEqual([taxes(shown), total(shown)], [[null], 100], 'as it is asked');
     const fresh = await c.open(doc.name);
     await fresh.set('terms', 'later');
     await fresh.sync();
-    t.deepEqual(taxes(fresh), [want], want ? 'as before' : 'exempt: stays');
+    t.deepEqual([taxes(fresh), total(fresh)], [[null], 100], 'saved again');
+    // What is new in the draft takes the item's tax of today.
+    await fresh.append('items', { item: 'Bare', quantity: 1 });
+    await fresh.sync();
+    t.deepEqual(taxes(fresh), [null, 'T6'], 'a new line');
+    await fresh.items[0].set('item', 'Shelf');
+    await fresh.sync();
+    t.deepEqual(taxes(await c.open(doc.name)), ['T8', 'T6'], 'another item');
   }
+  // The sale stops being exempt: then the defaults are back.
+  const sold = await c.draft('Reseller', ['Bolts', true]);
+  const now = await c.open(sold.name);
+  await now.set('party', 'Shopper');
+  await now.sync();
+  t.deepEqual(taxes(await c.open(sold.name)), ['T6']);
   await c.fyo.close();
 });
 

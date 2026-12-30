@@ -601,10 +601,16 @@ export abstract class Invoice extends Transactional {
     if (this.isStoredPosted) return false;
     this.negateReturnLines();
     await this.loadPostedDiscounting();
-    return await super._applyFormula(
+    const wasExempt = !!this.customerTaxExempt;
+    const changed = await super._applyFormula(
       changedFieldname,
       retriggerChildDocApplyChange
     );
+    // The lines come before the sale's own fields: one that was left untaxed
+    // gets its default now, before it is saved without.
+    return wasExempt && !this.customerTaxExempt
+      ? (await super._applyFormula(changedFieldname)) || changed
+      : changed;
   }
 
   /** Issue 311: while isPricingRuleApplied records the rules it chose. */
@@ -617,8 +623,9 @@ export abstract class Invoice extends Transactional {
     await super._syncValues(data);
     for (const row of this.items ?? []) {
       if (Number(row.quantity) > 0) this._storedAboveZero.add(row);
-      if (!row.tax) this._untaxedLines.add(row);
+      if (!row.tax) this._savedUntaxed.add(row);
     }
+    this._savedExempt = !!this.customerTaxExempt;
   }
 
   /**
@@ -653,16 +660,34 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
-   * Issue 407: the lines that have no tax on purpose, though their item may
-   * have a default one: read or saved so, or said so (`leaveUntaxed`). In
-   * memory only, as a row can't tell that it was stored. It counts only while
-   * the sale itself is marked as exempt from sales tax. It decides nothing at
-   * posting: the approved content has each line's tax.
+   * Issue 407: the lines that are said to have no tax (`leaveUntaxed`), though
+   * their item may have a default one. It counts only while the sale itself is
+   * marked as exempt from sales tax. It decides nothing at posting: the
+   * approved content has each line's tax.
    */
   _untaxedLines = new WeakSet<Doc>();
+  /** Lines read or saved without tax, and whether the sale was exempt then. */
+  _savedUntaxed = new WeakSet<Doc>();
+  _savedExempt = false;
 
+  /**
+   * A saved draft keeps its "no tax", whatever its item gets later: approval
+   * was asked for another total than the draft had, and nobody was told. Only
+   * for a sale that isn't exempt any more do the defaults come back.
+   */
   isUntaxed(row: Doc) {
-    return !!this.customerTaxExempt && this._untaxedLines.has(row);
+    const isExempt = !!this.customerTaxExempt;
+    if (this._savedUntaxed.has(row)) return isExempt || !this._savedExempt;
+    return isExempt && this._untaxedLines.has(row);
+  }
+
+  /**
+   * A stored sale isn't exempt any more: its lines without tax take their
+   * item's default at the next save.
+   */
+  takeDefaultTaxes() {
+    this._savedUntaxed = new WeakSet<Doc>();
+    this._untaxedLines = new WeakSet<Doc>();
   }
 
   /** This line is to have no tax. Without the mark the default comes back. */

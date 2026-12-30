@@ -26,9 +26,11 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  OtherPriceView,
   BilledTwiceView,
   ExemptionMovedView,
   ExemptTaxedView,
+  ItemTaxNowView,
   LeavesOutView,
   MoreThanLeftView,
   MaybeTwiceView,
@@ -175,8 +177,10 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
+import { itemTaxNow } from './itemTaxNow';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { otherPriceNote } from './otherPriceNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
@@ -2037,6 +2041,7 @@ export async function describeApproval(
   let vatCut: VatCutNote | null = null;
   // Issue 462: a sale's line that may be fuel (display only too).
   let vatNotDeclared: VatNotDeclaredNote | null = null;
+  let noTax: ItemTaxNowView | null = null;
   let vatNotDeducted: VatNotDeductedNote | null = null;
   // Issue 321: a sale's VAT where VAT is paid on revenue (display only too).
   let vatOnDirectSale: VatOnDirectSaleNote | null = null;
@@ -2055,6 +2060,7 @@ export async function describeApproval(
   let freeGoods: FreeGoodsView | null = null;
   let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
+  let otherPrice: OtherPriceView | null = null;
   let twice: BilledTwiceView | null = null;
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
@@ -2210,6 +2216,8 @@ export async function describeApproval(
     if (open || openConfirm) vatWrongSide = await vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
     if (open && a.action === 'submit')
+      noTax = await itemTaxNow(doc, a.status === 'approved');
+    if (open && a.action === 'submit')
       vatNotDeclared = await vatNotDeclaredNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
@@ -2229,6 +2237,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') freeGoods = await freeGoodsNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
+    if (open && a.action === 'submit') otherPrice = await otherPriceNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') 
       maybeTwice =
@@ -2458,6 +2467,7 @@ export async function describeApproval(
       : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
+    ...(noTax ? { itemTaxNow: noTax } : {}),
     ...(vatNotDeclared ? { vatNotDeclared } : {}),
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
     ...(vatOnDirectSale ? { vatOnDirectSale } : {}),
@@ -2471,6 +2481,7 @@ export async function describeApproval(
     ...(freeGoods ? { freeGoods } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
+    ...(otherPrice ? { otherPrice } : {}),
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
     ...(isWithout ? { leavesOut: isWithout } : {}),
