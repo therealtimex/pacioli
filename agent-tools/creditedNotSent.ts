@@ -87,6 +87,7 @@ const unclearOf = (u: Open) => ({
 /** The Human's units by line of the draft. */
 function linesGiven(u: Open, its: NotSentAnswer[]) {
   const units = q(its.reduce((n, a) => n + a.units, 0));
+  if (!units) return new Map<number, number>();
   if (its.every((a) => a.line === undefined)) return unitsByLine(u.of, units);
   return new Map(its.map((a) => [a.line!, a.units]));
 }

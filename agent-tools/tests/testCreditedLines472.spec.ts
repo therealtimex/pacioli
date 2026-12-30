@@ -22,7 +22,8 @@ async function start(side: keyof typeof SIDES) {
   const start = [{ item: 'Hàng', quantity: 1, rate: '20000', tax: null }];
   const invoice = async (
     lines: ItsLine[],
-    of?: { order: string; lines: string[] }
+    of?: { order: string; lines: string[] },
+    before?: (name: string) => Promise<void>
   ) => {
     const name = nameOf(
       await write(create, { party, date: day(3), items: start })
@@ -35,6 +36,7 @@ async function start(side: keyof typeof SIDES) {
         await row.set('orderItem', of.lines[k]);
       await doc.sync();
     }
+    await before?.(name);
     await post(invoiceType, name);
     return name;
   };
@@ -270,6 +272,29 @@ test('issue 472: goods that were sent and came back', async (t) => {
   t.end();
 });
 
+for (const side of ['sale', 'bill'] as const)
+  test(`issue 472: none of them needs no line, a ${side}`, async (t) => {
+    const c = await start(side);
+    const its: [number, number][] = [
+      [2, 30000],
+      [3, 20000],
+      [2, 12000],
+    ];
+    const i = await c.invoice(its);
+    await c.note(i, 2, true, 2);
+    await c.note(i, 1, true, 3);
+    const [u] = (await c.refused(i)).unclear;
+    t.deepEqual(
+      u.lines.map((l: Any) => l.credited),
+      [0, 2, 1]
+    );
+    // A shipment's lines that only a price tells apart aren't asked about.
+    if (side === 'bill')
+      t.equal((await c.refused(i, [[1]])).linkCode, 'ASK_WHICH_LINE');
+    t.deepEqual(await c.lines(await c.call(i, [[0]])), its);
+    t.end();
+  });
+
 test('issue 472: credited after it was sent: not off the other line', async (t) => {
   const c = await start('bill');
   const i = await c.invoice([
@@ -351,6 +376,53 @@ test('issue 472: a line of the order that is billed at two costs', async (t) => 
   t.match(creditedUnits.ask, /ask the Human which line/);
   t.end();
 });
+
+for (const side of ['sale', 'bill'] as const)
+  test(`issue 472: goods in batches, a ${side}`, async (t) => {
+    const { invoice: invoiceType, transfer } = SIDES[side];
+    const c = await start(side);
+    const lines = async (made: Any) =>
+      ((await c.c.doc(transfer, nameOf(made))).items as Any[]).map((l) => [
+        l.quantity,
+        l.batch,
+      ]);
+    // The invoice names them: at one price only the batch tells them apart.
+    const i = await c.invoice(
+      [
+        [7, 20000],
+        [4, 20000],
+      ],
+      undefined,
+      // The tools draft no invoice of such an item: it has them from here on.
+      async (name) => {
+        const { fyo } = c.c;
+        const item = await c.c.doc('Item', 'Hàng');
+        await item.setAndSync({ hasBatch: true });
+        const doc = (await c.c.doc(invoiceType, name)) as Any;
+        for (const [k, batch] of ['L1', 'L2'].entries()) {
+          await fyo.doc
+            .getNewDoc('Batch', { name: batch, item: 'Hàng' })
+            .sync();
+          await doc.items[k].set('batch', batch);
+        }
+        await doc.sync();
+      }
+    );
+    await c.note(i, 3, true, 1);
+    const [u] = (await c.refused(i)).unclear;
+    t.deepEqual(
+      u.lines.map((l: Any) => [l.batch, l.units, l.credited]),
+      [
+        ['L1', 7, 3],
+        ['L2', 4, 0],
+      ]
+    );
+    t.deepEqual(await lines(await c.call(i, [[3]])), [
+      [4, 'L1'],
+      [4, 'L2'],
+    ]);
+    t.end();
+  });
 
 for (const side of ['sale', 'bill'] as const)
   test(`issue 472: sent earlier and coming back, a ${side}`, async (t) => {
