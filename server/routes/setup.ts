@@ -17,6 +17,9 @@
  *     "same-origin", and an Origin that is this server on the loopback
  *     address. A page on another site cannot read the answer, and an
  *     Authorization header (an agent's credential) is refused;
+ *   - refuses a request that came through a web server (it says so in a
+ *     forwarding header): the token is for a browser on this computer only.
+ *     On a server the Human opens a tunnel and the page on their own side;
  *   - creates approver.claimed with O_EXCL and mode 0600 *before* answering.
  *     Two requests cannot both get the token, and a failed answer loses it
  *     rather than showing it twice (reset below);
@@ -41,7 +44,15 @@ import { approverToken } from 'agent-tools/approvals';
 import { runInCompany } from 'agent-tools/companyContext';
 import { mainCompany } from '../companies';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
-import { assertOwnPage } from '../ownPage';
+import {
+  assertNotThroughWebServer,
+  assertOwnPage,
+  spendRelease,
+  webServerRefusal,
+} from '../ownPage';
+import type { KeyGate } from '../ownPage';
+import { phraseOpens, releaseNotShown } from '../keyRelease';
+import { fromThisComputer } from 'utils/throughWebServer';
 
 const PAGE_DIR = path.resolve(__dirname, '..', 'setup');
 const FILES: Record<string, string> = {
@@ -175,8 +186,12 @@ function state() {
   return { ...setupState()!, dataDir: tildeHome(path.dirname(file)) };
 }
 
-/** Only a script on this server's own page, in a browser, may claim. */
-function assertSameOriginBrowser(ctx: RouteContext) {
+/**
+ * Only a script on this server's own page, in a browser, may claim: on this
+ * computer, or through a web server with the owner's release and its phrase
+ * (server/keyRelease.ts).
+ */
+function assertMayClaim(ctx: RouteContext): KeyGate {
   const { headers } = ctx.req;
   if (headers.authorization !== undefined) {
     throw new HttpError(
@@ -186,27 +201,76 @@ function assertSameOriginBrowser(ctx: RouteContext) {
     );
   }
 
-  // The same check as the sign-in's and the agent's tools' (server/ownPage.ts).
-  assertOwnPage(ctx.req, 'browserOnly', {
-    refused: new HttpError(
-      403,
-      'setup_browser_only',
-      'Open Pacioli in RealTimeX (or at /setup in a browser) on the computer that runs Pacioli to see the approver token.'
-    ),
-  });
-}
+  const browserOnly = new HttpError(
+    403,
+    'setup_browser_only',
+    'Open Pacioli in RealTimeX (or at /setup in a browser) on the computer that runs Pacioli to see the approver token.'
+  );
+  // A socket from elsewhere: never (the listener binds 127.0.0.1 only today;
+  // core-dev, v0.4.94).
+  if (!fromThisComputer(ctx.req.socket.remoteAddress ?? '')) throw browserOnly;
 
-function claim(ctx: RouteContext) {
-  const file = requireSetup();
-  assertSameOriginBrowser(ctx);
-  const body = ctx.body as { confirm?: unknown } | undefined;
-  if (body?.confirm !== 'show-once') {
+  // Shown already: said before anything about a web server, so nothing
+  // changes for an owner who has the key, at the computer or through one;
+  // still only to the page in a browser.
+  if (setupState()?.firstRun === 'shown') {
+    assertOwnPage(ctx.req, 'browserOnly', { refused: browserOnly });
+    throw alreadyShown();
+  }
+
+  const body = ctx.body as { confirm?: unknown; release?: unknown } | undefined;
+  const confirmed = body?.confirm === 'show-once';
+  const gate = assertNotThroughWebServer(ctx.req, CLAIM_THROUGH_WEB_SERVER);
+  if (gate) {
+    // Through a web server the first key has no sign-in behind it. Whatever
+    // is wrong gets the one refusal, as with no release at all: nobody learns
+    // that one is open (D3). The phrase is compared last, so a program's or
+    // another site's request can't use up the wrong tries.
+    if (!isOwnPage(ctx.req) || !confirmed || !phraseOpens(gate, body?.release))
+      throw webServerRefusal(ctx.req, CLAIM_THROUGH_WEB_SERVER);
+    return gate;
+  }
+
+  // The same check as the sign-in's and the agent's tools' (server/ownPage.ts).
+  assertOwnPage(ctx.req, 'browserOnly', { refused: browserOnly });
+  if (!confirmed)
     throw new HttpError(
       400,
       'confirm_required',
       'Send { "confirm": "show-once" }'
     );
+  return gate;
+}
+
+function isOwnPage(req: RouteContext['req']): boolean {
+  try {
+    assertOwnPage(req, 'browserOnly');
+    return true;
+  } catch {
+    return false;
   }
+}
+
+const CLAIM_THROUGH_WEB_SERVER = {
+  code: 'setup_through_web_server',
+  shows: 'the approver token',
+  page: '/setup',
+};
+
+function alreadyShown(): HttpError {
+  const shown = setupState();
+  return new HttpError(
+    410,
+    'already_shown',
+    `The approver token was already shown${
+      shown?.shownAt ? ` at ${shown.shownAt}` : ''
+    }. Pacioli shows it once.`
+  );
+}
+
+function claim(ctx: RouteContext) {
+  const file = requireSetup();
+  const gate = assertMayClaim(ctx);
 
   // #46 (lead r50/r52): the setup page is main's by design, and this route
   // takes no token, so it reads main's approver token in main's own
@@ -221,24 +285,19 @@ function claim(ctx: RouteContext) {
     );
   }
 
+  // Shown already: refused before a release is used up (D2).
+  if (setupState()?.firstRun === 'shown') throw alreadyShown();
+  const through = spendRelease(gate, 'main');
   const shownAt = new Date().toISOString();
   try {
-    fs.writeFileSync(file, JSON.stringify({ shownAt }) + '\n', {
+    fs.writeFileSync(file, JSON.stringify({ shownAt, ...through }) + '\n', {
       flag: 'wx',
       mode: 0o600,
     });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      const shown = setupState();
-      throw new HttpError(
-        410,
-        'already_shown',
-        `The approver token was already shown${
-          shown?.shownAt ? ` at ${shown.shownAt}` : ''
-        }. Pacioli shows it once.`
-      );
-    }
-
+    releaseNotShown(gate);
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw alreadyShown();
     throw error;
   }
 

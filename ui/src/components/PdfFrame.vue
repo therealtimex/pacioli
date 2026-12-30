@@ -29,7 +29,8 @@ const props = withDefaults(
   { mode: 'view' }
 );
 const emit = defineEmits<{
-  (e: 'error', message: string): void;
+  /** why: 'notStarted' when the viewer itself couldn't start (not the PDF). */
+  (e: 'error', message: string, why?: 'notStarted'): void;
   (e: 'images', images: PrintImage[]): void;
 }>();
 
@@ -66,7 +67,7 @@ function cannotStart(message: string) {
   if (state.value !== 'loading') return;
   state.value = 'error';
   notStarted.value = true;
-  emit('error', message);
+  emit('error', message, 'notStarted');
 }
 let waiting: ReturnType<typeof setTimeout> | null = null;
 

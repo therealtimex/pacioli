@@ -243,6 +243,23 @@ test('address in front: what tells its answer from Pacioli’s', async (t) => {
     ],
     ['a 504 without a body', answer(504, null), null, false],
     [
+      'a 429 page of a web server in front (asks to wait)',
+      answer(429, '<html><body>Too Many Requests</body></html>', {
+        'content-type': 'text/html',
+      }),
+      null,
+      false,
+    ],
+    [
+      'a 429 page with the gate’s mark',
+      answer(429, '<p>slow down</p>', {
+        'content-type': 'text/html',
+        [GATE_REFUSAL_HEADER]: 'too_many',
+      }),
+      null,
+      true,
+    ],
+    [
       'a 503 page with the gate’s mark',
       answer(503, '<p>later</p>', {
         'content-type': 'text/html',
@@ -337,6 +354,27 @@ test('address in front: its answer is said as its own, and ends no sign-in', asy
       `a ${status} page without the mark: no answer from Pacioli, asked again; never the address's password`
     );
   }
+  // A web server's 429 page (it asks to wait): Pacioli's own "wait" as
+  // before (leave.ts asks again), never the address's password.
+  const wait = await with_(() =>
+    answer(429, '<html><body>Too Many Requests</body></html>', {
+      'content-type': 'text/html',
+    })
+  )
+    .session('k')
+    .then(
+      () => null,
+      (e: unknown) => e
+    );
+  t.deepEqual(
+    [
+      wait instanceof ApiError && wait.status,
+      wait instanceof ApiError && wait.code === ADDRESS_GATE,
+      wait instanceof ApiError && isTokenRefusal(wait),
+    ],
+    [429, false, false],
+    "a 429 page without the mark: asked to wait, never the address's password"
+  );
   const own = await with_(() =>
     answer(
       401,
@@ -813,6 +851,18 @@ const said = (page: Any): Promise<string> =>
 const signedIn = (page: Any): Promise<boolean> =>
   page.evaluate(() => !!sessionStorage.getItem('pacioli.approver.session'));
 
+/**
+ * After a press that opens a form, the page puts the focus in its first field
+ * a moment later (lib/focusHeading.ts). Playwright types into whatever has the
+ * focus: before that moment, the owner's password went into the name field in 8
+ * of 2,939 tries, and the form stayed open.
+ */
+const focusIn = (page: Any, ids: string[]) =>
+  page.waitForFunction(
+    (wanted: string[]) => wanted.includes(document.activeElement?.id ?? ''),
+    ids
+  );
+
 async function byKey(page: Any, base: string) {
   await page.goto(`${base}/#/signin`);
   await page.waitForSelector(
@@ -825,7 +875,10 @@ async function byKey(page: Any, base: string) {
       .catch(() => false))
   ) {
     const useKey = page.locator(T('signin-use-key'));
-    if (await useKey.count()) await useKey.first().click();
+    if (await useKey.count()) {
+      await useKey.first().click();
+      await focusIn(page, ['signin-token']);
+    }
   }
   await page.fill(T('token'), OWNER);
   if (await page.locator(T('name')).count())
@@ -855,6 +908,44 @@ async function byPassword(page: Any, base: string) {
 }
 
 /** The statement's PDF in its frame: shown, and how. */
+/**
+ * pdf.js's lib as the page itself fetches it, and a way to serve the page
+ * other bytes in its place. Fetched by the page: Playwright's route.fetch()
+ * goes around the browser's proxy, so at the LAN name it failed and the row
+ * read "error" whatever the check did (a planted fault stayed green).
+ */
+async function pdfjsLib(page: Any) {
+  const PATH = '**/pdf-frame/pdfjs/pdf.min.mjs';
+  const base64 = (await page.evaluate(async () => {
+    const at = new URL('pdf-frame/pdfjs/pdf.min.mjs', location.href);
+    const res = await fetch(at.href, { cache: 'no-store' });
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      s += String.fromCharCode(...Array.from(bytes.subarray(i, i + 0x8000)));
+    return btoa(s);
+  })) as string;
+  const original = Buffer.from(base64, 'base64');
+  const serve = async (body: Buffer) => {
+    await page.unroute(PATH);
+    await page.route(PATH, (route: Any) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/javascript',
+        headers: { 'cache-control': 'no-store' },
+        body,
+      })
+    );
+  };
+  return {
+    original,
+    // A comment added: still valid code, so only the check can refuse it.
+    changed: Buffer.concat([original, Buffer.from('\n// changed\n')]),
+    serve,
+    done: () => page.unroute(PATH),
+  };
+}
+
 async function pdfShown(page: Any, base: string) {
   await page.goto(
     `${base}/#/statement?party=${encodeURIComponent('Sample Buyer')}`
@@ -899,6 +990,8 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
     // through a browser's proxy).
     const near = await pw[kind].launch();
     const errors: string[] = [];
+    // The LAN page while the spec reloads it on purpose (pdf.js anew).
+    let lanReloading = false;
     const open = async (
       way: 'cloud' | 'plain' | 'direct' | 'lan' | 'basic'
     ) => {
@@ -913,11 +1006,12 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
       });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
-      // The pages behind the fronts; at the computer the spec reloads on
+      // The pages behind the fronts; at the computer (and at the LAN name,
+      // pdf.js anew) the spec reloads on
       // purpose, and WebKit reports the reads it cut off.
       page.on('pageerror', (e: Error) =>
-        way === 'direct'
-          ? console.log(`@DIRECT-ERROR ${kind} ${e.message}`)
+        way === 'direct' || (way === 'lan' && lanReloading)
+          ? console.log(`@RELOAD-ERROR ${way} ${kind} ${e.message}`)
           : errors.push(`${way}: ${e.message}`)
       );
       page.on('framenavigated', (f: Any) => {
@@ -960,6 +1054,7 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
       // The first password, made there.
       await page.goto(`${cloud}/#/settings/sign-ins`);
       await page.click(T('owner-account-open'));
+      await focusIn(page, ['owner-account-name', 'owner-password']);
       if (await page.locator('#owner-account-name').count())
         await page.fill('#owner-account-name', OWNER_NAME);
       await page.fill('#owner-password', PASSWORD);
@@ -1080,10 +1175,26 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
         );
         await page.click(T('agent-key-send'));
         await page.waitForSelector(T('password-again'), { timeout: 15000 });
+        await focusIn(page, ['password-again-now']);
         await page.fill('#password-again-now', PASSWORD);
-        // By Enter: the question opens under the agent key's own dialog,
-        // which takes the pointer (a finding of its own, told apart).
-        await page.press('#password-again-now', 'Enter');
+        // The question opens over the agent key's own dialog (v0.4.91 had
+        // it under, so a click never reached it): clicked, as a person does.
+        const onTop = await page.evaluate(() => {
+          const b = document.querySelector(
+            '[data-test=password-again-yes]'
+          ) as HTMLElement;
+          const r = b.getBoundingClientRect();
+          const at = document.elementFromPoint(
+            r.x + r.width / 2,
+            r.y + r.height / 2
+          );
+          return at === b || b.contains(at);
+        });
+        t.ok(
+          onTop,
+          `${kind}: the password question is on top of the page's dialog`
+        );
+        await page.click(T('password-again-yes'), { timeout: 5000 });
         await page.waitForSelector(T('agent-key-token'), { timeout: 15000 });
         t.pass(`${kind}: the password asked again after 15 minutes, and taken`);
       } finally {
@@ -1150,6 +1261,32 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
         { state: 'shown', violations: '0' },
         `${kind}: a PDF shown at a plain http address under another name`
       );
+      // There too, a changed pdf.js runs nothing (339177b3's S4 1:
+      // the frame's own SHA-256 is no skipped check).
+      // pdf.js is kept per page load: a new load each time (the session
+      // stays, it is the tab's) so the served file is the one fetched.
+      const lanLib = await pdfjsLib(lan.page);
+      lanReloading = true;
+      await lanLib.serve(lanLib.original);
+      await lan.page.reload();
+      t.equal(
+        (await pdfShown(lan.page, `http://${LAN}`)).state,
+        'shown',
+        `${kind}: at http://${LAN} pdf.js served unchanged by the test: shown (the control: the refusal below is the check's)`
+      );
+      await lanLib.serve(lanLib.changed);
+      await lan.page.reload();
+      const lanChanged = await pdfShown(lan.page, `http://${LAN}`);
+      t.deepEqual(
+        [
+          lanChanged.state,
+          await lan.page.locator(T('pdf-not-started')).isVisible(),
+        ],
+        ['error', true],
+        `${kind}: at http://${LAN} a changed pdf.js isn't run either (Save stays)`
+      );
+      await lanLib.done();
+      lanReloading = false;
       await lan.context.close();
 
       // -- The browser's own password box (Basic): tried, a known limit.
@@ -1234,26 +1371,32 @@ for (const kind of ['chromium', 'firefox', 'webkit'] as const)
       );
       await outer.close();
 
-      // One byte of pdf.js changed: nothing runs, Save is offered.
-      await direct.page.route(
-        '**/pdf-frame/pdfjs/pdf.min.mjs',
-        async (route: Any) => {
-          const res = await route.fetch();
-          const body = Buffer.from(await res.body());
-          body[body.length - 2] ^= 1;
-          await route.fulfill({ response: res, body });
-        }
+      // pdf.js changed (a comment added): nothing runs, Save is offered.
+      const directBase = running!.url.replace(/\/$/, '');
+      // On the statement before the first reload, as at the LAN name: a page
+      // that loads at #/ opens its own first page, and that could come after
+      // the address asked for next.
+      await direct.page.goto(
+        `${directBase}/#/statement?party=${encodeURIComponent('Sample Buyer')}`
       );
-      const changed = await pdfShown(
-        direct.page,
-        running!.url.replace(/\/$/, '')
+      await direct.page.waitForSelector(T('statement-pdf-view'));
+      const lib = await pdfjsLib(direct.page);
+      await lib.serve(lib.original);
+      await direct.page.reload();
+      t.equal(
+        (await pdfShown(direct.page, directBase)).state,
+        'shown',
+        `${kind}: pdf.js served unchanged by the test: shown (the control)`
       );
+      await lib.serve(lib.changed);
+      await direct.page.reload();
+      const changed = await pdfShown(direct.page, directBase);
       t.equal(changed.state, 'error', `${kind}: a changed pdf.js isn't run`);
       t.ok(
         await direct.page.locator(T('pdf-not-started')).isVisible(),
         `${kind}: the page says it can't be shown here (Save stays)`
       );
-      await direct.page.unroute('**/pdf-frame/pdfjs/pdf.min.mjs');
+      await lib.done();
 
       // A message from another window: not taken, the page's own then is.
       let release: () => void = () => undefined;

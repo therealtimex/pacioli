@@ -264,6 +264,10 @@ async function main() {
         `the ${name} token starts with pacioli-cashier-, the prefix of a cashier's till sign-in: move it away for a new one`
       );
 
+  // The owner's release for one showing through a web server: its records
+  // stay in the data folder (server/keyRelease.ts).
+  process.env.PACIOLI_KEY_RELEASE_DIR = dataDir;
+
   if (pluginMode) {
     // The Human is shown the token once, at /setup; this file records when.
     process.env.PACIOLI_SETUP_CLAIM_FILE = path.join(

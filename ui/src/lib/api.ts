@@ -163,20 +163,29 @@ function hasPacioliCode(json: Record<string, unknown> | null): boolean {
 }
 
 /**
+ * Pacioli's refusals to show a key through a web server: their details (the
+ * tunnel and the page, for the technical help) come inside `error`. Only
+ * these: the pages read `err.details` in many places, and get what they
+ * always got.
+ */
+const DETAILS_INSIDE = ['setup_through_web_server', 'keys_through_web_server'];
+
+/**
  * Whether the web address in front of Pacioli answered, not Pacioli: its
  * gate's mark; an answer that came by a redirect (Pacioli's API never
  * redirects: that is a sign-in page); a 401 or 407 that isn't Pacioli's own
  * refusal (no body, another body, a page); or a page where JSON was asked.
  * `json` is null when the body wasn't JSON. A 5xx without the mark is a web
  * server in front while Pacioli doesn't answer (restarting): no answer from
- * Pacioli, asked again as before, whatever its body.
+ * Pacioli, asked again as before, whatever its body. So is a 429 without the
+ * mark: a web server in front asks to wait (339177b3, v0.4.94).
  */
 export function fromAddressInFront(
   res: Response,
   json: Record<string, unknown> | null
 ): boolean {
   if (res.headers?.get?.(GATE_REFUSAL_HEADER)) return true;
-  if (res.status >= 500) return false;
+  if (res.status >= 500 || res.status === 429) return false;
   if (res.redirected === true || res.type === 'opaqueredirect') return true;
   if ((res.status === 401 || res.status === 407) && !hasPacioliCode(json))
     return true;
@@ -263,7 +272,7 @@ export function createApi(
 
     if (!res.ok || json.success === false) {
       const nested = json.error as
-        | { code?: string; message?: string }
+        | { code?: string; message?: string; details?: unknown }
         | string
         | undefined;
       const code =
@@ -274,7 +283,11 @@ export function createApi(
         (typeof nested === 'string' ? nested : nested?.message) ??
         res.statusText ??
         'error';
-      throw new ApiError(res.status, code, message, json.details);
+      const inside =
+        typeof nested === 'object' && DETAILS_INSIDE.includes(code)
+          ? nested?.details
+          : undefined;
+      throw new ApiError(res.status, code, message, json.details ?? inside);
     }
 
     // Issue 360: stored, not saved. A page that goes on would say it's done.
@@ -643,9 +656,10 @@ export function createApi(
      * takes it only from this page in a browser (same origin). A second call
      * answers 410 already_shown. The caller keeps the token in memory only.
      */
-    claimToken: () =>
+    claimToken: (release?: string) =>
       call<ClaimedToken>(null, 'POST', 'api/setup/claim', {
         confirm: 'show-once',
+        ...(release === undefined ? {} : { release }),
       }),
     /**
      * #25: whether the company still has to be created, and the countries

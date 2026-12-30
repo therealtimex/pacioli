@@ -1,4 +1,12 @@
 <script lang="ts">
+/**
+ * Shared by every dialog (this block runs once for the module; the setup
+ * block below once per dialog). Dialogs open at once (the password asked
+ * again over the page's own): the one opened last is on top, and the page
+ * stays inert until the last closes.
+ */
+let opened = 0;
+let openNow = 0;
 export default { inheritAttrs: false };
 </script>
 
@@ -40,17 +48,22 @@ let opener: HTMLElement | null = null;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** This dialog's place among those open (`opened`, above). */
+const layer = ref(0);
+
 function setInert(on: boolean) {
+  openNow = Math.max(0, openNow + (on ? 1 : -1));
   const app = document.getElementById('app');
   if (!app) return;
-  if (on) app.setAttribute('inert', '');
+  if (openNow > 0) app.setAttribute('inert', '');
   else app.removeAttribute('inert');
 }
 
 watch(
   () => props.open,
-  async (open) => {
+  async (open, was) => {
     if (open) {
+      layer.value = ++opened;
       opener =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -59,7 +72,8 @@ watch(
       await nextTick();
       const first = box.value?.querySelector<HTMLElement>('[autofocus]');
       (first ?? box.value)?.focus();
-    } else {
+    } else if (was) {
+      // Not for a dialog that mounts closed: it was never counted in.
       setInert(false);
       const back = opener;
       opener = null;
@@ -109,7 +123,7 @@ function onOverlay() {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="ui-dialog-root">
+    <div v-if="open" class="ui-dialog-root" :style="{ zIndex: 50 + layer }">
       <!-- mousedown.prevent: a click outside never takes focus away. -->
       <div
         class="ui-dialog-overlay"
@@ -152,6 +166,9 @@ function onOverlay() {
 </template>
 
 <style>
+.ui-dialog-root {
+  position: relative;
+}
 .ui-dialog-overlay {
   position: fixed;
   inset: 0;

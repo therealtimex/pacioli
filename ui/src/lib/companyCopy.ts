@@ -87,10 +87,17 @@ export const COPY_ACT_REFUSALS: Record<string, string> = {
   markUnreadable: 'copy.undecided.markUnreadable',
 };
 export function copyActRefusal(err: unknown): string | null {
-  const reason = (err as { details?: { reason?: unknown } } | null)?.details
-    ?.reason;
-  return typeof reason === 'string' ? COPY_ACT_REFUSALS[reason] ?? null : null;
+  const e = err as { code?: unknown; details?: { reason?: unknown } } | null;
+  const reason = e?.details?.reason;
+  if (typeof reason === 'string') return COPY_ACT_REFUSALS[reason] ?? null;
+  // New keys asked through a web server: the server's own code.
+  return typeof e?.code === 'string' ? KEYS_REFUSALS[e.code] ?? null : null;
 }
+
+const KEYS_REFUSALS: Record<string, string> = {
+  keys_through_web_server: 'companies.refused.keysThroughWebServer',
+  key_release_used: 'companies.refused.releaseUsed',
+};
 
 /** Text as a CSS string: every other character by its number. */
 const cssText = (text: string): string =>

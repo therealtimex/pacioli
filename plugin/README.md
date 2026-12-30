@@ -164,7 +164,8 @@ The approver token is what lets the Human approve. It is also the key that signs
    - `Sec-Fetch-Site` is `same-origin`;
    - `Origin` is this server on the loopback address, and `Host` is a loopback host;
    - there is no `Authorization` header;
-   - the body is `{ "confirm": "show-once" }`.
+   - the body is `{ "confirm": "show-once" }`;
+   - it did not come through a web server, or it did and also carries the owner's one-time permission ("Show keys once", below).
 4. The server creates `approver.claimed` (O_EXCL, mode 0600, `{ shownAt }`) **before** it answers.
    - Of concurrent claims, exactly one gets the token.
    - If the answer is lost, the token is not shown again (see Reset).
@@ -185,6 +186,18 @@ The approver token is what lets the Human approve. It is also the key that signs
 The skill tells agents never to open `/setup` or call `/api/setup/*`. It names the plugin's app by its id and has the agent check `rtx.appId` in `/api/health`, never pick an app by name: one computer may run other Pacioli apps. The `/api` index marks `/setup` as not for agents.
 
 The token is not in the server's start environment: the launcher reads it from the file after the process starts. So `ps eww` does not show it, unlike a token passed in by the host.
+
+## Show keys once
+
+A company's approver key is shown only to a browser on the computer that runs Pacioli: the first key, a new company, a company's key again, and new keys for a copy. An agent's key and a named person's own key aren't covered: after signing in, the owner can show or make those at a web address too. If RealTimeX shows you the screen of the computer running Pacioli, open Pacioli there. You do not need the one-time permission steps below. Where this web address is your only way in, give Pacioli a one-time permission for each such showing:
+
+1. Choose a new word or code of at least 12 characters, a new one each time: one that nobody could guess, and not a password you use elsewhere.
+2. Restarting Pacioli interrupts everybody who is signed in and any work that is running, so pick a quiet moment. On Pacioli's Local App page in RealTimeX, press Stop and wait until Start is offered. Enter the word or code as the setting `PACIOLI_KEY_RELEASE`, then press Start. Without RealTimeX, put it in the file `key-release` in the data folder instead (with `yarn server`: the folder of the company file). A setting that is still there counts before the file, so clear an old one first.
+3. Within 10 minutes, return to the Pacioli page where you want to show the key and try again. For the first key, this attempt opens the one-time permission field. Enter the same word or code there, then try to show the key again. After five wrong tries, no key is shown until Pacioli starts again. Each permission allows one showing; set a new word or code for the next.
+   - The first key can be shown this way at RealTimeX's own web address. Behind a web server of your own (such as `https://books.example`) the first key can't be shown this way, even with the right word: use the SSH tunnel that the page names. The other keys work there as described.
+4. When you finish, clear the setting (or move the file away), and look at Companies: for 30 days it says whose keys were shown at a web address, and when.
+
+If keys were shown and that wasn't you, make new keys on the computer that runs Pacioli (Reset, above).
 
 ## Cashier sign-ins (#65)
 

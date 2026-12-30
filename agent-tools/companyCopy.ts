@@ -703,7 +703,9 @@ export async function keysOfCopy(
   fyo: Fyo,
   id: string,
   keys: { approverToken: string; agentToken: string },
-  by: CopyAct
+  by: CopyAct,
+  /** How they were shown, for the record (a release used up). */
+  shown: Record<string, unknown> = {}
 ): Promise<CopyState> {
   const now = await companyCopy(fyo);
   const mark = now.mark?.id === id ? now.mark : null;
@@ -712,13 +714,20 @@ export async function keysOfCopy(
     await recordApproverAction(fyo, {
       action: 'new_keys_company_copy',
       ...by,
-      detail: { id },
+      detail: { id, ...shown },
     });
   return mark
-    ? act(fyo, by, 'new_keys_company_copy', now, {
-        ...mark,
-        ownKeys: [keys.approverToken, keys.agentToken].map(keyIdFor),
-      })
+    ? act(
+        fyo,
+        by,
+        'new_keys_company_copy',
+        now,
+        {
+          ...mark,
+          ownKeys: [keys.approverToken, keys.agentToken].map(keyIdFor),
+        },
+        { detail: shown }
+      )
     : now;
 }
 
@@ -757,7 +766,8 @@ export async function makeTheBooks(
   fyo: Fyo,
   by: CopyAct,
   release: (mark: CopyMark | null) => Promise<object>,
-  replaceKeys: () => void
+  /** Returns how they were shown, for the record (a release used up). */
+  replaceKeys: () => Record<string, unknown> | void
 ): Promise<CopyState> {
   const now = await companyCopy(fyo);
   refuseUnreadable(now);
@@ -765,18 +775,20 @@ export async function makeTheBooks(
   if (!mark && !now.undecided)
     throw conflict("This company file isn't marked as a copy.", 'NOT_MARKED');
   const newKeys = booksNeedNewKeys(now);
+  let shown: Record<string, unknown> = {};
   if (newKeys) {
     if (await anyPasskeyIn(fyo))
       throw conflict(
         "A copy knows the keys in use here, and this file has passkeys, so Pacioli doesn't replace them itself. Make a new approver key and a new agent key by hand (docs/getting-started.md), start Pacioli again and make this file the books then.",
         'COPY_KEYS'
       );
-    replaceKeys();
+    shown = replaceKeys() ?? {};
   }
   return act(fyo, by, 'unmark_company_copy', now, null, {
     detail: {
       ...(mark ? { markedAt: mark.at } : {}),
       ...(newKeys ? { newKeys } : {}),
+      ...shown,
     },
     write: () => release(mark),
   });

@@ -41,7 +41,14 @@ const options = {
 
 async function respond(ctx: RouteContext, subpath: string) {
   const out = await handleAgentToolsRequest(
-    { method: ctx.method, subpath, body: ctx.body, headers: ctx.req.headers },
+    {
+      method: ctx.method,
+      subpath,
+      body: ctx.body,
+      headers: ctx.req.headers,
+      // A closed socket has none either: '' is refused (the Lead's S4).
+      remoteAddress: ctx.req.socket.remoteAddress ?? '',
+    },
     options
   );
   try {

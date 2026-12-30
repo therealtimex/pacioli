@@ -179,6 +179,7 @@ To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 With one such company and no sign-ins, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in these cases, and an agent that sends no token is refused from then on:
 - **You turn on "Agents always need their key"** (the Connect your agent page; Settings shows it too). Without the token a call gets 401 `UNAUTHORIZED`.
 - **You add a cashier** (Settings, Users). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
+- **The agent reaches Pacioli through a web address or a web server.** It needs its own key (Connect your agent). Agents on the same computer work as before.
 - **You add a second company** (the Companies page). Every agent must then send its own company's agent token, your first company's agent too: without one, a call gets 401 `company_token_required`. The new company's tokens are shown when you make it.
 
 An agent that sends its token from the start, as `tool()` above does, carries on as before. **Does one of yours call without it?** Connect your agent says when a call last came without the key, and whether Pacioli answered or refused it. With several companies, a call that names no company isn't counted there; Home shows it.

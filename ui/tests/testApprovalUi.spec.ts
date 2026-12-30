@@ -5840,9 +5840,11 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
       'approver_token_required',
       'company_exists',
       'invalid_setup',
+      'key_release_used',
       'setup_browser_only',
       'setup_claim_pending',
       'setup_not_for_agents',
+      'setup_through_web_server',
     ],
     'every refusal the server gives is said in words'
   );
@@ -6227,7 +6229,63 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       '410 already_shown: the claim card gives way, the token field asks for the saved one'
     );
 
+    w.unmount();
+
+    // Through a web server (the guard's first key): no field before the
+    // address refused; then the field, and what is typed goes with the claim.
+    const sent: unknown[][] = [];
+    api.claimToken = async (...args: unknown[]) => {
+      sent.push(args);
+      if (args.length === 0)
+        throw new ApiError(403, 'setup_through_web_server', 'refused', {
+          tunnel: 'ssh -L 1:127.0.0.1:1 you@the-server',
+          page: 'http://127.0.0.1:1/setup',
+        });
+      return { token: TOKEN, shownAt: '2026-12-30T00:00:00.000Z' };
+    };
+    status.claim = { required: true, done: false };
+    const pw = mountSfc(file, {}, mocks);
+    await flush();
+    const before = !!pw.byTest('setup-permission');
+    pw.click('setup-show-token');
+    await flush();
+    const field = pw.byTest('setup-permission');
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = field?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? { target: { value: 'a phrase of the owner' } }
+              : 'a phrase of the owner'
+          );
+    }
+    await flush();
+    pw.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [before, !!field, field?.props.type, sent, pw.byTest('setup-shown-token')?.props.value],
+      [false, true, 'password', [[], ['a phrase of the owner']], TOKEN],
+      'through a web server: no field first; after the refusal the field (a password), and the claim sends what was typed'
+    );
+    // The field is gone by then, so only the source shows it (339177b3).
+    t.ok(
+      /approverToken\.value = shown\.value\.token;\s+permission\.value = '';/.test(
+        fs.readFileSync(file, 'utf8')
+      ),
+      'the page keeps no copy of the word once the key is shown'
+    );
+    pw.unmount();
+    api.claimToken = async (...args: unknown[]) => {
+      calls.push(`claim ${args.length}`);
+      return claimAnswer();
+    };
+
     // Created elsewhere (another tab): the next poll leaves the page.
+    ticks.length = 0;
+    routes.length = 0;
+    const w2 = mountSfc(file, {}, mocks);
+    await flush();
     status.setupNeeded = false;
     await ticks[0]();
     await flush();
@@ -6236,7 +6294,7 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       [{ name: 'signin' }],
       'the poll sees the company created: setup is over, to sign in'
     );
-    w.unmount();
+    w2.unmount();
   } finally {
     Object.assign(g, before);
     for (const [k, val] of Object.entries(before))
@@ -7321,7 +7379,7 @@ test('ui r22: stock (#18) pages and stock documents, without a server', async (t
   t.end();
 });
 
-test('ui r18: the source viewer’s Save, clicked', (t) => {
+test('ui r18: the source viewer’s Save, clicked', async (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
   // Dialog shows its slots (no focus handling without a document); the
@@ -7401,6 +7459,49 @@ test('ui r18: the source viewer’s Save, clicked', (t) => {
     'with no bytes kept, Save saves nothing (no second request either)'
   );
   empty.unmount();
+  // 339177b3's S4 2 (v0.4.94): a viewer that couldn't start (the frame says
+  // it can't be shown here) is not a damaged PDF; one pdf.js can't read is.
+  const { nextTick } = await import('vue');
+  for (const [why, unreadableShown] of [
+    ['notStarted', false],
+    [undefined, true],
+  ] as const) {
+    const failing = mountSfc(
+      file,
+      {
+        file: shown,
+        kind: 'pdf',
+        url: 'blob:x',
+        bytes: pdf,
+        labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
+      },
+      {
+        ...mocks,
+        './PdfFrame.vue': {
+          default: {
+            emits: ['error'],
+            setup(_: unknown, { emit }: { emit: (...a: unknown[]) => void }) {
+              emit('error', 'it stopped', why);
+              return () => h('iframe', { 'data-test': 'source-pdf' });
+            },
+          },
+        },
+      }
+    );
+    await nextTick();
+    t.deepEqual(
+      [
+        !!failing.byTest('source-pdf-unreadable'),
+        !!failing.byTest('source-pdf'),
+        !!failing.byTest('source-save-shown'),
+      ],
+      [unreadableShown, !unreadableShown, true],
+      why === 'notStarted'
+        ? 'the viewer could not start: the frame and its words stay, no "damaged", Save stays'
+        : 'pdf.js could not read it: the unreadable words, Save stays'
+    );
+    failing.unmount();
+  }
   t.notOk(
     /\bfetch\(/.test(fs.readFileSync(file, 'utf8')) ||
       /\bfetch\(/.test(
