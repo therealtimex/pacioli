@@ -201,3 +201,77 @@ test('415: the newest is named first, and in that order each goes', async (t) =>
   await closeAll();
   t.end();
 });
+
+/**
+ * Issue 404, at average cost: the first goods return left a difference in the
+ * stock, and a later goods return or another receipt's bill counted on it.
+ */
+for (const [later, isWaiting] of [
+  ['goods return', true],
+  ['goods return', false],
+  ['bill', true],
+  ['bill', false],
+] as const)
+  test(`404: a cancel under a later ${later}, ${
+    isWaiting ? 'asked before it' : 'asked after it'
+  }`, async (t) => {
+    const g = (await goods('MovingAverage', 'household', cancelsGate)) as Any;
+    const { fyo } = g;
+    const isBill = later === 'bill';
+    const item = await g.item();
+    let d = 0;
+    const at = () => `2026-11-${String(++d).padStart(2, '0')}`;
+    const receive = (quantity: number) =>
+      g.receive([{ item, quantity, rate: 120000 }], at());
+    const billOf = (receipt: Any, quantity: number) =>
+      g.post(
+        BILL,
+        {
+          ...{ party: 'NCC', date: day(at()), account: g.acc('331') },
+          backReference: receipt.name,
+        },
+        [
+          {
+            ...{ item, account: g.acc('3389'), rate: 120000 },
+            ...{ tax: VAT, quantity },
+          },
+        ]
+      );
+    const one = await receive(isBill ? 11 : 6);
+    const two = isBill ? await receive(10) : null;
+    const bill = await billOf(one, isBill ? 4 : 2);
+    await g.ship(item, at(), isBill ? 20 : 5);
+    await g.noteOf(bill, at(), { [item]: 1 });
+    const back = (await g.sendBack(one, item, at(), 1, 120000)).name as string;
+
+    const of = (name: string, schemaName = RECEIPT) => ({ schemaName, name });
+    const ask = async (its: Any) =>
+      (await g.write('request_approval', { ...its, action: 'cancel' })).approval
+        .id as string;
+    const decide = (id: string, decision: 'approve') =>
+      decideApproval(fyo, id, { decision, reason: 'checked', ...HUMAN }, TOKEN);
+    const waits = isWaiting ? await ask(of(back)) : null;
+    if (!isBill) await receive(6);
+    const last = isBill
+      ? await billOf(two, 5)
+      : await g.sendBack(one, item, at(), 3, 120000);
+    const its = of(last.name as string, isBill ? BILL : RECEIPT);
+
+    // A request that waits is refused at its approval, a new one at once.
+    const said = await refusal(() =>
+      waits ? decide(waits, 'approve') : ask(of(back))
+    );
+    const words = `First cancel ${later} ${its.name}, then ${back}`;
+    t.ok(said.message.includes(words), said.message);
+
+    // The way on, to its end.
+    for (const x of [its, of(back)]) {
+      const id = (x !== its && waits) || (await ask(x));
+      await decide(id, 'approve');
+      await g.write('cancel_document', x);
+      const gone = await fyo.getValue(x.schemaName, x.name, 'cancelled');
+      t.ok(Number(gone), `${x.name} is cancelled`);
+    }
+    await closeAll();
+    t.end();
+  });
