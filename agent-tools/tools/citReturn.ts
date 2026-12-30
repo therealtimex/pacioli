@@ -32,6 +32,7 @@
  */
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import { firstYearsIssue } from '../firstYears';
 import { earlierLosses, LOSSES_IF_EXEMPT } from '../earlierLosses';
 import { costNotByBank } from '../notByBank';
 import { AgentToolError } from '../errors';
@@ -658,6 +659,8 @@ export const getCitReturnTool: ReadTool = {
     ).issues.some((i) => /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(i.code)))
       ? [LOSSES_IF_EXEMPT]
       : [];
+    // Always: an exempt year also matters for the losses.
+    if (!cooperative) issues.push(firstYearsIssue(y));
     if (b13 < ZERO)
       issues.push({
         code: 'CIT_LOSS_YEAR',

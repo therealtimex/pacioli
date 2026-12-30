@@ -7699,6 +7699,8 @@ export default language({
     'citQuarters.leftOut.notSetAside': 'zwiększa 3334, ale nie po drugiej stronie 821',
     'citQuarters.issue.exemptionCheck': 'Księgi nie pokazują przychodów ani wyniku za {prior}. Jeśli spółka powstała w {year}, Dekret 141/2026 art. 2 pkt c bierze pod uwagę jej przewidywane przychody: najwyżej 1 mld đồng w roku zwalnia ją z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia. Podatek nie jest tu zmieniany.',
     'citQuarters.issue.priorTt132': '{prior} należy do roku obrotowego rozpoczętego przed 1 lipca 2026, nadal według okólnika 132. Pacioli nie prowadzi dla niego B02-DNSN, więc przychody za {prior} nie są tu odczytywane: weź je ze sprawozdań złożonych za {prior}, aby sprawdzić zwolnienie za {year} (najwyżej 1 mld đồng, dekret 141/2026). Żadne zwolnienie nie jest stosowane.',
+    'citFirstYears.question': 'Czy firmę po raz pierwszy zarejestrowano w {from} r. lub później?',
+    'citFirstYears.text': 'Wtedy może nie musieć płacić tego podatku za {year} r.: mikro, małe i średnie firmy są zwolnione przez pierwsze trzy lata. Nie każda nowa firma jest zwolniona, a Pacioli nie może tego ustalić. Zapytaj księgowego, zanim zapłacisz. Podatek pokazano tu tak, jakby był należny.',
     'citQuarters.issue.mayBeExempt': 'Przychody ogółem za {prior} w księgach to {total}, najwyżej 1 mld đồng: według Dekretu 141/2026 art. 2 dochód spółki za {year} może być zwolniony z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia (wiesz to tylko Ty). Podatek nie jest tu zmieniany: potwierdź to z księgowym.',
     'citReturn.title': 'Roczne zeznanie CIT (03/TNDN)',
     'citReturn.period': 'Od {from} do {to}, w {currency}.',

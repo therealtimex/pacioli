@@ -33,6 +33,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { whoCannotDeductOn } from 'models/vatMethod';
+import { firstYearsAsk } from '../../firstYears';
 import { organizationTypeOn } from 'models/organizationType';
 import {
   declaredByMonth,
@@ -3402,6 +3403,22 @@ export async function vietnam(
             .map((x) => x.o.amount ?? ZERO)
         );
       }
+      // The first amount still to pay for a year asks it, once.
+      if (orgType !== 'cooperative')
+        for (const year of [...new Set(items.map((it) => it.year))]) {
+          const first = items.find(
+            (it) => it.year === year && unpaidOf(it.o) > ZERO
+          );
+          // The rule is on the returns from 2026 on, as they are.
+          if (first && year >= 2026 && first.o.kind !== 'CIT')
+            first.o.extra = {
+              ...(first.o.extra ?? {}),
+              ask: [
+                ...((first.o.extra?.ask as string[] | undefined) ?? []),
+                firstYearsAsk(year),
+              ],
+            };
+        }
       const notBooked = sum(
         items
           .filter((it) => it.o.kind === 'CIT final')

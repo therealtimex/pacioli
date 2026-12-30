@@ -8,6 +8,7 @@
  * why; the 80% paid during the year; what to look at. Read-only.
  */
 import { computed } from 'vue';
+import CitFirstYearsNotice from './CitFirstYearsNotice.vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
 import LinkedText from './LinkedText.vue';
 import CitRateSources from './CitRateSources.vue';
@@ -136,9 +137,16 @@ function provisionalWords(i: CitReturnIssue) {
  * What to look at, in the session's words. The loss is said above, with
  * the result (not again here).
  */
+/** A question, so above the figures and not in the list of issues. */
+const firstYears = computed(
+  () =>
+    props.ret.issues.find((i) => i.code === 'CIT_FIRST_THREE_YEARS') as
+      | { registeredFrom?: number }
+      | undefined
+);
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES', 'CIT_FIRST_THREE_YEARS'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
 );
@@ -312,6 +320,11 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       <template v-if="lossRules">{{ lossRules }}</template>
     </p>
 
+    <CitFirstYearsNotice
+      v-if="firstYears?.registeredFrom && !comparison"
+      :year="ret.year"
+      :registered-from="firstYears.registeredFrom"
+    />
     <Notice
       v-if="earlierLosses.length && !comparison"
       level="attention"

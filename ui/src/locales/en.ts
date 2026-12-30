@@ -7292,6 +7292,8 @@ export default language({
     'citQuarters.leftOut.notSetAside': 'it adds to 3334, but not against 821',
     'citQuarters.issue.exemptionCheck': 'The books show no revenue or result for {prior}. If the company was set up in {year}, Decree 141/2026 Art. 2 point c goes by its expected revenue: at most 1 billion đồng in the year exempts it from CIT, unless it is a subsidiary or linked company of one that doesn’t qualify. The tax here is not changed.',
     'citQuarters.issue.priorTt132': '{prior} is in a fiscal year that began before 1 July 2026, still on Circular 132. Pacioli keeps no B02-DNSN for it, so {prior}’s revenue isn’t read here: take it from the statements filed for {prior} to check the exemption for {year} (at most 1 billion đồng, Decree 141/2026). No exemption is applied.',
+    'citFirstYears.question': 'Was the company first registered in {from} or later?',
+    'citFirstYears.text': 'Then it may not have to pay this tax for {year}: micro, small and medium companies are exempt for their first three years. Not every new company is, and Pacioli can’t tell. Ask your accountant before you pay. The tax here is shown as if it were due.',
     'citQuarters.issue.mayBeExempt': '{prior}’s total revenue on the books is {total}, at most 1 billion đồng: under Decree 141/2026 Art. 2 the company’s {year} income may be exempt from CIT, unless it is a subsidiary or a linked company of an enterprise that doesn’t qualify (only you know). The tax here is not changed: confirm with an accountant.',
     'citReturn.title': 'CIT return (03/TNDN)',
     'citReturn.period': 'From {from} to {to}, in {currency}.',
