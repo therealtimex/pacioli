@@ -117,7 +117,7 @@ import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
 import { importsFiled, periodAt } from '../../vat/filedLater';
 import {
   filedAmount,
-  filedBy,
+  filedFor,
   FiledReturn,
   filedSaid,
   lineOr0,
@@ -131,6 +131,8 @@ import {
   balanceBefore,
   filedIn,
   statedIn,
+  besideFiled,
+  readingAsOf,
   differsOf,
   filedWithOlder22,
   getVatReturnTool,
@@ -1264,7 +1266,11 @@ export async function vietnam(
       const carried: { item: Obligation; credit: Units; to: string }[] = [];
       // Issue 403: from a return on that the owner recorded as filed, [22] is
       // [43] of the return before, no more the books' credit.
-      const filed = filedBy(records, asOf);
+      // Issue 455: that goes for a day before the filing too, such as the last
+      // of the month for the board: what was filed is what is to pay.
+      const filed = filedFor(records, asOf);
+      // Issue 455: a period that still ran on that day has what was stated.
+      const reading = await readingAsOf(ctx, { ...records, all: filed });
       ans.issues.push(...leftOutIssues(records.leftOut));
       // Issue 427: VAT on sales that is in no amount here, by period.
       const periodStart = filingPeriodStart(vatStretches, 'month');
@@ -1365,7 +1371,7 @@ export async function vietnam(
           old427.some((from) => from < p.from) &&
           !filed.some((x) => x.to === dayBefore(p.from))
         ) {
-          const its = await creditAfterOld(ctx, p.kind, p.from);
+          const its = await creditAfterOld(reading, p.kind, p.from);
           if ('ask' in its) toRecord.set(p.key, its);
         }
       const needsRecord = (p: Span) => toRecord.has(p.key);
@@ -1922,7 +1928,7 @@ export async function vietnam(
                 ...(ended ? {} : { soFar: true, to }),
                 ...withAsks(
                   asked.with(amount, dayAfter(to)),
-                  byChain || foreign ? [] : await statedBeforeOn(ctx, p.key)
+                  byChain || foreign ? [] : await statedBeforeOn(reading, p.key)
                 ),
               },
             })
@@ -2015,9 +2021,10 @@ export async function vietnam(
             statedFor((await statedIn(ctx)).get(p.key), '37') === null
               ? { adjustmentDown: formatUnits(in37) }
               : null;
+          const its = record ? await besideFiled(ctx, p.key) : reading;
           ret = (await (last43 === null && !car
-            ? pageNow(ctx, p.key)
-            : getVatReturnTool.run(ctx, {
+            ? pageNow(its, p.key)
+            : getVatReturnTool.run(its, {
                 period: p.key,
                 ...(last43 === null ? {} : { carriedForwardIn: last43 }),
                 ...car,
@@ -2144,7 +2151,7 @@ export async function vietnam(
         const isLater = namedFirst;
         const asksNow = isLater ? notNamedIn(toAsk, namedSoFar) : toAsk;
         const named = [
-          ...(byReturns ? [] : await statedBeforeOn(ctx, p.key)),
+          ...(byReturns ? [] : await statedBeforeOn(reading, p.key)),
           ...saidOwn,
           ...namedAsks(asksNow),
         ];

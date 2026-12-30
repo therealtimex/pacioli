@@ -91,8 +91,12 @@ test('403: the credit goes on as filed, through months without a record', async 
   r = await read(c, '2026-09-25');
   t.deepEqual(r.due('2026-08', '2026-09'), [-41, 19]);
   t.ok(r.tie.ties, JSON.stringify(r.tie));
-  // Before the day it was filed there is no record.
+  // For a day before the filing too: it is what was filed (issue 455).
   r = await read(c, '2026-08-10');
+  t.deepEqual(r.due('2026-07'), [-45]);
+  t.ok(r.tie.ties, JSON.stringify(r.tie));
+  // But the month that still ran on that day has no return yet.
+  r = await read(c, '2026-07-20');
   t.deepEqual(r.due('2026-07'), [-50]);
   await closeAll();
   t.end();
@@ -142,8 +146,8 @@ test('403: a supplementary return owes its own [40], the next [22] stays', async
   t.equal(x.status, 200, String(x.payload.error ?? ''));
   t.deepEqual(
     (await read(c, '2026-10-01')).due('2026-08'),
-    [45],
-    'the day before'
+    [50],
+    'what was missing was to pay the day before too'
   );
   const r = await read(c, '2026-10-05');
   t.deepEqual(r.due('2026-08', '2026-09'), [50, 20]);

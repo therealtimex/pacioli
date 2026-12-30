@@ -4431,6 +4431,7 @@ export default language({
       'Według deklaracji za {period}, jak ją liczy Pacioli. Jeśli złożono ją inaczej, zapisz ją.',
     'vatReturn.source.first': 'Twoja pierwsza deklaracja, więc 0',
     'vatReturn.source.stated': 'Jak podano',
+    'vatReturn.source.recorded': 'Jak w deklaracji zapisanej jako złożona',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
     'vatReturn.secondaryTitle': 'Pozycje ze źródła wtórnego',

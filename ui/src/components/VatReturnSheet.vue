@@ -94,6 +94,7 @@ function sourceWords(i: VatReturnIndicator) {
     return t('vatReturn.source.returns', {
       period: periodName(i.byReturns.made, session.lang, t),
     });
+  if (i.source === 'recorded') return t('vatReturn.source.recorded');
   if (i.source === 'stated')
     return i.fromLedger !== undefined
       ? t('vatReturn.source.statedOver', {

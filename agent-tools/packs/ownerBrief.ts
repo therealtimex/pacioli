@@ -1013,6 +1013,7 @@ export async function taxLines(
               'date',
               'status',
               ...(o.currency === books ? [] : ['currency']),
+              ...(o.filed ? ['filed'] : []),
             ],
           }
         );
@@ -1194,6 +1195,17 @@ function taxWords(v: string, d: Record<string, unknown>): Words {
   const name = obligationName(d);
   // Issue 393: only an amount that isn't in the books' currency says so.
   const dong = d.currency ? ' đồng' : '';
+  // Issue 455: by a return recorded as filed, not by the books. The amount is
+  // what is unpaid of it. A corrected record takes the place of the first one,
+  // so `first` is there beside a supplementary return only.
+  const filed = d.filed as { filedOn: string; first?: unknown } | undefined;
+  const by = (lang: 'en' | 'vi') => {
+    if (!filed) return '';
+    const day = dateWords(filed.filedOn, lang);
+    return lang === 'en'
+      ? ` (by the ${filed.first ? 'supplementary ' : ''}return filed on ${day})`
+      : ` (theo tờ khai ${filed.first ? 'bổ sung ' : ''}nộp ngày ${day})`;
+  };
   return w(
     `${name.en}: ${en(v)}${dong}${
       due
@@ -1201,14 +1213,14 @@ function taxWords(v: string, d: Record<string, unknown>): Words {
             weekday: true,
           })}`
         : ', no due date'
-    }`,
+    }${by('en')}`,
     `${name.vi}: ${vi(v)}${dong}${
       due
         ? `, ${overdue ? 'quá hạn từ' : 'hạn'} ${dateWords(due, 'vi', {
             weekday: true,
           })}`
         : ', chưa có hạn'
-    }`
+    }${by('vi')}`
   );
 }
 

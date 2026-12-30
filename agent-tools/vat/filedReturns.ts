@@ -510,11 +510,9 @@ export async function filedReturns(fyo: Fyo): Promise<FiledReturns> {
   };
 }
 
-/** As they stood on a day: a return filed after it isn't there yet. */
-export const filedBy = ({ all }: FiledReturns, day: string): FiledReturn[] =>
-  all
-    .filter((x) => x.first.filedOn <= day)
-    .map((x) => (x.last.filedOn <= day ? x : { ...x, last: x.first }));
+/** All of a period that ended by that day, also when it was filed later. */
+export const filedFor = ({ all }: FiledReturns, day: string): FiledReturn[] =>
+  all.filter((x) => x.to <= day || x.first.filedOn <= day);
 
 /**
  * What a filed return comes to, below zero for a credit: before what [40b]

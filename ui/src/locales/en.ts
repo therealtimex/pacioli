@@ -4177,6 +4177,7 @@ export default language({
       'As Pacioli makes the return for {period}. If you filed it otherwise, record it.',
     'vatReturn.source.first': 'Your first return, so 0',
     'vatReturn.source.stated': 'As stated',
+    'vatReturn.source.recorded': 'As on the return recorded as filed',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
     'vatReturn.secondaryTitle': 'Lines from a secondary source',

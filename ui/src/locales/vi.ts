@@ -4067,6 +4067,7 @@ export default language({
       'Theo tờ khai kỳ {period} do Pacioli lập. Nếu bạn đã nộp khác, hãy ghi nhận tờ khai đó.',
     'vatReturn.source.first': 'Tờ khai đầu tiên của bạn, nên bằng 0',
     'vatReturn.source.stated': 'Theo số đã nhập',
+    'vatReturn.source.recorded': 'Theo tờ khai được ghi nhận là đã nộp',
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
     'vatReturn.secondary': 'Nguồn thứ cấp',
     'vatReturn.secondaryTitle': 'Chỉ tiêu theo nguồn thứ cấp',
