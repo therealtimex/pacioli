@@ -6,7 +6,7 @@
  * Synthetic (shared rule 9).
  */
 import test from 'tape';
-import type { Doc } from 'fyo/model/doc';
+import { Doc } from 'fyo/model/doc';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
 import { OFF_AFTER_CANCEL_LINE } from '../restStaysWords';
@@ -15,6 +15,22 @@ import { closeAll } from './vatCompany287';
 import { day, goods } from './vatGoods287';
 
 type Any = any;
+/**
+ * On a fast computer two documents can post in one millisecond, and what is
+ * said goes by which came first: here each waits a little, whoever posts it.
+ */
+const { submit, cancel: undo } = Doc.prototype;
+const apart = () => new Promise((done) => setTimeout(done, 3));
+Doc.prototype.submit = async function () {
+  await apart();
+  await submit.call(this);
+  await apart();
+};
+Doc.prototype.cancel = async function () {
+  await apart();
+  await undo.call(this);
+  await apart();
+};
 const TWO = 'Kho 2';
 const END = '2026-12-31';
 const ON = '31 Dec 2026';
@@ -24,12 +40,14 @@ async function shop(method: 'FIFO' | 'MovingAverage' = 'MovingAverage') {
   const { fyo, location } = g;
   const item = (await g.item()) as string;
   const receive = (quantity: number, rate: number, date: string) =>
-    g.receive([{ item, quantity, rate }], date) as Promise<Doc>;
-  const receiveLines = (lines: Any[]) => g.receive(lines, '2026-11-02');
+    receiveLines([{ item, quantity, rate }], date);
+  const receiveLines = (lines: Any[], date = '2026-11-02') =>
+    g.receive(lines, date) as Promise<Doc>;
   const ship = (quantity: number, date: string) =>
-    g.ship(item, date, quantity) as Promise<Doc>;
-  const sendBack = (receipt: Doc, n: number, rate: number, date: string) =>
-    g.sendBack(receipt, item, date, n, rate) as Promise<Doc>;
+    shipOther(item, quantity, date);
+  const sendBack = async (r: Doc, n: number, rate: number, date: string) => {
+    return (await g.sendBack(r, item, date, n, rate)) as Doc;
+  };
   const move = (movementType: string, date: string, row: Any) =>
     g.post('StockMovement', { movementType, date: day(date) }, [
       { item, rate: 1, ...row },
@@ -38,8 +56,9 @@ async function shop(method: 'FIFO' | 'MovingAverage' = 'MovingAverage') {
     move('MaterialReceipt', d, {
       ...{ item: of, toLocation: location, quantity, rate },
     });
-  const shipOther = (of: string, quantity: number, date: string) =>
-    g.ship(of, date, quantity) as Promise<Doc>;
+  const shipOther = async (of: string, quantity: number, date: string) => {
+    return (await g.ship(of, date, quantity)) as Doc;
+  };
   type Goods = [item: string, quantity: number];
   const make = ([from, used]: Goods, [to, made]: Goods, date: string) =>
     g.post('StockMovement', { movementType: 'Manufacture', date: day(date) }, [
@@ -337,6 +356,161 @@ test('467: no amount where it can’t be known', async (t) => {
   t.end();
 });
 
+/** When a document first moved the stock, or posted. */
+const timeOf = async (c: Shop, of: string, name: string) =>
+  (
+    (await c.fyo.db.getAllRaw(of, {
+      fields: ['created'],
+      filters: { referenceName: name },
+    })) as { created: string }[]
+  )
+    .map((r) => r.created)
+    .sort()[0];
+/** As if it had been cancelled at that time. */
+const cancelledAt = (c: Shop, { schemaName, name }: Doc, at: string) =>
+  c.fyo.db.update(schemaName, { name, modified: new Date(at) } as Any);
+/** With the clock stopped: all of it falls in one millisecond. */
+async function atOnce<T>(act: () => Promise<T>): Promise<T> {
+  const Real = Date;
+  const now = Real.now();
+  class Stopped extends Real {
+    constructor(...a: Any[]) {
+      super(...((a.length ? a : [now]) as [number]));
+    }
+    static now() {
+      return now;
+    }
+    static [Symbol.hasInstance](x: unknown) {
+      return x instanceof Real;
+    }
+  }
+  globalThis.Date = Stopped as DateConstructor;
+  try {
+    return await act();
+  } finally {
+    globalThis.Date = Real;
+  }
+}
+const SLE = 'StockLedgerEntry';
+const ALE = 'AccountingLedgerEntry';
+
+test('467: goods that went out in the moment of the cancel', async (t) => {
+  const c = await mistake();
+  await c.cancel(c.back);
+  const line = (await c.said())!;
+  t.match(line, /about 250,000/, 'before it');
+  const at = await timeOf(c, SLE, c.sale.name!);
+  await cancelledAt(c, c.back, at);
+  const { lines, words } = await c.all();
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const said = String(lines[0][lang]);
+    t.ok(said.includes(c.back.name!), `${lang}: named`);
+    t.notOk(/250|\{/.test(said), `${lang}: with no amount`);
+  }
+  t.match(lines[0].en, /in the same moment as such goods went out/);
+  t.notOk(/right prices/.test(words.en), 'and no advice that needs one');
+
+  // Another one that was cancelled after them: then the amount is known.
+  const d = await shop();
+  await d.receive(10, 100000, '2026-11-01');
+  const second = await d.receive(10, 200000, '2026-11-02');
+  const back = await d.sendBack(second, 5, 200000, '2026-11-03');
+  const used = await d.issue(2, '2026-11-03');
+  const sale = await d.ship(5, '2026-11-04');
+  await d.cancel(used);
+  await d.cancel(back);
+  await cancelledAt(d, used, await timeOf(d, SLE, sale.name!));
+  const known = (await d.said()) ?? '';
+  t.match(known, /is worth about [\d,]+ đồng too much/);
+  t.ok(known.includes(back.name!) && !known.includes(used.name!), known);
+
+  // They went out after it: nothing is off.
+  const e = await shop();
+  await e.receive(10, 100000, '2026-11-01');
+  const lot = await e.receive(10, 200000, '2026-11-02');
+  const gone = await e.sendBack(lot, 10, 200000, '2026-11-03');
+  await e.cancel(gone);
+  const { name } = await e.ship(5, '2026-11-04');
+  await cancelledAt(e, gone, await timeOf(e, SLE, name!));
+  t.equal(await e.said(), null, 'silent');
+  await closeAll();
+  t.end();
+});
+
+test('467: goes by when a document posted, not when it was drafted', async (t) => {
+  // The bill was drafted before the goods went back, and posted before their
+  // return was cancelled: it found none in stock to take its discount.
+  for (const when of ['between', 'at the entry', 'at the cancel']) {
+    const c = await shop();
+    await c.receive(12, 100000, '2026-11-01');
+    const lot = await c.receive(3, 80000, '2026-11-02');
+    const { name } = await c.write('draft_invoice_from_receipt', {
+      ...{ receipt: lot.name, date: '2026-11-05' },
+    });
+    const bill = await c.fyo.doc.getDoc('PurchaseInvoice', name);
+    await bill.items[0].set({
+      ...{ setItemDiscountAmount: true },
+      itemDiscountAmount: c.fyo.pesa(30000),
+    });
+    await bill.sync();
+    const back = () => c.sendBack(lot, 3, 80000, '2026-11-03');
+    const together = async () => {
+      const its = await back();
+      await bill.submit();
+      return its;
+    };
+    const isTie = when === 'at the entry';
+    const gone = isTie ? await atOnce(together) : await back();
+    await c.ship(4, '2026-11-04');
+    if (!isTie) await bill.submit();
+    await c.cancel(gone);
+    if (when === 'at the cancel')
+      await cancelledAt(c, gone, await timeOf(c, ALE, name));
+    t.match((await c.said()) ?? '', / A bill, a credit note or a/, when);
+  }
+  await closeAll();
+
+  // A bill that changed the stock as a document posted that is cancelled.
+  const b = await shop();
+  await b.receive(10, 100000, '2026-11-01');
+  const lot = await b.receive(5, 200000, '2026-11-01');
+  const used = await atOnce(async () => {
+    const its = await b.issue(2, '2026-11-02');
+    await b.discounted(lot, '2026-11-02');
+    return its;
+  });
+  await b.ship(2, '2026-11-04');
+  await b.cancel(used);
+  t.match((await b.said()) ?? '', / A bill, a credit note or a/, 'a tie');
+
+  // Drafted in time, and posted after a later-dated receipt.
+  const f = await shop('FIFO');
+  await f.receive(5, 100000, '2026-11-01');
+  const sale = f.fyo.doc.getNewDoc('Shipment', {
+    ...{ party: 'KH', date: day('2026-11-02') },
+  });
+  await sale.append('items', {
+    ...{ item: f.item, location: f.location, quantity: 5, rate: 150000 },
+  });
+  await sale.sync();
+  await f.receive(5, 200000, '2026-11-04');
+  await sale.submit();
+  await f.ship(2, '2026-11-05');
+  await f.cancel(sale);
+  t.match((await f.said()) ?? '', /entered later than their dates, so/);
+
+  // A transfer posts nothing to the accounts: it counts from its draft.
+  const m = await shop('FIFO');
+  await m.receive(5, 100000, '2026-11-01');
+  await m.receive(5, 200000, '2026-11-04');
+  const moved = await m.toTwo(5, '2026-11-02');
+  await m.ship(2, '2026-11-05');
+  await m.cancel(moved);
+  t.match((await m.said()) ?? '', /entered later than their dates, so/);
+  await closeAll();
+  t.end();
+});
+
 test('467: the smallest amount, and more than three documents', async (t) => {
   // 5 of 20 instead of 5 of 10: two and a half times the difference in price.
   for (const [more, amount] of [
@@ -619,5 +793,10 @@ test('467: a goods receipt that no sale counted isn’t named', async (t) => {
   await d.cancel(wrong);
   t.match((await d.said()) ?? '', /about 200,000 đồng too little/);
   await closeAll();
+  t.end();
+});
+
+test('close', (t) => {
+  Object.assign(Doc.prototype, { submit, cancel: undo });
   t.end();
 });

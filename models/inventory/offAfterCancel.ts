@@ -11,6 +11,7 @@ import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { costOf, exactValuer } from './costsTaken';
 import { isNothing } from './quantities';
+import { postedAt } from './receiptBilling';
 import { enteredAt, postedBefore } from './stockOrder';
 import { MovementTypeEnum, ValuationMethod } from './types';
 import {
@@ -31,16 +32,17 @@ export interface OffAfterCancel {
   /** Above 0: the stock is worth too much. Null: it can't be said. */
   off: Money | null;
   /** Why not. */
-  unsure: 'late' | 'changed' | 'made' | 'from' | null;
+  unsure: 'late' | 'changed' | 'made' | 'from' | 'same' | null;
   /** `made`: the goods that were made from it. */
   made?: string[];
-  /** Cancelled after goods of the item had gone out. */
+  /** Cancelled after goods of the item had gone out; `same`: or before. */
   documents: string[];
 }
 
 interface Cancelled {
   name: string;
   date: string;
+  /** Posted; where that can't be read, first saved as a draft. */
   entered?: number;
   cancelled: number;
   /** A goods return: its receipt. */
@@ -57,18 +59,22 @@ interface Cancelled {
  */
 async function markBilled(fyo: Fyo, returns: Cancelled[]): Promise<void> {
   const bills = (await fyo.db.getAllRaw(PurchaseInvoice, {
-    fields: ['backReference', 'created'],
+    fields: ['name', 'backReference'],
     filters: {
       submitted: true,
       cancelled: false,
       backReference: ['in', [...new Set(returns.map((r) => r.of!))]],
     },
-  })) as { backReference: string; created: string }[];
+  })) as { name: string; backReference: string }[];
+  const posted = await postedAt(
+    fyo,
+    bills.map((b) => b.name)
+  );
   for (const r of returns)
     r.isBilled = bills.some((b) => {
-      const at = enteredAt(b) ?? 0;
+      const at = enteredAt({ created: posted.get(b.name) }) ?? 0;
       return (
-        b.backReference === r.of && at > (r.entered ?? 0) && at < r.cancelled
+        b.backReference === r.of && at >= (r.entered ?? 0) && at <= r.cancelled
       );
     });
 }
@@ -92,6 +98,10 @@ async function cancelledSince(
       order: 'asc',
     })) as Record<string, string | null>[];
     const its = new Map<string, Cancelled>();
+    const posted = await postedAt(
+      fyo,
+      docs.map((d) => String(d.name))
+    );
     for (const d of docs) {
       const date = storedCalendarDate(d.date) ?? '9999';
       if (date > to) continue;
@@ -103,7 +113,8 @@ async function cancelledSince(
       const name = String(d.name);
       const of = d.returnAgainst ?? undefined;
       its.set(name, {
-        ...{ name, date, entered: enteredAt(d), cancelled, of },
+        ...{ name, date, cancelled, of },
+        entered: enteredAt({ created: posted.get(name) }) ?? enteredAt(d),
         isReceipt: isReceipt && !of,
       });
     }
@@ -210,19 +221,21 @@ function compare(
   saleOf: Map<string, string>
 ): Compared | null {
   // Goods of the item went out between its entry and its cancel.
-  const documents = all.filter((c) =>
+  const wentOutOf = (c: Cancelled, isBefore: (at: number) => boolean) =>
     rows.some((r) => {
       const at = enteredAt(r);
       return (
         Number(r.quantity) < 0 &&
         at !== undefined &&
-        at < c.cancelled &&
+        isBefore(at) &&
         !(c.entered !== undefined && at < c.entered) &&
         !(c.isReceipt && !canCount(fyo, r, c))
       );
-    })
-  );
+    });
+  const documents = all.filter((c) => wentOutOf(c, (at) => at <= c.cancelled));
   if (!documents.length) return null;
+  // Those that went out in the moment of the cancel can have been before it.
+  const sure = documents.filter((c) => wentOutOf(c, (at) => at < c.cancelled));
   const since = Math.min(...documents.map((c) => c.entered ?? 0));
   const stored = new Valuer(fyo);
   const again = exactValuer(fyo);
@@ -255,7 +268,8 @@ function compare(
     // the time, and so does what a goods return leaves there at average cost.
     const isShared =
       !quantity || (lot && stored.method === ValuationMethod.MovingAverage);
-    if (isShared && (enteredAt(r) ?? 0) > since) unsure ??= 'changed';
+    const at = enteredAt(r);
+    if (isShared && at !== undefined && at >= since) unsure ??= 'changed';
     const opts = {
       source: id,
       entered: enteredAt(r),
@@ -289,7 +303,8 @@ function compare(
     units += was.quantity.value;
     held += Math.abs(was.quantity.value);
   }
-  const names = documents.map((c) => c.name);
+  if (!sure.length) unsure = 'same';
+  const names = (sure.length ? sure : documents).map((c) => c.name);
   // The ledger rounded each cost.
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
   const isSame = (m: Money, n: number) =>

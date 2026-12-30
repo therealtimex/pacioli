@@ -92,7 +92,7 @@ export function wrongWayWords(way: keyof typeof WRONG_WAY, several: boolean) {
 
 /** Issue 467: stock documents cancelled after goods of the item had gone out. */
 export const OFF_AFTER_CANCEL_LINE: Record<
-  'high' | 'low' | 'late' | 'changed' | 'made' | 'from',
+  'high' | 'low' | 'late' | 'changed' | 'made' | 'from' | 'same',
   Words
 > = {
   high: {
@@ -124,6 +124,11 @@ export const OFF_AFTER_CANCEL_LINE: Record<
     en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled after such goods had gone out: {documents}. It is itself made from goods whose cost can be wrong after a cancel, so Pacioli can't say by how much.",
     vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Bản thân mặt hàng này được sản xuất từ hàng có giá vốn có thể sai do một chứng từ bị hủy, nên Pacioli không tính được sai bao nhiêu.',
     pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Sam jest wytworzony z towarów, których koszt może być błędny po anulowaniu, więc Pacioli nie może podać kwoty.',
+  },
+  same: {
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled in the same moment as such goods went out: {documents}. Pacioli can't tell which came first, so it gives no amount.",
+    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy đúng vào lúc hàng loại này được xuất kho: {documents}. Pacioli không xác định được việc nào diễn ra trước, nên không nêu số tiền.',
+    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano w tej samej chwili, w której wydano takie towary: {documents}. Pacioli nie może ustalić, co było pierwsze, więc nie podaje kwoty.',
   },
 };
 /** More than three names: the rest are counted. */
