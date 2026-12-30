@@ -2196,7 +2196,8 @@ export async function vietnam(
               ? {
                   toCheck: {
                     lines: openLines,
-                    page: `/#/vat-return?period=${p.key}`,
+                    period: p.key,
+                    page: `/#/vat-return?period=${p.key}&to=lines`,
                   },
                 }
               : {}),

@@ -187,6 +187,7 @@ function linkUsed() {
   const query = { ...route.query };
   delete query.line37;
   delete query.line38;
+  delete query.to;
   void router.replace({ query });
 }
 /** Issue 419: accounts for VAT without their numbers, or that got them here. */
@@ -604,6 +605,7 @@ watch(period, () => {
       :owner="isOwnerSignIn()"
       :reload="reloadKeeping"
       :filled="filledLines"
+      :to-lines="route.query.to === 'lines'"
       @filled="linkUsed"
     />
     <VatNumbersSection

@@ -144,7 +144,7 @@ export interface Obligation {
    * `amount`: with nothing left to pay it reads "to check", never "paid" or
    * "credit".
    */
-  toCheck?: { lines: ('37' | '38')[]; page: string };
+  toCheck?: { lines: ('37' | '38')[]; period: string; page: string };
 }
 
 export function obligation(
@@ -499,20 +499,28 @@ function toCheckWords(o: Obligation, asOf: string) {
       timeZone: 'UTC',
     });
   const [y, m, d] = (last ?? '').split('-');
+  const { lines = [], period = '' } = o.toCheck ?? {};
+  const its = (and: string) => lines.map((l) => `[${l}]`).join(` ${and} `);
   return {
-    en: `VAT return needs review. Nothing is left to pay of the amount shown. But it leaves out an amount that the return asks about.${
+    en: `VAT return needs review. Nothing is left to pay of the amount shown. But it leaves out an amount that the return asks about: see ${its(
+      'and'
+    )} on the VAT return for ${period}.${
       isPast
         ? ` The last day to pay was ${dayIn(
             'en-GB'
           )}. If the amount belongs in this period, interest may be running: answer it soon.`
         : ''
     }`,
-    vi: `Cần xem lại tờ khai GTGT. Theo số tiền hiển thị thì không còn phải nộp. Nhưng số này chưa gồm một khoản mà tờ khai đang hỏi.${
+    vi: `Cần xem lại tờ khai GTGT. Theo số tiền hiển thị thì không còn phải nộp. Nhưng số này chưa gồm một khoản mà tờ khai đang hỏi: xem ${its(
+      'và'
+    )} trên tờ khai GTGT kỳ ${period}.${
       isPast
         ? ` Hạn nộp là ngày ${d}/${m}/${y}. Nếu khoản này thuộc kỳ đó, tiền chậm nộp có thể đang được tính: hãy trả lời sớm.`
         : ''
     }`,
-    pl: `Deklaracja VAT wymaga sprawdzenia. Z pokazanej kwoty nie zostało nic do zapłaty. Nie ma w niej jednak kwoty, o którą pyta deklaracja.${
+    pl: `Deklaracja VAT wymaga sprawdzenia. Z pokazanej kwoty nie zostało nic do zapłaty. Nie ma w niej jednak kwoty, o którą pyta deklaracja: zobacz ${its(
+      'i'
+    )} w deklaracji VAT za ${period}.${
       isPast
         ? ` Ostatni dzień zapłaty: ${dayIn(
             'pl'

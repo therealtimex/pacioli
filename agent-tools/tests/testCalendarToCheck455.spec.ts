@@ -107,10 +107,11 @@ for (const line of ['37', '38'] as const)
         'the amount and its list stay'
       );
       t.equal(row.unpaid, '0.00', 'nobody has said that it is owed');
-      t.equal(row.toCheck?.page, `/#/vat-return?period=${NOV}`);
+      t.equal(row.toCheck?.page, `/#/vat-return?period=${NOV}&to=lines`);
       const { en = '', vi = '' } = row.toCheck?.words ?? {};
       t.match(en, /The last day to pay was 2\d December 2026/);
       t.match(vi, /Hạn nộp là ngày 2\d\/12\/2026/);
+      t.ok(en.includes(`see [${line}] on the VAT return for ${NOV}`), 'where');
       const inTime = await rowOf(c, NOV, '2026-12-16');
       t.equal(inTime.status, 'toCheck', 'before the last day too');
       t.notOk(/last day/.test(inTime.toCheck?.words.en), 'without interest');

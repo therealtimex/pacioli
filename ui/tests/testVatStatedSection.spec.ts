@@ -78,6 +78,7 @@ async function show(ret: VatReturn, o: Any = {}) {
       page: o.page ?? FILED_NONE,
       owner: o.owner ?? true,
       filled: o.filled,
+      toLines: o.toLines,
       onFilled: () => used++,
       reload: async () => {
         reloads++;
@@ -316,6 +317,13 @@ test('issue 455: what the return becomes', (t) => {
   t.deepEqual(of(null, 60_000_000n), ['41 10000000', '43 10000000']);
   t.deepEqual(of(null, 50_000_000n), ['40 0'], 'nothing to pay is said');
   t.end();
+});
+
+test('vat stated: a link can lead to the open question', async (t) => {
+  const { used } = await show(NAMED, { toLines: true });
+  t.equal(used(), 1, 'followed once, then it leaves the address');
+  t.equal((await show(NAMED)).used(), 0, 'not without it');
+  t.equal(sent.length, 0, 'and it saves nothing');
 });
 
 test('issue 455: put back what the page needed', (t) => {
