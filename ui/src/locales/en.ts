@@ -11789,6 +11789,7 @@ export default language({
     'restStays.title': 'The cost of goods sold can be off',
     'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'returnsWrongWay.title': "The stock account is off after a customer's return",
+    'offAfterCancel.title': 'The value of goods left in stock can be off after a cancel',
     'averageRest.title': 'The difference to the average cost',
     'averageRest.goods': '{item} at {location}',
     'averageRest.more':

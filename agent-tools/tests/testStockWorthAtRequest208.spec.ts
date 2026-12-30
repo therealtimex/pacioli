@@ -160,7 +160,7 @@ test('a cancel asked for, and one approved, before the goods went out', async (t
     'the request is refused'
   );
   t.ok(
-    atRequest.message.includes(`First cancel Shipment ${sale}`) &&
+    atRequest.message.includes(`first cancel Shipment ${sale}`) &&
       atRequest.message.endsWith('No approval was requested.'),
     atRequest.message
   );
@@ -181,7 +181,7 @@ test('approved, then refused at the cancel, then asked for again', async (t) => 
   );
   t.ok(
     atCancel.message.includes('less than nothing') &&
-      atCancel.message.includes(`First cancel Shipment ${again}`),
+      atCancel.message.includes(`first cancel Shipment ${again}`),
     `${atCancel.code}: ${atCancel.message}`
   );
   t.notOk(await cancelled(RECEIPT, first), 'the receipt stays posted');

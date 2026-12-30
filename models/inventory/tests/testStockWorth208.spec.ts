@@ -131,7 +131,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     );
     t.ok(
       words.endsWith(
-        `First cancel StockMovement ${outflow.name}. Then cancel this one, and post that one again.`
+        `first cancel StockMovement ${outflow.name}. Then cancel this one, and post that one again.`
       ),
       'it names what to cancel first'
     );
@@ -159,7 +159,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       ) &&
         one.includes("and that can't be done again: ") &&
         one.endsWith(accountant) &&
-        !one.includes('First cancel'),
+        !/first cancel/i.test(one),
       one
     );
 
@@ -227,7 +227,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       const words = await cancel(first);
       t.ok(
         words.endsWith(
-          `First cancel Shipment ${String(
+          `first cancel Shipment ${String(
             shipment.name
           )}. Then cancel this one, and post that one again, from its invoice ${String(
             invoice.name

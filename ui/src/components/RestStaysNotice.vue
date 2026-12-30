@@ -4,8 +4,8 @@
  * goods sold (agent-tools/restStays.ts): beside a customer's return, beside
  * the cancel of a sale, and at Month end. The words are the server's.
  * With a `title` of its own also for issue 443: goods returns that left the
- * stock a value outside its prices, and for issue 451: a customer's return that
- * was posted the wrong way round.
+ * stock a value outside its prices, for issue 451: a customer's return that
+ * was posted the wrong way round, and for issue 467: a cancel after sales.
  */
 import { computed } from 'vue';
 import type { RestStaysView } from '../../../agent-tools/viewTypes';

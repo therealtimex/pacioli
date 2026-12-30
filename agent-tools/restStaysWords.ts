@@ -89,3 +89,59 @@ export function wrongWayWords(way: keyof typeof WRONG_WAY, several: boolean) {
     pl: pl.replace('{several}', several ? S.pl : ''),
   };
 }
+
+/** Issue 467: stock documents cancelled after goods of the item had gone out. */
+export const OFF_AFTER_CANCEL_LINE: Record<
+  'high' | 'low' | 'late' | 'changed' | 'made' | 'from',
+  Words
+> = {
+  high: {
+    en: '{item}: going by the goods documents that stand now, the stock on {date} is worth about {amount} too much, and the cost of the goods sold or used is as much too low. Cancelled after such goods had gone out: {documents}.',
+    vi: '{item}: theo các chứng từ kho còn hiệu lực, giá trị hàng tồn ngày {date} đang thừa khoảng {amount}, và giá vốn của hàng đã bán hoặc đã dùng đang thiếu đúng số đó. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}.',
+    pl: '{item}: według obowiązujących dokumentów magazynowych zapas na dzień {date} ma wartość za wysoką o około {amount}, a koszt towarów sprzedanych lub zużytych jest o tyle samo za niski. Anulowano po wydaniu takich towarów: {documents}.',
+  },
+  low: {
+    en: '{item}: going by the goods documents that stand now, the stock on {date} is worth about {amount} too little, and the cost of the goods sold or used is as much too high. Cancelled after such goods had gone out: {documents}.',
+    vi: '{item}: theo các chứng từ kho còn hiệu lực, giá trị hàng tồn ngày {date} đang thiếu khoảng {amount}, và giá vốn của hàng đã bán hoặc đã dùng đang thừa đúng số đó. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}.',
+    pl: '{item}: według obowiązujących dokumentów magazynowych zapas na dzień {date} ma wartość za niską o około {amount}, a koszt towarów sprzedanych lub zużytych jest o tyle samo za wysoki. Anulowano po wydaniu takich towarów: {documents}.',
+  },
+  late: {
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled after such goods had gone out: {documents}. Goods documents of this item were also entered later than their dates, so Pacioli can't say by how much.",
+    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Ngoài ra, có chứng từ kho của mặt hàng này được nhập muộn hơn ngày ghi trên chứng từ, nên Pacioli không tính được sai bao nhiêu.',
+    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Niektóre dokumenty magazynowe tego towaru wprowadzono też później niż ich data, więc Pacioli nie może podać kwoty.',
+  },
+  changed: {
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled after such goods had gone out: {documents}. A bill, a credit note or a goods return has changed the value of this stock, too, so Pacioli can't say by how much.",
+    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Giá trị hàng tồn này còn thay đổi do một hóa đơn mua hàng, một hóa đơn điều chỉnh giảm hoặc một phiếu trả hàng, nên Pacioli không tính được sai bao nhiêu.',
+    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Wartość tego zapasu zmieniła też faktura, korekta lub zwrot towaru, więc Pacioli nie może podać kwoty.',
+  },
+  made: {
+    en: "{item}: some of it was used to make {made}. On {date} the stock value of {item} and of the goods made from it can be wrong, and with it the cost of the goods sold or used. Pacioli can't say which of them is off, or by how much. Cancelled after {item} had gone out: {documents}.",
+    vi: '{item}: một phần đã được dùng để sản xuất {made}. Giá trị hàng tồn ngày {date} của {item} và của các mặt hàng làm ra từ đó có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Pacioli không xác định được mặt hàng nào bị sai và sai bao nhiêu. Chứng từ đã bị hủy sau khi {item} được xuất kho: {documents}.',
+    pl: '{item}: część zużyto do wytworzenia: {made}. Na dzień {date} wartość zapasu {item} i wytworzonych z niego towarów może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Pacioli nie może podać, która wartość jest błędna ani o ile. Anulowano po wydaniu {item}: {documents}.',
+  },
+  from: {
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled after such goods had gone out: {documents}. It is itself made from goods whose cost can be wrong after a cancel, so Pacioli can't say by how much.",
+    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Bản thân mặt hàng này được sản xuất từ hàng có giá vốn có thể sai do một chứng từ bị hủy, nên Pacioli không tính được sai bao nhiêu.',
+    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Sam jest wytworzony z towarów, których koszt może być błędny po anulowaniu, więc Pacioli nie może podać kwoty.',
+  },
+};
+/** More than three names: the rest are counted. */
+export const AND_MORE: Words = {
+  en: '{names} and {count} more',
+  vi: '{names} và {count} mục khác',
+  pl: '{names} i jeszcze {count}',
+};
+/** `known`: an amount is there, so stock can be brought back at its price. */
+export const OFF_AFTER_CANCEL: Record<'known' | 'unknown', Words> = {
+  known: {
+    en: "The cancel is one cause, there can be others. Ask your accountant before you close the year whether to take the stock out and bring it back at its right prices.\nDon't correct it with a journal entry: the stock account would no longer match the stock.",
+    vi: 'Việc hủy là một nguyên nhân, có thể còn nguyên nhân khác. Trước khi khóa sổ năm, hãy hỏi kế toán có nên xuất số hàng tồn ra rồi nhập lại theo đúng giá không.\nĐừng sửa bằng một bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
+    pl: 'Anulowanie to jedna przyczyna, mogą być też inne. Przed zamknięciem roku zapytaj księgowego, czy wydać zapas i przyjąć go z powrotem po właściwych cenach.\nNie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+  },
+  unknown: {
+    en: "Show this to your accountant before you close the year.\nDon't correct it with a journal entry: the stock account would no longer match the stock.",
+    vi: 'Hãy cho kế toán xem trước khi khóa sổ năm.\nĐừng sửa bằng một bút toán: tài khoản hàng tồn kho sẽ không còn khớp với hàng trong kho.',
+    pl: 'Pokaż to księgowemu przed zamknięciem roku.\nNie poprawiaj tego zapisem księgowym: konto zapasów przestałoby się zgadzać z zapasami.',
+  },
+};

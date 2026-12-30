@@ -670,7 +670,9 @@ for (const m of METHODS)
       t.equal(await cancel('JournalEntry', one), 'cancelled');
       t.match(
         await cancel('Shipment', sale.name!),
-        new RegExp(`First cancel PurchaseInvoice ${bill.name}`)
+        new RegExp(
+          `Is one of the bills or debit notes .* Otherwise, first cancel PurchaseInvoice ${bill.name}`
+        )
       );
       t.equal(await cancel('PurchaseInvoice', bill.name!), 'cancelled');
       t.equal(await cancel('Shipment', sale.name!), 'cancelled');

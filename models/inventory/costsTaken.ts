@@ -53,6 +53,8 @@ import { ValidationError } from 'fyo/utils/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { householdAmountWords } from 'regional/vnHouseholdTax';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { storedCalendarDate } from 'utils/dates';
 import {
   discountGoes,
@@ -441,6 +443,22 @@ export const TOO_MANY_STEPS = `More than ${MOST_STEPS} later documents depend on
 /** From six on. */
 export const ANOTHER_WAY =
   'If that is too many to do again, ask your accountant first about taking the stock out and bringing it back at the right price instead.';
+/** Only where a bill or a debit note is among them. */
+export const BILLS_FILED =
+  'Is one of the bills or debit notes named here on a VAT return, or another tax return, that is filed already? Then cancel nothing before the accountant has agreed.';
+/** Before steps that cancel: whoever works from the top has begun by then. */
+const beforeSteps = (bills: boolean, n: number) => [
+  'Read all the steps before you cancel anything, and cancel only if all of them are wanted. Is one of these documents dated in a year whose accounts or tax return are filed already? Then cancel nothing before the accountant has agreed.',
+  ...(bills ? [BILLS_FILED] : []),
+  ...(n > 5 ? [ANOTHER_WAY] : []),
+];
+/** An amount in an English sentence. */
+export function amountText(fyo: Fyo, m: Money): string {
+  const currency = fyo.singles.SystemSettings?.currency || 'VND';
+  if (currency === 'VND') return `${householdAmountWords(m.round(0)).en} đồng`;
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  return `${m.round(decimals)} ${currency}`;
+}
 /** The most times all is asked again because one more turned up. */
 export const ROUNDS_ASKED = 20;
 
@@ -971,13 +989,16 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
   } = await search(doc, new Set(), true);
   if (!cancelFirst.length) return keeps;
   const drafts = await draftReturns(doc);
-  const draftFirst = drafts.length
-    ? [
-        `Before anything else, delete its draft return ${list(
-          drafts
-        )}: this can't be cancelled while there is one.`,
-      ]
-    : [];
+  const before = beforeSteps(
+    doc.schemaName === ModelNameEnum.PurchaseInvoice ||
+      cancelFirst.some(isBillStep),
+    cancelFirst.length
+  );
+  const first = drafts.length
+    ? `Otherwise, before anything else, delete its draft return ${list(
+        drafts
+      )}: this can't be cancelled while there is one. Then cancel`
+    : 'Otherwise, first cancel';
   // Issue 335: a discount that can't be entered again, on this bill or on one
   // of those to cancel first.
   const ownDiscount = await losesDiscount(doc);
@@ -994,11 +1015,9 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
     throw new LaterDocumentsError(
       'STOCK_WORTH_BELOW_ZERO',
       [
-        below.what,
-        ...draftFirst,
-        `The goods went out later at a cost that counted on it. First cancel ${list(
-          all
-        )}${
+        `${below.what} The goods went out later at a cost that counted on it.`,
+        ...before,
+        `${first} ${list(all)}${
           all.length > 1 ? ', in that order' : ''
         }. Then cancel this one, and post ${
           all.length > 1 ? 'those again, the earliest first' : 'that one again'
@@ -1021,7 +1040,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
   const costs = cancelFirst.map((d) =>
     isBillStep(d)
       ? `${labelOf(d)} (${d.date})`
-      : `${labelOf(d)} (${d.date}, ${fyo.format(d.cost, 'Currency')})`
+      : `${labelOf(d)} (${d.date}, ${amountText(fyo, d.cost)})`
   );
   const onlyBills = !counted && !goods;
   const cameIn =
@@ -1044,10 +1063,10 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
           } ${
             goods ? 'short of goods, or ' : ''
           }with a cost that counted it. Nothing was cancelled.`,
-      ...draftFirst,
+      ...before,
       n > 1
-        ? `First cancel these, in this order: ${list(costs)}.`
-        : `First cancel ${costs[0]}.`,
+        ? `${first} these, in this order: ${list(costs)}.`
+        : `${first} ${costs[0]}.`,
       `Then cancel this one.${
         ownDiscount
           ? ''
@@ -1060,7 +1079,6 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         : `Then make ${all[0]} again with its own date${invoices}.`,
       ...discountWords,
       ...(onlyBills ? [] : billsWords(bills)),
-      ...(n > 5 ? [ANOTHER_WAY] : []),
       ...(keeps.length
         ? [
             `${keeps.length} more ${
@@ -1484,7 +1502,7 @@ async function walk(
  * Not a class of its own: this file and valuation.ts load in a circle, so
  * there may be no `Valuer` yet to extend while this one is read.
  */
-function exactValuer(fyo: Fyo): Valuer {
+export function exactValuer(fyo: Fyo): Valuer {
   const v = new Valuer(fyo);
   v.round = (value) => value;
   return v;
@@ -1495,7 +1513,7 @@ function exactValuer(fyo: Fyo): Valuer {
  * lots it recorded (issue 63), as `apply` takes them: goods dated before them
  * and entered later are at the head, but aren't the ones it took.
  */
-function costOf(
+export function costOf(
   v: Valuer,
   key: string,
   quantity: number,

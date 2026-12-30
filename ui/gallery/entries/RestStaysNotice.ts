@@ -1,5 +1,7 @@
 import { h } from 'vue';
 import {
+  OFF_AFTER_CANCEL,
+  OFF_AFTER_CANCEL_LINE,
   REST_STAYS,
   REST_STAYS_LINE as LINE,
   WORTH_OUTSIDE,
@@ -82,6 +84,31 @@ const showClosed = (kind: 'back' | 'cancel', side: 'sale' | 'purchase') => {
     'data-test': 'closed-order',
   });
 };
+const showCancelled = (ways: (keyof typeof OFF_AFTER_CANCEL_LINE)[]) => {
+  const of = (s: string, i: number, date: string) =>
+    s
+      .replace(/\{item\}/g, `Trà mẫu ${i + 1}`)
+      .replace('{made}', 'Hộp quà mẫu')
+      .replace('{date}', date)
+      .replace('{amount}', '250.000 đồng')
+      .replace('{documents}', 'PREC-1003');
+  const isKnown = ways.some((w) => w === 'high' || w === 'low');
+  return h(RestStaysNotice, {
+    rests: {
+      lines: ways.map((w, i) => {
+        const { en, vi, pl } = OFF_AFTER_CANCEL_LINE[w];
+        return {
+          en: of(en, i, '31 Dec 2026'),
+          vi: of(vi, i, '31/12/2026'),
+          pl: of(pl, i, '31.12.2026'),
+        };
+      }),
+      words: OFF_AFTER_CANCEL[isKnown ? 'known' : 'unknown'],
+    },
+    title: t('offAfterCancel.title'),
+    'data-test': 'off-after-cancel',
+  });
+};
 const show = (items: string[]) =>
   h(RestStaysNotice, {
     rests: {
@@ -98,7 +125,7 @@ export default defineEntry({
   group: 'Document',
   source: 'RestStaysNotice.vue',
   about:
-    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. It gives the most that it can be, and stops nothing.',
+    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451 and 467 use it at Month end, each with a title of its own. It gives the most that it can be, and stops nothing.',
   states: [
     {
       id: 'default',
@@ -173,6 +200,27 @@ export default defineEntry({
         as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
           showClosed('cancel', 'sale')
         ),
+    },
+    {
+      id: 'after-cancel',
+      kind: 'other',
+      label: 'Issue 467, at the end of a year: cancelled after later sales',
+      render: () => showCancelled(['high', 'low']),
+    },
+    ...(['vi', 'pl'] as const).map((lang) => ({
+      id: `after-cancel-${lang}`,
+      kind: 'other' as const,
+      label: `The same, one of them without an amount, ${lang}`,
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang }, () =>
+          showCancelled(['high', 'late', 'made'])
+        ),
+    })),
+    {
+      id: 'after-cancel-unknown',
+      kind: 'other',
+      label: 'Issue 467, without any amount',
+      render: () => showCancelled(['late', 'changed', 'made', 'from']),
     },
     {
       id: 'long',

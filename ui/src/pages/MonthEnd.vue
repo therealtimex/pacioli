@@ -827,6 +827,13 @@ const owner = computed(hasOwnerMenu);
                 :title="t('returnsWrongWay.title')"
                 data-test="returns-wrong-way"
               />
+              <!-- Issue 467: a cancel after later sales, at a year's end. -->
+              <RestStaysNotice
+                v-if="check.data.value.offAfterCancel"
+                :rests="check.data.value.offAfterCancel"
+                :title="t('offAfterCancel.title')"
+                data-test="off-after-cancel"
+              />
               <!-- Issue 361: it stops nothing, but whoever closes has seen it. -->
               <BooksChangedNotice
                 ref="booksNotice"

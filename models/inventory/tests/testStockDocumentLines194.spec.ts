@@ -480,7 +480,7 @@ test('cancelled: a batch an earlier version left below zero', async (t) => {
     () => 'cancelled',
     (e) => (e as Error).message
   );
-  t.ok(why.includes(`First cancel StockMovement ${gone.name!} (`), why);
+  t.ok(why.includes(`first cancel StockMovement ${gone.name!} (`), why);
   await cancelUnchecked(trip);
   t.equal(await held(item, A, batch), -2, 'there and back undone');
   let said = '';

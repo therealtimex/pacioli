@@ -22,7 +22,12 @@ const GOODS = {
 type Name = keyof typeof GOODS;
 type Units = Partial<Record<Name, number>>;
 
-async function company(names: Name[], isSale: boolean) {
+/** `more`: what else is on a line of the invoice, its discount or tax. */
+async function company(
+  names: Name[],
+  isSale: boolean,
+  more: Partial<Record<Name, Any>> = {}
+) {
   const g = (await goods('FIFO', 'tt133')) as Any;
   const { fyo, location } = g;
   const [STOCK, INVOICE] = isSale
@@ -78,6 +83,13 @@ async function company(names: Name[], isSale: boolean) {
       ...{ [isSale ? 'shipment' : 'receipt']: moved, date: '2026-11-03' },
     }
   );
+  if (Object.keys(more).length) {
+    const draft = (await fyo.doc.getDoc(INVOICE, invoice)) as Any;
+    for (const [n, values] of Object.entries(more))
+      for (const [field, value] of Object.entries(values))
+        await draft.items[names.indexOf(n as Name)].set(field, value);
+    await draft.sync();
+  }
   await post(INVOICE, invoice);
   /**
    * These units go back, or all that is left: the note, then its goods.
@@ -263,3 +275,37 @@ for (const isSale of [true, false])
     await closeAll();
     t.end();
   });
+
+/** Two lines alike but for the batch and this. */
+const APART = (isSale: boolean): [string, Partial<Record<Name, Any>>][] => [
+  [
+    'discount',
+    { X: { itemDiscountPercent: 10 }, Y: { itemDiscountPercent: 20 } },
+  ],
+  [
+    'tax',
+    isSale
+      ? { X: { tax: 'VAT-10-OUT' }, Y: { tax: 'VAT-5-OUT' } }
+      : { X: { tax: 'VAT-10-IN' }, Y: { tax: 'VAT-5-IN' } },
+  ],
+];
+
+for (const isSale of [true, false])
+  for (const [what, more] of APART(isSale))
+    test(`457: ${
+      isSale ? 'a sale' : 'a bill'
+    }: a line's own ${what} counts before its batch`, async (t) => {
+      const c = await company(['X', 'Y'], isSale, more);
+      // The notes only. From before, with the other line's batch on it:
+      t.deepEqual(await c.back({ X: 1 }, 'Y'), { Y: 1 }, 'one of X, as Y');
+      t.deepEqual(await c.own(), { X: 1, Y: 3 }, 'it was one of X');
+      t.deepEqual(
+        await c.back({ Y: 3 }, 'Y'),
+        { Y: 3 },
+        'all of Y can go back'
+      );
+      t.deepEqual(await c.back({ X: 1 }, 'X'), { X: 1 }, 'and the last of X');
+      t.equal(await c.owed(), 0, 'nothing is owed');
+      await closeAll();
+      t.end();
+    });
