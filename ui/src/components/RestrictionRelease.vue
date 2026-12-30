@@ -29,6 +29,8 @@ import {
 } from '../lib/restrictions';
 import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
+import { typedValue } from '../lib/typedNumber';
+import TypedNumber from './TypedNumber.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -103,7 +105,8 @@ async function save() {
       releaseBody(
         form.value,
         session.name,
-        saveKey(Date.now(), Math.random, 'rr')
+        saveKey(Date.now(), Math.random, 'rr'),
+        props.decimals
       )
     );
     const d = out.draft as {
@@ -113,7 +116,7 @@ async function save() {
     };
     emit('saved', {
       name: String(d.journalEntry?.name ?? d.name ?? ''),
-      amount: String(d.amount ?? form.value.amount),
+      amount: String(d.amount ?? typedValue(form.value.amount, props.decimals)),
       restriction: r.name,
       remark: form.value.remark.trim(),
     });
@@ -124,7 +127,7 @@ async function save() {
     if (d.reason || d.field) {
       const words = restrictionRefusal(details, {
         restriction: form.value.restriction,
-        amount: form.value.amount.trim(),
+        amount: typedValue(form.value.amount, props.decimals),
         date: form.value.date,
         availableFrom: r.availableFrom ?? undefined,
       });
@@ -178,6 +181,7 @@ async function save() {
           :aria-invalid="Boolean(issueAt('amount'))"
           data-test="release-amount"
         />
+        <TypedNumber :text="form.amount" :how="decimals" :currency="currency" />
         <p class="text-xs text-text-muted">
           {{
             t('restrictions.release.amountHint', {

@@ -8089,7 +8089,17 @@ export default language({
       'Polecenie księgowania wymaga co najmniej dwóch pozycji.',
     'draft.issue.account': 'Wybierz konto.',
     'draft.issue.amountFormat': 'Sama kwota, np. 1500000 lub 12.50.',
-    'draft.issue.amountWhole': 'W tej walucie tylko kwoty całkowite.',
+    'draft.issue.amountWhole':
+      'W tej walucie tylko kwoty całkowite, np. 1500000 lub 1.500.000.',
+    'draft.issue.amountGroup':
+      'Czy to {whole}? Wpisz bez kropek i przecinków. Ta waluta ma najwyżej {decimals} miejsca po przecinku.',
+    'draft.issue.amountTwoWays':
+      'To może znaczyć {whole} albo {small}. Wpisz {whole} albo {decimal}, jeśli chodzi o {small}.',
+    'draft.issue.priceTwoWays': 'Wskaż, o którą cenę chodzi.',
+    'draft.typed.read': 'Odczytano jako {value}',
+    'draft.typed.which':
+      'To może znaczyć {whole} albo {small}. Która cena jest właściwa?',
+    'draft.typed.change': 'Zmień',
     'draft.issue.amountDecimals': 'Najwyżej {decimals} miejsc po przecinku.',
     'draft.issue.oneSide': 'Wn albo Ma, nie oba.',
     'draft.issue.amount': 'Podaj kwotę Wn lub Ma.',

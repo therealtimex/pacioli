@@ -39,6 +39,7 @@ import { amt, decimalsFor, today as localToday } from '../lib/format';
 import { withDiscountWords } from '../lib/invoiceDiscount';
 import { api, handleError, token } from '../lib/useApi';
 import { useBackLink } from '../lib/backLink';
+import { PRICE_DECIMALS } from '../lib/typedNumber';
 import { accountWords } from '../lib/ownerWords';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Alert from '../components/ui/Alert.vue';
@@ -56,6 +57,8 @@ import FilePicks from '../components/FilePicks.vue';
 import SavedDraftFiles from '../components/SavedDraftFiles.vue';
 import type { FileChip } from '../lib/sources';
 import InvoiceDiscountField from '../components/InvoiceDiscountField.vue';
+import TypedNumber from '../components/TypedNumber.vue';
+import TypedPrice from '../components/TypedPrice.vue';
 import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 import LineRestrictionPicker from '../components/LineRestrictionPicker.vue';
 import {
@@ -301,7 +304,8 @@ async function save() {
         { ...form.value, account: accountOf(form.value.account) },
         props.side,
         session.name,
-        saveKey(Date.now(), Math.random, 'inv')
+        saveKey(Date.now(), Math.random, 'inv'),
+        decimalsFor(currency.value)
       )
     );
     const d = out.draft as { name?: string; invoice?: { name?: string } };
@@ -614,6 +618,11 @@ const { back } = useBackLink(() => ({
                 :aria-invalid="Boolean(issueAt(`items[${i}].quantity`))"
                 data-test="inv-qty"
               />
+              <TypedNumber
+                :text="l.quantity"
+                :how="PRICE_DECIMALS"
+                :currency="null"
+              />
               <FieldError
                 v-if="issueAt(`items[${i}].quantity`)"
                 :field="`items[${i}].quantity`"
@@ -629,6 +638,13 @@ const { back } = useBackLink(() => ({
                 class="tnum text-right"
                 :aria-invalid="Boolean(issueAt(`items[${i}].rate`))"
                 data-test="inv-rate"
+              />
+              <TypedPrice
+                :text="l.rate"
+                :marks="form.priceMarks ?? {}"
+                :currency="currency ?? ''"
+                :field="`inv-rate-${i}`"
+                @answer="form.priceMarks = $event"
               />
               <FieldError
                 v-if="issueAt(`items[${i}].rate`)"

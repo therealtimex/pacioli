@@ -9,7 +9,7 @@
  * - the refusals' `details.reason` codes, in words at their field.
  * No Vue, no DOM.
  */
-import { amountIssue } from './draftForm';
+import { typedIssue, typedValue } from './typedNumber';
 import { toUnits } from './money';
 
 export type RestrictionStatus = 'open' | 'released' | 'all';
@@ -116,7 +116,7 @@ export interface ReleaseForm {
 export interface ReleaseIssue {
   field: 'amount' | 'date' | 'remark' | 'restriction' | 'form';
   key?: string;
-  params?: Record<string, string>;
+  params?: Record<string, string | number>;
   message?: string;
 }
 
@@ -133,17 +133,13 @@ export function releaseIssues(
   const out: ReleaseIssue[] = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date))
     out.push({ field: 'date', key: 'restrictions.release.needDate' });
-  const a = form.amount.trim();
-  if (!a) out.push({ field: 'amount', key: 'restrictions.release.needAmount' });
+  const a = typedValue(form.amount, decimals);
+  if (!form.amount.trim())
+    out.push({ field: 'amount', key: 'restrictions.release.needAmount' });
   else {
-    const issue = amountIssue(a, decimals);
+    const issue = typedIssue(form.amount, decimals);
     const units = toUnits(a) ?? 0n;
-    if (issue)
-      out.push({
-        field: 'amount',
-        key: issue,
-        params: { decimals: String(decimals) },
-      });
+    if (issue) out.push({ field: 'amount', ...issue });
     else if (units <= 0n)
       out.push({ field: 'amount', key: 'restrictions.release.badAmount' });
     else if (units > (toUnits(left) ?? 0n))
@@ -163,19 +159,20 @@ export function releaseIssues(
 
 /**
  * The body for POST /api/ui/drafts/restriction-release: the amount as
- * typed (required; releaseIssues refuses a blank one before this), the
+ * read (required; releaseIssues refuses a blank one before this), the
  * note as `userRemark` when there is one, and never a `reason` (the route
  * sets it and refuses one sent).
  */
 export function releaseBody(
   form: ReleaseForm,
   draftedBy: string,
-  idempotencyKey: string
+  idempotencyKey: string,
+  decimals: number
 ): Record<string, unknown> {
   const remark = form.remark.trim();
   return {
     restriction: form.restriction,
-    amount: form.amount.trim(),
+    amount: typedValue(form.amount, decimals),
     date: form.date,
     ...(remark ? { userRemark: remark } : {}),
     draftedBy,

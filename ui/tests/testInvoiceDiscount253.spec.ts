@@ -230,9 +230,9 @@ test('issue 253: said before saving, and sent only when there is one', (t) => {
       (i) => `${i.field} ${(i.key ?? '').replace('draft.', '')}`
     );
   t.deepEqual(invoiceIssues(form(null), 0), [], 'none: nothing');
-  for (const good of ['5', '5.1250', '99.9999', '0.0001'])
+  for (const good of ['5', '5,5', '5.1250', '99.9999', '0.0001'])
     t.deepEqual(said(good, 'percent'), [], `${good}%`);
-  for (const bad of ['0', '100', '5.12345', '-5', 'five', '5,5', '.'])
+  for (const bad of ['0', '100', '5.12345', '-5', 'five', '5,5,5', '.'])
     t.deepEqual(
       said(bad, 'percent'),
       ['discount discount.issue.percent'],
@@ -256,18 +256,18 @@ test('issue 253: said before saving, and sent only when there is one', (t) => {
     ],
     [
       [],
-      [],
+      ['discount issue.amountWhole'],
       [],
       ['discount issue.amountWhole'],
       ['discount issue.amountDecimals'],
       ['discount discount.issue.amount'],
-      ['discount discount.issue.amount'],
+      ['discount issue.amountWhole'],
       [],
       ['discount discount.issue.tooLarge'],
     ]
   );
   const body = (d: DiscountForm | null, side: 'sales' | 'purchase') => {
-    const b = invoiceBody(form(d), side, 'Lan', 'inv-key-0253');
+    const b = invoiceBody(form(d), side, 'Lan', 'inv-key-0253', 0);
     return Object.keys(b)
       .filter((k) => /discount/i.test(k))
       .map((k) => `${k} ${String(b[k])}`);

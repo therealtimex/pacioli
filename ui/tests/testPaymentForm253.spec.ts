@@ -193,26 +193,27 @@ test('an amount with thousands set apart is never a small one', async (t) => {
     const { key } = its.find((x) => x.field === 'amount') ?? {};
     return [key ?? null, paymentParts(form, '900000.00', decimals)?.money];
   };
-  const format = 'draft.issue.amountFormat';
+  t.deepEqual(of('500.000', 0), [null, '500000.00']);
+  t.deepEqual(of('1.000', 0), [null, '1000.00']);
   for (const [money, decimals] of [
     ...[
-      ['500.000', 0],
-      ['1.000', 0],
-      ['500.500', 0],
+      ['500.00', 0],
+      ['1.5', 0],
+      ['12.345.67', 0],
     ],
     ...[
       ['1.000', 2],
-      ['1.234', 2],
+      ['1,234', 2],
       ['1.0000', 2],
-      ['12.345.678', 0],
+      ['1971.355', 2],
     ],
-  ] as [string, number][])
-    t.deepEqual(of(money, decimals), [format, undefined], money);
+  ] as [string, number][]) {
+    const [key, taken] = of(money, decimals);
+    t.ok(/^draft\.issue\.amount/.test(key ?? ''), `${money}: asked for`);
+    t.equal(taken, undefined, 'and not taken');
+  }
   t.deepEqual(of('971.35', 2), [null, '971.35']);
-  t.deepEqual(of('1000.00', 2), [null, '1000.00']);
-  t.deepEqual(of('500000', 0), [null, '500000.00']);
-  t.deepEqual(of('1.250', 3)[0], null, 'a currency with three decimals');
-  t.equal(of('1971.355', 2)[0], 'draft.issue.amountDecimals');
+  t.deepEqual(of('1,000.00', 2), [null, '1000.00']);
   const page = await shown({}, { ...filled, money: '500.000' });
   t.notOk(page.includes('pay-preview'), 'and no preview of another amount');
   t.end();

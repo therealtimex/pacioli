@@ -7506,7 +7506,17 @@ export default language({
     'draft.issue.twoLines': 'Bút toán cần ít nhất hai dòng.',
     'draft.issue.account': 'Hãy chọn tài khoản.',
     'draft.issue.amountFormat': 'Số tiền dạng số, ví dụ 1500000 hoặc 12.50.',
-    'draft.issue.amountWhole': 'Đồng tiền này chỉ nhận số nguyên.',
+    'draft.issue.amountWhole':
+      'Đồng tiền này chỉ nhận số nguyên, ví dụ 1500000 hoặc 1.500.000.',
+    'draft.issue.amountGroup':
+      'Có phải là {whole} không? Nếu đúng, hãy nhập không có dấu chấm, dấu phẩy. Đồng tiền này có tối đa {decimals} chữ số thập phân.',
+    'draft.issue.amountTwoWays':
+      'Số này có thể là {whole} hoặc {small}. Hãy nhập {whole}, hoặc nhập {decimal} nếu là {small}.',
+    'draft.issue.priceTwoWays': 'Hãy cho biết đơn giá nào đúng.',
+    'draft.typed.read': 'Được hiểu là {value}',
+    'draft.typed.which':
+      'Số này có thể là {whole} hoặc {small}. Số nào đúng?',
+    'draft.typed.change': 'Đổi',
     'draft.issue.amountDecimals': 'Tối đa {decimals} chữ số thập phân.',
     'draft.issue.oneSide': 'Chỉ Nợ hoặc Có, không cả hai.',
     'draft.issue.amount': 'Hãy nhập số Nợ hoặc Có.',

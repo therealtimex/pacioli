@@ -7675,7 +7675,17 @@ export default language({
     'draft.issue.twoLines': 'A journal entry needs at least two lines.',
     'draft.issue.account': 'Choose the account.',
     'draft.issue.amountFormat': 'A plain amount, e.g. 1500000 or 12.50.',
-    'draft.issue.amountWhole': 'Whole amounts only in this currency.',
+    'draft.issue.amountWhole':
+      'Whole amounts only in this currency, for example 1500000 or 1.500.000.',
+    'draft.issue.amountGroup':
+      'Is this {whole}? Then type it without dots or commas. This currency has at most {decimals} decimal places.',
+    'draft.issue.amountTwoWays':
+      'This can mean {whole} or {small}. Type {whole}, or {decimal} for {small}.',
+    'draft.issue.priceTwoWays': 'Say which price you mean.',
+    'draft.typed.read': 'Read as {value}',
+    'draft.typed.which':
+      'This can mean {whole} or {small}. Which is it?',
+    'draft.typed.change': 'Change',
     'draft.issue.amountDecimals': 'At most {decimals} decimal places.',
     'draft.issue.oneSide': 'Debit or credit, not both.',
     'draft.issue.amount': 'Give a debit or a credit.',

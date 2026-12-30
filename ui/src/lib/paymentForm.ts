@@ -3,8 +3,8 @@
  * person enters the money that moved; what the server's tool calls `amount` is
  * what is settled, with the `writeoff` as a part of it, and is worked out here.
  */
-import { amountIssue } from './draftForm';
 import type { FormIssue } from './draftForm';
+import { typedIssue, typedValue } from './typedNumber';
 import { roundUnits, toUnits, unitsToString } from './money';
 
 export type Rest = '' | 'keep' | 'writeoff';
@@ -79,28 +79,16 @@ function paysAll(money: bigint, open: string, decimals: number) {
   );
 }
 
-/**
- * What is wrong with the money as typed. "500.000" is half a million to many
- * people, and the form itself writes it so in some languages: more digits after
- * the dot than the currency has are refused, zeros too.
- */
-function moneyIssue(value: string, decimals: number): FormIssue | null {
-  const v = value.trim();
-  const key = amountIssue(v, decimals);
-  const isLong = (v.split('.')[1] ?? '').length > decimals;
-  if (isLong && (!key || /^\d{1,3}\.\d{3}$/.test(v)))
-    return { field: 'amount', key: 'draft.issue.amountFormat' };
-  return key ? { field: 'amount', key, params: { decimals } } : null;
-}
-
 export function paymentParts(
   form: PaymentForm,
   open: string,
   decimals: number
 ): PaymentParts | null {
-  const [money, all] = [toUnits(form.money.trim()), payable(open, decimals)];
+  const [money, all] = [
+    toUnits(typedValue(form.money, decimals)),
+    payable(open, decimals),
+  ];
   if (!money || !all || money < 0n || money > all) return null;
-  if (moneyIssue(form.money, decimals)) return null;
   const left = paysAll(money, open, decimals) ? 0n : all - money;
   const writeoff = left && form.rest === 'writeoff' ? left : 0n;
   return {
@@ -139,9 +127,9 @@ export function paymentIssues(
   const add = (field: string, key: string, params?: FormIssue['params']) =>
     out.push({ field, key, ...(params ? { params } : {}) });
   const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const money = toUnits(form.money.trim());
-  const wrong = moneyIssue(form.money, decimals);
-  if (wrong) out.push(wrong);
+  const money = toUnits(typedValue(form.money, decimals));
+  const wrong = typedIssue(form.money, decimals);
+  if (wrong) out.push({ field: 'amount', ...wrong });
   else if (!money || money < 0n) add('amount', 'payForm.issue.money');
   else if (money > payable(open, decimals))
     add('amount', 'payForm.issue.tooMuch', {

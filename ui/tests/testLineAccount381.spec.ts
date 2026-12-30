@@ -79,9 +79,9 @@ test('381: sent on a purchase, only when chosen; a refusal in words', (t) => {
     { ...form.items[0], item: 'Mực', rate: '1' },
   ];
   const sent = (side: 'sales' | 'purchase') =>
-    (invoiceBody(form, side, 'Lan', 'k').items as { account?: string }[]).map(
-      (l) => ('account' in l ? l.account : null)
-    );
+    (
+      invoiceBody(form, side, 'Lan', 'k', 0).items as { account?: string }[]
+    ).map((l) => ('account' in l ? l.account : null));
   t.deepEqual(sent('purchase'), ['Xe tải', null]);
   t.deepEqual(sent('sales'), [null, null]);
   const issue = {

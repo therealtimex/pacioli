@@ -150,7 +150,10 @@ import {
 import { availableFirst } from '../lib/setup';
 import type { OrganizationTypeOption } from '../lib/setup';
 import Select from './ui/Select.vue';
-import { toUnits } from '../lib/money';
+import { currencyDecimals, toUnits } from '../lib/money';
+import { typedIssue, typedValue } from '../lib/typedNumber';
+import type { TypedIssue } from '../lib/typedNumber';
+import TypedNumber from './TypedNumber.vue';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from './ui/Alert.vue';
@@ -172,7 +175,7 @@ const association = ref<AssociationSettings | null>(null);
 const threshold = ref<string | null>(null);
 const thAmount = ref('');
 const thReason = ref('');
-const thIssue = ref('');
+const thIssue = ref<TypedIssue | null>(null);
 /** #84: the company's time zone now, and where it came from. */
 const tz = ref<{
   timeZone: string;
@@ -405,7 +408,7 @@ const thMode = ref<'none' | 'above'>('none');
 function openThresholdRow() {
   thMode.value = threshold.value === null ? 'none' : 'above';
   thAmount.value = threshold.value ?? '';
-  thIssue.value = '';
+  thIssue.value = null;
   rowChecks.value.threshold = '';
   rowSaved.value.threshold = '';
   if (pending.value.kind === 'threshold') rowRefused.value = '';
@@ -662,6 +665,7 @@ const pending = ref<
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? ''
 );
+const thDecimals = computed(() => currencyDecimals(companyCurrency.value));
 /** A threshold in words: none, 0 (every positive total), or above an amount. */
 const thresholdWords = (v: unknown) =>
   thresholdWordsIn(v, t, companyCurrency.value);
@@ -673,7 +677,6 @@ function thresholdValue(v: unknown): string {
   const w = thresholdWords(v);
   return w.charAt(0).toLocaleUpperCase(session.lang) + w.slice(1);
 }
-const THRESHOLD = /^\d+(\.\d{1,6})?$/;
 const actions = ref<ApproverAction[]>([]);
 const loading = ref(false);
 /** Task a5l: the first read's state (StateBlock); later reads keep the page. */
@@ -1128,9 +1131,14 @@ function ask() {
 function askThreshold(clear: boolean) {
   sendError.value = '';
   notice.value = '';
-  const v = thAmount.value.trim();
-  thIssue.value =
-    !clear && !THRESHOLD.test(v) ? 'settings.threshold.badAmount' : '';
+  const typed = thAmount.value.trim();
+  const v =
+    typed === threshold.value ? typed : typedValue(typed, thDecimals.value);
+  const bad = { key: 'settings.threshold.badAmount' };
+  const issue = typedIssue(typed, thDecimals.value);
+  // Its own words for what isn't a number at all, and the shared ones else.
+  const isPlain = !issue || issue.key === 'draft.issue.amountFormat';
+  thIssue.value = clear || v ? null : isPlain ? bad : issue;
   if (thIssue.value) return;
   const value = clear ? null : v;
   // No confirmation when nothing changes (Q3): the row says so.
@@ -2522,7 +2530,7 @@ function zoneChange(a: ApproverAction): string {
                   :checked="thMode === 'none'"
                   autocomplete="off"
                   data-test="threshold-none"
-                  @change="(thMode = 'none'), (thIssue = '')"
+                  @change="(thMode = 'none'), (thIssue = null)"
                 />
                 <span class="min-w-0 flex-1" data-test="radio-words">{{
                   t('settings.threshold.noneChoice')
@@ -2558,7 +2566,13 @@ function zoneChange(a: ApproverAction): string {
                       : 'threshold-help'
                   "
                   data-test="threshold-amount"
-                  @update:model-value="thIssue = ''"
+                  @update:model-value="thIssue = null"
+                />
+                <TypedNumber
+                  class="w-48"
+                  :text="thAmount"
+                  :how="thDecimals"
+                  :currency="companyCurrency ?? ''"
                 />
                 <HelpText id="threshold-help">{{
                   t('settings.threshold.zeroHelpRow')
@@ -2567,7 +2581,7 @@ function zoneChange(a: ApproverAction): string {
                   v-if="thIssue"
                   id="threshold-issue"
                   field="threshold"
-                  >{{ t(thIssue) }}</FieldError
+                  >{{ t(thIssue.key, thIssue.params) }}</FieldError
                 >
               </div>
             </fieldset>

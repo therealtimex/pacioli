@@ -15,6 +15,7 @@
  */
 import { ApiError } from './apiError';
 import { toUnits, unitsToString } from './money';
+import { typedNumber } from './typedNumber';
 import { unregisteredRows } from './assets';
 import type {
   FixedAssetRegister,
@@ -600,18 +601,25 @@ export type AmountRead =
   | { ok: false; reason: 'shape' | 'decimals' | 'empty' };
 
 /**
- * What a person typed as an exact amount: digits, an optional point and
- * decimals, an optional minus (a typed U+2212 too), spaces ignored; no more
- * decimals than the company currency has.
+ * What a person typed as an exact amount, with an optional minus (a typed
+ * U+2212 too): thousands may be set apart (lib/typedNumber); no more decimals
+ * than the company currency has.
  */
 export function readAmount(text: string, decimals: number): AmountRead {
-  const s = text.replace(/\s+/g, '').replace(/\u2212/g, '-');
-  if (!s) return { ok: false, reason: 'empty' };
-  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
-  if (!m) return { ok: false, reason: 'shape' };
-  const frac = (m[3] ?? '').replace(/0+$/, '');
-  if (frac.length > decimals) return { ok: false, reason: 'decimals' };
-  return { ok: true, value: s, units: toUnits(s)! };
+  const s = text.trim().replace(/\u2212/g, '-');
+  const sign = s.startsWith('-') ? '-' : '';
+  // With three decimals "1.234" is also how the page fills the field itself.
+  const read = typedNumber(s.slice(sign.length), {
+    decimals,
+    ...(decimals > 2 ? { marks: { '.': 'decimal' as const } } : {}),
+  });
+  if (!read) return { ok: false, reason: sign ? 'shape' : 'empty' };
+  if ('issue' in read) {
+    const isLong = /amount(Decimals|Whole)$/.test(read.issue.key);
+    return { ok: false, reason: isLong ? 'decimals' : 'shape' };
+  }
+  const value = `${sign}${read.value}`;
+  return { ok: true, value, units: toUnits(value)! };
 }
 
 export interface AllocationRow {

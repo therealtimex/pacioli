@@ -1145,7 +1145,7 @@ test('359 Sign-ins: revoking somebody the rules name says which, and which are l
 
 test('359: what a rule doesn’t cover, or counts twice', (t) => {
   const r = (...kinds: string[]): RuleToSave =>
-    ruleOf({ ...emptyForm(), kinds, above: '30', approvers: ['owner'] });
+    ruleOf({ ...emptyForm(), kinds, above: '30', approvers: ['owner'] }, 2);
   t.deepEqual(ruleNotes(r('submit:any'), false), [
     'any',
     'billTwice',
@@ -1210,16 +1210,16 @@ test('359: a rule through the form and back is the same rule', (t) => {
       passkey: true as const,
     },
   ])
-    t.deepEqual(ruleOf(formOf(rule)), rule);
+    t.deepEqual(ruleOf(formOf(rule), 2), rule);
   const copied = { ...formOf(payments), deviceBound: true };
-  t.deepEqual(ruleOf(copied), payments, 'no such passkey without a passkey');
+  t.deepEqual(ruleOf(copied, 2), payments, 'no such passkey without a passkey');
   const f = { ...emptyForm(), kinds: ['submit:any'], approvers: ['owner'] };
   for (const [above, days, wrong] of [
-    ['0', '7', { above: 'rules.issue.above' }],
-    ['0.00', '7', { above: 'rules.issue.above' }],
-    ['5', '0', { days: 'rules.issue.days' }],
-    ['5', '367', { days: 'rules.issue.days' }],
-    ['5', '1.5', { days: 'rules.issue.days' }],
+    ['0', '7', { above: { key: 'rules.issue.above' } }],
+    ['0.00', '7', { above: { key: 'rules.issue.above' } }],
+    ['5', '0', { days: { key: 'rules.issue.days' } }],
+    ['5', '367', { days: { key: 'rules.issue.days' } }],
+    ['5', '1.5', { days: { key: 'rules.issue.days' } }],
     ['5', '366', {}],
   ] as const)
     t.deepEqual(
@@ -1331,7 +1331,7 @@ test('375: every kind the server takes comes back from the form the same', async
       together: 0,
     };
     t.deepEqual(
-      ruleOf(formOf(rule)).kinds,
+      ruleOf(formOf(rule), 2).kinds,
       [kind],
       `${k.action} ${k.schemaName}${k.type ? ` ${k.type}` : ''}`
     );

@@ -7,6 +7,7 @@
  */
 import type { FormIssue } from './draftForm';
 import { toUnits, unitsToString } from './money';
+import { typedIssue, typedPercent, typedValue } from './typedNumber';
 
 export interface DiscountForm {
   value: string;
@@ -15,13 +16,16 @@ export interface DiscountForm {
 /** One unit of `toUnits`. */
 const ONE = toUnits('1') ?? 1n;
 
+const valueOf = (d: DiscountForm, decimals: number) =>
+  d.as === 'percent' ? typedPercent(d.value) : typedValue(d.value, decimals);
+
 /** What the lines come to with it: null while it can't be told. */
 export function discounted(
   d: DiscountForm,
   lines: string,
   decimals: number
 ): { off: string; left: string } | null {
-  const [total, value] = [toUnits(lines), toUnits(d.value.trim())];
+  const [total, value] = [toUnits(lines), toUnits(valueOf(d, decimals))];
   if (total === null || !value || value < 0n) return null;
   let off = value;
   if (d.as === 'percent') {
@@ -44,27 +48,19 @@ export function discountIssue(
   const say = (key: string, params?: FormIssue['params']) => [
     { field: 'discount', key: `draft.discount.issue.${key}`, params },
   ];
-  const v = d.value.trim();
-  if (!v) return say('empty');
+  if (!d.value.trim()) return say('empty');
+  const v = valueOf(d, decimals);
   const fraction = v.split('.')[1] ?? '';
   const places = fraction.replace(/0+$/, '').length;
   if (d.as === 'percent') {
     const units = toUnits(v);
-    const isPercent =
-      /^\d+(\.\d+)?$/.test(v) && !!units && units < 100n * ONE && places <= 4;
+    const isPercent = !!units && units < 100n * ONE && places <= 4;
     return isPercent ? [] : say('percent');
   }
-  if (!/^\d+(\.\d+)?$/.test(v) || !toUnits(v)) return say('amount');
-  if (places > decimals)
-    return [
-      {
-        field: 'discount',
-        key: decimals
-          ? 'draft.issue.amountDecimals'
-          : 'draft.issue.amountWhole',
-        params: { decimals },
-      },
-    ];
+  const issue = typedIssue(d.value, decimals);
+  if (issue && issue.key !== 'draft.issue.amountFormat')
+    return [{ field: 'discount', ...issue }];
+  if (!toUnits(v)) return say('amount');
   // Without a line there is nothing to compare: the lines say so themselves.
   const total = toUnits(lines) ?? 0n;
   if (total > 0n && (toUnits(v) ?? 0n) >= total)
@@ -72,12 +68,15 @@ export function discountIssue(
   return [];
 }
 
-export const discountBody = (d: DiscountForm | null | undefined) =>
+export const discountBody = (
+  d: DiscountForm | null | undefined,
+  decimals: number
+) =>
   !d
     ? {}
     : d.as === 'percent'
-    ? { discountPercent: d.value.trim() }
-    : { discountAmount: d.value.trim() };
+    ? { discountPercent: valueOf(d, decimals) }
+    : { discountAmount: valueOf(d, decimals) };
 
 /** The server's refusals of it, in the owner's words, at the one field. */
 const WORDS: Record<string, string> = {
