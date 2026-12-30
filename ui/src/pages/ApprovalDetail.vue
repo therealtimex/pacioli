@@ -1339,6 +1339,7 @@ const ratesAbove = computed(
               v-if="approval.keepsCost"
               :rows="approval.keepsCost"
               :count="approval.keepsCostCount"
+              :off="approval.keepsCostOff"
               :schema-name="approval.schemaName"
               :name="approval.name"
               :currency="companyCurrency"

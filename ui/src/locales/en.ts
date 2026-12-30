@@ -12209,7 +12209,7 @@ export default language({
     'keepsCost.cameIn':
       'If {doc} is cancelled, these keep a cost that counted it:',
     'keepsCost.wentOut':
-      'Without {doc}, these would have cost something else. They keep the cost they have:',
+      'Without {doc}, these would have cost something else. They keep the cost they have, and nothing has to be done again for them:',
     'keepsCost.row':
       '{doc}: {cost}.',
     'keepsCost.why.INVOICED':
@@ -12228,6 +12228,42 @@ export default language({
       "It stays because {by}, which stays, put its VAT, its discount or its correction of a cancelled bill's VAT where this document sent the goods.",
     'keepsCost.why.GOODS_WENT_OUT':
       'Nothing has to be done again for it.',
+    'keepsCost.without.low':
+      'Without {doc}: about {right}, so {diff} too low.',
+    'keepsCost.without.high':
+      'Without {doc}: about {right}, so {diff} too high.',
+    'keepsCost.without.same':
+      'Without {doc}: about the same.',
+    'keepsCost.without.unknown':
+      'Without {doc} it would be another amount, but Pacioli can’t say which.',
+    'keepsCost.went.MOVED':
+      'Sales from the other place count with this value too.',
+    'keepsCost.went.MADE':
+      'The goods made from it have this cost now.',
+    'keepsCost.sold.low':
+      'After the cancel, the cost of goods sold is about {sum} too low for now, and your profit as much too high.',
+    'keepsCost.sold.high':
+      'After the cancel, the cost of goods sold is about {sum} too high for now, and your profit as much too low.',
+    'keepsCost.used.low':
+      'The cost of the goods used is about {sum} too low for now.',
+    'keepsCost.used.high':
+      'The cost of the goods used is about {sum} too high for now.',
+    'keepsCost.stock.low':
+      'The stock left is too high by the same amount.',
+    'keepsCost.stock.high':
+      'The stock left is too low by the same amount.',
+    'keepsCost.later.sold':
+      'Later sales even it out.',
+    'keepsCost.later.used':
+      'What is sold or used later evens it out.',
+    'keepsCost.earlier.sold':
+      'Of the cost of goods sold, about {sum} is in {year}, which is over: later sales don’t put that year right.',
+    'keepsCost.earlier.used':
+      'Of the cost of the goods used, about {sum} is in {year}, which is over: later sales don’t put that year right.',
+    'keepsCost.earlier.some':
+      'Some of these are in {year}, which is over: later sales don’t put that year right.',
+    'keepsCost.earlier.ask':
+      'Ask your accountant before the accounts or the tax return for {year} are filed.',
     'keepsCost.showAll':
       'Show all ({count})',
     'keepsCost.more':

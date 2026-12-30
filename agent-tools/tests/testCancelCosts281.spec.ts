@@ -359,7 +359,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
     t.end();
   });
 
-  test(`${method}: a request lists 100 that stay and counts them; the cancel lists all`, (t) => {
+  test(`${method}: a request lists 100 that stay and counts them; the cancel lists all`, async (t) => {
     const keeps = Array.from({ length: 101 }, (_, i) => ({
       referenceType: 'Shipment',
       referenceName: `SHPM-${i}`,
@@ -370,10 +370,11 @@ for (const method of ['FIFO', 'MovingAverage']) {
       why: 'TILL_SALE' as const,
     }));
     const doc = { schemaName: RECEIPT, name: 'PREC-1', fyo } as Any;
-    const lists = [false, true].map((done) => {
-      const said = saidKeepsCost(doc, keeps, done);
-      return [said.keepsCost?.length, said.keepsCostCount];
-    });
+    const lists: unknown[] = [];
+    for (const done of [false, true]) {
+      const said = await saidKeepsCost(doc, keeps, done);
+      lists.push([said.keepsCost?.length, said.keepsCostCount]);
+    }
     t.deepEqual(lists, [
       [100, 101],
       [101, undefined],
