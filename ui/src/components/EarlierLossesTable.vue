@@ -3,6 +3,8 @@
  * Issue 277, part 1b: appendix 03-2/TNDN, part I, by its own columns: each
  * earlier loss, what was taken off before, what this return takes off ([C3a])
  * and what is left. Saved on the return, or a preview while the owner types.
+ * Six columns: cards while the page's content is narrow, also at 1024 px beside
+ * the sidebar.
  */
 import { computed } from 'vue';
 import type { EarlierLine } from '../lib/earlierReturns';
@@ -20,7 +22,7 @@ const ended = computed(() =>
   <div class="space-y-2">
     <table
       v-if="lines.length"
-      class="tbl tbl-statement tbl-cards-wide"
+      class="tbl tbl-statement tbl-cards-wide tbl-cards-content"
       role="table"
       :aria-label="t('earlierReturns.table')"
       data-test="earlier-losses-table"
@@ -115,3 +117,14 @@ const ended = computed(() =>
     </p>
   </div>
 </template>
+
+<style scoped>
+/* A card's heading over its figures, as tbl-cards-wide has it. */
+@container content (max-width: 831px) {
+  .tbl-cards-content th.th-row {
+    display: block;
+    border-bottom-width: 0;
+    padding-bottom: 0;
+  }
+}
+</style>
