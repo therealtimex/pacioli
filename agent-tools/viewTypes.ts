@@ -926,6 +926,16 @@ export interface ChangedPostingView {
   debit: string;
   credit: string;
 }
+export interface RemittanceSaid {
+  year: string;
+  noticeDate: string | null;
+}
+/** Issue 457: `quantity` null: the lines changed too, and say it. */
+export interface ChangedBatchView {
+  item: string | null;
+  batch: string;
+  quantity: string | null;
+}
 /**
  * Issue 383: what of a draft changed since it was rejected, from what was
  * stored then: only the rows that differ. Empty: only words did.
@@ -947,6 +957,22 @@ export interface ChangedSinceView {
   };
   party?: { was: string | null; now: string | null };
   items?: { was: ChangedLineView[]; now: ChangedLineView[] };
+  /**
+   * Issue 457: which batch of the goods a line is for. `notNamed`: the rejected
+   * request named none (or it was before v0.4.90, of an invoice).
+   */
+  batches?: {
+    was: ChangedBatchView[];
+    now: ChangedBatchView[];
+    notNamed?: true;
+  };
+  /**
+   * Issue 457: the goods document it was made from, and of a Vietnamese profit
+   * remittance the year and the day of the notice. `was` null: the rejected
+   * request showed none (or it was before v0.4.90).
+   */
+  madeFrom?: { was: string | null; now: string | null };
+  remittance?: { was: RemittanceSaid | null; now: RemittanceSaid | null };
   posting?: { was: ChangedPostingView[]; now: ChangedPostingView[] };
 }
 
@@ -3043,6 +3069,16 @@ export type StaleCause =
   /** The date printed on the invoice was changed, or taken off, since. */
   | 'DATE_CHANGED'
   | 'DATE_REMOVED'
+  /** Asked before v0.4.90; which batch of the goods a line is for is new. */
+  | 'ASKED_BEFORE_GOODS_BATCH'
+  /** Likewise, what the document was made from, its batches and free lines. */
+  | 'ASKED_BEFORE_ORIGIN'
+  /** Likewise, of a profit remittance: the year and the notice's day. */
+  | 'ASKED_BEFORE_REMITTANCE'
+  /** As above, or it was entered after the request: it can't be told. */
+  | 'GOODS_BATCH_NOT_COVERED'
+  /** A line's batch was changed, or taken off, since. */
+  | 'GOODS_BATCH_CHANGED'
   /** Issue 407: the sale counts as tax-exempt, and the request lacks it. */
   | 'EXEMPTION_NOT_COVERED'
   /** The certificate is another one, or it doesn't count as exempt now. */

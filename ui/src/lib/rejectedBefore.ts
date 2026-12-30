@@ -108,6 +108,9 @@ const PARTS = [
   'party',
   'exemption',
   'items',
+  'batches',
+  'madeFrom',
+  'remittance',
   'posting',
 ] as const;
 
@@ -118,26 +121,49 @@ const PARTS = [
 const isDateNew = (c: NonNullable<Changed>) =>
   !!c.invoiceDate && !c.invoiceDate.was;
 
+/** So many rows of each, before and now; the document itself has them all. */
+const ROWS = 5;
+/** Issue 457: the batches that the rejected request didn't name: "L1, L2". */
+function batchNames(c: NonNullable<Changed>, t: Words['t']): string {
+  const names = [...new Set((c.batches?.now ?? []).map((b) => b.batch))];
+  const said = names.slice(0, ROWS).join(', ');
+  return names.length > ROWS
+    ? `${said} ${t('rejectedBefore.more', { count: names.length - ROWS })}`
+    : said;
+}
+
 /** "Changed since then: date, lines." */
 export function changedShort(c: Changed, t: Words['t']): string {
   if (!c) return t('rejectedBefore.changedUnknown');
-  const dateNew = isDateNew(c)
-    ? [t('rejectedBefore.dateNew', { date: day(c.invoiceDate?.now ?? '') })]
-    : [];
+  const notShown = [
+    ...(isDateNew(c)
+      ? [t('rejectedBefore.dateNew', { date: day(c.invoiceDate?.now ?? '') })]
+      : []),
+    ...(c.batches?.notNamed
+      ? [t('rejectedBefore.batchesNew', { batches: batchNames(c, t) })]
+      : []),
+    ...(c.madeFrom?.now && !c.madeFrom.was
+      ? [t('rejectedBefore.madeFromNew', { name: c.madeFrom.now })]
+      : []),
+    ...(c.remittance?.now && !c.remittance.was
+      ? [t('rejectedBefore.remittanceNew', { year: c.remittance.now.year })]
+      : []),
+  ];
   const what = PARTS.filter(
-    (p) => c[p] && !(p === 'invoiceDate' && dateNew.length)
+    (p) =>
+      c[p] &&
+      !(p === 'invoiceDate' && isDateNew(c)) &&
+      !(p === 'batches' && c.batches?.notNamed) &&
+      !((p === 'madeFrom' || p === 'remittance') && !c[p]?.was)
   ).map((p) => t(`rejectedBefore.part.${p}`));
-  if (!what.length && !dateNew.length) return t('rejectedBefore.changedNot');
+  if (!what.length && !notShown.length) return t('rejectedBefore.changedNot');
   return [
     ...(what.length
       ? [t('rejectedBefore.changed', { what: what.join(', ') })]
       : []),
-    ...dateNew,
+    ...notShown,
   ].join(' ');
 }
-
-/** So many rows of each, before and now; the document itself has them all. */
-const ROWS = 5;
 
 /** What it was and what it is now, for each kind of change. */
 export interface ChangedRows {
@@ -158,6 +184,15 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
             : []),
         ];
   const parts = (...all: (string | null)[]) => all.filter(Boolean).join(', ');
+  const remitted = (r: NonNullable<typeof c.remittance>['now']) =>
+    !r
+      ? [none]
+      : [
+          `${t('field.profitRemittanceYear')}: ${r.year}`,
+          ...(r.noticeDate
+            ? [`${t('field.remittanceNoticeDate')}: ${day(r.noticeDate)}`]
+            : []),
+        ];
   const said = {
     date: c.date && { was: [day(c.date.was)], now: [day(c.date.now)] },
     invoiceDate: c.invoiceDate &&
@@ -188,6 +223,28 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
           )
         )
       ),
+    // Issue 457: which batch of the goods a line is for.
+    batches:
+      c.batches &&
+      !c.batches.notNamed &&
+      both(c.batches, (all) =>
+        rows(all, (r) =>
+          parts(
+            r.item,
+            r.quantity && num(r.quantity),
+            t('doc.line.batch', { batch: r.batch })
+          )
+        )
+      ),
+    // Issue 457: what it was made from; a profit remittance's year and notice.
+    madeFrom: c.madeFrom?.was && {
+      was: [c.madeFrom.was],
+      now: [c.madeFrom.now ?? none],
+    },
+    remittance: c.remittance?.was && {
+      was: remitted(c.remittance.was),
+      now: remitted(c.remittance.now),
+    },
     posting:
       c.posting &&
       both(c.posting, (all) =>

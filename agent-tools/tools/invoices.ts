@@ -54,7 +54,7 @@ import {
   listApprovalRecords,
   markConsumed,
 } from '../approvals';
-import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem, tillSessionPosting } from '../batches';
+import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem, matchesOfPosted, tillSessionPosting } from '../batches';
 import { saidKeepsCost } from '../keepsCost';
 import { cancelRefusal } from '../outflowsPostable';
 import {
@@ -2579,15 +2579,19 @@ export async function approvalUsed(fyo: Fyo, ref: string) {
 
 /** The approval ref a previous call with `key` posted `doc` with (resume). */
 export async function postedWith(fyo: Fyo, doc: Doc, key: string): Promise<string | null> {
-  const single = await approvalForPosted(fyo, doc, 'submit', key);
-  if (single) return single.id;
+  const matches = await matchesOfPosted(fyo, doc, 'submit');
+  const single = await approvalForPosted(fyo, doc, 'submit', key, matches);
+  // One that this call used goes first; then one never marked used.
+  if (single?.consumedAt) return single.id;
   const item = await batchItemForPosted(fyo, {
     schemaName: doc.schemaName,
     name: doc.name as string,
     content: approvalContent(doc, 'submit'),
     key,
+    matches,
   });
-  return item?.id ?? null;
+  if (item?.consumedAt) return item.id;
+  return single?.id ?? item?.id ?? null;
 }
 
 /** Run a posting; a refusal by the posting gate surfaces as the gate's own error. */
@@ -2801,7 +2805,8 @@ export const cancelDocument: WriteTool = {
       call.reference?.name === input.name;
 
     if (doc.cancelled) {
-      const used = resumed ? await approvalForPosted(fyo, doc, 'cancel', call.key) : null;
+      const matches = await matchesOfPosted(fyo, doc, 'cancel');
+      const used = resumed ? await approvalForPosted(fyo, doc, 'cancel', call.key, matches) : null;
       if (resumed && used) {
         // Issue 310: it is only finished; an answer is named, never a refusal.
         const answers = await answersToTellAfterCancel(fyo, doc, used.id, input.toldReplies);

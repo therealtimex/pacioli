@@ -75,6 +75,7 @@ import {
   contentHashOf as coreContentHashOf,
   orderContent,
   postingContent as corePostingContent,
+  postedContentAsSigned,
   postingContentInShapeOf,
 } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -752,6 +753,30 @@ export function contentMatches(
       ? { action: 'cancel', document: inShape }
       : inShape;
   return contentHashOf(shaped) === stored.contentHash;
+}
+
+/**
+ * Issue 457: `contentMatches` for a document that has POSTED, or was cancelled:
+ * its approval may be from before the lines' batches were signed
+ * (postedContentAsSigned). Never for a draft: there the batch must count.
+ */
+export function postedContentMatches(
+  stored: Parameters<typeof contentMatches>[0],
+  current: Record<string, unknown>
+): boolean {
+  const inner = documentContentOf(current);
+  const as = postedContentAsSigned(
+    inner,
+    documentContentOf(stored.snapshot ?? {}) ?? {}
+  );
+  return contentMatches(
+    stored,
+    as === inner
+      ? current
+      : inner === current
+      ? as
+      : { ...current, document: as }
+  );
 }
 
 /** Issue 215: a return's `returnAgainst`, from its signed content, for its name. */
@@ -2071,7 +2096,12 @@ export async function describeApproval(
     liveEInvoice = documentContentOf(content)?.einvoice ?? null;
     einvoiceMoved = einvoiceChanges(signedEInvoice, liveEInvoice);
     currentContentHash = contentHashOf(content);
-    current = contentMatches(a, content);
+    // Issue 457: one that was used is from before the batch was signed, or not:
+    // nothing is approved by it any more, and what it lacks isn't a change.
+    current = (a.consumedAt ? postedContentMatches : contentMatches)(
+      a,
+      content
+    );
     documentStatus = documentStatusOf(doc);
     // Issue 407: nor one whose customer's own exemption changed since.
     if (current && !a.consumedAt && documentStatus === 'Draft') {
@@ -4696,7 +4726,9 @@ export async function approvalForPosted(
   fyo: Fyo,
   doc: Doc,
   action: ApprovalAction,
-  key: string
+  key: string,
+  /** Issue 457: of matchesOfPosted (batches.ts). */
+  matches: typeof contentMatches = contentMatches
 ): Promise<ApprovalRecord | null> {
   const content = approvalContent(doc, action);
   const approvals = await listApprovalRecords(fyo, {
@@ -4704,12 +4736,12 @@ export async function approvalForPosted(
     name: doc.name as string,
     action,
   });
+  const its = approvals.filter(
+    (a) => a.status === 'approved' && matches(a, content)
+  );
   return (
-    approvals.find(
-      (a) =>
-        a.status === 'approved' &&
-        contentMatches(a, content) &&
-        (!a.consumedAt || a.consumedByKey === key)
-    ) ?? null
+    its.find((a) => a.consumedAt && a.consumedByKey === key) ??
+    its.find((a) => !a.consumedAt) ??
+    null
   );
 }

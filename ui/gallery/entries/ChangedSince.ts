@@ -13,6 +13,11 @@ const line = (rate: string, item = 'Demo Beans') => ({
   rate,
   tax: 'VAT-8',
 });
+const ofBatch = (batch: string) => ({
+  item: 'Demo Beans',
+  batch,
+  quantity: '10',
+});
 const posts = (account: string, debit: string, credit: string) => ({
   account,
   party: null,
@@ -70,6 +75,37 @@ export default defineEntry({
       label: 'The customer came to count as tax-exempt',
       render: () =>
         shown({ exemption: { was: null, now: { certificate: 'EX-1' } } }),
+    },
+    {
+      id: 'batches',
+      kind: 'other',
+      label: 'Only which batch of the goods a line is for',
+      render: () =>
+        shown({
+          batches: { was: [ofBatch('L1')], now: [ofBatch('L2')] },
+        }),
+    },
+    {
+      id: 'batches-new',
+      kind: 'other',
+      label: 'The rejected request named no batch of the goods',
+      render: () =>
+        shown({
+          batches: { was: [], now: [ofBatch('L2')], notNamed: true },
+        }),
+    },
+    {
+      id: 'made-from',
+      kind: 'other',
+      label: 'Another goods document, another profit remittance',
+      render: () =>
+        shown({
+          madeFrom: { was: 'PREC-1001', now: 'PREC-1002' },
+          remittance: {
+            was: { year: '2024', noticeDate: null },
+            now: { year: '2025', noticeDate: '2026-11-02' },
+          },
+        }),
     },
     {
       id: 'unknown',

@@ -41,9 +41,9 @@ import {
   approvalSignatureCheck,
   approverToken,
   contentHashOf,
-  contentMatches,
   getApproval,
   listApprovalRecords,
+  postedContentMatches,
   postingContent,
   SignatureCheck,
   snapshotValid,
@@ -57,6 +57,7 @@ import {
   getBatch,
   getBatchItem,
   getBatchItems,
+  matchesOfPosted,
 } from '../batches';
 import { APPROVER_ACTION } from '../selfApproval';
 
@@ -312,10 +313,11 @@ export async function invoiceNowBindingOf(
   if (!consumed.length) {
     // An approved match never marked used: a submit stopped between the
     // posting and marking its approval used (approvals.ts markConsumed).
+    const isIts = await matchesOfPosted(fyo, doc, 'submit');
     const matches = (c: {
       contentHash: string;
       snapshot: Record<string, unknown>;
-    }) => contentMatches(c, current) || contentMatches(c, legacyCurrent);
+    }) => isIts(c, current) || isIts(c, legacyCurrent);
     const unused = approvals.find(
       (a) => a.status === 'approved' && matches(a)
     )?.id;
@@ -401,10 +403,10 @@ export async function invoiceNowBindingOf(
     documentContentHash: contentHashOf(current),
     signatureCheck,
   };
-  if (contentMatches(found, current))
+  if (postedContentMatches(found, current))
     return { ...bound, identitySource: 'signed' };
   const signedBeforeIn2a = !has(found.snapshot, 'invoiceNow');
-  if (signedBeforeIn2a && contentMatches(found, legacyCurrent)) {
+  if (signedBeforeIn2a && postedContentMatches(found, legacyCurrent)) {
     const raw = row.partyLegalRegistrationSnapshot;
     const provenance = provenanceOf(raw);
     if (provenance) {

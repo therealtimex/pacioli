@@ -1962,6 +1962,8 @@ export default language({
     'doc.col.foreign': 'Foreign amount',
     'doc.col.rate': 'Rate',
     'doc.col.item': 'Item',
+    'doc.line.batch': 'Batch: {batch}',
+    'doc.line.free': 'Free goods',
     'doc.col.quantity': 'Qty',
     'doc.col.rate2': 'Rate',
     'doc.col.amount': 'Amount',
@@ -11550,7 +11552,9 @@ export default language({
     'nav.stockLedger.owner': 'Stock movements',
     'nav.stockTie': 'Tie to the ledger',
     'field.movementType': 'Movement',
-    'field.backReference': 'From',
+    'field.backReference': 'Made from',
+    'field.profitRemittanceYear': 'Profit from year',
+    'field.remittanceNoticeDate': 'Tax office notified on',
     'partial.stockNoPosting':
       'This stock document was recorded before its posting was signed; what it posts is not shown.',
     'stock.balance.title': 'Stock balance',
@@ -12571,6 +12575,12 @@ export default language({
       'tax-exempt customer',
     'rejectedBefore.part.items':
       'lines',
+    'rejectedBefore.part.batches':
+      'batch of the goods',
+    'rejectedBefore.part.madeFrom':
+      'source document',
+    'rejectedBefore.part.remittance':
+      'profit remittance',
     'rejectedBefore.part.posting':
       'amounts on accounts',
     'rejectedBefore.label.date':
@@ -12583,12 +12593,24 @@ export default language({
       'Tax-exempt customer',
     'rejectedBefore.label.items':
       'Lines',
+    'rejectedBefore.label.batches':
+      'Batch of the goods',
+    'rejectedBefore.label.madeFrom':
+      'Source document',
+    'rejectedBefore.label.remittance':
+      'Profit remittance',
     'rejectedBefore.label.posting':
       'Amounts on accounts',
     'rejectedBefore.changed':
       'Changed since then: {what}.',
     'rejectedBefore.dateNew':
       'The rejected request showed no date on the invoice; this one shows {date}.',
+    'rejectedBefore.batchesNew':
+      'The rejected request didn’t show a batch of the goods; this one shows {batches}.',
+    'rejectedBefore.madeFromNew':
+      'The rejected request didn’t show what it was made from; this one shows {name}.',
+    'rejectedBefore.remittanceNew':
+      'The rejected request didn’t show the year of the profit; this one shows {year}.',
     'rejectedBefore.changedNot':
       'Since then, the date, customer or supplier, lines and amounts have stayed the same.',
     'rejectedBefore.changedUnknown':
@@ -15130,6 +15152,16 @@ export default language({
       'the date printed on the invoice was changed after the request, from {signed} to {now}.',
     'staleCause.dateRemoved':
       'the date printed on the invoice ({signed}) was taken off after the request.',
+    'staleCause.askedBeforeGoodsBatch':
+      'nobody edited it. It was asked for before v0.4.90, and an approval now also covers the batch of the goods on each line.',
+    'staleCause.askedBeforeOrigin':
+      'nobody edited it. It was asked for before v0.4.90, and an approval now also covers the goods receipt or shipment it was made from, the batch of the goods and which lines are free.',
+    'staleCause.askedBeforeRemittance':
+      'nobody edited it. It was asked for before v0.4.90, and an approval now also covers the year whose profit is remitted and the day the tax office was notified.',
+    'staleCause.goodsBatchNotCovered':
+      'the request doesn’t cover the batch of the goods on each line. It was asked for before v0.4.90, or that batch was entered afterwards.',
+    'staleCause.goodsBatchChanged':
+      'the batch of the goods on a line was changed or taken off after the request.',
     'staleCause.exemptionNotCovered':
       'the request doesn’t cover that the sale counts as exempt from sales tax ({now}). It was asked for before v0.4.71, or the sale came to count so afterwards.',
     'staleCause.exemptionChanged':

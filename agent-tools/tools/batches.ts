@@ -19,7 +19,6 @@ import {
 import {
   POSTABLE_SCHEMAS,
   approvalContent,
-  contentMatches,
   listApprovalRecords,
   uncheckable,
   uncheckableWords,
@@ -42,6 +41,7 @@ import {
   SLOW_BATCH,
   requestBatchApproval,
   runInBatch,
+  matchesOfPosted,
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
 import { recordPricesPaid, SUBMIT_REFUSAL_CODES } from '../approvalEvents';
@@ -520,6 +520,7 @@ export async function postApprovedBatch(
     if (doc.submitted && !doc.cancelled) {
       // Posted already: by this batch in an interrupted call (no single
       // approval was used for it), or on another approval.
+      const matches = await matchesOfPosted(fyo, doc, 'submit');
       const single = (
         await listApprovalRecords(fyo, {
           schemaName: item.schemaName,
@@ -527,9 +528,10 @@ export async function postApprovedBatch(
           action: 'submit',
         })
       ).find(
-        (a) => a.consumedAt && contentMatches(a, approvalContent(doc, 'submit'))
+        (a) =>
+          a.consumedAt && matches(a, approvalContent(doc, 'submit'))
       );
-      if (!single && contentMatches(item, approvalContent(doc, 'submit'))) {
+      if (!single && matches(item, approvalContent(doc, 'submit'))) {
         await consumeApprovalRef(fyo, item.id, by);
         posted.push({ schemaName: item.schemaName, name: item.name });
       } else {

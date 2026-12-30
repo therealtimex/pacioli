@@ -172,6 +172,111 @@ test('258: rejected for the date on the invoice, which was corrected', (t) => {
   t.end();
 });
 
+test('457: rejected for the batch of the goods, which was corrected', (t) => {
+  const of = (batch: string, quantity: string | null = '2') => ({
+    ...{ item: 'Synthetic tea', batch, quantity },
+  });
+  const { t: en } = words('en');
+  const moved = { batches: { was: [of('L1')], now: [of('L2')] } };
+  t.equal(changedShort(moved, en), 'Changed since then: batch of the goods.');
+  t.deepEqual(changedRows(moved, en), [
+    {
+      what: 'Batch of the goods',
+      was: ['Synthetic tea, 2, Batch: L1'],
+      now: ['Synthetic tea, 2, Batch: L2'],
+    },
+  ]);
+  const less = { batches: { was: [of('L1', null)], now: [] } };
+  t.deepEqual(changedRows(less, en)[0], {
+    ...{ what: 'Batch of the goods', was: ['Synthetic tea, Batch: L1'] },
+    now: ['none'],
+  });
+  const many = ['1', '2', '3', '4', '5', '6', '7'].map((n) => of(`L${n}`));
+  const added = (now: typeof many) => ({
+    batches: { was: [], now, notNamed: true as const },
+  });
+  const names = (list: string) =>
+    `The rejected request didn’t show a batch of the goods; this one shows ${list}.`;
+  t.equal(changedShort(added([of('L2'), of('L2')]), en), names('L2'));
+  t.equal(
+    changedShort(added(many.slice(0, 5)), en),
+    names('L1, L2, L3, L4, L5')
+  );
+  t.equal(
+    changedShort({ ...added(many), date: { was: 'a', now: 'b' } }, en),
+    `Changed since then: date. ${names('L1, L2, L3, L4, L5 and 2 more')}`
+  );
+  t.deepEqual(changedRows(added(many), en), [], 'said in the sentence');
+  for (const lang of LANGS)
+    for (const c of [moved, added(many)])
+      t.notOk(
+        /[{}]|rejectedBefore\./.test(
+          changedShort(c, words(lang).t) +
+            changedRows(c, words(lang).t)
+              .map((r) => r.what)
+              .join()
+        ),
+        lang
+      );
+  t.end();
+});
+
+test('457: rejected for what it was made from, or a remittance', (t) => {
+  const { t: en } = words('en');
+  const madeFrom = { was: 'PREC-1', now: 'PREC-2' };
+  t.equal(
+    changedShort({ madeFrom }, en),
+    'Changed since then: source document.'
+  );
+  t.deepEqual(changedRows({ madeFrom }, en), [
+    { what: 'Source document', was: ['PREC-1'], now: ['PREC-2'] },
+  ]);
+  t.deepEqual(
+    changedRows({ madeFrom: { was: 'PREC-1', now: null } }, en)[0].now,
+    ['none']
+  );
+  const fromNew = { madeFrom: { was: null, now: 'PREC-2' } };
+  t.equal(
+    changedShort(fromNew, en),
+    'The rejected request didn’t show what it was made from; this one shows PREC-2.'
+  );
+  t.deepEqual(changedRows(fromNew, en), [], 'said in the sentence');
+  const said = (year: string, noticeDate: string | null) => ({
+    ...{ year, noticeDate },
+  });
+  const moved = {
+    remittance: { was: said('2024', null), now: said('2025', '2026-11-02') },
+  };
+  t.equal(changedShort(moved, en), 'Changed since then: profit remittance.');
+  t.deepEqual(changedRows(moved, en), [
+    {
+      what: 'Profit remittance',
+      was: ['Profit from year: 2024'],
+      now: ['Profit from year: 2025', 'Tax office notified on: 2026-11-02'],
+    },
+  ]);
+  const gone = { remittance: { was: said('2024', null), now: null } };
+  t.deepEqual(changedRows(gone, en)[0].now, ['none']);
+  const yearNew = { remittance: { was: null, now: said('2025', null) } };
+  t.equal(
+    changedShort(yearNew, en),
+    'The rejected request didn’t show the year of the profit; this one shows 2025.'
+  );
+  t.deepEqual(changedRows(yearNew, en), []);
+  for (const lang of LANGS)
+    for (const c of [{ madeFrom }, fromNew, moved, gone, yearNew])
+      t.notOk(
+        /[{}]|rejectedBefore\.|field\./.test(
+          changedShort(c, words(lang).t) +
+            changedRows(c, words(lang).t)
+              .flatMap((r) => [r.what, ...r.was, ...r.now])
+              .join()
+        ),
+        lang
+      );
+  t.end();
+});
+
 test('383: an approval that no longer counts: words, badge, next step', async (t) => {
   for (const lang of LANGS)
     for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {

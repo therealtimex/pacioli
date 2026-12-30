@@ -57,10 +57,12 @@ import { rejectedUndone, undoesWords } from './undoesRejected';
 import type {
   ApprovalView,
   BatchView,
+  ChangedBatchView,
   ChangedLineView,
   ChangedPostingView,
   ChangedSinceView,
   OverruledView,
+  RemittanceSaid,
 } from './viewTypes';
 
 type Document = { schemaName: string; name: string };
@@ -226,6 +228,59 @@ function invoiceDateOf(d: Content): string | null {
 const exemptOf = (d: Content) =>
   exemptionIn(documentContentOf(d.snapshot ?? {}) as Row | undefined);
 
+/** Issue 457: what it was made from, and a profit remittance; likewise. */
+function madeFromOf(d: Content): string | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  return content?.backReference ? String(content.backReference) : null;
+}
+function remittanceOf(d: Content): RemittanceSaid | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  if (!content?.profitRemittanceYear) return null;
+  const { profitRemittanceYear: year, remittanceNoticeDate: day } = content;
+  return { year: String(year), noticeDate: day ? String(day) : null };
+}
+
+/** The rows of `a` that `b` hasn't got, each as often as it has more. */
+const less = (a: string[], b: string[]) => {
+  const left = [...b];
+  return a.filter((r) => {
+    const at = left.indexOf(r);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+};
+
+/**
+ * Issue 457: which batches of the goods the lines name; likewise. By line, with
+ * its quantity, where the lines are as they were; else each batch once: that
+ * the lines changed is said already.
+ */
+function batchesSince(
+  rejected: Content,
+  now: Content,
+  isSameLines: boolean
+): ChangedSinceView['batches'] | null {
+  const of = (d: Content) => {
+    const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+    const rows = ((content?.items ?? []) as Row[])
+      .filter((r) => r.batch)
+      .map(({ item, batch, quantity }) =>
+        canonicalJSON({
+          item: item ?? null,
+          batch: String(batch),
+          quantity: isSameLines ? quantity ?? null : null,
+        })
+      );
+    return isSameLines ? rows : [...new Set(rows)];
+  };
+  const [a, b] = [of(rejected), of(now)];
+  const views = (rows: string[]) =>
+    rows.map((r) => JSON.parse(r) as ChangedBatchView);
+  const [was, is] = [views(less(a, b)), views(less(b, a))];
+  if (!was.length && !is.length) return null;
+  return { was, now: is, ...(a.length ? {} : { notNamed: true as const }) };
+}
+
 /**
  * What changed since a rejection, from what was stored, for who decides; with
  * nothing in it, only words did. Null when that can't be told.
@@ -237,15 +292,6 @@ export function changedSince(
   const c = compared(rejected, now);
   if (!c) return null;
   const { was, is } = c;
-  /** The rows that the other one hasn't got. */
-  const less = (a: string[], b: string[]) => {
-    const left = [...b];
-    return a.filter((r) => {
-      const at = left.indexOf(r);
-      if (at >= 0) left.splice(at, 1);
-      return at < 0;
-    });
-  };
   const rows = <T>(a: string[], b: string[]) => ({
     was: less(a, b).map((r) => JSON.parse(r) as T),
     now: less(b, a).map((r) => JSON.parse(r) as T),
@@ -253,6 +299,10 @@ export function changedSince(
   const items = rows<ChangedLineView>(was.items, is.items);
   const printed = { was: invoiceDateOf(rejected), now: invoiceDateOf(now) };
   const exemption = { was: exemptOf(rejected), now: exemptOf(now) };
+  const isSameLines = !items.was.length && !items.now.length;
+  const batches = batchesSince(rejected, now, isSameLines);
+  const madeFrom = { was: madeFromOf(rejected), now: madeFromOf(now) };
+  const remittance = { was: remittanceOf(rejected), now: remittanceOf(now) };
   const posting = rows<ChangedPostingView>(was.posting, is.posting);
   return {
     ...(was.date !== is.date ? { date: { was: was.date, now: is.date } } : {}),
@@ -263,7 +313,12 @@ export function changedSince(
     ...(was.party !== is.party
       ? { party: { was: was.party, now: is.party } }
       : {}),
-    ...(items.was.length || items.now.length ? { items } : {}),
+    ...(isSameLines ? {} : { items }),
+    ...(batches ? { batches } : {}),
+    ...(madeFrom.was !== madeFrom.now ? { madeFrom } : {}),
+    ...(canonicalJSON(remittance.was) !== canonicalJSON(remittance.now)
+      ? { remittance }
+      : {}),
     ...(posting.was.length || posting.now.length ? { posting } : {}),
   };
 }
@@ -738,13 +793,35 @@ function stillWhy(rejection: Decision, now: Decision): string {
     return `this draft ${undoesWords(rejection.undoes.name)}`;
   if (rejection.as) return `this draft is of ${sameAs(now)}`;
   const same = sameDraft(rejection, now);
-  return same === null
-    ? "Pacioli can't tell whether it was corrected since"
-    : same
-    ? canonicalJSON(exemptOf(rejection)) === canonicalJSON(exemptOf(now))
-      ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
-      : "only the sale's exemption from sales tax has changed since"
-    : `it is still of ${sameAs(now)}, less than ${ALIKE_DAYS} days later`;
+  if (same === null) return "Pacioli can't tell whether it was corrected since";
+  if (!same)
+    return `it is still of ${sameAs(now)}, less than ${ALIKE_DAYS} days later`;
+  const changed = changedSince(rejection, now) ?? {};
+  const { batches, madeFrom, remittance } = changed;
+  /** What only changed, and what the rejected request didn't show. */
+  const only: string[] = [];
+  const notShown: string[] = [];
+  if (changed.exemption) only.push("the sale's exemption from sales tax");
+  if (batches)
+    (batches.notNamed ? notShown : only).push(
+      'which batch of the goods a line is for'
+    );
+  if (madeFrom)
+    (madeFrom.was ? only : notShown).push(
+      'which goods document it was made from'
+    );
+  if (remittance)
+    (remittance.was ? only : notShown).push(
+      'the year whose profit it remits and the day of the notice'
+    );
+  const said = !only.length
+    ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
+    : `only ${only.join(' and ')} ${
+        only.length > 1 ? 'have' : 'has'
+      } changed since`;
+  return notShown.length
+    ? `${said} (the rejected request didn't show ${notShown.join(' and ')})`
+    : said;
 }
 
 /**

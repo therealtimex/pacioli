@@ -122,6 +122,21 @@ test('changed, refused, put back, returned', async (t) => {
   t.equal(said.documents.length, 1, 'only the invoice whose tax changed');
 });
 
+test('issue 457: approved before the batch of the goods was signed', async (t) => {
+  const s = await shop();
+  const invoice = await s.sell([{}]);
+  await s.set('Item', invoice.items![0].item!, { rate: s.fyo.pesa(55000) });
+  await s.send(invoice);
+  const { name, item } = invoice.items![0];
+  await s.fyo.doc.getNewDoc('Batch', { name: 'L1', item }).sync();
+  await s.fyo.db.update('SalesInvoiceItem', { name: name!, batch: 'L1' });
+  const [listed] = (await s.list()).invoices;
+  t.deepEqual([listed.name, listed.canPutBack], [invoice.name, true]);
+  const { payload } = await s.putBack([invoice.name!]);
+  t.equal(payload.invoices[0].why, null, 'its lines are put back');
+  t.deepEqual(await s.line(invoice), CASES[0].was, 'as approved');
+});
+
 test('after a wrong return, the rest makes up for it exactly', async (t) => {
   const s = await shop();
   const invoice = await s.sell([{}], 3);
