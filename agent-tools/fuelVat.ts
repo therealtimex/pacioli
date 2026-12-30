@@ -49,6 +49,7 @@ import { VN_FUEL_VAT_RELIEF } from 'regional/vnFuelVat';
 import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, FieldIssue, validationError } from './errors';
+import { stillBilled } from './invoicedBefore';
 import { taxOnRevenueOn } from './taxOnRevenue';
 import { itemTaxOn, statedDay } from './vatCutLeft';
 import { templateOf } from './vatNotDeducted';
@@ -228,6 +229,9 @@ async function readingOf(
     const inTime = shipped.leftBy(through);
     // Dated by the last day: only what a shipment shows leaving later.
     if (isEarly && !(isNone[i] && shipped.leftBy('9999-12-31') > inTime))
+      continue;
+    // Corrected by a credit note since: what it still bills left in time.
+    if (isEarly && isPosted && (await stillBilled(doc, row)) <= inTime + 1e-6)
       continue;
     const first = shipped.first ?? word ?? date;
     const last = shipped.last ?? word ?? date;

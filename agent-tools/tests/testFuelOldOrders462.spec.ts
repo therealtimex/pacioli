@@ -52,7 +52,7 @@ async function company(type = 'tt133', settings: Any = deducts) {
     const r = await c.write('create_draft_purchase_receipt', {
       party: 'NCC',
       date: '2026-12-01',
-      items: [{ item: name, quantity: 60, rate: '9000', location: c.location }],
+      items: [{ item: name, quantity: 80, rate: '9000', location: c.location }],
     });
     await c.post('PurchaseReceipt', r.name);
   };
@@ -649,6 +649,18 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   ]);
   const late = await c.order([c.line('Dầu diesel', NONE, 4)]);
   const [ofBoth, ofLate] = [await billed(both), await billed(late)];
+  const three = [c.line('Dầu diesel', NONE, 3)];
+  const [credited, partly, less] = [
+    await c.order(three),
+    await c.order(three),
+    await c.order(three),
+  ];
+  const [ofCredited, ofPartly, ofLess] = [
+    await billed(credited),
+    await billed(partly),
+    await billed(less),
+  ];
+  await c.ship(partly, DEC, 2);
   const five = c.line('Dầu diesel', NONE, 5);
   const own = await typed([c.line('Dầu nhờn', TEN, 2), five]);
   const parts = await typed([five]);
@@ -704,6 +716,32 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   t.notOk(
     (await posts([await ofOrder(late, DEC, 1)])).fuelInvoicedBefore,
     'December’s part, entered after January’s: it left in time'
+  );
+  // Corrected before the goods leave: credited, and sold again at 10%.
+  const credits = async (invoice: string, quantity: number) => {
+    const note = await c.write('create_draft_credit_note', {
+      ...{ invoiceType: SI, invoice, date: '2027-01-04' },
+      lines: [{ item: 'Dầu diesel', quantity }],
+      returnReason: 'sai thuế',
+    });
+    await c.post(SI, note.name);
+  };
+  await credits(ofCredited, 3);
+  await credits(ofPartly, 1);
+  await credits(ofLess, 1);
+  t.notOk(
+    (await posts([await ofOrder(credited, '2027-01-05')])).fuelInvoicedBefore,
+    'a sale credited in full'
+  );
+  t.notOk(
+    (await posts([await ofOrder(partly, '2027-01-05', 1)])).fuelInvoicedBefore,
+    'January’s part credited: what is still billed left in time'
+  );
+  t.deepEqual(
+    (await posts([await ofOrder(less, '2027-01-05', 2)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofLess, lines: [1] }],
+    'one unit credited, the others leave in January'
   );
   const out = await posts([await ofOrder(batch, '2027-01-05')], true);
   t.deepEqual(
