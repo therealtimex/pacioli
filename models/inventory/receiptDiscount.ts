@@ -47,6 +47,7 @@ import {
   atLinePrices,
   backAtPrices,
   byPrice,
+  isNearly,
   linesOfReceipt,
   priceOf,
 } from './receiptPrices';
@@ -648,6 +649,59 @@ export async function linesAtNoPrice(
     )
   );
   return withVat.length < net.length ? withVat : net;
+}
+
+/**
+ * Issue 253: at how many prices the receipt has the goods of `key`, as
+ * `invoice` sees them. Goods that came for free aren't at another price. A
+ * bill's price in a foreign currency is brought into the company's as the
+ * posting does (`pricedLines`), so receipt lines that differ only by that
+ * rounding are at one price.
+ */
+export async function pricesAsBilled(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<number> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const least = 10 ** -decimalsOf(fyo);
+  const prices = byPrice(received, least).filter((p) => p.price);
+  if (!account || prices.length < 2) return prices.length;
+  const lines = (await linesAt(invoice, account, key)).filter((l) => l.units);
+  const count = (way: Way) => {
+    const billed = lines.map((l) => ({ l, price: priceOf[way](l) }));
+    return new Set(
+      prices.map((p) => {
+        const off = (b: { price: number }) => Math.abs(b.price - p.price);
+        const at = billed
+          .filter(
+            (b) =>
+              isAtPrice(p.price, b.price, p.told, least) ||
+              isAtPrice(p.price, b.price, b.l.units, least) ||
+              isNearly(p.price, b.price, b.l)
+          )
+          .sort((a, b) => off(a) - off(b))[0];
+        // The receipt's own, where no line of the bill is at it.
+        return at ? `bill ${at.price}` : `receipt ${p.price}`;
+      })
+    ).size;
+  };
+  return Math.min(count('net'), count('withVat'));
+}
+
+/** Issue 253: units of `key` that came for free and are on no bill yet. */
+export async function freeAndOpen(
+  fyo: Fyo,
+  receipt: string,
+  key: string,
+  except?: string
+): Promise<number> {
+  const at = (await countAtPrices(fyo, receipt, key, except)) ?? [];
+  return at
+    .filter((x) => !x.price)
+    .reduce((a, x) => a + Math.max(0, x.came - x.back - x.billed + x.noted), 0);
 }
 
 /** A bill's lines of `key`, with their VAT, in the company's currency. */

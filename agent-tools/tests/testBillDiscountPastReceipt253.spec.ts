@@ -125,7 +125,8 @@ test('more goods than the receipt has: no discount, in either order', async (t) 
 });
 
 test('what the receipt has, less of it, or a service too: taken', async (t) => {
-  const c = await company();
+  // At first in, first out, less of it isn't: testBillDiscountPrices253.
+  const c = await company('MovingAverage');
   const a = await c.item();
   const receipt = await c.receive(
     rows([

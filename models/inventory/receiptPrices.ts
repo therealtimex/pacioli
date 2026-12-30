@@ -45,7 +45,7 @@ export interface PricedLine {
   near?: number;
 }
 
-const isNearly = (a: number, b: number, l: PricedLine) =>
+export const isNearly = (a: number, b: number, l: PricedLine) =>
   l.near !== undefined && Math.abs(a - b) <= l.near;
 
 /** Whether a receipt's prices have no VAT, or have it. */

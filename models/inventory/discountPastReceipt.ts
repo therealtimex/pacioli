@@ -6,6 +6,12 @@
  * one. A goods return after such a bill would leave the stock at another line's
  * price.
  *
+ * Nor, when the receipt has an item of the bill at several prices, if at first
+ * in, first out the bill leaves some of the receipt unbilled; or if the bill is
+ * in another currency, with either valuation method: what one unit costs less
+ * its discount is rounded to a cent there, and a debit note's line isn't found
+ * among the receipt's prices again.
+ *
  * Asked for a changed draft, its approval and its posting; never of what
  * posted already. Read-only.
  */
@@ -18,11 +24,15 @@ import type { UnitsOfReceipt } from './billedAgain';
 import { severalPrices } from './billInParts';
 import {
   askedAtPrices,
+  freeAndOpen,
   linesAtNoPrice,
+  pricesAsBilled,
   receivedNotBilledAccount,
 } from './receiptDiscount';
 import { inOneRead } from './readOnce';
 import { list } from './stockWorth';
+import { ValuationMethod } from './types';
+import { valuationMethodOf } from './valuation';
 
 const units = (n: number) => Math.round(n * 1000) / 1000;
 const itemOf = (key: string) => key.split('\u0000')[0];
@@ -42,15 +52,39 @@ const SPLIT =
 const SOLD =
   'If some of them are already sold, the owner asks the accountant first';
 
+const COMPARE =
+  "Give all of them the supplier's invoice number (partOfInvoice: true from the second on). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. 1 đồng, or one cent in another currency, in the VAT is rounding: tell the Human. If more differs, don't ask for the approval";
+const elseWords = (receipt: string) =>
+  `If something of ${receipt} has been sold, used, sent back or billed, ask the accountant before you enter the bill. Don't enter the price after the discount instead: a difference would stay on goods received, not yet invoiced`;
+
+/** Issue 253: why, for a page that says it in its own words. */
+export interface SeveralPrices {
+  /** Only some of the receipt is billed; or the bill's currency. */
+  why: 'part' | 'currency';
+  receipt: string;
+  items: string[];
+  currency: string;
+}
+interface Refused {
+  words: string;
+  severalPrices?: SeveralPrices;
+}
+
 /** Why this bill's discount can't be taken, and what to do; or null. */
-export function discountPastReceipt(
+export const discountPastReceipt = async (
   fyo: Fyo,
   bill: Invoice
-): Promise<string | null> {
+): Promise<string | null> =>
+  (await discountPastReceiptFacts(fyo, bill))?.words ?? null;
+
+export function discountPastReceiptFacts(
+  fyo: Fyo,
+  bill: Invoice
+): Promise<Refused | null> {
   return inOneRead(fyo, () => whyPast(fyo, bill));
 }
 
-async function whyPast(fyo: Fyo, bill: Invoice): Promise<string | null> {
+async function whyPast(fyo: Fyo, bill: Invoice): Promise<Refused | null> {
   const receipt = bill.backReference;
   if (bill.schemaName !== ModelNameEnum.PurchaseInvoice || bill.returnAgainst)
     return null;
@@ -74,13 +108,85 @@ async function whyPast(fyo: Fyo, bill: Invoice): Promise<string | null> {
     }
     return n > sum.left ? [sum] : [];
   });
-  if (over.length) return moreThanLeft(receipt, over, its.bills);
-  const at = await overAtPrices(bill, receipt, has);
-  return at.length
-    ? `it has a discount, and other prices than ${receipt}: ${list(
+  if (over.length) return { words: moreThanLeft(receipt, over, its.bills) };
+  const several: string[] = [];
+  for (const key of its.units.keys())
+    if (
+      has.has(itemOf(key)) &&
+      !several.includes(itemOf(key)) &&
+      (await pricesAsBilled(bill, receipt, key)) > 1
+    )
+      several.push(itemOf(key));
+  const refused = (why: SeveralPrices['why']): Refused => {
+    const facts = {
+      why,
+      receipt,
+      items: several,
+      currency: String(bill.currency),
+    };
+    return { words: severalWords(facts), severalPrices: facts };
+  };
+  if (several.length && bill.isMultiCurrency) return refused('currency');
+  // Now a bill in another currency has each item at one price: its rounding.
+  const at = bill.isMultiCurrency ? [] : await overAtPrices(bill, receipt, has);
+  if (at.length)
+    return {
+      words: `it has a discount, and other prices than ${receipt}: ${list(
         at
-      )}. ${WRONG_COST}. Check both against the supplier's invoice. The bill is wrong: correct it. The receipt is wrong: with the Human's go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's prices, before the discount and without VAT, and make the bill from the new receipt. ${SOLD}`
+      )}. ${WRONG_COST}. Check both against the supplier's invoice. The bill is wrong: correct it. The receipt is wrong: with the Human's go-ahead discard this bill, cancel the receipt, receive the goods again at the invoice's prices, before the discount and without VAT, and make the bill from the new receipt. ${SOLD}`,
+    };
+  return several.length &&
+    valuationMethodOf(fyo) === ValuationMethod.FIFO &&
+    (await leavesSome(fyo, bill, receipt, account, its.units))
+    ? refused('part')
     : null;
+}
+
+/** Whether goods of the receipt that cost something stay without a bill. */
+async function leavesSome(
+  fyo: Fyo,
+  bill: Invoice,
+  receipt: string,
+  account: string,
+  its: Map<string, UnitsOfReceipt>
+): Promise<boolean> {
+  const left = new Map<string, number>();
+  const add = (item: string, n: number) =>
+    left.set(item, units((left.get(item) ?? 0) + n));
+  for (const [key, x] of its)
+    add(
+      itemOf(key),
+      x.left - (await freeAndOpen(fyo, receipt, key, bill.name))
+    );
+  for (const l of bill.items ?? [])
+    if (l.account === account && !l.rate?.isZero())
+      add(String(l.item), -Number(l.quantity ?? 0));
+  return [...left.values()].some((n) => n > 0);
+}
+
+/** finance-architect's words. */
+function severalWords({ why, receipt, items, currency }: SeveralPrices) {
+  const its = list(items);
+  return (
+    why === 'part'
+      ? [
+          `this bill is for only a part of ${receipt}, and that goods receipt has ${its} at several prices`,
+          'With a discount on such a bill, the goods can get a wrong cost when some go back later',
+          `Is the supplier's bill for all of ${receipt}? Then bill all of it, with the discount`,
+          `If not, and nothing of ${receipt} has been sold, used, sent back or billed: ask for its cancellation, enter a goods receipt for each price with the same date, and draft the bill from the one that it is for, with the discount`,
+          'Is it for goods of several of them? Then draft a bill for each, and divide a discount given as an amount by their values',
+          COMPARE,
+          elseWords(receipt),
+        ]
+      : [
+          `this bill has a discount and is in ${currency}, and ${receipt} has ${its} at several prices`,
+          'When some go back later, the goods can get a wrong cost',
+          `If nothing of ${receipt} has been sold, used, sent back or billed: ask for its cancellation, enter a goods receipt for each price with the same date, and draft a bill from each, all at the same exchange rate`,
+          'Divide a discount given as an amount by their values',
+          COMPARE,
+          elseWords(receipt),
+        ]
+  ).join('. ');
 }
 
 function moreThanLeft(receipt: string, over: Over[], bills: string[]): string {
