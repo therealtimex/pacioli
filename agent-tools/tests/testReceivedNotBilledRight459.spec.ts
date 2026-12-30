@@ -48,12 +48,12 @@ async function company(kind: string) {
     return doc;
   };
   /** Out and in again at a dearer price, as #460 has it. */
-  const outAndIn = async (units: number, more: number) => {
+  const outAndIn = async (units: number, more: number, date = '2026-08-31') => {
     for (const [movementType, place, rate] of [
       ['MaterialIssue', 'fromLocation', 80000],
       ['MaterialReceipt', 'toLocation', 80000 + more],
     ] as const)
-      await g.post('StockMovement', { movementType, date: day('2026-08-31') }, [
+      await g.post('StockMovement', { movementType, date: day(date) }, [
         {
           ...{ item: items[0], quantity: units, rate, account },
           [place]: g.location,
@@ -196,6 +196,31 @@ const CASES: Case[] = [
       ),
     is: () => [],
   },
+  {
+    what: 'one item that evens out over two places',
+    run: async ({ g, items, bill }) => {
+      const other = 'Another place';
+      await g.fyo.doc.getNewDoc('Location', { name: other }).sync();
+      const its = { item: items[0], quantity: 1 };
+      const r = await g.post(PR, { party: 'NCC', date: day('2026-08-01') }, [
+        { ...its, rate: 80000, location: g.location },
+        { ...its, rate: 100000, location: other },
+      ]);
+      await bill(r, [[2, 90000]]);
+    },
+    // Its VAT, where it is a cost, is in the goods.
+    is: () => [
+      [
+        1,
+        0,
+        0,
+        [
+          [1, 10000],
+          [1, -10000],
+        ],
+      ],
+    ],
+  },
   // 8.79 dollars are 222,738.6 đồng: received at 222,739, or at 2 đồng more.
   ...[0, 2].map(
     (more): Case => ({
@@ -329,19 +354,51 @@ const CASES: Case[] = [
     is: (full) => [wrong(full)],
     left: 1,
   },
+  ...[1, 2].map(
+    (times): Case => ({
+      what: `one entry that names two, for ${times}`,
+      run: async (c, full) => {
+        const names: string[] = [];
+        for (const i of [0, 1]) {
+          const r = await c.receive([[8, 80000, i]]);
+          await c.bill(r, [[8, 90000, i]]);
+          names.push(r.name);
+        }
+        await c.entry(full * times, {
+          userRemark: `For ${names.join(' and ')}`,
+        });
+      },
+      is: (full) => [wrong(full), wrong(full)],
+      left: 1,
+    })
+  ),
   {
-    what: 'one entry that names two',
+    what: 'an entry from before the goods came',
     run: async (c, full) => {
-      const names: string[] = [];
-      for (const i of [0, 1]) {
-        const r = await c.receive([[8, 80000, i]]);
-        await c.bill(r, [[8, 90000, i]]);
-        names.push(r.name);
-      }
-      await c.entry(full * 2, { userRemark: `For ${names.join(' and ')}` });
+      const r = await c.receive(ONE);
+      await c.bill(r, HIGH);
+      await c.entry(full, { userRemark: `For ${r.name}` }, '2026-07-31');
     },
-    is: (full) => [wrong(full), wrong(full)],
+    is: (full) => [wrong(full)],
     left: 1,
+  },
+  {
+    what: 'goods out and in from before they came',
+    run: async (c, full) => {
+      const { g, items } = c;
+      const its = { item: items[0], quantity: 8, rate: 80000 };
+      await g.post(
+        'StockMovement',
+        { movementType: 'MaterialReceipt', date: day('2026-07-01') },
+        [{ ...its, account: g.acc('632'), toLocation: g.location }]
+      );
+      await c.outAndIn(3, full / 8, '2026-07-15');
+      const r = await c.receive(ONE);
+      await c.bill(r, HIGH);
+      await c.entry((full / 8) * 5, { userRemark: `For ${r.name}` });
+    },
+    is: (full) => [wrong(full)],
+    left: 3,
   },
   {
     what: 'a cancelled entry',

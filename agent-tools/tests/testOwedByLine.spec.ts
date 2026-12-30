@@ -154,6 +154,16 @@ const CASES: Case[] = [
     ...{ net: 100000, line: 2 },
   },
   {
+    what: 'another price typed on the goods return',
+    came: [[8, 80000]],
+    gone: [2, 90000],
+    bill: [
+      [8, 80000],
+      [7, 90000],
+    ],
+    ...{ net: 160000, line: 1 },
+  },
+  {
     what: 'on two lines at their price',
     came: [
       [2, 100000],
