@@ -36,6 +36,8 @@ export type ObligationStatus =
   | 'unpaid'
   | 'overdue'
   | 'credit'
+  /** Nothing is left to pay of it, but the return asks about an amount. */
+  | 'toCheck'
   | 'notSized';
 /** §4.5's layers: 1 on trade, 2 payroll, 3 profit. */
 export type Layer = 1 | 2 | 3;
@@ -137,6 +139,12 @@ export interface Obligation {
   unfiled?: Units;
   /** Issue 410: not overdue before this day has passed, whatever it is. */
   overdueAfter?: string;
+  /**
+   * The VAT return asks about an amount for [37] or [38] that isn't in
+   * `amount`: with nothing left to pay it reads "to check", never "paid" or
+   * "credit".
+   */
+  toCheck?: { lines: (37 | 38)[]; page: string };
 }
 
 export function obligation(
@@ -148,8 +156,9 @@ export function obligation(
 /** §4.4's status, at the end of asOf. */
 export function statusOf(o: Obligation, asOf: string): ObligationStatus {
   if (o.basis === 'unknown' || o.amount === null) return 'notSized';
-  if (o.amount < ZERO) return 'credit';
   const settled = o.paid + o.corrected;
+  if (o.toCheck && settled >= o.amount) return 'toCheck';
+  if (o.amount < ZERO) return 'credit';
   if (settled >= o.amount) return 'paid';
   const last = o.overdueAfter ?? o.date.used;
   if (last !== null && last < asOf) return 'overdue';
@@ -477,6 +486,42 @@ export function quarterSpan(q: string): { from: string; to: string } {
   return { from: `${first}-01`, to: monthEnd(`${y}-${pad(n * 3)}`) };
 }
 
+/**
+ * What "to check" says to the owner (finance-architect's and Product/UX's
+ * words). Never that the amount is owed: nobody has said so.
+ */
+function toCheckWords(o: Obligation, asOf: string) {
+  const last = o.date.used;
+  const isPast = last !== null && last < asOf;
+  const dayIn = (locale: string) =>
+    new Date(`${last ?? ''}T00:00:00Z`).toLocaleDateString(locale, {
+      ...{ day: 'numeric', month: 'long', year: 'numeric' },
+      timeZone: 'UTC',
+    });
+  const [y, m, d] = (last ?? '').split('-');
+  return {
+    en: `VAT return needs review. Nothing is left to pay of the amount shown. But it leaves out an amount that the return asks about.${
+      isPast
+        ? ` The last day to pay was ${dayIn(
+            'en-GB'
+          )}. If the amount belongs in this period, interest may be running: answer it soon.`
+        : ''
+    }`,
+    vi: `Cần xem lại tờ khai GTGT. Theo số tiền hiển thị thì không còn phải nộp. Nhưng số này chưa gồm một khoản mà tờ khai đang hỏi.${
+      isPast
+        ? ` Hạn nộp là ngày ${d}/${m}/${y}. Nếu khoản này thuộc kỳ đó, tiền chậm nộp có thể đang được tính: hãy trả lời sớm.`
+        : ''
+    }`,
+    pl: `Deklaracja VAT wymaga sprawdzenia. Z pokazanej kwoty nie zostało nic do zapłaty. Nie ma w niej jednak kwoty, o którą pyta deklaracja.${
+      isPast
+        ? ` Ostatni dzień zapłaty: ${dayIn(
+            'pl'
+          )}. Jeśli ta kwota należy do tego okresu, mogą narastać odsetki: odpowiedz jak najszybciej.`
+        : ''
+    }`,
+  };
+}
+
 /** An obligation as it is returned: amounts as exact strings. */
 export function obligationOut(o: Obligation, asOf: string) {
   const status = statusOf(o, asOf);
@@ -500,6 +545,9 @@ export function obligationOut(o: Obligation, asOf: string) {
     unpaid: money(unpaidOf(o)),
     ...(o.elsewhere ? { countedElsewhere: money(o.elsewhere) } : {}),
     status,
+    ...(status === 'toCheck' && o.toCheck
+      ? { toCheck: { ...o.toCheck, words: toCheckWords(o, asOf) } }
+      : {}),
     ...(status === 'overdue' && o.date.used
       ? { overdueSince: o.overdueAfter ?? o.date.used }
       : {}),

@@ -103,6 +103,7 @@ import {
   namedAsks,
   namedBefore,
   NamedFor,
+  isStatedOpen,
   namedLines,
   notNamedIn,
   statedAsks,
@@ -2138,11 +2139,18 @@ export async function vietnam(
         byStated += taxStated;
         creditStated = extra - taxStated;
         const isLater = namedFirst;
+        const asksNow = isLater ? notNamedIn(toAsk, namedSoFar) : toAsk;
         const named = [
           ...(byReturns ? [] : await statedBeforeOn(ctx, p.key)),
           ...saidOwn,
-          ...namedAsks(isLater ? notNamedIn(toAsk, namedSoFar) : toAsk),
+          ...namedAsks(asksNow),
         ];
+        // Not in the amount, so "paid" or "credit" would be too early.
+        const openLines = ([37, 38] as const).filter(
+          (line) =>
+            asksNow.some((x) => x.line === line) ||
+            isStatedOpen(line, byOwner[line])
+        );
         const besides = isLater
           ? namedBefore(isLater.named, isLater.period)
           : [];
@@ -2183,6 +2191,14 @@ export async function vietnam(
             label: `VAT ${p.key}`,
             amount,
             ...(unfiled > ZERO ? { unfiled } : {}),
+            ...(openLines.length
+              ? {
+                  toCheck: {
+                    lines: openLines,
+                    page: `/#/vat-return?period=${p.key}`,
+                  },
+                }
+              : {}),
             basis: 'owed',
             method: 'returnTool',
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
