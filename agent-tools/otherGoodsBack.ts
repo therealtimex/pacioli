@@ -286,6 +286,11 @@ export async function receiptOf(doc: Doc): Promise<ReceiptOf | null> {
   return on && { receipt: String(receipt), on };
 }
 
+/**
+ * `off` is for a debit note only (goodsBackAsks.ts): the goods that its bill
+ * leaves off by its prices, by item and batch. If only some of a goods return's
+ * units are among them, it has no way out for the others either.
+ */
 export async function otherGoodsBack(
   doc: Doc,
   its?: ReceiptOf | null,
