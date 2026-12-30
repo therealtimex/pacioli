@@ -13,7 +13,14 @@ import { costOf, exactValuer } from './costsTaken';
 import { isNothing } from './quantities';
 import { enteredAt, postedBefore } from './stockOrder';
 import { MovementTypeEnum, ValuationMethod } from './types';
-import { rawEntries, replayRow, sourceOf, Valuer } from './valuation';
+import {
+  parseLots,
+  rawEntries,
+  replayRow,
+  sourceOf,
+  Valuer,
+  valuationMethodOf,
+} from './valuation';
 
 const { Shipment, PurchaseInvoice, PurchaseReceipt, StockMovement } =
   ModelNameEnum;
@@ -38,6 +45,8 @@ interface Cancelled {
   cancelled: number;
   /** A goods return: its receipt. */
   of?: string;
+  /** A goods receipt, whose later sales stay only if they can't be cancelled. */
+  isReceipt?: boolean;
   /** A bill for that receipt came while the return stood. */
   isBilled?: boolean;
 }
@@ -84,9 +93,6 @@ async function cancelledSince(
     })) as Record<string, string | null>[];
     const its = new Map<string, Cancelled>();
     for (const d of docs) {
-      // A goods receipt has its later documents cancelled first, those that
-      // can be; an invoiced sale stays, and isn't looked for here.
-      if (isReceipt && !d.returnAgainst) continue;
       const date = storedCalendarDate(d.date) ?? '9999';
       if (date > to) continue;
       // Its last change is the cancel, on the server's day. Were it changed
@@ -96,10 +102,14 @@ async function cancelledSince(
       if (cancelled === undefined) continue;
       const name = String(d.name);
       const of = d.returnAgainst ?? undefined;
-      its.set(name, { name, date, entered: enteredAt(d), cancelled, of });
+      its.set(name, {
+        ...{ name, date, entered: enteredAt(d), cancelled, of },
+        isReceipt: isReceipt && !of,
+      });
     }
     if (!its.size) continue;
-    if (isReceipt) await markBilled(fyo, [...its.values()]);
+    const returns = [...its.values()].filter((c) => c.of);
+    if (isReceipt && returns.length) await markBilled(fyo, returns);
     const lines = (await fyo.db.getAllRaw(`${type}Item`, {
       fields: ['parent', 'item'],
       filters: { parent: ['in', [...its.keys()]] },
@@ -179,6 +189,18 @@ interface Compared {
   documents: string[];
 }
 
+/**
+ * Whether goods that went out can have counted those of a goods receipt: not on
+ * an earlier day, and first in, first out only where its entry says so.
+ */
+function canCount(fyo: Fyo, r: Row, { name, date }: Cancelled): boolean {
+  if (String(r.calendarDate) < date) return false;
+  const lots = parseLots(r.lots);
+  const isAverage = valuationMethodOf(fyo) === ValuationMethod.MovingAverage;
+  if (isAverage || !lots) return true;
+  return lots.some((l) => l.source === sourceOf(PurchaseReceipt, name));
+}
+
 /** One item: `rows` are its entries up to the day. */
 function compare(
   fyo: Fyo,
@@ -195,7 +217,8 @@ function compare(
         Number(r.quantity) < 0 &&
         at !== undefined &&
         at < c.cancelled &&
-        !(c.entered !== undefined && at < c.entered)
+        !(c.entered !== undefined && at < c.entered) &&
+        !(c.isReceipt && !canCount(fyo, r, c))
       );
     })
   );

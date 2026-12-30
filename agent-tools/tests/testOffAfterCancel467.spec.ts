@@ -524,25 +524,100 @@ test('467: the cancelled sale was itself entered late', async (t) => {
   t.end();
 });
 
-test('467: the cancel of a goods receipt is not named (known limit)', async (t) => {
+test('467: a goods receipt cancelled after an invoiced sale', async (t) => {
+  for (const [method, stored, off] of [
+    // 4 sold at 150,000 each; without the mistake at 100,000.
+    ['MovingAverage', 400000, '200,000'],
+    // First in, first out: the four came from the wrong receipt.
+    ['FIFO', 200000, '400,000'],
+  ] as const) {
+    const c = await shop(method);
+    const isFifo = method === 'FIFO';
+    const invoiced = async (quantity: number, date: string) => {
+      const sale = await c.ship(quantity, date);
+      const { name } = await c.write('draft_invoice_from_shipment', {
+        ...{ shipment: sale.name, date },
+      });
+      await (await c.fyo.doc.getDoc('SalesInvoice', name)).submit();
+    };
+    const good = (date: string) => c.receive(10, 100000, date);
+    if (!isFifo) await good('2026-11-01');
+    const wrong = await c.receive(10, 200000, `2026-11-0${isFifo ? 1 : 2}`);
+    if (isFifo) await good('2026-11-02');
+    await invoiced(4, '2026-11-04');
+    t.equal(await c.said(), null, 'nothing is cancelled');
+    await c.cancel(wrong);
+    const rows = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['value'],
+    })) as { value: string }[];
+    // 6 are left; by right they are worth 600,000.
+    t.equal(
+      rows.reduce((a, r) => a + Number(r.value), 0),
+      stored
+    );
+    const said = (await c.said()) ?? '';
+    t.ok(said.includes(`about ${off} đồng too little`), said);
+    t.ok(said.includes(wrong.name!), 'by its name');
+    await invoiced(6, '2026-11-05');
+    t.equal(await c.said(), null, 'all sold: it is evened out');
+    await closeAll();
+  }
+  t.end();
+});
+
+test('467: a goods receipt cancelled and entered again', async (t) => {
   const c = await shop();
   await c.receive(10, 100000, '2026-11-01');
-  const wrong = await c.receive(10, 200000, '2026-11-02');
-  const sale = await c.ship(4, '2026-11-04');
-  const { name } = await c.write('draft_invoice_from_shipment', {
-    ...{ shipment: sale.name, date: '2026-11-04' },
+  const again = async (rate: number, isSold: boolean) => {
+    const first = await c.receive(10, 200000, '2026-11-02');
+    if (isSold) {
+      const sale = await c.ship(4, '2026-11-04');
+      const { name } = await c.write('draft_invoice_from_shipment', {
+        ...{ shipment: sale.name, date: '2026-11-04' },
+      });
+      await (await c.fyo.doc.getDoc('SalesInvoice', name)).submit();
+    }
+    await c.cancel(first);
+    return c.receive(10, rate, '2026-11-02');
+  };
+  const second = await again(120000, false);
+  t.equal(await c.said(), null, 'nothing had gone out');
+  await c.cancel(second);
+  // As it was: the four cost what they would have cost.
+  const same = await again(200000, true);
+  t.equal(await c.said(), null, 'at the same price nothing is off');
+  // At another price they would have, and Pacioli gives no amount.
+  await c.cancel(same);
+  await c.receive(10, 120000, '2026-11-02');
+  const said = (await c.said()) ?? '';
+  t.match(said, /can be wrong/);
+  t.match(said, /entered later than their date/);
+  await closeAll();
+  t.end();
+});
+
+test('467: a goods receipt that no sale counted isn’t named', async (t) => {
+  const c = await shop();
+  await c.receive(10, 100000, '2026-11-01');
+  const later = await c.receive(10, 200000, '2026-11-10');
+  // Dated before it, and off for another reason: goods entered later.
+  await c.ship(4, '2026-11-05');
+  await c.receive(10, 160000, '2026-11-03');
+  await c.cancel(later);
+  t.equal(await c.said(), null, 'the sale was on an earlier day');
+  await closeAll();
+
+  // A sale on its own day counts it.
+  const d = await shop();
+  await d.receive(10, 100000, '2026-11-01');
+  const wrong = await d.receive(10, 200000, '2026-11-10');
+  const sale = await d.ship(4, '2026-11-10');
+  const { name } = await d.write('draft_invoice_from_shipment', {
+    ...{ shipment: sale.name, date: '2026-11-10' },
   });
-  await (await c.fyo.doc.getDoc('SalesInvoice', name)).submit();
-  await c.cancel(wrong);
-  const rows = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
-    fields: ['value'],
-  })) as { value: string }[];
-  // 6 left; by right they are worth 600,000. The request to cancel says it.
-  t.equal(
-    rows.reduce((a, r) => a + Number(r.value), 0),
-    400000
-  );
-  t.equal(await c.said(), null, 'Month end does not');
+  await (await d.fyo.doc.getDoc('SalesInvoice', name)).submit();
+  await d.cancel(wrong);
+  t.match((await d.said()) ?? '', /about 200,000 đồng too little/);
   await closeAll();
   t.end();
 });
