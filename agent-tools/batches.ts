@@ -335,6 +335,7 @@ import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
+import { alsoInvoicedNote } from './looseInvoices';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2560,7 +2561,12 @@ export async function describeBatch(
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
       if (twice) billedTwices.push({ schemaName, name, ...twice });
-      const maybe = await maybeTwiceNote(doc);
+      const maybe =
+        (await maybeTwiceNote(doc)) ??
+        (await alsoInvoicedNote(
+          doc,
+          items.filter((x) => x.schemaName === schemaName).map((x) => x.name)
+        ));
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
       const without = await leavesOut(doc);
       if (without) leavesOuts.push({ schemaName, name, ...without });

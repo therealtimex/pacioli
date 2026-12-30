@@ -64,8 +64,16 @@ import type {
 import { paragraphs, partlyWords, smallRests } from './shipmentRestWords';
 import { YEAR_END_WORDS as W } from './goodsAcrossYearEndWords';
 
-const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
-  ModelNameEnum;
+const {
+  Shipment,
+  ShipmentItem,
+  SalesInvoice,
+  SalesInvoiceItem,
+  PurchaseReceipt,
+  PurchaseReceiptItem,
+  PurchaseInvoice,
+  PurchaseInvoiceItem,
+} = ModelNameEnum;
 /** What this needs of a shipment or an invoice. */
 export const OF_GOODS = [
   'name',
@@ -78,7 +86,7 @@ export const OF_GOODS = [
 ];
 /** And of an invoice. */
 const INVOICE = ['account', 'discountAccount'];
-const LINE = ['parent', 'item', 'orderItem', 'quantity', 'unit'];
+const LINE = ['parent', 'item', 'orderItem', 'quantity', 'unit', 'rate'];
 const EPS = 1e-6;
 const LAST_DAY = '9999-12-31';
 /** How many documents of the other list one document names. */
@@ -143,9 +151,17 @@ function take(side: Side, rows: Row[]): string[] {
 }
 
 /** These posted documents, and every one linked to them, of any day. */
-async function linked(fyo: Fyo, of: Partial<Record<string, Row[]>>) {
-  const moves = sideOf(Shipment, ShipmentItem);
-  const bills = sideOf(SalesInvoice, SalesInvoiceItem, INVOICE);
+async function linked(
+  fyo: Fyo,
+  of: Partial<Record<string, Row[]>>,
+  bought = false
+) {
+  const moves = bought
+    ? sideOf(PurchaseReceipt, PurchaseReceiptItem)
+    : sideOf(Shipment, ShipmentItem);
+  const bills = bought
+    ? sideOf(PurchaseInvoice, PurchaseInvoiceItem, INVOICE)
+    : sideOf(SalesInvoice, SalesInvoiceItem, INVOICE);
   const both = [
     [moves, bills],
     [bills, moves],
@@ -370,7 +386,9 @@ function matchesOf(
   to: string,
   isGoods: (item: string) => boolean,
   counts: (note: string) => boolean,
-  apart = false
+  apart = false,
+  /** Units of no order find each other by item. */
+  byItem = false
 ): { matches: Match[]; credited: Map<string, number> } {
   const returned = backOf(moves, (n) => dayOf(moves.back.get(n)!) <= to);
   const credited = backOf(bills, counts);
@@ -434,8 +452,9 @@ function matchesOf(
     free.m.push(...r.moves.filter((u) => apart || !isBilled(u)));
     free.b.push(...r.bills);
   }
-  const m = groupBy(free.m, (u) => u.order);
-  const b = groupBy(free.b, (u) => u.order);
+  const line = (u: Unit) => u.order || (byItem ? `\n${u.item}` : '');
+  const m = groupBy(free.m, line);
+  const b = groupBy(free.b, line);
   for (const order of new Set([...m.keys(), ...b.keys()])) {
     const [its, others] = [m.get(order) ?? [], b.get(order) ?? []];
     // Without an order nothing links them.
@@ -549,6 +568,51 @@ export async function leftOver(
       ? 'some'
       : 'none',
   }));
+}
+
+/**
+ * Of these invoices without an order: the units that no delivery covers, by
+ * document and item. `deliveries` are those of no order in the same time; what
+ * is linked to an invoice is read whatever its day. Notes take nothing off (one
+ * can be for the price), and lines at a price of 0 don't count.
+ */
+export async function undelivered(
+  fyo: Fyo,
+  bought: boolean,
+  deliveries: Row[],
+  invoices: Row[],
+  items: Set<string>
+): Promise<{ name: string; item: string; units: number }[]> {
+  const { moves, bills } = await linked(
+    fyo,
+    bought
+      ? { [PurchaseReceipt]: deliveries, [PurchaseInvoice]: invoices }
+      : { [Shipment]: deliveries, [SalesInvoice]: invoices },
+    bought
+  );
+  bills.lines = bills.lines.filter((l) => Number(l.rate ?? 0) !== 0);
+  bills.back.clear();
+  bills.backLines = [];
+  const { matches } = matchesOf(
+    moves,
+    bills,
+    LAST_DAY,
+    (item) => items.has(item),
+    () => true,
+    false,
+    true
+  );
+  const wanted = new Set(invoices.map((r) => text(r.name)));
+  const out = new Map<string, { name: string; item: string; units: number }>();
+  for (const { move, bill } of matches) {
+    if (move || !bill || bill.order || !wanted.has(bill.doc)) continue;
+    const key = `${bill.doc}\n${bill.item}`;
+    const its = out.get(key);
+    if (its) its.units += bill.quantity;
+    else
+      out.set(key, { name: bill.doc, item: bill.item, units: bill.quantity });
+  }
+  return [...out.values()];
 }
 
 /** What one unit of an item cost on a shipment, by its own stock entries. */

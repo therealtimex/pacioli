@@ -24,6 +24,7 @@ import type {
 } from '../../agent-tools/ruleViewTypes';
 import type {
   ApprovalAction,
+  ClosedOrderView,
   Counted,
   Together,
 } from '../../agent-tools/viewTypes';
@@ -67,6 +68,8 @@ function listIn(file: string, before: string): string[] {
 
 /** Key prefix → every value it is built with. */
 const SETS: Record<string, string[]> = {
+  // Issue 458: what a return or a cancel leaves on a closed order.
+  'closedOrder.': every<ClosedOrderView['kind']>({ back: true, cancel: true }),
   // Issue 414 U3.1: whom an approval waits for, and why.
   'approval.waitsForOwner.': every<ReturnType<typeof waitsWordsKey>>({
     tap: true,

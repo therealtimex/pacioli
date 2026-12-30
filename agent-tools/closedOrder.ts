@@ -30,6 +30,8 @@ import {
   WENT_BACK,
 } from './closedOrderWords';
 import { numberIn } from './leavesOut';
+import { looseInvoices, looseNames, looseUnits } from './looseInvoices';
+import { MAYBE_INVOICED } from './looseInvoiceWords';
 import type { ClosedOrderView, DeliveredNotInvoicedView } from './viewTypes';
 
 const { SalesInvoice, PurchaseInvoice, SalesOrder, PurchaseOrder } =
@@ -125,13 +127,20 @@ export async function withClosedOrder(
   };
 }
 
+interface OrderSaid {
+  schemaName: string;
+  status: string;
+  party: string;
+  /** The order's day. */
+  since: string;
+}
+
 /** Of a confirmed or closed order; nothing when all of it is invoiced. */
-export function deliveredNotInvoiced(
+export async function deliveredNotInvoiced(
   fyo: Fyo,
-  schemaName: string,
-  status: string,
+  { schemaName, status, ...order }: OrderSaid,
   progress: OrderLineProgress[]
-): { deliveredNotInvoiced?: DeliveredNotInvoicedView } {
+): Promise<{ deliveredNotInvoiced?: DeliveredNotInvoicedView }> {
   if (status !== 'confirmed' && status !== 'closed') return {};
   const list = (tracked: boolean, of: (p: OrderLineProgress) => number) =>
     progress.flatMap((p) => {
@@ -146,8 +155,23 @@ export function deliveredNotInvoiced(
   const side = schemaName === PurchaseOrder ? 'purchase' : 'sale';
   const service = SERVICES[side][status];
   const isLate = side === 'purchase' && status === 'closed';
+  // Invoices without an order may be for some of these goods already.
+  const loose = await looseInvoices(fyo, { schemaName, ...order }, [
+    ...new Set(goods.map((g) => g.item)),
+  ]);
+  const named = new Set(loose.flatMap((x) => x.goods.map((g) => g.item)));
   const says = [
-    { its: goods, words: TO_INVOICE[side][status] },
+    {
+      its: goods.filter((g) => named.has(g.item)),
+      words: fillReturnWords(MAYBE_INVOICED[side], {
+        invoices: looseNames(loose),
+        units: looseUnits(loose),
+      }),
+    },
+    {
+      its: goods.filter((g) => !named.has(g.item)),
+      words: TO_INVOICE[side][status],
+    },
     { its: services, words: isLate ? plusNumber(fyo, service) : service },
   ]
     .filter((x) => x.its.length)
@@ -157,7 +181,9 @@ export function deliveredNotInvoiced(
       const items = { en: of('en'), vi: of('vi'), pl: of('pl') };
       return fillReturnWords(words, { items });
     });
-  const all = (l: keyof HouseholdWords) => says.map((w) => w[l]).join(' ');
+  const all = (l: keyof HouseholdWords) =>
+    says.map((w) => w[l]).join(loose.length ? '\n' : ' ');
   const words = { en: all('en'), vi: all('vi'), pl: all('pl') };
-  return { deliveredNotInvoiced: { goods, services, words } };
+  const maybe = loose.length ? { maybeInvoiced: loose } : {};
+  return { deliveredNotInvoiced: { goods, services, ...maybe, words } };
 }

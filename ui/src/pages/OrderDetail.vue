@@ -17,6 +17,7 @@ import {
   orderStatusKey,
   deliveryTracked,
   returnedOf,
+  saidOf,
   sideOf,
   type OrderLineProgress,
   type OrderView,
@@ -37,6 +38,7 @@ import { documentTone, orderStateTone } from '../lib/statusTone';
 import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
+import LinkedText from '../components/LinkedText.vue';
 import Notice from '../components/ui/Notice.vue';
 import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -224,10 +226,31 @@ const printing = printState();
       >
       <Notice
         v-if="o.status === 'closed' && o.deliveredNotInvoiced"
-        level="note"
+        :level="o.deliveredNotInvoiced.maybeInvoiced ? 'attention' : 'note'"
         data-test="order-to-invoice"
-        >{{ wordsIn(o.deliveredNotInvoiced.words, session.lang) }}</Notice
       >
+        <!-- With an invoice that may have these goods: what there is, the
+             question, and what is left if not, each a paragraph. -->
+        <span
+          v-for="(part, i) in saidOf(
+            wordsIn(o.deliveredNotInvoiced.words, session.lang)
+          )"
+          :key="i"
+          class="block"
+          :class="{ 'mt-2': i > 0 }"
+          data-test="order-to-invoice-part"
+        >
+          <LinkedText
+            :text="part"
+            :documents="
+              (o.deliveredNotInvoiced.maybeInvoiced ?? []).map((x) => ({
+                schemaName: purchase ? 'PurchaseInvoice' : 'SalesInvoice',
+                name: x.name,
+              }))
+            "
+          />
+        </span>
+      </Notice>
     </template>
 
     <StateBlock

@@ -170,10 +170,26 @@ export const closedLeftKey = (
   orderItem: string
 ) => {
   const isAny = closedLeft(o, orderItem) > 0;
+  // An invoice without an order may have them: only the fact, no invitation.
+  const line = o.deliveredNotInvoiced?.goods.find(
+    (g) => g.orderItem === orderItem
+  );
+  if (
+    isAny &&
+    o.deliveredNotInvoiced?.maybeInvoiced?.some((x) =>
+      x.goods.some((g) => g.item === line?.item)
+    )
+  )
+    return `orders.closedLeft.${
+      o.schemaName === 'PurchaseOrder' ? 'maybeBilled' : 'maybeInvoiced'
+    }`;
   return o.schemaName === 'PurchaseOrder'
     ? `orders.closedLeft.${isAny ? 'bill' : 'noBill'}`
     : `orders.closedLeft.${isAny ? 'invoice' : 'noInvoice'}`;
 };
+
+/** What an order says of its delivered goods, by paragraph. */
+export const saidOf = (words: string): string[] => words.split('\n');
 
 /** The side an order is on, from its schema. */
 export const sideOf = (schemaName: string): OrderSide =>

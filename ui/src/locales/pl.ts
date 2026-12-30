@@ -13397,6 +13397,10 @@ export default language({
       'Klient może kupić to samo ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
     'maybeTwice.batch':
       'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Klient może kupić to samo ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'maybeTwice.againBill':
+      'Ten sam towar można kupić ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
+    'maybeTwice.batchBill':
+      'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Ten sam towar można sprzedać lub kupić ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
     'datedAsInvoice.single':
       'Data {date}, dzień faktury {name}, bo agent nie podał innego dnia. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć to i podaj agentowi ten dzień.',
     'datedAsInvoice.batch':
@@ -16280,6 +16284,10 @@ export default language({
       '{quantity} można jeszcze zafakturować z tego zamówienia',
     'orders.closedLeft.bill':
       '{quantity} można jeszcze ująć na fakturze dostawcy z tego zamówienia',
+    'orders.closedLeft.maybeInvoiced':
+      '{quantity} wydano, bez faktury z tego zamówienia',
+    'orders.closedLeft.maybeBilled':
+      '{quantity} przyjęto, bez faktury z tego zamówienia',
     'orders.closedLeft.noInvoice':
       'Nic więcej do zafakturowania z tego zamówienia',
     'orders.closedLeft.noBill':

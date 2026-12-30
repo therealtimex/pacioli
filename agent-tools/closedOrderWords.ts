@@ -88,7 +88,8 @@ export const SERVICES: Record<Side, Record<'confirmed' | 'closed', Words>> = {
   },
 };
 
-/** Vietnam, bought: one VAT invoice can't be on two bills made this way. */
+/** Vietnam, bought: one VAT invoice can't be on two bills made this way,
+ * until issue 465. */
 export const NUMBER_ONCE: Words = {
   en: 'Pacioli takes the VAT invoice’s series and number only once: give them to the bill for the goods. The VAT list then has no number for the other one. Tell your accountant that the two are one invoice.',
   vi: 'Pacioli chỉ nhận ký hiệu và số của một hóa đơn GTGT một lần: hãy ghi cho hóa đơn của phần hàng hóa. Bảng kê thuế GTGT khi đó không có số cho hóa đơn còn lại. Hãy báo kế toán rằng cả hai là một hóa đơn.',

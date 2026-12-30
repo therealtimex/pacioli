@@ -49,6 +49,29 @@ const shipped: MaybeTwice = {
     },
   ],
 };
+const billWords = {
+  en: 'Bill PINV-1003 of 8 Dec 2026 from the same supplier has Ghế gỗ (4) too, and isn’t linked to any goods receipt.',
+  vi: 'Hóa đơn PINV-1003 ngày 08/12/2026 của cùng nhà cung cấp cũng có Ghế gỗ (4) và chưa liên kết với phiếu nhập kho nào.',
+  pl: 'Faktura PINV-1003 z 08.12.2026 od tego samego dostawcy też zawiera Ghế gỗ (4) i nie jest powiązana z żadnym przyjęciem.',
+};
+/** As agent-tools/looseInvoices.ts words it. */
+const billed: MaybeTwice = {
+  of: 'PurchaseInvoice',
+  count: 1,
+  documents: [
+    {
+      name: 'PINV-1003',
+      date: '2026-12-08',
+      items: ['Ghế gỗ'],
+      fact: billWords,
+      words: {
+        en: `${billWords.en} If it is for these goods, don’t approve this one: you would owe them twice. Is it for only some of them? Then don’t approve this one either: have your agent lower the quantity first.`,
+        vi: `${billWords.vi} Nếu hóa đơn đó là cho số hàng này, đừng duyệt hóa đơn này: bạn sẽ nợ hai lần. Nếu hóa đơn đó chỉ cho một phần số hàng này? Vậy cũng đừng duyệt hóa đơn này: hãy yêu cầu agent giảm số lượng trước.`,
+        pl: `${billWords.pl} Jeśli dotyczy tego towaru, nie zatwierdzaj tej: zapłata za niego byłaby należna dwa razy. Dotyczy tylko części? Wtedy tej też nie zatwierdzaj: najpierw poproś agenta o zmniejszenie ilości.`,
+      },
+    },
+  ],
+};
 const note = (notes: MaybeTwice[], lang: 'en' | 'vi' | 'pl' = 'en') =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(MaybeTwiceNotice, { notes }));
 
@@ -75,6 +98,22 @@ export default defineEntry({
           { ...invoiced, schemaName: 'SalesInvoice', name: 'SINV-1009' },
           { ...shipped, schemaName: 'Shipment', name: 'SHPM-1011' },
         ]),
+    },
+    {
+      id: 'bill',
+      kind: 'other',
+      label: 'A bill of an order, after one that names no order',
+      render: () => note([billed]),
+    },
+    {
+      id: 'bill-batch',
+      kind: 'other',
+      label: 'The same in a batch, in Vietnamese',
+      render: () =>
+        note(
+          [{ ...billed, schemaName: 'PurchaseInvoice', name: 'PINV-1009' }],
+          'vi'
+        ),
     },
     {
       id: 'vi',

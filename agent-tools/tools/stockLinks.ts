@@ -73,6 +73,7 @@ import {
 import { withControlFindings } from '../controls/findings';
 import { leavesOutField } from '../leavesOut';
 import { moreThanLeftField } from '../moreThanLeft';
+import { alsoInvoiced } from '../looseInvoices';
 import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
@@ -509,7 +510,8 @@ async function fromTransferResult(
 ) {
   // Issue 405: an invoice of its own may be for the same goods already.
   const maybe =
-    doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc);
+    (doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc)) ??
+    (await alsoInvoiced(doc));
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),

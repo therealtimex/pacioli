@@ -95,6 +95,9 @@ import {
 import { contractorVatField } from '../contractorVatNote';
 import { vatCutOffer } from '../vatCutOffer';
 import { deliveredNotInvoiced } from '../closedOrder';
+import { alsoInvoiced } from '../looseInvoices';
+import { dayOf } from '../salesAcrossPeriods';
+import type { Row } from '../salesAcrossPeriods';
 import { vatInCostField } from '../vatInCost';
 import type { OverruledView } from '../viewTypes';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
@@ -448,7 +451,16 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
     signOff: await signOffOf(fyo, o),
     progress,
     // Before it is closed and after: what still wants an invoice.
-    ...deliveredNotInvoiced(fyo, ref.schemaName, o.status ?? 'draft', lines),
+    ...(await deliveredNotInvoiced(
+      fyo,
+      {
+        schemaName: ref.schemaName,
+        status: o.status ?? 'draft',
+        party: o.party as string,
+        since: dayOf(o as unknown as Row),
+      },
+      lines
+    )),
     zeroLines: await zeroLinesOf(fyo, o),
     ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
   };
@@ -1006,9 +1018,16 @@ async function madeResult(
   },
   deliveredOn?: string
 ) {
+  const also = isStockSchema(made.schemaName)
+    ? null
+    : await alsoInvoiced(
+        await loadDoc(fyo, made.schemaName, made.name, 'order')
+      );
   return {
     draft: { schemaName: made.schemaName, name: made.name },
     lines: made.lines,
+    // An invoice without an order may have these goods already.
+    ...(also ? { maybeInvoiced: also } : {}),
     // Issue 261: a tax other than the order's own, for the approver too.
     ...(made.taxChosen?.length
       ? { taxChosen: withNotes(made.schemaName, made.taxChosen) }
@@ -1203,7 +1222,7 @@ const rateOf = (a: Record<string, unknown>) =>
 
 export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
-  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). A closed order is still invoiced for what was delivered and isn't invoiced; its services aren't. Refused: a draft or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). A closed order is still invoiced for what was delivered and isn't invoiced; its services aren't. `maybeInvoiced` ({ count, invoices, ifSame }): posted invoices without an order that may have these goods already: give the Human the `words` of each and do as `ifSame` says before request_approval. Refused: a draft or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   [SALES_ORDER, PURCHASE_ORDER],
   async (fyo, a, ref) => {
     const lineTaxes = a.lineTaxes as StatedLineTax[] | undefined;

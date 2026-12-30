@@ -12777,6 +12777,10 @@ export default language({
       'A customer may buy the same again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.',
     'maybeTwice.batch':
       'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. A customer may buy the same again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
+    'maybeTwice.againBill':
+      'The same goods may be bought again. If none of the documents named here is for the goods of this one, this note is no reason to reject it.',
+    'maybeTwice.batchBill':
+      'Compare each draft below with the documents named under it. If one of those is for the goods of that draft, reject the batch and tell your agent which draft it is; it can ask again for the others. The same goods may be sold or bought again: if none is for the goods of these drafts, this note is no reason to reject the batch.',
     'datedAsInvoice.single':
       'Dated {date}, the day of invoice {name}, because your agent gave no other day. The goods leave your stock on this day, and their cost is booked on it. If they leave or left on another day, reject this and tell your agent the day.',
     'datedAsInvoice.batch':
@@ -15583,6 +15587,10 @@ export default language({
     'orders.closedLeft.invoice':
       '{quantity} can still be invoiced from this order',
     'orders.closedLeft.bill': '{quantity} can still be billed from this order',
+    'orders.closedLeft.maybeInvoiced':
+      '{quantity} shipped, not invoiced from this order',
+    'orders.closedLeft.maybeBilled':
+      '{quantity} received, not billed from this order',
     'orders.closedLeft.noInvoice': 'Nothing left to invoice from this order',
     'orders.closedLeft.noBill': 'Nothing left to bill from this order',
     'orders.notStock': 'Not a stock item: nothing to deliver',

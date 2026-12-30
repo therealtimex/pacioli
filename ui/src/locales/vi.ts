@@ -12524,6 +12524,10 @@ export default language({
       'Khách hàng có thể mua lại đúng mặt hàng đó. Nếu không có chứng từ nào nêu ở đây là cho số hàng của chứng từ này thì lưu ý này không phải là lý do để từ chối.',
     'maybeTwice.batch':
       'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Khách hàng có thể mua lại đúng mặt hàng đó: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
+    'maybeTwice.againBill':
+      'Bạn có thể mua lại đúng mặt hàng đó. Nếu không có chứng từ nào nêu ở đây là cho số hàng của chứng từ này thì lưu ý này không phải là lý do để từ chối.',
+    'maybeTwice.batchBill':
+      'Hãy so sánh từng bản nháp dưới đây với các chứng từ nêu dưới bản nháp đó. Nếu có chứng từ nào là cho số hàng của bản nháp đó, hãy từ chối cả lô và cho agent biết đó là bản nháp nào; agent có thể xin duyệt lại các bản nháp còn lại. Cùng một mặt hàng có thể được bán hoặc mua lại: nếu không có chứng từ nào là cho số hàng của các bản nháp này thì lưu ý này không phải là lý do để từ chối lô.',
     'datedAsInvoice.single':
       'Ghi ngày {date}, là ngày của hóa đơn {name}, vì agent không cho biết ngày khác. Hàng được ghi xuất kho và giá vốn được ghi nhận vào ngày này. Nếu hàng rời kho vào ngày khác, hãy từ chối và cho agent biết ngày đó.',
     'datedAsInvoice.batch':
@@ -15294,6 +15298,10 @@ export default language({
       'còn lập được hóa đơn cho {quantity} từ đơn hàng này',
     'orders.closedLeft.bill':
       'còn nhập được hóa đơn cho {quantity} từ đơn hàng này',
+    'orders.closedLeft.maybeInvoiced':
+      '{quantity} đã giao, chưa lập hóa đơn từ đơn hàng này',
+    'orders.closedLeft.maybeBilled':
+      '{quantity} đã nhận, chưa có hóa đơn từ đơn hàng này',
     'orders.closedLeft.noInvoice':
       'Không còn gì để lập hóa đơn từ đơn hàng này',
     'orders.closedLeft.noBill': 'Không còn gì để nhập hóa đơn từ đơn hàng này',

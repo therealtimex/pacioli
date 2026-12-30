@@ -19,6 +19,9 @@ const props = defineProps<{ notes: MaybeTwice[] }>();
 type Words = MaybeTwice['documents'][number]['words'];
 const said = (w: Words) => w[session.lang] ?? w.en;
 const inBatch = computed(() => props.notes.some((n) => n.name));
+const isBill = computed(() =>
+  props.notes.some((n) => n.of === 'PurchaseInvoice')
+);
 const link = (n: MaybeTwice, name: string) => [{ schemaName: n.of, name }];
 const draftWords = (n: MaybeTwice) =>
   t(
@@ -38,7 +41,7 @@ const open = ref<Record<number, boolean>>({});
       }}</span></template
     >
     <p v-if="inBatch" data-test="maybe-twice-todo">
-      {{ t('maybeTwice.batch') }}
+      {{ t(isBill ? 'maybeTwice.batchBill' : 'maybeTwice.batch') }}
     </p>
     <div v-for="(n, i) in notes" :key="i" :class="{ 'mt-3': inBatch }">
       <p
@@ -93,7 +96,7 @@ const open = ref<Record<number, boolean>>({});
       </template>
     </div>
     <p v-if="!inBatch" class="mt-2" data-test="maybe-twice-again">
-      {{ t('maybeTwice.again') }}
+      {{ t(isBill ? 'maybeTwice.againBill' : 'maybeTwice.again') }}
     </p>
   </Notice>
 </template>

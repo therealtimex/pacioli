@@ -113,6 +113,12 @@ export interface ClosedOrderView extends RestStaysView {
 export interface DeliveredNotInvoicedView {
   goods: { orderItem: string; item: string; units: number }[];
   services: { orderItem: string; item: string; units: number }[];
+  /** Posted without an order; may have some of `goods` (looseInvoices.ts). */
+  maybeInvoiced?: {
+    name: string;
+    date: string;
+    goods: { item: string; units: number }[];
+  }[];
   words: Record<'en' | 'vi' | 'pl', string>;
 }
 
@@ -2514,7 +2520,8 @@ export interface BilledAgainView {
 /** Issue 405: agent-tools/maybeTwice.ts, on a draft made from a shipment or
  * an invoice: `documents` are of the draft's own type, posted. */
 export interface MaybeTwiceView {
-  of: 'SalesInvoice' | 'Shipment';
+  /** Also on an order's own invoice or bill: looseInvoices.ts. */
+  of: 'SalesInvoice' | 'Shipment' | 'PurchaseInvoice';
   count: number;
   /** At most five, the nearest to the source's day first. */
   documents: {
