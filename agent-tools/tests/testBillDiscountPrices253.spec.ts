@@ -112,7 +112,7 @@ for (const m of METHODS)
       for (const words of [
         `this bill is for only a part of ${receipt.name!}`,
         `has ${a} at several prices. `,
-        `If something of ${receipt.name!} has been sold`,
+        `If the bill isn't for all of ${receipt.name!}, and something of it has been sold`,
         'The draft is unchanged.',
       ])
         t.ok(no?.message.includes(words), words);

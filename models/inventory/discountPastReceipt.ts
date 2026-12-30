@@ -54,8 +54,10 @@ const SOLD =
 
 const COMPARE =
   "Give all of them the supplier's invoice number (partOfInvoice: true from the second on). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. 1 đồng, or one cent in another currency, in the VAT is rounding: tell the Human. If more differs, don't ask for the approval";
-const elseWords = (receipt: string) =>
-  `If something of ${receipt} has been sold, used, sent back or billed, ask the accountant before you enter the bill. Don't enter the price after the discount instead: a difference would stay on goods received, not yet invoiced`;
+const GONE = 'has been sold, used, sent back or billed';
+const ASK = 'ask the accountant before you enter the bill';
+const NOT_AFTER =
+  "Don't enter the price after the discount instead: a difference would stay on goods received, not yet invoiced";
 
 /** Issue 253: why, for a page that says it in its own words. */
 export interface SeveralPrices {
@@ -187,7 +189,8 @@ function severalWords({ why, receipt, items, currency }: SeveralPrices) {
           `If not, and nothing of ${receipt} has been sold, used, sent back or billed: ask for its cancellation, enter a goods receipt for each price with the same date, and draft the bill from the one that it is for, with the discount`,
           'Is it for goods of several of them? Then draft a bill for each, and divide a discount given as an amount by their values',
           COMPARE,
-          elseWords(receipt),
+          `If the bill isn't for all of ${receipt}, and something of it ${GONE}, ${ASK}`,
+          NOT_AFTER,
         ]
       : [
           `this bill has a discount and is in ${currency}, and ${receipt} has ${its} at several prices`,
@@ -195,7 +198,8 @@ function severalWords({ why, receipt, items, currency }: SeveralPrices) {
           `If nothing of ${receipt} has been sold, used, sent back or billed: ask for its cancellation, enter a goods receipt for each price with the same date, and draft a bill from each, all at the same exchange rate`,
           'Divide a discount given as an amount by their values',
           COMPARE,
-          elseWords(receipt),
+          `If something of ${receipt} ${GONE}, ${ASK}`,
+          NOT_AFTER,
         ]
   ).join('. ');
 }
