@@ -1,3 +1,0 @@
-### Fixed
-
-- **Pacioli opened at a web address with a sign-in page of its own** now works: the owner signs in with the key or with their name and password, makes their first password there, reads, approves and posts, and sees and prints PDFs. When that address's own password runs out, Pacioli says so and what to do: copy anything you typed first, then reload the page and enter the address's password; your Pacioli sign-in has not changed. Before, it said your key was refused and signed you out. A sign-out that the address kept from reaching Pacioli is said, with what to do. Pacioli still takes no cookie as a sign-in.
