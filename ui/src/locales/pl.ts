@@ -878,6 +878,10 @@ export default language({
     'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.evensOut':
+      'Suma wynosi 0, ale wartość każdego z tych towarów jest błędna. Księgowy już to skorygował? Pacioli tego tu nie widzi: nie koryguj ponownie.',
+    'rnb.corrected':
+      'Skorygowane przez {documents}: łącznie {amount}. Teraz jest 0.',
     'rnb.discountsNotCleared':
       "Rabat nadal tutaj, z faktur zaksięgowanych, zanim Pacioli zaczął odejmować go od kosztu towaru (wersja wstępna: VN-Q12 jest otwarte):",
     'rnb.discountNotCleared':
@@ -10539,6 +10543,9 @@ export default language({
       '{back} ({party}): {goods}. Dostawca jest Ci winien {amount} za ten towar, a księgi tego nie pokazują.',
     'close.withoutNote.laterNote':
       'Faktura korygująca {note} z {date}, po tym okresie, dotyczy tego towaru: nie wprowadzaj jej drugi raz.',
+    'close.withoutNote.about': 'około {amount}',
+    'close.withoutNote.average':
+      'Faktura ma ten towar w kilku cenach lub z różnymi rabatami, więc ta kwota jest średnią. Kieruj się fakturą korygującą dostawcy. Dopóki jej nie ma, weź cenę z pozycji faktury dla zwróconego towaru, razem z jej VAT. Nie masz pewności, która to pozycja? Zapytaj dostawcę.',
     'close.withoutNote.ifOn':
       '{item}: dotyczy to tylko sytuacji, gdy faktura dostawcy do {bill} obejmuje ten towar. Najpierw przeczytaj pytanie o {bill} powyżej.',
     'close.withoutNote.ask':
@@ -10585,6 +10592,22 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.eachLine.title':
+      'Zwroty w kasie, które mogły zostać zapisane podwójnie: {count}',
+    'close.eachLine.posted':
+      '{name} z {date}, zwrot do {sale}: {goods}. Zwrot wyniósł {total}.',
+    'close.eachLine.open':
+      '{name} z {date}, zwrot do {sale}: {goods}. Zwrot wyniósł {total}. Zmiana {session} nie jest jeszcze zaksięgowana.',
+    'close.eachLine.goods':
+      '{item}, wpisano {typed}, zapisano {recorded}',
+    'close.eachLine.compare':
+      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru. Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład wrócił cały towar z obu wierszy albo ktoś celowo wpisał połowę, nie trzeba nic robić.',
+    'close.eachLine.next':
+      'Zapisano za dużo? Wtedy sprzedaż i podatek od niej są za niskie o nadmiarowy towar, a stan magazynu jest za wysoki. Jeśli wypłacono za dużo pieniędzy, tyle brakowało w kasie.',
+    'close.eachLine.nextOpen':
+      'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Pierwsza zmiana wykaże wtedy za mało gotówki, a następna za dużo: razem to tylko to, co wypłacono za dużo. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
+    'close.eachLine.nextPosted':
+      'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Poprawiono to już samodzielnie, na przykład sprzedając ponownie nadmiarowy towar? Powiedz księgowemu, co wpisano, żeby nie poprawić tego dwa razy.',
     'close.paidTwice.title':
       'Faktury, które mogły zostać zapłacone dwa razy: {count}',
     'close.paidTwice.all':
@@ -15161,7 +15184,6 @@ export default language({
     'till.return.tooMany':
       'Któraś ilość przekracza to, co można zwrócić, albo nie jest liczbą.',
     'till.return.refundBy': 'Zwrot pieniędzy',
-    'till.return.send': 'Zapisz zwrot',
     'till.return.byPacioli':
       'Pacioli oblicza kwotę zwrotu z cen, rabatów i podatków pierwotnej sprzedaży.',
     'till.notRecorded.noAnswer.title': 'Brak potwierdzenia: nie ma połączenia z Pacioli',
@@ -15353,6 +15375,16 @@ export default language({
       'Sprzedaż {invoice} opłacono częściowo lub w całości punktami lojalnościowymi. Pacioli wylicza, ile zwrócić i ile punktów wraca do klienta: sprawdź to, zanim cokolwiek wydasz.',
     'till.return.check':
       'Sprawdź, ile zwrócić',
+    'till.return.figuresMoney': 'Zwróć {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Nie zwracaj pieniędzy.',
+    'till.return.comesBack': 'Wraca: {goods}.',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'wiersz {line}',
+    'till.return.whereBatch': 'partia {batch}',
+    'till.return.batch': 'Partia {batch}',
+    'till.return.line': 'Wiersz {line}',
+    'till.return.offPercent': 'rabat {percent}%',
+    'till.return.offAmount': 'rabat {amount} na sztuce',
     'till.return.figures':
       'Zwróć {amount} ({method}) i oddaj {points}.',
     'till.return.figuresNothing':
@@ -15564,6 +15596,10 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Sprzedaż nie podaje, która partia lub które numery seryjne tego towaru wracają. Można zwrócić tutaj wszystko, co z niego zostało, jednym zwrotem. Części nie można: taki zwrot zapisuje księgowość, z partią lub numerami seryjnymi.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'Ten towar jest w kilku wierszach sprzedaży, a strona nie podała, który wraca. Nic nie zapisano: nie wypłacaj jeszcze pieniędzy. Wczytaj stronę ponownie i wprowadź zwrot.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Ceny w tej sprzedaży zmieniono po zapłacie, więc zwrot oddałby złą kwotę. Właściciel przywraca je na stronie Zmienione faktury. Potem zrób zwrot jeszcze raz.',
     'till.refusal.returnLinesStay':

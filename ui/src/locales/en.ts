@@ -787,6 +787,10 @@ export default language({
     'rnb.priceDifferences': 'Billed at another rate:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
+    'rnb.evensOut':
+      'The sum is 0, but the value of each of these goods is wrong. Has your accountant corrected it already? Pacioli can’t see that here: don’t correct it again.',
+    'rnb.corrected':
+      'Corrected by {documents}: {amount} in all. It is at 0 now.',
     'rnb.discountsNotCleared':
       "Discount still here, from invoices posted before Pacioli took it off what the goods cost (a preview: VN-Q12 is open):",
     'rnb.discountNotCleared':
@@ -10020,6 +10024,9 @@ export default language({
       '{back} ({party}): {goods}. The supplier owes you {amount} for these goods, and the books don’t show it.',
     'close.withoutNote.laterNote':
       'Debit note {note} of {date}, after this period, is for these goods: don’t enter it again.',
+    'close.withoutNote.about': 'about {amount}',
+    'close.withoutNote.average':
+      'The bill has these goods at several prices or discounts, so this amount is an average. Go by the supplier’s credit note. Until it is there, take the price on the bill’s line for the goods that went back, with its VAT. Not sure which line that is? Ask the supplier.',
     'close.withoutNote.ifOn':
       '{item}: this holds only if the supplier’s invoice for {bill} has these goods. Read the question about {bill} above first.',
     'close.withoutNote.ask':
@@ -10066,6 +10073,22 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.eachLine.title':
+      'Returns at the till that may have been recorded twice: {count}',
+    'close.eachLine.posted':
+      '{name} of {date}, a return of {sale}: {goods}. The return came to {total}.',
+    'close.eachLine.open':
+      '{name} of {date}, a return of {sale}: {goods}. The return came to {total}. Till session {session} isn’t posted yet.',
+    'close.eachLine.goods':
+      '{item}, {typed} typed and {recorded} recorded',
+    'close.eachLine.compare':
+      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item. How much did the customer really bring? If the recorded quantity is right, for example because all of both lines came back, or somebody typed half on purpose, there’s nothing to do.',
+    'close.eachLine.next':
+      'Was it too much? Then sales and the tax on them are too low by the extra goods, and the stock is too high. If too much money was paid out, the drawer was short by it.',
+    'close.eachLine.nextOpen':
+      'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The first session then shows too little cash and the next one too much: together that is only what was paid too much. The session is approved already: post it, and do as for a posted one.',
+    'close.eachLine.nextPosted':
+      'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already correct it yourself, for example by selling the extra goods again? Tell your accountant what you entered, so that it isn’t corrected twice.',
     'close.paidTwice.title':
       'Invoices that may have been paid twice: {count}',
     'close.paidTwice.all':
@@ -14497,7 +14520,6 @@ export default language({
     'till.return.tooMany':
       'A quantity is more than can be returned, or isn’t a number.',
     'till.return.refundBy': 'Refund by',
-    'till.return.send': 'Record the return',
     'till.return.byPacioli':
       'Pacioli works out the refund from the original sale’s rates, discounts and taxes.',
     'till.notRecorded.noAnswer.title': 'Not confirmed: no connection to Pacioli',
@@ -14679,6 +14701,16 @@ export default language({
       '{invoice} was paid partly or wholly with loyalty points. Pacioli works out what to pay back and how many points the customer gets back: check them before you hand anything over.',
     'till.return.check':
       'Check what to pay back',
+    'till.return.figuresMoney': 'Pay back {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Pay back nothing.',
+    'till.return.comesBack': 'Comes back: {goods}.',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'line {line}',
+    'till.return.whereBatch': 'batch {batch}',
+    'till.return.batch': 'Batch {batch}',
+    'till.return.line': 'Line {line}',
+    'till.return.offPercent': '{percent}% off',
+    'till.return.offAmount': '{amount} off each',
     'till.return.figures':
       'Pay back {amount} ({method}), and give back {points}.',
     'till.return.figuresNothing':
@@ -14889,6 +14921,10 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Pay nothing back yet, and call the owner: nothing was recorded. The sale doesn’t say which batch or which serial numbers of this item come back. All that is left of the item can come back in one return here. A part of it can’t: the accountant records that return, with the batch or the serial numbers.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'This item is on more than one line of the sale, and the page didn’t say which one comes back. Nothing was recorded: pay nothing back yet. Load the page again, then enter the return.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Pay nothing back yet, and call the owner: nothing was recorded. The prices on this sale were changed after it was paid, so the return would give back a wrong amount. The owner puts them back on the page Changed invoices. Then make the return again.',
     'till.refusal.returnLinesStay':

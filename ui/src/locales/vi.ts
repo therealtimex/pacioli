@@ -754,6 +754,10 @@ export default language({
     'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.evensOut':
+      'Tổng bằng 0, nhưng giá trị của từng mặt hàng này đều sai. Kế toán đã điều chỉnh rồi? Pacioli không nhận biết được ở đây: đừng điều chỉnh lần nữa.',
+    'rnb.corrected':
+      'Đã điều chỉnh bằng {documents}: tổng cộng {amount}. Hiện còn 0.',
     'rnb.discountsNotCleared':
       "Chiết khấu còn nằm ở đây, từ các hóa đơn ghi sổ trước khi Pacioli trừ chiết khấu vào giá trị hàng (bản xem trước: VN-Q12 chưa được xác nhận):",
     'rnb.discountNotCleared':
@@ -9810,6 +9814,9 @@ export default language({
       '{back} ({party}): {goods}. Nhà cung cấp còn nợ bạn {amount} cho số hàng này, và sổ sách chưa thể hiện.',
     'close.withoutNote.laterNote':
       'Chứng từ {note} ngày {date}, sau kỳ này, là cho số hàng này: đừng nhập lại.',
+    'close.withoutNote.about': 'khoảng {amount}',
+    'close.withoutNote.average':
+      'Hóa đơn có số hàng này với nhiều đơn giá hoặc chiết khấu khác nhau, nên số tiền này là mức bình quân. Hãy căn cứ vào chứng từ giảm công nợ của nhà cung cấp. Khi chưa có chứng từ đó, hãy lấy đơn giá trên dòng hóa đơn của số hàng đã trả, cộng thuế GTGT của dòng đó. Không chắc là dòng nào? Hãy hỏi nhà cung cấp.',
     'close.withoutNote.ifOn':
       '{item}: điều này chỉ đúng nếu hóa đơn của nhà cung cấp cho {bill} có số hàng đó. Hãy đọc câu hỏi về {bill} ở trên trước.',
     'close.withoutNote.ask':
@@ -9856,6 +9863,22 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.eachLine.title':
+      'Hàng trả lại tại quầy có thể đã bị ghi hai lần: {count}',
+    'close.eachLine.posted':
+      '{name} ngày {date}, trả lại hàng của {sale}: {goods}. Phiếu trả hàng có tổng {total}.',
+    'close.eachLine.open':
+      '{name} ngày {date}, trả lại hàng của {sale}: {goods}. Phiếu trả hàng có tổng {total}. Ca {session} chưa ghi sổ.',
+    'close.eachLine.goods':
+      '{item}, đã gõ {typed}, ghi nhận {recorded}',
+    'close.eachLine.compare':
+      'Trước khi mỗi dòng của lượt bán có ô riêng, quầy ghi nhận số lượng đã gõ cho mọi dòng của cùng một mặt hàng. Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì khách trả lại hết hàng của cả hai dòng, hoặc ai đó đã chủ ý gõ một nửa, thì không phải làm gì.',
+    'close.eachLine.next':
+      'Đã ghi nhận quá nhiều? Vậy doanh thu và thuế của doanh thu đó đang thiếu phần hàng ghi thừa, còn tồn kho thì thừa. Nếu đã trả khách quá nhiều tiền, ngăn kéo tiền thiếu đúng số đó.',
+    'close.eachLine.nextOpen':
+      'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Khi đó ca đầu thiếu tiền và ca sau thừa tiền: cộng lại chỉ còn đúng số tiền đã trả thừa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
+    'close.eachLine.nextPosted':
+      'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã tự sửa sổ, chẳng hạn bán lại phần hàng thừa? Hãy báo kế toán bạn đã nhập gì, để không bị sửa hai lần.',
     'close.paidTwice.title':
       'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
     'close.paidTwice.all':
@@ -14227,7 +14250,6 @@ export default language({
     'till.return.tooMany':
       'Có số lượng vượt mức có thể trả lại, hoặc không phải là số.',
     'till.return.refundBy': 'Hoàn tiền bằng',
-    'till.return.send': 'Ghi nhận hàng trả lại',
     'till.return.byPacioli':
       'Pacioli tính số tiền hoàn theo đơn giá, chiết khấu và thuế của lượt bán gốc.',
     'till.notRecorded.noAnswer.title': 'Chưa xác nhận được: không kết nối được Pacioli',
@@ -14405,8 +14427,18 @@ export default language({
       '{invoice} được thanh toán một phần hoặc toàn bộ bằng điểm thưởng. Pacioli tính số tiền trả lại và số điểm hoàn cho khách: hãy kiểm tra trước khi đưa bất cứ thứ gì.',
     'till.return.check':
       'Kiểm tra số tiền trả lại',
+    'till.return.figuresMoney': 'Hoàn cho khách {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Không trả tiền.',
+    'till.return.comesBack': 'Hàng trả lại: {goods}.',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'dòng {line}',
+    'till.return.whereBatch': 'lô {batch}',
+    'till.return.batch': 'Lô {batch}',
+    'till.return.line': 'Dòng {line}',
+    'till.return.offPercent': 'giảm {percent}%',
+    'till.return.offAmount': 'giảm {amount} mỗi đơn vị',
     'till.return.figures':
-      'Trả lại {amount} ({method}), và hoàn {points}.',
+      'Hoàn cho khách {amount} ({method}), và hoàn {points}.',
     'till.return.figuresNothing':
       'Không trả tiền, và hoàn {points}.',
     'till.return.figuresCredited':
@@ -14615,6 +14647,10 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Lượt bán không cho biết lô nào hoặc số sê-ri nào của mặt hàng này được trả lại. Có thể trả lại toàn bộ phần còn lại của mặt hàng trong một phiếu trả tại quầy này. Trả một phần thì không được: kế toán ghi nhận phiếu trả đó, kèm số lô hoặc số sê-ri.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'Mặt hàng này nằm trên nhiều dòng của lượt bán, và trang không cho biết dòng nào được trả lại. Chưa ghi nhận gì: khoan hoàn tiền. Hãy tải lại trang, rồi nhập hàng trả lại.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Giá trên giao dịch này đã bị thay đổi sau khi khách trả tiền, nên phiếu trả sẽ hoàn sai số tiền. Chủ cửa hàng khôi phục giá trên trang Hóa đơn bị thay đổi. Sau đó hãy lập lại phiếu trả.',
     'till.refusal.returnLinesStay':

@@ -9,7 +9,7 @@ import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   text: string;
-  /** The documents the sentence may name; a request: AgentApproval. */
+  /** The documents the sentence may name; a request: AgentApproval; TillSession. */
   documents: { schemaName: string; name: string }[];
 }>();
 const parts = computed(() => {
@@ -43,6 +43,8 @@ const parts = computed(() => {
         :to="
           p.schemaName === 'AgentApproval'
             ? { name: 'detail', params: { id: p.text } }
+            : p.schemaName === 'TillSession'
+            ? { name: 'till-session', params: { name: p.text } }
             : {
                 name: 'document',
                 params: { schemaName: p.schemaName, name: p.text },

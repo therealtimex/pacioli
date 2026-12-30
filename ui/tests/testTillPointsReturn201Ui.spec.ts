@@ -25,6 +25,7 @@ const SOURCE: ReturnSource = {
   pointsSale: true,
   lines: [
     {
+      line: 1,
       item: 'Cup',
       itemName: 'Cup',
       unit: null,
@@ -116,7 +117,7 @@ test('issue 201: a sale paid with points: the figures are asked first, nothing i
       [
         {
           returnAgainst: 'SINV-1002',
-          lines: [{ item: 'Cup', quantity: '1' }],
+          lines: [{ item: 'Cup', line: 1, quantity: '1' }],
           refundMethod: 'Cash',
         },
       ],
@@ -161,7 +162,7 @@ for (const changed of [false, true])
         [
           {
             returnAgainst: 'SINV-1002',
-            lines: [{ item: 'Cup', quantity: '1' }],
+            lines: [{ item: 'Cup', line: 1, quantity: '1' }],
             refundMethod: 'Cash',
             expected: FIGURES,
           },

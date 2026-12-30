@@ -1,0 +1,4 @@
+### Fixed
+
+- **Goods sent back to a supplier: Month end names what the supplier owes by the bill's own line for them** (Refs #459). If the bill had the same item at several prices, the page and your agent could show an average. If the bill had another price than the goods receipt, your agent also read an amount at the goods receipt's price. Pacioli posted nothing by either. Now both go by the bill's price for them; if it has several, by the line at the price that the goods came at. Where the bill has several prices, and none or too few units at that one, the page says that the amount is an average: go by the supplier's credit note, or, until it is there, by the bill's line for these goods.
+  - **Did you or your agent enter a debit note by such an amount? Compare it with the supplier's credit note.**

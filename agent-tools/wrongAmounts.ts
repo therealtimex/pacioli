@@ -1101,7 +1101,7 @@ export async function wrongAmountList(
         });
       } else if (f.cant === 'price') {
         const sum = open
-          .filter((r) => f.receipts.includes(r.receipt))
+          .filter((r) => r.receipts.some((name) => f.receipts.includes(name)))
           .reduce((a, r) => a.add(r.open), fyo.pesa(0));
         // Issue 371: "0 is open" says nothing.
         if (sum.isZero()) {

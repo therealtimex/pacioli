@@ -248,12 +248,10 @@ async function priceOfRest(bill: Invoice, item: string): Promise<Money | null> {
   return prices.size === 1 ? [...prices.values()][0] : null;
 }
 
-/** On a debit note's draft: more on it than went back after its bill. */
-export async function noteWords(
-  note: Doc,
-  /** Goods that another question on it is about (goodsBackAsks.ts). */
-  named: NamedBack[] = []
-): Promise<{ bill: string; receipt: string; words: HouseholdWords[] } | null> {
+/** Of a debit note's draft: goods with more on it than went back after its bill. */
+async function wentBefore(
+  note: Doc
+): Promise<{ bill: Invoice; its: OnBill[] } | null> {
   const { fyo, schemaName, returnAgainst } = note;
   if (schemaName !== PurchaseInvoice || !returnAgainst) return null;
   if (note.submitted || note.cancelled) return null;
@@ -281,8 +279,7 @@ export async function noteWords(
       : [];
     return rows.reduce((a, r) => a + Math.abs(r.quantity), 0);
   };
-  const asked = await namedBefore(bill, named);
-  const words: HouseholdWords[] = [];
+  const out: OnBill[] = [];
   for (const item of new Set(its.map((x) => x.item))) {
     const mine = ((note.items as Doc[] | undefined) ?? [])
       .filter((l) => l.item === item)
@@ -296,18 +293,46 @@ export async function noteWords(
     const had = await unitsIn(PurchaseInvoice, { returnAgainst: name }, item);
     const before = (await wentBackBefore(bill)).filter((x) => x.item === item);
     // Those that went back after the bill are what it is for, first.
-    if (!(mine > Math.max(0, back - sum(before) - had))) continue;
-    for (const x of all) {
-      if (x.leftOff)
-        words.push(fillReturnWords(NOTE_TOLD, varsOf(x, x.leftOff, name)));
-      const open = round(
-        x.untold - (asked.get(`${item}\u0000${x.batch}`) ?? 0)
-      );
-      if (open > 0)
-        words.push(fillReturnWords(NOTE_ASK, varsOf(x, open, name)));
-    }
+    if (mine > Math.max(0, back - sum(before) - had)) out.push(...all);
   }
-  return words.length ? { bill: name, receipt: its[0].receipt, words } : null;
+  return out.length ? { bill, its: out } : null;
+}
+
+const goodsOf = (x: OnBill) => `${x.item}\u0000${x.batch}`;
+
+export interface OffBill {
+  bill: string;
+  /** By item and batch. */
+  goods: Set<string>;
+}
+
+/** The goods of which a debit note's page says that its bill hasn't got them. */
+export async function offItsBill(note: Doc): Promise<OffBill | null> {
+  const of = await wentBefore(note);
+  const goods = new Set(of?.its.filter((x) => x.leftOff).map(goodsOf));
+  return of && goods.size ? { bill: of.bill.name!, goods } : null;
+}
+
+/** On a debit note's draft, about goods that went back before its bill. */
+export async function noteWords(
+  note: Doc,
+  /** Goods that another question on it is about (goodsBackAsks.ts). */
+  named: NamedBack[] = []
+): Promise<{ bill: string; receipt: string; words: HouseholdWords[] } | null> {
+  const of = await wentBefore(note);
+  if (!of) return null;
+  const name = of.bill.name!;
+  const asked = await namedBefore(of.bill, named);
+  const words: HouseholdWords[] = [];
+  for (const x of of.its) {
+    if (x.leftOff)
+      words.push(fillReturnWords(NOTE_TOLD, varsOf(x, x.leftOff, name)));
+    const open = round(x.untold - (asked.get(goodsOf(x)) ?? 0));
+    if (open > 0) words.push(fillReturnWords(NOTE_ASK, varsOf(x, open, name)));
+  }
+  return words.length
+    ? { bill: name, receipt: of.its[0].receipt, words }
+    : null;
 }
 
 /** Of `named`, by item and batch: the units that went back before `bill`. */

@@ -35,10 +35,7 @@ export interface AskedToBill {
   decidedAt: string | null;
   /** What it posted when it was asked for. */
   posting?: PostingLine[] | null;
-  /**
-   * Asked by the gate, while the document posts, and once what it posts was
-   * found to be the same.
-   */
+  /** Asked by the gate, once what it posts was found to be the same. */
   isPosting?: true;
 }
 
@@ -55,10 +52,8 @@ export async function goodsBackSinceStop(
     filters: { name, cancelled: false },
   })) as { backReference: string | null; submitted: unknown }[];
   const receipt = row?.backReference;
-  if (!receipt) return null;
-  // While it posts it is marked as posted already, and has no ledger rows yet.
-  if (row.submitted)
-    if (!asked.isPosting || (await postedAt(fyo, [name])).size) return null;
+  // The gate asks before the bill is stored as posted, so it is a draft then.
+  if (!receipt || row.submitted) return null;
   const posted = { submitted: true, cancelled: false };
   const namesOf = async (type: string, filters: Record<string, string>) =>
     (

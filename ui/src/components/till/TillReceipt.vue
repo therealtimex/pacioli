@@ -123,7 +123,15 @@ const sessionParts = computed(() => {
       <tbody>
         <template v-for="(l, i) in r.lines" :key="i">
           <tr>
-            <td colspan="2" class="pt-1">{{ l.itemName }}</td>
+            <td colspan="2" class="pt-1">
+              {{ l.itemName }}
+              <span
+                v-if="l.batch"
+                class="block break-words text-text-muted"
+                data-test="till-receipt-batch"
+                >{{ t('till.return.batch', { batch: l.batch }) }}</span
+              >
+            </td>
           </tr>
           <!-- Issue 120 sweep-3a (Product/UX S4): both cells top-aligned, so
                the amount stays on the "qty × price" line when the mark

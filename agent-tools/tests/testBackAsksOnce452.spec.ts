@@ -84,7 +84,7 @@ for (const method of METHODS)
       const is = (what: Case['is']) => c.is === what;
       t.equal(/A bill was for them/.test(words), is('452'), 'issue 452');
       t.equal(/and no bill was for them/.test(words), is('379'), 'issue 379');
-      t.equal(/goods that no bill was for/.test(words), is('both'), 'both');
+      t.equal(/no bill was for others/.test(words), is('both'), 'both');
       t.deepEqual(
         goodsBack?.billed,
         is('452') ? [names.slice(-1)[0]] : undefined
@@ -93,7 +93,7 @@ for (const method of METHODS)
         const [back] = names;
         t.equal(
           words,
-          `${back} has goods that a bill was for and goods that no bill was for, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and ${back}.`
+          `Of the goods on ${back}, a bill was for some and no bill was for others, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and ${back}.`
         );
         t.notOk(/can approve/.test(words + above), 'nothing says that it can');
         t.match(above, /Don’t approve this yet: ask your accountant\./);

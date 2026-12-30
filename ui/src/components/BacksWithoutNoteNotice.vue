@@ -4,6 +4,7 @@
  * after their bill, with no debit note yet (models/inventory/waitingNotes.ts).
  * The amount is with VAT: what the supplier owes. It stops nothing.
  * Issue 425: of goods that a bill may not have, it says so (`ifOn`).
+ * Issue 459: an average is "about" that amount (`isAverage`).
  */
 import { amt, day } from '../lib/format';
 import type { BacksWithoutNote } from '../lib/periodClose';
@@ -13,6 +14,10 @@ import Notice from './ui/Notice.vue';
 
 const props = defineProps<{ list: BacksWithoutNote; currency: string }>();
 type Row = BacksWithoutNote['documents'][number];
+const amount = (x: Row) => {
+  const owed = amt(x.owed, props.currency);
+  return x.isAverage ? t('close.withoutNote.about', { amount: owed }) : owed;
+};
 const line = (x: Row) =>
   t(`close.withoutNote.${x.isPaid ? 'paid' : x.open ? 'part' : 'unpaid'}`, {
     back: x.name,
@@ -22,7 +27,7 @@ const line = (x: Row) =>
         t('close.waiting.goods', { units: String(g.units), item: g.item })
       )
       .join(', '),
-    amount: amt(x.owed, props.currency),
+    amount: amount(x),
     ...(x.open ? { open: amt(x.open, props.currency) } : {}),
   });
 const links = (x: Row) => [
@@ -44,6 +49,9 @@ const links = (x: Row) => [
     <ul class="mt-2 list-disc space-y-1 pl-5">
       <li v-for="x in list.documents" :key="x.name">
         <LinkedText :text="line(x)" :documents="links(x)" />
+        <p v-if="x.isAverage" class="mt-1">
+          {{ t('close.withoutNote.average') }}
+        </p>
         <p v-for="n in x.ifOn ?? []" :key="n.bill + n.item" class="mt-1">
           <LinkedText
             :text="t('close.withoutNote.ifOn', n)"

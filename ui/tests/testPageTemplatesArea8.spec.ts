@@ -270,7 +270,11 @@ const serialView = (consistent: boolean) => ({
 });
 const receipt = (i: number) => ({
   receipt: `PR-SYN-${String(i + 1).padStart(4, '0')}`,
+  receipts: [`PR-SYN-${String(i + 1).padStart(4, '0')}`],
+  corrected: '0.00',
+  correctedBy: [],
   date: '2026-06-01',
+  lastDate: '2026-06-01',
   party: 'Synthetic Supplier',
   invoices: [],
   received: '10.00',
@@ -554,6 +558,63 @@ test('task ga7: Stock trace: before a lookup, the empty state asks and the bar i
       'attention',
       'a serial that disagrees: an attention in its card'
     );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('issues 459 and 460: Received not billed: goods receipts of one bill are one row; one that is corrected names by what; two items that even out are said', async (t) => {
+  signIn();
+  const [a, b, c] = [3, 4, 5].map((i) => receipt(i));
+  const difference = (item: string, by: string) => ({
+    ...{ item, invoice: 'PINV-SYN-9', quantity: 5, receiptRate: '8.00' },
+    ...{ invoiceRate: '9.00', difference: by },
+  });
+  const v = {
+    ...rnbView(0, '10.00', true),
+    receipts: [
+      {
+        ...{ ...a, receipts: [a.receipt, 'PR-SYN-0099'] },
+        ...{ date: '2026-05-04', lastDate: '2026-06-20' },
+      },
+      {
+        ...{ ...b, received: '10.00', billed: '12.00', open: '0.00' },
+        corrected: '2.00',
+        correctedBy: [
+          { referenceType: 'JournalEntry', referenceName: 'JV-SYN-7' },
+        ],
+      },
+      {
+        ...{ ...c, billed: '10.00', open: '0.00' },
+        priceDifferences: [difference('A', '5.00'), difference('B', '-5.00')],
+      },
+    ],
+  };
+  const s = stubApi((x) =>
+    x === 'received-not-billed' ? { receivedNotBilled: v } : {}
+  );
+  const m = await mountPage(path.join(pages, 'ReceivedNotBilled.vue'), {
+    route: '/stock/received-not-billed?asOf=2026-06-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => m.byTest('rnb-receipt').length > 0);
+    const rows = m.byTest('rnb-receipt').map(flat);
+    t.equal(rows.length, 3);
+    t.ok(rows[0].includes(`${a.receipt}, PR-SYN-0099`), rows[0]);
+    t.ok(rows[0].includes('2026-05-04 – 2026-06-20'), 'from the first day on');
+    t.notOk(rows[1].includes('–'), 'one goods receipt, one day');
+    t.ok(
+      flat(m.one('pager-count')).includes(
+        en('rnb.receiptCount.other', { count: 4 })
+      ),
+      'four goods receipts in three rows'
+    );
+    const by = m.byTest('rnb-corrected').map(flat);
+    t.equal(by.length, 1);
+    t.ok(/Corrected by JV-SYN-7: \D*2\.00 in all/.test(by[0]), by[0]);
+    t.equal(m.byTest('rnb-price-difference').length, 2);
+    t.deepEqual(m.byTest('rnb-evens-out').map(flat), [en('rnb.evensOut')]);
   } finally {
     m.unmount();
   }

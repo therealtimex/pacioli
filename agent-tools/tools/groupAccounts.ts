@@ -73,7 +73,7 @@ export const getReceivedNotBilledTool: ReadTool = {
   name: 'get_received_not_billed',
   kind: 'read',
   description:
-    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed), and `priceDifferences` (items its invoice billed at another rate: receiptRate, invoiceRate, quantity, difference), and `discountsNotCleared` (Vietnam, issue 221: linked invoices posted before Pacioli took a discount before tax off the goods' cost, whose discount is still on the account; `draft` names a correction not posted yet, and `stale` is true when it can't post as it stands (the goods moved since it was drafted: discard it and draft it again); draft_receipt_discount_correction clears one, a preview with VN-Q12 open; a posted correction counts as billed for its receipt). `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
+    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed + corrected), and `priceDifferences` (the units billed at another rate than they came at, by item: receiptRate, invoiceRate, quantity, difference; at `open` 0 each of those items still has a wrong value), and `discountsNotCleared` (Vietnam, issue 221: linked invoices posted before Pacioli took a discount before tax off the goods' cost, whose discount is still on the account; `draft` names a correction not posted yet, and `stale` is true when it can't post as it stands (the goods moved since it was drafted: discard it and draft it again); draft_receipt_discount_correction clears one, a preview with VN-Q12 open; a posted correction counts as billed for its receipt). Goods receipts whose bills belong together are one entry: `receipt` is the oldest, `receipts` names them all, from `date` to `lastDate`. `correctedBy` names the posted entries that brought it to exactly 0, `corrected` their amount: don't correct it again. An entry is known by the goods receipt's number, so give a journal entry that corrects one its number as referenceNumber. Before you correct one, look in `unattributed` for entries that name its goods receipt: they may be part of the correction already, and then only the rest is left. A correction without the number, only by stock movements, or of two items that even out isn't seen: ask whether it is done. `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
   input: rnbInput,
   async run(ctx, input: InferShape<typeof rnbInput.shape>) {
     const r = await receivedNotBilled(ctx.fyo, input.asOf);
@@ -83,11 +83,15 @@ export const getReceivedNotBilledTool: ReadTool = {
       account: r.account,
       receipts: r.receipts.map((x) => ({
         receipt: x.receipt,
+        receipts: x.receipts,
         date: x.date,
+        lastDate: x.lastDate,
         party: x.party,
         invoices: x.invoices,
         received: m(x.received),
         billed: m(x.billed),
+        corrected: m(x.corrected),
+        correctedBy: x.correctedBy,
         open: m(x.open),
         priceDifferences: x.priceDifferences.map((p) => ({
           item: p.item,
