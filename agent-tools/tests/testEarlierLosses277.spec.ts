@@ -117,7 +117,7 @@ test('a loss in the five years before, and not one from longer ago', async (t) =
       'Did the return of a year after the loss show a profit, and take off less than it could? That part belongs to that year, not to this return. Ask your accountant about correcting that year’s return before you file this one.',
       IF_EXEMPT,
     ],
-    'the last: nothing booked in 2025, so the year may be exempt'
+    'the last: a company can be exempt in its first three years'
   );
   for (const lang of ['en', 'vi', 'pl']) {
     const lines = found.rules.map((w: Any) => w[lang]);
@@ -183,11 +183,11 @@ test('a larger profit since: no balance, and the years are named', async (t) => 
   );
 });
 
-test('no word of an exempt year when the year before is above the limit', async (t) => {
+test('an exempt year is spoken of also when the year before is above the limit', async (t) => {
   await post([await pair('2025-06-10', BANK, '5113-05', '2000000000')]);
   const { found } = await said(2026);
-  t.equal(found.rules.length, 3);
-  t.notOk(found.message.includes(IF_EXEMPT), found.message);
+  t.equal(found.rules.length, 4);
+  t.ok(found.message.endsWith(IF_EXEMPT), found.message);
 });
 
 test('a loss this year: nothing to take off', async (t) => {

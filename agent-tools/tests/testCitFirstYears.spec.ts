@@ -224,6 +224,38 @@ test('first three years: a cooperative is not a company', async (t) => {
   t.end();
 });
 
+test('first three years: what an exempt year means for a loss', async (t) => {
+  for (const [organizationType, before, isSaid] of [
+    [null, 2_000_000_000, true],
+    // Not asked about its first years: only with the warning on last year.
+    ['cooperative', 2_000_000_000, false],
+    ['cooperative', 500_000_000, true],
+  ] as const) {
+    const fyo = await newCompany(
+      organizationType
+        ? { organizationType }
+        : { chartOfAccounts: VN_CHART, currency: 'VND' }
+    );
+    const bank = await bankOf(fyo);
+    await je(fyo, '2025-02-10', [
+      [bank, before, 0],
+      ['5113', 0, before],
+    ]);
+    await je(fyo, '2026-02-10', [
+      ['6422', 5_000_000, 0],
+      [bank, 0, 5_000_000],
+    ]);
+    const ret = await read(fyo, 'get_cit_return', { year: 2026 });
+    const loss = ret.issues.find((i: Any) => i.code === 'CIT_LOSS_YEAR');
+    t.equal(
+      loss?.message.includes('If this year is exempt from the tax'),
+      isSaid,
+      `${organizationType ?? 'company'}, ${before} the year before`
+    );
+  }
+  t.end();
+});
+
 test('first three years: the page says what the agent is told', (t) => {
   const plain = (s: string) => s.replace(/’/g, "'");
   const en = plain(
