@@ -52,7 +52,7 @@ async function company(type = 'tt133', settings: Any = deducts) {
     const r = await c.write('create_draft_purchase_receipt', {
       party: 'NCC',
       date: '2026-12-01',
-      items: [{ item: name, quantity: 50, rate: '9000', location: c.location }],
+      items: [{ item: name, quantity: 60, rate: '9000', location: c.location }],
     });
     await c.post('PurchaseReceipt', r.name);
   };
