@@ -22,6 +22,7 @@ import { assertStoredLinesUnique } from '../lineDimensions';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
+import { assertNotDeclaredStated } from '../fuelVat';
 import { withDbTransaction } from 'models/dbTransaction';
 import { saleDay } from 'models/regionalModels/vn/deliveryDay';
 import {
@@ -429,7 +430,7 @@ export const convertQuoteToInvoice: WriteTool = {
         const quote = await loadDoc(fyo, SALES_QUOTE, input.quote, 'quote');
         return {
           result: {
-            ...(await convertResult(fyo, doc, quote)),
+            ...(await convertResult(fyo, doc, quote, input.deliveredOn)),
             ...(await deliveredOnSaid(doc, input.deliveredOn)),
           },
           reference: call.reference,
@@ -546,13 +547,14 @@ export const convertQuoteToInvoice: WriteTool = {
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items);
       await assertSaleInCut(stored, { field: () => 'lineTaxes', deliveredOn });
+      await assertNotDeclaredStated(stored, input.lineTaxes, deliveredOn);
       return stored;
     });
     const name = saved.name as string;
 
     return {
       result: {
-        ...(await convertResult(fyo, saved, quote)),
+        ...(await convertResult(fyo, saved, quote, deliveredOn)),
         ...(await deliveredOnSaid(saved, deliveredOn)),
       },
       reference: { schemaName: SALES_INVOICE, name },
@@ -560,7 +562,12 @@ export const convertQuoteToInvoice: WriteTool = {
   },
 };
 
-async function convertResult(fyo: Fyo, invoice: Doc, quote: Doc) {
+async function convertResult(
+  fyo: Fyo,
+  invoice: Doc,
+  quote: Doc,
+  deliveredOn?: string
+) {
   const totalsDiffer: { field: string; quote: string; invoice: string }[] = [];
   for (const field of ['netTotal', 'grandTotal']) {
     // The quote's total as it is shown: at the minor unit.
@@ -571,7 +578,7 @@ async function convertResult(fyo: Fyo, invoice: Doc, quote: Doc) {
     }
   }
   return {
-    invoice: await serializeInvoice(fyo, invoice),
+    invoice: await serializeInvoice(fyo, invoice, deliveredOn),
     quote: {
       name: quote.name as string,
       netTotal: quoteMoney(fyo, quote.netTotal),

@@ -31,6 +31,7 @@ import { refundedAmong } from './refunds';
 import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { taxExemptionField } from './taxExemption';
+import { vatNotDeclaredField } from './fuelVat';
 import { vatCutField } from './vatCut';
 import { billedAgainField } from './billedAgainNote';
 import { billedTwiceField } from './billedTwice';
@@ -282,7 +283,12 @@ export function docCoupons(doc: Doc) {
   return coupons.length ? { coupons } : {};
 }
 
-export async function serializeInvoice(fyo: Fyo, doc: Doc) {
+export async function serializeInvoice(
+  fyo: Fyo,
+  doc: Doc,
+  /** The day of delivery stated in the call that is being answered. */
+  deliveredOn?: string
+) {
   const items = ((doc.items as Doc[]) ?? []).map((row) => ({
     item: row.item as string,
     description: (row.description as string) ?? null,
@@ -412,6 +418,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     grandTotal: moneyToString(doc.grandTotal),
     // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
     ...(await vatCutField(doc)),
+    // Issue 462: maybe fuel, on a sale from 1 January 2027 (Vietnam).
+    ...(await vatNotDeclaredField(doc, deliveredOn)),
     // Issue 407: a US sale to a customer exempt from sales tax.
     ...(await taxExemptionField(doc)),
     // Issue 287: VAT a company can't deduct is in the bill's cost.

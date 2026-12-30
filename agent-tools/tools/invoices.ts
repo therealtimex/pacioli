@@ -1972,7 +1972,11 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           const doc = await loadDoc(fyo, schemaName, call.reference.name, 'idempotencyKey');
           return {
             result: {
-              ...(await serializeInvoice(fyo, doc)),
+              ...(await serializeInvoice(
+                fyo,
+                doc,
+                input.deliveredOn as string | undefined
+              )),
               ...(await deliveredOnSaid(
                 doc,
                 input.deliveredOn as string | undefined
@@ -2050,7 +2054,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
 
       return {
         result: {
-          ...(await serializeInvoice(fyo, saved)),
+          ...(await serializeInvoice(fyo, saved, content.deliveredOn)),
           ...(await deliveredOnSaid(saved, content.deliveredOn)),
           ...(await fixedAssetLinesField(saved)),
           ...(await prepaidLinesField(saved)),
@@ -2647,7 +2651,7 @@ export const updateDraftInvoice: WriteTool = {
     return {
       result: {
         ...deliveredOnRemoved(
-          await serializeInvoice(fyo, saved),
+          await serializeInvoice(fyo, saved, content.deliveredOn),
           daysBefore,
           saved,
           content.deliveredOn

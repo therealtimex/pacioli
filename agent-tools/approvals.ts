@@ -174,6 +174,7 @@ import {
   assertVatSideRequestable,
   vatWrongSideOf,
 } from './vatSide';
+import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
@@ -2034,6 +2035,8 @@ export async function describeApproval(
   // Issue 258: 8 % lines dated after that rate ended (display only: neither
   // hashed nor signed, and approving stays possible).
   let vatCut: VatCutNote | null = null;
+  // Issue 462: a sale's line that may be fuel (display only too).
+  let vatNotDeclared: VatNotDeclaredNote | null = null;
   let vatNotDeducted: VatNotDeductedNote | null = null;
   // Issue 321: a sale's VAT where VAT is paid on revenue (display only too).
   let vatOnDirectSale: VatOnDirectSaleNote | null = null;
@@ -2206,6 +2209,8 @@ export async function describeApproval(
       (a.status === 'pending' || a.status === 'approved');
     if (open || openConfirm) vatWrongSide = await vatWrongSideOf(doc);
     if (open && a.action === 'submit') vatCut = await vatCutNote(doc);
+    if (open && a.action === 'submit')
+      vatNotDeclared = await vatNotDeclaredNote(doc);
     if (open && a.action === 'submit')
       vatNotDeducted = await vatNotDeductedNote(doc);
     if (open && a.action === 'submit')
@@ -2453,6 +2458,7 @@ export async function describeApproval(
       : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
     ...(vatCut ? { vatCut } : {}),
+    ...(vatNotDeclared ? { vatNotDeclared } : {}),
     ...(vatNotDeducted ? { vatNotDeducted } : {}),
     ...(vatOnDirectSale ? { vatOnDirectSale } : {}),
     ...(vatInCost ? { vatInCost } : {}),

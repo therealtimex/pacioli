@@ -75,6 +75,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { assertNotDeclaredStated, vatNotDeclaredField } from '../fuelVat';
 import { lastRefusalOf } from '../postingGate';
 import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
@@ -1061,6 +1062,11 @@ async function madeResult(
           ...(await vatCutField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
+          // Issue 462: maybe fuel, on a sale from 1 January 2027.
+          ...(await vatNotDeclaredField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order'),
+            deliveredOn
+          )),
           // Issue 287: VAT a company can't deduct is in the bill's cost.
           ...(await vatInCostField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
@@ -1274,6 +1280,11 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
     await assertSaleInCut(
       await loadDoc(fyo, made.schemaName, made.name, 'order'),
       { field: () => 'lineTaxes', deliveredOn }
+    );
+    await assertNotDeclaredStated(
+      await loadDoc(fyo, made.schemaName, made.name, 'order'),
+      lineTaxes,
+      deliveredOn
     );
     return made;
   },

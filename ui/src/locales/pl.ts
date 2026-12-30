@@ -1576,6 +1576,10 @@ export default language({
       'VAT doliczony do sprzedaży',
     'flag.vatInCostLeft':
       'Zostawia kwotę na 3389',
+    'vatNotDeclared.title': 'Czy to paliwo? Sprawdź VAT',
+    'vatNotDeclared.above':
+      'Zanim zatwierdzisz: czy to paliwo? Porównaj dzień dostawy z VAT w tej sprzedaży: {sales}.',
+    'flag.vatNotDeclared': 'Paliwo? Sprawdź VAT',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
     'vatNotDeducted.title':
@@ -2049,9 +2053,9 @@ export default language({
     'fuelVatRow.ended':
       'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklarowało się VAT ({basis}). Od tego czasu znów mają 10%, chyba że nowa uchwała to przedłużyła: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
     'fuelVatRow.next':
-      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone po tym dniu. Pozostałe zostaw bez zmian.',
+      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone po tym dniu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian.',
     'fuelVatRow.nextEnded':
-      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone od tego czasu. Pozostałe zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
+      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone od tego czasu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
     'fuelVatRow.onRevenue':
       'Płacisz VAT jako procent przychodu i nie doliczasz go do sprzedaży, więc nie ustawiaj 10% na to, co sprzedajesz. Kupujesz paliwo? Powiedz agentowi, które z nich to paliwo, i sprawdź, czy każda faktura dostawcy po {date} jest wprowadzona z podanym na niej VAT.',
     'fuelVatRow.unknown':

@@ -38,6 +38,7 @@ import {
   type WriteOffOnto,
   type VatOnDirectSale,
   type VatCutNote,
+  type VatNotDeclared,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { session, t } from '../lib/session';
@@ -110,6 +111,7 @@ import type {
 } from '../../../agent-tools/viewTypes';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import FuelNotice from '../components/FuelNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -148,6 +150,9 @@ const taxChosen = computed(
   () => doc.data.value?.document?.taxChosen as TaxChosen[] | undefined
 );
 /** Issues 258, 264: its lines at 8 %, and at 10 % though they left at 8 %. */
+const vatNotDeclared = computed(
+  () => doc.data.value?.document?.vatNotDeclared as VatNotDeclared | undefined
+);
 const vatCut = computed(
   () => doc.data.value?.document?.vatCut as VatCutNote | undefined
 );
@@ -619,6 +624,11 @@ const printing = printState();
       <!-- Issues 258, 264: 8 % after that rate ended; goods that left at 8 %,
            on lines at 10 %. As on the approval. -->
       <VatCutNotice v-if="state === 'draft' && vatCut" :cut="vatCut" />
+      <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
+      <FuelNotice
+        v-if="state === 'draft' && vatNotDeclared"
+        :notes="[vatNotDeclared]"
+      />
       <VatCutNotice
         v-if="state === 'draft' && vatCutLeft"
         :left="vatCutLeft"

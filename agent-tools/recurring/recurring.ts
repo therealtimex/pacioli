@@ -32,6 +32,7 @@ import {
   validationError,
 } from '../errors';
 import { latestAnswers, periodKey } from '../controls/recurringAnswers';
+import { vatNotDeclaredNote } from '../fuelVat';
 import { loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
 import { accountsToCopy } from '../lineAccount';
@@ -716,6 +717,8 @@ export async function draftPeriod(
       // First: whose it is comes before what is in it.
       await wasAnothersNote(fyo, fresh, period),
       t.documentType === 'JournalEntry' ? null : await vatCutNote(drafted),
+      // Issue 462: maybe fuel, on a sale from 1 January 2027.
+      await vatNotDeclaredNote(drafted),
       // Issue 287: VAT on 133, or a bill that leaves something on 3389 or has
       // VAT that the company owes itself (issue 351).
       await vatNotDeductedNote(drafted),
