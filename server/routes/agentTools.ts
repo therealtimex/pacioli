@@ -41,7 +41,13 @@ const options = {
 
 async function respond(ctx: RouteContext, subpath: string) {
   const out = await handleAgentToolsRequest(
-    { method: ctx.method, subpath, body: ctx.body, headers: ctx.req.headers },
+    {
+      method: ctx.method,
+      subpath,
+      body: ctx.body,
+      headers: ctx.req.headers,
+      remoteAddress: ctx.req.socket.remoteAddress,
+    },
     options
   );
   try {

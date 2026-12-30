@@ -30,7 +30,7 @@ company's agent key on every call: `Authorization: Bearer <token>`
 (`PACIOLI_AGENT_TOOL_TOKEN`). A new company that has one refuses every call
 without it (issue 372); `yarn server` alone makes none. One without "Agents always need their key", as long as it is the only one
 and has no sign-ins, also answers a loopback `Host` (`127.0.0.1`, `localhost`,
-`[::1]`) without it.
+`[::1]`) without it. An agent that reaches Pacioli through a web address or a web server needs its own key (Connect your agent). Agents on the same computer work as before.
 
 Success: `{ "success": true, "tool", "result", "idempotency"? }`
 

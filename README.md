@@ -96,7 +96,7 @@ curl -s http://127.0.0.1:7430/health
 
 If `PACIOLI_DB` does not exist, a new company is created there; otherwise it is opened. The server only listens on `127.0.0.1`. See [`server/README.md`](server/README.md) for all settings.
 
-Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README.md`](agent-tools/README.md)). Postings need an approval, which the Human gives in one of two ways, both with the approver token described in [`agent-tools/APPROVALS.md`](agent-tools/APPROVALS.md):
+Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README.md`](agent-tools/README.md)). An agent that reaches Pacioli through a web address or a web server needs its own key (Connect your agent). Agents on the same computer work as before. Postings need an approval, which the Human gives in one of two ways, both with the approver token described in [`agent-tools/APPROVALS.md`](agent-tools/APPROVALS.md):
 
 - **In the browser:** build the approval UI once with `yarn ui:build`, then open `http://127.0.0.1:7430/`. Sign in with the approver token, read what each batch or document will post, and approve or reject it with a reason.
 - **On the command line:** `yarn approvals list|show|approve|reject`.

@@ -16,10 +16,13 @@
  * Access: loopback Host only, unless PACIOLI_AGENT_TOOL_TOKEN is set, in which
  * case a matching `Authorization: Bearer <token>` is also accepted. On
  * loopback the token is needed too once the company has sign-ins, or the
- * owner has set that agents always need their key (issue 363).
+ * owner has set that agents always need their key (issue 363). A request
+ * that came through a web server isn't taken for this machine's, whatever
+ * its Host says (utils/throughWebServer.ts).
  */
 import { IncomingMessage, ServerResponse } from 'http';
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
+import { fromThisComputer, throughWebServer } from 'utils/throughWebServer';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { agentKeyAlways } from './agentKeyAlways';
@@ -88,7 +91,8 @@ type KeyNeeded = false | 'cashiers' | 'persons' | 'always';
 function authorize(
   headers: IncomingMessage['headers'],
   token?: string,
-  needed: KeyNeeded = false
+  needed: KeyNeeded = false,
+  remoteAddress?: string
 ): AgentToolError | null {
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
@@ -135,7 +139,11 @@ function authorize(
     );
   }
 
-  if (isLoopbackHost(headers)) {
+  if (
+    isLoopbackHost(headers) &&
+    !throughWebServer(headers) &&
+    fromThisComputer(remoteAddress)
+  ) {
     // #65 (lead r77): a till's browser runs on this machine, so once the
     // company has a live cashier, loopback is no longer only the agent:
     // the agent tools then need the agent's own token here too. #68 (lead
@@ -180,6 +188,11 @@ function authorize(
     return null;
   }
 
+  if (isLoopbackHost(headers))
+    return new AgentToolError(
+      'UNAUTHORIZED',
+      "This call came through a web server in front of Pacioli, so the agent tools need the agent's own token (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli."
+    );
   return new AgentToolError('UNAUTHORIZED', 'Missing or invalid bearer token');
 }
 
@@ -212,6 +225,8 @@ export interface AgentToolsRequest {
   subpath: string;
   body: unknown;
   headers: IncomingMessage['headers'];
+  /** The socket's far end; none for a call in the same process. */
+  remoteAddress?: string;
 }
 
 export interface AgentToolsResponse {
@@ -270,7 +285,8 @@ export async function handleAgentToolsRequest(
     const denied = authorize(
       request.headers,
       token || undefined,
-      notOpen ? 'cashiers' : await keyNeededAt(fyo)
+      notOpen ? 'cashiers' : await keyNeededAt(fyo),
+      request.remoteAddress
     );
     if (denied) {
       throw (fyo && (await keyReplaced(fyo, request.headers, denied))) ?? denied;
@@ -446,6 +462,7 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
         subpath,
         body,
         headers: req.headers,
+        remoteAddress: req.socket?.remoteAddress,
       },
       options
     );
