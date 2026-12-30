@@ -422,7 +422,7 @@ export async function periodCloseCheck(
   const openingEntries = [
     ...new Set(
       (await bookStartOpeningRowsOn(fyo, args.fromDate)).map(
-        (r) => r.referenceName as string
+        (r) => r.referenceName
       )
     ),
   ].map((name) => ({ name, date: args.fromDate }));

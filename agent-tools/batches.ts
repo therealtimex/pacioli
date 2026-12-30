@@ -1819,7 +1819,9 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: own
           ? `${d.schemaName} ${d.name} belongs to till session ${own}; it is requested with that session's batch`
-          : `${d.schemaName} ${d.name} is not a document of till session ${till?.session}`,
+          : `${d.schemaName} ${
+              d.name
+            } is not a document of till session ${String(till?.session)}`,
       });
     }
   }
@@ -3372,8 +3374,7 @@ export async function requestTillSessionBatch(
     closingEntry: (s.closingEntry as string) || null,
     openedAt: iso(s.openedAt),
     closedAt: iso(s.closedAt),
-    currency:
-      (fyo.singles.SystemSettings?.currency as string | undefined) ?? '',
+    currency: fyo.singles.SystemSettings?.currency ?? '',
     openingCount: await counts('OpeningCash'),
     closingCount: await counts('ClosingCash'),
     // C3: the batches before this one whose posted items are the session's.
