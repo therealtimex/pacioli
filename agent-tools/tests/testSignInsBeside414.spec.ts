@@ -474,6 +474,43 @@ test('414: slots are forgotten by age: a day later, no wait and no slot', (t) =>
   t.end();
 });
 
+test('414: the clock put back by seconds: the waits hold at once', (t) => {
+  for (const back of [5_000, 30_000, 59_000]) {
+    place();
+    const name = code();
+    for (let i = 0; i < 12; i++) countTry(name, false, NOW + back + i);
+    countTry(name, false, NOW);
+    t.equal(
+      waitFor(name, NOW),
+      LONGEST_WAIT,
+      `put back ${back / 1000} s: the next try waits a minute`
+    );
+  }
+  t.end();
+});
+
+test('414: two names of v0.4.90 in one slot: folded with the later time', (t) => {
+  const [recent, older] = [code(), code()];
+  const sameSlot = recent.slice(0, 4) + older.slice(4);
+  const { restart } = place(
+    JSON.stringify({
+      tries: {
+        [recent]: { count: 6, last: NOW, until: NOW + 4000, isKnown: false },
+        [sameSlot]: {
+          ...{ count: 1, last: NOW - 2 * HOUR },
+          ...{ until: 0, isKnown: false },
+        },
+      },
+    })
+  );
+  restart();
+  t.ok(
+    waitFor(recent, NOW + 10) > 0,
+    'seven in the slot, the latest try just now: a wait'
+  );
+  t.end();
+});
+
 test('414: every slot taken: a try is still counted, the file stays bounded', (t) => {
   const slots: Record<string, [number, number]> = {};
   for (let i = 0; i < 65_536; i++) {

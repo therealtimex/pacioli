@@ -114,10 +114,9 @@ function apply(slots: Map<string, Slot>, [slot, at, n]: Line): void {
   // (less a second: the slots' file rounds a time up to one).
   if (n > 0 && at - its.last > FORGOTTEN_AFTER - 1000) its.count = 0;
   its.count += n;
-  // A time further ahead than any wait: the clock was put back. It mustn't
-  // keep every new try from counting until the clock catches up.
-  if (n > 0)
-    its.last = its.last - at > LONGEST_WAIT ? at : Math.max(its.last, at);
+  // A time more than a second ahead (a second: the file rounds up): the clock
+  // was put back. It mustn't keep the waits off until the clock catches up.
+  if (n > 0) its.last = its.last - at > 1000 ? at : Math.max(its.last, at);
   if (its.count < 1) slots.delete(slot);
   else slots.set(slot, its);
 }
@@ -154,8 +153,15 @@ function parsed(
     if (its.isKnown || !slot) out.tries.set(key, its);
     // Written by v0.4.90 or earlier, every name by itself: each goes into
     // its slot now, so the update forgets nobody's tries.
-    if (file.slotsApart !== true && slot && its.count > 0)
-      apply(folded, [slot, its.last, its.count]);
+    // Added as they were, the later time winning: not by apply, whose clock
+    // and age rules are for tries as they come, not for names side by side.
+    if (file.slotsApart !== true && slot && its.count > 0) {
+      const f = folded.get(slot) ?? { count: 0, last: 0 };
+      folded.set(slot, {
+        count: f.count + its.count,
+        last: Math.max(f.last, its.last),
+      });
+    }
   }
   // Nowhere else to keep them (outside a server): beside the rest.
   const kept =
@@ -177,7 +183,10 @@ function parsed(
   // What changed after the slots' file was written: a restart loses no try.
   // By the write it goes on from, not by the clock: a take-back in the same
   // millisecond as the whole write, or after the clock was put back, counts.
-  // A slots' file newer than the journal has it in already.
+  // A slots' file newer than the journal has it in already. One that is
+  // missing or can't be read counts as number 0: every journal is replayed
+  // onto nothing, and up to a day of slot counts is lost. Whoever can do that
+  // can write the company file as well.
   if (
     Array.isArray(file.slotJournal) &&
     numberOr(file.slotJournalOn, 0) >= out.slotsGen
@@ -429,7 +438,10 @@ export function takeTryBack(name: string, now = Date.now()): void {
 /**
  * It was the right one: this name's own tries leave its slot, whoever else's
  * share it stay. Where nobody has the name (the computer tries every company
- * at once), only the try just counted goes, as it wasn't a wrong one.
+ * at once), only the try just counted goes, as it wasn't a wrong one. Rarely
+ * a slot holds fewer than the name's own count (after v0.4.90 there and back,
+ * or forgotten a second before the name's own entry): then others' tries in
+ * that slot go too, at most that slot's.
  */
 export function clearTries(name: string, now = Date.now()): void {
   const kept = beside();
