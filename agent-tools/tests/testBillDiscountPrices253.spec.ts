@@ -291,7 +291,7 @@ for (const m of METHODS)
       const { name, no } = await made(await c.item(), 222738.6, off);
       t.equal(no, null, 'one price');
       await c.post(PI, name);
-      const item = String((await c.doc(PI, name)).items![0].item);
+      const item = String(((await c.doc(PI, name)) as Any).items[0].item);
       await oneBack(c, name, item, 1);
       const now = await c.books();
       ends.push([now[3389] - was[3389], now[1561] - was[1561]]);
