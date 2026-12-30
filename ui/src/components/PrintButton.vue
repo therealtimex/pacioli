@@ -21,7 +21,7 @@
  * points to the second button. Focus returns to the button that printed.
  */
 import { nextTick } from 'vue';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
 import { listNames } from '../lib/companies';
 import { downloadBytes } from '../lib/download';
 import {
@@ -184,7 +184,7 @@ async function print(paper: Paper, event?: Event) {
     const font = err instanceof ApiError ? fontMissing(err) : null;
     error.value = font
       ? t('print.fontMissing', font)
-      : err instanceof ApiError && !isTokenRefusal(err)
+      : ownRefusal(err)
       ? // Sweep 12-19 (ga1 FU 6): the failure's words, not its code.
         t('print.failed', { message: errorWords(err.message) })
       : handleError(err);

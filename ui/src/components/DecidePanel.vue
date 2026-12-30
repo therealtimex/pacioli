@@ -28,7 +28,7 @@ import {
   type DecideField as Field,
 } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
 import { cashierName, isCashierWho } from '../lib/cashierNames';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import { samePerson } from '../lib/till';
@@ -590,7 +590,7 @@ async function send() {
         err.code === 'SECOND_APPROVER_REQUIRED' &&
         isCashierWho(props.draftedBy)
       ? t('own.refused.secondCashiers')
-      : err instanceof ApiError && !isTokenRefusal(err)
+      : ownRefusal(err)
       ? refusalText(err, 'decide.refused', t, { sentence: true })
       : handleError(err);
   } finally {

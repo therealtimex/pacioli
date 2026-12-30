@@ -29,7 +29,7 @@
  * shown is the server's, except the sum of a count (denomination × count)
  * and the change, both from the server's own numbers.
  */
-import { ApiError, isTokenRefusal } from './apiError';
+import { ADDRESS_GATE, ApiError, isTokenRefusal } from './apiError';
 import {
   currencyDecimals,
   formatNumber,
@@ -1398,6 +1398,9 @@ export function failureKind(
 ): 'notRecorded' | 'signIn' | 'refused' {
   if (!(err instanceof ApiError)) return 'notRecorded';
   if (isTokenRefusal(err)) return 'signIn';
+  // The web address in front answered: nothing reached Pacioli, and the same
+  // send may go again once its password is entered.
+  if (err.code === ADDRESS_GATE) return 'notRecorded';
   if (err.status === 0 || err.status === 408 || err.status >= 500)
     return 'notRecorded';
   return 'refused';

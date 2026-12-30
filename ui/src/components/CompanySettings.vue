@@ -66,6 +66,7 @@ import { useRoute } from 'vue-router';
 import {
   ApiError,
   isTokenRefusal,
+  ownRefusal,
   type ApprovalSettings,
   type ApproverAction,
   type AssociationSettings,
@@ -1724,16 +1725,13 @@ async function send() {
         ? typeRefusal(err)
         : null;
     sendRefused.value =
-      err instanceof ApiError &&
-      err.status >= 400 &&
-      err.status < 500 &&
-      !isTokenRefusal(err);
+      ownRefusal(err) && err.status >= 400 && err.status < 500;
     // task set3 (Q3): a refused second approver or sign-off: the
     // confirmation closes and the open row says why.
     const k = pending.value.kind;
     if ((k === 'second' || k === 'threshold') && sendRefused.value) {
       rowRefused.value =
-        err instanceof ApiError && !isTokenRefusal(err)
+        ownRefusal(err)
           ? refusalText(err, 'settings.refused', t)
           : handleError(err);
       confirming.value = false;
@@ -1743,7 +1741,7 @@ async function send() {
       ? t('settings.refused', { message: tzRefused.value })
       : typeRefused
       ? typeRefused
-      : err instanceof ApiError && !isTokenRefusal(err)
+      : ownRefusal(err)
       ? refusalText(err, 'settings.refused', t)
       : handleError(err);
     await nextTick();

@@ -10,7 +10,7 @@ import { defineEntry } from '../types';
  */
 const shown =
   (
-    state: { trying: boolean } | null,
+    state: { trying: boolean; inFront?: boolean } | null,
     o: { told?: boolean; lang?: 'vi' | 'pl' } = {}
   ) =>
   (): VNodeChild =>
@@ -46,6 +46,12 @@ export default defineEntry({
       kind: 'loading',
       label: 'Sign out again: waiting for the answer',
       render: shown({ trying: true }),
+    },
+    {
+      id: 'in-front',
+      kind: 'other',
+      label: 'The web address in front asked for its own password',
+      render: shown({ trying: false, inFront: true }),
     },
     {
       id: 'told',

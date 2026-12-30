@@ -331,18 +331,19 @@ test('keyless: the sign-in refuses three cases only (the Lead, 22:07Z)', async (
 });
 
 /**
- * The one exception, on purpose since #36: the published pdf.js files answer
- * any origin, since the sandboxed PDF frame imports them with Origin null.
- * No company data, no key.
+ * Since #36 the published pdf.js files answered any origin, as the sandboxed
+ * PDF frame imported them with Origin null. Now the page hands them to the
+ * frame (a web address with a password in front refuses the frame's own
+ * requests), so they are no exception any more: asked here all the same.
  */
 const PDFJS = [
   '/pdf-frame/pdfjs/pdf.min.mjs',
   '/pdf-frame/pdfjs/pdf.worker.min.mjs',
 ];
 
-test('keyless: no answer of the main port lets another site read it, but pdf.js', async (t) => {
+test('keyless: no answer of the main port lets another site read it, pdf.js included', async (t) => {
   // A built page has the two pdf.js files; the farm has no build, so they
-  // are put in a folder of their own, else the exception is never seen.
+  // are put in a folder of their own, else they are never asked.
   const ui = path.join(dir, 'ui');
   fs.mkdirSync(path.join(ui, 'pdf-frame', 'pdfjs'), { recursive: true });
   for (const p of PDFJS) fs.writeFileSync(path.join(ui, p), 'export {};');
@@ -371,9 +372,16 @@ test('keyless: no answer of the main port lets another site read it, but pdf.js'
   console.log(`@CORS ${JSON.stringify(seen)}`);
   t.deepEqual(
     seen,
-    PDFJS.map((p) => `GET ${p} access-control-allow-origin=*`),
-    'no Access-Control-Allow-* anywhere, preflight included, but the two pdf.js files (#36)'
+    [],
+    'no Access-Control-Allow-* anywhere, preflight included, pdf.js’s two files too'
   );
+  process.env.PACIOLI_UI_DIR = ui;
+  const served = await Promise.all(
+    PDFJS.map(async (p) => (await ask('GET', p, {})).status)
+  );
+  if (uiBefore === undefined) delete process.env.PACIOLI_UI_DIR;
+  else process.env.PACIOLI_UI_DIR = uiBefore;
+  t.deepEqual(served, [200, 200], 'and pdf.js’s two files were there to ask');
 });
 
 test('keyless: the type itself, also for an empty POST', async (t) => {

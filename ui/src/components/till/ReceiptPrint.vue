@@ -11,7 +11,7 @@
  * - "Save PDF" keeps the file instead. Nothing is stored.
  */
 import { nextTick, ref, shallowRef } from 'vue';
-import { ApiError, isTokenRefusal } from '../../lib/api';
+import { ApiError, ownRefusal } from '../../lib/api';
 import { downloadBytes } from '../../lib/download';
 import { isPdf, pdfBytes, type PrintResult } from '../../lib/print';
 import { receiptRequest, type Receipt } from '../../lib/till';
@@ -50,7 +50,7 @@ function failed(err: unknown) {
   wait.value = tillWaitOf(err);
   error.value = wait.value
     ? ''
-    : err instanceof ApiError && !isTokenRefusal(err)
+    : ownRefusal(err)
     ? t('till.print.failed', { message: `${err.code}: ${err.message}` })
     : err instanceof ApiError
     ? handleError(err)

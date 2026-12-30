@@ -15,7 +15,7 @@ import Notice from './ui/Notice.vue';
  * Not a boolean: Vue would make an absent one `false`, not "not given".
  */
 const props = defineProps<{
-  shown?: { trying: boolean } | 'told' | null;
+  shown?: { trying: boolean; inFront?: boolean } | 'told' | null;
 }>();
 const now = computed(() =>
   props.shown === undefined
@@ -32,6 +32,9 @@ const isTold = computed(() =>
 <template>
   <Notice v-if="now" level="attention" data-test="sign-out-untold">
     <p>{{ t('signin.signOutUntold') }}</p>
+    <p v-if="now.inFront" class="mt-2" data-test="sign-out-in-front">
+      {{ t('signin.signOutInFront') }}
+    </p>
     <Button
       variant="outline"
       class="mt-2"

@@ -14,7 +14,7 @@
 import type { PurchaseAnswerBody } from './purchaseAnswers';
 import type { NotesShown } from './notesShown';
 import type { Approval, ApproverKind, Batch } from './view';
-import { ApiError } from './apiError';
+import { ADDRESS_GATE, ApiError } from './apiError';
 import type {
   ChangeToSign,
   DeviceState,
@@ -91,7 +91,7 @@ import type {
 } from './till';
 import { askPatiently } from './slowAnswer';
 
-export { ApiError, isTokenRefusal } from './apiError';
+export { ApiError, isTokenRefusal, ownRefusal } from './apiError';
 
 /** The most requests or batches one read of them gives (listApprovals). */
 export const LIST_LIMIT = 500;
@@ -138,6 +138,73 @@ export interface Health {
 
 type Fetch = typeof fetch;
 
+/**
+ * Every call of the pages sends cookies to Pacioli's own origin, and never to
+ * another (never to any origin). Pacioli takes none as a sign-in, only the
+ * Authorization header; but a web address in front of it may want its own
+ * password's cookie on every request, or it answers in Pacioli's place.
+ */
+export const PAGE_CREDENTIALS: RequestCredentials = 'same-origin';
+
+/** RealTimeX Cloud's gate marks its own refusals so; the computer can't. */
+export const GATE_REFUSAL_HEADER = 'x-realtimex-gate-refusal';
+
+/** Pacioli's own refusals name a code: `{ error: { code } }` or `code`. */
+function hasPacioliCode(json: Record<string, unknown> | null): boolean {
+  if (!json) return false;
+  const nested = json.error as { code?: unknown } | string | undefined;
+  return (
+    (typeof json.code === 'string' && json.code !== '') ||
+    (typeof nested === 'object' &&
+      nested !== null &&
+      typeof nested.code === 'string' &&
+      nested.code !== '')
+  );
+}
+
+/**
+ * Whether the web address in front of Pacioli answered, not Pacioli: its
+ * gate's mark; an answer that came by a redirect (Pacioli's API never
+ * redirects: that is a sign-in page); a 401 or 407 that isn't Pacioli's own
+ * refusal (no body, another body, a page); or a page where JSON was asked.
+ * `json` is null when the body wasn't JSON. A 5xx without the mark is a web
+ * server in front while Pacioli doesn't answer (restarting): no answer from
+ * Pacioli, asked again as before, whatever its body.
+ */
+export function fromAddressInFront(
+  res: Response,
+  json: Record<string, unknown> | null
+): boolean {
+  if (res.headers?.get?.(GATE_REFUSAL_HEADER)) return true;
+  if (res.status >= 500) return false;
+  if (res.redirected === true || res.type === 'opaqueredirect') return true;
+  if ((res.status === 401 || res.status === 407) && !hasPacioliCode(json))
+    return true;
+  const type = res.headers?.get?.('content-type') ?? '';
+  return json === null && /text\/html/i.test(type);
+}
+
+const addressInFront = (res: Response) =>
+  new ApiError(
+    res.status,
+    ADDRESS_GATE,
+    'The web address in front of Pacioli asks for its own password.'
+  );
+
+/** The body as JSON, or null. */
+async function jsonOrNull(
+  res: Response
+): Promise<Record<string, unknown> | null> {
+  try {
+    const json = (await res.json()) as unknown;
+    return json && typeof json === 'object'
+      ? (json as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Issue 303: `fetch`; a long wait asks whether Pacioli is busy. */
 export const patientFetch: Fetch = (...asked) =>
   askPatiently(
@@ -179,9 +246,7 @@ export function createApi(
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
-        // Issue 414 U3.2a: the sign-in alone keeps the phone address's mark
-        // of a known browser; every other call sends no cookie.
-        credentials: path === 'api/sign-in' ? 'same-origin' : 'omit',
+        credentials: PAGE_CREDENTIALS,
         ...(keepalive ? { keepalive: true } : {}),
       });
     } catch (err) {
@@ -192,12 +257,9 @@ export function createApi(
       );
     }
 
-    let json: Record<string, unknown> = {};
-    try {
-      json = (await res.json()) as Record<string, unknown>;
-    } catch {
-      json = {};
-    }
+    const read = await jsonOrNull(res);
+    if (fromAddressInFront(res, read)) throw addressInFront(res);
+    const json: Record<string, unknown> = read ?? {};
 
     if (!res.ok || json.success === false) {
       const nested = json.error as
@@ -256,7 +318,7 @@ export function createApi(
           method: 'GET',
           headers: { authorization: `Bearer ${token}` },
           cache: 'no-store',
-          credentials: 'omit',
+          credentials: PAGE_CREDENTIALS,
         }
       );
     } catch (err) {
@@ -266,13 +328,13 @@ export function createApi(
         err instanceof Error ? err.message : String(err)
       );
     }
+    // Bytes, perhaps a page of the owner's own: only the mark, a redirect or
+    // a 401 tell the address in front from Pacioli here.
+    if (res.ok && fromAddressInFront(res, {})) throw addressInFront(res);
     if (!res.ok) {
-      let json: Record<string, unknown> = {};
-      try {
-        json = (await res.json()) as Record<string, unknown>;
-      } catch {
-        json = {};
-      }
+      const read = await jsonOrNull(res);
+      if (fromAddressInFront(res, read)) throw addressInFront(res);
+      const json: Record<string, unknown> = read ?? {};
       throw new ApiError(
         res.status,
         (json.code as string | undefined) ?? String(res.status),
@@ -326,6 +388,34 @@ export function createApi(
     return viewPdf(token, 'accounting-book.pdf', params);
   }
 
+  /**
+   * pdf.js's two files, which PdfFrame hands to its sandboxed frame (the
+   * frame's own requests would go out as another site's). No token: the
+   * published files, the same for everyone.
+   */
+  async function pdfjsFile(
+    file: 'pdf.min.mjs' | 'pdf.worker.min.mjs'
+  ): Promise<ArrayBuffer> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}pdf-frame/pdfjs/${file}`, {
+        method: 'GET',
+        cache: 'no-cache',
+        credentials: PAGE_CREDENTIALS,
+      });
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    if (fromAddressInFront(res, {})) throw addressInFront(res);
+    if (!res.ok)
+      throw new ApiError(res.status, String(res.status), res.statusText);
+    return res.arrayBuffer();
+  }
+
   /** A view's PDF: the bytes, the token in the Authorization header. */
   async function viewPdf(
     token: string,
@@ -345,7 +435,7 @@ export function createApi(
         method: 'GET',
         headers: { authorization: `Bearer ${token}` },
         cache: 'no-store',
-        credentials: 'omit',
+        credentials: PAGE_CREDENTIALS,
       });
     } catch (err) {
       throw new ApiError(
@@ -354,13 +444,13 @@ export function createApi(
         err instanceof Error ? err.message : String(err)
       );
     }
+    // Bytes, perhaps a page of the owner's own: only the mark, a redirect or
+    // a 401 tell the address in front from Pacioli here.
+    if (res.ok && fromAddressInFront(res, {})) throw addressInFront(res);
     if (!res.ok) {
-      let json: Record<string, unknown> = {};
-      try {
-        json = (await res.json()) as Record<string, unknown>;
-      } catch {
-        json = {};
-      }
+      const read = await jsonOrNull(res);
+      if (fromAddressInFront(res, read)) throw addressInFront(res);
+      const json: Record<string, unknown> = read ?? {};
       throw new ApiError(
         res.status,
         (json.code as string | undefined) ?? String(res.status),
@@ -394,7 +484,7 @@ export function createApi(
         },
         body: JSON.stringify(body),
         cache: 'no-store',
-        credentials: 'omit',
+        credentials: PAGE_CREDENTIALS,
       });
     } catch (err) {
       throw new ApiError(
@@ -403,12 +493,9 @@ export function createApi(
         err instanceof Error ? err.message : String(err)
       );
     }
-    let json: Record<string, unknown> = {};
-    try {
-      json = (await res.json()) as Record<string, unknown>;
-    } catch {
-      json = {};
-    }
+    const read = await jsonOrNull(res);
+    if (fromAddressInFront(res, read)) throw addressInFront(res);
+    const json: Record<string, unknown> = read ?? {};
     if (!res.ok) {
       const e = (json.error ?? {}) as {
         code?: string;
@@ -545,6 +632,7 @@ export function createApi(
   return {
     sourceFile,
     statementPdf,
+    pdfjsFile,
     formPdf,
     bookPdf,
     createCompany,

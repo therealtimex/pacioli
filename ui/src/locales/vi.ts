@@ -61,6 +61,8 @@ export default language({
       'Pacioli đang xử lý một lô lớn. Việc bạn làm ở đây sẽ chờ đến khi lô đó xong.',
     'app.unreachable':
       'Không kết nối được máy chủ Pacioli. Máy chủ có đang chạy không?',
+    'app.addressGate':
+      'Địa chỉ web phía trước Pacioli yêu cầu mật khẩu riêng, nên yêu cầu này chưa đến Pacioli. Trước tiên, hãy sao chép những gì bạn đã nhập ở đây. Sau đó tải lại trang và nhập mật khẩu của địa chỉ đó. Trạng thái đăng nhập Pacioli của bạn không thay đổi.',
     'app.signedInAs': 'Đăng nhập: {name}',
 
     // Issue 414: the owner's name and password.
@@ -528,6 +530,8 @@ export default language({
     'settings.log.action.own_key_end': 'Đã kết thúc khoá cũ: {name}',
     'signin.signOutUntold':
       'Trình duyệt này đã đăng xuất, nhưng không báo được cho Pacioli: phiên đăng nhập này vẫn còn hiệu lực ở Pacioli cho đến khi tự hết hạn, sau một ngày không dùng. Hãy đăng xuất lại ở đây; chủ sở hữu cũng có thể kết thúc nó trong Người dùng.',
+    'signin.signOutInFront':
+      'Địa chỉ web phía trước Pacioli đã yêu cầu mật khẩu riêng của nó, nên yêu cầu đăng xuất chưa tới Pacioli. Hãy giữ trang này mở: mở địa chỉ đó trong một thẻ mới và nhập mật khẩu của địa chỉ ở đó, rồi quay lại và bấm Đăng xuất lại.',
     'signin.signOutTold': 'Pacioli đã kết thúc phiên đăng nhập này.',
     'signin.signOutAgain': 'Đăng xuất lại',
     'signin.title': 'Đăng nhập',
@@ -10874,6 +10878,8 @@ export default language({
     'sources.pdf.fit': 'Vừa chiều rộng',
     'sources.pdf.loading': 'Đang mở PDF…',
     'sources.pdf.failed': 'Không đọc được PDF này.',
+    'sources.pdf.notStarted':
+      'Không thể hiển thị PDF này ở đây. Hãy lưu tệp để mở trên thiết bị này.',
     'sources.pdf.unreadable':
       'Không hiển thị được PDF này: tệp có thể bị hỏng. Hãy lưu tệp để mở bằng ứng dụng khác.',
     // r20: fixed assets (#37) and prepaid and deferred schedules (#38).

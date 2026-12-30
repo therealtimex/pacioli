@@ -34,7 +34,7 @@ import {
   type DonorSettlementReview,
   type DonorsView,
 } from '../lib/donors';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
 import { downloadBytes } from '../lib/download';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, day, today } from '../lib/format';
@@ -167,7 +167,7 @@ const sendError = ref('');
 const busy = ref('');
 
 const failed = (err: unknown) =>
-  err instanceof ApiError && !isTokenRefusal(err) ? err.message : handleError(err);
+  ownRefusal(err) ? err.message : handleError(err);
 
 // issue 220: a single settlement row is one choice for one gift. The same
 // payment can appear on another gift with a different purpose.

@@ -70,6 +70,8 @@ export default language({
       'Pacioli przetwarza dużą partię. To, co tu robisz, poczeka, aż się skończy.',
     'app.unreachable':
       'Nie można połączyć się z serwerem Pacioli. Czy jest uruchomiony?',
+    'app.addressGate':
+      'Adres internetowy przed Pacioli prosi o własne hasło, więc to żądanie nie dotarło do Pacioli. Najpierw skopiuj to, co wpisano na tej stronie. Następnie wczytaj ją ponownie i podaj hasło tego adresu. Stan zalogowania do Pacioli się nie zmienił.',
     'app.signedInAs': 'Zalogowano jako {name}',
 
     // Issue 414: the owner's name and password.
@@ -641,6 +643,8 @@ export default language({
     'settings.log.action.own_key_end': 'Zakończono stary klucz: {name}',
     'signin.signOutUntold':
       'Ta przeglądarka się wylogowała, ale nie udało się powiadomić Pacioli: jej logowanie nadal działa w Pacioli, dopóki samo nie wygaśnie po dniu nieużywania. Wyloguj się ponownie tutaj; właściciel może je też zakończyć w Użytkownikach.',
+    'signin.signOutInFront':
+      'Adres internetowy przed Pacioli poprosił o własne hasło, więc wylogowanie nie dotarło do Pacioli. Nie zamykaj tej strony: otwórz ten adres w nowej karcie i podaj tam hasło tego adresu, a potem wróć i naciśnij Wyloguj ponownie.',
     'signin.signOutTold': 'Pacioli zakończyło to logowanie.',
     'signin.signOutAgain': 'Wyloguj ponownie',
     'signin.title': 'Zaloguj się',
@@ -11664,6 +11668,8 @@ export default language({
     'sources.pdf.fit': 'Dopasuj do szerokości',
     'sources.pdf.loading': 'Otwieranie pliku PDF…',
     'sources.pdf.failed': 'Nie można odczytać tego pliku PDF.',
+    'sources.pdf.notStarted':
+      'Tego pliku PDF nie można tu wyświetlić. Zapisz go, aby otworzyć go na tym urządzeniu.',
     'sources.pdf.unreadable':
       'Nie można wyświetlić tego pliku PDF: może być uszkodzony. Zapisz go, aby otworzyć w innym programie.',
     // r20: fixed assets (#37) and prepaid and deferred schedules (#38).

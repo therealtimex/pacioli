@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
+import { ADDRESS_GATE } from '../lib/apiError';
 import { session, signIn, t } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { rememberName, rememberedName } from '../lib/signinName';
@@ -119,7 +120,11 @@ async function stillWaits(who: PasswordSignIn): Promise<boolean> {
     waiting.value = { who, wait };
     return true;
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
+    if (
+      err instanceof ApiError &&
+      err.status === 401 &&
+      err.code !== ADDRESS_GATE
+    ) {
       waitEnded.value = true;
       stopWaiting();
     } else waitOffline.value = true;
@@ -352,7 +357,9 @@ async function submit() {
       error.value = t(cashierWords);
       errorField.value = 'token';
     } else if (err instanceof ApiError) {
-      if (err.status === 403) {
+      // The web address in front of Pacioli answered: no key was asked.
+      if (err.code === ADDRESS_GATE) error.value = t('app.addressGate');
+      else if (err.status === 403) {
         error.value = t('signin.agentToken');
         errorField.value = 'token';
       } else if (err.status === 401) {

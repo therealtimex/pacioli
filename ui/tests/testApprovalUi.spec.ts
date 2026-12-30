@@ -21,7 +21,6 @@ import net from 'net';
 import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
-import { frameCsp } from 'server/routes/ui';
 import { CASH_FLOW_LINES as MODEL_CASH_FLOW_LINES } from 'models/statements/classification';
 import { ApprovalRecord, describeApproval } from 'agent-tools/approvals';
 import {
@@ -821,40 +820,64 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal((await get('/health')).status, 200, '/health unchanged');
 });
 
-test('ui r19: the PDF frame (#36): its files, its CSP, and pdf.js as shipped', async (t) => {
-  const host = new URL(server!.url).host;
+test('ui r19: the PDF frame (#36): its page, its CSP by hashes, and pdf.js as shipped', async (t) => {
   const frame = await get('/pdf-frame/pdf-frame.html');
   const fcsp = frame.headers.get('content-security-policy') ?? '';
-  t.equal(frame.status, 200, 'the frame page is served');
-  t.equal(
-    fcsp,
-    [
-      "default-src 'none'",
-      `script-src 'self' http://${host}`,
-      `worker-src blob: 'self' http://${host}`,
-      `style-src 'self' http://${host}`,
-      'img-src blob: data:',
-      "base-uri 'none'",
-      "form-action 'none'",
-    ].join('; '),
-    'its own CSP: default none; this server for its scripts, styles and the worker; images from blob:/data:'
-  );
-  t.ok(
-    !/connect-src|frame-src|object-src|unsafe|\*/.test(fcsp),
-    'no connect-src (no fetch, XHR or WebSocket), no frames or objects, nothing unsafe, no wildcard'
-  );
   const html = await frame.text();
-  t.ok(
-    /<script src="pdf-frame\.js" defer><\/script>/.test(html) &&
-      !/<script(?![^>]*\bsrc=)[^>]*>|<style|\sstyle=/.test(html),
-    'its script and styles are files (nothing inline)'
-  );
+  t.equal(frame.status, 200, 'the frame page is served');
   const pdfjsDir = path.join(
     root,
     'node_modules',
     'pdfjs-dist',
     'legacy',
     'build'
+  );
+  const hex = (b: Buffer | string) =>
+    createHash('sha256').update(b).digest('hex');
+  const b64 = (b: string) => createHash('sha256').update(b).digest('base64');
+  // Worked out here from the files, apart from the server: the script with
+  // pdf.js's two sha256 written in, and the style, each as the page has it.
+  const sums = {
+    lib: hex(fs.readFileSync(path.join(pdfjsDir, 'pdf.min.mjs'))),
+    worker: hex(fs.readFileSync(path.join(pdfjsDir, 'pdf.worker.min.mjs'))),
+  };
+  const js = fs
+    .readFileSync(path.join(root, 'ui', 'pdf-frame', 'pdf-frame.js'), 'utf8')
+    .replace('/*PDFJS_SHA256*/ null', JSON.stringify(sums));
+  const css = fs.readFileSync(
+    path.join(root, 'ui', 'pdf-frame', 'pdf-frame.css'),
+    'utf8'
+  );
+  t.ok(
+    html.includes(`<script>${js}</script>`) &&
+      html.includes(`<style>${css}</style>`),
+    "its script (with pdf.js's sha256 written in) and its style, inline"
+  );
+  t.deepEqual(
+    [
+      (html.match(/<script\b/g) ?? []).length,
+      (html.match(/<style\b/g) ?? []).length,
+      /<script[^>]*\bsrc=|<link\b|\sstyle=/.test(html),
+    ],
+    [1, 1, false],
+    'one script and one style, nothing by URL, no style attribute'
+  );
+  t.equal(
+    fcsp,
+    [
+      "default-src 'none'",
+      `script-src 'sha256-${b64(js)}' blob:`,
+      'worker-src blob:',
+      `style-src 'sha256-${b64(css)}'`,
+      'img-src blob: data:',
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; '),
+    'its CSP: its script and style by their hashes, pdf.js from blob: only, images from blob:/data:'
+  );
+  t.ok(
+    !/connect-src|frame-src|object-src|unsafe|'self'|\*|wasm|http/.test(fcsp),
+    "no connect-src (nothing sent out), no frames or objects, nothing unsafe, no 'self', no address, no wildcard"
   );
   for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
     const res = await get(`/pdf-frame/pdfjs/${f}`);
@@ -864,14 +887,15 @@ test('ui r19: the PDF frame (#36): its files, its CSP, and pdf.js as shipped', a
         res.status,
         res.headers.get('content-type'),
         res.headers.get('access-control-allow-origin'),
-        res.headers.get('content-security-policy') === fcsp,
         body.equals(fs.readFileSync(path.join(pdfjsDir, f))),
       ],
-      [200, 'text/javascript; charset=utf-8', '*', true, true],
-      `${f}: pdfjs-dist's own file, as a module any origin may import (the frame's origin is opaque)`
+      [200, 'text/javascript; charset=utf-8', null, true],
+      `${f}: pdfjs-dist's own file, for the app's page only (no CORS: the frame no longer asks)`
     );
   }
   for (const p of [
+    '/pdf-frame/pdf-frame.js',
+    '/pdf-frame/pdf-frame.css',
     '/pdf-frame/pdfjs/pdf.sandbox.min.mjs',
     '/pdf-frame/pdfjs/pdf.mjs',
     '/pdf-frame/index.html',
@@ -904,29 +928,6 @@ test('ui r19: the PDF frame (#36): its files, its CSP, and pdf.js as shipped', a
       [],
     ],
     'the build ships the frame and two pdf.js files: no pdf.sandbox, viewer, maps, CMaps, fonts or wasm'
-  );
-  t.deepEqual(
-    [
-      '127.0.0.1:7430',
-      'localhost',
-      '[::1]:7430',
-      'a b',
-      'x"y',
-      'e.example/p',
-      "x';",
-      '',
-    ].map((h) => frameCsp(h).split('; ')[1]),
-    [
-      "script-src 'self' http://127.0.0.1:7430",
-      "script-src 'self' http://localhost",
-      "script-src 'self' http://[::1]:7430",
-      "script-src 'self'",
-      "script-src 'self'",
-      "script-src 'self'",
-      "script-src 'self'",
-      "script-src 'self'",
-    ],
-    "the server's address only when Host is a plain host[:port]; otherwise 'self' alone"
   );
   t.end();
 });
@@ -6335,6 +6336,18 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
   });
   try {
     const bytes = new Uint8Array(Buffer.from('%PDF-1.7 the page keeps these'));
+    // pdf.js's two files, as the page's api gives them (stand-ins here):
+    // the page hands them over, the frame asks nothing of the server.
+    const asked: string[] = [];
+    const useApi = {
+      api: {
+        pdfjsFile: async (f: string) => {
+          asked.push(f);
+          return new Uint8Array(Buffer.from(`code of ${f}`)).buffer;
+        },
+      },
+    };
+    const tick = () => new Promise((r) => setImmediate(r));
     const errors: string[] = [];
     const v = mountSfc(
       file,
@@ -6344,6 +6357,7 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
           session: { lang: 'vi' },
           t: (k: string) => k,
         },
+        '../lib/useApi': useApi,
       }
     );
     const iframe = v.byTest('source-pdf')!;
@@ -6377,7 +6391,10 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
     );
     fire({ pacioliPdf: 1, type: 'ready' });
     fire({ pacioliPdf: 1, type: 'ready' });
+    await tick();
+    await tick();
     const sent = posted[0];
+    const code = sent?.msg.code as Record<string, ArrayBuffer> | undefined;
     t.deepEqual(
       [
         posted.length,
@@ -6385,12 +6402,17 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
         sent?.msg.type,
         sent?.msg.lang,
         sent?.msg.theme,
-        sent?.transfer.length === 1 && sent?.transfer[0] === sent?.msg.data,
+        sent?.transfer.length === 3 &&
+          sent?.transfer[0] === sent?.msg.data &&
+          sent?.transfer[1] === code?.lib &&
+          sent?.transfer[2] === code?.worker,
         sent?.msg.data instanceof ArrayBuffer,
         sent?.msg.data !== bytes.buffer,
         Buffer.from(sent?.msg.data as ArrayBuffer).toString(),
         Buffer.from(bytes).toString(),
         Object.keys(sent?.msg ?? {}).sort(),
+        [code?.lib, code?.worker].map((c) => Buffer.from(c!).toString()),
+        asked,
       ],
       [
         1,
@@ -6403,9 +6425,11 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
         true,
         '%PDF-1.7 the page keeps these',
         '%PDF-1.7 the page keeps these',
-        ['data', 'labels', 'lang', 'mode', 'theme', 'type'],
+        ['code', 'data', 'labels', 'lang', 'mode', 'theme', 'type'],
+        ['code of pdf.min.mjs', 'code of pdf.worker.min.mjs'],
+        ['pdf.min.mjs', 'pdf.worker.min.mjs'],
       ],
-      'once: a transferred copy of the bytes (the page keeps its own for Save), the words, the theme and language, the mode; no URL, no token'
+      'once: a transferred copy of the bytes (the page keeps its own for Save) and of pdf.js’s two files, the words, the theme and language, the mode; no URL, no token'
     );
     t.equal(sent?.msg.mode, 'view', 'the viewer’s mode: view');
     const PNG = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0];
@@ -6420,6 +6444,7 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
       'loading',
       'a viewer takes no page pictures (print mode only)'
     );
+    t.notOk(v.byTest('pdf-not-started'), 'no "can’t be shown here" while it works');
     fire({ pacioliPdf: 1, type: 'error', message: 'Invalid PDF structure.' });
     await new Promise((r) => setImmediate(r));
     t.deepEqual(
@@ -6448,6 +6473,7 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
           session: { lang: 'en' },
           t: (k: string) => k,
         },
+        '../lib/useApi': useApi,
       }
     );
     const pframe = pv.byTest('print-pdf')!;
@@ -6460,6 +6486,8 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
     const pfire = (data: unknown) =>
       listeners.forEach((fn) => fn({ data, origin: 'null', source: pwin }));
     pfire({ pacioliPdf: 1, type: 'ready' });
+    await tick();
+    await tick();
     t.equal(pposted[0]?.mode, 'print', 'the frame is told: print');
     const png = new Uint8Array(PNG);
     pfire({

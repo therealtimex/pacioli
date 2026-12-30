@@ -50,7 +50,8 @@ import { redirectFor } from '../lib/credentials';
 import { documentTypeName, isCustomsPaper } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
+import { ADDRESS_GATE } from '../lib/apiError';
 import {
   approvalAgainVia,
   approvalRulesNext,
@@ -558,10 +559,20 @@ const faTitles = () =>
 async function faReread(): Promise<boolean> {
   const shown = approval.value;
   if (!shown) return true;
+  let gate = false;
   const read = await api
     .getApproval(token(), props.id)
     .then((r) => r.approval)
-    .catch(() => null);
+    .catch((err: unknown) => {
+      gate = err instanceof ApiError && err.code === ADDRESS_GATE;
+      return null;
+    });
+  // The web address in front answered, not Pacioli: nothing was checked or
+  // sent, and the note stays as it was read; its words say what to do.
+  if (gate) {
+    faStatus.value = t('app.addressGate');
+    return false;
+  }
   const fresh = warningsOf(
     read ?? { fixedAssetWarningsUnavailable: { code: '' } }
   );
@@ -686,7 +697,7 @@ async function postOwn() {
     document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
   } catch (err) {
     postError.value =
-      err instanceof ApiError && !isTokenRefusal(err)
+      ownRefusal(err)
         ? refusalText(err, 'own.failed', t)
         : handleError(err);
     // Issue 359: the rules changed since the page was read: read again, it
@@ -746,7 +757,7 @@ async function requestOwnAgain() {
     void focusAfter('[data-test="own-requested-again"]');
   } catch (err) {
     askAgainError.value =
-      err instanceof ApiError && !isTokenRefusal(err)
+      ownRefusal(err)
         ? refusalText(err, 'own.requestFailed', t)
         : handleError(err);
   } finally {

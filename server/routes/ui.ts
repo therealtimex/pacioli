@@ -3,9 +3,11 @@
  *
  *   GET /               ui/dist/index.html
  *   GET /assets/<file>  ui/dist/assets/<file> (hashed names; one level only)
- *   GET /pdf-frame/<file>        the PDF viewer's frame (#36): its page,
- *                                script and styles, under frameCsp()
- *   GET /pdf-frame/pdfjs/<file>  pdf.js: pdf.min.mjs, pdf.worker.min.mjs
+ *   GET /pdf-frame/pdf-frame.html  the PDF viewer's frame (#36): its page,
+ *                                with its script and styles written in, under
+ *                                frameCsp() (server/pdfFrame.ts)
+ *   GET /pdf-frame/pdfjs/<file>  pdf.js: pdf.min.mjs, pdf.worker.min.mjs, for
+ *                                the app's page, which hands them to the frame
  *
  *   GET /api/sign-in-help  where the approver token is (its path, never the
  *                          token), for the sign-in page; see signInHelp
@@ -27,6 +29,7 @@ import { companies } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { takesPasswords } from '../users';
 import { redirectToSetup } from './setup';
+import { frameCsp, framePage, PDFJS_FILES } from '../pdfFrame';
 
 const DEFAULT_UI_DIR = path.resolve(__dirname, '..', '..', 'ui', 'dist');
 
@@ -65,37 +68,6 @@ export const CSP = [
   "form-action 'none'",
   "object-src 'none'",
 ].join('; ');
-
-/**
- * The PDF frame's own policy (#36, ui/pdf-frame/). It runs sandboxed
- * (allow-scripts only: an opaque origin) and may load its own script and
- * styles and pdf.js from this server, start a worker from a blob (which
- * imports pdf.worker from this server), and draw images from blob: or data:
- * URLs. Nothing else: no connect-src (no fetch, XHR or WebSocket), no
- * frames, objects, fonts or media by URL (default-src 'none'), no form
- * submission, no <base>.
- *
- * This server is named by its address as well as 'self': in an opaque
- * origin, WebKit matches 'self' to nothing (it refused the frame's own
- * script), and a blob worker's 'self' is opaque everywhere. The address is
- * the Host the browser asked for, used only when it is a plain host[:port];
- * otherwise 'self' alone (the frame then runs in Chrome and Firefox only).
- */
-const HOST =
-  /^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
-
-export function frameCsp(host?: string): string {
-  const self = host && HOST.test(host) ? `'self' http://${host}` : "'self'";
-  return [
-    "default-src 'none'",
-    `script-src ${self}`,
-    `worker-src blob: ${self}`,
-    `style-src ${self}`,
-    'img-src blob: data:',
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join('; ');
-}
 
 function send(
   ctx: RouteContext,
@@ -171,14 +143,8 @@ function asset(ctx: RouteContext) {
   send(ctx, file, 'public, max-age=31536000, immutable');
 }
 
-/** The PDF frame's files (ui/pdf-frame/, copied by ui/build.mjs). */
-const FRAME_FILES = new Set([
-  'pdf-frame.html',
-  'pdf-frame.js',
-  'pdf-frame.css',
-]);
 /** pdf.js, as shipped: these two only (no sandbox, viewer, maps or fonts). */
-const PDFJS_FILES = new Set(['pdf.min.mjs', 'pdf.worker.min.mjs']);
+const PDFJS_SERVED = new Set<string>(PDFJS_FILES);
 
 function frameFile(dir: string, name: string, allowed: Set<string>) {
   const file = path.join(uiDir(), dir, name);
@@ -193,31 +159,41 @@ function noSuchFile(ctx: RouteContext) {
   });
 }
 
+/**
+ * The frame's page, the only request the frame makes (its script and style
+ * are written in: server/pdfFrame.ts).
+ */
 function pdfFrame(ctx: RouteContext) {
-  const file = frameFile('pdf-frame', ctx.params.file, FRAME_FILES);
-  if (!file) return noSuchFile(ctx);
-  send(ctx, file, 'no-cache', {
-    'content-security-policy': frameCsp(ctx.req.headers.host),
+  const page =
+    ctx.params.file === 'pdf-frame.html'
+      ? framePage(path.join(uiDir(), 'pdf-frame'))
+      : null;
+  if (!page) return noSuchFile(ctx);
+  ctx.res.writeHead(200, {
+    'content-type': TYPES['.html'],
+    'content-length': page.html.length,
+    'cache-control': 'no-cache',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': frameCsp(page),
   });
+  ctx.res.end(ctx.method === 'HEAD' ? undefined : page.html);
 }
 
 /**
- * pdf.js modules, imported by the sandboxed frame. Its origin is opaque, so
- * a module import is a CORS request (Origin: null): they answer any origin.
- * They are the published pdf.js files, the same for everyone: no token, no
- * company data.
+ * pdf.js modules, fetched by the app's page (same origin, with whatever
+ * cookie a web address in front of Pacioli wants) and handed to the frame,
+ * which checks them against their sha256 before it runs them. The published
+ * pdf.js files, the same for everyone: no token, no company data.
  */
 function pdfjsFile(ctx: RouteContext) {
   const file = frameFile(
     path.join('pdf-frame', 'pdfjs'),
     ctx.params.file,
-    PDFJS_FILES
+    PDFJS_SERVED
   );
   if (!file) return noSuchFile(ctx);
   send(ctx, file, 'no-cache', {
-    'content-security-policy': frameCsp(ctx.req.headers.host),
-    'access-control-allow-origin': '*',
-    'cross-origin-resource-policy': 'cross-origin',
+    'content-security-policy': "default-src 'none'",
   });
 }
 
