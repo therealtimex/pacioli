@@ -35,13 +35,15 @@ import { above, least } from '../contractorTaxPaid';
 import { dayBefore } from 'models/vatMethod';
 import { dateToISO } from '../money';
 
-type Words = { en: string; vi: string; pl: string };
+export type Words = { en: string; vi: string; pl: string };
 export interface Said {
   words: Words;
   /** The amounts in {braces}, in đồng, as decimals. */
   amounts: Record<string, string>;
   /** Names in {braces}. */
   names?: Record<string, string>;
+  /** Rates in {braces}, as recorded: written as the language does. */
+  rates?: Record<string, string>;
   /** It starts a paragraph of its own on the page. */
   apart?: true;
   /** Issue 455: it names this for [37] or [38] of the return being made. */
@@ -114,10 +116,11 @@ const money = (x: Units) => formatUnits(x);
 
 export const saidInEnglish = (say: Said[]): string =>
   say
-    .map(({ words, amounts, names }) =>
+    .map(({ words, amounts, names, rates }) =>
       words.en.replace(
         /\{(\w+)\}/g,
-        (all, key: string) => amounts[key] ?? names?.[key] ?? all
+        (all, key: string) =>
+          amounts[key] ?? rates?.[key] ?? names?.[key] ?? all
       )
     )
     .join(' ');

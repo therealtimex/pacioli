@@ -13,6 +13,7 @@ import {
   Higher,
   isNoDocument,
   LateItem,
+  InCredit,
   LaterHas,
   OpenFigure,
   ROUNDING,
@@ -745,6 +746,16 @@ const W: Record<string, Words> = {
     en: 'So {rest} more VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
     vi: 'Như vậy số thuế đã khai nhiều hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
     pl: 'Złożono więc o {rest} więcej VAT, niż pokazuje Pacioli, i nic tu zapisanego nie mówi dlaczego. Jeśli wpisano błędną kwotę, zapis trzeba poprawić.',
+  },
+  inCredit: {
+    en: 'For {amount} of this, no tax is missing and none was paid too much: it is in the credit only. The return for {later} took [22] from the books, not from this return’s [43]. So don’t put it into [37] or [38]. This return still has another credit than the books: ask your accountant whether to correct it.',
+    vi: 'Trong đó, {amount} không làm thiếu hay thừa tiền thuế, vì chỉ nằm ở số thuế còn được khấu trừ. Tờ khai kỳ {later} lấy chỉ tiêu [22] theo sổ sách, không theo chỉ tiêu [43] của tờ khai này. Vì vậy đừng ghi số này vào chỉ tiêu [37] hay [38]. Số thuế còn được khấu trừ trên tờ khai này vẫn khác sổ sách: hãy hỏi kế toán xem có cần khai bổ sung không.',
+    pl: 'Dla {amount} z tego nie brakuje podatku ani nie zapłacono go za dużo: ta kwota jest tylko w nadwyżce. W deklaracji za {later} pole [22] pochodzi z ksiąg, a nie z pola [43] tej deklaracji. Nie wpisuj więc tej kwoty w pole [37] ani [38]. Nadwyżka w tej deklaracji nadal różni się od ksiąg: zapytaj księgowego, czy ją skorygować.',
+  },
+  inCreditSame: {
+    en: 'The return for {later} differs from the books by {amount} too. If its [22] was {credit}, it is the same difference: correct it once.',
+    vi: 'Tờ khai kỳ {later} cũng chênh lệch {amount} so với sổ sách. Nếu chỉ tiêu [22] của tờ khai đó là {credit} thì đó là cùng một chênh lệch: chỉ sửa một lần.',
+    pl: 'Deklaracja za {later} też różni się od ksiąg o {amount}. Jeśli jej pole [22] wynosiło {credit}, to jest ta sama różnica: skoryguj ją raz.',
   },
 };
 
@@ -2297,6 +2308,16 @@ function differenceSaid(
   ];
 }
 
+const creditSaid = (
+  { first }: FiledReturn,
+  { later, amount: its, isSame }: InCredit
+): Said => {
+  const amount = its < ZERO ? -its : its;
+  return isSame
+    ? said(W.inCreditSame, { later }, { amount, credit: lineOr0(first, '43') })
+    : said(W.inCredit, { later }, { amount });
+};
+
 /** The typed figures beside Pacioli's of that day, where they differ. */
 export function differsIssue(
   record: FiledReturn,
@@ -2305,7 +2326,9 @@ export function differsIssue(
   /** What it has of the VAT below 33311 (filedBelow.ts). */
   below: FiledBelow | null = null,
   /** What later returns have of it (issue 444). */
-  later?: LaterHas
+  later?: LaterHas,
+  /** What of it is in the credit only (issue 454). */
+  inCredit?: InCredit | null
 ): FiledIssue[] {
   // All of it is this return's own: FILED_LATER says it, with what to do.
   if (below?.isCounted && below.rule === 'without' && !below.unexplained)
@@ -2380,6 +2403,7 @@ export function differsIssue(
           ...([rest, imports === ZERO, named, below] as const),
           later && { ...later, period }
         ),
+        ...(inCredit ? [creditSaid(record, inCredit)] : []),
       ],
       more
     ),

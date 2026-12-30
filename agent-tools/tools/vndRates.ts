@@ -27,6 +27,7 @@ import {
 import { fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { ratesFiled } from './vatReturn';
 
 const documentSpec = {
   referenceType: s.enum(
@@ -96,7 +97,7 @@ export const setVndRates: WriteTool = {
   name: 'set_vnd_rates',
   kind: 'write',
   description:
-    "Vietnam (#128, preview): record the VND rate of documents, for a company in Vietnam keeping its books in another currency (e.g. USD). Its Vietnamese returns are in VND, read from each document: a document in VND as entered, any other at its own VND rate, which this records: the đồng for one unit of the document's currency, and where it comes from (`source`). Up to 500 at a time. Never overwrites: a document given a new rate keeps the earlier one in its history, and the answer names it (`replaced`); the same rate and source again changes nothing. Refused (VALIDATION_ERROR, in words, nothing saved): a document that doesn't exist, is cancelled or is in VND (it needs no rate), a rate that isn't positive, an empty source; on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION). Posts nothing; no approval. Returns each document with its rate, the rate it replaced (or null), and `words`.",
+    "Vietnam (#128, preview): record the VND rate of documents, for a company in Vietnam keeping its books in another currency (e.g. USD). Its Vietnamese returns are in VND, read from each document: a document in VND as entered, any other at its own VND rate, which this records: the đồng for one unit of the document's currency, and where it comes from (`source`). Up to 500 at a time. Never overwrites: a document given a new rate keeps the earlier one in its history, and the answer names it (`replaced`); the same rate and source again changes nothing. Refused (VALIDATION_ERROR, in words, nothing saved): a document that doesn't exist, is cancelled or is in VND (it needs no rate), a rate that isn't positive, an empty source; on books kept in VND or outside Vietnam (BUSINESS_RULE_VIOLATION). Posts nothing; no approval. Returns each document with its rate, the rate it replaced (or null), and `words`; `filedReturns`, only if the VAT of a return recorded as filed changes: which, and what to check.",
   input: setInput,
   async run(ctx, args: SetArgs, call) {
     const { fyo } = ctx;
@@ -173,10 +174,27 @@ export const setVndRates: WriteTool = {
       }
       if (!resumed) await call.attach(VND_RATE, args.rates[0].referenceName);
     });
+    // Issue 470: the VAT of a return that is recorded as filed changes.
+    const onReturn = await ratesFiled(fyo, '', '9999-12-31');
+    const filed = args.rates.flatMap((r) => {
+      const its = onReturn.get(refKey(r));
+      return its && Number(its.rate) !== Number(r.rate) ? [its.period] : [];
+    });
+    const periods = [...new Set(filed)].sort();
     return {
       result: {
         booksCurrency: booksCurrency(fyo),
         documents: results,
+        ...(periods.length
+          ? {
+              filedReturns: {
+                periods,
+                words: `Pacioli's VAT figure for ${periods.join(
+                  ', '
+                )} is now another than when the return was recorded as filed; the recorded return stays as it is. Check the rate on each document's e-invoice. Do only some have the new rate? Then record the rate of each document by itself. If an e-invoice has the old rate, record that rate again.`,
+              },
+            }
+          : {}),
         recorded: results.filter((r) => r.changed).length,
         replaced: results.filter((r) => r.replaced).length,
         ...(resumed ? { resumed: true } : {}),

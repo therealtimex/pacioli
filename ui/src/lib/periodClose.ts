@@ -241,6 +241,8 @@ export interface PeriodCloseCheck {
   foreignPaidTwice?: ForeignPaidTwiceList;
   /** Issue 464: till returns sent for each line of an item. */
   returnsSentForEachLine?: SentForEachLineList;
+  /** Issue 468: goods brought back at the till that aren't in stock again. */
+  returnsWithoutGoods?: ReturnsWithoutGoodsList;
   /** Posted in another currency at a rate of 1 (agent-tools/ratesOfOne.ts). */
   ratesOfOne?: {
     count: number;
@@ -388,6 +390,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||
     !!c.returnsSentForEachLine?.count ||
+    !!c.returnsWithoutGoods?.count ||
     !!c.ratesOfOne?.count ||
     notes.length + ask.length > 0
   );
@@ -514,6 +517,19 @@ export interface SentForEachLineList {
     posted: boolean;
     total: string;
     goods: { item: string; typed: number; recorded: number }[];
+  }[];
+}
+
+/** agent-tools/till/returnsWithoutGoods.ts. */
+export interface ReturnsWithoutGoodsList {
+  count: number;
+  returns: {
+    name: string;
+    date: string;
+    returnAgainst: string;
+    goods: { item: string; missing: number; serial?: true }[];
+    /** Receipts by hand of these goods since. */
+    entered?: { name: string; date: string }[];
   }[];
 }
 

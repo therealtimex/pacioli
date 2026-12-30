@@ -4451,6 +4451,7 @@ export default language({
     'vatFiled.for.rest': 'The rest for {period}, on no document',
     'vatFiled.for.supplementary': 'What the supplementary return for {period} changed',
     'vatFiled.for.books': 'What [22] of the return for {period} had wrong',
+    'vatFiled.for.rate': 'The changed VND rate of {document} ({period})',
     'vatFiled.for.below33311': 'VAT on sales for {period} on accounts below 33311',
     'vatFiled.for.in22': '[22] of the return for {period}',
     'vatFiled.for.imports': 'VAT on imports without a customs declaration in Pacioli',
@@ -10143,6 +10144,24 @@ export default language({
       'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The first session then shows too little cash and the next one too much: together that is only what was paid too much. The session is approved already: post it, and do as for a posted one.',
     'close.eachLine.nextPosted':
       'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already correct it yourself, for example by selling the extra goods again? Tell your accountant what you entered, so that it isn’t corrected twice.',
+    'close.noGoods.title':
+      'Returns at the till whose goods aren’t back in stock: {count}',
+    'close.noGoods.line':
+      '{name} of {date}, a return of {sale}: {goods}.',
+    'close.noGoods.goods':
+      '{quantity} × {item}',
+    'close.noGoods.serial':
+      '{quantity} × {item}, with serial numbers',
+    'close.noGoods.entered':
+      'Entered by hand since: {names}.',
+    'close.noGoods.what':
+      'The refund and the credit note are right: don’t pay the customer again. If these goods came back and the stock hasn’t been corrected since, the stock is too low by them, and the profit too.',
+    'close.noGoods.ask':
+      'First check whether the stock was corrected after a count or by hand. If it was, enter nothing: the goods would come in twice. Show the list to your accountant.',
+    'close.noGoods.next':
+      'If the stock wasn’t corrected and the goods really came back, first check: is the year closed, or are its accounts or income tax return filed? If so, ask your accountant before anything is entered. Otherwise have your agent draft the goods’ return of each of these credit notes. It keeps the credit note’s date; if only that month is closed, have it dated the first day still open in the same year. Check it, then approve it.',
+    'close.noGoods.nextSerial':
+      'Your accountant enters goods with serial numbers.',
     'close.paidTwice.title':
       'Invoices that may have been paid twice: {count}',
     'close.paidTwice.all':
@@ -14820,6 +14839,8 @@ export default language({
     'till.return.figuresMoney': 'Pay back {amount} ({method}).',
     'till.return.figuresNoMoney': 'Pay back nothing.',
     'till.return.comesBack': 'Comes back: {goods}.',
+    'till.return.notBack':
+      'This return will not put {goods} back into stock. Pacioli has no recorded delivery left for these goods on this sale. Did the customer really get them, and not bring them back before? If you’re not sure, ask the owner before you give any money back.',
     'till.return.goodsWhere': '{goods} ({where})',
     'till.return.whereLine': 'line {line}',
     'till.return.whereBatch': 'batch {batch}',
@@ -14946,6 +14967,8 @@ export default language({
     'till.unit.Unit': 'pcs',
     'till.mainTill': 'Main till',
     'till.doneReturn': 'Return {invoice} recorded. Refunded: {refund}.',
+    'till.doneNotBack':
+      'Not put into stock: {goods}. Tell the owner.',
     'till.doneReturnCredited':
       '{amount} was taken off what the sale still owed, so that part was not paid back.',
     'till.print.save': 'Save receipt PDF',
@@ -15039,6 +15062,8 @@ export default language({
       'More is asked back than is left to return on that sale. Nothing was recorded.',
     'till.refusal.RETURN_BATCH_UNKNOWN':
       'Pay nothing back yet, and call the owner: nothing was recorded. The sale doesn’t say which batch or which serial numbers of this item come back. All that is left of the item can come back in one return here. A part of it can’t: the accountant records that return, with the batch or the serial numbers.',
+    'till.refusal.RETURN_GOODS_SHARED':
+      'Pay nothing back yet, and call the owner: nothing was recorded. The delivery had goods of another sale too, so Pacioli can’t tell which batch or which serial numbers come back. The accountant records this return, with the batch or the serial numbers.',
     'till.refusal.RETURN_LINE_NEEDED':
       'This item is on more than one line of the sale, and the page didn’t say which one comes back. Nothing was recorded: pay nothing back yet. Load the page again, then enter the return.',
     'till.refusal.RETURN_LINES_CHANGED':
@@ -19363,6 +19388,12 @@ export default language({
       '{count} document is left.',
     'rates.left.other':
       '{count} documents are left.',
+    'rates.filed.title':
+      'Check the rate on the affected e-invoices before you save.',
+    'rates.filed.body.one':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} document: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
+    'rates.filed.body.other':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} documents: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
     'rates.changes.one':
       'This changes {count} document’s rate',
     'rates.changes.other':

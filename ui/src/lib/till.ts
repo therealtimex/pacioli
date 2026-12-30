@@ -37,7 +37,7 @@ import {
   unitsToString,
 } from './money';
 import { priceReading, typedValue } from './typedNumber';
-import { when } from './format';
+import { num, when } from './format';
 import { session, t } from './session';
 import type { Lapse } from './view';
 import { pack } from '../locales';
@@ -681,7 +681,17 @@ export interface SaleResult {
   creditedToAccount?: string;
   /** Issue 201: a return of a sale paid with points: the points back. */
   pointsBack?: { points: number; value: string } | null;
+  /** Issue 468: goods of a return that didn't come into stock. */
+  notBack?: NotBack[];
 }
+
+/** Issue 468: goods that the books have no delivery left for. */
+export interface NotBack {
+  item: string;
+  quantity: number;
+}
+export const goodsOf = (goods: NotBack[]) =>
+  goods.map((g) => `${num(g.quantity)} × ${g.item}`).join('; ');
 
 /**
  * Issue 201: what a return of a sale paid with points comes to, asked before
@@ -694,6 +704,8 @@ export interface ReturnPreview {
   refund: { method: string; amount: string } | null;
   creditedToAccount: string;
   pointsBack: { points: number; value: string } | null;
+  /** Issue 468: they won't come into stock. Absent where all do. */
+  notBack?: NotBack[];
 }
 
 export interface ReturnSource {
@@ -1578,6 +1590,7 @@ export const TILL_REFUSAL_CODES = [
   'PAYMENT_SHARED',
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
+  'RETURN_GOODS_SHARED',
   'RETURN_LINES_CHANGED',
   'RETURN_BATCH_UNKNOWN',
   'RETURN_LINE_NEEDED',

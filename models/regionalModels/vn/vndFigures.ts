@@ -464,7 +464,9 @@ async function journalByAccount(
  */
 export async function vndFiguresFor(
   fyo: Fyo,
-  refs: DocRef[]
+  refs: DocRef[],
+  /** Issue 470: by the rates that were recorded up to this moment. */
+  upTo?: string
 ): Promise<{ documents: Map<string, DocumentVnd>; missing: MissingVnd[] }> {
   const unique = [...new Map(refs.map((r) => [refKey(r), r])).values()];
   const history = await vndRateHistory(fyo, unique);
@@ -476,7 +478,9 @@ export async function vndFiguresFor(
   for (const ref of unique) {
     const head = await documentHead(fyo, ref);
     const key = refKey(ref);
-    const rows = history.get(key) ?? [];
+    const rows = (history.get(key) ?? []).filter(
+      (x) => !upTo || Date.parse(x.recordedAt) <= Date.parse(upTo)
+    );
     const latest = rows.length ? rows[rows.length - 1] : null;
     const base = {
       referenceType: ref.referenceType,

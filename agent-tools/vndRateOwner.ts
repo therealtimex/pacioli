@@ -40,6 +40,7 @@ import { AgentToolError, fieldError } from './errors';
 import { NO_REASON_GIVEN } from './fctTermsOwner';
 import { APPROVER_ACTION, recordApproverAction } from './selfApproval';
 import { InferShape, s } from './spec';
+import { ratesFiled } from './tools/vatReturn';
 import { requireForeignBooks } from './tools/vndRates';
 
 export const RECORD_VND_RATES_ACTION = 'record_vnd_rates';
@@ -279,6 +280,8 @@ export type RecordedVndRate = VndRateDocument & {
   recordedAt: string;
   /** Rates it had before this one. */
   earlier: number;
+  /** Issue 470: the recorded VAT return that it is on, and its rate then. */
+  filed?: { period: string; rate: string };
 };
 export interface VndRatesView {
   booksCurrency: string;
@@ -386,6 +389,7 @@ export async function vndRatesView(
       ...(paid.length ? { advances: paid } : {}),
     };
   };
+  const onReturn = await ratesFiled(fyo, from, to);
   const missing: VndRateDocument[] = [];
   const recorded: RecordedVndRate[] = [];
   for (const h of inPeriod.sort(byDate)) {
@@ -401,6 +405,7 @@ export async function vndRatesView(
         recordedBy,
         recordedAt,
         earlier: rows.length - 1,
+        ...(onReturn.has(refKey(h)) ? { filed: onReturn.get(refKey(h)) } : {}),
       });
     } else if (none.has(refKey(h))) missing.push(await shown(h));
   }

@@ -4709,6 +4709,7 @@ export default language({
     'vatFiled.for.rest': 'Reszta za {period}, bez dokumentu',
     'vatFiled.for.supplementary': 'Zmiana z deklaracji uzupełniającej za {period}',
     'vatFiled.for.books': 'Błąd w polu [22] deklaracji za {period}',
+    'vatFiled.for.rate': 'Zmieniony kurs VND dokumentu {document} ({period})',
     'vatFiled.for.below33311': 'VAT od sprzedaży za {period} na kontach poniżej 33311',
     'vatFiled.for.in22': 'Pole [22] deklaracji za {period}',
     'vatFiled.for.imports': 'VAT od importu bez zgłoszenia celnego w Pacioli',
@@ -10661,6 +10662,24 @@ export default language({
       'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Pierwsza zmiana wykaże wtedy za mało gotówki, a następna za dużo: razem to tylko to, co wypłacono za dużo. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
     'close.eachLine.nextPosted':
       'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Poprawiono to już samodzielnie, na przykład sprzedając ponownie nadmiarowy towar? Powiedz księgowemu, co wpisano, żeby nie poprawić tego dwa razy.',
+    'close.noGoods.title':
+      'Zwroty w kasie, z których towar nie wrócił do magazynu: {count}',
+    'close.noGoods.line':
+      '{name} z {date}, zwrot do {sale}: {goods}.',
+    'close.noGoods.goods':
+      '{quantity} × {item}',
+    'close.noGoods.serial':
+      '{quantity} × {item}, z numerami seryjnymi',
+    'close.noGoods.entered':
+      'Wprowadzono potem ręcznie: {names}.',
+    'close.noGoods.what':
+      'Zwrot pieniędzy i faktura korygująca są prawidłowe: nie zwracaj klientowi pieniędzy ponownie. Jeśli towar wrócił, a stan magazynu nie został potem poprawiony, brakuje go w magazynie, a zysk jest za niski.',
+    'close.noGoods.ask':
+      'Najpierw sprawdź, czy stan magazynu poprawiono już po inwentaryzacji lub ręcznie. Jeśli tak, niczego nie wpisuj: towar trafiłby do magazynu dwa razy. Pokaż listę księgowemu.',
+    'close.noGoods.next':
+      'Jeśli stanu magazynu nie poprawiono, a towar naprawdę wrócił, najpierw sprawdź: czy rok jest zamknięty albo czy złożono już sprawozdanie lub zeznanie o podatku dochodowym? Wtedy zapytaj księgowego, zanim cokolwiek zostanie wpisane. W przeciwnym razie poproś agenta o przygotowanie zwrotu towaru do każdej z tych faktur korygujących. Zwrot zachowa datę faktury korygującej; jeśli zamknięty jest tylko ten miesiąc, podaj pierwszy dzień, który jest jeszcze otwarty w tym samym roku. Sprawdź zwrot, a potem go zatwierdź.',
+    'close.noGoods.nextSerial':
+      'Towar z numerami seryjnymi wprowadza księgowy.',
     'close.paidTwice.title':
       'Faktury, które mogły zostać zapłacone dwa razy: {count}',
     'close.paidTwice.all':
@@ -15493,6 +15512,8 @@ export default language({
     'till.return.figuresMoney': 'Zwróć {amount} ({method}).',
     'till.return.figuresNoMoney': 'Nie zwracaj pieniędzy.',
     'till.return.comesBack': 'Wraca: {goods}.',
+    'till.return.notBack':
+      'Ten zwrot nie doda {goods} z powrotem do magazynu. Pacioli nie ma już zaksięgowanej dostawy tego towaru z tej sprzedaży. Czy klient naprawdę go dostał i nie oddał go już wcześniej? Jeśli nie masz pewności, zapytaj właściciela przed wypłatą zwrotu.',
     'till.return.goodsWhere': '{goods} ({where})',
     'till.return.whereLine': 'wiersz {line}',
     'till.return.whereBatch': 'partia {batch}',
@@ -15619,6 +15640,8 @@ export default language({
     'till.unit.Unit': 'szt.',
     'till.mainTill': 'Kasa główna',
     'till.doneReturn': 'Zapisano zwrot {invoice}. Zwrócono: {refund}.',
+    'till.doneNotBack':
+      'Nie trafiło do magazynu: {goods}. Powiedz o tym właścicielowi.',
     'till.doneReturnCredited':
       '{amount} pomniejszyło to, co sprzedaż była jeszcze winna, więc tej części nie zwrócono.',
     'till.print.save': 'Zapisz PDF potwierdzenia',
@@ -15713,6 +15736,8 @@ export default language({
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
     'till.refusal.RETURN_BATCH_UNKNOWN':
       'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Sprzedaż nie podaje, która partia lub które numery seryjne tego towaru wracają. Można zwrócić tutaj wszystko, co z niego zostało, jednym zwrotem. Części nie można: taki zwrot zapisuje księgowość, z partią lub numerami seryjnymi.',
+    'till.refusal.RETURN_GOODS_SHARED':
+      'Nie zwracaj jeszcze pieniędzy i zadzwoń do właściciela: nic nie zapisano. W tej dostawie był też towar z innej sprzedaży, więc Pacioli nie wie, która partia lub które numery seryjne wracają. Ten zwrot zapisze księgowy, z partią lub numerami seryjnymi.',
     'till.refusal.RETURN_LINE_NEEDED':
       'Ten towar jest w kilku wierszach sprzedaży, a strona nie podała, który wraca. Nic nie zapisano: nie wypłacaj jeszcze pieniędzy. Wczytaj stronę ponownie i wprowadź zwrot.',
     'till.refusal.RETURN_LINES_CHANGED':
@@ -20207,6 +20232,16 @@ export default language({
       'Pozostało {count} dokumentów.',
     'rates.left.other':
       'Pozostało {count} dokumentu.',
+    'rates.filed.title':
+      'Zanim zapiszesz, sprawdź kurs na e-fakturach, których to dotyczy.',
+    'rates.filed.body.one':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.few':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.many':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.other':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
     'rates.changes.one':
       'Zmieni to kurs {count} dokumentu',
     'rates.changes.few':

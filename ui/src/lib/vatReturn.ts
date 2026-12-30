@@ -8,6 +8,7 @@
  */
 
 import { monthWords } from './controlFindings';
+import { formatNumber } from './money';
 import { isSingapore, sgTaxesForSide } from './sgGst';
 import type { VatFctPart } from './fctChoices';
 import type { TaxDeadline } from './taxDue';
@@ -88,6 +89,8 @@ export interface SaidSentence {
   words: Record<'en' | 'vi' | 'pl', string>;
   amounts: Record<string, string>;
   names?: Record<string, string>;
+  /** Rates, as recorded. */
+  rates?: Record<string, string>;
   /** It starts a paragraph of its own. */
   apart?: boolean;
 }
@@ -95,6 +98,8 @@ export interface SaidSentence {
 export interface VatReturnIssue {
   /** Issue 261: the invoices on the wrong lines or on none, and why. */
   documents?: string[];
+  /** Issue 470: those with another VND rate since the return was recorded. */
+  changed?: { referenceType: string; referenceName: string }[];
   account?: string;
   vat?: string;
   /** Issue 299: a charge that isn't VAT, and what earlier versions counted. */
@@ -954,9 +959,13 @@ export const saidWords = (
       text: accounts ? s.words[lang] : s.words[lang].replace(' (33312)', ''),
     }))
     .filter((s) => accounts || !/\b(133\d?|33312)\b/.test(s.text))
-    .map(({ text, amounts, names, apart }, k) => {
+    .map(({ text, amounts, names, rates, apart }, k) => {
       const said = text.replace(/\{(\w+)\}/g, (all, key: string) =>
-        amounts[key] === undefined ? names?.[key] ?? all : money(amounts[key])
+        amounts[key] !== undefined
+          ? money(amounts[key])
+          : rates?.[key] !== undefined
+          ? formatNumber(rates[key], lang)
+          : names?.[key] ?? all
       );
       return k ? `${apart ? '\n' : ' '}${said}` : said;
     })

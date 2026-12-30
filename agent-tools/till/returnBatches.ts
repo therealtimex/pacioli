@@ -6,6 +6,7 @@
  * Read only.
  */
 import type { Fyo } from 'fyo';
+import { sourcesOf } from 'models/inventory/invoiceReturnStock';
 import { ModelNameEnum } from 'models/types';
 
 type Line = Record<string, unknown>;
@@ -17,19 +18,17 @@ export async function batchOfLines(
   lines: Line[],
   isReturn = false
 ): Promise<(string | null)[]> {
-  // The one shipment that a return at the till is made of.
-  const [shipment] = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
-    fields: ['name'],
-    filters: {
-      backReference: invoice,
-      cancelled: false,
-      ...(isReturn ? {} : { returnAgainst: null, submitted: true }),
-    },
-  })) as { name: string }[];
-  const sent = shipment
+  // A return's own goods returns; else every delivery of the sale (468).
+  const shipments = isReturn
+    ? ((await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+        fields: ['name'],
+        filters: { backReference: invoice, cancelled: false },
+      })) as { name: string }[])
+    : await sourcesOf(fyo, ModelNameEnum.SalesInvoice, invoice);
+  const sent = shipments.length
     ? ((await fyo.db.getAllRaw(`${ModelNameEnum.Shipment}Item`, {
         fields: ['item', 'batch', 'quantity'],
-        filters: { parent: shipment.name },
+        filters: { parent: ['in', shipments.map((s) => s.name)] },
       })) as Line[])
     : [];
   const byBatch = (rows: Line[], item: unknown) => {

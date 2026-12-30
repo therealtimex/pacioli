@@ -21,6 +21,7 @@ import {
   typedRate,
 } from '../lib/vndRates';
 import type { RateEdit, RecordedGroup } from '../lib/vndRates';
+import { periodName } from '../lib/carLimit';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -69,6 +70,16 @@ const rate = computed(() =>
 const far = computed(
   () => !!open.value && !!rate.value && isFar(rate.value, open.value.rate)
 );
+/** Issue 470: the recorded returns whose VAT the new rate would change. */
+const filedPeriods = computed(() => [
+  ...new Set(
+    (open.value?.docs ?? []).flatMap((d) =>
+      d.filed && rate.value && Number(d.filed.rate) !== Number(rate.value)
+        ? [d.filed.period]
+        : []
+    )
+  ),
+]);
 const result = computed(() => {
   const d = open.value?.docs.find((x) => Number(x.amount));
   return d && rate.value
@@ -301,6 +312,20 @@ async function save() {
             />
             <HelpText>{{ t('rates.why.help') }}</HelpText>
           </div>
+          <Alert v-if="filedPeriods.length" tone="warn" data-test="rates-filed">
+            <p class="font-medium">{{ t('rates.filed.title') }}</p>
+            <p>
+              <WholeText
+                :text="
+                  tn('rates.filed.body', open.docs.length, {
+                    period: filedPeriods
+                      .map((p) => periodName(p, session.lang, t))
+                      .join(', '),
+                  })
+                "
+              />
+            </p>
+          </Alert>
           <Alert
             v-if="error"
             id="rates-new-error"

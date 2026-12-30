@@ -164,6 +164,8 @@ const earlierChanged = computed(() =>
 );
 /** What an issue names (issue 261: `documents`), linked below it. */
 const documentsOf = (i: VatReturnIssue) => {
+  if (i.changed)
+    return i.changed.map((x) => ({ schemaName: x.referenceType, name: x.referenceName }));
   const entries = [
     ...(i.against33311 ?? []),
     ...(i.entries ?? []),

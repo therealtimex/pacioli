@@ -24,6 +24,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { ReturnPreview, ReturnSource, TillMethod } from '../../lib/till';
 import {
+  goodsOf,
   isZero,
   methodLabel,
   returnNotFoundText,
@@ -231,6 +232,12 @@ const goodsText = computed(() => {
   });
   return t('till.return.comesBack', { goods: goods.join('; ') });
 });
+/** Issue 468: of these goods the books have no delivery left. */
+const notBackText = computed(() =>
+  props.figures?.notBack?.length
+    ? t('till.return.notBack', { goods: goodsOf(props.figures.notBack) })
+    : ''
+);
 /** What the cashier hands over and gives back, in words. */
 const figuresText = computed(() => {
   const f = props.figures;
@@ -460,6 +467,9 @@ defineExpose({
               {{ t('till.return.figuresChanged') }}
             </p>
             <p data-test="till-return-goods">{{ goodsText }}</p>
+            <p v-if="notBackText" class="font-bold" data-test="till-return-not-back">
+              {{ notBackText }}
+            </p>
             <p data-test="till-return-figures-text">{{ figuresText }}</p>
           </Alert>
           <Alert

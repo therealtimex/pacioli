@@ -21,6 +21,7 @@ import {
   PLACES,
   SeenReturn,
   Way,
+  toStore,
 } from './filedAnswers';
 import { lineOr0 } from './filedReturns';
 import {
@@ -226,7 +227,9 @@ export async function answerVatFiled(
         detail: {
           answered: {
             period,
-            ...(says && last ? { record: last.number, answers } : {}),
+            ...(says && last
+              ? { record: last.number, answers: toStore(answers) }
+              : {}),
             ...(places.length ? { places } : {}),
             ...(places.some((x) => x.at === 'none') ? { seen } : {}),
           },

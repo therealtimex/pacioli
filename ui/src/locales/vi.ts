@@ -4344,6 +4344,7 @@ export default language({
     'vatFiled.for.rest': 'Phần còn lại của {period}, không thuộc chứng từ nào',
     'vatFiled.for.supplementary': 'Phần thay đổi do tờ khai bổ sung kỳ {period}',
     'vatFiled.for.books': 'Phần sai ở chỉ tiêu [22] của tờ khai kỳ {period}',
+    'vatFiled.for.rate': 'Tỷ giá VND đã thay đổi của {document} ({period})',
     'vatFiled.for.below33311': 'Thuế GTGT đầu ra kỳ {period} trên các tài khoản cấp dưới của 33311',
     'vatFiled.for.in22': 'Chỉ tiêu [22] của tờ khai kỳ {period}',
     'vatFiled.for.imports': 'Thuế GTGT hàng nhập khẩu chưa có tờ khai hải quan trong Pacioli',
@@ -9933,6 +9934,24 @@ export default language({
       'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Khi đó ca đầu thiếu tiền và ca sau thừa tiền: cộng lại chỉ còn đúng số tiền đã trả thừa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
     'close.eachLine.nextPosted':
       'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã tự sửa sổ, chẳng hạn bán lại phần hàng thừa? Hãy báo kế toán bạn đã nhập gì, để không bị sửa hai lần.',
+    'close.noGoods.title':
+      'Phiếu trả hàng tại quầy mà hàng chưa nhập lại kho: {count}',
+    'close.noGoods.line':
+      '{name} ngày {date}, trả lại hàng của {sale}: {goods}.',
+    'close.noGoods.goods':
+      '{quantity} × {item}',
+    'close.noGoods.serial':
+      '{quantity} × {item}, có số sê-ri',
+    'close.noGoods.entered':
+      'Đã nhập kho thủ công sau đó: {names}.',
+    'close.noGoods.what':
+      'Tiền hoàn và phiếu trả hàng đã đúng: đừng hoàn tiền cho khách lần nữa. Nếu hàng đã được trả lại mà sau đó tồn kho chưa được điều chỉnh, tồn kho đang thiếu số hàng này, và lợi nhuận cũng thấp hơn thực tế.',
+    'close.noGoods.ask':
+      'Trước tiên, hãy kiểm tra xem tồn kho đã được điều chỉnh sau khi kiểm kê hoặc nhập tay chưa. Nếu đã điều chỉnh, đừng nhập thêm: hàng sẽ vào kho hai lần. Hãy đưa danh sách này cho kế toán.',
+    'close.noGoods.next':
+      'Nếu tồn kho chưa được điều chỉnh và hàng đã thật sự được trả lại, trước hết hãy kiểm tra: năm đó đã khóa sổ, hoặc báo cáo tài chính hay tờ khai quyết toán thuế thu nhập đã nộp chưa? Nếu rồi, hãy hỏi kế toán trước khi nhập bất cứ thứ gì. Nếu chưa, hãy nhờ agent của bạn lập phiếu nhập lại hàng cho từng phiếu trả hàng này. Phiếu giữ ngày của phiếu trả hàng; nếu chỉ tháng đó đã khóa sổ, hãy ghi ngày đầu tiên còn mở trong cùng năm. Kiểm tra phiếu, rồi duyệt.',
+    'close.noGoods.nextSerial':
+      'Hàng có số sê-ri do kế toán nhập.',
     'close.paidTwice.title':
       'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
     'close.paidTwice.all':
@@ -14546,6 +14565,8 @@ export default language({
     'till.return.figuresMoney': 'Hoàn cho khách {amount} ({method}).',
     'till.return.figuresNoMoney': 'Không trả tiền.',
     'till.return.comesBack': 'Hàng trả lại: {goods}.',
+    'till.return.notBack':
+      'Lần trả hàng này sẽ không nhập lại {goods} vào kho. Pacioli không còn phiếu giao hàng đã ghi sổ nào cho số hàng này thuộc lần bán này. Khách có thật sự đã nhận số hàng này, và chưa trả lại lần nào trước đó không? Nếu không chắc, hãy hỏi chủ cửa hàng trước khi hoàn tiền.',
     'till.return.goodsWhere': '{goods} ({where})',
     'till.return.whereLine': 'dòng {line}',
     'till.return.whereBatch': 'lô {batch}',
@@ -14672,6 +14693,8 @@ export default language({
     'till.unit.Unit': 'cái',
     'till.mainTill': 'Quầy chính',
     'till.doneReturn': 'Đã ghi nhận hàng trả lại {invoice}. Đã hoàn: {refund}.',
+    'till.doneNotBack':
+      'Chưa nhập lại kho: {goods}. Hãy báo cho chủ cửa hàng.',
     'till.doneReturnCredited':
       '{amount} được trừ vào số hóa đơn gốc còn nợ, nên phần này không hoàn tiền.',
     'till.print.save': 'Lưu PDF biên nhận',
@@ -14765,6 +14788,8 @@ export default language({
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
     'till.refusal.RETURN_BATCH_UNKNOWN':
       'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Lượt bán không cho biết lô nào hoặc số sê-ri nào của mặt hàng này được trả lại. Có thể trả lại toàn bộ phần còn lại của mặt hàng trong một phiếu trả tại quầy này. Trả một phần thì không được: kế toán ghi nhận phiếu trả đó, kèm số lô hoặc số sê-ri.',
+    'till.refusal.RETURN_GOODS_SHARED':
+      'Khoan hoàn tiền và gọi chủ cửa hàng: chưa ghi nhận gì. Lần giao hàng này có cả hàng của hóa đơn khác, nên Pacioli không biết lô nào hoặc số sê-ri nào được trả lại. Kế toán ghi nhận lần trả hàng này, kèm lô hoặc số sê-ri.',
     'till.refusal.RETURN_LINE_NEEDED':
       'Mặt hàng này nằm trên nhiều dòng của lượt bán, và trang không cho biết dòng nào được trả lại. Chưa ghi nhận gì: khoan hoàn tiền. Hãy tải lại trang, rồi nhập hàng trả lại.',
     'till.refusal.RETURN_LINES_CHANGED':
@@ -19006,6 +19031,10 @@ export default language({
       'Đã lưu tỷ giá cho {count} chứng từ. Số ghi nhận {id}.',
     'rates.left.other':
       'Còn {count} chứng từ.',
+    'rates.filed.title':
+      'Trước khi lưu, hãy kiểm tra tỷ giá trên các hóa đơn điện tử liên quan.',
+    'rates.filed.body.other':
+      'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Các hóa đơn điện tử có ghi tỷ giá mới không? Tỷ giá này dùng cho {count} chứng từ: hãy kiểm tra từng chứng từ. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên. Chỉ một số hóa đơn có tỷ giá mới? Hãy yêu cầu agent ghi tỷ giá riêng cho từng chứng từ.',
     'rates.changes.other':
       'Thay đổi tỷ giá của {count} chứng từ',
     'rates.leave.what.other':
