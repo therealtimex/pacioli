@@ -12060,6 +12060,10 @@ export default language({
       'Các chứng từ sau đó giữ nguyên giá vốn',
     'keepsCost.cameIn':
       'Nếu hủy {doc}, các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.cameInDone':
+      '{doc} đã bị hủy. Các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.asThen':
+      'Đây là số liệu tại thời điểm hủy {doc}, ngày {date}. Từ đó đến nay, các lần bán sau có thể đã bù trừ phần chênh lệch này.',
     'keepsCost.wentOut':
       'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có, và không phải làm lại gì:',
     'keepsCost.row':

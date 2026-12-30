@@ -12298,6 +12298,10 @@ export default language({
       'Later documents that keep their cost',
     'keepsCost.cameIn':
       'If {doc} is cancelled, these keep a cost that counted it:',
+    'keepsCost.cameInDone':
+      '{doc} was cancelled. These kept a cost that counted it:',
+    'keepsCost.asThen':
+      'This is as it was when {doc} was cancelled, on {date}. Later sales can have evened it out since.',
     'keepsCost.wentOut':
       'Without {doc}, these would have cost something else. They keep the cost they have, and nothing has to be done again for them:',
     'keepsCost.row':

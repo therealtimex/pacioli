@@ -1402,6 +1402,8 @@ export interface ApprovalView extends RulesView {
   /** What the costs of all of them are off by. */
   keepsCostOff?: CostsOff;
   keepsCostNote?: string;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /** Issue 335: a cancelled bill's discount before tax. Display only. */
   discountGoes?: DiscountGoesView;
   /** Issue 345: a cancelled entry's date is taken. Display only. */
@@ -2976,6 +2978,8 @@ export interface BatchItemView extends DocumentFacts {
   /** What the costs of all of them are off by. */
   keepsCostOff?: CostsOff;
   keepsCostNote?: string;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed

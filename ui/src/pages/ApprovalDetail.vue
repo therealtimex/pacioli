@@ -1357,6 +1357,7 @@ const ratesAbove = computed(
               :schema-name="approval.schemaName"
               :name="approval.name"
               :currency="companyCurrency"
+              :cancelled-at="approval.keepsCostAt"
             />
             <!-- Issue 221: why a purchase invoice posts to stock and 632. -->
             <ReceiptDiscountNote

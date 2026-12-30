@@ -12887,6 +12887,10 @@ export default language({
       'Późniejsze dokumenty, które zachowują swój koszt',
     'keepsCost.cameIn':
       'Po anulowaniu dokumentu {doc} te dokumenty zachowają koszt, który go uwzględniał:',
+    'keepsCost.cameInDone':
+      'Dokument {doc} został anulowany. Te dokumenty zachowały koszt, który go uwzględniał:',
+    'keepsCost.asThen':
+      'To stan z chwili anulowania dokumentu {doc}, {date}. Późniejsza sprzedaż mogła to już wyrównać.',
     'keepsCost.wentOut':
       'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają, i nie trzeba ich wprowadzać ponownie:',
     'keepsCost.row':

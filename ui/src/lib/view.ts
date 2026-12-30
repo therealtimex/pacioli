@@ -2072,6 +2072,8 @@ export interface Approval extends RulesView {
   keepsCost?: KeepsCostRow[];
   keepsCostCount?: number;
   keepsCostOff?: CostsOff;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /** Issue 335: its discount before tax can't be entered again. */
   discountGoes?: { bill: string; note: string };
   /** Issue 345: once cancelled, it can't be entered again on its date. */
