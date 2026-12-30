@@ -87,13 +87,13 @@ test('a goods return cancelled after a sale: how much too low, or too high', asy
   t.notOk(low.note.includes('If no goods are left'), 'some came back');
   t.ok(
     low.note.includes(
-      'without it: ₫ 250.000,00 too low, and needs nothing done again'
+      'without it: 250,000 đồng too low, and needs nothing done again'
     ),
     low.note
   );
   t.ok(
     low.note.includes(
-      'After the cancel, the cost of goods sold is about ₫ 250.000,00 too low for now, and the profit as much too high. The stock left is too high by the same amount. Later sales even it out.'
+      'After the cancel, the cost of goods sold is about 250,000 đồng too low for now, and the profit as much too high. The stock left is too high by the same amount. Later sales even it out.'
     ),
     low.note
   );
@@ -109,7 +109,7 @@ test('a goods return cancelled after a sale: how much too low, or too high', asy
   t.deepEqual(high.sums, [500000, null]);
   t.ok(
     high.note.includes(
-      'about ₫ 500.000,00 too high for now, and the profit as much too low. The stock left is too low by the same amount.'
+      'about 500,000 đồng too high for now, and the profit as much too low. The stock left is too low by the same amount.'
     ),
     high.note
   );
@@ -152,7 +152,7 @@ test('sales and goods used: never one sum', async (t) => {
   t.deepEqual(sums, [50000, 50000]);
   t.ok(
     note.includes(
-      'The cost of the goods used is about ₫ 50.000,00 too high for now. If that cost is wrong, the stock left'
+      'The cost of the goods used is about 50,000 đồng too high for now. If that cost is wrong, the stock left'
     ),
     note
   );
@@ -312,7 +312,7 @@ test('a sale of a year that is over', async (t) => {
       note.includes(
         `${
           isKnown
-            ? 'Of the cost of goods sold, about ₫ 50.000,00 is'
+            ? 'Of the cost of goods sold, about 50,000 đồng is'
             : 'Some of these documents are'
         } in ${year}, which is over`
       ),

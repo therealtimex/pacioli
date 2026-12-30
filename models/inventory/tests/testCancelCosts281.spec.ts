@@ -18,6 +18,7 @@ import {
   MOST_STEPS,
   ROUNDS_ASKED,
   TOO_MANY_STEPS,
+  ANOTHER_WAY,
 } from '../costsTaken';
 import { draftInvoiceFromStockTransfer } from '../stockLinks';
 import {
@@ -39,6 +40,9 @@ const day = (n: number) => new Date(2026, 2, n, 12);
 const { MaterialIssue, MaterialReceipt, MaterialTransfer, Manufacture } =
   MovementTypeEnum;
 const { PurchaseReceipt, Shipment, StockLedgerEntry } = ModelNameEnum;
+
+const READ =
+  'Read all the steps before you cancel anything, and cancel only if all of them are wanted. Is one of these documents dated in a year whose accounts or tax return are filed already? Then cancel nothing before the accountant has agreed.';
 
 for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
   const fifo = method === ValuationMethod.FIFO;
@@ -484,7 +488,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     t.deepEqual(named(e.cancelFirst), [two.name, one.name], e.message);
     t.ok(
       e.message.endsWith(
-        `First cancel Shipment ${two.name}, Shipment ${one.name}, in that order. Then cancel this one, and post those again, the earliest first.`
+        `Otherwise, first cancel Shipment ${two.name}, Shipment ${one.name}, in that order. Then cancel this one, and post those again, the earliest first.`
       ),
       'and the words say so'
     );
@@ -802,7 +806,7 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
       const said = await plain(dear);
       t.match(said, /less than nothing\. Nothing was cancelled\./, name);
       t.ok(said.includes(`Shipment ${billed.name} was invoiced`), said);
-      t.notOk(/First cancel/.test(said), 'no step');
+      t.notOk(/[Ff]irst cancel/.test(said), 'no step');
     }
     t.end();
   });
@@ -1219,13 +1223,32 @@ for (const method of [ValuationMethod.FIFO, ValuationMethod.MovingAverage]) {
     const e = await refusal(first);
     t.ok(
       e.message.includes(
-        `Nothing was cancelled. Before anything else, delete its draft return ${draft.name}: this can't be cancelled while there is one. First cancel`
+        `Nothing was cancelled. ${READ} Otherwise, before anything else, delete its draft return ${draft.name}: this can't be cancelled while there is one. Then cancel Shipment ${sold.name} (`
       ),
       e.message
     );
+    t.notOk(e.message.includes('bills or debit notes'), 'no bill is named');
     t.deepEqual(named(e.cancelFirst), [sold.name]);
     await (await fresh(draft)).delete();
     for (const d of [sold, first]) await cancel(d);
+    t.end();
+  });
+
+  test(`${method}: from six on, another way is named before the steps`, async (t) => {
+    await goods('Many');
+    const first = await receive(1, 'Many', 50, 10);
+    const all = [];
+    for (let i = 0; i < 5; i++) all.push(await ship(2, 'Many', 1));
+    const five = (await refusal(first)).message;
+    t.ok(
+      five.includes(`Nothing was cancelled. ${READ} Otherwise, first`),
+      five
+    );
+    t.ok(five.includes(' (2026-03-02, 10.00 INR)'), five);
+    all.push(await ship(2, 'Many', 1));
+    const six = (await refusal(first)).message;
+    t.ok(six.includes(`${READ} ${ANOTHER_WAY} Otherwise, first cancel`), six);
+    for (const d of [...all.reverse(), first]) await cancel(d);
     t.end();
   });
 

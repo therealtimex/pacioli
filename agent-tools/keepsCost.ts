@@ -11,7 +11,11 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { KeepsCost, keepsOfCancel } from 'models/inventory/costsTaken';
+import {
+  amountText,
+  KeepsCost,
+  keepsOfCancel,
+} from 'models/inventory/costsTaken';
 import {
   invoicesBehind,
   labelOf,
@@ -82,7 +86,7 @@ const MADE = 'the goods made from it have this cost now';
 
 /** What it would have cost without the cancelled document, in words. */
 function withoutIt(fyo: Fyo, { cost, right, went }: WentOut): string {
-  const money = (m: Money) => fyo.format(m.abs(), 'Currency');
+  const money = (m: Money) => amountText(fyo, m.abs());
   const off = right && cost.sub(right);
   const amount = !off
     ? "which would have cost something else without it, by an amount Pacioli can't say"
@@ -143,8 +147,7 @@ const EVENS_OUT =
 
 /** `off` in words, in place of `EVENS_OUT` where it says as much. */
 function offWords(fyo: Fyo, off: CostsOff | undefined): string[] {
-  const about = (m: string) =>
-    `about ${fyo.format(fyo.pesa(m).abs(), 'Currency')}`;
+  const about = (m: string) => `about ${amountText(fyo, fyo.pesa(m).abs())}`;
   const isLow = (m: string) => fyo.pesa(m).isNegative();
   const way = (m: string, other = false) =>
     isLow(m) !== other ? 'low' : 'high';
@@ -248,7 +251,7 @@ export async function saidKeepsCost(
   const named = keeps
     .slice(0, NAMED)
     .map((k) =>
-      [labelOf(k), fyo.format(k.cost, 'Currency'), because(fyo, k)]
+      [labelOf(k), amountText(fyo, k.cost), because(fyo, k)]
         .filter(Boolean)
         .join(', ')
     );

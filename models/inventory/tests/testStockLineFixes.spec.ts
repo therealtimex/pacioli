@@ -231,7 +231,7 @@ test('5c: a cancelled return no longer blocks cancelling its receipt; a posted o
   // Issue 281: said with whatever else has to be cancelled first.
   const why = await cancelError(receipt);
   t.ok(
-    why.includes(`First cancel PurchaseReceipt ${ret.name!} (`),
+    why.includes(`first cancel PurchaseReceipt ${ret.name!} (`),
     `a posted return blocks the cancel: ${why}`
   );
   t.equal(await cancelError(ret), '', 'the return cancels');
