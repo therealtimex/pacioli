@@ -263,6 +263,7 @@ test('issue 464: 1 of the second line: only that comes back, at its own price, s
     '50% off',
     'the discounted line says so'
   );
+  t.equal(s.words('till-return-line'), 'Line 1 | Line 2', 'and which it is');
   t.deepEqual(
     s.labels(),
     [1, 2].map((n) => `Quantity of ${item} on line ${n} to return`),

@@ -10493,7 +10493,7 @@ export default language({
     'close.eachLine.goods':
       '{item}, wpisano {typed}, zapisano {recorded}',
     'close.eachLine.compare':
-      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru (#464). Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład ktoś celowo wpisał połowę, nie trzeba nic robić.',
+      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru (issue 464). Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład ktoś celowo wpisał połowę, nie trzeba nic robić.',
     'close.eachLine.next':
       'Zapisano za dużo? Jeśli zmiana nie jest jeszcze zaksięgowana, odrzuć w niej zwrot i zapisz go ponownie. Jeśli jest zaksięgowana, nic nie wpisuj samodzielnie: pokaż ją księgowemu przed złożeniem deklaracji podatkowej. E-faktura tego zwrotu też może wymagać korekty.',
     'close.paidTwice.title':
@@ -15253,6 +15253,7 @@ export default language({
     'till.return.comesBack': 'Wraca: {goods}.',
     'till.return.goodsOnLine': '{goods} (wiersz {line})',
     'till.return.quantityOfLine': 'Ilość do zwrotu: {item}, wiersz {line}',
+    'till.return.line': 'Wiersz {line}',
     'till.return.offPercent': 'rabat {percent}%',
     'till.return.offAmount': 'rabat {amount} na sztuce',
     'till.return.figures':

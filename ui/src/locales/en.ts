@@ -9974,7 +9974,7 @@ export default language({
     'close.eachLine.goods':
       '{item}, {typed} typed and {recorded} recorded',
     'close.eachLine.compare':
-      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item (#464). How much did the customer really bring? If the recorded quantity is right, for example because somebody typed half on purpose, there’s nothing to do.',
+      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item (issue 464). How much did the customer really bring? If the recorded quantity is right, for example because somebody typed half on purpose, there’s nothing to do.',
     'close.eachLine.next':
       'Was it too much? If the till session isn’t posted yet, discard the return there and record it again. If it is posted, enter nothing yourself: show it to your accountant before you file the tax return. An e-invoice for it may have to be corrected too.',
     'close.paidTwice.title':
@@ -14579,6 +14579,7 @@ export default language({
     'till.return.comesBack': 'Comes back: {goods}.',
     'till.return.goodsOnLine': '{goods} (line {line})',
     'till.return.quantityOfLine': 'Quantity of {item} on line {line} to return',
+    'till.return.line': 'Line {line}',
     'till.return.offPercent': '{percent}% off',
     'till.return.offAmount': '{amount} off each',
     'till.return.figures':

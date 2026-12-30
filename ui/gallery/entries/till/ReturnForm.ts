@@ -21,6 +21,7 @@ const SOURCE: ReturnSource = {
   posted: true,
   lines: [
     {
+      line: 1,
       item: 'BEANS-HOUSE',
       itemName: 'House blend beans, 1 lb (sample)',
       unit: 'bag',
@@ -29,6 +30,7 @@ const SOURCE: ReturnSource = {
       rate: '16.50',
     },
     {
+      line: 2,
       item: 'MUG-12',
       itemName: 'Stoneware mug, 12 oz (sample)',
       unit: 'each',
@@ -37,6 +39,20 @@ const SOURCE: ReturnSource = {
       rate: '14.00',
     },
   ],
+};
+/** Issue 464: the mug on two lines, one at a discount. */
+const TWO_LINES: Partial<ReturnSource> = {
+  lines: [
+    { ...SOURCE.lines[1], line: 1, discountPercent: '50' },
+    { ...SOURCE.lines[1], line: 2, sold: 3, returnable: 3 },
+  ],
+};
+const ONE_MUG: ReturnPreview = {
+  returnAgainst: 'SINV-0884',
+  total: '14.00',
+  refund: { method: 'Cash', amount: '14.00' },
+  creditedToAccount: '0.00',
+  pointsBack: null,
 };
 const found = (o: Partial<ReturnSource> = {}): Answers => ({
   view: { source: { ...SOURCE, ...o } },
@@ -75,6 +91,10 @@ const form =
     );
 /** Issue 201: one bag back of a sale paid 16.50 in cash and 16.50 in points. */
 const QTY: [string, string] = ['[data-test=till-return-qty]', '1'];
+const SECOND: [string, string] = [
+  'tr:nth-child(2) [data-test=till-return-qty]',
+  '1',
+];
 const FIGURES: ReturnPreview = {
   returnAgainst: 'SINV-0884',
   total: '8.25',
@@ -89,13 +109,39 @@ export default defineEntry({
   group: 'Till',
   source: 'till/ReturnForm.vue',
   about:
-    'A return at the till: the cashier finds the sale by its invoice number, then picks how many of each item come back and how the money goes back. Pacioli works the refund out from the original sale; a sale of this session is discarded instead, and one not posted yet can’t be returned. For a sale paid with loyalty points (issue 201), the cashier first sees what to pay back and how many points go back, and records the return on those figures (in Singapore it can’t be returned yet). Here the lookup is answered from sample data.',
+    'A return at the till: the cashier finds the sale by its invoice number, then picks how many of each item come back and how the money goes back. Pacioli works the refund out from the original sale; a sale of this session is discarded instead, and one not posted yet can’t be returned. The cashier first sees what comes back and what to pay back (and, for a sale paid with loyalty points, issue 201, how many points go back), and records the return on those figures (in Singapore it can’t be returned yet). Here the lookup is answered from sample data.',
   states: [
     {
       id: 'default',
       kind: 'default',
       label: 'Found: the items, how many, and how the money goes back',
       render: form(found()),
+    },
+    {
+      id: 'two-lines',
+      kind: 'other',
+      label: 'Issue 464: one item on two lines, each with its own box',
+      render: form(found(TWO_LINES), true, { then: [SECOND] }),
+    },
+    {
+      id: 'two-lines-figures',
+      kind: 'other',
+      label: 'What comes back and the refund, before it is recorded',
+      render: form(found(TWO_LINES), true, {
+        then: [SECOND],
+        figures: ONE_MUG,
+      }),
+    },
+    {
+      id: 'two-lines-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      alone: true,
+      render: form(found(TWO_LINES), true, {
+        then: [SECOND],
+        figures: ONE_MUG,
+        lang: 'vi',
+      }),
     },
     {
       id: 'start',

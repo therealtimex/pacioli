@@ -366,7 +366,15 @@ defineExpose({
             </thead>
             <tbody role="rowgroup">
               <tr v-for="(l, i) in source.lines" :key="l.line" role="row">
-                <td role="cell">{{ l.itemName }}</td>
+                <td role="cell">
+                  {{ l.itemName }}
+                  <span
+                    v-if="onTwoLines(l)"
+                    class="block text-text-muted"
+                    data-test="till-return-line"
+                    >{{ t('till.return.line', { line: l.line }) }}</span
+                  >
+                </td>
                 <td class="num" role="cell" :data-label="t('till.return.sold')">
                   {{ l.sold }} {{ unitLabel(l.unit) }}
                 </td>

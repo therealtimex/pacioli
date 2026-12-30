@@ -9764,7 +9764,7 @@ export default language({
     'close.eachLine.goods':
       '{item}, đã nhập {typed} và đã ghi nhận {recorded}',
     'close.eachLine.compare':
-      'Trước khi mỗi dòng của lượt bán có ô nhập riêng, quầy ghi nhận số lượng đã nhập cho mọi dòng của cùng một mặt hàng (#464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì ai đó đã chủ ý nhập một nửa, thì không phải làm gì.',
+      'Trước khi mỗi dòng của lượt bán có ô nhập riêng, quầy ghi nhận số lượng đã nhập cho mọi dòng của cùng một mặt hàng (issue 464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì ai đó đã chủ ý nhập một nửa, thì không phải làm gì.',
     'close.eachLine.next':
       'Đã ghi nhận quá nhiều? Nếu ca bán hàng chưa ghi sổ, hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Nếu đã ghi sổ, đừng tự nhập gì thêm: hãy đưa kế toán xem trước khi nộp tờ khai thuế. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh.',
     'close.paidTwice.title':
@@ -14305,6 +14305,7 @@ export default language({
     'till.return.comesBack': 'Hàng trả lại: {goods}.',
     'till.return.goodsOnLine': '{goods} (dòng {line})',
     'till.return.quantityOfLine': 'Số lượng {item} ở dòng {line} trả lại',
+    'till.return.line': 'Dòng {line}',
     'till.return.offPercent': 'giảm {percent}%',
     'till.return.offAmount': 'giảm {amount} mỗi đơn vị',
     'till.return.figures':
