@@ -9886,6 +9886,8 @@ export default language({
       '{back} ({party}): {goods}. The supplier owes you {amount} for these goods, and the books don’t show it.',
     'close.withoutNote.laterNote':
       'Debit note {note} of {date}, after this period, is for these goods: don’t enter it again.',
+    'close.withoutNote.ifOn':
+      '{item}: this holds only if the supplier’s invoice for {bill} has these goods. Read the question about {bill} above first.',
     'close.withoutNote.ask':
       'Ask the supplier for their credit note, then have your agent enter it as a debit note.',
     'close.openAfterReturns.title':
@@ -13820,6 +13822,8 @@ export default language({
     'returnNote.title': 'Check the amount of this return',
     'returnNote.above':
       'The lines of an invoice returned here were changed after it had posted, so the amount of the return can be wrong. Read the notice before you decide.',
+    'backBefore.left':
+      'Goods that went back to a supplier before their bill: {count}. It stops nothing here.',
     'freeGoods.title': 'Free goods that aren’t on the bill',
     'freeGoods.left':
       'Bills without the goods that came free: {count}. It stops nothing here.',
@@ -15128,6 +15132,13 @@ export default language({
       'nobody edited it. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since.',
     'staleCause.lessLeftPosted':
       'nobody edited it. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}.',
+    'staleCause.restCountedSince':
+      'nobody edited it. Goods went back to the supplier since you approved it ({by}). By the bill’s prices they aren’t on it, so still to come: {goods}. Once it is posted, your company file opens only in Pacioli {needs} or later. The page didn’t say so when you approved it{same}.',
+    'staleCause.restCountedUpdated':
+      'nobody edited it. You approved it in an earlier version of Pacioli. Goods went back to the supplier before this bill. By its prices they aren’t on it, so still to come: {goods}. Once it is posted, your company file opens only in Pacioli {needs} or later. The page didn’t say so when you approved it{same}.',
+    'staleCause.restCountedMoved':
+      'nobody edited it. Other documents for its goods were posted or cancelled since you approved it. Goods went back to the supplier before this bill, and by its prices they aren’t on it, so still to come: {goods}. Once it is posted, your company file opens only in Pacioli {needs} or later. The page didn’t say so when you approved it{same}.',
+    'staleCause.restSame': '; nothing else is different',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

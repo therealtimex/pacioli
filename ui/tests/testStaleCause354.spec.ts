@@ -294,6 +294,44 @@ test('432: less is left than was approved: both figures, and why', async (t) => 
   t.end();
 });
 
+test('425: a bill whose rest is counted anew: why, what comes, the version', async (t) => {
+  const was = session.lang;
+  const rest = {
+    by: ['PREC-1004'],
+    goods: [{ item: 'Tea box', units: 9 }],
+    needs: '0.4.90',
+    isSame: true,
+  };
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const [cause, by] of [
+      ['REST_COUNTED_SINCE', ['PREC-1004']],
+      ['REST_COUNTED_UPDATED', []],
+      ['REST_COUNTED_MOVED', []],
+    ] as [StaleCause, string[]][]) {
+      const its = { cause, rest: { ...rest, by } };
+      const items = [{ schemaName: 'PurchaseInvoice', name: 'PINV-1', ...its }];
+      for (const [props, next] of [
+        [its, 'staleCause.askAgain'],
+        [{ items, approved: true }, 'staleCause.askAloneBatch'],
+      ] as const) {
+        const words = await said('StaleCauseNote.vue', props);
+        t.notOk(/[{}]|staleCause\.|undefined/.test(words), words);
+        t.ok(words.includes('9 × Tea box') && words.includes('0.4.90'));
+        t.equal(words.includes('PREC-1004'), !!by.length);
+        t.ok(words.endsWith(translate(lang, next)), 'what next');
+        const same = translate(lang, 'staleCause.restSame');
+        t.ok(words.includes(`${same}.`), 'the same amounts');
+        const { isSame, ...bare } = its.rest;
+        const old = await said('StaleCauseNote.vue', { cause, rest: bare });
+        t.ok(isSame && !old.includes(same), 'not where that is not known');
+      }
+    }
+  }
+  session.lang = was;
+  t.end();
+});
+
 test('354: the note, for one document and for a batch', async (t) => {
   const was = session.lang;
   for (const lang of LANGS) {

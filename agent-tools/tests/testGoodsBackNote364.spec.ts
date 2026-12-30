@@ -183,10 +183,11 @@ for (const kind of ['household', 'tt133'])
     t.equal(await goodsBackNote(none), null, 'nothing went back');
     const back = await g.sendBack(receipt, a, '2026-12-05', 2, 120000);
     const has = (await goodsBackNote(none))!;
-    t.deepEqual(numbers(has.goods, 'back', 'included'), [[2, 2]]);
+    // Issue 425: it can have them, or new ones that are still to come.
+    t.deepEqual(numbers(has.goods, 'back', 'included'), [[2, 0]]);
     t.deepEqual(has.returns, [{ name: back.name, date: '2026-12-05' }]);
-    t.ok(has.above!.en.includes(`2 × ${a}`), has.above!.en);
-    t.ok(has.words!.en.includes('ask the supplier to correct it'));
+    t.ok(has.above!.en.startsWith(`2 of ${a} went back`), has.above!.en);
+    t.ok(has.words!.en.includes('a credit note will follow'), has.words!.en);
     const asked = await g.write('request_approval', {
       schemaName: 'PurchaseInvoice',
       name: none.name,
@@ -196,12 +197,13 @@ for (const kind of ['household', 'tt133'])
     await ((await doc('PurchaseInvoice', none.name)) as Doc).submit();
     const bill = (await doc('PurchaseInvoice', none.name)) as Any;
     const posted = (await goodsBackNote(bill))!;
-    t.equal(
-      Number(posted.notOwed),
-      264000,
-      'at the price of what went back, VAT included'
+    t.equal(posted.notOwed, undefined, 'only if it has them');
+    t.ok(
+      /no new ones come for them, \D*264,000\D* isn't yours to pay: the/.test(
+        posted.words!.en
+      ),
+      posted.words!.en
     );
-    t.ok(posted.words!.en.includes("isn't yours to pay"), posted.words!.en);
     t.equal(
       posted.words!.en.includes('before you deduct the VAT'),
       kind === 'tt133'

@@ -4,7 +4,8 @@
  * while more of them is still to come. The server words it in the three
  * languages (agent-tools/freeGoodsNote.ts): on the bill's draft a question, on
  * the draft of the receipt for the rest what it lacks, and at Month end what is
- * left. Display only: nothing is stopped.
+ * left. Issue 425: at Month end also goods that went back before their bill
+ * (agent-tools/backBeforeBill.ts). Display only: nothing is stopped.
  */
 import { session, t } from '../lib/session';
 import type { FreeGoods } from '../lib/view';
@@ -16,6 +17,7 @@ const props = defineProps<{
   notes: FreeGoods[];
   /** At Month end: how many there are. */
   count?: number;
+  isBackBefore?: boolean;
 }>();
 /** What it is, what to do and what not to do, each on a line of its own. */
 const lines = (n: FreeGoods) =>
@@ -31,7 +33,9 @@ const documents = (n: FreeGoods) => [
 const title = () =>
   props.count === undefined
     ? t('freeGoods.title')
-    : t('freeGoods.left', { count: String(props.count) });
+    : t(props.isBackBefore ? 'backBefore.left' : 'freeGoods.left', {
+        count: String(props.count),
+      });
 </script>
 
 <template>
@@ -39,7 +43,7 @@ const title = () =>
     v-if="notes.length"
     level="attention"
     :title="title()"
-    data-test="free-goods"
+    :data-test="isBackBefore ? 'back-before' : 'free-goods'"
   >
     <div
       v-for="(n, i) in notes"

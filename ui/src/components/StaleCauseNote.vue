@@ -17,6 +17,7 @@ import {
   type StaleDates,
   type StaleExemption,
   type StaleLeft,
+  type StaleRest,
 } from '../lib/view';
 
 /** After the title it is a sentence of its own; in a list it follows a name. */
@@ -26,8 +27,16 @@ const words = (
   dates?: StaleDates,
   exemption?: StaleExemption,
   customer?: StaleCustomer,
-  left?: StaleLeft
+  left?: StaleLeft,
+  rest?: StaleRest
 ) => {
+  if (rest)
+    return t(staleCauseKey(cause), {
+      by: rest.by.join(', '),
+      goods: rest.goods.map((g) => `${g.units} × ${g.item}`).join(', '),
+      needs: rest.needs,
+      same: rest.isSame ? t('staleCause.restSame') : '',
+    });
   if (left) {
     const money = (amount: string) =>
       `${amt(amount, left.currency)} ${left.currency}`;
@@ -72,6 +81,8 @@ defineProps<{
   customer?: StaleCustomer;
   /** Issue 432: what is left of a foreign invoice, when that is less now. */
   left?: StaleLeft;
+  /** Issue 425: what is still to come of a bill, when goods went back. */
+  rest?: StaleRest;
   /** A batch: its documents, at most 20 named. */
   items?: {
     schemaName: string;
@@ -81,6 +92,7 @@ defineProps<{
     exemption?: StaleExemption;
     customer?: StaleCustomer;
     left?: StaleLeft;
+    rest?: StaleRest;
   }[];
   /** Issue 407: the batch is approved, and its agent can go on with it. */
   approved?: boolean;
@@ -92,7 +104,7 @@ defineProps<{
     <template v-if="cause">
       <p class="font-semibold">{{ t('staleCause.title') }}</p>
       <p :data-cause="cause">
-        {{ sentence(words(cause, dates, exemption, customer, left)) }}
+        {{ sentence(words(cause, dates, exemption, customer, left, rest)) }}
         {{
           customer?.newerRequest
             ? ''
@@ -119,7 +131,7 @@ defineProps<{
           :data-cause="i.cause"
         >
           {{ documentTypeName(t, i.schemaName) }} {{ i.name }}:
-          {{ words(i.cause, i.dates, i.exemption, i.customer, i.left) }}
+          {{ words(i.cause, i.dates, i.exemption, i.customer, i.left, i.rest) }}
         </li>
       </ul>
       <p>

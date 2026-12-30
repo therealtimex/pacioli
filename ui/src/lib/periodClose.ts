@@ -228,6 +228,8 @@ export interface PeriodCloseCheck {
   worthOutside?: RestStaysView;
   /** Issue 451: customers' returns posted the wrong way round; the same. */
   returnsWrongWay?: RestStaysView;
+  /** Issue 425: goods that went back before their bill; a reminder. */
+  backBeforeBill?: { count: number; bills: FreeGoods[] };
   /** Issue 369: returns posted the wrong way round; a reminder. */
   raisedByReturn?: RaisedByReturn;
   /** Issues 353, 420: invoices whose payments moved held tax wrongly. */
@@ -373,6 +375,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.restStays ||
     !!c.worthOutside ||
     !!c.returnsWrongWay ||
+    !!c.backBeforeBill?.count ||
     !!c.raisedByReturn?.count ||
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||
@@ -443,6 +446,8 @@ export interface BacksWithoutNote {
     isPaid: boolean;
     /** What is unpaid of the bill, when that is less than `owed`. */
     open?: string;
+    /** Issue 425: only if that bill has them; `backBeforeBill` asks. */
+    ifOn?: { item: string; bill: string }[];
   })[];
 }
 

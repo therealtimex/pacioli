@@ -37,6 +37,7 @@ const documents = (n: GoodsBack) => [
     schemaName: n.source.schemaName,
     name: r.name,
   })),
+  ...(n.bill ? [{ schemaName: 'PurchaseInvoice', name: n.bill }] : []),
   ...(n.since ?? []),
   ...(n.waiting?.notes ?? []).map((name) => ({
     schemaName: 'PurchaseInvoice',

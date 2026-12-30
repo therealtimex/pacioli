@@ -15,3 +15,5 @@ export default { execute };
 export const worthAloneSaid = { execute };
 /** Issue 426: the same, for the value at which goods go back. */
 export const returnsWorked = { execute };
+/** Issue 425: the same, for a bill's rest without goods that went back. */
+export const goodsBackSaid = { execute };

@@ -14,10 +14,12 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { storedCalendarDate } from 'utils/dates';
 import { linesOf as notedLines, movedBy } from './noteSwaps';
+import { vatGoesToCost } from '../baseModels/Invoice/vatInCost';
 import { postedAt } from './receiptBilling';
 import {
   receiptLineAmounts,
   receivedNotBilledAccount,
+  wentBackBefore,
 } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
 import {
@@ -71,7 +73,11 @@ export interface BackWithoutNote {
   party: string;
   receipt: string;
   goods: WaitingGoods[];
-  /** What it left on the account, without the VAT that can be deducted. */
+  /**
+   * What the goods return left on the account, without the VAT that can be
+   * deducted: at the goods receipt's price, also where the bill has another. Of
+   * goods that had gone back before a bill whose VAT is a cost, it is `owed`.
+   */
   amount: Money;
   /** What the bills have for these goods, with their VAT. */
   owed: Money;
@@ -81,11 +87,22 @@ export interface BackWithoutNote {
   open?: Money;
   /** Debit notes after the period that take some or all of it. */
   later: { name: string; date: string }[];
+  /**
+   * Issue 425: goods that had gone back before `bill`, and it can't be told
+   * whether they are on it. The amounts hold if they are.
+   */
+  ifOn?: { item: string; bill: string }[];
 }
 
 export interface Waiting {
   notes: WaitingNote[];
   backs: BackWithoutNote[];
+  /**
+   * Issue 425: `bill\u0000item` of goods that had gone back before the bill,
+   * and it can't be told whether they are on it; what they left on the account.
+   * A bill for as many as came has them. Those that aren't on it are nowhere.
+   */
+  before: Map<string, number>;
 }
 
 type Row = Record<string, string | number | null>;
@@ -107,6 +124,10 @@ interface Open {
   maybe?: { of: Free; units: number }[];
   /** Goods that had gone back before their bill. */
   isLater?: true;
+  /** That bill. */
+  bill?: string;
+  /** It can't be told whether that bill has them. */
+  isAsked?: true;
 }
 type Free = Back & { key: string };
 interface State {
@@ -340,7 +361,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
 }
 
 export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
-  const out: Waiting = { notes: [], backs: [] };
+  const out: Waiting = { notes: [], backs: [], before: new Map() };
   const asked: { other: Back; of: Open[] }[] = [];
   const account = receivedNotBilledAccount(fyo);
   const papers = account && (await allPapers(fyo, toDate));
@@ -349,7 +370,11 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   for (const group of delivered(papers.receipts, papers.bills)) {
     const { its, events, read } = on(group);
     const then = read(toDate);
-    if (![...then.notes, ...then.backs].some((o) => o.value > least)) continue;
+    // Goods that went back before their bill are asked about whichever way their
+    // amount points: a debit note for dearer ones can have been taken for some.
+    const isOpen = (o: Open) =>
+      o.value > least || (!!o.bill && o.units > 0 && Math.abs(o.value) > least);
+    if (![...then.notes, ...then.backs].some(isOpen)) continue;
     const now = events.some((e) => dayOf(e.paper) > toDate)
       ? read('9999-12-31')
       : then;
@@ -396,19 +421,64 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
         ],
       });
     }
-    for (const of of byPaper(then.backs, least))
+    const backs: Open[] = [];
+    for (const o of then.backs) {
+      const on =
+        o.bill && !later(o.paper, 'backs').length
+          ? await onItsBill(fyo, o)
+          : null;
+      if (on?.isLeftOff) continue;
+      // An amount that is named stays named, also where Month end asks. With
+      // none left it would ask of a bill for all as well: not met so far.
+      backs.push(on?.isAsked ? { ...o, isAsked: true } : o);
+      if (on?.isAsked || (on?.isOnIt && o.value <= least))
+        out.before.set(on.of, (out.before.get(on.of) ?? 0) + o.value);
+    }
+    for (const of of byPaper(backs, least)) {
+      const ifOn = of.flatMap((o) =>
+        o.isAsked ? [{ item: o.key.split('\u0000')[0], bill: o.bill! }] : []
+      );
       out.backs.push({
         ...base(of),
+        ...(await vatIncluded(fyo, its, of)),
         ...(await owedFor(fyo, its, of)),
         later: later(of[0].paper, 'backs'),
+        ...(ifOn.length ? { ifOn } : {}),
       });
+    }
   }
   await countLeft(fyo, toDate, out.notes);
   await nameSince(fyo, asked);
   type Dated = { name: string; date: string };
   const byDay = (a: Dated, b: Dated) =>
     a.date + a.name < b.date + b.name ? -1 : 1;
-  return { notes: out.notes.sort(byDay), backs: out.backs.sort(byDay) };
+  const { notes, backs, before } = out;
+  return { notes: notes.sort(byDay), backs: backs.sort(byDay), before };
+}
+
+/**
+ * Issue 425: goods that had gone back before their bill. `isLeftOff`: its
+ * prices say that they aren't on it. `isAsked`: they don't, and it has more
+ * than stayed, so Month end asks whether they are. `isOnIt`: it has as many as
+ * came and no other bill has, so it is read as one for all of them. Nobody can
+ * tell new ones that come in their place; the bill's own page asks.
+ */
+async function onItsBill(fyo: Fyo, { bill: name, key }: Open) {
+  const [item, batch, price] = key.split('\u0000');
+  const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+  const back = (await wentBackBefore(bill)).find(
+    (x) => x.item === item && x.batch === (batch ?? '')
+  );
+  const far = (p: { price: number }) => Math.abs(p.price - Number(price));
+  const parts = [...(back?.parts ?? [])];
+  if (price !== undefined) parts.sort((x, y) => far(x) - far(y)).splice(1);
+  const isAll = !!back && near(back.billed) === near(back.stayed + back.units);
+  return {
+    of: `${name!}\u0000${item}`,
+    isLeftOff: parts.length > 0 && parts.every((p) => p.isLeftOff),
+    isAsked: !!back && !isAll && back.billed > back.stayed,
+    isOnIt: isAll,
+  };
 }
 
 /** What a document that isn't posted finds on its receipt. */
@@ -760,7 +830,10 @@ function walk(
             if (!(more > 0)) continue;
             const part = (value * more) / units;
             const its = { key: f.key, units: more, value: part, with: [] };
-            const waits: Open = { paper: from.paper, isLater: true, ...its };
+            const waits: Open = {
+              ...{ paper: from.paper, isLater: true, ...its },
+              bill: paper.name,
+            };
             backs.push(waits);
             rest.push(waits);
           }
@@ -953,6 +1026,32 @@ function goodsIn(of: Open[]): WaitingGoods[] {
     by.set(item, near((by.get(item) ?? 0) + units));
   }
   return [...by].map(([item, units]) => ({ item, units }));
+}
+
+/**
+ * Goods that had gone back before a bill whose VAT is a cost: what the bill has
+ * on the account for them is what they are owed. Its value here can have the VAT
+ * of goods that are still to come in it, or the goods receipt's price. So also of
+ * a bill without VAT: not `vatInCostOf`, which is null for one.
+ */
+async function vatIncluded(
+  fyo: Fyo,
+  bills: Paper[],
+  of: Open[]
+): Promise<{ amount?: Money }> {
+  const inCost: Open[] = [];
+  for (const o of of) {
+    if (!o.bill) continue;
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, o.bill)) as Invoice;
+    if (await vatGoesToCost(bill)) inCost.push(o);
+  }
+  if (!inCost.length) return {};
+  // Together, as the page has them: each by itself would be rounded apart.
+  const { owed } = await owedFor(fyo, bills, inCost);
+  const others = of
+    .filter((o) => !inCost.includes(o))
+    .reduce((a, o) => a + o.value, 0);
+  return { amount: owed.add(others.toFixed(decimalsOf(fyo))) };
 }
 
 /** What `bills` have for these goods, with VAT, less any discount. */

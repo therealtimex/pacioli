@@ -2688,6 +2688,9 @@ const UNEDITED = [
   'LESS_LEFT_COUNTED',
   'LESS_LEFT_POSTED',
   'LEFT_COUNTED_ANEW',
+  'REST_COUNTED_SINCE',
+  'REST_COUNTED_UPDATED',
+  'REST_COUNTED_MOVED',
 ];
 const isUnedited = (cause: string | undefined) =>
   UNEDITED.includes(String(cause));

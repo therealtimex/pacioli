@@ -10405,6 +10405,8 @@ export default language({
       '{back} ({party}): {goods}. Dostawca jest Ci winien {amount} za ten towar, a księgi tego nie pokazują.',
     'close.withoutNote.laterNote':
       'Faktura korygująca {note} z {date}, po tym okresie, dotyczy tego towaru: nie wprowadzaj jej drugi raz.',
+    'close.withoutNote.ifOn':
+      '{item}: dotyczy to tylko sytuacji, gdy faktura dostawcy do {bill} obejmuje ten towar. Najpierw przeczytaj pytanie o {bill} powyżej.',
     'close.withoutNote.ask':
       'Poproś dostawcę o fakturę korygującą, a potem agenta o jej wprowadzenie.',
     'close.openAfterReturns.title':
@@ -14450,6 +14452,8 @@ export default language({
     'returnNote.title': 'Sprawdź kwotę tego zwrotu',
     'returnNote.above':
       'Pozycje faktury, której dotyczy zwrot, zmieniono po jej zaksięgowaniu, więc kwota zwrotu może być zła. Przeczytaj uwagę, zanim zdecydujesz.',
+    'backBefore.left':
+      'Faktury, przed którymi towar wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'freeGoods.title': 'Towar gratis, którego nie ma na fakturze',
     'freeGoods.left':
       'Faktury bez towaru, który przyszedł gratis: {count}. Niczego tu nie blokuje.',
@@ -15821,6 +15825,13 @@ export default language({
       'nikt go nie edytował. Zmieniła się wartość w księgach, którą rozlicza dla {invoice}: ta wersja Pacioli liczy {by} z Frappe Books albo od tego czasu zaksięgowano lub anulowano zapis dotyczący tej faktury.',
     'staleCause.lessLeftPosted':
       'nikt go nie edytował. Przy zatwierdzaniu na {invoice} pozostawało około {before}. Zaksięgowano od tego czasu: {by}. Teraz pozostało tylko około {now}, a to jest {pays}.',
+    'staleCause.restCountedSince':
+      'nikt go nie edytował. Od zatwierdzenia towar wrócił do dostawcy ({by}). Według cen nie ma go na tej fakturze, więc ma jeszcze przyjść: {goods}. Po zaksięgowaniu plik firmy otworzy się tylko w Pacioli {needs} lub nowszym. Przy zatwierdzaniu strona o tym nie mówiła{same}.',
+    'staleCause.restCountedUpdated':
+      'nikt go nie edytował. Zatwierdzono go w starszej wersji Pacioli. Towar wrócił do dostawcy przed tą fakturą. Według cen nie ma go na niej, więc ma jeszcze przyjść: {goods}. Po zaksięgowaniu plik firmy otworzy się tylko w Pacioli {needs} lub nowszym. Przy zatwierdzaniu strona o tym nie mówiła{same}.',
+    'staleCause.restCountedMoved':
+      'nikt go nie edytował. Od zatwierdzenia zaksięgowano lub anulowano inne dokumenty dla tego towaru. Towar wrócił do dostawcy przed tą fakturą i według cen nie ma go na niej, więc ma jeszcze przyjść: {goods}. Po zaksięgowaniu plik firmy otworzy się tylko w Pacioli {needs} lub nowszym. Przy zatwierdzaniu strona o tym nie mówiła{same}.',
+    'staleCause.restSame': '; nic innego się nie zmieniło',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainDate':

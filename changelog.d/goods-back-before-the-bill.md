@@ -1,0 +1,7 @@
+### Fixed
+
+- **Goods that went back to the supplier before the bill no longer make the rest too few** (Refs #425). Some of a delivery went back, and the bill then came with more of the same item still to come. Pacioli counted the goods that went back as delivered for the bill, so the goods receipt for the rest had too few units, and what they cost stayed on goods received, not yet invoiced (3389 in Vietnam). Now the prices on the bill tell whether those goods are on it.
+  - **Where the prices can't tell, the bill's page asks before you approve it,** and says what to do in each case. So Pacioli now asks more often: also about bills that are right, where the prices can't tell.
+  - **Month end no longer asks for a credit note for goods that weren't on the bill.** It names bills posted before this version whose rest came up short, with what to enter. Where the bill can have them, Month end names the amount as before. Unless the bill is for everything that came, it also asks whether they are on it.
+  - **Bills that are posted already stay as they are.**
+  - **Once such a bill is posted, the company file opens only in v0.4.90 or later,** because an older version would count the rest another way. This happens only where the bill's prices show that the goods aren't on it and more is still to come. The bill's page says so before you approve it. If the goods went back after you approved it, or you approved it before you updated, Pacioli asks you to approve that bill once more, and says why.

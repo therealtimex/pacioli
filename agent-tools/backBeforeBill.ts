@@ -1,0 +1,479 @@
+/**
+ * Issue 425: goods that went back to the supplier before their bill. Where the
+ * bill's prices say that they aren't on it, more of it is still to come, and
+ * its draft says so. Where they don't, it asks, as goods that went back can be
+ * on a bill, or new ones can come for them. The same on the receipt for the
+ * rest, on a debit note, when such a return is cancelled, and at Month end.
+ * Read live, for display only: nothing is refused.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+import { isNamedOn } from 'models/inventory/freeLeftOff';
+import { restIsOff } from 'models/inventory/leftOffBill';
+import { offOf } from 'models/inventory/leftToReceive';
+import { leftToTransfer } from 'models/inventory/quantities';
+import {
+  leftOffOf,
+  linesThatCame,
+  receiptLineAmounts,
+  receivedNotBilledAccount,
+  wentBackBefore,
+} from 'models/inventory/receiptDiscount';
+import type { BackBefore } from 'models/inventory/receiptDiscount';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { fillReturnWords } from 'regional/vnHouseholdReturns';
+import type { HouseholdWords } from 'regional/vnHouseholdTax';
+import { storedCalendarDate } from 'utils/dates';
+import { notInvoicedAccount } from './freeGoodsNote';
+import { amountIn } from './lateBills';
+import type { BackBeforeLeft } from './viewTypes';
+
+const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
+
+/** A bill's draft: its prices tell. */
+const TOLD: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before this bill. By its prices they aren't on it, so {more} are still to come. If the supplier's invoice has them all the same, don't approve it, and ask your accountant.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước hóa đơn này. Theo đơn giá, hóa đơn không có số hàng đó, nên còn {more} chưa về. Nếu hóa đơn của nhà cung cấp vẫn có số hàng đó, đừng duyệt và hãy hỏi kế toán.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed tą fakturą. Według cen nie ma ich na niej, więc {more} szt. ma jeszcze przyjść. Jeśli faktura dostawcy mimo to je obejmuje, nie zatwierdzaj jej i zapytaj księgowego.',
+};
+/** The same, where others that went back can be on it: what comes isn't told. */
+const TOLD_SOME: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before this bill, and by its prices they aren't on it.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước hóa đơn này, và theo đơn giá thì hóa đơn không có số hàng đó.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed tą fakturą i według cen nie ma ich na niej.',
+};
+/** A bill's draft: they don't. The first line stands above the decision. */
+const CANT_TELL: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before this bill. Pacioli can't tell whether they are on it.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước hóa đơn này. Pacioli không biết được hóa đơn có số hàng đó hay không.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed tą fakturą. Pacioli nie może ustalić, czy faktura je obejmuje.',
+};
+const ASK: HouseholdWords = {
+  en: `The supplier's invoice has them, and a credit note will follow? Approve the bill, and have the credit note entered when it comes.
+It doesn't have them, or the supplier sends new ones for them? Don't approve it. Have your agent enter two bills instead, one for each goods receipt, both with the supplier's invoice number: one now, for the goods you kept, and one when the rest has come in. Until then, Pacioli has only a part of the invoice: it shows less than you owe the supplier and, if you deduct VAT, less VAT to deduct. Don't add that VAT to a return yourself: it comes with the second bill.`,
+  vi: `Hóa đơn của nhà cung cấp có số hàng đó, và sẽ có hóa đơn điều chỉnh giảm? Hãy duyệt hóa đơn này, và cho nhập hóa đơn điều chỉnh giảm khi nhận được.
+Hóa đơn không có số hàng đó, hoặc nhà cung cấp gửi hàng mới thay thế? Đừng duyệt. Thay vào đó, hãy yêu cầu trợ lý AI nhập hai hóa đơn, mỗi phiếu nhập kho một hóa đơn, cả hai đều ghi số hóa đơn của nhà cung cấp: một hóa đơn ngay bây giờ, cho số hàng bạn giữ lại, và một hóa đơn khi số hàng còn lại đã về. Cho đến lúc đó, Pacioli chỉ có một phần của hóa đơn: số tiền bạn nợ nhà cung cấp thấp hơn thực tế và, nếu bạn khấu trừ thuế GTGT, số thuế được khấu trừ cũng thấp hơn. Đừng tự cộng số thuế đó vào tờ khai: hóa đơn thứ hai sẽ đưa vào.`,
+  pl: `Faktura dostawcy je obejmuje i przyjdzie korekta? Zatwierdź tę fakturę i poproś o wprowadzenie korekty, gdy przyjdzie.
+Nie obejmuje ich albo dostawca przysyła za nie nowy towar? Nie zatwierdzaj jej. Poproś zamiast tego agenta o wprowadzenie dwóch faktur, po jednej do każdego przyjęcia, obu z numerem faktury dostawcy: jednej teraz, na towar, który został, i drugiej, gdy przyjdzie reszta. Do tego czasu Pacioli ma tylko część faktury: pokazuje mniej, niż jesteś winien dostawcy, a jeśli odliczasz VAT, także mniej VAT do odliczenia. Nie dodawaj tego VAT do deklaracji samodzielnie: przyjdzie z drugą fakturą.`,
+};
+/** A posted bill of which it can't be told: on its page and at Month end. */
+const POSTED: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before {bill}. If the supplier's invoice has them, ask for the credit note. If it doesn't, or you got new ones for them, don't enter a debit note, and count the goods: {missing} can be missing in Pacioli. Have you entered a goods receipt for them already? Then nothing is left to do.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}. Nếu hóa đơn của nhà cung cấp có số hàng đó, hãy yêu cầu hóa đơn điều chỉnh giảm. Nếu không có, hoặc bạn đã nhận hàng mới thay thế, đừng nhập chứng từ trả lại hàng mua, và hãy kiểm đếm hàng: Pacioli có thể thiếu {missing}. Bạn đã lập phiếu nhập kho cho số hàng đó rồi? Vậy thì không cần làm gì thêm.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}. Jeśli faktura dostawcy je obejmuje, poproś o korektę. Jeśli nie albo przyszedł za nie nowy towar, nie wprowadzaj faktury korygującej i policz towar: w Pacioli może brakować {missing} szt. Masz już przyjęcie na te sztuki? Wtedy nic więcej nie trzeba robić.',
+};
+/** The goods receipt for the rest of such a bill. */
+const REST: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before {bill}, and Pacioli can't tell whether they are on it. It counts them as delivered for it. If the supplier's invoice doesn't have them, or new ones came for them, {missing} can be missing on this goods receipt. Once everything is in, count the goods. For those that are missing, have your agent enter a goods receipt of its own, not made from the bill, at the bill's price, with the VAT if you can't deduct it. Don't have a bill made from it.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}, và Pacioli không biết được hóa đơn có số hàng đó hay không. Pacioli tính số hàng đó là đã giao cho hóa đơn này. Nếu hóa đơn của nhà cung cấp không có số hàng đó, hoặc bạn đã nhận hàng mới thay thế, phiếu nhập kho này có thể thiếu {missing}. Khi toàn bộ hàng đã về, hãy kiểm đếm. Với số hàng còn thiếu, hãy yêu cầu trợ lý AI lập một phiếu nhập kho riêng, không lập từ hóa đơn, theo đơn giá trên hóa đơn, cộng thuế GTGT nếu bạn không được khấu trừ. Đừng lập hóa đơn từ phiếu nhập kho đó.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}, a Pacioli nie może ustalić, czy faktura je obejmuje. Liczy je jako dostarczone do niej. Jeśli faktura dostawcy ich nie obejmuje albo przyszedł za nie nowy towar, na tym przyjęciu może brakować {missing} szt. Gdy wszystko przyjdzie, policz towar. Na brakujące sztuki poproś agenta o osobne przyjęcie, nieutworzone z faktury, po cenie z faktury, z VAT, jeśli go nie odliczasz. Nie twórz z niego faktury.',
+};
+/** A bill from before v0.4.90, whose rest counted them as delivered. */
+const SHORT: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before {bill} and aren't on it. So the goods receipt for the rest has {missing} too few, and {amount} stays on {account}. Once everything is in, count the goods, and have your agent enter one more goods receipt for them, not made from the bill{price}. Don't have a bill made from that goods receipt, and don't enter a debit note.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill} và không có trên hóa đơn đó. Vì vậy phiếu nhập kho cho số hàng còn lại thiếu {missing}, và {amount} nằm lại ở {account}. Khi toàn bộ hàng đã về, hãy kiểm đếm, và yêu cầu trợ lý AI lập thêm một phiếu nhập kho cho số hàng đó, không lập từ hóa đơn{price}. Đừng lập hóa đơn từ phiếu nhập kho đó, và đừng nhập chứng từ trả lại hàng mua.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill} i nie ma ich na niej. Dlatego na przyjęciu reszty brakuje {missing} szt., a na {account} zostaje {amount}. Gdy wszystko przyjdzie, policz towar i poproś agenta o jeszcze jedno przyjęcie na te sztuki, nieutworzone z faktury{price}. Nie twórz faktury z tego przyjęcia i nie wprowadzaj faktury korygującej.',
+};
+const AT: HouseholdWords = {
+  en: ', at {each} each',
+  vi: ', với đơn giá {each}',
+  pl: ', po {each} za sztukę',
+};
+const DIFFERENCE: HouseholdWords = {
+  en: 'a difference',
+  vi: 'một khoản chênh lệch',
+  pl: 'różnica',
+};
+/** A goods return that the bill counted is cancelled, or will be. */
+const MANY: HouseholdWords = {
+  en: "{bill} counts {missing} of {item} as gone back before it, but that goods return is cancelled. If it was only entered again, nothing is wrong: don't enter a debit note for it. If the goods never went back, {missing} of them aren't on the bill: ask the supplier for a bill, or send them back. Of the rest, receive what really comes.",
+  vi: '{bill} tính {missing} {item} là đã trả lại trước đó, nhưng phiếu trả hàng ấy đã bị hủy. Nếu phiếu đó chỉ được lập lại thì không có gì sai: đừng nhập chứng từ trả lại hàng mua cho số hàng đó. Nếu hàng thực ra chưa hề được trả lại, {missing} trong số đó không có trên hóa đơn: hãy yêu cầu nhà cung cấp lập hóa đơn, hoặc trả lại số hàng đó. Với số hàng còn lại, hãy nhập đúng số thực nhận.',
+  pl: '{bill} liczy {missing} szt. {item} jako zwrócone przed nią, ale ten zwrot został anulowany. Jeśli tylko wprowadzono go ponownie, wszystko się zgadza: nie wprowadzaj za te sztuki faktury korygującej. Jeśli towar w ogóle nie wrócił, {missing} szt. nie ma na fakturze: poproś dostawcę o fakturę albo odeślij je. Z reszty przyjmij tyle, ile naprawdę przyjdzie.',
+};
+const CANCEL: HouseholdWords = {
+  en: "{bill} counts {missing} of {item} from this goods return as not on it. If you cancel this only to enter it again, nothing goes wrong: don't enter a debit note for it. If the goods never went back, {missing} of them aren't on the bill: ask the supplier for a bill, or send them back. Of the rest, receive what really comes.",
+  vi: '{bill} tính {missing} {item} của phiếu trả hàng này là không có trên hóa đơn. Nếu bạn hủy chỉ để lập lại thì không có gì sai: đừng nhập chứng từ trả lại hàng mua cho số hàng đó. Nếu hàng thực ra chưa hề được trả lại, {missing} trong số đó không có trên hóa đơn: hãy yêu cầu nhà cung cấp lập hóa đơn, hoặc trả lại số hàng đó. Với số hàng còn lại, hãy nhập đúng số thực nhận.',
+  pl: '{bill} liczy {missing} szt. {item} z tego zwrotu jako nieobjęte fakturą. Jeśli anulujesz go tylko po to, by wprowadzić go ponownie, wszystko się zgadza: nie wprowadzaj za te sztuki faktury korygującej. Jeśli towar w ogóle nie wrócił, {missing} szt. nie ma na fakturze: poproś dostawcę o fakturę albo odeślij je. Z reszty przyjmij tyle, ile naprawdę przyjdzie.',
+};
+/** A debit note's draft. */
+const NOTE_TOLD: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before {bill}, and by its prices they aren't on it. If this debit note is for those, don't approve it: you don't owe for them, and the supplier owes you nothing.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}, và theo đơn giá thì hóa đơn không có số hàng đó. Nếu chứng từ này là cho số hàng đó, đừng duyệt: bạn không nợ tiền hàng đó, và nhà cung cấp cũng không nợ bạn.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill} i według cen nie ma ich na niej. Jeśli ta korekta dotyczy tych sztuk, nie zatwierdzaj jej: nic za nie nie jesteś winien ani dostawca nic nie jest winien Tobie.',
+};
+const NOTE_ASK: HouseholdWords = {
+  en: "{units} of {item} went back to the supplier before {bill}. Did the supplier give you a credit note for these? If not, don't approve this.",
+  vi: '{units} {item} đã được trả lại cho nhà cung cấp trước {bill}. Nhà cung cấp đã đưa hóa đơn điều chỉnh giảm cho số hàng này chưa? Nếu chưa, đừng duyệt chứng từ này.',
+  pl: '{item}: {units} szt. wróciło do dostawcy przed {bill}. Czy dostawca wystawił na nie korektę? Jeśli nie, nie zatwierdzaj tego.',
+};
+
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+const sum = (list: { units: number }[]) =>
+  round(list.reduce((a, x) => a + x.units, 0));
+
+/** Of goods that went back before a bill: on it or not, as far as it tells. */
+export interface OnBill {
+  item: string;
+  batch: string;
+  receipt: string;
+  /** Not on it. */
+  leftOff: number;
+  /** Can't be told; 0 when the bill has no more than stayed. */
+  untold: number;
+  /** Of `untold`, how many can be missing; and what is still to come. */
+  missing: number;
+  more: number;
+}
+
+const onBillOf = (x: BackBefore): OnBill => {
+  const leftOff = sum(leftOffOf(x));
+  const more = round(Math.max(0, x.billed - x.stayed));
+  const open = x.parts ? sum(x.parts) - leftOff : x.units;
+  const untold = more > 0 ? round(open) : 0;
+  const { item, batch, receipt } = x;
+  const missing = Math.min(untold, more);
+  return { item, batch, receipt, leftOff, untold, missing, more };
+};
+
+export const onBillBefore = async (bill: Invoice): Promise<OnBill[]> =>
+  (await wentBackBefore(bill)).map(onBillOf);
+
+const varsOf = (x: OnBill, units: number, bill = '') => ({
+  item: x.item,
+  bill,
+  units: String(units),
+  more: String(x.more),
+  missing: String(x.missing),
+});
+
+/** On a bill's own page; `above` stands above the decision on its draft. */
+export function billWords(bill: Invoice, its: OnBill[]) {
+  const words: HouseholdWords[] = [];
+  const above: HouseholdWords[] = [];
+  for (const x of its) {
+    // With nothing more on the bill than stayed, it is as any other.
+    if (x.leftOff && x.more && !bill.submitted)
+      words.push(
+        fillReturnWords(x.untold ? TOLD_SOME : TOLD, varsOf(x, x.leftOff))
+      );
+    if (!x.untold) continue;
+    const vars = varsOf(x, x.untold, bill.name ?? '');
+    if (bill.submitted) above.push(fillReturnWords(POSTED, vars));
+    else above.push(fillReturnWords(CANT_TELL, vars));
+    words.push(above[above.length - 1]);
+    if (!bill.submitted) words.push(ASK);
+  }
+  return { words, above };
+}
+
+/** On the draft of the goods receipt for the rest of a bill, by item. */
+export async function restWords(
+  doc: Doc,
+  /** Less what the bill's debit notes gave back. */
+  stillAsked: (bill: Invoice, its: OnBill[]) => Promise<OnBill[]>
+): Promise<{ bill: Invoice; words: HouseholdWords[] } | null> {
+  const name = doc.backReference as string | undefined;
+  if (doc.schemaName !== PurchaseReceipt || doc.returnAgainst || !name)
+    return null;
+  if (doc.submitted || doc.cancelled) return null;
+  const { fyo } = doc;
+  const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+  if (!bill.submitted || bill.cancelled) return null;
+  const mine = new Set(
+    ((doc.items as Doc[] | undefined) ?? []).map((r) => String(r.item ?? ''))
+  );
+  const back = await wentBackBefore(bill);
+  const words: HouseholdWords[] = [];
+  for (const x of await stillAsked(bill, back.map(onBillOf)))
+    if (mine.has(x.item) && x.untold)
+      words.push(fillReturnWords(REST, varsOf(x, x.untold, name)));
+  for (const [item, n] of await restIsOff(bill, back))
+    if (mine.has(item)) words.push(await offWords(bill, item, n, back));
+  return words.length ? { bill, words } : null;
+}
+
+/** What is off in the count of a posted bill: too few, or too many. */
+async function offWords(
+  bill: Invoice,
+  item: string,
+  n: number,
+  back: BackBefore[]
+): Promise<HouseholdWords> {
+  const { fyo } = bill;
+  const vars = {
+    item,
+    bill: bill.name ?? '',
+    units: String(sum(back.filter((x) => x.item === item).flatMap(leftOffOf))),
+    missing: String(Math.abs(n)),
+  };
+  if (n < 0) return fillReturnWords(MANY, vars);
+  const each = await priceOfRest(bill, item);
+  return fillReturnWords(SHORT, {
+    ...vars,
+    account: notInvoicedAccount(fyo),
+    amount: each ? amountIn(fyo, each.mul(String(n))) : DIFFERENCE,
+    price: each
+      ? fillReturnWords(AT, { each: amountIn(fyo, each) })
+      : { en: '', vi: '', pl: '' },
+  });
+}
+
+/** What one of those still to come costs, with VAT that is a cost; or null. */
+async function priceOfRest(bill: Invoice, item: string): Promise<Money | null> {
+  const account = receivedNotBilledAccount(bill.fyo);
+  const receipt = bill.backReference;
+  if (!account || !receipt) return null;
+  const amounts = new Map(
+    (await receiptLineAmounts(bill)).map((x) => [x.row, x.posted])
+  );
+  const prices = new Map<string, Money>();
+  for (const l of bill.items ?? []) {
+    if (l.item !== item) continue;
+    const key = `${item}\u0000${(l.batch as string) || ''}`;
+    const told = await linesThatCame(bill, receipt, account, key);
+    if (!told) return null;
+    const own = told.lines.find((x) => x.row === l.name);
+    if (!own || !(own.units > own.came)) continue;
+    const posted = amounts.get(l.name!);
+    const each =
+      posted?.div(String(own.units)) ??
+      bill.fyo.pesa((l.rate?.float ?? 0) * (bill.exchangeRate || 1));
+    prices.set(each.round(), each);
+  }
+  return prices.size === 1 ? [...prices.values()][0] : null;
+}
+
+/** On a debit note's draft: more on it than went back after its bill. */
+export async function noteWords(
+  note: Doc
+): Promise<{ bill: string; receipt: string; words: HouseholdWords[] } | null> {
+  const { fyo, schemaName, returnAgainst } = note;
+  if (schemaName !== PurchaseInvoice || !returnAgainst) return null;
+  if (note.submitted || note.cancelled) return null;
+  const name = String(returnAgainst);
+  const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+  const its = (await onBillBefore(bill)).filter((x) => x.leftOff || x.untold);
+  if (!its.length) return null;
+  const live = { submitted: true, cancelled: false };
+  const unitsIn = async (
+    type: string,
+    filters: Record<string, string>,
+    item: string
+  ) => {
+    const names = (
+      (await fyo.db.getAllRaw(type, {
+        fields: ['name'],
+        filters: { ...filters, ...live },
+      })) as { name: string }[]
+    ).map((r) => r.name);
+    const rows = names.length
+      ? ((await fyo.db.getAllRaw(`${type}Item`, {
+          fields: ['quantity'],
+          filters: { parent: ['in', names], item },
+        })) as { quantity: number }[])
+      : [];
+    return rows.reduce((a, r) => a + Math.abs(r.quantity), 0);
+  };
+  const words: HouseholdWords[] = [];
+  for (const item of new Set(its.map((x) => x.item))) {
+    const mine = ((note.items as Doc[] | undefined) ?? [])
+      .filter((l) => l.item === item)
+      .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+    const all = its.filter((x) => x.item === item);
+    const back = await unitsIn(
+      PurchaseReceipt,
+      { returnAgainst: all[0].receipt },
+      item
+    );
+    const had = await unitsIn(PurchaseInvoice, { returnAgainst: name }, item);
+    const before = (await wentBackBefore(bill)).filter((x) => x.item === item);
+    // Those that went back after the bill are what it is for, first.
+    if (!(mine > Math.max(0, back - sum(before) - had))) continue;
+    for (const x of all) {
+      if (x.leftOff)
+        words.push(fillReturnWords(NOTE_TOLD, varsOf(x, x.leftOff, name)));
+      if (x.untold)
+        words.push(fillReturnWords(NOTE_ASK, varsOf(x, x.untold, name)));
+    }
+  }
+  return words.length ? { bill: name, receipt: its[0].receipt, words } : null;
+}
+
+/** On the cancel of a goods return that a posted bill counted. */
+export async function cancelWords(doc: Doc): Promise<HouseholdWords[]> {
+  if (doc.backReference || !doc.returnAgainst) return [];
+  const { fyo } = doc;
+  const bills = (await fyo.db.getAllRaw(PurchaseInvoice, {
+    fields: ['name', 'returnAgainst'],
+    filters: {
+      backReference: String(doc.returnAgainst),
+      ...{ submitted: true, cancelled: false },
+    },
+  })) as { name: string; returnAgainst: string | null }[];
+  const own = bills.filter((b) => !b.returnAgainst);
+  if (own.length !== 1) return [];
+  const [{ name }] = own;
+  const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+  const back = await wentBackBefore(bill);
+  const off = await restIsOff(bill, back);
+  const words: HouseholdWords[] = [];
+  for (const x of back.map(onBillOf)) {
+    const mine = ((doc.items as Doc[] | undefined) ?? [])
+      .filter(
+        (l) => l.item === x.item && ((l.batch as string) || '') === x.batch
+      )
+      .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+    const missing = Math.min(mine, x.leftOff);
+    if (!(missing > 0) || off.has(x.item)) continue;
+    const vars = { ...varsOf(x, missing, name), missing: String(missing) };
+    words.push(fillReturnWords(CANCEL, vars));
+  }
+  return words;
+}
+
+const dayOf = (d: unknown) =>
+  storedCalendarDate(d as string) ?? String(d ?? '').slice(0, 10);
+
+/** Month end's list: posted bills where such goods still make a difference. */
+export async function backBeforeLeft(
+  fyo: Fyo,
+  toDate: string,
+  limit: number,
+  /** Bills that wait for a debit note, or for nothing (waitingNotes.ts). */
+  waiting: Map<string, number>
+): Promise<BackBeforeLeft | null> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return null;
+  const fields = ['name', 'date', 'party', 'backReference', 'returnAgainst'];
+  type Paper = Record<string, string | null> & { cancelled?: unknown };
+  const receipts = (await fyo.db.getAllRaw(PurchaseReceipt, {
+    fields: [...fields, 'cancelled'],
+    filters: { submitted: true },
+  })) as Paper[];
+  const from = new Set(
+    receipts.flatMap((r) =>
+      r.returnAgainst && !r.backReference ? [r.returnAgainst] : []
+    )
+  );
+  if (!from.size) return null;
+  const bills = (
+    (await fyo.db.getAllRaw(PurchaseInvoice, {
+      fields,
+      filters: { submitted: true, cancelled: false },
+    })) as Paper[]
+  ).filter((b) => dayOf(b.date) <= toDate);
+  const out: BackBeforeLeft['bills'] = [];
+  for (const b of bills) {
+    const receipt = b.backReference ?? '';
+    if (b.returnAgainst || !from.has(receipt)) continue;
+    const name = b.name!;
+    const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+    const back = await wentBackBefore(bill);
+    const documents = [
+      { schemaName: PurchaseInvoice, name },
+      { schemaName: PurchaseReceipt, name: receipt },
+    ];
+    const head = { bill: name, party: b.party ?? '', date: dayOf(b.date) };
+    const add = (
+      kind: BackBeforeLeft['bills'][number]['kind'],
+      item: string,
+      units: number,
+      words: HouseholdWords
+    ) => out.push({ ...head, receipt, kind, item, units, documents, words });
+    for (const x of back.map(onBillOf))
+      if (x.untold && waiting.has(`${name}\u0000${x.item}`))
+        add(
+          'untold',
+          x.item,
+          x.untold,
+          fillReturnWords(POSTED, varsOf(x, x.untold, name))
+        );
+    const notes = bills.filter((x) => x.returnAgainst === name);
+    for (const [item, n] of await restIsOff(bill, back)) {
+      if (await canBeForRest(bill, notes, item)) continue;
+      const left = (bill.items ?? [])
+        .filter((l) => l.item === item)
+        .reduce((a, l) => a + leftToTransfer(l), 0);
+      // The others are in, and those don't come.
+      if (n < 0 && round(left + n) === 0) continue;
+      if (n > 0) {
+        if ((await ownUnits(fyo, receipts, bills, b.party, item)) >= n)
+          continue;
+        const its = receipts.filter((r) => r.backReference === name);
+        const names = [name, receipt, ...its.map((r) => r.name!)];
+        if (await isNamedOn(fyo, account, names)) continue;
+      }
+      const kind = n > 0 ? 'short' : 'many';
+      add(kind, item, Math.abs(n), await offWords(bill, item, n, back));
+    }
+  }
+  if (!out.length) return null;
+  return { count: out.length, bills: out.slice(0, limit) };
+}
+
+/**
+ * Whether a debit note can be for some of the item that are still to come: it
+ * has the price and discount of such a line, or the lines can't be told.
+ */
+async function canBeForRest(
+  bill: Invoice,
+  notes: Record<string, unknown>[],
+  item: string
+): Promise<boolean> {
+  if (!notes.length) return false;
+  const { fyo, backReference: receipt } = bill;
+  const account = receivedNotBilledAccount(fyo);
+  if (!receipt || !account) return true;
+  const its = (bill.items ?? []).filter((l) => l.item === item);
+  const toCome = new Set<string>();
+  for (const batch of new Set(its.map((l) => (l.batch as string) || ''))) {
+    const key = `${item}\u0000${batch}`;
+    const told = await linesThatCame(bill, receipt, account, key);
+    if (!told) return true;
+    for (const l of its)
+      if (told.lines.some((x) => x.row === l.name && x.units > x.came))
+        toCome.add(priceOf(l));
+  }
+  for (const { name } of notes) {
+    const note = (await fyo.doc.getDoc(
+      PurchaseInvoice,
+      name as string
+    )) as Invoice;
+    if (note.items?.some((l) => l.item === item && toCome.has(priceOf(l))))
+      return true;
+  }
+  return false;
+}
+
+/** A line's price and its discount, for each unit. */
+const priceOf = (l: InvoiceItem) =>
+  `${l.rate?.float ?? 0} ${offOf({ ...l.getValidDict(false, true) })}`;
+
+/** Units of the item that came on their own, and that no bill was made from. */
+async function ownUnits(
+  fyo: Fyo,
+  receipts: (Record<string, string | null> & { cancelled?: unknown })[],
+  bills: Record<string, string | null>[],
+  party: string | null,
+  item: string
+): Promise<number> {
+  const names = receipts
+    .filter(
+      (r) =>
+        !r.cancelled &&
+        !r.backReference &&
+        !r.returnAgainst &&
+        r.party === party &&
+        !bills.some((b) => b.backReference === r.name)
+    )
+    .map((r) => r.name!);
+  if (!names.length) return 0;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceiptItem, {
+    fields: ['quantity'],
+    filters: { parent: ['in', names], item },
+  })) as { quantity: number }[];
+  return rows.reduce((a, r) => a + Number(r.quantity ?? 0), 0);
+}

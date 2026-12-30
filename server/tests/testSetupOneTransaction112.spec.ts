@@ -297,6 +297,7 @@ async function digest(
           'vatReturnWaits',
           'vatUnpaidCarried',
           'vatBelow33311',
+          'goodsBackSaid425',
         ].includes(String(r.name))
       );
     });

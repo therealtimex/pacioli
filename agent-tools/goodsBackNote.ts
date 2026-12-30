@@ -38,6 +38,13 @@ import { quantityText } from 'models/inventory/quantities';
 import { amountIn, joinWords } from './lateBills';
 import { dateToISO, moneyToString } from './money';
 import { enteredAgainNotes } from './enteredAgain';
+import {
+  billWords,
+  noteWords,
+  onBillBefore,
+  restWords,
+} from './backBeforeBill';
+import type { OnBill } from './backBeforeBill';
 import { otherGoodsBack } from './otherGoodsBack';
 import { UNSURE, worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
@@ -120,6 +127,16 @@ const NOT_OWED: Record<TransferType, HouseholdWords> = {
     vi: 'Cho đến lúc đó, {amount} trong hóa đơn này không phải khoản khách phải trả.',
     pl: 'Do tego czasu klient nie musi zapłacić {amount} z niej.',
   },
+};
+const IF_NOT_OWED: HouseholdWords = {
+  en: "If the supplier's invoice has them and no new ones come for them, {amount} of it isn't yours to pay: the credit note takes that off.",
+  vi: 'Nếu hóa đơn của nhà cung cấp có số hàng đó và không có hàng mới thay thế, bạn không phải trả {amount} trong hóa đơn: hóa đơn điều chỉnh giảm sẽ trừ khoản này.',
+  pl: 'Jeśli faktura dostawcy je obejmuje, a nowy towar za nie nie przychodzi, {amount} z niej nie jest do zapłaty: odejmie to faktura korygująca.',
+};
+const IF_ASK_VAT: HouseholdWords = {
+  en: 'Then ask your accountant before you deduct the VAT of those goods.',
+  vi: 'Khi đó, hãy hỏi kế toán trước khi khấu trừ thuế GTGT của số hàng này.',
+  pl: 'Zapytaj wtedy księgowego, zanim odliczysz VAT od tego towaru.',
 };
 const ASK_VAT: HouseholdWords = {
   en: 'Ask your accountant before you deduct the VAT of those goods.',
@@ -297,11 +314,12 @@ async function worthOf(
 export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
   if (doc.cancelled) return null;
   if (doc.schemaName === 'Shipment' || doc.schemaName === 'PurchaseReceipt')
-    return doc.returnAgainst ? returnNote(doc) : null;
+    return doc.returnAgainst ? returnNote(doc) : restNote(doc);
   const schemaName = TRANSFER[doc.schemaName];
   if (schemaName && doc.returnAgainst) {
     const other = await otherGoodsBack(doc);
-    if (!other) return null;
+    if (!other) return beforeNote(doc);
+    const before = await beforeNote(doc);
     const { receipt, names, drafts, words, above, since, steps } = other;
     const filters = { name: ['in', names] };
     const rows = await doc.fyo.db.getAll(schemaName, {
@@ -318,7 +336,8 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
       })),
       ...(drafts.length ? { drafts } : {}),
       ...(since.length ? { since, steps } : {}),
-      words,
+      ...(before ? { bill: before.bill } : {}),
+      words: before ? linesOfWords([before.words!, words]) : words,
       above,
     };
   }
@@ -328,8 +347,11 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
   const head = await headOf(fyo, schemaName, String(doc.backReference));
   if (!head || head.invoice) return null;
   const now = await goodsBackOf(fyo, schemaName, head);
-  const goods = await onBill(invoice, now);
-  if (!goods.length) return null;
+  const all = await onBill(invoice, now);
+  if (!all.length) return null;
+  // Issue 425: those that went back before a supplier's bill, by its prices.
+  const before = await stillAsked(invoice, now, await onBillBefore(invoice));
+  const goods = all.map((g) => withoutBefore(g, before, !!doc.submitted));
   const its = new Set(goods.map((g) => g.key));
   const returns = now.returns
     .filter(
@@ -361,8 +383,16 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
   ];
   let notOwed: string | null = null;
   let above: HouseholdWords | null = null;
-  if (!included.length) words.push(KEPT[schemaName]);
-  else {
+  const said = billWords(invoice, before);
+  if (said.words.length) {
+    const [went] = words.splice(0);
+    words.push(...said.words, went);
+    if (said.above.length) above = linesOfWords(said.above);
+    if (doc.submitted) words.push(...(await ifOnBill(invoice, all, before)));
+  }
+  if (!included.length) {
+    if (!said.words.length) words.push(KEPT[schemaName]);
+  } else {
     above = fillReturnWords(HAS[schemaName], {
       units: unitWords(
         byItem(included.map((g) => ({ item: g.item, units: g.included })))
@@ -402,8 +432,131 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     })),
     returns,
     ...(notOwed ? { notOwed } : {}),
-    words: joinWords(words),
+    words: said.words.length ? linesOfWords(words) : joinWords(words),
     ...(above ? { above } : {}),
+  };
+}
+
+/** Issue 425: on a posted bill, less what its debit notes gave back. */
+async function stillAsked(
+  bill: Invoice,
+  now: GoodsBack,
+  before: OnBill[]
+): Promise<OnBill[]> {
+  if (!bill.submitted || !before.some((x) => x.untold)) return before;
+  const notes = (await bill.fyo.db.getAllRaw(bill.schemaName, {
+    fields: ['name'],
+    filters: { returnAgainst: bill.name!, submitted: true, cancelled: false },
+  })) as { name: string }[];
+  if (!notes.length) return before;
+  const credited = (await bill.fyo.db.getAllRaw(`${bill.schemaName}Item`, {
+    fields: ['item', 'batch', 'quantity'],
+    filters: { parent: ['in', notes.map((n) => n.name)] },
+  })) as Raw[];
+  const back = now.returns.filter((r) => r.isPosted).flatMap((r) => r.lines);
+  return before.map((x) => {
+    const isIts = (l: { item?: unknown; batch?: unknown }) =>
+      str(l.item) === x.item && str(l.batch) === x.batch;
+    const given = credited
+      .filter(isIts)
+      .reduce((a, l) => a + Math.abs(Number(l.quantity ?? 0)), 0);
+    const open = Math.max(0, q(total(back.filter(isIts)) - given));
+    const untold = Math.min(x.untold, open);
+    return { ...x, untold, missing: Math.min(x.missing, untold) };
+  });
+}
+
+/** Issue 425: what isn't owed if a posted bill has those that went back. */
+async function ifOnBill(
+  bill: Invoice,
+  all: BackOnBill[],
+  before: OnBill[]
+): Promise<HouseholdWords[]> {
+  const its = all.flatMap((g) => {
+    const x = before.find((b) => goodsKey(b) === g.key);
+    return x?.untold ? [{ ...g, untold: x.untold }] : [];
+  });
+  // Some went back after it, or not all of them are asked about.
+  if (its.some((g) => g.included !== g.untold)) return [];
+  const worth = await worthOf(bill, its);
+  const { fyo } = bill;
+  const words: HouseholdWords[] = [];
+  if (worth?.amount) {
+    const amount = amountIn(fyo, fyo.pesa(worth.amount.round()));
+    words.push(fillReturnWords(IF_NOT_OWED, { amount }));
+  }
+  if (
+    worth?.hasVat &&
+    isVietnamCompany(fyo) &&
+    !(await noDeductionOn(fyo, dateToISO(bill.date) ?? ''))
+  )
+    words.push(IF_ASK_VAT);
+  return words;
+}
+
+/** Each on a line of its own. */
+const linesOfWords = (xs: HouseholdWords[]): HouseholdWords => ({
+  en: xs.map((x) => x.en).join('\n'),
+  vi: xs.map((x) => x.vi).join('\n'),
+  pl: xs.map((x) => x.pl).join('\n'),
+});
+
+/** What the bill has of goods that went back after it, or that is known. */
+function withoutBefore(
+  g: BackOnBill,
+  before: OnBill[],
+  isPosted: boolean
+): BackOnBill {
+  const x = before.find((b) => goodsKey(b) === g.key);
+  if (!x || !(x.leftOff || x.untold)) return g;
+  let open = isPosted ? Math.max(0, q(g.included - x.leftOff - x.untold)) : 0;
+  const parts = g.parts.map((p) => {
+    const included = Math.min(open, p.included);
+    open = q(open - included);
+    return { ...p, included };
+  });
+  return {
+    ...g,
+    parts,
+    included: total(parts.map((p) => ({ units: p.included }))),
+  };
+}
+
+/** Issue 425: on a debit note, goods that had gone back before its bill. */
+async function beforeNote(doc: Doc): Promise<GoodsBackView | null> {
+  const its = await noteWords(doc);
+  if (!its) return null;
+  const words = linesOfWords(its.words);
+  return {
+    kind: 'note',
+    source: { schemaName: 'PurchaseReceipt', name: its.receipt },
+    goods: [],
+    returns: [],
+    bill: its.bill,
+    words,
+    above: words,
+  };
+}
+
+/** Issue 425: on the goods receipt for the rest of a bill. */
+async function restNote(doc: Doc): Promise<GoodsBackView | null> {
+  const its = await restWords(doc, async (bill, before) => {
+    const receipt = String(bill.backReference);
+    const head = await headOf(doc.fyo, 'PurchaseReceipt', receipt);
+    if (!head) return before;
+    const now = await goodsBackOf(doc.fyo, 'PurchaseReceipt', head);
+    return stillAsked(bill, now, before);
+  });
+  if (!its) return null;
+  const { bill, words } = its;
+  return {
+    kind: 'bill',
+    source: { schemaName: 'PurchaseReceipt', name: String(bill.backReference) },
+    goods: [],
+    returns: [],
+    bill: bill.name!,
+    words: linesOfWords(words),
+    above: linesOfWords(words),
   };
 }
 

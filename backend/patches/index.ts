@@ -23,6 +23,7 @@ import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
 import stockDatesByDay from './stockDatesByDay';
 import otherGoodsAsked, {
+  goodsBackSaid,
   returnsWorked,
   worthAloneSaid,
 } from './otherGoodsAsked';
@@ -193,5 +194,13 @@ export default [
     name: 'vatBelow33311',
     version: '0.37.0',
     patch: vatBelow33311,
+  },
+  {
+    // Pacioli (issue 425): the time from which a bill's page says that posting
+    // it makes the file need v0.4.90. Read in agent-tools/goodsBackSince.ts.
+    // Kept up like the above.
+    name: 'goodsBackSaid425',
+    version: '0.37.0',
+    patch: goodsBackSaid,
   },
 ] as Patch[];

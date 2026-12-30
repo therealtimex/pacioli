@@ -28,7 +28,7 @@ for (const kind of ['household', 'tt133', 2] as Any[])
       const a = await g.item();
       const r = await g.receive([{ item: a, quantity: 5, rate: P }], on(1));
       const b = await bill(r, a, 2, 5);
-      t.deepEqual(await waitingNotes(g.fyo, END), { notes: [], backs: [] });
+      t.deepEqual(await waitingNotes(g.fyo, END), NOTHING);
 
       const note = await g.noteOf(b, on(5), { [a]: 3 });
       let all: Any = await waitingNotes(g.fyo, END);
@@ -38,7 +38,7 @@ for (const kind of ['household', 'tt133', 2] as Any[])
       t.equal(all.backs.length, 0);
       t.deepEqual(
         await waitingNotes(g.fyo, on(4)),
-        { notes: [], backs: [] },
+        NOTHING,
         'not before its day'
       );
 
@@ -52,11 +52,7 @@ for (const kind of ['household', 'tt133', 2] as Any[])
       all = await waitingNotes(g.fyo, END);
       t.deepEqual(all.notes[0].goods, [{ item: a, units: 2 }], 'two left');
       await g.sendBack(r, a, on(10), 2, P);
-      t.deepEqual(
-        await waitingNotes(g.fyo, END),
-        { notes: [], backs: [] },
-        'all went back'
-      );
+      t.deepEqual(await waitingNotes(g.fyo, END), NOTHING, 'all went back');
 
       const second = await g.sendBack(r, a, on(12), 1, P);
       all = await waitingNotes(g.fyo, END);
@@ -67,11 +63,7 @@ for (const kind of ['household', 'tt133', 2] as Any[])
         'the other way round, with its VAT'
       );
       await g.noteOf(b, on(14), { [a]: 1 });
-      t.deepEqual(
-        await waitingNotes(g.fyo, END),
-        { notes: [], backs: [] },
-        'its note came'
-      );
+      t.deepEqual(await waitingNotes(g.fyo, END), NOTHING, 'its note came');
 
       const c = await g.item();
       const r2 = await g.receive([{ item: c, quantity: 4, rate: P }], on(15));
@@ -151,6 +143,8 @@ for (const [kind, discount, amount] of [
           'and both that went back are named in full'
         );
       });
+
+const NOTHING = { notes: [], backs: [], before: new Map() };
 
 test('379: Month end says it, and stays ready', async (t) => {
   const g: Any = await goods('FIFO', 'household');
@@ -270,7 +264,7 @@ for (const [kind, discount, each] of [
       const a = await g.item();
       const r = await g.receive([{ item: a, quantity: 5, rate: P }], on(1));
       const back = await g.sendBack(r, a, on(2), 2, P);
-      t.deepEqual(await waitingNotes(g.fyo, END), { notes: [], backs: [] });
+      t.deepEqual(await waitingNotes(g.fyo, END), NOTHING);
       const more = discount ? { itemDiscountPercent: discount } : {};
       const bill = await g.post(
         'PurchaseInvoice',
@@ -291,7 +285,8 @@ for (const [kind, discount, each] of [
           },
         ]
       );
-      const { backs }: Any = await waitingNotes(g.fyo, END);
+      const { backs, before }: Any = await waitingNotes(g.fyo, END);
+      t.equal(before.size, 0, 'the bill has no more than came');
       t.deepEqual(
         backs.map((x: Any) => [x.name, x.amount.float]),
         [[back.name, 2 * each]],
@@ -299,7 +294,7 @@ for (const [kind, discount, each] of [
       );
       t.equal((await g.balances('3389'))['3389'], 2 * each);
       await g.noteOf(bill, on(4), { [a]: 2 });
-      t.deepEqual(await waitingNotes(g.fyo, END), { notes: [], backs: [] });
+      t.deepEqual(await waitingNotes(g.fyo, END), NOTHING);
       await closeAll();
       t.end();
     });

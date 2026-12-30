@@ -251,7 +251,8 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
     const units = Math.abs(Number(l.quantity ?? 0));
     const item = String(l.item);
     const price = ((l.rate as Money | null)?.float ?? 0) * rate;
-    const key = on.keyOf(item, String(l.batch ?? ''), price, units);
+    const from = isNote ? undefined : String(receipt);
+    const key = on.keyOf(item, String(l.batch ?? ''), price, units, from);
     if (!key) continue;
     const had = mine.get(key)?.units ?? 0;
     mine.set(key, { key, item, units: near(had + units) });

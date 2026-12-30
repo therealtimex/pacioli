@@ -396,6 +396,8 @@ export interface GoodsBack {
   /** `note`: those of `returns` that aren't posted yet. */
   drafts?: string[];
   /** `note`: took the same goods after those returns; the words name them. */
+  /** Issue 425: the bill that the words name, on another document. */
+  bill?: string;
   since?: { schemaName: string; name: string }[];
   /** With `since`: how to put it right, one after the other. */
   steps?: { en: string; vi: string; pl: string }[];
@@ -690,6 +692,9 @@ export type StaleCause =
   | 'RETURN_GOODS_MOVED'
   /** Issue 432: approved before v0.4.78 counted a payment of Frappe Books. */
   | 'LESS_LEFT_COUNTED'
+  | 'REST_COUNTED_SINCE'
+  | 'REST_COUNTED_UPDATED'
+  | 'REST_COUNTED_MOVED'
   /** Issue 432: other entries paid some of the invoice since. */
   | 'LESS_LEFT_POSTED'
   /** As either, but the entry pays no more than is left. */
@@ -712,6 +717,7 @@ export type StaleCustomer =
   import('../../../agent-tools/viewTypes').StaleCustomer;
 /** Issue 432: what is left of a foreign invoice. */
 export type StaleLeft = import('../../../agent-tools/viewTypes').StaleLeft;
+export type StaleRest = import('../../../agent-tools/viewTypes').StaleRest;
 /** Issue 407; in a batch, with the document it is about. */
 export type ExemptionMoved =
   import('../../../agent-tools/viewTypes').ExemptionMovedView & {
@@ -767,6 +773,9 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   LESS_LEFT_COUNTED: 'staleCause.lessLeftCounted',
   LESS_LEFT_POSTED: 'staleCause.lessLeftPosted',
   LEFT_COUNTED_ANEW: 'staleCause.leftCountedAnew',
+  REST_COUNTED_SINCE: 'staleCause.restCountedSince',
+  REST_COUNTED_UPDATED: 'staleCause.restCountedUpdated',
+  REST_COUNTED_MOVED: 'staleCause.restCountedMoved',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 /** The causes that say nobody edited the document. */
@@ -782,6 +791,9 @@ const UNEDITED: (StaleCause | undefined)[] = [
   'LESS_LEFT_COUNTED',
   'LESS_LEFT_POSTED',
   'LEFT_COUNTED_ANEW',
+  'REST_COUNTED_SINCE',
+  'REST_COUNTED_UPDATED',
+  'REST_COUNTED_MOVED',
 ];
 const isUnedited = (cause: StaleCause | undefined) => UNEDITED.includes(cause);
 
@@ -999,6 +1011,7 @@ export interface Batch extends RulesView {
     exemption?: StaleExemption;
     customer?: StaleCustomer;
     left?: StaleLeft;
+    rest?: StaleRest;
   }[];
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
@@ -1789,6 +1802,8 @@ export interface Approval extends RulesView {
   staleCustomer?: StaleCustomer;
   /** Issue 432: with it, what is left of a foreign invoice. */
   staleLeft?: StaleLeft;
+  /** Issue 425: with it, what is still to come of a bill, and why. */
+  staleRest?: StaleRest;
   /** Issue 215: what posting would refuse now, and why; read each time. */
   cantPost?: CantPost[];
   /**
