@@ -2147,7 +2147,7 @@ export async function vietnam(
           ...namedAsks(asksNow),
         ];
         // Not in the amount, so "paid" or "credit" would be too early.
-        const openLines = ([37, 38] as const).filter(
+        const openLines = (['37', '38'] as const).filter(
           (line) =>
             asksNow.some((x) => x.line === line) ||
             isStatedOpen(line, byOwner[line])

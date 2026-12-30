@@ -67,7 +67,7 @@ for (const line of ['37', '38'] as const)
       const row = await rowOf(c, NOV);
       t.deepEqual(
         [row.status, row.amount, row.list, row.toCheck?.lines],
-        ['toCheck', amount, list, [Number(line)]],
+        ['toCheck', amount, list, [line]],
         'the amount and its list stay'
       );
       t.equal(row.unpaid, '0.00', 'nobody has said that it is owed');

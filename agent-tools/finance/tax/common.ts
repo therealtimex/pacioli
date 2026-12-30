@@ -144,7 +144,7 @@ export interface Obligation {
    * `amount`: with nothing left to pay it reads "to check", never "paid" or
    * "credit".
    */
-  toCheck?: { lines: (37 | 38)[]; page: string };
+  toCheck?: { lines: ('37' | '38')[]; page: string };
 }
 
 export function obligation(
