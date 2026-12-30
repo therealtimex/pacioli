@@ -38,6 +38,7 @@ import {
   writeDiscountStock,
 } from './receiptDiscount';
 import type { ReceiptDiscountPart } from './receiptDiscount';
+import { noteCents } from './noteCents';
 import { inOneRead } from './readOnce';
 import { receiptEvents, stockPlace } from './receiptEvents';
 import { unitsGone } from './receiptUnits';
@@ -72,6 +73,8 @@ export interface NoteSwap {
   /** Of one that isn't posted yet. */
   parts?: ReceiptDiscountPart[];
   sold?: SwapSold[];
+  /** Only rounding (noteCents.ts), and for which receipt. */
+  cents?: { receipt: string; location?: string };
 }
 
 /** What a note put on goods of one sale: `GonePart`'s fields for a return. */
@@ -424,13 +427,19 @@ export function noteSwaps(
   return inOneRead(args[0].fyo, () => swapsOf(...args));
 }
 
+/** Those of an unposted note between goods at two prices: not its rounding. */
+export const priceSwaps = async (note: Invoice): Promise<NoteSwap[]> => [
+  ...(note.isReturn ? await byBill(note) : await byClosing(note)),
+  ...(await byReceipt(note)),
+];
+
 async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
   if (note.isReturn && !note.returnAgainst) return [];
-  if (note.submitted || note.cancelled) return storedSwaps(note);
-  return [
-    ...(note.isReturn ? await byBill(note) : await byClosing(note)),
-    ...(await byReceipt(note)),
-  ];
+  if (note.submitted || note.cancelled) return storedSwaps(note, 'cents');
+  const swaps = await priceSwaps(note);
+  if (!note.isReturn || !note.isMultiCurrency || swaps.length) return swaps;
+  const read = new PostedNotes(note.fyo);
+  return noteCents(note, await noteBackParts(note, read), read);
 }
 
 /**
@@ -773,6 +782,8 @@ interface Swappers {
   returns: string[];
 }
 
+const isCents = (r: Row) => !!parseLots(r.lots)?.[0]?.swap?.cents;
+
 /** All rows that the documents of these receipts wrote for them. */
 async function swapRowsOf(fyo: Fyo, receipts: string[]): Promise<Row[]> {
   const { bills, notes, returns } = await swappers(fyo, receipts);
@@ -858,13 +869,24 @@ export async function movedBy(
   return out;
 }
 
-/** Those of a posted note or goods return, as its rows say. */
-export async function storedSwaps(doc: Doc): Promise<NoteSwap[]> {
+/**
+ * Those of a posted note or goods return, as its rows say. `withCents`: also a
+ * note's rounding, which moves no value between goods, but is on the accounts.
+ */
+export async function storedSwaps(
+  doc: Doc,
+  withCents?: 'cents'
+): Promise<NoteSwap[]> {
   const { fyo } = doc;
   const out = new Map<number, NoteSwap>();
   for (const r of await swapRows(fyo, doc.schemaName, [doc.name!])) {
-    const { line, units, gone = [] } = parseLots(r.lots)![0].swap!;
+    if (isCents(r) && !withCents) continue;
+    const [{ source, swap }] = parseLots(r.lots)!;
+    const { line, units, gone = [] } = swap!;
     const at = out.get(line) ?? {
+      ...(isCents(r)
+        ? { cents: { receipt: source.slice(source.indexOf(':') + 1) } }
+        : {}),
       index: line,
       units: 0,
       amount: fyo.pesa(0),
@@ -975,7 +997,7 @@ export async function writeSwaps(doc: Doc, swaps: NoteSwap[]): Promise<void> {
       .getNewDoc(ModelNameEnum.StockLedgerEntry, {
         date: doc.date,
         item: line.item,
-        location: s.parts?.[0]?.location,
+        location: s.cents?.location ?? s.parts?.[0]?.location,
         batch: line.batch || null,
         serialNumber: null,
         quantity: 0,
@@ -985,7 +1007,7 @@ export async function writeSwaps(doc: Doc, swaps: NoteSwap[]): Promise<void> {
           {
             source: sourceOf(
               ModelNameEnum.PurchaseReceipt,
-              s.parts![0].receipt
+              s.cents?.receipt ?? s.parts![0].receipt
             ),
             quantity: 0,
             swap: {
@@ -998,6 +1020,7 @@ export async function writeSwaps(doc: Doc, swaps: NoteSwap[]): Promise<void> {
                 ...(dims.project ? { project: dims.project } : {}),
               })),
               ...(s.sold?.length ? { sold: s.sold } : {}),
+              ...(s.cents ? { cents: true } : {}),
             },
           },
         ]),
@@ -1057,7 +1080,7 @@ export async function assertNoSwapStands(
     ...(isPlain ? [] : await swapRows(fyo, type, returns)),
   ].filter((r) => {
     const source = sourceOf(String(r.referenceType), String(r.referenceName));
-    return source !== own && !without?.has(source);
+    return source !== own && !without?.has(source) && !isCents(r);
   });
   const at = rows.length ? await postedOn(doc) : '';
   // The newest first: in that order each can be cancelled.

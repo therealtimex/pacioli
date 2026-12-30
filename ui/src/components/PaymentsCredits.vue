@@ -31,8 +31,19 @@ const props = defineProps<{
   s: Settlements;
   /** The invoice's schema (a credit note's original is of the same). */
   schemaName: string;
+  /** Issue 253: a person can draft a payment of it; needs its `name`. */
+  canPay?: boolean;
+  name?: string;
 }>();
 
+/** Another one is said as such while a draft waits. */
+const payKey = computed(() =>
+  props.s.waiting.length
+    ? 'payForm.another'
+    : props.schemaName === 'SalesInvoice'
+    ? 'payForm.in.title'
+    : 'payForm.out.title'
+);
 const kindWords = (kind: string) => {
   const k = settlementKindKey(kind);
   return k ? t(k) : kind;
@@ -174,6 +185,13 @@ const owed = computed(() => {
         tn('settle.overdue', s.daysOverdue)
       }}</Badge>
     </p>
+    <Button
+      v-if="canPay && name"
+      :to="{ name: 'new-payment', params: { schemaName, name } }"
+      variant="outline"
+      data-test="doc-pay"
+      >{{ t(payKey) }}</Button
+    >
     <Alert v-if="s.owedTies === false" tone="warn" data-test="doc-no-tie">{{
       t('settle.noTie')
     }}</Alert>

@@ -22,6 +22,7 @@ import { moreThanLeftField } from '../moreThanLeft';
 import {
   InvoiceDiscount,
   applyInvoiceDiscount,
+  discountField,
   discountFrom,
   discountInput,
   discountIssues,
@@ -37,6 +38,7 @@ import {
 import { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { furtherBillProblem } from 'models/inventory/billedAgain';
+import { discountPastReceipt } from 'models/inventory/discountPastReceipt';
 import { severalPrices } from 'models/inventory/billInParts';
 import { keepsOfCancel } from 'models/inventory/costsTaken';
 import { dimensionKey } from 'models/inventory/lineAllocation';
@@ -143,7 +145,8 @@ import { DRAFTED_BEFORE, draftedBefore } from '../draftedBefore';
 import { assertNoPrepaidDiscount, prepaidLinesField } from '../prepaidLine';
 import { disabledAccountMessage } from '../imports/accounts';
 import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
-import { areParts } from '../imports/vatInvoices';
+import { areParts, restOf } from '../imports/vatInvoices';
+import { againstPaper } from '../partOfInvoice';
 import { KeyedInvoice, vatInvoicesInBooks } from '../vatInvoicesInBooks';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -300,6 +303,7 @@ const salesFields = {
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
@@ -408,8 +412,14 @@ export const vatInvoiceInput = {
 export const partOfInvoiceInput = {
   partOfInvoice: s.optional(
     s.boolean(
-      "Issue 340: true when the supplier's one VAT invoice shows several deliveries, each with a goods receipt, and this bill, made from one of them, is another part of it. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
+      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
     )
+  ),
+  partOfInvoiceTotal: s.optional(
+    s.money({
+      description:
+        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Required when one of the parts has no goods receipt. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
+    })
   ),
 };
 const billFields = {
@@ -421,6 +431,8 @@ const billFields = {
 const purchaseFields = {
   ...peppolFields,
   ...billFields,
+  // Issue 253: Vietnam only (DISCOUNT_SALES_ONLY).
+  ...discountInput,
   party: s.string({ max: 200, description: 'Supplier name (role Supplier or Both).' }),
   date: s.date('Bill date, YYYY-MM-DD. Required; there is no "today" default.'),
   items: s.array(s.object({ ...lineFields('purchase'), ...lineAccountInput, ...dimensionInputs, ...linePurposeInput }), {
@@ -436,6 +448,7 @@ const purchaseFields = {
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
@@ -463,6 +476,7 @@ const purchaseFields = {
     )
   ),
   ...vatInvoiceInput,
+  ...partOfInvoiceInput,
 };
 
 const salesInput = s.object({ ...writeFields, ...salesFields });
@@ -545,7 +559,7 @@ export interface InvoiceContent {
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
   redeemLoyaltyPoints?: number;
-  /** Issue 245: a discount off the whole invoice, before tax (sales). */
+  /** Issue 245: a discount off the whole invoice, before tax (issue 253: a bill's in Vietnam too). */
   discount?: InvoiceDiscount;
   /** Issue 245: as given; only false is accepted (DISCOUNT_AFTER_TAX_NOT_HERE). */
   discountAfterTax?: boolean;
@@ -603,17 +617,58 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
   };
 }
 
+/** The items on these documents' lines. */
+async function itemsOn(fyo: Fyo, schemaName: string, name: string) {
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['item'],
+    filters: { parent: name },
+  })) as { item: string }[];
+  return new Set(rows.map((r) => r.item));
+}
+
+/**
+ * Issue 465: goods from a receipt beside the rest of the invoice. The books
+ * can't tell the rest from a bill for these goods that was typed by hand, so
+ * an item on both is refused: they could come in twice.
+ */
+async function sameItems(
+  fyo: Fyo,
+  rest: KeyedInvoice | null,
+  receipt: string | undefined
+): Promise<string[]> {
+  if (!rest || !receipt) return [];
+  const billed = await itemsOn(fyo, 'PurchaseInvoiceItem', rest.name);
+  const came = await itemsOn(fyo, 'PurchaseReceiptItem', receipt);
+  return [...came].filter((item) => billed.has(item));
+}
+
 /** Issue 340: what to do about the bill that has the VAT invoice already. */
 function onceWayOut(
   found: KeyedInvoice[],
   receipt: string | undefined,
-  mayBePart: boolean
+  mayBePart: boolean,
+  /** Issue 465: on both the bill without a receipt and the receipt. */
+  both: string[]
 ): string {
   const [{ name, backReference: made }] = found;
-  if (!receipt)
+  const loose = found.find((f) => !f.backReference);
+  if (!receipt) {
+    if (mayBePart)
+      return `${found
+        .map((f) => `${f.name} was made from ${String(f.backReference)}`)
+        .join(
+          ', '
+        )}. If this is the same bill, don't enter it again. If the invoice also has what no goods receipt has, a service or units that never came, and this bill is only for that, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT. If goods came in with another receipt, make their bill from it with draft_invoice_from_receipt.`;
+    if (loose && found.length > 1)
+      return `${loose.name} is this invoice's bill for what has no goods receipt already, and an invoice has one such bill. ${
+        Number(loose.submitted)
+          ? 'If something is missing on it, tell the Human, whose accountant decides how to put it right.'
+          : "If something is missing on it, add it there with update_draft_invoice and partOfInvoiceTotal, the invoice's own total with VAT."
+      }`;
     return made
       ? `${name} was made from ${made}, so the invoice is entered: don't enter it again.`
       : "Check the number on the supplier's invoice; if it is right, don't enter it again.";
+  }
   // Not left to the core, which may bill a receipt again (a debit note's
   // units): never with the number that has billed it.
   const same = found.find((f) => f.backReference === receipt);
@@ -621,22 +676,46 @@ function onceWayOut(
     return `${same.name} was made from ${receipt} with this number, so the invoice is entered: don't enter it again. If the supplier has billed these goods anew, that invoice has a number of its own.`;
   if (mayBePart)
     return `${found
-      .map((f) => `${f.name} was made from ${String(f.backReference)}`)
+      .map((f) =>
+        f.backReference
+          ? `${f.name} was made from ${f.backReference}`
+          : `${f.name} has no goods receipt`
+      )
       .join(
         ', '
-      )}, not from ${receipt}. Check the number on the supplier's invoice. If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`;
-  const other = found.find((f) => !f.backReference) ?? found[0];
+      )}, not from ${receipt}. Check the number on the supplier's invoice. ${
+      loose
+        ? `${
+            Number(loose.submitted)
+              ? `If ${loose.name} is for the goods of ${receipt} too, they may be in the books twice: don't draft a second bill, and tell the Human, whose accountant decides how to put it right.`
+              : `If ${loose.name} is for the goods of ${receipt} too, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`
+          } If it has only what no goods receipt has, a service or units that never came, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT.`
+        : `If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`
+    }`;
+  const other = loose ?? found[0];
+  const on = both.length ? ` It has ${both.join(', ')} too.` : '';
+  // The goods' bill can have been cancelled, to be entered again.
+  const order = both.length
+    ? ` If it is only the rest of this invoice, units that never came: have ${
+        Number(other.submitted) ? 'it cancelled' : 'it discarded'
+      } first, then draft the bill for ${receipt} with this number, then the rest again with partOfInvoice: true.${
+        Number(other.submitted)
+          ? " If it can't be cancelled, as it is paid or on a filed return, the accountant decides."
+          : ''
+      }`
+    : '';
   return Number(other.submitted)
-    ? `${other.name} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice. Don't draft a second bill: tell the Human, whose accountant decides how to put it right.`
-    : `${other.name} is a draft that wasn't made from a receipt. If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`;
+    ? `${other.name} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice.${on} Don't draft a second bill: tell the Human, whose accountant decides how to put it right.${order}`
+    : `${other.name} is a draft that wasn't made from a receipt.${on} If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.${order}`;
 }
 
 /**
  * Issue 242: refused when the books already hold the party's VAT invoice
  * (as the imports, #240); `except`, a draft moving to the party. Issue 340:
  * except as another part of it, `part`: a bill from a receipt of its own,
- * beside bills that all are. Returns the date printed on the invoice as its
- * other parts have it: one invoice has one date.
+ * beside bills that all are; or (issue 465) with one of them that has no
+ * receipt, the rest, where the invoice's `total` is given. Returns the date
+ * printed on the invoice as its other parts have it: one invoice has one date.
  */
 export async function assertVatInvoiceOnce(
   fyo: Fyo,
@@ -648,8 +727,15 @@ export async function assertVatInvoiceOnce(
     except,
     receipt,
     part,
+    total,
     date,
-  }: { except?: string; receipt?: string; part?: boolean; date?: string } = {}
+  }: {
+    except?: string;
+    receipt?: string;
+    part?: boolean;
+    total?: string;
+    date?: string;
+  } = {}
 ): Promise<{ date?: string }> {
   const found = await vatInvoicesInBooks(
     fyo,
@@ -660,8 +746,14 @@ export async function assertVatInvoiceOnce(
     except
   );
   if (!found.length) return {};
-  const mayBePart =
-    !!receipt && areParts([...found, { backReference: receipt }]);
+  const all = [...found, { backReference: receipt ?? null }];
+  const rest = schemaName === PURCHASE_INVOICE ? restOf(all) : null;
+  const both = await sameItems(
+    fyo,
+    found.find((f) => f === rest) ?? null,
+    receipt
+  );
+  const mayBePart = areParts(all) || (!!rest && !both.length);
   if (!part || !mayBePart)
     throw new AgentToolError(
       'CONFLICT',
@@ -672,7 +764,8 @@ export async function assertVatInvoiceOnce(
         )} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved. ${onceWayOut(
         found,
         receipt,
-        mayBePart
+        mayBePart,
+        both
       )}`,
       {
         field: 'invoiceNumber',
@@ -681,6 +774,11 @@ export async function assertVatInvoiceOnce(
         invoiceSeries,
         invoiceNumber,
       }
+    );
+  if (rest && !total)
+    throw fieldError(
+      'partOfInvoiceTotal',
+      `is required, as one part of the invoice has no goods receipt: the total to pay printed on ${invoiceSeries} ${invoiceNumber}, VAT included. Nothing was saved`
     );
   const dated = found.find((f) => f.invoiceDate);
   const printed = dated ? dateToISO(dated.invoiceDate) ?? undefined : undefined;
@@ -1865,7 +1963,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
     kind: 'write',
     description: isSales
       ? "Create a DRAFT sales invoice (posts nothing). Issue 407, United States: `taxExemption` says that the customer counts as exempt from sales tax, and `exemptCustomerTaxed` that lines carry tax all the same: ask the Human what it says. `exemptCustomerAtZero`: lines at 0%, which the sales tax report counts as taxable: ask the Human which of them the certificate covers. Rate and tax are required per line; the result shows the computed net total, taxes, grand total and contentHash. To post it: request_approval, wait for the approver, then submit_document. Issue 245: a discount off the whole invoice, before tax, is discountAmount or discountPercent (discounts must be on for the company; a discount after tax is refused, DISCOUNT_AFTER_TAX_NOT_HERE); the answer's `discount` shows it. Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees. Issue 319: for something that the customer pays ahead for several months, the line can name an account for income in advance (items[].account); the answer then has `deferredLines` (`lines` [{ line, account, byItem: the item has that account }]): tell the Human its message before request_approval."
-      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. A line posts to its items[].account in the answer. Issue 381, Vietnam: for a fixed asset, such as a car or a machine, name its account on the line (items[].account), only when the document, the Human or their accountant says that it is one; the answer then has `fixedAssetLines` (`lines` [{ line, account, byItem: the item has that account }], `on1331`: templates that would put its VAT on 1332): tell the Human its message. It doesn\'t put the asset in the register (create_fixed_asset). For a cost of several months, the line can name an account for costs paid in advance (issue 319); the answer then has `prepaidLines`: tell the Human its message before request_approval. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill.',
+      : 'Create a DRAFT purchase invoice (supplier bill; posts nothing). Rate and tax are required per line; the result shows the computed totals and contentHash. Issue 253, Vietnam: a discount that the supplier took off the whole bill, before tax, is discountAmount or discountPercent, and lowers what the lines cost; when the goods\' receipt was first, make the bill from it (draft_invoice_from_receipt) and give the discount with update_draft_invoice, for no more goods than that receipt has left to bill, and at its prices where it has several for an item; with several, also not for only a part of the receipt at first in, first out, nor in another currency than the company\'s (DISCOUNT_PAST_RECEIPT says what to do). A line posts to its items[].account in the answer. Issue 381, Vietnam: for a fixed asset, such as a car or a machine, name its account on the line (items[].account), only when the document, the Human or their accountant says that it is one; the answer then has `fixedAssetLines` (`lines` [{ line, account, byItem: the item has that account }], `on1331`: templates that would put its VAT on 1332): tell the Human its message. It doesn\'t put the asset in the register (create_fixed_asset). For a cost of several months, the line can name an account for costs paid in advance (issue 319); the answer then has `prepaidLines`: tell the Human its message before request_approval. To post it: request_approval, wait for the approver, then submit_document. Issue 237: when the bill looks like another (a possible duplicate), the answer has `controlFindings` (each: rule, strength, the other documents, what matched, reason in en/vi): a warning, never a refusal; tell the Human. Absent when there is none. When the check could not run, `controlFindingsUnavailable` ("control findings unavailable: <code>") instead: the draft is saved all the same; say the check did not run. Issue 287, Vietnam: the answer may carry `vatInCost` (this company can\'t deduct the bill\'s VAT, so it is part of the cost; keep the lines and the VAT as the supplier printed them): tell the Human its message, and act on its `left` before request_approval. Issue 298, Vietnam: `contractorVat` (a VAT template on the bill of a foreign contractor whose tax this company withholds; `mayCharge`: no VAT is withheld for them; `vatInvoice`: the bill has a Vietnamese VAT invoice’s series and number, so leave its tax): tell the Human its `words` before request_approval, and take the tax off (update_draft_invoice) only when the Human says they gave no Vietnamese VAT invoice; if they gave one, enter its invoiceSeries and invoiceNumber on the bill.',
     input: isSales ? salesInput : purchaseInput,
     async run(ctx, input: Record<string, unknown>, call) {
       const { fyo } = ctx;
@@ -1876,7 +1974,11 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           const doc = await loadDoc(fyo, schemaName, call.reference.name, 'idempotencyKey');
           return {
             result: {
-              ...(await serializeInvoice(fyo, doc)),
+              ...(await serializeInvoice(
+                fyo,
+                doc,
+                input.deliveredOn as string | undefined
+              )),
               ...(await deliveredOnSaid(
                 doc,
                 input.deliveredOn as string | undefined
@@ -1905,9 +2007,17 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           schemaName,
           content.party,
           content.invoiceSeries,
-          content.invoiceNumber
-        );
+          content.invoiceNumber,
+          {
+            part: input.partOfInvoice === true,
+            total: input.partOfInvoiceTotal as string | undefined,
+            date: content.invoiceDate ?? undefined,
+          }
+        ).then(({ date }) => {
+          if (date && !content.invoiceDate) content.invoiceDate = date;
+        });
 
+      let misses = {};
       const doc = fyo.doc.getNewDoc(schemaName, {}, false);
       await applyContent(fyo, doc, content);
 
@@ -1935,17 +2045,23 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           field: (line) => `items[${line - 1}].tax`,
           deliveredOn: content.deliveredOn,
         });
+        misses = await againstPaper(
+          stored,
+          input.partOfInvoiceTotal as string | undefined,
+          'Nothing was saved'
+        );
         return stored;
       });
       const name = saved.name as string;
 
       return {
         result: {
-          ...(await serializeInvoice(fyo, saved)),
+          ...(await serializeInvoice(fyo, saved, content.deliveredOn)),
           ...(await deliveredOnSaid(saved, content.deliveredOn)),
           ...(await fixedAssetLinesField(saved)),
           ...(await prepaidLinesField(saved)),
           ...(await deferredLinesField(saved)),
+          ...misses,
           rates: withRuleEffects(rates, content),
           // Issue 237: a warning, never a refusal; absent with none.
           ...(await withControlFindings(fyo, { schemaName, name })),
@@ -2003,6 +2119,7 @@ const updateInput = s.object({
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
@@ -2060,7 +2177,7 @@ const updateInput = s.object({
       `${MEMBER_TRANSACTION_HELP} On update, omitted: the draft keeps its mark, or the core sets it again when the party or date changes and the mark was the one it set.`
     )
   ),
-  // Issue 245 (task dw1): sales invoices only (DISCOUNT_SALES_ONLY).
+  // Issue 245 (task dw1); issue 253: a bill's in Vietnam only.
   ...discountInput,
   ...deliveredOnInput,
   // Issue 407 (United States).
@@ -2460,6 +2577,7 @@ export const updateDraftInvoice: WriteTool = {
           except: input.name,
           receipt: (doc.backReference as string | null) ?? undefined,
           part: input.partOfInvoice,
+          total: input.partOfInvoiceTotal,
           date: content.invoiceDate ?? own,
         }
       );
@@ -2470,6 +2588,7 @@ export const updateDraftInvoice: WriteTool = {
       content.takesMark = {
         its: await customerExemption(fyo, content.party),
       };
+    const was = moneyToString(doc.grandTotal as Money);
     await applyContent(fyo, doc, content);
     if (fromOrder)
       for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
@@ -2479,6 +2598,7 @@ export const updateDraftInvoice: WriteTool = {
       throw coreChanged(before, 'before saving; nothing was saved');
     }
 
+    let misses = {};
     // #15: saved and checked together, so a draft the pricing rules made
     // into something else is left as it was.
     const saved = await withDbTransaction(fyo, async () => {
@@ -2497,6 +2617,18 @@ export const updateDraftInvoice: WriteTool = {
           `${input.name} can't be changed so: ${why}. The draft is unchanged.`,
           'BUSINESS_RULE_VIOLATION'
         );
+      // Issue 253: more goods than its receipt has, and a discount.
+      const past = await discountPastReceipt(fyo, stored as Invoice);
+      if (past)
+        throw validationError([
+          {
+            field: content.discount
+              ? discountField(content.discount)
+              : 'items',
+            code: 'DISCOUNT_PAST_RECEIPT',
+            message: `${input.name} can't be changed so: ${past}. The draft is unchanged.`,
+          },
+        ]);
       // #42 (lead r122 item 5): a default centre can make two lines alike.
       assertStoredLinesUnique(stored, content.items, 'items', content.atPrices);
       await assertNoPrepaidDiscount(stored);
@@ -2507,6 +2639,12 @@ export const updateDraftInvoice: WriteTool = {
         kept: 'The draft is unchanged.',
         daysLeftOut: daysBefore.flatMap((day) => day ?? []),
       });
+      misses = await againstPaper(
+        stored,
+        input.partOfInvoiceTotal,
+        'The draft is unchanged',
+        was
+      );
       return stored;
     });
 
@@ -2516,7 +2654,7 @@ export const updateDraftInvoice: WriteTool = {
     return {
       result: {
         ...deliveredOnRemoved(
-          await serializeInvoice(fyo, saved),
+          await serializeInvoice(fyo, saved, content.deliveredOn),
           daysBefore,
           saved,
           content.deliveredOn
@@ -2527,6 +2665,7 @@ export const updateDraftInvoice: WriteTool = {
           ...(await deferredLinesField(saved)),
         ...(await leavesOutField(saved)),
         ...(await moreThanLeftField(saved)),
+        ...misses,
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         ...pricingRulesRemoved(rulesBefore, saved),

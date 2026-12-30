@@ -47,6 +47,7 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import LinkPicker from '../components/LinkPicker.vue';
+import TypedNumber from '../components/TypedNumber.vue';
 import FilePicks from '../components/FilePicks.vue';
 import SavedDraftFiles from '../components/SavedDraftFiles.vue';
 import type { FileChip } from '../lib/sources';
@@ -103,7 +104,7 @@ const accounts = computed(() => {
   const parents = new Set(all.map((a) => a.parentAccount).filter(Boolean));
   return all.filter((a) => !parents.has(a.name)).map((a) => a.name);
 });
-const totals = computed(() => journalTotals(form.value.lines));
+const totals = computed(() => journalTotals(form.value.lines, decimals.value));
 
 const issueAt = (field: string) => issues.value.find((i) => i.field === field);
 const issueText = (i: FormIssue | undefined) =>
@@ -190,7 +191,12 @@ async function save() {
   saving.value = true;
   try {
     const out = await api.createDraft(token(), 'journal-entry', {
-      ...journalBody(form.value, session.name, saveKey(Date.now())),
+      ...journalBody(
+        form.value,
+        session.name,
+        saveKey(Date.now()),
+        decimals.value
+      ),
       ...(links.value.length ? { links: linksBody(links.value) } : {}),
     });
     const d = out.draft as { name?: string; journalEntry?: { name?: string } };
@@ -413,6 +419,11 @@ const { back } = useBackLink(() => ({
                 class="tnum text-right"
                 :aria-invalid="Boolean(issueAt(`lines[${i}].${side}`))"
                 :data-test="`je-${side}`"
+              />
+              <TypedNumber
+                :text="l[side]"
+                :how="decimals"
+                :currency="currency ?? ''"
               />
               <FieldError
                 v-if="issueAt(`lines[${i}].${side}`)"

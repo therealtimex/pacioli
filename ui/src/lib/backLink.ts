@@ -71,6 +71,7 @@ const NOT_A_PLACE = new Set([
   'new-journal-entry',
   'new-sales-invoice',
   'new-purchase-invoice',
+  'new-payment',
 ]);
 
 /** The page this one was opened from, if it is a place to go back to. */

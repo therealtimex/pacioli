@@ -9,7 +9,9 @@
  */
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
-import { methodLabel, type TillMethod } from '../../lib/till';
+import { hasMark, methodLabel, type TillMethod } from '../../lib/till';
+import { currencyDecimals } from '../../lib/money';
+import TypedNumber from '../TypedNumber.vue';
 import Button from '../ui/Button.vue';
 import Input from '../ui/Input.vue';
 import Label from '../ui/Label.vue';
@@ -90,6 +92,12 @@ function onEnter(e: KeyboardEvent) {
             data-test="till-pay"
             @update:model-value="emit('type', m.name, $event)"
             @keydown.enter.prevent="onEnter"
+          />
+          <TypedNumber
+            v-if="hasMark(paid[m.name] ?? '')"
+            :text="paid[m.name] ?? ''"
+            :how="currencyDecimals(currency)"
+            :currency="currency ?? ''"
           />
         </div>
         <Button

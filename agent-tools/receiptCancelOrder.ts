@@ -11,11 +11,12 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import type { CancelOrder, CancelStep } from 'models/inventory/cancelOrder';
+import { discountGoes, withLostDiscount } from 'models/inventory/billDiscount';
 import {
-  discountGoes,
-  withDiscountBeforeTax,
-} from 'models/inventory/billDiscount';
-import { ANOTHER_WAY, whyItKeeps } from 'models/inventory/costsTaken';
+  ANOTHER_WAY,
+  BILLS_FILED,
+  whyItKeeps,
+} from 'models/inventory/costsTaken';
 import type { KeepsCost } from 'models/inventory/costsTaken';
 import { inOneRead } from 'models/inventory/readOnce';
 import { postedInvoicesFrom } from 'models/inventory/stockLinkChecks';
@@ -112,7 +113,7 @@ async function theList(
   keeps: KeepsCost[]
 ): Promise<string> {
   const one = steps.length === 1;
-  const discounts = await withDiscountBeforeTax(
+  const discounts = await withLostDiscount(
     fyo,
     steps.filter((s) => s.schemaName === BILL).map((s) => s.name)
   );
@@ -128,9 +129,7 @@ async function theList(
             `accountant.`,
         ]
       : []),
-    'Is one of the bills or debit notes named here on a VAT return, or ' +
-      'another tax return, that is filed already? Then cancel nothing before ' +
-      'the accountant has agreed.',
+    BILLS_FILED,
     ...(discounts.length ? [discountGoes(discounts)] : []),
     ...(steps.length > 5 ? [ANOTHER_WAY] : []),
     ...(keeps.length

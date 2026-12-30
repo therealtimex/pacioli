@@ -621,7 +621,7 @@ for (const method of METHODS) {
         ) && said.includes("dated on that bill's day (2026-12-14) or later"),
         `refused, with the way out: ${said}`
       );
-      t.notOk(/First cancel/.test(said), 'and no other');
+      t.notOk(/[Ff]irst cancel/.test(said), 'and no other');
       // The way out, by the agent's tools. With a first draft still there, its
       // units count as returned, and there is no second one. At average cost
       // the draft itself can be refused, and then nothing is left to discard.

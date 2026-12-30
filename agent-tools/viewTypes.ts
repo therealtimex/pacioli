@@ -89,8 +89,8 @@ export interface AverageRestView {
 }
 
 /**
- * Issues 440 and 443: what can be off at average cost (restStays.ts). `lines`:
- * one for each item; `words`: what it means, and what to do.
+ * Issues 440, 443 and 467: what can be off in the stock (restStays.ts).
+ * `lines`: one for each item; `words`: what it means, and what to do.
  */
 export interface RestStaysView {
   lines: Record<'en' | 'vi' | 'pl', string>[];
@@ -164,6 +164,11 @@ export interface ReceiptDiscount {
    * country; with no rows, nothing else is said.
    */
   otherLine?: string;
+  /**
+   * A debit note in another currency: what its own rounding and the bill's
+   * differ by (signed), on the cost of goods sold.
+   */
+  rounding?: { amount: string; currency: string };
   /**
    * Issue 379: a goods return whose goods went back at their own price, with
    * `otherLine`: what it posts for the goods of `rows`, their own cost.
@@ -1464,6 +1469,8 @@ export interface ApprovalView extends RulesView {
   customerAccountingNotOverThreshold?: { value: string };
   /** Issue 258: 8 % lines dated after that rate ended. Display only. */
   vatCut?: VatCutNoteView;
+  /** Issue 462: maybe fuel, with no VAT after 31/12/2026. Display only. */
+  vatNotDeclared?: VatNotDeclaredView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
   vatCutLeft?: VatCutLeftView;
   /** Issue 384: a return's amount beside what was charged. Display only. */
@@ -1936,6 +1943,12 @@ export interface PartOfInvoiceView {
   /** What they come to, with VAT; null when they aren't in one currency. */
   together: string | null;
   currency: string;
+  /** Issue 465: the one of them without a goods receipt. */
+  rest?: string;
+  /** Its stock items that haven't come in, on that bill's own approval. */
+  toCome?: { item: string; units: number }[];
+  /** The account that has their amount until they come in. */
+  waitsOn?: string;
   /** For the agent. */
   message: string;
 }
@@ -2693,6 +2706,29 @@ export interface VatCutNoteView {
   message: string;
 }
 
+/** Issue 462: agent-tools/fuelVat.ts VatNotDeclaredNote. */
+export interface VatNotDeclaredView {
+  through: string;
+  basis: string;
+  vatUnknown: boolean;
+  about: { en: string; vi: string; pl: string };
+  lines: {
+    line: number;
+    item: string;
+    tax: string | null;
+    itemTax: string | null;
+    from: {
+      kind: 'order' | 'quote' | 'recurring';
+      name: string;
+    } | null;
+    delivered: 'all' | 'part' | 'none';
+    day: string;
+    of: 'shipment' | 'stated' | 'invoice';
+    words: { en: string; vi: string; pl: string };
+  }[];
+  message: string;
+}
+
 /** An approval's note on an Opening Entry: display only, never signed. */
 export interface OpeningBesideView {
   /** The other live Opening Entries. */
@@ -3087,6 +3123,14 @@ export interface ControlFindingView {
   others: string[];
   /** An exact bill finding's keys: einvoice, peppol, billNumber. */
   matchedBy?: string[];
+  /** Issue 465: maybe parts of one VAT invoice, `rest` without a receipt. */
+  maybeParts?: {
+    rest: string;
+    together: string | null;
+    currency: string;
+    /** Items on it and on the others. */
+    both: string[];
+  };
   /** The supplier records it spans, when more than one (one tax id). */
   suppliers?: string[];
   reason: { en: string; vi: string };
@@ -3253,7 +3297,7 @@ export interface CantPostView {
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
   /**
-   * Issue 354: what a journal entry's `message` says, when the page has its
+   * Issues 354, 253: what an entry's or a bill's `message` says, when the page has its
    * own words for it (`why`); amounts are plain decimals of `currency`.
    */
   facts?: {
@@ -3275,6 +3319,9 @@ export interface CantPostView {
       by: 'closed' | 'bank' | 'other' | 'note';
     };
     moreThan?: number;
+    /** Issue 253: a bill with a discount; its goods receipt, and the goods. */
+    receipt?: string;
+    item?: string;
   };
 }
 
@@ -3572,6 +3619,11 @@ export interface BatchView extends RulesView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** Issue 462: as vatNotDeclared, by document. Display only. */
+  vatsNotDeclared?: ({
+    schemaName: string;
+    name: string;
+  } & VatNotDeclaredView)[];
   /** Issue 326: as an approval's, one per bill. Display only. */
   beforeItsBill?: BeforeItsBillInBatch[];
   /** Issue 264: as vatCutLeft, by document. Display only. */
@@ -3777,6 +3829,14 @@ export interface WaitingSettlementView {
     status: string;
     effectiveStatus: string;
   } | null;
+}
+
+/** Issue 253: a person can draft a payment of this invoice in the UI. */
+export interface PayHereView {
+  /** What is open, sent back with the form. */
+  open: string;
+  /** The cash and bank accounts in the books' currency. */
+  accounts: string[];
 }
 
 /** The fields an invoice's document view gains (#69). */

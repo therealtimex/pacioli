@@ -487,7 +487,7 @@ test('#90: the helpers', (t) => {
   // Second contract correction (2026-12-08): the body has no `reason` (the
   // route sets it, and refuses one sent); the note goes as `userRemark`.
   t.deepEqual(
-    releaseBody(form, 'Sample treasurer', 'rr-1'),
+    releaseBody(form, 'Sample treasurer', 'rr-1', 2),
     {
       restriction: GRANT,
       amount: '400.00',
@@ -499,7 +499,7 @@ test('#90: the helpers', (t) => {
     'the amount as typed, the note as userRemark, no reason'
   );
   t.deepEqual(
-    releaseBody({ ...form, remark: '  ' }, 'Sample treasurer', 'rr-2'),
+    releaseBody({ ...form, remark: '  ' }, 'Sample treasurer', 'rr-2', 2),
     {
       restriction: GRANT,
       amount: '400.00',

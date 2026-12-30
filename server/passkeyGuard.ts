@@ -183,6 +183,7 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/ui/drafts/fund-transfer': { why: DRAFT },
   'POST /api/ui/drafts/journal-entry': { why: DRAFT },
   'POST /api/ui/drafts/journal-entry-links': { why: DRAFT },
+  'POST /api/ui/drafts/payment': { why: DRAFT },
   'POST /api/ui/drafts/purchase-invoice': { why: DRAFT },
   'POST /api/ui/drafts/restriction-release': { why: DRAFT },
   'POST /api/ui/drafts/sales-invoice': { why: DRAFT },

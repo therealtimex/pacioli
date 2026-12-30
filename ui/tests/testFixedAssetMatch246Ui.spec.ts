@@ -148,7 +148,21 @@ test('fa2b lib: amounts are exact; a reversal compares by size (amendment 5)', (
     '-2000000',
     'a typed minus sign'
   );
-  t.deepEqual(readAmount('2,000,000', 0), { ok: false, reason: 'shape' });
+  const taken = (text: string, decimals: number) => {
+    const a = readAmount(text, decimals);
+    return a.ok ? a.value : a.reason;
+  };
+  t.deepEqual(
+    ['2,000,000', '500.000', '-500.000', '-', '', '500.00'].map((x) =>
+      taken(x, 0)
+    ),
+    ['2000000', '500000', '-500000', 'shape', 'empty', 'decimals'],
+    'thousands set apart, in đồng'
+  );
+  t.deepEqual(
+    [taken('1.234', 2), taken('1.234', 3), taken('1,234', 3)],
+    ['shape', '1.234', 'shape']
+  );
   t.deepEqual(readAmount('1.5', 0), { ok: false, reason: 'decimals' });
   t.equal((readAmount('1.50', 2) as Any).ok, true);
   const rev = entryOf(matchesView(), A2141, 'JV-1015');
@@ -1327,7 +1341,10 @@ test('fa2b v2 lib: rows are labelled Pacioli’s suggestion only while they stil
   t.ok(
     stillSuggested(
       c,
-      rows.map((r) => ({ ...r, amount: `${r.amount}.000` })),
+      rows.map((r) => ({
+        ...r,
+        amount: r.amount.replace(/(?=(\d{3})+$)(?!^)/g, '.'),
+      })),
       0
     ),
     'the same amounts however written'

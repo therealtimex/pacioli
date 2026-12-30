@@ -3,8 +3,18 @@ import NoticeAbove from '../../src/components/NoticeAbove.vue';
 import { billsAbove } from '../../src/lib/beforeItsBill';
 import { cameInAbove } from '../../src/lib/cameIn';
 import { dateGoesAbove } from '../../src/lib/dateGoes';
+import {
+  partsAbove,
+  partsTitle,
+  toComeAbove,
+} from '../../src/lib/partOfInvoice';
 import { t } from '../../src/lib/session';
-import type { BeforeItsBill, VatInCost } from '../../src/lib/view';
+import type {
+  BeforeItsBill,
+  PartOfInvoice,
+  VatInCost,
+} from '../../src/lib/view';
+import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
@@ -17,6 +27,29 @@ const above = (names: string[]) =>
     ),
     target: 'before-its-bill-heading',
   });
+
+const rest: PartOfInvoice = {
+  series: '1C26TAA',
+  number: '123',
+  parts: ['PINV-1001', 'PINV-1002'],
+  together: '15400000.00',
+  currency: 'VND',
+  rest: 'PINV-1002',
+  toCome: [
+    { item: 'Ghế Mẫu', units: 6 },
+    { item: 'Bàn Mẫu', units: 2 },
+  ],
+  waitsOn: 'Hàng đã nhận chưa có hóa đơn - 3389',
+};
+
+const parts = () =>
+  h('div', { class: 'space-y-3' }, [
+    h(NoticeAbove, { title: t(partsTitle(rest)), text: partsAbove(rest, t) }),
+    h(NoticeAbove, {
+      title: t('partOfInvoice.toComeTitle'),
+      text: toComeAbove(rest, t),
+    }),
+  ]);
 
 export default defineEntry({
   id: 'notice-above',
@@ -90,6 +123,18 @@ export default defineEntry({
           ),
           target: 'vat-in-cost-heading',
         }),
+    },
+    {
+      id: 'parts',
+      kind: 'other',
+      label: 'One VAT invoice on two bills, one without a receipt (issue 465)',
+      render: () => parts(),
+    },
+    {
+      id: 'parts-vi',
+      kind: 'other',
+      label: 'The same in Vietnamese',
+      render: () => as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, parts),
     },
     {
       id: 'focus',

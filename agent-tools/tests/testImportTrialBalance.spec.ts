@@ -408,7 +408,7 @@ test('import_opening_balances: foreign-currency accounts need their foreign bala
   );
   t.ok(
     /2 decimals/.test(
-      await bad([{ code: '1122-01', currency: 'USD', foreign: '863.475' }])
+      await bad([{ code: '1122-01', currency: 'USD', foreign: '863.4750' }])
     ),
     'beyond the minor unit'
   );

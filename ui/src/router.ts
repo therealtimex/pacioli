@@ -24,6 +24,7 @@ import ApprovalList from './pages/ApprovalList.vue';
 import Device from './pages/Device.vue';
 import NewInvoice from './pages/NewInvoice.vue';
 import NewJournalEntry from './pages/NewJournalEntry.vue';
+import NewPayment from './pages/NewPayment.vue';
 import Settings from './pages/Settings.vue';
 import Companies from './pages/Companies.vue';
 import Bank from './pages/Bank.vue';
@@ -161,6 +162,13 @@ export const router = createRouter({
       name: 'new-purchase-invoice',
       component: NewInvoice,
       props: { side: 'purchase' },
+    },
+    // Issue 253: money received or paid on one invoice, from its page.
+    {
+      path: '/new/payment/:schemaName/:name',
+      name: 'new-payment',
+      component: NewPayment,
+      props: true,
     },
     // #11: "Require a second approver" and its action log.
     {

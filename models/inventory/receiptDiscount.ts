@@ -47,6 +47,7 @@ import {
   atLinePrices,
   backAtPrices,
   byPrice,
+  isNearly,
   linesOfReceipt,
   priceOf,
 } from './receiptPrices';
@@ -619,6 +620,94 @@ export async function askedAtPrices(
       }
       return at;
     });
+}
+
+/**
+ * Issue 253: the lines of `invoice` for `key` at a price that the receipt
+ * doesn't have, without their VAT or with it, whichever fits more of them.
+ */
+export async function linesAtNoPrice(
+  invoice: Invoice,
+  receipt: string,
+  key: string
+): Promise<{ price: number; units: number }[]> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return [];
+  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const least = 10 ** -decimalsOf(fyo);
+  const prices = byPrice(received, least);
+  const lines = (await linesAt(invoice, account, key)).filter((l) => l.units);
+  const [net, withVat] = (['net', 'withVat'] as Way[]).map((way) =>
+    lines.filter(
+      (l) =>
+        !prices.some(
+          (p) =>
+            isAtPrice(p.price, priceOf[way](l), p.told, least) ||
+            isAtPrice(p.price, priceOf[way](l), l.units, least)
+        )
+    )
+  );
+  return withVat.length < net.length ? withVat : net;
+}
+
+/**
+ * Issue 253: at how many prices the receipt has the goods of `keys`, together,
+ * as `invoice` sees them. Goods that came for free aren't at another price. A
+ * bill's price in a foreign currency is brought into the company's as the
+ * posting does (`pricedLines`), so receipt lines that differ only by that
+ * rounding are at one price: each within half of the smallest unit (half a
+ * đồng) of the bill's, which is `near` there.
+ */
+export async function pricesAsBilled(
+  invoice: Invoice,
+  receipt: string,
+  keys: string[]
+): Promise<number> {
+  const { fyo } = invoice;
+  const account = receivedNotBilledAccount(fyo);
+  const rates = await receiptRatesOf(fyo, receipt);
+  const received = keys.flatMap((key) => rates.get(key)?.each ?? []);
+  const least = 10 ** -decimalsOf(fyo);
+  const prices = byPrice(received, least).filter((p) => p.price);
+  if (!account || prices.length < 2) return prices.length;
+  const lines: PricedLine[] = [];
+  for (const key of keys)
+    lines.push(
+      ...(await linesAt(invoice, account, key)).filter((l) => l.units)
+    );
+  const count = (way: Way) => {
+    const billed = lines.map((l) => ({ l, price: priceOf[way](l) }));
+    return new Set(
+      prices.map((p) => {
+        const off = (b: { price: number }) => Math.abs(b.price - p.price);
+        const at = billed
+          .filter(
+            (b) =>
+              isAtPrice(p.price, b.price, p.told, least) ||
+              isAtPrice(p.price, b.price, b.l.units, least) ||
+              isNearly(p.price, b.price, b.l)
+          )
+          .sort((a, b) => off(a) - off(b))[0];
+        // The receipt's own, where no line of the bill is at it.
+        return at ? `bill ${at.price}` : `receipt ${p.price}`;
+      })
+    ).size;
+  };
+  return Math.min(count('net'), count('withVat'));
+}
+
+/** Issue 253: units of `key` that came for free and are on no bill yet. */
+export async function freeAndOpen(
+  fyo: Fyo,
+  receipt: string,
+  key: string,
+  except?: string
+): Promise<number> {
+  const at = (await countAtPrices(fyo, receipt, key, except)) ?? [];
+  return at
+    .filter((x) => !x.price)
+    .reduce((a, x) => a + Math.max(0, x.came - x.back - x.billed + x.noted), 0);
 }
 
 /** A bill's lines of `key`, with their VAT, in the company's currency. */
@@ -2696,7 +2785,7 @@ export async function splitPosted(
 export async function ownSplitPosted(doc: Invoice, account: string) {
   const { fyo } = doc;
   const { total, issued } = await splitPosted(doc, account);
-  const swaps = await storedSwaps(doc);
+  const swaps = await storedSwaps(doc, 'cents');
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
   return {
     total: swaps.reduce((a, s) => a.sub(s.amount), total),

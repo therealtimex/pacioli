@@ -41,6 +41,23 @@ export interface Spec<T> {
   readonly optional: boolean;
   parse(value: unknown, path: string, issues: FieldIssue[]): T | undefined;
   schema(): JsonSchema;
+  /** Issue 471: its amounts and quantities that were sent as text. */
+  amounts?(
+    value: unknown,
+    path: string,
+    out: TypedAmount[],
+    beside?: Record<string, unknown>
+  ): void;
+}
+
+export interface TypedAmount {
+  path: string;
+  text: string;
+  of: 'money' | 'number';
+  /** An exchange rate: the books' currency for one unit of another. */
+  bookRate?: boolean;
+  /** Where it is, of one that a message must not repeat. */
+  isPrivate?: string;
 }
 
 abstract class BaseSpec<T> implements Spec<T> {
@@ -49,6 +66,12 @@ abstract class BaseSpec<T> implements Spec<T> {
 
   abstract parse(value: unknown, path: string, issues: FieldIssue[]): T | undefined;
   abstract schema(): JsonSchema;
+  amounts?(
+    value: unknown,
+    path: string,
+    out: TypedAmount[],
+    beside?: Record<string, unknown>
+  ): void;
 
   protected withDescription(schema: JsonSchema): JsonSchema {
     return this.description
@@ -96,6 +119,11 @@ class StringSpec extends BaseSpec<string> {
       compose?: boolean;
       /** Task vf1: the pattern's form, for a page's words (e.g. 'year'). */
       format?: string;
+      /**
+       * Issue 471: an amount or a price, checked by the tool itself; or
+       * whether it is one, by the fields beside it.
+       */
+      isAmount?: boolean | ((beside: Record<string, unknown>) => boolean);
     } = {}
   ) {
     super();
@@ -155,6 +183,18 @@ class StringSpec extends BaseSpec<string> {
     if (this.opts.pattern) s.pattern = this.opts.pattern.source;
     return this.withDescription(s);
   }
+
+  amounts(
+    value: unknown,
+    path: string,
+    out: TypedAmount[],
+    beside: Record<string, unknown> = {}
+  ) {
+    const { isAmount } = this.opts;
+    if (typeof value !== 'string') return;
+    if (typeof isAmount === 'function' ? isAmount(beside) : isAmount)
+      out.push({ path, text: value, of: 'money' });
+  }
 }
 
 const MONEY_PATTERN = /^\d{1,15}(\.\d{1,6})?$/;
@@ -162,10 +202,20 @@ const SIGNED_MONEY_PATTERN = /^-?\d{1,15}(\.\d{1,6})?$/;
 
 /**
  * Money: a decimal string with at most 6 decimals; non-negative unless
- * `signed` (e.g. a bank balance, which may be overdrawn).
+ * `signed` (e.g. a bank balance, which may be overdrawn). `percent`: not an
+ * amount, so "33.335" is read as it is (issue 471).
  */
 class MoneySpec extends BaseSpec<string> {
-  constructor(private opts: { positive?: boolean; signed?: boolean; description?: string } = {}) {
+  constructor(
+    private opts: {
+      positive?: boolean;
+      signed?: boolean;
+      percent?: boolean;
+      /** Issue 471: the books' currency for one unit of another. */
+      bookRate?: boolean;
+      description?: string;
+    } = {}
+  ) {
     super();
     this.description = opts.description;
   }
@@ -215,6 +265,12 @@ class MoneySpec extends BaseSpec<string> {
       examples: [this.opts.signed ? '-1250.00' : '1250.00'],
       'x-pacioli-type': 'money',
     });
+  }
+
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    const { percent, bookRate } = this.opts;
+    if (!percent && typeof value === 'string')
+      out.push({ path, text: value, of: 'money', bookRate });
   }
 }
 
@@ -343,6 +399,11 @@ class QuantitySpec extends BaseSpec<number> {
       ],
     });
   }
+
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    if (typeof value === 'string')
+      out.push({ path, text: value, of: 'number' });
+  }
 }
 
 class IntSpec extends BaseSpec<number> {
@@ -451,6 +512,10 @@ class NullableSpec<T> extends BaseSpec<T | null> {
   schema() {
     return this.withDescription({ anyOf: [this.inner.schema(), { type: 'null' }] });
   }
+
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    if (value !== null) this.inner.amounts?.(value, path, out);
+  }
 }
 
 class ArraySpec<T> extends BaseSpec<T[]> {
@@ -503,6 +568,11 @@ class ArraySpec<T> extends BaseSpec<T[]> {
     if (this.opts.min !== undefined) s.minItems = this.opts.min;
     if (this.opts.max !== undefined) s.maxItems = this.opts.max;
     return this.withDescription(s);
+  }
+
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    if (Array.isArray(value))
+      value.forEach((v, i) => this.item.amounts?.(v, `${path}[${i}]`, out));
   }
 }
 
@@ -581,6 +651,15 @@ export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
       required,
       additionalProperties: false,
     });
+  }
+
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+      return;
+    const input = value as Record<string, unknown>;
+    for (const [key, spec] of Object.entries(this.shape))
+      if (input[key] !== undefined)
+        spec.amounts?.(input[key], path ? `${path}.${key}` : key, out, input);
   }
 }
 

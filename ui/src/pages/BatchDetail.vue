@@ -131,6 +131,8 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import FuelNotice from '../components/FuelNotice.vue';
+import { fuelAbove } from '../lib/fuelVat';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -174,7 +176,7 @@ import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { cameInAbove } from '../lib/cameIn';
 import { goodsBackAbove, goodsBackAboveText } from '../lib/goodsBack';
-import { partsAbove } from '../lib/partOfInvoice';
+import { partsAbove, partsTitle, toComeAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
@@ -1488,6 +1490,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :cut="c"
             :name="c.name"
           />
+          <!-- Issue 462: as the single approval's. -->
+          <FuelNotice
+            v-if="batch.vatsNotDeclared?.length"
+            :notes="batch.vatsNotDeclared"
+          />
           <!-- Issue 264: as the single approval's. -->
           <VatCutNotice
             v-for="c in batch.vatCutsLeft"
@@ -2314,8 +2321,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               <NoticeAbove
                 v-for="p in batch.partsOfInvoices ?? []"
                 :key="p.parts[0]"
-                :title="t('partOfInvoice.title')"
+                :title="t(partsTitle(p))"
                 :text="partsAbove(p, t)"
+              />
+              <NoticeAbove
+                v-for="p in (batch.partsOfInvoices ?? []).filter(
+                  (p) => p.toCome?.length
+                )"
+                :key="`to-come-${p.parts[0]}`"
+                :title="t('partOfInvoice.toComeTitle')"
+                :text="toComeAbove(p, t)"
               />
             </template>
             <!-- Issue 407: as issue 258's. -->
@@ -2376,6 +2391,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('maybeTwice.titleBought')"
               :text="billsCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.vatsNotDeclared?.length
+              "
+              :title="t('vatNotDeclared.title')"
+              :text="
+                fuelAbove(
+                  batch.vatsNotDeclared.map((x) => x.name),
+                  t
+                )
+              "
+              target="vat-not-declared-heading"
             />
             <NoticeAbove
               v-if="

@@ -258,7 +258,7 @@ test('create_draft_journal_entry: foreign-currency refusals', async (t) => {
     [
       'more than 2 USD decimals',
       [
-        { account: '1122-01', foreignDebit: '10.005', exchangeRate: '25123' },
+        { account: '1122-01', foreignDebit: '10.0050', exchangeRate: '25123' },
         { account: '131', credit: '250125' },
       ],
       /USD's 2 decimals/,

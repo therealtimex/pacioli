@@ -75,6 +75,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { assertNotDeclaredStated, vatNotDeclaredField } from '../fuelVat';
 import { lastRefusalOf } from '../postingGate';
 import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
@@ -503,6 +504,7 @@ const orderFields = (side: 'sales' | 'purchase' | 'any') => ({
   items: s.array(lineSpec(side, true), { min: 1, max: 200 }),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's, and then required, as for an invoice: the company-currency amount of one unit of the order's currency. For information on the order; each invoice made from it takes its own. For an order in VND on books kept in another currency, vndRate instead.",
@@ -1061,6 +1063,11 @@ async function madeResult(
           ...(await vatCutField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
           )),
+          // Issue 462: maybe fuel, on a sale from 1 January 2027.
+          ...(await vatNotDeclaredField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order'),
+            deliveredOn
+          )),
           // Issue 287: VAT a company can't deduct is in the bill's cost.
           ...(await vatInCostField(
             await loadDoc(fyo, made.schemaName, made.name, 'order')
@@ -1223,6 +1230,7 @@ const asks = (a: Record<string, unknown>) =>
 const rateSpec = {
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. A rate other than 1 is refused on an order in the company's currency. For an order in VND on books kept in another currency, vndRate instead.",
@@ -1274,6 +1282,11 @@ export const draftInvoiceFromOrderTool = fromOrderTool(
     await assertSaleInCut(
       await loadDoc(fyo, made.schemaName, made.name, 'order'),
       { field: () => 'lineTaxes', deliveredOn }
+    );
+    await assertNotDeclaredStated(
+      await loadDoc(fyo, made.schemaName, made.name, 'order'),
+      lineTaxes,
+      deliveredOn
     );
     return made;
   },

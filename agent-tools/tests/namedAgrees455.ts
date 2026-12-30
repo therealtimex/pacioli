@@ -83,7 +83,7 @@ export function checkNamed(ret: Any): void {
   for (const line of ['37', '38'] as const) {
     const one = named.find((x) => x.line === line);
     const at = `${ret.period} [${line}]: ${JSON.stringify(one)}\n${words}`;
-    if (source(line) === 'stated') {
+    if (['stated', 'recorded'].includes(String(source(line)))) {
       assert.ok(!one, `stated, and still named: ${at}`);
       continue;
     }

@@ -35,7 +35,7 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { supplierBillKey } from '../billNumber';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
-import { areParts, vatInvoiceKey } from '../imports/vatInvoices';
+import { areParts, restOf, vatInvoiceKey } from '../imports/vatInvoices';
 import { partyStatement } from '../tools/partyStatement';
 import {
   BILL_SETTINGS,
@@ -363,6 +363,54 @@ function likely(a: Bill, b: Bill): boolean {
   return true;
 }
 
+/**
+ * Issue 465: the bills are one VAT invoice, all but one made from a goods
+ * receipt of its own: maybe its parts, maybe entered twice. The books can't
+ * tell, so it stays a finding, with what a person needs to tell: the sum, and
+ * the items on both (`withBoth`). Not in the fingerprint.
+ */
+export interface MaybeParts {
+  rest: string;
+  together: string | null;
+  currency: string;
+  both: string[];
+}
+function maybeParts(live: Bill[], keys: string[]): MaybeParts | null {
+  const rest = restOf(live);
+  if (!rest || !keys.some((k) => k.startsWith('einvoice:'))) return null;
+  const { currency } = rest;
+  return {
+    rest: rest.name,
+    together: live.every((b) => b.currency === currency)
+      ? formatUnits(live.reduce((a, b) => a + b.total, ZERO))
+      : null,
+    currency,
+    both: [],
+  };
+}
+async function withBoth(fyo: Fyo, findings: Finding[]): Promise<Finding[]> {
+  for (const f of findings) {
+    const its = f.facts.maybeParts as MaybeParts | undefined;
+    if (!its) continue;
+    const live = f.subject.filter(
+      (s) => s.state === 'draft' || s.state === 'posted'
+    );
+    const rows = (await fyo.db.getAllRaw('PurchaseInvoiceItem', {
+      fields: ['parent', 'item'],
+      filters: { parent: ['in', live.map((s) => s.name)] } as never,
+    })) as { parent: string; item: string }[];
+    const received = new Set(
+      rows.filter((r) => r.parent !== its.rest).map((r) => r.item)
+    );
+    its.both = [
+      ...new Set(rows.filter((r) => r.parent === its.rest).map((r) => r.item)),
+    ]
+      .filter((item) => received.has(item))
+      .sort();
+  }
+  return findings;
+}
+
 function billFinding(group: Bill[], strength: Strength): Finding {
   const names = group.map((b) => b.name).sort();
   const subject = [...group]
@@ -409,6 +457,11 @@ function billFinding(group: Bill[], strength: Strength): Finding {
     (b) => !['cancelled', 'returned'].includes(billState(b))
   );
   const resolved = live.length <= 1;
+  const parts =
+    strength === 'exact' && !resolved
+      ? maybeParts(live, facts.keys as string[])
+      : null;
+  if (parts) facts.maybeParts = parts;
   return {
     rule: DUPLICATE_BILL,
     strength,
@@ -753,7 +806,7 @@ export async function duplicatesForPeriod(
   const pays = await loadPayments(fyo);
   return {
     bills: {
-      findings: billFindings(bills).filter(inside),
+      findings: await withBoth(fyo, billFindings(bills).filter(inside)),
       examined: periodBills.length,
       drafts: periodBills.filter((b) => !b.submitted).length,
       cannotCheck: [...cannot.entries()]
@@ -814,8 +867,11 @@ export async function openDuplicatesFor(
       parties: [...parties],
       uuid: str(row.supplierDocumentUuid).trim(),
     });
-    return billFindings(bills).filter(
-      (f) => f.status === 'open' && f.subject.some((s) => s.name === name)
+    return withBoth(
+      fyo,
+      billFindings(bills).filter(
+        (f) => f.status === 'open' && f.subject.some((s) => s.name === name)
+      )
     );
   }
   if (schemaName === ModelNameEnum.Payment) {

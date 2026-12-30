@@ -1576,6 +1576,10 @@ export default language({
       'VAT doliczony do sprzedaży',
     'flag.vatInCostLeft':
       'Zostawia kwotę na 3389',
+    'vatNotDeclared.title': 'Czy to paliwo? Sprawdź VAT',
+    'vatNotDeclared.above':
+      'Zanim zatwierdzisz: czy to paliwo? Porównaj dzień dostawy z VAT w tej sprzedaży: {sales}.',
+    'flag.vatNotDeclared': 'Paliwo? Sprawdź VAT',
     'vatCut.titleEnded': 'VAT 8% po końcu tej stawki',
     'vatCut.titleKept': 'VAT 8% zostaje na późniejszej fakturze',
     'vatNotDeducted.title':
@@ -2049,9 +2053,9 @@ export default language({
     'fuelVatRow.ended':
       'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklarowało się VAT ({basis}). Od tego czasu znów mają 10%, chyba że nowa uchwała to przedłużyła: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
     'fuelVatRow.next':
-      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone po tym dniu. Pozostałe zostaw bez zmian.',
+      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone po tym dniu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian.',
     'fuelVatRow.nextEnded':
-      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone od tego czasu. Pozostałe zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
+      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian. Liczy się dzień dostawy: paliwo dostarczone od tego czasu wymaga 10%, także ze starszego zamówienia, a dostarczone do tego dnia nie wymaga VAT, także na późniejszej fakturze. Pacioli pyta Cię przed zatwierdzeniem sprzedaży towaru, od którego nie deklaruje się VAT, teraz lub wcześniej, gdy podatek może nie pasować do tego dnia, ale nie przy kasie. Paliwa bez podatku lub oznaczonego jako niepodlegające VAT (KCT) tu nie ma: powiedz o nim agentowi także. To, co nie jest paliwem, zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
     'fuelVatRow.onRevenue':
       'Płacisz VAT jako procent przychodu i nie doliczasz go do sprzedaży, więc nie ustawiaj 10% na to, co sprzedajesz. Kupujesz paliwo? Powiedz agentowi, które z nich to paliwo, i sprawdź, czy każda faktura dostawcy po {date} jest wprowadzona z podanym na niej VAT.',
     'fuelVatRow.unknown':
@@ -2289,6 +2293,7 @@ export default language({
     'amounts.discountsAfterLess': 'Rabaty po podatku, bez zawartego w nich podatku',
     'amounts.discountAfterFull': 'Rabat po podatku',
     'amounts.taxOnFull': 'Podatek jest liczony od ceny przed tym rabatem.',
+    'amounts.offCost': 'Ten rabat obniża koszt pozycji, każdej o jej część.',
     'amounts.discountsLines': 'Rabaty na pozycjach, przed podatkiem',
     'amounts.discountsBothPercent':
       'Rabaty przed podatkiem: na pozycjach i {percent}% od całej faktury',
@@ -4430,6 +4435,7 @@ export default language({
       'Według deklaracji za {period}, jak ją liczy Pacioli. Jeśli złożono ją inaczej, zapisz ją.',
     'vatReturn.source.first': 'Twoja pierwsza deklaracja, więc 0',
     'vatReturn.source.stated': 'Jak podano',
+    'vatReturn.source.recorded': 'Jak w deklaracji zapisanej jako złożona',
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
     'vatReturn.secondaryTitle': 'Pozycje ze źródła wtórnego',
@@ -8087,7 +8093,17 @@ export default language({
       'Polecenie księgowania wymaga co najmniej dwóch pozycji.',
     'draft.issue.account': 'Wybierz konto.',
     'draft.issue.amountFormat': 'Sama kwota, np. 1500000 lub 12.50.',
-    'draft.issue.amountWhole': 'W tej walucie tylko kwoty całkowite.',
+    'draft.issue.amountWhole':
+      'W tej walucie tylko kwoty całkowite, np. 1500000 lub 1.500.000.',
+    'draft.issue.amountGroup':
+      'Czy to {whole}? Wpisz bez kropek i przecinków. Ta waluta ma najwyżej {decimals} miejsca po przecinku.',
+    'draft.issue.amountTwoWays':
+      'To może znaczyć {whole} albo {small}. Wpisz {whole} albo {decimal}, jeśli chodzi o {small}.',
+    'draft.issue.priceTwoWays': 'Wskaż, o którą cenę chodzi.',
+    'draft.typed.read': 'Odczytano jako {value}',
+    'draft.typed.which':
+      'To może znaczyć {whole} albo {small}. Która cena jest właściwa?',
+    'draft.typed.change': 'Zmień',
     'draft.issue.amountDecimals': 'Najwyżej {decimals} miejsc po przecinku.',
     'draft.issue.oneSide': 'Wn albo Ma, nie oba.',
     'draft.issue.amount': 'Podaj kwotę Wn lub Ma.',
@@ -8154,6 +8170,37 @@ export default language({
     'draft.subtotal': 'Ilość × cena, przed podatkiem: {amount}',
     'draft.taxByCore':
       'Podatek i sumy są wyliczane przy zapisie; zobaczysz je przed zatwierdzeniem.',
+    'draft.discount.add': 'Dodaj rabat',
+    'draft.discount.sales': 'Rabat na całą fakturę',
+    'draft.discount.purchase': 'Rabat na całą fakturę dostawcy',
+    'draft.discount.as': 'Rabat jako',
+    'draft.discount.percent': 'Procent',
+    'draft.discount.amount': 'Kwota',
+    'draft.discount.remove': 'Usuń rabat',
+    'draft.discount.help.sales':
+      'Przed podatkiem. Podatek jest liczony od tego, co zostaje.',
+    'draft.discount.help.purchase':
+      'Tak jak odejmuje go faktura dostawcy, przed VAT. To nie skonto za wcześniejszą zapłatę.',
+    'draft.discount.rates':
+      'Pozycje mają różne stawki VAT. Porównaj VAT z fakturą dostawcy, zanim zatwierdzisz.',
+    'draft.discount.lines': 'Pozycje',
+    'draft.discount.off': 'Rabat',
+    'draft.discount.offPercent': 'Rabat {percent}%',
+    'draft.discount.left': 'Przed podatkiem',
+    'draft.discount.switchedOff':
+      'Rabaty są w tej firmie wyłączone. Poproś agenta o ich włączenie, zanim dodasz rabat.',
+    'draft.discount.noAccount':
+      'Nie ma konta, na które księgować rabaty. Poproś agenta o jego ustawienie, zanim dodasz rabat.',
+    'draft.discount.contractor':
+      '{party} to zagraniczny wykonawca, a jego faktura nie może tu jeszcze mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
+    'draft.discount.salesOnly':
+      'W tym kraju faktura dostawcy nie może tu mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
+    'draft.discount.issue.empty': 'Podaj rabat albo go usuń.',
+    'draft.discount.issue.percent':
+      'Podaj procent powyżej 0 i poniżej 100, z najwyżej 4 miejscami po przecinku, na przykład 7.5.',
+    'draft.discount.issue.amount': 'Podaj kwotę powyżej 0, samymi cyframi, na przykład 1500000 lub 12.50.',
+    'draft.discount.issue.tooLarge':
+      'Rabat musi być mniejszy niż pozycje przed podatkiem, {amount}.',
     'draft.terms': 'Warunki (opcjonalnie)',
     'draft.supplierReference': 'Numer faktury dostawcy (opcjonalnie)',
     'draft.supplierReferenceHelp':
@@ -12330,6 +12377,7 @@ export default language({
     'restStays.title': 'Koszt sprzedanych towarów może być niedokładny',
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
     'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
+    'offAfterCancel.title': 'Wartość zapasów może być niedokładna po anulowaniu dokumentu',
     'averageRest.title': 'Różnica wobec średniego kosztu',
     'averageRest.goods': '{item} w {location}',
     'averageRest.more':
@@ -12346,6 +12394,14 @@ export default language({
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
+    'controlFindings.partsWith':
+      'Tę samą fakturę VAT mają też: {others}.',
+    'controlFindings.partsAll':
+      '{documents} mają tę samą fakturę VAT.',
+    'controlFindings.partsOther':
+      'To prawidłowe, jeśli są jej częściami: razem dają {sum} z VAT. Porównaj to z fakturą dostawcy.',
+    'controlFindings.partsSame':
+      'Wspólne pozycje: {items}, więc część sztuk może być wpisana dwa razy. Czy dostawca zafakturował wszystkie te sztuki na tej fakturze? Zanim zmienisz którąkolwiek fakturę, porównaj ich pozycje i sumę {sum} z VAT z fakturą dostawcy. Jeśli jest więcej, {rest} ma za dużo: poproś agenta o poprawkę.',
     'controlFindings.payment': 'Może to być ta sama płatność co {others}: ten sam dostawca i ta sama kwota, zapłacone najwyżej 3 dni od siebie, a część pieniędzy nie jest przypisana do faktury.',
     'controlFindings.by.einvoice': 'ta sama e-faktura (NIP sprzedawcy, seria i numer)',
     'controlFindings.by.peppol': 'ten sam dokument Peppol',
@@ -12679,6 +12735,10 @@ export default language({
       'Jednostki z tej faktury korygującej, które przy jej księgowaniu były jeszcze w magazynie: {noted}. Zachowują tam swoją wartość, dopóki nie wrócą do dostawcy, a do tego czasu konto towarów otrzymanych, a niezafakturowanych (3389) wykazuje tę wartość.',
     'receiptDiscount.noteAtNet':
       "{atNet} jej jednostek wróciło już do dostawcy po cenie pomniejszonej o rabat, więc są przyjmowane z powrotem po tej cenie.",
+    'receiptDiscount.roundingCent':
+      '{amount} to zaokrąglenie: faktura dostawcy i ta faktura korygująca są zaokrąglane każda do centa. Kwota trafia do kosztu towarów sprzedanych.',
+    'receiptDiscount.roundingUnit':
+      '{amount} to zaokrąglenie: faktura dostawcy i ta faktura korygująca są zaokrąglane każda do najmniejszej jednostki waluty {currency}. Kwota trafia do kosztu towarów sprzedanych.',
     'receiptDiscount.otherLineMore':
       'Gdy towary wróciły do dostawcy, Pacioli pobrało je z innej pozycji faktury niż ta, której dotyczy ta korekta. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
     'receiptDiscount.otherLineLess':
@@ -12896,6 +12956,17 @@ export default language({
       'Uzasadnienie z tamtej chwili ({person}):',
     'paidInAdvance.compare':
       'Przed zatwierdzeniem porównaj miesiące i konto z umową.',
+    'partOfInvoice.titleRest':
+      'Jedna faktura VAT na kilku fakturach zakupu',
+    'partOfInvoice.isRest':
+      'Faktura VAT {series} {number} jest na: {parts}. {rest} nie ma przyjęcia towaru, więc powinna mieć tylko to, czego nie mają pozostałe.',
+    'partOfInvoice.compareRest':
+      'Porównaj to z fakturą dostawcy przed zatwierdzeniem. Jeśli jest więcej, nie zatwierdzaj: coś byłoby w księgach dwa razy albo jakaś kwota jest błędna. Jeśli jest mniej, czegoś jeszcze brakuje. {rounding}',
+    'partOfInvoice.roundingDong': 'Różnica kilku đồng to zaokrąglenia.',
+    'partOfInvoice.roundingCents': 'Różnica kilku centów to zaokrąglenia.',
+    'partOfInvoice.toComeTitle': 'Towar z tej faktury, który jeszcze nie przyszedł',
+    'partOfInvoice.toCome':
+      '{goods}: jest na fakturze, ale nie ma go na żadnym przyjęciu. Dopóki nie przyjdzie, jego kwota czeka na koncie „{account}”. Gdy przyjdzie, poproś agenta o utworzenie przyjęcia z tej faktury. Jeśli nie przyjdzie wcale, dostawca musi skorygować fakturę: zapytaj księgowego o VAT.',
     'partOfInvoice.title': 'Jedna faktura na kilka dostaw',
     'partOfInvoice.is':
       'Faktura VAT {series} {number} jest wprowadzona w częściach, po jednej na każdą dostawę: {parts}.',
@@ -16190,6 +16261,19 @@ export default language({
       'zapis ma dodatnią różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
     'cantPost.entryWhy.noLossAccount':
       'zapis ma ujemną różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
+    // Issue 253 (finance-architect): a supplier's bill with a discount.
+    'cantPost.billWhy.part.why':
+      'Ta faktura obejmuje tylko część {receipt}, a to przyjęcie ma {item} w kilku cenach. Przy rabacie koszt towaru mógłby być błędny, gdy część później wróci.',
+    'cantPost.billWhy.part.whole':
+      'Czy faktura dostawcy obejmuje całe {receipt}? Wtedy zafakturuj całość.',
+    'cantPost.billWhy.part.steps':
+      'Jeśli nie, a nic z niego nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny, a potem faktury z rabatem. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
+    'cantPost.billWhy.currency.why':
+      'Ta faktura ma rabat i jest w walucie {currency}, a {receipt} ma {item} w kilku cenach. Koszt towaru mógłby być błędny, gdy część później wróci.',
+    'cantPost.billWhy.currency.steps':
+      'Jeśli nic z {receipt} nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny i osobnej faktury do każdego. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
+    'cantPost.billWhy.together':
+      'Czy z jednej faktury dostawcy powstało kilka faktur? Zanim je zatwierdzisz, porównaj je razem z tą fakturą: towar, rabat, VAT i sumę. Rabat i VAT mogą się różnić po 1 đồng lub jednym cencie na każdą kolejną fakturę, a suma o 2: to zaokrąglenie.',
     'cantPost.entry.pendingSingle':
       'Poproś agenta o poprawienie tego zgodnie z podanym powodem albo odrzuć wniosek. Jeśli zapis lub jego kwoty się zmienią, agent poprosi Cię ponownie.',
     'cantPost.entry.pendingBatch':
@@ -20801,5 +20885,57 @@ export default language({
     'taxFiling.same': 'Nic się nie zmieniło, więc nic nie zarejestrowano.',
     'taxFiling.save': 'Zapisz',
     'taxFiling.cancel': 'Anuluj',
+    // Issue 253: a person records a payment of an invoice.
+    'payForm.title': 'Zapisz płatność',
+    'payForm.in.title': 'Zapisz otrzymane pieniądze',
+    'payForm.out.title': 'Zapisz zapłacone pieniądze',
+    'payForm.another': 'Zapisz kolejną płatność',
+    'payForm.intro': 'To zapisuje szkic. Nic nie zostanie zaksięgowane, dopóki nie zostanie zatwierdzony.',
+    'payForm.open': 'Pozostaje do zapłaty:',
+    'payForm.in.money': 'Otrzymana kwota ({currency})',
+    'payForm.out.money': 'Zapłacona kwota ({currency})',
+    'payForm.in.date': 'Dzień otrzymania pieniędzy',
+    'payForm.out.date': 'Dzień zapłaty',
+    'payForm.in.account': 'Na konto',
+    'payForm.out.account': 'Z konta',
+    'payForm.method': 'Metoda płatności',
+    'payForm.choose': 'Wybierz…',
+    'payForm.reference': 'Numer operacji w banku',
+    'payForm.bankDate': 'Dzień na wyciągu bankowym',
+    'payForm.rest': 'Co z pozostałą kwotą {amount}?',
+    'payForm.in.keep': 'Jeszcze wpłynie',
+    'payForm.out.keep': 'Zostanie jeszcze zapłacona',
+    'payForm.keepOff': 'Płatności częściowe są wyłączone. Twój agent może je włączyć.',
+    'payForm.in.writeoff': 'Nie wpłynie: odpisz ją',
+    'payForm.writeoffBill': 'Dostawca z niej zrezygnował? Poproś agenta, a o konto zapytaj księgowego.',
+    'payForm.writeoffTo': 'Trafi na konto „{account}”.',
+    'payForm.writeoffOff': 'Nie wybrano konta odpisów. Twój agent może je ustawić.',
+    'payForm.stuck': 'Część kwoty pozostaje, a żaden wybór nie jest dostępny. Poproś agenta o włączenie płatności częściowych albo o ustawienie konta odpisów.',
+    'payForm.writeoffNot': 'Nie dla rabatu ani zwrotu towaru: do tego potrzebna jest korekta. Czy to więcej niż drobna kwota? Najpierw zapytaj księgowego.',
+    'payForm.writeoffWaits': 'Coś jeszcze czeka dla tej faktury. Resztę można tu odpisać dopiero, gdy to zostanie zaksięgowane albo odrzucone.',
+    'payForm.stuckPart': 'Część kwoty pozostaje, a płatności częściowe są wyłączone. Poproś agenta, żeby je włączył.',
+    'payForm.preview': 'Co zrobi ten szkic po zaksięgowaniu',
+    'payForm.in.moved': 'Otrzymane pieniądze',
+    'payForm.out.moved': 'Zapłacone pieniądze',
+    'payForm.preview.writeoff': 'Odpisane',
+    'payForm.preview.settled': 'Rozliczone na fakturze',
+    'payForm.preview.left': 'Pozostaje do zapłaty',
+    'payForm.waiting.open': 'Otwórz: {what}',
+    'payForm.waiting.since': 'Nic nie zapisano: podczas wypełniania formularza pojawiło się coś nowego dla tej faktury',
+    'payForm.waiting.sinceText': 'Wpisane dane nadal tu są. Najpierw sprawdź nowy dokument. Czy dotyczy tych samych pieniędzy? Wtedy nie zapisuj. Twoje to inne pieniądze? Zapisz ponownie.',
+    'payForm.waiting.title': 'Dla tej faktury już coś czeka',
+    'payForm.waiting.text': 'Jeszcze niezaksięgowane, więc kwota do zapłaty tego nie uwzględnia. Najpierw to sprawdź. Zapisz kolejną płatność tylko, jeśli to inne pieniądze.',
+    'payForm.changed.title': 'Faktura się zmieniła. Nic nie zapisano.',
+    'payForm.changed.text': 'Teraz do zapłaty pozostaje {now}, a nie {before}. Wpisane dane nadal tu są: sprawdź je i zapisz ponownie.',
+    'payForm.gone': 'Nic nie zapisano: na tej fakturze nic już nie pozostaje do zapłaty. Otwórz ją, aby zobaczyć dlaczego. Twoje to inne pieniądze? Poproś agenta.',
+    'payForm.notHere': 'Płatności tej faktury nie można tu zapisać. Jeśli coś pozostaje do zapłaty, poproś agenta o szkic.',
+    'payForm.toInvoice': 'Otwórz fakturę',
+    'payForm.issue.money': 'Wpisz kwotę, która wpłynęła lub została zapłacona.',
+    'payForm.issue.tooMuch': 'Wpisz nie więcej niż {open}, tyle pozostaje do zapłaty na tej fakturze. Kwota była większa? Poproś agenta: reszta to zaliczka.',
+    'payForm.issue.closed': 'Księgi są zamknięte do {date} włącznie. Czy pieniądze wpłynęły lub wyszły najpóźniej tego dnia? Zapytaj księgowego i nie wpisuj innego dnia.',
+    'payForm.issue.account': 'Wybierz konto.',
+    'payForm.issue.method': 'Wybierz metodę płatności.',
+    'payForm.issue.reference': 'Wpisz numer operacji w banku.',
+    'payForm.issue.rest': 'Wybierz, co z resztą.',
   },
 });

@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import {
+  cantPostBill,
   cantPostWarning,
   cantPostWhy,
   DISCOUNT_ACCOUNT_MISSING,
@@ -46,11 +47,23 @@ const onlyAsk = computed(
         !!(i.facts?.stop || i.facts?.moreThan)
     )
 );
+/**
+ * Issue 253 (Product/UX): a bill's reason is long, so what to do now comes
+ * first when there is no other reason.
+ */
+const whatFirst = computed(
+  () =>
+    !!props.items?.length &&
+    props.items.every((i) => cantPostBill(i, session.lang))
+);
 </script>
 
 <template>
   <div v-if="warning" data-test="cant-post" :data-state="record.status">
     <p class="font-semibold">{{ t(warning.title) }}</p>
+    <p v-if="whatFirst" data-test="cant-post-what">
+      {{ warning.keys.map((key) => t(key)).join(' ') }}
+    </p>
     <ul class="list-disc pl-5 space-y-0.5">
       <li
         v-for="i in warning.items"
@@ -69,6 +82,13 @@ const onlyAsk = computed(
           data-test="cant-post-why"
           >{{ t('cantPost.discountWhy', { amount: i.discount }) }}</span
         >
+        <div
+          v-else-if="cantPostBill(i, session.lang)"
+          class="space-y-2"
+          data-test="cant-post-why"
+        >
+          <p v-for="p in cantPostBill(i, session.lang)" :key="p">{{ p }}</p>
+        </div>
         <span
           v-else-if="cantPostWhy(i, session.lang)"
           data-test="cant-post-why"
@@ -91,7 +111,7 @@ const onlyAsk = computed(
           : t('cantPost.beforeNone')
       }}
     </p>
-    <p v-if="!onlyAsk" data-test="cant-post-what">
+    <p v-if="!onlyAsk && !whatFirst" data-test="cant-post-what">
       {{ warning.keys.map((key) => t(key)).join(' ') }}
     </p>
     <slot />

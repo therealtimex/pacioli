@@ -240,15 +240,18 @@ async function withNote(
   let parts: Awaited<ReturnType<typeof noteBackParts>>;
   let vat = false;
   let otherLine = note.fyo.pesa(0);
+  let rounding = note.fyo.pesa(0);
   try {
     parts = await noteBackParts(note);
-    for (const s of await noteSwaps(note)) otherLine = otherLine.add(s.amount);
+    for (const s of await noteSwaps(note))
+      if (s.cents) rounding = rounding.add(s.amount);
+      else otherLine = otherLine.add(s.amount);
     vat = (await receiptLineAmounts(note)).some((l) => l.raised);
   } catch {
     // Can't post as it stands: the can't-post stop says why.
     return {};
   }
-  if (!parts.length && otherLine.isZero()) return {};
+  if (!parts.length && otherLine.isZero() && rounding.isZero()) return {};
   const receipt =
     parts[0]?.receipt ??
     (await note.fyo.getValue(
@@ -263,6 +266,14 @@ async function withNote(
       kind: 'note',
       ...(vat ? { vat: true as const } : {}),
       ...(otherLine.isZero() ? {} : { otherLine: moneyToString(otherLine) }),
+      ...(rounding.isZero()
+        ? {}
+        : {
+            rounding: {
+              amount: moneyToString(rounding),
+              currency: String(note.currency),
+            },
+          }),
       rows: parts.map((p) => ({
         item: p.item,
         location: p.location,

@@ -38,6 +38,7 @@ import {
   addToCart,
   cartBody,
   cartIssues,
+  typedMoney,
   cashTendered,
   customerRefusalText,
   customerRequiredText,
@@ -655,7 +656,7 @@ async function price(mode: 'auto' | 'now' = 'now') {
     else await customerFailed(words);
     return;
   }
-  issues.value = cartIssues(cart.value);
+  issues.value = cartIssues(cart.value, cur.value);
   if (issues.value.length) return;
   const key = saleKey.value;
   const seq = ++priceSeq;
@@ -666,7 +667,7 @@ async function price(mode: 'auto' | 'now' = 'now') {
         customer: name,
         coupon: coupon.value.trim() || undefined,
         redeemLoyaltyPoints: points.value.trim() || undefined,
-        lines: cartBody(cart.value, till.value.canChangeRate),
+        lines: cartBody(cart.value, till.value.canChangeRate, cur.value),
       })
     ).priced;
     if (seq !== priceSeq) return;
@@ -753,7 +754,7 @@ function quickPay(amount: string) {
 const paidList = computed(() =>
   payMethods.value.map((m) => ({
     method: m.name,
-    amount: paid.value[m.name] ?? '',
+    amount: typedMoney(paid.value[m.name] ?? '', cur.value),
   }))
 );
 const pay = computed(() =>
@@ -765,7 +766,7 @@ function exact(method: string) {
   if (!priced.value || !pay.value) return;
   const others = paidList.value
     .filter((p) => p.method !== method)
-    .reduce((a, p) => plus(a, p.amount.trim() || '0'), '0');
+    .reduce((a, p) => plus(a, p.amount || '0'), '0');
   const left = minus(priced.value.grandTotal, others);
   // #97: as a cashier types it (245000 in VND, 12.50 in USD).
   paid.value = {
@@ -798,7 +799,7 @@ async function sell(print: boolean) {
         customer: customer.value.trim(),
         coupon: coupon.value.trim() || undefined,
         redeemLoyaltyPoints: points.value.trim() || undefined,
-        lines: cartBody(cart.value, till.value.canChangeRate),
+        lines: cartBody(cart.value, till.value.canChangeRate, cur.value),
         payments: paymentsBody(paidList.value, pay.value.change, till.value.methods),
         cashTendered: cashTendered(paidList.value, till.value.methods),
         expectedGrandTotal: shown,

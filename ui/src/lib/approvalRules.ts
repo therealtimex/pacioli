@@ -12,7 +12,8 @@ import type {
 } from '../../../agent-tools/ruleViewTypes';
 import type { PersonRef, RulesView } from '../../../agent-tools/viewTypes';
 import { listNames } from './companies';
-import { amountIssue } from './draftForm';
+import { typedIssue, typedValue } from './typedNumber';
+import type { TypedIssue } from './typedNumber';
 
 /** What lib/api answers with. */
 export type {
@@ -274,9 +275,9 @@ function kindsOf(codes: KindCode[]): RuleKind[] {
   return out;
 }
 
-export const ruleOf = (f: RuleForm): RuleToSave => ({
+export const ruleOf = (f: RuleForm, decimals: number): RuleToSave => ({
   kinds: kindsOf(f.kinds),
-  above: f.limit === 'any' ? null : f.above.trim(),
+  above: f.limit === 'any' ? null : typedValue(f.above, decimals),
   approvers: [...f.approvers],
   together: f.sum === 'each' ? 0 : Number(f.days),
   ...(f.passkey ? { passkey: true } : {}),
@@ -288,19 +289,19 @@ export type RuleFields = 'kinds' | 'above' | 'approvers' | 'days';
 export function formIssues(
   f: RuleForm,
   decimals: number
-): Partial<Record<RuleFields, string>> {
-  const out: Partial<Record<RuleFields, string>> = {};
-  if (!kindsOf(f.kinds).length) out.kinds = 'rules.issue.kinds';
+): Partial<Record<RuleFields, TypedIssue>> {
+  const out: Partial<Record<RuleFields, TypedIssue>> = {};
+  if (!kindsOf(f.kinds).length) out.kinds = { key: 'rules.issue.kinds' };
   if (f.limit === 'above') {
-    const wrong = amountIssue(f.above, decimals);
+    const wrong = typedIssue(f.above, decimals);
     if (wrong) out.above = wrong;
-    else if (!/[1-9]/.test(f.above)) out.above = 'rules.issue.above';
+    else if (!/[1-9]/.test(f.above)) out.above = { key: 'rules.issue.above' };
   }
-  if (!f.approvers.length) out.approvers = 'rules.issue.approvers';
+  if (!f.approvers.length) out.approvers = { key: 'rules.issue.approvers' };
   if (f.limit === 'above' && f.sum === 'days') {
     const days = f.days.trim();
     if (!/^\d+$/.test(days) || +days < 1 || +days > TOGETHER_MAX)
-      out.days = 'rules.issue.days';
+      out.days = { key: 'rules.issue.days' };
   }
   return out;
 }

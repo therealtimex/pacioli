@@ -170,11 +170,13 @@ interface ItemTaxOn {
  * goods left was not at 8 % when they did. A group's change leaves no record,
  * so the group's tax is today's.
  */
-async function itemTaxOn(
+export async function itemTaxOn(
   fyo: Fyo,
   item: string,
   day: string,
-  asOf: number
+  asOf: number,
+  /** The template asked about: 8 %, or none declared (issue 462). */
+  tax: string = CUT
 ): Promise<ItemTaxOn> {
   const { timeZone } = await companyTimeZone(fyo);
   const changes = (
@@ -207,7 +209,7 @@ async function itemTaxOn(
       })) as Row[])
     : [];
   // With no tax of its own an item takes its group's (InvoiceItem's formula).
-  const is8 = (own: unknown) => (own || group?.tax) === CUT;
+  const is8 = (own: unknown) => (own || group?.tax) === tax;
   // The first change from that day on tells the tax it began with.
   const next = changes.find((c) => c.on >= day);
   const known = changes.filter((c) => c.at <= asOf);

@@ -1333,6 +1333,10 @@ export default language({
       'Hóa đơn bán ra có thuế GTGT',
     'flag.vatInCostLeft':
       'Để lại số dư trên 3389',
+    'vatNotDeclared.title': 'Có phải là xăng dầu? Hãy kiểm tra thuế',
+    'vatNotDeclared.above':
+      'Trước khi duyệt: đây có phải là xăng dầu không? Hãy so sánh ngày giao hàng với thuế GTGT trên hóa đơn: {sales}.',
+    'flag.vatNotDeclared': 'Có phải xăng dầu? Kiểm tra thuế',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
     'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
     'vatNotDeducted.title':
@@ -1779,9 +1783,9 @@ export default language({
     'fuelVatRow.ended':
       'Đến hết ngày {date}, xăng, dầu diesel, dầu hỏa, dầu mazut và nhiên liệu bay không phải kê khai, tính nộp thuế GTGT ({basis}). Từ sau ngày đó, các mặt hàng này lại chịu thuế suất 10%, trừ khi đã có nghị quyết mới gia hạn: hãy kiểm tra điều này trước. Pacioli không biết mặt hàng nào là xăng dầu.',
     'fuelVatRow.next':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao sau ngày này. Giữ nguyên các mục khác.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu.',
     'fuelVatRow.nextEnded':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao từ sau ngày này. Giữ nguyên các mục khác. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
     'fuelVatRow.onRevenue':
       'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu và không cộng thuế vào giá bán, vì vậy đừng đặt mức 10% cho hàng bạn bán. Bạn có mua xăng dầu không? Hãy cho agent của bạn biết những mục nào là xăng dầu, và kiểm tra để mọi hóa đơn của nhà cung cấp sau ngày {date} được nhập đúng số thuế GTGT ghi trên hóa đơn.',
     'fuelVatRow.unknown':
@@ -2012,6 +2016,7 @@ export default language({
     'amounts.discountsAfterLess': 'Các khoản chiết khấu sau thuế, đã trừ phần thuế trong đó',
     'amounts.discountAfterFull': 'Chiết khấu sau thuế',
     'amounts.taxOnFull': 'Thuế được tính trên giá trước khi trừ khoản chiết khấu này.',
+    'amounts.offCost': 'Khoản chiết khấu này được phân bổ cho các dòng theo tỷ lệ giá trị và làm giảm giá mua của từng dòng.',
     'amounts.discountsLines': 'Chiết khấu trên dòng hàng, trước thuế',
     'amounts.discountsBothPercent':
       'Chiết khấu trước thuế: trên dòng hàng và {percent}% trên cả hóa đơn',
@@ -4066,6 +4071,7 @@ export default language({
       'Theo tờ khai kỳ {period} do Pacioli lập. Nếu bạn đã nộp khác, hãy ghi nhận tờ khai đó.',
     'vatReturn.source.first': 'Tờ khai đầu tiên của bạn, nên bằng 0',
     'vatReturn.source.stated': 'Theo số đã nhập',
+    'vatReturn.source.recorded': 'Theo tờ khai được ghi nhận là đã nộp',
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
     'vatReturn.secondary': 'Nguồn thứ cấp',
     'vatReturn.secondaryTitle': 'Chỉ tiêu theo nguồn thứ cấp',
@@ -7504,7 +7510,17 @@ export default language({
     'draft.issue.twoLines': 'Bút toán cần ít nhất hai dòng.',
     'draft.issue.account': 'Hãy chọn tài khoản.',
     'draft.issue.amountFormat': 'Số tiền dạng số, ví dụ 1500000 hoặc 12.50.',
-    'draft.issue.amountWhole': 'Đồng tiền này chỉ nhận số nguyên.',
+    'draft.issue.amountWhole':
+      'Đồng tiền này chỉ nhận số nguyên, ví dụ 1500000 hoặc 1.500.000.',
+    'draft.issue.amountGroup':
+      'Có phải là {whole} không? Nếu đúng, hãy nhập không có dấu chấm, dấu phẩy. Đồng tiền này có tối đa {decimals} chữ số thập phân.',
+    'draft.issue.amountTwoWays':
+      'Số này có thể là {whole} hoặc {small}. Hãy nhập {whole}, hoặc nhập {decimal} nếu là {small}.',
+    'draft.issue.priceTwoWays': 'Hãy cho biết đơn giá nào đúng.',
+    'draft.typed.read': 'Được hiểu là {value}',
+    'draft.typed.which':
+      'Số này có thể là {whole} hoặc {small}. Số nào đúng?',
+    'draft.typed.change': 'Đổi',
     'draft.issue.amountDecimals': 'Tối đa {decimals} chữ số thập phân.',
     'draft.issue.oneSide': 'Chỉ Nợ hoặc Có, không cả hai.',
     'draft.issue.amount': 'Hãy nhập số Nợ hoặc Có.',
@@ -7571,6 +7587,38 @@ export default language({
     'draft.subtotal': 'Số lượng × đơn giá, chưa thuế: {amount}',
     'draft.taxByCore':
       'Thuế và tổng tiền được tính khi lưu; bạn xem lại trước khi duyệt.',
+    'draft.discount.add': 'Thêm chiết khấu',
+    'draft.discount.sales': 'Chiết khấu trên cả hóa đơn',
+    'draft.discount.purchase': 'Chiết khấu thương mại trên cả hóa đơn',
+    'draft.discount.as': 'Chiết khấu theo',
+    'draft.discount.percent': 'Phần trăm',
+    'draft.discount.amount': 'Số tiền',
+    'draft.discount.remove': 'Bỏ chiết khấu',
+    'draft.discount.help.sales':
+      'Trước thuế. Thuế được tính trên số còn lại.',
+    'draft.discount.help.purchase':
+      'Theo khoản nhà cung cấp trừ trên hóa đơn, trước thuế GTGT. Không phải chiết khấu do thanh toán sớm.',
+    'draft.discount.rates':
+      'Các dòng có thuế suất GTGT khác nhau. Hãy so tiền thuế GTGT với hóa đơn của nhà cung cấp trước khi duyệt.',
+    'draft.discount.lines': 'Các dòng',
+    'draft.discount.off': 'Chiết khấu',
+    'draft.discount.offPercent': 'Chiết khấu {percent}%',
+    'draft.discount.left': 'Chưa thuế',
+    'draft.discount.switchedOff':
+      'Công ty này đang tắt chiết khấu. Hãy yêu cầu agent bật lên trước khi thêm.',
+    'draft.discount.noAccount':
+      'Chưa có tài khoản để ghi chiết khấu. Hãy yêu cầu agent đặt tài khoản trước khi thêm.',
+    'draft.discount.contractor':
+      '{party} là nhà thầu nước ngoài, và hóa đơn của nhà thầu chưa nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
+    'draft.discount.salesOnly':
+      'Ở quốc gia này, hóa đơn của nhà cung cấp không nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
+    'draft.discount.issue.empty': 'Hãy nhập chiết khấu, hoặc bỏ đi.',
+    'draft.discount.issue.percent':
+      'Hãy nhập phần trăm lớn hơn 0 và nhỏ hơn 100, tối đa 4 chữ số thập phân, ví dụ 7.5.',
+    'draft.discount.issue.amount':
+      'Hãy nhập số tiền lớn hơn 0, chỉ gồm chữ số, ví dụ 1500000 hoặc 12.50.',
+    'draft.discount.issue.tooLarge':
+      'Chiết khấu phải nhỏ hơn tiền các dòng chưa thuế, {amount}.',
     'draft.terms': 'Điều khoản (không bắt buộc)',
     'draft.supplierReference': 'Số hóa đơn của nhà cung cấp (không bắt buộc)',
     'draft.supplierReferenceHelp':
@@ -11508,6 +11556,7 @@ export default language({
     'restStays.title': 'Giá vốn hàng bán có thể bị lệch',
     'worthOutside.title': 'Giá trị hàng còn lại không khớp với giá mua',
     'returnsWrongWay.title': 'Tài khoản hàng tồn kho bị lệch sau khi khách trả hàng',
+    'offAfterCancel.title': 'Giá trị hàng tồn có thể bị lệch sau khi hủy chứng từ',
     'averageRest.title': 'Chênh lệch so với giá bình quân',
     'averageRest.goods': '{item} tại {location}',
     'averageRest.more':
@@ -11524,6 +11573,14 @@ export default language({
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',
+    'controlFindings.partsWith':
+      'Hóa đơn GTGT này cũng có trên {others}.',
+    'controlFindings.partsAll':
+      '{documents} có cùng một hóa đơn GTGT.',
+    'controlFindings.partsOther':
+      'Như vậy là đúng nếu đó là các phần của hóa đơn: tổng cộng {sum}, đã gồm thuế GTGT. Hãy so sánh với hóa đơn của nhà cung cấp.',
+    'controlFindings.partsSame':
+      'Các hóa đơn này đều có {items}, nên có thể có hàng bị ghi hai lần. Nhà cung cấp có xuất tất cả số hàng này trên hóa đơn đó không? Trước khi sửa hóa đơn nào, hãy so sánh các dòng của chúng và tổng cộng {sum}, đã gồm thuế GTGT, với hóa đơn của nhà cung cấp. Nếu nhiều hơn, {rest} đang ghi thừa: hãy yêu cầu agent sửa.',
     'controlFindings.payment': 'Có thể là cùng một khoản thanh toán với {others}: cùng nhà cung cấp và số tiền, chi cách nhau không quá 3 ngày, và còn tiền chưa phân bổ cho hóa đơn.',
     'controlFindings.by.einvoice': 'cùng hóa đơn điện tử (mã số thuế người bán, ký hiệu và số hóa đơn)',
     'controlFindings.by.peppol': 'cùng chứng từ Peppol',
@@ -11851,6 +11908,10 @@ export default language({
       '{noted} đơn vị vẫn còn trong kho khi chứng từ được ghi sổ. Số hàng này giữ nguyên giá trị trong kho cho đến khi được trả lại nhà cung cấp, và trong thời gian đó, tài khoản hàng đã nhận chưa có hóa đơn (3389) giữ khoản giá trị này.',
     'receiptDiscount.noteAtNet':
       "{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã trừ chiết khấu, nên được nhận lại theo giá đó.",
+    'receiptDiscount.roundingCent':
+      '{amount} là chênh lệch làm tròn: hóa đơn của nhà cung cấp và chứng từ trả lại hàng mua này đều được làm tròn đến một cent. Số này được ghi vào giá vốn hàng bán.',
+    'receiptDiscount.roundingUnit':
+      '{amount} là chênh lệch làm tròn: hóa đơn của nhà cung cấp và chứng từ trả lại hàng mua này đều được làm tròn đến đơn vị nhỏ nhất của {currency}. Số này được ghi vào giá vốn hàng bán.',
     'receiptDiscount.otherLineMore':
       'Khi trả hàng, Pacioli đã lấy hàng của một dòng khác trên hóa đơn, không phải dòng mà chứng từ này điều chỉnh. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
     'receiptDiscount.otherLineLess':
@@ -12068,6 +12129,17 @@ export default language({
       'Lý do của {person} khi đó:',
     'paidInAdvance.compare':
       'Hãy đối chiếu số tháng và tài khoản với hợp đồng trước khi phê duyệt.',
+    'partOfInvoice.titleRest':
+      'Một hóa đơn GTGT trên nhiều hóa đơn mua hàng',
+    'partOfInvoice.isRest':
+      'Hóa đơn GTGT {series} {number} có trên {parts}. {rest} không có phiếu nhập kho, nên chỉ được có những gì các hóa đơn kia không có.',
+    'partOfInvoice.compareRest':
+      'Hãy so sánh với hóa đơn của nhà cung cấp trước khi duyệt. Nếu nhiều hơn, đừng duyệt: có phần sẽ bị ghi hai lần, hoặc có số tiền sai. Nếu ít hơn, vẫn còn thiếu. {rounding}',
+    'partOfInvoice.roundingDong': 'Chênh lệch vài đồng là do làm tròn.',
+    'partOfInvoice.roundingCents': 'Chênh lệch vài cent là do làm tròn.',
+    'partOfInvoice.toComeTitle': 'Hàng trên hóa đơn này chưa nhập kho',
+    'partOfInvoice.toCome':
+      '{goods}: có trên hóa đơn nhưng chưa có phiếu nhập kho nào. Cho đến khi hàng về, số tiền của hàng được treo ở tài khoản “{account}”. Khi hàng về, hãy yêu cầu agent lập phiếu nhập kho từ hóa đơn này. Nếu hàng sẽ không về, nhà cung cấp phải điều chỉnh hóa đơn: hãy hỏi kế toán về thuế GTGT.',
     'partOfInvoice.title': 'Một hóa đơn cho nhiều lần giao hàng',
     'partOfInvoice.is':
       'Hóa đơn GTGT ký hiệu {series}, số {number} được nhập thành nhiều phần, mỗi lần giao hàng một phần: {parts}.',
@@ -15216,6 +15288,19 @@ export default language({
       'bút toán có lãi tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
     'cantPost.entryWhy.noLossAccount':
       'bút toán có lỗ tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
+    // Issue 253 (finance-architect): a supplier's bill with a discount.
+    'cantPost.billWhy.part.why':
+      'Hóa đơn này chỉ cho một phần của {receipt}, và phiếu nhập kho đó có {item} với nhiều mức giá. Nếu có chiết khấu, giá vốn có thể sai khi sau này trả lại một phần hàng.',
+    'cantPost.billWhy.part.whole':
+      'Hóa đơn của nhà cung cấp có phải cho toàn bộ {receipt} không? Nếu phải, hãy nhập hóa đơn cho toàn bộ.',
+    'cantPost.billWhy.part.steps':
+      'Nếu không, và chưa có hàng nào của phiếu này được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, rồi nhập hóa đơn có chiết khấu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
+    'cantPost.billWhy.currency.why':
+      'Hóa đơn này có chiết khấu và bằng {currency}, còn {receipt} có {item} với nhiều mức giá. Giá vốn có thể sai khi sau này trả lại một phần hàng.',
+    'cantPost.billWhy.currency.steps':
+      'Nếu chưa có hàng nào của {receipt} được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, và nhập một hóa đơn cho mỗi phiếu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
+    'cantPost.billWhy.together':
+      'Một hóa đơn của nhà cung cấp đã được nhập thành nhiều hóa đơn? Trước khi duyệt, hãy đối chiếu tổng của chúng với hóa đơn đó: hàng hóa, chiết khấu, thuế GTGT và tổng tiền. Với mỗi hóa đơn thêm, chiết khấu và thuế GTGT mỗi khoản có thể lệch 1 đồng hoặc một cent, nên tổng tiền có thể lệch 2: đó là do làm tròn.',
     'cantPost.entry.pendingSingle':
       'Hãy đề nghị agent xử lý theo lý do nêu trên, hoặc từ chối. Nếu sau đó bút toán hoặc số tiền thay đổi, agent sẽ yêu cầu bạn duyệt lại.',
     'cantPost.entry.pendingBatch':
@@ -19575,5 +19660,57 @@ export default language({
     'taxFiling.same': 'Không có gì thay đổi, nên không ghi nhận gì.',
     'taxFiling.save': 'Lưu',
     'taxFiling.cancel': 'Hủy',
+    // Issue 253: a person records a payment of an invoice.
+    'payForm.title': 'Ghi nhận thanh toán',
+    'payForm.in.title': 'Ghi nhận tiền đã thu',
+    'payForm.out.title': 'Ghi nhận tiền đã trả',
+    'payForm.another': 'Ghi nhận thêm một khoản thanh toán',
+    'payForm.intro': 'Pacioli lưu một bản nháp. Chưa có gì được ghi sổ cho đến khi bản nháp được duyệt.',
+    'payForm.open': 'Còn phải thanh toán:',
+    'payForm.in.money': 'Số tiền đã thu ({currency})',
+    'payForm.out.money': 'Số tiền đã trả ({currency})',
+    'payForm.in.date': 'Ngày thu tiền',
+    'payForm.out.date': 'Ngày trả tiền',
+    'payForm.in.account': 'Vào tài khoản',
+    'payForm.out.account': 'Từ tài khoản',
+    'payForm.method': 'Hình thức thanh toán',
+    'payForm.choose': 'Chọn…',
+    'payForm.reference': 'Mã giao dịch ngân hàng',
+    'payForm.bankDate': 'Ngày trên sao kê ngân hàng',
+    'payForm.rest': 'Phần còn lại {amount} thì sao?',
+    'payForm.in.keep': 'Khách hàng sẽ trả tiếp',
+    'payForm.out.keep': 'Sẽ trả tiếp cho nhà cung cấp',
+    'payForm.keepOff': 'Chưa bật thanh toán từng phần. Agent của bạn có thể bật.',
+    'payForm.in.writeoff': 'Khách hàng sẽ không trả nữa: xóa phần nợ này',
+    'payForm.writeoffBill': 'Nhà cung cấp đã đồng ý không thu phần còn lại? Hãy yêu cầu agent ghi nhận, và hỏi kế toán nên ghi vào tài khoản nào.',
+    'payForm.writeoffTo': 'Số này được ghi vào tài khoản “{account}”.',
+    'payForm.writeoffOff': 'Chưa có tài khoản để ghi phần xóa nợ. Agent của bạn có thể chọn tài khoản này.',
+    'payForm.stuck': 'Còn một phần chưa thanh toán mà cả hai lựa chọn đều chưa dùng được. Hãy yêu cầu agent bật thanh toán từng phần hoặc chọn tài khoản để ghi phần xóa nợ.',
+    'payForm.writeoffNot': 'Không dùng cho khoản giảm giá hoặc hàng trả lại: các trường hợp đó cần chứng từ điều chỉnh giảm. Nếu không phải là số tiền nhỏ, hãy hỏi kế toán trước.',
+    'payForm.writeoffWaits': 'Còn chứng từ đang chờ cho hóa đơn này. Bạn có thể xóa phần nợ còn lại ở đây sau khi chứng từ đó được ghi sổ hoặc bị loại bỏ.',
+    'payForm.stuckPart': 'Còn một phần chưa thanh toán, nhưng chức năng thanh toán từng phần đang tắt. Hãy yêu cầu agent bật.',
+    'payForm.preview': 'Khi được ghi sổ, bản nháp này sẽ ghi nhận:',
+    'payForm.in.moved': 'Tiền đã thu',
+    'payForm.out.moved': 'Tiền đã trả',
+    'payForm.preview.writeoff': 'Phần xóa nợ',
+    'payForm.preview.settled': 'Trừ vào số còn nợ của hóa đơn',
+    'payForm.preview.left': 'Còn phải thanh toán',
+    'payForm.waiting.open': 'Mở {what}',
+    'payForm.waiting.since': 'Chưa có gì được lưu: hóa đơn này vừa có thêm chứng từ khi bạn đang điền biểu mẫu',
+    'payForm.waiting.sinceText': 'Những gì bạn đã nhập vẫn còn. Hãy mở chứng từ mới ra kiểm tra trước. Nếu đó là cùng một khoản tiền, đừng lưu. Nếu khoản bạn nhập là tiền khác, hãy lưu lại.',
+    'payForm.waiting.title': 'Đã có chứng từ đang chờ cho hóa đơn này',
+    'payForm.waiting.text': 'Chưa được ghi sổ, nên số còn phải thanh toán chưa trừ khoản này. Hãy mở ra kiểm tra trước. Chỉ ghi nhận thêm nếu đây là một khoản tiền khác.',
+    'payForm.changed.title': 'Hóa đơn đã thay đổi. Chưa có gì được lưu.',
+    'payForm.changed.text': 'Bây giờ còn phải thanh toán {now}, không phải {before}. Những gì bạn đã nhập vẫn còn: hãy kiểm tra rồi lưu lại.',
+    'payForm.gone': 'Chưa có gì được lưu: hóa đơn này không còn khoản phải thanh toán. Hãy mở hóa đơn để xem lý do. Nếu khoản của bạn là tiền khác, hãy yêu cầu agent ghi nhận.',
+    'payForm.notHere': 'Không thể ghi nhận thanh toán của hóa đơn này ở đây. Nếu hóa đơn còn phải thanh toán, hãy yêu cầu agent lập bản nháp.',
+    'payForm.toInvoice': 'Mở hóa đơn',
+    'payForm.issue.money': 'Hãy nhập số tiền thực tế.',
+    'payForm.issue.tooMuch': 'Không nhập quá {open}, là số còn phải thanh toán của hóa đơn này. Số tiền thực tế nhiều hơn? Hãy yêu cầu agent ghi nhận: phần vượt là khoản ứng trước.',
+    'payForm.issue.closed': 'Sổ đã khóa đến hết ngày {date}. Nếu tiền được thu hoặc trả từ ngày đó trở về trước, hãy hỏi kế toán, đừng nhập một ngày khác.',
+    'payForm.issue.account': 'Hãy chọn tài khoản.',
+    'payForm.issue.method': 'Hãy chọn hình thức thanh toán.',
+    'payForm.issue.reference': 'Hãy nhập mã giao dịch ngân hàng.',
+    'payForm.issue.rest': 'Hãy chọn cách xử lý phần còn lại.',
   },
 });

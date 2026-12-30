@@ -181,7 +181,8 @@ test('issue 242 1: the lib: both or neither; sent trimmed, on a purchase only, w
       { ...form, invoiceSeries: series, invoiceNumber: number },
       side,
       'Lan',
-      'inv-key-0242'
+      'inv-key-0242',
+      0
     );
     return [b.invoiceSeries ?? null, b.invoiceNumber ?? null];
   };
@@ -198,7 +199,7 @@ test('issue 242 1: the lib: both or neither; sent trimmed, on a purchase only, w
     ],
     'trimmed and sent on a purchase (the core normalizes); none when empty, none on a sale'
   );
-  const plain = invoiceBody(form, 'purchase', 'Lan', 'inv-key-0242');
+  const plain = invoiceBody(form, 'purchase', 'Lan', 'inv-key-0242', 0);
   t.deepEqual(
     Object.keys(plain).sort(),
     ['date', 'draftedBy', 'idempotencyKey', 'items', 'party'],

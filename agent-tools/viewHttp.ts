@@ -252,6 +252,7 @@ import {
   serializeJournalEntry,
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
+import { payHere } from './uiPayment';
 import { invoiceInDoubt } from './openAmountsList';
 import { incomeDistributionPage } from './incomeDistributionPage';
 import { memberAgreementsView } from './splitQuestions';
@@ -4903,6 +4904,8 @@ async function documentView(
         asOf,
         loyaltyValue: await loyaltyValueOf(fyo, doc),
       })),
+      // Issue 253: a person can draft a payment of it on its page.
+      payHere: await payHere(fyo, schemaName, name),
       // Issue 416: it isn't certain how much money moved for it.
       ...(await invoiceInDoubt(fyo, doc as Invoice)),
       // #10: the party's and the company's contact details as the invoice

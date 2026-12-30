@@ -274,11 +274,19 @@ function company(country: string) {
     t.deepEqual(discountView(doc), {}, 'no line has a discount');
     const line = (doc.items as Any[])[0];
     await line.set('itemDiscountPercent', 10);
-    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'a percent');
+    t.deepEqual(
+      discountView(doc),
+      { lineDiscountsAfterTax: true },
+      'a percent'
+    );
     await line.set('itemDiscountPercent', 0);
     await line.set('setItemDiscountAmount', true);
     await line.set('itemDiscountAmount', fyo.pesa(1));
-    t.deepEqual(discountView(doc), { lineDiscountsAfterTax: true }, 'an amount');
+    t.deepEqual(
+      discountView(doc),
+      { lineDiscountsAfterTax: true },
+      'an amount'
+    );
     await doc.set('discountAfterTax', false);
     t.deepEqual(discountView(doc), {}, 'before tax');
   });
@@ -404,14 +412,14 @@ function company(country: string) {
     );
   });
 
-  test('a purchase bill: no discount input on create; update refuses it by name', async (t) => {
+  test('a purchase bill outside Vietnam: refused by name (Vietnam: issue 253)', async (t) => {
     const bill = await tool('create_draft_purchase_invoice', {
       party: SUPPLIER,
       date: '2026-03-10',
       items: [{ item: ITEM, quantity: 1, rate: '100', tax: 'TX' }],
     });
     const before = await count(PI);
-    const unknown = await refused(() =>
+    const created = await refused(() =>
       tool('create_draft_purchase_invoice', {
         party: SUPPLIER,
         date: '2026-03-10',
@@ -419,8 +427,11 @@ function company(country: string) {
         discountAmount: '5.00',
       })
     );
-    t.equal(unknown.code, 'VALIDATION_ERROR');
-    t.match(unknown.message, /discountAmount: unknown field/);
+    t.deepEqual(
+      [created.code, codeOf(created)],
+      ['VALIDATION_ERROR', 'DISCOUNT_SALES_ONLY']
+    );
+    t.match(created.message, /each line at its price after the discount/);
     t.equal(await count(PI), before, 'nothing saved');
     const hash = bill.contentHash;
     const named = await refused(() =>

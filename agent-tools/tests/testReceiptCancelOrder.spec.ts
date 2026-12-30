@@ -13,6 +13,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { setVatFiled } from '../vat/setVatFiled';
 import { knexOf } from './dbFailures';
 import { Any, closeAll, TOKEN } from './vatCompany287';
+import { wholeBill } from 'tests/wholeBill';
 import { day, goods, METHODS, VAT } from './vatGoods287';
 
 const [RECEIPT, BILL] = ['PurchaseReceipt', 'PurchaseInvoice'];
@@ -302,6 +303,30 @@ test('a bill that keeps a sale in place, and could go itself', async (t) => {
   );
   for (const name of [bill.name, other.name, note])
     t.ok(list?.includes(name), `with ${String(name)}`);
+  t.ok(await s.follow(r.name), 'to its end');
+  t.end();
+});
+
+// Issue 253: a discount on the whole bill can be entered again.
+test('a bill with a discount on the whole of it isn’t named for it', async (t) => {
+  const s = await shop();
+  const first = await s.received(4, '2026-11-01');
+  const r = await s.received(7, '2026-11-02');
+  await s.billed(r, '2026-11-03');
+  await s.g.ship(s.item, '2026-11-05', 9);
+  const other: Any = await wholeBill(
+    s.g.fyo,
+    first.name as string,
+    day('2026-11-06')
+  );
+  for (const l of other.items) await l.setMultiple({ tax: VAT });
+  await other.set('discountPercent', 10);
+  await other.sync();
+  await other.submit();
+  t.ok(other.getTotalDiscount().float > 0, 'it has one');
+  const { list, words } = await s.says(r.name);
+  t.ok(list?.includes(other.name as string), 'it goes first');
+  t.notOk(words.includes('discount before tax'), 'and can be made again');
   t.ok(await s.follow(r.name), 'to its end');
   t.end();
 });

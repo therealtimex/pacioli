@@ -45,6 +45,7 @@ import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency'
 import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
+import { assertNotDeclaredStated } from '../fuelVat';
 import {
   PURCHASE_INVOICE,
   conflict,
@@ -60,6 +61,7 @@ import { staysNote } from '../goodsBackNote';
 import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
+import { againstPaper } from '../partOfInvoice';
 import { dateNoteOf } from '../datedAsInvoice';
 import { chosenIn, withNotes } from '../taxChosen';
 import { countsAsExempt } from '../taxExemption';
@@ -302,6 +304,7 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
     ),
     exchangeRate: s.optional(
       s.money({
+        bookRate: true,
         positive: true,
         description: `Only for a party whose currency is not the company's, and then required: the company-currency amount of one unit of the party's currency, as the Human has it (${
           what === 'receipt'
@@ -438,12 +441,19 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       });
       if (dayIssues.length) throw validationError(dayIssues);
       const vatInvoice = receipt
-        ? await vatInvoiceOf(fyo, source, raw, args.partOfInvoice === true)
+        ? await vatInvoiceOf(
+            fyo,
+            source,
+            raw,
+            args.partOfInvoice === true,
+            args.partOfInvoiceTotal as string | undefined
+          )
         : undefined;
       let chosen: ChosenTax[] = [];
       let notBilled: string[] | undefined;
       let returned: ReturnedGoods[] | undefined;
       let counted: string[] | undefined;
+      let misses = {};
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
           () =>
@@ -477,11 +487,18 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           'idempotencyKey'
         );
         await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
+        await assertNotDeclaredStated(doc, lineTaxes, deliveredOn);
+        misses = await againstPaper(
+          doc,
+          args.partOfInvoiceTotal as string | undefined,
+          'Nothing was saved'
+        );
         return doc;
       });
       const name = saved.name as string;
       return {
         result: {
+          ...misses,
           ...(await fromTransferResult(
             fyo,
             saved,
@@ -517,7 +534,7 @@ async function fromTransferResult(
     (doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc)) ??
     (await alsoInvoiced(doc));
   return {
-    ...(await serializeInvoice(fyo, doc)),
+    ...(await serializeInvoice(fyo, doc, deliveredOn)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),
     ...(await leavesOutField(doc)),
     ...(await moreThanLeftField(doc)),
@@ -615,7 +632,8 @@ async function vatInvoiceOf(
   fyo: Fyo,
   receipt: string,
   raw: Record<string, string | undefined>,
-  part: boolean
+  part: boolean,
+  total: string | undefined
 ) {
   const given = {
     invoiceSeries: raw.invoiceSeries,
@@ -640,7 +658,7 @@ async function vatInvoiceOf(
           String(row.party),
           series,
           number,
-          { receipt, part, date: raw.invoiceDate }
+          { receipt, part, total, date: raw.invoiceDate }
         )
       : {};
   return { series, number, date: raw.invoiceDate ?? others.date };

@@ -38,6 +38,16 @@ const ENTRY = [
     },
   },
 ];
+/** Issue 253: a supplier's bill with a discount, and its receipt's prices. */
+const bill = (why: string, currency: string) => [
+  {
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1003',
+    message: 'The server’s words, in English.',
+    code: 'INVOICE_SOURCE_GONE',
+    facts: { why, receipt: 'PREC-1001', item: 'Trà xanh', currency },
+  },
+];
 /** Issue 453: a payment approved before the rates of a later year came. */
 const laterYear = (why: string, count: number) => [
   {
@@ -106,6 +116,32 @@ export default defineEntry({
       kind: 'other',
       label: 'An entry in another currency, waiting: the page’s own words',
       render: vn({ record: PENDING, items: ENTRY }),
+    },
+    {
+      id: 'bill-part',
+      kind: 'other',
+      label:
+        'Issue 253: a bill with a discount for a part of its goods receipt',
+      render: vn({ record: PENDING, items: bill('severalPricesPart', 'VND') }),
+    },
+    {
+      id: 'bill-currency',
+      kind: 'other',
+      label: 'The same in dollars',
+      render: vn({
+        record: PENDING,
+        items: bill('severalPricesCurrency', 'USD'),
+      }),
+    },
+    {
+      id: 'bill-part-vi',
+      kind: 'other',
+      label: 'The first one in Vietnamese',
+      alone: true,
+      render: vn(
+        { record: PENDING, items: bill('severalPricesPart', 'VND') },
+        'vi'
+      ),
     },
     {
       id: 'later-year-rates',

@@ -141,7 +141,7 @@ test('what was entered in Pacioli meanwhile counts', async (t) => {
   await work(file, async (fyo) => {
     // 195.371 shown, 177.87275 owed.
     await pay(fyo, 'part 1', '177.87');
-    await pay(fyo, 'part 2', '195.371');
+    await pay(fyo, 'part 2', '195.3710');
     second = (await pay(fyo, 'part 3', '186')).name!;
     await entry(fyo, 'part 4', '10', { linked: true });
     await entry(fyo, 'part 5', '20');

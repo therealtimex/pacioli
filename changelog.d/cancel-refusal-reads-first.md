@@ -1,0 +1,3 @@
+### Changed
+
+- **A cancel that Pacioli refuses because later documents counted it says what to look at before its steps** (Refs #457). It still names the later documents to cancel first. But now it starts with what to look at: read all the steps, and cancel only if you want all of them. Is one of the documents dated in a year whose accounts or tax return are filed already? Then cancel nothing before your accountant has agreed. The same if a bill or debit note among them is on a tax return that is filed already. Amounts there, and in what a cancel says about later costs, are written as "64,000 đồng" now, not as "₫ 64.000,00".

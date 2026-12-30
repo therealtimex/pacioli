@@ -277,7 +277,7 @@ for (const [kind, each, books] of KINDS)
               );
               t.match(
                 why,
-                RegExp(`First cancel PurchaseInvoice ${note!.name!}`)
+                RegExp(`first cancel PurchaseInvoice ${note!.name!}`)
               );
               await note!.cancel();
             }

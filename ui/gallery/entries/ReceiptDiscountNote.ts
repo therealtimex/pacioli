@@ -124,6 +124,32 @@ export default defineEntry({
         note({ vat: true, kind: 'note', otherLine: '-20000.00' }, []),
     },
     {
+      id: 'note-rounding',
+      kind: 'other',
+      label: 'A debit note in dollars: its rounding and the bill’s differ',
+      render: () =>
+        note(
+          {
+            vat: true,
+            kind: 'note',
+            rounding: { amount: '-21.00', currency: 'USD' },
+          },
+          [
+            {
+              ...row,
+              units: 1,
+              left: 0,
+              discount: '0.00',
+              inStock: '0.00',
+              sold: '0.00',
+              atNet: 0,
+              rated: 0,
+              noted: 1,
+            } as typeof row,
+          ]
+        ),
+    },
+    {
       id: 'return-other-line',
       kind: 'other',
       label: 'Goods go back after a debit note for another line',

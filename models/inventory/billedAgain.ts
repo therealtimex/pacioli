@@ -527,18 +527,44 @@ export async function openUnits(
   account: string,
   except?: string
 ): Promise<Map<string, number>> {
+  const { units: all } = await unitsOfReceipt(fyo, receipt, account, except);
+  return new Map([...all].map(([key, x]) => [key, x.left]));
+}
+
+/** Units of a receipt's goods: `left` are those that no bill is for now. */
+export interface UnitsOfReceipt {
+  came: number;
+  back: number;
+  /** On bills, less what debit notes took off. */
+  billed: number;
+  left: number;
+}
+
+/** A receipt's units by item and batch, and its other standing bills. */
+export async function unitsOfReceipt(
+  fyo: Fyo,
+  receipt: string,
+  account: string,
+  except?: string
+): Promise<{ units: Map<string, UnitsOfReceipt>; bills: string[] }> {
   const { bills, notes } = await documentsOf(fyo, receipt, except);
   const returns = await returnsOf(fyo, receipt);
   const came = await unitsIn(fyo, [receipt], ModelNameEnum.PurchaseReceipt);
   const back = await unitsIn(fyo, returns, ModelNameEnum.PurchaseReceipt);
   const billed = await unitsIn(fyo, bills, type, account);
   const noted = await unitsIn(fyo, notes, type, account);
-  return new Map(
-    [...came].map(([key, n]) => {
-      const kept = Math.max(0, (billed.get(key) ?? 0) - (noted.get(key) ?? 0));
-      return [key, Math.max(0, units(n - (back.get(key) ?? 0) - kept))];
-    })
-  );
+  const out = new Map<string, UnitsOfReceipt>();
+  for (const [key, n] of came) {
+    const gone = back.get(key) ?? 0;
+    const kept = Math.max(0, (billed.get(key) ?? 0) - (noted.get(key) ?? 0));
+    out.set(key, {
+      came: n,
+      back: gone,
+      billed: units(kept),
+      left: Math.max(0, units(n - gone - kept)),
+    });
+  }
+  return { units: out, bills };
 }
 
 /** The goods returns of a receipt. */

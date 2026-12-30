@@ -147,7 +147,7 @@ test('paid too little: asks before the customer is asked', async (t) => {
     await answer(fyo, its, 'cameIn');
   });
   await work(file, async (fyo) => {
-    await pay(fyo, 'no discount, as proposed', '23.331');
+    await pay(fyo, 'no discount, as proposed', '23.3310');
   });
   await open(file, async (fyo) => {
     t.notOk(
@@ -176,7 +176,7 @@ test('an entry without a customer: what the accountant enters closes it', async 
     ];
   };
   await open(file, async () => undefined);
-  await work(file, (fyo) => entry(fyo, who, '23.331', { named: false }));
+  await work(file, (fyo) => entry(fyo, who, '23.3310', { named: false }));
   let before: number[] = [];
   await open(file, async (fyo) => {
     const its = of(await openAmountsToLookAt(fyo), who);
@@ -187,7 +187,7 @@ test('an entry without a customer: what the accountant enters closes it', async 
     before = await onDebtors(fyo);
     t.deepEqual(before.slice(1), [23.331, -23.331], 'both stand on Debtors');
   });
-  await work(file, (fyo) => nameIt(fyo, who, '23.331'));
+  await work(file, (fyo) => nameIt(fyo, who, '23.3310'));
   await open(file, async (fyo) => {
     t.deepEqual(await onDebtors(fyo), [before[0], 0, 0], 'each is closed');
     t.equal(
@@ -795,7 +795,7 @@ test('paid here as shown, which was too much', async (t) => {
   const who = 'part 1';
   const file = await paidHere(
     'here too much',
-    (fyo) => pay(fyo, who, '195.371'),
+    (fyo) => pay(fyo, who, '195.3710'),
     ['v370', 15]
   );
   await open(file, async (fyo) => {
@@ -844,7 +844,7 @@ test('money that may be there already is named, and never guessed', async (t) =>
     await draft(fyo, 'part 5', '172.04');
     await entry(fyo, 'part 6', '40');
     // Before its invoice, so it can't be for it.
-    await entry(fyo, 'no discount', '195.371', {
+    await entry(fyo, 'no discount', '195.3710', {
       named: false,
       date: '2026-10-01',
     });

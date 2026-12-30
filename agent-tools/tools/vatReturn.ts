@@ -313,6 +313,7 @@ const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 const amount = (what: string) =>
   s.optional(
     s.string({
+      isAmount: true,
       max: 40,
       description: `${what} As a decimal string in đồng, 0 or more.`,
     })
@@ -1253,6 +1254,8 @@ interface PeriodsRead {
   filed?: Promise<FiledReturns>;
   /** Issue 455: [37] and [38] as the owner stated them. */
   stated?: Promise<Map<string, StatedLines>>;
+  /** By the books alone: no line is there because it was stated or filed. */
+  isByBooks?: true;
   /** The same call as if nothing were stated. */
   bare?: ToolContext;
   /** And without the proof of [22] that issue 435 needs, for `openNow`. */
@@ -1394,8 +1397,21 @@ export const statedIn = (
 /** A call that reads as if the owner had stated nothing. */
 export function withoutStated({ fyo, store }: ToolContext): ToolContext {
   const inner = oneReading({ fyo, store });
-  readOf(inner).stated = Promise.resolve(new Map());
+  Object.assign(readOf(inner), {
+    stated: Promise.resolve(new Map()),
+    isByBooks: true,
+  });
   return inner;
+}
+/** What a record has that the books don't. */
+const OWN_LINES = ['37', '38', '40b', '42'] as const;
+const isOwnLine = (id: string): id is typeof OWN_LINES[number] =>
+  (OWN_LINES as readonly string[]).includes(id);
+/** This return has lines from the owner: [37] or [38] stated, or as filed. */
+async function hasOwnLines(ctx: ToolContext, period: string): Promise<boolean> {
+  if ((await statedIn(ctx)).has(period)) return true;
+  const its = (await filedIn(ctx)).all.find((x) => x.period === period);
+  return !!its && OWN_LINES.some((l) => lineOr0(its.last, l));
 }
 /** One such call for all that this one asks: it goes through many periods. */
 function bareOf(ctx: ToolContext): ToolContext {
@@ -1406,6 +1422,36 @@ function bareOf(ctx: ToolContext): ToolContext {
   }
   return read.bare;
 }
+
+/**
+ * How the tax calendar reads the return of a period that still ran on its day
+ * and is recorded by now: that record doesn't count yet, so what the owner
+ * stated for the period does (issue 455).
+ */
+export async function readingAsOf(
+  ctx: ToolContext,
+  /** The records that count on that day. */
+  filed: FiledReturns
+): Promise<ToolContext> {
+  const { all } = await filedIn(ctx);
+  const later = all.filter(
+    (x) => !filed.all.some((f) => f.period === x.period)
+  );
+  const own = await Promise.all(later.map((x) => hasOwnLines(ctx, x.period)));
+  if (!own.includes(true)) return ctx;
+  const inner = oneReading({ fyo: ctx.fyo, store: ctx.store });
+  Object.assign(readOf(inner), {
+    filed: Promise.resolve(filed),
+    stated: statedIn(ctx),
+  });
+  return inner;
+}
+/** For a recorded period: its return by the books, without [37] and [38]. */
+export const besideFiled = async (
+  ctx: ToolContext,
+  period: string
+): Promise<ToolContext> =>
+  (await hasOwnLines(ctx, period)) ? bareOf(ctx) : ctx;
 
 type VatReturnAnswer = Awaited<ReturnType<typeof getVatReturnTool.run>>;
 
@@ -1435,8 +1481,8 @@ async function bareNow(
   period: string
 ): Promise<VatReturnAnswer> {
   const caller = callerOf(ctx);
-  const isStated = (await statedIn(caller)).has(period);
-  return pageNow(isStated ? bareOf(caller) : caller, period);
+  const isOwn = await hasOwnLines(caller, period);
+  return pageNow(isOwn ? bareOf(caller) : caller, period);
 }
 
 /** Whom a call that reads as if nothing were stated is made for. */
@@ -1461,8 +1507,8 @@ async function openNow(
   period: string,
   with22: boolean
 ): Promise<VatReturnAnswer> {
-  const isStated = (await statedIn(caller)).has(period);
-  const isKnown = readOf(isStated ? bareOf(caller) : caller).pages.has(period);
+  const isOwn = await hasOwnLines(caller, period);
+  const isKnown = readOf(isOwn ? bareOf(caller) : caller).pages.has(period);
   return with22 || isKnown
     ? bareNow(caller, period)
     : pageNow(lightOf(caller), period);
@@ -2064,13 +2110,19 @@ export const getVatReturnTool: ReadTool & {
               since: sinceStated(line, money(own!), saved.namedThen, nowNamed),
             }),
       };
-      // Only what was said before the return was recorded: no figure has it.
+      // Said before the return was recorded: now it has the line as filed.
       if (ownRecord) {
         if (own === null) return null;
-        const { value, savedOn, actionId, by, reason, namedThen } = kept;
+        const { savedOn, actionId, by, reason, namedThen } = kept;
+        const value = money(own);
+        const recorded = money(lineOr0(ownRecord.last, line));
         return {
           ...{ value, savedOn, actionId, by, reason, namedThen },
           from: 'beforeFiled',
+          recorded,
+          says: `[${line}] is ${recorded} đồng, as on the return that is recorded as filed on ${dayOf(
+            ownRecord.last.filedOn
+          )}. The owner stated ${value} for it${on}, before the return was recorded.`,
         };
       }
       if (isGiven)
@@ -2101,6 +2153,23 @@ export const getVatReturnTool: ReadTool & {
       };
     };
     const [from37, from38] = [lineFrom('37'), lineFrom('38')];
+    /**
+     * Issue 455: a recorded return has these lines as filed, whether they were
+     * stated here before or not. Only its lines show it: a record is compared
+     * with the books, and those don't have it.
+     */
+    const asFiled =
+      ownRecord &&
+      !readOf(ctx).isByBooks &&
+      (await hasOwnLines(ctx, args.period))
+        ? {
+            // A figure in this call goes before it, as before what is stated.
+            v37: st[37] ?? lineOr0(ownRecord.last, '37'),
+            v38: st[38] ?? lineOr0(ownRecord.last, '38'),
+            v40b: st['40b'] ?? lineOr0(ownRecord.last, '40b'),
+            v42: st[42] ?? lineOr0(ownRecord.last, '42'),
+          }
+        : null;
     /** Named otherwise since: the owner looks at it again on the page. */
     const isChanged = [from37, from38].some(
       (x) => x?.from === 'saved' && 'since' in x && !!x.since
@@ -2917,6 +2986,28 @@ export const getVatReturnTool: ReadTool & {
       }),
     ];
 
+    const shown = asFiled
+      ? returnFigures(purchases, sales, { ...stated0, ...asFiled })
+      : null;
+    const shownLines =
+      shown && asFiled
+        ? indicators.map((x) => {
+            const its = { ...shown, ...asFiled }[`v${x.id}` as 'v37'];
+            return x.value === null || typeof x.value === 'boolean'
+              ? x
+              : isOwnLine(x.id)
+              ? {
+                  ...x,
+                  value: money(its),
+                  ...(st[x.id] === null ? { source: 'recorded' } : {}),
+                }
+              : ['40a', '40', '41', '43'].includes(x.id)
+              ? // The books can have less by now than was taken off then.
+                { ...x, value: money(its > ZERO ? its : ZERO) }
+              : x;
+          })
+        : indicators;
+
     const notFilled = [
       ...(creditNotKnown
         ? [
@@ -2994,7 +3085,10 @@ export const getVatReturnTool: ReadTool & {
           ['40b', 'investmentOffset'],
         ] as const
       )
-        .filter(([id]) => st[id as keyof typeof st] === null)
+        .filter(
+          ([id]) =>
+            st[id as keyof typeof st] === null && !(asFiled && isOwnLine(id))
+        )
         .map(([id, field]) => ({
           ids: [id],
           why: `Not in the books: 0 unless stated (${field}).`,
@@ -4128,8 +4222,9 @@ export const getVatReturnTool: ReadTool & {
       }),
       ...(await vatMethodNotSaved(ctx.fyo, p.fromDate, p.toDate)),
       currency: sales.currency,
-      indicators,
-      // Issue 403: this return as the owner recorded it. No line above has it.
+      indicators: shownLines,
+      // Issue 403: this return as the owner recorded it. No line above has it,
+      // but [37] and [38], which the books don't have (issue 455).
       ...(ownRecord ? { filed: filedSaid(ownRecord) } : {}),
       ...(vatBooks.late.length || goneOwn?.items.length
         ? {

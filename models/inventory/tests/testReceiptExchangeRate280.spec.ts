@@ -639,7 +639,7 @@ for (const first of [true, false])
         (e) => (e as Error).message
       );
       t.ok(
-        said.includes(`First cancel Shipment ${shipment.name!} (2026-03-15,`),
+        said.includes(`first cancel Shipment ${shipment.name!} (2026-03-15,`),
         said
       );
       const older = await fyo.doc.getDoc('PurchaseReceipt', wrong.name!);

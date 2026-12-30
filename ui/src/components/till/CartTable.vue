@@ -8,7 +8,9 @@
  */
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
-import { unitLabel, type CartIssue, type CartLine } from '../../lib/till';
+import { hasMark, isOwnRate, tillPrice, unitLabel } from '../../lib/till';
+import type { CartIssue, CartLine } from '../../lib/till';
+import TypedNumber from '../TypedNumber.vue';
 import Button from '../ui/Button.vue';
 
 const props = defineProps<{
@@ -108,6 +110,13 @@ const issueAt = (line: number, field: string) =>
               :aria-invalid="Boolean(issueAt(i, 'rate'))"
             />
             <span v-else class="tnum">{{ amt(l.rate, currency) }}</span>
+            <TypedNumber
+              v-if="canChangeRate && !isOwnRate(l) && hasMark(l.rate)"
+              :text="l.rate"
+              :how="tillPrice(currency)"
+              is-large
+              :currency="currency ?? ''"
+            />
           </td>
           <td
             v-if="canEditDiscount"

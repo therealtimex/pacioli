@@ -123,6 +123,14 @@ export interface ControlFinding {
   fingerprint: string;
   others: string[];
   matchedBy?: string[];
+  /** Issue 465: maybe parts of one VAT invoice, `rest` without a receipt. */
+  maybeParts?: {
+    rest: string;
+    together: string | null;
+    currency: string;
+    /** Items on it and on the others. */
+    both: string[];
+  };
   /** The supplier records it spans, when more than one (one tax id). */
   suppliers?: string[];
   reason: { en: string; vi: string };
@@ -249,6 +257,11 @@ export interface ReceiptDiscount {
   carriedOff?: true;
   /** Issue 337: other goods went back than a note names: what the rest change by. */
   otherLine?: string;
+  /**
+   * A debit note in another currency: what its own rounding and the bill's
+   * differ by (signed), on the cost of goods sold.
+   */
+  rounding?: { amount: string; currency: string };
   /** Issue 379: with it, what a return posts for these goods: their own cost. */
   ownCost?: string;
   /** Some have no row: what all of them left the stock at. */
@@ -877,6 +890,9 @@ export interface CantPost {
       by: 'closed' | 'bank' | 'other' | 'note';
     };
     moreThan?: number;
+    /** Issue 253: a bill with a discount; its goods receipt, and the goods. */
+    receipt?: string;
+    item?: string;
   };
 }
 export interface PostsToDisabled {
@@ -1063,6 +1079,7 @@ export interface Batch extends RulesView {
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
+  vatsNotDeclared?: ({ schemaName: string; name: string } & VatNotDeclared)[];
   /** Issue 326: its documents dated before a bill, one row per bill. */
   beforeItsBill?: BeforeItsBill[];
   /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
@@ -1675,6 +1692,11 @@ export interface PartOfInvoice {
   parts: string[];
   together: string | null;
   currency: string;
+  /** Issue 465: the one of them without a goods receipt. */
+  rest?: string;
+  toCome?: { item: string; units: number }[];
+  /** The account that has their amount until they come in. */
+  waitsOn?: string;
 }
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
 export interface VatInCost {
@@ -1715,6 +1737,17 @@ export interface VatInCost {
   }[];
   /** VAT on goods that left in an earlier financial year. */
   earlierYear: string | null;
+}
+
+/** Issue 462: the server's VatNotDeclaredNote (agent-tools/fuelVat.ts). */
+export interface VatNotDeclared {
+  /** The question and the rule, once above the lines. */
+  about: { en: string; vi: string; pl: string };
+  lines: {
+    line: number;
+    of: 'shipment' | 'stated' | 'invoice';
+    words: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
@@ -1881,6 +1914,8 @@ export interface Approval extends RulesView {
   vatWrongSide?: VatWrongSideMark;
   /** Issue 258: 8 % VAT after that rate ended; display only (VatCutNotice). */
   vatCut?: VatCutNote;
+  /** Issue 462: maybe fuel, with no VAT; display only (FuelNotice). */
+  vatNotDeclared?: VatNotDeclared;
   /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
   vatCutLeft?: VatCutLeft;
   /** Issue 287: VAT on 133 this company can't deduct; display only. */
@@ -2577,6 +2612,26 @@ const ENTRY_WHY = [
   'noGainAccount',
   'noLossAccount',
 ];
+/** Issue 253: `why` of a supplier's bill with a discount, and its words. */
+const BILL_WHY: Record<string, string[]> = {
+  severalPricesPart: ['part.why', 'part.whole', 'part.steps', 'together'],
+  severalPricesCurrency: ['currency.why', 'currency.steps', 'together'],
+};
+/**
+ * Issue 253 (Product/UX): the same in short paragraphs, for a phone: why, what
+ * to do in which case, and what to compare. Null for another reason.
+ */
+export function cantPostBill(
+  { facts }: Pick<CantPost, 'facts'>,
+  lang: Lang
+): string[] | null {
+  const keys = facts && BILL_WHY[facts.why];
+  if (!keys) return null;
+  const { receipt = '', item = '', currency = '' } = facts;
+  return keys.map((key) =>
+    translate(lang, `cantPost.billWhy.${key}`, { receipt, item, currency })
+  );
+}
 /**
  * Issue 354 (Product/UX): why an entry in another currency can't post now, in
  * the reader's language; null for a reason that has only the server's words.
@@ -3051,6 +3106,7 @@ export function approvalRow(a: Approval): ListRow {
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
+  if (a.vatNotDeclared) flags.push('flag.vatNotDeclared');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
   if (a.vatOnDirectSale) flags.push('flag.vatOnDirectSale');
@@ -3233,6 +3289,11 @@ export interface DocumentAmounts {
   unchecked: boolean;
   /** Issue 133: the tax is on the price before a discount after tax. */
   taxOnFull?: boolean;
+  /**
+   * Issue 253: a supplier's bill whose discount has no account to post to: it
+   * comes off what its lines cost (Vietnam).
+   */
+  offCost?: boolean;
 }
 
 /** Exact units of a figure that must be there: missing or '' is unreadable. */
@@ -3327,6 +3388,10 @@ function invoiceAmounts(
   const sign = c.isReturn ? -1n : 1n;
   if (d * sign <= 0n) return asEntered('mismatch');
 
+  // An approval from before the account was in the content says nothing.
+  const account = page ? page.account : c.discountAccount;
+  const offCost =
+    c.schemaName === 'PurchaseInvoice' && !c.isReturn && account === null;
   const linesDiscounted = rowsOf(c.items).some((r) =>
     page
       ? Boolean(r.discount)
@@ -3376,6 +3441,7 @@ function invoiceAmounts(
     ],
     fallback: null,
     unchecked: false,
+    ...(offCost ? { offCost } : {}),
   };
 }
 

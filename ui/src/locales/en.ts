@@ -1405,6 +1405,10 @@ export default language({
       'VAT added to a sale',
     'flag.vatInCostLeft':
       'Leaves an amount on 3389',
+    'vatNotDeclared.title': 'Is it fuel? Check the VAT',
+    'vatNotDeclared.above':
+      'Before you approve: is this fuel? Compare the day of delivery with the VAT on the sale: {sales}.',
+    'flag.vatNotDeclared': 'Is it fuel? Check the VAT',
     'vatCut.titleEnded': '8% VAT after the rate ended',
     'vatCut.titleKept': '8% VAT kept on a later invoice',
     'vatNotDeducted.title':
@@ -1857,9 +1861,9 @@ export default language({
     'fuelVatRow.ended':
       'No VAT was declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to {date} ({basis}). Since then they carry 10% again, unless a new resolution has extended this: check that first. Pacioli can’t tell which goods are fuel.',
     'fuelVatRow.next':
-      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered after that day. Leave everything else as it is.',
+      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered after that day needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is.',
     'fuelVatRow.nextEnded':
-      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered since then. Leave everything else as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
+      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered since then needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
     'fuelVatRow.onRevenue':
       'You pay VAT as a share of your revenue and add none to your sales, so don’t set what you sell to 10%. Do you buy fuel? Tell your agent which of these are fuel, and check that every supplier’s invoice after {date} is entered with the VAT printed on it.',
     'fuelVatRow.unknown':
@@ -2094,6 +2098,7 @@ export default language({
     'amounts.discountsAfterLess': 'Discounts after tax, less the tax in them',
     'amounts.discountAfterFull': 'Discount after tax',
     'amounts.taxOnFull': 'The tax is on the price before this discount.',
+    'amounts.offCost': 'This discount is taken off what the lines cost, each by its share.',
     'amounts.discountsLines': 'Discounts on the lines, before tax',
     'amounts.discountsBothPercent':
       'Discounts before tax: on the lines, and {percent}% off the whole invoice',
@@ -4176,6 +4181,7 @@ export default language({
       'As Pacioli makes the return for {period}. If you filed it otherwise, record it.',
     'vatReturn.source.first': 'Your first return, so 0',
     'vatReturn.source.stated': 'As stated',
+    'vatReturn.source.recorded': 'As on the return recorded as filed',
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
     'vatReturn.secondaryTitle': 'Lines from a secondary source',
@@ -7673,7 +7679,17 @@ export default language({
     'draft.issue.twoLines': 'A journal entry needs at least two lines.',
     'draft.issue.account': 'Choose the account.',
     'draft.issue.amountFormat': 'A plain amount, e.g. 1500000 or 12.50.',
-    'draft.issue.amountWhole': 'Whole amounts only in this currency.',
+    'draft.issue.amountWhole':
+      'Whole amounts only in this currency, for example 1500000 or 1.500.000.',
+    'draft.issue.amountGroup':
+      'Is this {whole}? Then type it without dots or commas. This currency has at most {decimals} decimal places.',
+    'draft.issue.amountTwoWays':
+      'This can mean {whole} or {small}. Type {whole}, or {decimal} for {small}.',
+    'draft.issue.priceTwoWays': 'Say which price you mean.',
+    'draft.typed.read': 'Read as {value}',
+    'draft.typed.which':
+      'This can mean {whole} or {small}. Which is it?',
+    'draft.typed.change': 'Change',
     'draft.issue.amountDecimals': 'At most {decimals} decimal places.',
     'draft.issue.oneSide': 'Debit or credit, not both.',
     'draft.issue.amount': 'Give a debit or a credit.',
@@ -7740,6 +7756,38 @@ export default language({
     'draft.subtotal': 'Quantity × price, before tax: {amount}',
     'draft.taxByCore':
       'Tax and the totals are worked out when you save; you see them before you approve.',
+    'draft.discount.add': 'Add discount',
+    'draft.discount.sales': 'Discount on the whole invoice',
+    'draft.discount.purchase': 'Discount on the whole bill',
+    'draft.discount.as': 'Discount as',
+    'draft.discount.percent': 'Percent',
+    'draft.discount.amount': 'Amount',
+    'draft.discount.remove': 'Remove discount',
+    'draft.discount.help.sales':
+      'Before tax. The tax is worked out on what is left.',
+    'draft.discount.help.purchase':
+      'As the supplier’s invoice takes it off, before VAT. Not a discount for paying early.',
+    'draft.discount.rates':
+      'Your lines have different VAT rates. Compare the VAT with the supplier’s invoice before you approve.',
+    'draft.discount.lines': 'Lines',
+    'draft.discount.off': 'Discount',
+    'draft.discount.offPercent': 'Discount, {percent}%',
+    'draft.discount.left': 'Before tax',
+    'draft.discount.switchedOff':
+      'Discounts are off for this company. Ask your agent to switch them on before adding one.',
+    'draft.discount.noAccount':
+      'There is no account for discounts to post to. Ask your agent to set one before adding one.',
+    'draft.discount.contractor':
+      '{party} is a foreign contractor, and a contractor’s bill can’t take a discount here yet. Give each line its price after the discount.',
+    'draft.discount.salesOnly':
+      'A supplier’s bill can’t take a discount here in this country. Give each line its price after the discount.',
+    'draft.discount.issue.empty': 'Give the discount, or remove it.',
+    'draft.discount.issue.percent':
+      'Give a percentage above 0 and below 100, with at most 4 decimals, for example 7.5.',
+    'draft.discount.issue.amount':
+      'Give an amount above 0, in digits only, for example 1500000 or 12.50.',
+    'draft.discount.issue.tooLarge':
+      'The discount must be less than the lines before tax, {amount}.',
     'draft.terms': 'Terms (optional)',
     'draft.supplierReference': 'Supplier’s bill number (optional)',
     'draft.supplierReferenceHelp':
@@ -11745,6 +11793,7 @@ export default language({
     'restStays.title': 'The cost of goods sold can be off',
     'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'returnsWrongWay.title': "The stock account is off after a customer's return",
+    'offAfterCancel.title': 'The value of goods left in stock can be off after a cancel',
     'averageRest.title': 'The difference to the average cost',
     'averageRest.goods': '{item} at {location}',
     'averageRest.more':
@@ -11761,6 +11810,14 @@ export default language({
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
+    'controlFindings.partsWith':
+      'The same VAT invoice is on {others}.',
+    'controlFindings.partsAll':
+      '{documents} have the same VAT invoice.',
+    'controlFindings.partsOther':
+      'That is right if they are parts of it: together they come to {sum}, VAT included. Compare that with the supplier’s invoice.',
+    'controlFindings.partsSame':
+      'They have {items} in common, so some units may be entered twice. Did the supplier bill all of these units on that invoice? Before you change either bill, compare their lines and the sum, {sum}, VAT included, with the supplier’s invoice. If it is more, {rest} has too much: have your agent correct it.',
     'controlFindings.payment': 'It may be the same payment as {others}: the same supplier and amount, paid no more than 3 days apart, with money left on account.',
     'controlFindings.by.einvoice': 'the same e-invoice (the seller’s tax code, series and number)',
     'controlFindings.by.peppol': 'the same Peppol document',
@@ -12089,6 +12146,10 @@ export default language({
       '{noted} of its units were still in stock when it posted. They keep their value there until they go back to the supplier, and goods received not yet invoiced (3389) holds that value until then.',
     'receiptDiscount.noteAtNet':
       "{atNet} of its units went back to the supplier at the price less the discount already, so they are taken back at that price.",
+    'receiptDiscount.roundingCent':
+      '{amount} is rounding: the supplier’s bill and this debit note each round to a cent. It goes to the cost of goods sold.',
+    'receiptDiscount.roundingUnit':
+      '{amount} is rounding: the supplier’s bill and this debit note each round to the smallest unit of {currency}. It goes to the cost of goods sold.',
     'receiptDiscount.otherLineMore':
       'When the goods went back, Pacioli took them from another line of the bill than this note is for. So the goods you kept, sold or used cost {amount} more.',
     'receiptDiscount.otherLineLess':
@@ -12306,6 +12367,17 @@ export default language({
       '{person}’s reason then:',
     'paidInAdvance.compare':
       'Compare the months and the account with the contract before you approve.',
+    'partOfInvoice.titleRest':
+      'One VAT invoice on several bills',
+    'partOfInvoice.isRest':
+      'VAT invoice {series} {number} is on {parts}. {rest} has no goods receipt, so it should have only what the others don’t.',
+    'partOfInvoice.compareRest':
+      'Compare this with the supplier’s invoice before you approve. If it is more, don’t approve: something would be in the books twice, or an amount is wrong. If it is less, something is still missing. {rounding}',
+    'partOfInvoice.roundingDong': 'A few đồng are rounding.',
+    'partOfInvoice.roundingCents': 'A few cents are rounding.',
+    'partOfInvoice.toComeTitle': 'Goods on this bill that haven’t come in yet',
+    'partOfInvoice.toCome':
+      '{goods}: the bill has them, and no goods receipt does. Until they come in, their amount waits on the account “{account}”. When they come, have your agent receive them from this bill. If they never come, the supplier has to correct the invoice: ask your accountant about its VAT.',
     'partOfInvoice.title': 'One invoice for several deliveries',
     'partOfInvoice.is':
       'VAT invoice {series} {number} is entered in parts, one for each delivery: {parts}.',
@@ -15497,6 +15569,19 @@ export default language({
       'it has an exchange gain, and the company has no account for that. Ask your agent to set one in the accounting settings.',
     'cantPost.entryWhy.noLossAccount':
       'it has an exchange loss, and the company has no account for that. Ask your agent to set one in the accounting settings.',
+    // Issue 253 (finance-architect): a supplier's bill with a discount.
+    'cantPost.billWhy.part.why':
+      'This bill is for only a part of {receipt}, and that goods receipt has {item} at several prices. With a discount, the goods could get a wrong cost when some go back later.',
+    'cantPost.billWhy.part.whole':
+      'Is the supplier’s bill for all of {receipt}? Then bill all of it.',
+    'cantPost.billWhy.part.steps':
+      'If not, and nothing of it has been sold, used, sent back or billed yet, have your agent enter a goods receipt for each price instead, and then the bill with the discount. Otherwise ask your accountant before you enter this bill. Don’t enter the price after the discount instead.',
+    'cantPost.billWhy.currency.why':
+      'This bill has a discount and is in {currency}, and {receipt} has {item} at several prices. The goods could get a wrong cost when some go back later.',
+    'cantPost.billWhy.currency.steps':
+      'If nothing of {receipt} has been sold, used, sent back or billed yet, have your agent enter a goods receipt for each price instead, and a bill for each. Otherwise ask your accountant before you enter this bill. Don’t enter the price after the discount instead.',
+    'cantPost.billWhy.together':
+      'Has the supplier’s one invoice become several bills? Before you approve them, compare them together with that invoice: goods, discount, VAT and total. The discount and the VAT can each differ by 1 đồng, or one cent, for each further bill, and so the total by 2: that is rounding.',
     'cantPost.entry.pendingSingle':
       'Ask your agent to put it right as the reason says, or reject it. If the entry or its amounts change then, your agent asks you again.',
     'cantPost.entry.pendingBatch':
@@ -19933,5 +20018,57 @@ export default language({
     'taxFiling.same': 'Nothing changed, so nothing was recorded.',
     'taxFiling.save': 'Save',
     'taxFiling.cancel': 'Cancel',
+    // Issue 253: a person records a payment of an invoice.
+    'payForm.title': 'Record a payment',
+    'payForm.in.title': 'Record money received',
+    'payForm.out.title': 'Record money paid',
+    'payForm.another': 'Record another payment',
+    'payForm.intro': 'This saves a draft. Nothing is posted until it is approved.',
+    'payForm.open': 'Still owed:',
+    'payForm.in.money': 'Money received ({currency})',
+    'payForm.out.money': 'Money paid ({currency})',
+    'payForm.in.date': 'Day the money was received',
+    'payForm.out.date': 'Day the money was paid',
+    'payForm.in.account': 'Into account',
+    'payForm.out.account': 'From account',
+    'payForm.method': 'Payment method',
+    'payForm.choose': 'Choose…',
+    'payForm.reference': 'Bank reference',
+    'payForm.bankDate': 'Day on the bank statement',
+    'payForm.rest': 'What about the {amount} that is left?',
+    'payForm.in.keep': 'It is still to come',
+    'payForm.out.keep': 'It is still to be paid',
+    'payForm.keepOff': 'Part payments are turned off. Your agent can turn them on.',
+    'payForm.in.writeoff': 'It won’t come: write it off',
+    'payForm.writeoffBill': 'Has the supplier let it go? Ask your agent, and your accountant for the account.',
+    'payForm.writeoffTo': 'It goes to the account “{account}”.',
+    'payForm.writeoffOff': 'No write-off account is set. Your agent can set one.',
+    'payForm.stuck': 'A part is left, and neither choice for it is available. Ask your agent to turn on part payments, or to set a write-off account.',
+    'payForm.writeoffNot': 'Not for a discount or for goods sent back: those need a credit note or debit note. Is it more than a small amount? Ask your accountant first.',
+    'payForm.writeoffWaits': 'Something is still waiting for this invoice. You can write off the rest here once it is posted or discarded.',
+    'payForm.stuckPart': 'A part is left, and part payments are turned off. Ask your agent to turn them on.',
+    'payForm.preview': 'What this draft will do once it is posted',
+    'payForm.in.moved': 'Money received',
+    'payForm.out.moved': 'Money paid',
+    'payForm.preview.writeoff': 'Written off',
+    'payForm.preview.settled': 'Taken off the invoice',
+    'payForm.preview.left': 'Still owed',
+    'payForm.waiting.open': 'Open {what}',
+    'payForm.waiting.since': 'Nothing was saved: something new came for this invoice while you were filling in the form',
+    'payForm.waiting.sinceText': 'What you entered is still here. Look at the new one first. Is it for the same money? Then don’t save. Is yours other money? Save again.',
+    'payForm.waiting.title': 'Something for this invoice is already waiting',
+    'payForm.waiting.text': 'Not posted yet, so what is still owed doesn’t count it. Look at it first. Record another payment only if this is other money.',
+    'payForm.changed.title': 'The invoice changed. Nothing was saved.',
+    'payForm.changed.text': '{now} is open now, not {before}. What you entered is still here: check it, and save again.',
+    'payForm.gone': 'Nothing was saved: nothing is owed on this invoice any more. Open it to see why. Was yours other money? Ask your agent.',
+    'payForm.notHere': 'A payment of this invoice can’t be recorded here. If something is open on it, ask your agent to draft it.',
+    'payForm.toInvoice': 'Open the invoice',
+    'payForm.issue.money': 'Enter the money that moved.',
+    'payForm.issue.tooMuch': 'Enter no more than {open}, what is open on this invoice. Did more money move? Ask your agent: the rest is an advance.',
+    'payForm.issue.closed': 'The books are closed through {date}. Did the money move on or before that day? Then ask your accountant, and don’t enter another day.',
+    'payForm.issue.account': 'Choose the account.',
+    'payForm.issue.method': 'Choose the payment method.',
+    'payForm.issue.reference': 'Enter the bank reference.',
+    'payForm.issue.rest': 'Choose what happens to the rest.',
   },
 });

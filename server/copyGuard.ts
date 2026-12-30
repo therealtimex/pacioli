@@ -126,6 +126,7 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/ui/drafts/fund-transfer': refused(FIGURES),
   'POST /api/ui/drafts/journal-entry': refused(FIGURES),
   'POST /api/ui/drafts/journal-entry-links': refused(FIGURES),
+  'POST /api/ui/drafts/payment': refused(FIGURES),
   'POST /api/ui/drafts/purchase-invoice': refused(FIGURES),
   'POST /api/ui/drafts/restriction-release': refused(FIGURES),
   'POST /api/ui/drafts/sales-invoice': refused(FIGURES),

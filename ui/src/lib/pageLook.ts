@@ -48,11 +48,14 @@ export const READ_AGAIN: ReadonlySet<string> = new Set([
 /**
  * Pages that load and stay as they are: sign-ins, settings and lists without
  * figures, the till (a sale is under way), what looks by itself (the device,
- * the agent's key, an e-invoice, the statutory forms), and rates being typed.
+ * the agent's key, an e-invoice, the statutory forms), rates being typed, and
+ * a payment being entered.
  */
 export const STAYS: ReadonlySet<string> = new Set([
   ...['device', 'companies', 'agent-key', 'credentials', 'approval-rules'],
   ...['passkeys', 'till-sessions', 'till-session'],
+  // Issue 253: what it loads fills in a form; it looks again when it saves.
+  ...['new-payment'],
   // Issue 414: the number the owner compares must not change under them.
   ...['confirm-approver'],
   ...['activity', 'csv-imports', 'contacts', 'lead', 'tax-templates'],

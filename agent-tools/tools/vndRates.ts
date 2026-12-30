@@ -47,6 +47,7 @@ const setInput = s.object({
       ...documentSpec,
       rate: s.string({
         max: 19,
+        isAmount: true,
         pattern: VND_RATE_PATTERN,
         patternHint:
           'must be the đồng for one unit of the document\'s currency, a decimal string such as "25432.5" (at most 9 decimals)',

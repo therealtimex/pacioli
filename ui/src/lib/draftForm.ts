@@ -16,8 +16,17 @@
  * request's stored content, never a sum made here.
  */
 import { dimensionRefusalKey } from './dimensions';
+import { discountBody, discountIssue } from './invoiceDiscount';
+import type { DiscountForm } from './invoiceDiscount';
 import { sgGstRefusalWords } from './sgGst';
 import { toUnits, unitsToString } from './money';
+import {
+  PRICE_DECIMALS,
+  priceReading,
+  typedIssue,
+  typedValue,
+} from './typedNumber';
+import type { Marks, TypedIssue } from './typedNumber';
 import { isVietnam } from './vatReturn';
 
 export interface JournalLineForm {
@@ -70,21 +79,11 @@ export function newJournalForm(today: string): JournalForm {
   };
 }
 
-/** A plain non-negative amount within `decimals` places; '' is "none". */
-export function amountIssue(value: string, decimals: number): string | null {
-  const v = value.trim();
-  if (!v) return null;
-  if (!/^\d+(\.\d+)?$/.test(v)) return 'draft.issue.amountFormat';
-  const frac = v.split('.')[1] ?? '';
-  if (frac.length > decimals && /[1-9]/.test(frac.slice(decimals)))
-    return decimals === 0
-      ? 'draft.issue.amountWhole'
-      : 'draft.issue.amountDecimals';
-  return null;
-}
-
 /** Totals as exact decimals, and whether they balance. */
-export function journalTotals(lines: JournalLineForm[]): {
+export function journalTotals(
+  lines: JournalLineForm[],
+  decimals: number
+): {
   debit: string;
   credit: string;
   difference: string;
@@ -93,8 +92,8 @@ export function journalTotals(lines: JournalLineForm[]): {
   let debit = 0n;
   let credit = 0n;
   for (const l of lines) {
-    debit += toUnits(l.debit.trim()) ?? 0n;
-    credit += toUnits(l.credit.trim()) ?? 0n;
+    debit += toUnits(typedValue(l.debit, decimals)) ?? 0n;
+    credit += toUnits(typedValue(l.credit, decimals)) ?? 0n;
   }
   return {
     debit: unitsToString(debit),
@@ -146,23 +145,22 @@ export function journalIssues(
     if (!l.account.trim())
       out.push({ field: `${at}.account`, key: 'draft.issue.account' });
     for (const side of ['debit', 'credit'] as const) {
-      const issue = amountIssue(l[side], decimals);
-      if (issue)
-        out.push({ field: `${at}.${side}`, key: issue, params: { decimals } });
+      const issue = typedIssue(l[side], decimals);
+      if (issue) out.push({ field: `${at}.${side}`, ...issue });
     }
-    const d = toUnits(l.debit.trim()) ?? 0n;
-    const c = toUnits(l.credit.trim()) ?? 0n;
+    const d = toUnits(typedValue(l.debit, decimals)) ?? 0n;
+    const c = toUnits(typedValue(l.credit, decimals)) ?? 0n;
     if (d > 0n && c > 0n)
       out.push({ field: `${at}.credit`, key: 'draft.issue.oneSide' });
     else if (
       d === 0n &&
       c === 0n &&
-      !amountIssue(l.debit, decimals) &&
-      !amountIssue(l.credit, decimals)
+      !typedIssue(l.debit, decimals) &&
+      !typedIssue(l.credit, decimals)
     )
       out.push({ field: `${at}.debit`, key: 'draft.issue.amount' });
   });
-  const totals = journalTotals(used);
+  const totals = journalTotals(used, decimals);
   if (
     used.length >= 2 &&
     !totals.balanced &&
@@ -184,15 +182,18 @@ export function journalIssues(
 export function journalBody(
   form: JournalForm,
   draftedBy: string,
-  idempotencyKey: string
+  idempotencyKey: string,
+  decimals: number
 ): Record<string, unknown> {
   const lines = form.lines
     .filter((l) => l.account.trim() || l.debit.trim() || l.credit.trim())
     .map((l) => {
-      const d = toUnits(l.debit.trim()) ?? 0n;
+      const debit = typedValue(l.debit, decimals);
       return {
         account: l.account.trim(),
-        ...(d > 0n ? { debit: l.debit.trim() } : { credit: l.credit.trim() }),
+        ...((toUnits(debit) ?? 0n) > 0n
+          ? { debit }
+          : { credit: typedValue(l.credit, decimals) }),
         ...(l.party.trim() ? { party: l.party.trim() } : {}),
         ...lineDimensions(l),
         ...(l.donorRestriction?.trim()
@@ -336,6 +337,10 @@ export interface InvoiceForm {
    */
   invoiceSeries?: string;
   invoiceNumber?: string;
+  /** Issue 253: on the whole invoice, before tax; null or missing for none. */
+  discount?: DiscountForm | null;
+  /** What a dot or a comma in this document's prices means, once answered. */
+  priceMarks?: Marks;
 }
 
 /** The tool's own name for the invoice's account field. */
@@ -344,6 +349,8 @@ export function accountField(
 ): 'receivableAccount' | 'payableAccount' {
   return side === 'sales' ? 'receivableAccount' : 'payableAccount';
 }
+
+const TWO_WAYS = 'draft.issue.amountTwoWays';
 
 export function emptyInvoiceLine(): InvoiceLineForm {
   return {
@@ -380,6 +387,7 @@ export function newInvoiceForm(today: string): InvoiceForm {
     items: [emptyInvoiceLine()],
     invoiceSeries: '',
     invoiceNumber: '',
+    discount: null,
   };
 }
 
@@ -387,14 +395,16 @@ const used = (l: InvoiceLineForm) =>
   Boolean(l.item.trim() || l.rate.trim() || l.description.trim());
 
 /** The core's quantity: above zero, at most 6 decimals. */
-export function quantityIssue(value: string): string | null {
-  const v = value.trim();
-  if (!/^\d+(\.\d{1,6})?$/.test(v)) return 'draft.issue.quantity';
-  return /^0+(\.0+)?$/.test(v) ? 'draft.issue.quantity' : null;
+export function quantityIssue(value: string): TypedIssue | null {
+  const issue = typedIssue(value, PRICE_DECIMALS);
+  if (issue?.key === TWO_WAYS) return issue;
+  return /[1-9]/.test(typedValue(value, PRICE_DECIMALS))
+    ? null
+    : { key: 'draft.issue.quantity' };
 }
 
 /** Problems the page can see before saving; empty when it may be sent. */
-export function invoiceIssues(form: InvoiceForm): FormIssue[] {
+export function invoiceIssues(form: InvoiceForm, decimals = 2): FormIssue[] {
   const out: FormIssue[] = [];
   if (!form.party.trim())
     out.push({ field: 'party', key: 'draft.issue.party' });
@@ -431,11 +441,18 @@ export function invoiceIssues(form: InvoiceForm): FormIssue[] {
       });
     else firstLine.set(lineKey(l), i);
     const q = quantityIssue(l.quantity);
-    if (q) out.push({ field: `${at}.quantity`, key: q });
+    if (q) out.push({ field: `${at}.quantity`, ...q });
     // A unit price may have more places than the currency (up to 6).
-    const r = l.rate.trim() ? amountIssue(l.rate, 6) : 'draft.issue.rate';
-    if (r) out.push({ field: `${at}.rate`, key: r, params: { decimals: 6 } });
+    const r = l.rate.trim()
+      ? typedIssue(l.rate, priceReading(form.priceMarks))
+      : { key: 'draft.issue.rate' };
+    if (r)
+      out.push({
+        field: `${at}.rate`,
+        ...(r.key === TWO_WAYS ? { key: 'draft.issue.priceTwoWays' } : r),
+      });
   });
+  out.push(...discountIssue(form.discount, invoiceSubtotal(form), decimals));
   return out;
 }
 
@@ -455,8 +472,8 @@ export function sentItems(form: InvoiceForm): number[] {
 export function invoiceSubtotal(form: InvoiceForm): string {
   let sum = 0n;
   for (const l of form.items.filter(used)) {
-    const q = toUnits(l.quantity.trim());
-    const r = toUnits(l.rate.trim());
+    const q = toUnits(typedValue(l.quantity, PRICE_DECIMALS));
+    const r = toUnits(typedValue(l.rate, priceReading(form.priceMarks)));
     if (q === null || r === null) continue;
     sum += (q * r) / 10n ** 12n;
   }
@@ -468,7 +485,8 @@ export function invoiceBody(
   form: InvoiceForm,
   side: InvoiceSide,
   draftedBy: string,
-  idempotencyKey: string
+  idempotencyKey: string,
+  decimals: number
 ): Record<string, unknown> {
   return {
     draftedBy,
@@ -477,8 +495,8 @@ export function invoiceBody(
     date: form.date,
     items: form.items.filter(used).map((l) => ({
       item: l.item.trim(),
-      quantity: l.quantity.trim(),
-      rate: l.rate.trim(),
+      quantity: typedValue(l.quantity, PRICE_DECIMALS),
+      rate: typedValue(l.rate, priceReading(form.priceMarks)),
       tax: l.tax.trim() || null,
       ...(l.description.trim() ? { description: l.description.trim() } : {}),
       ...lineDimensions(l),
@@ -504,6 +522,7 @@ export function invoiceBody(
     ...(side === 'purchase' && form.invoiceNumber?.trim()
       ? { invoiceNumber: form.invoiceNumber.trim() }
       : {}),
+    ...discountBody(form.discount, decimals),
   };
 }
 

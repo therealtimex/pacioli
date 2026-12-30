@@ -211,12 +211,16 @@ function takenBy(
   return out;
 }
 
-/** What the note would move, by row; null if it can't be posted as it is. */
+/**
+ * What the note would move, by row; null if it can't be posted as it is. Not its
+ * rounding (noteCents.ts): that is no difference between two prices, and nothing
+ * to ask about.
+ */
 async function movedBy(note: Invoice): Promise<Map<number, number> | null> {
   try {
     const out = new Map<number, number>();
-    for (const { index, amount } of await noteSwaps(note))
-      out.set(index, (out.get(index) ?? 0) + amount.float);
+    for (const { index, amount, cents } of await noteSwaps(note))
+      if (!cents) out.set(index, (out.get(index) ?? 0) + amount.float);
     return out;
   } catch (error) {
     if (error instanceof ValidationError) return null;

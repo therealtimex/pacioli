@@ -47,7 +47,7 @@ import DocumentContent from './DocumentContent.vue';
 import WholeText from './WholeText.vue';
 
 const props = defineProps<{
-  schemaName: 'JournalEntry' | 'SalesInvoice' | 'PurchaseInvoice';
+  schemaName: 'JournalEntry' | 'SalesInvoice' | 'PurchaseInvoice' | 'Payment';
   name: string;
   /** What it is, for the request's reason (the remark or the party). */
   summary: string;

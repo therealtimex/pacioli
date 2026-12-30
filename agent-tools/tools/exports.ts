@@ -56,6 +56,7 @@ const billInput = s.object({
   customsRate: s.optional(
     s.nullable(
       s.money({
+        bookRate: true,
         positive: true,
         description:
           "The customs-notified exchange rate on the bill (rupees per unit of the invoice's currency). Recorded, not used (the returns use the invoice's own rate). Omitted or null: none.",

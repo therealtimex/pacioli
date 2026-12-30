@@ -5133,8 +5133,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
         ],
       },
       me,
-      k
-    );
+      k, 2);
   const draft = async (k: string, amount: string) => {
     const out = await api.createDraft(
       APPROVER_TOKEN,
@@ -5386,8 +5385,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
       },
       'sales',
       me,
-      'ui11-inv-0001'
-    )
+      'ui11-inv-0001', 2)
   );
   const sinv = String((inv.draft as { name: string }).name);
   t.ok(/^SINV-/.test(sinv), `a sales invoice drafted in the UI: ${sinv}`);
@@ -9028,7 +9026,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     '15.30',
     'quantity × rate, exact (3 × 0.10 + 1.5 × 10)'
   );
-  const body = invoiceBody(form, 'sales', 'Lan', 'inv-key-0001') as {
+  const body = invoiceBody(form, 'sales', 'Lan', 'inv-key-0001', 2) as {
     items: { tax: string | null }[];
     receivableAccount?: string;
   };
@@ -9046,13 +9044,13 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
   t.deepEqual(
     [
       (
-        invoiceBody(form, 'sales', 'Lan', 'k-00000001') as Record<
+        invoiceBody(form, 'sales', 'Lan', 'k-00000001', 2) as Record<
           string,
           unknown
         >
       ).receivableAccount,
       (
-        invoiceBody(form, 'purchase', 'Lan', 'k-00000001') as Record<
+        invoiceBody(form, 'purchase', 'Lan', 'k-00000001', 2) as Record<
           string,
           unknown
         >
@@ -9071,7 +9069,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     "the core's field error lands on the page's own line"
   );
   t.deepEqual(
-    [quantityIssue('1.0000001'), quantityIssue('0.000'), quantityIssue('2')],
+    ['1.0000001', '0.000', '2'].map((q) => quantityIssue(q)?.key ?? null),
     ['draft.issue.quantity', 'draft.issue.quantity', null],
     "the core's quantity rule"
   );
@@ -14193,12 +14191,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   const cart = till.addToCart([], tea);
   till.addToCart(cart, tea);
   till.addToCart(cart, cake);
-  t.deepEqual(till.cartIssues(cart), [], 'the cart is fine');
+  t.deepEqual(till.cartIssues(cart, one.currency), [], 'the cart is fine');
   const cartSale = {
     customer: CUSTOMER,
     coupon: 'R33CAKE',
     redeemLoyaltyPoints: '5',
-    lines: till.cartBody(cart, one.canChangeRate),
+    lines: till.cartBody(cart, one.canChangeRate, one.currency),
   };
   const priced = (await api.till.price(APPROVER_TOKEN, S, cartSale)).priced;
   t.deepEqual(
@@ -14274,7 +14272,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     await api.till.price(APPROVER_TOKEN, S, {
       customer: CUSTOMER,
       redeemLoyaltyPoints: '3',
-      lines: till.cartBody(juiceCart, one.canChangeRate),
+      lines: till.cartBody(juiceCart, one.canChangeRate, one.currency),
     })
   ).priced;
   const nonZero = (x: string | undefined) => Number(x ?? 0) !== 0;
@@ -28511,7 +28509,7 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
       df.invoiceIssues(invForm),
       df.invoiceIssues(twinForm),
       (
-        df.invoiceBody(invForm, 'sales', 'Demo Owner', 'r81-k-0001')
+        df.invoiceBody(invForm, 'sales', 'Demo Owner', 'r81-k-0001', 2)
           .items as unknown[]
       ).map((i) => {
         const { costCenter, project } = i as Record<string, unknown>;
@@ -28534,8 +28532,7 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
             ],
           },
           'Demo Owner',
-          'r81-k-0002'
-        ).lines as Record<string, unknown>[]
+          'r81-k-0002', 2).lines as Record<string, unknown>[]
       ).map((l) => [l.costCenter ?? null, l.project ?? null]),
       df.serverIssues(
         {
@@ -39493,7 +39490,7 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
   till.addToCart(cart, item());
   t.equal(cart.length, 2, 'a line at a changed rate stays its own');
   t.deepEqual(
-    till.cartIssues([]).map((x) => x.key),
+    till.cartIssues([], 'VND').map((x) => x.key),
     ['till.issue.empty']
   );
   t.deepEqual(
@@ -39501,7 +39498,7 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
       .cartIssues([
         { item: item(), quantity: '0', rate: '1', discountPercent: '0' },
         { item: item(), quantity: '6', rate: '1', discountPercent: '101' },
-      ])
+      ], 'VND')
       .map((x) => `${x.line}:${x.key}`),
     ['0:till.issue.quantity', '1:till.issue.discount', '1:till.issue.stock'],
     'zero, a discount over 100 %, more than is available'
@@ -39512,7 +39509,8 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
         { item: item(), quantity: '2', rate: '25000', discountPercent: '0' },
         { item: item(), quantity: '1', rate: '20000', discountPercent: '10' },
       ],
-      true
+      true,
+      'VND'
     ),
     [
       { item: 'TEA', quantity: '2' },
@@ -39523,7 +39521,8 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
   t.deepEqual(
     till.cartBody(
       [{ item: item(), quantity: '1', rate: '1', discountPercent: '0' }],
-      false
+      false,
+      'VND'
     ),
     [{ item: 'TEA', quantity: '1' }],
     'a till that can’t change rates never sends one'

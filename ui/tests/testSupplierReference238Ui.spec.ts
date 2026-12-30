@@ -30,7 +30,7 @@ test('the form sends the bill number on a purchase only, when given, trimmed', (
   };
   t.equal(newInvoiceForm('2026-03-02').supplierReference, '', 'empty at first');
   const body = (f: typeof form, side: 'sales' | 'purchase') =>
-    invoiceBody(f, side, 'Lan', 'inv-key-0238') as Record<string, unknown>;
+    invoiceBody(f, side, 'Lan', 'inv-key-0238', 2) as Record<string, unknown>;
   t.equal(
     body({ ...form, supplierReference: '  INV-00457 ' }, 'purchase')
       .supplierReference,

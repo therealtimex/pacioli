@@ -789,8 +789,13 @@ test('nothing on a bill, a credit note or when the read fails', async (t) => {
     t.equal(await left(d.name), null, 'a failed read: none');
     const approval = await ask(d.name);
     t.ok(approval.id && !approval.vatCutLeft, 'and the approval still opens');
-    // The draft's, the request's, and the one for the mark of its notes.
-    t.equal(failed, 3, 'each time unread');
+    t.notOk(
+      approval.vatNotDeclared,
+      'nor the note on fuel, which reads it too'
+    );
+    // The draft's, the request's, and the one for the mark of its notes; the
+    // last two once more for the note on fuel (issue 462).
+    t.equal(failed, 5, 'each time unread');
   } finally {
     db.getAllRaw = own;
   }

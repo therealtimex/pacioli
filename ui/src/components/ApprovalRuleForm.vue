@@ -24,6 +24,7 @@ import type { RuleToSave } from '../lib/approvalRules';
 import { focusAfter } from '../lib/focusHeading';
 import { amt, decimalsFor } from '../lib/format';
 import { t } from '../lib/session';
+import { typedValue } from '../lib/typedNumber';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
@@ -49,11 +50,11 @@ const people = peopleChoices(props.mayBeNamed, form.approvers, props.nameOf);
 const decimals = decimalsFor(props.currency);
 const tried = ref(false);
 const issues = computed(() => (tried.value ? formIssues(form, decimals) : {}));
-const notes = computed(() => ruleNotes(ruleOf(form), props.hasTill));
+const notes = computed(() => ruleNotes(ruleOf(form, decimals), props.hasTill));
 /** "50,000,000 VND" as it is typed, so that a zero too many is seen. */
 const typed = computed(() =>
   !formIssues({ ...form, limit: 'above' }, decimals).above
-    ? `${amt(form.above.trim(), props.currency)} ${props.currency}`
+    ? `${amt(typedValue(form.above, decimals), props.currency)} ${props.currency}`
     : ''
 );
 const isAll = (action: 'submit' | 'cancel') =>
@@ -71,7 +72,7 @@ function done() {
     (k) => issues.value[k]
   );
   if (first) void focusAfter(FIRST[first]);
-  else emit('done', ruleOf(form));
+  else emit('done', ruleOf(form, decimals));
 }
 </script>
 
@@ -134,7 +135,7 @@ function done() {
         </div>
       </div>
       <FieldError v-if="issues.kinds" field="kinds">{{
-        t(issues.kinds)
+        t(issues.kinds.key)
       }}</FieldError>
     </fieldset>
 
@@ -166,7 +167,7 @@ function done() {
           typed || t('rules.form.aboveHelp')
         }}</HelpText>
         <FieldError v-if="issues.above" field="above">{{
-          t(issues.above, { decimals })
+          t(issues.above.key, issues.above.params)
         }}</FieldError>
         <!-- Issue 378: whose documents give the books' rate. -->
         <HelpText data-test="rule-foreign">{{
@@ -212,7 +213,7 @@ function done() {
         />
         <HelpText>{{ t('rules.form.daysHelp') }}</HelpText>
         <FieldError v-if="issues.days" field="days">{{
-          t(issues.days, { max: TOGETHER_MAX })
+          t(issues.days.key, { max: TOGETHER_MAX })
         }}</FieldError>
       </div>
       <label class="radio">
@@ -262,7 +263,7 @@ function done() {
         }}</router-link>
       </p>
       <FieldError v-if="issues.approvers" field="approvers">{{
-        t(issues.approvers)
+        t(issues.approvers.key)
       }}</FieldError>
     </fieldset>
 

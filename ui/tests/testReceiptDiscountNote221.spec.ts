@@ -452,6 +452,19 @@ test('issue 302: a discount on goods used, made into others, and sold', async (t
     }
 });
 
+test('a debit note in dollars: its rounding is on the cost of goods sold', async (t) => {
+  const note = { ...base, vat: true as const, kind: 'note' as const, rows: [] };
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const currency of ['USD', 'JPY']) {
+      const rounding = { amount: '-21.00', currency };
+      const words = await said({ ...note, rounding }, lang);
+      t.ok(/−21\sVND/.test(words), words);
+      t.equal(words.includes('JPY'), currency === 'JPY', 'no cent in yen');
+      t.notOk(/receiptDiscount\.|[{}]/.test(words), 'all its words');
+    }
+  t.notOk((await said(note)).includes('is rounding'), 'only then');
+});
+
 test('issue 337: a debit note for another line than the goods sent back', async (t) => {
   const note = { ...base, vat: true as const, kind: 'note' as const, rows: [] };
   const less = await said({ ...note, otherLine: '-20000.00' });

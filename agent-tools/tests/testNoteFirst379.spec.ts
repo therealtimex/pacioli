@@ -221,7 +221,7 @@ for (const kind of KINDS)
       if (kind === 'household') {
         // The VAT on the note is part of the goods' cost: it is entered again.
         const why = await cancel(c, name).catch((e: Error) => e.message);
-        t.match(why, new RegExp(`First cancel PurchaseInvoice ${its} `));
+        t.match(why, new RegExp(`first cancel PurchaseInvoice ${its} `));
         await (await doc(PI, its)).cancel();
         await cancel(c, name);
         const early = await refused(() => c.back(c.cheap, 1));

@@ -22,6 +22,7 @@ import {
   isFilesTrouble,
   isScheduled,
   lastRuns,
+  bodyAmounts,
   listTemplates,
   loadTemplate,
   lockDateOf,
@@ -35,7 +36,7 @@ import {
   templateView,
 } from '../recurring/recurring';
 import { nextAfter, Schedule } from '../recurring/schedule';
-import { InferShape, s, Spec, writeFields } from '../spec';
+import { InferShape, s, Spec, TypedAmount, writeFields } from '../spec';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 
 /** Issue 224: today in the company's zone, not the server's. */
@@ -52,6 +53,9 @@ class BodySpec implements Spec<Record<string, unknown>> {
       return undefined;
     }
     return value as Record<string, unknown>;
+  }
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    bodyAmounts(value, path, out);
   }
   schema() {
     return {

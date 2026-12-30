@@ -296,6 +296,8 @@ export interface SwapMark {
   gone?: SwapGone[];
   /** Of it, on goods sold: for a customer who brings them back. */
   sold?: SwapSold[];
+  /** Only the rounding of a note in another currency (noteCents.ts). */
+  cents?: true;
 }
 
 export interface SwapSold {

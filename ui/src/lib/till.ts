@@ -36,6 +36,7 @@ import {
   toUnits,
   unitsToString,
 } from './money';
+import { priceReading, typedValue } from './typedNumber';
 import { when } from './format';
 import { session, t } from './session';
 import type { Lapse } from './view';
@@ -1226,15 +1227,38 @@ export interface CartIssue {
 
 const POSITIVE = /^\d+(\.\d+)?$/;
 
+/** The line's price: the item's own as the server gave it, or one typed. */
+const rateOf = (l: CartLine, currency: string | null) =>
+  isOwnRate(l) ? l.item.rate : typedValue(l.rate, tillPrice(currency));
+export const isOwnRate = (l: CartLine) => l.rate.trim() === l.item.rate;
+/**
+ * One comma before three digits isn't read there: "1,250" in dollars is mostly
+ * 1250, and "909,091" in đồng can be a price before VAT with decimals.
+ */
+export const tillPrice = (currency: string | null) =>
+  priceReading({ '.': currencyDecimals(currency) ? 'decimal' : 'thousands' });
+/** Only what has a dot, a comma or a space is worth reading back there. */
+export const hasMark = (text: string) => /\d[.,\s]\d/.test(text);
+
+/**
+ * Money typed at the till, as a number; empty stays empty, and what can't be
+ * read stays no number, so that the payment says so.
+ */
+export const typedMoney = (text: string, currency?: string | null) =>
+  text.trim() && (typedValue(text, currencyDecimals(currency ?? null)) || '?');
+
 /** What the page can see is wrong before asking the server to price it. */
-export function cartIssues(cart: CartLine[]): CartIssue[] {
+export function cartIssues(
+  cart: CartLine[],
+  currency: string | null
+): CartIssue[] {
   const out: CartIssue[] = [];
   if (!cart.length)
     out.push({ line: null, field: 'cart', key: 'till.issue.empty' });
   cart.forEach((l, i) => {
     if (!POSITIVE.test(l.quantity.trim()) || isZero(l.quantity))
       out.push({ line: i, field: 'quantity', key: 'till.issue.quantity' });
-    if (!POSITIVE.test(l.rate.trim()))
+    if (!rateOf(l, currency))
       out.push({ line: i, field: 'rate', key: 'till.issue.rate' });
     const d = l.discountPercent.trim();
     if (!POSITIVE.test(d) || units(d) > units('100'))
@@ -1262,12 +1286,16 @@ export function cartIssues(cart: CartLine[]): CartIssue[] {
 }
 
 /** The lines as sent: the rate only where the till may change it. */
-export function cartBody(cart: CartLine[], canChangeRate: boolean) {
+export function cartBody(
+  cart: CartLine[],
+  canChangeRate: boolean,
+  currency: string | null
+) {
   return cart.map((l) => ({
     item: l.item.item,
     quantity: l.quantity.trim(),
-    ...(canChangeRate && l.rate.trim() !== l.item.rate
-      ? { rate: l.rate.trim() }
+    ...(canChangeRate && rateOf(l, currency) !== l.item.rate
+      ? { rate: rateOf(l, currency) }
       : {}),
     ...(isZero(l.discountPercent)
       ? {}
