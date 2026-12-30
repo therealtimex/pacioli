@@ -62,6 +62,8 @@ export default language({
     'app.busy':
       'Pacioli is working on a large batch. What you do here waits until it ends.',
     'app.unreachable': 'Cannot reach the Pacioli server. Is it running?',
+    'app.addressGate':
+      'The web address in front of Pacioli asks for its own password, so this request did not reach Pacioli. Copy anything you typed here first. Then reload this page and enter that address’s password. Your Pacioli sign-in has not changed.',
     'app.signedInAs': 'Signed in as {name}',
 
     // Issue 414: the owner's name and password.
@@ -560,6 +562,8 @@ export default language({
     'settings.log.action.own_key_end': 'Old key ended: {name}',
     'signin.signOutUntold':
       'This browser signed out, but Pacioli couldn’t be told: its sign-in still works at Pacioli until it ends by itself, after a day unused. Sign out again here; the owner can also end it in Users.',
+    'signin.signOutInFront':
+      'The web address in front of Pacioli asked for its own password, so the sign-out didn’t reach Pacioli. Keep this page open: open the address in a new tab and enter that address’s password there, then come back and press Sign out again.',
     'signin.signOutTold': 'Pacioli has ended this sign-in.',
     'signin.signOutAgain': 'Sign out again',
     'signin.title': 'Sign in',
@@ -11102,6 +11106,8 @@ export default language({
     'sources.pdf.fit': 'Fit width',
     'sources.pdf.loading': 'Opening the PDF…',
     'sources.pdf.failed': 'This PDF cannot be read.',
+    'sources.pdf.notStarted':
+      'This PDF can’t be shown here. Save it to open it on this device.',
     'sources.pdf.unreadable':
       'This PDF cannot be shown: it may be damaged. Save it to open it elsewhere.',
     // r20: fixed assets (#37) and prepaid and deferred schedules (#38).

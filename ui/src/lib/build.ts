@@ -15,6 +15,7 @@
  * pages) adds its own stylesheet, which is the same build, not a new one.
  */
 import { reactive } from 'vue';
+import { fromAddressInFront, PAGE_CREDENTIALS } from './api';
 
 export const build = reactive({ newer: false });
 
@@ -108,8 +109,17 @@ export async function checkBuild(force = false): Promise<boolean> {
   running = true;
   last = now;
   try {
-    const res = await fetch('./', { cache: 'no-store' });
-    if (res.ok && isNewerBuild(rememberBuild(), buildAssets(await res.text())))
+    const res = await fetch('./', {
+      cache: 'no-store',
+      credentials: PAGE_CREDENTIALS,
+    });
+    // A page of the web address in front of Pacioli (its sign-in) is no
+    // newer build: only Pacioli's own index.html is compared.
+    if (
+      res.ok &&
+      !fromAddressInFront(res, {}) &&
+      isNewerBuild(rememberBuild(), buildAssets(await res.text()))
+    )
       build.newer = true;
   } catch {
     /* the server is restarting or unreachable: ask again later */

@@ -5,7 +5,10 @@
  *   - with `keepalive`, so that closing the tab right after doesn't lose it;
  *   - tried again after 0.5, 1 and 2 seconds when Pacioli didn't answer,
  *     answered with a fault of its own (5xx) or asked to wait (429);
- *   - a 401 counts as done: that key had ended already.
+ *   - a 401 of Pacioli's counts as done: that key had ended already. One of
+ *     the web address in front of Pacioli (its own password ran out) does
+ *     not: Pacioli wasn't told, and the page says what to do (`inFront`).
+ *     Kept in this page's memory, so the words say to keep the page open.
  * When it can't be told, or after 10 seconds without an answer, the sign-in
  * page says so and offers it again (`untold`, components/SignOutUntold.vue);
  * a request without an answer goes on meanwhile, for during a large batch
@@ -20,7 +23,7 @@
  * or the page is closed.
  */
 import { ref, watch } from 'vue';
-import { ApiError } from './apiError';
+import { ADDRESS_GATE, ApiError } from './apiError';
 import { isPasswordSignIn, session, signOut } from './session';
 import { api } from './useApi';
 
@@ -35,7 +38,7 @@ export const SIGN_OUT_LATE = { ms: 10_000 };
  * A sign-out the server wasn't told of: what the sign-in page offers again;
  * `trying` while "Sign out again" waits for its answer.
  */
-export const untold = ref<{ trying: boolean } | null>(null);
+export const untold = ref<{ trying: boolean; inFront?: boolean } | null>(null);
 /**
  * Product/UX's S2: after "Sign out again" took, the page says that Pacioli
  * ended it, instead of only taking the warning away.
@@ -47,6 +50,8 @@ interface Kept {
   key: string;
   /** Not told, or no answer yet after SIGN_OUT_LATE: the page says it. */
   said: boolean;
+  /** The last try was answered by the web address in front of Pacioli. */
+  inFront?: boolean;
 }
 /** Each sign-out not told yet, by its key. */
 const kept = new Map<string, Kept>();
@@ -66,14 +71,20 @@ watch(
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** True once the server has it (or had ended that key itself). */
-async function told(tell: Tell, key: string): Promise<boolean> {
+/**
+ * True once the server has it (or had ended that key itself); 'inFront' when
+ * the web address in front of Pacioli answered in its place.
+ */
+async function told(tell: Tell, key: string): Promise<boolean | 'inFront'> {
   for (let i = 0; ; i++) {
     try {
       await tell(key);
       return true;
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
+      // The address in front answered: Pacioli wasn't told.
+      if (err instanceof ApiError && err.code === ADDRESS_GATE)
+        return 'inFront';
       if (status === 401) return true;
       // Another refusal won't change by asking again.
       const again = status === 0 || status === 429 || status >= 500;
@@ -88,7 +99,13 @@ const anySaid = () => [...kept.values()].some((k) => k.said);
 function show(): void {
   // Nothing said is left: not busy any more either (339177b3's A).
   if (!anySaid()) tryingAgain = false;
-  untold.value = anySaid() ? { trying: tryingAgain } : null;
+  const said = [...kept.values()].filter((k) => k.said);
+  const inFront = said.some((k) => k.inFront === true);
+  untold.value = said.length
+    ? inFront
+      ? { trying: tryingAgain, inFront }
+      : { trying: tryingAgain }
+    : null;
 }
 
 /** Told at last: if it was said, and none said is left, the page says so. */
@@ -100,10 +117,11 @@ function toldNow(k: Kept): void {
 }
 
 /** What one try (and its own tries again) came to, if it is still the one. */
-function settled(k: Kept, done: boolean): void {
+function settled(k: Kept, done: boolean | 'inFront'): void {
   if (kept.get(k.key) !== k) return;
-  if (done) return toldNow(k);
+  if (done === true) return toldNow(k);
   k.said = true;
+  k.inFront = done === 'inFront';
   show();
 }
 
@@ -139,7 +157,9 @@ export async function signOutAgain(): Promise<void> {
   await Promise.all(
     all.map(async (k) => {
       // Not told again: still said, whatever the first try does later.
-      if (await told(k.tell, k.key)) toldNow(k);
+      const done = await told(k.tell, k.key);
+      if (done === true) toldNow(k);
+      else k.inFront = done === 'inFront';
     })
   );
   clearTimeout(busy);

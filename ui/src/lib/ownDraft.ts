@@ -9,6 +9,7 @@
  * the core will do, and puts the core's refusals into words.
  */
 import type { ApiError, BatchStop } from './api';
+import { ADDRESS_GATE } from './apiError';
 import { documentTypeName } from './docTypes';
 import { tillSectionOf } from './till';
 import { credentialRefusalKey, nameMismatchParams } from './credentials';
@@ -252,6 +253,8 @@ export function refusalText(
    */
   opts: { sentence?: boolean } = {}
 ): string {
+  // The web address in front of Pacioli answered, not Pacioli: its words.
+  if (err.code === ADDRESS_GATE) return t('app.addressGate');
   const plain = opts.sentence && err.code === 'BUSINESS_RULE_VIOLATION';
   const closing = closingStaleWords(err, t);
   if (closing) return closing;

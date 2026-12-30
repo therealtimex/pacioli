@@ -45,7 +45,7 @@ import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { ChangedAtClosing } from '../lib/booksCheck';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ownRefusal } from '../lib/api';
 import {
   checkItems,
   correctedLater,
@@ -500,7 +500,7 @@ async function send() {
       return void focusAfter('#close-books-refused');
     }
     sendError.value =
-      err instanceof ApiError && !isTokenRefusal(err)
+      ownRefusal(err)
         ? refusalText(err, 'close.refused', t)
         : handleError(err);
     await nextTick();

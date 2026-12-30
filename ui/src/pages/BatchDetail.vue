@@ -62,7 +62,8 @@ import {
   isCashierWho,
   requesterText,
 } from '../lib/cashierNames';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
+import { ADDRESS_GATE } from '../lib/apiError';
 import {
   askedAgainWords,
   batchAgainVia,
@@ -490,10 +491,12 @@ async function faReread(): Promise<boolean> {
     Batch,
     'fixedAssetWarningsIn' | 'fixedAssetWarningsUnavailableIn' | 'items'
   >;
+  let gate = false;
   const fresh: Fresh = await api
     .getBatchItems(token(), props.id)
     .then((r) => r.batch)
-    .catch(() => {
+    .catch((err: unknown) => {
+      gate = err instanceof ApiError && err.code === ADDRESS_GATE;
       // Not read: every unposted journal entry couldn't be checked.
       const names = (shown.items ?? [])
         .filter((i) => i.schemaName === 'JournalEntry' && !i.posted && !i.postedElsewhere)
@@ -515,6 +518,12 @@ async function faReread(): Promise<boolean> {
         ),
       };
     });
+  // The web address in front answered, not Pacioli: nothing was checked or
+  // sent, and the notes stay as they were read; its words say what to do.
+  if (gate) {
+    faStatus.value = t('app.addressGate');
+    return false;
+  }
   const kind = changeKind(
     batchWarningIdentity(shown.items, shown),
     batchWarningIdentity(fresh.items, fresh)
@@ -757,7 +766,7 @@ async function postOwn() {
     document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
   } catch (err) {
     postError.value =
-      err instanceof ApiError && !isTokenRefusal(err)
+      ownRefusal(err)
         ? refusalText(err, 'own.failed', t)
         : handleError(err);
     // Issue 359: read again, it offers no Post any more.

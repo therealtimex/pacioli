@@ -24,13 +24,32 @@ export class ApiError extends Error {
 }
 
 /**
+ * The web address in front of Pacioli answered, not Pacioli: it asks for its
+ * own password (a cookie it gave ran out, or was never given). Nothing reached
+ * Pacioli. Whoever is signed in stays so, and what they typed stays.
+ */
+export const ADDRESS_GATE = 'ADDRESS_GATE';
+
+/**
  * The token itself was refused (sign in again): 401, or the approver
  * surface's 403 for agent credentials (FORBIDDEN with no field). A 403 that
  * names a field or another code is a refusal of the action (#11:
  * SELF_APPROVAL_REFUSED, SECOND_APPROVER_REQUIRED, FORBIDDEN for an agent's
  * request, APPROVAL_INVALID): the person stays signed in and is told why.
  */
+/**
+ * Pacioli's own refusal, to be said in its words: neither a refused key
+ * (handleError signs out) nor the web address in front of Pacioli (handleError
+ * says its words). Else handleError.
+ */
+export function ownRefusal(err: unknown): err is ApiError {
+  return (
+    err instanceof ApiError && err.code !== ADDRESS_GATE && !isTokenRefusal(err)
+  );
+}
+
 export function isTokenRefusal(err: ApiError): boolean {
+  if (err.code === ADDRESS_GATE) return false;
   if (err.status === 401) return true;
   if (err.status !== 403 || err.code !== 'FORBIDDEN') return false;
   const d = err.details as { field?: unknown } | null;

@@ -2,8 +2,9 @@
 <!--
   #36: the PDF viewer's frame (pdf-frame.js). Loaded in
   <iframe sandbox="allow-scripts"> (no allow-same-origin: an opaque origin)
-  with its own CSP (server/routes/ui.ts): no connect-src, so it makes no
-  request beyond its own scripts and pdf.js.
+  with its own CSP (server/pdfFrame.ts), which writes the script and the
+  style below into this page: no connect-src, and no request at all. pdf.js
+  comes from the app's page, checked here against its sha256.
 -->
 <html lang="en">
   <head>

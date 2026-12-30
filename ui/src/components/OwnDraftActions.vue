@@ -20,7 +20,7 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ownRefusal } from '../lib/api';
 import { refusalText, requestReason } from '../lib/ownDraft';
 import { signedSources, sizeParts, typeName } from '../lib/sources';
 import { num } from '../lib/format';
@@ -119,7 +119,7 @@ const blockers = computed(() =>
 );
 
 function explain(err: unknown, fallback: string): string {
-  return err instanceof ApiError && !isTokenRefusal(err)
+  return ownRefusal(err)
     ? refusalText(err, fallback, t)
     : handleError(err);
 }

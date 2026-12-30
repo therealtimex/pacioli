@@ -1,5 +1,6 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal, patientFetch } from './api';
+import { ADDRESS_GATE } from './apiError';
 import type { Api } from './api';
 import { askingRefusal } from './asking';
 import { markFor } from './booksMark';
@@ -46,6 +47,9 @@ function endSession(why: string) {
 /** Message for an error; a refused token (isTokenRefusal) signs out and returns to sign-in. */
 export function handleError(err: unknown): string {
   if (err instanceof ApiError) {
+    // The web address in front of Pacioli, not Pacioli: nobody is signed out
+    // and the page stays as it is, with what was typed.
+    if (err.code === ADDRESS_GATE) return t('app.addressGate');
     // Issue 414: a wrong name or password is no refused key: nobody was
     // signed in with it, so nothing is said of one.
     if (err.code === 'SIGN_IN_REFUSED') return t('signin.password.refused');

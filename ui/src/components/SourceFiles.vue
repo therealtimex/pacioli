@@ -34,7 +34,7 @@
  * On an approval, a signed file that is missing is called out (warn).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { ApiError, isTokenRefusal } from '../lib/api';
+import { ApiError, ownRefusal } from '../lib/api';
 import { saveKey } from '../lib/draftForm';
 import { downloadBytes } from '../lib/download';
 import {
@@ -217,7 +217,7 @@ async function open(f: SourceFile) {
         : {
             sha: f.sha256,
             text:
-              err instanceof ApiError && !isTokenRefusal(err)
+              ownRefusal(err)
                 ? t('sources.failed', { message: `${err.code}: ${err.message}` })
                 : handleError(err),
             warn: false,
@@ -267,7 +267,7 @@ const body = () => ({
   name: props.name,
 });
 function refusedText(err: unknown): string {
-  if (err instanceof ApiError && !isTokenRefusal(err)) {
+  if (ownRefusal(err)) {
     const k = ownFileRefusal(err.details);
     // Issue 231 part 3: on a posted record, the record names the file.
     if (k === 'ownFiles.refused.notSame' && postedPutBack.value)
