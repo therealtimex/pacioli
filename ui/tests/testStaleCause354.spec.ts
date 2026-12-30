@@ -13,6 +13,7 @@ import {
   batchApproveBlockers,
   batchRow,
   cantPostWarning,
+  cantPostBill,
   cantPostWhy,
   foreignLinesState,
   staleCauseKey,
@@ -56,7 +57,9 @@ test('253: a bill’s discount and its goods receipt, in each language', async (
       facts: { why, receipt: 'PREC-1001', item: 'Trà xanh', currency },
     };
     for (const lang of LANGS) {
-      const words = cantPostWhy(item, lang)!;
+      const parts = cantPostBill(item, lang)!;
+      const words = parts.join(' ');
+      t.equal(parts.length, why === 'severalPricesPart' ? 4 : 3);
       for (const x of ['PREC-1001', 'Trà xanh'])
         t.ok(words.includes(x), `${lang}, ${why}: ${x}`);
       t.equal(words.includes('USD'), why === 'severalPricesCurrency');
@@ -70,7 +73,21 @@ test('253: a bill’s discount and its goods receipt, in each language', async (
       record: { status: 'pending' },
       items: [item],
     });
-    t.ok(page.includes(cantPostWhy(item, 'en')!), 'on the page');
+    const at = [
+      page.indexOf(translate('en', 'cantPost.invoice.pendingSingle')),
+      ...cantPostBill(item, 'en')!.map((p) => page.indexOf(p)),
+    ];
+    t.ok(at[0] > 0, 'what to do now');
+    t.deepEqual(
+      at,
+      [...at].sort((a, b) => a - b),
+      'comes first, then the reason in its order'
+    );
+    t.equal(
+      page.lastIndexOf(translate('en', 'cantPost.invoice.pendingSingle')),
+      at[0],
+      'and once'
+    );
     t.notOk(page.includes('SERVER WORDS'));
   }
 });

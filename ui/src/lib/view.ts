@@ -2586,10 +2586,25 @@ const ENTRY_WHY = [
   'noLossAccount',
 ];
 /** Issue 253: `why` of a supplier's bill with a discount, and its words. */
-const BILL_WHY: Record<string, string> = {
-  severalPricesPart: 'part',
-  severalPricesCurrency: 'currency',
+const BILL_WHY: Record<string, string[]> = {
+  severalPricesPart: ['part.why', 'part.whole', 'part.steps', 'together'],
+  severalPricesCurrency: ['currency.why', 'currency.steps', 'together'],
 };
+/**
+ * Issue 253 (Product/UX): the same in short paragraphs, for a phone: why, what
+ * to do in which case, and what to compare. Null for another reason.
+ */
+export function cantPostBill(
+  { facts }: Pick<CantPost, 'facts'>,
+  lang: Lang
+): string[] | null {
+  const keys = facts && BILL_WHY[facts.why];
+  if (!keys) return null;
+  const { receipt = '', item = '', currency = '' } = facts;
+  return keys.map((key) =>
+    translate(lang, `cantPost.billWhy.${key}`, { receipt, item, currency })
+  );
+}
 /**
  * Issue 354 (Product/UX): why an entry in another currency can't post now, in
  * the reader's language; null for a reason that has only the server's words.
@@ -2598,17 +2613,6 @@ export function cantPostWhy(
   { facts }: Pick<CantPost, 'facts'>,
   lang: Lang
 ): string | null {
-  const bill = facts && BILL_WHY[facts.why];
-  if (bill)
-    return [bill, 'together']
-      .map((key) =>
-        translate(lang, `cantPost.billWhy.${key}`, {
-          receipt: facts.receipt ?? '',
-          item: facts.item ?? '',
-          currency: facts.currency ?? '',
-        })
-      )
-      .join(' ');
   if (!facts || !ENTRY_WHY.includes(facts.why)) return null;
   if (facts.why === 'laterEntries') return laterEntriesWhy(facts, lang);
   const { why, account = '', currency = '' } = facts;

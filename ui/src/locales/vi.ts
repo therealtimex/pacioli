@@ -15254,10 +15254,16 @@ export default language({
     'cantPost.entryWhy.noLossAccount':
       'bút toán có lỗ tỷ giá, nhưng công ty chưa có tài khoản để ghi khoản này. Hãy đề nghị agent chọn tài khoản trong thiết lập kế toán.',
     // Issue 253 (finance-architect): a supplier's bill with a discount.
-    'cantPost.billWhy.part':
-      'Hóa đơn này chỉ cho một phần của {receipt}, và phiếu nhập kho đó có {item} với nhiều mức giá. Nếu có chiết khấu, giá vốn có thể sai khi sau này trả lại một phần hàng. Hóa đơn của nhà cung cấp có phải cho toàn bộ {receipt} không? Nếu phải, hãy nhập hóa đơn cho toàn bộ. Nếu không, và chưa có hàng nào của phiếu này được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, rồi nhập hóa đơn có chiết khấu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
-    'cantPost.billWhy.currency':
-      'Hóa đơn này có chiết khấu và bằng {currency}, còn {receipt} có {item} với nhiều mức giá. Giá vốn có thể sai khi sau này trả lại một phần hàng. Nếu chưa có hàng nào của {receipt} được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, và nhập một hóa đơn cho mỗi phiếu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
+    'cantPost.billWhy.part.why':
+      'Hóa đơn này chỉ cho một phần của {receipt}, và phiếu nhập kho đó có {item} với nhiều mức giá. Nếu có chiết khấu, giá vốn có thể sai khi sau này trả lại một phần hàng.',
+    'cantPost.billWhy.part.whole':
+      'Hóa đơn của nhà cung cấp có phải cho toàn bộ {receipt} không? Nếu phải, hãy nhập hóa đơn cho toàn bộ.',
+    'cantPost.billWhy.part.steps':
+      'Nếu không, và chưa có hàng nào của phiếu này được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, rồi nhập hóa đơn có chiết khấu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
+    'cantPost.billWhy.currency.why':
+      'Hóa đơn này có chiết khấu và bằng {currency}, còn {receipt} có {item} với nhiều mức giá. Giá vốn có thể sai khi sau này trả lại một phần hàng.',
+    'cantPost.billWhy.currency.steps':
+      'Nếu chưa có hàng nào của {receipt} được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, và nhập một hóa đơn cho mỗi phiếu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
     'cantPost.billWhy.together':
       'Một hóa đơn của nhà cung cấp đã được nhập thành nhiều hóa đơn? Trước khi duyệt, hãy đối chiếu tổng của chúng với hóa đơn đó: hàng hóa, chiết khấu, thuế GTGT và tổng tiền. Thuế GTGT có thể lệch 1 đồng hoặc một cent do làm tròn.',
     'cantPost.entry.pendingSingle':

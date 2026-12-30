@@ -16227,10 +16227,16 @@ export default language({
     'cantPost.entryWhy.noLossAccount':
       'zapis ma ujemną różnicę kursową, a firma nie ma na nią konta. Poproś agenta o ustawienie go w ustawieniach księgowych.',
     // Issue 253 (finance-architect): a supplier's bill with a discount.
-    'cantPost.billWhy.part':
-      'Ta faktura obejmuje tylko część {receipt}, a to przyjęcie ma {item} w kilku cenach. Przy rabacie koszt towaru mógłby być błędny, gdy część później wróci. Czy faktura dostawcy obejmuje całe {receipt}? Wtedy zafakturuj całość. Jeśli nie, a nic z niego nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny, a potem faktury z rabatem. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
-    'cantPost.billWhy.currency':
-      'Ta faktura ma rabat i jest w walucie {currency}, a {receipt} ma {item} w kilku cenach. Koszt towaru mógłby być błędny, gdy część później wróci. Jeśli nic z {receipt} nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny i osobnej faktury do każdego. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
+    'cantPost.billWhy.part.why':
+      'Ta faktura obejmuje tylko część {receipt}, a to przyjęcie ma {item} w kilku cenach. Przy rabacie koszt towaru mógłby być błędny, gdy część później wróci.',
+    'cantPost.billWhy.part.whole':
+      'Czy faktura dostawcy obejmuje całe {receipt}? Wtedy zafakturuj całość.',
+    'cantPost.billWhy.part.steps':
+      'Jeśli nie, a nic z niego nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny, a potem faktury z rabatem. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
+    'cantPost.billWhy.currency.why':
+      'Ta faktura ma rabat i jest w walucie {currency}, a {receipt} ma {item} w kilku cenach. Koszt towaru mógłby być błędny, gdy część później wróci.',
+    'cantPost.billWhy.currency.steps':
+      'Jeśli nic z {receipt} nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny i osobnej faktury do każdego. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
     'cantPost.billWhy.together':
       'Czy z jednej faktury dostawcy powstało kilka faktur? Zanim je zatwierdzisz, porównaj je razem z tą fakturą: towar, rabat, VAT i sumę. VAT może się różnić o 1 đồng lub jeden cent: to zaokrąglenie.',
     'cantPost.entry.pendingSingle':
