@@ -7599,9 +7599,9 @@ export default language({
       'Ở quốc gia này, hóa đơn của nhà cung cấp không nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
     'draft.discount.issue.empty': 'Hãy nhập chiết khấu, hoặc bỏ đi.',
     'draft.discount.issue.percent':
-      'Hãy nhập phần trăm lớn hơn 0 và nhỏ hơn 100, tối đa 4 chữ số thập phân.',
+      'Hãy nhập phần trăm lớn hơn 0 và nhỏ hơn 100, tối đa 4 chữ số thập phân, ví dụ 7.5.',
     'draft.discount.issue.amount':
-      'Hãy nhập số tiền lớn hơn 0, chỉ gồm chữ số.',
+      'Hãy nhập số tiền lớn hơn 0, chỉ gồm chữ số, ví dụ 1500000 hoặc 12.50.',
     'draft.discount.issue.tooLarge':
       'Chiết khấu phải nhỏ hơn tiền các dòng chưa thuế, {amount}.',
     'draft.terms': 'Điều khoản (không bắt buộc)',
@@ -15265,7 +15265,7 @@ export default language({
     'cantPost.billWhy.currency.steps':
       'Nếu chưa có hàng nào của {receipt} được bán, sử dụng, trả lại hoặc nhập hóa đơn, hãy bảo agent của bạn thay bằng một phiếu nhập kho cho mỗi mức giá, và nhập một hóa đơn cho mỗi phiếu. Các trường hợp khác, hãy hỏi kế toán trước khi nhập hóa đơn này. Đừng nhập giá sau chiết khấu để thay thế.',
     'cantPost.billWhy.together':
-      'Một hóa đơn của nhà cung cấp đã được nhập thành nhiều hóa đơn? Trước khi duyệt, hãy đối chiếu tổng của chúng với hóa đơn đó: hàng hóa, chiết khấu, thuế GTGT và tổng tiền. Thuế GTGT có thể lệch 1 đồng hoặc một cent do làm tròn.',
+      'Một hóa đơn của nhà cung cấp đã được nhập thành nhiều hóa đơn? Trước khi duyệt, hãy đối chiếu tổng của chúng với hóa đơn đó: hàng hóa, chiết khấu, thuế GTGT và tổng tiền. Với mỗi hóa đơn thêm, chiết khấu và thuế GTGT mỗi khoản có thể lệch 1 đồng hoặc một cent, nên tổng tiền có thể lệch 2: đó là do làm tròn.',
     'cantPost.entry.pendingSingle':
       'Hãy đề nghị agent xử lý theo lý do nêu trên, hoặc từ chối. Nếu sau đó bút toán hoặc số tiền thay đổi, agent sẽ yêu cầu bạn duyệt lại.',
     'cantPost.entry.pendingBatch':

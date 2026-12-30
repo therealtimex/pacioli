@@ -53,7 +53,7 @@ const SOLD =
   'If some of them are already sold, the owner asks the accountant first';
 
 const COMPARE =
-  "Give all of them the supplier's invoice number (partOfInvoice: true from the second on). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. 1 đồng, or one cent in another currency, in the VAT is rounding: tell the Human. If more differs, don't ask for the approval";
+  "Give all of them the supplier's invoice number (partOfInvoice: true from the second on). Then compare all of them together with the supplier's invoice: goods, discount, VAT and total. The discount and the VAT can each differ by 1 đồng, or one cent in another currency, for each further bill, and so the total by 2: that is rounding, tell the Human. If more differs, don't ask for the approval";
 const GONE = 'has been sold, used, sent back or billed';
 const ASK = 'ask the accountant before you enter the bill';
 const NOT_AFTER =

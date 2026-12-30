@@ -8182,8 +8182,8 @@ export default language({
       'W tym kraju faktura dostawcy nie może tu mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
     'draft.discount.issue.empty': 'Podaj rabat albo go usuń.',
     'draft.discount.issue.percent':
-      'Podaj procent powyżej 0 i poniżej 100, z najwyżej 4 miejscami po przecinku.',
-    'draft.discount.issue.amount': 'Podaj kwotę powyżej 0, samymi cyframi.',
+      'Podaj procent powyżej 0 i poniżej 100, z najwyżej 4 miejscami po przecinku, na przykład 7.5.',
+    'draft.discount.issue.amount': 'Podaj kwotę powyżej 0, samymi cyframi, na przykład 1500000 lub 12.50.',
     'draft.discount.issue.tooLarge':
       'Rabat musi być mniejszy niż pozycje przed podatkiem, {amount}.',
     'draft.terms': 'Warunki (opcjonalnie)',
@@ -16238,7 +16238,7 @@ export default language({
     'cantPost.billWhy.currency.steps':
       'Jeśli nic z {receipt} nie zostało jeszcze sprzedane, zużyte, zwrócone ani zafakturowane, zleć agentowi wprowadzenie zamiast niego osobnego przyjęcia dla każdej ceny i osobnej faktury do każdego. W innym przypadku zapytaj księgowego, zanim wprowadzisz tę fakturę. Nie wpisuj zamiast tego ceny po rabacie.',
     'cantPost.billWhy.together':
-      'Czy z jednej faktury dostawcy powstało kilka faktur? Zanim je zatwierdzisz, porównaj je razem z tą fakturą: towar, rabat, VAT i sumę. VAT może się różnić o 1 đồng lub jeden cent: to zaokrąglenie.',
+      'Czy z jednej faktury dostawcy powstało kilka faktur? Zanim je zatwierdzisz, porównaj je razem z tą fakturą: towar, rabat, VAT i sumę. Rabat i VAT mogą się różnić po 1 đồng lub jednym cencie na każdą kolejną fakturę, a suma o 2: to zaokrąglenie.',
     'cantPost.entry.pendingSingle':
       'Poproś agenta o poprawienie tego zgodnie z podanym powodem albo odrzuć wniosek. Jeśli zapis lub jego kwoty się zmienią, agent poprosi Cię ponownie.',
     'cantPost.entry.pendingBatch':

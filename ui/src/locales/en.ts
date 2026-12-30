@@ -7768,9 +7768,9 @@ export default language({
       'A supplier’s bill can’t take a discount here in this country. Give each line its price after the discount.',
     'draft.discount.issue.empty': 'Give the discount, or remove it.',
     'draft.discount.issue.percent':
-      'Give a percentage above 0 and below 100, with at most 4 decimals.',
+      'Give a percentage above 0 and below 100, with at most 4 decimals, for example 7.5.',
     'draft.discount.issue.amount':
-      'Give an amount above 0, in digits only.',
+      'Give an amount above 0, in digits only, for example 1500000 or 12.50.',
     'draft.discount.issue.tooLarge':
       'The discount must be less than the lines before tax, {amount}.',
     'draft.terms': 'Terms (optional)',
@@ -15546,7 +15546,7 @@ export default language({
     'cantPost.billWhy.currency.steps':
       'If nothing of {receipt} has been sold, used, sent back or billed yet, have your agent enter a goods receipt for each price instead, and a bill for each. Otherwise ask your accountant before you enter this bill. Don’t enter the price after the discount instead.',
     'cantPost.billWhy.together':
-      'Has the supplier’s one invoice become several bills? Before you approve them, compare them together with that invoice: goods, discount, VAT and total. The VAT can differ by 1 đồng or one cent: that is rounding.',
+      'Has the supplier’s one invoice become several bills? Before you approve them, compare them together with that invoice: goods, discount, VAT and total. The discount and the VAT can each differ by 1 đồng, or one cent, for each further bill, and so the total by 2: that is rounding.',
     'cantPost.entry.pendingSingle':
       'Ask your agent to put it right as the reason says, or reject it. If the entry or its amounts change then, your agent asks you again.',
     'cantPost.entry.pendingBatch':
