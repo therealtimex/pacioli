@@ -9764,11 +9764,11 @@ export default language({
     'close.eachLine.goods':
       '{item}, đã gõ {typed}, ghi nhận {recorded}',
     'close.eachLine.compare':
-      'Trước khi mỗi dòng của lượt bán có ô riêng, quầy ghi nhận số lượng đã gõ cho mọi dòng của cùng một mặt hàng (issue 464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì khách trả lại hết hàng của cả hai dòng, hoặc ai đó đã chủ ý gõ một nửa, thì không phải làm gì.',
+      'Trước khi mỗi dòng của lượt bán có ô riêng, quầy ghi nhận số lượng đã gõ cho mọi dòng của cùng một mặt hàng. Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì khách trả lại hết hàng của cả hai dòng, hoặc ai đó đã chủ ý gõ một nửa, thì không phải làm gì.',
     'close.eachLine.next':
       'Đã ghi nhận quá nhiều? Vậy doanh thu và thuế của doanh thu đó đang thiếu phần hàng ghi thừa, còn tồn kho thì thừa. Nếu đã trả khách quá nhiều tiền, ngăn kéo tiền thiếu đúng số đó.',
     'close.eachLine.nextOpen':
-      'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
+      'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Khi đó ca đầu thiếu tiền và ca sau thừa tiền: cộng lại chỉ còn đúng số tiền đã trả thừa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
     'close.eachLine.nextPosted':
       'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã bán lại phần hàng thừa để sửa sổ, như issue 464 hướng dẫn? Hãy báo kế toán để không bị sửa hai lần.',
     'close.paidTwice.title':

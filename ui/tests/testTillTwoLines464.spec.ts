@@ -269,7 +269,11 @@ test('issue 464: 1 of the second line: only that comes back, at its own price, s
     [1, 2].map((n) => `Quantity of ${item} on line ${n} to return`),
     'each box names its line'
   );
+  await s.type(0, '2');
+  t.notOk(s.canSend(), 'more than its own line has can’t be sent');
+  await s.type(0, '');
   await s.type(1, '1');
+  t.ok(s.canSend(), 'what the line has can');
   await s.check();
   const lines = [{ item, line: 2, quantity: '1' }];
   t.deepEqual(

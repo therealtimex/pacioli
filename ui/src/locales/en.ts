@@ -9974,11 +9974,11 @@ export default language({
     'close.eachLine.goods':
       '{item}, {typed} typed and {recorded} recorded',
     'close.eachLine.compare':
-      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item (issue 464). How much did the customer really bring? If the recorded quantity is right, for example because all of both lines came back, or somebody typed half on purpose, there’s nothing to do.',
+      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item. How much did the customer really bring? If the recorded quantity is right, for example because all of both lines came back, or somebody typed half on purpose, there’s nothing to do.',
     'close.eachLine.next':
       'Was it too much? Then sales and the tax on them are too low by the extra goods, and the stock is too high. If too much money was paid out, the drawer was short by it.',
     'close.eachLine.nextOpen':
-      'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The session is approved already: post it, and do as for a posted one.',
+      'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The first session then shows too little cash and the next one too much: together that is only what was paid too much. The session is approved already: post it, and do as for a posted one.',
     'close.eachLine.nextPosted':
       'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already sell the extra goods again to correct it, as issue 464 says? Tell your accountant, so that it isn’t corrected twice.',
     'close.paidTwice.title':

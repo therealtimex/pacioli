@@ -8,7 +8,7 @@ import path from 'path';
 import test from 'tape';
 import { shop } from '../../agent-tools/tests/tillPrices325';
 import { session } from '../src/lib/session';
-import { mountPage, textOf } from './sfc';
+import { allNodes, mountPage, textOf } from './sfc';
 
 type Any = any;
 const c = shop(__filename);
@@ -53,11 +53,15 @@ const finish = async (at: string) => {
 const named = async (fromDate: string, toDate: string) =>
   (await c.tool('get_period_close_check', { fromDate, toDate }))
     .returnsSentForEachLine;
+let linked: string[] = [];
 const words = async (list: Any, lang = 'en') => {
   session.lang = lang as Any;
   const m = (await mountPage(NOTICE, {
     props: { list, currency: 'VND' },
   })) as Any;
+  linked = allNodes(m.byTest('sent-for-each-line')[0])
+    .map((n: Any) => String(n.props?.href ?? ''))
+    .filter(Boolean);
   const text = textOf(m.byTest('sent-for-each-line')[0])
     .replace(/\s+/g, ' ')
     .trim();
@@ -88,6 +92,22 @@ test('issue 464: returns sent for each line of an item, posted and not; not one 
     { item: cup, line: 1, quantity: 1 },
     { item: tea, line: 3, quantity: 1 },
   ]);
+  // Not one box for two lines: other quantities, a line named, or one line.
+  for (const lines of [
+    [
+      { item: cup, quantity: '1' },
+      { item: cup, quantity: '0.5' },
+    ],
+    [
+      { item: cup, line: 1, quantity: '1' },
+      { item: cup, line: 2, quantity: '1' },
+    ],
+    [{ item: tea, quantity: '1' }],
+  ])
+    await asOldPage(
+      await give(at, sale, [{ item: tea, line: 3, quantity: 1 }]),
+      lines
+    );
   t.equal(
     (await named(today, today)).returns[0].posted,
     false,
@@ -102,6 +122,10 @@ test('issue 464: returns sent for each line of an item, posted and not; not one 
     await words(await named(today, today)),
     /have the approver reject it.*don’t pay the customer again/,
     'and what to do once the drawer is counted'
+  );
+  t.ok(
+    linked.some((x) => x.endsWith(`/till/sessions/${at}`)),
+    `${at} is a link: ${linked.join(', ')}`
   );
   t.ok(await finish(at), 'the returns post');
   const list = await named(today, today);

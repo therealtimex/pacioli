@@ -367,6 +367,44 @@ test('serial numbers: all that are left come back, or none here', async (t) => {
   );
   await posts(session);
   t.deepEqual(await stock(PHONE, 'serialNumber'), before);
+
+  // One of them came back at the desk before: not once more.
+  const again = await sale([['', 3]], [['A1\nA2\nA3', 3]], PHONE);
+  const [out] = (await fyo.db.getAllRaw('Shipment', {
+    fields: ['name'],
+    filters: { backReference: again },
+  })) as Any[];
+  const note = await c.write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: again,
+    returnReason: 'Trả hàng',
+    date: c.today,
+    lines: [{ item: PHONE, quantity: 1 }],
+  });
+  await c.approved('SalesInvoice', note.name);
+  const desk = fyo.doc.getNewDoc('Shipment', {
+    party: CUSTOMER,
+    date: new Date(),
+    returnAgainst: out.name,
+    backReference: note.name,
+  }) as Any;
+  await desk.append('items', {
+    item: PHONE,
+    location: 'Kho Giá',
+    quantity: -1,
+    rate: fyo.pesa(60000),
+    serialNumber: 'A2',
+  });
+  await desk.sync();
+  await c.approved('Shipment', desk.name);
+  const last = await c.open();
+  t.deepEqual(
+    await goods(await back(last, again, [[1, 2]], PHONE), 'serialNumber'),
+    [['A1\nA3', -2]],
+    'only the two that are left'
+  );
+  await posts(last);
+  t.deepEqual(await stock(PHONE, 'serialNumber'), before);
   t.end();
 });
 

@@ -31,10 +31,11 @@ const lines = computed(() =>
       total: `${amt(r.total, props.currency)} ${props.currency}`,
       session: r.session,
     }),
-    documents: [r.name, r.returnAgainst].map((name) => ({
-      schemaName: 'SalesInvoice',
-      name,
-    })),
+    documents: [
+      { schemaName: 'SalesInvoice', name: r.name },
+      { schemaName: 'SalesInvoice', name: r.returnAgainst },
+      { schemaName: 'TillSession', name: r.session },
+    ],
   }))
 );
 </script>
