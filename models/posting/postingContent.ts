@@ -71,6 +71,8 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  * 16. (issue 407) a US sale to a customer exempt from sales tax: +
  *    `customerTaxExempt` and, when there is one, `exemptionCertificate`. Only
  *    when exempt, not shaped, as einvoice.
+ * 17. (issue 457) an invoice's line of goods kept in batches: + `batch`. Only
+ *    when set, not shaped, as einvoice: a line without one hashes as before.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -317,6 +319,10 @@ function invoiceContent(doc: Doc): PostingContent {
       pricingRule: pricingRuleOf(doc, row),
       // Pacioli (#47): the order line it bills, only when set.
       ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
+      // Issue 457: which batch of the goods, only when set. Goods that come
+      // back are entered by it, so one set, changed or taken off after
+      // approval must show.
+      ...(row.batch ? { batch: str(row.batch) } : {}),
       // Pacioli (#42): its cost centre and project, only when set.
       ...dimensionsOf(row),
       // #90 (core2 r169b; core-dev's ask a): its donor restriction, only
@@ -848,6 +854,51 @@ export function postingContentInShapeOf(
     });
   }
   return out;
+}
+
+const hasBatch = (row: PostingContent) => 'batch' in row;
+
+/**
+ * Issue 457: an invoice's content with each line's batch as `signed` has it,
+ * by position: what it would be had only the batches not moved since. Null
+ * when they are the same. Whether an approval covers a draft never goes by
+ * this; it is for words, and for documents that posted before batches were
+ * signed (postedContentAsSigned).
+ */
+export function withBatchesOf(
+  content: PostingContent,
+  signed: PostingContent
+): PostingContent | null {
+  if (!isInvoiceContent(content) || !isInvoiceContent(signed)) return null;
+  const was = signed.items as PostingContent[];
+  const now = content.items as PostingContent[];
+  if (
+    was.length !== now.length ||
+    now.every((row, i) => (row.batch ?? null) === (was[i].batch ?? null))
+  )
+    return null;
+  return {
+    ...content,
+    items: now.map((row, i) => {
+      const rest = { ...row };
+      delete rest.batch;
+      return hasBatch(was[i]) ? { ...rest, batch: was[i].batch } : rest;
+    }),
+  };
+}
+
+/**
+ * Issue 457: a POSTED invoice's content, to compare with the approval it
+ * posted under: without batches when that approval has none, as those from
+ * before v0.4.90 do. Its lines are fixed since; nothing posts by this.
+ */
+export function postedContentAsSigned(
+  content: PostingContent,
+  signed: PostingContent
+): PostingContent {
+  if (!isInvoiceContent(signed)) return content;
+  if ((signed.items as PostingContent[]).some(hasBatch)) return content;
+  return withBatchesOf(content, signed) ?? content;
 }
 
 /** Document types whose content has shapes (the posting documents). */

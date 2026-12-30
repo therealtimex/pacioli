@@ -2155,6 +2155,7 @@ export default language({
     'doc.col.foreign': 'Kwota w walucie',
     'doc.col.rate': 'Kurs',
     'doc.col.item': 'Pozycja',
+    'doc.line.batch': 'Partia: {batch}',
     'doc.col.quantity': 'Ilość',
     'doc.col.rate2': 'Cena',
     'doc.col.amount': 'Kwota',
@@ -13089,6 +13090,8 @@ export default language({
       'zwolnienie klienta z podatku od sprzedaży',
     'rejectedBefore.part.items':
       'pozycje',
+    'rejectedBefore.part.batches':
+      'partia towaru',
     'rejectedBefore.part.posting':
       'kwoty na kontach',
     'rejectedBefore.label.date':
@@ -13101,12 +13104,16 @@ export default language({
       'Klient zwolniony z podatku od sprzedaży',
     'rejectedBefore.label.items':
       'Pozycje',
+    'rejectedBefore.label.batches':
+      'Partia towaru',
     'rejectedBefore.label.posting':
       'Kwoty na kontach',
     'rejectedBefore.changed':
       'Zmieniono od tego czasu: {what}.',
     'rejectedBefore.dateNew':
       'Odrzucony wniosek nie podawał daty na fakturze, a ten podaje {date}.',
+    'rejectedBefore.batchesNew':
+      'Odrzucony wniosek nie pokazywał partii towaru, a ten pokazuje {batches}.',
     'rejectedBefore.changedNot':
       'Od tego czasu data, klient lub dostawca, pozycje i kwoty się nie zmieniły.',
     'rejectedBefore.changedUnknown':
@@ -15739,6 +15746,12 @@ export default language({
       'po złożeniu wniosku zmieniono datę na fakturze z {signed} na {now}.',
     'staleCause.dateRemoved':
       'po złożeniu wniosku usunięto datę na fakturze ({signed}).',
+    'staleCause.askedBeforeGoodsBatch':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.90, a zatwierdzenie obejmuje teraz także partię towaru w każdej pozycji.',
+    'staleCause.goodsBatchNotCovered':
+      'wniosek nie obejmuje partii towaru w pozycjach. Złożono go przed wersją v0.4.90 albo partię wpisano później.',
+    'staleCause.goodsBatchChanged':
+      'po złożeniu wniosku zmieniono lub usunięto partię towaru w jednej z pozycji.',
     'staleCause.exemptionNotCovered':
       'wniosek nie obejmuje tego, że sprzedaż liczy się jako zwolniona z podatku od sprzedaży ({now}). Złożono go przed wersją v0.4.71 albo sprzedaż zaczęła się tak liczyć później.',
     'staleCause.exemptionChanged':

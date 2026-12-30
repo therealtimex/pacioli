@@ -619,8 +619,15 @@ const isFigure = (key: string) =>
                 <span
                   v-if="r.batch || r.serialNumber"
                   class="block text-xs text-text-muted"
+                  data-test="stock-line-batch"
                   >{{
-                    [r.batch, r.serialNumber].filter(Boolean).join(' · ')
+                    [
+                      r.batch &&
+                        t('doc.line.batch', { batch: String(r.batch) }),
+                      r.serialNumber,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
                   }}</span
                 >
               </td>
@@ -753,6 +760,14 @@ const isFigure = (key: string) =>
                 {{ ' ' }}
                 <!-- #42: the line's cost centre and project, when set. -->
                 <LineDimensions :row="r" />
+                <!-- Issue 457: which batch of the goods; on an approval from
+                     the signed snapshot, and none where it wasn't signed. -->
+                <span
+                  v-if="r.batch"
+                  class="block text-sm text-text-muted break-words"
+                  data-test="item-batch"
+                  >{{ t('doc.line.batch', { batch: String(r.batch) }) }}</span
+                >
                 <!-- The line's own text (an e-invoice's description), whole:
                      wrapped, its line breaks kept. On an approval it comes
                      from the stored snapshot (hashed since Spike 08 r2), never

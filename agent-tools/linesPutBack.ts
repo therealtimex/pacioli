@@ -32,7 +32,7 @@ import { ModelNameEnum } from 'models/types';
 import {
   approvalSignatureCheck,
   approverToken,
-  contentMatches,
+  postedContentMatches,
   getApproval,
   postingContent,
   snapshotValid,
@@ -272,7 +272,7 @@ async function putOneBack(
       clearPostedReadingCaches();
       const after = await read(fyo, schemaName, name);
       if (
-        !contentMatches(
+        !postedContentMatches(
           moved.postedWith,
           asSignedThen(postingContent(after), moved.postedWith.snapshot)
         ) ||

@@ -10,6 +10,7 @@
  * `contentMatches` alone, and nothing here is stored, hashed or signed.
  */
 import type { Fyo } from 'fyo';
+import { withBatchesOf } from 'models/posting/postingContent';
 import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { ModelNameEnum } from 'models/types';
 import type { QueryFilter } from 'utils/db/types';
@@ -48,6 +49,12 @@ const WORDS: Record<StaleCause, string> = {
     'The date printed on the invoice was changed after the request, from {signed} to {now}. Nothing else changed',
   DATE_REMOVED:
     'The date printed on the invoice ({signed}) was taken off after the request. Nothing else changed',
+  ASKED_BEFORE_GOODS_BATCH:
+    "It was asked for before v0.4.90. Since then an approval also covers which batch of the goods each line is for, and this one doesn't. Nobody edited the document",
+  GOODS_BATCH_NOT_COVERED:
+    "The approval doesn't cover which batch of the goods each line is for: it was asked for before v0.4.90, or that batch was entered after the request",
+  GOODS_BATCH_CHANGED:
+    'The batch of the goods on a line was changed, or taken off, after the request. Nothing else changed',
   EXEMPTION_NOT_COVERED:
     "The approval doesn't cover that the sale counts as exempt from sales tax ({now}): it was asked for before v0.4.71, or the sale came to count so afterwards. Nothing else changed",
   EXEMPTION_CHANGED:
@@ -216,6 +223,30 @@ function exemptionCause(
   return { cause, exemption: { signed, now } };
 }
 
+/** Issue 457: only which batches of the goods the lines name differs. */
+function batchCause(
+  stored: { contentHash: string; snapshot: Content },
+  current: Content,
+  unedited: boolean
+): StaleWhy | null {
+  const inner = documentContentOf(current);
+  const signed = documentContentOf(stored.snapshot);
+  const as = withBatchesOf(inner, signed);
+  if (!as) return null;
+  if (
+    !contentMatches(
+      stored,
+      inner === current ? as : { ...current, document: as }
+    )
+  )
+    return null;
+  if ((signed.items as Content[]).some((row) => row.batch))
+    return { cause: 'GOODS_BATCH_CHANGED' };
+  return {
+    cause: unedited ? 'ASKED_BEFORE_GOODS_BATCH' : 'GOODS_BATCH_NOT_COVERED',
+  };
+}
+
 /** `current` without the VAT invoice's own key; null when it has none. */
 function withoutNumbers(current: Content): Content | null {
   const inner = documentContentOf(current);
@@ -289,6 +320,8 @@ export function whyStale(
   if (date) return date;
   const exemption = exemptionCause(stored, current);
   if (exemption) return exemption;
+  const batch = batchCause(stored, current, unedited);
+  if (batch) return batch;
   if (
     unedited &&
     current.schemaName === ModelNameEnum.JournalEntry &&

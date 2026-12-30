@@ -331,6 +331,30 @@ test('1. signed: a posted invoice, a credit note and a batch item bind as signed
   t.end();
 });
 
+test('1b. issue 457: approved before the batch of the goods was signed', async (t) => {
+  const { name, approval } = await postedSale();
+  const line = await lineOf(name);
+  // As one that posted with a batch, under an approval that had none in it.
+  await fyo.doc.getNewDoc('Batch', { name: 'L1', item: ITEM }).sync();
+  await fyo.db.update('SalesInvoiceItem', { name: line.name, batch: 'L1' });
+  const b = await bind(name);
+  t.equal(b.ok && b.approvalRef, approval, 'binds to what it posted under');
+  await fyo.db.update('AgentApproval', {
+    ...{ name: approval, consumedAt: null },
+    ...{ consumedBy: null, consumedByKey: null },
+  });
+  const cut = await bind(name);
+  t.equal(!cut.ok && cut.code, 'INVOICENOW_APPROVAL_NOT_CONSUMED');
+  await changeLine(name, '150.00');
+  const moved = await bind(name);
+  t.equal(
+    !moved.ok && moved.code,
+    'INVOICENOW_NOT_APPROVED',
+    'an amount shows'
+  );
+  t.end();
+});
+
 test('2. mismatch: a posted line amount changed by a direct row update', async (t) => {
   const { name } = await postedSale();
   t.equal((await bind(name)).ok, true, 'binds before the change');

@@ -172,6 +172,55 @@ test('258: rejected for the date on the invoice, which was corrected', (t) => {
   t.end();
 });
 
+test('457: rejected for the batch of the goods, which was corrected', (t) => {
+  const of = (batch: string, quantity: string | null = '2') => ({
+    ...{ item: 'Synthetic tea', batch, quantity },
+  });
+  const { t: en } = words('en');
+  const moved = { batches: { was: [of('L1')], now: [of('L2')] } };
+  t.equal(changedShort(moved, en), 'Changed since then: batch of the goods.');
+  t.deepEqual(changedRows(moved, en), [
+    {
+      what: 'Batch of the goods',
+      was: ['Synthetic tea, 2, Batch: L1'],
+      now: ['Synthetic tea, 2, Batch: L2'],
+    },
+  ]);
+  const less = { batches: { was: [of('L1', null)], now: [] } };
+  t.deepEqual(changedRows(less, en)[0], {
+    ...{ what: 'Batch of the goods', was: ['Synthetic tea, Batch: L1'] },
+    now: ['none'],
+  });
+  const many = ['1', '2', '3', '4', '5', '6', '7'].map((n) => of(`L${n}`));
+  const added = (now: typeof many) => ({
+    batches: { was: [], now, notNamed: true as const },
+  });
+  const names = (list: string) =>
+    `The rejected request didn’t show a batch of the goods; this one shows ${list}.`;
+  t.equal(changedShort(added([of('L2'), of('L2')]), en), names('L2'));
+  t.equal(
+    changedShort(added(many.slice(0, 5)), en),
+    names('L1, L2, L3, L4, L5')
+  );
+  t.equal(
+    changedShort({ ...added(many), date: { was: 'a', now: 'b' } }, en),
+    `Changed since then: date. ${names('L1, L2, L3, L4, L5 and 2 more')}`
+  );
+  t.deepEqual(changedRows(added(many), en), [], 'said in the sentence');
+  for (const lang of LANGS)
+    for (const c of [moved, added(many)])
+      t.notOk(
+        /[{}]|rejectedBefore\./.test(
+          changedShort(c, words(lang).t) +
+            changedRows(c, words(lang).t)
+              .map((r) => r.what)
+              .join()
+        ),
+        lang
+      );
+  t.end();
+});
+
 test('383: an approval that no longer counts: words, badge, next step', async (t) => {
   for (const lang of LANGS)
     for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {

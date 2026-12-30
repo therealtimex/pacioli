@@ -57,6 +57,7 @@ import {
   ApproverKind,
   Decision,
   POSTABLE_SCHEMAS,
+  ApprovalAction,
   approvalContent,
   approverToken,
   assertAccountsEnabledFor,
@@ -66,6 +67,7 @@ import {
   markConsumed,
   contentHashOf,
   contentMatches,
+  postedContentMatches,
   onlyCostMoved,
   cantPostAtDecision,
   cantPostCode,
@@ -4502,10 +4504,37 @@ export const outdatedIn = async (
   items: BatchItem[]
 ) => (await refusedOrMoved(fyo, batch, items, new Map())).causes;
 
+/** Issue 457: those whose lines name other batches of the goods than signed. */
+async function otherGoodsBatches(
+  fyo: Fyo,
+  schemaName: string,
+  items: BatchItem[]
+): Promise<string[]> {
+  const its = items.filter((i) => i.schemaName === schemaName);
+  if (!its.length) return [];
+  const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+    fields: ['parent', 'batch'],
+    filters: { parent: ['in', its.map((i) => i.name)] },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as { parent: string; batch?: string | null }[];
+  const now = new Map<string, (string | null)[]>();
+  for (const { parent, batch } of rows)
+    now.set(parent, [...(now.get(parent) ?? []), batch || null]);
+  return its.flatMap(({ name, snapshot }) => {
+    const signed = documentContentOf(snapshot ?? {})?.items;
+    const was = ((signed ?? []) as { batch?: string }[]).map(
+      (l) => l.batch ?? null
+    );
+    return canonical(was) === canonical(now.get(name) ?? []) ? [] : [name];
+  });
+}
+
 /**
  * The invoices with a series or number that the batch's content lacks, or
  * with another date printed on them than it has; issue 407: and US sales that
- * count otherwise as exempt from sales tax than it has.
+ * count otherwise as exempt from sales tax than it has; issue 457: and those
+ * whose lines name other batches of the goods.
  */
 async function numberedSince(
   fyo: Fyo,
@@ -4516,6 +4545,8 @@ async function numberedSince(
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ] as string[]) {
+    for (const name of await otherGoodsBatches(fyo, schemaName, items))
+      out.add(draftKey({ schemaName, name }));
     // Only Vietnam's invoices have the first, only US sales the others.
     const fields = [
       ...['invoiceSeries', 'invoiceNumber', 'invoiceDate'],
@@ -5538,6 +5569,43 @@ export async function consumeApprovalRef(
   return markConsumed(fyo, ref, by);
 }
 
+/**
+ * Issue 457: how to tell the approval that a document POSTED under, or was
+ * cancelled under. One from before the lines' batches were signed has none, so
+ * it is compared without them; but only when no approved request covers the
+ * document as it is now. Such a one is it, whoever used it, and an older one
+ * that lies there unused never posted this.
+ */
+export async function matchesOfPosted(
+  fyo: Fyo,
+  doc: Doc,
+  action: ApprovalAction
+): Promise<typeof contentMatches> {
+  const content = approvalContent(doc, action);
+  const lines = (documentContentOf(content).items ?? []) as unknown[];
+  if (!lines.some((l) => (l as { batch?: string }).batch))
+    return contentMatches;
+  const { schemaName } = doc;
+  const name = String(doc.name);
+  const singles = await listApprovalRecords(fyo, { schemaName, name, action });
+  if (
+    singles.some((a) => a.status === 'approved' && contentMatches(a, content))
+  )
+    return contentMatches;
+  if (action !== 'submit') return postedContentMatches;
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ITEM_FIELDS,
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as Record<string, unknown>[];
+  for (const item of rows.map(rowToItem))
+    if (
+      contentMatches(item, content) &&
+      (await getBatch(fyo, item.batch))?.status === 'approved'
+    )
+      return contentMatches;
+  return postedContentMatches;
+}
+
 /** The batch item a previous call with idempotency key `key` posted `content` with. */
 export async function batchItemForPosted(
   fyo: Fyo,
@@ -5546,8 +5614,11 @@ export async function batchItemForPosted(
     name: string;
     content: Record<string, unknown>;
     key: string;
+    /** Issue 457: of matchesOfPosted. */
+    matches?: typeof contentMatches;
   }
 ): Promise<BatchItem | null> {
+  const { matches = contentMatches } = args;
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
     filters: {
@@ -5555,16 +5626,15 @@ export async function batchItemForPosted(
       referenceName: args.name,
     },
   })) as Record<string, unknown>[];
+  let unused: BatchItem | null = null;
   for (const item of rows.map(rowToItem)) {
-    if (!contentMatches(item, args.content)) continue;
-    const batch = await getBatch(fyo, item.batch);
-    if (
-      batch?.status === 'approved' &&
-      (!item.consumedAt || item.consumedByKey === args.key)
-    )
-      return item;
+    const isMine = !!item.consumedAt && item.consumedByKey === args.key;
+    if (!matches(item, args.content) || (item.consumedAt && !isMine)) continue;
+    if ((await getBatch(fyo, item.batch))?.status !== 'approved') continue;
+    if (isMine) return item;
+    unused ??= item;
   }
-  return null;
+  return unused;
 }
 
 /**

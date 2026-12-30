@@ -108,6 +108,7 @@ const PARTS = [
   'party',
   'exemption',
   'items',
+  'batches',
   'posting',
 ] as const;
 
@@ -118,26 +119,42 @@ const PARTS = [
 const isDateNew = (c: NonNullable<Changed>) =>
   !!c.invoiceDate && !c.invoiceDate.was;
 
+/** So many rows of each, before and now; the document itself has them all. */
+const ROWS = 5;
+/** Issue 457: the batches that the rejected request didn't name: "L1, L2". */
+function batchNames(c: NonNullable<Changed>, t: Words['t']): string {
+  const names = [...new Set((c.batches?.now ?? []).map((b) => b.batch))];
+  const said = names.slice(0, ROWS).join(', ');
+  return names.length > ROWS
+    ? `${said} ${t('rejectedBefore.more', { count: names.length - ROWS })}`
+    : said;
+}
+
 /** "Changed since then: date, lines." */
 export function changedShort(c: Changed, t: Words['t']): string {
   if (!c) return t('rejectedBefore.changedUnknown');
-  const dateNew = isDateNew(c)
-    ? [t('rejectedBefore.dateNew', { date: day(c.invoiceDate?.now ?? '') })]
-    : [];
+  const notShown = [
+    ...(isDateNew(c)
+      ? [t('rejectedBefore.dateNew', { date: day(c.invoiceDate?.now ?? '') })]
+      : []),
+    ...(c.batches?.notNamed
+      ? [t('rejectedBefore.batchesNew', { batches: batchNames(c, t) })]
+      : []),
+  ];
   const what = PARTS.filter(
-    (p) => c[p] && !(p === 'invoiceDate' && dateNew.length)
+    (p) =>
+      c[p] &&
+      !(p === 'invoiceDate' && isDateNew(c)) &&
+      !(p === 'batches' && c.batches?.notNamed)
   ).map((p) => t(`rejectedBefore.part.${p}`));
-  if (!what.length && !dateNew.length) return t('rejectedBefore.changedNot');
+  if (!what.length && !notShown.length) return t('rejectedBefore.changedNot');
   return [
     ...(what.length
       ? [t('rejectedBefore.changed', { what: what.join(', ') })]
       : []),
-    ...dateNew,
+    ...notShown,
   ].join(' ');
 }
-
-/** So many rows of each, before and now; the document itself has them all. */
-const ROWS = 5;
 
 /** What it was and what it is now, for each kind of change. */
 export interface ChangedRows {
@@ -185,6 +202,19 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
               : `${num(r.quantity)} × ${num(r.rate)}`,
             r.tax,
             r.account
+          )
+        )
+      ),
+    // Issue 457: which batch of the goods a line is for.
+    batches:
+      c.batches &&
+      !c.batches.notNamed &&
+      both(c.batches, (all) =>
+        rows(all, (r) =>
+          parts(
+            r.item,
+            r.quantity && num(r.quantity),
+            t('doc.line.batch', { batch: r.batch })
           )
         )
       ),

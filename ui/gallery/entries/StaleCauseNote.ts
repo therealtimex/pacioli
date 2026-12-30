@@ -115,6 +115,18 @@ export default defineEntry({
       }),
     },
     {
+      id: 'goods-batch-new',
+      kind: 'other',
+      label: 'Asked for before the batch of the goods was covered',
+      render: vn({ cause: 'ASKED_BEFORE_GOODS_BATCH' }),
+    },
+    {
+      id: 'goods-batch-changed',
+      kind: 'other',
+      label: 'The batch of the goods was changed after the request',
+      render: vn({ cause: 'GOODS_BATCH_CHANGED' }),
+    },
+    {
       id: 'exemption-new',
       kind: 'other',
       label: 'The request doesn’t cover the customer’s exemption',
