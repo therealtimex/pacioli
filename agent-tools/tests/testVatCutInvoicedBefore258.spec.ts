@@ -156,7 +156,10 @@ test('only the goods that this shipment delivers, and that left late', async (t)
   const two = await order([line('Kệ', EIGHT), line('Tủ', EIGHT)]);
   const parts = await order([line('Kệ', EIGHT, 5)]);
   const rest = await order([line('Kệ', EIGHT, 5)]);
+  const shared = await order([line('Kệ', EIGHT, 5)]);
   const [ofTwo, ofParts] = [await billed(two), await billed(parts)];
+  const ofShared = await billed(shared, DEC, part(shared, 1, 3));
+  await billed(shared, DEC, part(shared, 1, 2));
   await billed(rest, DEC, part(rest, 1, 3));
   await ships(rest, DEC, part(rest, 1, 3));
 
@@ -181,6 +184,11 @@ test('only the goods that this shipment delivers, and that left late', async (t)
   t.match(
     (await ships(parts, JAN, part(parts, 1, 1)))?.message ?? '',
     /on line 1, Kệ \(part of it had left in time\)\. These goods left on 04\/01\/2027/
+  );
+  t.deepEqual(
+    (await ships(shared, JAN, part(shared, 1, 3)))?.invoices,
+    [{ name: ofShared, lines: [1] }],
+    'the goods of the first of two invoices: the second isn’t named'
   );
   t.end();
 });
