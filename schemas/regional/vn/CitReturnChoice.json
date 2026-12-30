@@ -12,12 +12,19 @@
       "label": "Choice",
       "fieldtype": "Select",
       "options": [
-        { "value": "nonDeductibleAccounts", "label": "Non-deductible accounts" },
+        {
+          "value": "nonDeductibleAccounts",
+          "label": "Non-deductible accounts"
+        },
         { "value": "interestAccounts", "label": "Interest accounts (635)" },
-        { "value": "interestIncomeAccounts", "label": "Interest-income accounts (515)" },
+        {
+          "value": "interestIncomeAccounts",
+          "label": "Interest-income accounts (515)"
+        },
         { "value": "rate", "label": "CIT rate" },
         { "value": "priorYearInQ1", "label": "Prior-year tax in Q1" },
-        { "value": "yearEndTrueUp", "label": "31 December true-up" }
+        { "value": "yearEndTrueUp", "label": "31 December true-up" },
+        { "value": "earlierReturns", "label": "Earlier years' returns" }
       ],
       "required": true,
       "readOnly": true

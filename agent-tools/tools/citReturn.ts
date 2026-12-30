@@ -34,6 +34,9 @@ import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { firstYearsIssue } from '../firstYears';
 import { earlierLosses, LOSSES_IF_EXEMPT } from '../earlierLosses';
+import { earlierLossesTaken, resultOf } from '../earlierReturns';
+import { earlierEntryOf, savedEarlierReturns } from '../earlierReturnsEntry';
+import { earlierStopWords } from '../earlierReturnsWords';
 import { costNotByBank } from '../notByBank';
 import { AgentToolError } from '../errors';
 import { joinWords, lateBills } from '../lateBills';
@@ -348,6 +351,12 @@ export async function fiscalYearStartsJanuary(
 /** The first year finalised on Circular 89/2026's 03/TNDN. */
 export const CIT_RETURN_FROM_YEAR = 2026;
 
+/** Issue 277: [C3a] is from what the owner entered, not from the books. */
+const EARLIER_BASIS = {
+  basis: 'stated',
+  from: 'the earlier returns as the owner entered them (appendix 03-2)',
+};
+
 export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
@@ -552,7 +561,18 @@ export const getCitReturnTool: ReadTool = {
     const b13 = a1 + b1 - b8;
     const b14 = b13;
     const c1 = b14;
-    const c4 = pos(c1);
+    // Issue 277: the losses of the five years before, from what the owner
+    // says those returns showed. Without an entry nothing is taken off.
+    const earlier = await savedEarlierReturns(fyo, y);
+    const earlierEntry = earlier && earlierEntryOf(earlier.entry);
+    const taking =
+      earlierEntry && c1 > ZERO
+        ? earlierLossesTaken(y, c1, earlierEntry)
+        : null;
+    const c3a = taking?.taken ?? ZERO;
+    /** [C3a] and appendix 03-2 are filled, also with 0. */
+    const isC3Filled = !!taking && !taking.stops.length;
+    const c4 = pos(c1 - c3a);
     const c6 = c4;
     const general = ratePct === null || ratePct === CIT_GENERAL_RATE.percent;
     const pct = ratePct ?? CIT_GENERAL_RATE.percent;
@@ -677,7 +697,21 @@ export const getCitReturnTool: ReadTool = {
           .join('')}`.trim(),
       });
     // Issue 277: the books show losses of earlier years; none is taken off.
-    const losses = b13 > ZERO ? await earlierLosses(fyo, y) : null;
+    // Once the owner has entered the earlier returns, those count, unless they
+    // show no loss at all while the books do.
+    const enteredLoss = earlierEntry?.returns.some((x) => resultOf(x) < ZERO);
+    const losses =
+      b13 > ZERO && !taking?.stops.length && !enteredLoss
+        ? await earlierLosses(fyo, y)
+        : null;
+    if (taking?.stops.length)
+      issues.push({
+        code: 'CIT_EARLIER_LOSSES_NOT_TAKEN',
+        reasons: taking.stops.map((x) => x.why),
+        message: `Nothing is taken off yet for losses of earlier years ([C3a]). ${taking.stops
+          .map((x) => earlierStopWords(x, (v) => `${money(v)} đồng`).en)
+          .join(' ')}`,
+      });
     if (losses)
       issues.push({
         code: 'CIT_EARLIER_LOSSES',
@@ -813,6 +847,22 @@ export const getCitReturnTool: ReadTool = {
           books
         ),
         ind('C1', 'Thu nhập chịu thuế (C1 = B14)', c1, books),
+        ...(isC3Filled
+          ? [
+              ind(
+                'C3',
+                'Chuyển lỗ và bù trừ lãi, lỗ (C3 = C3a + C3b)',
+                c3a,
+                EARLIER_BASIS
+              ),
+              ind(
+                'C3a',
+                'Lỗ từ hoạt động SXKD được chuyển trong kỳ',
+                c3a,
+                EARLIER_BASIS
+              ),
+            ]
+          : []),
         ind('C4', 'Thu nhập tính thuế (TNTT) (C4 = C1 − C2 − C3)', c4, books),
         ind(
           'C6',
@@ -909,12 +959,42 @@ export const getCitReturnTool: ReadTool = {
           ? { kind: 'overpaid', amount: money(-i1) }
           : { kind: 'settled', amount: money(ZERO) },
       loss: b13 < ZERO ? money(-b13) : null,
-      notFilled: NOT_FILLED.map((n) => ({
-        ...n,
-        value: null,
-        ...(cooperative && n.id === 'C2' ? { note: C2_COOPERATIVE_NOTE } : {}),
-      })),
-      appendices: CIT_RETURN_APPENDICES,
+      ...(earlier
+        ? {
+            earlierReturns: {
+              entry: earlier.entry,
+              savedOn: earlier.savedOn,
+              savedBy: earlier.savedBy,
+              actionId: earlier.actionId,
+              taken: isC3Filled ? money(c3a) : null,
+              lines: (taking?.lines ?? []).map((l) => ({
+                year: l.year,
+                loss: money(l.loss),
+                before: money(l.before),
+                now: money(l.now),
+                left: money(l.left),
+                lastYear: l.lastYear,
+                ends: money(l.ends),
+              })),
+              stops: (taking?.stops ?? []).map((x) => ({
+                ...x,
+                ...('amount' in x ? { amount: money(x.amount) } : {}),
+              })),
+            },
+          }
+        : {}),
+      notFilled: NOT_FILLED.filter((n) => !(isC3Filled && n.id === 'C3')).map(
+        (n) => ({
+          ...n,
+          value: null,
+          ...(cooperative && n.id === 'C2'
+            ? { note: C2_COOPERATIVE_NOTE }
+            : {}),
+        })
+      ),
+      appendices: CIT_RETURN_APPENDICES.filter(
+        (a) => !(isC3Filled && a.startsWith('03-2/'))
+      ),
       provisional: {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,

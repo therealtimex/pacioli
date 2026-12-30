@@ -27,6 +27,12 @@ export const CIT_YEAR_CHOICES = [
   'priorYearInQ1',
   'yearEndTrueUp',
 ] as const;
+/**
+ * Issue 277: what the returns of the five years before showed, as text
+ * (agent-tools/earlierReturnsEntry.ts). Not one of CIT_CHOICES: read and
+ * checked by itself. A version before it skips the row.
+ */
+export const EARLIER_RETURNS_CHOICE = 'earlierReturns';
 export type CitAccountChoice = typeof CIT_ACCOUNT_CHOICES[number];
 export type CitYearChoice = typeof CIT_YEAR_CHOICES[number];
 export type CitChoice = CitAccountChoice | CitYearChoice;
