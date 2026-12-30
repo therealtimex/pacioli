@@ -762,26 +762,35 @@ export async function linesFor(
   ]);
   const hasAny = (r: Row, fields: string[]) =>
     fields.some((f) => Math.abs(Number(r[f] ?? 0)) > 0);
-  const lessened = new Set([
+  /**
+   * Bills that post another amount than their price: less a discount, or with
+   * their VAT, a line's part of which is rounded for the whole bill, and in
+   * dollars with the exchange. `withVat` alone misses both.
+   */
+  const postsOther = new Set([
     ...[...heads.values()]
-      .filter((r) => hasAny(r, ['discountAmount', 'discountPercent']))
+      .filter(
+        (r) =>
+          r.vatPostedTo === 'Cost' ||
+          hasAny(r, ['discountAmount', 'discountPercent'])
+      )
       .map((r) => String(r.name)),
     ...billLines
       .filter((l) => hasAny(l, ['itemDiscountAmount', 'itemDiscountPercent']))
       .map((l) => String(l.parent)),
   ]);
-  /** By line, what a unit posted at after its discount. */
+  /** By line, what a unit posted at: after its discount, with VAT in the cost. */
   const own = new Map<string, Money>();
-  if (lessened.size) {
+  if (postsOther.size) {
     const made = await read(PurchaseReceipt, 'name', receipts, [
       ...['name', 'backReference'],
     ]);
     for (const { name, backReference } of made)
-      if (lessened.has(String(backReference ?? '')))
+      if (postsOther.has(String(backReference ?? '')))
         for (const l of came.get(String(name)) ?? [])
           l.from = String(backReference);
     // Only bills that goods were received from: the others lower them.
-    for (const name of lessened) {
+    for (const name of postsOther) {
       if (!made.some((r) => r.backReference === name)) continue;
       const bill = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
       for (const l of await receiptLineAmounts(bill))

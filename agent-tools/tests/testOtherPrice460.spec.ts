@@ -584,6 +584,87 @@ test('a household: goods from their bill come in with its VAT', async (t) => {
   t.end();
 });
 
+// A line's part of the VAT is rounded for the whole bill: up to 1 đồng off.
+test('a household: goods from their bill of several lines, in đồng', async (t) => {
+  const c = await company('household');
+  const { location } = c.g;
+  const from = async (bill: Any, change?: (rows: Any[]) => void) => {
+    const receipt = await bill.getStockTransfer();
+    await receipt.set('date', day('2026-08-06'));
+    for (const row of receipt.items) row.location = location;
+    change?.(receipt.items);
+    await receipt.sync();
+    await receipt.submit();
+    return receipt;
+  };
+  const open = async () => -(await c.g.balances('3389'))['3389'] || 0;
+  const rows: Row[] = [
+    [1, 71526],
+    [2, 96299, 1],
+  ];
+  const right = await from(await c.bill(null, rows));
+  t.deepEqual(
+    right.items.map((l: Any) => l.rate.float),
+    [78678, 105929],
+    'the second one 0.1 more than its price with VAT'
+  );
+  t.equal(await open(), 0, 'nothing is left');
+  t.equal(await c.monthEnd(), null, 'Month end is silent');
+  t.equal(await c.report(), 0, 'the report as well');
+
+  const net = await from(await c.bill(null, rows), (its) => {
+    its[0].rate = c.g.fyo.pesa(71526);
+    its[1].rate = c.g.fyo.pesa(96299);
+  });
+  t.equal(await open(), -26412, 'typed without VAT: all of the VAT is left');
+  t.deepEqual((await c.monthEnd())?.amounts, [-26412], 'and named');
+  await c.entry(26412, `For ${net.name}`);
+  t.equal(await open(), 0);
+  t.equal(await c.monthEnd(), null, 'silent after the entry');
+  t.end();
+});
+
+// Its price with VAT, rounded once in dollars, isn't what the bill posted.
+test('a household: goods from their bill in dollars, with its VAT', async (t) => {
+  for (const [rate, exchangeRate] of [
+    [3.94, 25340],
+    [12.37, 26115],
+    [4, 25000],
+  ]) {
+    const c = await company('household');
+    const { fyo } = c.g;
+    await fyo.doc
+      .getNewDoc('Party', {
+        ...{ name: 'Abroad', role: 'Supplier', currency: 'USD' },
+        defaultAccount: c.g.acc('331'),
+      })
+      .sync();
+    const usd = { party: 'Abroad', currency: 'USD', exchangeRate };
+    const receive = async (bill: Any, more = 0) => {
+      const receipt = await bill.getStockTransfer();
+      await receipt.set('date', day('2026-08-06'));
+      const [row] = receipt.items;
+      row.location = c.g.location;
+      row.rate = row.rate.add(more);
+      await receipt.sync();
+      await receipt.submit();
+      return receipt;
+    };
+    const open = async () => -(await c.g.balances('3389'))['3389'] || 0;
+    const what = `${rate} at ${exchangeRate}`;
+    await receive(await c.bill(null, [[6, rate]], usd));
+    t.ok(Math.abs(await open()) <= 3, `${what}: nothing is left but rounding`);
+    t.equal(await c.monthEnd(), null, `${what}: Month end is silent`);
+    t.equal(await c.report(), 0, `${what}: the report as well`);
+    const before = await open();
+    await receive(await c.bill(null, [[6, rate]], usd), 3000);
+    const left = (await open()) - before;
+    t.ok(left > 17000, `${what}: at another price some is left`);
+    t.deepEqual((await c.monthEnd())?.amounts, [Math.round(left)], 'named');
+  }
+  t.end();
+});
+
 test('Month end’s words: nothing of 0, the sum of both ways', async (t) => {
   const read = async (c: Company) => {
     const said = await otherPricesLeft(c.g.fyo, '2026-08-31', {

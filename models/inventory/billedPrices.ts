@@ -39,8 +39,9 @@ export interface BilledLine {
   withVat?: { rate: Money; near: number };
   /**
    * What the line posted for each unit, where a discount took something off
-   * (issues 221 and 253). Goods received from this bill come in at it; goods
-   * that were here first are lowered to it by the bill, and keep `rate`.
+   * (issues 221 and 253) or its VAT went to the cost (issue 287). Goods received
+   * from this bill come in at it; goods that were here first are brought to it
+   * by the bill, and keep `rate`.
    */
   own?: { rate: Money; near: number };
 }
