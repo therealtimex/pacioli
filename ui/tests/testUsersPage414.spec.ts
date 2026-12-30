@@ -491,14 +491,19 @@ test('414 U3: "It wasn\'t them" for an approver: their approvals lapse, and the 
     ...person('APC-4', 'Vu Sample', { isSeen: false }),
     kind: 'approver' as const,
   };
-  for (const [why, lapses] of [
-    ['notThem', true],
-    [undefined, false],
+  for (const [why, lapses, passkeysOn] of [
+    ['notThem', true, false],
+    [undefined, false, false],
+    // The bookkeeper's v0.4.89 check: with passkeys on a forgotten password
+    // lapses it too, so "it would keep it" isn't said.
+    ['notThem', true, true],
   ] as const) {
+    const listed = people([mai, waiting, person('APC-1', 'Vy Sample')]);
     const { page, did } = await mount(
       'components/UsersPeople.vue',
       {
-        ...people([mai, waiting, person('APC-1', 'Vy Sample')]),
+        ...listed,
+        users: { ...listed.users, passkeysOn },
         userPassphrase: made('Mai Sample', 'approver'),
       },
       {
@@ -546,6 +551,20 @@ test('414 U3: "It wasn\'t them" for an approver: their approvals lapse, and the 
         ? 'said: what they approved lapses'
         : 'a forgotten password: not said'
     );
+    if (lapses)
+      t.equal(
+        page.text('users-asked-not-them').trim(),
+        translate(
+          'en',
+          passkeysOn
+            ? 'users.ask.passphrase.notThemPasskeys'
+            : 'users.ask.passphrase.notThem',
+          { name: 'Mai Sample' }
+        ),
+        passkeysOn
+          ? 'passkeys on: all they approved, and a forgotten password the same'
+          : 'passkeys off: that browser, and a forgotten password keeps it'
+      );
     // The customer check: a forgotten password says what is kept.
     t.equal(
       page.byTest('users-asked-keeps').map(textOf).join('').trim(),

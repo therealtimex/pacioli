@@ -284,6 +284,8 @@ export default language({
     'users.ask.passphrase.title': 'Cụm mật khẩu tạm mới cho {name}?',
     'users.ask.passphrase.notThem':
       'Vì đó không phải {name}: những gì đã được duyệt trong trình duyệt đó mà chưa ghi sổ sẽ hết hiệu lực. Nếu chỉ quên mật khẩu thì vẫn được giữ.',
+    'users.ask.passphrase.notThemPasskeys':
+      'Vì đó không phải {name}, mọi yêu cầu {name} đã duyệt mà chưa ghi sổ đều hết hiệu lực trên mọi trình duyệt. Khi passkey đang bật, tạo cụm mật khẩu mới sau khi quên mật khẩu cũng có kết quả như vậy.',
     'users.ask.passphrase.what':
       'Mật khẩu hiện tại của {name} kết thúc, và mọi trình duyệt đăng nhập bằng nó cũng vậy. Bạn thấy cụm mới một lần.',
     'users.ask.passphrase.keeps':

@@ -296,6 +296,8 @@ export default language({
     'users.ask.passphrase.title': 'A new passphrase for {name}?',
     'users.ask.passphrase.notThem':
       'Because it wasn’t {name}: what was approved in that browser and hasn’t posted lapses. A forgotten password would keep it.',
+    'users.ask.passphrase.notThemPasskeys':
+      'Because it wasn’t {name}, every approval by {name} that hasn’t posted lapses, across all browsers. With passkeys on, making a new passphrase after a forgotten password has the same effect.',
     'users.ask.passphrase.what':
       'The password that {name} has now ends, and so does every browser signed in with it. You see the new passphrase once.',
     'users.ask.passphrase.keeps':

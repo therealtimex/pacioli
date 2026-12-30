@@ -460,7 +460,14 @@ const noPasswords = computed(() => !!page.data.value?.isCopy || !isPrivate());
           class="font-semibold"
           data-test="users-asked-not-them"
         >
-          {{ t('users.ask.passphrase.notThem', { name: asked.user.name }) }}
+          {{
+            t(
+              page.data.value?.passkeysOn
+                ? 'users.ask.passphrase.notThemPasskeys'
+                : 'users.ask.passphrase.notThem',
+              { name: asked.user.name }
+            )
+          }}
         </p>
         <p
           v-else-if="
