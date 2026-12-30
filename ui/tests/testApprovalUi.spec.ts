@@ -14191,12 +14191,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   const cart = till.addToCart([], tea);
   till.addToCart(cart, tea);
   till.addToCart(cart, cake);
-  t.deepEqual(till.cartIssues(cart), [], 'the cart is fine');
+  t.deepEqual(till.cartIssues(cart, one.currency), [], 'the cart is fine');
   const cartSale = {
     customer: CUSTOMER,
     coupon: 'R33CAKE',
     redeemLoyaltyPoints: '5',
-    lines: till.cartBody(cart, one.canChangeRate),
+    lines: till.cartBody(cart, one.canChangeRate, one.currency),
   };
   const priced = (await api.till.price(APPROVER_TOKEN, S, cartSale)).priced;
   t.deepEqual(
@@ -14272,7 +14272,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     await api.till.price(APPROVER_TOKEN, S, {
       customer: CUSTOMER,
       redeemLoyaltyPoints: '3',
-      lines: till.cartBody(juiceCart, one.canChangeRate),
+      lines: till.cartBody(juiceCart, one.canChangeRate, one.currency),
     })
   ).priced;
   const nonZero = (x: string | undefined) => Number(x ?? 0) !== 0;
@@ -39490,7 +39490,7 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
   till.addToCart(cart, item());
   t.equal(cart.length, 2, 'a line at a changed rate stays its own');
   t.deepEqual(
-    till.cartIssues([]).map((x) => x.key),
+    till.cartIssues([], 'VND').map((x) => x.key),
     ['till.issue.empty']
   );
   t.deepEqual(
@@ -39498,7 +39498,7 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
       .cartIssues([
         { item: item(), quantity: '0', rate: '1', discountPercent: '0' },
         { item: item(), quantity: '6', rate: '1', discountPercent: '101' },
-      ])
+      ], 'VND')
       .map((x) => `${x.line}:${x.key}`),
     ['0:till.issue.quantity', '1:till.issue.discount', '1:till.issue.stock'],
     'zero, a discount over 100 %, more than is available'
@@ -39509,7 +39509,8 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
         { item: item(), quantity: '2', rate: '25000', discountPercent: '0' },
         { item: item(), quantity: '1', rate: '20000', discountPercent: '10' },
       ],
-      true
+      true,
+      'VND'
     ),
     [
       { item: 'TEA', quantity: '2' },
@@ -39520,7 +39521,8 @@ test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale
   t.deepEqual(
     till.cartBody(
       [{ item: item(), quantity: '1', rate: '1', discountPercent: '0' }],
-      false
+      false,
+      'VND'
     ),
     [{ item: 'TEA', quantity: '1' }],
     'a till that can’t change rates never sends one'

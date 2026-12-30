@@ -116,7 +116,7 @@ function key(e: KeyboardEvent) {
 // ------------------------------------------------------------ the cart
 const copy = (l: CartLine): CartLine => ({ ...l });
 const cart = ref<CartLine[]>(props.cart.map(copy));
-const issues = computed(() => (cart.value.length ? cartIssues(cart.value) : []));
+const issues = computed(() => (cart.value.length ? cartIssues(cart.value, props.currency) : []));
 /** Sample pricing only: the real total is the server's. */
 const priced = computed(() => {
   if (!cart.value.length || issues.value.length) return null;

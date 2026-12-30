@@ -38,6 +38,7 @@ import {
   countTotal,
   methodLabel,
   minus,
+  typedMoney,
   magnitude,
   sign,
   tillLabel,
@@ -52,6 +53,7 @@ import {
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t } from '../lib/session';
 import { amt, when } from '../lib/format';
+import { currencyDecimals } from '../lib/money';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useBackLink } from '../lib/backLink';
@@ -62,6 +64,7 @@ import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
+import TypedNumber from '../components/TypedNumber.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -170,10 +173,13 @@ watch([counts, cashOutAccount, cashOutAmount], () => (preview.value = null), {
   deep: true,
 });
 
+const cashOut = computed(() =>
+  typedMoney(cashOutAmount.value, till.value?.currency)
+);
 const cashOutIssue = computed(() => {
-  const a = cashOutAmount.value.trim();
+  const a = cashOut.value;
   if (!a) return '';
-  if (!/^\d+(\.\d+)?$/.test(a)) return t('till.close.cashOutBad');
+  if (a === '?') return t('till.close.cashOutBad');
   if (!cashOutAccount.value) return t('till.close.cashOutAccount');
   if (sign(minus(counted.value, a)) < 0) return t('till.close.cashOutMore');
   return '';
@@ -186,8 +192,8 @@ function body() {
       till.value?.currency
     ),
     cashOut:
-      cashOutAmount.value.trim() && cashOutAccount.value
-        ? { account: cashOutAccount.value, amount: cashOutAmount.value.trim() }
+      cashOut.value && cashOutAccount.value
+        ? { account: cashOutAccount.value, amount: cashOut.value }
         : null,
   };
 }
@@ -540,6 +546,11 @@ async function close() {
                     autocomplete="off"
                     :aria-invalid="Boolean(cashOutIssue)"
                     data-test="till-cash-out-amount"
+                  />
+                  <TypedNumber
+                    :text="cashOutAmount"
+                    :how="currencyDecimals(till?.currency ?? null)"
+                    :currency="till?.currency ?? ''"
                   />
                 </div>
               </div>

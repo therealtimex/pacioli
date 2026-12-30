@@ -14,7 +14,9 @@ const cart = (
     defineComponent({
       setup() {
         const own = ref(lines.map((l) => ({ ...l })));
-        const issues = computed(() => cartIssues(own.value));
+        const issues = computed(() =>
+          cartIssues(own.value, o.currency ?? 'USD')
+        );
         return () =>
           h(CartTable, {
             cart: own.value,
