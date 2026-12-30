@@ -181,7 +181,7 @@ test('first three years: a year without tax, and what is all paid', async (t) =>
   const fyo = await newCompany({ chartOfAccounts: VN_CHART, currency: 'VND' });
   const bank = await bankOf(fyo);
   await je(fyo, '2026-02-10', [
-    ['642', 5_000_000, 0],
+    ['6422', 5_000_000, 0],
     [bank, 0, 5_000_000],
   ]);
   const ret = await read(fyo, 'get_cit_return', { year: 2026 });
