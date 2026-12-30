@@ -190,6 +190,12 @@ export function nameOfItem(
     return t('vatFiled.for.contractor', { party: name, period });
   if (['rest', 'supplementary', 'books', 'below33311', 'in22'].includes(kind))
     return t(`vatFiled.for.${kind}`, { period });
+  // Issue 470: `rate/SalesInvoice/SI-0001`.
+  if (kind === 'rate')
+    return t('vatFiled.for.rate', {
+      document: name.slice(name.indexOf('/') + 1),
+      period,
+    });
   const gone = x.paper?.cancelled ? 'Cancelled' : '';
   const type = x.paper?.note
     ? 'note'

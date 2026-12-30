@@ -4338,6 +4338,7 @@ export default language({
     'vatFiled.for.rest': 'Phần còn lại của {period}, không thuộc chứng từ nào',
     'vatFiled.for.supplementary': 'Phần thay đổi do tờ khai bổ sung kỳ {period}',
     'vatFiled.for.books': 'Phần sai ở chỉ tiêu [22] của tờ khai kỳ {period}',
+    'vatFiled.for.rate': 'Tỷ giá VND đã thay đổi của {document} ({period})',
     'vatFiled.for.below33311': 'Thuế GTGT đầu ra kỳ {period} trên các tài khoản cấp dưới của 33311',
     'vatFiled.for.in22': 'Chỉ tiêu [22] của tờ khai kỳ {period}',
     'vatFiled.for.imports': 'Thuế GTGT hàng nhập khẩu chưa có tờ khai hải quan trong Pacioli',
@@ -18945,6 +18946,10 @@ export default language({
       'Đã lưu tỷ giá cho {count} chứng từ. Số ghi nhận {id}.',
     'rates.left.other':
       'Còn {count} chứng từ.',
+    'rates.filed.title':
+      'Trước khi lưu, hãy kiểm tra tỷ giá trên các hóa đơn điện tử liên quan.',
+    'rates.filed.body.other':
+      'Số thuế GTGT của {period} trong Pacioli sẽ thay đổi; tờ khai đã ghi nhận là đã nộp thì không. Các hóa đơn điện tử có ghi tỷ giá mới không? Tỷ giá này dùng cho {count} chứng từ: hãy kiểm tra từng chứng từ. Nếu trên hóa đơn là tỷ giá cũ thì giữ nguyên. Chỉ một số hóa đơn có tỷ giá mới? Hãy yêu cầu agent ghi tỷ giá riêng cho từng chứng từ.',
     'rates.changes.other':
       'Thay đổi tỷ giá của {count} chứng từ',
     'rates.leave.what.other':

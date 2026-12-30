@@ -116,6 +116,8 @@ export interface RecordedRate extends RateDocument {
   recordedBy: string;
   recordedAt: string;
   earlier: number;
+  /** Issue 470: the recorded VAT return that it is on, and its rate then. */
+  filed?: { period: string; rate: string };
 }
 export interface VndRatesView {
   booksCurrency: string;

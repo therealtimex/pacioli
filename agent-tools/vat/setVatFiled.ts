@@ -76,6 +76,7 @@ import { importVatOf } from './importVat';
 import {
   AnswerPart,
   answersIn,
+  toStore,
   ASKED_LINES,
   AskedLine,
   ELSE,
@@ -1215,7 +1216,7 @@ export async function setVatFiled(
         detail: {
           filed: signedPart({ ...row, digest }),
           ...(slips.length ? { slips } : {}),
-          ...(Object.keys(answers).length ? { answers } : {}),
+          ...(Object.keys(answers).length ? { answers: toStore(answers) } : {}),
           ...(input.shown ? { shown: input.shown } : {}),
           ...(input.dueDayMoved ? { dueDayMoved: true } : {}),
         },

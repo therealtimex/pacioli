@@ -4703,6 +4703,7 @@ export default language({
     'vatFiled.for.rest': 'Reszta za {period}, bez dokumentu',
     'vatFiled.for.supplementary': 'Zmiana z deklaracji uzupełniającej za {period}',
     'vatFiled.for.books': 'Błąd w polu [22] deklaracji za {period}',
+    'vatFiled.for.rate': 'Zmieniony kurs VND dokumentu {document} ({period})',
     'vatFiled.for.below33311': 'VAT od sprzedaży za {period} na kontach poniżej 33311',
     'vatFiled.for.in22': 'Pole [22] deklaracji za {period}',
     'vatFiled.for.imports': 'VAT od importu bez zgłoszenia celnego w Pacioli',
@@ -20147,6 +20148,16 @@ export default language({
       'Pozostało {count} dokumentów.',
     'rates.left.other':
       'Pozostało {count} dokumentu.',
+    'rates.filed.title':
+      'Zanim zapiszesz, sprawdź kurs na e-fakturach, których to dotyczy.',
+    'rates.filed.body.one':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.few':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.many':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+    'rates.filed.body.other':
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
     'rates.changes.one':
       'Zmieni to kurs {count} dokumentu',
     'rates.changes.few':

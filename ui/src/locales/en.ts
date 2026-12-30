@@ -4445,6 +4445,7 @@ export default language({
     'vatFiled.for.rest': 'The rest for {period}, on no document',
     'vatFiled.for.supplementary': 'What the supplementary return for {period} changed',
     'vatFiled.for.books': 'What [22] of the return for {period} had wrong',
+    'vatFiled.for.rate': 'The changed VND rate of {document} ({period})',
     'vatFiled.for.below33311': 'VAT on sales for {period} on accounts below 33311',
     'vatFiled.for.in22': '[22] of the return for {period}',
     'vatFiled.for.imports': 'VAT on imports without a customs declaration in Pacioli',
@@ -19302,6 +19303,12 @@ export default language({
       '{count} document is left.',
     'rates.left.other':
       '{count} documents are left.',
+    'rates.filed.title':
+      'Check the rate on the affected e-invoices before you save.',
+    'rates.filed.body.one':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} document: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
+    'rates.filed.body.other':
+      'Pacioli’s VAT figure for {period} will change; the return recorded as filed will not. Do the e-invoices have the new rate? This rate is for {count} documents: check each one. If they have the old rate, leave it as it is. Do only some have the new rate? Then have your agent record the rate of each document by itself.',
     'rates.changes.one':
       'This changes {count} document’s rate',
     'rates.changes.other':

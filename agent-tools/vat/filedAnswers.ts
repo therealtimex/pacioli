@@ -18,6 +18,8 @@ export const ELSE = 'else';
 /** VAT on imports without papers, and the slips of declared ones. */
 export const IMPORTS = 'imports';
 export const SLIPS = 'slips';
+/** What another VND rate changed of a document: `rate/SalesInvoice/SI-0001`. */
+export const RATE_OF = 'rate/';
 
 /** One thing that a line was for. */
 export interface AnswerPart {
@@ -35,8 +37,31 @@ export type FiledAnswers = Partial<Record<AskedLine, AnswerPart[]>>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/;
 const bare = (of: string) => [ELSE, IMPORTS, SLIPS].includes(of);
 
-function partOf(x: unknown): AnswerPart | null {
-  const { of, period, way, vat } = (x ?? {}) as Record<string, unknown>;
+/**
+ * Issue 470: a changed rate is stored as something that isn't in Pacioli, and
+ * beside it which document it is of. A version before that reads the first
+ * alone: it would count a document of that name off the period's amounts. Only
+ * these fields are stored: a new one of AnswerPart has to be added here.
+ */
+const stored = ({ of, period, way, vat }: AnswerPart) =>
+  of.startsWith(RATE_OF)
+    ? {
+        ...{ of: ELSE, period: '', way, vat },
+        rate: { of: of.slice(RATE_OF.length), period },
+      }
+    : { of, period, way, vat };
+export const toStore = (answers: FiledAnswers) =>
+  Object.fromEntries(
+    Object.entries(answers).map(([line, parts]) => [line, parts?.map(stored)])
+  );
+
+function partOf(given: unknown): AnswerPart | null {
+  const x = (given ?? {}) as Record<string, unknown>;
+  const rate = x.of === ELSE ? (x.rate as Record<string, unknown>) : null;
+  const { of, period, way, vat }: Record<string, unknown> =
+    typeof rate?.of === 'string'
+      ? { ...x, of: `${RATE_OF}${rate.of}`, period: rate.period }
+      : x;
   if (typeof of !== 'string' || !of || typeof period !== 'string') return null;
   if (bare(of) ? period !== '' : !PERIOD.test(period)) return null;
   if (way !== 'favour' && way !== 'against') return null;

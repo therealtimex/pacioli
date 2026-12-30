@@ -1,0 +1,470 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 470: books in dollars, and a document's VND rate that is changed after
+ * its month's VAT return was recorded as filed. The change is named by itself,
+ * and is in no other document's amount. Synthetic (shared rule 9).
+ */
+import test from 'tape';
+import { handleApprovalsRequest } from '../approverHttp';
+import { invokeAgentTool } from '../invoke';
+import { dateFromISO } from '../money';
+import { toStore } from '../vat/filedAnswers';
+import { vatFiledPage } from '../vat/setVatFiled';
+import { vndRatesView } from '../vndRateOwner';
+import {
+  closeAll as closeDollars,
+  company as dollarCompany,
+} from './taxCalendar393Kit';
+import { closeAll, TOKEN } from './vatCompany287';
+import { file, fileSaid } from './vatFiled403';
+import { at } from './vatReturnMoment';
+
+type Any = any;
+const M = 1e6;
+/** When the return is recorded, a rate changes, something else, and today. */
+const [FILED, CHANGED, THEN, TODAY] = [22, 25, 26, 28].map(
+  (d) => `2026-09-${d}T03:00:00.000Z`
+);
+const [OCTOBER, LATER] = ['2026-10-21', '2026-11-02'].map(
+  (d) => `${d}T03:00:00.000Z`
+);
+const nameOf = (x: Any) => String(x?.name ?? x);
+const typeOf = (sale: boolean) => (sale ? 'SalesInvoice' : 'PurchaseInvoice');
+let n = 0;
+
+/** August: VAT of $100 on a sale, $40 on a bill, at 25,000; then filed. */
+async function filed(t: test.Test) {
+  const c = (await dollarCompany('USD')) as Any;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  for (const [name, role, account] of [
+    ['Khách Mỹ', 'Customer', '131'],
+    ['NCC Mỹ', 'Supplier', '331'],
+  ])
+    await c.add('Party', {
+      ...{ name, role, currency: 'USD' },
+      defaultAccount: c.acc(account),
+    });
+  const dollars = async (sale: boolean, date: string, vat: number) =>
+    nameOf(
+      await c.add(
+        typeOf(sale),
+        {
+          party: sale ? 'Khách Mỹ' : 'NCC Mỹ',
+          account: c.acc(sale ? '131' : '331'),
+          date: dateFromISO(date),
+          ...{ currency: 'USD', exchangeRate: 1 },
+          items: [
+            {
+              ...{ item: 'Tư vấn', quantity: 1, rate: c.fyo.pesa(vat * 10) },
+              tax: sale ? 'VAT-10-OUT' : 'VAT-10-IN',
+              account: c.acc(sale ? '5113' : '6422'),
+            },
+          ],
+        },
+        true
+      )
+    );
+  const rate = async (sale: boolean, name: string, value: string) =>
+    (
+      await invokeAgentTool(c.fyo, 'set_vnd_rates', {
+        idempotencyKey: `t470-rate-${++n}`,
+        ...{ agentId: 'agent', reason: 'the e-invoice' },
+        rates: [
+          {
+            ...{ referenceType: typeOf(sale), referenceName: name },
+            ...{ rate: value, source: 'Sample e-invoice' },
+          },
+        ],
+      })
+    ).result as Any;
+  const ok = (x: Any) => t.equal(x.status, 200, String(x.payload.error ?? ''));
+  const sale = await dollars(true, '2026-08-05', 100);
+  const bill = await dollars(false, '2026-08-06', 40);
+  await at(FILED, async () => {
+    await rate(true, sale, '25000');
+    await rate(false, bill, '25000');
+    ok(await fileSaid(c, '2026-08', { '40': 1.5, '43': 0 }));
+  });
+  /** What a month's page says: the changed documents, and the late amount. */
+  const says = (period: string, day = TODAY) =>
+    at(day, async () => {
+      const { issues } = (
+        await invokeAgentTool(c.fyo, 'get_vat_return', { period })
+      ).result as Any;
+      const of = (code: string) => issues.find((i: Any) => i.code === code);
+      const x = of('VND_RATE_CHANGED');
+      const late = of('FILED_LATER')?.periods[0];
+      return {
+        changed: (x?.changed ?? []).map((d: Any) => [
+          ...[d.referenceName, Number(d.was), Number(d.rate)],
+          ...[Number(d.vatOnSales), Number(d.vatToDeduct)],
+        ]),
+        periods: x?.periods ?? [],
+        message: String(x?.message ?? ''),
+        late: late && [
+          Number(late.against) - Number(late.favour),
+          Number(late.other),
+        ],
+      };
+    });
+  return { c, sale, bill, dollars, rate, ok, says };
+}
+
+test('issue 470: the documents whose rate changed are named, with their VAT', async (t) => {
+  const { c, sale, bill, rate, says } = await filed(t);
+  const quiet = await says('2026-08');
+  t.deepEqual([quiet.changed, quiet.late], [[], undefined], 'nothing yet');
+  const answer = await at(CHANGED, () => rate(true, sale, '26000'));
+  t.deepEqual(answer.filedReturns?.periods, ['2026-08'], 'the agent is told');
+  await at(CHANGED, () => rate(false, bill, '27000'));
+  const own = await says('2026-08');
+  t.deepEqual(
+    [...own.changed].sort(),
+    [
+      [bill, 25000, 27000, 0, 80000],
+      [sale, 25000, 26000, 100000, 0],
+    ].sort(),
+    'on its own page: each with its rates and what changed'
+  );
+  t.equal(own.late, undefined, 'and no difference that nothing explains');
+  t.ok(own.message.includes('2600000.00 đồng now, 100000.00 more'), 'its VAT');
+  const later = await says('2026-09');
+  t.deepEqual(later.periods, ['2026-08'], 'a later page says where to look');
+  t.deepEqual([later.changed, later.late], [[], undefined], 'and no amount');
+  const view = await vndRatesView(c.fyo, '2026-08-01', '2026-08-31');
+  t.deepEqual(
+    view.recorded.map((x) => [x.filed?.period, Number(x.filed?.rate)]),
+    [
+      ['2026-08', 25000],
+      ['2026-08', 25000],
+    ],
+    'the page of the rates knows the return and the rate then'
+  );
+  const calendar = await at(TODAY, () => c.calendar('2026-09-28'));
+  t.ok(
+    /A VND rate changed after the return for 2026-08/.test(
+      JSON.stringify(calendar)
+    ),
+    'and the agent’s tax calendar says it'
+  );
+  const back = await at(THEN, () => rate(true, sale, '25000'));
+  t.equal(back.filedReturns, undefined, 'changed back: nothing to check');
+  await at(THEN, () => rate(false, bill, '25000'));
+  t.deepEqual((await says('2026-08')).changed, [], 'and the notice is gone');
+  t.deepEqual((await says('2026-09')).periods, [], 'everywhere');
+  t.end();
+});
+
+for (const [what, isSale, late] of [
+  ['a sale in đồng', true, 4 * M],
+  ['a bill in đồng', false, -4 * M],
+] as const)
+  test(`issue 470: ${what} entered late has its own amount, without the changed rate`, async (t) => {
+    const { c, sale, rate, says } = await filed(t);
+    await at(CHANGED, () => rate(true, sale, '26000'));
+    await at(THEN, () => c.invoice(isSale, '2026-08-20', 4 * M));
+    for (const page of ['2026-08', '2026-09'])
+      t.deepEqual((await says(page)).late, [late, 0], page);
+    t.equal((await says('2026-08')).changed.length, 1, 'the rate by itself');
+    t.end();
+  });
+
+test('issue 470: a sale in dollars entered late, its rate changed since; one cancelled', async (t) => {
+  const { c, sale, dollars, rate, says } = await filed(t);
+  await at(CHANGED, () => rate(true, sale, '26000'));
+  const late = await dollars(true, '2026-08-20', 10);
+  await at(CHANGED, () => rate(true, late, '20000'));
+  await at(THEN, () => rate(true, late, '30000'));
+  const both = await says('2026-08');
+  t.deepEqual(both.late, [300000, 0], 'all of it is late, by today’s rate');
+  t.deepEqual(
+    both.changed.map((x: Any) => x[0]),
+    [sale],
+    'the filed one'
+  );
+  await at(THEN, async () =>
+    (await c.fyo.doc.getDoc('SalesInvoice', sale)).cancel()
+  );
+  const gone = await says('2026-08');
+  t.deepEqual(gone.changed, [], 'a cancelled one has no rate to compare');
+  t.deepEqual(gone.late, [300000 - 2500000, 0], 'it goes as it was filed');
+  t.end();
+});
+
+test('issue 470: a supplementary return with the new rate ends it', async (t) => {
+  const { c, sale, rate, ok, says } = await filed(t);
+  await at(CHANGED, () => rate(true, sale, '26000'));
+  await at(THEN, async () => {
+    const page = (await vatFiledPage(c.fyo, '2026-08')) as Any;
+    const more = { kind: 'supplementary', record: page.record.record };
+    ok(
+      await fileSaid(
+        c,
+        '2026-08',
+        { '40': 1.6, '43': 0 },
+        { ...more, filedOn: '2026-09-26' }
+      )
+    );
+  });
+  t.deepEqual((await says('2026-08')).changed, [], 'on its own page');
+  t.deepEqual((await says('2026-09')).periods, [], 'and on later ones');
+  t.end();
+});
+
+/** The rate goes up, and September's return has the 100,000 in [37]. */
+async function answered(t: test.Test) {
+  const its = await filed(t);
+  const { c, sale, rate, ok } = its;
+  await at(CHANGED, () => rate(true, sale, '26000'));
+  await at(OCTOBER, async () => {
+    const { now } = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+    const of = `rate/SalesInvoice/${sale}`;
+    const item = now.canBe.find((x: Any) => x.of === of);
+    t.deepEqual(
+      [item?.period, item?.way, Number(item?.left)],
+      ['2026-08', 'against', 100000],
+      'it is on the list of what [37] can be for'
+    );
+    const part = { of, period: '2026-08', way: 'against', vat: '100000' };
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '37': 0.1, '40': 0.1, '43': 0 },
+        { answers: { '37': [part] } }
+      )
+    );
+  });
+  const says = (period = '2026-10') => its.says(period, LATER);
+  return { ...its, says };
+}
+
+test('issue 470: once the owner says that [37] has it, nothing is left to name', async (t) => {
+  const { c, sale, bill, rate, says } = await answered(t);
+  for (const page of ['2026-08', '2026-10']) {
+    const { changed, periods, late } = await says(page);
+    t.deepEqual([changed, periods, late], [[], [], undefined], page);
+  }
+  const { countedFor } = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+  t.equal(countedFor[0].parts[0].of, `rate/SalesInvoice/${sale}`, 'it says so');
+  await at(LATER, () => rate(false, bill, '26000'));
+  t.deepEqual((await says()).periods, ['2026-08'], 'another one is named');
+  t.end();
+});
+
+test('issue 470: the rate changes again: the answer is for its own amount only', async (t) => {
+  const { sale, rate, says } = await answered(t);
+  await at(LATER, () => rate(true, sale, '27000'));
+  const more = await says('2026-08');
+  t.ok(more.message.includes('100000.00 đồng is still missing'), more.message);
+  t.deepEqual((await says()).periods, ['2026-08'], 'the later page too');
+  await at(LATER, () => rate(true, sale, '25000'));
+  const back = await says('2026-08');
+  t.ok(
+    /the return for 2026-09 has 100000.00 đồng in \[37\] because of the change/.test(
+      back.message
+    ),
+    back.message
+  );
+  t.notOk(back.message.includes('e-invoice'), 'no document to compare');
+  t.deepEqual((await says()).periods, ['2026-08'], 'and later pages say it');
+  await at(LATER, () => rate(true, sale, '25500'));
+  const part = (await says('2026-08')).message;
+  t.ok(part.includes('50000.00 đồng too much tax'), 'back in part');
+  await at(LATER, () => rate(true, sale, '26000'));
+  t.deepEqual((await says('2026-08')).changed, [], 'as answered: silent again');
+  t.end();
+});
+
+test('issue 470: a bill, in [38] of two returns with something else, and its rate goes back', async (t) => {
+  const { c, bill, rate, ok, says } = await filed(t);
+  const of = `rate/PurchaseInvoice/${bill}`;
+  const say = (vat: number) => ({
+    ...{ of, period: '2026-08', way: 'favour', vat: String(vat) },
+  });
+  const more = { of: 'else', period: '', way: 'favour', vat: '30000' };
+  await at(CHANGED, () => rate(false, bill, '27000'));
+  await at(OCTOBER, async () =>
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '38': 0.08, '40': 0, '43': 0.08 },
+        { answers: { '38': [say(50000), more] } }
+      )
+    )
+  );
+  const open = await says('2026-08', LATER);
+  t.ok(open.message.includes('30000.00 đồng too much tax'), open.message);
+  await at('2026-11-23T03:00:00.000Z', async () =>
+    ok(
+      await file(
+        c,
+        '2026-10',
+        { '38': 0.03, '40': 0, '43': 0.11 },
+        { answers: { '38': [say(30000)] } }
+      )
+    )
+  );
+  const DECEMBER = '2026-12-02T03:00:00.000Z';
+  t.deepEqual((await says('2026-11', DECEMBER)).periods, [], 'all of it');
+  await at(DECEMBER, () => rate(false, bill, '25000'));
+  const { message } = await says('2026-08', DECEMBER);
+  for (const [month, amount] of [
+    ['2026-09', '50000.00'],
+    ['2026-10', '30000.00'],
+  ])
+    t.ok(
+      message.includes(`return for ${month} has ${amount} đồng in [38]`),
+      `${month}: only the rate’s part`
+    );
+  t.end();
+});
+
+test('issue 470: returns by quarter', async (t) => {
+  const c = (await dollarCompany('USD')) as Any;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  const set = (await handleApprovalsRequest(
+    {
+      ...{ method: 'POST', action: 'settings', query: {} },
+      body: {
+        taxFilingFrequency: { stretches: [{ from: '2026-07', months: 3 }] },
+        ...{ approverId: 'Chủ', approverKind: 'human', reason: 'test' },
+      },
+      headers: { authorization: `Bearer ${TOKEN}` },
+    } as Any,
+    { getFyo: () => c.fyo } as Any
+  )) as Any;
+  t.equal(set.status, 200, String(set.payload.error ?? ''));
+  // VAT paid on an import, $100 of it, as a journal entry.
+  const entry = await c.entry('2026-08-10', [
+    ['1331', 100],
+    ['1121-01', -100],
+    ['33312', -100],
+    ['33312', 100],
+  ]);
+  const [FIRST, THEN_, LAST] = ['10-22', '10-25', '10-28'].map(
+    (d) => `2026-${d}T03:00:00.000Z`
+  );
+  await at(FIRST, async () => {
+    await c.rate(entry, '25000');
+    const r = await fileSaid(
+      c,
+      '2026-Q3',
+      { '24a': 2.5, '40': 0, '43': 2.5 },
+      { filedOn: '2026-10-22' }
+    );
+    t.equal(r.status, 200, String(r.payload.error ?? ''));
+  });
+  await at(THEN_, () => c.rate(entry, '26000'));
+  const read = (period: string) =>
+    at(LAST, async () => {
+      const { issues } = (
+        await invokeAgentTool(c.fyo, 'get_vat_return', { period })
+      ).result as Any;
+      return issues.find((i: Any) => i.code === 'VND_RATE_CHANGED');
+    });
+  const own = await read('2026-Q3');
+  t.deepEqual(
+    own?.changed.map((x: Any) => [x.referenceName, Number(x.vatToDeduct)]),
+    [[entry, 100000]],
+    'the import’s entry, on the quarter’s own page'
+  );
+  t.ok(own?.message.includes('customs payment slip'), 'and what to look at');
+  t.deepEqual((await read('2026-Q4'))?.periods, ['2026-Q3'], 'the next one');
+  t.end();
+});
+
+test('issue 470: a supplementary return without the amount ends it', async (t) => {
+  const { c, sale, rate, ok, says } = await answered(t);
+  await at(LATER, () => rate(true, sale, '25000'));
+  t.deepEqual((await says()).periods, ['2026-08'], 'too much is on it');
+  await at(LATER, async () => {
+    const page = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '37': 0, '40': 0, '43': 0 },
+        {
+          ...{ kind: 'supplementary', record: page.record.record },
+          filedOn: '2026-11-02',
+        }
+      )
+    );
+  });
+  t.deepEqual((await says()).periods, [], 'later pages');
+  t.deepEqual((await says('2026-08')).changed, [], 'and its own');
+  t.end();
+});
+
+test('issue 470: the page of the return with the answer lists the rate once, also once it is as it was', async (t) => {
+  const { c, sale, rate, ok } = await answered(t);
+  const listed = () =>
+    at(LATER, async () => {
+      const page = (await vatFiledPage(c.fyo, '2026-09')) as Any;
+      const its = [...(page.then?.canBe ?? []), ...(page.now?.canBe ?? [])];
+      const of = (x: Any) => String(x?.of).startsWith('rate/');
+      return {
+        page,
+        now: (page.now?.canBe ?? [])
+          .filter(of)
+          .map((x: Any) => [x.way, Number(x.most), x.gone ?? null]),
+        all: its.filter(of).length,
+      };
+    });
+  t.deepEqual((await listed()).now, [['against', 100000, null]], 'it stays');
+  await at(LATER, () => rate(true, sale, '25000'));
+  const { page, now } = await listed();
+  // It is this return that has too much now: later ones name that.
+  t.deepEqual(now, [['against', 100000, true]], 'so the answer can be kept');
+  await at(LATER, async () =>
+    ok(
+      await file(
+        c,
+        '2026-09',
+        { '37': 0.1, '40': 0.1, '43': 0 },
+        {
+          ...{ kind: 'corrected', record: page.record.record },
+          answers: page.answers,
+        }
+      )
+    )
+  );
+  t.equal(
+    (await listed()).page.answers['37'][0].of,
+    `rate/SalesInvoice/${sale}`
+  );
+  t.end();
+});
+
+test('issue 470: the document is cancelled after the answer: all of its VAT goes, on both returns', async (t) => {
+  const { c, sale, says } = await answered(t);
+  await at(LATER, async () =>
+    (await c.fyo.doc.getDoc('SalesInvoice', sale)).cancel()
+  );
+  t.deepEqual((await says()).late, [-2600000, 0], '2,500,000 and 100,000');
+  t.end();
+});
+
+test('issue 470: an older version reads the stored answer as something that isn’t in Pacioli', (t) => {
+  const part = { way: 'against', vat: '100000' } as const;
+  const rate = { of: 'rate/SalesInvoice/S-1', period: '2026-08', ...part };
+  const bill = { of: 'PurchaseInvoice/P-1', period: '2026-08', ...part };
+  t.deepEqual(toStore({ '37': [rate, bill] }), {
+    '37': [
+      {
+        ...{ of: 'else', period: '', ...part },
+        rate: { of: 'SalesInvoice/S-1', period: '2026-08' },
+      },
+      bill,
+    ],
+  });
+  t.end();
+});
+
+test('close', async (t) => {
+  await closeDollars();
+  await closeAll();
+  t.end();
+});

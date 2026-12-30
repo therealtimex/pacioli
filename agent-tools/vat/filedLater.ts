@@ -59,6 +59,7 @@ import {
   vatOf,
   Way,
   wayOf,
+  RATE_OF,
 } from './filedAnswers';
 import type { LateBeforeChange } from './lateBeforeChange';
 
@@ -212,7 +213,9 @@ const BOOKS_OF = 'books/';
 export const BELOW_OF = 'below33311/';
 /** A line of the owner's list that isn't a document, nor a contractor's. */
 export const isNoDocument = (of: string) =>
-  [REST_OF, SUPPLEMENTARY_OF, BOOKS_OF, BELOW_OF].some((x) => of.startsWith(x));
+  [REST_OF, SUPPLEMENTARY_OF, BOOKS_OF, BELOW_OF, RATE_OF].some((x) =>
+    of.startsWith(x)
+  );
 
 /** The indicators of a return, by line. */
 export type ReturnLines = Record<string, string>;
@@ -246,6 +249,12 @@ export const returnLines = (ret: ReturnRead): ReturnLines => ({
   }, {}),
 });
 
+/** More to pay by [37], less [38], and the returns that have it. */
+export interface RateHad {
+  net: Units;
+  on: { period: string; net: Units }[];
+}
+
 export interface VatBooks {
   output: string[];
   inputs: string[];
@@ -265,6 +274,12 @@ export interface VatBooks {
   below33311?: FiledBelowOf;
   /** Rows taken back since the first record, read once for all periods. */
   takenBack?: TakenBack;
+  /** Issue 470: what changed by a VND rate alone, said by itself. */
+  ratesChanged?: (
+    one: FiledReturn
+  ) => Promise<{ output: { more: Units }; input: { more: Units } }[]>;
+  /** What later returns have of changed rates, more to pay, by document. */
+  ratesHad?: (one: FiledReturn) => Map<string, RateHad>;
 }
 /** By the row that was taken back, the number of the one that did it. */
 type TakenBack = Map<string, number>;
@@ -560,7 +575,7 @@ interface Since extends Both {
   unread?: true;
   noDong?: string[];
 }
-const NOW = Infinity;
+export const NOW = Infinity;
 
 /**
  * Issue 427: where a sale below 33311 is cancelled, one entered later can be
@@ -709,6 +724,18 @@ async function sinceFiled(
     below
   );
   if (!since.length && !anyway && !below) return null;
+  const rates = (await books.ratesChanged?.(filed)) ?? [];
+  const byRate: Record<string, Units> = {
+    '25': sum(rates.map((x) => x.input.more)),
+    '35': sum(rates.map((x) => x.output.more)),
+  };
+  // One that is gone since takes along what a later return had for its rate.
+  const had = books.ratesHad?.(filed);
+  for (const x of since) {
+    const its = (x.gone && had?.get(refOf(x))?.net) || ZERO;
+    if (x.type === ModelNameEnum.PurchaseInvoice) byRate['25'] -= its;
+    else byRate['35'] += its;
+  }
   /** What of the change of [35] is only that it counts now. */
   const counts = below?.counts ?? ZERO;
   const now = await readNow(filed);
@@ -725,7 +752,15 @@ async function sinceFiled(
   const without = (x: ReturnLines, line: string) =>
     u(x[line]) - u(x[OF_IMPORTS[line]]);
   const change = (line: string) =>
-    without(its, line) - without(snapshot.lines, line);
+    without(its, line) - without(snapshot.lines, line) - (byRate[line] ?? ZERO);
+  // Nothing but a rate changed: the values without VAT did with it.
+  if (
+    rates.length &&
+    !since.length &&
+    !below &&
+    ['25', '35'].every((x) => change(x) === ZERO)
+  )
+    return null;
   const lines = FROM_BOOKS.filter(
     (x) => change(x) !== ZERO && !(isCancelled && OF_SALES.includes(x))
   );
@@ -859,6 +894,11 @@ export function told(filed: Standing, row: FiledRow = filed.last): Told {
 
 /** Counts one part of an answer. What was named since then can be less. */
 function take(to: TookIn, x: AnswerPart) {
+  // Issue 470: of a rate, not of what was entered late (filedRates.ts).
+  if (x.of.startsWith(RATE_OF)) {
+    to.rates.push(x);
+    return;
+  }
   const vat = vatOf(x);
   to.parts.push(x);
   const its =
@@ -894,6 +934,8 @@ interface TookIn {
   open: Units;
   /** What it had, by document as far as that is known. */
   parts: AnswerPart[];
+  /** What it had of changed VND rates, as the owner says. */
+  rates: AnswerPart[];
 }
 type Told = Record<Way, TookIn>;
 
@@ -932,6 +974,7 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     above: ZERO,
     open: ZERO,
     parts: [],
+    rates: [],
   };
   const answers = row.answers?.[line];
   if (answers) {
@@ -955,8 +998,8 @@ function tookIn(row: FiledRow, way: Way, before: TookIn[]): TookIn {
     // An import can have got its papers since, or lost them.
     keep(declared, kept.declared.had);
     keep(imports, kept.imports.had);
-    const { others, above: more, open, parts } = kept;
-    const same = { ...out, others, above: more, open, parts };
+    const { others, above: more, open, parts, rates } = kept;
+    const same = { ...out, others, above: more, open, parts, rates };
     const its = [...periods.values(), declared, imports];
     const over = above(sum(its.map((x) => x.had)) - room);
     if (over === ZERO) return same;
@@ -2920,4 +2963,29 @@ export async function filedLater(
   return out.sort((a, b) =>
     vatPeriod(a.period).fromDate.localeCompare(vatPeriod(b.period).fromDate)
   );
+}
+
+/**
+ * Issue 470: by document of a period, what the returns recorded after its last
+ * one have in [37], less [38], for another VND rate, as the owner says. A
+ * record's `root` is the number of its first act: a lower one came before.
+ */
+export function ratesHad(all: FiledReturn[], one: FiledReturn) {
+  const out = new Map<string, RateHad>();
+  for (const later of all) {
+    if (later.from <= one.from || later.last.root < one.last.root) continue;
+    const by = told(later);
+    for (const way of WAYS)
+      for (const x of by[way].rates)
+        if (x.period === one.period) {
+          const of = x.of.slice(RATE_OF.length);
+          const vat = way === 'against' ? vatOf(x) : -vatOf(x);
+          const its = out.get(of) ?? { net: ZERO, on: [] };
+          const here = its.on.find((y) => y.period === later.period);
+          if (here) here.net += vat;
+          else its.on.push({ period: later.period, net: vat });
+          out.set(of, { net: its.net + vat, on: its.on });
+        }
+  }
+  return out;
 }

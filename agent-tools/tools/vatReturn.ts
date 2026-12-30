@@ -186,10 +186,20 @@ import {
   LateItem,
   inCreditOf,
   laterHasOf,
+  ratesHad,
   laterOf,
   ReturnRead,
   salesToSay,
 } from '../vat/filedLater';
+import {
+  RateChange,
+  isOpen as isRateOpen,
+  rateItems,
+  ratesBefore,
+  ratesChanged,
+  ratesOnRecord,
+  ratesOwn,
+} from '../vat/filedRates';
 import { withBeforeChange } from '../vat/lateBeforeChange';
 import { Gone, goneSince } from '../vat/filedGone';
 import { filedBelowOf, NamedVat } from '../vat/filedBelow';
@@ -1613,6 +1623,28 @@ export async function returnNow(
   }
 }
 
+/**
+ * Issue 470: by document of these days, the recorded VAT return that it is on
+ * and the VND rate it had then: a new rate changes what Pacioli has for it.
+ */
+export async function ratesFiled(fyo: Fyo, from: string, to: string) {
+  const out = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
+  const inp = await getAccountByCode(fyo, INPUT_VAT_ACCOUNT);
+  const { all } = await filedReturns(fyo);
+  const its = all.filter((x) => x.from <= to && x.to >= from);
+  if (!out || !inp || !its.length || companyCurrency(fyo) === 'VND')
+    return new Map<string, { period: string; rate: string }>();
+  const output = await outputVatAccounts(fyo, out.name);
+  const inputs = await inputVatAccounts(fyo, inp.name);
+  const held = heldBesides(await heldTaxRows(fyo), [...output, ...inputs]);
+  const isOut = (r: HeldTaxRow) => output.includes(r.releasedTo);
+  return ratesOnRecord(fyo, its, {
+    output: [...output, ...held.filter(isOut).map((r) => r.holding)],
+    inputs: [...inputs, ...held.filter((r) => !isOut(r)).map((r) => r.holding)],
+    foreign: true,
+  });
+}
+
 /** The return was filed with what an earlier version showed: that is why. */
 const isFiledAsBefore = (i: Record<string, unknown>) =>
   (i.recorded as RecordedBeside | undefined)?.as === 'before';
@@ -1623,7 +1655,8 @@ export async function differsOf(
   filed: FiledReturns,
   record: FiledReturn
 ): Promise<{ message: string }[]> {
-  if (!filedDifference(record.last)) return [];
+  const isForeign = companyCurrency(ctx.fyo) !== 'VND';
+  if (!isForeign && !filedDifference(record.last)) return [];
   try {
     const { issues } = (await getVatReturnTool.run(readingWith(ctx, filed), {
       period: record.period,
@@ -1635,11 +1668,17 @@ export async function differsOf(
       }[];
     };
     // Issue 454: beside it, what of it is left with all that came since.
-    return issues.filter(
-      (i) =>
-        i.code === 'FILED_DIFFERS' ||
-        (i.code === 'FILED_LATER' && i.periods?.some((x) => x.notNamed))
-    );
+    return [
+      ...issues.filter(
+        (i) =>
+          i.code === 'FILED_DIFFERS' ||
+          (i.code === 'FILED_LATER' && i.periods?.some((x) => x.notNamed))
+      ),
+      // Issue 470: where to look, as its page has the documents.
+      ...(issues.some((i) => i.code === 'VND_RATE_CHANGED')
+        ? ratesBefore([record.period], true)
+        : []),
+    ];
   } catch (e) {
     if (e instanceof AgentToolError) return differsIssue(record);
     throw e;
@@ -3536,6 +3575,7 @@ export const getVatReturnTool: ReadTool & {
     // What the filed returns have in [37] and [38] that Pacioli didn't name.
     const higher = higherOf(filed);
     // Issue 403: what the owner recorded as filed, beside the books.
+    const rates = new Map<string, Promise<RateChange[]>>();
     const vatBooks = {
       output: [...outputs, ...heldOut.map((r) => r.holding)],
       inputs: [...inputs, ...held.map((r) => r.holding)],
@@ -3546,6 +3586,16 @@ export const getVatReturnTool: ReadTool & {
       higher,
       late: [] as LateItem[],
       ...(below33311 ? { below33311 } : {}),
+      ratesChanged: (one: FiledReturn) => {
+        const known = rates.get(one.period);
+        if (known) return known;
+        const its = ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one));
+        rates.set(one.period, its);
+        return its;
+      },
+      ...(foreignBooks
+        ? { ratesHad: (one: FiledReturn) => ratesHad(filed.all, one) }
+        : {}),
     };
     let importsLeft: { left: Units; over: Units } | null = null;
     // Issue 403: VAT paid at customs, which no line of this return has.
@@ -3712,6 +3762,17 @@ export const getVatReturnTool: ReadTool & {
             { accounts: new Set(inputs), not: inUse.parties, nextOpen }
           )
         : [];
+    // Issue 470: another VND rate since a return was recorded as filed.
+    const ratesOf = foreignBooks
+      ? filed.all.filter((x) => x.to < p.fromDate)
+      : [];
+    const rateChanges = ownRecord
+      ? []
+      : await Promise.all(ratesOf.map(vatBooks.ratesChanged));
+    const lateRates = rateChanges.flatMap((its, i) =>
+      rateItems(ratesOf[i].period, its)
+    );
+    vatBooks.late.push(...lateRates);
     // Issue 403: what a figure without an answer can have had, gone since.
     const gone: Gone[] = [];
     const isAsked = filed.all.some(
@@ -3727,6 +3788,7 @@ export const getVatReturnTool: ReadTool & {
           returnNow(ctx, x.period)
         )
       ).filter((x) => x.unread);
+      lateBooks.late.push(...lateRates);
     }
     const goneFrom = (one: FiledReturn) =>
       goneSince(
@@ -3870,6 +3932,18 @@ export const getVatReturnTool: ReadTool & {
           }),
         true
       ));
+    if (foreignBooks && ownRecord)
+      issues.push(
+        ...ratesOwn(ownRecord.period, await vatBooks.ratesChanged(ownRecord))
+      );
+    else
+      issues.push(
+        ...ratesBefore(
+          ratesOf
+            .filter((_, i) => rateChanges[i]?.some(isRateOpen))
+            .map((x) => x.period)
+        )
+      );
     // As on the next return: what is from before the change to deduction.
     if (sinceOwn)
       issues.push(

@@ -757,6 +757,29 @@ test('vn11 rates 8d: a document the return named and this page can’t find is n
   q.unmount();
 });
 
+test('issue 470: before the rate of a document on a recorded return changes, the form says what to check', async (t) => {
+  const on = { filed: { period: '2026-08', rate: '25000' } };
+  view = () =>
+    viewOf({
+      ...{ choice: ONE, missing: [] },
+      recorded: [saved(S1, '25400', on), saved(P1, '25400')],
+    });
+  const p = await page();
+  const tab = allNodes(p.root).find((n) => n.props.id === 'rates-tab-recorded');
+  await (tab!.props.onClick as () => unknown)();
+  await settle(8);
+  await click(p, 'rates-change');
+  await type(p, 'rates-new-rate', '25,500');
+  const said = p.text('rates-filed') ?? '';
+  t.ok(said.includes(w('rates.filed.title')), said);
+  t.ok(said.includes('August 2026'), 'which return');
+  t.ok(said.includes('for 2 documents'), 'and how many have this rate');
+  await type(p, 'rates-new-rate', '25,000');
+  t.equal(p.one('rates-filed'), null, 'back to the rate of then: nothing');
+  p.unmount();
+  t.end();
+});
+
 test('vn11 rates 9: Recorded: a row per day, rate and source; Change says how many, and saves them', async (t) => {
   const rows = [saved(S1, '25400'), saved(P1, '25400.00'), saved(S2, '25410')];
   view = () => viewOf({ choice: TWO, missing: [J1], recorded: rows });

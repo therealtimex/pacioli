@@ -15,6 +15,7 @@ import {
   ASKED_LINES,
   AskedLine,
   lineOf,
+  RATE_OF,
   vatOf,
   Way,
   wayOf,
@@ -341,7 +342,10 @@ export async function goneSince(
     );
     for (const of of periods) {
       const here = its.filter((x) => x.period === of);
-      const today = books.late.filter((x) => x.period === of && x.way === way);
+      // A rate that changed is named by itself, not in what was told then.
+      const today = books.late.filter(
+        (x) => x.period === of && x.way === way && !x.of.startsWith(RATE_OF)
+      );
       const bare = <T extends { of: string }>(xs: T[]) =>
         xs.filter((x) => !isInvoice(x.of));
       const vat = (xs: { vat: Units }[]) => sum(xs.map((x) => x.vat));
