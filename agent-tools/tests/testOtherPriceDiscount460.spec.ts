@@ -6,7 +6,7 @@
  * nothing. Synthetic (shared rule 9).
  */
 import test from 'tape';
-import { C, company, receiptFrom, typed } from './billDiscount253';
+import { C, company, filed, receiptFrom, typed } from './billDiscount253';
 import { Any, closeAll, PI } from './vatCompany287';
 import { VAT } from './vatGoods287';
 
@@ -75,7 +75,8 @@ test('the bill first, with a discount, then the goods', async (t) => {
     const c = await company();
     const item = await c.item();
     const items = [{ item, quantity: 10, rate: '100000', tax: VAT }];
-    const bill = await typed(c, items, off);
+    const isOff = Object.keys(off).length > 0;
+    const bill: Any = await (isOff ? filed : typed)(c, items, off);
     t.notOk(bill.otherPrice, 'nothing came in yet');
     await c.post(PI, bill.name);
     await receiptFrom(c, bill.name);
