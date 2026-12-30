@@ -222,6 +222,7 @@ test('agent tools without a key: at the computer as before; through a web server
 test('a socket from elsewhere: no keyless way, whatever the Host (core-dev, v0.4.94)', async (t) => {
   const table: [string | undefined, boolean][] = [
     [undefined, true],
+    ['', false],
     ['127.0.0.1', true],
     ['127.3.4.5', true],
     ['::1', true],
@@ -235,7 +236,7 @@ test('a socket from elsewhere: no keyless way, whatever the Host (core-dev, v0.4
   t.deepEqual(
     table.map(([a]) => fromThisComputer(a)),
     table.map(([, b]) => b),
-    'this computer: 127.0.0.0/8, ::1, ::ffff:127.x; no socket (same process) counts as here'
+    "this computer: 127.0.0.0/8, ::1, ::ffff:127.x; no socket (same process) counts as here, '' (a socket Node has no address for) doesn't"
   );
   t.equal(HOST, '127.0.0.1', 'the main listener binds 127.0.0.1 only');
   t.equal(
@@ -268,6 +269,23 @@ test('a socket from elsewhere: no keyless way, whatever the Host (core-dev, v0.4
     [200, 200, 401, 200],
     'Host localhost, no headers: from this computer answered without a key; from elsewhere only with the key'
   );
+  t.equal(
+    (await at('')).status,
+    401,
+    'a closed socket names no address: only with the key'
+  );
+  // No request can show it (its answer goes nowhere): the source says that
+  // both ways in pass '' and not undefined, which is a same-process call.
+  for (const [file, socket] of [
+    ['server/routes/agentTools.ts', 'ctx.req.socket.remoteAddress'],
+    ['agent-tools/http.ts', 'req.socket?.remoteAddress'],
+  ])
+    t.ok(
+      fs
+        .readFileSync(path.join(__dirname, '..', '..', file), 'utf8')
+        .includes(`remoteAddress: ${socket} ?? ''`),
+      `${file}: a closed socket is ''`
+    );
 });
 
 test('agent tools without a key: teardown', async () => {

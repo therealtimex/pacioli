@@ -32,7 +32,7 @@ export function throughWebServer(headers: IncomingHttpHeaders): boolean {
  * The main listener binds 127.0.0.1 only (server/config.ts HOST), so today
  * this always holds there; it keeps the keyless ways shut if that ever
  * changes (core-dev, v0.4.94). `undefined`: no socket (a call in the same
- * process).
+ * process); a request passes '' when Node gives none (a closed socket).
  */
 export function fromThisComputer(remoteAddress: string | undefined): boolean {
   if (remoteAddress === undefined) return true;

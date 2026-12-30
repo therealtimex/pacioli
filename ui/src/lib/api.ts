@@ -169,14 +169,15 @@ function hasPacioliCode(json: Record<string, unknown> | null): boolean {
  * refusal (no body, another body, a page); or a page where JSON was asked.
  * `json` is null when the body wasn't JSON. A 5xx without the mark is a web
  * server in front while Pacioli doesn't answer (restarting): no answer from
- * Pacioli, asked again as before, whatever its body.
+ * Pacioli, asked again as before, whatever its body. So is a 429 without the
+ * mark: a web server in front asks to wait (339177b3, v0.4.94).
  */
 export function fromAddressInFront(
   res: Response,
   json: Record<string, unknown> | null
 ): boolean {
   if (res.headers?.get?.(GATE_REFUSAL_HEADER)) return true;
-  if (res.status >= 500) return false;
+  if (res.status >= 500 || res.status === 429) return false;
   if (res.redirected === true || res.type === 'opaqueredirect') return true;
   if ((res.status === 401 || res.status === 407) && !hasPacioliCode(json))
     return true;

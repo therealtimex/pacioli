@@ -46,7 +46,8 @@ async function respond(ctx: RouteContext, subpath: string) {
       subpath,
       body: ctx.body,
       headers: ctx.req.headers,
-      remoteAddress: ctx.req.socket.remoteAddress,
+      // A closed socket has none either: '' is refused (the Lead's S4).
+      remoteAddress: ctx.req.socket.remoteAddress ?? '',
     },
     options
   );

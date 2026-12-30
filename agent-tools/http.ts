@@ -225,7 +225,10 @@ export interface AgentToolsRequest {
   subpath: string;
   body: unknown;
   headers: IncomingMessage['headers'];
-  /** The socket's far end; none for a call in the same process. */
+  /**
+   * The socket's far end ('' if Node has none, a closed socket); left out
+   * only by a call in the same process.
+   */
   remoteAddress?: string;
 }
 
@@ -462,7 +465,7 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
         subpath,
         body,
         headers: req.headers,
-        remoteAddress: req.socket?.remoteAddress,
+        remoteAddress: req.socket?.remoteAddress ?? '',
       },
       options
     );

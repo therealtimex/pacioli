@@ -7321,7 +7321,7 @@ test('ui r22: stock (#18) pages and stock documents, without a server', async (t
   t.end();
 });
 
-test('ui r18: the source viewer’s Save, clicked', (t) => {
+test('ui r18: the source viewer’s Save, clicked', async (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
   // Dialog shows its slots (no focus handling without a document); the
@@ -7401,6 +7401,49 @@ test('ui r18: the source viewer’s Save, clicked', (t) => {
     'with no bytes kept, Save saves nothing (no second request either)'
   );
   empty.unmount();
+  // 339177b3's S4 2 (v0.4.94): a viewer that couldn't start (the frame says
+  // it can't be shown here) is not a damaged PDF; one pdf.js can't read is.
+  const { nextTick } = await import('vue');
+  for (const [why, unreadableShown] of [
+    ['notStarted', false],
+    [undefined, true],
+  ] as const) {
+    const failing = mountSfc(
+      file,
+      {
+        file: shown,
+        kind: 'pdf',
+        url: 'blob:x',
+        bytes: pdf,
+        labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
+      },
+      {
+        ...mocks,
+        './PdfFrame.vue': {
+          default: {
+            emits: ['error'],
+            setup(_: unknown, { emit }: { emit: (...a: unknown[]) => void }) {
+              emit('error', 'it stopped', why);
+              return () => h('iframe', { 'data-test': 'source-pdf' });
+            },
+          },
+        },
+      }
+    );
+    await nextTick();
+    t.deepEqual(
+      [
+        !!failing.byTest('source-pdf-unreadable'),
+        !!failing.byTest('source-pdf'),
+        !!failing.byTest('source-save-shown'),
+      ],
+      [unreadableShown, !unreadableShown, true],
+      why === 'notStarted'
+        ? 'the viewer could not start: the frame and its words stay, no "damaged", Save stays'
+        : 'pdf.js could not read it: the unreadable words, Save stays'
+    );
+    failing.unmount();
+  }
   t.notOk(
     /\bfetch\(/.test(fs.readFileSync(file, 'utf8')) ||
       /\bfetch\(/.test(

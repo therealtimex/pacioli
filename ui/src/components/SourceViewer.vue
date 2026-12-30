@@ -28,7 +28,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
 
-/** pdf.js could not read the PDF (damaged, or not what it says). */
+/**
+ * pdf.js could not read the PDF (damaged, or not what it says). Not when the
+ * viewer itself couldn't start: the frame says so, and Save stays.
+ */
 const unreadable = ref(false);
 watch(
   () => props.file,
@@ -75,7 +78,7 @@ function save() {
         :key="file?.sha256"
         :bytes="bytes"
         :title="file?.fileName ?? ''"
-        @error="unreadable = true"
+        @error="(_m: string, why?: string) => (unreadable = why !== 'notStarted')"
       />
     </template>
     <template #footer>
