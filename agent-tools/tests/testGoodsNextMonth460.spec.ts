@@ -81,7 +81,8 @@ const CASES: [string, (h: H) => Promise<unknown>, number, number][] = [
       await h.bill('2026-12-20', 6);
       await h.receive('2027-01-03', 6);
     },
-    ...[0, 6],
+    0,
+    6,
   ],
   [
     'on both sides of New Year’s Eve',
@@ -90,7 +91,8 @@ const CASES: [string, (h: H) => Promise<unknown>, number, number][] = [
       await h.receive('2026-12-31', 2);
       await h.receive('2027-01-01', 4);
     },
-    ...[2, 6],
+    2,
+    6,
   ],
   [
     'half before the bill, half in January',
@@ -99,7 +101,8 @@ const CASES: [string, (h: H) => Promise<unknown>, number, number][] = [
       await h.bill('2026-12-20', 6);
       await h.receive('2027-01-03', 3);
     },
-    ...[3, 6],
+    3,
+    6,
   ],
   [
     'one item in December, the other in January',
@@ -108,7 +111,8 @@ const CASES: [string, (h: H) => Promise<unknown>, number, number][] = [
       await h.receive('2026-12-22', 6);
       await h.receive('2027-01-03', 0, 6);
     },
-    ...[6, 12],
+    6,
+    12,
   ],
   [
     'all in December: as before',
@@ -116,9 +120,10 @@ const CASES: [string, (h: H) => Promise<unknown>, number, number][] = [
       await h.bill('2026-12-20', 6);
       await h.receive('2026-12-22', 6);
     },
-    ...[6, 6],
+    6,
+    6,
   ],
-] as Any;
+];
 
 for (const [kind, each] of [
   ['tt133', 10000],
