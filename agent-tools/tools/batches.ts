@@ -68,6 +68,7 @@ import {
 } from '../batchRest';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import { assertAnswersKnown, openInBatch } from '../asking/beside';
@@ -677,6 +678,7 @@ export async function postApprovedBatch(
     [];
   const taxesSince: { name: string; message: string }[] = [];
   const noTaxes: { name: string; message: string }[] = [];
+  const leftLater: { name: string; message: string }[] = [];
   for (const d of posted) {
     const isSale = d.schemaName === ModelNameEnum.SalesInvoice;
     if (!isSale && d.schemaName !== ModelNameEnum.PurchaseInvoice) continue;
@@ -684,6 +686,8 @@ export async function postApprovedBatch(
     const { postedWithoutTax: bare } = await postedWithoutTax(doc);
     if (bare) noTaxes.push({ name: d.name, ...bare });
     if (isSale) {
+      const { fuelLeftLater: later } = await leftLaterField(doc);
+      if (later) leftLater.push({ name: d.name, ...later });
       const { customerExemptNow: said } = await customerExemptNow(doc);
       if (said) exemptNow.push({ name: d.name, ...said });
       const { usualTaxSince: since } = await taxSetSince(doc, batch.id);
@@ -723,6 +727,7 @@ export async function postApprovedBatch(
     ...(pricesPaid.length ? { pricesPaid } : {}),
     ...(exemptNow.length ? { customersExemptNow: exemptNow } : {}),
     ...(noTaxes.length ? { postedWithoutTax: noTaxes } : {}),
+    ...(leftLater.length ? { fuelLeftLater: leftLater } : {}),
     ...(taxesSince.length ? { usualTaxesSince: taxesSince } : {}),
   };
 }

@@ -184,6 +184,7 @@ test('issue 462: which of what has no VAT declared is fuel', async (t) => {
     vatUnknown: null,
     lowerRate: false,
     items: names(11, 'Xăng'),
+    itemGroups: [],
     recurring: [],
     orders: [{ name: 'SO-1011' }],
     quotes: [],
@@ -210,6 +211,17 @@ test('issue 462: which of what has no VAT declared is fuel', async (t) => {
   t.notOk(p.one('fuel-vat-still-quotes'), 'an empty list is left out');
   t.notOk(p.one('fuel-vat-lower-rate'));
   t.notOk(p.one('fuel-vat-unknown'));
+  t.notOk(p.one('fuel-vat-still-itemGroups'));
+  p.unmount();
+  // Only a group has it, and no item yet: the row names that one.
+  p = await fuel({
+    ...{ items: [], orders: [], drafts: [] },
+    itemGroups: [{ name: 'Xăng dầu' }],
+  });
+  t.equal(
+    p.text('fuel-vat-still').trim(),
+    `${w('fuelVatRow.itemGroups', { n: '1' })}Xăng dầu`
+  );
   p.unmount();
   p = await fuel({ vatUnknown: 'vatMethod' });
   t.ok(p.text('fuel-vat-unknown').includes(`“${w('vatMethodRow.title')}”`));

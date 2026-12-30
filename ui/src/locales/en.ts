@@ -1878,6 +1878,8 @@ export default language({
       'You recorded a lower VAT rate that applies after that day. Ask your accountant whether it covers fuel before you use 10%.',
     'fuelVatRow.these':
       'These have no VAT declared:',
+    'fuelVatRow.itemGroups':
+      'Item groups ({n}):',
     'fuelVatRow.drafts':
       'Drafts dated after {date} ({n}):',
     'vatCutRow.more':

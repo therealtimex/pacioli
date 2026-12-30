@@ -3174,6 +3174,8 @@ export interface VatCutSettings {
     /** The 8% rate, extended by the owner, applies after `through`. */
     lowerRate: boolean;
     items: { name: string }[];
+    /** Their items take the group's tax, unless they have one of their own. */
+    itemGroups: { name: string }[];
     recurring: { name: string }[];
     orders: { name: string }[];
     quotes: { name: string }[];

@@ -8,8 +8,10 @@
 import test from 'tape';
 import { pinClock } from 'tests/pinClock';
 import { VN_FUEL_VAT_RELIEF } from 'regional/vnFuelVat';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { vatNotDeclaredNote } from '../fuelVat';
-import { Any, Company, closeAll, group, make } from './vatCompany287';
+import { Any, closeAll, Company, group, make, TOKEN } from './vatCompany287';
 
 const NONE = 'VAT-KKKNT-OUT';
 const KCT = 'VAT-KCT-OUT';
@@ -430,6 +432,131 @@ test('a typed sale is asked about; lubricant, a bill and a credit note are not',
   t.deepEqual(
     asked(later).map((l) => l[0]),
     [2]
+  );
+  t.end();
+});
+
+test('dated in December, but a shipment shows that it left in January', async (t) => {
+  const c = await company();
+  const { ship, order } = c;
+  await c.item('Dầu diesel', NONE, true);
+  const LAST = '2026-12-31';
+  const dated = async (from: string, more: Any = {}) =>
+    (await c.invoice(from, { date: LAST, ...more })).draft.name as string;
+  const now = async (name: string) => asked(await c.asksNow(name));
+  const tenOf = () => order([c.line('Dầu diesel', NONE)]);
+  const [all, part, some, right, none] = [
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+    await tenOf(),
+  ];
+  const names = {
+    all: await dated(all),
+    part: await dated(part),
+    some: await dated(some),
+    right: await dated(right),
+    none: await dated(none),
+  };
+  await ship(part, DEC, 4);
+  await ship(some, DEC, 4);
+  await ship(right, LAST);
+  for (const name of Object.values(names))
+    t.deepEqual(await now(name), [], 'nothing left in January yet');
+
+  january();
+  await ship(all, '2027-01-04');
+  await ship(part, '2027-01-02', 6);
+  await ship(some, '2027-01-02', 3);
+  const later = [1, NONE, null, 'order', 'none', '2027-01-04', 'shipment'];
+  const partly = [1, NONE, null, 'order', 'part', DEC, 'shipment'];
+  t.deepEqual(await now(names.all), [later], 'all of it');
+  t.deepEqual(await now(names.part), [partly], 'a part of it');
+  t.deepEqual(await now(names.some), [partly], 'and some not shipped at all');
+  t.deepEqual(await now(names.right), [], 'left on the last day');
+  t.deepEqual(await now(names.none), [], 'not shipped');
+  const words = async (name: string) =>
+    (await c.asksNow(name)).vatNotDeclared!.lines[0].words;
+  const said = await words(names.all);
+  t.match(
+    said.en,
+    /These goods left from 04\/01\/2027 on \(posted shipment\), but this sale is dated 31\/12\/2026: check its date too\. If it is fuel, .* give this line 10%/
+  );
+  t.match(said.vi, /xuất từ ngày 04\/01\/2027 .* ghi ngày 31\/12\/2026/);
+  t.match(said.pl, /wydano od 04\/01\/2027 .* ma datę 31\/12\/2026/);
+  t.match(
+    (await words(names.part)).en,
+    /Part of these goods left on 30\/12\/2026 .*, the rest later, but .* one invoice from each shipment/
+  );
+
+  // Made now, with December's date: asked, and not refused.
+  await c.toTen('Dầu diesel');
+  await c.write('discard_draft', { schemaName: SI, name: names.all });
+  const made = await c.invoice(all, { date: LAST });
+  t.deepEqual(asked(made), [
+    [1, NONE, TEN, 'order', 'none', '2027-01-04', 'shipment'],
+  ]);
+  await c.write('discard_draft', { schemaName: SI, name: made.draft.name });
+  const ten = await c.invoice(all, {
+    date: LAST,
+    lineTaxes: [{ line: 1, tax: TEN }],
+  });
+  t.notOk(ten.vatNotDeclared, 'at 10% nothing is asked');
+  t.end();
+});
+
+test('approved before it left: the answer that posts it says so', async (t) => {
+  const c = await company();
+  await c.item('Dầu diesel', NONE, true);
+  const orders = [];
+  for (let i = 0; i < 4; i++)
+    orders.push(await c.order([c.line('Dầu diesel', NONE)]));
+  const names: string[] = [];
+  for (const so of orders)
+    names.push((await c.invoice(so, { date: '2026-12-31' })).draft.name);
+  const approve = async (id: string, isBatch = false) => {
+    const said = {
+      ...{ decision: 'approve', approverId: 'Chủ', approverKind: 'human' },
+      reason: 'ok',
+    } as Any;
+    await (isBatch ? decideBatch : decideApproval)(c.fyo, id, said, TOKEN);
+  };
+  for (const name of names.slice(0, 2)) {
+    const a = await c.write('request_approval', { schemaName: SI, name });
+    t.notOk(a.approval.vatNotDeclared, 'nothing to ask yet');
+    await approve(a.approval.id);
+  }
+  const b = await c.write('request_batch_approval', {
+    documents: names.slice(2).map((name) => ({ schemaName: SI, name })),
+  });
+  await approve(b.batch.id, true);
+  january();
+  await c.ship(orders[0], '2027-01-04');
+  await c.ship(orders[2], '2027-01-04');
+  const post = (name: string) =>
+    c.write('submit_document', { schemaName: SI, name });
+  const { fuelLeftLater } = await post(names[0]);
+  t.deepEqual(fuelLeftLater?.lines, [1]);
+  t.match(
+    fuelLeftLater?.message ?? '',
+    /is posted, as approved\. .*left from 04\/01\/2027 on .* Tell the Human, and ask whether any of it is fuel\. Change nothing before they answer\./
+  );
+  t.notOk(
+    /don’t approve/.test(fuelLeftLater?.message ?? ''),
+    'too late for it'
+  );
+  t.equal(
+    await vatNotDeclaredNote(await c.doc(SI, names[0])),
+    null,
+    'said once: a posted sale isn’t asked about again'
+  );
+  t.notOk((await post(names[1])).fuelLeftLater, 'one not shipped');
+  const out = await c.write('submit_batch', { batchId: b.batch.id });
+  t.deepEqual(
+    out.fuelLeftLater?.map((x: Any) => [x.name, x.lines]),
+    [[names[2], [1]]],
+    'in a batch by its name'
   );
   t.end();
 });

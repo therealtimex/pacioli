@@ -2070,6 +2070,8 @@ export default language({
       'Zapisano niższą stawkę VAT, która obowiązuje po tym dniu. Zapytaj księgowego, czy obejmuje paliwo, zanim użyjesz 10%.',
     'fuelVatRow.these':
       'Bez deklarowanego VAT są:',
+    'fuelVatRow.itemGroups':
+      'Grupy pozycji ({n}):',
     'fuelVatRow.drafts':
       'Szkice z datą po {date} ({n}):',
     'vatCutRow.more':

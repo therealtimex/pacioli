@@ -125,6 +125,7 @@ import {
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import {
@@ -2849,6 +2850,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
     ...(await serializeInvoice(fyo, doc)),
     ...(await customerExemptNow(doc)),
     ...(await postedWithoutTax(doc)),
+    ...(await leftLaterField(doc)),
     ...(await taxSetSince(doc, approvalOut && 'batchId' in approvalOut ? String(approvalOut.batchId) : approvalId)),
     approval: approvalOut,
   };

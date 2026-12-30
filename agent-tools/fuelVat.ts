@@ -15,6 +15,11 @@
  * - with VAT, though the goods left by the last day, when the books show the
  *   item with no VAT declared before.
  *
+ * A sale dated by the last day is right as it is, unless a posted shipment
+ * shows that goods of it left later (`isEarly`): asked in the same way, and
+ * once more in the answer that posts it (`leftLaterField`), as it can have been
+ * approved before the goods left. Never refused.
+ *
  * Display only: not hashed, not signed, and approving is still possible.
  * Refused (`assertNotDeclaredStated`) is only an invoice made from an order, a
  * quote or a shipment that copies VAT-KKKNT-OUT while the item has VAT by now,
@@ -39,6 +44,7 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { VN_FUEL_VAT_RELIEF } from 'regional/vnFuelVat';
 import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
+import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, FieldIssue, validationError } from './errors';
 import { taxOnRevenueOn } from './taxOnRevenue';
 import { itemTaxOn, statedDay } from './vatCutLeft';
@@ -115,24 +121,44 @@ async function hadNone(fyo: Fyo, item: string, day: string): Promise<boolean> {
   return false;
 }
 
-/** The lines to ask about, and whether how VAT is paid is known; or null. */
+interface ReadingOfAll {
+  lines: Reading[];
+  /** Nobody has said yet how the company pays VAT. */
+  vatUnknown: boolean;
+  /** The sale's own day, when it is before the goods left; else null. */
+  before: string | null;
+}
+
+/** Whether any goods left after this day. */
+async function hasLeftAfter(fyo: Fyo, day: string): Promise<boolean> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    fields: ['date'],
+    filters: { submitted: true, cancelled: false, date: ['>', day] },
+  })) as { date?: string }[];
+  return rows.some((r) => (storedCalendarDate(r.date) ?? '') > day);
+}
+
+/** The lines to ask about; null when there are none. */
 async function readingOf(
   doc: Doc,
-  deliveredOn?: string
-): Promise<{ lines: Reading[]; vatUnknown: boolean } | null> {
+  deliveredOn?: string,
+  /** For the answer that posted it. */
+  isPosted = false
+): Promise<ReadingOfAll | null> {
   const { fyo } = doc;
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return null;
   if (!isVietnamCompany(fyo) || (doc as Invoice).isReturn) return null;
-  if (doc.submitted || doc.cancelled) return null;
+  if (Boolean(doc.submitted) !== isPosted || doc.cancelled) return null;
   const { through, toldThrough } = VN_FUEL_VAT_RELIEF;
   const date = vatInvoiceDate(doc);
-  if (date <= through) return null;
+  const isEarly = date <= through;
   const isLate = date > toldThrough;
   const rows = (doc.items ?? []) as Doc[];
   const isNone = rows.map((row) =>
     ['', NOT_DECLARED, NOT_SUBJECT].includes(String(row.tax ?? ''))
   );
-  if (isLate && !isNone.some(Boolean)) return null;
+  if ((isLate || isEarly) && !isNone.some(Boolean)) return null;
+  if (isEarly && !(await hasLeftAfter(fyo, through))) return null;
   const { vat } = await taxOnRevenueOn(fyo, date);
   if (vat === true) return null;
   const withVat = await outputVatTaxes(
@@ -153,10 +179,21 @@ async function readingOf(
       (d) => d && d <= date
     );
     const shipped = await shipmentDays(fyo, doc, row, word);
+    const inTime = shipped.leftBy(through);
+    // Dated by the last day: only what a shipment shows leaving later.
+    if (isEarly && !(isNone[i] && shipped.leftBy('9999-12-31') > inTime))
+      continue;
     const first = shipped.first ?? word ?? date;
     const last = shipped.last ?? word ?? date;
-    const delivered =
-      last <= through ? 'all' : first <= through ? 'part' : 'none';
+    const delivered = isEarly
+      ? inTime > 0
+        ? 'part'
+        : 'none'
+      : last <= through
+      ? 'all'
+      : first <= through
+      ? 'part'
+      : 'none';
     // Its goods' day by a shipment; the drafter's word is said to be checked.
     const isShown = Boolean(shipped.last);
     const from = (await orderOf(fyo, row.orderItem)) ?? ofAll;
@@ -177,15 +214,17 @@ async function readingOf(
       itemTax,
       from,
       delivered,
-      day: delivered === 'none' ? last : first,
-      of: (delivered === 'none' ? shipped.last : shipped.first)
+      day: delivered === 'none' && !isEarly ? last : first,
+      of: (delivered === 'none' && !isEarly ? shipped.last : shipped.first)
         ? 'shipment'
         : word
         ? 'stated'
         : 'invoice',
     });
   }
-  return lines.length ? { lines, vatUnknown: vat === null } : null;
+  return lines.length
+    ? { lines, vatUnknown: vat === null, before: isEarly ? date : null }
+    : null;
 }
 
 const KIND: Record<NonNullable<Reading['from']>['kind'], Words> = {
@@ -199,8 +238,29 @@ const KIND: Record<NonNullable<Reading['from']>['kind'], Words> = {
 };
 
 /** What the books show of the delivery, a sentence of its own. */
-function dayWords(l: Reading): Words {
+function dayWords(l: Reading, before: string | null): Words {
   const day = dmy(l.day);
+  if (before) {
+    const own = dmy(before);
+    const part = l.delivered === 'part';
+    return {
+      en: `${
+        part
+          ? `Part of these goods left on ${day} (posted shipment), the rest later`
+          : `These goods left from ${day} on (posted shipment)`
+      }, but this sale is dated ${own}: check its date too.`,
+      vi: `${
+        part
+          ? `Một phần số hàng này đã xuất ngày ${day} (theo phiếu giao hàng đã ghi sổ), phần còn lại xuất sau đó`
+          : `Số hàng này xuất từ ngày ${day} (theo phiếu giao hàng đã ghi sổ)`
+      }, nhưng hóa đơn bán này ghi ngày ${own}: hãy kiểm tra cả ngày này.`,
+      pl: `${
+        part
+          ? `Część tego towaru wydano ${day} (zaksięgowane wydanie), resztę później`
+          : `Ten towar wydano od ${day} (zaksięgowane wydanie)`
+      }, ale ta sprzedaż ma datę ${own}: sprawdź też tę datę.`,
+    };
+  }
   if (l.of === 'invoice')
     return {
       en: `This sale is dated ${day}, and no shipment in the books shows when the goods were delivered.`,
@@ -294,7 +354,8 @@ function aboutWords(vatUnknown: boolean): Words {
   };
 }
 
-function wordsOf(l: Reading, isIssued: boolean): Words {
+/** The line and its tax, then what the books show of its delivery. */
+function factOf(l: Reading, before: string | null): Words {
   const at = `${l.line}, ${l.item}`;
   const from = (lang: keyof Words, as: string) =>
     l.from ? `, ${as} ${KIND[l.from.kind][lang]} ${l.from.name}` : '';
@@ -321,18 +382,27 @@ function wordsOf(l: Reading, isIssued: boolean): Words {
           pl: `, ale ta pozycja ma teraz ${l.itemTax}`,
         }
       : { en: '', vi: '', pl: '' };
-  const day = dayWords(l);
-  const what = doWords(l, isIssued);
+  const day = dayWords(l, before);
   return {
     en: `Line ${at}: this line ${has.en}${isCopied ? from('en', 'as in') : ''}${
       now.en
-    }. ${day.en} ${what.en}`,
+    }. ${day.en}`,
     vi: `Dòng ${at}: dòng này ${has.vi}${isCopied ? from('vi', 'theo') : ''}${
       now.vi
-    }. ${day.vi} ${what.vi}`,
+    }. ${day.vi}`,
     pl: `Wiersz ${at}: ten wiersz ${has.pl}${
       isCopied ? from('pl', 'tak jak') : ''
-    }${now.pl}. ${day.pl} ${what.pl}`,
+    }${now.pl}. ${day.pl}`,
+  };
+}
+
+function wordsOf(l: Reading, before: string | null, isIssued: boolean): Words {
+  const fact = factOf(l, before);
+  const what = doWords(l, isIssued);
+  return {
+    en: `${fact.en} ${what.en}`,
+    vi: `${fact.vi} ${what.vi}`,
+    pl: `${fact.pl} ${what.pl}`,
   };
 }
 
@@ -350,7 +420,7 @@ export async function vatNotDeclaredNote(
   const { through, basis } = VN_FUEL_VAT_RELIEF;
   const lines = r.lines.map((l) => ({
     ...l,
-    words: wordsOf(l, Boolean(doc.invoiceNumber)),
+    words: wordsOf(l, r.before, Boolean(doc.invoiceNumber)),
   }));
   const about = aboutWords(r.vatUnknown);
   return {
@@ -373,6 +443,31 @@ export async function vatNotDeclaredField(
 }
 
 /**
+ * For the answer that posted a sale dated by the last day, whose goods a
+ * shipment shows leaving later: it can have been approved before they left, and
+ * then nobody was asked. The agent tells the Human.
+ */
+export async function leftLaterField(
+  doc: Doc
+): Promise<{ fuelLeftLater?: { lines: number[]; message: string } }> {
+  if (vatInvoiceDate(doc) > VN_FUEL_VAT_RELIEF.through) return {};
+  const r = await readingOf(doc, undefined, true).catch(() => null);
+  if (!r) return {};
+  return {
+    fuelLeftLater: {
+      lines: r.lines.map((l) => l.line),
+      message: `${String(doc.name)} is posted, as approved. ${
+        aboutWords(r.vatUnknown).en
+      } ${r.lines
+        .map((l) => factOf(l, r.before).en)
+        .join(
+          ' '
+        )} Tell the Human, and ask whether any of it is fuel. Change nothing before they answer. If it is, ask how to correct it: an invoice that the customer has already must be corrected itself.`,
+    },
+  };
+}
+
+/**
  * Refuses a sale just made from an order, a quote or a shipment with a line
  * that copied "no VAT declared", when its item has VAT now and `stated` names
  * no tax for it. Call it on the saved draft, inside the transaction that made
@@ -384,7 +479,7 @@ export async function assertNotDeclaredStated(
   deliveredOn?: string
 ): Promise<void> {
   const r = await readingOf(doc, deliveredOn);
-  if (!r || r.vatUnknown) return;
+  if (!r || r.vatUnknown || r.before) return;
   const old = r.lines.filter(
     (l) =>
       l.delivered !== 'all' &&

@@ -1800,6 +1800,8 @@ export default language({
       'Bạn đã ghi nhận mức thuế GTGT thấp hơn áp dụng sau ngày đó. Hãy hỏi kế toán mức này có áp dụng cho xăng dầu không trước khi dùng mức 10%.',
     'fuelVatRow.these':
       'Những mục đang đặt là “không phải kê khai, tính nộp”:',
+    'fuelVatRow.itemGroups':
+      'Nhóm mặt hàng ({n}):',
     'fuelVatRow.drafts':
       'Bản nháp ghi ngày sau {date} ({n}):',
     'vatCutRow.more':
