@@ -35,6 +35,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
+  goodsOf,
   addToCart,
   cartBody,
   cartIssues,
@@ -1625,6 +1626,12 @@ const payWords = computed(() => {
                     t('till.doneReturnCredited', {
                       amount: amt(lastSale.creditedToAccount ?? '0', cur),
                     })
+                  }}</span>
+                </template>
+                <template v-if="lastSale.notBack?.length">
+                  {{ ' ' }}
+                  <span data-test="till-done-not-back">{{
+                    t('till.doneNotBack', { goods: goodsOf(lastSale.notBack) })
                   }}</span>
                 </template>
               </template>

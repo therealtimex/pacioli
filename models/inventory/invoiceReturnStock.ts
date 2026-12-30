@@ -509,7 +509,7 @@ export async function draftStockReturnForInvoiceReturn(
  * The posted shipments (receipts) that delivered `invoice`, latest first,
  * each line with what is left to return.
  */
-async function sourcesOf(
+export async function sourcesOf(
   fyo: Fyo,
   invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
   invoice: string
