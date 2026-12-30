@@ -1087,6 +1087,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'new-journal-entry': 'draft.title.journalEntry',
   'new-sales-invoice': 'draft.sales.title',
   'new-purchase-invoice': 'draft.purchase.title',
+  'new-payment': 'payForm.title',
   settings: 'settings.title',
   credentials: 'credentials.title',
   // Issue 414 U3: the owner's tap on an approver's first sign-in.
@@ -1340,6 +1341,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'new-journal-entry': '48',
   'new-sales-invoice': '48',
   'new-purchase-invoice': '48',
+  'new-payment': '48',
   // task inf0 (Product/UX lic sketch): one column, about 42 rem.
   'invoicenow-confirm': '48',
   'party-gst': '48',

@@ -7,6 +7,8 @@
  *   POST /api/ui/drafts/journal-entry     create_draft_journal_entry
  *   POST /api/ui/drafts/sales-invoice     create_draft_sales_invoice
  *   POST /api/ui/drafts/purchase-invoice  create_draft_purchase_invoice
+ *   POST /api/ui/drafts/payment           create_draft_payment, only for what
+ *        the form shows (issue 253: agent-tools/uiPayment.ts)
  *   POST /api/ui/drafts/restriction-release  create_draft_restriction_release
  *   POST /api/ui/drafts/fund-transfer     draft_fund_transfer (#104 P6)
  *   POST /api/ui/drafts/journal-entry-links  set_journal_links, on a journal
@@ -39,6 +41,7 @@ import {
   validationError,
 } from '../../agent-tools/errors';
 import { invokeAgentTool } from '../../agent-tools/invoke';
+import { onlyWhatTheFormShows } from '../../agent-tools/uiPayment';
 import {
   companySetupPending,
   setupRequiredError,
@@ -67,6 +70,8 @@ export const UI_DRAFT_TOOLS = {
   'journal-entry': 'create_draft_journal_entry',
   'sales-invoice': 'create_draft_sales_invoice',
   'purchase-invoice': 'create_draft_purchase_invoice',
+  // Issue 253: money received or paid on one posted invoice.
+  payment: 'create_draft_payment',
   // #90: a release from a donor restriction (a journal entry on 4800).
   'restriction-release': 'create_draft_restriction_release',
   // core2 r182 (#104 P6, ui-dev): the owner moves money between an
@@ -162,6 +167,7 @@ function draftRoute(kind: UiDraftKind) {
       const { input, draftedBy } = uiDraftInput(
         who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
       );
+      if (kind === 'payment') await onlyWhatTheFormShows(fyo, input);
       const out = await invokeAgentTool(fyo, UI_DRAFT_TOOLS[kind], input);
       sendJson(ctx.res, 200, {
         success: true,

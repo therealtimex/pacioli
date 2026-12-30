@@ -114,6 +114,7 @@ export const OWNER_PASSWORD_MAY: Record<string, May> = {
   'POST /api/ui/drafts/fund-transfer': may(BOOKS),
   'POST /api/ui/drafts/journal-entry': may(BOOKS),
   'POST /api/ui/drafts/journal-entry-links': may(BOOKS),
+  'POST /api/ui/drafts/payment': may(BOOKS),
   'POST /api/ui/drafts/purchase-invoice': may(BOOKS),
   'POST /api/ui/drafts/restriction-release': may(BOOKS),
   'POST /api/ui/drafts/sales-invoice': may(BOOKS),

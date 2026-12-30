@@ -16,6 +16,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/new/journal-entry', 'new-journal-entry'],
   ['/new/sales-invoice', 'new-sales-invoice'],
   ['/new/purchase-invoice', 'new-purchase-invoice'],
+  ['/new/payment/:schemaName/:name', 'new-payment'],
   ['/settings', 'settings'],
   ['/companies', 'companies'],
   ['/a/:id', 'detail'],

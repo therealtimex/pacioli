@@ -3787,6 +3787,14 @@ export interface WaitingSettlementView {
   } | null;
 }
 
+/** Issue 253: a person can draft a payment of this invoice in the UI. */
+export interface PayHereView {
+  /** What is open, sent back with the form. */
+  open: string;
+  /** The cash and bank accounts in the books' currency. */
+  accounts: string[];
+}
+
 /** The fields an invoice's document view gains (#69). */
 export interface InvoiceSettlementsView {
   settlements: SettlementView[];

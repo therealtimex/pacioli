@@ -3444,6 +3444,7 @@ export type DraftKind =
   | 'journal-entry'
   | 'sales-invoice'
   | 'purchase-invoice'
+  | 'payment'
   | 'restriction-release';
 
 export type Api = ReturnType<typeof createApi>;

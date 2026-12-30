@@ -404,7 +404,8 @@ const askHere = computed(() => {
     requests.value !== 'waiting' &&
     (schemaName === 'JournalEntry' ||
       schemaName === 'SalesInvoice' ||
-      schemaName === 'PurchaseInvoice')
+      schemaName === 'PurchaseInvoice' ||
+      schemaName === 'Payment')
     ? schemaName
     : null;
 });
@@ -889,6 +890,8 @@ const printing = printState();
           v-if="pays && showPays"
           :s="pays"
           :schema-name="d.schemaName"
+          :can-pay="Boolean(d.payHere) && !reader"
+          :name="d.name"
         />
         <!-- Issue 231: one card for what a record is related to (in place
            of a journal entry's "Settlements"); its drafter links here. -->
