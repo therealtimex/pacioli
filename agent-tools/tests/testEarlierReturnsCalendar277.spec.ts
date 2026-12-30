@@ -180,6 +180,26 @@ test('277: less tax than the quarters set aside', async (t) => {
   t.end();
 });
 
+test('277: an overpayment of the year before is no part of it', async (t) => {
+  const { fyo, bank } = await year2026();
+  await je(fyo, '2025-12-20', [
+    ['3334', 50_000_000, 0],
+    [bank, 0, 50_000_000],
+  ]);
+  // 1.75 billion off leaves 50 million of tax; 55 were set aside.
+  await enter(fyo, '1750000000');
+  const [[, words] = []] = said(await cal(fyo, '2027-02-10'));
+  t.match(words ?? '', /gives 50000000\.00 of tax, 5000000\.00 less than/);
+  // 1.7 billion off: 60 million, more than was set aside, and [G1] covers it.
+  await enter(fyo, '1700000000');
+  const ret = (await invokeAgentTool(fyo, 'get_cit_return', {
+    year: 2026,
+  })) as Any;
+  t.equal(ret.result.result.kind, 'overpaid', 'the case: [G1] is there');
+  t.deepEqual(said(await cal(fyo, '2027-02-10')), [], 'nothing to say then');
+  t.end();
+});
+
 test('teardown', async (t) => {
   await closeCore();
   for (const fyo of opened) await fyo.close();

@@ -3236,7 +3236,9 @@ export async function vietnam(
               g1: u(op.overpaid ?? '0') - sumRows(op.takenBack),
               g2: setAsideYear - moved,
             });
-            if (due < ZERO) belowSetAside.set(y, [u(ind.E1), -due]);
+            // Without [G1]: that is an overpayment of the year before.
+            const less = setAsideYear - moved - e1 - u(ind.E5);
+            if (less > ZERO) belowSetAside.set(y, [e1, less]);
             const it = remainder(
               due,
               'returnTool',
