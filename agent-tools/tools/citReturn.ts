@@ -679,12 +679,13 @@ export const getCitReturnTool: ReadTool = {
       });
     // Issue 277: beside the losses wherever the return asks whether the year is
     // exempt: a company always (its first three years), a cooperative with the
-    // warning on last year's revenue.
+    // warning on last year's revenue. Not once the owner has said that it isn't.
     const ifExempt =
-      !cooperative ||
-      (quarters as { issues: Record<string, unknown>[] }).issues.some((x) =>
-        /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(x.code))
-      )
+      earlierEntry?.answers.exemptIncome !== 'no' &&
+      (!cooperative ||
+        (quarters as { issues: Record<string, unknown>[] }).issues.some((x) =>
+          /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(x.code))
+        ))
         ? [LOSSES_IF_EXEMPT]
         : [];
     // Always: an exempt year also matters for the losses.

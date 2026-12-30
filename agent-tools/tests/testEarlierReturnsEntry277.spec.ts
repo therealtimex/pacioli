@@ -324,6 +324,26 @@ test('no loss entered, though the books show one: that is still said', async (t)
   const r = await ret();
   t.deepEqual([ind(r).C3a, ind(r).E1], ['0.00', `${M(12)}.00`]);
   t.ok(codes(r).includes('CIT_EARLIER_LOSSES'));
+  const ifExempt = (x: Any) =>
+    x.issues
+      .find((i: Any) => i.code === 'CIT_EARLIER_LOSSES')
+      .message.includes('If this year is exempt from the tax');
+  t.ok(ifExempt(before), 'before: what an exempt year would mean');
+  t.notOk(ifExempt(r), 'not once the owner has said that it isn’t exempt');
+  await save({
+    returns: FIRST.returns.map((x) => filed(x.year, 0)),
+    answers: NO.map((x) =>
+      x.question === 'exemptIncome' ? { ...x, answer: 'unknown' } : x
+    ),
+  });
+  const open = (await ret()).issues.filter((i: Any) =>
+    i.code.startsWith('CIT_EARLIER_LOSSES')
+  );
+  t.deepEqual(
+    open.map((i: Any) => [i.code, i.reasons]),
+    [['CIT_EARLIER_LOSSES_NOT_TAKEN', ['question']]],
+    'they don’t know: then that is the reason that nothing is taken off'
+  );
 });
 
 test('refused: what isn’t a year, an amount or a question', async (t) => {
