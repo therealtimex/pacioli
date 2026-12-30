@@ -303,4 +303,43 @@ test('USD CIT opening and next-year payment use separate document rates', async 
   t.equal(r.ledger.opening, '50.00');
   t.equal(r.yearTotals.paidAfterYearEnd, '2700000.00');
 });
+test('USD CIT: the annual return warns too when the prior year leaves out an exchange difference', async (t) => {
+  const code = 'CIT_EXEMPTION_SOURCE_INCOMPLETE';
+  const warned = async (tool: string) =>
+    (await read(tool, { year: 2026, priorYearInQ1: '0' })).issues.filter(
+      (i: Any) => i.code === code
+    ).length;
+  t.equal(await warned('get_cit_return'), 0, 'not without one');
+  const { name: bank } = await createSubAccount(fyo, {
+    parent: '1122',
+    code: '1122-129',
+    name: 'Sample second dong bank',
+    currency: 'VND',
+  });
+  const day = async (date: string, lines: Record<string, string>[]) => {
+    const name = await journal(date, lines);
+    await post([name]);
+    return name;
+  };
+  await day('2025-10-01', [
+    { account: bank, foreignDebit: '25000000', exchangeRate: '0.00004' },
+    { account: '1121-02', credit: '1000' },
+  ]);
+  const paid = await day('2025-10-03', [
+    { account: '64227', debit: '1050' },
+    { account: bank, foreignCredit: '25000000', exchangeRate: '0.000042' },
+  ]);
+  await write('set_vnd_rates', {
+    rates: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: paid,
+        rate: '25000',
+        source: 'Sample financial source',
+      },
+    ],
+  });
+  t.equal(await warned('get_cit_quarters'), 1, 'the quarters warn');
+  t.equal(await warned('get_cit_return'), 1, 'and so does the annual return');
+});
 closeTestFyo(fyo, __filename);

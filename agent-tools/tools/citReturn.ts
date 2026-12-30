@@ -695,6 +695,8 @@ export const getCitReturnTool: ReadTool = {
       'CIT_EXEMPTION_CHECK',
       // #116 piece 5: a micro-enterprise's prior year on Circular 132.
       'CIT_EXEMPTION_PRIOR_TT132',
+      // Dollar books: the prior year leaves out generated differences.
+      'CIT_EXEMPTION_SOURCE_INCOMPLETE',
       // #128 (task fc1): G2 may hold a contractor's CIT payment.
       'CIT_FCT_PAYMENTS_UNSTATED',
       'FCT_SAVED_PAYMENT_GONE',

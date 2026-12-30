@@ -58,6 +58,27 @@ const book = async (
   await doc.sync();
   await doc.submit();
 };
+/** What the owner's brief and the board's summary say of November's VAT. */
+const packsOn = async (c: Any) => {
+  const said: Any[] = [];
+  for (const [tool, args] of [
+    ['get_owner_brief', { asOf: '2026-12-16' }],
+    ['get_board_summary', { month: '2026-12' }],
+  ] as const) {
+    const r = await at<Any>(NOW, () => c.read(tool, args));
+    said.push({
+      tool,
+      due: r.lines
+        .filter((l: Any) => /^tax\.(due|later)\[/.test(l.id))
+        .filter((l: Any) => l.detail.period.from === `${NOV}-01`)
+        .map((l: Any) => l.sentence.en),
+      asks: r.unknowns
+        .map((u: Any) => u.sentence)
+        .filter((x: Any) => x.en.includes('VAT return needs review')),
+    });
+  }
+  return said;
+};
 type Case = { name: string; november: Any; list: string; usual: string };
 const CASES: Case[] = [
   // November's VAT on bills, then on sales; before it there is a credit.
@@ -112,6 +133,12 @@ for (const line of ['37', '38'] as const)
       t.match(en, /The last day to pay was 2\d December 2026/);
       t.match(vi, /Hạn nộp là ngày 2\d\/12\/2026/);
       t.ok(en.includes(`see [${line}] on the VAT return for ${NOV}`), 'where');
+      for (const { tool, due, asks } of await packsOn(c)) {
+        t.deepEqual(due, [], `${String(tool)}: no tax of 0 to pay`);
+        t.equal(asks.length, 1, `${String(tool)}: but not silent either`);
+        t.ok(asks[0]?.en.includes(`see [${line}] on the VAT return`));
+        t.ok(asks[0]?.vi.includes('Cần xem lại tờ khai GTGT'));
+      }
       const inTime = await rowOf(c, NOV, '2026-12-16');
       t.equal(inTime.status, 'toCheck', 'before the last day too');
       t.notOk(/last day/.test(inTime.toCheck?.words.en), 'without interest');
@@ -134,6 +161,8 @@ for (const line of ['37', '38'] as const)
       // Decided, until the return names something else.
       await state(c, NOV, { [line]: '0' });
       t.equal((await rowOf(c, NOV)).status, usual, 'left out');
+      for (const { tool, due, asks } of await packsOn(c))
+        t.deepEqual([due, asks], [[], []], `${String(tool)}: nothing then`);
       await at<Any>('2026-12-12T05:00:00.000Z', () =>
         line === '37'
           ? c.sale('2026-08-11', 2, 'Chính')
