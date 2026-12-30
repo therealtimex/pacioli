@@ -65,7 +65,7 @@ function dayRate(
   rate: number | undefined,
   what: string
 ) {
-  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const company = fyo.singles.SystemSettings?.currency;
   const foreign = !!order.currency && !!company && order.currency !== company;
   const given = rate === undefined || rate === null ? undefined : Number(rate);
   if (!foreign) {
@@ -242,7 +242,7 @@ export async function draftInvoiceFromOrder(
   // formula); an order whose currency isn't its party's would make an
   // invoice in another currency than its rates (the rate dropped, or a
   // foreign invoice at 1). Refused first, naming both.
-  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const company = fyo.singles.SystemSettings?.currency;
   const orderCurrency = order.currency || company;
   const partyCurrency =
     ((await fyo.getValue('Party', order.party!, 'currency')) as

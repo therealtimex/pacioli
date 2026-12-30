@@ -330,9 +330,9 @@ export async function invoiceNowBindingOf(
     if (unused || unusedItem)
       return refuse(
         'INVOICENOW_APPROVAL_NOT_CONSUMED',
-        `${schemaName} ${name} was posted, but its approval ${
+        `${schemaName} ${name} was posted, but its approval ${String(
           unused ?? unusedItem
-        } was never marked used: the submit stopped before it finished. Finish it by calling the same submit (${
+        )} was never marked used: the submit stopped before it finished. Finish it by calling the same submit (${
           unused ? 'submit_document' : 'submit_document or submit_batch'
         }) again with the same idempotency key it was first called with; then prepare the file.`
       );
