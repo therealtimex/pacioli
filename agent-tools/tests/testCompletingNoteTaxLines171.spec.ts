@@ -553,7 +553,7 @@ test("Vietnam, the till's refund: after a note for the 3 units at 0%, the till g
     idempotencyKey: key(),
     draftedBy: 'Rl1 Cashier',
     returnAgainst: sale.name,
-    lines: [{ item: ITEM, quantity: 2 }],
+    lines: [{ item: ITEM, line: 1, quantity: 2 }],
     refundMethod: 'Cash',
   });
   t.equal(ret.status, 200, JSON.stringify(ret.payload).slice(0, 300));

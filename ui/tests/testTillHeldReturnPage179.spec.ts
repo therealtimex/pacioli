@@ -965,12 +965,16 @@ for (const c of COUNTRIES) {
       await type('till-return-qty', '1');
       seen.length = 0;
       send('till-return-send');
-      await waitFor(() => at.byTest('till-return-error').length > 0);
-      await settle(3);
+      // Issue 464: every return is checked first, so it's refused there (the
+      // refusal's focus: testTillReturnFocus201).
+      await waitFor(() => at.byTest('till-return-check-error').length > 0);
       t.deepEqual(
-        seen.filter((s) => s.includes('till-return-error')),
-        ['scroll till-return-error', 'focus till-return-error'],
-        'a refused return: scrolled to and focused'
+        [
+          at.byTest('till-return-check-error').length,
+          at.byTest('till-return-figures').length,
+        ],
+        [1, 0],
+        'a refused return: said at the check, with no figures to record'
       );
       at.unmount?.();
     } finally {

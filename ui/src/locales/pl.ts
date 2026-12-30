@@ -15045,7 +15045,6 @@ export default language({
     'till.return.tooMany':
       'Któraś ilość przekracza to, co można zwrócić, albo nie jest liczbą.',
     'till.return.refundBy': 'Zwrot pieniędzy',
-    'till.return.send': 'Zapisz zwrot',
     'till.return.byPacioli':
       'Pacioli oblicza kwotę zwrotu z cen, rabatów i podatków pierwotnej sprzedaży.',
     'till.notRecorded.noAnswer.title': 'Brak potwierdzenia: nie ma połączenia z Pacioli',
@@ -15237,6 +15236,13 @@ export default language({
       'Sprzedaż {invoice} opłacono częściowo lub w całości punktami lojalnościowymi. Pacioli wylicza, ile zwrócić i ile punktów wraca do klienta: sprawdź to, zanim cokolwiek wydasz.',
     'till.return.check':
       'Sprawdź, ile zwrócić',
+    'till.return.figuresMoney': 'Zwróć {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Nie zwracaj pieniędzy.',
+    'till.return.comesBack': 'Wraca: {goods}.',
+    'till.return.goodsOnLine': '{goods} (wiersz {line})',
+    'till.return.quantityOfLine': 'Ilość do zwrotu: {item}, wiersz {line}',
+    'till.return.offPercent': 'rabat {percent}%',
+    'till.return.offAmount': 'rabat {amount} na sztuce',
     'till.return.figures':
       'Zwróć {amount} ({method}) i oddaj {points}.',
     'till.return.figuresNothing':
@@ -15448,6 +15454,8 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'Ten towar jest w kilku wierszach sprzedaży, a strona nie podała, który wraca. Nic nie zapisano: nie wypłacaj jeszcze pieniędzy. Wczytaj stronę ponownie i wprowadź zwrot.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Ceny w tej sprzedaży zmieniono po zapłacie, więc zwrot oddałby złą kwotę. Właściciel przywraca je na stronie Zmienione faktury. Potem zrób zwrot jeszcze raz.',
     'till.refusal.returnLinesStay':

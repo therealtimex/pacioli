@@ -20,6 +20,7 @@ import { isPesa } from 'fyo/utils';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { allocateToLines } from 'models/inventory/lineAllocation';
+import { NOTHING_LEFT } from 'models/inventory/quantities';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   CountRow,
@@ -160,6 +161,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  RETURN_LINE_NEEDED: ['RETURN_LINE_NEEDED', 409],
   RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
   RETURN_LINES_CHANGED: ['RETURN_LINES_CHANGED', 409],
   SESSION_RETURN_WAITS: ['SESSION_RETURN_WAITS', 409],
@@ -490,6 +492,8 @@ export async function openSession(
 interface SaleLine {
   item: string;
   quantity: number;
+  /** A return: the sale's line that comes back (1 = its first). */
+  line?: number;
   rate?: string;
   discountPercent?: number;
 }
@@ -1619,38 +1623,63 @@ async function buildTillReturn(
         session: elsewhere.session,
       }
     );
-  // An item asked twice is asked once, summed.
-  const asked = new Map<string, number>();
-  for (const l of lines)
-    asked.set(l.item, (asked.get(l.item) ?? 0) + Math.abs(Number(l.quantity)));
   // verifier-2 r58: no more than is left to return (posted and draft
-  // returns counted, as till-return-source shows it). #66: per line,
-  // the item's quantity shared over its lines in line order, each up
-  // to what it has left; by item, every line of the item took it all.
+  // returns counted, as till-return-source shows it), line by line, as the
+  // return names them.
   const { source: left } = await tillReturnSourceView(fyo, {
     session: String(s.name),
     invoice: source,
   });
   const want = left.lines.map(() => 0);
-  for (const [item, q] of asked) {
-    const mine = left.lines
-      .map((l, i) => ({ l, i }))
-      .filter(({ l }) => l.item === item);
-    const total = mine.reduce((a, { l }) => a + l.returnable, 0);
-    if (!mine.length || q > total + 1e-9) {
+  for (const l of lines) {
+    const mine = left.lines.filter((x) => x.item === l.item);
+    // The page had one box for an item's two lines and sent its quantity for
+    // each: twice the goods came back, and twice the money. Which line it is
+    // decides the price too, so it is never guessed.
+    if ((l.line ?? null) === null && mine.length > 1)
+      throw refuse(
+        'RETURN_LINE_NEEDED',
+        `${l.item} is on ${mine.length} lines of ${source}, and the request doesn't say which one comes back. Nothing was recorded: pay nothing back yet. Load the page again, then enter the return.`,
+        {
+          field: 'lines',
+          item: l.item,
+          lines: mine.map((x) => x.line),
+        }
+      );
+    const line =
+      (l.line ?? null) === null
+        ? mine[0]
+        : left.lines.find((x) => x.line === l.line);
+    if (line && line.item !== l.item)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `lines: line ${line.line} of ${source} is ${line.item}, not ${l.item}. Nothing was recorded.`,
+        { field: 'lines', item: l.item }
+      );
+    const i = line ? line.line - 1 : -1;
+    const q = (want[i] ?? 0) + Math.abs(Number(l.quantity));
+    const most = line?.returnable ?? 0;
+    if (!line || q > most + NOTHING_LEFT) {
       throw refuse(
         'RETURN_EXCEEDS_SOLD',
-        `${source}: ${q} × ${item} asked back, ${total} left to return. Nothing was recorded.`,
-        { field: 'lines', item, returnable: total }
+        `${source}: ${q} × ${l.item} asked back, ${most} left to return${
+          mine.length > 1 && line ? ` on line ${line.line}` : ''
+        }. Nothing was recorded.`,
+        {
+          field: 'lines',
+          item: l.item,
+          ...(line ? { line: line.line } : {}),
+          returnable: most,
+        }
       );
     }
-    let rest = q;
-    for (const { l, i } of mine) {
-      const take = Math.min(l.returnable, rest);
-      want[i] = take;
-      rest -= take;
-    }
+    want[i] = q;
   }
+  // The goods back are asked of the shipment by item.
+  const asked = new Map<string, number>();
+  left.lines.forEach((l, i) => {
+    if (want[i]) asked.set(l.item, (asked.get(l.item) ?? 0) + want[i]);
+  });
   const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
   await ret.set('date', dateFromISO(await today(fyo)));
   // The core's return rows are the invoice lines its posted returns

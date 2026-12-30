@@ -14381,7 +14381,6 @@ export default language({
     'till.return.tooMany':
       'A quantity is more than can be returned, or isn’t a number.',
     'till.return.refundBy': 'Refund by',
-    'till.return.send': 'Record the return',
     'till.return.byPacioli':
       'Pacioli works out the refund from the original sale’s rates, discounts and taxes.',
     'till.notRecorded.noAnswer.title': 'Not confirmed: no connection to Pacioli',
@@ -14563,6 +14562,13 @@ export default language({
       '{invoice} was paid partly or wholly with loyalty points. Pacioli works out what to pay back and how many points the customer gets back: check them before you hand anything over.',
     'till.return.check':
       'Check what to pay back',
+    'till.return.figuresMoney': 'Pay back {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Pay back nothing.',
+    'till.return.comesBack': 'Comes back: {goods}.',
+    'till.return.goodsOnLine': '{goods} (line {line})',
+    'till.return.quantityOfLine': 'Quantity of {item} on line {line} to return',
+    'till.return.offPercent': '{percent}% off',
+    'till.return.offAmount': '{amount} off each',
     'till.return.figures':
       'Pay back {amount} ({method}), and give back {points}.',
     'till.return.figuresNothing':
@@ -14773,6 +14779,8 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'This item is on more than one line of the sale, and the page didn’t say which one comes back. Nothing was recorded: pay nothing back yet. Load the page again, then enter the return.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Pay nothing back yet, and call the owner: nothing was recorded. The prices on this sale were changed after it was paid, so the return would give back a wrong amount. The owner puts them back on the page Changed invoices. Then make the return again.',
     'till.refusal.returnLinesStay':

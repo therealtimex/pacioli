@@ -5,12 +5,11 @@
  * posted. Returns of it, in one session (drafts counted) and after posting:
  * - till-return-source: what is left per line (the core's
  *   getReturnableByLine), not the item's returns taken off every line;
- * - …/returns: the quantity asked for an item is shared over its lines in
- *   line order, each up to what it has left, on the credit note (at each
- *   line's rate) and on the goods return (per shipment line, this
- *   session's draft goods returns taken off first). By item, a return of 1
- *   returned 1 from every line: 2 units, refunded twice;
- * - more than is left in all: RETURN_EXCEEDS_SOLD, the item's total.
+ * - …/returns: each line comes back as it is named (#464), on the credit note
+ *   (at its rate) and on the goods return (per shipment line, this session's
+ *   draft goods returns taken off first). By item, a return of 1 returned 1
+ *   from every line: 2 units, refunded twice;
+ * - more than is left on the line: RETURN_EXCEEDS_SOLD.
  *
  * Synthetic VN company; all names made up (rule 9).
  */
@@ -69,12 +68,13 @@ const left = async () =>
   ((await call('GET', `/api/view/till-return-source?session=${n.s2}&invoice=${n.sale}`, MAIN_TOKEN)).json.source.lines as Any[]).map(
     (l) => [l.sold, l.returnable]
   );
+/** So many of line 1, of line 2, … */
 const giveBack = (...quantities: number[]) =>
   till(`/${n.s2}/returns`, {
     idempotencyKey: key(),
     draftedBy: 'Owner',
     returnAgainst: n.sale,
-    lines: quantities.map((quantity) => ({ item: 'R Hàng', quantity })),
+    lines: quantities.map((quantity, i) => ({ item: 'R Hàng', line: i + 1, quantity })),
     refundMethod: 'Cash',
   });
 const stockOnHand = async () =>
@@ -148,7 +148,6 @@ test('a return of 1: from line 1 only, at its rate; the goods from its shipment 
 });
 
 test("a return of 2 in the same session: line 1's last and line 2's, each at its rate; the goods per line, the draft taken off", async (t) => {
-  // Asked as two lines of 1: an item asked twice is summed.
   const two = await giveBack(1, 1);
   t.deepEqual(
     [two.status, two.json.sale?.payments?.map((p: Any) => p.amount)],
@@ -205,7 +204,7 @@ test('verifier-2 r96: a return posted in one session, then the rest in the next:
   t.equal(await stockOnHand(), 8, 'stock: 8');
   await next();
   t.deepEqual(await left(), [[2, 1], [1, 1]], 'the next session: 1 left on each line');
-  const rest = await giveBack(2);
+  const rest = await giveBack(1, 1);
   t.deepEqual(await rowsOf('SalesInvoiceItem', rest.json.sale.invoice), [[-1, 50000], [-1, 45000]], 'the credit note: 1 of each line');
   const goods = await mainFyo().db.getAllRaw('ShipmentItem', {
     fields: ['quantity', 'idx'],

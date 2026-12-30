@@ -14111,7 +14111,6 @@ export default language({
     'till.return.tooMany':
       'Có số lượng vượt mức có thể trả lại, hoặc không phải là số.',
     'till.return.refundBy': 'Hoàn tiền bằng',
-    'till.return.send': 'Ghi nhận hàng trả lại',
     'till.return.byPacioli':
       'Pacioli tính số tiền hoàn theo đơn giá, chiết khấu và thuế của lượt bán gốc.',
     'till.notRecorded.noAnswer.title': 'Chưa xác nhận được: không kết nối được Pacioli',
@@ -14289,6 +14288,13 @@ export default language({
       '{invoice} được thanh toán một phần hoặc toàn bộ bằng điểm thưởng. Pacioli tính số tiền trả lại và số điểm hoàn cho khách: hãy kiểm tra trước khi đưa bất cứ thứ gì.',
     'till.return.check':
       'Kiểm tra số tiền trả lại',
+    'till.return.figuresMoney': 'Trả lại {amount} ({method}).',
+    'till.return.figuresNoMoney': 'Không trả tiền.',
+    'till.return.comesBack': 'Hàng trả lại: {goods}.',
+    'till.return.goodsOnLine': '{goods} (dòng {line})',
+    'till.return.quantityOfLine': 'Số lượng {item} ở dòng {line} trả lại',
+    'till.return.offPercent': 'giảm {percent}%',
+    'till.return.offAmount': 'giảm {amount} mỗi đơn vị',
     'till.return.figures':
       'Trả lại {amount} ({method}), và hoàn {points}.',
     'till.return.figuresNothing':
@@ -14499,6 +14505,8 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_LINE_NEEDED':
+      'Mặt hàng này nằm trên nhiều dòng của lượt bán, và trang không cho biết dòng nào được trả lại. Chưa ghi nhận gì: khoan hoàn tiền. Hãy tải lại trang, rồi nhập hàng trả lại.',
     'till.refusal.RETURN_LINES_CHANGED':
       'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Giá trên giao dịch này đã bị thay đổi sau khi khách trả tiền, nên phiếu trả sẽ hoàn sai số tiền. Chủ cửa hàng khôi phục giá trên trang Hóa đơn bị thay đổi. Sau đó hãy lập lại phiếu trả.',
     'till.refusal.returnLinesStay':

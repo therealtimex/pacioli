@@ -709,9 +709,14 @@ export interface ReturnSource {
    * it; none here until that session posts. */
   pointsReturnInOtherSession?: { invoice: string; session: string };
   lines: {
+    /** The sale's line, 1 = its first: what a return names. */
+    line: number;
     item: string;
     itemName: string;
     unit: string | null;
+    /** What came off each unit, where the line had a discount. */
+    discountPercent?: string;
+    discountAmount?: string;
     sold: number | string;
     returnable: number | string;
     rate: string;
@@ -1539,6 +1544,7 @@ export const TILL_REFUSAL_CODES = [
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
   'RETURN_LINES_CHANGED',
+  'RETURN_LINE_NEEDED',
   'RETURN_NOT_EXACT',
   'RETURN_OVER_SALE',
   'RETURN_POINTS_SALE_TWICE',

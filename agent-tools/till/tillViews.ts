@@ -867,6 +867,20 @@ function soldAt(sale: Invoice, line: Doc): Money {
   return comesTo(sale, rate, units, amount) ? rate : amount.div(units);
 }
 
+/** What tells two lines of one item at one rate apart. */
+function lineDiscount(line: Doc): {
+  discountPercent?: string;
+  discountAmount?: string;
+} {
+  const amount = line.itemDiscountAmount as Money | undefined;
+  if (line.setItemDiscountAmount)
+    return amount && !amount.isZero()
+      ? { discountAmount: moneyToString(amount) }
+      : {};
+  const percent = Number(line.itemDiscountPercent ?? 0);
+  return percent ? { discountPercent: String(percent) } : {};
+}
+
 export async function tillReturnSourceView(
   fyo: Fyo,
   query: { session: string; invoice: string }
@@ -914,12 +928,17 @@ export async function tillReturnSourceView(
       lines: ((inv.items as Doc[]) ?? []).map((l, i) => {
         const sold = Number(l.quantity);
         return {
+          // What a return names: one item can be on two lines.
+          line: i + 1,
           item: l.item as string,
           itemName: l.item as string,
           unit: (l.unit as string) || null,
           sold,
-          returnable: Math.max(0, left[i] ?? 0),
+          // 0.3 less 0.1 is 0.19999999999999998 in floating point, which no
+          // form can read back.
+          returnable: Number(Math.max(0, left[i] ?? 0).toFixed(9)),
           rate: moneyToString(soldAt(inv as Invoice, l)),
+          ...lineDiscount(l),
         };
       }),
     },

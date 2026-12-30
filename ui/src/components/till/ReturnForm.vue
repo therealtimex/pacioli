@@ -14,6 +14,11 @@
  * new ones here (`figuresChanged`) to confirm again. The page asks for
  * them (`check`) and drops them when what is asked changes (`edit`). None
  * while another till session holds an unposted return of the sale.
+ *
+ * Now every return is checked first: the goods and the refund are shown before
+ * anything is recorded. Each line of the sale has a box of its own and is
+ * named by its number: kept by item, two lines of one item shared a box, and
+ * its quantity was sent for both.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -47,12 +52,13 @@ const props = defineProps<{
   checking?: boolean;
   checkError?: string;
 }>();
+type ReturnLine = { item: string; line: number; quantity: string };
 const emit = defineEmits<{
   (
     e: 'submit',
     body: {
       returnAgainst: string;
-      lines: { item: string; quantity: string }[];
+      lines: ReturnLine[];
       refundMethod: string;
       expected?: ReturnPreview;
     }
@@ -62,7 +68,7 @@ const emit = defineEmits<{
     e: 'check',
     body: {
       returnAgainst: string;
-      lines: { item: string; quantity: string }[];
+      lines: ReturnLine[];
       refundMethod: string;
     }
   ): void;
@@ -72,7 +78,8 @@ const emit = defineEmits<{
 
 const invoice = ref('');
 const source = ref<ReturnSource | null>(null);
-const qty = ref<Record<string, string>>({});
+/** By the line's number. */
+const qty = ref<Record<number, string>>({});
 const method = ref(props.methods.find((m) => m.type === 'Cash')?.name ?? '');
 const error = ref('');
 const looking = ref(false);
@@ -125,12 +132,16 @@ function returnable(s: ReturnSource): boolean {
 
 const lines = computed(() =>
   (source.value?.lines ?? [])
-    .map((l) => ({ item: l.item, quantity: (qty.value[l.item] ?? '').trim() }))
+    .map((l) => ({
+      item: l.item,
+      line: l.line,
+      quantity: (qty.value[l.line] ?? '').trim(),
+    }))
     .filter((l) => l.quantity !== '' && !isZero(l.quantity))
 );
 const tooMany = computed(() =>
   (source.value?.lines ?? []).filter((l) => {
-    const q = (qty.value[l.item] ?? '').trim();
+    const q = (qty.value[l.line] ?? '').trim();
     if (q === '') return false;
     const u = toUnits(q);
     return u === null || u < 0n || u > (toUnits(l.returnable) ?? 0n);
@@ -156,14 +167,11 @@ function body() {
 }
 function submit() {
   if (!canSend.value || !source.value) return;
-  if (source.value.pointsSale && !props.figures) {
+  if (!props.figures) {
     emit('check', body());
     return;
   }
-  emit('submit', {
-    ...body(),
-    ...(props.figures ? { expected: props.figures } : {}),
-  });
+  emit('submit', { ...body(), expected: props.figures });
 }
 /**
  * Product/UX S3-3 (issue 201): the other till's session in the notice's
@@ -184,20 +192,49 @@ const otherSessionParts = computed(() => {
       i ? [{ text: o.session, session: true }, { text }] : [{ text }]
     );
 });
+/** The item is on another line too, so its line is named with it. */
+const onTwoLines = (l: { item: string }) =>
+  (source.value?.lines ?? []).filter((x) => x.item === l.item).length > 1;
+const lineOff = (l: ReturnSource['lines'][number]) =>
+  l.discountPercent
+    ? t('till.return.offPercent', { percent: num(Number(l.discountPercent)) })
+    : l.discountAmount
+    ? t('till.return.offAmount', {
+        amount: amt(l.discountAmount, props.currency),
+      })
+    : '';
+/** The goods that come back, by line, as they will be recorded. */
+const goodsText = computed(() => {
+  const goods = lines.value.map((l) => {
+    const its = source.value?.lines.find((x) => x.line === l.line);
+    const what = [l.quantity, unitLabel(its?.unit ?? null), its?.itemName]
+      .filter(Boolean)
+      .join(' ');
+    return onTwoLines(l)
+      ? t('till.return.goodsOnLine', { goods: what, line: l.line })
+      : what;
+  });
+  return t('till.return.comesBack', { goods: goods.join('; ') });
+});
 /** What the cashier hands over and gives back, in words. */
 const figuresText = computed(() => {
   const f = props.figures;
   if (!f) return '';
   const p = Number(f.pointsBack?.points ?? 0);
   const points = tn('till.points', p, { n: num(p) });
+  const withPoints = !!f.pointsBack;
+  const money = f.refund && {
+    amount: amt(f.refund.amount, props.currency),
+    method: methodLabel(f.refund.method),
+  };
   return [
-    f.refund
-      ? t('till.return.figures', {
-          amount: amt(f.refund.amount, props.currency),
-          method: methodLabel(f.refund.method),
-          points,
-        })
-      : t('till.return.figuresNothing', { points }),
+    money
+      ? withPoints
+        ? t('till.return.figures', { ...money, points })
+        : t('till.return.figuresMoney', money)
+      : withPoints
+      ? t('till.return.figuresNothing', { points })
+      : t('till.return.figuresNoMoney'),
     isZero(f.creditedToAccount)
       ? ''
       : t('till.return.figuresCredited', {
@@ -328,7 +365,7 @@ defineExpose({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              <tr v-for="(l, i) in source.lines" :key="l.item" role="row">
+              <tr v-for="(l, i) in source.lines" :key="l.line" role="row">
                 <td role="cell">{{ l.itemName }}</td>
                 <td class="num" role="cell" :data-label="t('till.return.sold')">
                   {{ l.sold }} {{ unitLabel(l.unit) }}
@@ -342,6 +379,12 @@ defineExpose({
                 </td>
                 <td class="num" role="cell" :data-label="t('till.col.rate')">
                   {{ amt(l.rate, currency) }}
+                  <span
+                    v-if="lineOff(l)"
+                    class="block text-text-muted"
+                    data-test="till-return-line-off"
+                    >{{ lineOff(l) }}</span
+                  >
                 </td>
                 <td
                   class="num"
@@ -350,13 +393,18 @@ defineExpose({
                 >
                   <input
                     :id="`till-return-qty-${i}`"
-                    v-model="qty[l.item]"
+                    v-model="qty[l.line]"
                     class="ui-input till-count-input tnum text-right"
                     data-size="sm"
                     inputmode="decimal"
                     autocomplete="off"
                     :aria-label="
-                      t('till.return.quantityOf', { item: l.itemName })
+                      onTwoLines(l)
+                        ? t('till.return.quantityOfLine', {
+                            item: l.itemName,
+                            line: l.line,
+                          })
+                        : t('till.return.quantityOf', { item: l.itemName })
                     "
                     :aria-invalid="tooMany.includes(l)"
                     data-test="till-return-qty"
@@ -389,6 +437,7 @@ defineExpose({
             <p v-if="figuresChanged" class="font-bold">
               {{ t('till.return.figuresChanged') }}
             </p>
+            <p data-test="till-return-goods">{{ goodsText }}</p>
             <p data-test="till-return-figures-text">{{ figuresText }}</p>
           </Alert>
           <Alert
@@ -421,13 +470,7 @@ defineExpose({
             :loading="sending || !!checking"
             data-test="till-return-send"
             >{{
-              t(
-                !source.pointsSale
-                  ? 'till.return.send'
-                  : figures
-                  ? 'till.return.confirm'
-                  : 'till.return.check'
-              )
+              t(figures ? 'till.return.confirm' : 'till.return.check')
             }}</Button
           >
         </div>
