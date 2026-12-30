@@ -334,7 +334,7 @@ export const approvalsPostingGate: PostingGate = {
     // #21 (lead r11 C1): a till session's document posts only through its
     // session's current batch: no single approval (even one granted before
     // this check), no other batch.
-    const session = (request.doc as Doc).tillSession as string | undefined;
+    const session = request.doc.tillSession as string | undefined;
     // n1: nor cancelled on its own (a posted till sale is corrected by a
     // return in a session); no cancel approval of one can exist.
     if (action === 'cancel' && session) {
@@ -436,7 +436,9 @@ export const approvalsPostingGate: PostingGate = {
           batchRefusal(
             new AgentToolError(
               'APPROVAL_REQUIRED',
-              `${request.schemaName} ${request.name} (till session ${session}) is posted with its session's batch ${current}. Nothing was posted.`,
+              `${request.schemaName} ${request.name} (till session ${session}) is posted with its session's batch ${String(
+                current
+              )}. Nothing was posted.`,
               {
                 field: 'name',
                 schemaName: request.schemaName,

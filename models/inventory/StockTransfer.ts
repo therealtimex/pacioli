@@ -735,7 +735,7 @@ export abstract class StockTransfer extends Transfer {
     // item on two lines on different centres, a shipment of one centre's
     // units no longer counts them as the other's (and the next shipment
     // drafted from the invoice then shipping that centre's units again).
-    const rows = (invoice.items ?? []) as InvoiceItem[];
+    const rows = invoice.items ?? [];
     const num = (v: unknown) => (typeof v === 'number' ? v : 0);
     // Issue 193: read and stored without float error, so that all of it
     // shipped in parts is 0 left.

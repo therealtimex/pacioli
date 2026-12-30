@@ -235,8 +235,8 @@ export async function correctionPlan(
 ): Promise<CorrectionPlan> {
   const settings = fyo.singles.InventorySettings;
   const account = receivedNotBilledAccount(fyo);
-  const stockInHand = settings?.stockInHand as string | undefined;
-  const cogs = settings?.costOfGoodsSold as string | undefined;
+  const stockInHand = settings?.stockInHand;
+  const cogs = settings?.costOfGoodsSold;
   if (!(await fyo.db.exists(ModelNameEnum.PurchaseInvoice, invoiceName)))
     refuse('NOT_FOUND', `No purchase invoice ${invoiceName}.`);
   const invoice = (await fyo.doc.getDoc(
