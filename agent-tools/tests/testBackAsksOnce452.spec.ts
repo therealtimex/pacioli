@@ -47,6 +47,10 @@ const CASES: Case[] = [
     ...{ gone: [[2, 1]], billed: [4, 3], is: undefined },
   },
   {
+    ...{ what: 'the same, and issue 379 asks about them', note: [1, 1] },
+    ...{ gone: [[2, 1]], billed: [4, 3], told: 1, is: '379' },
+  },
+  {
     ...{ what: 'a bill was for one of two', note: [1, 2], is: 'both' },
     ...{ gone: [[2, 2]], billed: [4, 3] },
   },
