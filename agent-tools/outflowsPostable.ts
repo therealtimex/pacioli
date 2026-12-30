@@ -44,6 +44,7 @@ import { assertCorrectionCurrent } from 'models/inventory/receiptDiscountCorrect
 import { leaveCancelWaiting } from './cancelWords';
 import { draftedBefore } from './draftedBefore';
 import { AgentToolError } from './errors';
+import { hasPostedBills } from './receiptCancelOrder';
 import { keepsCostRow, laterDocumentRows } from './keepsCost';
 
 /**
@@ -137,6 +138,9 @@ export async function assertCancelKeepsStockWorth(
   field: string,
   what?: string
 ): Promise<void> {
+  // Its bills go first, and with them all of this: the cancel's trial says so
+  // in one list (receiptCancelOrder.ts), not this and then the bills.
+  if (await hasPostedBills(doc)) return;
   // Issue 415: what posting the cancel asks first, by the same function.
   try {
     if (['PurchaseReceipt', 'PurchaseInvoice'].includes(doc.schemaName))

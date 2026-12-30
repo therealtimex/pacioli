@@ -6,6 +6,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { AgentToolError, FieldIssue } from './errors';
+import { assertReceiptWithoutBills } from './receiptCancelOrder';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { leftToTransfer } from 'models/inventory/quantities';
 import { inOneRead } from 'models/inventory/readOnce';
@@ -210,6 +211,8 @@ export async function invoiceSourceProblem(
  * it can't be cancelled). A draft invoice from it is held back at submit.
  */
 export async function assertNoPostedInvoiceFrom(fyo: Fyo, doc: Doc) {
+  // Of a receipt, all that has to go before it, not the bill alone.
+  await assertReceiptWithoutBills(fyo, doc);
   const names = await postedInvoicesFrom(fyo, doc);
   if (!names.length) return;
   const invoiceType = INVOICE_OF[doc.schemaName];

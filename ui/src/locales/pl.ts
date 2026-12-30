@@ -16113,7 +16113,19 @@ export default language({
     'cantPost.entryWhy.moreThanBalance':
       '{account}: wiersz jest na {amount}, czyli więcej niż saldo konta {available} w zaksięgowanych zapisach. Jeśli brakuje wcześniejszego zapisu albo jest on nadal szkicem, trzeba go najpierw zaksięgować. W przeciwnym razie poproś agenta o podanie kursu wymiany dla całego wiersza.',
     'cantPost.entryWhy.laterEntries':
-      '{account} ma zapisy do {latest}. Wiersz w {currency} z datą {date} zmieniłby kurs, po którym je zaksięgowano: zapisy na takim koncie trzeba księgować w kolejności dat.',
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Twój agent może najpierw anulować {entries}, od najnowszego, i wprowadzić je ponownie po tym zapisie. Każdy z nich wymaga wtedy ponownie Twojej zgody.',
+    'cantPost.entryWhy.laterEntriesMore':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Twój agent może najpierw anulować {entries} i jeszcze {more}, od najnowszego, i wprowadzić je ponownie po tym zapisie. Każdy z nich wymaga wtedy ponownie Twojej zgody.',
+    'cantPost.entryWhy.laterClosed':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Tego nie da się naprawić anulowaniem: {entry} należy do zamkniętego okresu lub roku. Niczego nie anuluj i zapytaj księgowego.',
+    'cantPost.entryWhy.laterBank':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. {entry} jest uzgodniony z pozycją wyciągu bankowego. Na razie niczego nie anuluj i zapytaj księgowego, czy warto: najpierw trzeba by cofnąć uzgodnienie, a na końcu uzgodnić ponownie.',
+    'cantPost.entryWhy.laterOther':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Tego nie da się naprawić anulowaniem: {entry} nie da się anulować i wprowadzić ponownie z tą samą datą. Niczego nie anuluj i zapytaj księgowego.',
+    'cantPost.entryWhy.laterNote':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Trzeba by anulować wycenę walutową na koniec okresu, a nie da się jej wprowadzić ponownie, dopóki obowiązuje {entry}, korekta z datą po niej. Niczego nie anuluj i zapytaj księgowego.',
+    'cantPost.entryWhy.laterCount':
+      '{account} ma późniejsze zapisy, a ich kursy obliczono bez tego zapisu. Trzeba by anulować i wprowadzić ponownie ponad {count} zapisów. Niczego nie anuluj i zapytaj księgowego, czy warto.',
     'cantPost.laterYear.why':
       'Do {invoice} są już zapisane kursy z późniejszego roku obrotowego. Ta płatność ma datę {date}, więc ich część trafiłaby do niewłaściwego roku.',
     'cantPost.laterYear.cancel':

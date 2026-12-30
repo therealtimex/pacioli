@@ -235,8 +235,8 @@ export async function correctionPlan(
 ): Promise<CorrectionPlan> {
   const settings = fyo.singles.InventorySettings;
   const account = receivedNotBilledAccount(fyo);
-  const stockInHand = settings?.stockInHand as string | undefined;
-  const cogs = settings?.costOfGoodsSold as string | undefined;
+  const stockInHand = settings?.stockInHand;
+  const cogs = settings?.costOfGoodsSold;
   if (!(await fyo.db.exists(ModelNameEnum.PurchaseInvoice, invoiceName)))
     refuse('NOT_FOUND', `No purchase invoice ${invoiceName}.`);
   const invoice = (await fyo.doc.getDoc(
@@ -499,8 +499,14 @@ export async function removeCorrectionStock(doc: Doc): Promise<void> {
  * PurchaseInvoice.beforeCancel: not while a correction of it stands; it
  * says which, and what to do.
  */
-export async function assertNoCorrectionStands(invoice: Doc): Promise<void> {
-  const live = await liveCorrections(invoice.fyo, String(invoice.name));
+export async function assertNoCorrectionStands(
+  invoice: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
+): Promise<void> {
+  const live = (
+    await liveCorrections(invoice.fyo, String(invoice.name))
+  ).filter((o) => !without?.has(`${ModelNameEnum.JournalEntry}:${o.name}`));
   if (!live.length) return;
   refuse(
     'ALREADY_CORRECTED',
@@ -556,14 +562,16 @@ export async function assertNoDiscountedReturnStands(
  * corrected, so the invoice stands.)
  */
 export async function assertNoReturnStandsOnCorrection(
-  entry: Doc
+  entry: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
 ): Promise<void> {
   const of = entry.get(CORRECTION_LINK) as string | undefined;
   if (!of) return;
   const fyo = entry.fyo;
   if (!(await fyo.db.exists(ModelNameEnum.PurchaseInvoice, of))) return;
   const invoice = await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, of);
-  await refuseWhileReturnsStand(invoice, entry, 'entry');
+  await refuseWhileReturnsStand(invoice, entry, 'entry', without);
 }
 
 /**

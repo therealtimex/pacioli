@@ -81,7 +81,7 @@ import type {
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import { stopError } from './approvalStops';
-import { StaleWhy, whyFields, whyWords } from './staleCause';
+import { coversMoreNow, StaleWhy, whyFields, whyWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
@@ -334,7 +334,7 @@ export const approvalsPostingGate: PostingGate = {
     // #21 (lead r11 C1): a till session's document posts only through its
     // session's current batch: no single approval (even one granted before
     // this check), no other batch.
-    const session = (request.doc as Doc).tillSession as string | undefined;
+    const session = request.doc.tillSession as string | undefined;
     // n1: nor cancelled on its own (a posted till sale is corrected by a
     // return in a session); no cancel approval of one can exist.
     if (action === 'cancel' && session) {
@@ -436,7 +436,9 @@ export const approvalsPostingGate: PostingGate = {
           batchRefusal(
             new AgentToolError(
               'APPROVAL_REQUIRED',
-              `${request.schemaName} ${request.name} (till session ${session}) is posted with its session's batch ${current}. Nothing was posted.`,
+              `${request.schemaName} ${request.name} (till session ${session}) is posted with its session's batch ${String(
+                current
+              )}. Nothing was posted.`,
               {
                 field: 'name',
                 schemaName: request.schemaName,
@@ -619,6 +621,7 @@ function batchRefusal(
       einvoiceMoved?: string[];
       directionCorrected?: DirectionCorrected | null;
       why?: StaleWhy | null;
+      also?: string;
     }[];
     redated?: { batchId: string; why: StaleWhy }[];
     remarked?: Awaited<ReturnType<typeof findBatchItemFor>>['remarked'];
@@ -772,8 +775,10 @@ function batchRefusal(
       );
     return new AgentToolError(
       'APPROVAL_STALE',
-      `${label} wasn't edited, but it posts differently than approved in batch ${
-        unedited.batchId
+      `${label} wasn't edited, but ${
+        !d && coversMoreNow(unedited.why ?? null)
+          ? `approval batch ${unedited.batchId} doesn't cover it any more`
+          : `it posts differently than approved in batch ${unedited.batchId}`
       }${
         d
           ? `: ${d.account}${d.party ? ` (${d.party})` : ''} ${
@@ -788,7 +793,7 @@ function batchRefusal(
               moved
             )}. Request it again for what it prints now.`
           : unedited.why
-          ? `${whyWords(unedited.why)}. Request it again.`
+          ? `${whyWords(unedited.why)}.${unedited.also ?? ''} Request it again.`
           : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
       } Nothing was posted.`,
       {

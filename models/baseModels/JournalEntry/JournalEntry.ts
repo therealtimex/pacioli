@@ -309,6 +309,14 @@ export class JournalEntry extends Transactional {
   // Pacioli (#38): not while a schedule spreading it has posted allocations.
   async beforeCancel() {
     await super.beforeCancel();
+    await this.assertNothingStands();
+  }
+
+  /**
+   * Refuses while something stands on it; not the bank's line. Reads only.
+   * `without` (`<schema>:<name>`): as if those were cancelled already.
+   */
+  async assertNothingStands(without?: Set<string>) {
     // Issue 317: not a refund that a tie names as a note's.
     await assertRefundNotTied(this);
     await assertNoPostedAllocations(this);
@@ -321,9 +329,9 @@ export class JournalEntry extends Transactional {
     await assertGrantCommitmentCancel(this);
     // Issue 221 (verdict v29): not a discount correction while a receipt
     // return that went back at the price less its discount stands.
-    await assertNoReturnStandsOnCorrection(this);
+    await assertNoReturnStandsOnCorrection(this, without);
     // Issue 301: a later year's entry goes before the first.
-    await assertYearMoveCancelOrder(this);
+    await assertYearMoveCancelOrder(this, without);
   }
 
   async afterCancel() {

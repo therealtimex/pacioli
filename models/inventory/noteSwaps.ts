@@ -1066,7 +1066,12 @@ export async function assertNoSwapStands(
     .filter((r) => String(r.created) > at)
     .sort((a, b) => (keyOf(a) < keyOf(b) ? 1 : -1));
   const counted =
-    isInvoice || after.length ? [] : await countedPast(doc, returns);
+    isInvoice || after.length
+      ? []
+      : await countedPast(
+          doc,
+          returns.filter((name) => !without?.has(sourceOf(type, name)))
+        );
   if (counted.length)
     throw new LaterGoodsError(
       `First cancel goods return ${counted.join(', ')}, then ${String(

@@ -94,8 +94,32 @@ test('354: why an entry can’t post, in the reader’s language', async (t) => 
         currency: 'USD',
         date: '2026-07-05',
         latest: '2026-07-10',
+        entries: [{ name: 'JV-9', date: '2026-07-10' }],
       },
-      ['1121-1 USD thử', 'USD'],
+      ['1121-1 USD thử', 'JV-9'],
+    ],
+    [
+      {
+        why: 'laterEntries',
+        account: '1121-1 USD thử',
+        entries: ['JV-9', 'JV-8', 'JV-7', 'JV-6', 'JV-5'].map((name) => ({
+          ...{ name, date: '2026-07-10' },
+        })),
+      },
+      ['1121-1 USD thử', 'JV-9', 'JV-7', ' 2'],
+    ],
+    ...(['closed', 'bank', 'other', 'note'] as const).map(
+      (by): [CantPost['facts'], string[]] => [
+        {
+          ...{ why: 'laterEntries', account: '1121-1 USD thử' },
+          stop: { name: 'JV-9', date: '2026-07-10', by },
+        },
+        ['1121-1 USD thử', 'JV-9'],
+      ]
+    ),
+    [
+      { why: 'laterEntries', account: '1121-1 USD thử', moreThan: 10 },
+      ['1121-1 USD thử', ' 10 '],
     ],
     [{ why: 'noGainAccount' }, []],
     [{ why: 'noLossAccount' }, []],
@@ -117,6 +141,24 @@ test('354: why an entry can’t post, in the reader’s language', async (t) => 
       t.notOk(page.includes('SERVER WORDS'), 'and not the server’s');
     }
   }
+  // Each stop has its own words, not another's.
+  t.same(
+    (['closed', 'bank', 'note'] as const).map((by) =>
+      ['closed', 'bank statement', 'a credit or debit note'].findIndex((x) =>
+        cantPostWhy(
+          {
+            facts: {
+              ...{ why: 'laterEntries', account: '1121-1' },
+              stop: { name: 'JV-9', date: '2026-07-10', by },
+            },
+          },
+          'en'
+        )!.includes(x)
+      )
+    ),
+    [0, 1, 2],
+    'why there is no list'
+  );
   t.same(
     LANGS.map((lang) =>
       ['1,260.50', '1.260,50', '1260,50'].findIndex((n) =>

@@ -80,6 +80,7 @@ import {
 } from 'utils/dates';
 import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
+import { laterEntriesRefusal } from './laterEntries';
 import { cameBack, partsOf, ratesSince } from './ratesTakenBack';
 import type { RatesOnInvoice, RatesPart } from './ratesTakenBack';
 
@@ -98,6 +99,17 @@ export type ForeignRefusalFacts =
       currency: string;
       date: string;
       latest: string;
+      /**
+       * What to cancel first, the newest first. Not there where cancelling
+       * isn't the way: `stop` is what is in its way, `moreThan` if too many.
+       */
+      entries?: { name: string; date: string }[];
+      stop?: {
+        name: string;
+        date: string;
+        by: 'closed' | 'bank' | 'other' | 'note';
+      };
+      moreThan?: number;
     }
   | { why: 'noGainAccount' | 'noLossAccount' }
   | {
@@ -1203,6 +1215,73 @@ async function assertNoLaterYearRates(
   }
 }
 
+/** The same for a posted entry: whether it could be entered on its date again. */
+export async function assertPaymentsBeforeRates(entry: ForeignCurrencyEntry) {
+  const invoiceOf = new Map<Line, { schemaName: string; name: string }>();
+  for (const line of (entry.accounts ?? []) as Line[]) {
+    if (line.isExchangeDifference || line.fxAdjustment) continue;
+    const invoice = await settledForeignInvoice(entry.fyo, line);
+    if (invoice) invoiceOf.set(line, invoice);
+  }
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  const lines = [...invoiceOf.keys()];
+  await assertNoLaterYearRates(entry.fyo, lines, invoiceOf, date);
+}
+
+/**
+ * What stands on the invoices that `entry`, exchange rates of a period's end,
+ * restates, dated after it. Once cancelled, the rates can't be entered on that
+ * day again while those stand (`REVALUATION_LATER_SETTLEMENT`). So also of an
+ * invoice posted since the rates: made again, they restate it as well.
+ */
+export async function laterThanRates(
+  entry: ForeignCurrencyEntry
+): Promise<string[]> {
+  const { fyo } = entry;
+  // A payment can have such lines, too (issue 453): not rates of its own.
+  const raw = entry.revaluationBasis as string | undefined | null;
+  if (!raw) return [];
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  const restated = new Map<string, { schemaName: string; name: string }>();
+  const add = (schemaName: string, name: string) =>
+    restated.set(`${schemaName}:${name}`, { schemaName, name });
+  for (const line of (entry.accounts ?? []) as Line[])
+    if (line.fxAdjustment && line.referenceType && line.referenceName)
+      add(String(line.referenceType), String(line.referenceName));
+  const basis = JSON.parse(raw) as RevaluationBasis;
+  if (basis.invoices) {
+    const base = companyCurrency(fyo);
+    for (const { schemaName, name } of await openForeignInvoices(
+      fyo,
+      date,
+      base
+    )) {
+      if (restated.has(`${schemaName}:${name}`)) continue;
+      const at = await foreignInvoicePosition(
+        fyo,
+        schemaName,
+        name,
+        undefined,
+        [],
+        date
+      );
+      if (!at || at.foreign.isZero()) continue;
+      const rate = rateFor(
+        basis.rates[at.currency],
+        schemaName === (ModelNameEnum.SalesInvoice as string)
+          ? 'receivable'
+          : 'payable'
+      );
+      const is = rate && toBooks(at.foreign, rate, currencyDecimals(base));
+      if (!is || !is.sub(at.base).isZero()) add(schemaName, name);
+    }
+  }
+  const later: string[] = [];
+  for (const { schemaName, name } of restated.values())
+    later.push(...(await laterDocumentsOf(fyo, schemaName, name, date)));
+  return [...new Set(later)];
+}
+
 /** Issue 453: such a payment would put a part of the rates into a wrong year. */
 async function laterYearRefusal(
   fyo: Fyo,
@@ -1568,25 +1647,18 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
 export async function assertForeignLinesInDateOrder(
   entry: ForeignCurrencyEntry
 ) {
-  const [later] = await laterForeignEntries(entry);
-  if (later) {
-    throw new ForeignCurrencyError(
-      'FOREIGN_LINE_BACKDATED',
-      `${entry.name ?? 'Journal entry'}: ${later.account} has entries up to ` +
-        `${later.latest}; a ${later.currency} line dated ` +
-        `${later.date} would change the book rate they were posted at. Post ` +
-        `foreign-currency entries in date order per account.`,
-      { why: 'laterEntries', ...later }
-    );
-  }
+  const later = await laterForeignEntries(entry);
+  if (later.length) throw await laterEntriesRefusal(entry, later);
 }
 
-interface LaterForeign {
+export interface LaterForeign {
   account: string;
   currency: string;
   /** The entry's own day, and that of the account's latest row. */
   date: string;
   latest: string;
+  /** The entries of a later day on it. */
+  entries: string[];
 }
 
 /**
@@ -1621,20 +1693,19 @@ export async function laterForeignEntries(
           fields: ['date', 'referenceType', 'referenceName'],
           filters: { account, reverted: false },
         })) as Record<string, unknown>[]);
-    const latest = rows
-      .filter(
-        (r) =>
-          !(
-            r.referenceType === entry.schemaName &&
-            (r.referenceName === entry.name || r.referenceName === without)
-          )
-      )
-      .map((r) => String(r.date).slice(0, 10))
-      .sort()
-      .pop();
-    if (latest && date < latest) {
+    const after = rows.filter(
+      (r) =>
+        String(r.date).slice(0, 10) > date &&
+        !(
+          r.referenceType === entry.schemaName &&
+          (r.referenceName === entry.name || r.referenceName === without)
+        )
+    );
+    if (after.length) {
       const currency = String(line.currency ?? 'foreign');
-      later.push({ account, currency, date, latest });
+      const days = after.map((r) => String(r.date).slice(0, 10)).sort();
+      const entries = [...new Set(after.map((r) => String(r.referenceName)))];
+      later.push({ account, currency, date, latest: days.pop()!, entries });
     }
   }
 

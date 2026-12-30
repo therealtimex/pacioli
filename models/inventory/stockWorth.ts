@@ -114,9 +114,16 @@ export class TooFewLeftError extends ValidationError {
 export class WorthLeftError extends ValidationError {
   /** How many that can be made again depend on it: at least these. */
   dependents: number;
-  constructor(message: string, dependents: number) {
+  /** Those that stay, because of which (costsTaken.ts: KeepsCost). */
+  keeps: LaterDocument[];
+  constructor(
+    message: string,
+    dependents: number,
+    keeps: LaterDocument[] = []
+  ) {
     super(message);
     this.dependents = dependents;
+    this.keeps = keeps;
   }
 }
 
@@ -351,7 +358,7 @@ export type StockDocument = Pick<
 export type Stays =
   | { why: 'CLOSED'; lockDate: string }
   | { why: 'TILL_SALE' }
-  | { why: 'RETURNED' }
+  | { why: 'RETURNED'; returns: string[] }
   | { why: 'INVOICED'; invoices: string[] };
 
 export const labelOf = (e: StockDocument) =>
@@ -448,9 +455,14 @@ export async function whyTheyStay(
       'returnAgainst',
       names,
       { cancelled: false }
-    ))
-      if (!without?.has(`${schemaName}:${r.name}`))
-        stays.set(label(r.returnAgainst), { why: 'RETURNED' });
+    )) {
+      if (without?.has(`${schemaName}:${r.name}`)) continue;
+      const of = stays.get(label(r.returnAgainst));
+      stays.set(label(r.returnAgainst), {
+        why: 'RETURNED',
+        returns: [...(of?.why === 'RETURNED' ? of.returns : []), r.name],
+      });
+    }
     if (!sales) continue;
     const from = await rowsAmong<{
       name: string;

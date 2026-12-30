@@ -30,6 +30,7 @@ import { withNeverBilled } from './neverBilledBack';
 import { storedAverageRests } from './averageRest';
 import { storedSwaps } from './noteSwaps';
 import { leftToTransfer, NOTHING_LEFT, quantityText } from './quantities';
+import { refsOf, StandsFirstError } from './standsFirst';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
 import {
@@ -46,6 +47,7 @@ import {
   documentLineValues,
   postedEntryValues,
   postingPreviewOf,
+  sourceOf,
 } from './valuation';
 import type { LineValues } from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
@@ -733,7 +735,7 @@ export abstract class StockTransfer extends Transfer {
     // item on two lines on different centres, a shipment of one centre's
     // units no longer counts them as the other's (and the next shipment
     // drafted from the invoice then shipping that centre's units again).
-    const rows = (invoice.items ?? []) as InvoiceItem[];
+    const rows = invoice.items ?? [];
     const num = (v: unknown) => (typeof v === 'number' ? v : 0);
     // Issue 193: read and stored without float error, so that all of it
     // shipped in parts is 0 left.
@@ -829,13 +831,15 @@ export abstract class StockTransfer extends Transfer {
   }
 
   /** Refuses while a return of it stands, which has to be cancelled first. */
-  async assertNoReturnDocs() {
+  async assertNoReturnDocs(without?: Set<string>) {
     if (!this.name) return;
     // Pacioli (lead core2-task r9 item 5c): a cancelled return no longer
     // blocks the cancel; a draft or posted one still does.
-    const returnDocs = await this.fyo.db.getAll(this.schemaName, {
-      filters: { returnAgainst: this.name, cancelled: false },
-    });
+    const returnDocs = (
+      await this.fyo.db.getAll(this.schemaName, {
+        filters: { returnAgainst: this.name, cancelled: false },
+      })
+    ).filter((d) => !without?.has(sourceOf(this.schemaName, String(d.name))));
 
     const hasReturnDocs = !!returnDocs.length;
     if (!hasReturnDocs) {
@@ -845,8 +849,12 @@ export abstract class StockTransfer extends Transfer {
     const returnDocNames = returnDocs.map((doc) => doc.name).join(', ');
     const label = this.fyo.schemaMap[this.schemaName]?.label ?? this.schemaName;
 
-    throw new ValidationError(
-      t`Cannot cancel ${this.schema.label} ${this.name} because of the following ${label}: ${returnDocNames}`
+    throw new StandsFirstError(
+      t`Cannot cancel ${this.schema.label} ${this.name} because of the following ${label}: ${returnDocNames}`,
+      refsOf(
+        this.schemaName,
+        returnDocs.map((d) => String(d.name))
+      )
     );
   }
 

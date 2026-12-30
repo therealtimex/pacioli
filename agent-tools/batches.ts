@@ -66,6 +66,7 @@ import {
   assertWithinOrders,
   markConsumed,
   contentHashOf,
+  alsoMoved,
   contentMatches,
   postedContentMatches,
   onlyCostMoved,
@@ -383,6 +384,8 @@ import {
   StaleWhy,
   whyFields,
   batchReturnCause,
+  coversMoreNow,
+  savedBefore,
   whyStale,
 } from './staleCause';
 import { credentialNameOf, credentialRecordOf } from './personCredential';
@@ -4510,7 +4513,7 @@ async function refusedOrMoved(
       const isMatch = contentMatches(i, content);
       const stop = stops.get(i.id) ?? null;
       if (isMatch && !stop && refused.size) untouched.add(draftKey(i));
-      const unedited = !isMatch && (await rowsUnchanged(fyo, i));
+      const unedited = !isMatch && (await notEdited(fyo, i, batch));
       const why = isMatch
         ? stop
         : whyStale(i, content, unedited) ??
@@ -5203,6 +5206,19 @@ export async function rowsUnchanged(
   );
 }
 
+/**
+ * As `rowsUnchanged`, for the words of a refusal only. A batch from before a
+ * version that gave its documents new columns has a hash that no longer comes
+ * out: there it goes by when the draft was last saved, as a single approval.
+ */
+const notEdited = async (
+  fyo: Fyo,
+  i: Pick<BatchItem, 'schemaName' | 'name' | 'sourceHash'>,
+  batch: Pick<BatchRecord, 'requestedAt'>
+) =>
+  (await rowsUnchanged(fyo, i)) ||
+  savedBefore(fyo, i.schemaName, i.name, batch.requestedAt);
+
 /** What an item posts; one stored before batches had previews has none. */
 const itemPosting = async (fyo: Fyo, i: BatchItem) =>
   i.posting ?? postingOf(await loadProjected(fyo, i.schemaName, i.name));
@@ -5337,6 +5353,8 @@ export async function findBatchItemFor(
     /** r184 (verify r138 S3-1): the e-invoice block paths that moved. */
     einvoiceMoved: string[];
     directionCorrected: DirectionCorrected | null;
+    /** Beside its reason: that it posts other amounts too, in words. */
+    also: string;
   }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -5366,6 +5384,8 @@ export async function findBatchItemFor(
     directionCorrected: DirectionCorrected | null;
     /** Issue 354: why, when the contents prove it. */
     why: StaleWhy | null;
+    /** Beside that: that it posts other amounts too, in words. */
+    also: string;
   }[] = [];
   let now: PostingLine[] | null = null;
   let rulesNotMet: AgentToolError | null = null;
@@ -5422,8 +5442,20 @@ export async function findBatchItemFor(
       // In a batch, but for other content: the draft changed since.
       stale.push(batch.id);
       // agent-dev N1: or its rows didn't, and what it posts moved.
-      if (await rowsUnchanged(fyo, item)) {
+      if (await notEdited(fyo, item, batch)) {
+        const { schemaName, posting } = item;
+        const { status } = batch;
+        const isCoverage = coversMoreNow(
+          whyStale(item, args.currentContent, true)
+        );
         unedited.push({
+          also: isCoverage
+            ? await alsoMoved(
+                fyo,
+                { schemaName, posting: posting ?? null, status },
+                args.postingNow
+              )
+            : '',
           batchId: batch.id,
           difference: snapshotPostingDifference(
             fyo,

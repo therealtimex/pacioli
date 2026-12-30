@@ -9,6 +9,7 @@
  */
 import { Fyo } from 'fyo';
 import { setPeriodLock } from 'models/closing/periodLock';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { foreignInvoicePosition } from 'models/baseModels/Invoice/foreignInvoice';
 import * as ratesTakenBack from 'models/baseModels/JournalEntry/ratesTakenBack';
 import { resolveSetupWizardOptions } from 'server/core';
@@ -755,6 +756,58 @@ test('one of a batch: named, and the others can go', async (t) => {
   await undo(ENTRY, made);
   await write('submit_document', { schemaName: ENTRY, name: stuck });
   t.deepEqual(await left(SALE, name), [600, 15000000], 'and then this one');
+  t.end();
+});
+
+test('a bank entry before such a payment: cancelling isn’t the way', async (t) => {
+  const bank = await createSubAccount(fyo, {
+    ...{ code: '1122-93', parent: '1122', name: 'made up 453' },
+    currency: 'USD',
+  });
+  const into = (date: string) =>
+    write('create_draft_journal_entry', {
+      ...{ date, entryType: 'Journal Entry', userRemark: 'made up' },
+      lines: [
+        { account: bank.name, foreignDebit: '10', exchangeRate: '25000' },
+        { account: acc('515'), credit: '250000' },
+      ],
+    });
+  const name = await invoice(SALE);
+  const { journalEntry } = await write('create_draft_payment', {
+    ...{ invoiceType: SALE, invoice: name, amount: '400' },
+    ...{ exchangeRate: '25100', date: '2026-12-20', cashAccount: bank.name },
+    ...{ paymentMethod: 'Transfer', referenceId: 'made-up-453' },
+    clearanceDate: '2026-12-20',
+  });
+  const paid = await post(ENTRY, journalEntry.name as string);
+  const before = await refusal(() => into('2026-12-10'));
+  t.match(before.message, /First cancel /, 'before the rates: a list');
+  t.ok(before.message.includes(`${paid} (2026-12-20)`), 'with the payment');
+  // A newer one, matched with the bank: only more work, so it isn't the reason.
+  const newer = await post(ENTRY, (await into('2026-12-28')).name as string);
+  const statement = fyo.doc.getNewDoc('BankStatement', { account: bank.name });
+  await statement.sync();
+  const line = fyo.doc.getNewDoc('BankStatementLine', {
+    ...{ account: bank.name, statement: statement.name, hash: 'made up 453' },
+    ...{ date: new Date('2026-12-28T00:00:00'), amount: fyo.pesa(250000) },
+    ...{ journalEntry: newer, status: 'Reconciled' },
+  });
+  await line.sync();
+  const work = await refusal(() => into('2026-12-10'));
+  t.ok(
+    work.message.includes(`${newer} (2026-12-28) is matched with a line of a`),
+    `matched: ask whether it is worth it: ${work.message}`
+  );
+  await postRates('25500', '2027-01-31');
+  // It couldn't be entered again on its date.
+  const { message } = await refusal(() => into('2026-12-10'));
+  t.ok(
+    message.includes(
+      `cancelling: ${paid} (2026-12-20) can't be cancelled and entered again ` +
+        'on its date. Cancel nothing, and ask the accountant.'
+    ),
+    'rates of a later year stand on its invoice'
+  );
   t.end();
 });
 

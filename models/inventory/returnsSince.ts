@@ -11,13 +11,13 @@
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
-import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { rateOf } from './goodsBack';
 import { postedOn, swappers } from './noteSwaps';
 import { SHORT } from './quantities';
 import { receiptBilling } from './receiptBilling';
 import { receivedNotBilledAccount } from './receiptDiscount';
+import { refsOf, StandsFirstError } from './standsFirst';
 import { putOnGoods } from './stockReturn';
 import { sourceOf } from './valuation';
 
@@ -93,14 +93,18 @@ async function assertNoReturnSince(
   // The latest first: an earlier one may stay for it.
   const names = [...since].sort((a, b) => (a[1] < b[1] ? 1 : -1));
   const one = names.length === 1;
-  throw new ValidationError(
+  throw new StandsFirstError(
     `First cancel ${names
       .map(([name]) => `goods return ${name}`)
       .join(', ')}, then ${String(doc.name)}: ${
       one ? 'it was' : 'they were'
     } entered after this debit note, and the books counted on the note. If ${
       one ? "it can't" : "one of them can't"
-    } be cancelled, cancel none and ask your accountant.`
+    } be cancelled, cancel none and ask your accountant.`,
+    refsOf(
+      RECEIPT,
+      names.map(([name]) => name)
+    )
   );
 }
 

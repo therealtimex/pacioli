@@ -40,8 +40,10 @@ const warning = computed(() =>
 const onlyAsk = computed(
   () =>
     !!props.items?.length &&
-    props.items.every((i) =>
-      ['laterYearClosed', 'laterYearPaid'].includes(i.facts?.why ?? '')
+    props.items.every(
+      (i) =>
+        ['laterYearClosed', 'laterYearPaid'].includes(i.facts?.why ?? '') ||
+        !!(i.facts?.stop || i.facts?.moreThan)
     )
 );
 </script>

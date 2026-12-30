@@ -654,6 +654,21 @@ export function ownChangeWords(
   return null;
 }
 
+/** Beside another reason why it has to be asked again: the money moved too. */
+export function alsoMovedWords(
+  schemaName: string,
+  d: PostingDifference | null,
+  asked: 'approved' | 'requested'
+): string {
+  if (!d) return '';
+  const own = ownChangeWords(schemaName, d, asked);
+  return own
+    ? ` It also posts differently. ${own}`
+    : ` It also posts differently: ${lineLabel(d)} ${d.approved} ${asked}, ${
+        d.now
+      } now.`;
+}
+
 /** A stored posting (JSON text); null when absent or not a list. */
 export function parsePosting(value: unknown): PostingLine[] | null {
   if (!value) return null;

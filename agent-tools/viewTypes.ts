@@ -3263,6 +3263,14 @@ export interface CantPostView {
     /** Issue 453: rates to cancel first, in this order. */
     invoice?: string;
     rates?: { name: string; date: string }[];
+    /** Later entries to cancel first, the newest first; or why not. */
+    entries?: { name: string; date: string }[];
+    stop?: {
+      name: string;
+      date: string;
+      by: 'closed' | 'bank' | 'other' | 'note';
+    };
+    moreThan?: number;
   };
 }
 
