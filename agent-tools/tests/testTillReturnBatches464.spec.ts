@@ -7,6 +7,7 @@
  * back into the batch that the invoice's line names, and where another was
  * sent, a part is refused. A made-up shop.
  */
+import { companyTodayDate } from 'models/companyTimeZone';
 import test from 'tape';
 import { tillReturnSourceView } from '../till/tillViews';
 import { accountName } from './vnFixture';
@@ -51,7 +52,7 @@ async function sale(lines: Line[], sent: Line[] = lines, item = DRUG) {
   const inv = fyo.doc.getNewDoc('SalesInvoice', {
     party: CUSTOMER,
     account: accountName('131'),
-    date: new Date(),
+    date: companyTodayDate(fyo),
   }) as Any;
   for (const [batch, quantity, off] of lines) {
     await inv.append('items', {});
@@ -65,7 +66,7 @@ async function sale(lines: Line[], sent: Line[] = lines, item = DRUG) {
   await c.approved('SalesInvoice', inv.name);
   const ship = fyo.doc.getNewDoc('Shipment', {
     party: CUSTOMER,
-    date: new Date(),
+    date: companyTodayDate(fyo),
     backReference: inv.name,
   }) as Any;
   for (const [mark, quantity] of sent)
@@ -137,7 +138,7 @@ test('a shop with goods in batches and with serial numbers', async (t) => {
     await fyo.doc.getNewDoc('Batch', { name, item: DRUG } as Any).sync();
   const come = fyo.doc.getNewDoc('StockMovement', {
     movementType: 'MaterialReceipt',
-    date: new Date(),
+    date: companyTodayDate(fyo),
   }) as Any;
   for (const row of [
     { item: DRUG, batch: 'L1', quantity: 500 },
@@ -385,7 +386,7 @@ test('serial numbers: all that are left come back, or none here', async (t) => {
   await c.approved('SalesInvoice', note.name);
   const desk = fyo.doc.getNewDoc('Shipment', {
     party: CUSTOMER,
-    date: new Date(),
+    date: companyTodayDate(fyo),
     returnAgainst: out.name,
     backReference: note.name,
   }) as Any;

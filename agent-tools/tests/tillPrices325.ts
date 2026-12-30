@@ -4,9 +4,14 @@
  * and the approver's own routes, and rules, coupons and a loyalty program that
  * somebody changes with the agent's tools. An item costs 100,000.
  */
+import {
+  companyTodayDate,
+  companyTodaySync,
+  setupToday,
+} from 'models/companyTimeZone';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
-import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
+import { aYearFromToday, getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -25,7 +30,9 @@ const auth = { authorization: `Bearer ${TOKEN}` };
 
 export function shop(file: string) {
   const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  setupVnTestFyo(fyo, file, { fiscalYear: new Date().getFullYear() });
+  setupVnTestFyo(fyo, file, {
+    fiscalYear: Number(setupToday('Vietnam').slice(0, 4)),
+  });
   const env = {
     PACIOLI_APPROVER_TOKEN: process.env.PACIOLI_APPROVER_TOKEN,
     PACIOLI_AGENT_TOOL_TOKEN: process.env.PACIOLI_AGENT_TOOL_TOKEN,
@@ -127,7 +134,7 @@ export function shop(file: string) {
     const inwards = quantity > 0;
     const doc = fyo.doc.getNewDoc('StockMovement', {
       movementType: inwards ? 'MaterialReceipt' : 'MaterialIssue',
-      date: new Date(),
+      date: companyTodayDate(fyo),
     }) as Any;
     await doc.append('items', {
       item: name,
@@ -338,7 +345,10 @@ export function shop(file: string) {
     sessionOf,
     booked,
     records,
-    today: testToday(),
+    /** The company's day, as the till dates by it, not the machine's. */
+    get today() {
+      return companyTodaySync(fyo);
+    },
     drawer: {
       get: () => drawer,
       add: (x: number) => {

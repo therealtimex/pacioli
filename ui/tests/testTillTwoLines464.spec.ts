@@ -7,6 +7,7 @@
  * the goods and the refund are shown before anything is recorded. And goods by
  * weight come back in parts. A made-up shop.
  */
+import { companyTodayDate } from 'models/companyTimeZone';
 import path from 'path';
 import test from 'tape';
 import { accountName } from '../../agent-tools/tests/vnFixture';
@@ -500,7 +501,7 @@ async function twoBatches(item: string, sent: [string, number][]) {
   const inv = fyo.doc.getNewDoc('SalesInvoice', {
     party: CUSTOMER,
     account: accountName('131'),
-    date: new Date(),
+    date: companyTodayDate(fyo),
   }) as Any;
   for (const [batch, quantity] of [
     ['B-1', 4],
@@ -516,7 +517,7 @@ async function twoBatches(item: string, sent: [string, number][]) {
   await c.approved('SalesInvoice', inv.name);
   const ship = fyo.doc.getNewDoc('Shipment', {
     party: CUSTOMER,
-    date: new Date(),
+    date: companyTodayDate(fyo),
     backReference: inv.name,
   }) as Any;
   for (const [batch, quantity] of sent)
@@ -541,7 +542,7 @@ test('issue 464: goods in batches: each line, the check and the refund receipt n
     .sync();
   const come = fyo.doc.getNewDoc('StockMovement', {
     movementType: 'MaterialReceipt',
-    date: new Date(),
+    date: companyTodayDate(fyo),
   }) as Any;
   for (const batch of ['B-1', 'B-2', 'B-3']) {
     await fyo.doc.getNewDoc('Batch', { name: batch, item } as Any).sync();
