@@ -183,9 +183,9 @@ export class PurchaseInvoice extends Invoice {
    * return that went back at the price less its discount.
    */
   async assertNothingStands(without?: Set<string>): Promise<void> {
-    await assertNoCorrectionStands(this);
+    await assertNoCorrectionStands(this, without);
     // Issue 301: nor while entries move a part of it to a later year.
-    await assertNoYearMoveStands(this);
+    await assertNoYearMoveStands(this, without);
     await assertNoDiscountedReturnStands(this, without);
     // Issue 337: nor a goods return that went by this debit note.
     // Issue 358: or a later document that went by this bill.

@@ -7,9 +7,9 @@
  * cancelled first, the latest one first.
  */
 import type { Doc } from 'fyo/model/doc';
-import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { postedOn, swappers } from './noteSwaps';
+import { StandsFirstError } from './standsFirst';
 import { isAverageRest } from './stockOrder';
 import { ValuationMethod } from './types';
 import { sourceOf, valuationMethodOf, valuedEntries } from './valuation';
@@ -34,7 +34,11 @@ const RECEIPT = ModelNameEnum.PurchaseReceipt;
 const goodsAt = (r: Pick<Row, 'item' | 'location' | 'batch'>) =>
   [r.item, r.location, r.batch ?? ''].join('\u0000');
 
-export async function assertNoLaterAverage(doc: Doc): Promise<void> {
+export async function assertNoLaterAverage(
+  doc: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
+): Promise<void> {
   const { fyo } = doc;
   if (doc.schemaName !== RECEIPT || !doc.get('returnAgainst')) return;
   if (valuationMethodOf(fyo) !== ValuationMethod.MovingAverage) return;
@@ -81,14 +85,22 @@ export async function assertNoLaterAverage(doc: Doc): Promise<void> {
       });
   }
   for (const b of await billsOfOthers(doc, items, since)) later.set(b.name, b);
+  for (const [name, l] of later) {
+    const type = l.what === 'bill' ? ModelNameEnum.PurchaseInvoice : RECEIPT;
+    if (without?.has(sourceOf(type, name))) later.delete(name);
+  }
   if (!later.size) return;
   const first = [...later.values()].sort((a, b) => (a.at < b.at ? 1 : -1));
-  throw new ValidationError(
+  throw new StandsFirstError(
     `First cancel ${first
       .map((l) => `${l.what} ${l.name}`)
       .join(', ')}, then ${String(doc.name)}: ${
       first.length === 1 ? 'it was' : 'they were'
-    } entered after it, and the books counted on its goods having gone back. If one of them can't be cancelled, cancel none and ask your accountant.`
+    } entered after it, and the books counted on its goods having gone back. If one of them can't be cancelled, cancel none and ask your accountant.`,
+    first.map((l) => ({
+      schemaName: l.what === 'bill' ? ModelNameEnum.PurchaseInvoice : RECEIPT,
+      name: l.name,
+    }))
   );
 }
 

@@ -7,7 +7,6 @@
  * before it.
  */
 import type { Fyo } from 'fyo';
-import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   cannotDeductVatOn,
@@ -30,6 +29,7 @@ import {
 } from './receiptDiscount';
 import { inOneRead } from './readOnce';
 import { receiptEvents } from './receiptEvents';
+import { refsOf, StandsFirstError } from './standsFirst';
 import {
   decimalsOf,
   receiptLotsLeft,
@@ -128,11 +128,12 @@ export async function assertNotBilledAgain(
 ): Promise<void> {
   const bills = await billsAfterNote(note.fyo, note, without);
   if (!bills.length) return;
-  throw new ValidationError(
+  throw new StandsFirstError(
     note.fyo
       .t`${note.name!} can't be cancelled while its goods are billed again. Cancel ${bills.join(
       ', '
-    )} first.`
+    )} first.`,
+    refsOf(type, bills)
   );
 }
 

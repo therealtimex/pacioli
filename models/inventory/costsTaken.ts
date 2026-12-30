@@ -60,6 +60,8 @@ import {
   withDiscountBeforeTax,
 } from './billDiscount';
 import { isNothing, isShort, SHORT } from './quantities';
+import type { DocumentRef } from './standsFirst';
+import { StandsFirstError } from './standsFirst';
 import {
   addLine,
   fromTheirInvoices,
@@ -116,7 +118,13 @@ export type KeepsWhy =
    */
   | { why: 'USED_BY' | 'CAME_THROUGH'; by?: string }
   /** Issue 287: a bill's VAT or discount was put where it says the goods went. */
-  | { why: 'BILL_STANDS'; by: string; puts: string; because: string }
+  | {
+      why: 'BILL_STANDS';
+      by: string;
+      bill: DocumentRef;
+      puts: string;
+      because: string;
+    }
   /** The cancelled document took goods out: nothing has to be done again. */
   | { why: 'GOODS_WENT_OUT' };
 
@@ -140,6 +148,11 @@ interface Walked {
   /** Each customer's return that carried it on, with its shipment. */
   returnOf: Map<string, string>;
 }
+
+const refOf = (d: StockDocument): DocumentRef => ({
+  schemaName: d.referenceType,
+  name: d.referenceName,
+});
 
 /** A lot's source, `<schema>:<name>`, in its two parts. */
 const partsOf = (source: string): [string, string] => {
@@ -405,6 +418,9 @@ export const MOST_STEPS = 50;
  * counted it, or would be short without it.
  */
 export const TOO_MANY_STEPS = `More than ${MOST_STEPS} later documents depend on it, so Pacioli didn't work out steps. Ask your accountant before you cancel or change anything.`;
+/** From six on. */
+export const ANOTHER_WAY =
+  'If that is too many to do again, ask your accountant first about taking the stock out and bringing it back at the right price instead.';
 /** The most times all is asked again because one more turned up. */
 export const ROUNDS_ASKED = 20;
 
@@ -625,20 +641,21 @@ async function stepsThatFail(
 
 /**
  * Walks the list before it is named: each of `first` in its order, then `doc`,
- * asked what its own cancel asks (`search`), as if those before it were
- * cancelled. Null when all go through; else what the first one that doesn't
+ * asked what its own cancel asks (`search`), as if those before it, and
+ * `base`, were cancelled. Null when all go through; else what the first one that doesn't
  * names, none when no steps are known for it.
  */
 async function walkSteps(
   doc: Doc,
   first: LaterDocument[],
+  base: Set<string>,
   known: Known
 ): Promise<LaterDocument[] | null> {
   const { fyo } = doc;
   // What only took goods out is never refused for any of it, only for a bill
   // that reads it (issue 287).
   const asked = new Set((await broughtIn(fyo, first)).map(idOf));
-  const gone = new Set<string>();
+  const gone = new Set(base);
   const refused = async (d: Doc) => {
     try {
       const needs = (await search(d, gone, false, known)).first;
@@ -682,7 +699,8 @@ function noListError(
   if (below)
     return new WorthLeftError(
       `${below.what} The goods went out later at a cost that counted on it. ${end}`,
-      found
+      found,
+      keeps
     );
   return new TooFewLeftError(
     `Cancelling ${doc.schemaName} ${String(
@@ -775,7 +793,7 @@ async function search(
       const ofDoc = bills.filter((b) => b.reads.includes(String(doc.name)));
       // Its own return goes before anything else is named (by its shape).
       if (walk && ofDoc.length && doc.schemaName === ModelNameEnum.Shipment)
-        await (doc as Doc & Partial<StockTransfer>).assertNoReturnDocs?.();
+        await (doc as Doc & Partial<StockTransfer>).assertNoReturnDocs?.(base);
       const fixed = bills.filter((b) => b.stays);
       const under = ofDoc.filter((b) => b.stays);
       if (under.length) throw billStandsError(doc, under);
@@ -786,6 +804,7 @@ async function search(
               stay.set(idOf(d), {
                 why: 'BILL_STANDS',
                 by: labelOf(b),
+                bill: refOf(b),
                 puts: puts([b]),
                 because: b.stays!,
               });
@@ -811,7 +830,11 @@ async function search(
         n || kept.size
           ? await cancelWorthBelow(doc, has, kept, known.readStored)
           : asIs;
-      if (below?.final) throw new WorthLeftError(below.final, n);
+      if (below?.final) {
+        const { by } = below;
+        const its = keeps.filter((k) => by && labelOf(k) === labelOf(by));
+        throw new WorthLeftError(below.final, n, its);
+      }
       await add(below?.cancelFirst ?? []);
       if (first.length > n) continue;
       const e = await tooFewLeft(doc, has);
@@ -824,7 +847,7 @@ async function search(
       if (tooMany) throw noListError(doc, asIs, keeps, TOO_MANY_STEPS, n);
       if (n) await add((await costsOf(doc, has, stay, known)).cancelFirst);
       if (first.length > n) continue;
-      const needs = walk && n ? await walkSteps(doc, first, known) : null;
+      const needs = walk && n ? await walkSteps(doc, first, base, known) : null;
       if (needs) {
         await add(needs);
         if (first.length === n)
@@ -835,6 +858,16 @@ async function search(
     }
   }
 }
+
+/**
+ * What to cancel before `doc`, the latest first, with `gone` cancelled, and
+ * those that keep their cost in any case.
+ */
+export const stepsBefore = (
+  doc: Doc,
+  gone: Set<string>
+): Promise<{ first: LaterDocument[]; keeps: KeepsCost[] }> =>
+  search(doc, gone, true);
 
 const standWords = (name: string, bills: VatReader[]) => {
   const one = bills.length === 1;
@@ -859,13 +892,14 @@ const puts = (bills: VatReader[]) =>
 
 /** Issue 287: `bills` read `doc`, and can't be cancelled as they are. */
 const billStandsError = (doc: Doc, bills: VatReader[]) =>
-  new ValidationError(
+  new StandsFirstError(
     [
       standWords(String(doc.name), bills),
       ...new Set(bills.map((b) => b.stays!)),
       'Nothing was cancelled.',
       ...(bills.every((b) => b.told) ? [] : [NO_STEPS]),
-    ].join(' ')
+    ].join(' '),
+    bills.map(refOf)
   );
 
 /** Why bills are among the steps, in words. */
@@ -1006,11 +1040,7 @@ export async function assertCancelCosts(doc: Doc): Promise<KeepsCost[]> {
         : `Then make ${all[0]} again with its own date${invoices}.`,
       ...discountWords,
       ...(onlyBills ? [] : billsWords(bills)),
-      ...(n > 5
-        ? [
-            'If that is too many to do again, ask your accountant first about taking the stock out and bringing it back at the right price instead.',
-          ]
-        : []),
+      ...(n > 5 ? [ANOTHER_WAY] : []),
       ...(keeps.length
         ? [
             `${keeps.length} more ${

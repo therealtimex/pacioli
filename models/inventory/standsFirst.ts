@@ -1,0 +1,23 @@
+/**
+ * The refusal of a cancel while other documents stand, with those as data:
+ * who has to cancel them first (cancelOrder.ts) must not read them out of a
+ * sentence. The words are as before.
+ */
+import { ValidationError } from 'fyo/utils/errors';
+
+export interface DocumentRef {
+  schemaName: string;
+  name: string;
+}
+
+export class StandsFirstError extends ValidationError {
+  /** Each is to be cancelled before; the latest first where that matters. */
+  first: DocumentRef[];
+  constructor(message: string, first: DocumentRef[]) {
+    super(message);
+    this.first = first;
+  }
+}
+
+export const refsOf = (schemaName: string, names: string[]): DocumentRef[] =>
+  names.map((name) => ({ schemaName, name }));

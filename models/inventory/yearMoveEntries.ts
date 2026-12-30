@@ -16,7 +16,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import type { GoneGoodsAmount } from './goneGoods';
 import { removeDiscountStock } from './receiptDiscount';
-import { parseLots } from './valuation';
+import { parseLots, sourceOf } from './valuation';
 import type { YearMark } from './valuation';
 import { YearMovePart, yearMovePlan, YearMovePlan } from './yearMove';
 
@@ -436,11 +436,18 @@ export async function writeYearMoveStock(doc: Doc): Promise<void> {
 }
 
 /** JournalEntry.beforeCancel: a later year's entry goes before the first. */
-export async function assertYearMoveCancelOrder(doc: Doc): Promise<void> {
+export async function assertYearMoveCancelOrder(
+  doc: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
+): Promise<void> {
   const of = doc.get(YEAR_MOVE_OF) as string | undefined;
   if (!of || doc.get(YEAR_MOVE_AFTER)) return;
   const later = (await liveYearMoves(doc.fyo, of)).filter(
-    (x) => x.after === String(doc.name) && x.submitted
+    (x) =>
+      x.after === String(doc.name) &&
+      x.submitted &&
+      !without?.has(sourceOf(ModelNameEnum.JournalEntry, x.name))
   );
   if (!later.length) return;
   throw new YearMoveError(
@@ -475,8 +482,14 @@ export async function removeYearMoveStock(doc: Doc): Promise<void> {
 }
 
 /** PurchaseInvoice.beforeCancel: not while its entries stand. */
-export async function assertNoYearMoveStands(document: Doc): Promise<void> {
-  const live = await liveYearMoves(document.fyo, String(document.name));
+export async function assertNoYearMoveStands(
+  document: Doc,
+  /** `sourceOf`: as if these were cancelled already. */
+  without?: Set<string>
+): Promise<void> {
+  const live = (
+    await liveYearMoves(document.fyo, String(document.name))
+  ).filter((x) => !without?.has(sourceOf(ModelNameEnum.JournalEntry, x.name)));
   if (!live.length) return;
   const order = [...live].reverse();
   throw new YearMoveError(

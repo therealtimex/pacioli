@@ -140,6 +140,7 @@ import { orderQuantityProblems } from '../Order/orderChecks';
 import { leftToReceive } from 'models/inventory/leftToReceive';
 import { leftToTransfer, NOTHING_LEFT } from 'models/inventory/quantities';
 import { assertNotBilledAgain } from 'models/inventory/billedAgain';
+import { refsOf, StandsFirstError } from 'models/inventory/standsFirst';
 import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { DiscountAccountMissingError } from './discountAccount';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
@@ -5326,9 +5327,13 @@ export abstract class Invoice extends Transactional {
     }
 
     const names = returnInvoices.map(({ name }) => name).join(', ');
-    throw new ValidationError(
+    throw new StandsFirstError(
       this.fyo
-        .t`Cannot cancel ${this.name} because of the following ${this.schema.label}: ${names}`
+        .t`Cannot cancel ${this.name} because of the following ${this.schema.label}: ${names}`,
+      refsOf(
+        this.schemaName,
+        returnInvoices.map(({ name }) => String(name))
+      )
     );
   }
 
@@ -6283,9 +6288,13 @@ export abstract class Invoice extends Transactional {
 
     const names = transfers.map(({ name }) => name).join(', ');
     const label = this.fyo.schemaMap[schemaName]?.label ?? schemaName;
-    throw new ValidationError(
+    throw new StandsFirstError(
       this.fyo.t`Cannot cancel ${this.schema.label} ${this
-        .name!} because of the following ${label}: ${names}`
+        .name!} because of the following ${label}: ${names}`,
+      refsOf(
+        schemaName,
+        transfers.map(({ name }) => name)
+      )
     );
   }
 

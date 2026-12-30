@@ -27,6 +27,7 @@ import { keepingCoupons } from 'models/baseModels/Invoice/couponsKept';
 import { withDbTransaction } from 'models/dbTransaction';
 import { leaveCancelWaiting } from './cancelWords';
 import { AgentToolError, toAgentToolError } from './errors';
+import type { WayFirst } from './receiptCancelOrder';
 import { runAsApprover } from './selfApproval';
 
 /** Thrown to roll a trial back; never leaves this file. */
@@ -159,6 +160,8 @@ export type PostingRefusal = {
   message: string;
   /** Drafts it may be waiting for (draftsBefore), when there are any. */
   waitsFor?: DraftRef[];
+  /** A cancel's: all that goes first, where the refusal worked it out. */
+  first?: WayFirst;
 };
 export type DraftRef = { schemaName: string; name: string };
 
@@ -201,6 +204,7 @@ function refusalOf(
     ...(coreCode ? { coreCode } : {}),
     // Without the tools' names, when the refusal gives it so: a page shows it.
     message: text(details.words) ?? error.error,
+    ...(text(details.way) ? { first: details as unknown as WayFirst } : {}),
   };
 }
 
@@ -502,8 +506,9 @@ type InTheWay = DraftRef & {
 async function inTheWay(
   fyo: Fyo,
   item: DraftRef,
-  message: string
+  { message, first }: PostingRefusal
 ): Promise<InTheWay[]> {
+  if (first) return withHolds(fyo, inTheWayOf(first));
   const named = new Set(message.split(/[\s,;:()]+|\.(?=\s|$)/));
   const out: InTheWay[] = [];
   for (const schemaName of [
@@ -530,6 +535,20 @@ async function inTheWay(
             status: Number(row.submitted) ? 'posted' : 'draft',
           });
     }
+  return withHolds(fyo, out);
+}
+
+/** The same of a refusal that knows all of them, in their order. */
+const inTheWayOf = ({ cancelFirst, discardFirst }: WayFirst): InTheWay[] =>
+  discardFirst
+    ? [{ ...discardFirst, status: 'draft' }]
+    : (cancelFirst ?? []).map(({ schemaName, name }) => ({
+        schemaName,
+        name,
+        status: 'posted',
+      }));
+
+async function withHolds(fyo: Fyo, out: InTheWay[]): Promise<InTheWay[]> {
   const { discardCovers, wayToFree } = await import('./lapse');
   for (const d of out) {
     if (d.status !== 'draft') continue;
@@ -572,6 +591,7 @@ const cancelDetails = (field: string, r: PostingRefusal, docs: InTheWay[]) => ({
   schemaName: r.schemaName,
   name: r.name,
   ...(docs.length ? { inTheWay: docs } : {}),
+  ...(r.first?.cancelFirst ? { cancelFirst: r.first.cancelFirst } : {}),
   postingRefused: { message: sentence(r.message) },
 });
 
@@ -598,7 +618,23 @@ export async function assertApprovedCancels(
     }
   });
   if (!refusal) return;
-  const docs = await inTheWay(fyo, approval, refusal.message);
+  const docs = await inTheWay(fyo, approval, refusal);
+  const { first } = refusal;
+  if (first)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `Approval ${approval.id} can't be approved: cancelling ${
+        approval.schemaName
+      } ${approval.name} would be refused. ${sentence(
+        refusal.message
+      )} Nothing was approved.${
+        docs.length
+          ? ` ${first.way}${heldWords(docs)} Don't reject it for this: once ` +
+            `that is done, approve this same request.`
+          : ''
+      }`,
+      cancelDetails('id', refusal, docs)
+    );
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `Approval ${approval.id} can't be approved: cancelling ${
@@ -621,7 +657,18 @@ export async function assertWouldCancel(
     NOT_ASKED
   );
   if (!refusal) return;
-  const docs = await inTheWay(fyo, item, refusal.message);
+  const docs = await inTheWay(fyo, item, refusal);
+  const { first } = refusal;
+  if (first)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `name: cancelling ${item.schemaName} ${
+        item.name
+      } would be refused. ${sentence(refusal.message)} ${NOT_ASKED}${
+        docs.length ? ` ${first.way}${heldWords(docs)}` : ''
+      }`,
+      cancelDetails('name', refusal, docs)
+    );
   const step = clearTheWay(docs);
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
