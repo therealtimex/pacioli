@@ -6,14 +6,21 @@
  */
 import type { Fyo } from 'fyo';
 import { customerReturnsWrongWay } from 'models/inventory/customerReturnsWrongWay';
+import { fiscalYearOf } from 'models/fiscalYear';
+import { offAfterCancel } from 'models/inventory/offAfterCancel';
 import { restsThatStay } from 'models/inventory/restStays';
 import type { RestStays } from 'models/inventory/restStays';
 import { worthsOutside } from 'models/inventory/worthOutside';
 import type { WorthOutside } from 'models/inventory/worthOutside';
 import { ModelNameEnum } from 'models/types';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
-import { amountIn } from './lateBills';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { companyCurrency } from './helpers';
+import { amountIn, dayWords } from './lateBills';
 import {
+  AND_MORE,
+  OFF_AFTER_CANCEL,
+  OFF_AFTER_CANCEL_LINE,
   REST_STAYS,
   REST_STAYS_LINE,
   WORTH_OUTSIDE,
@@ -73,6 +80,44 @@ async function wrongWayView(
   };
 }
 
+/** So many cancelled documents by name. */
+const NAMED = 3;
+
+/**
+ * Issue 467: stock whose value is off after a cancel. Only where `toDate` ends
+ * a fiscal year: before that, later sales even it out.
+ */
+async function cancelView(
+  fyo: Fyo,
+  toDate: string
+): Promise<RestStaysView | null> {
+  const year = await fiscalYearOf(fyo, toDate);
+  if (year.end !== toDate) return null;
+  const all = await offAfterCancel(fyo, { fromDate: year.start, toDate });
+  if (!all.length) return null;
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
+  const lines = all.map(({ item, off, unsure, documents }) => {
+    const named = documents.slice(0, NAMED).join(', ');
+    const count = documents.length - NAMED;
+    return fillReturnWords(
+      OFF_AFTER_CANCEL_LINE[unsure ?? (off!.isNegative() ? 'low' : 'high')],
+      {
+        item,
+        date: dayWords(toDate),
+        amount: off ? amountIn(fyo, fyo.pesa(off.abs().round(decimals))) : '',
+        documents:
+          count > 0
+            ? fillReturnWords(AND_MORE, {
+                documents: named,
+                count: String(count),
+              })
+            : named,
+      }
+    );
+  });
+  const isKnown = all.some((o) => o.off);
+  return { lines, words: OFF_AFTER_CANCEL[isKnown ? 'known' : 'unknown'] };
+}
 /** At Month end, on `toDate`: each only where there is one. */
 export async function restsOn(
   fyo: Fyo,
@@ -81,6 +126,7 @@ export async function restsOn(
   restStays?: RestStaysView;
   worthOutside?: RestStaysView;
   returnsWrongWay?: RestStaysView;
+  offAfterCancel?: RestStaysView;
 }> {
   const outside = await worthsOutside(fyo, { toDate });
   // Each item once: a value that is known to be off, before what can be.
@@ -90,10 +136,12 @@ export async function restsOn(
   const restStays = view(fyo, stays);
   const worthOutside = outsideView(fyo, outside);
   const returnsWrongWay = await wrongWayView(fyo, toDate);
+  const afterCancel = await cancelView(fyo, toDate);
   return {
     ...(restStays ? { restStays } : {}),
     ...(worthOutside ? { worthOutside } : {}),
     ...(returnsWrongWay ? { returnsWrongWay } : {}),
+    ...(afterCancel ? { offAfterCancel: afterCancel } : {}),
   };
 }
 

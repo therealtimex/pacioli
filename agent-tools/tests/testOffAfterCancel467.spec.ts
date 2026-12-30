@@ -1,0 +1,414 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+/**
+ * Issue 467: at the end of a year, Month end says by how much the stock is off
+ * after a document was cancelled that later sales had counted, and is silent
+ * where nothing is off or nothing was cancelled. Amounts worked out by hand.
+ * Synthetic (shared rule 9).
+ */
+import test from 'tape';
+import type { Doc } from 'fyo/model/doc';
+import { parseCalendarDate } from 'utils/dates';
+import { invokeAgentTool } from '../invoke';
+import { OFF_AFTER_CANCEL_LINE } from '../restStaysWords';
+import { company } from './linePrices358';
+import { closeAll } from './vatCompany287';
+import { day, goods } from './vatGoods287';
+
+type Any = any;
+const TWO = 'Kho 2';
+const END = '2026-12-31';
+const ON = '31 Dec 2026';
+
+async function shop(method: 'FIFO' | 'MovingAverage' = 'MovingAverage') {
+  const g = (await goods(method, 'tt133')) as Any;
+  const { fyo, location } = g;
+  const item = (await g.item()) as string;
+  const receive = (quantity: number, rate: number, date: string) =>
+    g.receive([{ item, quantity, rate }], date) as Promise<Doc>;
+  const receiveLines = (lines: Any[]) => g.receive(lines, '2026-11-02');
+  const ship = (quantity: number, date: string) =>
+    g.ship(item, date, quantity) as Promise<Doc>;
+  const sendBack = (receipt: Doc, n: number, rate: number, date: string) =>
+    g.sendBack(receipt, item, date, n, rate) as Promise<Doc>;
+  const move = (movementType: string, date: string, row: Any) =>
+    g.post('StockMovement', { movementType, date: day(date) }, [
+      { item, rate: 1, ...row },
+    ]) as Promise<Doc>;
+  const issue = (quantity: number, date: string) =>
+    move('MaterialIssue', date, {
+      ...{ fromLocation: location, quantity, account: g.acc('6422') },
+    });
+  const bringIn = (quantity: number, rate: number, date: string) =>
+    move('MaterialReceipt', date, { toLocation: location, quantity, rate });
+  const toTwo = (quantity: number, date: string) =>
+    move('MaterialTransfer', date, {
+      ...{ fromLocation: location, toLocation: TWO, quantity },
+    });
+  /** The receipt's bill, with 30,000 off for each. */
+  const discounted = (receipt: Doc, date: string) =>
+    g.billOf(receipt, date, {
+      [item]: {
+        ...{ setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(30000) },
+      },
+    }) as Promise<Doc>;
+  /** The customer brings `quantity` of a sale back. */
+  const takeBack = (sale: Doc, quantity: number, date: string) =>
+    g.post(
+      'Shipment',
+      { party: 'KH', date: day(date), returnAgainst: sale.name },
+      [{ item, location, quantity: -quantity, rate: 150000 }]
+    ) as Promise<Doc>;
+  const cancel = async (doc: Doc) => {
+    const fresh = await fyo.doc.getDoc(doc.schemaName, doc.name);
+    await fresh.cancel();
+  };
+  const check = async (toDate = END) =>
+    (
+      await invokeAgentTool(fyo, 'get_period_close_check', {
+        ...{ fromDate: `${toDate.slice(0, 7)}-01`, toDate },
+      })
+    ).result as Any;
+  const all = async (toDate?: string) => (await check(toDate)).offAfterCancel;
+  /** What Month end says of it on that day, or null. */
+  const said = async (toDate?: string) =>
+    ((await all(toDate))?.lines[0].en.replace(/\s/g, ' ') as string) ?? null;
+  return {
+    ...{ ...g, item, receive, ship, sendBack, issue, bringIn, toTwo },
+    ...{ takeBack, cancel, all, said, receiveLines, discounted, check },
+  };
+}
+type Shop = Awaited<ReturnType<typeof shop>>;
+
+/** 10 at 100,000 and 10 at 200,000; one lot went back by mistake, 5 sold. */
+async function mistake(
+  method?: 'FIFO',
+  {
+    sold = '2026-11-04',
+    goesOut = 'ship' as 'ship' | 'issue',
+    dear = 200000,
+  } = {}
+) {
+  const c = (await shop(method)) as Shop;
+  const [y] = sold.split('-');
+  const cheap = await c.receive(10, 100000, `${y}-11-01`);
+  const second = await c.receive(10, dear, `${y}-11-02`);
+  const [lot, rate] = method ? [cheap, 100000] : [second, dear];
+  const back = await c.sendBack(lot, 10, rate, `${y}-11-03`);
+  const sale = (await c[goesOut](5, sold)) as Doc;
+  return { ...c, back, sale };
+}
+const high = (item: string, date: string, amount: string, names: string) =>
+  `${item}: going by the goods documents that stand now, the stock on ${date} is worth about ${amount} đồng too much, and the cost of the goods sold or used is as much too low. Cancelled after such goods had gone out: ${names}.`;
+
+test('467: a goods return cancelled after a sale, until all is sold', async (t) => {
+  const c = await mistake();
+  t.equal(await c.said(), null, 'nothing is cancelled');
+  await c.cancel(c.back);
+  // 15 at 2,500,000; without the mistake 3,000,000 - 750,000.
+  t.equal(await c.said(), high(c.item, ON, '250,000', c.back.name!));
+  const { words, lines } = await c.all();
+  t.match(words.en, /one cause, there can be others/);
+  t.match(lines[0].vi, /ngày 31\/12\/2026 đang thừa khoảng 250\.000 đồng/);
+  t.match(lines[0].pl, /za wysoką o około/);
+  t.equal(await c.said('2026-11-30'), null, 'not before the year ends');
+  await c.ship(5, '2026-12-05');
+  t.equal(await c.said(), high(c.item, ON, '166,667', c.back.name!));
+  const next = await c.ship(1, '2027-01-05');
+  t.ok((await c.said())!.includes('166,667'), 'a sale of the next year');
+  await c.cancel(next);
+  const last = await c.ship(10, '2026-12-06');
+  t.equal(await c.said(), null, 'all sold: it is evened out');
+  // A value with no goods is another notice's.
+  const [row] = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
+    ...{ fields: ['name', 'value'], filters: { referenceName: last.name } },
+  })) as { name: string; value: string }[];
+  const set = (value: string) =>
+    c.fyo.db.update('StockLedgerEntry', { name: row.name, value });
+  await set(String(Number(row.value) + 5000));
+  t.equal(await c.said(), null, 'no goods left');
+  await set(row.value);
+  await closeAll();
+  t.end();
+});
+
+test('467: too little, first in, first out, and goods that were used', async (t) => {
+  const c = await mistake('FIFO', { goesOut: 'issue' });
+  await c.cancel(c.back);
+  // The 5 cost 1,000,000 in place of 500,000.
+  t.equal(
+    await c.said(),
+    high(c.item, ON, '500,000', c.back.name!)
+      .replace('too much', 'too little')
+      .replace('too low', 'too high')
+  );
+  await closeAll();
+  t.end();
+});
+
+test('467: which cancels count', async (t) => {
+  const before = await mistake();
+  await before.cancel(before.sale);
+  await before.cancel(before.back);
+  await before.ship(5, '2026-11-05');
+  t.equal(await before.said(), null, 'the sale came after the cancel');
+
+  const old = await mistake(undefined, { sold: '2025-12-20' });
+  await old.cancel(old.back);
+  t.ok(await old.said(), 'the sale in the year before, the cancel in this one');
+  t.ok(await old.said('2025-12-31'), 'this year, for the one before');
+  t.equal(await old.said('2024-12-31'), null, 'not for a year before it');
+  const at = (day0: string) =>
+    old.fyo.db.update(old.back.schemaName, {
+      ...{ name: old.back.name, modified: new Date(`${day0}T09:00:00`) },
+    });
+  const inTwoYears = `${new Date().getFullYear() + 2}-12-31`;
+  t.equal(await old.said(inTwoYears), null, 'not two years later');
+  await at('2025-12-31');
+  t.equal(await old.said(), null, 'cancelled in the year before');
+  t.equal(await old.said('2025-12-31'), null, 'before the sale was entered');
+
+  const next = await shop();
+  await next.receive(10, 100000, '2025-11-01');
+  const dear = await next.receive(10, 200000, '2026-01-02');
+  const gone = await next.sendBack(dear, 10, 200000, '2026-01-03');
+  await next.ship(5, '2026-01-04');
+  await next.cancel(gone);
+  t.equal(await next.said('2025-12-31'), null, 'dated after the day');
+  t.ok(await next.said(), 'its own year');
+  await closeAll();
+  t.end();
+});
+
+test('467: only those are named that came before goods went out', async (t) => {
+  const c = await mistake('FIFO');
+  const extra = await c.receive(5, 300000, '2026-11-05');
+  await c.ship(1, '2026-11-06');
+  const nothingAfter = await c.issue(1, '2026-11-07');
+  await c.cancel(nothingAfter);
+  await c.cancel(extra);
+  await c.cancel(c.back);
+  t.match((await c.said())!, new RegExp(`gone out: ${c.back.name!}\\.$`));
+
+  // Dated after the day, though a sale of that year was entered after it.
+  const y = await shop();
+  await y.receive(10, 100000, '2025-11-01');
+  const dear = await y.receive(10, 200000, '2025-11-02');
+  const back = await y.sendBack(dear, 10, 200000, '2025-11-03');
+  const later = await y.issue(1, '2026-01-05');
+  await y.ship(5, '2025-12-20');
+  await y.cancel(later);
+  await y.cancel(back);
+  t.match((await y.said('2025-12-31'))!, new RegExp(`out: ${back.name!}\\.$`));
+  await closeAll();
+  t.end();
+});
+
+test('467: goods that come back or move bring their cost along', async (t) => {
+  const c = await mistake();
+  const back = await c.takeBack(c.sale, 1, '2026-11-10');
+  await c.cancel(c.back);
+  // One came back at 100,000 in place of 150,000.
+  t.equal(await c.said(), high(c.item, ON, '200,000', c.back.name!));
+  t.ok(back.name);
+  const moved = await mistake();
+  await moved.toTwo(3, '2026-11-05');
+  await moved.cancel(moved.back);
+  // 3 of the other 5 are at Kho 2; no less is off for that.
+  t.equal(
+    await moved.said(),
+    high(moved.item, ON, '250,000', moved.back.name!)
+  );
+  await closeAll();
+  t.end();
+});
+
+test('467: the stock taken out and brought back', async (t) => {
+  const c = await mistake();
+  await c.cancel(c.back);
+  await c.issue(5, '2026-12-30');
+  await c.bringIn(5, 150000, '2026-12-30');
+  t.equal(
+    await c.said(),
+    high(c.item, ON, '166,667', c.back.name!),
+    'a part of it: less, not nothing'
+  );
+  await c.issue(15, '2026-12-31');
+  await c.bringIn(15, 150000, '2026-12-31');
+  t.equal(await c.said(), null, 'all of it');
+  await closeAll();
+  t.end();
+});
+
+test('467: no amount where it can’t be known', async (t) => {
+  const late = await mistake();
+  await late.receive(2, 300000, '2026-11-02');
+  t.equal(await late.said(), null, 'nothing is cancelled');
+  await late.cancel(late.back);
+  t.match((await late.said())!, /entered later than their dates/);
+  const { lines, words } = await late.all();
+  t.notOk(/đồng|\{/.test(lines[0].en + lines[0].vi + lines[0].pl), 'no amount');
+  t.notOk(/right prices/.test(words.en), 'and no advice that needs one');
+
+  const billed = await shop();
+  await billed.receive(10, 100000, '2026-11-01');
+  const issued = await billed.issue(2, '2026-11-02');
+  const second = await billed.receive(5, 200000, '2026-11-03');
+  await billed.ship(2, '2026-11-04');
+  await billed.discounted(second, '2026-11-05');
+  t.equal(await billed.said(), null, 'nothing is cancelled');
+  await billed.cancel(issued);
+  const later = / A bill, a credit note or a goods return has changed/;
+  t.match((await billed.said()) ?? '', later, 'a bill after it');
+
+  // All of a receipt went back, so its bill found none in stock to take the
+  // discount; and a bill for it after the cancel.
+  for (const isBefore of [true, false]) {
+    const c = await shop();
+    const first = await c.receive(12, 100000, '2026-11-01');
+    const lot = await c.receive(3, 80000, '2026-11-02');
+    const gone = await c.sendBack(lot, 3, 80000, '2026-11-03');
+    await c.ship(4, '2026-11-04');
+    if (isBefore) await c.discounted(lot, '2026-11-05');
+    await c.cancel(gone);
+    // 4 at 100,000 in place of 4 of 15 worth 1,440,000.
+    t.equal(
+      await c.said(),
+      isBefore
+        ? OFF_AFTER_CANCEL_LINE.changed.en
+            .replace('{item}', c.item)
+            .replace('{date}', ON)
+            .replace('{documents}', gone.name!)
+        : high(c.item, ON, '16,000', gone.name!)
+            .replace('too much', 'too little')
+            .replace('too low', 'too high'),
+      isBefore ? 'a bill before the cancel' : 'no bill'
+    );
+    if (isBefore) continue;
+    await c.billOf(lot, '2026-11-05', { [c.item]: {} });
+    t.match((await c.said())!, /about 16,000/, 'a bill at the same price');
+    await c.discounted(first, '2026-11-06');
+    t.match((await c.said()) ?? '', later, 'a bill after the cancel');
+  }
+
+  // Bills from before the return: their part is in the stock on both sides.
+  const early = await shop();
+  await early.discounted(
+    await early.receive(12, 100000, '2026-11-01'),
+    '2026-11-02'
+  );
+  const lot2 = await early.receive(3, 80000, '2026-11-02');
+  await early.billOf(lot2, '2026-11-02', { [early.item]: {} });
+  const gone2 = await early.sendBack(lot2, 3, 80000, '2026-11-03');
+  await early.ship(4, '2026-11-04');
+  await early.cancel(gone2);
+  // 4 of 12 worth 840,000 in place of 4 of 15 worth 1,080,000.
+  t.match((await early.said()) ?? '', /about 8,000 đồng too much/);
+
+  // At average cost a goods return leaves what the goods there can hold; first
+  // in, first out it takes its own goods.
+  for (const method of ['MovingAverage', 'FIFO'] as const) {
+    const c = await shop(method);
+    const cheap = await c.receive(4, 100000, '2026-11-01');
+    const lot = await c.receive(10, 200000, '2026-11-02');
+    const gone = await c.sendBack(cheap, 3, 100000, '2026-11-03');
+    await c.ship(3, '2026-11-04');
+    await c.sendBack(lot, 2, 200000, '2026-11-05');
+    await c.cancel(gone);
+    const said = (await c.said()) ?? '';
+    if (method === 'FIFO')
+      // 1 at 100,000 and 2 at 200,000 went out in place of 3 at 100,000.
+      t.ok(said.includes('about 200,000 đồng too little'), said);
+    else t.match(said, later, 'a goods return after it');
+  }
+  await closeAll();
+  t.end();
+});
+
+test('467: the smallest amount, and more than three documents', async (t) => {
+  // 5 of 20 instead of 5 of 10: two and a half times the difference in price.
+  for (const [more, amount] of [
+    [6, null],
+    [8, '20'],
+  ] as const) {
+    const c = await mistake(undefined, { dear: 100000 + more });
+    await c.cancel(c.back);
+    t.equal(
+      await c.said(),
+      amount && high(c.item, ON, amount, c.back.name!),
+      `${more} more for each, 15 left`
+    );
+  }
+  for (const n of [3, 4]) {
+    const c = await shop();
+    await c.receive(10, 100000, '2026-11-01');
+    const dear = await c.receive(10, 200000, '2026-11-02');
+    const backs: Doc[] = [];
+    for (let i = 0; i < n; i++)
+      backs.push(await c.sendBack(dear, 2, 200000, '2026-11-03'));
+    await c.ship(5, '2026-11-04');
+    for (const b of [...backs].reverse()) await c.cancel(b);
+    const names = backs.slice(0, 3).map((b) => b.name);
+    const line = (await c.said())!;
+    t.ok(
+      line.endsWith(`: ${names.join(', ')}${n > 3 ? ' and 1 more' : ''}.`),
+      line
+    );
+  }
+  await closeAll();
+  t.end();
+});
+
+test('467: in dollars and cents, and a year that ends in June', async (t) => {
+  const c = (await company('United States', 'MovingAverage')) as Any;
+  const said = async (toDate: string) =>
+    (
+      (
+        await invokeAgentTool(c.fyo, 'get_period_close_check', {
+          ...{ fromDate: `${toDate.slice(0, 7)}-01`, toDate },
+        })
+      ).result as Any
+    ).offAfterCancel?.lines[0].en as string | undefined;
+  await c.receive([[10, 1]]);
+  await c.receive([[10, 2]]);
+  const back = await c.send([[10, 2]]);
+  await c.sell(5);
+  await back.cancel();
+  t.match((await said(END)) ?? '', /worth about 2\.50 USD too much/);
+  t.notOk(await said('2026-06-30'), 'the year ends in December');
+  const settings = await c.fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    ...{
+      fiscalYearStart: parseCalendarDate('2025-07-01'),
+      fiscalYearEnd: parseCalendarDate('2026-06-30'),
+    },
+  });
+  t.ok(await said('2026-06-30'), 'and now in June');
+  t.notOk(await said(END), 'not in December');
+  await c.close();
+  t.end();
+});
+
+test('467: goods returns that Month end names for something else', async (t) => {
+  // Issue 443: the goods left there are worth less than their prices.
+  const c = await shop();
+  await c.receive(1, 100000, '2026-11-01');
+  const both = (await c.receiveLines([
+    { item: c.item, quantity: 1, rate: 10000 },
+    { item: c.item, quantity: 1, rate: 500000 },
+  ])) as Doc;
+  await c.ship(1, '2026-11-03');
+  await c.sendBack(both, 1, 500000, '2026-11-04');
+  t.equal(await c.said(), null, 'that isn’t a cancel’s');
+  // Then a cancel, too: each notice says its own amount.
+  const more = await c.receive(10, 200000, '2026-11-05');
+  const back = await c.sendBack(more, 5, 200000, '2026-11-06');
+  await c.ship(2, '2026-11-07');
+  await c.cancel(back);
+  // -93,333 + 2,000,000 for 11: 2 of them cost 346,667, but 2 of the 6 worth
+  // 906,667 cost 302,222.
+  t.match((await c.said()) ?? '', /about 44,44\d đồng too much/);
+  const { worthOutside } = await c.check();
+  t.match(worthOutside.lines[0].en, /1 left after .*93,333/, 'as before');
+  await closeAll();
+  t.end();
+});

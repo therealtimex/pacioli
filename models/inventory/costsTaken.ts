@@ -1484,7 +1484,7 @@ async function walk(
  * Not a class of its own: this file and valuation.ts load in a circle, so
  * there may be no `Valuer` yet to extend while this one is read.
  */
-function exactValuer(fyo: Fyo): Valuer {
+export function exactValuer(fyo: Fyo): Valuer {
   const v = new Valuer(fyo);
   v.round = (value) => value;
   return v;
@@ -1495,7 +1495,7 @@ function exactValuer(fyo: Fyo): Valuer {
  * lots it recorded (issue 63), as `apply` takes them: goods dated before them
  * and entered later are at the head, but aren't the ones it took.
  */
-function costOf(
+export function costOf(
   v: Valuer,
   key: string,
   quantity: number,

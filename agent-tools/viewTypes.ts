@@ -89,8 +89,8 @@ export interface AverageRestView {
 }
 
 /**
- * Issues 440 and 443: what can be off at average cost (restStays.ts). `lines`:
- * one for each item; `words`: what it means, and what to do.
+ * Issues 440, 443 and 467: what can be off in the stock (restStays.ts).
+ * `lines`: one for each item; `words`: what it means, and what to do.
  */
 export interface RestStaysView {
   lines: Record<'en' | 'vi' | 'pl', string>[];
