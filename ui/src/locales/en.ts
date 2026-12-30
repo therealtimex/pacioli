@@ -10011,6 +10011,14 @@ export default language({
       'Debit notes whose goods haven’t gone back to the supplier in the books: {count}. It stops nothing here.',
     'close.waiting.note':
       '{note} ({party}): {goods}, {amount} on {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}, with no amount on {account}.',
+    'close.waiting.never':
+      'Up to {units} of {item} may never have come: the supplier billed more than came in. If the rest still comes in, the amount is named here then.',
+    'close.waiting.neverCame':
+      'Did none of a note’s goods ever come, and is no amount named beside it? Then nothing is wrong, and nothing goes back: don’t enter a goods return. You can leave this notice as it is.',
+    'close.waiting.someCame':
+      'Did only some of them never come, and have the others gone back? Don’t enter the return for all of them. Ask your agent to replace the debit note with two: one for the goods that never came, and one for those that went back. Only the second one gets a goods return. If the debit note is in a closed month or on a tax return you have filed, ask your accountant first.',
     'close.waiting.goods':
       '{units} of {item}',
     'close.waiting.toGo':

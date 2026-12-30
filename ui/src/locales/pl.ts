@@ -10529,6 +10529,14 @@ export default language({
       'Faktury korygujące, których towar w księgach jeszcze nie wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'close.waiting.note':
       '{note} ({party}): {goods}; {amount} na koncie {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}; brak kwoty na koncie {account}.',
+    'close.waiting.never':
+      '{item}, najwyżej {units}: ten towar mógł nigdy nie dotrzeć, bo dostawca zafakturował więcej, niż przyjęto. Jeśli reszta jeszcze dotrze, kwota pojawi się tutaj.',
+    'close.waiting.neverCame':
+      'Cały towar z faktury korygującej nigdy nie dotarł, a obok nie ma kwoty? Wtedy wszystko jest w porządku i nic nie wraca: nie wprowadzaj zwrotu towaru. To powiadomienie możesz zostawić.',
+    'close.waiting.someCame':
+      'Tylko część towaru nigdy nie dotarła, a reszta już wróciła? Nie wprowadzaj zwrotu dla całości. Poproś agenta o zastąpienie faktury korygującej dwiema: jedną na towar, który nie dotarł, i drugą na towar, który wrócił. Zwrot towaru wprowadza się tylko do tej drugiej. Jeśli faktura korygująca jest w zamkniętym miesiącu lub w złożonej deklaracji podatkowej, najpierw zapytaj księgowego.',
     'close.waiting.goods':
       '{item}, {units}',
     'close.waiting.toGo':

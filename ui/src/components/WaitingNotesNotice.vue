@@ -4,6 +4,7 @@
  * back to the supplier in the books (models/inventory/waitingNotes.ts). Often
  * nothing is wrong, so it asks what happened. It stops nothing.
  */
+import { computed } from 'vue';
 import { amt, day, when } from '../lib/format';
 import type { WaitingNotes } from '../lib/periodClose';
 import { t } from '../lib/session';
@@ -25,7 +26,7 @@ const goods = (x: Row) =>
     )
     .join(', ');
 const line = (x: Row) =>
-  t('close.waiting.note', {
+  t(Number(x.amount) ? 'close.waiting.note' : 'close.waiting.noteNone', {
     note: x.name,
     party: x.party,
     goods: goods(x),
@@ -87,7 +88,20 @@ const steps = (x: Row, o: Other): string[] => {
 };
 const toRepair = (x: Row) =>
   x.later.length ? [] : x.others.filter((o) => o.since && !o.isSame);
+const never = (g: Row['goods'][number]) =>
+  g.never
+    ? [t('close.waiting.never', { units: String(g.never), item: g.item })]
+    : [];
+/** What may have happened, to all of them. */
+const asks = computed(() => {
+  const its = props.list.documents.filter((x) => x.goods.some((g) => g.never));
+  return [
+    ...(its.length ? ['neverCame', 'someCame'] : []),
+    ...['toGo', 'gone', 'stay'],
+  ];
+});
 const more = (x: Row) => [
+  ...x.goods.flatMap(never),
   ...x.later.map((b) =>
     t('close.waiting.laterBack', { back: b.name, date: day(b.date) })
   ),
@@ -133,7 +147,7 @@ const links = (x: Row) => [
       </li>
     </ul>
     <ul class="mt-3 list-disc space-y-1 pl-5" data-test="waiting-notes-ask">
-      <li v-for="key in ['toGo', 'gone', 'stay']" :key="key">
+      <li v-for="key in asks" :key="key">
         {{ t(`close.waiting.${key}`) }}
       </li>
     </ul>

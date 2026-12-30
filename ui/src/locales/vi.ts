@@ -9801,6 +9801,14 @@ export default language({
       'Số chứng từ trả lại hàng mua mà hàng chưa được xuất trả trên sổ: {count}. Bạn vẫn làm tiếp được.',
     'close.waiting.note':
       '{note} ({party}): {goods}, {amount} trên {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}, hiện không có số tiền nào trên {account}.',
+    'close.waiting.never':
+      'Có thể có đến {units} {item} chưa bao giờ về kho: nhà cung cấp đã ghi hóa đơn nhiều hơn số đã nhập kho. Nếu số còn lại vẫn về sau đó, số tiền sẽ được nêu ở đây.',
+    'close.waiting.neverCame':
+      'Toàn bộ hàng trên chứng từ chưa bao giờ về kho, và không có số tiền nào nêu bên cạnh? Vậy không có gì sai và không có gì để trả lại: đừng nhập phiếu trả lại hàng. Bạn có thể để nguyên thông báo này.',
+    'close.waiting.someCame':
+      'Chỉ một phần hàng chưa bao giờ về kho, và phần kia đã trả lại? Đừng nhập phiếu trả lại cho tất cả. Hãy yêu cầu agent thay chứng từ trả lại này bằng hai chứng từ: một cho hàng chưa bao giờ về, một cho hàng đã trả lại. Chỉ chứng từ thứ hai mới có phiếu trả lại hàng. Nếu chứng từ thuộc tháng đã khóa sổ hoặc đã nằm trong tờ khai thuế đã nộp, hãy hỏi kế toán trước.',
     'close.waiting.goods':
       '{units} {item}',
     'close.waiting.toGo':
