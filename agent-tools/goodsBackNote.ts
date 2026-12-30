@@ -45,8 +45,9 @@ import {
   restWords,
 } from './backBeforeBill';
 import type { OnBill } from './backBeforeBill';
-import { billedGoodsBack } from './billedGoodsBack';
-import { otherGoodsBack, receiptOf } from './otherGoodsBack';
+import { goodsBackAsks } from './goodsBackAsks';
+import { otherGoodsBack } from './otherGoodsBack';
+import type { NamedBack } from './otherGoodsBack';
 import { UNSURE, worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
@@ -318,22 +319,13 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     return doc.returnAgainst ? returnNote(doc) : restNote(doc);
   const schemaName = TRANSFER[doc.schemaName];
   if (schemaName && doc.returnAgainst) {
-    const of = await receiptOf(doc);
-    const other = await otherGoodsBack(doc, of);
-    // Issue 452: the same question for goods that a bill was for.
-    const billed = await billedGoodsBack(doc, of);
-    const asked = other ?? billed;
-    const before = await beforeNote(doc);
-    if (!asked) return before;
+    const { other, billed, both, named } = await goodsBackAsks(doc);
+    const asks = [both, other, billed].flatMap((x) => (x ? [x] : []));
+    const before = await beforeNote(doc, named);
+    if (!asks.length) return before;
     const { drafts = [], since = [], steps = [] } = other ?? {};
-    const above = [
-      other ? null : before?.above,
-      other?.above,
-      billed?.above,
-    ].flatMap((x) => x ?? []);
-    const names = [
-      ...new Set([...(other?.names ?? []), ...(billed?.names ?? [])]),
-    ];
+    const all = [...(before ? [before] : []), ...asks];
+    const names = [...new Set(asks.flatMap((x) => x.names))];
     const filters = { name: ['in', names] };
     const rows = await doc.fyo.db.getAll(schemaName, {
       fields: ['name', 'date'],
@@ -341,7 +333,7 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     });
     return {
       kind: 'note',
-      source: { schemaName, name: asked.receipt },
+      source: { schemaName, name: asks[0].receipt },
       goods: [],
       returns: rows.map((r) => ({
         name: String(r.name),
@@ -351,10 +343,8 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
       ...(since.length ? { since, steps } : {}),
       ...(before ? { bill: before.bill } : {}),
       ...(billed ? { billed: billed.names } : {}),
-      words: linesOfWords(
-        [before, other, billed].flatMap((x) => (x?.words ? [x.words] : []))
-      ),
-      ...(above.length ? { above: joinWords(above) } : {}),
+      words: linesOfWords(all.flatMap((x) => x.words ?? [])),
+      above: joinWords(all.flatMap((x) => x.above ?? [])),
     };
   }
   if (!schemaName || !doc.backReference) return null;
@@ -539,8 +529,11 @@ function withoutBefore(
 }
 
 /** Issue 425: on a debit note, goods that had gone back before its bill. */
-async function beforeNote(doc: Doc): Promise<GoodsBackView | null> {
-  const its = await noteWords(doc);
+async function beforeNote(
+  doc: Doc,
+  named: NamedBack[]
+): Promise<GoodsBackView | null> {
+  const its = await noteWords(doc, named);
   if (!its) return null;
   const words = linesOfWords(its.words);
   return {

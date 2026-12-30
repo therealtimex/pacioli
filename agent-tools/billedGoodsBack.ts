@@ -20,7 +20,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { amountIn } from './lateBills';
 import { receiptOf } from './otherGoodsBack';
-import type { ReceiptOf } from './otherGoodsBack';
+import type { NamedBack, ReceiptOf } from './otherGoodsBack';
 
 /** While the books can't take the goods of such a note yet. */
 const WAITS: HouseholdWords = {
@@ -29,17 +29,17 @@ const WAITS: HouseholdWords = {
   pl: 'Zwrot towaru do tej faktury wprowadź dopiero po tamtej.',
 };
 const ASKS: HouseholdWords = {
-  en: `{units} of {item} went back at {rate} ({back}). A bill was for them, and no debit note is yet. This debit note is for {noted} at {price}. Look at the price on the supplier’s credit note.
+  en: `{units} of {item} went back at {rate} ({back}). A bill was for them, and no debit note is yet. This debit note is for {noted} at {price}. Look at the price on the supplier’s credit note for this debit note. If there is none, don’t approve this.
 If it says {rate}, don’t approve this: have your agent correct the draft.
 If {price} is right and it is the same goods, you can approve it: the value of your stock is right then. Month end asks the same, for this month and once more at the end of the year, and the answer stays the same.
 If it is for other goods, a credit note for the {units} at {rate} is missing. Has your supplier sent it already? Then don’t approve this one yet: have your agent enter that one first, without another goods return, and then this one.
 Hasn’t your supplier sent it yet? Then you can approve this one, and ask them for the other. ${WAITS.en} Until that debit note and this goods return are both in, the value of your stock is {off}. If the year ends before that, show it to your accountant.`,
-  vi: `{units} {item} đã trả lại theo giá {rate} ({back}). Số hàng đó đã có hóa đơn nhưng chưa có hóa đơn điều chỉnh giảm. Chứng từ này là cho {noted} {item} theo giá {price}. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp.
+  vi: `{units} {item} đã trả lại theo giá {rate} ({back}). Số hàng đó đã có hóa đơn nhưng chưa có hóa đơn điều chỉnh giảm. Chứng từ này là cho {noted} {item} theo giá {price}. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp cho chứng từ này. Nếu chưa có, đừng duyệt.
 Nếu là {rate}, đừng duyệt: hãy yêu cầu agent sửa bản nháp.
 Nếu {price} là đúng và đó chính là cùng một số hàng, bạn có thể duyệt: khi đó giá trị tồn kho đúng. Khi khóa sổ tháng này và một lần nữa vào cuối năm, Pacioli sẽ hỏi lại câu này và câu trả lời vẫn như vậy.
 Nếu là hàng khác, còn thiếu hóa đơn điều chỉnh giảm cho {units} {item} giá {rate}. Nhà cung cấp đã gửi hóa đơn đó chưa? Nếu rồi, đừng vội duyệt chứng từ này: hãy yêu cầu agent nhập hóa đơn đó trước, không lập thêm phiếu trả hàng, rồi mới đến chứng từ này.
 Nếu nhà cung cấp chưa gửi, bạn có thể duyệt chứng từ này và hãy yêu cầu họ gửi hóa đơn kia. ${WAITS.vi} Cho đến khi có đủ cả hóa đơn đó lẫn phiếu trả hàng này, giá trị tồn kho {off}. Nếu năm tài chính kết thúc trước đó, hãy cho kế toán xem.`,
-  pl: `{item}, {units}: wróciło po {rate} ({back}). Faktura to obejmowała, a faktury korygującej jeszcze nie ma. Ta faktura korygująca dotyczy ilości {noted} po {price}. Sprawdź cenę na korekcie od dostawcy.
+  pl: `{item}, {units}: wróciło po {rate} ({back}). Faktura to obejmowała, a faktury korygującej jeszcze nie ma. Ta faktura korygująca dotyczy ilości {noted} po {price}. Sprawdź cenę na korekcie od dostawcy do tej faktury korygującej. Jeśli jej nie ma, nie zatwierdzaj tego.
 Jeśli jest tam {rate}, nie zatwierdzaj: poproś agenta o poprawienie szkicu.
 Jeśli {price} jest właściwe i to ten sam towar, możesz zatwierdzić: wartość zapasu będzie wtedy prawidłowa. Przy zamknięciu tego miesiąca i jeszcze raz na koniec roku pojawi się to samo pytanie, a odpowiedź pozostaje ta sama.
 Jeśli to inny towar, brakuje korekty na {units} po {rate}. Dostawca już ją przysłał? Wtedy jeszcze nie zatwierdzaj tej: poproś agenta, aby najpierw wprowadził tamtą, bez kolejnego zwrotu towaru, a potem tę.
@@ -69,6 +69,8 @@ export interface BilledGoodsBack {
   receipt: string;
   /** The goods returns that the words name. */
   names: string[];
+  /** Posted goods that the words are about. */
+  named: NamedBack[];
   words: HouseholdWords;
   above: HouseholdWords;
 }
@@ -108,6 +110,7 @@ export async function billedGoodsBack(
   if (!moved) return null;
   const words: HouseholdWords[] = [];
   const names = new Set<string>();
+  const named: NamedBack[] = [];
   for (const l of its.values()) {
     const mine = found.filter((f) => f.key === l.key);
     const all = l.rows.reduce((a, i) => a + (moved.get(i) ?? 0), 0);
@@ -121,6 +124,7 @@ export async function billedGoodsBack(
     for (const f of mine) {
       const amount = (all * f.takes * (f.at - f.price)) / by;
       names.add(f.name);
+      named.push({ name: f.name, goods: goodsIn(f.key), units: f.units });
       words.push(
         fillReturnWords(ASKS, {
           item: f.item,
@@ -145,6 +149,7 @@ export async function billedGoodsBack(
   return {
     receipt,
     names: [...names],
+    named,
     words: { en: inLines('en'), vi: inLines('vi'), pl: inLines('pl') },
     above: fillReturnWords(ABOVE, {
       note: String(doc.name),
