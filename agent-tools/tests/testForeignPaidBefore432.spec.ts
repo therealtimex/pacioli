@@ -760,6 +760,32 @@ test('paid in full: what earlier rates left goes, however little', async (t) => 
   }
 });
 
+test('issue 453: what goes back of later rates isn’t called a rounding', async (t) => {
+  // USD 49.38 paid exactly; at 25,001 the other 207.26 are 207 VND more.
+  const { name } = await paid(SALE, 1234500);
+  await post(ENTRY, (await rates('25001')).journalEntry.name);
+  const { journalEntry } = await write('create_draft_payment', {
+    ...paying(SALE, name, '207.26'),
+    exchangeRate: '25000',
+  });
+  const [line] = (
+    (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['debit', 'credit', 'isExchangeDifference', 'fxAdjustment'],
+      filters: { parent: journalEntry.name },
+    })) as Any[]
+  ).filter((r) => r.isExchangeDifference);
+  t.equal(Number(line?.debit), 207, 'the rates’ gain on it goes back');
+  t.ok(line?.fxAdjustment);
+  const { approval } = await write('request_approval', {
+    schemaName: ENTRY,
+    name: journalEntry.name,
+  });
+  t.notOk(approval.foreignPaidBefore?.rounding, 'nor is there any');
+  await approve(ENTRY, journalEntry.name);
+  await submit(ENTRY, journalEntry.name);
+  t.end();
+});
+
 for (const schemaName of [SALE, BILL]) {
   test(`${schemaName} paid in full: not paid again`, async (t) => {
     const { name, by } = await paid(schemaName, 6416000);
