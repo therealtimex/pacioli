@@ -10484,6 +10484,18 @@ export default language({
     'close.raisedByReturn.credit': 'Ma {account} {amount}',
     'close.raisedByReturn.rule':
       'Zapis ma mieć datę w okresie, który jest jeszcze otwarty, i numer przyjęcia w opisie. Liczą się tu tylko zapisy z tym numerem albo z numerem zwrotu towaru, faktury lub faktury korygującej, i dopiero od ich daty. Część kwoty na koncie kosztów może dotyczyć towarów, które są jeszcze w magazynie lub zostały zużyte. Dla towarów w magazynie nie rób zapisu na koncie zapasów: trzeba je wydać i przyjąć ponownie tego samego dnia, po prawidłowej wartości, w korespondencji z tym kontem kosztów. Część dotyczącą towarów zużytych przenosi się na konto, na które je zużyto. Zamknięcie miesiąca może nadal pokazywać to przyjęcie jako takie, którego nie da się sprawdzić.',
+    'close.eachLine.title':
+      'Zwroty w kasie, które mogły zostać zapisane podwójnie: {count}',
+    'close.eachLine.posted':
+      '{name} z {date}, zwrot do {sale}: {goods}. Zwrot wyniósł {total}.',
+    'close.eachLine.open':
+      '{name} z {date}, zwrot do {sale}: {goods}. Zwrot wyniósł {total}. Zmiana {session} nie jest jeszcze zaksięgowana.',
+    'close.eachLine.goods':
+      '{item}, wpisano {typed}, zapisano {recorded}',
+    'close.eachLine.compare':
+      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru (#464). Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład ktoś celowo wpisał połowę, nie trzeba nic robić.',
+    'close.eachLine.next':
+      'Zapisano za dużo? Jeśli zmiana nie jest jeszcze zaksięgowana, odrzuć w niej zwrot i zapisz go ponownie. Jeśli jest zaksięgowana, nic nie wpisuj samodzielnie: pokaż ją księgowemu przed złożeniem deklaracji podatkowej. E-faktura tego zwrotu też może wymagać korekty.',
     'close.paidTwice.title':
       'Faktury, które mogły zostać zapłacone dwa razy: {count}',
     'close.paidTwice.all':

@@ -237,6 +237,8 @@ export interface PeriodCloseCheck {
   heldTaxWrong?: HeldTaxWrongList;
   /** Issue 432: invoices that Frappe Books and Pacioli both paid. */
   foreignPaidTwice?: ForeignPaidTwiceList;
+  /** Issue 464: till returns sent for each line of an item. */
+  returnsSentForEachLine?: SentForEachLineList;
   /** Posted in another currency at a rate of 1 (agent-tools/ratesOfOne.ts). */
   ratesOfOne?: {
     count: number;
@@ -382,6 +384,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.matchedAtOtherPrice?.count ||
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||
+    !!c.returnsSentForEachLine?.count ||
     !!c.ratesOfOne?.count ||
     notes.length + ask.length > 0
   );
@@ -494,6 +497,20 @@ export interface RaisedByReturn {
     entry: { account: string; side: 'debit' | 'credit'; amount: string }[];
     /** One with the receipt's number is posted already. */
     hasEntry: boolean;
+  }[];
+}
+
+/** agent-tools/till/sentForEachLine.ts; the total as text. */
+export interface SentForEachLineList {
+  count: number;
+  returns: {
+    name: string;
+    date: string;
+    returnAgainst: string;
+    session: string;
+    posted: boolean;
+    total: string;
+    goods: { item: string; typed: number; recorded: number }[];
   }[];
 }
 

@@ -9965,6 +9965,18 @@ export default language({
     'close.raisedByReturn.credit': 'credit {account} {amount}',
     'close.raisedByReturn.rule':
       'Date the entry in a period that is still open, and put the receipt’s number in its remark. Only entries with that number, or that of its goods return, bill or debit note, count here, and only from their date on. Part of the amount on the cost account can belong to goods still in stock or used. For goods in stock, don’t make a journal entry on the stock account: the goods go out and in again on one day, in at their right value, against this cost account. For goods that were used, their part goes to the account they were used on. Month end can still list the receipt as one it can’t check.',
+    'close.eachLine.title':
+      'Returns at the till that may have been recorded twice: {count}',
+    'close.eachLine.posted':
+      '{name} of {date}, a return of {sale}: {goods}. The return came to {total}.',
+    'close.eachLine.open':
+      '{name} of {date}, a return of {sale}: {goods}. The return came to {total}. Till session {session} isn’t posted yet.',
+    'close.eachLine.goods':
+      '{item}, {typed} typed and {recorded} recorded',
+    'close.eachLine.compare':
+      'Until each line of a sale had its own box, the till recorded the typed quantity for every line of the same item (#464). How much did the customer really bring? If the recorded quantity is right, for example because somebody typed half on purpose, there’s nothing to do.',
+    'close.eachLine.next':
+      'Was it too much? If the till session isn’t posted yet, discard the return there and record it again. If it is posted, enter nothing yourself: show it to your accountant before you file the tax return. An e-invoice for it may have to be corrected too.',
     'close.paidTwice.title':
       'Invoices that may have been paid twice: {count}',
     'close.paidTwice.all':

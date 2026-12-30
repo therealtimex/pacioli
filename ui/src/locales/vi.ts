@@ -9755,6 +9755,18 @@ export default language({
     'close.raisedByReturn.credit': 'ghi Có {account} {amount}',
     'close.raisedByReturn.rule':
       'Bút toán ghi ngày trong kỳ chưa khóa sổ và ghi số phiếu nhập vào phần diễn giải. Danh sách này chỉ tính bút toán có ghi số đó, hoặc số của phiếu trả lại hàng, hóa đơn hay chứng từ trả lại hàng mua, và chỉ tính từ ngày của bút toán. Một phần số tiền ở tài khoản giá vốn có thể thuộc về hàng còn trong kho hoặc đã dùng. Với hàng còn trong kho, đừng lập bút toán trên tài khoản hàng tồn kho: hãy xuất rồi nhập lại hàng trong cùng một ngày, nhập theo giá trị đúng, đối ứng với tài khoản giá vốn này. Với hàng đã dùng, phần đó được chuyển sang tài khoản đã ghi khi dùng hàng. Sau đó, trang Khóa sổ cuối kỳ vẫn có thể nêu phiếu nhập này là chưa kiểm tra được.',
+    'close.eachLine.title':
+      'Hàng trả lại tại quầy có thể đã bị ghi hai lần: {count}',
+    'close.eachLine.posted':
+      '{name} ngày {date}, trả lại hàng của {sale}: {goods}. Phiếu trả hàng có tổng {total}.',
+    'close.eachLine.open':
+      '{name} ngày {date}, trả lại hàng của {sale}: {goods}. Phiếu trả hàng có tổng {total}. Ca {session} chưa ghi sổ.',
+    'close.eachLine.goods':
+      '{item}, đã nhập {typed} và đã ghi nhận {recorded}',
+    'close.eachLine.compare':
+      'Trước khi mỗi dòng của lượt bán có ô nhập riêng, quầy ghi nhận số lượng đã nhập cho mọi dòng của cùng một mặt hàng (#464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì ai đó đã chủ ý nhập một nửa, thì không phải làm gì.',
+    'close.eachLine.next':
+      'Đã ghi nhận quá nhiều? Nếu ca bán hàng chưa ghi sổ, hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Nếu đã ghi sổ, đừng tự nhập gì thêm: hãy đưa kế toán xem trước khi nộp tờ khai thuế. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh.',
     'close.paidTwice.title':
       'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
     'close.paidTwice.all':
