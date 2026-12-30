@@ -261,10 +261,10 @@ async function save() {
               {{ resultWords(y)
               }}{{ y.isExempt ? `, ${t('earlierReturns.exemptShort')}` : '' }}
               <span
-                v-for="(v, of) in y.took"
-                :key="of"
+                v-for="(v, loss) in y.took"
+                :key="loss"
                 class="block pl-5 text-text-muted"
-                >{{ lossName(String(of)) }}: {{ v }}</span
+                >{{ lossName(String(loss)) }}: {{ v }}</span
               >
             </template>
             <template v-else>{{
