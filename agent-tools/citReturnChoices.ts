@@ -24,11 +24,8 @@ import {
   SavedCitReturnChoices,
 } from 'models/regionalModels/vn/citReturnChoices';
 import { AgentToolError, fieldError } from './errors';
-import {
-  EarlierReturnsInput,
-  earlierReturnsText,
-  savedEarlierReturns,
-} from './earlierReturnsEntry';
+import type { EarlierReturnsInput } from './earlierReturns';
+import { earlierReturnsText, savedEarlierReturns } from './earlierReturnsEntry';
 import { recordApproverAction } from './selfApproval';
 import { amountArg } from './tools/citQuarters';
 import { checkCodeUnder, INTEREST_WHAT } from './tools/interestCap';

@@ -13,9 +13,10 @@
  *   less or more than it could: that return is its accountant's to correct.
  *
  * finance-architect's reading and cases: team paper 277. Arithmetic only: no
- * reading of the books, nothing stored.
+ * reading of the books, nothing stored. The return's page works out its
+ * preview with it too, so it imports nothing but the decimals.
  */
-import { Units, ZERO } from './decimal';
+import { parseUnits, Units, ZERO } from './decimal';
 
 /** A loss can be taken off in the five years after it. */
 export const LOSS_YEARS = 5;
@@ -51,6 +52,19 @@ export interface EarlierReturn {
 export interface EarlierEntry {
   returns: EarlierReturn[];
   answers: Partial<Record<EarlierQuestion, EarlierAnswer>>;
+}
+
+/** An entry as it is sent and stored: amounts as text, in đồng. */
+export interface EarlierReturnsInput {
+  returns: {
+    year: string;
+    filed: 'filed' | 'none' | 'unknown';
+    c1?: string | null;
+    c2?: string | null;
+    isExempt?: boolean | null;
+    took?: { of: string; amount: string }[] | null;
+  }[];
+  answers: { question: string; answer: EarlierAnswer }[];
 }
 
 /** Why nothing is taken off. */
@@ -198,4 +212,29 @@ export function earlierLossesTaken(
     };
   });
   return { taken: sum(lines.map((l) => l.now)), lines, stops: [] };
+}
+
+/** The entry for the arithmetic. */
+export function earlierEntryOf(input: EarlierReturnsInput): EarlierEntry {
+  return {
+    returns: input.returns.map(
+      (r): EarlierReturn => ({
+        year: Number(r.year),
+        filed: r.filed,
+        ...(r.filed === 'filed'
+          ? {
+              c1: parseUnits(r.c1 ?? '') ?? undefined,
+              c2: parseUnits(r.c2 ?? '') ?? ZERO,
+              isExempt: !!r.isExempt,
+              took: Object.fromEntries(
+                (r.took ?? []).map((x) => [x.of, parseUnits(x.amount) ?? ZERO])
+              ),
+            }
+          : {}),
+      })
+    ),
+    answers: Object.fromEntries(
+      input.answers.map((a) => [a.question, a.answer])
+    ),
+  };
 }

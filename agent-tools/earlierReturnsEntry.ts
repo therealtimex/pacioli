@@ -19,25 +19,11 @@ import { formatUnits, parseUnits, Units, WHOLE, ZERO } from './decimal';
 import {
   EARLIER_QUESTIONS,
   EarlierAnswer,
-  EarlierEntry,
-  EarlierReturn,
+  EarlierReturnsInput,
   earlierYears,
   OLDER,
 } from './earlierReturns';
 import { fieldError } from './errors';
-
-/** An entry as it is sent and stored: amounts as text, in đồng. */
-export interface EarlierReturnsInput {
-  returns: {
-    year: string;
-    filed: 'filed' | 'none' | 'unknown';
-    c1?: string | null;
-    c2?: string | null;
-    isExempt?: boolean | null;
-    took?: { of: string; amount: string }[] | null;
-  }[];
-  answers: { question: string; answer: EarlierAnswer }[];
-}
 
 const NOTHING = 'Nothing was saved.';
 const text = (v: Units) => formatUnits(v, 0);
@@ -130,31 +116,6 @@ export function earlierReturnsText(
       return answer ? [{ question, answer }] : [];
     }),
   });
-}
-
-/** The entry for the arithmetic. */
-export function earlierEntryOf(input: EarlierReturnsInput): EarlierEntry {
-  return {
-    returns: input.returns.map(
-      (r): EarlierReturn => ({
-        year: Number(r.year),
-        filed: r.filed,
-        ...(r.filed === 'filed'
-          ? {
-              c1: parseUnits(r.c1 ?? '') ?? undefined,
-              c2: parseUnits(r.c2 ?? '') ?? ZERO,
-              isExempt: !!r.isExempt,
-              took: Object.fromEntries(
-                (r.took ?? []).map((x) => [x.of, parseUnits(x.amount) ?? ZERO])
-              ),
-            }
-          : {}),
-      })
-    ),
-    answers: Object.fromEntries(
-      input.answers.map((a) => [a.question, a.answer])
-    ),
-  };
 }
 
 export interface SavedEarlierReturns {

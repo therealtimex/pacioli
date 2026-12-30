@@ -1,3 +1,4 @@
+import type { SavedEarlier } from './earlierReturns';
 import type { CitLedger, CitVndSource } from './citVnd';
 /**
  * issue 109 part 3 (ui r144): Vietnam's annual corporate income tax return,
@@ -102,6 +103,8 @@ export interface CitReturn {
   };
   issues: CitReturnIssue[];
   note: string;
+  /** Issue 277: what the owner entered of the earlier returns. */
+  earlierReturns?: SavedEarlier;
   /** get_cit_quarters' Decree 141/2026 check (null before 2026). */
   exemption?: CitExemption | null;
   /**
@@ -642,6 +645,16 @@ export function citReturnCsv(c: CitReturn): string {
     [],
     ['result', c.result.kind, c.result.amount],
     ['loss', c.loss ?? ''],
+    ...(c.earlierReturns?.lines.length
+      ? [
+          [],
+          ['03-2', 'loss', 'before', 'now', 'left', 'lastYear'],
+          ...c.earlierReturns.lines.map((l) => [
+            ...[String(l.year), l.loss, l.before, l.now, l.left],
+            String(l.lastYear),
+          ]),
+        ]
+      : []),
     [],
     ['notFilled', 'label', 'why'],
     ...c.notFilled.map((n) => [n.id, n.label, n.why]),

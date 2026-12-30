@@ -146,7 +146,7 @@ const firstYears = computed(
 );
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES', 'CIT_FIRST_THREE_YEARS'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES', 'CIT_FIRST_THREE_YEARS', 'CIT_EARLIER_LOSSES_NOT_TAKEN'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
 );
@@ -334,6 +334,8 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
         {{ line }}
       </p>
     </Notice>
+    <!-- Issue 277: the page's own block on losses of earlier years. -->
+    <slot v-if="!comparison" name="earlier" />
     <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
     <WrongAmountsNotice v-if="wrongAmounts" :list="wrongAmounts" />
     <CitExchangeOmission
