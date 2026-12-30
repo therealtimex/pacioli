@@ -120,6 +120,40 @@ const CASES: Case[] = [
     isLeftOff: true,
   },
   {
+    what: 'more at their price than came, and as many at a new one',
+    came: [[4, 100000]],
+    gone: [1, 100000],
+    bill: [
+      [4, 110000],
+      [6, 100000],
+    ],
+    // 1,040,000 for 10: they can be on either line.
+    net: 104000,
+  },
+  {
+    what: 'the same with fewer at the new price than came',
+    came: [[4, 100000]],
+    gone: [1, 100000],
+    bill: [
+      [3, 110000],
+      [6, 100000],
+    ],
+    ...{ net: 100000, line: 2 },
+  },
+  {
+    what: 'the same, and the goods receipt has that price too',
+    came: [
+      [4, 100000],
+      [4, 110000],
+    ],
+    gone: [1, 100000],
+    bill: [
+      [4, 110000],
+      [6, 100000],
+    ],
+    ...{ net: 100000, line: 2 },
+  },
+  {
     what: 'on two lines at their price',
     came: [
       [2, 100000],
