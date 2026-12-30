@@ -153,6 +153,20 @@ async function approver(t: Test, fullName: string, kind = 'approver') {
 }
 
 /**
+ * The spec's own clock (339177b3's trial, 30 Dec): the server reads the time
+ * only from Date.now, and here it moves only when the spec moves it. So a
+ * wait can't end between a wrong try and the check of it, however slow the
+ * machine (the red line of v0.4.90's Mac run, 406); where the spec waited for
+ * a wait to end, it moves the clock instead. Never back.
+ */
+const realNow = Date.now;
+let clock = realNow();
+const later = async (ms: number) => {
+  clock += ms;
+  await new Promise((done) => setImmediate(done));
+};
+
+/**
  * One more wrong try without a mark, just before a check that a stranger
  * waits: a wait runs then even on a slow machine (a try within a wait isn't
  * counted; one after it is, and starts a longer one).
@@ -168,7 +182,7 @@ const inAtPhone = async (name: string, password: string) => {
   for (let i = 0; i < 70; i++) {
     const r = await atPhone(name, password);
     if (r.status === 200 || codeOf(r)[1] !== 'SIGN_IN_WAIT') return r;
-    await new Promise((done) => setTimeout(done, 1000));
+    await later(1000);
   }
   throw new Error(`${name}: still waiting after 70 s`);
 };
@@ -179,11 +193,12 @@ const clearAll = async (name: string) => {
   for (let i = 0; i < 70; i++) {
     const r = await computer(name, PASSWORD);
     if (r.status === 200) return;
-    await new Promise((done) => setTimeout(done, 1000));
+    await later(1000);
   }
 };
 
 test('414 U3.2a phone door: setup', async (t) => {
+  Date.now = () => clock;
   process.env.PACIOLI_APPROVER_TOKEN = OWNER;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT;
   // A page and an asset: the asset is sent to be kept a year, elsewhere.
@@ -735,8 +750,7 @@ const everyWaits = async (name: string) => {
   for (let i = 0; i < 40; i++) {
     const { r, ms } = await timed(name, `wrong, every ${i}`);
     if (codeOf(r)[1] === 'SIGN_IN_WAIT' && ms < 60) return ms;
-    if (codeOf(r)[1] === 'SIGN_IN_WAIT')
-      await new Promise((done) => setTimeout(done, 100));
+    if (codeOf(r)[1] === 'SIGN_IN_WAIT') await later(100);
   }
   return -1;
 };
@@ -750,7 +764,7 @@ const firstWaits = async (name: string, mark: string) => {
     const count = await phoneTries(name, OWNER);
     if (count >= 7) return count;
     await atPhone(name, `wrong, from the second's ${i}`, { cookie: mark });
-    await new Promise((done) => setTimeout(done, 250));
+    await later(250);
   }
   return phoneTries(name, OWNER);
 };
@@ -1047,8 +1061,8 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
     await approver(t, atOnce[1]);
     await inSecond(t, atOnce[1]);
     const said = atOnce.map(() => [] as string[]);
-    const realNow = Date.now;
-    let held = realNow();
+    const spec = Date.now;
+    let held = spec();
     Date.now = () => held;
     try {
       for (let i = 0, moved = false; i < 20; i++) {
@@ -1067,7 +1081,8 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
         );
       }
     } finally {
-      Date.now = realNow;
+      Date.now = spec;
+      clock = Math.max(clock, held);
     }
     const when = early ? ', a millisecond before' : '';
     t.deepEqual(said[1], said[0], `in both as in one: try by try${when}`);
@@ -1114,6 +1129,9 @@ test('414 U3.2a phone door: case 13', async (t) => {
     for (let i = 0; i < 5; i++) await both(i);
     for (let i = 0; i < 205; i++)
       await tryIt(`Other ${where} ${i} Nobody`, 'wrong, once');
+    // The wait after five (2 s) is over: real time did this before the
+    // spec had its own clock.
+    await later(2000);
     for (let i = 5; i < 9; i++) await both(i);
     t.deepEqual(said[1], said[0], `${where}: the same answers, try by try`);
     t.deepEqual(
@@ -1226,6 +1244,7 @@ test('414 U3.2a phone door: passkeys on, a password at the phone, then an approv
 
 test('414 U3.2a phone door: teardown', async (t) => {
   await running?.close();
+  Date.now = realNow;
   for (const [k, v] of saved)
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
