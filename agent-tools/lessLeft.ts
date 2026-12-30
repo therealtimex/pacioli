@@ -74,7 +74,7 @@ function paysOf(fyo: Fyo, snapshot: Record<string, unknown>) {
  * clock that was ahead: every new approval would be before it, so the owner
  * would be asked again and again. It is no reason.
  */
-const isLater = (at: unknown, than: string) => {
+export const isLater = (at: unknown, than: string) => {
   const time = Date.parse(String(at ?? ''));
   return time > Date.parse(than) && time <= Date.now();
 };

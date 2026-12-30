@@ -15765,6 +15765,8 @@ export default language({
       'nikt go nie edytował. Zmieniła się wartość w księgach, którą rozlicza dla {invoice}: ta wersja Pacioli liczy {by} z Frappe Books albo od tego czasu zaksięgowano lub anulowano zapis dotyczący tej faktury.',
     'staleCause.lessLeftPosted':
       'nikt go nie edytował. Przy zatwierdzaniu na {invoice} pozostawało około {before}. Zaksięgowano od tego czasu: {by}. Teraz pozostało tylko około {now}, a to jest {pays}.',
+    'staleCause.shippedAfterCut':
+      'nikt go nie edytował. Po zatwierdzeniu zaksięgowano, zmieniono lub anulowano wydanie albo inną fakturę z tego zamówienia, albo samo zamówienie. Według obecnego stanu ksiąg część towaru wydano, gdy stawka VAT 8% już nie obowiązywała.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainDate':

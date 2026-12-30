@@ -14791,6 +14791,8 @@ export default language({
       'không ai sửa chứng từ. Giá trị trên sổ mà khoản này tất toán cho {invoice} đã thay đổi: phiên bản Pacioli này tính cả {by} do Frappe Books ghi, hoặc có bút toán về hóa đơn đã được ghi sổ hay bị hủy sau đó.',
     'staleCause.lessLeftPosted':
       'không ai sửa chứng từ. Khi được duyệt, {invoice} còn khoảng {before} chưa thanh toán. Đã ghi sổ sau đó: {by}. Nay chỉ còn khoảng {now}, mà khoản này là {pays}.',
+    'staleCause.shippedAfterCut':
+      'không ai sửa chứng từ. Sau khi được duyệt, có phiếu giao hàng hoặc hóa đơn khác của cùng đơn hàng, hoặc chính đơn hàng, được ghi sổ, thay đổi hoặc bị hủy. Theo sổ sách hiện có, một phần hàng đã xuất khi thuế suất GTGT 8% đã hết hiệu lực.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':

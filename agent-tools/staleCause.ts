@@ -72,6 +72,8 @@ const WORDS: Record<StaleCause, string> = {
     'Nobody edited the document. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since',
   LESS_LEFT_POSTED:
     'Nobody edited the document. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}',
+  SHIPPED_AFTER_CUT:
+    'Nobody edited the document. After it was approved, its order moved: a shipment, another invoice or the order itself was posted, changed or cancelled. By what the books show now, the 8% VAT rate had ended when some of its goods left',
 };
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
@@ -130,6 +132,8 @@ export interface StaleWhy {
   exemption?: StaleExemption;
   customer?: StaleCustomer;
   left?: StaleLeft;
+  /** For the posting's refusal only: what the draft's own note says now. */
+  note?: string;
 }
 /** As `staleCauseWords`. */
 export const whyWords = (why: StaleWhy) =>

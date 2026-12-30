@@ -3039,7 +3039,9 @@ export type StaleCause =
   /** Issue 432: other entries paid some of the invoice since. */
   | 'LESS_LEFT_POSTED'
   /** As either, but the entry pays no more than is left. */
-  | 'LEFT_COUNTED_ANEW';
+  | 'LEFT_COUNTED_ANEW'
+  /** Issue 458: its order moved since, and 8 % VAT had ended for its goods. */
+  | 'SHIPPED_AFTER_CUT';
 
 /** Issue 432 (lessLeft.ts): about what is left of a foreign invoice. */
 export interface StaleLeft {

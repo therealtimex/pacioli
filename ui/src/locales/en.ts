@@ -15072,6 +15072,8 @@ export default language({
       'nobody edited it. What it settles of {invoice} in the books has changed: this version of Pacioli counts {by}, which Frappe Books recorded on it, or an entry on the invoice was posted or cancelled since.',
     'staleCause.lessLeftPosted':
       'nobody edited it. When it was approved, about {before} was left on {invoice}. Posted since: {by}. Now only about {now} is left, and this pays {pays}.',
+    'staleCause.shippedAfterCut':
+      'nobody edited it. After it was approved, a shipment or another invoice of its order, or the order itself, was posted, changed or cancelled. By what the books show now, the 8% VAT rate had ended when some of its goods left.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

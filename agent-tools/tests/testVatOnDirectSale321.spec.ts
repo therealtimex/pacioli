@@ -184,6 +184,39 @@ test('#321: the day the goods left decides, and each line by its own', async (t)
   t.ok(JSON.stringify(said).includes('"vatOnDirectSale"'), 'left after it');
   t.equal(said.vatOnDirectSale.since, null, 'the day is known: not asked');
   t.notOk(said.deliveredOnReturn, 'its VAT isn’t owed that way');
+
+  // Part of an order left before the change, and a unit after it that no
+  // shipment shows: refused, and no number is offered that is refused again.
+  const o = await c.write('create_draft_sales_order', {
+    party: 'KH',
+    date: '2026-07-15',
+    items: [{ ...S, item: 'Hàng', quantity: 3 }],
+  });
+  const order = String(o.draft?.name ?? o.name);
+  await c.write('confirm_order', { order });
+  const { orderItem } = (
+    (await c.fyo.db.getAllRaw('SalesOrderItem', {
+      fields: ['name'],
+      filters: { parent: order },
+    })) as Any[]
+  ).map((r) => ({ orderItem: r.name }))[0];
+  const s = await c.write('draft_shipment_from_order', {
+    order,
+    date: '2026-07-30',
+    lines: [{ orderItem, quantity: 1 }],
+  });
+  await c.post('Shipment', String(s.draft?.name ?? s.name));
+  const e = await refused(() =>
+    c.write('draft_invoice_from_order', {
+      order,
+      date: '2026-08-05',
+      deliveredOn: '2026-08-01',
+      lines: [{ orderItem, quantity: 1 }],
+    })
+  );
+  const message = String(e?.details?.issues?.[0]?.message);
+  t.ok(message.includes('Leave deliveredOn out'), message);
+  t.notOk(message.includes('Give this draft'), 'no number of units');
   t.end();
 });
 

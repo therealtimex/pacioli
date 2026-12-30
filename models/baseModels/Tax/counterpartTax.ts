@@ -601,7 +601,12 @@ export async function chooseLineTaxes(
   /** The context with the day a line's goods moved, where 8% turns on it. */
   const withMovedOn = async (row: Doc): Promise<CounterpartContext> => {
     if (!isVietnamCompany(fyo)) return ctx;
-    const { last, leftBy } = await shipmentDays(fyo, invoice, row);
+    const { last, leftBy } = await shipmentDays(
+      fyo,
+      invoice,
+      row,
+      deliveredOn ?? undefined
+    );
     const receivedBy = { of: Number(row.quantity ?? 0), units: leftBy };
     return ctx.side === 'purchase'
       ? { ...ctx, receivedOn: last, receivedBy }
