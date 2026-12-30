@@ -74,7 +74,7 @@ const STOPPED: SavedEarlier = {
     { why: 'tookLess', year: 2022, amount: '15000000.00' },
     { why: 'missing', year: 2023 },
     { why: 'question', question: 'abroad', answer: 'unknown' },
-  ] as SavedEarlier['stops'],
+  ],
 };
 const ret = (earlierReturns?: SavedEarlier, loss: string | null = null) =>
   ({

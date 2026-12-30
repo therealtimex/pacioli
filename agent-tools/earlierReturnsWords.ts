@@ -46,9 +46,9 @@ const EXEMPT_NOW: Words = {
   pl: 'Pacioli nie uwzględnia jeszcze dochodu zwolnionego z podatku, więc [C3a] byłoby błędne. Wypełni je księgowy.',
 };
 const UNKNOWN: Words = {
-  en: 'Pacioli needs your answer first: {what}.',
-  vi: 'Pacioli cần câu trả lời của bạn trước: {what}.',
-  pl: 'Pacioli potrzebuje najpierw odpowiedzi: {what}.',
+  en: 'Pacioli needs your answer on this first: {what}.',
+  vi: 'Pacioli cần bạn trả lời trước về: {what}.',
+  pl: 'Pacioli potrzebuje najpierw odpowiedzi w sprawie: {what}.',
 };
 const EXEMPT_NOW_WHAT: Words = {
   en: 'whether this year’s income is exempt',
@@ -78,12 +78,12 @@ const BY_YEAR: Record<Exclude<EarlierStop['why'], 'question'>, Words> = {
   },
   tookLess: {
     en: 'Your {year} return could have taken off {amount} more. Ask your accountant about correcting it before you file this one. If it is corrected, enter its new figures here. If it can’t be corrected, your accountant fills in [C3a].',
-    vi: 'Tờ khai năm {year} có thể đã chuyển thêm {amount}. Hãy hỏi kế toán về việc khai bổ sung trước khi nộp tờ khai này. Nếu đã khai bổ sung, hãy nhập số liệu mới vào đây. Nếu không khai bổ sung được, kế toán sẽ điền [C3a].',
+    vi: 'Tờ khai năm {year} chuyển thiếu {amount} so với mức được chuyển. Hãy hỏi kế toán về việc khai bổ sung trước khi nộp tờ khai này. Nếu đã khai bổ sung, hãy nhập số liệu mới vào đây. Nếu không khai bổ sung được, kế toán sẽ điền [C3a].',
     pl: 'W deklaracji za {year} rok można było odliczyć o {amount} więcej. Zanim złożysz tę deklarację, zapytaj księgowego o korektę tamtej. Po korekcie wpisz tu nowe kwoty. Jeśli korekta nie jest możliwa, [C3a] wypełni księgowy.',
   },
   tookMore: {
     en: 'Your {year} return took off {amount} more than it could. Ask your accountant about correcting it before you file this one. If it is corrected, enter its new figures here.',
-    vi: 'Tờ khai năm {year} đã chuyển quá mức cho phép {amount}. Hãy hỏi kế toán về việc khai bổ sung trước khi nộp tờ khai này. Nếu đã khai bổ sung, hãy nhập số liệu mới vào đây.',
+    vi: 'Tờ khai năm {year} chuyển vượt {amount} so với mức được chuyển. Hãy hỏi kế toán về việc khai bổ sung trước khi nộp tờ khai này. Nếu đã khai bổ sung, hãy nhập số liệu mới vào đây.',
     pl: 'W deklaracji za {year} rok odliczono o {amount} za dużo. Zanim złożysz tę deklarację, zapytaj księgowego o korektę tamtej. Po korekcie wpisz tu nowe kwoty.',
   },
 };

@@ -2743,6 +2743,8 @@ export async function vietnam(
       // first. Quarters' amounts are get_cit_quarters' set-asides (as at
       // asOf); payments are its own (issue 400: what an entry pays on 3334,
       // whatever else is in it, never the contractor's).
+      /** By year: the return's tax, and how much less than was set aside. */
+      const belowSetAside = new Map<number, [Units, Units]>();
       interface CitItem {
         o: Obligation;
         year: number;
@@ -3234,6 +3236,7 @@ export async function vietnam(
               g1: u(op.overpaid ?? '0') - sumRows(op.takenBack),
               g2: setAsideYear - moved,
             });
+            if (due < ZERO) belowSetAside.set(y, [u(ind.E1), -due]);
             const it = remainder(
               due,
               'returnTool',
@@ -3398,6 +3401,24 @@ export async function vietnam(
             ...citAsks,
           ],
         };
+      // Issue 277: a return with less tax than the books set aside, as after
+      // earlier losses: what is still unpaid of it may not be owed.
+      for (const [year, [tax, less]] of belowSetAside) {
+        const open = items.find(
+          (it) =>
+            it.year === year &&
+            it.o.kind === 'CIT provisional' &&
+            unpaidOf(it.o) > ZERO
+        );
+        if (open)
+          open.o.extra = withAsks((open.o.extra ?? {}) as { ask?: string[] }, [
+            `The income tax return for ${year} gives ${money(
+              tax
+            )} of tax, ${money(
+              less
+            )} less than the books set aside for it. Ask your accountant before you pay this: what was set aside too much isn't owed, and an entry has to take it off the books.`,
+          ]);
+      }
       for (const l of lines) {
         const qs = items.filter(
           (it) => it.year === l.y && it.o.kind === 'CIT provisional'

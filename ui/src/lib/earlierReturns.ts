@@ -14,6 +14,7 @@ import {
 } from '../../../agent-tools/earlierReturns';
 import type {
   EarlierAnswer,
+  EarlierFiled,
   EarlierQuestion,
   EarlierReturnsInput,
   EarlierStop,
@@ -32,7 +33,14 @@ export interface SavedEarlier {
   savedBy: string;
   taken: string | null;
   lines: EarlierLine[];
-  stops: (Omit<EarlierStop, 'amount'> & { amount?: string })[];
+  /** As EarlierStop, its amount as text. */
+  stops: {
+    why: EarlierStop['why'];
+    year?: number;
+    question?: string;
+    answer?: string;
+    amount?: string;
+  }[];
 }
 /** A line of appendix 03-2: amounts as text. */
 export interface EarlierLine {
@@ -48,7 +56,7 @@ export interface EarlierLine {
 /** A year as typed. */
 export interface TypedYear {
   year: number;
-  filed: '' | 'filed' | 'none' | 'unknown';
+  filed: '' | EarlierFiled;
   c1: string;
   c2: string;
   isExempt: boolean;
@@ -141,7 +149,7 @@ export function unreadOf(entry: TypedEntry): string[] {
 /** What is sent. A year or an answer not given isn't in it. */
 export function inputOf(entry: TypedEntry): EarlierReturnsInput {
   return {
-    returns: entry.years.flatMap((y) => {
+    returns: entry.years.flatMap((y): EarlierReturnsInput['returns'] => {
       if (!y.filed) return [];
       const year = String(y.year);
       if (y.filed !== 'filed') return [{ year, filed: y.filed }];

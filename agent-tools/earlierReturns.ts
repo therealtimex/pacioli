@@ -35,10 +35,16 @@ export const EARLIER_QUESTIONS = [
 export type EarlierQuestion = typeof EARLIER_QUESTIONS[number];
 export type EarlierAnswer = 'yes' | 'no' | 'unknown';
 
+export type EarlierFiled = 'filed' | 'none' | 'suspended' | 'unknown';
+
 export interface EarlierReturn {
   year: number;
-  /** `none`: no return, as the company didn't exist yet. */
-  filed: 'filed' | 'none' | 'unknown';
+  /**
+   * `none`: no return, as the company didn't exist yet. `suspended`: none was
+   * due, as business was suspended for the whole year (Decree 252/2026 Art.
+   * 7(1)(c.1)): neither profit nor loss, and the five years run on.
+   */
+  filed: EarlierFiled;
   /** [C1], taxable income: below zero in a year with a loss. */
   c1?: Units;
   /** [C2], exempt income. */
@@ -58,7 +64,7 @@ export interface EarlierEntry {
 export interface EarlierReturnsInput {
   returns: {
     year: string;
-    filed: 'filed' | 'none' | 'unknown';
+    filed: EarlierFiled;
     c1?: string | null;
     c2?: string | null;
     isExempt?: boolean | null;
@@ -142,6 +148,7 @@ export function earlierLossesTaken(
       continue;
     }
     hasReturn = true;
+    if (r.filed === 'suspended') continue;
     const net = resultOf(r);
     const profitThen = max(net, ZERO);
     const took = Object.entries(r.took ?? {}).filter(([, v]) => v !== ZERO);

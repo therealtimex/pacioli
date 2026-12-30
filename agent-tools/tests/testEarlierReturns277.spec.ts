@@ -237,6 +237,20 @@ test('277: one đồng, and the fifth and the sixth year', (t) => {
   t.end();
 });
 
+test('277: a year in which business was suspended', (t) => {
+  const Z: Year = { filed: 'suspended' };
+  const r = run({ 2021: L(30), 2022: Z, 2023: P(10, { 2021: 10 }) }, 60);
+  t.deepEqual(r.stops, [], 'needs no return');
+  t.deepEqual(r.now, { 2021: 20 }, 'and the five years run on through it');
+  t.deepEqual(r.ends, {}, '2026 is the last year of 2021, and uses it up');
+  t.deepEqual(
+    words(run({ 2021: Z, 2022: { filed: 'none' } }, 60).stops),
+    ['existedBefore 2022'],
+    'the company existed then'
+  );
+  t.end();
+});
+
 test('277: nothing is taken off, and why', (t) => {
   const cases: [Record<number, Year>, string[]][] = [
     [{ 2021: L(30), 2024: P(20) }, ['tookLess 2024 20']],

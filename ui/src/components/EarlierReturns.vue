@@ -50,6 +50,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'saved'): void }>();
 
 const ID = 'earlier-returns';
+const FIELDS = ['c1', 'c2'] as const;
 const money = (v: string) => amt(v, 'VND');
 const saved = computed(() => props.ret.earlierReturns ?? null);
 const isLossYear = computed(() => !!props.ret.loss);
@@ -87,7 +88,7 @@ watch(
 const stopText = (s: EarlierStop) =>
   wordsIn(
     earlierStopWords(s, (units, lang) =>
-      formatAmount(formatUnits(units, 0), 0, lang)
+      `${formatAmount(formatUnits(units, 0), 0, lang)} đồng`
     ),
     session.lang
   );
@@ -231,6 +232,9 @@ async function save() {
         {{ t('earlierReturns.taken', { amount: money(saved.taken ?? '0') }) }}
       </p>
       <EarlierLossesTable :lines="saved.lines" :taken="saved.taken ?? '0'" />
+      <p class="text-sm" data-test="earlier-returns-books">
+        {{ t('earlierReturns.books', { year: String(ret.year) }) }}
+      </p>
     </template>
     <p v-else-if="!isOpen">{{ t('earlierReturns.invite') }}</p>
 
@@ -325,7 +329,7 @@ async function save() {
             </legend>
             <div class="flex flex-col gap-2">
               <label
-                v-for="f in ['filed', 'none', 'unknown']"
+                v-for="f in ['filed', 'none', 'suspended', 'unknown']"
                 :key="f"
                 class="flex items-start gap-2 text-sm"
               >
@@ -342,7 +346,7 @@ async function save() {
             </div>
             <template v-if="y.filed === 'filed'">
               <div class="grid gap-3 sm:grid-cols-2">
-                <div v-for="f in ['c1', 'c2'] as const" :key="f">
+                <div v-for="f in FIELDS" :key="f">
                   <Label :for="idOf(`${y.year}.${f}`)">{{
                     t(`earlierReturns.${f}`)
                   }}</Label>

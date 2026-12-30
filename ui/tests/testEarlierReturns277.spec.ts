@@ -260,7 +260,7 @@ test('earlier returns: each state says its own', async (t) => {
     })
   );
   t.ok(
-    /Nothing is taken off yet.*2022 return could have taken off 15,000,000 more/.test(
+    /Nothing is taken off yet.*2022 return could have taken off 15,000,000 đồng more/.test(
       stopped.words()
     ),
     'saved: why nothing'

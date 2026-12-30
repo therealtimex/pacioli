@@ -1708,7 +1708,7 @@ const settingsSpec = s.object({
             returns: s.array(
               s.object({
                 year: s.string({ max: 4 }),
-                filed: s.enum(['filed', 'none', 'unknown'] as const),
+                filed: s.enum(['filed', 'none', 'suspended', 'unknown'] as const),
                 c1: s.optional(s.nullable(s.string({ max: 40 }))),
                 c2: s.optional(s.nullable(s.string({ max: 40 }))),
                 isExempt: s.optional(s.nullable(s.boolean())),
