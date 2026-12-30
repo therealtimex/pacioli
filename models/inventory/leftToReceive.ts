@@ -1,6 +1,6 @@
 /**
  * Issue 415: what is still to come of each line of a purchase bill, by price
- * and batch.
+ * and batch; and what is still to be sent of a sales invoice, by batch.
  *
  * `stockNotTransferred` counts what came by item, line after line. With one
  * item at two prices, or in two batches, it says that the first line came,
@@ -29,15 +29,19 @@ interface Row {
 
 /**
  * By the line's row name, in its unit: only lines of an item that the bill
- * has at several prices or in several batches. `costs`: what a unit of a line comes in at.
+ * has at several prices or in several batches, a sales invoice in several
+ * batches. `costs`: what a unit of a line comes in at.
  */
 export async function leftToReceive(
   bill: Invoice,
   costs: Map<string, Money>
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  if (bill.schemaName !== ModelNameEnum.PurchaseInvoice || bill.isReturn)
-    return out;
+  const isBill = bill.schemaName === ModelNameEnum.PurchaseInvoice;
+  if (bill.isReturn) return out;
+  const transfer = isBill
+    ? ModelNameEnum.PurchaseReceipt
+    : ModelNameEnum.Shipment;
   const { fyo } = bill;
   const all = (bill.items ?? []).map((row) => ({
     row,
@@ -53,7 +57,7 @@ export async function leftToReceive(
     const its = all.filter((l) => l.item === item);
     return (
       its.every((l) => l.isPlain) &&
-      (new Set(its.map((l) => l.cost)).size > 1 ||
+      ((isBill && new Set(its.map((l) => l.cost)).size > 1) ||
         new Set(its.map((l) => l.batch)).size > 1)
     );
   });
@@ -65,13 +69,13 @@ export async function leftToReceive(
     { backReference: bill.name!, ...posted },
     ...(bill.backReference ? [{ name: bill.backReference, ...posted }] : []),
   ])
-    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    for (const r of (await fyo.db.getAllRaw(transfer, {
       fields: ['name'],
       filters,
     })) as { name: string }[])
       names.push(r.name);
   if (!names.length) return out;
-  const moved = (await fyo.db.getAllRaw('PurchaseReceiptItem', {
+  const moved = (await fyo.db.getAllRaw(`${transfer}Item`, {
     fields: ['parent', 'item', 'batch', 'quantity', 'rate'],
     filters: { parent: ['in', names], item: ['in', items as string[]] },
     orderBy: 'idx',
@@ -136,8 +140,10 @@ export async function leftToReceive(
         const rows = all.filter((x) => isReturn(x) === isBack);
         for (const [byPrice, byBatch] of [
           [true, true],
-          [true, false],
-          [false, true],
+          // What a bill's goods came in at has to go off again. The price of
+          // a shipment does nothing: there the batch says which goods.
+          [isBill, !isBill],
+          [!isBill, isBill],
           [false, false],
         ])
           for (const x of rows)

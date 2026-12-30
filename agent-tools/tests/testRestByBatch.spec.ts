@@ -1,18 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
 /**
  * The next goods receipt of a bill with one item in several batches has the
- * batches that haven't come, not those of the last lines. Made-up companies.
+ * batches that haven't come, not those of the last lines. So has the next
+ * shipment of a sale. Made-up companies.
  */
 import test from 'tape';
 import { company, day, nameOf, SIDES } from './credited472';
 import { closeAll } from './vatCompany287';
 
 type Any = any;
-const { invoice: billType, transfer, move, create, party } = SIDES.bill;
+type Side = keyof typeof SIDES;
 
-/** A bill of 8 of L1, 5 of L2 and 2 of L3, and its goods receipts. */
-async function start(prices = [20000, 20000, 20000], names = BATCHES) {
-  const c = await company('bill');
+/** An invoice of 8 of L1, 5 of L2 and 2 of L3, and what moved for it. */
+async function start(
+  prices = [20000, 20000, 20000],
+  names = BATCHES,
+  side: Side = 'bill'
+) {
+  const { invoice: billType, transfer, move, create, party } = SIDES[side];
+  const c = await company(side);
   const { fyo, write, doc: open, post } = c.c as Any;
   const bill = nameOf(
     await write(create, {
@@ -32,6 +38,18 @@ async function start(prices = [20000, 20000, 20000], names = BATCHES) {
   for (const [k, row] of doc.items.entries()) await row.set('batch', names[k]);
   await doc.sync();
   await post(billType, bill);
+  if (side === 'sale') {
+    const stock = fyo.doc.getNewDoc('StockMovement', {
+      ...{ movementType: 'MaterialReceipt', date: new Date(day(1)) },
+    });
+    for (const batch of BATCHES)
+      await stock.append('items', {
+        ...{ item: 'Hàng', quantity: 30, rate: fyo.pesa(9000), batch },
+        toLocation: c.c.location,
+      });
+    await stock.sync();
+    await post('StockMovement', stock.name);
+  }
 
   const draft = async () =>
     nameOf(await write(move, { invoice: bill, date: day(8) }));
@@ -52,7 +70,7 @@ async function start(prices = [20000, 20000, 20000], names = BATCHES) {
     return name;
   };
   return {
-    ...{ c, came, rest: async () => lines(await draft()) },
+    ...{ c, transfer, came, rest: async () => lines(await draft()) },
     /** The same, not kept. */
     lines: async () => {
       const made = await (await open(billType, bill)).getStockTransfer();
@@ -90,13 +108,35 @@ const CASES: [string, [string, number][], [string, number][]][] = [
     ],
   ],
 ];
-for (const [what, units, rest] of CASES)
-  test(`the rest of a bill in batches: ${what}`, async (t) => {
-    const s = await start();
-    await s.came(units);
-    t.deepEqual(await s.rest(), rest);
-    t.end();
-  });
+for (const side of ['bill', 'sale'] as const)
+  for (const [what, units, rest] of CASES)
+    test(`the rest in batches, a ${side}: ${what}`, async (t) => {
+      const s = await start(undefined, undefined, side);
+      await s.came(units);
+      t.deepEqual(await s.rest(), rest);
+      t.end();
+    });
+
+test('the rest of a sale in batches: another batch was sent at that price', async (t) => {
+  const s = await start([20000, 12000, 15000], undefined, 'sale');
+  // The draft's first line, of L1 at 20,000, was changed to L2.
+  await s.came([['L2', 5]]);
+  t.deepEqual(await s.rest(), [
+    ['L1', 8],
+    ['L3', 2],
+  ]);
+  t.end();
+});
+
+test('the rest of a sale in one batch at several prices: as before', async (t) => {
+  const s = await start([20000, 12000, 15000], ['L1', 'L1', 'L1'], 'sale');
+  await s.came([['L1', 9]]);
+  t.deepEqual(await s.rest(), [
+    ['L1', 4],
+    ['L1', 2],
+  ]);
+  t.end();
+});
 
 test('the rest of a bill in batches: at several prices too, as before', async (t) => {
   const s = await start([20000, 12000, 15000]);
@@ -123,18 +163,19 @@ test('the rest of a bill in batches: two receipts', async (t) => {
   t.end();
 });
 
-for (const [what, prices] of [
+for (const [what, prices, side] of [
   ['at one price', [20000, 20000, 20000]],
   ['at several prices', [20000, 12000, 15000]],
-] as [string, number[]][])
+  ['a sale', [20000, 20000, 20000], 'sale'],
+] as [string, number[], Side?][])
   test(`the rest of a bill in batches: sent back and come again, ${what}`, async (t) => {
-    const s = await start(prices);
+    const s = await start(prices, undefined, side);
     const { doc: open, post } = s.c.c as Any;
     const first = await s.came([['L1', 8]]);
-    const back = await (await open(transfer, first)).getReturnDoc();
+    const back = await (await open(s.transfer, first)).getReturnDoc();
     await back.items[0].set('quantity', -3);
     await back.sync();
-    await post(transfer, back.name);
+    await post(s.transfer, back.name);
     t.deepEqual(
       await s.lines(),
       [
