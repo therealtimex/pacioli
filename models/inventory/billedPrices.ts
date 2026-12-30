@@ -6,6 +6,9 @@
  * Units billed at a price at which as many came are right. Only what is left
  * over on both sides is compared, in the order of the documents. Two items
  * never even each other out: each one's value is wrong then.
+ *
+ * A supplier's debit note takes units off the bill, or money off its price:
+ * `afterNotes`.
  */
 import type { Money } from 'pesa';
 
@@ -15,6 +18,8 @@ export interface CameLine {
   quantity: number;
   /** Its storage place and batch. */
   place: string;
+  /** The bill that its goods receipt was made from. */
+  from?: string;
 }
 
 export interface BilledLine {
@@ -27,6 +32,17 @@ export interface BilledLine {
    * receipt's, which was rounded to the company's currency.
    */
   near?: number;
+  /**
+   * The price with its VAT, where that was posted to the cost: goods received
+   * from their bill come in at it (issue 287). Rounded for each unit: `near`.
+   */
+  withVat?: { rate: Money; near: number };
+  /**
+   * What the line posted for each unit, where a discount took something off
+   * (issues 221 and 253). Goods received from this bill come in at it; goods
+   * that were here first are lowered to it by the bill, and keep `rate`.
+   */
+  own?: { rate: Money; near: number };
 }
 
 export interface PriceDifference {
@@ -38,6 +54,12 @@ export interface PriceDifference {
   difference: Money;
 }
 
+/** A line of a debit note against one of the bills. */
+export type NoteLine = Pick<
+  BilledLine,
+  'item' | 'invoice' | 'rate' | 'quantity'
+>;
+
 const LEAST = 1e-6;
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -45,28 +67,162 @@ export function priceDifferencesOf(
   came: CameLine[],
   billed: BilledLine[]
 ): PriceDifference[] {
+  return comparePrices(came, billed).differences;
+}
+
+/**
+ * The same, with what is left on each side: units that no bill is for yet, and
+ * units billed that haven't come. `justCame`: these aren't compared, as they
+ * come in at the bill's price.
+ */
+export function comparePrices(
+  came: CameLine[],
+  billed: BilledLine[],
+  justCame = false
+): {
+  differences: PriceDifference[];
+  notBilled: CameLine[];
+  notCome: BilledLine[];
+} {
   const out: PriceDifference[] = [];
+  const left = came.map((l) => ({ ...l }));
+  const more = billed.map((l) => ({ ...l }));
   for (const item of new Set(billed.map((l) => l.item))) {
     const lines = came.filter((l) => l.item === item);
     if (!lines.length) continue;
     const its = differencesOfItem(
-      lines.map((l) => ({ ...l })),
-      billed.filter((l) => l.item === item).map((l) => ({ ...l }))
+      left.filter((l) => l.item === item),
+      more.filter((l) => l.item === item),
+      justCame
     );
     if (!evensOut(lines, its)) out.push(...its);
   }
-  return out;
+  return {
+    differences: out,
+    notBilled: left.filter((l) => l.quantity > LEAST),
+    notCome: more.filter((l) => l.quantity > LEAST),
+  };
+}
+
+/** What purchase orders say of the goods that their bills can be for. */
+export interface OfOrders {
+  /** Items of which some is still to come. */
+  toCome: Set<string>;
+  /** All that came for them, by goods receipt. */
+  came: { receipt: string; item: string; rate: Money }[];
+}
+
+/**
+ * Whether a difference may only seem one, where the bills have an order but no
+ * goods receipt: the item is still to come, so a bill can be for goods on their
+ * way; or it came at more than one price, and some of it waits for a bill, or
+ * came with a goods receipt that isn't one of `receipts`.
+ */
+export function isUnsure(
+  item: string,
+  came: CameLine[],
+  notBilled: CameLine[],
+  receipts: string[],
+  of: OfOrders
+): boolean {
+  if (of.toCome.has(item)) return true;
+  const its = of.came.filter((l) => l.item === item);
+  const rates = [...came.filter((l) => l.item === item), ...its];
+  return (
+    rates.some((l) => !l.rate.eq(rates[0].rate)) &&
+    (notBilled.some((l) => l.item === item) ||
+      its.some((l) => !receipts.includes(l.receipt)))
+  );
+}
+
+/** What came, less what went back: at its own price, else of the same goods. */
+export function afterReturns(
+  came: CameLine[],
+  back: Pick<CameLine, 'item' | 'rate' | 'quantity'>[]
+): CameLine[] {
+  const left = came.map((l) => ({ ...l }));
+  for (const b of back) {
+    let units = b.quantity;
+    const its = left.filter((l) => l.item === b.item);
+    for (const isSame of [true, false])
+      for (const l of its) {
+        if (isSame && !l.rate.eq(b.rate)) continue;
+        const off = Math.min(units, l.quantity);
+        l.quantity = round(l.quantity - off);
+        units = round(units - off);
+      }
+  }
+  return left.filter((l) => l.quantity > LEAST);
+}
+
+/**
+ * From which amount on it is another price: a price rounded to the smallest
+ * amount is off by half of it for each unit, and a line by one more.
+ */
+export const isRounding = (x: PriceDifference, decimals: number): boolean =>
+  Math.abs(x.difference.float) <=
+  (0.5 * x.quantity + 1) * 10 ** -decimals + LEAST;
+
+/**
+ * What is billed after the debit notes, and which notes are for the price. At a
+ * price of the bill a note takes units off; at another one it is for the price,
+ * unless it has more than the bill's units differ by from those that came.
+ */
+export function afterNotes(
+  came: CameLine[],
+  billed: BilledLine[],
+  notes: NoteLine[]
+): { billed: BilledLine[]; forPrice: NoteLine[] } {
+  const left = billed.map((l) => ({ ...l }));
+  const forPrice: NoteLine[] = [];
+  const takeOff = (its: BilledLine[], quantity: number) => {
+    let units = quantity;
+    for (const b of its) {
+      const off = Math.min(units, b.quantity);
+      b.quantity = round(b.quantity - off);
+      units = round(units - off);
+    }
+  };
+  const others: NoteLine[] = [];
+  for (const n of notes) {
+    const its = left.filter((b) => b.item === n.item);
+    const own = its.filter((b) => b.invoice === n.invoice);
+    const same = (own.length ? own : its).filter((b) => b.rate.eq(n.rate));
+    if (same.length) takeOff(same, n.quantity);
+    else if (its.length) others.push(n);
+  }
+  for (const n of others) {
+    const its = left.filter((b) => b.item === n.item);
+    const most = priceDifferencesOf(came, its).reduce(
+      (a, x) => a + Math.max(x.difference.float, 0),
+      0
+    );
+    const before = forPrice
+      .filter((x) => x.item === n.item)
+      .reduce((a, x) => a + x.rate.float * x.quantity, 0);
+    if (before + n.rate.float * n.quantity <= most + LEAST) forPrice.push(n);
+    else takeOff(its, n.quantity);
+  }
+  return { billed: left.filter((b) => b.quantity > LEAST), forPrice };
 }
 
 function differencesOfItem(
   came: CameLine[],
-  billed: BilledLine[]
+  billed: BilledLine[],
+  justCame: boolean
 ): PriceDifference[] {
-  const first = came[0].rate;
+  const first = came[0];
   const isNear = (b: BilledLine, rate: Money) =>
     !!b.near && Math.abs(b.rate.sub(rate).float) <= b.near;
-  const isAt = (b: BilledLine, rate: Money) =>
-    b.rate.eq(rate) || isNear(b, rate);
+  const isBy = (x: BilledLine['own'], rate: Money) =>
+    !!x && Math.abs(x.rate.sub(rate).float) <= x.near;
+  /** What its bill has for goods that were received from it. */
+  const ownOf = (b: BilledLine, c: CameLine) =>
+    c.from && c.from === b.invoice ? b.own : undefined;
+  const isAt = (b: BilledLine, c: CameLine) =>
+    ownOf(b, c)
+      ? isBy(ownOf(b, c), c.rate)
+      : b.rate.eq(c.rate) || isNear(b, c.rate) || isBy(b.withVat, c.rate);
   const use = (b: BilledLine, c: CameLine) => {
     const units = round(Math.min(b.quantity, c.quantity));
     b.quantity = round(b.quantity - units);
@@ -74,22 +230,24 @@ function differencesOfItem(
     return units;
   };
   for (const b of billed)
-    for (const c of came) if (c.rate.eq(b.rate)) use(b, c);
-  for (const b of billed) for (const c of came) if (isAt(b, c.rate)) use(b, c);
+    for (const c of came) if (c.rate.eq(b.rate) && !ownOf(b, c)) use(b, c);
+  for (const b of billed) for (const c of came) if (isAt(b, c)) use(b, c);
   const out: PriceDifference[] = [];
-  const add = (b: BilledLine, receiptRate: Money, quantity: number) => {
-    if (isAt(b, receiptRate)) return;
+  const add = (b: BilledLine, c: CameLine, quantity: number) => {
+    if (isAt(b, c)) return;
+    const { rate: receiptRate } = c;
+    const invoiceRate = ownOf(b, c)?.rate ?? b.rate;
     const same = out.find(
       (x) =>
         x.invoice === b.invoice &&
-        x.invoiceRate.eq(b.rate) &&
+        x.invoiceRate.eq(invoiceRate) &&
         x.receiptRate.eq(receiptRate)
     );
     const units = round((same?.quantity ?? 0) + quantity);
-    const difference = b.rate.sub(receiptRate).mul(units);
+    const difference = invoiceRate.sub(receiptRate).mul(units);
     if (same) Object.assign(same, { quantity: units, difference });
     else {
-      const { item, invoice, rate: invoiceRate } = b;
+      const { item, invoice } = b;
       const quantity = units;
       out.push({
         item,
@@ -104,10 +262,10 @@ function differencesOfItem(
   for (const b of billed) {
     for (const c of came) {
       if (b.quantity <= LEAST) break;
-      if (c.quantity > LEAST) add(b, c.rate, use(b, c));
+      if (c.quantity > LEAST) add(b, c, use(b, c));
     }
     // More billed than came: right at a price that they came at.
-    if (b.quantity > LEAST && !came.some((c) => isAt(b, c.rate)))
+    if (!justCame && b.quantity > LEAST && !came.some((c) => isAt(b, c)))
       add(b, first, b.quantity);
   }
   return out;

@@ -328,6 +328,15 @@ export interface FreeGoods {
   documents: { schemaName: string; name: string }[];
   words: { en: string; vi: string; pl: string };
 }
+/** Issue 460: at another price; in a batch, with the bill. */
+export type OtherPrice =
+  import('../../../agent-tools/viewTypes').OtherPriceView & {
+    schemaName?: string;
+    name?: string;
+  };
+/** Issue 460: Month end's list. */
+export type OtherPricesLeft =
+  import('../../../agent-tools/viewTypes').OtherPricesLeft;
 
 /** Issue 330: agent-tools/viewTypes.ts KeptVatView. */
 export interface KeptVat {
@@ -1097,6 +1106,7 @@ export interface Batch extends RulesView {
   partsOfInvoices?: PartOfInvoice[];
   keptVats?: KeptVat[];
   freeGoodsOf?: FreeGoods[];
+  otherPrices?: OtherPrice[];
   /** Issue 298: VAT on foreign contractors' bills; display only. */
   contractorVats?: ContractorVat[];
   /** Issue 293: bills its payments pay in cash (not signed). */
@@ -1899,6 +1909,7 @@ export interface Approval extends RulesView {
   /** Issue 330: VAT a sale kept from a cancelled bill; display only. */
   keptVat?: KeptVat;
   freeGoods?: FreeGoods;
+  otherPrice?: OtherPrice;
   /** Issue 298: VAT on a foreign contractor's bill; display only. */
   contractorVat?: ContractorVat;
   billedAgain?: BilledAgain;

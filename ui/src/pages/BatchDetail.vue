@@ -131,6 +131,8 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
+import { pricesAbove } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1506,6 +1508,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.freeGoodsOf?.length"
             :notes="batch.freeGoodsOf"
           />
+          <!-- Issue 460: at another price than their goods receipts. -->
+          <OtherPriceNotice
+            v-if="batch.otherPrices?.length"
+            :notes="batch.otherPrices"
+          />
           <!-- Issue 298: VAT on a foreign contractor's bill. -->
           <ContractorVatNotice
             v-if="batch.contractorVats?.length"
@@ -2376,6 +2383,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('maybeTwice.titleBought')"
               :text="billsCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 460: at another price than their goods receipts. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.otherPrices?.length
+              "
+              :title="t('otherPrice.title')"
+              :text="
+                pricesAbove(
+                  batch.otherPrices.map((x) => x.name ?? ''),
+                  t
+                )
+              "
+              target="other-price-heading"
             />
             <NoticeAbove
               v-if="

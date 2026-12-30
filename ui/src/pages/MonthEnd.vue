@@ -31,6 +31,7 @@ import SentForEachLineNotice from '../components/SentForEachLineNotice.vue';
 import HeldTaxWrongNotice from '../components/HeldTaxWrongNotice.vue';
 import RatesOfOneNotice from '../components/RatesOfOneNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import BacksWithoutNoteNotice from '../components/BacksWithoutNoteNotice.vue';
@@ -856,6 +857,10 @@ const owner = computed(hasOwnerMenu);
                 v-if="check.data.value.freeGoods"
                 :notes="check.data.value.freeGoods.bills"
                 :count="check.data.value.freeGoods.count"
+              />
+              <OtherPriceNotice
+                v-if="check.data.value.otherPrices"
+                :left="check.data.value.otherPrices"
               />
               <FreeGoodsNotice
                 v-if="check.data.value.backBeforeBill"

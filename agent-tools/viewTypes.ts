@@ -1488,6 +1488,8 @@ export interface ApprovalView extends RulesView {
   keptVat?: KeptVatView;
   /** Issue 422: free goods that the bill leaves out. Display only. */
   freeGoods?: FreeGoodsView;
+  /** Issue 460: at another price than its goods receipt. Display only. */
+  otherPrice?: OtherPriceView;
   /** Issue 298: VAT on a foreign contractor's bill. Display only. */
   contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
@@ -2656,6 +2658,49 @@ export interface BackBeforeLeft {
   }[];
 }
 
+/** Issue 460: agent-tools/otherPriceNote.ts, on a bill's draft. */
+export interface OtherPriceView {
+  /** Goods received, not yet invoiced. */
+  account: string;
+  /** What would stay there: above 0 on its credit side. */
+  amount: string;
+  goods: {
+    item: string;
+    receipts: string[];
+    units: number;
+    receiptRate: string;
+    billRate: string;
+    amount: string;
+  }[];
+  /** A paragraph on each line. */
+  words: { en: string; vi: string; pl: string };
+  /** What the agent does with it. */
+  next: string;
+}
+
+/** Issue 460: Month end's `otherPrices`. */
+export interface OtherPricesLeft {
+  count: number;
+  account: string;
+  /** Of all of them, whichever side each is on. */
+  amount: string;
+  /** The fiscal year's last month: the list stands open. */
+  isYearEnd: boolean;
+  summary: { en: string; vi: string; pl: string };
+  todo: { en: string; vi: string; pl: string };
+  receipts: {
+    receipt: string;
+    receipts: string[];
+    invoices: string[];
+    party: string;
+    date: string;
+    /** Above 0 on the account's credit side. */
+    amount: string;
+    documents: { schemaName: string; name: string }[];
+    words: { en: string; vi: string; pl: string };
+  }[];
+}
+
 /** Issue 422: Month end's `freeGoods`. */
 export interface FreeGoodsLeft {
   count: number;
@@ -3616,6 +3661,8 @@ export interface BatchView extends RulesView {
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
   /** Issue 422: as freeGoods, by document. Display only. */
   freeGoodsOf?: ({ schemaName: string; name: string } & FreeGoodsView)[];
+  /** Issue 460: as otherPrice, by document. Display only. */
+  otherPrices?: ({ schemaName: string; name: string } & OtherPriceView)[];
   /** Issue 298: as contractorVat, by document. Display only. */
   contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */

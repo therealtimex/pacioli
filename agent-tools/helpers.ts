@@ -37,6 +37,7 @@ import { billedTwiceField } from './billedTwice';
 import { goodsBackField } from './goodsBackNote';
 import { contractorVatField } from './contractorVatNote';
 import { freeGoodsField } from './freeGoodsNote';
+import { otherPriceField } from './otherPriceNote';
 import { keptVatField } from './keptVatNote';
 import { vatInCostField } from './vatInCost';
 import { partOfInvoiceField } from './partOfInvoice';
@@ -428,6 +429,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await contractorVatField(doc)),
     // Issue 343: units billed again after a debit note.
     ...(await billedAgainField(doc)),
+    ...(await otherPriceField(doc)),
     // Issue 258: a period of a recurring sale, billed by hand as well.
     ...(await billedTwiceField(doc)),
     // Issue 364: goods that went back before the bill.
