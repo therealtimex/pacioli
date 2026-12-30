@@ -2012,6 +2012,26 @@ export default language({
       'Otwarte oferty ({n}):',
     'vatCutRow.list.drafts':
       'Szkice z datą po jej końcu ({n}):',
+    'fuelVatRow.title':
+      'Bez deklarowanego VAT: czy coś z tego to paliwo?',
+    'fuelVatRow.ends':
+      'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklaruje się VAT ({basis}). Po tym dniu znów mają 10%, chyba że nowa uchwała to przedłuży: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
+    'fuelVatRow.ended':
+      'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklarowało się VAT ({basis}). Od tego czasu znów mają 10%, chyba że nowa uchwała to przedłużyła: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
+    'fuelVatRow.next':
+      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone po tym dniu. Pozostałe zostaw bez zmian.',
+    'fuelVatRow.nextEnded':
+      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone od tego czasu. Pozostałe zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
+    'fuelVatRow.onRevenue':
+      'Płacisz VAT jako procent przychodu i nie doliczasz go do sprzedaży, więc nie ustawiaj 10% na to, co sprzedajesz. Kupujesz paliwo? Powiedz agentowi, które z nich to paliwo, i sprawdź, czy każda faktura dostawcy po {date} jest wprowadzona z podanym na niej VAT.',
+    'fuelVatRow.unknown':
+      'Najpierw podaj tu w ustawieniach, w „{row}”, jak firma płaci VAT: Pacioli jeszcze tego nie wie. Płaci VAT jako procent przychodu? Wtedy nie ustawiaj 10% na to, co sprzedajesz: dalsze wskazówki nie są dla Ciebie.',
+    'fuelVatRow.lowerRate':
+      'Zapisano niższą stawkę VAT, która obowiązuje po tym dniu. Zapytaj księgowego, czy obejmuje paliwo, zanim użyjesz 10%.',
+    'fuelVatRow.these':
+      'Bez deklarowanego VAT są:',
+    'fuelVatRow.drafts':
+      'Szkice z datą po {date} ({n}):',
     'vatCutRow.more':
       ' i jeszcze {n}',
     'vatCutRow.next':

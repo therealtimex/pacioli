@@ -1742,6 +1742,26 @@ export default language({
       'Báo giá đang mở ({n}):',
     'vatCutRow.list.drafts':
       'Bản nháp ghi ngày sau khi hết hiệu lực ({n}):',
+    'fuelVatRow.title':
+      'Không phải kê khai, tính nộp thuế GTGT: có mặt hàng nào là xăng dầu không?',
+    'fuelVatRow.ends':
+      'Đến hết ngày {date}, xăng, dầu diesel, dầu hỏa, dầu mazut và nhiên liệu bay không phải kê khai, tính nộp thuế GTGT ({basis}). Sau ngày đó, các mặt hàng này lại chịu thuế suất 10%, trừ khi có nghị quyết mới gia hạn: hãy kiểm tra điều này trước. Pacioli không biết mặt hàng nào là xăng dầu.',
+    'fuelVatRow.ended':
+      'Đến hết ngày {date}, xăng, dầu diesel, dầu hỏa, dầu mazut và nhiên liệu bay không phải kê khai, tính nộp thuế GTGT ({basis}). Từ sau ngày đó, các mặt hàng này lại chịu thuế suất 10%, trừ khi đã có nghị quyết mới gia hạn: hãy kiểm tra điều này trước. Pacioli không biết mặt hàng nào là xăng dầu.',
+    'fuelVatRow.next':
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao sau ngày này. Giữ nguyên các mục khác.',
+    'fuelVatRow.nextEnded':
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao từ sau ngày này. Giữ nguyên các mục khác. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
+    'fuelVatRow.onRevenue':
+      'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu và không cộng thuế vào giá bán, vì vậy đừng đặt mức 10% cho hàng bạn bán. Bạn có mua xăng dầu không? Hãy cho agent của bạn biết những mục nào là xăng dầu, và kiểm tra để mọi hóa đơn của nhà cung cấp sau ngày {date} được nhập đúng số thuế GTGT ghi trên hóa đơn.',
+    'fuelVatRow.unknown':
+      'Trước hết, hãy cho biết công ty bạn nộp thuế GTGT theo cách nào, tại mục “{row}” trong phần Cài đặt này: Pacioli chưa có thông tin này. Nếu nộp theo tỷ lệ trên doanh thu, đừng đặt mức 10% cho hàng bạn bán: hướng dẫn tiếp theo không dành cho bạn.',
+    'fuelVatRow.lowerRate':
+      'Bạn đã ghi nhận mức thuế GTGT thấp hơn áp dụng sau ngày đó. Hãy hỏi kế toán mức này có áp dụng cho xăng dầu không trước khi dùng mức 10%.',
+    'fuelVatRow.these':
+      'Những mục đang đặt là “không phải kê khai, tính nộp”:',
+    'fuelVatRow.drafts':
+      'Bản nháp ghi ngày sau {date} ({n}):',
     'vatCutRow.more':
       ' và {n} mục khác',
     'vatCutRow.next':

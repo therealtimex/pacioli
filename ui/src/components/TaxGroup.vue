@@ -55,6 +55,7 @@ import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
 import SgCitListsRow from './SgCitListsRow.vue';
 import InputVatChangeNote from './InputVatChangeNote.vue';
+import FuelVatRow from './FuelVatRow.vue';
 import VatCutRow from './VatCutRow.vue';
 import VatMethodRow from './VatMethodRow.vue';
 
@@ -461,6 +462,7 @@ defineExpose({
       /></template>
     </VatMethodRow>
     <VatCutRow v-if="vatCut" :value="vatCut" :owner="owner" :reload="reload" />
+    <FuelVatRow v-if="vatCut?.notDeclared" :value="vatCut.notDeclared" />
     <SettingsRow
       v-if="microGroup"
       ref="groupRow"

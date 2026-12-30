@@ -21,6 +21,7 @@ import type { GlobalsBefore } from './takeBack';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const ROW = path.resolve(__dirname, '../src/components/VatCutRow.vue');
+const FUEL = path.resolve(__dirname, '../src/components/FuelVatRow.vue');
 const NOTICE = path.resolve(__dirname, '../src/components/VatCutNotice.vue');
 const TOKEN = 'synthetic-owner-key-vt1-258';
 
@@ -169,6 +170,69 @@ test('the row: the last day, and what is still on 8 % by name', async (t) => {
   p = await row(VALUE, false);
   t.equal(p.one('setting-change'), null, "changing is the owner's only");
   t.ok(p.one('vat-cut-still-items'), 'others read the list');
+  p.unmount();
+  t.end();
+});
+
+test('issue 462: which of what has no VAT declared is fuel', async (t) => {
+  as();
+  const value = {
+    through: '2026-12-31',
+    basis: '19/2026/QH16, 43/2026/NQ-CP',
+    ended: false,
+    onRevenue: false,
+    vatUnknown: null,
+    lowerRate: false,
+    items: names(11, 'Xăng'),
+    recurring: [],
+    orders: [{ name: 'SO-1011' }],
+    quotes: [],
+    drafts: [{ name: 'SINV-1043' }],
+  };
+  const fuel = (more: Any = {}) =>
+    mountPage(FUEL, {
+      mocks: mocks(),
+      props: { value: { ...value, ...more } },
+    });
+  let p = await fuel();
+  const all = p.text('fuel-vat-row');
+  t.ok(all.includes('43/2026/NQ-CP'), 'the text it goes by');
+  t.ok(all.includes('check that first'), 'a new text could still change it');
+  t.ok(p.text('fuel-vat-next').includes('not before'));
+  t.ok(
+    p.before('fuel-vat-next', 'fuel-vat-still'),
+    'what to do stands above the names'
+  );
+  t.notOk(all.includes('Xăng 11'), 'ten names');
+  await p.click('fuel-vat-toggle-items');
+  t.ok(p.text('fuel-vat-all-items').includes('Xăng 11'), 'then every one');
+  t.ok(p.text('fuel-vat-still-drafts').includes('SINV-1043'));
+  t.notOk(p.one('fuel-vat-still-quotes'), 'an empty list is left out');
+  t.notOk(p.one('fuel-vat-lower-rate'));
+  t.notOk(p.one('fuel-vat-unknown'));
+  p.unmount();
+  p = await fuel({ vatUnknown: 'vatMethod' });
+  t.ok(p.text('fuel-vat-unknown').includes(`“${w('vatMethodRow.title')}”`));
+  p.unmount();
+  p = await fuel({ vatUnknown: 'microTaxGroup' });
+  t.ok(
+    p.text('fuel-vat-unknown').includes(`“${w('settings.microGroup.title')}”`),
+    'the row that this company has'
+  );
+  t.ok(
+    p.before('fuel-vat-unknown', 'fuel-vat-next'),
+    'how it pays VAT comes first, when nobody has said'
+  );
+  p.unmount();
+  p = await fuel({ ended: true, lowerRate: true });
+  t.ok(p.text('fuel-vat-next').includes('Ask your accountant'));
+  t.ok(p.one('fuel-vat-lower-rate'), 'an extension may cover fuel or not');
+  p.unmount();
+  p = await fuel({ onRevenue: true, lowerRate: true });
+  const next = p.text('fuel-vat-next');
+  t.ok(next.includes('don’t set what you sell to 10%'));
+  t.ok(next.includes('Tell your agent which of these are fuel'));
+  t.notOk(p.one('fuel-vat-lower-rate'), 'no rate to choose for it');
   p.unmount();
   t.end();
 });

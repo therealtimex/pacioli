@@ -1820,6 +1820,26 @@ export default language({
       'Open quotes ({n}):',
     'vatCutRow.list.drafts':
       'Drafts dated after it ended ({n}):',
+    'fuelVatRow.title':
+      'No VAT declared: is any of it fuel?',
+    'fuelVatRow.ends':
+      'No VAT is declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to {date} ({basis}). After that day they carry 10% again, unless a new resolution extends this: check that first. Pacioli can’t tell which goods are fuel.',
+    'fuelVatRow.ended':
+      'No VAT was declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to {date} ({basis}). Since then they carry 10% again, unless a new resolution has extended this: check that first. Pacioli can’t tell which goods are fuel.',
+    'fuelVatRow.next':
+      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered after that day. Leave everything else as it is.',
+    'fuelVatRow.nextEnded':
+      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered since then. Leave everything else as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
+    'fuelVatRow.onRevenue':
+      'You pay VAT as a share of your revenue and add none to your sales, so don’t set what you sell to 10%. Do you buy fuel? Tell your agent which of these are fuel, and check that every supplier’s invoice after {date} is entered with the VAT printed on it.',
+    'fuelVatRow.unknown':
+      'First say here in Settings, under “{row}”, how your company pays VAT: Pacioli doesn’t know it yet. Does it pay VAT as a share of its revenue? Then don’t set what you sell to 10%: what follows isn’t for you.',
+    'fuelVatRow.lowerRate':
+      'You recorded a lower VAT rate that applies after that day. Ask your accountant whether it covers fuel before you use 10%.',
+    'fuelVatRow.these':
+      'These have no VAT declared:',
+    'fuelVatRow.drafts':
+      'Drafts dated after {date} ({n}):',
     'vatCutRow.more':
       ' and {n} more',
     'vatCutRow.next':

@@ -8,6 +8,10 @@
  * recurring documents, open orders, open quotes, and invoice drafts dated
  * after the rate ended. Disabled recurring documents are left out: nothing is
  * drafted from them.
+ *
+ * Issue 462: beside them, in `notDeclared`, what is on "no VAT declared"
+ * (VAT-KKKNT-OUT and -IN). Fuel was until 31/12/2026, and other goods
+ * rightly are, so it is a question for the owner: which of these is fuel?
  */
 import type { Fyo } from 'fyo';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
@@ -22,11 +26,17 @@ import {
   vatCutSpans,
 } from 'models/regionalModels/vn/vatCut';
 import { ModelNameEnum } from 'models/types';
+import {
+  VN_FUEL_VAT_RELIEF,
+  VN_VAT_NOT_DECLARED_TEMPLATES,
+} from 'regional/vnFuelVat';
 import { VN_VAT_CUT, VN_VAT_CUT_TEMPLATES } from 'regional/vnVatCut';
+import { storedCalendarDate } from 'utils/dates';
 import { addDays } from './money';
 import { listTemplates, loadTemplate, nextDue } from './recurring/recurring';
 import { s } from './spec';
 import type { ReadTool } from './types';
+import { taxOnRevenueOn } from './taxOnRevenue';
 
 type Row = Record<string, unknown>;
 
@@ -36,6 +46,29 @@ interface OwnTemplates {
   items: { name: string; tax: string; fromGroup: string | null }[];
   itemGroups: { name: string; tax: string }[];
   recurring: VatCutStatus['recurring'];
+}
+
+/** Issue 462: what is on "no VAT declared", as fuel was. */
+export interface NotDeclared {
+  /** The last day on which no VAT is declared on fuel, and its text. */
+  through: string;
+  basis: string;
+  /** Whether that day is over. */
+  ended: boolean;
+  /** The company pays VAT as a share of its revenue: none on its sales. */
+  onRevenue: boolean;
+  /** What nobody has said yet, so that how it pays VAT isn't known. */
+  vatUnknown: 'vatMethod' | 'microTaxGroup' | null;
+  /** An extension of the 8% rate, recorded by the owner, applies after it. */
+  lowerRate: boolean;
+  counts: VatCutStatus['counts'];
+  items: { name: string; tax: string; fromGroup: string | null }[];
+  itemGroups: { name: string; tax: string }[];
+  recurring: VatCutStatus['recurring'];
+  orders: VatCutStatus['orders'];
+  quotes: VatCutStatus['quotes'];
+  /** Unposted invoices dated after `through`; no credit or debit note. */
+  drafts: VatCutStatus['drafts'];
 }
 
 export interface VatCutStatus {
@@ -56,6 +89,8 @@ export interface VatCutStatus {
    * them, apart from the lists and counts. Null when it has none.
    */
   ownTemplates: OwnTemplates | null;
+  /** Issue 462: apart from the lists and counts; null when there is nothing. */
+  notDeclared: NotDeclared | null;
   counts: {
     items: number;
     itemGroups: number;
@@ -92,9 +127,15 @@ export interface VatCutStatus {
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
-/** The rows' parents that `open` keeps, each with its lines at 8 %. */
-async function linesAt8(
+const INVOICES = [
+  [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesInvoiceItem],
+  [ModelNameEnum.PurchaseInvoice, ModelNameEnum.PurchaseInvoiceItem],
+] as const;
+
+/** The rows' parents that `open` keeps, each with its lines on `taxes`. */
+async function linesOnTaxes(
   fyo: Fyo,
+  taxes: readonly string[],
   schemaName: string,
   itemSchema: string,
   open: (row: Row) => boolean,
@@ -102,7 +143,7 @@ async function linesAt8(
 ): Promise<{ row: Row; name: string; lines: number[] }[]> {
   const rows = (await fyo.db.getAllRaw(itemSchema, {
     fields: ['parent', 'idx', 'tax'],
-    filters: { tax: ['in', [...VN_VAT_CUT_TEMPLATES]] },
+    filters: { tax: ['in', [...taxes]] },
   })) as Row[];
   if (!rows.length) return [];
   const lines = new Map<string, number[]>();
@@ -122,6 +163,129 @@ async function linesAt8(
       lines: lines.get(String(row.name))!.sort((a, b) => a - b),
     }))
     .sort(byName);
+}
+
+async function openOrders(fyo: Fyo, taxes: readonly string[]) {
+  const orders: VatCutStatus['orders'] = [];
+  for (const [schemaName, itemSchema] of [
+    [ModelNameEnum.SalesOrder, ModelNameEnum.SalesOrderItem],
+    [ModelNameEnum.PurchaseOrder, ModelNameEnum.PurchaseOrderItem],
+  ])
+    for (const o of await linesOnTaxes(
+      fyo,
+      taxes,
+      schemaName,
+      itemSchema,
+      (r) => r.status === 'draft' || r.status === 'confirmed',
+      ['party', 'status']
+    ))
+      orders.push({
+        schemaName,
+        name: o.name,
+        party: String(o.row.party ?? ''),
+        lines: o.lines,
+      });
+  return orders;
+}
+
+/** A quote is open until an invoice or an order is made from it. */
+async function openQuotes(
+  fyo: Fyo,
+  taxes: readonly string[]
+): Promise<VatCutStatus['quotes']> {
+  const used = new Set(
+    (
+      await Promise.all(
+        [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesOrder].map(
+          (schemaName) => fyo.db.getAllRaw(schemaName, { fields: ['quote'] })
+        )
+      )
+    )
+      .flat()
+      .map((r) => String((r as Row).quote ?? ''))
+  );
+  return (
+    await linesOnTaxes(
+      fyo,
+      taxes,
+      ModelNameEnum.SalesQuote,
+      ModelNameEnum.SalesQuoteItem,
+      (r) => !Number(r.cancelled) && !used.has(String(r.name)),
+      ['party', 'cancelled']
+    )
+  ).map((q) => ({
+    name: q.name,
+    party: String(q.row.party ?? ''),
+    lines: q.lines,
+  }));
+}
+
+const isNotDeclared = (tax: unknown) =>
+  (VN_VAT_NOT_DECLARED_TEMPLATES as readonly unknown[]).includes(tax);
+
+/** Issue 462: what is on "no VAT declared"; null when there is nothing. */
+async function notDeclaredStatus(
+  fyo: Fyo,
+  today: string,
+  spans: VatCutSpan[],
+  on: Pick<NotDeclared, 'items' | 'itemGroups' | 'recurring'>
+): Promise<NotDeclared | null> {
+  const { through, basis } = VN_FUEL_VAT_RELIEF;
+  const taxes = VN_VAT_NOT_DECLARED_TEMPLATES;
+  const drafts: NotDeclared['drafts'] = [];
+  for (const [schemaName, itemSchema] of INVOICES)
+    for (const d of await linesOnTaxes(
+      fyo,
+      taxes,
+      schemaName,
+      itemSchema,
+      // A credit or debit note takes the tax of its invoice.
+      (r) =>
+        !Number(r.submitted) &&
+        !Number(r.cancelled) &&
+        !r.returnAgainst &&
+        (storedCalendarDate(r.date as string) ?? '') > through,
+      ['submitted', 'cancelled', 'returnAgainst', 'date']
+    ))
+      drafts.push({
+        schemaName,
+        name: d.name,
+        date: storedCalendarDate(d.row.date as string) ?? '',
+        lines: d.lines,
+      });
+  const lists = {
+    ...on,
+    orders: await openOrders(fyo, taxes),
+    quotes: await openQuotes(fyo, taxes),
+    drafts,
+  };
+  const counts = {
+    items: lists.items.length,
+    itemGroups: lists.itemGroups.length,
+    recurring: lists.recurring.length,
+    orders: lists.orders.length,
+    quotes: lists.quotes.length,
+    drafts: lists.drafts.length,
+  };
+  if (!Object.values(counts).some((n) => n > 0)) return null;
+  const ended = today > through;
+  const day = ended ? today : addDays(through, 1);
+  const { vat, unknown } = await taxOnRevenueOn(fyo, day);
+  return {
+    through,
+    basis,
+    ended,
+    onRevenue: vat === true,
+    vatUnknown:
+      vat !== null
+        ? null
+        : unknown.includes('microTaxGroup')
+        ? 'microTaxGroup'
+        : 'vatMethod',
+    lowerRate: vatCutDay(spans, day).inForce,
+    counts,
+    ...lists,
+  };
 }
 
 /** Null for a company outside Vietnam. */
@@ -175,74 +339,34 @@ export async function vatCutStatus(
 
   const recurring: VatCutStatus['recurring'] = [];
   const ownRecurring: VatCutStatus['recurring'] = [];
+  const undeclaredRecurring: VatCutStatus['recurring'] = [];
   for (const name of await listTemplates(fyo)) {
     const t = await loadTemplate(fyo, name);
     if (!t || t.disabled) continue;
     const next = nextDue(t);
     if (!next) continue;
-    const linesOn = (at8: (tax: unknown) => boolean) =>
+    const linesOn = (has: (tax: unknown) => boolean) =>
       ((t.body.items ?? []) as Row[]).flatMap((l, i) =>
-        at8(l?.tax) ? [i + 1] : []
+        has(l?.tax) ? [i + 1] : []
       );
     const its = { name, documentType: t.documentType, nextDue: next };
     const lines = linesOn(isVatCutTemplate);
     if (lines.length) recurring.push({ ...its, lines });
     const own = linesOn((tax) => ownNames.has(String(tax)));
     if (own.length) ownRecurring.push({ ...its, lines: own });
+    const undeclared = linesOn(isNotDeclared);
+    if (undeclared.length)
+      undeclaredRecurring.push({ ...its, lines: undeclared });
   }
 
-  const orders: VatCutStatus['orders'] = [];
-  for (const [schemaName, itemSchema] of [
-    [ModelNameEnum.SalesOrder, ModelNameEnum.SalesOrderItem],
-    [ModelNameEnum.PurchaseOrder, ModelNameEnum.PurchaseOrderItem],
-  ])
-    for (const o of await linesAt8(
-      fyo,
-      schemaName,
-      itemSchema,
-      (r) => r.status === 'draft' || r.status === 'confirmed',
-      ['party', 'status']
-    ))
-      orders.push({
-        schemaName,
-        name: o.name,
-        party: String(o.row.party ?? ''),
-        lines: o.lines,
-      });
-
-  // A quote is open until an invoice or an order is made from it.
-  const used = new Set(
-    (
-      await Promise.all(
-        [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesOrder].map(
-          (schemaName) => fyo.db.getAllRaw(schemaName, { fields: ['quote'] })
-        )
-      )
-    )
-      .flat()
-      .map((r) => String((r as Row).quote ?? ''))
-  );
-  const quotes = (
-    await linesAt8(
-      fyo,
-      ModelNameEnum.SalesQuote,
-      ModelNameEnum.SalesQuoteItem,
-      (r) => !Number(r.cancelled) && !used.has(String(r.name)),
-      ['party', 'cancelled']
-    )
-  ).map((q) => ({
-    name: q.name,
-    party: String(q.row.party ?? ''),
-    lines: q.lines,
-  }));
+  const orders = await openOrders(fyo, VN_VAT_CUT_TEMPLATES);
+  const quotes = await openQuotes(fyo, VN_VAT_CUT_TEMPLATES);
 
   const drafts: VatCutStatus['drafts'] = [];
-  for (const [schemaName, itemSchema] of [
-    [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesInvoiceItem],
-    [ModelNameEnum.PurchaseInvoice, ModelNameEnum.PurchaseInvoiceItem],
-  ])
-    for (const d of await linesAt8(
+  for (const [schemaName, itemSchema] of INVOICES)
+    for (const d of await linesOnTaxes(
       fyo,
+      VN_VAT_CUT_TEMPLATES,
       schemaName,
       itemSchema,
       (r) => !Number(r.submitted) && !Number(r.cancelled),
@@ -286,6 +410,11 @@ export async function vatCutStatus(
           recurring: ownRecurring,
         }
       : null,
+    notDeclared: await notDeclaredStatus(fyo, today, spans, {
+      items: taxed.filter((i) => isNotDeclared(i.tax)),
+      itemGroups: groups.filter((g) => isNotDeclared(g.tax)),
+      recurring: undeclaredRecurring,
+    }),
     counts: {
       items: items.length,
       itemGroups: itemGroups.length,
@@ -365,11 +494,75 @@ function whatToDo(v: VatCutStatus): string {
   } needs both deliveredOn and that line's tax as VAT-8-OUT, since the item now gives another rate. ${periods} An order or a quote needs no change: give lineTaxes when you make its invoice. ${extended}${own}${since}`;
 }
 
+/** Issue 462: what the agent does about goods on "no VAT declared". */
+function whatAboutFuel(n: NotDeclared): string {
+  const { through, basis, ended, onRevenue, vatUnknown, lowerRate } = n;
+  const from = addDays(through, 1);
+  const what = `No VAT is declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to ${through} (${basis}); from ${from} they carry 10% again, unless a new text says otherwise. Look for a new resolution before you change anything.`;
+  const ask = `These lists name what is on VAT-KKKNT-OUT or VAT-KKKNT-IN. Pacioli can't tell which of it is fuel, and other goods are rightly not declared: ask the Human which of these are fuel, and leave the rest as it is. A fuel item with no tax at all, or on another tax without VAT, isn't in these lists: ask about those too.`;
+  const bills = `A supplier's bill for fuel dated from ${from} is entered with the rate and the VAT printed on it.`;
+  if (onRevenue)
+    return `${what} ${ask} This company pays VAT as a share of its revenue, so it adds none to its sales: don't set what it sells to 10%. ${bills} Did they sell fuel themselves between ${VN_FUEL_VAT_RELIEF.from} and ${through}? The texts don't clearly say whether that revenue counts for this VAT. Pacioli counts it: ask the accountant before the return for that time is filed.`;
+  const rate = lowerRate
+    ? ' The owner recorded an extension of the 8% rate that applies then: ask the accountant whether it covers fuel before you use 10%.'
+    : '';
+  const first = vatUnknown
+    ? " Nobody has said yet how this company pays VAT (its VAT method, or a micro-enterprise's tax group). Ask the Human before you change any tax; the owner says it in Settings. When it pays VAT as a share of its revenue, it adds none to its sales: then don't set what it sells to 10%, and what follows isn't for it."
+    : '';
+  return `${what}${first}${rate} ${ask} First draft the recurring invoices that are due by ${through}: they keep VAT-KKKNT-OUT. Then, for what is fuel, ${
+    ended ? 'now' : `from ${from}, not before`
+  }: set the item's tax to VAT-10-OUT, or VAT-10-IN when it is only bought (update_item tax), and give that tax on the lines you draft. An item's price is before VAT, also at the till: ask the Human whether it is to stay the price before VAT or to become the price with it. Change the tax and the price in the recurring documents too: they have their own. A draft dated from ${from} keeps its old tax until you change it. Orders and quotes need no change: give lineTaxes when you invoice them for goods delivered from ${from}. Tell the Human which quotes and orders with fuel will cost the customer more than they say. A sale delivered by ${through} and entered later needs VAT-KKKNT-OUT on its line by name; when it was delivered by then and is invoiced after, ask the accountant which day counts. A credit note keeps the tax of its invoice. ${bills}${
+    ended
+      ? ` Fuel sold without VAT since ${from}: change nothing that is posted before the accountant has said how, since the customer may have the invoice.`
+      : ''
+  }`;
+}
+
+/** Whether a posted sale dated after the relief has no VAT declared. */
+async function soldSince(fyo: Fyo): Promise<boolean> {
+  const sales = await linesOnTaxes(
+    fyo,
+    ['VAT-KKKNT-OUT'],
+    ModelNameEnum.SalesInvoice,
+    ModelNameEnum.SalesInvoiceItem,
+    (r) =>
+      !!Number(r.submitted) &&
+      !Number(r.cancelled) &&
+      !r.returnAgainst &&
+      (storedCalendarDate(r.date as string) ?? '') > VN_FUEL_VAT_RELIEF.through,
+    ['submitted', 'cancelled', 'returnAgainst', 'date']
+  );
+  return sales.length > 0;
+}
+
+/** Issue 462: for get_company_context, while a return can still miss it. */
+export async function fuelBrief(fyo: Fyo, v: VatCutStatus) {
+  const n = v.notDeclared;
+  const { askedThrough, toldThrough } = VN_FUEL_VAT_RELIEF;
+  if (!n || v.today > toldThrough) return {};
+  if (v.today > askedThrough && !(await soldSince(fyo))) return {};
+  return {
+    vatNotDeclared: {
+      through: n.through,
+      ended: n.ended,
+      counts: n.counts,
+      items: n.items.slice(0, 5).map((i) => i.name),
+      message: `VAT on fuel ${n.ended ? 'came' : 'comes'} back on ${addDays(
+        n.through,
+        1
+      )}, and this company has goods or documents with no VAT declared. Ask the Human whether any of them is fuel, and see notDeclared in get_vat_cut_status. If they have said already that none is fuel, don't ask again.`,
+    },
+  };
+}
+
 /** For get_company_context: the end, the counts and the first names. */
 export async function vatCutBrief(fyo: Fyo) {
   const v = await vatCutStatus(fyo);
-  if (!v || !anyAt8(v)) return {};
+  if (!v) return {};
+  const fuel = await fuelBrief(fyo, v);
+  if (!anyAt8(v)) return fuel;
   return {
+    ...fuel,
     vatCut: {
       through: v.through,
       inForce: v.inForce,
@@ -398,7 +591,7 @@ export const getVatCutStatusTool: ReadTool = {
   name: 'get_vat_cut_status',
   kind: 'read',
   description:
-    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count; `ownTemplates` names the company's own sales templates at 8% and the items, item groups and recurring documents on them; it is null when there are none. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
+    "Issue 258, a company in Vietnam: the temporary 8% VAT rate: its last day (31/12/2026, or a later one the owner recorded, with the legal basis), whether it applies today, and what is still on it: items (their own tax, or their group's, and `usual`, the usual rate's template), item groups, recurring documents with the next due date, open orders and quotes with their line numbers, and invoice drafts dated after it ended. `whatToDo` says what to change and when. Only the VAT-8-OUT and VAT-8-IN templates count; `ownTemplates` names the company's own sales templates at 8% and the items, item groups and recurring documents on them; it is null when there are none. `notDeclared` (issue 462; null when there is nothing) names what is on VAT-KKKNT-OUT or -IN, no VAT declared, as fuel was up to its `through`; only the Human knows which of it is fuel, and its own `whatToDo` says what to ask and change. Reads only. A preview: which day decides (delivery or invoice) waits for an accountant. Outside Vietnam: applies false.",
   input,
   async run(ctx, { limit = 100 }: { limit?: number }) {
     const v = await vatCutStatus(ctx.fyo);
@@ -419,6 +612,16 @@ export const getVatCutStatusTool: ReadTool = {
         items: cut(v.ownTemplates.items),
         itemGroups: cut(v.ownTemplates.itemGroups),
         recurring: cut(v.ownTemplates.recurring),
+      },
+      notDeclared: v.notDeclared && {
+        ...v.notDeclared,
+        items: cut(v.notDeclared.items),
+        itemGroups: cut(v.notDeclared.itemGroups),
+        recurring: cut(v.notDeclared.recurring),
+        orders: cut(v.notDeclared.orders),
+        quotes: cut(v.notDeclared.quotes),
+        drafts: cut(v.notDeclared.drafts),
+        whatToDo: whatAboutFuel(v.notDeclared),
       },
       whatToDo: whatToDo(v),
     };
