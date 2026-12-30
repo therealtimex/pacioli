@@ -565,6 +565,7 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   const c = await company();
   await c.item('Dầu diesel', NONE, true);
   await c.item('Dầu nhờn', TEN, true);
+  await c.item('Dầu hỏa', NONE, true);
   const LAST = '2026-12-31';
   const typed = async (items: Any[]) => {
     const d = await c.write('create_draft_sales_invoice', {
@@ -602,9 +603,15 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
     await decideApproval(c.fyo, approval.id, said, TOKEN);
     return c.write('submit_document', docs[0]);
   };
-  const ofOrder = async (so: string, date: string, quantity?: number) => {
+  const ofOrder = async (
+    so: string,
+    date: string,
+    quantity?: number,
+    line = 1
+  ) => {
     const { order } = await c.read('get_order', { order: so });
-    const lines = [{ orderItem: order.progress.lines[0].orderItem, quantity }];
+    const { orderItem } = order.progress.lines[line - 1];
+    const lines = [{ orderItem, quantity }];
     const { draft } = await c.write('draft_shipment_from_order', {
       order: so,
       date,
@@ -636,6 +643,12 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   // Only the first 6 are invoiced in December, and they left then.
   await billed(twice, 6);
   await c.ship(twice, DEC, 6);
+  const both = await c.order([
+    c.line('Dầu diesel', NONE, 2),
+    c.line('Dầu hỏa', NONE, 2),
+  ]);
+  const late = await c.order([c.line('Dầu diesel', NONE, 4)]);
+  const [ofBoth, ofLate] = [await billed(both), await billed(late)];
   const five = c.line('Dầu diesel', NONE, 5);
   const own = await typed([c.line('Dầu nhờn', TEN, 2), five]);
   const parts = await typed([five]);
@@ -672,6 +685,25 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   t.notOk(
     (await posts([await ofOrder(twice, '2027-01-05')])).fuelInvoicedBefore,
     'the units that December’s invoice doesn’t have'
+  );
+  for (const [line, date] of [
+    [1, '2027-01-04'],
+    [2, '2027-01-05'],
+  ] as const)
+    t.deepEqual(
+      (await posts([await ofOrder(both, date, 2, line)])).fuelInvoicedBefore
+        ?.invoices,
+      [{ name: ofBoth, lines: [line] }],
+      `only what this shipment delivers: line ${line}`
+    );
+  t.deepEqual(
+    (await posts([await ofOrder(late, '2027-01-05', 3)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofLate, lines: [1] }]
+  );
+  t.notOk(
+    (await posts([await ofOrder(late, DEC, 1)])).fuelInvoicedBefore,
+    'December’s part, entered after January’s: it left in time'
   );
   const out = await posts([await ofOrder(batch, '2027-01-05')], true);
   t.deepEqual(
