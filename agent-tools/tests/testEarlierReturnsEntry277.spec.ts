@@ -175,7 +175,7 @@ test('setup: a profit of 60 million, and nothing entered', async (t) => {
   );
   t.ok(codes(before).includes('CIT_EARLIER_LOSSES'), 'the books show a loss');
   t.ok(before.notFilled.some((n: Any) => n.id === 'C3'));
-  t.ok(before.appendices.some((a: string) => a.startsWith('03-2/')));
+  t.ok(before.appendices.some((a: Any) => a.form.startsWith('03-2/')));
 });
 
 test('only the owner enters it', async (t) => {
@@ -227,7 +227,7 @@ test('entered: C3a, C4, the tax and the lines of 03-2', async (t) => {
   );
   t.notOk(codes(r).includes('CIT_EARLIER_LOSSES'), 'no longer "none of it"');
   t.notOk(r.notFilled.some((n: Any) => n.id === 'C3'));
-  t.notOk(r.appendices.some((a: string) => a.startsWith('03-2/')));
+  t.notOk(r.appendices.some((a: Any) => a.form.startsWith('03-2/')));
   t.deepEqual(
     r.indicators.filter(
       (i: Any) => !/^(C3a?|C4|C6|C7|C9|C17|E1?|H1?|I1?)$/.test(i.id)

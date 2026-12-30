@@ -993,7 +993,7 @@ export const getCitReturnTool: ReadTool = {
         })
       ),
       appendices: CIT_RETURN_APPENDICES.filter(
-        (a) => !(isC3Filled && a.startsWith('03-2/'))
+        (a) => !(isC3Filled && a.form.startsWith('03-2/'))
       ),
       provisional: {
         share: quarters.yearTotals.requiredShare,
