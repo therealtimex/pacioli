@@ -10,6 +10,8 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { serializeInvoice } from '../helpers';
 import { itemTaxNow } from '../itemTaxNow';
+import { asBefore } from './linesShop384';
+import { shop } from './tillPrices325';
 import { closeAll, group, make, TOKEN } from './vatCompany287';
 import type { Any, Company } from './vatCompany287';
 
@@ -209,12 +211,34 @@ test('update_item names what is still without the tax', async (t) => {
     'an approved one too; not the posted one, nor another item’s'
   );
   t.ok(left.message.includes(`${sale}, ${bill}. `), left.message);
+  t.ok(
+    left.message.endsWith(
+      "For a sale: was the tax forgotten? For a bill: does the supplier's invoice show tax?"
+    ),
+    'a question for each kind'
+  );
   t.equal(left.notRead, undefined, 'all were read');
   t.equal(
     (await tax(c, name, TEN)).draftsWithoutTax,
     undefined,
     'nothing changed: said already'
   );
+  t.end();
+});
+
+test('approved by a version that knew no such rule, then taxed', async (t) => {
+  const c = await make(null);
+  const name = await item(c);
+  const its = { schemaName: SI, name: '' };
+  await asBefore(async () => {
+    its.name = await draft(c, SI, [name]);
+    const { approval } = await c.write('request_approval', its);
+    await decideApproval(c.fyo, approval.id, YES, TOKEN);
+  });
+  await tax(c, name, TEN);
+  const posted = await c.write('submit_document', its);
+  t.equal(posted.grandTotal, '20000.00', 'posts as it was approved');
+  t.equal(posted.postedWithoutTax?.lines.length, 1, 'and says so');
   t.end();
 });
 
@@ -253,6 +277,48 @@ test('a batch', async (t) => {
     [...names].sort(),
     'and the posting'
   );
+  t.end();
+});
+
+const atTill = shop(__filename);
+test('a sale paid at the till, whose item gets a tax before the close', async (t) => {
+  await atTill.setup();
+  const name = await atTill.item();
+  const session = await atTill.open();
+  const paid = await atTill.sell(session, [[name, 1]]);
+  const changed = await atTill.write('update_item', { name, tax: TEN });
+  t.equal(changed.draftsWithoutTax, undefined, 'nobody can change it');
+  const next = await atTill.sell(session, [[name, 1]]);
+
+  const batch = await atTill.close(session);
+  for (const isDecided of [false, true]) {
+    if (isDecided) await atTill.decide(batch);
+    const [note, ...more] = (await atTill.batchOf(batch)).itemTaxesNow;
+    t.deepEqual([note.name, more.length], [paid, 0], 'the first one only');
+    for (const [lang, says, never] of [
+      ['en', 'no tax can be added to it now', /approve this|your agent|on top/],
+      ['vi', 'không thể thêm thuế nữa', /đừng duyệt|agent|trả thêm/],
+      ['pl', 'podatku nie można już dodać', /nie zatwierdzaj|agent|dodatkowo/],
+    ] as [string, string, RegExp][]) {
+      t.ok(note.question[lang].includes(says), `${lang}: ${says}`);
+      t.notOk(never.test(note.question[lang]), 'no advice nobody can follow');
+    }
+  }
+  const posted = await atTill.post(batch);
+  const said = posted.postedWithoutTax.map((x: Any) => [x.name, x.message]);
+  t.equal(said.length, 1, 'the posting names it');
+  t.equal(said[0][0], paid);
+  t.ok(said[0][1].includes('It was sold and paid at the till.'), said[0][1]);
+  const booked = [await atTill.booked(paid), await atTill.booked(next)];
+  t.deepEqual(
+    booked.map((x) => [x.total, x.posted]),
+    [
+      [100000, true],
+      [110000, true],
+    ],
+    'as it was paid; the next sale has the tax'
+  );
+  await atTill.cleanup();
   t.end();
 });
 

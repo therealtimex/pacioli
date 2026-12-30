@@ -51,6 +51,14 @@ const BILL: ItemTaxNow = {
     pl: 'Sprawdź fakturę dostawcy. Czy jest na niej podatek w tych wierszach? Wtedy nie zatwierdzaj: poproś agenta, żeby wpisał go tak, jak na fakturze. Jeśli go nie ma, tak jest poprawnie.',
   },
 };
+const TILL: ItemTaxNow = {
+  ...lines('Service', 'VAT-10-OUT', 1),
+  question: {
+    en: 'This was sold and paid at the till, so no tax can be added to it now. Declining it doesn’t change that. If tax was due on it, ask your accountant what to do. The next sale has the item’s tax.',
+    vi: 'Đơn này đã bán và thu tiền tại quầy, nên giờ không thể thêm thuế nữa. Từ chối duyệt cũng không thay đổi được điều đó. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Lần bán sau sẽ có thuế của mặt hàng.',
+    pl: 'To sprzedano i opłacono przy kasie, więc podatku nie można już dodać. Odmowa tego nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Następna sprzedaż będzie miała podatek tej pozycji.',
+  },
+};
 const shown = (notes: ItemTaxNow[], lang?: 'vi' | 'pl') => (): VNodeChild =>
   as({ ...SIGNED_IN.vnOwner, lang }, () => h(ItemTaxNowNotice, { notes }));
 
@@ -71,6 +79,14 @@ export default defineEntry({
       render: shown([
         { ...SALE, schemaName: 'SalesInvoice', name: 'SINV-1021' },
         { ...BILL, schemaName: 'PurchaseInvoice', name: 'PINV-1008' },
+      ]),
+    },
+    {
+      id: 'till',
+      kind: 'other',
+      label: 'A sale paid at the till, at the closing',
+      render: shown([
+        { ...TILL, schemaName: 'SalesInvoice', name: 'SINV-1030' },
       ]),
     },
     {

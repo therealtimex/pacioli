@@ -93,7 +93,15 @@ function factOf(lines: Line[], isBill: boolean): Words {
   };
 }
 
+/** The customer has paid and gone, and the agent can't change such a sale. */
+const AT_TILL: Words = {
+  en: 'This was sold and paid at the till, so no tax can be added to it now. Declining it doesn’t change that. If tax was due on it, ask your accountant what to do. The next sale has the item’s tax.',
+  vi: 'Đơn này đã bán và thu tiền tại quầy, nên giờ không thể thêm thuế nữa. Từ chối duyệt cũng không thay đổi được điều đó. Nếu lần bán này phải tính thuế, hãy hỏi kế toán cần làm gì. Lần bán sau sẽ có thuế của mặt hàng.',
+  pl: 'To sprzedano i opłacono przy kasie, więc podatku nie można już dodać. Odmowa tego nie zmieni. Jeśli od tej sprzedaży należał się podatek, zapytaj księgowego, co zrobić. Następna sprzedaż będzie miała podatek tej pozycji.',
+};
+
 function questionOf(doc: Doc, many: boolean, isApproved: boolean): Words {
+  if (doc.tillSession) return AT_TILL;
   // Approved: the owner doesn't post it, the agent does.
   const then = (add: Words, again: Words): Words =>
     isApproved
@@ -204,16 +212,17 @@ export async function postedWithoutTax(doc: Doc): Promise<{
   const lines = await linesOf(doc).catch((): Line[] => []);
   if (!lines.length) return {};
   const isSale = doc.schemaName === ModelNameEnum.SalesInvoice;
+  const ask = doc.tillSession
+    ? 'It was sold and paid at the till. Tell the Human, and that their accountant says what to do if tax was due on it. Change nothing before they answer.'
+    : isSale
+    ? 'Tell the Human, and ask whether the tax was forgotten. Change nothing before they answer. If it was forgotten, ask how to correct it: an invoice that the customer has already must be corrected itself.'
+    : "Tell the Human, and ask them to look at the supplier's invoice. Change nothing before they answer. If it shows tax there, ask how to correct the bill.";
   return {
     postedWithoutTax: {
       lines,
       message: `${String(doc.name)} is posted without tax, as approved. ${
         factOf(lines, !isSale).en
-      } Tell the Human, and ask ${
-        isSale
-          ? 'whether the tax was forgotten. Change nothing before they answer. If it was forgotten, ask how to correct it: an invoice that the customer has already must be corrected itself.'
-          : "them to look at the supplier's invoice. Change nothing before they answer. If it shows tax there, ask how to correct the bill."
-      }`,
+      } ${ask}`,
     },
   };
 }
@@ -224,7 +233,8 @@ const READ = 100;
 /**
  * For the answer that gave an item a tax: the unposted sales and bills, the
  * approved ones too, that keep it without one. Nobody opens an approved
- * request again, and the agent posts it at once (finance-architect).
+ * request again, and the agent posts it at once (finance-architect). Not a
+ * till's sale: it is paid, and nobody can change it. Its closing names it.
  */
 export async function draftsWithoutTax(
   fyo: Fyo,
@@ -241,6 +251,7 @@ export interface DraftsWithoutTax {
 }
 async function unpostedOf(fyo: Fyo, item: string): Promise<DraftsWithoutTax> {
   const found: { schemaName: string; name: string }[] = [];
+  const { SalesInvoice } = ModelNameEnum;
   for (const schemaName of [
     ModelNameEnum.SalesInvoice,
     ModelNameEnum.PurchaseInvoice,
@@ -252,12 +263,15 @@ async function unpostedOf(fyo: Fyo, item: string): Promise<DraftsWithoutTax> {
     const parents = await inParts(
       fyo,
       schemaName,
-      ['name', 'submitted', 'cancelled'],
+      [
+        ...['name', 'submitted', 'cancelled'],
+        ...(schemaName === SalesInvoice ? ['tillSession'] : []),
+      ],
       'name',
       rows.flatMap((r) => (r.tax ? [] : [String(r.parent)]))
     );
     for (const p of parents)
-      if (!Number(p.submitted) && !Number(p.cancelled))
+      if (!Number(p.submitted) && !Number(p.cancelled) && !p.tillSession)
         found.push({ schemaName, name: String(p.name) });
   }
   const documents: DraftsWithoutTax['documents'] = [];
@@ -268,6 +282,12 @@ async function unpostedOf(fyo: Fyo, item: string): Promise<DraftsWithoutTax> {
     if (lines.length) documents.push({ schemaName, name, lines });
   }
   const notRead = Math.max(0, found.length - READ);
+  const has = (isSale: boolean) =>
+    documents.some((d) => (d.schemaName === SalesInvoice) === isSale);
+  const asks = [
+    has(true) ? 'For a sale: was the tax forgotten?' : '',
+    has(false) ? "For a bill: does the supplier's invoice show tax?" : '',
+  ].filter(Boolean);
   return {
     documents,
     ...(notRead ? { notRead } : {}),
@@ -275,6 +295,8 @@ async function unpostedOf(fyo: Fyo, item: string): Promise<DraftsWithoutTax> {
       .map((d) => d.name)
       .join(', ')}${
       notRead ? `, and maybe ${notRead} more that weren't looked at` : ''
-    }. A draft keeps its lines as they were saved. Ask the Human about each before you post it, also one that is approved already: was the tax forgotten?`,
+    }. A draft keeps its lines as they were saved. Ask the Human about each before you post it, also one that is approved already. ${asks.join(
+      ' '
+    )}`,
   };
 }

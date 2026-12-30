@@ -17,7 +17,7 @@ import { day } from './vatGoods287';
  * Runs `fn` as those versions did: formulas run on a posted document too, and a
  * saved line without tax takes the one its item got since.
  */
-async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
+export async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
   const real = Object.getOwnPropertyDescriptor(
     Doc.prototype,
     'isStoredPosted'
