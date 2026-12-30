@@ -19,7 +19,8 @@ async function company(
   method: typeof METHODS[number],
   who: 'household' | 'tt133',
   isTwin: boolean,
-  discountPercent: number
+  discountPercent: number,
+  units: number
 ) {
   const g = await goods(method, who);
   const { fyo, location } = g;
@@ -76,7 +77,7 @@ async function company(
     ...{ invoiceType: PI, note: await note(2, 2), date: '2026-11-13' },
   });
   for (const d of drafts) await (await fyo.doc.getDoc(PR, d.name)).submit();
-  const waits = await note(1, 1);
+  const waits = await note(1, units);
   const check: Any = await g.read('get_period_close_check', {
     ...{ fromDate: '2026-11-01', toDate: '2026-11-30' },
   });
@@ -85,11 +86,15 @@ async function company(
 
 for (const method of METHODS)
   for (const who of ['tt133', 'household'] as const)
-    for (const discount of [0, 5]) {
-      const what = `${method}, ${who}, ${discount} % off the bill`;
+    for (const [discount, units] of [
+      [0, 1],
+      [5, 1],
+      [0, 2],
+    ]) {
+      const what = `${method}, ${who}, ${discount} % off the bill, ${units}`;
       test(`a note waits for goods in a batch: ${what}`, async (t) => {
-        const its = await company(method, who, false, discount);
-        const twin = await company(method, who, true, discount);
+        const its = await company(method, who, false, discount, units);
+        const twin = await company(method, who, true, discount, units);
         const [asked, asTwin] = [its, twin].map(({ check, waits }) => {
           const all = check.waitingNotes?.documents ?? [];
           const its = all.find((n: Any) => n.name === waits);
@@ -106,10 +111,10 @@ for (const method of METHODS)
         const [w] = asTwin ?? [];
         t.ok(Number(w?.since?.most) > 0, 'the twin has an amount');
         t.equal(o?.since?.most, w?.since?.most, 'the amount is the twin’s');
-        // 1 at 120,000 for one that cost 100,000, with its VAT if that is a
+        // Each at 120,000 for one that cost 100,000, with its VAT if that is a
         // cost, and without the discount.
         const vat = who === 'household' ? 1.1 : 1;
-        const most = 120000 - (100000 * vat * (100 - discount)) / 100;
+        const most = units * (120000 - 1000 * vat * (100 - discount));
         t.equal(
           Math.round(Number(o?.since?.most)),
           Math.round(most),
