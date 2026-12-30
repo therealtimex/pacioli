@@ -8,6 +8,7 @@
 import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import { decideApproval } from '../approvals';
+import { invoiceRefusal } from '../invoicePostable';
 import { C, company, RECEIPT, refusal } from './billDiscount253';
 import { Any, closeAll, PI, TOKEN } from './vatCompany287';
 import { day, METHODS, VAT } from './vatGoods287';
@@ -166,6 +167,16 @@ test('a bill of the rest, and the first one is cancelled while it waits', async 
     )
   );
   t.ok(no?.message.includes('this bill is for only a part of'), no?.message);
+  t.deepEqual(
+    (await invoiceRefusal(await c.doc(PI, rest)))?.facts,
+    {
+      why: 'severalPricesPart',
+      receipt: receipt.name,
+      item: a,
+      currency: 'VND',
+    },
+    'what the page words itself'
+  );
   t.equal((await c.doc(PI, rest)).submitted, false, 'not posted');
 });
 

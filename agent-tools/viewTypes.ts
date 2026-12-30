@@ -3258,7 +3258,7 @@ export interface CantPostView {
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
   /**
-   * Issue 354: what a journal entry's `message` says, when the page has its
+   * Issues 354, 253: what an entry's or a bill's `message` says, when the page has its
    * own words for it (`why`); amounts are plain decimals of `currency`.
    */
   facts?: {
@@ -3280,6 +3280,9 @@ export interface CantPostView {
       by: 'closed' | 'bank' | 'other' | 'note';
     };
     moreThan?: number;
+    /** Issue 253: a bill with a discount; its goods receipt, and the goods. */
+    receipt?: string;
+    item?: string;
   };
 }
 

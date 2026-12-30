@@ -43,6 +43,38 @@ const said = async (file: string, props: Record<string, unknown>) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+test('253: a bill’s discount and its goods receipt, in each language', async (t) => {
+  for (const [why, currency] of [
+    ['severalPricesPart', 'VND'],
+    ['severalPricesCurrency', 'USD'],
+  ]) {
+    const item: CantPost = {
+      schemaName: 'PurchaseInvoice',
+      name: 'PINV-1003',
+      message: 'SERVER WORDS',
+      code: 'INVOICE_SOURCE_GONE',
+      facts: { why, receipt: 'PREC-1001', item: 'Trà xanh', currency },
+    };
+    for (const lang of LANGS) {
+      const words = cantPostWhy(item, lang)!;
+      for (const x of ['PREC-1001', 'Trà xanh'])
+        t.ok(words.includes(x), `${lang}, ${why}: ${x}`);
+      t.equal(words.includes('USD'), why === 'severalPricesCurrency');
+      t.notOk(/[{}]|cantPost/.test(words), 'nothing left to fill in');
+      t.ok(
+        words.endsWith(translate(lang, 'cantPost.billWhy.together')),
+        'compare them'
+      );
+    }
+    const page = await said('CantPostNow.vue', {
+      record: { status: 'pending' },
+      items: [item],
+    });
+    t.ok(page.includes(cantPostWhy(item, 'en')!), 'on the page');
+    t.notOk(page.includes('SERVER WORDS'));
+  }
+});
+
 test('354: an entry has its own way out, not an invoice’s', (t) => {
   for (const [status, state] of [
     ['pending', 'pending'],

@@ -15534,6 +15534,13 @@ export default language({
       'it has an exchange gain, and the company has no account for that. Ask your agent to set one in the accounting settings.',
     'cantPost.entryWhy.noLossAccount':
       'it has an exchange loss, and the company has no account for that. Ask your agent to set one in the accounting settings.',
+    // Issue 253 (finance-architect): a supplier's bill with a discount.
+    'cantPost.billWhy.part':
+      'This bill is for only a part of {receipt}, and that goods receipt has {item} at several prices. With a discount, the goods could get a wrong cost when some go back later. Is the supplier’s bill for all of {receipt}? Then bill all of it. If not, and nothing of it has been sold, used, sent back or billed yet, have your agent enter a goods receipt for each price instead, and then the bill with the discount. Otherwise ask your accountant before you enter this bill. Don’t enter the price after the discount instead.',
+    'cantPost.billWhy.currency':
+      'This bill has a discount and is in {currency}, and {receipt} has {item} at several prices. The goods could get a wrong cost when some go back later. If nothing of {receipt} has been sold, used, sent back or billed yet, have your agent enter a goods receipt for each price instead, and a bill for each. Otherwise ask your accountant before you enter this bill. Don’t enter the price after the discount instead.',
+    'cantPost.billWhy.together':
+      'Has the supplier’s one invoice become several bills? Before you approve them, compare them together with that invoice: goods, discount, VAT and total. The VAT can differ by 1 đồng or one cent: that is rounding.',
     'cantPost.entry.pendingSingle':
       'Ask your agent to put it right as the reason says, or reject it. If the entry or its amounts change then, your agent asks you again.',
     'cantPost.entry.pendingBatch':

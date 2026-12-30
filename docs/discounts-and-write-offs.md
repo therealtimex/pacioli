@@ -23,7 +23,7 @@ Two kinds of document have been handled by Pacioli for a while, but until issue 
 ## What the tools don't make yet
 
 - **A discount after tax.** Refused (`DISCOUNT_AFTER_TAX_NOT_HERE`). Such invoices from older files are read, printed and credited (#133), except those that Frappe Books left without tax: from June 2025 it worked out none once "Apply Discount After Tax" was ticked, also without a discount.
-- **A discount on a supplier's bill.** `create_draft_purchase_invoice` has no discount fields, and `update_draft_invoice` on a bill refuses one (`DISCOUNT_SALES_ONLY`).
+- **A discount on a supplier's bill outside Vietnam** (`DISCOUNT_SALES_ONLY`), or on a foreign contractor's bill (`DISCOUNT_CONTRACTOR_BILL`). In Vietnam a bill takes one before tax (issue 253). A bill made from a goods receipt with an item at several prices takes none for only a part of the receipt at first in, first out, nor in another currency (`DISCOUNT_PAST_RECEIPT`).
 - **A write-off on these payments:**
   - a payment drafted as a journal entry (a foreign-currency invoice, a VND account on other books, a foreign contractor's tax voucher): `WRITE_OFF_NOT_HERE`;
   - a payment drafted from a bank line;

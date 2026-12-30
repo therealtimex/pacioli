@@ -34,6 +34,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { DiscountAccountMissingError } from 'models/baseModels/Invoice/discountAccount';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { inOneRead } from 'models/inventory/readOnce';
+import { discountPastReceiptFacts } from 'models/inventory/discountPastReceipt';
 import { invoiceDraftProblem } from 'models/inventory/stockLinkChecks';
 import { ModelNameEnum } from 'models/types';
 import { DRAFTED_BEFORE, draftedBefore } from './draftedBefore';
@@ -42,6 +43,7 @@ import { notPostable } from './outflowsPostable';
 import { deferredLineProblem } from './deferredLine';
 import { prepaidDiscountProblem } from './prepaidLine';
 import { saysWhatToDo, TRANSFER_OF } from './stockLinkView';
+import type { CantPostView } from './viewTypes';
 
 export const RETURN_PAST_INVOICE = 'RETURN_PAST_INVOICE';
 export const INVOICE_SOURCE_GONE = 'INVOICE_SOURCE_GONE';
@@ -54,6 +56,8 @@ export interface InvoiceRefusal {
   fix: string;
   /** DISCOUNT_ACCOUNT_MISSING: the discount, formatted. */
   discount?: string;
+  /** Issue 253: what the page says in its own words. */
+  facts?: CantPostView['facts'];
 }
 
 /** `<schema>/<name>` of the drafts, still drafts, a batch posts before it. */
@@ -123,8 +127,27 @@ async function refusalOf(
         fix: saysWhatToDo(source)
           ? ''
           : 'Discard it (discard_draft), or draft one for what was received or shipped.',
+        ...(await billFacts(doc, source)),
       }
     : null;
+}
+
+/** Issue 253: the same reason as facts, where the page has words for it. */
+async function billFacts(doc: Doc, source: string) {
+  const why = await discountPastReceiptFacts(doc.fyo, doc as Invoice);
+  if (!why?.severalPrices || why.words !== source) return {};
+  const { receipt, items, currency } = why.severalPrices;
+  return {
+    facts: {
+      why:
+        why.severalPrices.why === 'part'
+          ? 'severalPricesPart'
+          : 'severalPricesCurrency',
+      receipt,
+      item: items.join(', '),
+      currency,
+    },
+  };
 }
 
 async function sourceProblem(doc: Doc, earlier?: EarlierDrafts) {

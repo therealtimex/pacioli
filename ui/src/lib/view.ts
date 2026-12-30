@@ -882,6 +882,9 @@ export interface CantPost {
       by: 'closed' | 'bank' | 'other' | 'note';
     };
     moreThan?: number;
+    /** Issue 253: a bill with a discount; its goods receipt, and the goods. */
+    receipt?: string;
+    item?: string;
   };
 }
 export interface PostsToDisabled {
@@ -2582,6 +2585,11 @@ const ENTRY_WHY = [
   'noGainAccount',
   'noLossAccount',
 ];
+/** Issue 253: `why` of a supplier's bill with a discount, and its words. */
+const BILL_WHY: Record<string, string> = {
+  severalPricesPart: 'part',
+  severalPricesCurrency: 'currency',
+};
 /**
  * Issue 354 (Product/UX): why an entry in another currency can't post now, in
  * the reader's language; null for a reason that has only the server's words.
@@ -2590,6 +2598,17 @@ export function cantPostWhy(
   { facts }: Pick<CantPost, 'facts'>,
   lang: Lang
 ): string | null {
+  const bill = facts && BILL_WHY[facts.why];
+  if (bill)
+    return [bill, 'together']
+      .map((key) =>
+        translate(lang, `cantPost.billWhy.${key}`, {
+          receipt: facts.receipt ?? '',
+          item: facts.item ?? '',
+          currency: facts.currency ?? '',
+        })
+      )
+      .join(' ');
   if (!facts || !ENTRY_WHY.includes(facts.why)) return null;
   if (facts.why === 'laterEntries') return laterEntriesWhy(facts, lang);
   const { why, account = '', currency = '' } = facts;
