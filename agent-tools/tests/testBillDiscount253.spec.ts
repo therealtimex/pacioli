@@ -164,6 +164,7 @@ for (const [rate, left] of [
       const { name } = await c.write('draft_invoice_from_receipt', {
         receipt: receipt.name,
         date: '2026-12-08',
+        exchangeRate: '25500',
       });
       const d = await c.write('update_draft_invoice', {
         schemaName: PI,
