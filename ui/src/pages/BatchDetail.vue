@@ -171,7 +171,7 @@ import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
-import { goodsBackAbove } from '../lib/goodsBack';
+import { goodsBackAbove, goodsBackAboveText } from '../lib/goodsBack';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
@@ -2402,10 +2402,7 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :text="
                 batch.goodsBacks
                   .filter((n) => n.above)
-                  .map(
-                    (n) =>
-                      `${n.name}: ${n.above![session.lang] ?? n.above!.en}`
-                  )
+                  .map((n) => goodsBackAboveText(n, session.lang))
                   .join(' ')
               "
               target="goods-back-heading"

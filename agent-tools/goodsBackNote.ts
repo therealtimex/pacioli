@@ -45,7 +45,9 @@ import {
   restWords,
 } from './backBeforeBill';
 import type { OnBill } from './backBeforeBill';
+import { goodsBackAsks } from './goodsBackAsks';
 import { otherGoodsBack } from './otherGoodsBack';
+import type { NamedBack } from './otherGoodsBack';
 import { UNSURE, worthAloneNote } from './worthAlone';
 import { dateWords } from './packs/lines';
 import { noDeductionOn } from './vatNotDeducted';
@@ -317,10 +319,13 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     return doc.returnAgainst ? returnNote(doc) : restNote(doc);
   const schemaName = TRANSFER[doc.schemaName];
   if (schemaName && doc.returnAgainst) {
-    const other = await otherGoodsBack(doc);
-    if (!other) return beforeNote(doc);
-    const before = await beforeNote(doc);
-    const { receipt, names, drafts, words, above, since, steps } = other;
+    const { other, billed, both, named } = await goodsBackAsks(doc);
+    const asks = [both, other, billed].flatMap((x) => (x ? [x] : []));
+    const before = await beforeNote(doc, named);
+    if (!asks.length) return before;
+    const { drafts = [], since = [], steps = [] } = other ?? {};
+    const all = [...(before ? [before] : []), ...asks];
+    const names = [...new Set(asks.flatMap((x) => x.names))];
     const filters = { name: ['in', names] };
     const rows = await doc.fyo.db.getAll(schemaName, {
       fields: ['name', 'date'],
@@ -328,7 +333,7 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
     });
     return {
       kind: 'note',
-      source: { schemaName, name: receipt },
+      source: { schemaName, name: asks[0].receipt },
       goods: [],
       returns: rows.map((r) => ({
         name: String(r.name),
@@ -337,8 +342,9 @@ export async function goodsBackNote(doc: Doc): Promise<GoodsBackView | null> {
       ...(drafts.length ? { drafts } : {}),
       ...(since.length ? { since, steps } : {}),
       ...(before ? { bill: before.bill } : {}),
-      words: before ? linesOfWords([before.words!, words]) : words,
-      above,
+      ...(billed ? { billed: billed.names } : {}),
+      words: linesOfWords(all.flatMap((x) => x.words ?? [])),
+      above: joinWords(all.flatMap((x) => x.above ?? [])),
     };
   }
   if (!schemaName || !doc.backReference) return null;
@@ -523,8 +529,11 @@ function withoutBefore(
 }
 
 /** Issue 425: on a debit note, goods that had gone back before its bill. */
-async function beforeNote(doc: Doc): Promise<GoodsBackView | null> {
-  const its = await noteWords(doc);
+async function beforeNote(
+  doc: Doc,
+  named: NamedBack[]
+): Promise<GoodsBackView | null> {
+  const its = await noteWords(doc, named);
   if (!its) return null;
   const words = linesOfWords(its.words);
   return {

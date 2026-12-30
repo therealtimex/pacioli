@@ -33,6 +33,7 @@ import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import OpenAfterReturnsNotice from '../components/OpenAfterReturnsNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import BacksWithoutNoteNotice from '../components/BacksWithoutNoteNotice.vue';
+import MatchedGoodsNotice from '../components/MatchedGoodsNotice.vue';
 import WaitingNotesNotice from '../components/WaitingNotesNotice.vue';
 import RaisedByReturnNotice from '../components/RaisedByReturnNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
@@ -870,6 +871,11 @@ const owner = computed(hasOwnerMenu);
               <BacksWithoutNoteNotice
                 v-if="check.data.value.backsWithoutNote"
                 :list="check.data.value.backsWithoutNote"
+                :currency="check.data.value.currency"
+              />
+              <MatchedGoodsNotice
+                v-if="check.data.value.matchedAtOtherPrice"
+                :list="check.data.value.matchedAtOtherPrice"
                 :currency="check.data.value.currency"
               />
               <RaisedByReturnNotice

@@ -69,7 +69,8 @@ import {
 } from '../helpers';
 import { linkedSchedulesNote } from '../linkedSchedules';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
-import { otherGoodsBack } from '../otherGoodsBack';
+import { goodsBackAsks } from '../goodsBackAsks';
+import type { GoodsBackAsks } from '../goodsBackAsks';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { AGENT_TOOL_CALL } from '../store';
@@ -659,8 +660,7 @@ function coreChanged(problems: string[], tail: string) {
 }
 
 /** Issue 379: goods at another price, without a bill, went back before it. */
-async function warningsOf(note: Doc) {
-  const other = await otherGoodsBack(note);
+function warningsOf({ other }: GoodsBackAsks) {
   if (!other) return [];
   const { drafts } = other;
   const names = other.names.filter((x) => !drafts.includes(x)).join(', ');
@@ -688,8 +688,31 @@ async function warningsOf(note: Doc) {
   ];
 }
 
+/** Issue 452: goods at another price, that a bill was for, went back before it. */
+function billedWarningsOf({ billed, both }: GoodsBackAsks) {
+  if (both)
+    return [
+      {
+        code: 'OTHER_GOODS_BACK_BILLED' as const,
+        returns: both.names,
+        message: `Tell the Human: ${both.words.en}\nFor you: cancel nothing, and don't ask for this debit note's approval, before the Human has the accountant's answer.`,
+      },
+    ];
+  if (!billed) return [];
+  const names = billed.names.join(', ');
+  const message = `Ask the Human: ${billed.words.en}\nFor you: ask about each goods return apart, and never answer with the steps of OTHER_GOODS_BACK: here nothing has to be cancelled. Wait for the answer before you discard or enter anything. If they say the same goods: they can approve this one, and there is nothing more to enter; Month end asks once more, and the answer is the same. If they say other goods, a debit note for the goods of ${names} is missing, for the supplier's credit note about them. Has the supplier sent that one: discard this draft, enter it for the bill's line at the price those goods went back at (create_draft_credit_note), draft no goods return for it, and then draft this one again. Hasn't the supplier sent it: don't enter a goods return for this debit note until it is in, neither with draft_stock_return_for_note nor with draft_stock_return: the stock's value would be wrong. After it, draft one goods return, from this debit note. To cancel ${names} and draft it again from this debit note is the Human's choice, through its own approval.`;
+  return [
+    {
+      code: 'OTHER_GOODS_BACK_BILLED' as const,
+      returns: billed.names,
+      message,
+    },
+  ];
+}
+
 async function describeNote(fyo: Fyo, saved: Doc, completes: boolean) {
-  const warnings = await warningsOf(saved);
+  const asks = await goodsBackAsks(saved);
+  const warnings = [...warningsOf(asks), ...billedWarningsOf(asks)];
   // Issue 319: a linked entry's schedule goes on: best stopped before this.
   const returnedMonths = await linkedSchedulesNote(saved);
   // Issue 133: a percentage after tax beside the lines' own discounts is of

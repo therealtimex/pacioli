@@ -6,6 +6,12 @@
  */
 import type { GoodsBack } from './view';
 
+/** That sentence in a batch: with the document's name, once. */
+export const goodsBackAboveText = (n: GoodsBack, lang: 'en' | 'vi' | 'pl') => {
+  const text = n.above?.[lang] ?? n.above?.en ?? '';
+  return !n.name || text.includes(n.name) ? text : `${n.name}: ${text}`;
+};
+
 export const goodsBackAbove = (...notes: GoodsBack[]): string =>
   notes.some((n) => n.kind === 'bill')
     ? 'goodsBack.above'

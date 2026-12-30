@@ -43,6 +43,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import { openAfterNote } from './billedAgain';
+import { onReceipt } from './waitingNotes';
 import {
   goodsBackOf,
   goodsKey,
@@ -306,6 +307,7 @@ export async function draftStockReturnForInvoiceReturn(
   }
   // Issue 364: goods that had gone before their bill don't go back again.
   const gone = await goneBeforeBill(fyo, input.invoiceType, invoice);
+  let wayOn: string | null = null;
   for (const [k, w] of gone ? wanted : []) {
     const key = goodsKey(w);
     const g = gone!.get(key);
@@ -314,6 +316,7 @@ export async function draftStockReturnForInvoiceReturn(
     g.open = q(g.open - goes);
     if (goes === w.quantity) continue;
     const less = q(w.quantity - goes);
+    wayOn ??= sales ? '' : await otherNoteFirst(fyo, input.creditNote, invoice);
     notReturned.push({
       item: w.item,
       batch: w.batch || null,
@@ -322,7 +325,7 @@ export async function draftStockReturnForInvoiceReturn(
         w.batch ? ` (batch ${w.batch})` : ''
       } went back already, before they were billed (${g.names.join(
         ', '
-      )}), so they don't go back again for ${input.creditNote}`,
+      )}), so they don't go back again for ${input.creditNote}${wayOn}`,
     });
     w.quantity = goes;
     if (!goes) wanted.delete(k);
@@ -752,4 +755,20 @@ async function goneBeforeBill(
     });
   }
   return out;
+}
+
+/**
+ * Issue 452: the note counts as that of goods at another price, which went back
+ * before it. What to do first if it is for other goods.
+ */
+async function otherNoteFirst(fyo: Fyo, note: string, invoice: string) {
+  const { PurchaseInvoice } = ModelNameEnum;
+  const receipt = str(
+    await fyo.getValue(PurchaseInvoice, invoice, 'backReference')
+  );
+  const on = receipt ? await onReceipt(fyo, receipt) : null;
+  const its = (on?.pairs ?? []).filter((x) => x.note === note);
+  if (!its.length) return '';
+  const names = [...new Set(its.map((x) => x.back))].join(', ');
+  return `. If ${note} is for other goods than ${names}, the debit note for the goods of ${names} is missing: enter that one first, then draft this goods return again`;
 }

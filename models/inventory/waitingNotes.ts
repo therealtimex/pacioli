@@ -94,6 +94,36 @@ export interface BackWithoutNote {
   ifOn?: { item: string; bill: string }[];
 }
 
+/**
+ * Issue 452: goods that went back at one price, and a debit note at another
+ * that counts as theirs: right if they are the same goods. Read by what the
+ * documents moved, so one that moved nothing isn't here.
+ */
+export interface MatchedPair {
+  note: string;
+  back: string;
+  receipt: string;
+  party: string;
+  /** The later day of the two: when it came about. */
+  date: string;
+  backDate: string;
+  item: string;
+  units: number;
+  /** What the goods went back at, and what the note is for. */
+  rate: number;
+  price: number;
+  /**
+   * On the goods, in stock or gone since; below nothing: taken off them. Not
+   * where goods at several other prices had gone back: it can't be told.
+   */
+  amount?: Money;
+  /**
+   * A debit note for goods at `rate` that came after it and waits: one goods
+   * return is left then. The stock is right after it, whichever went first.
+   */
+  other?: string;
+}
+
 export interface Waiting {
   notes: WaitingNote[];
   backs: BackWithoutNote[];
@@ -103,6 +133,7 @@ export interface Waiting {
    * A bill for as many as came has them. Those that aren't on it are nowhere.
    */
   before: Map<string, number>;
+  pairs?: MatchedPair[];
 }
 
 type Row = Record<string, string | number | null>;
@@ -130,6 +161,18 @@ interface Open {
   isAsked?: true;
 }
 type Free = Back & { key: string };
+/** Units of a goods return that a debit note at another price settled. */
+interface Pair {
+  note: Paper;
+  back: Paper;
+  noteKey: string;
+  backKey: string;
+  units: number;
+  /** What it put on other goods, or took off them, in all. */
+  value: number;
+  /** What came last of them, so when it came about. */
+  by: Paper;
+}
 interface State {
   /** Came in, with no bill for them. */
   open: Map<string, number>;
@@ -138,6 +181,13 @@ interface State {
   done: Open[];
   /** Went back with no bill for them, and no note is for them. */
   free: Free[];
+  pairs: Pair[];
+  /**
+   * Goods of which some had gone back at several other prices when a note came,
+   * or the other way round: what each pair put on them can't be told then, nor
+   * for as long as the receipt is read: no later document says it afterwards.
+   */
+  mixed: Set<string>;
 }
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -146,6 +196,9 @@ const total = (list: { units: number }[]) =>
   near(list.reduce((a, x) => a + x.units, 0));
 const goodsOf = (r: Row) => `${String(r.item)}\u0000${String(r.batch ?? '')}`;
 const isOf = (goods: string, key: string) => key.startsWith(`${goods}\u0000`);
+/** The price that ends the key of goods told apart by it. */
+const priceOf = (key: string) =>
+  Number(key.slice(key.lastIndexOf('\u0000') + 1));
 const dayOf = (r: Row) => storedCalendarDate(r.date as string) ?? '';
 const unitsOf = (r: Row) => Math.abs(Number(r.quantity ?? 0));
 
@@ -272,6 +325,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
   for (const b of backs)
     atBill(String(b.returnAgainst), sent.get(b.name) ?? []);
   const moved = await movedBy(fyo, PurchaseInvoice, named(papers, 'name'));
+  const movedBack = await movedBy(fyo, PurchaseReceipt, named(backs, 'name'));
   const billsOn = billsOf(bills);
   const notesOn = rowsBy(notes, 'returnAgainst');
   const backsOn = rowsBy(backs, 'returnAgainst');
@@ -298,6 +352,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
         (e) => (e.kind === 'back' ? sent : invoiced).get(e.paper.name) ?? [],
         values,
         moved,
+        movedBack,
         partOf,
         least
       );
@@ -360,7 +415,50 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
   }
 }
 
+type Then = Pick<State, 'notes' | 'pairs' | 'mixed'>;
+/** What stands, apart for those whose own debit note has come since. */
+function pairsIn(fyo: Fyo, then: Then, least: number): MatchedPair[] {
+  const waits = then.notes.map(({ paper, key, units }) => ({
+    ...{ paper, key, units },
+  }));
+  return then.pairs.flatMap((x) => {
+    const parts: { units: number; other?: string }[] = [];
+    let left = x.units;
+    for (const n of waits) {
+      const units = n.key === x.backKey ? Math.min(left, n.units) : 0;
+      if (!(units > 0)) continue;
+      left = near(left - units);
+      n.units = near(n.units - units);
+      parts.push({ units, other: n.paper.name });
+    }
+    if (left > 0) parts.push({ units: left });
+    const [item] = x.backKey.split('\u0000');
+    const days = [x.note, x.back, x.by].map(dayOf).sort();
+    return parts.flatMap(({ units, other }) => {
+      const value = (x.value * units) / x.units;
+      const isMixed = then.mixed.has(
+        x.backKey.slice(0, x.backKey.lastIndexOf('\u0000'))
+      );
+      if (!isMixed && !(Math.abs(value) > least)) return [];
+      return [
+        {
+          ...{ note: x.note.name, back: x.back.name, item, units },
+          receipt: String(x.back.returnAgainst ?? ''),
+          party: String(x.note.party ?? ''),
+          ...{ date: days[2], backDate: dayOf(x.back) },
+          ...{ rate: priceOf(x.backKey), price: priceOf(x.noteKey) },
+          ...(isMixed
+            ? {}
+            : { amount: fyo.pesa(value.toFixed(decimalsOf(fyo))) }),
+          ...(other ? { other } : {}),
+        },
+      ];
+    });
+  });
+}
+
 export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
+  const pairs: MatchedPair[] = [];
   const out: Waiting = { notes: [], backs: [], before: new Map() };
   const asked: { other: Back; of: Open[] }[] = [];
   const account = receivedNotBilledAccount(fyo);
@@ -370,6 +468,7 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   for (const group of delivered(papers.receipts, papers.bills)) {
     const { its, events, read } = on(group);
     const then = read(toDate);
+    pairs.push(...pairsIn(fyo, then, least));
     // Goods that went back before their bill are asked about whichever way their
     // amount points: a debit note for dearer ones can have been taken for some.
     const isOpen = (o: Open) =>
@@ -452,8 +551,15 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   type Dated = { name: string; date: string };
   const byDay = (a: Dated, b: Dated) =>
     a.date + a.name < b.date + b.name ? -1 : 1;
+  const byNote = (x: MatchedPair, y: MatchedPair) =>
+    x.date + x.note < y.date + y.note ? -1 : 1;
   const { notes, backs, before } = out;
-  return { notes: notes.sort(byDay), backs: backs.sort(byDay), before };
+  return {
+    notes: notes.sort(byDay),
+    backs: backs.sort(byDay),
+    before,
+    ...(pairs.length ? { pairs: pairs.sort(byNote) } : {}),
+  };
 }
 
 /**
@@ -497,9 +603,13 @@ export interface OnReceipt {
   /** Posted debit notes that wait for their goods. */
   notes: { name: string; key: string; units: number }[];
   /** Went back after a bill, with no debit note yet. */
-  backs: { key: string; units: number }[];
+  backs: { name: string; key: string; units: number }[];
   /** Went back with no bill for them. */
   free: (Back & { key: string })[];
+  /** Debit notes that count as those of goods at another price. */
+  pairs: { note: string; back: string }[];
+  /** Goods whose pairs have no amount of their own. */
+  mixed: Set<string>;
   /** Not posted yet: goods returns without a debit note, and debit notes. */
   drafts: { backs: Drafted[]; notes: Drafted[] };
 }
@@ -540,7 +650,8 @@ export async function onReceipt(
       returnAgainst: ['in', named(group, 'name')],
     }),
   });
-  const { notes, backs, free, open, ...its } = of(group).read('9999-12-31');
+  const { notes, backs, free, open, mixed, ...its } =
+    of(group).read('9999-12-31');
   const keyOf: OnReceipt['keyOf'] = (item, batch, rate, units, from) => {
     const row: Row = { item, batch, rate, quantity: units };
     if (from) atBill(from, [row]);
@@ -556,8 +667,14 @@ export async function onReceipt(
         key: o.key,
         units: o.units,
       })),
-    backs,
+    backs: backs.map((o) => ({
+      name: o.paper.name,
+      key: o.key,
+      units: o.units,
+    })),
     free,
+    mixed,
+    pairs: its.pairs.map((x) => ({ note: x.note.name, back: x.back.name })),
     drafts: {
       backs: await drafted(PurchaseReceipt, { returnAgainst: name }),
       notes: bills.length
@@ -668,6 +785,8 @@ function walk(
   values: Map<string, number>,
   /** What each bill or note put on other goods, at another price. */
   moved: Map<string, number>,
+  /** The same of each goods return. */
+  movedBack: Map<string, number>,
   /** Of a note's line: the VAT less the discount of each unit. */
   partOf: Map<string, number>,
   least: number
@@ -701,6 +820,8 @@ function walk(
     backs: [],
     done: [],
     free: [],
+    pairs: [],
+    mixed: new Set(),
   };
   /** The receipt's price for each: the average where prices aren't told. */
   const worth = new Map<string, number>();
@@ -725,7 +846,7 @@ function walk(
   };
 
   /** Of one paper: what its units settled, by what waited. */
-  type Settled = { with: Open; units: number }[];
+  type Settled = { with: Open; units: number; value: number }[];
   let settled = 0;
   /** What the units it matched at another price differ by. */
   let differs = 0;
@@ -754,7 +875,7 @@ function walk(
       }
       if (!o.units) now.done.push(o);
       settled += value;
-      out.push({ with: o, units });
+      out.push({ with: o, units, value });
     }
     return wanted;
   };
@@ -778,6 +899,39 @@ function walk(
         near(left - units) === total(back)
       );
     });
+  const allGone = (key: string, units: number) => {
+    for (const x of now.pairs) {
+      const its = x.backKey === key ? Math.min(units, x.units) : 0;
+      if (!(its > 0)) continue;
+      x.value -= (x.value * its) / x.units;
+      x.units = near(x.units - its);
+      units = near(units - its);
+    }
+  };
+  /**
+   * Issue 452. The goods of an earlier pair's note go back now, or the debit
+   * note for its goods comes: the two that are left are the pair then. At the
+   * same price they are each other's, and nothing is off.
+   */
+  const pairUp = (one: Pair) => {
+    for (const had of [...now.pairs]) {
+      const isBack = had.noteKey === one.backKey;
+      if (!isBack && had.backKey !== one.noteKey) continue;
+      const units = Math.min(had.units, one.units);
+      if (!(units > 0)) continue;
+      const part = (x: Pair) => (x.value * units) / x.units;
+      const value = part(had) + part(one);
+      for (const x of [had, one]) {
+        x.value -= part(x);
+        x.units = near(x.units - units);
+      }
+      const { note, noteKey } = isBack ? one : had;
+      const { back, backKey } = isBack ? had : one;
+      if (noteKey !== backKey)
+        pairUp({ note, noteKey, back, backKey, units, value, by: one.by });
+    }
+    if (one.units > 0) now.pairs.push(one);
+  };
   /**
    * One document. `isOld`: matched as before issue 379, also with goods at
    * another price that no bill was for; a bill: it closes the receipt.
@@ -789,6 +943,7 @@ function walk(
     differs = 0;
     const out: Settled = [];
     const rest: Open[] = [];
+    const made: Pair[] = [];
     /** Of a bill: goods that had gone back, and their value. */
     let gone = 0;
     const closing = kind === 'bill' && isOld ? closedBy(lines) : [];
@@ -847,6 +1002,7 @@ function walk(
       // Its own note, also where a bill could still say otherwise (`maybe`).
       const isFor = (k: string, o?: Open) =>
         kind === 'back' && isIts(k) && o?.paper.name === paper.backReference;
+      const start = out.length;
       left = settle(waiting, isFor, paper, left, out);
       left = settle(waiting, isOwn, paper, left, out);
       const maybe: NonNullable<Open['maybe']> = [];
@@ -867,12 +1023,36 @@ function walk(
       const same = total(notes.filter((o) => isIts(o.key) && o.maybe));
       const none =
         kind === 'back' && !isOld ? Math.min(left, near(never + same)) : 0;
+      const others = new Set(
+        waiting.flatMap((o) => (o.units > 0 && isFree(o.key, o) ? [o.key] : []))
+      );
       const from = out.length;
       left = near(
         none + settle(waiting, isFree, paper, near(left - none), out)
       );
-      for (const x of out.slice(from)) differs += x.units * at(x.with.key);
+      if (others.size > 1) now.mixed.add(goods);
+      for (const x of out.slice(from)) {
+        const value = x.units * at(x.with.key);
+        differs += value;
+        const mine = { paper, key };
+        const its = { paper: x.with.paper, key: x.with.key };
+        const [note, back] = kind === 'note' ? [mine, its] : [its, mine];
+        // With the VAT that the note has on the account, where it has it.
+        const own = x.units * worth.get(x.with.key)!;
+        const more = kind === 'back' && own ? x.value / own : 1;
+        made.push({
+          ...{ note: note.paper, noteKey: note.key },
+          ...{ back: back.paper, backKey: back.key },
+          ...{ units: x.units, by: paper },
+          value: kind === 'note' ? value : -value * more,
+        });
+      }
       left = settle(waiting, isIts, paper, left, out);
+      // Issue 452: with both debit notes and as many goods returns, one of each
+      // has gone in the end, whichever went first.
+      if (kind === 'back')
+        for (const x of out.slice(start))
+          if (x.with.key === key) allGone(key, x.units);
       if (kind === 'note' && isOld)
         for (const f of free) {
           const units = Math.min(f.units, left);
@@ -949,9 +1129,16 @@ function walk(
     const more = out.find((x) => x.with.units > 0);
     if (!rest.length && more) more.with.value -= its;
     // At average cost what a goods return moves has more in it than that.
-    return kind === 'back'
-      ? Math.abs(its - all)
-      : Math.abs((moved.get(paper.name) ?? 0) - differs);
+    const [mine, off] = [moved.get(paper.name) ?? 0, Math.abs(its - all)];
+    const sum = made.reduce((a, x) => a + x.value, 0);
+    // One that an earlier version posted moved nothing.
+    const isMoved = kind === 'back' ? off <= least : Math.abs(mine) > least;
+    if (!isOld && isMoved)
+      for (const x of made) {
+        if (kind === 'note' && sum) x.value *= mine / sum;
+        pairUp(x);
+      }
+    return kind === 'back' ? off : Math.abs(mine - differs);
   };
   const isSeveral = [...byPrice.values()].some(Boolean);
   for (const e of events) {
@@ -964,7 +1151,7 @@ function walk(
     if (add(e, true) < off - least) continue;
     now = its;
   }
-  const { notes, backs, done, free } = now;
+  const { notes, backs, done, free, pairs } = now;
   const waits = (list: Open[]) => list.filter((o) => o.units > 0);
   const keyOf = (item: string, batch: string, rate: number, units: number) => {
     const goods = goodsOf({ item, batch });
@@ -980,6 +1167,8 @@ function walk(
     backs: waits(backs),
     done,
     free: free.filter((f) => f.units > 0),
+    pairs: pairs.filter((x) => x.units > 0),
+    mixed: now.mixed,
   };
 }
 
@@ -1000,6 +1189,8 @@ function copyOf(now: State): State {
     backs: its(now.backs),
     done: its(now.done),
     free: [...free.values()],
+    pairs: now.pairs.map((x) => ({ ...x })),
+    mixed: new Set(now.mixed),
   };
 }
 

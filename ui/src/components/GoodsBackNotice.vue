@@ -85,8 +85,14 @@ const which = (n: GoodsBack, g: GoodsBack['goods'][number]) => {
       :class="{ 'mt-2': i > 0 }"
       data-test="goods-back-row"
     >
-      <p class="whitespace-pre-line break-words">
-        <LinkedText :text="text(n)" :documents="documents(n)" />
+      <!-- Issue 452 (Product/UX): the fact, then each answer apart. -->
+      <p
+        v-for="(part, k) in n.billed ? text(n).split('\n') : [text(n)]"
+        :key="`words-${k}`"
+        class="whitespace-pre-line break-words"
+        :class="{ 'mt-2': k > 0 }"
+      >
+        <LinkedText :text="part" :documents="documents(n)" />
       </p>
       <RepairSteps
         v-if="n.steps?.length"

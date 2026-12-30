@@ -9876,6 +9876,26 @@ export default language({
       'Goods return {back} of {date}, after this period, has these goods: don’t enter them again.',
     'close.waiting.yearEnd':
       'Settle this before the year is closed: count these goods, and ask the supplier if you aren’t sure.',
+    'close.matched.high':
+      '{units} of {item} at {price} went back on {day} and have no debit note. Debit note {note} is for {units2} at {price2}. Are they the same goods? Then this is right. If not, the stock is {amount} too high until the debit note for the first ones is in, and then the goods return for {note2}: ask your supplier for it, and show it to your accountant before the year is closed.',
+    'close.matched.low':
+      '{units} of {item} at {price} went back on {day} and have no debit note. Debit note {note} is for {units2} at {price2}. Are they the same goods? Then this is right. If not, the stock is {amount} too low until the debit note for the first ones is in, and then the goods return for {note2}: ask your supplier for it, and show it to your accountant before the year is closed.',
+    'close.matched.unsure':
+      '{units} of {item} at {price} went back on {day} and have no debit note. Debit note {note} is for {units2} at {price2}. Are they the same goods? Then this is right. If not, the value of the stock isn’t right until the debit note for the first ones is in, and then the goods return for {note2}: ask your supplier for it, and show it to your accountant before the year is closed.',
+    'close.matched.goHigh':
+      '{units} of {item} at {price} went back on {day}. Two debit notes are in: {note} at {price2} and {other} at {price3}. In Pacioli, the goods of one of them haven’t gone back yet. Have they left? Then have your agent draft the goods return from {note2}, with the day on which they left. {after} Are they still with you? Then enter it when they leave. Until it is in, the value of your stock can be {amount} too high.',
+    'close.matched.goLow':
+      '{units} of {item} at {price} went back on {day}. Two debit notes are in: {note} at {price2} and {other} at {price3}. In Pacioli, the goods of one of them haven’t gone back yet. Have they left? Then have your agent draft the goods return from {note2}, with the day on which they left. {after} Are they still with you? Then enter it when they leave. Until it is in, the value of your stock can be {amount} too low.',
+    'close.matched.goUnsure':
+      '{units} of {item} at {price} went back on {day}. Two debit notes are in: {note} at {price2} and {other} at {price3}. In Pacioli, the goods of one of them haven’t gone back yet. Have they left? Then have your agent draft the goods return from {note2}, with the day on which they left. {after} Are they still with you? Then enter it when they leave. Until it is in, the value of your stock may not be right.',
+    'close.matched.after':
+      'The value of your stock is right after that, whichever went first.',
+    'close.matched.afterSold':
+      'After that, the value of your stock and the cost of what you have sold are right together, whichever went first. Up to {amount} can stand on the wrong one of the two until the rest of these goods is sold. If the year ends before that, show it to your accountant.',
+    'close.matched.afterSoldUnsure':
+      'After that, the value of your stock and the cost of what you have sold are right together, whichever went first. A part can stand on the wrong one of the two until the rest of these goods is sold. If the year ends before that, show it to your accountant.',
+    'close.matched.again':
+      'Pacioli asks this only once more, in the last month of your financial year. Until then, note down that you are waiting for that debit note.',
     'close.withoutNote.title':
       'Goods sent back to a supplier with no debit note yet: {count}. It stops nothing here.',
     'close.withoutNote.unpaid':

@@ -82,6 +82,7 @@ import { restsOn } from '../restStays';
 import { openAfterReturns } from 'models/inventory/openAfterReturns';
 import type { OpenAfterReturn } from 'models/inventory/openAfterReturns';
 import { raisedByReturn } from 'models/inventory/raisedByReturn';
+import { valuationMethodOf } from 'models/inventory/valuation';
 import { waitingNotes } from 'models/inventory/waitingNotes';
 import type { WaitingNote } from 'models/inventory/waitingNotes';
 import type { Money } from 'pesa';
@@ -570,6 +571,18 @@ export async function periodCloseCheck(
     });
   }
   const waitingFor = waitingList(waits, true);
+  // Issue 452: asked when such a pair came about, and once more at the end of
+  // that financial year. In between, and in later years, it says nothing.
+  const isFirstIn = valuationMethodOf(fyo) === 'FIFO';
+  const matched = (waiting.pairs ?? []).flatMap((x) => {
+    const isNew = x.date >= args.fromDate;
+    const isLast = args.toDate >= fiscalYear.end && x.date >= fiscalYear.start;
+    // One goods return is left to enter, as long as it is.
+    if (x.other) return [{ ...x, ...(isFirstIn ? { isFirstIn } : {}) }];
+    return isNew || isLast
+      ? [{ ...x, ...(isLast ? {} : { again: true }) }]
+      : [];
+  });
   const withoutNote = waitingList(
     waiting.backs.map(({ open, ...x }) => ({
       ...x,
@@ -724,6 +737,19 @@ export async function periodCloseCheck(
     // round; reminders, absent with none.
     ...(waitingFor ? { waitingNotes: waitingFor } : {}),
     ...(withoutNote ? { backsWithoutNote: withoutNote } : {}),
+    // Issue 452: a debit note that counts as that of goods at another price: a
+    // question, absent with none.
+    ...(matched.length
+      ? {
+          matchedAtOtherPrice: {
+            count: matched.length,
+            documents: matched.slice(0, LIST_LIMIT).map(({ amount, ...x }) => ({
+              ...x,
+              ...(amount ? { amount: moneyToString(amount) } : {}),
+            })),
+          },
+        }
+      : {}),
     // Issue 369: goods returns that an earlier version posted the wrong way
     // round; a reminder, absent with none.
     ...(raised.length

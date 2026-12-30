@@ -10,6 +10,7 @@ import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import {
   BACKS_WITHOUT_NOTE,
+  MATCHED_AT_OTHER_PRICE,
   WAITING_NOTES,
 } from '../gallery/sample/waitingNotes';
 import { setLang } from '../src/lib/session';
@@ -126,5 +127,41 @@ test('379: the same in the other languages', async (t) => {
     }
   }
   setLang('en');
+  t.end();
+});
+
+test('452: a debit note for goods at another price: are they the same?', async (t) => {
+  const list = MATCHED_AT_OTHER_PRICE;
+  const { text, links } = await said('MatchedGoodsNotice', { list });
+  t.deepEqual(
+    [...new Set(links)].sort(),
+    ['PINV-1021', 'PINV-1024', 'PINV-1031', 'PINV-1033'],
+    'the debit notes are links'
+  );
+  t.match(text, /Two debit notes are in: PINV-1031 .* and PINV-1033/, 'both');
+  t.match(text, /Up to 164.000.* can stand on the wrong one/, 'if sold since');
+  t.equal(text.match(/right together/g)?.length, 1, 'for that one alone');
+  const { amount: _, ...unsure } = list.documents[0];
+  const { text: none } = await said('MatchedGoodsNotice', {
+    list: { count: 1, documents: [unsure] },
+  });
+  t.match(none, /isn’t right until/, 'no amount where it can’t be told');
+  t.notOk(/\{|undefined| 0 /.test(none), 'and none is shown');
+  t.match(text, /too high/, 'the first adds to the stock');
+  t.match(text, /too low/, 'the second takes off it');
+  t.notOk(/-30/.test(text), 'without a minus');
+  t.equal(
+    text.match(/asks this only once more/g)?.length,
+    1,
+    'it comes again for the first alone'
+  );
+  for (const lang of ['vi', 'pl', 'en'] as const) {
+    setLang(lang);
+    const { text: its } = await said('MatchedGoodsNotice', { list });
+    t.notOk(
+      /[{}]|undefined|close\.matched/.test(its),
+      `every word filled, ${lang}`
+    );
+  }
   t.end();
 });

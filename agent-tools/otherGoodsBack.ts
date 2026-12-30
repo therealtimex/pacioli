@@ -20,7 +20,7 @@ const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
 
 /** Of a debit note; `rest`: more went back; `since`: in place of the way out. */
 const OF_NOTE = (rest: boolean, since?: HouseholdWords): HouseholdWords => ({
-  en: `{units} of {item} went back at {rate} ({back}), and no bill was for them. This debit note is for {noted} at {price}. Look at the price on the supplier’s credit note.
+  en: `{units} of {item} went back at {rate} ({back}), and no bill was for them. This debit note is for {noted} at {price}. Look at the price on the supplier’s credit note for this debit note. If there is none, don’t approve this.
 If it says {rate}, don’t approve this: have your agent correct the draft.
 ${
   since?.en ??
@@ -29,7 +29,7 @@ ${
   }. If the month of {back} is closed, ask your accountant first.`
 }
 If it is for other goods, you can approve it: it waits until they go back.`,
-  vi: `{units} {item} đã trả lại theo giá {rate} ({back}), và chưa có hóa đơn nào cho số hàng đó. Chứng từ này là cho {noted} {item} theo giá {price}. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp.
+  vi: `{units} {item} đã trả lại theo giá {rate} ({back}), và chưa có hóa đơn nào cho số hàng đó. Chứng từ này là cho {noted} {item} theo giá {price}. Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp cho chứng từ này. Nếu chưa có, đừng duyệt.
 Nếu là {rate}, đừng duyệt: hãy yêu cầu agent sửa bản nháp.
 ${
   since?.vi ??
@@ -38,7 +38,7 @@ ${
   }. Nếu tháng của {back} đã khóa sổ, hãy hỏi kế toán trước.`
 }
 Nếu là hàng khác, bạn có thể duyệt: chứng từ sẽ chờ đến khi hàng đó được trả lại.`,
-  pl: `{item}, {units}: wróciło po {rate} ({back}), a żadna faktura tego nie obejmowała. Ta faktura korygująca dotyczy ilości {noted} po {price}. Sprawdź cenę na korekcie od dostawcy.
+  pl: `{item}, {units}: wróciło po {rate} ({back}), a żadna faktura tego nie obejmowała. Ta faktura korygująca dotyczy ilości {noted} po {price}. Sprawdź cenę na korekcie od dostawcy do tej faktury korygującej. Jeśli jej nie ma, nie zatwierdzaj tego.
 Jeśli jest tam {rate}, nie zatwierdzaj: poproś agenta o poprawienie szkicu.
 ${
   since?.pl ??
@@ -201,10 +201,19 @@ const ABOVE_BACK_DRAFT: HouseholdWords = {
   pl: 'Jest szkic faktury korygującej na towar po innej cenie ({names}). Jeśli to ten sam towar, właściwy jest tylko jeden z tych dokumentów. Przed zatwierdzeniem przeczytaj, co zrobić.',
 };
 
+/** Units of a posted goods return, by item and batch, that are asked about. */
+export interface NamedBack {
+  name: string;
+  goods: string;
+  units: number;
+}
+
 export interface OtherGoodsBack {
   receipt: string;
   /** Goods returns, or debit notes, that the words name. */
   names: string[];
+  /** Of a debit note: posted goods that the words are about. */
+  named: NamedBack[];
   /** Those of them that aren't posted yet. */
   drafts: string[];
   words: HouseholdWords;
@@ -229,7 +238,14 @@ const less = (units: number, list: Its[], such: (key: string) => boolean) => {
   return left;
 };
 
-export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
+/** The goods receipt of a debit note's bill, or of a goods return. */
+export interface ReceiptOf {
+  receipt: string;
+  on: OnReceipt;
+}
+
+/** For a draft; read once for all that is asked about it. */
+export async function receiptOf(doc: Doc): Promise<ReceiptOf | null> {
   if (doc.submitted || doc.cancelled || !doc.returnAgainst) return null;
   const { fyo, schemaName } = doc;
   const isNote = schemaName === PurchaseInvoice;
@@ -244,7 +260,26 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
       )
     : doc.returnAgainst;
   const on = receipt ? await onReceipt(fyo, String(receipt)) : null;
-  if (!on) return null;
+  return on && { receipt: String(receipt), on };
+}
+
+export async function otherGoodsBack(
+  doc: Doc,
+  its?: ReceiptOf | null
+): Promise<OtherGoodsBack | null> {
+  const of = its === undefined ? await receiptOf(doc) : its;
+  if (!of) return null;
+  const { receipt } = of;
+  // What is counted off below is counted off here only: `its` is read again.
+  const own = <T extends object>(xs: T[]) => xs.map((x) => ({ ...x }));
+  const on: OnReceipt = {
+    ...of.on,
+    notes: own(of.on.notes),
+    backs: own(of.on.backs),
+    free: own(of.on.free),
+  };
+  const { fyo } = doc;
+  const isNote = doc.schemaName === PurchaseInvoice;
   const rate = isNote ? Number(doc.exchangeRate) || 1 : 1;
   const mine = new Map<string, Its & { item: string }>();
   for (const l of (doc.items ?? []) as Doc[]) {
@@ -265,6 +300,7 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
   const said = [...mine.values()].flatMap((l) =>
     (isNote ? forNote(on, l) : forBack(on, l, drafted)).map((x) => ({
       item: l.item,
+      goods: goodsIn(l.key),
       ...x,
     }))
   );
@@ -296,8 +332,11 @@ export async function otherGoodsBack(doc: Doc): Promise<OtherGoodsBack | null> {
     ? await sinceThen(doc, said, money, (x) => restOf(x) > 0)
     : { lines: [], documents: [], steps: [] };
   return {
-    receipt: String(receipt),
+    receipt,
     names,
+    named: said
+      .filter((x) => isNote && !x.isDraft)
+      .map(({ name, goods, units }) => ({ name, goods, units })),
     drafts,
     since,
     steps,
@@ -345,7 +384,7 @@ interface Found {
   /** Not posted yet. */
   isDraft: boolean;
 }
-type Said = Found & { item: string };
+type Said = Found & { item: string; goods: string };
 /** What took the goods after those goods returns: by line of `said`, and all. */
 async function sinceThen(
   { fyo, returnAgainst }: Doc,

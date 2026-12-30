@@ -13,6 +13,7 @@ import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { isNamedOn } from 'models/inventory/freeLeftOff';
 import { restIsOff } from 'models/inventory/leftOffBill';
 import { offOf } from 'models/inventory/leftToReceive';
+import { postedAt } from 'models/inventory/receiptBilling';
 import { leftToTransfer } from 'models/inventory/quantities';
 import {
   leftOffOf,
@@ -28,6 +29,7 @@ import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { notInvoicedAccount } from './freeGoodsNote';
+import type { NamedBack } from './otherGoodsBack';
 import { amountIn } from './lateBills';
 import type { BackBeforeLeft } from './viewTypes';
 
@@ -248,7 +250,9 @@ async function priceOfRest(bill: Invoice, item: string): Promise<Money | null> {
 
 /** On a debit note's draft: more on it than went back after its bill. */
 export async function noteWords(
-  note: Doc
+  note: Doc,
+  /** Goods that another question on it is about (goodsBackAsks.ts). */
+  named: NamedBack[] = []
 ): Promise<{ bill: string; receipt: string; words: HouseholdWords[] } | null> {
   const { fyo, schemaName, returnAgainst } = note;
   if (schemaName !== PurchaseInvoice || !returnAgainst) return null;
@@ -277,6 +281,7 @@ export async function noteWords(
       : [];
     return rows.reduce((a, r) => a + Math.abs(r.quantity), 0);
   };
+  const asked = await namedBefore(bill, named);
   const words: HouseholdWords[] = [];
   for (const item of new Set(its.map((x) => x.item))) {
     const mine = ((note.items as Doc[] | undefined) ?? [])
@@ -295,11 +300,39 @@ export async function noteWords(
     for (const x of all) {
       if (x.leftOff)
         words.push(fillReturnWords(NOTE_TOLD, varsOf(x, x.leftOff, name)));
-      if (x.untold)
-        words.push(fillReturnWords(NOTE_ASK, varsOf(x, x.untold, name)));
+      const open = round(
+        x.untold - (asked.get(`${item}\u0000${x.batch}`) ?? 0)
+      );
+      if (open > 0)
+        words.push(fillReturnWords(NOTE_ASK, varsOf(x, open, name)));
     }
   }
   return words.length ? { bill: name, receipt: its[0].receipt, words } : null;
+}
+
+/** Of `named`, by item and batch: the units that went back before `bill`. */
+async function namedBefore(bill: Invoice, named: NamedBack[]) {
+  const out = new Map<string, number>();
+  if (!named.length) return out;
+  const { fyo } = bill;
+  const at = (await postedAt(fyo, [bill.name!])).get(bill.name!);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['referenceName', 'created'],
+    filters: {
+      referenceType: PurchaseReceipt,
+      referenceName: ['in', named.map((x) => x.name)],
+    },
+  })) as { referenceName: string; created: string }[];
+  // The same time as wentBackBefore reads.
+  const before = new Set(
+    rows.flatMap((r) =>
+      at && String(r.created ?? '') >= at ? [] : [r.referenceName]
+    )
+  );
+  for (const x of named)
+    if (before.has(x.name))
+      out.set(x.goods, round((out.get(x.goods) ?? 0) + x.units));
+  return out;
 }
 
 /** On the cancel of a goods return that a posted bill counted. */

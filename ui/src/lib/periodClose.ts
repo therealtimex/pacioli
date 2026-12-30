@@ -218,6 +218,7 @@ export interface PeriodCloseCheck {
   /** Issue 379: debit notes whose goods haven't gone back, and the reverse. */
   waitingNotes?: WaitingNotes;
   backsWithoutNote?: BacksWithoutNote;
+  matchedAtOtherPrice?: MatchedAtOtherPrice;
   /** Issue 355: receipts whose bills left VAT there; a reminder. */
   openAfterBills?: OpenAfterReturns;
   /** Issue 422: free goods that a bill left out; a reminder. */
@@ -377,6 +378,8 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.returnsWrongWay ||
     !!c.backBeforeBill?.count ||
     !!c.raisedByReturn?.count ||
+    // Issue 452: a question, asked only twice.
+    !!c.matchedAtOtherPrice?.count ||
     !!c.heldTaxWrong?.count ||
     !!c.foreignPaidTwice?.count ||
     !!c.ratesOfOne?.count ||
@@ -437,6 +440,30 @@ export interface WaitingNotes {
       };
     }[];
   })[];
+}
+/** Issue 452: a debit note that counts as that of goods at another price. */
+export interface MatchedAtOtherPrice {
+  count: number;
+  documents: {
+    note: string;
+    back: string;
+    receipt: string;
+    party: string;
+    date: string;
+    backDate: string;
+    item: string;
+    units: number;
+    rate: number;
+    price: number;
+    /** On the goods' value, with a minus: off it. None if it can't be told. */
+    amount?: string;
+    /** The debit note at `rate` that came since: one goods return is left. */
+    other?: string;
+    /** With `other`: first in, first out, so what was sold can keep a part. */
+    isFirstIn?: true;
+    /** Asked once more in the financial year's last month. */
+    again?: true;
+  }[];
 }
 export interface BacksWithoutNote {
   count: number;
