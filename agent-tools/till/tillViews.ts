@@ -906,7 +906,7 @@ export async function tillReturnSourceView(
   const batches = await batchOfLines(
     fyo,
     query.invoice,
-    (inv.items as unknown as Record<string, unknown>[]) ?? []
+    (inv.items as Doc[]) ?? []
   );
   return {
     source: {

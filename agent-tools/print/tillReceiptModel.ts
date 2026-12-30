@@ -354,14 +354,7 @@ export async function tillReceiptModel(
       : pm.date ?? '';
   const { timeZone } = await companyTimeZone(fyo);
   // Issue 464: which batch each line's goods came back into.
-  const batches = isReturn
-    ? await batchOfLines(
-        fyo,
-        pm.name,
-        items as unknown as Record<string, unknown>[],
-        true
-      )
-    : [];
+  const batches = isReturn ? await batchOfLines(fyo, pm.name, items, true) : [];
   // #120 SG6b-1: a GST-registered Singapore company's part (sgReceipt.ts).
   const sg = await sgReceiptOf(fyo, doc, norm, isReturn);
 
