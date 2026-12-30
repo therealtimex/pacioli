@@ -6,9 +6,11 @@
  */
 import path from 'path';
 import test from 'tape';
+import { reactive } from 'vue';
 import { earlierYears } from '../../agent-tools/earlierReturns';
 import { earlierReturnsText } from '../../agent-tools/earlierReturnsEntry';
 import { CIT_RETURN_PAYABLE } from '../gallery/sample/citReturn';
+import * as build from '../src/lib/build';
 import { citReturnCsv } from '../src/lib/citReturn';
 import {
   checksOf,
@@ -175,7 +177,7 @@ async function show(ret: Any, o: Any = {}) {
   let reloads = 0;
   const page = await mountPage(BLOCK, {
     props: {
-      ret: {
+      ret: o.ret ?? {
         ...CIT_RETURN_PAYABLE,
         year: YEAR,
         loss: null,
@@ -320,6 +322,108 @@ test('earlier returns: Save asks first, then sends once', async (t) => {
   t.ok(r.has('earlier-returns-form'), 'and what was typed stays');
   refusal = null;
   r.page.unmount();
+  t.end();
+});
+
+test('earlier returns: a change after the question is asked about again', async (t) => {
+  const e = reactive(typed());
+  const s = await show({}, { typed: e });
+  await s.submit();
+  t.ok(s.words().includes('Yes, save it as filed'), 'the case: asked');
+  e.years[1].took['2021'] = '19000000';
+  await settle();
+  t.notOk(s.words().includes('Yes, save it as filed'), 'typed on: not asked');
+  await s.submit();
+  t.equal(sent.length, 0, 'so Save asks again');
+  t.ok(
+    s.words().includes('Together that is 19,000,000'),
+    'about what is typed'
+  );
+  await s.submit();
+  t.equal(sent.length, 1, 'and then sends it');
+  s.page.unmount();
+  t.end();
+});
+
+test('earlier returns: the form is one year’s, and the owner’s', async (t) => {
+  const ret = reactive({
+    ...{ ...CIT_RETURN_PAYABLE, year: YEAR as number, loss: null },
+    indicators: [{ id: 'C1', label: '', value: '60000000.00' }],
+  });
+  const s = await show({}, { typed: typed(), ret });
+  t.ok(s.has('earlier-returns-form'), 'the case: open for 2026');
+  ret.year = YEAR + 1;
+  await settle();
+  t.notOk(s.has('earlier-returns-form'), 'another year: closed');
+  s.page.unmount();
+
+  const other = await show({}, { typed: typed(), owner: false });
+  t.notOk(other.has('earlier-returns-form'), 'somebody else sees no form');
+  t.notOk(other.has('earlier-returns-save'));
+  other.page.unmount();
+  t.end();
+});
+
+test('earlier returns: after Save the page reads the return again', async (t) => {
+  const s = ses();
+  s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang: 'en',
+    company: { id: 'sample', name: 'Sample', currency: 'VND' },
+    companyView: { companyName: 'Sample', currency: 'VND', country: 'Vietnam' },
+  });
+  let [reads, isSaved] = [0, false];
+  const answers: Any = {
+    'cit-return-choices': () => ({
+      citReturnChoices: null,
+      cooperativeRevenueMethodAttested: false,
+    }),
+    'cit-return': () => {
+      reads++;
+      const taken = isSaved ? '60000000.00' : '1000000.00';
+      return {
+        citReturn: {
+          ...{ ...CIT_RETURN_PAYABLE, year: YEAR, loss: null },
+          ...saved({ taken }),
+        },
+      };
+    },
+    accounts: () => ({ chart: { accounts: [] } }),
+  };
+  const page = await mountPage(
+    path.resolve(__dirname, '../src/pages/CitReturn.vue'),
+    {
+      route: `/cit-return?year=${YEAR}`,
+      mocks: {
+        'lib/build': { ...build, checkBuild: async () => false },
+        'lib/useApi': {
+          api: {
+            view: async (_t: string, name: string) => answers[name]?.() ?? {},
+            setApprovalSettings: async () => {
+              isSaved = true;
+              return {};
+            },
+          },
+          token: () => 'synthetic-owner-key',
+          handleError: (e: Error) => e.message,
+        },
+      },
+    }
+  );
+  await settle(8);
+  t.ok(page.text('earlier-returns-taken').startsWith('1,000,000'), 'before');
+  const first = reads;
+  await page.click('earlier-returns-enter');
+  await settle();
+  for (let k = 0; k < 2; k++) {
+    const form = page.one('earlier-returns-form');
+    (form?.props.onSubmit as Any)?.({ preventDefault: () => undefined });
+    await settle(8);
+  }
+  t.ok(isSaved, 'the case: saved');
+  t.equal(reads, first + 1, 'read once more');
+  t.ok(page.text('earlier-returns-taken').startsWith('60,000,000'), 'after');
+  page.unmount();
   t.end();
 });
 

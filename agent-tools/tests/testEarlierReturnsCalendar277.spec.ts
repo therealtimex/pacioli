@@ -162,7 +162,7 @@ test('277: less tax than the quarters set aside', async (t) => {
   t.match(words ?? '', /gives 20000000\.00 of tax, 35000000\.00 less than/);
   t.match(
     words ?? '',
-    /how much before the last day to pay it: what is owed is still due/
+    /The last day to pay for the four quarters was 2027-02-01, and interest may/
   );
   const q4 = byId(after)['vn-cit-2026-Q4'];
   t.deepEqual(
@@ -180,6 +180,28 @@ test('277: less tax than the quarters set aside', async (t) => {
     [bank, 0, 20_000_000],
   ]);
   t.deepEqual(said(await cal(fyo, '2027-02-10')), [], 'nor when all is paid');
+  t.end();
+});
+
+test('277: an overdue quarter goes by the fourth quarter’s last day', async (t) => {
+  const { fyo } = await year2026({}, '2026-12-30', null, null);
+  await enter(fyo, '1900000000');
+  const early =
+    /Ask your accountant now how much, and pay what is owed by 2027-02-01 at the latest: by then the four quarters together have to reach 80% of the year's tax, or interest runs on what is missing\. What was set aside/;
+  const late =
+    /The last day to pay for the four quarters was 2027-02-01, and interest may be running on what is owed: ask your accountant now how much that is\. What was set aside/;
+  for (const [day, own, other] of [
+    ['2027-01-15', early, late],
+    ['2027-02-01', early, late],
+    ['2027-02-02', late, early],
+  ] as const) {
+    const r = await cal(fyo, day);
+    const [[id, words] = [], ...more] = said(r);
+    t.deepEqual([id, more], ['vn-cit-2026-Q3', []], `${day}: the first unpaid`);
+    t.ok(byId(r)[id ?? '']?.date.used < day, 'the case: its own day is past');
+    t.match(words ?? '', own, day);
+    t.doesNotMatch(words ?? '', other, `${day}: only one of the two`);
+  }
   t.end();
 });
 

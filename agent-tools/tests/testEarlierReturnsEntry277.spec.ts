@@ -3,20 +3,10 @@
  * before showed, and the CIT return takes off what the law asks. The figures
  * are worked out by hand (the team's paper 277, CASES-1b).
  */
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 import test from 'tape';
-import regionalSchemas from 'schemas/regional';
-import { NewCompanyOptions, openCompanyFyo } from 'server/core';
 import { makeCredential } from 'server/credentials';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { createSubAccount } from 'models/baseModels/Account/accountCode';
-import {
-  CIT_RETURN_CHOICE,
-  savedCitReturnChoices,
-} from 'models/regionalModels/vn/citReturnChoices';
-import { approvalHash, decideApproval } from '../approvals';
+import { CIT_RETURN_CHOICE } from 'models/regionalModels/vn/citReturnChoices';
 import { runInCompany } from '../companyContext';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
@@ -192,6 +182,25 @@ test('only the owner enters it', async (t) => {
       refused = e;
     }
     t.ok(refused, `an agent can't pass ${key} in its call`);
+  }
+  // Other people of the company, each with a key of their own.
+  const company = {
+    id: 'main',
+    fyo: () => fyo,
+    approverToken: () => APPROVER_TOKEN,
+    agentToken: () => AGENT_TOKEN,
+  };
+  for (const [kind, code] of [
+    ['approver', 'OWNER_ONLY'],
+    ['viewer', 'VIEWER_NOT_ALLOWED'],
+  ] as const) {
+    const { token } = await makeCredential(
+      fyo,
+      { kind, fullName: `Sample ${kind}` },
+      owner as never
+    );
+    const r = await runInCompany(company, () => save(FIRST, owner, token));
+    t.equal(errOf(r)?.code, code, `not a named ${kind}`);
   }
   t.equal((await rows()).length, 0, 'nothing saved');
   t.deepEqual(await ret(), before, 'and nothing changed');

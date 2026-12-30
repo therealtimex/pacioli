@@ -3413,13 +3413,24 @@ export async function vietnam(
             it.o.kind === 'CIT provisional' &&
             unpaidOf(it.o) > ZERO
         );
+        // No interest runs on one quarter: only on what the four are short of
+        // 80% after the fourth's last day (Decree 252/2026 Art. 24(3)(b)).
+        const by = taxDeadline('citProvisional', `${year}-12-31`)?.dueOn;
+        const when =
+          by && asOf <= by
+            ? `Ask your accountant now how much, and pay what is owed by ${by} at the latest: by then the four quarters together have to reach 80% of the year's tax, or interest runs on what is missing.`
+            : `${
+                by
+                  ? `The last day to pay for the four quarters was ${by}, and interest`
+                  : 'Interest'
+              } may be running on what is owed: ask your accountant now how much that is.`;
         if (open)
           open.o.extra = withAsks((open.o.extra ?? {}) as { ask?: string[] }, [
             `The income tax return for ${year}, as Pacioli has it now, gives ${money(
               tax
             )} of tax, ${money(
               less
-            )} less than the books set aside for it. So some or all of what is unpaid may not be owed. Ask your accountant how much before the last day to pay it: what is owed is still due on that day. What was set aside too much has to be taken off the books by an entry.`,
+            )} less than the books set aside for it. So some or all of what is unpaid may not be owed. ${when} What was set aside too much has to be taken off the books by an entry.`,
           ]);
       }
       for (const l of lines) {
