@@ -14792,6 +14792,8 @@ export default language({
       'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Pay nothing back yet, and call the owner: nothing was recorded. The sale doesn’t say which batch or which serial numbers of this item come back. All that is left of the item can come back in one return here. A part of it can’t: the accountant records that return, with the batch or the serial numbers.',
     'till.refusal.RETURN_LINE_NEEDED':
       'This item is on more than one line of the sale, and the page didn’t say which one comes back. Nothing was recorded: pay nothing back yet. Load the page again, then enter the return.',
     'till.refusal.RETURN_LINES_CHANGED':

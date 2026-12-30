@@ -19,7 +19,9 @@ import { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
+import { getSerialNumbers } from 'models/inventory/helpers';
 import { allocateToLines } from 'models/inventory/lineAllocation';
+import type { KeyedLine } from 'models/inventory/lineAllocation';
 import { NOTHING_LEFT } from 'models/inventory/quantities';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -162,6 +164,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
   RETURN_LINE_NEEDED: ['RETURN_LINE_NEEDED', 409],
+  RETURN_BATCH_UNKNOWN: ['RETURN_BATCH_UNKNOWN', 409],
   RETURN_OVER_SALE: ['RETURN_OVER_SALE', 409],
   RETURN_LINES_CHANGED: ['RETURN_LINES_CHANGED', 409],
   SESSION_RETURN_WAITS: ['SESSION_RETURN_WAITS', 409],
@@ -1561,6 +1564,151 @@ export function tillReturnReason(fyo: Fyo, given: unknown): string {
 }
 
 /**
+ * Issue 464: the goods back on a shipment's rows with a batch or serial
+ * numbers (`rows`, of its return document). Each such row had got all that
+ * the item's lines asked, so one piece of batch L1 also put one of L2 into
+ * stock. Shared by item and batch over what the shipment's returns, posted
+ * and draft, left on each row. Where another batch was sent than the
+ * sale names, or only some of a row's serial numbers come back, which goods
+ * they are isn't known, unless nothing is left to choose: never guessed.
+ */
+async function batchGoodsBack(
+  fyo: Fyo,
+  shp: Doc,
+  rows: Doc[],
+  asked: { item: string; batch: string; q: number }[],
+  sold: Doc[],
+  source: string
+): Promise<Map<Doc, { quantity: number; serialNumber?: string }>> {
+  const out = new Map<Doc, { quantity: number; serialNumber?: string }>();
+  if (!rows.length) return out;
+  const returns = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    fields: ['name'],
+    filters: { returnAgainst: shp.name!, cancelled: false },
+  })) as { name: string }[];
+  const gone = returns.length
+    ? ((await fyo.db.getAllRaw(`${ModelNameEnum.Shipment}Item`, {
+        fields: ['item', 'batch', 'quantity', 'serialNumber'],
+        filters: { parent: ['in', returns.map((d) => d.name)] },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Record<string, unknown>[])
+    : [];
+  const refuseUnknown = (item: string) => {
+    throw refuse(
+      'RETURN_BATCH_UNKNOWN',
+      `${source}: Pacioli can't tell which goods of ${item} come back: the sale doesn't say which batch or which serial numbers. Nothing was recorded: pay nothing back yet. All that is left of ${item} can come back in one return here. For a part of it, the accountant makes the credit note, and the goods return with the batch or the serial numbers.`,
+      { field: 'lines', item, returnAgainst: source }
+    );
+  };
+  type Line = Doc | Record<string, unknown>;
+  const keyOf = (r: Line) =>
+    `${String(r.item)}\u0000${String(r.batch ?? '')}`;
+  const serialsOf = (r: Line) =>
+    getSerialNumbers(String(r.serialNumber ?? ''));
+  const sent = ((shp.items as Doc[]) ?? []).filter(
+    (r) => r.batch || r.serialNumber
+  );
+  const back = new Set(gone.flatMap(serialsOf));
+  const line = (r: Line) => ({ item: keyOf(r) });
+  const room = sent.map((r) => Math.abs(Number(r.quantity ?? 0)));
+  const { taken: went } = allocateToLines(
+    sent.map(line),
+    room,
+    gone
+      .filter((r) => r.batch || r.serialNumber)
+      .map((r) => ({
+        line: line(r),
+        quantity: Math.abs(Number(r.quantity ?? 0)),
+      }))
+  );
+  const free = room.map((q, i) => q - went[i]);
+  const take = sent.map(() => 0);
+  const give = (rows: number[], to: KeyedLine[], q: number, item: string) => {
+    const { taken } = allocateToLines(
+      to,
+      rows.map((i) => free[i]),
+      [{ line: { item }, quantity: q }]
+    );
+    rows.forEach((i, k) => {
+      take[i] += taken[k];
+      free[i] -= taken[k];
+    });
+  };
+  for (const item of new Set(asked.map((a) => a.item))) {
+    const mine = sent.flatMap((r, i) => (r.item === item ? [i] : []));
+    if (!mine.length) continue;
+    const sum = (rows: Line[]) => {
+      const by = new Map<string, number>();
+      for (const r of rows)
+        by.set(keyOf(r), (by.get(keyOf(r)) ?? 0) + Number(r.quantity ?? 0));
+      return by;
+    };
+    const named = sum(sold.filter((r) => r.item === item));
+    const lots = sum(mine.map((i) => sent[i]));
+    const over = (k: string) =>
+      (lots.get(k) ?? 0) - (named.get(k) ?? 0) > NOTHING_LEFT;
+    const under = (k: string) =>
+      (named.get(k) ?? 0) - (lots.get(k) ?? 0) > NOTHING_LEFT;
+    // Sent from a batch that the sale doesn't name: then what it names and
+    // wasn't all sent may have been of either.
+    const other = [...lots.keys()].some(over);
+    const wanted = asked
+      .filter((a) => a.item === item)
+      .map((a) => ({ key: keyOf({ ...a }), q: a.q }));
+    let unclear = 0;
+    for (const { key, q } of wanted)
+      if (other && under(key)) unclear += q;
+      // More than was sent of it: the rest never left, as for other goods.
+      else give(mine, mine.map((i) => line(sent[i])), q, key);
+    if (unclear > NOTHING_LEFT) {
+      const may = mine.filter((i) => {
+        const k = keyOf(sent[i]);
+        return free[i] > NOTHING_LEFT && (over(k) || under(k));
+      });
+      if (
+        new Set(may.map((i) => keyOf(sent[i]))).size > 1 &&
+        unclear < may.reduce((all, i) => all + free[i], 0) - NOTHING_LEFT
+      )
+        refuseUnknown(item);
+      give(may, may.map(() => ({ item })), unclear, item);
+    }
+    // Which serial numbers come back isn't known, unless all that are left do.
+    for (const k of lots.keys()) {
+      const its = mine.filter(
+        (i) => keyOf(sent[i]) === k && serialsOf(sent[i]).length
+      );
+      if (
+        its.some((i) => take[i] > NOTHING_LEFT) &&
+        its.some((i) => free[i] > NOTHING_LEFT)
+      )
+        refuseUnknown(item);
+    }
+  }
+  // The return document has the shipment's rows in order. Once a part is back,
+  // it leaves out a second row of an item's serial numbers: they go with the
+  // first.
+  const onRow = new Map<Doc, number[]>();
+  let last: Doc | undefined;
+  let next = 0;
+  sent.forEach((r, i) => {
+    if (rows[next] && keyOf(rows[next]) === keyOf(r)) last = rows[next++];
+    if (last) onRow.set(last, [...(onRow.get(last) ?? []), i]);
+  });
+  for (const [r, at] of onRow) {
+    const taking = at.filter((i) => take[i] > NOTHING_LEFT);
+    const serials = taking
+      .flatMap((i) => serialsOf(sent[i]))
+      .filter((n) => !back.has(n));
+    out.set(r, {
+      quantity: taking.reduce((sum, i) => sum + take[i], 0),
+      ...(serials.length ? { serialNumber: serials.join('\n') } : {}),
+    });
+  }
+  return out;
+}
+
+/**
  * #201 part 2: a till return as recordReturn records it (the credit note, the
  * goods back, the refund), saved in the caller's transaction. previewReturn
  * runs it in one rolled back, so the form's figures are the record's.
@@ -1675,10 +1823,15 @@ async function buildTillReturn(
     }
     want[i] = q;
   }
-  // The goods back are asked of the shipment by item.
-  const asked = new Map<string, number>();
+  // The goods back are asked of the shipment by item, and by the batch that
+  // the sale's line names.
+  const asked = new Map<string, { item: string; batch: string; q: number }>();
   left.lines.forEach((l, i) => {
-    if (want[i]) asked.set(l.item, (asked.get(l.item) ?? 0) + want[i]);
+    if (!want[i]) return;
+    const batch = String((orig.items as Doc[])[i]?.batch ?? '');
+    const k = `${l.item}\u0000${batch}`;
+    const had = asked.get(k)?.q ?? 0;
+    asked.set(k, { item: l.item, batch, q: had + want[i] });
   });
   const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
   await ret.set('date', dateFromISO(await today(fyo)));
@@ -1788,7 +1941,8 @@ async function buildTillReturn(
     // what posted returns left on its line (getReturnDoc), less this
     // session's draft goods returns of the shipment (taken off by the
     // core's allocateToLines); the item's quantity is shared over its
-    // rows in line order. Batch or serial rows keep the item's.
+    // rows in line order. Rows with a batch or serial numbers:
+    // batchGoodsBack.
     const plain = (r: Doc) => !r.batch && !r.serialNumber;
     const room = br.map((r) =>
       plain(r) ? Math.abs(Number(r.quantity ?? 0)) : 0
@@ -1835,10 +1989,23 @@ async function buildTillReturn(
     const { taken } = allocateToLines(
       keyed,
       free,
-      [...asked].map(([item, quantity]) => ({ line: { item }, quantity }))
+      [...asked.values()].map(({ item, q }) => ({
+        line: { item },
+        quantity: q,
+      }))
+    );
+    const lots = await batchGoodsBack(
+      fyo,
+      shp,
+      br.filter((r) => !plain(r)),
+      [...asked.values()],
+      orig.items as Doc[],
+      source
     );
     for (let i = br.length - 1; i >= 0; i--) {
-      const q = plain(br[i]) ? taken[i] : asked.get(br[i].item as string);
+      const lot = lots.get(br[i]);
+      const q = plain(br[i]) ? taken[i] : lot?.quantity;
+      if (lot?.serialNumber) await br[i].set('serialNumber', lot.serialNumber);
       if (!q || q <= 1e-9) await back.remove('items', i);
       else await br[i].set('quantity', -Math.abs(q));
     }

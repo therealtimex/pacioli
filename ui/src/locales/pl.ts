@@ -15467,6 +15467,8 @@ export default language({
       'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Na razie nic nie wypłacaj i zawołaj właściciela: nic nie zapisano. Sprzedaż nie podaje, która partia lub które numery seryjne tego towaru wracają. Można zwrócić tutaj wszystko, co z niego zostało, jednym zwrotem. Części nie można: taki zwrot zapisuje księgowość, z partią lub numerami seryjnymi.',
     'till.refusal.RETURN_LINE_NEEDED':
       'Ten towar jest w kilku wierszach sprzedaży, a strona nie podała, który wraca. Nic nie zapisano: nie wypłacaj jeszcze pieniędzy. Wczytaj stronę ponownie i wprowadź zwrot.',
     'till.refusal.RETURN_LINES_CHANGED':

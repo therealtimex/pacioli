@@ -14518,6 +14518,8 @@ export default language({
       'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
     'till.refusal.RETURN_EXCEEDS_SOLD':
       'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_BATCH_UNKNOWN':
+      'Đừng hoàn tiền vội, hãy gọi chủ cửa hàng: chưa ghi nhận gì. Lượt bán không cho biết lô nào hoặc số sê-ri nào của mặt hàng này được trả lại. Có thể trả lại toàn bộ phần còn lại của mặt hàng trong một phiếu trả tại quầy này. Trả một phần thì không được: kế toán ghi nhận phiếu trả đó, kèm số lô hoặc số sê-ri.',
     'till.refusal.RETURN_LINE_NEEDED':
       'Mặt hàng này nằm trên nhiều dòng của lượt bán, và trang không cho biết dòng nào được trả lại. Chưa ghi nhận gì: khoan hoàn tiền. Hãy tải lại trang, rồi nhập hàng trả lại.',
     'till.refusal.RETURN_LINES_CHANGED':
