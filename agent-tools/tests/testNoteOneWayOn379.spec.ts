@@ -8,6 +8,7 @@
  */
 import test from 'tape';
 import { start } from './billedBack452';
+import { P } from './goodsBack364';
 import type { Any } from './goodsBack364';
 import { closeAll } from './vatCompany287';
 import { METHODS } from './vatGoods287';
@@ -61,14 +62,15 @@ If it is for other goods, you can approve it: it waits until they go back.`
 
   for (const [what, gone, note] of [
     ['one return never billed, one in part', [[2, 2]], [1, 3]],
-    ['one return never billed, one billed', [[2, 1]], [1, 1]],
+    // For one unit it would be the billed one's: then nothing else is asked.
+    ['one return never billed, one billed', [[2, 1]], [1, 2]],
   ] as [string, Line[], Line][])
     test(`${what}: ask the accountant about both (${method})`, async (t) => {
       const x = await draft(method, { gone, after: [[2, 1]], note });
       const both = x.names.join(', ');
       t.ok(
         x.en.endsWith(
-          `${both} have goods that a bill was for and goods that no bill was for, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and ${both}.`
+          `Of the goods on ${both}, a bill was for some and no bill was for others, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and ${both}.`
         ),
         x.en
       );
@@ -82,4 +84,27 @@ If it is for other goods, you can approve it: it waits until they go back.`
       );
       await closeAll();
     });
+
+  test(`one of them is only drafted (${method})`, async (t) => {
+    const b = await start(method, 'tt133', {
+      prices: [100000, 120000, 110000],
+      billed: [4, 3, 3],
+    });
+    const names = [await b.back(2)];
+    await b.bill();
+    const { returnAgainst } = await b.g.fyo.doc.getDoc(P, names[0]);
+    const { items } = await b.g.fyo.doc.getDoc(P, returnAgainst);
+    const drafted = await b.g.write('draft_stock_return', {
+      against: { schemaName: P, name: returnAgainst },
+      ...{ lines: [{ line: items[2].name, quantity: 1 }], date: '2026-11-05' },
+    });
+    names.push(String(drafted.name), await b.back(2, 1, '2026-11-04'));
+    const { name } = await b.note(1, 2);
+    const { words, above } = (await b.page(name)).goodsBack;
+    const all = names.join(', ');
+    t.ok(words.en.includes(`Of the goods on ${all}, a bill was for some`));
+    t.ok(above.en.includes(`Goods returns at another price: ${all}. Don’t`));
+    t.notOk(/went back already/.test(above.en), 'a draft did not go back');
+    await closeAll();
+  });
 }

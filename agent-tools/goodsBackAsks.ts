@@ -14,19 +14,16 @@ import type { BilledGoodsBack } from './billedGoodsBack';
 import { otherGoodsBack, receiptOf } from './otherGoodsBack';
 import type { NamedBack, OtherGoodsBack, ReceiptOf } from './otherGoodsBack';
 
-const BOTH = (many: boolean): HouseholdWords => ({
-  en: `{back} ${
-    many ? 'have' : 'has'
-  } goods that a bill was for and goods that no bill was for, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and {back}.`,
-  vi: '{back} vừa có hàng đã có hóa đơn, vừa có hàng chưa có hóa đơn, và chứng từ này có giá khác. Đừng vội duyệt: hãy cho kế toán xem hóa đơn điều chỉnh giảm của nhà cung cấp và {back}.',
-  pl: `{back} ${
-    many ? 'obejmują' : 'obejmuje'
-  } towar, na który była faktura, i towar bez faktury, a ta faktura korygująca ma inną cenę. Jeszcze tego nie zatwierdzaj: pokaż księgowemu korektę od dostawcy i {back}.`,
-});
+const BOTH: HouseholdWords = {
+  en: 'Of the goods on {back}, a bill was for some and no bill was for others, and this debit note has another price. Don’t approve this yet: show your accountant the supplier’s credit note and {back}.',
+  vi: 'Trong số hàng trên {back}, một phần đã có hóa đơn, một phần chưa có hóa đơn nào, và chứng từ này có giá khác. Đừng vội duyệt: hãy cho kế toán xem hóa đơn điều chỉnh giảm của nhà cung cấp và {back}.',
+  pl: 'Część towaru z {back} była na fakturze, a część nie, a ta faktura korygująca ma inną cenę. Jeszcze tego nie zatwierdzaj: pokaż księgowemu korektę od dostawcy i {back}.',
+};
+/** Some of them can be drafts, that didn't go back yet. */
 const ABOVE_BOTH: HouseholdWords = {
-  en: 'Goods at another price went back already ({names}). Don’t approve this yet: ask your accountant.',
-  vi: 'Hàng theo giá khác đã được trả lại ({names}). Đừng vội duyệt: hãy hỏi kế toán.',
-  pl: 'Towar po innej cenie już wrócił ({names}). Jeszcze tego nie zatwierdzaj: zapytaj księgowego.',
+  en: 'Goods returns at another price: {names}. Don’t approve this yet: ask your accountant.',
+  vi: 'Có phiếu trả hàng theo giá khác ({names}). Đừng vội duyệt: hãy hỏi kế toán.',
+  pl: 'Są zwroty towaru po innej cenie ({names}). Jeszcze tego nie zatwierdzaj: zapytaj księgowego.',
 };
 
 export interface BothBack {
@@ -65,7 +62,7 @@ export async function goodsBackAsks(
   const both = {
     receipt: billed.receipt,
     names,
-    words: fillReturnWords(BOTH(names.length > 1), { back }),
+    words: fillReturnWords(BOTH, { back }),
     above: fillReturnWords(ABOVE_BOTH, { names: back }),
   };
   return { other: null, billed: null, both, named };
