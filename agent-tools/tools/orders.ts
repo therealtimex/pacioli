@@ -437,7 +437,13 @@ async function madeFrom(fyo: Fyo, o: Order) {
   return out;
 }
 
-async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
+async function orderView(
+  fyo: Fyo,
+  ref: OrderRef,
+  withDocs = true,
+  /** The list doesn't show what still wants an invoice: not worked out. */
+  withToInvoice = true
+) {
   const o = await loadOrder(fyo, ref);
   // Issue 190: a draft as confirm_order and request_approval take it.
   if ((o.status ?? 'draft') === 'draft') await projectForPosting(o);
@@ -451,16 +457,18 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
     signOff: await signOffOf(fyo, o),
     progress,
     // Before it is closed and after: what still wants an invoice.
-    ...(await deliveredNotInvoiced(
-      fyo,
-      {
-        schemaName: ref.schemaName,
-        status: o.status ?? 'draft',
-        party: o.party as string,
-        since: dayOf(o as unknown as Row),
-      },
-      lines
-    )),
+    ...(withToInvoice
+      ? await deliveredNotInvoiced(
+          fyo,
+          {
+            schemaName: ref.schemaName,
+            status: o.status ?? 'draft',
+            party: o.party as string,
+            since: dayOf(o as unknown as Row),
+          },
+          lines
+        )
+      : {}),
     zeroLines: await zeroLinesOf(fyo, o),
     ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
   };
@@ -931,7 +939,12 @@ export async function listOrders(
     for (const r of rows) {
       if (filter !== 'all' && r.status !== 'confirmed') continue;
       if (!matchesSearch(words, [r.name, r.party])) continue;
-      const v = await orderView(fyo, { schemaName, name: r.name }, false);
+      const v = await orderView(
+        fyo,
+        { schemaName, name: r.name },
+        false,
+        false
+      );
       if (
         filter === 'open' &&
         !v.progress.toDeliver &&
