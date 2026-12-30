@@ -434,8 +434,8 @@ export interface WaitingNotes {
       /** What took the same goods after it; the first 20. */
       since?: {
         count: number;
-        /** What can end in the wrong place, at most. */
-        most: string;
+        /** What can end in the wrong place, at most; not there if unknown. */
+        most?: string;
         documents: { schemaName: string; name: string }[];
       };
     }[];

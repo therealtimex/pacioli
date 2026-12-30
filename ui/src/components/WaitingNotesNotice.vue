@@ -67,7 +67,12 @@ const other = (x: Row, o: Other): string[] => {
   return [
     ask,
     ...known,
-    t(`close.waiting.${isMany ? 'sinceMany' : 'since'}`, of),
+    t(`close.waiting.${isMany ? 'sinceMany' : 'since'}`, {
+      ...of,
+      difference: o.since.most
+        ? t('close.waiting.differenceMost', of)
+        : t('close.waiting.differenceUnknown'),
+    }),
   ];
 };
 /** For those with documents since: they are cancelled before that return. */

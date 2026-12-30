@@ -565,7 +565,12 @@ export async function periodCloseCheck(
       others: others.map(({ since, ...o }) => ({
         ...o,
         ...(since
-          ? { since: { ...since, most: moneyToString(since.most) } }
+          ? {
+              since: {
+                ...since,
+                most: since.most && moneyToString(since.most),
+              },
+            }
           : {}),
       })),
     });
