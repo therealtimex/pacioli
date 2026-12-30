@@ -306,4 +306,96 @@ for (const m of METHODS)
     t.equal(two.no?.code, CODE, '1 đồng apart: two prices');
   });
 
+test('a price for each batch: a part of the receipt is taken', async (t) => {
+  const c = await company();
+  await (
+    await c.fyo.doc.getDoc('InventorySettings')
+  ).setAndSync({ enableBatches: true });
+  const a = await c.item();
+  await (await c.fyo.doc.getDoc('Item', a)).setAndSync({ hasBatch: true });
+  for (const name of ['L1', 'L2'])
+    await c.fyo.doc.getNewDoc('Batch', { name, item: a }).sync();
+  const bill = async (lots: [string, number, number][]) => {
+    const receipt = await c.made(
+      RECEIPT,
+      { party: 'NCC', date: day('2026-12-01') },
+      lots.map(([batch, quantity, rate]) => ({
+        item: a,
+        batch,
+        quantity,
+        rate,
+        location: c.location,
+      }))
+    );
+    const draftOf = c.fyo.doc.getNewDoc(PI, {
+      party: 'NCC',
+      date: day('2026-12-08'),
+      account: c.acc('331'),
+      backReference: receipt.name,
+      ...OFF,
+    });
+    const [batch, quantity, rate] = lots[0];
+    await draftOf.append('items', {
+      item: a,
+      batch,
+      account: c.acc('3389'),
+      tax: VAT,
+      quantity,
+      rate,
+    });
+    await draftOf.sync();
+    return invoiceRefusal(draftOf);
+  };
+  t.equal(
+    await bill([
+      ['L1', 2, 90000],
+      ['L2', 1, 80000],
+    ]),
+    null
+  );
+  const no = await bill([
+    ['L1', 2, 90000],
+    ['L1', 1, 80000],
+  ]);
+  t.equal(no?.facts?.why, 'severalPricesPart', 'two prices in one batch');
+});
+
+for (const m of METHODS)
+  for (const how of ['made into other goods', 'missing at the count'])
+    test(`${m}: all billed; one is ${how}, and one goes back`, async (t) => {
+      const ends: Record<string, number>[] = [];
+      // The same with the prices after the discount, and without one.
+      for (const cut of [0.9, 1]) {
+        const c = await company(m);
+        const a = await c.item();
+        const lines: Line[] = [
+          [a, 2, 90000 * (cut === 1 ? 0.9 : 1)],
+          [a, 1, 80000 * (cut === 1 ? 0.9 : 1)],
+        ];
+        const name = await draft(c, await receive(c, lines));
+        await change(c, name, lines, cut === 1 ? {} : OFF);
+        await c.post(PI, name);
+        if (how === 'missing at the count') await c.issue(a, '2026-12-10', 1);
+        else
+          await c.made(
+            'StockMovement',
+            { movementType: 'Manufacture', date: day('2026-12-10') },
+            [
+              { item: a, fromLocation: c.location, quantity: 1, rate: 1 },
+              {
+                item: await c.item(),
+                toLocation: c.location,
+                quantity: 1,
+                rate: m === 'FIFO' ? 81000 : 78000,
+              },
+            ]
+          );
+        await oneBack(c, name, a, 2);
+        await c.ties(t, 'the stock');
+        ends.push(await c.books());
+      }
+      t.deepEqual(ends[0], ends[1], JSON.stringify(ends[0]));
+      t.equal(ends[0][3389], 0);
+    });
+
 test('close', closeAll);
