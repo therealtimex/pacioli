@@ -13,13 +13,11 @@ import { at } from './vatReturnMoment';
 type Any = any;
 const NOW = '2027-01-08T05:00:00.000Z';
 const NOV = '2026-11';
-const DEC = '2026-12';
 const MONTHS: Any = {
   '2026-08': [410, 110, []],
   '2026-09': [100, 100, []],
   '2026-10': [100, 100, []],
   [NOV]: [100, 15, []],
-  [DEC]: [100, 600, []],
 };
 
 const state = (
@@ -41,24 +39,62 @@ const rowOf = async (c: Any, period: string, asOf = '2027-01-08') => {
   const row = find('obligations') ?? find('credits');
   return { ...row, list: find('credits') ? 'credits' : 'obligations' };
 };
-const CASES: [string, Any, string, string][] = [
-  // What the books have for November: sales' VAT less purchases'.
-  ['nothing to pay', [100, 100, []], '0.00', 'obligations'],
-  ['a credit', [100, 600, []], '-500000.00', 'credits'],
+const book = async (
+  c: Any,
+  date: string,
+  to: string,
+  from: string,
+  vnd: number
+) => {
+  const doc = c.fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: new Date(`${date}T03:00:00Z`),
+  });
+  await doc.append('accounts', { account: c.acc(to), debit: c.fyo.pesa(vnd) });
+  await doc.append('accounts', {
+    account: c.acc(from),
+    credit: c.fyo.pesa(vnd),
+  });
+  await doc.sync();
+  await doc.submit();
+};
+type Case = { name: string; november: Any; list: string; usual: string };
+const CASES: Case[] = [
+  // November's VAT on bills, then on sales; before it there is a credit.
+  {
+    name: 'all paid',
+    november: [15, 2000, []],
+    list: 'obligations',
+    usual: 'paid',
+  },
+  {
+    name: 'a credit',
+    november: [100, 15, []],
+    list: 'credits',
+    usual: 'credit',
+  },
 ];
 for (const line of ['37', '38'] as const)
-  for (const [name, november, amount, list] of CASES)
+  for (const { name, november, list, usual } of CASES)
     test(`to check: ${name}, [${line}] named`, async (t) => {
       const c = (await begin('old', { ...MONTHS, [NOV]: november })) as Any;
       for (const p of ['2026-08', '2026-09', '2026-10'])
         await c.record(p, [0, 300]);
       await c.update();
+      if (usual === 'paid')
+        await book(
+          c,
+          '2026-12-15',
+          '33311',
+          '1121',
+          Number((await rowOf(c, NOV)).unpaid)
+        );
       const plain = await rowOf(c, NOV);
-      t.ok(
-        plain.status === undefined || ['paid', 'credit'].includes(plain.status),
-        `nothing named: ${String(plain.status)}`
+      t.deepEqual(
+        [plain.status, plain.list, plain.toCheck],
+        [usual, list, undefined],
+        `nothing named: ${String(plain.amount)}`
       );
-      t.equal(plain.toCheck, undefined);
       await at<Any>('2026-12-10T05:00:00.000Z', () =>
         line === '37'
           ? c.sale('2026-08-10', 3, 'Chính')
@@ -67,25 +103,19 @@ for (const line of ['37', '38'] as const)
       const row = await rowOf(c, NOV);
       t.deepEqual(
         [row.status, row.amount, row.list, row.toCheck?.lines],
-        ['toCheck', amount, list, [line]],
+        ['toCheck', plain.amount, list, [line]],
         'the amount and its list stay'
       );
       t.equal(row.unpaid, '0.00', 'nobody has said that it is owed');
-      t.equal(row.toCheck.page, `/#/vat-return?period=${NOV}`);
-      t.ok(
-        /The last day to pay was 2\d December 2026/.test(row.toCheck.words.en),
-        row.toCheck.words.en
-      );
-      t.ok(
-        /Hạn nộp là ngày 2\d\/12\/2026/.test(row.toCheck.words.vi),
-        row.toCheck.words.vi
-      );
-      const inTime = await rowOf(c, NOV, '2026-12-11');
+      t.equal(row.toCheck?.page, `/#/vat-return?period=${NOV}`);
+      const { en = '', vi = '' } = row.toCheck?.words ?? {};
+      t.match(en, /The last day to pay was 2\d December 2026/);
+      t.match(vi, /Hạn nộp là ngày 2\d\/12\/2026/);
+      const inTime = await rowOf(c, NOV, '2026-12-16');
       t.equal(inTime.status, 'toCheck', 'before the last day too');
-      t.notOk(inTime.toCheck.words.en.includes('last day'), 'without interest');
+      t.notOk(/last day/.test(inTime.toCheck?.words.en), 'without interest');
 
-      const usual = name === 'a credit' ? 'credit' : null;
-      for (const [stated, open] of [
+      for (const [stated, isOpen] of [
         [0, false],
         [1, true],
         [299, true],
@@ -93,18 +123,16 @@ for (const line of ['37', '38'] as const)
         [301, false],
       ] as const) {
         await state(c, NOV, { [line]: `${stated}000` });
-        const { status, amount: now } = await rowOf(c, NOV);
-        const what = `${stated} of 300 stated: ${String(status)}, ${String(
-          now
-        )}`;
-        if (Number(now) > 0) t.equal(status, 'overdue', `${what}: to pay`);
-        else if (open) t.equal(status, 'toCheck', what);
-        else
-          t.ok([usual ?? 'paid', undefined, 'credit'].includes(status), what);
+        const { status, amount, unpaid } = await rowOf(c, NOV);
+        t.equal(
+          status,
+          Number(unpaid) > 0 ? 'overdue' : isOpen ? 'toCheck' : usual,
+          `${stated} of 300 stated: ${String(amount)}, unpaid ${String(unpaid)}`
+        );
       }
       // Decided, until the return names something else.
       await state(c, NOV, { [line]: '0' });
-      t.notEqual((await rowOf(c, NOV)).status, 'toCheck', 'left out');
+      t.equal((await rowOf(c, NOV)).status, usual, 'left out');
       await at<Any>('2026-12-12T05:00:00.000Z', () =>
         line === '37'
           ? c.sale('2026-08-11', 2, 'Chính')
