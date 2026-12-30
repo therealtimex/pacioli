@@ -2156,6 +2156,7 @@ export default language({
     'doc.col.rate': 'Kurs',
     'doc.col.item': 'Pozycja',
     'doc.line.batch': 'Partia: {batch}',
+    'doc.line.free': 'Towar gratis',
     'doc.col.quantity': 'Ilość',
     'doc.col.rate2': 'Cena',
     'doc.col.amount': 'Kwota',
@@ -12055,6 +12056,8 @@ export default language({
     'nav.stockTie': 'Uzgodnienie z księgą',
     'field.movementType': 'Ruch',
     'field.backReference': 'Z dokumentu',
+    'field.profitRemittanceYear': 'Zysk za rok',
+    'field.remittanceNoticeDate': 'Urząd skarbowy powiadomiono',
     'partial.stockNoPosting':
       'Ten dokument magazynowy zapisano przed podpisaniem jego księgowania; nie widać, co księguje.',
     'stock.balance.title': 'Stan magazynu',
@@ -13092,6 +13095,10 @@ export default language({
       'pozycje',
     'rejectedBefore.part.batches':
       'partia towaru',
+    'rejectedBefore.part.madeFrom':
+      'dokument źródłowy',
+    'rejectedBefore.part.remittance':
+      'transfer zysku za granicę',
     'rejectedBefore.part.posting':
       'kwoty na kontach',
     'rejectedBefore.label.date':
@@ -13106,6 +13113,10 @@ export default language({
       'Pozycje',
     'rejectedBefore.label.batches':
       'Partia towaru',
+    'rejectedBefore.label.madeFrom':
+      'Dokument źródłowy',
+    'rejectedBefore.label.remittance':
+      'Transfer zysku za granicę',
     'rejectedBefore.label.posting':
       'Kwoty na kontach',
     'rejectedBefore.changed':
@@ -13114,6 +13125,10 @@ export default language({
       'Odrzucony wniosek nie podawał daty na fakturze, a ten podaje {date}.',
     'rejectedBefore.batchesNew':
       'Odrzucony wniosek nie pokazywał partii towaru, a ten pokazuje {batches}.',
+    'rejectedBefore.madeFromNew':
+      'Odrzucony wniosek nie podawał, z czego powstał dokument, a ten podaje {name}.',
+    'rejectedBefore.remittanceNew':
+      'Odrzucony wniosek nie podawał roku zysku, a ten podaje {year}.',
     'rejectedBefore.changedNot':
       'Od tego czasu data, klient lub dostawca, pozycje i kwoty się nie zmieniły.',
     'rejectedBefore.changedUnknown':
@@ -15748,6 +15763,10 @@ export default language({
       'po złożeniu wniosku usunięto datę na fakturze ({signed}).',
     'staleCause.askedBeforeGoodsBatch':
       'nikt go nie edytował. Wniosek złożono przed wersją v0.4.90, a zatwierdzenie obejmuje teraz także partię towaru w każdej pozycji.',
+    'staleCause.askedBeforeOrigin':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.90, a zatwierdzenie obejmuje teraz także dokument przyjęcia lub wydania towaru, z którego powstał, partię towaru i to, które pozycje są gratis.',
+    'staleCause.askedBeforeRemittance':
+      'nikt go nie edytował. Wniosek złożono przed wersją v0.4.90, a zatwierdzenie obejmuje teraz także rok, z którego zysk jest wypłacany, i dzień powiadomienia urzędu skarbowego.',
     'staleCause.goodsBatchNotCovered':
       'wniosek nie obejmuje partii towaru w pozycjach. Złożono go przed wersją v0.4.90 albo partię wpisano później.',
     'staleCause.goodsBatchChanged':

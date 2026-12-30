@@ -121,6 +121,18 @@ export default defineEntry({
       render: vn({ cause: 'ASKED_BEFORE_GOODS_BATCH' }),
     },
     {
+      id: 'origin-new',
+      kind: 'other',
+      label: 'Asked for before the goods document was covered',
+      render: vn({ cause: 'ASKED_BEFORE_ORIGIN' }),
+    },
+    {
+      id: 'remittance-new',
+      kind: 'other',
+      label: 'Asked for before a remittance’s year was covered',
+      render: vn({ cause: 'ASKED_BEFORE_REMITTANCE' }),
+    },
+    {
       id: 'goods-batch-changed',
       kind: 'other',
       label: 'The batch of the goods was changed after the request',

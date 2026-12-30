@@ -768,6 +768,12 @@ const isFigure = (key: string) =>
                   data-test="item-batch"
                   >{{ t('doc.line.batch', { batch: String(r.batch) }) }}</span
                 >
+                <span
+                  v-if="r.isFreeItem"
+                  class="block text-sm text-text-muted"
+                  data-test="item-free"
+                  >{{ t('doc.line.free') }}</span
+                >
                 <!-- The line's own text (an e-invoice's description), whole:
                      wrapped, its line breaks kept. On an approval it comes
                      from the stored snapshot (hashed since Spike 08 r2), never

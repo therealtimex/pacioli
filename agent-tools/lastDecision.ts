@@ -62,6 +62,7 @@ import type {
   ChangedPostingView,
   ChangedSinceView,
   OverruledView,
+  RemittanceSaid,
 } from './viewTypes';
 
 type Document = { schemaName: string; name: string };
@@ -227,6 +228,18 @@ function invoiceDateOf(d: Content): string | null {
 const exemptOf = (d: Content) =>
   exemptionIn(documentContentOf(d.snapshot ?? {}) as Row | undefined);
 
+/** Issue 457: what it was made from, and a profit remittance; likewise. */
+function madeFromOf(d: Content): string | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  return content?.backReference ? String(content.backReference) : null;
+}
+function remittanceOf(d: Content): RemittanceSaid | null {
+  const content = documentContentOf(d.snapshot ?? {}) as Row | undefined;
+  if (!content?.profitRemittanceYear) return null;
+  const { profitRemittanceYear: year, remittanceNoticeDate: day } = content;
+  return { year: String(year), noticeDate: day ? String(day) : null };
+}
+
 /** The rows of `a` that `b` hasn't got, each as often as it has more. */
 const less = (a: string[], b: string[]) => {
   const left = [...b];
@@ -288,6 +301,8 @@ export function changedSince(
   const exemption = { was: exemptOf(rejected), now: exemptOf(now) };
   const isSameLines = !items.was.length && !items.now.length;
   const batches = batchesSince(rejected, now, isSameLines);
+  const madeFrom = { was: madeFromOf(rejected), now: madeFromOf(now) };
+  const remittance = { was: remittanceOf(rejected), now: remittanceOf(now) };
   const posting = rows<ChangedPostingView>(was.posting, is.posting);
   return {
     ...(was.date !== is.date ? { date: { was: was.date, now: is.date } } : {}),
@@ -300,6 +315,10 @@ export function changedSince(
       : {}),
     ...(isSameLines ? {} : { items }),
     ...(batches ? { batches } : {}),
+    ...(madeFrom.was !== madeFrom.now ? { madeFrom } : {}),
+    ...(canonicalJSON(remittance.was) !== canonicalJSON(remittance.now)
+      ? { remittance }
+      : {}),
     ...(posting.was.length || posting.now.length ? { posting } : {}),
   };
 }
@@ -777,22 +796,31 @@ function stillWhy(rejection: Decision, now: Decision): string {
   if (same === null) return "Pacioli can't tell whether it was corrected since";
   if (!same)
     return `it is still of ${sameAs(now)}, less than ${ALIKE_DAYS} days later`;
-  const batches = batchesSince(rejection, now, true);
-  const only = [
-    ...(canonicalJSON(exemptOf(rejection)) === canonicalJSON(exemptOf(now))
-      ? []
-      : ["the sale's exemption from sales tax"]),
-    ...(batches && !batches.notNamed
-      ? ['which batch of the goods a line is for']
-      : []),
-  ];
+  const changed = changedSince(rejection, now) ?? {};
+  const { batches, madeFrom, remittance } = changed;
+  /** What only changed, and what the rejected request didn't show. */
+  const only: string[] = [];
+  const notShown: string[] = [];
+  if (changed.exemption) only.push("the sale's exemption from sales tax");
+  if (batches)
+    (batches.notNamed ? notShown : only).push(
+      'which batch of the goods a line is for'
+    );
+  if (madeFrom)
+    (madeFrom.was ? only : notShown).push(
+      'which goods document it was made from'
+    );
+  if (remittance)
+    (remittance.was ? only : notShown).push(
+      'the year whose profit it remits and the day of the notice'
+    );
   const said = !only.length
     ? 'nothing that Pacioli compares (date, party, lines, posting) has changed since'
     : `only ${only.join(' and ')} ${
         only.length > 1 ? 'have' : 'has'
       } changed since`;
-  return batches?.notNamed
-    ? `${said} (the rejected request didn't show which batch of the goods a line is for)`
+  return notShown.length
+    ? `${said} (the rejected request didn't show ${notShown.join(' and ')})`
     : said;
 }
 

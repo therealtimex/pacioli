@@ -221,6 +221,62 @@ test('457: rejected for the batch of the goods, which was corrected', (t) => {
   t.end();
 });
 
+test('457: rejected for what it was made from, or a remittance', (t) => {
+  const { t: en } = words('en');
+  const madeFrom = { was: 'PREC-1', now: 'PREC-2' };
+  t.equal(
+    changedShort({ madeFrom }, en),
+    'Changed since then: source document.'
+  );
+  t.deepEqual(changedRows({ madeFrom }, en), [
+    { what: 'Source document', was: ['PREC-1'], now: ['PREC-2'] },
+  ]);
+  t.deepEqual(
+    changedRows({ madeFrom: { was: 'PREC-1', now: null } }, en)[0].now,
+    ['none']
+  );
+  const fromNew = { madeFrom: { was: null, now: 'PREC-2' } };
+  t.equal(
+    changedShort(fromNew, en),
+    'The rejected request didn’t show what it was made from; this one shows PREC-2.'
+  );
+  t.deepEqual(changedRows(fromNew, en), [], 'said in the sentence');
+  const said = (year: string, noticeDate: string | null) => ({
+    ...{ year, noticeDate },
+  });
+  const moved = {
+    remittance: { was: said('2024', null), now: said('2025', '2026-11-02') },
+  };
+  t.equal(changedShort(moved, en), 'Changed since then: profit remittance.');
+  t.deepEqual(changedRows(moved, en), [
+    {
+      what: 'Profit remittance',
+      was: ['Profit from year: 2024'],
+      now: ['Profit from year: 2025', 'Tax office notified on: 2026-11-02'],
+    },
+  ]);
+  const gone = { remittance: { was: said('2024', null), now: null } };
+  t.deepEqual(changedRows(gone, en)[0].now, ['none']);
+  const yearNew = { remittance: { was: null, now: said('2025', null) } };
+  t.equal(
+    changedShort(yearNew, en),
+    'The rejected request didn’t show the year of the profit; this one shows 2025.'
+  );
+  t.deepEqual(changedRows(yearNew, en), []);
+  for (const lang of LANGS)
+    for (const c of [{ madeFrom }, fromNew, moved, gone, yearNew])
+      t.notOk(
+        /[{}]|rejectedBefore\.|field\./.test(
+          changedShort(c, words(lang).t) +
+            changedRows(c, words(lang).t)
+              .flatMap((r) => [r.what, ...r.was, ...r.now])
+              .join()
+        ),
+        lang
+      );
+  t.end();
+});
+
 test('383: an approval that no longer counts: words, badge, next step', async (t) => {
   for (const lang of LANGS)
     for (const why of ['REJECTED_LATER', 'NEEDS_PERSON'] as const) {

@@ -672,6 +672,10 @@ export type StaleCause =
   | 'DATE_REMOVED'
   /** Asked before v0.4.90; which batch of the goods a line is for is new. */
   | 'ASKED_BEFORE_GOODS_BATCH'
+  /** Likewise, what it was made from, its batches and free lines. */
+  | 'ASKED_BEFORE_ORIGIN'
+  /** Likewise, of a profit remittance: the year and the notice's day. */
+  | 'ASKED_BEFORE_REMITTANCE'
   /** As above, or it was entered after the request: it can't be told. */
   | 'GOODS_BATCH_NOT_COVERED'
   /** A line's batch was changed, or taken off, since. */
@@ -762,6 +766,8 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   DATE_CHANGED: 'staleCause.dateChanged',
   DATE_REMOVED: 'staleCause.dateRemoved',
   ASKED_BEFORE_GOODS_BATCH: 'staleCause.askedBeforeGoodsBatch',
+  ASKED_BEFORE_ORIGIN: 'staleCause.askedBeforeOrigin',
+  ASKED_BEFORE_REMITTANCE: 'staleCause.askedBeforeRemittance',
   GOODS_BATCH_NOT_COVERED: 'staleCause.goodsBatchNotCovered',
   GOODS_BATCH_CHANGED: 'staleCause.goodsBatchChanged',
   EXEMPTION_NOT_COVERED: 'staleCause.exemptionNotCovered',
@@ -783,6 +789,8 @@ const UNEDITED: (StaleCause | undefined)[] = [
   'ASKED_BEFORE_NUMBERS',
   'ASKED_BEFORE_DATE',
   'ASKED_BEFORE_GOODS_BATCH',
+  'ASKED_BEFORE_ORIGIN',
+  'ASKED_BEFORE_REMITTANCE',
   'CUSTOMER_EXEMPTION_CHANGED',
   'EXEMPTION_ASKED_AGAIN',
   'ACCOUNT_RATE_MOVED',
@@ -3798,6 +3806,9 @@ export function documentView(
     field('field.referenceDate', c.referenceDate);
     field('field.remark', remarkFor(c, lang));
     field('field.revaluationBasis', c.revaluationBasis);
+    // Issue 457: of a profit remittance (in the content only when set).
+    field('field.profitRemittanceYear', c.profitRemittanceYear);
+    field('field.remittanceNoticeDate', c.remittanceNoticeDate);
     for (const r of rowsOf(c.accounts)) {
       const isForeign = Boolean(r.currency);
       const foreignAmount = isForeign
@@ -3875,6 +3886,8 @@ export function documentView(
     // member or with others (in the posting content only when set, so what
     // is approved).
     field('field.memberTransaction', c.memberTransaction);
+    // Issue 457: the goods document it was made from (only when set).
+    field('field.backReference', c.backReference);
     const invoiceNow = c.invoiceNow as
       | Record<string, unknown>
       | null

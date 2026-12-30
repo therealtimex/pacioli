@@ -95,6 +95,19 @@ export default defineEntry({
         }),
     },
     {
+      id: 'made-from',
+      kind: 'other',
+      label: 'Another goods document, another profit remittance',
+      render: () =>
+        shown({
+          madeFrom: { was: 'PREC-1001', now: 'PREC-1002' },
+          remittance: {
+            was: { year: '2024', noticeDate: null },
+            now: { year: '2025', noticeDate: '2026-11-02' },
+          },
+        }),
+    },
+    {
       id: 'unknown',
       kind: 'other',
       label: 'It can’t be told',

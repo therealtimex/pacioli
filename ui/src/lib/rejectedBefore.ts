@@ -109,6 +109,8 @@ const PARTS = [
   'exemption',
   'items',
   'batches',
+  'madeFrom',
+  'remittance',
   'posting',
 ] as const;
 
@@ -140,12 +142,19 @@ export function changedShort(c: Changed, t: Words['t']): string {
     ...(c.batches?.notNamed
       ? [t('rejectedBefore.batchesNew', { batches: batchNames(c, t) })]
       : []),
+    ...(c.madeFrom?.now && !c.madeFrom.was
+      ? [t('rejectedBefore.madeFromNew', { name: c.madeFrom.now })]
+      : []),
+    ...(c.remittance?.now && !c.remittance.was
+      ? [t('rejectedBefore.remittanceNew', { year: c.remittance.now.year })]
+      : []),
   ];
   const what = PARTS.filter(
     (p) =>
       c[p] &&
       !(p === 'invoiceDate' && isDateNew(c)) &&
-      !(p === 'batches' && c.batches?.notNamed)
+      !(p === 'batches' && c.batches?.notNamed) &&
+      !((p === 'madeFrom' || p === 'remittance') && !c[p]?.was)
   ).map((p) => t(`rejectedBefore.part.${p}`));
   if (!what.length && !notShown.length) return t('rejectedBefore.changedNot');
   return [
@@ -175,6 +184,15 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
             : []),
         ];
   const parts = (...all: (string | null)[]) => all.filter(Boolean).join(', ');
+  const remitted = (r: NonNullable<typeof c.remittance>['now']) =>
+    !r
+      ? [none]
+      : [
+          `${t('field.profitRemittanceYear')}: ${r.year}`,
+          ...(r.noticeDate
+            ? [`${t('field.remittanceNoticeDate')}: ${day(r.noticeDate)}`]
+            : []),
+        ];
   const said = {
     date: c.date && { was: [day(c.date.was)], now: [day(c.date.now)] },
     invoiceDate: c.invoiceDate &&
@@ -218,6 +236,15 @@ export function changedRows(c: Changed, t: Words['t']): ChangedRows[] {
           )
         )
       ),
+    // Issue 457: what it was made from; a profit remittance's year and notice.
+    madeFrom: c.madeFrom?.was && {
+      was: [c.madeFrom.was],
+      now: [c.madeFrom.now ?? none],
+    },
+    remittance: c.remittance?.was && {
+      was: remitted(c.remittance.was),
+      now: remitted(c.remittance.now),
+    },
     posting:
       c.posting &&
       both(c.posting, (all) =>

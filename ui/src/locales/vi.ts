@@ -1882,6 +1882,7 @@ export default language({
     'doc.col.rate': 'Tỷ giá',
     'doc.col.item': 'Mặt hàng',
     'doc.line.batch': 'Lô hàng: {batch}',
+    'doc.line.free': 'Hàng tặng',
     'doc.col.quantity': 'SL',
     'doc.col.rate2': 'Đơn giá',
     'doc.col.amount': 'Thành tiền',
@@ -11233,6 +11234,8 @@ export default language({
     'nav.stockTie': 'Đối chiếu sổ cái',
     'field.movementType': 'Loại phiếu',
     'field.backReference': 'Từ chứng từ',
+    'field.profitRemittanceYear': 'Lợi nhuận của năm',
+    'field.remittanceNoticeDate': 'Ngày thông báo cho cơ quan thuế',
     'partial.stockNoPosting':
       'Chứng từ kho này được ghi trước khi bút toán của nó được ký; không hiển thị phần hạch toán.',
     'stock.balance.title': 'Tồn kho',
@@ -12249,6 +12252,10 @@ export default language({
       'các dòng',
     'rejectedBefore.part.batches':
       'lô hàng',
+    'rejectedBefore.part.madeFrom':
+      'chứng từ nguồn',
+    'rejectedBefore.part.remittance':
+      'chuyển lợi nhuận ra nước ngoài',
     'rejectedBefore.part.posting':
       'số tiền trên tài khoản',
     'rejectedBefore.label.date':
@@ -12263,6 +12270,10 @@ export default language({
       'Các dòng',
     'rejectedBefore.label.batches':
       'Lô hàng',
+    'rejectedBefore.label.madeFrom':
+      'Chứng từ nguồn',
+    'rejectedBefore.label.remittance':
+      'Chuyển lợi nhuận ra nước ngoài',
     'rejectedBefore.label.posting':
       'Số tiền trên tài khoản',
     'rejectedBefore.changed':
@@ -12271,6 +12282,10 @@ export default language({
       'Yêu cầu bị từ chối không ghi ngày lập hóa đơn; yêu cầu này ghi {date}.',
     'rejectedBefore.batchesNew':
       'Yêu cầu bị từ chối không ghi lô hàng; yêu cầu này ghi {batches}.',
+    'rejectedBefore.madeFromNew':
+      'Yêu cầu bị từ chối không ghi chứng từ đã dùng để lập; yêu cầu này ghi {name}.',
+    'rejectedBefore.remittanceNew':
+      'Yêu cầu bị từ chối không ghi năm phát sinh lợi nhuận; yêu cầu này ghi {year}.',
     'rejectedBefore.changedNot':
       'Từ lần đó, ngày, khách hàng hoặc nhà cung cấp, các dòng và số tiền vẫn như cũ.',
     'rejectedBefore.changedUnknown':
@@ -14774,6 +14789,10 @@ export default language({
       'ngày lập hóa đơn ({signed}) đã bị xóa sau khi yêu cầu.',
     'staleCause.askedBeforeGoodsBatch':
       'không ai sửa chứng từ. Yêu cầu được lập trước bản v0.4.90, còn nay phê duyệt bao gồm cả lô hàng ở từng dòng.',
+    'staleCause.askedBeforeOrigin':
+      'không ai sửa chứng từ. Yêu cầu được lập trước bản v0.4.90, còn nay phê duyệt bao gồm cả phiếu nhập kho hoặc phiếu giao hàng đã dùng để lập chứng từ, lô hàng và dòng hàng tặng.',
+    'staleCause.askedBeforeRemittance':
+      'không ai sửa bút toán. Yêu cầu được lập trước bản v0.4.90, còn nay phê duyệt bao gồm cả năm phát sinh lợi nhuận được chuyển và ngày đã thông báo cho cơ quan thuế.',
     'staleCause.goodsBatchNotCovered':
       'yêu cầu chưa bao gồm lô hàng ở từng dòng. Yêu cầu được lập trước bản v0.4.90, hoặc lô hàng được nhập sau đó.',
     'staleCause.goodsBatchChanged':

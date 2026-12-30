@@ -126,7 +126,10 @@ import {
   settledRefusal,
 } from './settledSince';
 import type { PendingOutstanding } from 'models/baseModels/Payment/pendingOutstanding';
-import { calendarDateString } from 'models/posting/postingContent';
+import {
+  calendarDateString,
+  hasFieldsSince,
+} from 'models/posting/postingContent';
 import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import type {
   DirectionCorrected,
@@ -4504,7 +4507,38 @@ export const outdatedIn = async (
   items: BatchItem[]
 ) => (await refusedOrMoved(fyo, batch, items, new Map())).causes;
 
-/** Issue 457: those whose lines name other batches of the goods than signed. */
+type GoodsLine = { batch?: string | null; isFreeItem?: unknown };
+const goodsLineOf = (l: GoodsLine) => [l.batch || null, !!l.isFreeItem];
+
+/** Issue 457: profit remittances of another year, or notified another day. */
+async function otherRemittances(
+  fyo: Fyo,
+  items: BatchItem[]
+): Promise<string[]> {
+  const schemaName = ModelNameEnum.JournalEntry;
+  const its = items.filter((i) => i.schemaName === schemaName);
+  if (!its.length || !fyo.getField(schemaName, 'profitRemittanceYear'))
+    return [];
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'profitRemittanceYear', 'remittanceNoticeDate'],
+    filters: { name: ['in', its.map((i) => i.name)] },
+  })) as Record<string, unknown>[];
+  const now = new Map(rows.map((r) => [String(r.name), r]));
+  // Read as the content reads it.
+  const of = (e: Record<string, unknown> | undefined) => [
+    e?.profitRemittanceYear ? String(e.profitRemittanceYear) : null,
+    e?.remittanceNoticeDate ? calendarDateString(e.remittanceNoticeDate) : null,
+  ];
+  return its
+    .filter(
+      ({ name, snapshot }) =>
+        canonical(of(documentContentOf(snapshot ?? {}))) !==
+        canonical(of(now.get(name)))
+    )
+    .map((i) => i.name);
+}
+
+/** Issue 457: those whose lines name other batches, or other free goods. */
 async function otherGoodsBatches(
   fyo: Fyo,
   schemaName: string,
@@ -4513,19 +4547,20 @@ async function otherGoodsBatches(
   const its = items.filter((i) => i.schemaName === schemaName);
   if (!its.length) return [];
   const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
-    fields: ['parent', 'batch'],
+    // Only a sale's lines can be free goods.
+    fields: ['parent', 'batch', 'isFreeItem'].filter(
+      (f) => f === 'parent' || fyo.getField(`${schemaName}Item`, f)
+    ),
     filters: { parent: ['in', its.map((i) => i.name)] },
     orderBy: 'idx',
     order: 'asc',
-  })) as { parent: string; batch?: string | null }[];
-  const now = new Map<string, (string | null)[]>();
-  for (const { parent, batch } of rows)
-    now.set(parent, [...(now.get(parent) ?? []), batch || null]);
+  })) as (GoodsLine & { parent: string })[];
+  const now = new Map<string, unknown[]>();
+  for (const l of rows)
+    now.set(l.parent, [...(now.get(l.parent) ?? []), goodsLineOf(l)]);
   return its.flatMap(({ name, snapshot }) => {
     const signed = documentContentOf(snapshot ?? {})?.items;
-    const was = ((signed ?? []) as { batch?: string }[]).map(
-      (l) => l.batch ?? null
-    );
+    const was = ((signed ?? []) as GoodsLine[]).map(goodsLineOf);
     return canonical(was) === canonical(now.get(name) ?? []) ? [] : [name];
   });
 }
@@ -4534,21 +4569,25 @@ async function otherGoodsBatches(
  * The invoices with a series or number that the batch's content lacks, or
  * with another date printed on them than it has; issue 407: and US sales that
  * count otherwise as exempt from sales tax than it has; issue 457: and those
- * whose lines name other batches of the goods.
+ * whose lines name other batches of the goods, or that were made from another
+ * goods document, and profit remittances of another year or notice.
  */
 async function numberedSince(
   fyo: Fyo,
   items: BatchItem[]
 ): Promise<Set<string>> {
   const out = new Set<string>();
+  for (const name of await otherRemittances(fyo, items))
+    out.add(draftKey({ schemaName: ModelNameEnum.JournalEntry, name }));
   for (const schemaName of [
     ModelNameEnum.PurchaseInvoice,
     ModelNameEnum.SalesInvoice,
   ] as string[]) {
     for (const name of await otherGoodsBatches(fyo, schemaName, items))
       out.add(draftKey({ schemaName, name }));
-    // Only Vietnam's invoices have the first, only US sales the others.
+    // Only Vietnam's invoices have the numbers, only US sales the exemption.
     const fields = [
+      'backReference',
       ...['invoiceSeries', 'invoiceNumber', 'invoiceDate'],
       ...['customerTaxExempt', 'exemptionCertificate'],
     ].filter((f) => fyo.getField(schemaName, f));
@@ -4573,7 +4612,14 @@ async function numberedSince(
       const day = calendarDateString(r.invoiceDate);
       const isExemptOther =
         canonical(exemptionIn(its)) !== canonical(exemptionIn(r));
-      if (isNumbered || (its?.invoiceDate ?? null) !== day || isExemptOther)
+      const isFromOther =
+        (its?.backReference ?? null) !== (r.backReference || null);
+      if (
+        isNumbered ||
+        (its?.invoiceDate ?? null) !== day ||
+        isExemptOther ||
+        isFromOther
+      )
         out.add(draftKey({ schemaName, name: r.name }));
     }
   }
@@ -5571,8 +5617,8 @@ export async function consumeApprovalRef(
 
 /**
  * Issue 457: how to tell the approval that a document POSTED under, or was
- * cancelled under. One from before the lines' batches were signed has none, so
- * it is compared without them; but only when no approved request covers the
+ * cancelled under. One from before v0.4.90 lacks what is signed since, so it is
+ * compared without that; but only when no approved request covers the
  * document as it is now. Such a one is it, whoever used it, and an older one
  * that lies there unused never posted this.
  */
@@ -5582,9 +5628,7 @@ export async function matchesOfPosted(
   action: ApprovalAction
 ): Promise<typeof contentMatches> {
   const content = approvalContent(doc, action);
-  const lines = (documentContentOf(content).items ?? []) as unknown[];
-  if (!lines.some((l) => (l as { batch?: string }).batch))
-    return contentMatches;
+  if (!hasFieldsSince(documentContentOf(content))) return contentMatches;
   const { schemaName } = doc;
   const name = String(doc.name);
   const singles = await listApprovalRecords(fyo, { schemaName, name, action });

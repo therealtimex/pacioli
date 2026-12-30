@@ -10,7 +10,10 @@
  * `contentMatches` alone, and nothing here is stored, hashed or signed.
  */
 import type { Fyo } from 'fyo';
-import { withBatchesOf } from 'models/posting/postingContent';
+import {
+  withBatchesOf,
+  withoutFieldsSince,
+} from 'models/posting/postingContent';
 import { exemptionIn } from 'models/regionalModels/us/taxExemption';
 import { ModelNameEnum } from 'models/types';
 import type { QueryFilter } from 'utils/db/types';
@@ -51,6 +54,10 @@ const WORDS: Record<StaleCause, string> = {
     'The date printed on the invoice ({signed}) was taken off after the request. Nothing else changed',
   ASKED_BEFORE_GOODS_BATCH:
     "It was asked for before v0.4.90. Since then an approval also covers which batch of the goods each line is for, and this one doesn't. Nobody edited the document",
+  ASKED_BEFORE_ORIGIN:
+    "It was asked for before v0.4.90. Since then an approval also covers which goods receipt or shipment the document was made from, which batch of the goods each line is for and which lines are free, and this one doesn't. Nobody edited the document",
+  ASKED_BEFORE_REMITTANCE:
+    "It was asked for before v0.4.90. Since then an approval also covers the year whose profit the entry remits and the day the tax office was notified, and this one doesn't. Nobody edited the entry",
   GOODS_BATCH_NOT_COVERED:
     "The approval doesn't cover which batch of the goods each line is for: it was asked for before v0.4.90, or that batch was entered after the request",
   GOODS_BATCH_CHANGED:
@@ -247,6 +254,23 @@ function batchCause(
   };
 }
 
+/**
+ * Issue 457: only what approvals cover since v0.4.90 is new, and nobody edited
+ * the draft. One that was edited gets no cause of its own: it says so.
+ */
+function originCause(
+  stored: { contentHash: string; snapshot: Content },
+  current: Content
+): StaleWhy | null {
+  const inner = documentContentOf(current);
+  const before = withoutFieldsSince(inner, documentContentOf(stored.snapshot));
+  if (!before) return null;
+  const as = inner === current ? before : { ...current, document: before };
+  if (!contentMatches(stored, as)) return null;
+  const isEntry = inner.schemaName === ModelNameEnum.JournalEntry;
+  return { cause: isEntry ? 'ASKED_BEFORE_REMITTANCE' : 'ASKED_BEFORE_ORIGIN' };
+}
+
 /** `current` without the VAT invoice's own key; null when it has none. */
 function withoutNumbers(current: Content): Content | null {
   const inner = documentContentOf(current);
@@ -322,6 +346,8 @@ export function whyStale(
   if (exemption) return exemption;
   const batch = batchCause(stored, current, unedited);
   if (batch) return batch;
+  const origin = unedited ? originCause(stored, current) : null;
+  if (origin) return origin;
   if (
     unedited &&
     current.schemaName === ModelNameEnum.JournalEntry &&

@@ -73,6 +73,10 @@ import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
  *    when exempt, not shaped, as einvoice.
  * 17. (issue 457) an invoice's line of goods kept in batches: + `batch`. Only
  *    when set, not shaped, as einvoice: a line without one hashes as before.
+ * 18. (issue 457) an invoice: + `backReference`, the goods document it was made
+ *    from, and `isFreeItem` on a line of free goods; a Vietnamese profit
+ *    remittance: + `profitRemittanceYear` and `remittanceNoticeDate`. Each
+ *    only when set, not shaped, as einvoice.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -233,6 +237,9 @@ function invoiceContent(doc: Doc): PostingContent {
     // Pacioli (#47, lead r16 item 3): the order it bills, only when set, so
     // an invoice made from no order hashes exactly as before.
     ...(doc.order ? { order: str(doc.order) } : {}),
+    // Issue 457: the goods document it was made from, only when set. Which
+    // goods a bill clears, and what goes back for its credit note, go by it.
+    ...(doc.backReference ? { backReference: str(doc.backReference) } : {}),
     // Pacioli (#52): an Indian sales invoice's export type (WPAY / WOPAY),
     // only when set, so an invoice that isn't an export (and an approval
     // stored before #52) hashes exactly as before, and marking or changing
@@ -323,6 +330,8 @@ function invoiceContent(doc: Doc): PostingContent {
       // back are entered by it, so one set, changed or taken off after
       // approval must show.
       ...(row.batch ? { batch: str(row.batch) } : {}),
+      // And a line of goods given free by a pricing rule, only when it is.
+      ...(row.isFreeItem ? { isFreeItem: true } : {}),
       // Pacioli (#42): its cost centre and project, only when set.
       ...dimensionsOf(row),
       // #90 (core2 r169b; core-dev's ask a): its donor restriction, only
@@ -448,6 +457,15 @@ function journalEntryContent(doc: Doc): PostingContent {
     // it follows, only when set: an approval can't pass to another bill.
     ...(doc.yearMoveOf ? { yearMoveOf: str(doc.yearMoveOf) } : {}),
     ...(doc.yearMoveAfter ? { yearMoveAfter: str(doc.yearMoveAfter) } : {}),
+    // Issue 457: the year whose profit it remits to a foreign investor, and
+    // the day the tax office was notified, only when set: whether it may post
+    // goes by them (regionalModels/vn/profitRemittance.ts).
+    ...(doc.profitRemittanceYear
+      ? { profitRemittanceYear: str(doc.profitRemittanceYear) }
+      : {}),
+    ...(doc.remittanceNoticeDate
+      ? { remittanceNoticeDate: calendarDateString(doc.remittanceNoticeDate) }
+      : {}),
     accounts: rows(doc.accounts).map((row) => ({
       account: str(row.account),
       debit: money(row.debit),
@@ -862,8 +880,7 @@ const hasBatch = (row: PostingContent) => 'batch' in row;
  * Issue 457: an invoice's content with each line's batch as `signed` has it,
  * by position: what it would be had only the batches not moved since. Null
  * when they are the same. Whether an approval covers a draft never goes by
- * this; it is for words, and for documents that posted before batches were
- * signed (postedContentAsSigned).
+ * this; it is for words.
  */
 export function withBatchesOf(
   content: PostingContent,
@@ -887,18 +904,62 @@ export function withBatchesOf(
   };
 }
 
+/** Issue 457: signed since v0.4.90, each only when set. */
+const LINE_FIELDS_SINCE = ['batch', 'isFreeItem'];
+const FIELDS_SINCE = [
+  'backReference',
+  'profitRemittanceYear',
+  'remittanceNoticeDate',
+];
+
+/** Issue 457: whether an approval from before v0.4.90 can lack some of it. */
+export const hasFieldsSince = (content: PostingContent): boolean =>
+  withoutFieldsSince(content, {}) !== null;
+
 /**
- * Issue 457: a POSTED invoice's content, to compare with the approval it
- * posted under: without batches when that approval has none, as those from
- * before v0.4.90 do. Its lines are fixed since; nothing posts by this.
+ * Issue 457: an invoice's or journal entry's content without the fields of
+ * FIELDS_SINCE and LINE_FIELDS_SINCE that `signed` has nowhere: what it would
+ * be had they not been signed yet. Null when that is the same content. For
+ * words, and for documents that have POSTED (postedContentAsSigned): never for
+ * whether an approval covers a draft.
+ */
+export function withoutFieldsSince(
+  content: PostingContent,
+  signed: PostingContent
+): PostingContent | null {
+  const linesOf = (of: PostingContent) =>
+    isInvoiceContent(of) ? (of.items as PostingContent[]) : [];
+  const [lines, signedLines] = [linesOf(content), linesOf(signed)];
+  if (!lines.length && content.schemaName !== ModelNameEnum.JournalEntry)
+    return null;
+  const isNew = (f: string) => f in content && !(f in signed);
+  const isNewOnLines = (f: string) =>
+    lines.some((l) => f in l) && !signedLines.some((l) => f in l);
+  const [own, onLines] = [
+    FIELDS_SINCE.filter(isNew),
+    LINE_FIELDS_SINCE.filter(isNewOnLines),
+  ];
+  if (!own.length && !onLines.length) return null;
+  const without = (of: PostingContent, fields: string[]) =>
+    Object.fromEntries(
+      Object.entries(of).filter(([field]) => !fields.includes(field))
+    );
+  return {
+    ...without(content, own),
+    ...(lines.length ? { items: lines.map((l) => without(l, onLines)) } : {}),
+  };
+}
+
+/**
+ * Issue 457: a POSTED document's content, to compare with the approval it
+ * posted under: without what that approval has nowhere, as those from before
+ * v0.4.90 do. The document is fixed since; nothing posts by this.
  */
 export function postedContentAsSigned(
   content: PostingContent,
   signed: PostingContent
 ): PostingContent {
-  if (!isInvoiceContent(signed)) return content;
-  if ((signed.items as PostingContent[]).some(hasBatch)) return content;
-  return withBatchesOf(content, signed) ?? content;
+  return withoutFieldsSince(content, signed) ?? content;
 }
 
 /** Document types whose content has shapes (the posting documents). */
