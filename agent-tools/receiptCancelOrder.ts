@@ -11,10 +11,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { cancelOrder } from 'models/inventory/cancelOrder';
 import type { CancelOrder, CancelStep } from 'models/inventory/cancelOrder';
-import {
-  discountGoes,
-  withDiscountBeforeTax,
-} from 'models/inventory/billDiscount';
+import { discountGoes, withLostDiscount } from 'models/inventory/billDiscount';
 import { ANOTHER_WAY, whyItKeeps } from 'models/inventory/costsTaken';
 import type { KeepsCost } from 'models/inventory/costsTaken';
 import { inOneRead } from 'models/inventory/readOnce';
@@ -112,7 +109,7 @@ async function theList(
   keeps: KeepsCost[]
 ): Promise<string> {
   const one = steps.length === 1;
-  const discounts = await withDiscountBeforeTax(
+  const discounts = await withLostDiscount(
     fyo,
     steps.filter((s) => s.schemaName === BILL).map((s) => s.name)
   );
