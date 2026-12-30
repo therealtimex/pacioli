@@ -14,6 +14,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
+import type { OffBill } from './backBeforeBill';
 import { amountIn, joinWords } from './lateBills';
 
 const { PurchaseInvoice, PurchaseReceipt } = ModelNameEnum;
@@ -48,6 +49,21 @@ ${
 }
 Jeśli to inny towar, możesz zatwierdzić: faktura będzie czekać na jego zwrot.`,
 });
+/**
+ * Of a debit note, where the bill's prices leave those goods off it: no bill
+ * asked for them, so there is nothing to take off, whatever the price is.
+ */
+const OF_NOTE_OFF: HouseholdWords = {
+  en: `{units} of {item} went back at {rate} ({back}), and no bill was for them. This debit note is for {noted} at {price}. Look at the supplier’s credit note for this debit note. If there is none, don’t approve this.
+If it is for the same goods, don’t approve this: by its prices {bill} doesn’t have them. Ask the supplier which bill the credit note belongs to, and show your accountant both.
+If it is for other goods, you can approve it: it waits until they go back.`,
+  vi: `{units} {item} đã trả lại theo giá {rate} ({back}), và chưa có hóa đơn nào cho số hàng đó. Chứng từ này là cho {noted} {item} theo giá {price}. Hãy xem hóa đơn điều chỉnh giảm của nhà cung cấp cho chứng từ này. Nếu chưa có, đừng duyệt.
+Nếu đó chính là cùng một số hàng, đừng duyệt: theo đơn giá thì {bill} không có số hàng đó. Hãy hỏi nhà cung cấp hóa đơn điều chỉnh giảm này thuộc hóa đơn nào, rồi cho kế toán xem cả hai.
+Nếu là hàng khác, bạn có thể duyệt: chứng từ sẽ chờ đến khi hàng đó được trả lại.`,
+  pl: `{item}, {units}: wróciło po {rate} ({back}), a żadna faktura tego nie obejmowała. Ta faktura korygująca dotyczy ilości {noted} po {price}. Sprawdź korektę od dostawcy do tej faktury korygującej. Jeśli jej nie ma, nie zatwierdzaj tego.
+Jeśli dotyczy tego samego towaru, nie zatwierdzaj: według cen nie ma go na {bill}. Zapytaj dostawcę, do której faktury należy ta korekta, i pokaż księgowemu obie.
+Jeśli to inny towar, możesz zatwierdzić: faktura będzie czekać na jego zwrot.`,
+};
 /**
  * In place of the way out when goods left the stock after that goods return:
  * their cost counted on it (issue 380). `more`: than the documents named.
@@ -184,6 +200,11 @@ const ABOVE_NOTE: HouseholdWords = {
   vi: 'Hàng theo giá khác đã được trả lại ({names}). Hãy xem giá trên hóa đơn điều chỉnh giảm của nhà cung cấp trước khi duyệt. Nếu đó chính là cùng một số hàng, đừng vội duyệt chứng từ này.',
   pl: 'Towar po innej cenie już wrócił ({names}). Przed zatwierdzeniem sprawdź cenę na korekcie od dostawcy. Jeśli to ten sam towar, jeszcze nie zatwierdzaj.',
 };
+const ABOVE_NOTE_OFF: HouseholdWords = {
+  en: 'Goods at another price went back already ({names}). If the supplier’s credit note is for the same goods, don’t approve this.',
+  vi: 'Hàng theo giá khác đã được trả lại ({names}). Nếu hóa đơn điều chỉnh giảm của nhà cung cấp là cho chính số hàng đó, đừng duyệt chứng từ này.',
+  pl: 'Towar po innej cenie już wrócił ({names}). Jeśli korekta od dostawcy dotyczy tego samego towaru, nie zatwierdzaj.',
+};
 const ABOVE_BACK: HouseholdWords = {
   en: 'A debit note for goods at another price still waits for its goods ({names}). If they are the same goods, don’t approve this return.',
   vi: 'Một chứng từ trả lại hàng mua theo giá khác vẫn đang chờ hàng được trả lại ({names}). Nếu đó chính là cùng một số hàng, đừng duyệt phiếu này.',
@@ -216,6 +237,8 @@ export interface OtherGoodsBack {
   named: NamedBack[];
   /** Those of them that aren't posted yet. */
   drafts: string[];
+  /** Those of them that the debit note's bill leaves off by its prices. */
+  offBill: string[];
   words: HouseholdWords;
   /** To stand above the decision. */
   above: HouseholdWords;
@@ -265,7 +288,8 @@ export async function receiptOf(doc: Doc): Promise<ReceiptOf | null> {
 
 export async function otherGoodsBack(
   doc: Doc,
-  its?: ReceiptOf | null
+  its?: ReceiptOf | null,
+  off?: OffBill | null
 ): Promise<OtherGoodsBack | null> {
   const of = its === undefined ? await receiptOf(doc) : its;
   if (!of) return null;
@@ -308,7 +332,12 @@ export async function otherGoodsBack(
   const namesOf = (its: typeof said) => [...new Set(its.map((x) => x.name))];
   const names = namesOf(said);
   const drafts = namesOf(said.filter((x) => x.isDraft));
-  const posted = namesOf(said.filter((x) => !x.isDraft));
+  const isOff = (x: typeof said[number]) =>
+    !x.isDraft && !!off?.goods.has(x.goods);
+  const offBill = namesOf(said.filter(isOff));
+  // These have a way out; the others don't.
+  const open = said.filter((x) => !isOff(x));
+  const posted = namesOf(open.filter((x) => !x.isDraft));
   const unitsOf = (of: Doc | null) =>
     ((of?.items ?? []) as Doc[]).reduce(
       (a, l) => near(a + Math.abs(Number(l.quantity ?? 0))),
@@ -329,7 +358,7 @@ export async function otherGoodsBack(
     documents: since,
     steps,
   } = isNote
-    ? await sinceThen(doc, said, money, (x) => restOf(x) > 0)
+    ? await sinceThen(doc, open, money, (x) => restOf(x) > 0)
     : { lines: [], documents: [], steps: [] };
   return {
     receipt,
@@ -338,11 +367,13 @@ export async function otherGoodsBack(
       .filter((x) => isNote && !x.isDraft)
       .map(({ name, goods, units }) => ({ name, goods, units })),
     drafts,
+    offBill,
     since,
     steps,
     above: joinWords(
       (
         [
+          [offBill, ABOVE_NOTE_OFF],
           [posted, isNote ? ABOVE_NOTE : ABOVE_BACK],
           [drafts, isNote ? ABOVE_NOTE_DRAFT : ABOVE_BACK_DRAFT],
         ] as [string[], HouseholdWords][]
@@ -353,13 +384,15 @@ export async function otherGoodsBack(
     words: byLine(
       said.map(({ item, name, units, at, noted, price, isDraft }, i) => {
         const rest = restOf(said[i]);
-        const posted = isNote ? OF_NOTE(rest > 0, lines[i]) : OF_BACK(rest > 0);
+        const posted = isNote
+          ? OF_NOTE(rest > 0, lines[open.indexOf(said[i])])
+          : OF_BACK(rest > 0);
         // This one's own rest: the other one, a draft, isn't in `waits`.
         const isMore = (all.get(name) ?? 0) > Math.min(units, noted);
         const drafted = (isNote ? OF_NOTE_DRAFT : OF_BACK_DRAFT)(
           isMore ? REST_AGAIN : NO_REST
         );
-        const words = isDraft ? drafted : posted;
+        const words = isDraft ? drafted : isOff(said[i]) ? OF_NOTE_OFF : posted;
         return fillReturnWords(words, {
           item,
           goes: String(Math.min(units, noted)),
@@ -368,6 +401,7 @@ export async function otherGoodsBack(
           noted: String(noted),
           rate: money(at),
           price: money(price),
+          bill: off?.bill ?? '',
           ...(isNote ? { back: name } : { note: name }),
         });
       })

@@ -662,12 +662,20 @@ function coreChanged(problems: string[], tail: string) {
 /** Issue 379: goods at another price, without a bill, went back before it. */
 function warningsOf({ other }: GoodsBackAsks) {
   if (!other) return [];
-  const { drafts } = other;
-  const names = other.names.filter((x) => !drafts.includes(x)).join(', ');
+  const { drafts, offBill } = other;
+  const none = [...drafts, ...offBill];
+  const names = other.names.filter((x) => !none.includes(x)).join(', ');
+  const hasWay = other.names.some((x) => !offBill.includes(x));
   const steps = other.steps.map((s, i) => `${i + 1}. ${s.en}`).join('\n');
   const message = `Ask the Human: ${other.words.en}${
     steps && `\nRepair steps:\n${steps}`
   }\nFor you: ${
+    offBill.length
+      ? `${offBill.join(
+          ', '
+        )}: the debit note's bill doesn't have these goods. If the supplier's paper is for them, don't ask for this debit note's approval, cancel nothing, and draft no debit note for them at another price either, before the Human has the supplier's and the accountant's answer. `
+      : ''
+  }${
     names &&
     `when you enter such a return again, give it the date that ${names} had. `
   }${
@@ -676,12 +684,17 @@ function warningsOf({ other }: GoodsBackAsks) {
           ', '
         )}: not posted yet. If this debit note is for the same goods, have the Human reject it and discard it (discard_draft; if a request holds it, that says how), then post this debit note, and draft its goods return (draft_stock_return_for_note) with the date it had, and the rest, if more went back, again as it went back. `
       : ''
-  }If the supplier's paper has the other price, discard this draft, and draft the debit note again for the bill's line at that price (lines: [{ item, line, quantity }]). If the bill has no line at that price, the accountant decides.`;
+  }${
+    hasWay
+      ? "If the supplier's paper has the other price, discard this draft, and draft the debit note again for the bill's line at that price (lines: [{ item, line, quantity }]). If the bill has no line at that price, the accountant decides."
+      : ''
+  }`.trimEnd();
   return [
     {
       code: 'OTHER_GOODS_BACK' as const,
       returns: other.names,
       ...(drafts.length ? { drafts } : {}),
+      ...(offBill.length ? { offBill } : {}),
       ...(other.since.length ? { since: other.since } : {}),
       message,
     },
