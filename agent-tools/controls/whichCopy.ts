@@ -11,12 +11,13 @@ import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import { parseUnits, ZERO } from '../decimal';
 import { discardCovers } from '../lapse';
-import type { Finding } from './duplicates';
+import type { Finding, MaybeParts } from './duplicates';
 
 export type WhyAsk =
   | 'moreThanTwo'
   | 'twoSuppliers'
   | 'notTheSame'
+  | 'maybeParts'
   | 'whichIsLater'
   | 'copyHasMore'
   | 'waitsForApproval'
@@ -51,6 +52,8 @@ export type WhichCopy =
       isApproved?: boolean;
       /** Issue 408: approved, and nothing posts under it any more. */
       postsNothing?: true;
+      /** `maybeParts`, issue 465: what they come to, and what is on both. */
+      parts?: MaybeParts;
     };
 
 type Row = Record<string, unknown>;
@@ -272,6 +275,9 @@ export async function whichCopy(fyo: Fyo, f: Finding): Promise<WhichCopy> {
   const live = f.subject.filter(
     (s) => s.state === 'draft' || s.state === 'posted'
   );
+  // Two parts of one invoice can have the same lines: neither is the copy.
+  const parts = f.facts.maybeParts as MaybeParts | undefined;
+  if (parts) return { ask: 'maybeParts', parts };
   if (live.length !== 2) return { ask: 'moreThanTwo' };
   if (live[0].party !== live[1].party) return { ask: 'twoSuppliers' };
   const rows = await read(fyo, PI, BILL, {

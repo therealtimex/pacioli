@@ -1934,6 +1934,12 @@ export interface PartOfInvoiceView {
   /** What they come to, with VAT; null when they aren't in one currency. */
   together: string | null;
   currency: string;
+  /** Issue 465: the one of them without a goods receipt. */
+  rest?: string;
+  /** Its stock items that haven't come in, on that bill's own approval. */
+  toCome?: { item: string; units: number }[];
+  /** The account that has their amount until they come in. */
+  waitsOn?: string;
   /** For the agent. */
   message: string;
 }
@@ -3083,6 +3089,14 @@ export interface ControlFindingView {
   others: string[];
   /** An exact bill finding's keys: einvoice, peppol, billNumber. */
   matchedBy?: string[];
+  /** Issue 465: maybe parts of one VAT invoice, `rest` without a receipt. */
+  maybeParts?: {
+    rest: string;
+    together: string | null;
+    currency: string;
+    /** Items on it and on the others. */
+    both: string[];
+  };
   /** The supplier records it spans, when more than one (one tax id). */
   suppliers?: string[];
   reason: { en: string; vi: string };

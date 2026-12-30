@@ -9,6 +9,7 @@
 import type { LastReport } from '../ownerNotices';
 import { amountWords, dateWords } from '../packs/lines';
 import { DUPLICATE_BILL, Finding } from './duplicates';
+import { maybePartsWords } from './maybePartsWords';
 import { LINE, PaidTogether, TellLanguage, Told, Worse } from './morning';
 import type { WhichCopy } from './whichCopy';
 
@@ -334,6 +335,14 @@ function firstWords(t: Told, facts: Facts, lang: TellLanguage): string {
       const which = facts.which!;
       if (which.ask === 'notTheSame')
         return sameNumber(live, which, supplier, number, lang);
+      if (which.ask === 'maybeParts' && which.parts?.together) {
+        const its = maybePartsWords(
+          which.parts,
+          `${supplier}: ${all}`,
+          `${supplier}: ${all}`
+        );
+        return vi ? its.vi : its.en;
+      }
       const first = live.find((s) => s.name === which.stays) ?? live[0];
       const on = dateWords(first.date, lang);
       const both = which.copy

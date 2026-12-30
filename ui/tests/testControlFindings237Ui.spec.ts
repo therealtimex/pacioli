@@ -55,6 +55,37 @@ const words =
   (lang: Lang) => (key: string, params?: Record<string, string | number>) =>
     translate(lang, key, params);
 
+test('465: bills that can be parts of one VAT invoice', (t) => {
+  const maybeParts = {
+    rest: 'PINV-1002',
+    together: '1100000',
+    currency: 'VND',
+    both: [] as string[],
+  };
+  const of = { ...exact, matchedBy: ['einvoice'], maybeParts };
+  t.match(
+    controlFindingLine(of, words('en')),
+    /^The same VAT invoice is on PINV-1001\. That is right if they are parts of it: together they come to .*1,100,000/
+  );
+  const same = { ...of, maybeParts: { ...maybeParts, both: ['Ghế Mẫu'] } };
+  t.match(
+    controlFindingLine(same, words('en')),
+    /They have Ghế Mẫu in common, .*VAT included.*PINV-1002 has too much: have your agent correct it\.$/
+  );
+  for (const lang of ['vi', 'pl'] as Lang[])
+    for (const f of [of, same])
+      t.notOk(/\{|controlFindings/.test(controlFindingLine(f, words(lang))));
+  t.match(
+    controlFindingLine(
+      { ...of, maybeParts: { ...maybeParts, together: null } },
+      words('en')
+    ),
+    /It looks like the same bill/,
+    'two currencies: no sum to compare'
+  );
+  t.end();
+});
+
 test('one sentence per finding, naming the others', (t) => {
   const en = words('en');
   t.equal(

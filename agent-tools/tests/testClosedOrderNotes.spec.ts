@@ -180,7 +180,11 @@ for (const sale of [false, true]) {
         ? /Bàn Mẫu: 4\. You can still invoice this from the order\./
         : /Bàn Mẫu: 4\. You can still enter the bill from the goods receipt\./
     );
-    t.equal(said.includes('series and number only once'), !sale, 'Vietnam');
+    t.equal(
+      said.includes('series and number go on both bills'),
+      !sale,
+      'Vietnam'
+    );
     const all = await o.invoice();
     t.equal(
       (await o.get()).deliveredNotInvoiced.goods[0].units,
@@ -256,7 +260,7 @@ for (const sale of [false, true]) {
     t.equal(six?.details?.reason, 'OVER_ORDER', 'so it is');
     t.equal((await o.get()).deliveredNotInvoiced.goods[0].units, 4);
     t.equal(
-      asked.closedOrder.words.en.includes('series and number only once'),
+      asked.closedOrder.words.en.includes('series and number go on both bills'),
       !sale
     );
     // The advice, followed: six on an invoice of their own, and what was

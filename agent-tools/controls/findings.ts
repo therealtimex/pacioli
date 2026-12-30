@@ -19,8 +19,10 @@ import {
 } from './answers';
 import type { AnswerRow, CanonicalList, FindingRead, SignOff } from './answers';
 import { companyToday } from 'models/companyTimeZone';
+import { maybePartsWords } from './maybePartsWords';
 import {
   Finding,
+  MaybeParts,
   Strength,
   duplicatesForPeriod,
   openDuplicatesFor,
@@ -169,10 +171,13 @@ export function reasonOf(f: Finding): Reason {
           : 'cùng số hóa đơn của nhà cung cấp'
       )
       .join(' và ');
-    r = {
-      en: `${en} look like the same bill: ${whatEn}.`,
-      vi: `${vi} có vẻ là cùng một hóa đơn: ${whatVi}.`,
-    };
+    const parts = f.facts.maybeParts as MaybeParts | undefined;
+    r = parts?.together
+      ? maybePartsWords(parts, en, vi)
+      : {
+          en: `${en} look like the same bill: ${whatEn}.`,
+          vi: `${vi} có vẻ là cùng một hóa đơn: ${whatVi}.`,
+        };
   } else {
     r = {
       en: `${en} may be the same bill: the same supplier, the same total (${String(
@@ -450,6 +455,8 @@ export interface DocumentFinding {
   /** The other documents of the finding. */
   others: string[];
   matchedBy?: string[];
+  /** Issue 465: they can be parts of one VAT invoice. */
+  maybeParts?: MaybeParts;
   /** The supplier records the finding spans, when more than one. */
   suppliers?: string[];
   reason: Reason;
@@ -581,6 +588,9 @@ async function documentFindings(
     fingerprint: f.fingerprint,
     others: f.subject.map((s) => s.name).filter((n) => n !== name),
     ...(f.facts.matchedBy ? { matchedBy: f.facts.matchedBy as string[] } : {}),
+    ...(f.facts.maybeParts
+      ? { maybeParts: f.facts.maybeParts as MaybeParts }
+      : {}),
     ...(f.suppliers ? { suppliers: f.suppliers } : {}),
     reason: reasonOf(f),
     ...draftOf(f, name),

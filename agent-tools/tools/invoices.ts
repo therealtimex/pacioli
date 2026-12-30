@@ -143,7 +143,8 @@ import { DRAFTED_BEFORE, draftedBefore } from '../draftedBefore';
 import { assertNoPrepaidDiscount, prepaidLinesField } from '../prepaidLine';
 import { disabledAccountMessage } from '../imports/accounts';
 import { normalizeNumber, normalizeSeries } from '../imports/vatInvoices';
-import { areParts } from '../imports/vatInvoices';
+import { areParts, restOf } from '../imports/vatInvoices';
+import { againstPaper } from '../partOfInvoice';
 import { KeyedInvoice, vatInvoicesInBooks } from '../vatInvoicesInBooks';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -408,8 +409,14 @@ export const vatInvoiceInput = {
 export const partOfInvoiceInput = {
   partOfInvoice: s.optional(
     s.boolean(
-      "Issue 340: true when the supplier's one VAT invoice shows several deliveries, each with a goods receipt, and this bill, made from one of them, is another part of it. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
+      "Issue 340: true when this bill is another part of a supplier's VAT invoice that the books already have a bill for: the invoice shows several deliveries, each with a goods receipt, and this bill is made from one of them; or (issue 465) this bill is the rest of the invoice, what has no goods receipt: a service, or units that never came. One such rest an invoice, with partOfInvoiceTotal. Only when you see that on the invoice or the Human says so, never to get past a CONFLICT. Needed once, when the bill first gets the invoice's number. The answer's `partOfInvoice` names all the parts and what they come to together: repeat it to the Human, who compares it with the paper."
     )
+  ),
+  partOfInvoiceTotal: s.optional(
+    s.money({
+      description:
+        "Issue 465: with partOfInvoice, the total to pay printed on that VAT invoice, VAT included, for all its parts: read it on the invoice, never add it up from the bills. Required when one of the parts has no goods receipt. Refused when the bills with this number come to more; `invoiceStillMisses` says when they come to less. Not stored: give it again when you change such a draft's lines.",
+    })
   ),
 };
 const billFields = {
@@ -463,6 +470,7 @@ const purchaseFields = {
     )
   ),
   ...vatInvoiceInput,
+  ...partOfInvoiceInput,
 };
 
 const salesInput = s.object({ ...writeFields, ...salesFields });
@@ -603,17 +611,58 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
   };
 }
 
+/** The items on these documents' lines. */
+async function itemsOn(fyo: Fyo, schemaName: string, name: string) {
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['item'],
+    filters: { parent: name },
+  })) as { item: string }[];
+  return new Set(rows.map((r) => r.item));
+}
+
+/**
+ * Issue 465: goods from a receipt beside the rest of the invoice. The books
+ * can't tell the rest from a bill for these goods that was typed by hand, so
+ * an item on both is refused: they could come in twice.
+ */
+async function sameItems(
+  fyo: Fyo,
+  rest: KeyedInvoice | null,
+  receipt: string | undefined
+): Promise<string[]> {
+  if (!rest || !receipt) return [];
+  const billed = await itemsOn(fyo, 'PurchaseInvoiceItem', rest.name);
+  const came = await itemsOn(fyo, 'PurchaseReceiptItem', receipt);
+  return [...came].filter((item) => billed.has(item));
+}
+
 /** Issue 340: what to do about the bill that has the VAT invoice already. */
 function onceWayOut(
   found: KeyedInvoice[],
   receipt: string | undefined,
-  mayBePart: boolean
+  mayBePart: boolean,
+  /** Issue 465: on both the bill without a receipt and the receipt. */
+  both: string[]
 ): string {
   const [{ name, backReference: made }] = found;
-  if (!receipt)
+  const loose = found.find((f) => !f.backReference);
+  if (!receipt) {
+    if (mayBePart)
+      return `${found
+        .map((f) => `${f.name} was made from ${String(f.backReference)}`)
+        .join(
+          ', '
+        )}. If this is the same bill, don't enter it again. If the invoice also has what no goods receipt has, a service or units that never came, and this bill is only for that, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT. If goods came in with another receipt, make their bill from it with draft_invoice_from_receipt.`;
+    if (loose && found.length > 1)
+      return `${loose.name} is this invoice's bill for what has no goods receipt already, and an invoice has one such bill. ${
+        Number(loose.submitted)
+          ? 'If something is missing on it, tell the Human, whose accountant decides how to put it right.'
+          : 'If something is missing on it, add it there with update_draft_invoice.'
+      }`;
     return made
       ? `${name} was made from ${made}, so the invoice is entered: don't enter it again.`
       : "Check the number on the supplier's invoice; if it is right, don't enter it again.";
+  }
   // Not left to the core, which may bill a receipt again (a debit note's
   // units): never with the number that has billed it.
   const same = found.find((f) => f.backReference === receipt);
@@ -621,22 +670,46 @@ function onceWayOut(
     return `${same.name} was made from ${receipt} with this number, so the invoice is entered: don't enter it again. If the supplier has billed these goods anew, that invoice has a number of its own.`;
   if (mayBePart)
     return `${found
-      .map((f) => `${f.name} was made from ${String(f.backReference)}`)
+      .map((f) =>
+        f.backReference
+          ? `${f.name} was made from ${f.backReference}`
+          : `${f.name} has no goods receipt`
+      )
       .join(
         ', '
-      )}, not from ${receipt}. Check the number on the supplier's invoice. If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`;
-  const other = found.find((f) => !f.backReference) ?? found[0];
+      )}, not from ${receipt}. Check the number on the supplier's invoice. ${
+      loose
+        ? `${
+            Number(loose.submitted)
+              ? `If ${loose.name} is for the goods of ${receipt} too, they may be in the books twice: don't draft a second bill, and tell the Human, whose accountant decides how to put it right.`
+              : `If ${loose.name} is for the goods of ${receipt} too, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`
+          } If it has only what no goods receipt has, a service or units that never came, call again with partOfInvoice: true and partOfInvoiceTotal, the invoice's own total with VAT.`
+        : `If that one invoice shows both deliveries, or the Human says so, call again with partOfInvoice: true.`
+    }`;
+  const other = loose ?? found[0];
+  const on = both.length ? ` It has ${both.join(', ')} too.` : '';
+  // The goods' bill can have been cancelled, to be entered again.
+  const order = both.length
+    ? ` If it is only the rest of this invoice, units that never came: have ${
+        Number(other.submitted) ? 'it cancelled' : 'it discarded'
+      } first, then draft the bill for ${receipt} with this number, then the rest again with partOfInvoice: true.${
+        Number(other.submitted)
+          ? " If it can't be cancelled, as it is paid or on a filed return, the accountant decides."
+          : ''
+      }`
+    : '';
   return Number(other.submitted)
-    ? `${other.name} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice. Don't draft a second bill: tell the Human, whose accountant decides how to put it right.`
-    : `${other.name} is a draft that wasn't made from a receipt. If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.`;
+    ? `${other.name} is posted and wasn't made from a receipt, so the goods of ${receipt} may be in the books twice.${on} Don't draft a second bill: tell the Human, whose accountant decides how to put it right.${order}`
+    : `${other.name} is a draft that wasn't made from a receipt.${on} If it is the bill for ${receipt}, discard_draft it, then call this again: a bill made from the receipt settles the goods received.${order}`;
 }
 
 /**
  * Issue 242: refused when the books already hold the party's VAT invoice
  * (as the imports, #240); `except`, a draft moving to the party. Issue 340:
  * except as another part of it, `part`: a bill from a receipt of its own,
- * beside bills that all are. Returns the date printed on the invoice as its
- * other parts have it: one invoice has one date.
+ * beside bills that all are; or (issue 465) with one of them that has no
+ * receipt, the rest, where the invoice's `total` is given. Returns the date
+ * printed on the invoice as its other parts have it: one invoice has one date.
  */
 export async function assertVatInvoiceOnce(
   fyo: Fyo,
@@ -648,8 +721,15 @@ export async function assertVatInvoiceOnce(
     except,
     receipt,
     part,
+    total,
     date,
-  }: { except?: string; receipt?: string; part?: boolean; date?: string } = {}
+  }: {
+    except?: string;
+    receipt?: string;
+    part?: boolean;
+    total?: string;
+    date?: string;
+  } = {}
 ): Promise<{ date?: string }> {
   const found = await vatInvoicesInBooks(
     fyo,
@@ -660,8 +740,14 @@ export async function assertVatInvoiceOnce(
     except
   );
   if (!found.length) return {};
-  const mayBePart =
-    !!receipt && areParts([...found, { backReference: receipt }]);
+  const all = [...found, { backReference: receipt ?? null }];
+  const rest = schemaName === PURCHASE_INVOICE ? restOf(all) : null;
+  const both = await sameItems(
+    fyo,
+    found.find((f) => f === rest) ?? null,
+    receipt
+  );
+  const mayBePart = areParts(all) || (!!rest && !both.length);
   if (!part || !mayBePart)
     throw new AgentToolError(
       'CONFLICT',
@@ -672,7 +758,8 @@ export async function assertVatInvoiceOnce(
         )} for ${party}'s VAT invoice ${invoiceSeries} ${invoiceNumber}; nothing was saved. ${onceWayOut(
         found,
         receipt,
-        mayBePart
+        mayBePart,
+        both
       )}`,
       {
         field: 'invoiceNumber',
@@ -681,6 +768,11 @@ export async function assertVatInvoiceOnce(
         invoiceSeries,
         invoiceNumber,
       }
+    );
+  if (rest && !total)
+    throw fieldError(
+      'partOfInvoiceTotal',
+      `is required, as one part of the invoice has no goods receipt: the total to pay printed on ${invoiceSeries} ${invoiceNumber}, VAT included. Nothing was saved`
     );
   const dated = found.find((f) => f.invoiceDate);
   const printed = dated ? dateToISO(dated.invoiceDate) ?? undefined : undefined;
@@ -1905,9 +1997,17 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           schemaName,
           content.party,
           content.invoiceSeries,
-          content.invoiceNumber
-        );
+          content.invoiceNumber,
+          {
+            part: input.partOfInvoice === true,
+            total: input.partOfInvoiceTotal as string | undefined,
+            date: content.invoiceDate ?? undefined,
+          }
+        ).then(({ date }) => {
+          if (date && !content.invoiceDate) content.invoiceDate = date;
+        });
 
+      let misses = {};
       const doc = fyo.doc.getNewDoc(schemaName, {}, false);
       await applyContent(fyo, doc, content);
 
@@ -1935,6 +2035,11 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           field: (line) => `items[${line - 1}].tax`,
           deliveredOn: content.deliveredOn,
         });
+        misses = await againstPaper(
+          stored,
+          input.partOfInvoiceTotal as string | undefined,
+          'Nothing was saved'
+        );
         return stored;
       });
       const name = saved.name as string;
@@ -1946,6 +2051,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
           ...(await fixedAssetLinesField(saved)),
           ...(await prepaidLinesField(saved)),
           ...(await deferredLinesField(saved)),
+          ...misses,
           rates: withRuleEffects(rates, content),
           // Issue 237: a warning, never a refusal; absent with none.
           ...(await withControlFindings(fyo, { schemaName, name })),
@@ -2460,6 +2566,7 @@ export const updateDraftInvoice: WriteTool = {
           except: input.name,
           receipt: (doc.backReference as string | null) ?? undefined,
           part: input.partOfInvoice,
+          total: input.partOfInvoiceTotal,
           date: content.invoiceDate ?? own,
         }
       );
@@ -2479,6 +2586,7 @@ export const updateDraftInvoice: WriteTool = {
       throw coreChanged(before, 'before saving; nothing was saved');
     }
 
+    let misses = {};
     // #15: saved and checked together, so a draft the pricing rules made
     // into something else is left as it was.
     const saved = await withDbTransaction(fyo, async () => {
@@ -2507,6 +2615,11 @@ export const updateDraftInvoice: WriteTool = {
         kept: 'The draft is unchanged.',
         daysLeftOut: daysBefore.flatMap((day) => day ?? []),
       });
+      misses = await againstPaper(
+        stored,
+        input.partOfInvoiceTotal,
+        'The draft is unchanged'
+      );
       return stored;
     });
 
@@ -2527,6 +2640,7 @@ export const updateDraftInvoice: WriteTool = {
           ...(await deferredLinesField(saved)),
         ...(await leavesOutField(saved)),
         ...(await moreThanLeftField(saved)),
+        ...misses,
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
         ...pricingRulesRemoved(rulesBefore, saved),

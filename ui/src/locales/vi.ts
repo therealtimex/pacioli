@@ -11425,6 +11425,14 @@ export default language({
     'controlFindings.title': 'Có thể bị trùng',
     'controlFindings.billExact': 'Có vẻ là cùng một hóa đơn với {others}: {what}.',
     'controlFindings.billLikely': 'Có thể là cùng một hóa đơn với {others}: cùng nhà cung cấp và tổng tiền, ngày cách nhau không quá một tuần.',
+    'controlFindings.partsWith':
+      'Hóa đơn GTGT này cũng có trên {others}.',
+    'controlFindings.partsAll':
+      '{documents} có cùng một hóa đơn GTGT.',
+    'controlFindings.partsOther':
+      'Như vậy là đúng nếu đó là các phần của hóa đơn: tổng cộng {sum}, đã gồm thuế GTGT. Hãy so sánh với hóa đơn của nhà cung cấp.',
+    'controlFindings.partsSame':
+      'Các hóa đơn này đều có {items}, nên có thể có hàng bị ghi hai lần. Nhà cung cấp có xuất tất cả số hàng này trên hóa đơn đó không? Trước khi sửa hóa đơn nào, hãy so sánh các dòng của chúng và tổng cộng {sum}, đã gồm thuế GTGT, với hóa đơn của nhà cung cấp. Nếu nhiều hơn, {rest} đang ghi thừa: hãy yêu cầu agent sửa.',
     'controlFindings.payment': 'Có thể là cùng một khoản thanh toán với {others}: cùng nhà cung cấp và số tiền, chi cách nhau không quá 3 ngày, và còn tiền chưa phân bổ cho hóa đơn.',
     'controlFindings.by.einvoice': 'cùng hóa đơn điện tử (mã số thuế người bán, ký hiệu và số hóa đơn)',
     'controlFindings.by.peppol': 'cùng chứng từ Peppol',
@@ -11933,6 +11941,17 @@ export default language({
       'Lý do của {person} khi đó:',
     'paidInAdvance.compare':
       'Hãy đối chiếu số tháng và tài khoản với hợp đồng trước khi phê duyệt.',
+    'partOfInvoice.titleRest':
+      'Một hóa đơn GTGT trên nhiều hóa đơn mua hàng',
+    'partOfInvoice.isRest':
+      'Hóa đơn GTGT {series} {number} có trên {parts}. {rest} không có phiếu nhập kho, nên chỉ được có những gì các hóa đơn kia không có.',
+    'partOfInvoice.compareRest':
+      'Hãy so sánh với hóa đơn của nhà cung cấp trước khi duyệt. Nếu nhiều hơn, đừng duyệt: có phần sẽ bị ghi hai lần, hoặc có số tiền sai. Nếu ít hơn, vẫn còn thiếu. {rounding}',
+    'partOfInvoice.roundingDong': 'Chênh lệch vài đồng là do làm tròn.',
+    'partOfInvoice.roundingCents': 'Chênh lệch vài cent là do làm tròn.',
+    'partOfInvoice.toComeTitle': 'Hàng trên hóa đơn này chưa nhập kho',
+    'partOfInvoice.toCome':
+      '{goods}: có trên hóa đơn nhưng chưa có phiếu nhập kho nào. Cho đến khi hàng về, số tiền của hàng được treo ở tài khoản “{account}”. Khi hàng về, hãy yêu cầu agent lập phiếu nhập kho từ hóa đơn này. Nếu hàng sẽ không về, nhà cung cấp phải điều chỉnh hóa đơn: hãy hỏi kế toán về thuế GTGT.',
     'partOfInvoice.title': 'Một hóa đơn cho nhiều lần giao hàng',
     'partOfInvoice.is':
       'Hóa đơn GTGT ký hiệu {series}, số {number} được nhập thành nhiều phần, mỗi lần giao hàng một phần: {parts}.',

@@ -11662,6 +11662,14 @@ export default language({
     'controlFindings.title': 'This may be a duplicate',
     'controlFindings.billExact': 'It looks like the same bill as {others}: {what}.',
     'controlFindings.billLikely': 'It may be the same bill as {others}: the same supplier and total, dated no more than a week apart.',
+    'controlFindings.partsWith':
+      'The same VAT invoice is on {others}.',
+    'controlFindings.partsAll':
+      '{documents} have the same VAT invoice.',
+    'controlFindings.partsOther':
+      'That is right if they are parts of it: together they come to {sum}, VAT included. Compare that with the supplier’s invoice.',
+    'controlFindings.partsSame':
+      'They have {items} in common, so some units may be entered twice. Did the supplier bill all of these units on that invoice? Before you change either bill, compare their lines and the sum, {sum}, VAT included, with the supplier’s invoice. If it is more, {rest} has too much: have your agent correct it.',
     'controlFindings.payment': 'It may be the same payment as {others}: the same supplier and amount, paid no more than 3 days apart, with money left on account.',
     'controlFindings.by.einvoice': 'the same e-invoice (the seller’s tax code, series and number)',
     'controlFindings.by.peppol': 'the same Peppol document',
@@ -12171,6 +12179,17 @@ export default language({
       '{person}’s reason then:',
     'paidInAdvance.compare':
       'Compare the months and the account with the contract before you approve.',
+    'partOfInvoice.titleRest':
+      'One VAT invoice on several bills',
+    'partOfInvoice.isRest':
+      'VAT invoice {series} {number} is on {parts}. {rest} has no goods receipt, so it should have only what the others don’t.',
+    'partOfInvoice.compareRest':
+      'Compare this with the supplier’s invoice before you approve. If it is more, don’t approve: something would be in the books twice, or an amount is wrong. If it is less, something is still missing. {rounding}',
+    'partOfInvoice.roundingDong': 'A few đồng are rounding.',
+    'partOfInvoice.roundingCents': 'A few cents are rounding.',
+    'partOfInvoice.toComeTitle': 'Goods on this bill that haven’t come in yet',
+    'partOfInvoice.toCome':
+      '{goods}: the bill has them, and no goods receipt does. Until they come in, their amount waits on the account “{account}”. When they come, have your agent receive them from this bill. If they never come, the supplier has to correct the invoice: ask your accountant about its VAT.',
     'partOfInvoice.title': 'One invoice for several deliveries',
     'partOfInvoice.is':
       'VAT invoice {series} {number} is entered in parts, one for each delivery: {parts}.',

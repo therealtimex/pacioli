@@ -3,6 +3,7 @@
  * possible duplicate bill or payment) on the approval pages. Information
  * only: approving stays the person's call, and nothing here is signed.
  */
+import { amt } from './format';
 import type { ControlFinding } from './view';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
@@ -81,10 +82,30 @@ export function controlFindingLine(f: ControlFinding, t: T): string {
     : line;
 }
 
+/** Issue 465: whether they are parts of one VAT invoice, for a person to tell. */
+function partsWords(
+  p: NonNullable<ControlFinding['maybeParts']>,
+  t: T
+): string {
+  const sum = amt(p.together ?? '0', p.currency);
+  return p.both.length
+    ? t('controlFindings.partsSame', {
+        items: p.both.join(', '),
+        sum,
+        rest: p.rest,
+      })
+    : t('controlFindings.partsOther', { sum });
+}
+
 function sentence(f: ControlFinding, t: T): string {
   const others = f.others.join(', ');
   if (f.rule === 'DUPLICATE_PAYMENT')
     return t('controlFindings.payment', { others });
+  if (f.maybeParts?.together)
+    return `${t('controlFindings.partsWith', { others })} ${partsWords(
+      f.maybeParts,
+      t
+    )}`;
   if (f.strength === 'exact') {
     const what = (f.matchedBy ?? [])
       .map((k) => t(`controlFindings.by.${k}`))
@@ -539,6 +560,11 @@ export function pageFindingLine(
     const what = ((f.facts.matchedBy as string[] | undefined) ?? [])
       .map((k) => t(`controlFindings.by.${k}`))
       .join(t('controlFindings.andSeparator'));
+    const parts = f.facts.maybeParts as ControlFinding['maybeParts'];
+    if (parts?.together)
+      return `${t('controlFindings.partsAll', {
+        documents: names,
+      })} ${partsWords(parts, t)}`;
     const key =
       f.rule === 'DUPLICATE_PAYMENT'
         ? 'controlFindings.page.line.payment'

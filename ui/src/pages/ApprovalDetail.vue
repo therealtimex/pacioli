@@ -129,7 +129,7 @@ import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { cameInAbove } from '../lib/cameIn';
 import { goodsBackAbove } from '../lib/goodsBack';
-import { partsAbove } from '../lib/partOfInvoice';
+import { partsAbove, partsTitle, toComeAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import { dateGoesAbove } from '../lib/dateGoes';
 import {
@@ -1884,8 +1884,17 @@ const ratesAbove = computed(
             <!-- Issue 340: one VAT invoice, a bill for each delivery. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.partOfInvoice"
-              :title="t('partOfInvoice.title')"
+              :title="t(partsTitle(approval.partOfInvoice))"
               :text="partsAbove(approval.partOfInvoice, t)"
+            />
+            <NoticeAbove
+              v-if="
+                !approval.decision &&
+                !reader &&
+                approval.partOfInvoice?.toCome?.length
+              "
+              :title="t('partOfInvoice.toComeTitle')"
+              :text="toComeAbove(approval.partOfInvoice, t)"
             />
             <!-- Issue 364: it bills goods that went back already. Issue 379:
                  a debit note and a return, perhaps of the same goods. -->

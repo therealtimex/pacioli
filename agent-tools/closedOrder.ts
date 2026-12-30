@@ -24,7 +24,7 @@ import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import {
   CLOSED_ORDER_LINE as LINE,
   NOT_AGAIN,
-  NUMBER_ONCE,
+  NUMBER_ON_BOTH,
   SERVICES,
   TO_INVOICE,
   WENT_BACK,
@@ -60,7 +60,7 @@ const lostWith = (p: OrderLineProgress, own: number): number =>
 
 const plusNumber = (fyo: Fyo, words: HouseholdWords): HouseholdWords => {
   if (fyo.singles.SystemSettings?.countryCode !== 'vn') return words;
-  const { en, vi, pl } = NUMBER_ONCE;
+  const { en, vi, pl } = NUMBER_ON_BOTH;
   return {
     en: `${words.en} ${en}`,
     vi: `${words.vi} ${vi}`,
