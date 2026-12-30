@@ -32,7 +32,9 @@ const WENT_OUT = ['Shipment', 'StockMovement'];
 const kindOf = (s: Pick<CancelStep, 'schemaName' | 'isReturn'>) => {
   if (!s.isReturn) return '';
   if (s.schemaName === BILL) return ', a debit note';
-  return s.schemaName === RECEIPT ? ', a goods return' : ', a return';
+  return s.schemaName === RECEIPT
+    ? ', a goods return'
+    : ', goods your customer brought back';
 };
 const named = (s: CancelStep) =>
   `${s.schemaName} ${s.name} (${s.date}${kindOf(s)})`;
@@ -76,7 +78,7 @@ function whyNoList(at: Exclude<CancelOrder, { keeps: unknown }>): string {
     );
   const why = {
     closed: 'is in a closed period.',
-    customer: 'stands in the way, and your customer has it.',
+    customer: 'stands in the way, and your customer may have it already.',
     other: `can't be cancelled${words ? `: "${words}"` : '.'}`,
   }[by];
   return `${NOT_BY_CANCELLING} ${named(at.stop)} ${why} ${ACCOUNTANT}`;

@@ -281,6 +281,28 @@ for (const kind of KINDS) {
     const e = await refusal(() => c.submit(a));
     t.equal(e.code, 'APPROVAL_STALE', 'in a batch of approvals: refused');
     t.equal((await refusal(() => c.submit(b))).code, 'done', 'the other posts');
+    // It posts other amounts now, too: that is said once.
+    const mine = async () =>
+      ((await knexOf(c.fyo)) as Any)('AgentApprovalBatchItem').where({
+        ...{ batch: batch.id, referenceName: a.name },
+      });
+    const [{ posting, snapshot }] = await mine();
+    const other = (lines: Any[]) =>
+      lines.map((l) => ({
+        ...l,
+        ...(Number(l.debit) ? { debit: '7' } : { credit: '7' }),
+      }));
+    const asked = JSON.parse(snapshot);
+    const content = asked.document ?? asked;
+    if (content.posting) content.posting = other(content.posting);
+    await ((await knexOf(c.fyo)) as Any)('AgentApprovalBatchItem')
+      .where({ batch: batch.id, referenceName: a.name })
+      .update({
+        posting: JSON.stringify(other(JSON.parse(posting))),
+        snapshot: JSON.stringify(asked),
+      });
+    const { message } = await refusal(() => c.submit(a));
+    t.equal(message.match(/posts differently/g)?.length, 1, message);
     await closeAll();
   });
 

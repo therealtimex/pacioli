@@ -466,7 +466,8 @@ test('sold with an invoice, and no other goods: no list', async (t) => {
     words,
     `Pacioli found no cancels that put this right: SalesInvoice ${String(
       name
-    )} ` + `(2026-11-04) stands in the way, and your customer has it. ${ASK}`
+    )} ` +
+      `(2026-11-04) stands in the way, and your customer may have it already. ${ASK}`
   );
   t.end();
 });
