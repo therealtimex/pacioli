@@ -7611,6 +7611,8 @@ export default language({
       'Chưa có tài khoản để ghi chiết khấu. Hãy yêu cầu agent đặt tài khoản trước khi thêm.',
     'draft.discount.contractor':
       '{party} là nhà thầu nước ngoài, và hóa đơn của nhà thầu chưa nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
+    'draft.discount.needsReceipt':
+      'Hóa đơn này có hàng hóa, nên chiết khấu trên cả hóa đơn cần có phiếu nhập của số hàng đó trước. Hãy yêu cầu agent lập hóa đơn từ phiếu nhập đó, kèm khoản chiết khấu. Hoặc nhập từng dòng theo giá sau chiết khấu, trên cả phiếu nhập.',
     'draft.discount.salesOnly':
       'Ở quốc gia này, hóa đơn của nhà cung cấp không nhận chiết khấu ở đây. Hãy nhập từng dòng theo giá sau chiết khấu.',
     'draft.discount.issue.empty': 'Hãy nhập chiết khấu, hoặc bỏ đi.',

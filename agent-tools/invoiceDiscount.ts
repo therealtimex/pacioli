@@ -20,20 +20,22 @@
  * tax is refused (DISCOUNT_AFTER_TAX_NOT_HERE); an invoice that has one can be
  * returned (issue 133, returns.ts).
  *
- * Issue 253: a supplier's bill takes one too in Vietnam, where it comes off the
- * lines, so off what the goods cost, also when their receipt was first (issue
- * 221). Not a foreign contractor's (DISCOUNT_CONTRACTOR_BILL): nobody has
- * decided yet what the tax withheld is worked out on. Elsewhere a bill's
- * discount is refused (DISCOUNT_SALES_ONLY): the core posts it to the one
- * discount account and leaves the cost at the price before it, and whether
- * that is right is still to decide. A bill from Frappe Books that has one
- * posts as before.
+ * Issue 253: a supplier's bill takes one too in Vietnam, where it comes off
+ * the lines, so off what the goods cost (issue 221). Goods take it only on a
+ * bill made from their goods receipt (DISCOUNT_NEEDS_RECEIPT). Not a foreign
+ * contractor's (DISCOUNT_CONTRACTOR_BILL): nobody has decided yet what the tax
+ * withheld is worked out on. Elsewhere a bill's discount is refused
+ * (DISCOUNT_SALES_ONLY): the core posts it to the one discount account and
+ * leaves the cost at the price before it, and whether that is right is still
+ * to decide. A bill from Frappe Books that has one posts as before.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { isContractorOn } from 'models/inventory/billDiscount';
+import { goodsWithoutReceipt } from 'models/inventory/discountPastReceipt';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -45,6 +47,7 @@ export type DiscountRefusal =
   | 'DISCOUNT_SALES_ONLY'
   | 'DISCOUNT_CONTRACTOR_BILL'
   | 'DISCOUNT_PAST_RECEIPT'
+  | 'DISCOUNT_NEEDS_RECEIPT'
   | 'DISCOUNT_AFTER_TAX_NOT_HERE'
   | 'DISCOUNT_BOTH_GIVEN'
   | 'DISCOUNTING_OFF'
@@ -62,7 +65,7 @@ const ENABLE =
   'update_accounting_settings { enableDiscounting: true, discountAccount }';
 
 export const DISCOUNT_HELP = {
-  amount: `Issue 245, sales invoices, and issue 253, a supplier's bill of a company in Vietnam: a discount off the whole invoice, before tax, as an amount in the invoice's currency (no more decimals than the currency has), e.g. "50.00". It comes off the lines' total after their own discounts and must be less than it; the tax is worked out on what is left. Give discountAmount or discountPercent, not both. Needs discounts on for the company (${ENABLE}); refused otherwise (DISCOUNTING_OFF, DISCOUNT_ACCOUNT_MISSING). Signed with the approval: changing it after the request makes the approval stale. The answer's \`discount\` shows it and what it took off. On a bill it lowers what the lines cost, each by its share, also goods whose receipt was first; as the supplier printed it, never one you worked out. Only a discount that the supplier's invoice takes off before VAT. A discount for paying early isn't one: ask the accountant. Compare the VAT at each rate with the supplier's invoice: Pacioli spreads the discount over all lines by their amounts. If the VAT differs, leave the discount out and enter each line at its price after the discount. Not on a foreign contractor's bill (DISCOUNT_CONTRACTOR_BILL), or on a bill in another country (DISCOUNT_SALES_ONLY): there, give each line its price after the discount.`,
+  amount: `Issue 245, sales invoices, and issue 253, a supplier's bill of a company in Vietnam: a discount off the whole invoice, before tax, as an amount in the invoice's currency (no more decimals than the currency has), e.g. "50.00". It comes off the lines' total after their own discounts and must be less than it; the tax is worked out on what is left. Give discountAmount or discountPercent, not both. Needs discounts on for the company (${ENABLE}); refused otherwise (DISCOUNTING_OFF, DISCOUNT_ACCOUNT_MISSING). Signed with the approval: changing it after the request makes the approval stale. The answer's \`discount\` shows it and what it took off. On a bill it lowers what the lines cost, each by its share. A bill with goods takes it only when it was made from their goods receipt (DISCOUNT_NEEDS_RECEIPT otherwise): draft_invoice_from_receipt, then update_draft_invoice. Give it as the supplier printed it, never one you worked out. Only a discount that the supplier's invoice takes off before VAT. A discount for paying early isn't one: ask the accountant. Compare the VAT at each rate with the supplier's invoice: Pacioli spreads the discount over all lines by their amounts. If the VAT differs, leave the discount out and enter each line at its price after the discount. Not on a foreign contractor's bill (DISCOUNT_CONTRACTOR_BILL), or on a bill in another country (DISCOUNT_SALES_ONLY): there, give each line its price after the discount.`,
   percent: `Issue 245, sales invoices, and issue 253, a supplier's bill of a company in Vietnam: a discount off the whole invoice, before tax, as a percentage of the lines' total after their own discounts: a decimal string above 0 and below 100, at most 4 decimals, e.g. "10" or "2.5". Give discountPercent or discountAmount, not both. Same rules as discountAmount.`,
   afterTax:
     "Issue 245: only false. A discount after tax can't be entered through the tools (DISCOUNT_AFTER_TAX_NOT_HERE): give it before tax. Invoices that already have one (a till sale, an import, a file from Frappe Books) keep it, and can be returned.",
@@ -330,6 +333,17 @@ export async function applyInvoiceDiscount(
       ),
     ]);
   }
+  const why = await goodsWithoutReceipt(fyo, doc as Invoice);
+  if (why)
+    throw validationError([
+      refusal(
+        discountField(discount),
+        'DISCOUNT_NEEDS_RECEIPT',
+        `this bill can't take a discount: ${why}. ${
+          doc.notInserted ? 'Nothing was saved.' : 'The draft is unchanged.'
+        }`
+      ),
+    ]);
 }
 
 /** How the saved draft's discount differs from the one asked for. */

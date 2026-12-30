@@ -8194,6 +8194,8 @@ export default language({
       'Nie ma konta, na które księgować rabaty. Poproś agenta o jego ustawienie, zanim dodasz rabat.',
     'draft.discount.contractor':
       '{party} to zagraniczny wykonawca, a jego faktura nie może tu jeszcze mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
+    'draft.discount.needsReceipt':
+      'Na tej fakturze są towary, a rabat od całej faktury wymaga najpierw ich przyjęcia. Poproś agenta, aby utworzył fakturę z tego przyjęcia, razem z rabatem. Albo podaj w każdej pozycji cenę po rabacie, także na przyjęciu.',
     'draft.discount.salesOnly':
       'W tym kraju faktura dostawcy nie może tu mieć rabatu. Podaj w każdej pozycji cenę po rabacie.',
     'draft.discount.issue.empty': 'Podaj rabat albo go usuń.',

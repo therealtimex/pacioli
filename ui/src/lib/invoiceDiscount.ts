@@ -84,6 +84,7 @@ const WORDS: Record<string, string> = {
   DISCOUNT_ACCOUNT_MISSING: 'draft.discount.noAccount',
   DISCOUNT_CONTRACTOR_BILL: 'draft.discount.contractor',
   DISCOUNT_SALES_ONLY: 'draft.discount.salesOnly',
+  DISCOUNT_NEEDS_RECEIPT: 'draft.discount.needsReceipt',
 };
 export function withDiscountWords(
   issues: FormIssue[],

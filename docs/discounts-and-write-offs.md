@@ -13,7 +13,7 @@ Two kinds of document have been handled by Pacioli for a while, but until issue 
    - `create_draft_payment` takes `writeoff`, part of `amount`.
    - `update_accounting_settings` sets the `writeOffAccount`.
 
-   The owner's New invoice page has the same discount, by "Add discount" (issue 253): on a sale in every country, on a supplier's bill in Vietnam. It sends what the tools take, and the same refusals apply.
+   The owner's New invoice page has the same discount, by "Add discount" (issue 253): on a sale in every country, on a supplier's bill without goods in Vietnam. It sends what the tools take, and the same refusals apply.
 
    See `agent-tools/README.md` for each tool, and `agent-tools/JOURNAL_RECIPES.md` §9a for writing off what is owed when no money moves.
 
@@ -23,7 +23,7 @@ Two kinds of document have been handled by Pacioli for a while, but until issue 
 ## What the tools don't make yet
 
 - **A discount after tax.** Refused (`DISCOUNT_AFTER_TAX_NOT_HERE`). Such invoices from older files are read, printed and credited (#133), except those that Frappe Books left without tax: from June 2025 it worked out none once "Apply Discount After Tax" was ticked, also without a discount.
-- **A discount on a supplier's bill outside Vietnam** (`DISCOUNT_SALES_ONLY`), or on a foreign contractor's bill (`DISCOUNT_CONTRACTOR_BILL`). In Vietnam a bill takes one before tax (issue 253). A bill made from a goods receipt with an item at several prices takes none for only a part of the receipt at first in, first out, nor in another currency (`DISCOUNT_PAST_RECEIPT`).
+- **A discount on a supplier's bill outside Vietnam** (`DISCOUNT_SALES_ONLY`), or on a foreign contractor's bill (`DISCOUNT_CONTRACTOR_BILL`). In Vietnam a bill takes one before tax (issue 253). A bill with goods takes it only when it was made from their goods receipt (`DISCOUNT_NEEDS_RECEIPT`), not from an order or typed in. A bill made from a goods receipt with an item at several prices takes none for only a part of the receipt at first in, first out, nor in another currency (`DISCOUNT_PAST_RECEIPT`).
 - **A write-off on these payments:**
   - a payment drafted as a journal entry (a foreign-currency invoice, a VND account on other books, a foreign contractor's tax voucher): `WRITE_OFF_NOT_HERE`;
   - a payment drafted from a bank line;

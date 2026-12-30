@@ -427,6 +427,7 @@ test('issue 253: the server’s refusals, at the field and in words', async (t) 
     ['DISCOUNTING_OFF', {}, /Discounts are off for this company/],
     ['DISCOUNT_ACCOUNT_MISSING', {}, /no account for discounts to post to/],
     ['DISCOUNT_CONTRACTOR_BILL', {}, /Sample Seller .* foreign contractor/],
+    ['DISCOUNT_NEEDS_RECEIPT', {}, /needs their goods receipt first/],
     [
       'DISCOUNT_TOO_LARGE',
       { basis: '900000.00', discount: '950000.00' },
@@ -451,6 +452,7 @@ test('issue 253: the server’s refusals, at the field and in words', async (t) 
       t.equal(server.sent.length, 1);
       t.ok(words.test(shown(p, 'inv-discount')[0]), code);
       t.notOk(/for the agent/.test(textOf(p.root)), 'said once, in words');
+      t.equal(p.byTest('inv-discount').length, 1, 'what was typed stays');
     });
   t.deepEqual(
     withDiscountWords(

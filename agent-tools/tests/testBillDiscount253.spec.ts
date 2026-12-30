@@ -2,13 +2,14 @@
 /**
  * Issue 253, step 1: a Vietnamese company's supplier's bill with a discount on
  * the whole bill, entered through the agent's tools. It lowers what the goods
- * cost, whichever of the bill and the receipt is first, and leaves nothing on
- * 3389. Synthetic (shared rule 9).
+ * cost and leaves nothing on 3389; also when the bill was first, as a file from
+ * Frappe Books can have it. Synthetic (shared rule 9).
  */
 import test from 'tape';
 import {
   C,
   company,
+  filed,
   posting,
   RECEIPT,
   receiptFrom,
@@ -89,7 +90,7 @@ for (const m of METHODS)
 test('bill first with an amount off, then the receipt made from it', async (t) => {
   const c = await company();
   const item = await c.item();
-  const draft = await typed(
+  const draft = await filed(
     c,
     [{ item, quantity: 10, rate: '100000', tax: VAT }],
     { discountAmount: '100000' }
@@ -121,7 +122,7 @@ for (const first of ['receipt', 'bill'])
         'the shares add up to 10,001'
       );
     } else {
-      const d = await typed(
+      const d = await filed(
         c,
         items.map((l) => ({ ...l, rate: String(l.rate), tax: VAT })),
         discount
@@ -233,7 +234,7 @@ for (const first of ['receipt', 'bill'])
         await c.post(PI, bill);
       } else {
         const line = { item, quantity: 10, rate: '100000', tax: VAT };
-        ({ name: bill } = await typed(c, [line], OFF));
+        ({ name: bill } = await filed(c, [line], OFF));
         await c.post(PI, bill);
         await receiptFrom(c, bill);
       }
@@ -300,7 +301,8 @@ for (const [what, lines, discount, posts, noDeduction] of [
           const own = account && !account.startsWith('64') ? { account } : {};
           items.push({ item, quantity: 1, rate: String(rate), tax, ...own });
         }
-        const d = await typed(c, items, discount);
+        const hasGoods = lines.some(([, , account]) => !account);
+        const d = await (hasGoods ? filed : typed)(c, items, discount);
         t.deepEqual(posting(await c.post(PI, d.name)), want);
       });
 

@@ -8,7 +8,7 @@ import test from 'tape';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { decideApproval, documentHash } from '../approvals';
-import { C, company, RECEIPT, refusal, typed } from './billDiscount253';
+import { C, company, RECEIPT, refusal } from './billDiscount253';
 import { Any, closeAll, PI, TOKEN } from './vatCompany287';
 import { METHODS, VAT } from './vatGoods287';
 
@@ -156,11 +156,6 @@ test('what the receipt has, less of it, or a service too: taken', async (t) => {
   const one = await c.receive(rows([[b, 3, 90000]]), '2026-12-01');
   const same = await draftOf(c, one);
   t.ok((await change(c, same, [[b, 3, 85000]], OFF)).discount);
-  // Typed, so with no receipt behind it.
-  t.ok(
-    (await typed(c, [{ item: a, quantity: 9, rate: '1', tax: VAT }], OFF))
-      .discount
-  );
 });
 
 test('goods gone since the draft: no request, no approval, no posting', async (t) => {

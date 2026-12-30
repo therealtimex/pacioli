@@ -12,8 +12,15 @@
  * its discount is rounded to a cent there, and a debit note's line isn't found
  * among the receipt's prices again.
  *
- * Asked for a changed draft, its approval and its posting; never of what
- * posted already. Read-only.
+ * And goods take one only on a bill that was made from their goods receipt
+ * (`goodsWithoutReceipt`): on a bill of an order, or a typed one, nobody can
+ * know whether the goods will come from the bill. If they come by the order, or
+ * by a receipt of their own, they come in at the price before the discount, and
+ * the difference stays on goods received, not yet invoiced. Asked only where a
+ * discount is set: a draft from Frappe Books that has one posts as before.
+ *
+ * The others are asked for a changed draft, its approval and its posting; never
+ * of what posted already. Read-only.
  */
 import type { Fyo } from 'fyo';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -84,6 +91,44 @@ export function discountPastReceiptFacts(
   bill: Invoice
 ): Promise<Refused | null> {
   return inOneRead(fyo, () => whyPast(fyo, bill));
+}
+
+/**
+ * Why a discount on the whole bill can't be entered on this one: it has goods
+ * and wasn't made from their goods receipt; or null. A service, a fixed asset
+ * or a cost takes one without a receipt.
+ */
+export async function goodsWithoutReceipt(
+  fyo: Fyo,
+  bill: Invoice
+): Promise<string | null> {
+  if (
+    bill.schemaName !== ModelNameEnum.PurchaseInvoice ||
+    bill.returnAgainst ||
+    bill.backReference ||
+    bill.getInvoiceDiscountAmount().isZero()
+  )
+    return null;
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return null;
+  const goods = new Set<string>();
+  for (const l of bill.items ?? [])
+    if (
+      l.item &&
+      (l.account === account ||
+        (await fyo.getValue(ModelNameEnum.Item, l.item, 'trackItem')))
+    )
+      goods.add(l.item);
+  if (!goods.size) return null;
+  return [
+    `it has goods (${list([
+      ...goods,
+    ])}) and wasn't made from their goods receipt`,
+    'With a discount on the whole bill, they could stay in stock at the price before it, and the difference on goods received, not yet invoiced',
+    `Are they in already? Then make the bill from their goods receipt (draft_invoice_from_receipt) and give it the discount with update_draft_invoice; services on the same invoice can go on it too`,
+    `Not yet? Wait until they are in, enter their goods receipt at the prices before the discount and without VAT, and make the bill from that one. Or enter each line at its price after the discount, on the goods receipt and on the bill`,
+    'Never the price after the discount on the bill alone: the difference would stay there too',
+  ].join('. ');
 }
 
 async function whyPast(fyo: Fyo, bill: Invoice): Promise<Refused | null> {

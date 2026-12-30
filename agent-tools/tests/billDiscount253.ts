@@ -10,7 +10,7 @@ import { allowAllPostingGateForTests } from 'tests/helpers';
 import { approvalsPostingGate } from '../postingGate';
 import { handleApprovalsRequest } from '../approverHttp';
 import { Any, PI, TOKEN } from './vatCompany287';
-import { goods, METHODS, VAT } from './vatGoods287';
+import { day, goods, METHODS, VAT } from './vatGoods287';
 
 export const RECEIPT = 'PurchaseReceipt';
 /** A company whose tool-made documents need their approval, as in use. */
@@ -57,13 +57,12 @@ export async function company(
         TOKEN
       );
       await g.write('submit_document', { schemaName, name });
-      return payload.approval ;
+      return payload.approval;
     } finally {
       gated = false;
     }
   };
-  const doc = (schemaName: string, name: string) =>
-    g.doc(schemaName, name) ;
+  const doc = (schemaName: string, name: string) => g.doc(schemaName, name);
   /** The bill of a receipt, with this discount on it. */
   const billOf = async (
     receipt: Doc,
@@ -166,6 +165,28 @@ export const typed = (c: C, items: Any[], more: Any = {}) =>
     items,
     ...more,
   });
+/** The same draft as a file from Frappe Books can have it: not by a tool. */
+export const filed = async (c: C, items: Any[], off: Any) => {
+  const d = c.fyo.doc.getNewDoc(PI, {
+    party: 'NCC',
+    date: day('2026-12-08'),
+    ...(off.discountAmount
+      ? {
+          setDiscountAmount: true,
+          discountAmount: c.fyo.pesa(off.discountAmount),
+        }
+      : { discountPercent: Number(off.discountPercent) }),
+  });
+  for (const { rate, ...l } of items) {
+    await d.append('items', { ...l, rate: c.fyo.pesa(rate) });
+    // An item's own tax and price came with it.
+    const row = (d.items as Doc[]).at(-1)!;
+    await row.set('rate', c.fyo.pesa(rate));
+    await row.set('tax', l.tax ?? null);
+  }
+  await d.sync();
+  return { name: String(d.name) };
+};
 /** The receipt made from a posted bill, posted. */
 export const receiptFrom = async (c: C, invoice: string) => {
   const r = await c.write('draft_receipt_from_invoice', { invoice });

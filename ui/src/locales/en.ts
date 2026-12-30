@@ -7780,6 +7780,8 @@ export default language({
       'There is no account for discounts to post to. Ask your agent to set one before adding one.',
     'draft.discount.contractor':
       '{party} is a foreign contractor, and a contractor’s bill can’t take a discount here yet. Give each line its price after the discount.',
+    'draft.discount.needsReceipt':
+      'This bill has goods, and a discount on the whole bill needs their goods receipt first. Have your agent make the bill from it, with the discount. Or give each line its price after the discount, on the goods receipt too.',
     'draft.discount.salesOnly':
       'A supplier’s bill can’t take a discount here in this country. Give each line its price after the discount.',
     'draft.discount.issue.empty': 'Give the discount, or remove it.',
