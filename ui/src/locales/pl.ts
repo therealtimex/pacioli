@@ -14767,6 +14767,12 @@ export default language({
       'Pozycje faktury, której dotyczy zwrot, zmieniono po jej zaksięgowaniu, więc kwota zwrotu może być zła. Przeczytaj uwagę, zanim zdecydujesz.',
     'backBefore.left':
       'Faktury, przed którymi towar wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
+    'otherPrice.title': 'Cena na fakturze jest inna niż na przyjęciu',
+    'otherPrice.above':
+      'Porównaj cenę z fakturą dostawcy, zanim zatwierdzisz: {bills}.',
+    'otherPrice.each': 'Dla każdej z tych faktur:',
+    'otherPrice.show': 'Pokaż przyjęcia',
+    'otherPrice.more': 'I jeszcze {count}.',
     'freeGoods.title': 'Towar gratis, którego nie ma na fakturze',
     'freeGoods.left':
       'Faktury bez towaru, który przyszedł gratis: {count}. Niczego tu nie blokuje.',

@@ -26,6 +26,7 @@ import { memberAgreementOf } from './linePurpose';
 import { openingBeside } from './openings';
 import type {
   BilledAgainView,
+  OtherPriceView,
   BilledTwiceView,
   ExemptionMovedView,
   ExemptTaxedView,
@@ -179,6 +180,7 @@ import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
 import { itemTaxNow } from './itemTaxNow';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
+import { otherPriceNote } from './otherPriceNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
@@ -2058,6 +2060,7 @@ export async function describeApproval(
   let freeGoods: FreeGoodsView | null = null;
   let theirVat: ContractorVatView | null = null;
   let again: BilledAgainView | null = null;
+  let otherPrice: OtherPriceView | null = null;
   let twice: BilledTwiceView | null = null;
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
@@ -2234,6 +2237,7 @@ export async function describeApproval(
     if (open && a.action === 'submit') freeGoods = await freeGoodsNote(doc);
     if (open && a.action === 'submit') theirVat = await contractorVatNote(doc);
     if (open && a.action === 'submit') again = await billedAgainNote(doc);
+    if (open && a.action === 'submit') otherPrice = await otherPriceNote(doc);
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') 
       maybeTwice =
@@ -2477,6 +2481,7 @@ export async function describeApproval(
     ...(freeGoods ? { freeGoods } : {}),
     ...(theirVat ? { contractorVat: theirVat } : {}),
     ...(again ? { billedAgain: again } : {}),
+    ...(otherPrice ? { otherPrice } : {}),
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
     ...(isWithout ? { leavesOut: isWithout } : {}),

@@ -19,6 +19,7 @@ import {
   type GoodsBack,
   type ContractorVat,
   type FreeGoods,
+  type OtherPrice,
   type KeptVat,
   type CostsNothingRow,
   type PointsBack,
@@ -114,6 +115,7 @@ import type {
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import VatInCostNotice from '../components/VatInCostNotice.vue';
 import VatNotDeductedNotice from '../components/VatNotDeductedNotice.vue';
@@ -235,6 +237,10 @@ const freeGoods = computed(
 );
 const keptVat = computed(
   () => doc.data.value?.document.keptVat as KeptVat | undefined
+);
+/** Issue 460: at another price than its goods receipt. */
+const otherPrice = computed(
+  () => doc.data.value?.document.otherPrice as OtherPrice | undefined
 );
 /** Issue 298: VAT on a foreign contractor's bill. */
 const contractorVat = computed(
@@ -650,6 +656,11 @@ const printing = printState();
       <FreeGoodsNotice
         v-if="state === 'draft' && freeGoods"
         :notes="[freeGoods]"
+      />
+      <!-- Issue 460: at another price than its goods receipt. -->
+      <OtherPriceNotice
+        v-if="state === 'draft' && otherPrice"
+        :notes="[otherPrice]"
       />
       <!-- Issue 298: VAT on a foreign contractor's bill. -->
       <ContractorVatNotice

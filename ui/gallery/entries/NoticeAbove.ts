@@ -8,6 +8,7 @@ import {
   partsTitle,
   toComeAbove,
 } from '../../src/lib/partOfInvoice';
+import { pricesAbove } from '../../src/lib/otherPrice';
 import { t } from '../../src/lib/session';
 import type {
   BeforeItsBill,
@@ -70,6 +71,17 @@ export default defineEntry({
       kind: 'other',
       label: 'A batch with seven bills',
       render: () => above([1, 2, 3, 4, 5, 6, 7].map((n) => `PINV-100${n}`)),
+    },
+    {
+      id: 'other-price',
+      kind: 'other',
+      label: 'Two bills at another price than their goods receipts (issue 460)',
+      render: () =>
+        h(NoticeAbove, {
+          title: t('otherPrice.title'),
+          text: pricesAbove(['PINV-1001', 'PINV-1002'], t),
+          target: 'other-price-heading',
+        }),
     },
     {
       id: 'alone',

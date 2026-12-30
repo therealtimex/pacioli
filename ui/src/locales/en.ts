@@ -14138,6 +14138,12 @@ export default language({
       'The lines of an invoice returned here were changed after it had posted, so the amount of the return can be wrong. Read the notice before you decide.',
     'backBefore.left':
       'Goods that went back to a supplier before their bill: {count}. It stops nothing here.',
+    'otherPrice.title': 'The bill has another price than the goods receipt',
+    'otherPrice.above':
+      'Compare the price with the supplier’s invoice before you approve: {bills}.',
+    'otherPrice.each': 'For each of these bills:',
+    'otherPrice.show': 'Show the goods receipts',
+    'otherPrice.more': 'And {count} more.',
     'freeGoods.title': 'Free goods that aren’t on the bill',
     'freeGoods.left':
       'Bills without the goods that came free: {count}. It stops nothing here.',

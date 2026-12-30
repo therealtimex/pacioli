@@ -166,6 +166,8 @@ import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
 import { fuelAbove } from '../lib/fuelVat';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
+import { pricesAbove } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1451,6 +1453,11 @@ const ratesAbove = computed(
               v-if="approval.freeGoods"
               :notes="[approval.freeGoods]"
             />
+            <!-- Issue 460: at another price than its goods receipt. -->
+            <OtherPriceNotice
+              v-if="approval.otherPrice"
+              :notes="[approval.otherPrice]"
+            />
             <!-- Issue 298: VAT on a foreign contractor's bill. -->
             <ContractorVatNotice
               v-if="approval.contractorVat"
@@ -1895,6 +1902,13 @@ const ratesAbove = computed(
               :title="t('vatNotDeclared.title')"
               :text="fuelAbove([approval.name], t)"
               target="vat-not-declared-heading"
+            />
+            <!-- Issue 460: at another price than its goods receipt. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.otherPrice"
+              :title="t('otherPrice.title')"
+              :text="pricesAbove([approval.name], t)"
+              target="other-price-heading"
             />
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.leavesOut"

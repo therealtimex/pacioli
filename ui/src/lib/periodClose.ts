@@ -19,6 +19,7 @@ import type { AllocationsView } from './assets';
 import type { ForeignPaidBefore } from './view';
 import type {
   FreeGoods,
+  OtherPricesLeft,
   LateBill,
   ReturnedMonths,
   WrongAmountList,
@@ -223,6 +224,8 @@ export interface PeriodCloseCheck {
   openAfterBills?: OpenAfterReturns;
   /** Issue 422: free goods that a bill left out; a reminder. */
   freeGoods?: { count: number; bills: FreeGoods[] };
+  /** Issue 460: goods billed at another price; a reminder. */
+  otherPrices?: OtherPricesLeft;
   /** Issue 440: what can stay on the cost of goods sold; a reminder. */
   restStays?: RestStaysView;
   /** Issue 443: goods returns that left a wrong stock value; the same. */
@@ -377,6 +380,7 @@ export function readFirst(c: PeriodCloseCheck): boolean {
     !!c.openAfterReturns?.count ||
     !!c.openAfterBills?.count ||
     !!c.freeGoods?.count ||
+    !!c.otherPrices?.count ||
     !!c.restStays ||
     !!c.worthOutside ||
     !!c.returnsWrongWay ||

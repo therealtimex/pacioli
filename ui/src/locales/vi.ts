@@ -13883,6 +13883,12 @@ export default language({
       'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
     'backBefore.left':
       'Số hóa đơn có hàng đã trả lại cho nhà cung cấp trước đó: {count}. Bạn vẫn làm tiếp được.',
+    'otherPrice.title': 'Giá trên hóa đơn khác giá trên phiếu nhập kho',
+    'otherPrice.above':
+      'Hãy so sánh giá với hóa đơn của nhà cung cấp trước khi duyệt: {bills}.',
+    'otherPrice.each': 'Với từng hóa đơn trên:',
+    'otherPrice.show': 'Xem các phiếu nhập kho',
+    'otherPrice.more': 'Và {count} phiếu nữa.',
     'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
     'freeGoods.left':
       'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',
