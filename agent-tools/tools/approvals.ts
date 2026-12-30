@@ -24,6 +24,7 @@ import { withBeforeItsBill } from '../beforeItsBill';
 import { withCostsNothing } from '../costsNothing';
 import { withKeepsCost } from '../keepsCost';
 import { withClosedOrder } from '../closedOrder';
+import { withCreditedBeforeSent } from '../creditedBeforeSent';
 import { withRestStays } from '../restStays';
 import { withDiscountGoes } from '../discountGoes';
 import { withDateGoes } from '../dateGoes';
@@ -154,6 +155,8 @@ export const requestApproval: WriteTool = {
       ...(await withKeepsCost(fyo, out.record)),
       ...(await withRestStays(fyo, out.record)),
       ...(await withClosedOrder(fyo, out.record)),
+      // Issue 472: units that a credit or debit note took off.
+      ...(await withCreditedBeforeSent(fyo, out.record)),
       // Issue 335: a bill's discount that can't be entered again.
       ...(await withDiscountGoes(fyo, out.record)),
       // Issue 345: its date is taken once it is cancelled.

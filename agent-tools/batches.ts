@@ -31,6 +31,7 @@ import type {
   BilledTwiceView,
   ExemptionMovedView,
   LeavesOutView,
+  CreditedBeforeSentView,
   MoreThanLeftView,
   MaybeTwiceView,
   FctGoodsNoteView,
@@ -336,6 +337,7 @@ import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
+import { creditedBeforeSentNote } from './creditedBeforeSent';
 import { moreThanLeft } from './moreThanLeft';
 import { alsoInvoicedNote } from './looseInvoices';
 import { maybeReceivedNote } from './maybeReceived';
@@ -2453,6 +2455,11 @@ export async function describeBatch(
     schemaName: string;
     name: string;
   } & LeavesOutView)[] = [];
+  // Issue 472: as the single approval's creditedBeforeSent.
+  const creditedOnes: ({
+    schemaName: string;
+    name: string;
+  } & CreditedBeforeSentView)[] = [];
   const moreThanLefts: ({
     schemaName: string;
     name: string;
@@ -2591,6 +2598,8 @@ export async function describeBatch(
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
       const without = await leavesOut(doc);
       if (without) leavesOuts.push({ schemaName, name, ...without });
+      const credited = await creditedBeforeSentNote(doc);
+      if (credited) creditedOnes.push({ schemaName, name, ...credited });
       const over = await moreThanLeft(doc);
       if (over) moreThanLefts.push({ schemaName, name, ...over });
       // It says how to decide, so not once that is done.
@@ -3003,6 +3012,7 @@ export async function describeBatch(
     ...(billedTwices.length ? { billedTwices } : {}),
     ...(maybeTwices.length ? { maybeTwices } : {}),
     ...(leavesOuts.length ? { leavesOuts } : {}),
+    ...(creditedOnes.length ? { creditedBeforeSents: creditedOnes } : {}),
     ...(moreThanLefts.length ? { moreThanLefts } : {}),
     ...(exemptionsMoved.length ? { exemptionsMoved } : {}),
     ...(exemptsTaxed.length ? { exemptsTaxed } : {}),

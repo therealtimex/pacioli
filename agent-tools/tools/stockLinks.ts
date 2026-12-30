@@ -73,6 +73,9 @@ import {
   vatCutShipped,
 } from '../vatCut';
 import { withControlFindings } from '../controls/findings';
+import { creditedField } from '../creditedBeforeSent';
+import { creditedNotSentInput, settleCredited } from '../creditedNotSent';
+import type { LeftOff } from '../creditedNotSent';
 import { leavesOutField } from '../leavesOut';
 import { moreThanLeftField } from '../moreThanLeft';
 import { alsoInvoiced } from '../looseInvoices';
@@ -176,6 +179,7 @@ const fromInvoiceInput = (what: string, invoiceLabel: string) =>
           "Every line's location. Default: the invoice's automatic-transfer location, else Inventory Settings' default location.",
       })
     ),
+    ...creditedNotSentInput(what === 'receipt'),
   });
 
 function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
@@ -196,7 +200,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
       receipt ? 'received' : 'shipped'
     } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). Without \`date\` it takes the invoice's, and \`dateNote\` says so: do as it says before request_approval${
       receipt ? '' : ', and the approval page shows it too (`datedAsInvoice`)'
-    }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
+    }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, ASK_IF_CREDITED (units were credited: ask the Human, answer in \`creditedNotSent\`), VALIDATION_ERROR (a return).${
       receipt
         ? ' Issue 460: `maybeReceived` ({ count, receipts, ifSame }) names posted goods receipts from the same supplier with units that no bill covers: these goods may have come in already. Give the Human the `words` of each, wait for the answer before request_approval, and do as `ifSame` says. The approval shows them too (`maybeTwice`).'
         : ' Issue 405: `maybeShipped` ({ count, shipments }) names posted shipments to the same customer with the same item, from 31 days before the invoice on, or of its order, with units that no other invoice has: one may have been these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it was, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_stock_document). The approval shows them too (`maybeTwice`).'
@@ -240,6 +244,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
           { field: 'invoice', drafts: open }
         );
       }
+      let leftOff: LeftOff[] = [];
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaCore(
           () =>
@@ -252,10 +257,18 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
           'invoice'
         );
         await call.attach(drafted.schemaName, drafted.name);
-        return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
+        const doc = await loadDoc(
+          fyo,
+          drafted.schemaName,
+          drafted.name,
+          'idempotencyKey'
+        );
+        leftOff = await settleCredited(doc, raw.creditedNotSent);
+        return doc;
       });
+      const its = await fromInvoiceResult(fyo, saved, !raw.date);
       return {
-        result: await fromInvoiceResult(fyo, saved, !raw.date),
+        result: leftOff.length ? { ...its, leftOff } : its,
         reference: { schemaName: transferType, name: saved.name as string },
       };
     },
@@ -280,6 +293,8 @@ async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
     ...(dateNote ? { dateNote } : {}),
     ...(maybe ? { maybeShipped: maybe } : {}),
     ...(came ? { maybeReceived: came } : {}),
+    // Issue 472: units that a credit or debit note took off.
+    ...(await creditedField(doc)),
     next: `${came ? 'do as maybeReceived.ifSame says, then ' : ''}${
       dateNote ? 'ask the Human the day (dateNote), then ' : ''
     }request_approval { schemaName, name }, then submit_document once approved`,
@@ -680,7 +695,9 @@ const noteReturnInput = s.object({
       'The posted credit or debit note (create_draft_credit_note, then posted), e.g. "SINV-1010".',
   }),
   date: s.optional(
-    s.date("The returns' date, YYYY-MM-DD. Default: the note's date.")
+    s.date(
+      "The returns' date, YYYY-MM-DD. Default: the note's date, or for goods that were shipped or received after it, that day; then `dateNote` says so. A day before the goods moved is refused."
+    )
   ),
 });
 
@@ -775,6 +792,8 @@ export const draftStockReturnForNote: WriteTool = {
         }),
       'note'
     );
+    // Issue 472: goods that were shipped or received after the note.
+    const moved = out.drafts.filter((d) => d.movedOn);
     const stays = [];
     for (const d of out.drafts)
       stays.push(
@@ -786,6 +805,15 @@ export const draftStockReturnForNote: WriteTool = {
         drafts: await noteReturnsOf(fyo, transferType, out.drafts),
         notReturned: out.notReturned,
         warnings: [...out.warnings, ...stays],
+        ...(moved.length
+          ? {
+              dateNote: `Not of ${
+                raw.note
+              }'s day, as the goods moved after it: ${moved
+                .map((d) => `${d.name} is of ${d.date}, as ${d.returnAgainst}`)
+                .join(', ')}. Tell the Human`,
+            }
+          : {}),
         next: NOTE_RETURN_NEXT,
       },
       ...(out.drafts[0]

@@ -354,7 +354,8 @@ class DateSpec extends BaseSpec<string> {
 
 /** Quantity-like decimal: a JSON number or numeric string, > 0. */
 class QuantitySpec extends BaseSpec<number> {
-  constructor(description?: string) {
+  /** `orZero`: an answer that may be none, as "how many of them". */
+  constructor(description?: string, private orZero = false) {
     super();
     this.description = description;
   }
@@ -371,15 +372,17 @@ class QuantitySpec extends BaseSpec<number> {
       issues.push(
         issue(
           path,
-          `must be a positive number such as 2 or 1.5; got ${JSON.stringify(value)}`,
+          `must be ${this.orZero ? '0 or ' : ''}a positive number such as 2 or 1.5; got ${JSON.stringify(value)}`,
           'number'
         )
       );
       return;
     }
 
-    if (num <= 0) {
-      issues.push(issue(path, 'must be greater than zero', 'positive'));
+    if (num < 0 || (num === 0 && !this.orZero)) {
+      issues.push(
+        issue(path, this.orZero ? 'must be 0 or more' : 'must be greater than zero', 'positive')
+      );
       return;
     }
 
@@ -394,7 +397,7 @@ class QuantitySpec extends BaseSpec<number> {
   schema() {
     return this.withDescription({
       oneOf: [
-        { type: 'number', exclusiveMinimum: 0 },
+        { type: 'number', ...(this.orZero ? { minimum: 0 } : { exclusiveMinimum: 0 }) },
         { type: 'string', pattern: '^\\d+(\\.\\d{1,6})?$' },
       ],
     });
@@ -695,7 +698,7 @@ export const s = {
   money: (opts?: ConstructorParameters<typeof MoneySpec>[0]) => new MoneySpec(opts),
   date: (description?: string) => new DateSpec(description),
   column: (description?: string) => new ColumnSpec(description),
-  quantity: (description?: string) => new QuantitySpec(description),
+  quantity: (description?: string, orZero?: boolean) => new QuantitySpec(description, orZero),
   int: (opts: ConstructorParameters<typeof IntSpec>[0]) => new IntSpec(opts),
   boolean: (description?: string) => new BooleanSpec(description),
   enum: <T extends string>(values: readonly T[], description?: string) =>

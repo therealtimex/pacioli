@@ -22,6 +22,7 @@ import {
   wentBackBefore,
 } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
+import { papersByOrder } from './billedByOrder';
 import {
   billsOf,
   delivered,
@@ -456,12 +457,58 @@ function pairsIn(fyo: Fyo, then: Then, least: number): MatchedPair[] {
   });
 }
 
+const byDay = (
+  a: { name: string; date: string },
+  b: { name: string; date: string }
+) => (a.date + a.name < b.date + b.name ? -1 : 1);
+
 export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return { notes: [], backs: [], before: new Map() };
+  const out = await waitingOn(
+    fyo,
+    account,
+    toDate,
+    await allPapers(fyo, toDate)
+  );
+  // Issue 472: a bill and a receipt of one order, neither made from the other.
+  // Only the notes: what goods went back before, that reading doesn't tell.
+  const byOrder = await papersByOrder(fyo, liveIn(fyo), toDate);
+  if (!byOrder) return out;
+  const { notes } = await waitingOn(fyo, account, toDate, byOrder);
+  const billOf = new Map(
+    byOrder.notes.map((n) => [n.name, String(n.returnAgainst)])
+  );
+  const waits = new Map<string, number>();
+  const keyOf = (n: WaitingNote, item: string) =>
+    `${billOf.get(n.name)!}\u0000${item}`;
+  for (const n of notes)
+    for (const g of n.goods)
+      waits.set(
+        keyOf(n, g.item),
+        near((waits.get(keyOf(n, g.item)) ?? 0) + g.units)
+      );
+  // No more than came and isn't billed: a note for goods that never came has
+  // none to send back.
+  const isHere = (n: WaitingNote) =>
+    n.goods.every(
+      (g) =>
+        waits.get(keyOf(n, g.item))! <=
+        byOrder.over(billOf.get(n.name)!, g.item)
+    );
+  out.notes = [...out.notes, ...notes.filter(isHere)].sort(byDay);
+  return out;
+}
+
+async function waitingOn(
+  fyo: Fyo,
+  account: string,
+  toDate: string,
+  papers: Papers | null
+): Promise<Waiting> {
   const pairs: MatchedPair[] = [];
   const out: Waiting = { notes: [], backs: [], before: new Map() };
   const asked: { other: Back; of: Open[] }[] = [];
-  const account = receivedNotBilledAccount(fyo);
-  const papers = account && (await allPapers(fyo, toDate));
   if (!papers) return out;
   const { of: on, least, receiptOf } = await reader(fyo, account, papers);
   for (const group of delivered(papers.receipts, papers.bills)) {
@@ -546,9 +593,6 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   }
   await countLeft(fyo, toDate, out.notes);
   await nameSince(fyo, asked);
-  type Dated = { name: string; date: string };
-  const byDay = (a: Dated, b: Dated) =>
-    a.date + a.name < b.date + b.name ? -1 : 1;
   const byNote = (x: MatchedPair, y: MatchedPair) =>
     x.date + x.note < y.date + y.note ? -1 : 1;
   const { notes, backs, before } = out;

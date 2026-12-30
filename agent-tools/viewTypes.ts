@@ -1507,6 +1507,8 @@ export interface ApprovalView extends RulesView {
   leavesOut?: LeavesOutView;
   /** More than its order has left to invoice. Display only. */
   moreThanLeft?: MoreThanLeftView;
+  /** Issue 472: units that a credit or debit note took off. */
+  creditedBeforeSent?: CreditedBeforeSentView;
   /** Issue 407: its customer's sales tax exemption now. Display only. */
   exemptionMoved?: ExemptionMovedView;
   /** Issue 407: its lines without their item's usual tax. */
@@ -2551,6 +2553,24 @@ export interface MaybeTwiceView {
   }[];
   /** Those after the five. */
   others?: { name: string; date: string }[];
+}
+
+/** Issue 472: agent-tools/creditedBeforeSent.ts, on a draft shipment or goods
+ * receipt: units that a credit or debit note took off. A question. */
+export interface CreditedBeforeSentView {
+  of: 'Shipment' | 'PurchaseReceipt';
+  goods: {
+    item: string;
+    /** On the draft, in the stock unit. */
+    units: number;
+    credited: number;
+    /** What belongs on the draft if the notes were for goods. */
+    rest: number;
+    notes: string[];
+    words: { en: string; vi: string; pl: string };
+    /** The words without what to do, for a batch, which is decided whole. */
+    fact: { en: string; vi: string; pl: string };
+  }[];
 }
 
 /** agent-tools/leavesOut.ts, on a draft invoice made from a shipment: what is
@@ -3680,6 +3700,11 @@ export interface BatchView extends RulesView {
   leavesOuts?: ({ schemaName: string; name: string } & LeavesOutView)[];
   /** As moreThanLeft, by document. Display only. */
   moreThanLefts?: ({ schemaName: string; name: string } & MoreThanLeftView)[];
+  /** Issue 472: as creditedBeforeSent, each with its document. */
+  creditedBeforeSents?: ({
+    schemaName: string;
+    name: string;
+  } & CreditedBeforeSentView)[];
   /** Issue 407: as exemptionMoved, by document. Display only. */
   exemptionsMoved?: ({
     schemaName: string;

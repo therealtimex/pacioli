@@ -66,6 +66,7 @@ import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
 import { orderLinesFor } from '../stockOrderLines';
 import { beforeItsBillIn } from '../beforeItsBill';
 import { costsNothingIn } from '../costsNothing';
+import { creditedField } from '../creditedBeforeSent';
 import { outflowWarnings } from '../outflowsPostable';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
@@ -1095,6 +1096,7 @@ export const updateDraftStockDocument: WriteTool = {
         ...(await serializeStockDocument(fyo, saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
+        ...(await creditedField(saved)),
       },
       reference: { schemaName, name: input.name },
     };

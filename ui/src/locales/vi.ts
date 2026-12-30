@@ -12758,6 +12758,12 @@ export default language({
     'leavesOut.above':
       'Một phần hàng của phiếu xuất kho không có trên hóa đơn này. Hãy xem đó có phải là chủ ý không trước khi quyết định.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Một phần số hàng này đã được điều chỉnh giảm trên hóa đơn',
+    'creditedUnits.above':
+      'Số hàng đó có thể không còn thuộc chứng từ này. Hãy xem chi tiết từng trường hợp trước khi quyết định.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Có hóa đơn điều chỉnh giảm nào là cho số hàng không còn xuất hoặc nhập nữa không? Nếu có, hãy từ chối cả lô và cho agent biết bản nháp nào ghi thừa; agent có thể xin duyệt lại các bản nháp còn lại. Nếu hóa đơn đó chỉ giảm giá, hoặc là cho số hàng đã xuất hay nhập trước đó và sẽ được trả lại, thì đây không phải là lý do để từ chối lô.',
     'moreThanLeft.title': 'Nhiều hơn phần chưa lập hóa đơn của đơn hàng',
     'moreThanLeft.above':
       'Hóa đơn này ghi nhiều hàng hơn phần chưa lập hóa đơn của cả đơn hàng. Hãy đối chiếu trước khi quyết định.',

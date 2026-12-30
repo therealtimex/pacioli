@@ -13011,6 +13011,12 @@ export default language({
     'leavesOut.above':
       'Some goods of its shipment aren’t on this invoice. Look whether that is meant before you decide.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Some of these goods were credited or debited',
+    'creditedUnits.above':
+      'They may not belong on this document any more. Read what each answer means before you decide.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Was a credit or debit note for goods that don’t move any more? Then reject the batch and tell your agent which draft has too many; it can ask again for the others. If the note only lowered the price, or was for goods that moved earlier and go back, it is no reason to reject the batch.',
     'moreThanLeft.title': 'More than the order has left to invoice',
     'moreThanLeft.above':
       'This invoice has more goods than its whole order has left to invoice. Compare them before you decide.',

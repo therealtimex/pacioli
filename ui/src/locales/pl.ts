@@ -13630,6 +13630,12 @@ export default language({
     'leavesOut.above':
       'Części towaru z wydania nie ma na tej fakturze. Sprawdź, czy tak ma być, zanim podejmiesz decyzję.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Część tego towaru odjęto fakturą korygującą',
+    'creditedUnits.above':
+      'Może już nie należeć do tego dokumentu. Zanim podejmiesz decyzję, przeczytaj, co oznacza każda odpowiedź.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Czy faktura korygująca dotyczyła towaru, który już nie ma być wydany ani przyjęty? Odrzuć wtedy pakiet i powiedz agentowi, na którym szkicu jest go za dużo; o pozostałe może poprosić ponownie. Jeśli tylko obniżyła cenę albo dotyczyła towaru wydanego lub przyjętego już wcześniej, który wraca, nie jest to powód do odrzucenia pakietu.',
     'moreThanLeft.title': 'Więcej, niż zamówienie ma do zafakturowania',
     'moreThanLeft.above':
       'Na tej fakturze jest więcej towaru, niż całe zamówienie ma jeszcze do zafakturowania. Porównaj to, zanim podejmiesz decyzję.',

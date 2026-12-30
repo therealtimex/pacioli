@@ -1,0 +1,212 @@
+/**
+ * Pacioli (issue 472): a draft shipment with units that a credit note took off
+ * the invoice, or a draft goods receipt with units that a debit note took off
+ * the bill. The drafts are made from what wasn't sent yet, and a note changes
+ * nothing there.
+ *
+ * asked = with the customer now + on the draft - (invoiced - credited),
+ * at most what was credited, and at most what is on the draft.
+ *
+ * It is a question and never a finding: the books don't tell a note for goods
+ * from one that only lowered the price, for which all units are still owed.
+ *
+ * Counted per item in the stock unit, posted papers only, twice: over the
+ * invoice that the draft is made from, and over the draft's order lines, as
+ * goods of an order can be sent and invoiced apart. The larger one is asked.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ModelNameEnum } from 'models/types';
+import { q, str } from './goodsBack';
+import type { Raw } from './goodsBack';
+
+export interface CountedLine {
+  /** The line's own name. */
+  name: string;
+  parent: string;
+  item: string;
+  orderItem: string;
+  units: number;
+}
+
+export interface CreditedUnits {
+  item: string;
+  /** On the draft. */
+  units: number;
+  /** Of those, credited ones that may not have to move. */
+  asked: number;
+  credited: number;
+  notes: string[];
+  /** Some moved already, so the credited ones can be among those. */
+  isMoved: boolean;
+  /** The lines that were counted: of the invoices with their notes, and moved. */
+  counted: { bills: CountedLine[]; moves: CountedLine[] };
+}
+
+export interface UnitsCount {
+  invoiced: number;
+  credited: number;
+  /** Sent less all that came back. */
+  out: number;
+  draft: number;
+}
+
+export function askedOf(n: UnitsCount): number {
+  const over = n.out + n.draft - (n.invoiced - n.credited);
+  return Math.max(0, q(Math.min(over, n.credited, n.draft)));
+}
+
+const INVOICE: Record<string, string> = {
+  [ModelNameEnum.Shipment]: ModelNameEnum.SalesInvoice,
+  [ModelNameEnum.PurchaseReceipt]: ModelNameEnum.PurchaseInvoice,
+};
+
+type Filters = Record<string, string | boolean | [string, string[]]>;
+
+const oneOf = (names: Iterable<string>): [string, string[]] => [
+  'in',
+  [...new Set(names)],
+];
+
+async function posted(fyo: Fyo, schemaName: string, filters: Filters) {
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'returnAgainst', 'backReference'],
+    filters: { ...filters, submitted: true, cancelled: false },
+  })) as Raw[];
+  return rows.map((r) => ({
+    name: str(r.name),
+    returnAgainst: str(r.returnAgainst),
+    backReference: str(r.backReference),
+  }));
+}
+
+async function linesOf(
+  fyo: Fyo,
+  schemaName: string,
+  filters: Filters
+): Promise<CountedLine[]> {
+  const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+    fields: ['name', 'parent', 'item', 'orderItem', 'quantity'],
+    filters,
+  })) as Raw[];
+  return rows.map((r) => ({
+    name: str(r.name),
+    parent: str(r.parent),
+    item: str(r.item),
+    orderItem: str(r.orderItem),
+    units: Number(r.quantity ?? 0),
+  }));
+}
+
+/** Posted documents with a line of these order lines, returns too. */
+async function ofOrder(fyo: Fyo, schemaName: string, orderItems: string[]) {
+  const lines = await linesOf(fyo, schemaName, {
+    orderItem: oneOf(orderItems),
+  });
+  if (!lines.length) return { docs: [], lines: [] };
+  const docs = await posted(fyo, schemaName, {
+    name: oneOf(lines.map((l) => l.parent)),
+  });
+  const names = new Set(docs.map((d) => d.name));
+  return { docs, lines: lines.filter((l) => names.has(l.parent)) };
+}
+
+/** Posted documents, those that return them, and the lines of all. */
+async function withReturns(fyo: Fyo, schemaName: string, filters: Filters) {
+  const heads = (await posted(fyo, schemaName, filters)).filter(
+    (d) => !d.returnAgainst
+  );
+  if (!heads.length) return { docs: [], lines: [] };
+  const names = heads.map((d) => d.name);
+  const docs = [
+    ...heads,
+    ...(await posted(fyo, schemaName, { returnAgainst: oneOf(names) })),
+  ];
+  const lines = await linesOf(fyo, schemaName, {
+    parent: oneOf(docs.map((d) => d.name)),
+  });
+  return { docs, lines };
+}
+
+type Papers = Awaited<ReturnType<typeof withReturns>>;
+
+/** Per item of the draft. */
+function countOf(
+  bills: Papers,
+  moves: Papers,
+  draft: Map<string, number>
+): CreditedUnits[] {
+  const isNote = new Set(
+    bills.docs.filter((d) => d.returnAgainst).map((d) => d.name)
+  );
+  const sum = (lines: CountedLine[]) =>
+    q(lines.reduce((n, l) => n + l.units, 0));
+  return [...draft].map(([item, units]) => {
+    const its = bills.lines.filter((l) => l.item === item);
+    const noted = its.filter((l) => isNote.has(l.parent) && l.units < 0);
+    const credited = q(-sum(noted));
+    const moved = moves.lines.filter((l) => l.item === item);
+    const out = sum(moved);
+    return {
+      item,
+      units,
+      credited,
+      notes: [...new Set(noted.map((l) => l.parent))].sort(),
+      isMoved: out > 0,
+      counted: { bills: its, moves: moved },
+      asked: askedOf({
+        invoiced: sum(its.filter((l) => !isNote.has(l.parent))),
+        credited,
+        out,
+        draft: units,
+      }),
+    };
+  });
+}
+
+/** For a shipment or goods receipt that is a draft; empty for nothing to ask. */
+export async function creditedUnits(doc: Doc): Promise<CreditedUnits[]> {
+  const { fyo, schemaName } = doc;
+  const invoiceType = INVOICE[schemaName];
+  if (!invoiceType || str(doc.returnAgainst)) return [];
+  const draft = new Map<string, number>();
+  const orderItems = new Set<string>();
+  const invoice = str(doc.backReference);
+  for (const l of (doc.items ?? []) as Doc[]) {
+    const item = str(l.item);
+    draft.set(item, q((draft.get(item) ?? 0) + Number(l.quantity ?? 0)));
+    if (str(l.orderItem)) orderItems.add(str(l.orderItem));
+  }
+  const counts: CreditedUnits[][] = [];
+  if (invoice) {
+    const bills = await withReturns(fyo, invoiceType, { name: invoice });
+    const [head] = bills.docs;
+    if (head) {
+      const madeFrom = [
+        await withReturns(fyo, schemaName, { backReference: invoice }),
+        ...(head.backReference
+          ? [await withReturns(fyo, schemaName, { name: head.backReference })]
+          : []),
+      ];
+      const moves = {
+        docs: madeFrom.flatMap((m) => m.docs),
+        lines: madeFrom.flatMap((m) => m.lines),
+      };
+      counts.push(countOf(bills, moves, draft));
+    }
+  }
+  if (orderItems.size) {
+    const its = [...orderItems];
+    counts.push(
+      countOf(
+        await ofOrder(fyo, invoiceType, its),
+        await ofOrder(fyo, schemaName, its),
+        draft
+      )
+    );
+  }
+  const most = new Map<string, CreditedUnits>();
+  for (const c of counts.flat())
+    if (c.asked > (most.get(c.item)?.asked ?? 0)) most.set(c.item, c);
+  return [...most.values()];
+}

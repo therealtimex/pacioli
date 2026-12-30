@@ -121,6 +121,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import CreditedUnitsNotice from '../components/CreditedUnitsNotice.vue';
 import LeavesOutNotice from '../components/LeavesOutNotice.vue';
 import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
@@ -1545,6 +1546,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             v-if="batch.maybeTwices?.length"
             :notes="batch.maybeTwices"
           />
+          <!-- Issue 472: units that a credit or debit note took off. -->
+          <CreditedUnitsNotice
+            v-if="batch.creditedBeforeSents?.length"
+            :notes="batch.creditedBeforeSents"
+          />
           <!-- Goods of their shipments that aren't on the invoices. -->
           <LeavesOutNotice
             v-if="batch.leavesOuts?.length"
@@ -2391,6 +2397,18 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('maybeTwice.titleBought')"
               :text="billsCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 472: as issue 258's. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.creditedBeforeSents?.length
+              "
+              :title="t('creditedUnits.title')"
+              :text="t('creditedUnits.above')"
+              target="credited-units-heading"
             />
             <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
             <NoticeAbove

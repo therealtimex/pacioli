@@ -1,0 +1,3 @@
+### Fixed
+
+- **Goods of a credit or debit note no longer go back before they moved** (Refs #472). When the goods were shipped after the credit note's day, the goods return that your agent drafted for the note was dated before the shipment, and the stock between the two days was too high. For goods from a supplier it was refused, and the reason given was wrong. Now the return is of the day the goods moved when that is after the note's, and the answer says so. Goods that had moved by the note's day go back first. If you give a day before the goods moved, it is refused with their day, and a day in a closed period is refused before anything is drafted, with the first day that is possible. Returns that are posted already stay as they are.
