@@ -9762,11 +9762,15 @@ export default language({
     'close.eachLine.open':
       '{name} ngày {date}, trả lại hàng của {sale}: {goods}. Phiếu trả hàng có tổng {total}. Ca {session} chưa ghi sổ.',
     'close.eachLine.goods':
-      '{item}, đã nhập {typed} và đã ghi nhận {recorded}',
+      '{item}, đã gõ {typed}, ghi nhận {recorded}',
     'close.eachLine.compare':
-      'Trước khi mỗi dòng của lượt bán có ô nhập riêng, quầy ghi nhận số lượng đã nhập cho mọi dòng của cùng một mặt hàng (issue 464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì ai đó đã chủ ý nhập một nửa, thì không phải làm gì.',
+      'Trước khi mỗi dòng của lượt bán có ô riêng, quầy ghi nhận số lượng đã gõ cho mọi dòng của cùng một mặt hàng (issue 464). Thực tế khách đã trả bao nhiêu? Nếu số lượng đã ghi nhận là đúng, chẳng hạn vì khách trả lại hết hàng của cả hai dòng, hoặc ai đó đã chủ ý gõ một nửa, thì không phải làm gì.',
     'close.eachLine.next':
-      'Đã ghi nhận quá nhiều? Nếu ca bán hàng chưa ghi sổ, hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Nếu đã ghi sổ, đừng tự nhập gì thêm: hãy đưa kế toán xem trước khi nộp tờ khai thuế. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh.',
+      'Đã ghi nhận quá nhiều? Vậy doanh thu và thuế của doanh thu đó đang thiếu phần hàng ghi thừa, còn tồn kho thì thừa. Nếu đã trả khách quá nhiều tiền, ngăn kéo tiền thiếu đúng số đó.',
+    'close.eachLine.nextOpen':
+      'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
+    'close.eachLine.nextPosted':
+      'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã bán lại phần hàng thừa để sửa sổ, như issue 464 hướng dẫn? Hãy báo kế toán để không bị sửa hai lần.',
     'close.paidTwice.title':
       'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
     'close.paidTwice.all':
@@ -14300,7 +14304,7 @@ export default language({
       '{invoice} được thanh toán một phần hoặc toàn bộ bằng điểm thưởng. Pacioli tính số tiền trả lại và số điểm hoàn cho khách: hãy kiểm tra trước khi đưa bất cứ thứ gì.',
     'till.return.check':
       'Kiểm tra số tiền trả lại',
-    'till.return.figuresMoney': 'Trả lại {amount} ({method}).',
+    'till.return.figuresMoney': 'Hoàn cho khách {amount} ({method}).',
     'till.return.figuresNoMoney': 'Không trả tiền.',
     'till.return.comesBack': 'Hàng trả lại: {goods}.',
     'till.return.goodsOnLine': '{goods} (dòng {line})',
@@ -14309,7 +14313,7 @@ export default language({
     'till.return.offPercent': 'giảm {percent}%',
     'till.return.offAmount': 'giảm {amount} mỗi đơn vị',
     'till.return.figures':
-      'Trả lại {amount} ({method}), và hoàn {points}.',
+      'Hoàn cho khách {amount} ({method}), và hoàn {points}.',
     'till.return.figuresNothing':
       'Không trả tiền, và hoàn {points}.',
     'till.return.figuresCredited':

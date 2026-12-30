@@ -98,6 +98,11 @@ test('issue 464: returns sent for each line of an item, posted and not; not one 
     new RegExp(`Till session ${at} isn’t posted yet\\.`),
     'that is said'
   );
+  t.match(
+    await words(await named(today, today)),
+    /have the approver reject it.*don’t pay the customer again/,
+    'and what to do once the drawer is counted'
+  );
   t.ok(await finish(at), 'the returns post');
   const list = await named(today, today);
   t.deepEqual(
@@ -125,6 +130,8 @@ test('issue 464: returns sent for each line of an item, posted and not; not one 
     ),
     text.slice(0, 200)
   );
+  t.match(text, /The session is posted: enter nothing yourself\./);
+  t.doesNotMatch(text, /have the approver reject/, 'no open session here');
   for (const lang of ['vi', 'pl'])
     t.notOk(
       (await words(list, lang)).includes('close.eachLine'),

@@ -53,5 +53,9 @@ const lines = computed(() =>
     </FirstFive>
     <p class="mt-2">{{ t('close.eachLine.compare') }}</p>
     <p class="mt-2">{{ t('close.eachLine.next') }}</p>
+    <p v-if="list.returns.some((r) => !r.posted)" class="mt-2">
+      {{ t('close.eachLine.nextOpen') }}
+    </p>
+    <p class="mt-2">{{ t('close.eachLine.nextPosted') }}</p>
   </Notice>
 </template>

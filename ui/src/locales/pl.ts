@@ -10493,9 +10493,13 @@ export default language({
     'close.eachLine.goods':
       '{item}, wpisano {typed}, zapisano {recorded}',
     'close.eachLine.compare':
-      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru (issue 464). Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład ktoś celowo wpisał połowę, nie trzeba nic robić.',
+      'Zanim każdy wiersz sprzedaży miał własne pole, kasa zapisywała wpisaną ilość dla każdego wiersza tego samego towaru (issue 464). Ile klient naprawdę przyniósł? Jeśli zapisana ilość jest prawidłowa, na przykład wrócił cały towar z obu wierszy albo ktoś celowo wpisał połowę, nie trzeba nic robić.',
     'close.eachLine.next':
-      'Zapisano za dużo? Jeśli zmiana nie jest jeszcze zaksięgowana, odrzuć w niej zwrot i zapisz go ponownie. Jeśli jest zaksięgowana, nic nie wpisuj samodzielnie: pokaż ją księgowemu przed złożeniem deklaracji podatkowej. E-faktura tego zwrotu też może wymagać korekty.',
+      'Zapisano za dużo? Wtedy sprzedaż i podatek od niej są za niskie o nadmiarowy towar, a stan magazynu jest za wysoki. Jeśli wypłacono za dużo pieniędzy, tyle brakowało w kasie.',
+    'close.eachLine.nextOpen':
+      'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
+    'close.eachLine.nextPosted':
+      'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Nadmiarowy towar został już sprzedany ponownie, aby to poprawić, jak podaje issue 464? Powiedz o tym księgowemu, żeby nie poprawić tego dwa razy.',
     'close.paidTwice.title':
       'Faktury, które mogły zostać zapłacone dwa razy: {count}',
     'close.paidTwice.all':
