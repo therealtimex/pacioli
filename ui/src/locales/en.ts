@@ -11620,6 +11620,9 @@ export default language({
       'A difference in price for goods that went back to the supplier',
     'stock.entry.averageInStock':
       'The difference to the average cost, for goods that went back to the supplier',
+    'closedOrder.back': 'Returned goods may still be in an invoice draft',
+    'closedOrder.cancel':
+      'This can’t be invoiced from the closed order again',
     'restStays.title': 'The cost of goods sold can be off',
     'worthOutside.title': "The value of goods left in stock doesn't fit their prices",
     'returnsWrongWay.title': "The stock account is off after a customer's return",
@@ -15577,6 +15580,11 @@ export default language({
     'orders.lineLeft.toDeliver': '{quantity} to deliver',
     'orders.lineLeft.toReceive': '{quantity} to receive',
     'orders.lineLeft.toBill': '{quantity} to bill',
+    'orders.closedLeft.invoice':
+      '{quantity} can still be invoiced from this order',
+    'orders.closedLeft.bill': '{quantity} can still be billed from this order',
+    'orders.closedLeft.noInvoice': 'Nothing left to invoice from this order',
+    'orders.closedLeft.noBill': 'Nothing left to bill from this order',
     'orders.notStock': 'Not a stock item: nothing to deliver',
     'orders.inDrafts': '{quantity} in drafts',
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',

@@ -28,6 +28,7 @@ import { addCalendarDays } from '../Invoice/dueDate';
 import type { SalesQuote } from '../SalesQuote/SalesQuote';
 import type { Order } from './Order';
 import type { OrderItem } from './OrderItem';
+import { closedLine, mostOnClosed, offeredOnClosed } from './closedBilling';
 import { OrderLineProgress, orderProgress } from './orderProgress';
 import type { OrderRef } from './orderActions';
 
@@ -92,7 +93,8 @@ function dayRate(
   return given;
 }
 
-async function confirmedOrder(fyo: Fyo, ref: OrderRef) {
+/** A confirmed order; for an invoice (`closedToo`) also a closed one. */
+async function confirmedOrder(fyo: Fyo, ref: OrderRef, closedToo = false) {
   if (!(await fyo.db.exists(ref.schemaName, ref.name))) {
     throw new OrderError(
       'NOT_FOUND',
@@ -102,7 +104,10 @@ async function confirmedOrder(fyo: Fyo, ref: OrderRef) {
   const order = (await fyo.doc.getDoc(ref.schemaName, ref.name, {
     skipDocumentCache: true,
   })) as Order;
-  if (order.status !== 'confirmed') {
+  if (
+    order.status !== 'confirmed' &&
+    !(closedToo && order.status === 'closed')
+  ) {
     throw new OrderError(
       'ORDER_NOT_OPEN',
       `${ref.name} is ${
@@ -123,10 +128,16 @@ function pick(
   side: 'delivery' | 'billing',
   asked?: LineAsk[]
 ) {
+  const closed = side === 'billing' && order.status === 'closed';
   const left = (p: OrderLineProgress) =>
     side === 'delivery'
       ? p.ordered - p.delivered - p.deliveryDrafts
+      : closed
+      ? offeredOnClosed(p)
       : p.ordered - p.billed - p.billingDrafts;
+  /** What may be asked for by name. */
+  const most = (p: OrderLineProgress) =>
+    closed ? mostOnClosed(p) - p.billingDrafts : left(p);
   const byLine = new Map(progress.map((p) => [p.orderItem, p]));
   const verb = side === 'delivery' ? 'delivered' : 'billed';
   // Lead r39: a line with no delivery side (a service) is never shipped.
@@ -142,6 +153,19 @@ function pick(
     const all = progress
       .filter((p) => shippable(p) && left(p) > 1e-9)
       .map((p) => ({ orderItem: p.orderItem, quantity: left(p) }));
+    if (!all.length && closed) {
+      const services = progress.filter((p) => !p.deliveryTracked);
+      throw new OrderError(
+        'NOTHING_LEFT',
+        `${order.name!} is closed, and nothing that was delivered on it is left to invoice: it is invoiced, went back or is in a draft already${
+          services.length
+            ? `. Pacioli can't see whether ${services
+                .map((p) => p.item)
+                .join(', ')} was done: make an invoice of its own for that`
+            : ''
+        }`
+      );
+    }
     if (!all.length) {
       throw new OrderError(
         'NOTHING_LEFT',
@@ -172,7 +196,26 @@ function pick(
         `${a.orderItem}: the quantity must be above zero`
       );
     }
-    if (a.quantity > left(p) + 1e-9) {
+    if (closed && !p.deliveryTracked) {
+      throw new OrderError(
+        'ORDER_NOT_OPEN',
+        `${order.name!} is closed, and Pacioli can't see whether ${
+          p.item
+        } was done: make an invoice of its own for it, not from the order`
+      );
+    }
+    if (closed && a.quantity > most(p) + 1e-9) {
+      const { delivered, invoiced } = closedLine(p);
+      throw new OrderError(
+        'OVER_ORDER',
+        `${order.name!} is closed, so only what was delivered can be invoiced from it: line ${
+          a.orderItem
+        } (${p.item}) has ${delivered} delivered, ${invoiced} invoiced, ${
+          p.billingDrafts
+        } in drafts; ${a.quantity} asked, ${Math.max(0, most(p))} left`
+      );
+    }
+    if (!closed && a.quantity > left(p) + 1e-9) {
       const drafts = side === 'delivery' ? p.deliveryDrafts : p.billingDrafts;
       const done = side === 'delivery' ? p.delivered : p.billed;
       throw new OrderError(
@@ -237,7 +280,7 @@ export async function draftInvoiceFromOrder(
   } & InvoiceLineAsks &
     Pick<ChooseOptions, 'microDeductsVat'>
 ): Promise<DraftedFromOrder & { taxChosen: ChosenTax[] }> {
-  const order = await confirmedOrder(fyo, input);
+  const order = await confirmedOrder(fyo, input, true);
   // verifier-2 r67: the invoice takes its party's currency (Invoice's
   // formula); an order whose currency isn't its party's would make an
   // invoice in another currency than its rates (the rate dropped, or a

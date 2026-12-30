@@ -12205,6 +12205,9 @@ export default language({
       'Różnica ceny towarów, które wróciły do dostawcy',
     'stock.entry.averageInStock':
       'Różnica wobec średniego kosztu towarów, które wróciły do dostawcy',
+    'closedOrder.back': 'Zwrócony towar może nadal być w szkicu faktury',
+    'closedOrder.cancel':
+      'Nie da się tego ponownie zafakturować z zamkniętego zamówienia',
     'restStays.title': 'Koszt sprzedanych towarów może być niedokładny',
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
     'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
@@ -16273,6 +16276,14 @@ export default language({
     'orders.lineLeft.toDeliver': '{quantity} do wydania',
     'orders.lineLeft.toReceive': '{quantity} do przyjęcia',
     'orders.lineLeft.toBill': '{quantity} do zafakturowania',
+    'orders.closedLeft.invoice':
+      '{quantity} można jeszcze zafakturować z tego zamówienia',
+    'orders.closedLeft.bill':
+      '{quantity} można jeszcze ująć na fakturze dostawcy z tego zamówienia',
+    'orders.closedLeft.noInvoice':
+      'Nic więcej do zafakturowania z tego zamówienia',
+    'orders.closedLeft.noBill':
+      'Nic więcej do ujęcia na fakturze dostawcy z tego zamówienia',
     'orders.notStock': 'To nie jest towar magazynowy: nic do wydania',
     'orders.inDrafts': '{quantity} w wersjach roboczych',
     'orders.returned.split.sales':

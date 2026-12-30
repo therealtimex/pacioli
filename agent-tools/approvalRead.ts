@@ -18,6 +18,7 @@ import {
 } from './approvals';
 import { batchPointsBackByName, withLoyaltyPoints } from './approvalPointsBack';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withClosedOrder } from './closedOrder';
 import { withRestStays } from './restStays';
 import { withTaxRates } from './approvalTaxRates';
 import { BatchRecord, describeBatch, getBatchItems } from './batches';
@@ -92,6 +93,8 @@ export async function approvalRead(
     ...(await withReceiptDiscount(fyo, record)),
     // Issue 440: what can stay on the cost of goods sold.
     ...(await withRestStays(fyo, record)),
+    // An invoice of a closed order, or its cancel.
+    ...(await withClosedOrder(fyo, record)),
     // Issue 256: a tax Pacioli chose, from the recorded call.
     ...(await withTaxChosen(fyo, record)),
     // Issue 237: open control findings, outside what is signed: one appearing

@@ -94,6 +94,7 @@ import {
 } from '../vatCut';
 import { contractorVatField } from '../contractorVatNote';
 import { vatCutOffer } from '../vatCutOffer';
+import { deliveredNotInvoiced } from '../closedOrder';
 import { vatInCostField } from '../vatInCost';
 import type { OverruledView } from '../viewTypes';
 import { vatOnDirectSaleField } from '../vatOnDirectSale';
@@ -437,7 +438,8 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   const o = await loadOrder(fyo, ref);
   // Issue 190: a draft as confirm_order and request_approval take it.
   if ((o.status ?? 'draft') === 'draft') await projectForPosting(o);
-  const progress = progressOf(await orderProgress(fyo, o), o.status ?? 'draft');
+  const lines = await orderProgress(fyo, o);
+  const progress = progressOf(lines, o.status ?? 'draft');
   const isOpen = ['draft', 'confirmed'].includes(String(o.status ?? 'draft'));
   return {
     ...(await serializeOrder(fyo, o)),
@@ -445,6 +447,8 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
     ...(withDocs && isOpen ? await vatCutOffer(o) : {}),
     signOff: await signOffOf(fyo, o),
     progress,
+    // Before it is closed and after: what still wants an invoice.
+    ...deliveredNotInvoiced(fyo, ref.schemaName, o.status ?? 'draft', lines),
     zeroLines: await zeroLinesOf(fyo, o),
     ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
   };
@@ -773,7 +777,7 @@ export const confirmOrderTool = actionTool(
 );
 export const closeOrderTool = actionTool(
   'close_order',
-  '#47: close an order: nothing more is expected; what is left is dropped and no more documents are made from it. Recorded (OrderClosed) with the agent and its reason; the documents already made stay as they are.',
+  '#47: close an order: nothing more is expected; what is left is dropped and nothing more can be shipped or received from it. What was delivered can still be invoiced: a supplier’s bill best with draft_invoice_from_receipt, which ties it to the goods received (then update_draft_invoice for its supplierReference). BEFORE you close it, read get_order: if it has `deliveredNotInvoiced`, tell the Human its `words`; `services` there have to be invoiced first, if they are due. The answer has it again. Recorded (OrderClosed) with the agent and its reason; the documents already made stay as they are.',
   closeOrder
 );
 export const cancelOrderTool = actionTool(
@@ -860,7 +864,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals (a `taxes` row's `rate` is null when its lines are at different rates; `rates` gives each with its base and tax), status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed; a closed or cancelled order: closed or cancelled, whatever its lines, which keep the detail), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
+    "#47: one order: `deliveredNotInvoiced` (confirmed or closed: `goods` delivered and `services` ordered that no posted invoice has, and `words` for the Human before or after it is closed), header, lines, totals (a `taxes` row's `rate` is null when its lines are at different rates; `rates` gives each with its base and tax), status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed; a closed or cancelled order: closed or cancelled, whatever its lines, which keep the detail), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');
@@ -1199,7 +1203,7 @@ const rateOf = (a: Record<string, unknown>) =>
 
 export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
-  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Issue 261: a tax of the order's that is for the other side, or an 8% that had ended for the goods received, is replaced as in draft_invoice_from_receipt, and taxChosen says so: tell the Human. Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). A closed order is still invoiced for what was delivered and isn't invoiced; its services aren't. Refused: a draft or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand). Issue 321, Vietnam: `vatOnDirectSale` (this company pays VAT as a percentage of revenue, and the draft adds VAT): tell the Human its message, act on its `steps` before request_approval, and change an item only when the owner agrees.",
   [SALES_ORDER, PURCHASE_ORDER],
   async (fyo, a, ref) => {
     const lineTaxes = a.lineTaxes as StatedLineTax[] | undefined;

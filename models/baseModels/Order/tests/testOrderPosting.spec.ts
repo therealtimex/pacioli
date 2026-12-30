@@ -158,8 +158,8 @@ test('at posting: past the order line, refused; a closed order, refused; its ret
   const c = await byHand(order, line, 1);
   t.match(
     await outcome(() => inv(c).then((d) => d.submit())),
-    /is closed; only a confirmed order is fulfilled/,
-    'a closed order: refused'
+    /is closed, and Pacioli can't see whether Dịch vụ Đơn was done/,
+    'a service of a closed order: refused'
   );
   const note = withReturnReason((await (await inv(a)).getReturnDoc())!);
   await note.sync();

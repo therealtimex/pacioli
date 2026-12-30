@@ -11383,6 +11383,9 @@ export default language({
       'Chênh lệch giá của hàng đã trả lại nhà cung cấp',
     'stock.entry.averageInStock':
       'Chênh lệch so với giá bình quân của hàng đã trả lại nhà cung cấp',
+    'closedOrder.back': 'Hàng đã trả lại có thể vẫn còn trên bản nháp hóa đơn',
+    'closedOrder.cancel':
+      'Không thể lập lại hóa đơn này từ đơn hàng đã đóng',
     'restStays.title': 'Giá vốn hàng bán có thể bị lệch',
     'worthOutside.title': 'Giá trị hàng còn lại không khớp với giá mua',
     'returnsWrongWay.title': 'Tài khoản hàng tồn kho bị lệch sau khi khách trả hàng',
@@ -15287,6 +15290,13 @@ export default language({
     'orders.lineLeft.toDeliver': 'còn giao {quantity}',
     'orders.lineLeft.toReceive': 'còn nhận {quantity}',
     'orders.lineLeft.toBill': 'còn lập hóa đơn {quantity}',
+    'orders.closedLeft.invoice':
+      'còn lập được hóa đơn cho {quantity} từ đơn hàng này',
+    'orders.closedLeft.bill':
+      'còn nhập được hóa đơn cho {quantity} từ đơn hàng này',
+    'orders.closedLeft.noInvoice':
+      'Không còn gì để lập hóa đơn từ đơn hàng này',
+    'orders.closedLeft.noBill': 'Không còn gì để nhập hóa đơn từ đơn hàng này',
     'orders.notStock': 'Không phải hàng tồn kho: không có gì để giao',
     'orders.inDrafts': '{quantity} trong bản nháp',
     'orders.returned.split.sales':

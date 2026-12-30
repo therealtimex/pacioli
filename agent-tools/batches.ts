@@ -240,6 +240,7 @@ import {
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withClosedOrder } from './closedOrder';
 import { withRestStays } from './restStays';
 import { withForeignLines } from './foreignLines';
 import { rateChecker } from './rateCheck';
@@ -3053,6 +3054,10 @@ export async function describeBatch(
             // Issue 221 (Product/UX S2-1): a purchase discount's split,
             // costed after the batch's earlier drafts as its rows are.
             ...(discounts.get(i.id) ?? {}),
+            // An invoice of a closed order: units that went back.
+            ...(options.costsNothing && !i.consumedAt
+              ? await withClosedOrder(fyo, i)
+              : {}),
             // Issue 237: its open control findings, when it has any.
             ...(findings.get(i.id) ?? {}),
             // Issue 318: its lines in another currency, from the snapshot.

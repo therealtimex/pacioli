@@ -11,6 +11,8 @@
  */
 import { computed, onMounted, watch } from 'vue';
 import {
+  closedLeft,
+  closedLeftKey,
   orderStateKey,
   orderStatusKey,
   deliveryTracked,
@@ -23,6 +25,7 @@ import { canPrint } from '../lib/print';
 import { usePageSide } from '../lib/nav';
 import { documentTypeName } from '../lib/docTypes';
 import { taxRowsByRate } from '../lib/view';
+import { wordsIn } from '../lib/household';
 import { session, t } from '../lib/session';
 import { shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
@@ -218,6 +221,12 @@ const printing = printState();
             reason: o.statusReason ?? t('orders.noReason'),
           })
         }}</Notice
+      >
+      <Notice
+        v-if="o.status === 'closed' && o.deliveredNotInvoiced"
+        level="note"
+        data-test="order-to-invoice"
+        >{{ wordsIn(o.deliveredNotInvoiced.words, session.lang) }}</Notice
       >
     </template>
 
@@ -454,7 +463,17 @@ const printing = printState();
                     :data-label="t('orders.col.lineLeft')"
                     data-test="line-left"
                   >
-                    <template v-if="progress.get(l.orderItem)">
+                    <!-- Closed: only what can still be invoiced from it. -->
+                    <span
+                      v-if="o.status === 'closed'"
+                      :class="{ 'text-text-muted': !closedLeft(o, l.orderItem) }"
+                      >{{
+                        t(closedLeftKey(o, l.orderItem), {
+                          quantity: num(closedLeft(o, l.orderItem)),
+                        })
+                      }}</span
+                    >
+                    <template v-else-if="progress.get(l.orderItem)">
                       <span
                         v-if="progress.get(l.orderItem)!.toDeliver"
                         class="block"

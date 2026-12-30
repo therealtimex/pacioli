@@ -109,6 +109,19 @@ function tally(rows: MadeRow[]) {
   return out;
 }
 
+/** Those of these items that are stock-tracked, as they are now. */
+export async function trackedItems(
+  fyo: Fyo,
+  items: string[]
+): Promise<Set<string>> {
+  if (!items.length) return new Set();
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+    fields: ['name', 'trackItem'],
+    filters: { name: ['in', items] },
+  })) as { name: string; trackItem: unknown }[];
+  return new Set(rows.filter((r) => !!Number(r.trackItem)).map((r) => r.name));
+}
+
 export async function orderProgress(
   fyo: Fyo,
   order: Order
@@ -120,18 +133,7 @@ export async function orderProgress(
   const items = [
     ...new Set(lines.map((l) => l.item).filter(Boolean)),
   ] as string[];
-  const tracked = new Set(
-    items.length
-      ? (
-          (await fyo.db.getAllRaw(ModelNameEnum.Item, {
-            fields: ['name', 'trackItem'],
-            filters: { name: ['in', items] },
-          })) as { name: string; trackItem: unknown }[]
-        )
-          .filter((r) => !!Number(r.trackItem))
-          .map((r) => r.name)
-      : []
-  );
+  const tracked = await trackedItems(fyo, items);
   return lines.map((l) => {
     const d = delivery.get(l.name!) ?? { net: 0, returned: 0, drafts: 0 };
     const b = billing.get(l.name!) ?? { net: 0, returned: 0, drafts: 0 };

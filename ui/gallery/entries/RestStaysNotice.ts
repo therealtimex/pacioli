@@ -7,6 +7,11 @@ import {
   WRONG_WAY_LINE,
   wrongWayWords,
 } from '../../../agent-tools/restStaysWords';
+import {
+  CLOSED_ORDER_LINE,
+  NOT_AGAIN,
+  WENT_BACK,
+} from '../../../agent-tools/closedOrderWords';
 import { t } from '../../src/lib/session';
 import RestStaysNotice from '../../src/components/RestStaysNotice.vue';
 import { as, SIGNED_IN } from '../as';
@@ -57,6 +62,24 @@ const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
     },
     title: t('returnsWrongWay.title'),
     'data-test': 'returns-wrong-way',
+  });
+};
+/** An invoice of a closed order, or its cancel: agent-tools/closedOrder.ts. */
+const showClosed = (kind: 'back' | 'cancel', side: 'sale' | 'purchase') => {
+  const words = (kind === 'back' ? WENT_BACK : NOT_AGAIN)[side];
+  const of = (s: string) =>
+    s
+      .replace('{order}', side === 'sale' ? 'SO-1004' : 'PO-1004')
+      .replace('{item}', 'Bàn gỗ')
+      .replace('{units}', '6');
+  const it = of(CLOSED_ORDER_LINE);
+  return h(RestStaysNotice, {
+    rests: {
+      lines: [{ en: it, vi: it, pl: it }],
+      words: { en: of(words.en), vi: of(words.vi), pl: of(words.pl) },
+    },
+    title: t(`closedOrder.${kind}`),
+    'data-test': 'closed-order',
   });
 };
 const show = (items: string[]) =>
@@ -129,6 +152,27 @@ export default defineEntry({
       kind: 'other',
       label: 'Issue 451: something else is in the difference too, no amount',
       render: () => showWrongWay('unsure'),
+    },
+    {
+      id: 'closed-back',
+      kind: 'other',
+      label: 'A closed order: goods that went back are on the bill',
+      render: () => showClosed('back', 'purchase'),
+    },
+    {
+      id: 'closed-cancel',
+      kind: 'other',
+      label: 'A closed order: the cancel of an invoice it won’t take again',
+      render: () => showClosed('cancel', 'sale'),
+    },
+    {
+      id: 'closed-cancel-vi',
+      kind: 'other',
+      label: 'The same, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          showClosed('cancel', 'sale')
+        ),
     },
     {
       id: 'long',

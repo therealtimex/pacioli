@@ -1929,6 +1929,14 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   :rests="item.restStays"
                   class="mt-2 ml-0 sm:ml-11"
                 />
+                <!-- An invoice of a closed order, or its cancel. -->
+                <RestStaysNotice
+                  v-if="item.closedOrder"
+                  :rests="item.closedOrder"
+                  :title="t(`closedOrder.${item.closedOrder.kind}`)"
+                  data-test="closed-order"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
                 <!-- Issue 404: goods sent back at average cost. -->
                 <AverageRestNote
                   v-if="item.averageRest"

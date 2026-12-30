@@ -5,7 +5,10 @@
  *
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
-import type { RestStaysView } from '../../../agent-tools/viewTypes';
+import type {
+  ClosedOrderView,
+  RestStaysView,
+} from '../../../agent-tools/viewTypes';
 import type { RestrictionReleaseFacts } from './restrictions';
 import { formatDay, translate } from './i18n';
 import type { Lang } from './i18n';
@@ -586,6 +589,8 @@ export interface BatchItem {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** On an invoice of a closed order, or its cancel; display only. */
+  closedOrder?: ClosedOrderView;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */
@@ -2033,6 +2038,8 @@ export interface Approval extends RulesView {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** On an invoice of a closed order, or its cancel; display only. */
+  closedOrder?: ClosedOrderView;
   /** Issue 256: the taxes Pacioli chose on it (not signed). */
   taxChosen?: TaxChosen[];
   /** Issue 237: open control findings naming it, read live; information. */

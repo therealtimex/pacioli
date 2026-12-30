@@ -1346,6 +1346,13 @@ const ratesAbove = computed(
               v-if="approval.restStays"
               :rests="approval.restStays"
             />
+            <!-- An invoice of a closed order, or its cancel. -->
+            <RestStaysNotice
+              v-if="approval.closedOrder"
+              :rests="approval.closedOrder"
+              :title="t(`closedOrder.${approval.closedOrder.kind}`)"
+              data-test="closed-order"
+            />
             <!-- Issue 404: goods sent back at average cost. -->
             <AverageRestNote
               v-if="approval.averageRest"
