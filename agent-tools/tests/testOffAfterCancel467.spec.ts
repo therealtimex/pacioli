@@ -34,6 +34,18 @@ async function shop(method: 'FIFO' | 'MovingAverage' = 'MovingAverage') {
     g.post('StockMovement', { movementType, date: day(date) }, [
       { item, rate: 1, ...row },
     ]) as Promise<Doc>;
+  const bringOther = (of: string, quantity: number, rate: number, d: string) =>
+    move('MaterialReceipt', d, {
+      ...{ item: of, toLocation: location, quantity, rate },
+    });
+  const shipOther = (of: string, quantity: number, date: string) =>
+    g.ship(of, date, quantity) as Promise<Doc>;
+  type Goods = [item: string, quantity: number];
+  const make = ([from, used]: Goods, [to, made]: Goods, date: string) =>
+    g.post('StockMovement', { movementType: 'Manufacture', date: day(date) }, [
+      { item: from, fromLocation: location, quantity: used, rate: 0 },
+      { item: to, toLocation: location, quantity: made, rate: 1 },
+    ]) as Promise<Doc>;
   const issue = (quantity: number, date: string) =>
     move('MaterialIssue', date, {
       ...{ fromLocation: location, quantity, account: g.acc('6422') },
@@ -74,6 +86,7 @@ async function shop(method: 'FIFO' | 'MovingAverage' = 'MovingAverage') {
     ((await all(toDate))?.lines[0].en.replace(/\s/g, ' ') as string) ?? null;
   return {
     ...{ ...g, item, receive, ship, sendBack, issue, bringIn, toTwo },
+    ...{ bringOther, shipOther, make, item2: g.item },
     ...{ takeBack, cancel, all, said, receiveLines, discounted, check },
   };
 }
@@ -409,6 +422,104 @@ test('467: goods returns that Month end names for something else', async (t) => 
   t.match((await c.said()) ?? '', /about 44,44\d đồng too much/);
   const { worthOutside } = await c.check();
   t.match(worthOutside.lines[0].en, /1 left after .*93,333/, 'as before');
+  await closeAll();
+  t.end();
+});
+
+test('467: goods that others were made from', async (t) => {
+  /** 10 at 100,000 and 10 at 200,000; 10 sold, 10 used to make 5 others. */
+  const start = async () => {
+    const c = (await shop('FIFO')) as Shop;
+    const other = (await c.item2()) as string;
+    const made = (await c.item2()) as string;
+    await c.receive(10, 100000, '2026-11-01');
+    await c.receive(10, 200000, '2026-11-02');
+    return { ...c, other, made };
+  };
+  const c = await start();
+  await c.bringOther(c.other, 5, 300000, '2026-11-01');
+  const sale = await c.ship(10, '2026-11-03');
+  await c.make([c.item, 10], [c.other, 5], '2026-11-04');
+  t.equal(await c.said(), null, 'nothing is cancelled');
+  await c.cancel(sale);
+  // The stock is worth 1,000,000 and 2,000,000, the other way round by right:
+  // together, and in the profit, nothing is wrong.
+  const { lines, words } = await c.all();
+  t.equal(lines.length, 1);
+  t.equal(
+    lines[0].en,
+    `${c.item}: some of it was used to make ${
+      c.other
+    }. On ${ON} the stock value of ${
+      c.item
+    } and of the goods made from it can be wrong, and with it the cost of the goods sold or used. Pacioli can't say which of them is off, or by how much. Cancelled after ${
+      c.item
+    } had gone out: ${sale.name!}.`
+  );
+  t.match(words.en, /^Show this to your accountant/);
+
+  // The goods made have a cancelled sale of their own: no amount for them.
+  const first = await c.shipOther(c.other, 5, '2026-11-05');
+  await c.shipOther(c.other, 2, '2026-11-06');
+  await c.cancel(first);
+  const two = (await c.all()).lines.map((l: Any) => l.en as string);
+  t.equal(two.length, 2);
+  t.match(two[0], /some of it was used to make/);
+  t.match(two[1], /It is itself made from goods whose cost can be wrong after/);
+
+  // Others made from those, and all of the first two gone.
+  await c.make([c.other, 8], [c.made, 1], '2026-11-07');
+  await c.ship(10, '2026-11-08');
+  // Each had a cancelled sale, and each has a part in what is left.
+  const last = (await c.all()).lines.map((l: Any) => l.en as string);
+  t.equal(last.length, 2);
+  t.ok(last[0].startsWith(`${c.item}: some of it was used to make ${c.made}.`));
+  t.ok(last[1].startsWith(`${c.other}: some of it was used to make ${c.made}`));
+  await c.shipOther(c.made, 1, '2026-11-09');
+  t.equal(await c.said(), null, 'nothing is left of any');
+  await closeAll();
+
+  const d = await start();
+  const gone = await d.ship(10, '2026-11-03');
+  await d.make([d.item, 10], [d.other, 5], '2026-11-04');
+  await d.shipOther(d.other, 5, '2026-11-05');
+  await d.cancel(gone);
+  // None of the goods made is left: it is all in what was sold.
+  t.match(
+    (await d.said()) ?? '',
+    /is worth about 1,000,000 đồng too little, and the cost/
+  );
+  await closeAll();
+
+  // Made before the sale: their cost is right.
+  const e = await start();
+  await e.make([e.item, 5], [e.other, 5], '2026-11-03');
+  const sold = await e.ship(5, '2026-11-04');
+  await e.ship(5, '2026-11-05');
+  await e.cancel(sold);
+  t.match((await e.said()) ?? '', /is worth about 500,000 đồng too little/);
+  await closeAll();
+  t.end();
+});
+
+test('467: the cancelled sale was itself entered late', async (t) => {
+  const c = await shop('FIFO');
+  await c.receive(5, 100000, '2026-11-01');
+  await c.receive(5, 200000, '2026-11-04');
+  const late = await c.ship(5, '2026-11-02');
+  await c.ship(2, '2026-11-05');
+  await c.cancel(late);
+  t.match((await c.said()) ?? '', /entered later than their dates, so/);
+  await closeAll();
+
+  // On the day of the receipt before it: that is in order.
+  const d = await shop('FIFO');
+  await d.receive(5, 100000, '2026-11-01');
+  await d.receive(5, 200000, '2026-11-02');
+  const sale = await d.ship(5, '2026-11-02');
+  await d.ship(2, '2026-11-05');
+  await d.cancel(sale);
+  t.match((await d.said()) ?? '', /is worth about 200,000 đồng too little/);
   await closeAll();
   t.end();
 });

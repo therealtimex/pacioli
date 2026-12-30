@@ -12,7 +12,7 @@ import { storedCalendarDate } from 'utils/dates';
 import { costOf, exactValuer } from './costsTaken';
 import { isNothing } from './quantities';
 import { enteredAt, postedBefore } from './stockOrder';
-import { ValuationMethod } from './types';
+import { MovementTypeEnum, ValuationMethod } from './types';
 import { rawEntries, replayRow, sourceOf, Valuer } from './valuation';
 
 const { Shipment, PurchaseInvoice, PurchaseReceipt, StockMovement } =
@@ -24,13 +24,16 @@ export interface OffAfterCancel {
   /** Above 0: the stock is worth too much. Null: it can't be said. */
   off: Money | null;
   /** Why not. */
-  unsure: 'late' | 'changed' | null;
+  unsure: 'late' | 'changed' | 'made' | 'from' | null;
+  /** `made`: the goods that were made from it. */
+  made?: string[];
   /** Cancelled after goods of the item had gone out. */
   documents: string[];
 }
 
 interface Cancelled {
   name: string;
+  date: string;
   entered?: number;
   cancelled: number;
   /** A goods return: its receipt. */
@@ -83,7 +86,8 @@ async function cancelledSince(
     for (const d of docs) {
       // A goods receipt has its later documents cancelled first.
       if (isReceipt && !d.returnAgainst) continue;
-      if ((storedCalendarDate(d.date) ?? '9999') > to) continue;
+      const date = storedCalendarDate(d.date) ?? '9999';
+      if (date > to) continue;
       // Its last change is the cancel, on the server's day. Were it changed
       // again, it could be named for longer; the amount doesn't go by it.
       if ((storedCalendarDate(d.modified) ?? '') < from) continue;
@@ -91,7 +95,7 @@ async function cancelledSince(
       if (cancelled === undefined) continue;
       const name = String(d.name);
       const of = d.returnAgainst ?? undefined;
-      its.set(name, { name, entered: enteredAt(d), cancelled, of });
+      its.set(name, { name, date, entered: enteredAt(d), cancelled, of });
     }
     if (!its.size) continue;
     if (isReceipt) await markBilled(fyo, [...its.values()]);
@@ -123,6 +127,57 @@ async function salesReturned(fyo: Fyo): Promise<Map<string, string>> {
   );
 }
 
+/** A stock movement that makes goods from others: a line is one or the other. */
+interface Making {
+  id: string;
+  used: Set<string>;
+  made: Set<string>;
+}
+
+/** The earliest first. */
+async function makings(fyo: Fyo): Promise<Making[]> {
+  const docs = (await fyo.db.getAllRaw(StockMovement, {
+    fields: ['name'],
+    filters: {
+      ...{ movementType: MovementTypeEnum.Manufacture },
+      ...{ submitted: true, cancelled: false },
+    },
+    orderBy: ['date', 'created'],
+    order: 'asc',
+  })) as { name: string }[];
+  if (!docs.length) return [];
+  const all = new Map<string, Making>(
+    docs.map(({ name }) => [
+      name,
+      { id: sourceOf(StockMovement, name), used: new Set(), made: new Set() },
+    ])
+  );
+  const lines = (await fyo.db.getAllRaw(`${StockMovement}Item`, {
+    fields: ['parent', 'item', 'toLocation'],
+    filters: { parent: ['in', [...all.keys()]] },
+  })) as { parent: string; item: string; toLocation: string | null }[];
+  for (const { parent, item, toLocation } of lines)
+    all.get(parent)![toLocation ? 'made' : 'used'].add(item);
+  return [...all.values()];
+}
+
+/** What is made in `from`, and what is made from that, and so on. */
+function madeSince(all: Making[], from: Set<string>): Set<string> {
+  const out = new Set<string>();
+  for (const m of all)
+    if (from.has(m.id) || [...m.used].some((item) => out.has(item)))
+      for (const item of m.made) out.add(item);
+  return out;
+}
+
+interface Compared {
+  /** Null: nothing of the item is left, or its value is as it should be. */
+  is: OffAfterCancel | null;
+  /** What took a wrong cost of it. */
+  into: Set<string>;
+  documents: string[];
+}
+
 /** One item: `rows` are its entries up to the day. */
 function compare(
   fyo: Fyo,
@@ -130,7 +185,7 @@ function compare(
   rows: Row[],
   all: Cancelled[],
   saleOf: Map<string, string>
-): OffAfterCancel | null {
+): Compared | null {
   // Goods of the item went out between its entry and its cancel.
   const documents = all.filter((c) =>
     rows.some((r) => {
@@ -150,7 +205,17 @@ function compare(
   /** By document: what it costs more than it was posted with, and its units. */
   const more = new Map<string, { value: Money; units: number }>();
   const places = new Set<string>();
-  let unsure: OffAfterCancel['unsure'] = documents.some((c) => c.isBilled)
+  /** One that was itself entered after a later-dated one. */
+  const isLate = documents.some((c) =>
+    rows.some(
+      (r) =>
+        String(r.calendarDate) > c.date &&
+        (enteredAt(r) ?? 0) < (c.entered ?? 0)
+    )
+  );
+  let unsure: OffAfterCancel['unsure'] = isLate
+    ? 'late'
+    : documents.some((c) => c.isBilled)
     ? 'changed'
     : null;
   let newest: Row | null = null;
@@ -200,13 +265,35 @@ function compare(
     units += was.quantity.value;
     held += Math.abs(was.quantity.value);
   }
-  if (isNothing(units, held)) return null;
+  const names = documents.map((c) => c.name);
   // The ledger rounded each cost.
   const minor = fyo.pesa(1).div(String(10 ** stored.decimals));
-  if (off.abs().lte(minor.mul(Math.ceil(Math.max(units, wentOut, 5)))))
-    return null;
-  const names = documents.map((c) => c.name);
-  return { item, off: unsure ? null : off, unsure, documents: names };
+  const isSame = (m: Money, n: number) =>
+    m.abs().lte(minor.mul(Math.ceil(Math.max(n, wentOut, 5))));
+  const into = new Set(
+    [...more].flatMap(([id, m]) => (!isSame(m.value, m.units) ? [id] : []))
+  );
+  const is =
+    isNothing(units, held) || isSame(off, units)
+      ? null
+      : { item, off: unsure ? null : off, unsure, documents: names };
+  return { is, into, documents: names };
+}
+
+/** Of `items`, those with goods left on the day. */
+async function stillThere(
+  fyo: Fyo,
+  items: Set<string>,
+  to: string
+): Promise<Set<string>> {
+  const units = new Map<string, number>();
+  if (items.size)
+    for (const r of await rawEntries(fyo, [...items]))
+      if (String(r.calendarDate) <= to) {
+        const item = String(r.item);
+        units.set(item, (units.get(item) ?? 0) + Number(r.quantity));
+      }
+  return new Set([...units].flatMap(([i, n]) => (isNothing(n, n) ? [] : [i])));
 }
 
 /**
@@ -228,10 +315,27 @@ export async function offAfterCancel(
     else byItem.set(item, [r]);
   }
   const saleOf = await salesReturned(fyo);
-  const out: OffAfterCancel[] = [];
+  const all = await makings(fyo);
+  const its = new Map<string, Compared>();
   for (const [item, rows] of byItem) {
-    const one = compare(fyo, item, rows, cancelled.get(item) ?? [], saleOf);
-    if (one) out.push(one);
+    const docs = cancelled.get(item) ?? [];
+    const one = compare(fyo, item, rows, docs, saleOf);
+    if (one) its.set(item, one);
+  }
+  // A part of the difference can be in what was made from it and is left: the
+  // item's own isn't all then, and nor is that of goods made from others.
+  const madeOf = (x: Compared) => madeSince(all, x.into);
+  const every = new Set([...its.values()].flatMap((x) => [...madeOf(x)]));
+  const left = await stillThere(fyo, every, toDate);
+  const out: OffAfterCancel[] = [];
+  for (const [item, x] of its) {
+    const made = [...madeOf(x)].filter((i) => i !== item && left.has(i)).sort();
+    const { is, documents } = x;
+    if (made.length)
+      out.push({ item, off: null, unsure: 'made', made, documents });
+    else if (is && every.has(item))
+      out.push({ ...is, off: null, unsure: 'from' });
+    else if (is) out.push(is);
   }
   return out.sort((a, b) => a.item.localeCompare(b.item));
 }

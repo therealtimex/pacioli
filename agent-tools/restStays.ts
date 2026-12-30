@@ -96,25 +96,25 @@ async function cancelView(
   const all = await offAfterCancel(fyo, { fromDate: year.start, toDate });
   if (!all.length) return null;
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
-  const lines = all.map(({ item, off, unsure, documents }) => {
-    const named = documents.slice(0, NAMED).join(', ');
-    const count = documents.length - NAMED;
-    return fillReturnWords(
+  const named = (all: string[]) => {
+    const names = all.slice(0, NAMED).join(', ');
+    const count = String(all.length - NAMED);
+    return all.length > NAMED
+      ? fillReturnWords(AND_MORE, { names, count })
+      : names;
+  };
+  const lines = all.map(({ item, off, unsure, made = [], documents }) =>
+    fillReturnWords(
       OFF_AFTER_CANCEL_LINE[unsure ?? (off!.isNegative() ? 'low' : 'high')],
       {
         item,
         date: dayWords(toDate),
         amount: off ? amountIn(fyo, fyo.pesa(off.abs().round(decimals))) : '',
-        documents:
-          count > 0
-            ? fillReturnWords(AND_MORE, {
-                documents: named,
-                count: String(count),
-              })
-            : named,
+        made: named(made),
+        documents: named(documents),
       }
-    );
-  });
+    )
+  );
   const isKnown = all.some((o) => o.off);
   return { lines, words: OFF_AFTER_CANCEL[isKnown ? 'known' : 'unknown'] };
 }

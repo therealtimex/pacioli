@@ -92,7 +92,7 @@ export function wrongWayWords(way: keyof typeof WRONG_WAY, several: boolean) {
 
 /** Issue 467: stock documents cancelled after goods of the item had gone out. */
 export const OFF_AFTER_CANCEL_LINE: Record<
-  'high' | 'low' | 'late' | 'changed',
+  'high' | 'low' | 'late' | 'changed' | 'made' | 'from',
   Words
 > = {
   high: {
@@ -115,12 +115,22 @@ export const OFF_AFTER_CANCEL_LINE: Record<
     vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Giá trị hàng tồn này còn thay đổi do một hóa đơn mua hàng, một hóa đơn điều chỉnh giảm hoặc một phiếu trả hàng, nên Pacioli không tính được sai bao nhiêu.',
     pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Wartość tego zapasu zmieniła też faktura, korekta lub zwrot towaru, więc Pacioli nie może podać kwoty.',
   },
+  made: {
+    en: "{item}: some of it was used to make {made}. On {date} the stock value of {item} and of the goods made from it can be wrong, and with it the cost of the goods sold or used. Pacioli can't say which of them is off, or by how much. Cancelled after {item} had gone out: {documents}.",
+    vi: '{item}: một phần đã được dùng để sản xuất {made}. Giá trị hàng tồn ngày {date} của {item} và của các mặt hàng làm ra từ đó có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Pacioli không xác định được mặt hàng nào bị sai và sai bao nhiêu. Chứng từ đã bị hủy sau khi {item} được xuất kho: {documents}.',
+    pl: '{item}: część zużyto do wytworzenia: {made}. Na dzień {date} wartość zapasu {item} i wytworzonych z niego towarów może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Pacioli nie może podać, która wartość jest błędna ani o ile. Anulowano po wydaniu {item}: {documents}.',
+  },
+  from: {
+    en: "{item}: the value of the stock on {date} can be wrong, and with it the cost of the goods sold or used. Cancelled after such goods had gone out: {documents}. It is itself made from goods whose cost can be wrong after a cancel, so Pacioli can't say by how much.",
+    vi: '{item}: giá trị hàng tồn ngày {date} có thể sai, và giá vốn của hàng đã bán hoặc đã dùng cũng vậy. Chứng từ đã bị hủy sau khi hàng loại này được xuất kho: {documents}. Bản thân mặt hàng này được sản xuất từ hàng có giá vốn có thể sai do một chứng từ bị hủy, nên Pacioli không tính được sai bao nhiêu.',
+    pl: '{item}: wartość zapasu na dzień {date} może być błędna, a z nią koszt towarów sprzedanych lub zużytych. Anulowano po wydaniu takich towarów: {documents}. Sam jest wytworzony z towarów, których koszt może być błędny po anulowaniu, więc Pacioli nie może podać kwoty.',
+  },
 };
-/** More than three documents: the rest are counted. */
+/** More than three names: the rest are counted. */
 export const AND_MORE: Words = {
-  en: '{documents} and {count} more',
-  vi: '{documents} và {count} chứng từ khác',
-  pl: '{documents} i jeszcze {count}',
+  en: '{names} and {count} more',
+  vi: '{names} và {count} mục khác',
+  pl: '{names} i jeszcze {count}',
 };
 /** `known`: an amount is there, so stock can be brought back at its price. */
 export const OFF_AFTER_CANCEL: Record<'known' | 'unknown', Words> = {

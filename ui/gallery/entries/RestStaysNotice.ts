@@ -87,7 +87,8 @@ const showClosed = (kind: 'back' | 'cancel', side: 'sale' | 'purchase') => {
 const showCancelled = (ways: (keyof typeof OFF_AFTER_CANCEL_LINE)[]) => {
   const of = (s: string, i: number, date: string) =>
     s
-      .replace('{item}', `Trà mẫu ${i + 1}`)
+      .replace(/\{item\}/g, `Trà mẫu ${i + 1}`)
+      .replace('{made}', 'Hộp quà mẫu')
       .replace('{date}', date)
       .replace('{amount}', '250.000 đồng')
       .replace('{documents}', 'PREC-1003');
@@ -212,14 +213,14 @@ export default defineEntry({
       label: `The same, one of them without an amount, ${lang}`,
       render: () =>
         as({ ...SIGNED_IN.vnOwner, lang }, () =>
-          showCancelled(['high', 'late'])
+          showCancelled(['high', 'late', 'made'])
         ),
     })),
     {
       id: 'after-cancel-unknown',
       kind: 'other',
       label: 'Issue 467, without any amount',
-      render: () => showCancelled(['late', 'changed']),
+      render: () => showCancelled(['late', 'changed', 'made', 'from']),
     },
     {
       id: 'long',
