@@ -14,7 +14,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import type { NoteSwap } from './noteSwaps';
-import { storedSwaps } from './noteSwaps';
+import { priceSwaps, storedSwaps } from './noteSwaps';
 import { quantityText } from './quantities';
 import { PostedNotes, shareOff } from './receiptBilling';
 import type { NoteBackPart } from './receiptBilling';
@@ -79,6 +79,9 @@ async function linesOn(doc: Invoice, account: string): Promise<CentLine[]> {
 const centOf = (doc: Invoice) =>
   10 ** -(getCurrencyMinorUnit(String(doc.currency))?.decimals ?? 2);
 
+/** Those of a batch's notes that aren't posted yet, worked out once each. */
+type Known = Map<string, Promise<NoteSwap[]>>;
+
 /**
  * What a debit note that is being posted puts on the cost of goods sold, by its
  * lines. Each time against the bill's own amount for all that its notes took
@@ -88,7 +91,8 @@ const centOf = (doc: Invoice) =>
 export async function noteCents(
   note: Invoice,
   parts: NoteBackPart[],
-  read = new PostedNotes(note.fyo)
+  read = new PostedNotes(note.fyo),
+  known: Known = new Map()
 ): Promise<NoteSwap[]> {
   const { fyo } = note;
   const account = receivedNotBilledAccount(fyo);
@@ -113,6 +117,16 @@ export async function noteCents(
     return { l, value: l.net.add(extra).add(cents), rated: own[0]?.rated ?? 0 };
   };
   const before: ReturnType<typeof took>[] = [];
+  const add = async (
+    other: Invoice,
+    its: NoteBackPart[],
+    cents: NoteSwap[]
+  ) => {
+    for (const l of await linesOn(other, account))
+      before.push(
+        took(l, its, cents.find((c) => c.index === l.index)?.amount ?? zero)
+      );
+  };
   for (const { name } of (await fyo.db.getAllRaw(note.schemaName, {
     fields: ['name'],
     filters: { returnAgainst: bill.name!, submitted: true, cancelled: false },
@@ -123,11 +137,16 @@ export async function noteCents(
     if ((await storedSwaps(other)).length) return [];
     if (Number(other.exchangeRate) !== rate) return [];
     const its = await read.parts(other);
-    const cents = await storedCents(other);
-    for (const l of await linesOn(other, account))
-      before.push(
-        took(l, its, cents.find((c) => c.index === l.index)?.amount ?? zero)
-      );
+    await add(other, its, await storedCents(other));
+  }
+  // In a batch, those it posts before this one, as they will post.
+  for (const other of await note.plannedReturnsBefore()) {
+    if ((await priceSwaps(other)).length) return [];
+    if (Number(other.exchangeRate) !== rate) return [];
+    const its = await read.parts(other);
+    const own = known.get(other.name!) ?? noteCents(other, its, read, known);
+    known.set(other.name!, own);
+    await add(other, its, await own);
   }
   const decimals = decimalsOf(fyo);
   const least = 10 ** -decimals;

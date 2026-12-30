@@ -482,6 +482,14 @@ export interface DiscountMoved {
 }
 
 /**
+ * A debit note lowers what is owed; a bill raises it. When a note of the same
+ * bill posted first, the rounding of the next one can change (noteCents.ts):
+ * no discount, no VAT and no update moved it, and returnsMoved.ts says why.
+ */
+const isNote = (approved: PostingLine[]) =>
+  apart(approved.filter((l) => /^331\d*\b/.test(l.account))) > ZERO;
+
+/**
  * Less comes off 632, that much more comes off other accounts, and no other
  * line changed. Told by the account's number in its name, as the VAT is. Only
  * where the approved posting had a discount on 632: when goods were sold since,
@@ -512,6 +520,7 @@ function discountMovedOnly(
     );
   const to = changed.filter(([a]) => !/^632\d*\b/.test(a));
   if (
+    isNote(approved) ||
     from.length !== 1 ||
     !to.length ||
     from[0][1] <= ZERO ||
@@ -562,6 +571,7 @@ function vatOnGoodsOnly(
   const from = changed.filter(isOpenGoods);
   const to = changed.filter((x) => !isOpenGoods(x));
   if (
+    isNote(approved) ||
     from.length !== 1 ||
     !to.length ||
     to.some(([, v]) => v <= ZERO) ||

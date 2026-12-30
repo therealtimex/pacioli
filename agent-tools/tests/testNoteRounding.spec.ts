@@ -4,7 +4,11 @@
  * the cost of goods sold, and the goods can leave the stock.
  */
 import test from 'tape';
+import { allowAllPostingGateForTests } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
+import { decideBatch } from '../batches';
+import { approvalsPostingGate } from '../postingGate';
 import { Any, closeAll, PI, TOKEN } from './vatCompany287';
 import { day, goods, METHODS, VAT } from './vatGoods287';
 
@@ -15,9 +19,10 @@ type Line = [item: string, quantity: number, price: number, tax?: string];
 /** Its documents post as they are submitted: approvals have their own spec. */
 async function company(
   method: typeof METHODS[number],
-  kind: Parameters<typeof goods>[1] = 'household'
+  kind: Parameters<typeof goods>[1] = 'household',
+  gate?: Parameters<typeof goods>[2]
 ) {
-  const c = await goods(method, kind);
+  const c = await goods(method, kind, gate);
   await c.fyo.doc
     .getNewDoc('Party', {
       name: 'Ngoài',
@@ -306,6 +311,89 @@ test('the approval page says it, and the reports take it', async (t) => {
   t.ok(JSON.stringify(profit).includes('21'), 'the profit report has it');
   t.ok((await c.tie()).ties, 'stock and 1561');
 });
+
+/** Approvals are asked only once `on`: the books before it post freely. */
+function switchedGate() {
+  const at = { on: false };
+  const now = () =>
+    (at.on ? approvalsPostingGate : allowAllPostingGateForTests) as Any;
+  const gate = {
+    ...approvalsPostingGate,
+    check: (...x: Any[]) => now().check(...x),
+    confirmed: async (...x: Any[]) => at.on && now().confirmed(...x),
+  } as Any;
+  return { at, gate };
+}
+const YES = {
+  ...{ decision: 'approve', approverId: 'Chủ', approverKind: 'human' },
+  reason: 'ok',
+} as Any;
+
+/** After a first note for one of `a`, the next has another rounding. */
+const uneven = (a: string, b: string): Line[] => [
+  [a, 4, 3.33],
+  [b, 3, 2.77],
+];
+
+for (const method of METHODS)
+  test(`${method}: notes for the same goods, asked for together`, async (t) => {
+    const { at, gate } = switchedGate();
+    const c = await company(method, 'household', gate);
+    for (const reversed of [false, true]) {
+      at.on = false;
+      const was = await c.books();
+      const [a, b] = [await c.item(), await c.item()];
+      const { name } = await c.bill(uneven(a, b));
+      const notes: string[] = [];
+      for (let i = 0; i < 2; i++) notes.push(await c.draftNote(name, [[a, 1]]));
+      if (reversed) notes.reverse();
+      at.on = true;
+      const { batch } = await c.write('request_batch_approval', {
+        documents: notes.map((n) => ({ schemaName: PI, name: n })),
+      });
+      await decideBatch(c.fyo, batch.id, YES, TOKEN);
+      await c.write('submit_batch', { batchId: batch.id });
+      const rounding = (await c.books())[3] - was[3];
+      t.ok(Math.abs(rounding) <= 260, `${rounding}: as approved`);
+      for (const n of notes)
+        t.ok((await c.fyo.doc.getDoc(PI, n)).submitted, `${n} is posted`);
+    }
+
+    // Each by itself: the second is worked out after the first.
+    at.on = false;
+    const [a, b] = [await c.item(), await c.item()];
+    const { name } = await c.bill(uneven(a, b));
+    const notes = [
+      await c.draftNote(name, [[a, 1]]),
+      await c.draftNote(name, [[a, 1]]),
+    ];
+    at.on = true;
+    const ask = async (n: string) => {
+      const { approval } = await c.write('request_approval', {
+        ...{ schemaName: PI, name: n },
+      });
+      await decideApproval(c.fyo, approval.id, YES, TOKEN);
+    };
+    const post = (n: string) =>
+      c.write('submit_document', { schemaName: PI, name: n }).then(
+        () => '',
+        (e: Error) => e.message
+      );
+    for (const n of notes) await ask(n);
+    const said: string[] = [];
+    for (const n of notes) {
+      const no = await post(n);
+      if (!no) continue;
+      said.push(no);
+      await ask(n);
+      t.equal(await post(n), '', 'asked for again, it posts');
+    }
+    t.ok(said.length > 0, 'the rounding of a later one had changed');
+    for (const no of said) {
+      t.ok(/another return of|other returns of/.test(no), no);
+      t.notOk(/Pacioli now/.test(no), 'no update of Pacioli did it');
+    }
+  });
 
 test('more than rounding is refused as before', async (t) => {
   const c = await company('FIFO');

@@ -427,13 +427,16 @@ export function noteSwaps(
   return inOneRead(args[0].fyo, () => swapsOf(...args));
 }
 
+/** Those of an unposted note between goods at two prices: not its rounding. */
+export const priceSwaps = async (note: Invoice): Promise<NoteSwap[]> => [
+  ...(note.isReturn ? await byBill(note) : await byClosing(note)),
+  ...(await byReceipt(note)),
+];
+
 async function swapsOf(note: Invoice): Promise<NoteSwap[]> {
   if (note.isReturn && !note.returnAgainst) return [];
   if (note.submitted || note.cancelled) return storedSwaps(note, 'cents');
-  const swaps = [
-    ...(note.isReturn ? await byBill(note) : await byClosing(note)),
-    ...(await byReceipt(note)),
-  ];
+  const swaps = await priceSwaps(note);
   if (!note.isReturn || !note.isMultiCurrency || swaps.length) return swaps;
   const read = new PostedNotes(note.fyo);
   return noteCents(note, await noteBackParts(note, read), read);
