@@ -84,7 +84,8 @@ async function cancelledSince(
     })) as Record<string, string | null>[];
     const its = new Map<string, Cancelled>();
     for (const d of docs) {
-      // A goods receipt has its later documents cancelled first.
+      // A goods receipt has its later documents cancelled first, those that
+      // can be; an invoiced sale stays, and isn't looked for here.
       if (isReceipt && !d.returnAgainst) continue;
       const date = storedCalendarDate(d.date) ?? '9999';
       if (date > to) continue;

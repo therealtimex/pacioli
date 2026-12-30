@@ -523,3 +523,26 @@ test('467: the cancelled sale was itself entered late', async (t) => {
   await closeAll();
   t.end();
 });
+
+test('467: the cancel of a goods receipt is not named (known limit)', async (t) => {
+  const c = await shop();
+  await c.receive(10, 100000, '2026-11-01');
+  const wrong = await c.receive(10, 200000, '2026-11-02');
+  const sale = await c.ship(4, '2026-11-04');
+  const { name } = await c.write('draft_invoice_from_shipment', {
+    ...{ shipment: sale.name, date: '2026-11-04' },
+  });
+  await (await c.fyo.doc.getDoc('SalesInvoice', name)).submit();
+  await c.cancel(wrong);
+  const rows = (await c.fyo.db.getAllRaw('StockLedgerEntry', {
+    fields: ['value'],
+  })) as { value: string }[];
+  // 6 left; by right they are worth 600,000. The request to cancel says it.
+  t.equal(
+    rows.reduce((a, r) => a + Number(r.value), 0),
+    400000
+  );
+  t.equal(await c.said(), null, 'Month end does not');
+  await closeAll();
+  t.end();
+});
