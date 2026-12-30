@@ -7365,7 +7365,7 @@ export default language({
     'earlierReturns.col.now': 'Taken off this year (5)',
     'earlierReturns.col.left': 'Left for later (6)',
     'earlierReturns.col.last': 'Last year',
-    'earlierReturns.books': 'If the books set aside more tax for {year} than this return shows, these losses can be the reason. Ask your accountant before you pay more than this return.',
+    'earlierReturns.books': 'If the books set aside more tax for {year} than this return shows, these losses can be the reason. Ask your accountant before you pay more than the tax on this return.',
     'earlierReturns.total': 'Total = [C3a]',
     'earlierReturns.ends': '{amount} đồng of the {year} loss ends with this return. It can’t be used any more.',
     'earlierReturns.check.overLoss': 'You entered {took} taken off a loss of {loss} ({of}). Is that what stands on the return?',

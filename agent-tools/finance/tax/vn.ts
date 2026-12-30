@@ -3237,8 +3237,9 @@ export async function vietnam(
               g2: setAsideYear - moved,
             });
             // Without [G1]: that is an overpayment of the year before.
-            const less = setAsideYear - moved - e1 - u(ind.E5);
-            if (less > ZERO) belowSetAside.set(y, [e1, less]);
+            const tax = e1 + u(ind.E5);
+            const less = setAsideYear - moved - tax;
+            if (less > ZERO) belowSetAside.set(y, [tax, less]);
             const it = remainder(
               due,
               'returnTool',
@@ -3414,11 +3415,11 @@ export async function vietnam(
         );
         if (open)
           open.o.extra = withAsks((open.o.extra ?? {}) as { ask?: string[] }, [
-            `The income tax return for ${year} gives ${money(
+            `The income tax return for ${year}, as Pacioli has it now, gives ${money(
               tax
             )} of tax, ${money(
               less
-            )} less than the books set aside for it. Ask your accountant before you pay this: what was set aside too much isn't owed, and an entry has to take it off the books.`,
+            )} less than the books set aside for it. So some or all of what is unpaid may not be owed. Ask your accountant how much before the last day to pay it: what is owed is still due on that day. What was set aside too much has to be taken off the books by an entry.`,
           ]);
       }
       for (const l of lines) {

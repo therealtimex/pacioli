@@ -160,7 +160,10 @@ test('277: less tax than the quarters set aside', async (t) => {
   const [[id, words] = [], ...more] = said(after);
   t.deepEqual([id, more], ['vn-cit-2026-Q4', []], 'once, on what is unpaid');
   t.match(words ?? '', /gives 20000000\.00 of tax, 35000000\.00 less than/);
-  t.match(words ?? '', /Ask your accountant before you pay this/);
+  t.match(
+    words ?? '',
+    /how much before the last day to pay it: what is owed is still due/
+  );
   const q4 = byId(after)['vn-cit-2026-Q4'];
   t.deepEqual(
     [q4.unpaid, q4.status],

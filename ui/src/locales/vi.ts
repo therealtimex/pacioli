@@ -7198,7 +7198,7 @@ export default language({
     'earlierReturns.col.now': 'Chuyển năm nay (5)',
     'earlierReturns.col.left': 'Còn được chuyển (6)',
     'earlierReturns.col.last': 'Năm cuối',
-    'earlierReturns.books': 'Nếu sổ sách đã trích thuế năm {year} nhiều hơn số trên tờ khai này, nguyên nhân có thể là các khoản lỗ này. Hãy hỏi kế toán trước khi nộp nhiều hơn số trên tờ khai.',
+    'earlierReturns.books': 'Nếu sổ sách đã hạch toán thuế TNDN năm {year} nhiều hơn số thuế trên tờ khai này, nguyên nhân có thể là các khoản lỗ này. Hãy hỏi kế toán trước khi nộp nhiều hơn số thuế trên tờ khai.',
     'earlierReturns.total': 'Cộng = [C3a]',
     'earlierReturns.ends': '{amount} đồng lỗ của năm {year} hết hạn chuyển sau tờ khai này và không dùng được nữa.',
     'earlierReturns.check.overLoss': 'Bạn đã nhập số lỗ đã chuyển là {took}, trong khi lỗ là {loss} (năm {of}). Tờ khai có ghi đúng như vậy không?',
