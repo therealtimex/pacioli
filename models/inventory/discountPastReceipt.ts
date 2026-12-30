@@ -7,7 +7,7 @@
  * price.
  *
  * Nor, when the receipt has an item of the bill at several prices, if at first
- * in, first out the bill leaves some of the receipt unbilled; or if the bill is
+ * in, first out the bill leaves some of that item unbilled; or if the bill is
  * in another currency, with either valuation method: what one unit costs less
  * its discount is rounded to a cent there, and a debit note's line isn't found
  * among the receipt's prices again.
@@ -110,13 +110,23 @@ async function whyPast(fyo: Fyo, bill: Invoice): Promise<Refused | null> {
   });
   if (over.length) return { words: moreThanLeft(receipt, over, its.bills) };
   const several: string[] = [];
-  for (const key of its.units.keys())
-    if (
-      has.has(itemOf(key)) &&
-      !several.includes(itemOf(key)) &&
-      (await pricesAsBilled(bill, receipt, key)) > 1
-    )
-      several.push(itemOf(key));
+  for (const item of has.keys()) {
+    // A batch at one price can't meet another's. That holds only where the
+    // bill's lines name the receipt's batches: else over all of them.
+    const came = [...its.units.keys()].filter((key) => itemOf(key) === item);
+    const billed = (bill.items ?? [])
+      .filter((l) => l.account === account && String(l.item) === item)
+      .map((l) => `${item}\u0000${(l.batch as string) || ''}`);
+    const isByBatch = billed.every((key) => came.includes(key));
+    const groups = isByBatch
+      ? came.map((key) => [key])
+      : [[...new Set([...came, ...billed])]];
+    for (const keys of groups)
+      if ((await pricesAsBilled(bill, receipt, keys)) > 1) {
+        several.push(item);
+        break;
+      }
+  }
   const refused = (why: SeveralPrices['why']): Refused => {
     const facts = {
       why,
@@ -137,18 +147,19 @@ async function whyPast(fyo: Fyo, bill: Invoice): Promise<Refused | null> {
     };
   return several.length &&
     valuationMethodOf(fyo) === ValuationMethod.FIFO &&
-    (await leavesSome(fyo, bill, receipt, account, its.units))
+    (await leavesSome(fyo, bill, receipt, account, its.units, several))
     ? refused('part')
     : null;
 }
 
-/** Whether goods of the receipt that cost something stay without a bill. */
+/** Whether some of `items` that cost something stay without a bill. */
 async function leavesSome(
   fyo: Fyo,
   bill: Invoice,
   receipt: string,
   account: string,
-  its: Map<string, UnitsOfReceipt>
+  its: Map<string, UnitsOfReceipt>,
+  items: string[]
 ): Promise<boolean> {
   const left = new Map<string, number>();
   const add = (item: string, n: number) =>
@@ -161,7 +172,7 @@ async function leavesSome(
   for (const l of bill.items ?? [])
     if (l.account === account && !l.rate?.isZero())
       add(String(l.item), -Number(l.quantity ?? 0));
-  return [...left.values()].some((n) => n > 0);
+  return items.some((item) => (left.get(item) ?? 0) > 0);
 }
 
 /** finance-architect's words. */

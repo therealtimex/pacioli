@@ -101,7 +101,6 @@ for (const m of METHODS)
     const parts: [string, Line[]][] = [
       ['one price of two', [all[0], all[2]]],
       ['less of one price', [[a, 1, 90000], all[1], all[2]]],
-      ['another item left', all.slice(0, 2)],
     ];
     for (const [what, lines] of parts) {
       const no = await refusal(() => change(c, name, lines));
@@ -122,6 +121,10 @@ for (const m of METHODS)
     // The goods with one price alone don't have the fault.
     t.equal(await refusal(() => change(c, name, [[b, 1, 50000]])), null);
     t.equal(await refusal(() => change(c, name, all)), null, 'all of it');
+    // Nor when only another item, with one price, is left in part.
+    const left: Line[] = [all[0], all[1], [b, 1, 50000]];
+    t.equal(await refusal(() => change(c, name, left)), null, 'b in part');
+    t.equal(await refusal(() => change(c, name, left.slice(0, 2))), null);
     // A part first, without a discount; then the rest of it, with one.
     await change(c, name, [all[0]], {});
     await c.post(PI, name);
@@ -313,9 +316,12 @@ test('a price for each batch: a part of the receipt is taken', async (t) => {
   ).setAndSync({ enableBatches: true });
   const a = await c.item();
   await (await c.fyo.doc.getDoc('Item', a)).setAndSync({ hasBatch: true });
-  for (const name of ['L1', 'L2'])
+  for (const name of ['L1', 'L2', 'L3'])
     await c.fyo.doc.getNewDoc('Batch', { name, item: a }).sync();
-  const bill = async (lots: [string, number, number][]) => {
+  const bill = async (
+    lots: [string, number, number][],
+    named?: string | null
+  ) => {
     const receipt = await c.made(
       RECEIPT,
       { party: 'NCC', date: day('2026-12-01') },
@@ -337,7 +343,7 @@ test('a price for each batch: a part of the receipt is taken', async (t) => {
     const [batch, quantity, rate] = lots[0];
     await draftOf.append('items', {
       item: a,
-      batch,
+      batch: named === undefined ? batch : named,
       account: c.acc('3389'),
       tax: VAT,
       quantity,
@@ -358,6 +364,15 @@ test('a price for each batch: a part of the receipt is taken', async (t) => {
     ['L1', 1, 80000],
   ]);
   t.equal(no?.facts?.why, 'severalPricesPart', 'two prices in one batch');
+  // A line that names another batch can be for any of the receipt's; one that
+  // names none can't be saved.
+  const apart: [string, number, number][] = [
+    ['L1', 2, 90000],
+    ['L2', 1, 80000],
+  ];
+  t.equal((await bill(apart, 'L3'))?.facts?.why, 'severalPricesPart');
+  const none = await refusal(() => bill(apart, null));
+  t.ok(none?.message.includes('Batch not set for row 1'), none?.message);
 });
 
 for (const m of METHODS)

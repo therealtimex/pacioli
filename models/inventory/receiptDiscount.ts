@@ -652,24 +652,30 @@ export async function linesAtNoPrice(
 }
 
 /**
- * Issue 253: at how many prices the receipt has the goods of `key`, as
- * `invoice` sees them. Goods that came for free aren't at another price. A
+ * Issue 253: at how many prices the receipt has the goods of `keys`, together,
+ * as `invoice` sees them. Goods that came for free aren't at another price. A
  * bill's price in a foreign currency is brought into the company's as the
  * posting does (`pricedLines`), so receipt lines that differ only by that
- * rounding are at one price.
+ * rounding are at one price: each within half of the smallest unit (half a
+ * đồng) of the bill's, which is `near` there.
  */
 export async function pricesAsBilled(
   invoice: Invoice,
   receipt: string,
-  key: string
+  keys: string[]
 ): Promise<number> {
   const { fyo } = invoice;
   const account = receivedNotBilledAccount(fyo);
-  const received = (await receiptRatesOf(fyo, receipt)).get(key)?.each ?? [];
+  const rates = await receiptRatesOf(fyo, receipt);
+  const received = keys.flatMap((key) => rates.get(key)?.each ?? []);
   const least = 10 ** -decimalsOf(fyo);
   const prices = byPrice(received, least).filter((p) => p.price);
   if (!account || prices.length < 2) return prices.length;
-  const lines = (await linesAt(invoice, account, key)).filter((l) => l.units);
+  const lines: PricedLine[] = [];
+  for (const key of keys)
+    lines.push(
+      ...(await linesAt(invoice, account, key)).filter((l) => l.units)
+    );
   const count = (way: Way) => {
     const billed = lines.map((l) => ({ l, price: priceOf[way](l) }));
     return new Set(
