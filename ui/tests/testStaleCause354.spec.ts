@@ -141,6 +141,24 @@ test('354: why an entry can’t post, in the reader’s language', async (t) => 
       t.notOk(page.includes('SERVER WORDS'), 'and not the server’s');
     }
   }
+  // Each stop has its own words, not another's.
+  t.same(
+    (['closed', 'bank', 'note'] as const).map((by) =>
+      ['closed', 'bank statement', 'a credit or debit note'].findIndex((x) =>
+        cantPostWhy(
+          {
+            facts: {
+              ...{ why: 'laterEntries', account: '1121-1' },
+              stop: { name: 'JV-9', date: '2026-07-10', by },
+            },
+          },
+          'en'
+        )!.includes(x)
+      )
+    ),
+    [0, 1, 2],
+    'why there is no list'
+  );
   t.same(
     LANGS.map((lang) =>
       ['1,260.50', '1.260,50', '1260,50'].findIndex((n) =>
