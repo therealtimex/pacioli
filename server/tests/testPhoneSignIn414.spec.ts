@@ -1029,31 +1029,57 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
   // Word for word, three other names tried at once: each name's tries are
   // then counted at the same moments, so the answers can't differ by how long
   // another name's check took (one after another, on a busy machine, one
-  // name's wait ended before its next try and the others' didn't).
-  await approver(t, 'Dao Sample');
-  await approver(t, 'Em Sample');
-  await inSecond(t, 'Em Sample');
-  const atOnce = ['Dao Sample', 'Em Sample', 'Gia Nobody Sample'];
-  const said = atOnce.map(() => [] as string[]);
-  for (let i = 0; i < 20; i++) {
-    const answers = await Promise.all(
-      atOnce.map((name) => atPhone(name, `wrong ${i}`))
-    );
-    answers.forEach((r, n) =>
-      said[n].push(
-        `${r.status} ${String(codeOf(r)[1])} ${String(
-          r.json?.error?.message ?? ''
-        ).replace(/\d+/g, 'N')}`
-      )
+  // name's wait ended before its next try and the others' didn't). The clock
+  // stands still within a round and moves on a quarter of a second between
+  // rounds: the three tries of a round are then counted at the same moment
+  // too, so a wait can't end between two answers of one round (on a loaded
+  // Mac it did, and the name sent first was let try one round earlier).
+  // A wait starts and ends within the twenty rounds, the same for all three.
+  // The first time, the rounds come just as a wait ends: a name whose wait
+  // ends even a millisecond later would wait one round more. The second
+  // time, once a wait runs, they come a millisecond before: one whose wait
+  // ends a millisecond earlier would be let try one round sooner.
+  for (const [early, atOnce] of [
+    [0, ['Dao Sample', 'Em Sample', 'Gia Nobody Sample']],
+    [1, ['Lam Sample', 'Mai Sample', 'Nga Nobody Sample']],
+  ] as const) {
+    await approver(t, atOnce[0]);
+    await approver(t, atOnce[1]);
+    await inSecond(t, atOnce[1]);
+    const said = atOnce.map(() => [] as string[]);
+    const realNow = Date.now;
+    let held = realNow();
+    Date.now = () => held;
+    try {
+      for (let i = 0, moved = false; i < 20; i++) {
+        held += 250;
+        if (!moved && said[0].some((x) => x.includes('SIGN_IN_WAIT')))
+          [held, moved] = [held - early, true];
+        const answers = await Promise.all(
+          atOnce.map((name) => atPhone(name, `wrong ${i}`))
+        );
+        answers.forEach((r, n) =>
+          said[n].push(
+            `${r.status} ${String(codeOf(r)[1])} ${String(
+              r.json?.error?.message ?? ''
+            ).replace(/\d+/g, 'N')}`
+          )
+        );
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    const when = early ? ', a millisecond before' : '';
+    t.deepEqual(said[1], said[0], `in both as in one: try by try${when}`);
+    t.deepEqual(said[2], said[0], `in neither as in one: try by try${when}`);
+    const waits = said[0].map((x) => x.includes('SIGN_IN_WAIT'));
+    t.equal(waits.includes(true), true, `and the waits are among them${when}`);
+    t.equal(
+      waits.some((w, i) => i > 0 && waits[i - 1] && !w),
+      true,
+      `and a wait ended among them, at the same try for all three${when}`
     );
   }
-  t.deepEqual(said[1], said[0], 'in both as in one: try by try');
-  t.deepEqual(said[2], said[0], 'in neither as in one: try by try');
-  t.equal(
-    said[0].filter((x) => x.includes('SIGN_IN_WAIT')).length > 0,
-    true,
-    'and the waits are among them'
-  );
   const median = (xs: number[]) =>
     [...xs].sort((a, b) => a - b)[xs.length >> 1];
   for (const [what, from, to] of [
