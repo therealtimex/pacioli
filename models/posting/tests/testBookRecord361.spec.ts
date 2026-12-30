@@ -550,7 +550,7 @@ of('a finding never has what a row holds', async (t) => {
   c.outside(`update Party set taxId = '${mark}2', phone = null`);
   c.outside(`update Address set addressLine1 = addressLine1 || 'y'`);
   const found = c.found() as RowFinding[];
-  t.notOk(JSON.stringify(found).includes('MARK'));
+  t.notOk(JSON.stringify(found).includes('MARK-'));
   t.deepEqual(found.map(inWords).sort(), [
     'changed Address Address B (addressLine1)',
     'changed Party Party A (phone,taxId)',
@@ -602,7 +602,9 @@ of('who is deleted in Pacioli is gone from the record too', async (t) => {
   });
   const dump = (table: string) =>
     JSON.stringify(c.db().prepare(`select * from ${table}`).all());
-  const says = () => /Jane|phone |tax |mail /.exec(dump(LEDGER_LINK))?.[0];
+  // Each with a space: the hashes in it are base64, where four letters come up
+  // by chance, once in some 13,000 runs.
+  const says = () => /Jane |phone |tax |mail /.exec(dump(LEDGER_LINK))?.[0];
   t.equal(says(), undefined, 'not even while they are there');
   // The same number in two rows doesn't look the same: nobody can try it out.
   await c.dm.call('update', 'Party', { name: 'Jane One', email: 'the same' });
@@ -780,7 +782,7 @@ of('lines of settings are named by them', async (t) => {
   const says =
     'changed ExportLut AccountingSettings AccountingSettings (toDate)';
   t.deepEqual(c.found().map(inWords), [says, says]);
-  c.outside(`update ExportLut set parent = 'Jane'`);
+  c.outside(`update ExportLut set parent = 'Jane Doe'`);
   c.dm.db!.ledgerRecord = LedgerRecord.act(
     c.db(),
     c.dm.db!.ledgerRecord,
@@ -788,7 +790,7 @@ of('lines of settings are named by them', async (t) => {
     'as it is'
   );
   const links = c.db().prepare(`select "rows" from ${LEDGER_LINK}`).pluck();
-  t.notOk(links.all().join().includes('Jane'), 'and by no other name');
+  t.notOk(links.all().join().includes('Jane Doe'), 'and by no other name');
   await c.dm.call('close');
 });
 
