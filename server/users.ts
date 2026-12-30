@@ -302,7 +302,9 @@ export interface Door {
    * Each company by its own count (339177b3's S2): one that waits is neither
    * checked nor counted, and costs the same idle work; "wait" only if
    * nothing fitted where it was checked. Unset: the longest wait of all
-   * holds every company, as the computer's door always did.
+   * holds every company. Both doors set it (core-dev's rule, 30 Dec): at the
+   * computer too, a company's typos never hold up another one's right
+   * password, and a right password clears only where it fitted.
    */
   apart?: true;
   /** Under which key this try counts, and how long it must wait. */
@@ -310,6 +312,7 @@ export interface Door {
 }
 
 const COMPUTER: Door = {
+  apart: true,
   triesOf: ({ code }) => ({ key: code, wait: (now) => waitFor(code, now) }),
 };
 
@@ -434,7 +437,7 @@ export async function signInWithPassword(
     // Nothing was checked: that isn't a wrong try.
     if (error instanceof AgentToolError && error.code === 'SIGN_IN_WAIT')
       for (const c of open)
-        runInCompany(c.company, () => takeTryBack(keyOf(c)));
+        runInCompany(c.company, () => takeTryBack(keyOf(c), now));
     throw error;
   });
   const fit = answers.filter((a) => a.fits).map((a) => a.c);
@@ -446,17 +449,17 @@ export async function signInWithPassword(
     0,
     ...open.map((c) => runInCompany(c.company, () => triesFor(keyOf(c))) - 1)
   );
-  // At the phone, right in one company isn't a wrong try in another: the
-  // password tried is the one that fits there (339177b3's S3).
+  // Right in one company isn't a wrong try in another: the password tried is
+  // the one that fits there (339177b3's S3).
   if (door.apart)
     for (const c of open)
       if (!fit.includes(c))
-        runInCompany(c.company, () => takeTryBack(keyOf(c)));
+        runInCompany(c.company, () => takeTryBack(keyOf(c), now));
   // Its own count only: a right password at the phone leaves the computer's.
   // There, only where it fitted: a browser known in one company doesn't end
   // the strangers' count of another.
   for (const c of door.apart ? fit : open)
-    runInCompany(c.company, () => clearTries(keyOf(c)));
+    runInCompany(c.company, () => clearTries(keyOf(c), now));
 
   const chosen =
     fit.length === 1 && input.company === undefined
@@ -747,7 +750,7 @@ export async function assertOwnPassword(
   );
   if (!fits || !account)
     throw refusedField(field, "this isn't your present password", 'wrong');
-  clearTries(code);
+  clearTries(code, now);
   return account;
 }
 

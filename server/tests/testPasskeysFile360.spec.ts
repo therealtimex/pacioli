@@ -19,7 +19,11 @@ import { readPasskeys } from '../../agent-tools/passkeys';
 import { Device } from '../../agent-tools/tests/passkeyDevice360';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { companies } from '../companies';
-import { PASSKEYS_FILE } from '../rulesMemory';
+import {
+  PASSKEYS_FILE,
+  SIGN_IN_SLOTS_FILE,
+  SIGN_INS_FILE,
+} from '../rulesMemory';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -171,6 +175,20 @@ test('360: a row damaged between two starts goes back', async (t) => {
 });
 
 test('360: another company is made where one was', async (t) => {
+  // Issue 414: the sign-ins' two files beside it go aside with it.
+  await start();
+  const tried = await fetch(`${running!.url}/api/sign-in`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Nobody (synthetic)', password: 'not it' }),
+  });
+  t.equal(tried.status, 401, 'a wrong sign-in, counted beside the file');
+  await stop();
+  const signIns = [SIGN_INS_FILE, SIGN_IN_SLOTS_FILE];
+  t.ok(
+    signIns.every((f) => fs.existsSync(path.join(dir, f))),
+    'both sign-ins files are there'
+  );
   const own = path.join(dir, 'own.db');
   fs.renameSync(dbPath, own);
   await start();
@@ -179,6 +197,15 @@ test('360: another company is made where one was', async (t) => {
     .readdirSync(dir)
     .filter((f) => f.startsWith('approval-passkeys.before-'));
   t.equal(aside.length, 1, 'it is moved aside, not deleted');
+  for (const f of signIns) {
+    const { name } = path.parse(f);
+    t.notOk(fs.existsSync(path.join(dir, f)), `${f}: not the new one’s`);
+    t.equal(
+      fs.readdirSync(dir).filter((x) => x.startsWith(`${name}.before-`)).length,
+      1,
+      `${f}: moved aside too`
+    );
+  }
   await stop();
 });
 

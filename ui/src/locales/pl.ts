@@ -520,14 +520,14 @@ export default language({
       'Było {count} błędnych prób z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
     'ownerAccount.tries.other':
       'Było {count} błędnej próby z Twoim nazwiskiem przed ostatnim zalogowaniem lub po nim. Jeśli to nie Ty, zmień hasło.',
-    'ownerAccount.unknownNames.one':
-      'Ktoś próbował też {count} nazwiska, którego nikt tu nie ma.',
-    'ownerAccount.unknownNames.few':
-      'Ktoś próbował też {count} nazwisk, których nikt tu nie ma.',
-    'ownerAccount.unknownNames.many':
-      'Ktoś próbował też {count} nazwisk, których nikt tu nie ma.',
-    'ownerAccount.unknownNames.other':
-      'Ktoś próbował też {count} nazwiska, którego nikt tu nie ma.',
+    'ownerAccount.unknownTries.one':
+      'Inne nieudane próby logowania w ostatnich 24 godzinach z imionami i nazwiskami, których nikt tu nie ma: {count}.',
+    'ownerAccount.unknownTries.few':
+      'Inne nieudane próby logowania w ostatnich 24 godzinach z imionami i nazwiskami, których nikt tu nie ma: {count}.',
+    'ownerAccount.unknownTries.many':
+      'Inne nieudane próby logowania w ostatnich 24 godzinach z imionami i nazwiskami, których nikt tu nie ma: {count}.',
+    'ownerAccount.unknownTries.other':
+      'Inne nieudane próby logowania w ostatnich 24 godzinach z imionami i nazwiskami, których nikt tu nie ma: {count}.',
     'ownerAccount.stillPosts.one':
       '{count} zatwierdzenie z innej przeglądarki nie zostało jeszcze zaksięgowane i nadal się zaksięguje. Sprawdź je. Jeśli to nie Ty, najpierw zakończ poniżej tę przeglądarkę: wtedy zatwierdzenie wygaśnie.',
     'ownerAccount.stillPosts.few':

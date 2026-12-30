@@ -448,8 +448,8 @@ export default language({
     'ownerAccount.ended.other': 'Đã đăng xuất {count} trình duyệt.',
     'ownerAccount.tries.other':
       'Đã có {count} lần thử sai với tên của bạn trước lần đăng nhập gần nhất hoặc sau đó. Nếu không phải bạn, hãy đổi mật khẩu.',
-    'ownerAccount.unknownNames.other':
-      'Cũng có người đã thử {count} tên không ai có ở đây.',
+    'ownerAccount.unknownTries.other':
+      'Các lần đăng nhập không thành công khác trong 24 giờ qua bằng tên không thuộc ai ở đây: {count}.',
     'ownerAccount.stillPosts.other':
       '{count} phê duyệt bạn đưa ra trong các trình duyệt khác chưa ghi sổ và vẫn sẽ ghi sổ. Hãy xem lại. Nếu đó không phải bạn, trước hết hãy kết thúc các trình duyệt đó ở bên dưới: khi đó các phê duyệt sẽ mất hiệu lực.',
     'ownerAccount.goneStillPosts.other':

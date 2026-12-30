@@ -50,7 +50,7 @@ import {
   nameCode,
   ownerAccount,
 } from '../../agent-tools/signInUsers';
-import { triesFor, unknownNamesTried } from '../../agent-tools/signInsBeside';
+import { triesFor, unknownTries } from '../../agent-tools/signInsBeside';
 import { companies, companiesOpening, companyFyo } from '../companies';
 import { HttpError, RouteContext, Router } from '../http';
 import { companyCard, ownerName } from '../lastRead';
@@ -401,7 +401,7 @@ export function register(router: Router) {
           name,
           setAt: account?.setAt ?? null,
           wrongTries: triesFor(nameCode(key, name ?? '')),
-          unknownNamesTried: unknownNamesTried(),
+          unknownTries: unknownTries(),
           // The same, before the account is made anew.
           openApprovals: [...lapsing.values()].flat().sort(),
           browsers: signedIn.map(({ row, seenAt }) => ({

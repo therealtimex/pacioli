@@ -69,8 +69,8 @@ export interface OwnerAccountView {
   setAt: string | null;
   /** For this name, since somebody last got in with it. */
   wrongTries: number;
-  /** How many names that nobody has were tried. */
-  unknownNamesTried: number;
+  /** Wrong tries at names that nobody here has, in the last day. */
+  unknownTries: number;
   /**
    * What lapses when the account is made anew: all of theirs together, and
    * what was approved in browsers that have signed out since.

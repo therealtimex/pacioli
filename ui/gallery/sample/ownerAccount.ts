@@ -7,7 +7,7 @@ const NONE: OwnerAccountView = {
   name: 'Sample Owner',
   setAt: null,
   wrongTries: 0,
-  unknownNamesTried: 0,
+  unknownTries: 0,
   openApprovals: [],
   browsers: [],
   signedOut: [],
@@ -37,7 +37,7 @@ export const ACCOUNT: Record<
   busy: {
     ...MADE,
     wrongTries: 7,
-    unknownNamesTried: 2,
+    unknownTries: 2,
     // The last one from a browser that has signed out since.
     openApprovals: ['AP-0007', 'AB-0003', 'AP-0012'],
     browsers: [
