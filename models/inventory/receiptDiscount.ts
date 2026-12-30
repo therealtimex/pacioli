@@ -2696,7 +2696,7 @@ export async function splitPosted(
 export async function ownSplitPosted(doc: Invoice, account: string) {
   const { fyo } = doc;
   const { total, issued } = await splitPosted(doc, account);
-  const swaps = await storedSwaps(doc);
+  const swaps = await storedSwaps(doc, 'cents');
   const cost = fyo.singles.InventorySettings?.costOfGoodsSold;
   return {
     total: swaps.reduce((a, s) => a.sub(s.amount), total),

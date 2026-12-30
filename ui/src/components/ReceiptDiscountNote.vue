@@ -119,7 +119,9 @@ const backAmount = computed(() =>
 );
 /** Issue 358: it only moves an amount between the goods of its lines. */
 const onlyMoves = computed(
-  () => Boolean(props.discount.otherLine) && !props.discount.rows.length
+  () =>
+    Boolean(props.discount.otherLine || props.discount.rounding) &&
+    !props.discount.rows.length
 );
 const lead = computed(() => {
   if (onlyMoves.value)
@@ -294,6 +296,28 @@ const lead = computed(() => {
             {
               amount: amt(discount.otherLine.replace(/^-/, ''), currency),
               posted: amt(discount.ownCost ?? '0', currency),
+            }
+          )
+        }}
+      </p>
+      <p
+        v-if="discount.rounding"
+        class="mt-1 text-sm"
+        data-test="receipt-discount-rounding"
+      >
+        {{
+          t(
+            `receiptDiscount.rounding${
+              ['USD', 'EUR'].includes(discount.rounding.currency)
+                ? 'Cent'
+                : 'Unit'
+            }`,
+            {
+              amount: `${amt(
+                discount.rounding.amount,
+                currency
+              )}\u00a0${currency}`,
+              currency: discount.rounding.currency,
             }
           )
         }}

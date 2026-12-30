@@ -45,6 +45,7 @@ import {
   receivedNotBilledAccount,
 } from './receiptDiscount';
 import { billedSome } from './averagePrices';
+import { storedCents } from './noteCents';
 import { readByLine, severalLines, toldByNotes } from './noteSwaps';
 import { NoteFrom } from './noteUnits';
 import { receiptEvents } from './receiptEvents';
@@ -816,7 +817,7 @@ export interface NoteLine {
   units: number;
   /** The discount per unit, less the VAT added to the goods (issue 287). */
   perUnit: number;
-  /** The same of all its units, as the books have it. */
+  /** The same of all its units, as the books have it, less its rounding. */
   off: Money;
   /** Issue 287: those two are equal, so `perUnit` is 0 though both are there. */
   even?: boolean;
@@ -840,18 +841,21 @@ export async function noteLines(fyo: Fyo, name: string): Promise<NoteLine[]> {
     name
   )) as Invoice;
   const discounts = await receiptLineDiscounts(note);
+  const cents = await storedCents(note);
   for (const [index, item] of (
     (note.items ?? []) as Record<string, unknown>[]
   ).entries()) {
     if (item.account !== account) continue;
     const n = Math.abs(Number(item.quantity ?? 0));
     const d = discounts.find((x) => x.index === index);
+    const its = cents.find((x) => x.index === index);
     out.push({
       key: keyOf(String(item.item), item.batch),
       item: String(item.item),
       units: n,
       perUnit: d && n ? d.discount.float / Number(item.quantity) : 0,
-      off: d && n ? d.discount.neg() : fyo.pesa(0),
+      off:
+        d && n ? d.discount.neg().sub(its?.amount ?? fyo.pesa(0)) : fyo.pesa(0),
       ...(d && d.discount.isZero() ? { even: true } : {}),
     });
   }

@@ -12679,6 +12679,10 @@ export default language({
       'Jednostki z tej faktury korygującej, które przy jej księgowaniu były jeszcze w magazynie: {noted}. Zachowują tam swoją wartość, dopóki nie wrócą do dostawcy, a do tego czasu konto towarów otrzymanych, a niezafakturowanych (3389) wykazuje tę wartość.',
     'receiptDiscount.noteAtNet':
       "{atNet} jej jednostek wróciło już do dostawcy po cenie pomniejszonej o rabat, więc są przyjmowane z powrotem po tej cenie.",
+    'receiptDiscount.roundingCent':
+      '{amount} to zaokrąglenie: faktura dostawcy i ta faktura korygująca są zaokrąglane każda do centa. Kwota trafia do kosztu towarów sprzedanych.',
+    'receiptDiscount.roundingUnit':
+      '{amount} to zaokrąglenie: faktura dostawcy i ta faktura korygująca są zaokrąglane każda do najmniejszej jednostki waluty {currency}. Kwota trafia do kosztu towarów sprzedanych.',
     'receiptDiscount.otherLineMore':
       'Gdy towary wróciły do dostawcy, Pacioli pobrało je z innej pozycji faktury niż ta, której dotyczy ta korekta. Dlatego towary zatrzymane, sprzedane lub zużyte kosztują o {amount} więcej.',
     'receiptDiscount.otherLineLess':

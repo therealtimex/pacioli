@@ -12089,6 +12089,10 @@ export default language({
       '{noted} of its units were still in stock when it posted. They keep their value there until they go back to the supplier, and goods received not yet invoiced (3389) holds that value until then.',
     'receiptDiscount.noteAtNet':
       "{atNet} of its units went back to the supplier at the price less the discount already, so they are taken back at that price.",
+    'receiptDiscount.roundingCent':
+      '{amount} is rounding: the supplier’s bill and this debit note each round to a cent. It goes to the cost of goods sold.',
+    'receiptDiscount.roundingUnit':
+      '{amount} is rounding: the supplier’s bill and this debit note each round to the smallest unit of {currency}. It goes to the cost of goods sold.',
     'receiptDiscount.otherLineMore':
       'When the goods went back, Pacioli took them from another line of the bill than this note is for. So the goods you kept, sold or used cost {amount} more.',
     'receiptDiscount.otherLineLess':

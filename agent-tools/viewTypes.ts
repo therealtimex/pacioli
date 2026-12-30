@@ -165,6 +165,11 @@ export interface ReceiptDiscount {
    */
   otherLine?: string;
   /**
+   * A debit note in another currency: what its own rounding and the bill's
+   * differ by (signed), on the cost of goods sold.
+   */
+  rounding?: { amount: string; currency: string };
+  /**
    * Issue 379: a goods return whose goods went back at their own price, with
    * `otherLine`: what it posts for the goods of `rows`, their own cost.
    */

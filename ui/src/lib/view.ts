@@ -249,6 +249,11 @@ export interface ReceiptDiscount {
   carriedOff?: true;
   /** Issue 337: other goods went back than a note names: what the rest change by. */
   otherLine?: string;
+  /**
+   * A debit note in another currency: what its own rounding and the bill's
+   * differ by (signed), on the cost of goods sold.
+   */
+  rounding?: { amount: string; currency: string };
   /** Issue 379: with it, what a return posts for these goods: their own cost. */
   ownCost?: string;
   /** Some have no row: what all of them left the stock at. */

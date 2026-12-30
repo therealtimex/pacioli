@@ -11851,6 +11851,10 @@ export default language({
       '{noted} đơn vị vẫn còn trong kho khi chứng từ được ghi sổ. Số hàng này giữ nguyên giá trị trong kho cho đến khi được trả lại nhà cung cấp, và trong thời gian đó, tài khoản hàng đã nhận chưa có hóa đơn (3389) giữ khoản giá trị này.',
     'receiptDiscount.noteAtNet':
       "{atNet} đơn vị đã được trả lại nhà cung cấp theo giá đã trừ chiết khấu, nên được nhận lại theo giá đó.",
+    'receiptDiscount.roundingCent':
+      '{amount} là chênh lệch làm tròn: hóa đơn của nhà cung cấp và chứng từ trả lại hàng mua này đều được làm tròn đến một cent. Số này được ghi vào giá vốn hàng bán.',
+    'receiptDiscount.roundingUnit':
+      '{amount} là chênh lệch làm tròn: hóa đơn của nhà cung cấp và chứng từ trả lại hàng mua này đều được làm tròn đến đơn vị nhỏ nhất của {currency}. Số này được ghi vào giá vốn hàng bán.',
     'receiptDiscount.otherLineMore':
       'Khi trả hàng, Pacioli đã lấy hàng của một dòng khác trên hóa đơn, không phải dòng mà chứng từ này điều chỉnh. Vì vậy, số hàng còn lại, đã bán hoặc đã dùng có giá vốn cao hơn {amount}.',
     'receiptDiscount.otherLineLess':
