@@ -18,7 +18,9 @@
  * A sale dated by the last day is right as it is, unless a posted shipment
  * shows that goods of it left later (`isEarly`): asked in the same way, and
  * once more in the answer that posts it (`leftLaterField`), as it can have been
- * approved before the goods left. Never refused.
+ * approved before the goods left. If the sale was posted before they left, the
+ * answer that posts their shipment says it (`invoicedBeforeField`): the shipment
+ * is right, the sale may not be. Never refused.
  *
  * Display only: not hashed, not signed, and approving is still possible.
  * Refused (`assertNotDeclaredStated`) is only an invoice made from an order, a
@@ -38,6 +40,7 @@ import { itemTaxOf } from 'models/baseModels/Tax/counterpartTax';
 import { outputVatTaxes } from 'models/regionalModels/vn/deliveryDay';
 import {
   deliveredOnOf,
+  ShipmentDays,
   shipmentDays,
   vatInvoiceDate,
 } from 'models/regionalModels/vn/vatCut';
@@ -138,6 +141,47 @@ async function hasLeftAfter(fyo: Fyo, day: string): Promise<boolean> {
   return rows.some((r) => (storedCalendarDate(r.date) ?? '') > day);
 }
 
+type Moved = { date?: string; item?: string; quantity?: number };
+
+/**
+ * When a posted sale's line left on the shipments made from the sale itself.
+ * The others are read by its order's lines (vatCut.ts `shipmentDays`).
+ */
+async function leftOnItsOwn(
+  sale: Doc,
+  row: Doc
+): Promise<Pick<ShipmentDays, 'first' | 'last' | 'leftBy'> | null> {
+  const { fyo } = sale;
+  if (!sale.submitted || sale.backReference || row.orderItem) return null;
+  const made = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+    fields: ['name', 'date', 'returnAgainst'],
+    filters: {
+      backReference: String(sale.name),
+      submitted: true,
+      cancelled: false,
+    },
+  })) as (Moved & { name: string; returnAgainst?: string })[];
+  const left: { day: string; quantity: number }[] = [];
+  for (const s of made) {
+    const day = storedCalendarDate(s.date);
+    if (!day || s.returnAgainst) continue;
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.ShipmentItem, {
+      fields: ['quantity'],
+      filters: { parent: s.name, item: String(row.item) },
+    })) as Moved[];
+    const quantity = rows.reduce((sum, r) => sum + Number(r.quantity ?? 0), 0);
+    if (quantity > 0) left.push({ day, quantity });
+  }
+  if (!left.length) return null;
+  const days = left.map((l) => l.day).sort();
+  return {
+    first: days[0],
+    last: days[days.length - 1],
+    leftBy: (by) =>
+      left.reduce((sum, l) => sum + (l.day <= by ? l.quantity : 0), 0),
+  };
+}
+
 /** The lines to ask about; null when there are none. */
 async function readingOf(
   doc: Doc,
@@ -178,7 +222,9 @@ async function readingOf(
     const word = [deliveredOnOf(row.description), said].find(
       (d) => d && d <= date
     );
-    const shipped = await shipmentDays(fyo, doc, row, word);
+    const shipped =
+      (await leftOnItsOwn(doc, row)) ??
+      (await shipmentDays(fyo, doc, row, word));
     const inTime = shipped.leftBy(through);
     // Dated by the last day: only what a shipment shows leaving later.
     if (isEarly && !(isNone[i] && shipped.leftBy('9999-12-31') > inTime))
@@ -456,15 +502,91 @@ export async function leftLaterField(
   return {
     fuelLeftLater: {
       lines: r.lines.map((l) => l.line),
-      message: `${String(doc.name)} is posted, as approved. ${
-        aboutWords(r.vatUnknown).en
-      } ${r.lines
-        .map((l) => factOf(l, r.before).en)
-        .join(
-          ' '
-        )} Tell the Human, and ask whether any of it is fuel. Change nothing before they answer. If it is, ask how to correct it: an invoice that the customer has already must be corrected itself.`,
+      message: `${String(doc.name)} is posted, as approved. ${toldWords(r)}`,
     },
   };
+}
+
+const toldWords = (r: ReadingOfAll) =>
+  `${aboutWords(r.vatUnknown).en} ${r.lines
+    .map((l) => factOf(l, r.before).en)
+    .join(
+      ' '
+    )} Tell the Human, and ask whether any of it is fuel. Change nothing before they answer. If it is, ask how to correct it: an invoice that the customer has already must be corrected itself.`;
+
+/** The posted sales that a shipment delivers: its own, or its order lines'. */
+async function salesOf(shipment: Doc): Promise<string[]> {
+  const { fyo } = shipment;
+  const names = new Set<string>();
+  if (shipment.backReference) names.add(String(shipment.backReference));
+  const lines = ((shipment.items ?? []) as Doc[]).flatMap((row) =>
+    row.orderItem ? [String(row.orderItem)] : []
+  );
+  if (lines.length) {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+      fields: ['parent'],
+      filters: { orderItem: ['in', lines] } as never,
+    })) as { parent: string }[];
+    for (const r of rows) names.add(String(r.parent));
+  }
+  return [...names].sort();
+}
+
+/**
+ * For the answer that posted a shipment: the sales dated by the last day and
+ * posted already, whose lines it delivers after it. Nobody could be asked when
+ * they were approved, so the agent tells the Human now.
+ */
+export async function invoicedBeforeField(shipment: Doc): Promise<{
+  fuelInvoicedBefore?: {
+    invoices: { name: string; lines: number[] }[];
+    message: string;
+  };
+}> {
+  const { fyo } = shipment;
+  const day = storedCalendarDate(shipment.date as string | Date) ?? '';
+  if (
+    shipment.schemaName !== ModelNameEnum.Shipment ||
+    !shipment.submitted ||
+    shipment.returnAgainst ||
+    !isVietnamCompany(fyo) ||
+    day <= VN_FUEL_VAT_RELIEF.through
+  )
+    return {};
+  const items = (shipment.items ?? []) as Doc[];
+  const invoices: { name: string; lines: number[] }[] = [];
+  const said: string[] = [];
+  try {
+    for (const name of await salesOf(shipment)) {
+      if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, name))) continue;
+      const sale = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name, {
+        skipDocumentCache: true,
+      });
+      if (vatInvoiceDate(sale) > VN_FUEL_VAT_RELIEF.through) continue;
+      const r = await readingOf(sale, undefined, true);
+      const rows = (sale.items ?? []) as Doc[];
+      const lines = (r?.lines ?? []).filter(({ line }) => {
+        const row = rows[line - 1];
+        return items.some((x) =>
+          row.orderItem ? x.orderItem === row.orderItem : x.item === row.item
+        );
+      });
+      if (!r || !lines.length) continue;
+      invoices.push({ name, lines: lines.map((l) => l.line) });
+      said.push(`${name} was posted before. ${toldWords({ ...r, lines })}`);
+    }
+  } catch {
+    // A note never undoes what has posted.
+    return {};
+  }
+  return invoices.length
+    ? {
+        fuelInvoicedBefore: {
+          invoices,
+          message: `${String(shipment.name)} is posted. ${said.join(' ')}`,
+        },
+      }
+    : {};
 }
 
 /**

@@ -125,7 +125,7 @@ import {
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
-import { leftLaterField } from '../fuelVat';
+import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import {
@@ -2843,6 +2843,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   if (isStockSchema(doc.schemaName)) {
     return {
       ...(await serializeStockDocument(fyo, doc)),
+      ...(await invoicedBeforeField(doc)),
       approval: approvalOut,
     };
   }

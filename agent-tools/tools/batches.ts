@@ -68,7 +68,7 @@ import {
 } from '../batchRest';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
-import { leftLaterField } from '../fuelVat';
+import { invoicedBeforeField, leftLaterField } from '../fuelVat';
 import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import { assertAnswersKnown, openInBatch } from '../asking/beside';
@@ -679,7 +679,16 @@ export async function postApprovedBatch(
   const taxesSince: { name: string; message: string }[] = [];
   const noTaxes: { name: string; message: string }[] = [];
   const leftLater: { name: string; message: string }[] = [];
+  const before: { name: string; message: string }[] = [];
   for (const d of posted) {
+    if (d.schemaName === ModelNameEnum.Shipment) {
+      const { fuelInvoicedBefore: its } = await invoicedBeforeField(
+        await loadDoc(fyo, d.schemaName, d.name, 'name')
+      );
+      // A sale of this same batch is told by its own name.
+      if (its?.invoices.some((i) => !posted.some((p) => p.name === i.name)))
+        before.push({ name: d.name, ...its });
+    }
     const isSale = d.schemaName === ModelNameEnum.SalesInvoice;
     if (!isSale && d.schemaName !== ModelNameEnum.PurchaseInvoice) continue;
     const doc = await loadDoc(fyo, d.schemaName, d.name, 'name');
@@ -728,6 +737,7 @@ export async function postApprovedBatch(
     ...(exemptNow.length ? { customersExemptNow: exemptNow } : {}),
     ...(noTaxes.length ? { postedWithoutTax: noTaxes } : {}),
     ...(leftLater.length ? { fuelLeftLater: leftLater } : {}),
+    ...(before.length ? { fuelInvoicedBefore: before } : {}),
     ...(taxesSince.length ? { usualTaxesSince: taxesSince } : {}),
   };
 }
