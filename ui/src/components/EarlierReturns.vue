@@ -59,7 +59,7 @@ const profit = computed(() =>
 
 const isOpen = ref(!!props.typed);
 const form = ref<TypedEntry>(
-  props.typed ?? typedOf(props.ret.year, saved.value?.entry)
+  props.typed ?? typedOf(props.ret.year, saved.value?.entry, session.lang)
 );
 const preview = computed(() =>
   previewOf(props.ret.year, profit.value, form.value)
@@ -145,7 +145,7 @@ const idOf = (field: string) => `${ID}-${field.replace(/\./g, '-')}`;
 const isBad = (field: string) => problems.value.includes(field);
 
 async function open() {
-  form.value = typedOf(props.ret.year, saved.value?.entry);
+  form.value = typedOf(props.ret.year, saved.value?.entry, session.lang);
   problems.value = [];
   error.value = '';
   notice.value = false;
@@ -248,7 +248,10 @@ async function save() {
           {{ t('earlierReturns.entry') }}
         </summary>
         <ul class="mt-1 space-y-1" data-test="earlier-returns-entry">
-          <li v-for="y in typedOf(ret.year, saved.entry).years" :key="y.year">
+          <li
+            v-for="y in typedOf(ret.year, saved.entry, session.lang).years"
+            :key="y.year"
+          >
             {{ y.year }}:
             <template v-if="y.filed === 'filed'">
               {{ resultWords(y)
@@ -257,7 +260,7 @@ async function save() {
                 v-for="(v, of) in y.took"
                 :key="of"
                 class="block pl-5 text-text-muted"
-                >{{ lossName(String(of)) }}: {{ money(v) }}</span
+                >{{ lossName(String(of)) }}: {{ v }}</span
               >
             </template>
             <template v-else>{{

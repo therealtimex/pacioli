@@ -77,6 +77,11 @@ test('earlier returns: what is sent is what the server stores', (t) => {
     input,
     'there and back'
   );
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const back = typedOf(YEAR, JSON.parse(text), lang);
+    t.deepEqual(inputOf(back), input, `${lang}: also in groups of three`);
+    t.match(back.years[0].c1, /^\D30\D000\D000$/, back.years[0].c1);
+  }
   // A loss that is a profit now takes what was typed for it along.
   e.years[0].c1 = '5';
   t.deepEqual(

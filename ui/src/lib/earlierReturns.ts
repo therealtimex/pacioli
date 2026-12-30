@@ -18,6 +18,8 @@ import type {
   EarlierReturnsInput,
   EarlierStop,
 } from '../../../agent-tools/earlierReturns';
+import { formatAmount } from './money';
+import type { Lang } from './money';
 import { wholeDong } from './pitReturn';
 
 export { EARLIER_QUESTIONS, OLDER };
@@ -57,9 +59,14 @@ export interface TypedEntry {
   answers: Record<EarlierQuestion, '' | EarlierAnswer>;
 }
 
+/** In groups of three, as on the paper it is checked against. */
+const grouped = (v: string, lang: Lang) =>
+  parseUnits(v) === null ? v : formatAmount(v, 0, lang);
+
 export function typedOf(
   year: number,
-  saved?: EarlierReturnsInput | null
+  saved?: EarlierReturnsInput | null,
+  lang: Lang = 'en'
 ): TypedEntry {
   return {
     years: earlierYears(year).map((y) => {
@@ -67,10 +74,12 @@ export function typedOf(
       return {
         year: y,
         filed: r?.filed ?? '',
-        c1: r?.c1 ?? '',
-        c2: r?.c2 && r.c2 !== '0' ? r.c2 : '',
+        c1: grouped(r?.c1 ?? '', lang),
+        c2: r?.c2 && r.c2 !== '0' ? grouped(r.c2, lang) : '',
         isExempt: !!r?.isExempt,
-        took: Object.fromEntries((r?.took ?? []).map((x) => [x.of, x.amount])),
+        took: Object.fromEntries(
+          (r?.took ?? []).map((x) => [x.of, grouped(x.amount, lang)])
+        ),
       };
     }),
     answers: Object.fromEntries(
