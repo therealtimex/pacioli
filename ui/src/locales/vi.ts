@@ -1333,6 +1333,12 @@ export default language({
       'Hóa đơn bán ra có thuế GTGT',
     'flag.vatInCostLeft':
       'Để lại số dư trên 3389',
+    'itemTaxNow.title': 'Không có thuế, nhưng mặt hàng hiện đã có thuế',
+    'itemTaxNow.aboveOne':
+      'Một dòng không có thuế, dù mặt hàng của dòng đó hiện đã đặt thuế. Hãy đọc phần cần kiểm tra trước khi quyết định.',
+    'itemTaxNow.above':
+      'Có dòng không có thuế, dù mặt hàng hiện đã đặt thuế. Hãy đọc phần cần kiểm tra trước khi quyết định.',
+    'flag.itemTaxNow': 'Không có thuế, nhưng mặt hàng hiện đã có thuế',
     'vatNotDeclared.title': 'Có phải là xăng dầu? Hãy kiểm tra thuế',
     'vatNotDeclared.above':
       'Trước khi duyệt: đây có phải là xăng dầu không? Hãy so sánh ngày giao hàng với thuế GTGT trên hóa đơn: {sales}.',
@@ -13898,6 +13904,12 @@ export default language({
       'Các dòng của một hóa đơn có hàng trả lại ở đây đã bị thay đổi sau khi ghi sổ, nên số tiền của phiếu trả có thể sai. Hãy đọc thông báo trước khi quyết định.',
     'backBefore.left':
       'Số hóa đơn có hàng đã trả lại cho nhà cung cấp trước đó: {count}. Bạn vẫn làm tiếp được.',
+    'otherPrice.title': 'Giá trên hóa đơn khác giá trên phiếu nhập kho',
+    'otherPrice.above':
+      'Hãy so sánh giá với hóa đơn của nhà cung cấp trước khi duyệt: {bills}.',
+    'otherPrice.each': 'Với từng hóa đơn trên:',
+    'otherPrice.show': 'Xem các phiếu nhập kho',
+    'otherPrice.more': 'Và {count} phiếu nữa.',
     'freeGoods.title': 'Hàng tặng không có trên hóa đơn',
     'freeGoods.left':
       'Số hóa đơn thiếu hàng tặng đã nhập kho: {count}. Bạn vẫn làm tiếp được.',

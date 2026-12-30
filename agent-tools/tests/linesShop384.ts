@@ -5,7 +5,7 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { withReturnReason } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -13,8 +13,11 @@ import { approvalsPostingGate } from '../postingGate';
 import { Any, make, TOKEN } from './vatCompany287';
 import { day } from './vatGoods287';
 
-/** Runs `fn` as those versions did: formulas run on a posted document too. */
-async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
+/**
+ * Runs `fn` as those versions did: formulas run on a posted document too, and a
+ * saved line without tax takes the one its item got since.
+ */
+export async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
   const real = Object.getOwnPropertyDescriptor(
     Doc.prototype,
     'isStoredPosted'
@@ -23,10 +26,14 @@ async function asBefore<T>(fn: () => Promise<T>): Promise<T> {
     configurable: true,
     get: () => false,
   });
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const { isUntaxed } = Invoice.prototype;
+  Invoice.prototype.isUntaxed = () => false;
   try {
     return await fn();
   } finally {
     Object.defineProperty(Doc.prototype, 'isStoredPosted', real);
+    Invoice.prototype.isUntaxed = isUntaxed;
   }
 }
 

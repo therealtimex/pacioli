@@ -1469,6 +1469,8 @@ export interface ApprovalView extends RulesView {
   customerAccountingNotOverThreshold?: { value: string };
   /** Issue 258: 8 % lines dated after that rate ended. Display only. */
   vatCut?: VatCutNoteView;
+  /** Lines without tax whose item has one now. Display only. */
+  itemTaxNow?: ItemTaxNowView;
   /** Issue 462: maybe fuel, with no VAT after 31/12/2026. Display only. */
   vatNotDeclared?: VatNotDeclaredView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
@@ -1495,6 +1497,8 @@ export interface ApprovalView extends RulesView {
   keptVat?: KeptVatView;
   /** Issue 422: free goods that the bill leaves out. Display only. */
   freeGoods?: FreeGoodsView;
+  /** Issue 460: at another price than its goods receipt. Display only. */
+  otherPrice?: OtherPriceView;
   /** Issue 298: VAT on a foreign contractor's bill. Display only. */
   contractorVat?: ContractorVatView;
   /** Issue 343: units billed again after a debit note. Display only. */
@@ -2669,6 +2673,49 @@ export interface BackBeforeLeft {
   }[];
 }
 
+/** Issue 460: agent-tools/otherPriceNote.ts, on a bill's draft. */
+export interface OtherPriceView {
+  /** Goods received, not yet invoiced. */
+  account: string;
+  /** What would stay there: above 0 on its credit side. */
+  amount: string;
+  goods: {
+    item: string;
+    receipts: string[];
+    units: number;
+    receiptRate: string;
+    billRate: string;
+    amount: string;
+  }[];
+  /** A paragraph on each line. */
+  words: { en: string; vi: string; pl: string };
+  /** What the agent does with it. */
+  next: string;
+}
+
+/** Issue 460: Month end's `otherPrices`. */
+export interface OtherPricesLeft {
+  count: number;
+  account: string;
+  /** Of all of them, whichever side each is on. */
+  amount: string;
+  /** The fiscal year's last month: the list stands open. */
+  isYearEnd: boolean;
+  summary: { en: string; vi: string; pl: string };
+  todo: { en: string; vi: string; pl: string };
+  receipts: {
+    receipt: string;
+    receipts: string[];
+    invoices: string[];
+    party: string;
+    date: string;
+    /** Above 0 on the account's credit side. */
+    amount: string;
+    documents: { schemaName: string; name: string }[];
+    words: { en: string; vi: string; pl: string };
+  }[];
+}
+
 /** Issue 422: Month end's `freeGoods`. */
 export interface FreeGoodsLeft {
   count: number;
@@ -2703,6 +2750,17 @@ export interface VatCutNoteView {
     ended: boolean;
     words: { en: string; vi: string; pl: string };
   }[];
+  message: string;
+}
+
+/** A draft's lines without tax, though their item has one now (itemTaxNow.ts). */
+export interface ItemTaxNowView {
+  /** 1-based, with the item's tax now. */
+  lines: { line: number; item: string; tax: string }[];
+  fact: { en: string; vi: string; pl: string };
+  /** What to look at, and what to do then. */
+  question: { en: string; vi: string; pl: string };
+  /** For the agent: both, in English. */
   message: string;
 }
 
@@ -3619,6 +3677,8 @@ export interface BatchView extends RulesView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** As itemTaxNow, by document. Display only. */
+  itemTaxesNow?: ({ schemaName: string; name: string } & ItemTaxNowView)[];
   /** Issue 462: as vatNotDeclared, by document. Display only. */
   vatsNotDeclared?: ({
     schemaName: string;
@@ -3668,6 +3728,8 @@ export interface BatchView extends RulesView {
   keptVats?: ({ schemaName: string; name: string } & KeptVatView)[];
   /** Issue 422: as freeGoods, by document. Display only. */
   freeGoodsOf?: ({ schemaName: string; name: string } & FreeGoodsView)[];
+  /** Issue 460: as otherPrice, by document. Display only. */
+  otherPrices?: ({ schemaName: string; name: string } & OtherPriceView)[];
   /** Issue 298: as contractorVat, by document. Display only. */
   contractorVats?: ({ schemaName: string; name: string } & ContractorVatView)[];
   /** Issue 343: as billedAgain, by document. Display only. */

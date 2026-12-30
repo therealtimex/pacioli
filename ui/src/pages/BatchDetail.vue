@@ -121,6 +121,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import ItemTaxNowNotice from '../components/ItemTaxNowNotice.vue';
 import LeavesOutNotice from '../components/LeavesOutNotice.vue';
 import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
@@ -133,6 +134,8 @@ import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
 import { fuelAbove } from '../lib/fuelVat';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
+import { pricesAbove } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1490,6 +1493,14 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :cut="c"
             :name="c.name"
           />
+          <!-- As the single approval's. -->
+          <ItemTaxNowNotice
+            v-if="
+              batch.itemTaxesNow?.length &&
+              batch.decision?.decision !== 'reject'
+            "
+            :notes="batch.itemTaxesNow"
+          />
           <!-- Issue 462: as the single approval's. -->
           <FuelNotice
             v-if="batch.vatsNotDeclared?.length"
@@ -1512,6 +1523,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           <FreeGoodsNotice
             v-if="batch.freeGoodsOf?.length"
             :notes="batch.freeGoodsOf"
+          />
+          <!-- Issue 460: at another price than their goods receipts. -->
+          <OtherPriceNotice
+            v-if="batch.otherPrices?.length"
+            :notes="batch.otherPrices"
           />
           <!-- Issue 298: VAT on a foreign contractor's bill. -->
           <ContractorVatNotice
@@ -2350,6 +2366,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 !batch.decision &&
                 !reader &&
                 !superseded &&
+                batch.itemTaxesNow?.length
+              "
+              :title="t('itemTaxNow.title')"
+              :text="
+                t(
+                  batch.itemTaxesNow.flatMap((n) => n.lines).length === 1
+                    ? 'itemTaxNow.aboveOne'
+                    : 'itemTaxNow.above'
+                )
+              "
+              target="item-tax-now-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
                 batch.taxesLeftOut?.length
               "
               :title="t('taxLeftOut.title')"
@@ -2408,6 +2441,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 )
               "
               target="vat-not-declared-heading"
+            />
+            <!-- Issue 460: at another price than their goods receipts. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.otherPrices?.length
+              "
+              :title="t('otherPrice.title')"
+              :text="
+                pricesAbove(
+                  batch.otherPrices.map((x) => x.name ?? ''),
+                  t
+                )
+              "
+              target="other-price-heading"
             />
             <NoticeAbove
               v-if="

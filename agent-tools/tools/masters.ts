@@ -21,6 +21,7 @@ import {
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { draftsWithoutTax } from '../itemTaxNow';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -1028,7 +1029,7 @@ export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads), businessLine (issue 134: a household's business line, free text; null clears it), tax (its default tax template, for new documents and the till; drafts and posted documents keep theirs); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads), businessLine (issue 134: a household's business line, free text; null clears it), tax (its default tax template, for new documents and the till; drafts and posted documents keep theirs); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord; and draftsWithoutTax { documents: { schemaName, name, lines }[], message } when the item got a tax and unposted sales or bills, approved ones too, have it without one: ask the Human about each before you post it.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
@@ -1051,7 +1052,12 @@ export const updateItem: WriteTool = {
       const auditRecord = configAuditName(call.key, input.name);
       if (await fyo.db.exists('AuditRecord', auditRecord)) {
         return {
-          result: { item: serializeItem(doc), auditRecord, resumed: true },
+          result: {
+            item: serializeItem(doc),
+            auditRecord,
+            resumed: true,
+            ...(input.tax ? await draftsWithoutTax(fyo, input.name) : {}),
+          },
           reference: call.reference,
         };
       }
@@ -1165,6 +1171,9 @@ export const updateItem: WriteTool = {
         auditRecord,
         // Issue 258: moved to 8 % after that rate ended.
         ...(after.tax !== before.tax ? await vatCutOnItem(fyo, after.tax) : {}),
+        ...(after.tax && after.tax !== before.tax
+          ? await draftsWithoutTax(fyo, input.name)
+          : {}),
       },
       reference: { schemaName: 'Item', name: input.name },
     };

@@ -110,7 +110,8 @@ const CASES: Case[] = [
           [{ item: items[0], quantity, rate: 80000, location: g.location }]
         );
     },
-    is: (_, vat) => (vat ? [[2, -64000, 0, []]] : []),
+    // Typed without the VAT that a household's bill has in the cost (#460).
+    is: (_, vat) => (vat ? [[2, -64000, 0, [[8, 64000]]]] : []),
   },
   // An entry can name one goods receipt of the bill, or all.
   ...[1, 2].map(

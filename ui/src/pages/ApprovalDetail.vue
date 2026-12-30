@@ -154,6 +154,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import ItemTaxNowNotice from '../components/ItemTaxNowNotice.vue';
 import LeavesOutNotice from '../components/LeavesOutNotice.vue';
 import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
@@ -165,6 +166,8 @@ import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
 import FuelNotice from '../components/FuelNotice.vue';
 import { fuelAbove } from '../lib/fuelVat';
+import OtherPriceNotice from '../components/OtherPriceNotice.vue';
+import { pricesAbove } from '../lib/otherPrice';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1420,6 +1423,15 @@ const ratesAbove = computed(
             />
             <!-- Issue 258: 8 % VAT after that rate ended. Approve stays. -->
             <VatCutNotice v-if="approval.vatCut" :cut="approval.vatCut" />
+            <!-- Lines without tax whose item has one now; also once approved,
+                 until it is posted. -->
+            <ItemTaxNowNotice
+              v-if="
+                approval.itemTaxNow &&
+                approval.decision?.decision !== 'reject'
+              "
+              :notes="[approval.itemTaxNow]"
+            />
             <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
             <FuelNotice
               v-if="approval.vatNotDeclared"
@@ -1440,6 +1452,11 @@ const ratesAbove = computed(
             <FreeGoodsNotice
               v-if="approval.freeGoods"
               :notes="[approval.freeGoods]"
+            />
+            <!-- Issue 460: at another price than its goods receipt. -->
+            <OtherPriceNotice
+              v-if="approval.otherPrice"
+              :notes="[approval.otherPrice]"
             />
             <!-- Issue 298: VAT on a foreign contractor's bill. -->
             <ContractorVatNotice
@@ -1847,6 +1864,18 @@ const ratesAbove = computed(
               :text="t('exemptTaxed.above')"
               target="exempt-taxed-heading"
             />
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.itemTaxNow"
+              :title="t('itemTaxNow.title')"
+              :text="
+                t(
+                  approval.itemTaxNow.lines.length === 1
+                    ? 'itemTaxNow.aboveOne'
+                    : 'itemTaxNow.above'
+                )
+              "
+              target="item-tax-now-heading"
+            />
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.maybeTwice"
@@ -1873,6 +1902,13 @@ const ratesAbove = computed(
               :title="t('vatNotDeclared.title')"
               :text="fuelAbove([approval.name], t)"
               target="vat-not-declared-heading"
+            />
+            <!-- Issue 460: at another price than its goods receipt. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.otherPrice"
+              :title="t('otherPrice.title')"
+              :text="pricesAbove([approval.name], t)"
+              target="other-price-heading"
             />
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.leavesOut"

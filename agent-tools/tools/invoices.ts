@@ -125,6 +125,7 @@ import {
 } from '../stockLinkView';
 import { customerExemptNow } from '../exemptionMoved';
 import { taxSetSince } from '../taxLeftOut';
+import { postedWithoutTax } from '../itemTaxNow';
 import { recordSubmitRefusal } from '../lapse';
 import {
   countsAsExempt,
@@ -2282,6 +2283,7 @@ async function takeMarkOnly(fyo: Fyo, doc: Doc, call: CallHandle) {
       for (const row of (unmarked.items ?? []) as Doc[]) {
         const item = row.tax ? null : await loadRaw(fyo, 'Item', String(row.item));
         if (!item || !(await itemDefaultTax(fyo, item))) continue;
+        (unmarked as Invoice).takeDefaultTaxes();
         await unmarked.sync();
         return;
       }
@@ -2846,6 +2848,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(await customerExemptNow(doc)),
+    ...(await postedWithoutTax(doc)),
     ...(await taxSetSince(doc, approvalOut && 'batchId' in approvalOut ? String(approvalOut.batchId) : approvalId)),
     approval: approvalOut,
   };

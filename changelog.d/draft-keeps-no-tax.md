@@ -1,0 +1,3 @@
+### Fixed
+
+- **A draft with no tax on a line keeps it when its item gets a tax afterwards.** Before, the line took the new tax when approval was asked for, and more was posted than the draft said. Pacioli now names such a line, so that you can say whether the tax was forgotten. That holds for something approved and not posted yet, too: it posts as you approved it. When an item gets a tax, your agent is told which unposted sales and bills are without it. Posted already? The approval showed the higher amount, so what you approved is what was posted. Did you send the customer the draft's lower amount? Then compare the two.
