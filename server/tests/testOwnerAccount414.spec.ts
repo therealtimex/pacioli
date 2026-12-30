@@ -21,7 +21,10 @@ import {
 } from '../../agent-tools/passkeyDecisions';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
-import { setSignInsMemory } from '../../agent-tools/signInsBeside';
+import {
+  setSignInsMemory,
+  unknownTries,
+} from '../../agent-tools/signInsBeside';
 import {
   browsersOf,
   loadUsers,
@@ -513,6 +516,116 @@ test('414: one password that fits two companies: it asks which, and only then', 
     'main',
     'one fits: no question'
   );
+});
+
+/** Two companies open at the computer; the answer to one try, in a word. */
+async function twoOpen(theirs: string | null = NEXT) {
+  beside();
+  const c = await open();
+  const d = await open('second', KEY.replace('owner', 'other'));
+  await c.make();
+  if (theirs) await d.make(theirs);
+  const both = [c.context, d.context];
+  const at = async (
+    password: string,
+    now: number,
+    where: CompanyContext[] = both
+  ) => {
+    let r: Any = null;
+    const e = await refusal(async () => {
+      r = await signInWithPassword(where, { name: NAME, password }, now);
+    });
+    if (e.code !== 'accepted') return { said: String(e.code), e, r };
+    return { said: `in ${r.company}`, e, r };
+  };
+  return { c, d, both, at };
+}
+
+test('414: two companies: the right password after ten typos, and again seconds later, where the other doesn’t know the name', async (t) => {
+  const { at } = await twoOpen(null);
+  const T = Date.now();
+  const said: string[] = [];
+  for (let i = 1; i <= 10; i++)
+    said.push((await at(`typo ${i}`, T + i * 61_000)).said);
+  t.ok(
+    said.every((s) => s === 'SIGN_IN_REFUSED'),
+    `a minute apart, each checked: ${said.join(' ')}`
+  );
+  const right = [];
+  for (const ms of [11 * 61_000, 11 * 61_000 + 11_000, 11 * 61_000 + 13_000])
+    right.push((await at(PASSWORD, T + ms)).said);
+  const day = T + 11 * 61_000 + 20 * HOUR;
+  for (const ms of [0, 2000]) right.push((await at(PASSWORD, day + ms)).said);
+  t.deepEqual(
+    right,
+    Array(5).fill('in main'),
+    'in, 11 s later in, 2 s later in; 20 hours on, in and in'
+  );
+});
+
+test('414: two companies, the same name, other passwords: each counts and waits by itself', async (t) => {
+  const { d, both, at } = await twoOpen();
+  const T = Date.now();
+  // Row 1: seven wrong in B only (the last two while it waits), then A's.
+  for (let i = 0; i < 7; i++) await at(`wrong ${i}`, T + i, [d.context]);
+  t.equal((await at(PASSWORD, T + 100)).said, 'in main', 'A opens');
+  const still = await at(NEXT, T + 200, [d.context]);
+  t.equal(still.said, 'SIGN_IN_WAIT', 'B still waits');
+  // Row 2: A's right one, five times while B waits.
+  const five = [];
+  for (let i = 0; i < 5; i++)
+    five.push((await at(PASSWORD, T + 300 + i * 1000)).said);
+  t.deepEqual(five, Array(5).fill('in main'), 'never refused because of B');
+  // core-dev: the refusal never says which company waits.
+  const wait = await at('wrong again', T + 5400);
+  t.equal(wait.said, 'SIGN_IN_WAIT', 'wrong where B waits: a wait');
+  t.deepEqual(
+    Object.keys(wait.e.details ?? {}),
+    ['waitSeconds'],
+    'the seconds alone'
+  );
+  t.notOk(
+    /\bmain\b|\bsecond\b|company/i.test(String(wait.e.message)),
+    `no company in the words: ${wait.e.message}`
+  );
+  // B kept its count: once its wait is over, its own password says so.
+  const b = await at(NEXT, T + 70_000, both);
+  t.equal(b.said, 'in second', 'B opens after its wait');
+  t.equal(
+    b.r?.wrongTries,
+    5,
+    'with its own five wrong tries (two more came while it waited), none of A’s right ones'
+  );
+});
+
+test('414: two companies: A’s password gives no more guesses at B than a stranger has', async (t) => {
+  const firstWait = async (withA: boolean) => {
+    const { at } = await twoOpen();
+    const T = Date.now();
+    for (let i = 1; i <= 10; i++) {
+      const guess = await at(`guess ${i}`, T + i * 20);
+      if (guess.said === 'SIGN_IN_WAIT') return i;
+      if (withA) await at(PASSWORD, T + i * 20 + 10);
+    }
+    return 0;
+  };
+  const stranger = await firstWait(false);
+  t.equal(stranger, 6, 'a stranger: five guesses, the sixth waits');
+  t.equal(
+    await firstWait(true),
+    stranger,
+    'with A’s right password between the guesses: the same'
+  );
+});
+
+test('414: two companies: a name B doesn’t have changes nothing in B', async (t) => {
+  const { d, at } = await twoOpen(null);
+  const T = Date.now();
+  const inB = () => runInCompany(d.context, () => unknownTries(T + 10_000));
+  for (let i = 0; i < 6; i++) await at(PASSWORD, T + i * 1000);
+  t.equal(inB(), 0, 'six right sign-ins: nothing counted in B');
+  await at('a typo', T + 7000);
+  t.equal(inB(), 1, 'a wrong one: counted there, as one nobody has');
 });
 
 test('414: a passkey signs the browser too', async (t) => {

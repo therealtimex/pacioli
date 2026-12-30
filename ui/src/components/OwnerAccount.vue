@@ -296,11 +296,11 @@ async function end() {
               >{{ tn('ownerAccount.tries', tries) }}</Notice
             >
             <p
-              v-if="account.unknownNamesTried"
+              v-if="account.unknownTries"
               class="text-sm text-text-muted"
               data-test="owner-account-unknown"
             >
-              {{ tn('ownerAccount.unknownNames', account.unknownNamesTried) }}
+              {{ tn('ownerAccount.unknownTries', account.unknownTries) }}
             </p>
 
             <p v-if="!isPrivate()" data-test="owner-account-not-private">

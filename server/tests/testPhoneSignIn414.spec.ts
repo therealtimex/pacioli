@@ -1095,6 +1095,35 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
   }
 });
 
+test('414 U3.2a phone door: case 13', async (t) => {
+  // A name somebody has and one nobody has: five wrong tries each, then 205
+  // other names once each, then each of the two four times more. The same
+  // answers, try by try, at the phone and at the computer.
+  await approver(t, 'Quy Sample');
+  await approver(t, 'Sang Sample');
+  const doors = [
+    ['phone', atPhone, ['Quy Sample', 'Rin Nobody Sample']],
+    ['computer', computer, ['Sang Sample', 'Tue Nobody Sample']],
+  ] as const;
+  for (const [where, tryIt, names] of doors) {
+    const said = names.map(() => [] as string[]);
+    const both = async (i: number) => {
+      for (const [n, name] of names.entries())
+        said[n].push(codeOf(await tryIt(name, `wrong ${i}`)).join(' '));
+    };
+    for (let i = 0; i < 5; i++) await both(i);
+    for (let i = 0; i < 205; i++)
+      await tryIt(`Other ${where} ${i} Nobody`, 'wrong, once');
+    for (let i = 5; i < 9; i++) await both(i);
+    t.deepEqual(said[1], said[0], `${where}: the same answers, try by try`);
+    t.deepEqual(
+      said[0].slice(5).map((x) => x.split(' ')[1]),
+      ['SIGN_IN_REFUSED', 'SIGN_IN_WAIT', 'SIGN_IN_WAIT', 'SIGN_IN_WAIT'],
+      `${where}: checked once more, then a wait`
+    );
+  }
+});
+
 test('414 U3.2a phone door: the trial address takes no password', async (t) => {
   const set = await call('POST', '/api/approvals/settings', {
     ...act,

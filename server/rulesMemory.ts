@@ -17,6 +17,8 @@ export const RULES_FILE = 'approval-rules.json';
 export const PASSKEYS_FILE = 'approval-passkeys.json';
 /** Issue 414: and for the users' sign-ins (agent-tools/signInsBeside.ts). */
 export const SIGN_INS_FILE = 'sign-ins.json';
+/** Its counts of tries by slot, written whole once a second at most. */
+export const SIGN_IN_SLOTS_FILE = 'sign-in-slots.json';
 /** Issue 361: and for the end of the ledger record (ledgerEndMemory.ts). */
 export const END_FILES = ['ledger-record.json', 'ledger-record-earlier.json'];
 
@@ -69,7 +71,7 @@ function besideFile(name: string): RulesMemory {
 export function keepRulesMemory(): void {
   setRulesMemory(besideFile(RULES_FILE));
   setPasskeysMemory(besideFile(PASSKEYS_FILE));
-  setSignInsMemory(besideFile(SIGN_INS_FILE));
+  setSignInsMemory(besideFile(SIGN_INS_FILE), besideFile(SIGN_IN_SLOTS_FILE));
 }
 
 /**
@@ -79,7 +81,10 @@ export function keepRulesMemory(): void {
  */
 export function setAsideKeptRules(id: string, dbPath: string): void {
   const notes: { file: string; aside: string }[] = [];
-  for (const kept of [RULES_FILE, PASSKEYS_FILE, SIGN_INS_FILE, ...END_FILES]) {
+  for (const kept of [
+    ...[RULES_FILE, PASSKEYS_FILE, SIGN_INS_FILE, SIGN_IN_SLOTS_FILE],
+    ...END_FILES,
+  ]) {
     const file = besideCompanyFile(id, kept);
     if (!file || !fs.existsSync(file)) continue;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');

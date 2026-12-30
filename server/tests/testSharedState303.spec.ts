@@ -18,7 +18,7 @@ const LISTED: [why: string, names: string[]][] = [
   [
     'its key has the company, or the path of its file',
     [
-      'agent-tools/signInsBeside.ts read',
+      'agent-tools/signInsBeside.ts read flushes',
       'agent-tools/whatif/snapshot.ts live',
       'agent-tools/writeQueue.ts queues having inLine since',
       'models/baseModels/Invoice/Invoice.ts postedDiscountingCache postedBasesCache postedWayCache postedLedgerWayCache discountPartsCache postedPointsRowCache postedLinesCache',
@@ -65,7 +65,7 @@ const LISTED: [why: string, names: string[]][] = [
       'agent-tools/ledgerEnd.ts memory',
       'agent-tools/passkeyMemory.ts memory',
       'agent-tools/print/pdfEngine.ts engine',
-      'agent-tools/signInsBeside.ts memory',
+      'agent-tools/signInsBeside.ts memory slotsMemory',
       'agent-tools/sources/store.ts links',
       'agent-tools/whatif/session.ts opener',
       'agent-tools/writeQueue.ts actBegins actEnds',

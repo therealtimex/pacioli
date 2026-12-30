@@ -79,7 +79,7 @@ const ACCOUNT = {
   name: 'Sample Owner',
   setAt: null,
   wrongTries: 0,
-  unknownNamesTried: 0,
+  unknownTries: 0,
   openApprovals: [],
   browsers: [],
   signedOut: [],

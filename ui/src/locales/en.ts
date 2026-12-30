@@ -469,10 +469,10 @@ export default language({
       'There was {count} wrong try with your name before the last sign-in or since. If it wasn’t you, change your password.',
     'ownerAccount.tries.other':
       'There were {count} wrong tries with your name before the last sign-in or since. If it wasn’t you, change your password.',
-    'ownerAccount.unknownNames.one':
-      'Somebody also tried {count} name that nobody has here.',
-    'ownerAccount.unknownNames.other':
-      'Somebody also tried {count} names that nobody has here.',
+    'ownerAccount.unknownTries.one':
+      'Other failed sign-in attempts in the last 24 hours using names nobody here has: {count}.',
+    'ownerAccount.unknownTries.other':
+      'Other failed sign-in attempts in the last 24 hours using names nobody here has: {count}.',
     'ownerAccount.stillPosts.one':
       '{count} approval that you made in another browser hasn’t posted yet, and it still posts. Look at it. If it wasn’t you, end that browser below first: then it lapses.',
     'ownerAccount.stillPosts.other':
