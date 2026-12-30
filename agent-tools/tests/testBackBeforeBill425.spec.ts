@@ -234,14 +234,21 @@ test('issue 425: goods go back while the bill is a draft', async (t) => {
   t.end();
 });
 
+/** What the file has for a bill's `submitted` when the gate is asked. */
+const storedAtGate = new Set<boolean>();
 /** Bills need their approval; the goods post without one. */
 const forBills: PostingGate = {
   ...approvalsPostingGate,
-  check: (request, fyo) =>
-    (request.schemaName === PI
-      ? approvalsPostingGate
-      : allowAllPostingGateForTests
-    ).check(request, fyo),
+  check: async (request, fyo) => {
+    if (request.schemaName !== PI)
+      return allowAllPostingGateForTests.check(request, fyo);
+    const [row] = (await fyo.db.getAllRaw(PI, {
+      fields: ['submitted'],
+      filters: { name: request.name },
+    })) as { submitted: unknown }[];
+    if (row && request.action === 'submit') storedAtGate.add(!!row.submitted);
+    return approvalsPostingGate.check(request, fyo);
+  },
 };
 
 /** Approve as the owner, and post as the agent. */
@@ -277,6 +284,8 @@ test('issue 425: goods go back after the bill was approved', async (t) => {
     const error = await post(its);
     t.equal(error?.code, 'APPROVAL_STALE', `${kind}: ${error?.message}`);
     t.notOk(await isPosted(its), 'and nothing posted');
+    // So the stop can go by a draft (goodsBackSince.ts).
+    t.deepEqual([...storedAtGate], [false], 'a draft when the gate is asked');
     t.equal(await c.needs(), was, 'nor does the file need another version');
     if (kind === 'tt133') {
       // It posts what was approved, but the file would need a newer version.
