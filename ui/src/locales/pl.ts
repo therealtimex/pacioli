@@ -327,6 +327,8 @@ export default language({
     'users.ask.passphrase.title': 'Nowe hasło tymczasowe: {name}?',
     'users.ask.passphrase.notThem':
       'Ponieważ to nie był(a) {name}: to, co zatwierdzono w tej przeglądarce i jeszcze nie zaksięgowano, wygasa. Przy zapomnianym haśle zostałoby.',
+    'users.ask.passphrase.notThemPasskeys':
+      'Ponieważ to nie był(a) {name}, wszystkie zatwierdzenia tej osoby, których jeszcze nie zaksięgowano, wygasną we wszystkich przeglądarkach. Gdy klucze dostępu są włączone, utworzenie nowego hasła tymczasowego po zapomnieniu poprzedniego ma ten sam skutek.',
     'users.ask.passphrase.what':
       'Obecne hasło ({name}) przestaje działać, a z nim każda zalogowana nim przeglądarka. Nowe hasło tymczasowe zobaczysz raz.',
     'users.ask.passphrase.keeps':
