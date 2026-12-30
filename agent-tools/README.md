@@ -70,6 +70,20 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   are refused so no float reaches the ledger. Results carry the core's full
   stored precision, trimmed, with at least two decimals (tax lines can carry
   sub-cent values, e.g. `"1119.9888"`).
+- **A text with groups of three isn't guessed** (issue 471). `"500.000"` is half
+  a million to a Vietnamese owner and 500 to a program. An amount, a price or a
+  quantity sent as such a text is refused in every currency, before anything is
+  saved; the refusal names both values and how to send each: `"500000"`, or
+  `"500"`; `"1234"`, or `"1.2340"` for 1.234. The key stays free. In a
+  field of our own answers the dot is always the decimal one: a price
+  `"909.091"` that you send back is `"909.0910"`. From a person or a paper, go by
+  how they write numbers: in đồng 500.000 is half a million, in dollars 3.459 a
+  gallon has decimals, and 12,500 đồng is nearly always twelve thousand five
+  hundred. Taken as they are: a quantity as a JSON number,
+  a percent, an exchange rate in the books' currency where that has decimals
+  (`"1.085"`), and an amount in books with three decimals (dinars). A rate in
+  đồng is asked about in all books. The files that you import (CSV) aren't
+  covered: say there which sign is the decimal one.
 - **Words for people may group figures; data fields never do.** Every
   amount field is a decimal string as typed (`"95000000.00"`); only PDFs
   and an answer's owner `sentence` (`{ en, vi, parts }`, issue 239) write a

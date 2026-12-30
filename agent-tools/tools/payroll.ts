@@ -163,6 +163,7 @@ const draftInput = s.object({
   vndRate: s.optional(
     s.string({
       max: 19,
+      isAmount: true,
       pattern: VND_RATE_PATTERN,
       description:
         'For books kept in another currency: VND for one unit of that currency on the entry’s date. Required with vndRateSource.',

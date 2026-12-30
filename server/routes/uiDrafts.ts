@@ -168,7 +168,9 @@ function draftRoute(kind: UiDraftKind) {
         who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
       );
       if (kind === 'payment') await onlyWhatTheFormShows(fyo, input);
-      const out = await invokeAgentTool(fyo, UI_DRAFT_TOOLS[kind], input);
+      const out = await invokeAgentTool(fyo, UI_DRAFT_TOOLS[kind], input, {
+        isRead: true,
+      });
       sendJson(ctx.res, 200, {
         success: true,
         kind,
@@ -271,7 +273,9 @@ function ownDraftRoute(
         sendJson(ctx.res, 200, { success: true, draftedBy, result: plan.answer, replayed: false });
         return;
       }
-      const out = await invokeAgentTool(fyo, tool, input);
+      const out = await invokeAgentTool(fyo, tool, input, {
+        isRead: true,
+      });
       sendJson(ctx.res, 200, {
         success: true,
         draftedBy,

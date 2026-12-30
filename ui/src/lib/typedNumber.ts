@@ -6,6 +6,8 @@
  * checks, adds up or sends goes through `typedNumber`, never the text itself.
  * No Vue, no DOM.
  */
+import { GROUPS_OF_THREE as GROUPS } from '../../../utils/groupsOfThree';
+
 export interface TypedIssue {
   key: string;
   params?: Record<string, string | number>;
@@ -31,7 +33,6 @@ export const priceReading = (marks: Marks = {}): Reading => ({
   marks,
 });
 
-const GROUPS = /^[1-9]\d{0,2}(?:([., ])\d{3})(?:\1\d{3})*$/;
 const DIGITS = /^\d+$/;
 
 /**

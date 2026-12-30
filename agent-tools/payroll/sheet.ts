@@ -19,7 +19,7 @@ import { createHash } from 'crypto';
 import { formatUnits, parseUnits, SCALE, Units, ZERO } from '../decimal';
 import { FieldIssue } from '../errors';
 import { ACCOUNT_CODE } from '../imports/accounts';
-import { Spec } from '../spec';
+import { Spec, TypedAmount } from '../spec';
 import { EMPLOYEE_CODE_HINT, EMPLOYEE_CODE_PATTERN } from './vnPayroll';
 import { parseCsv } from 'models/bank/csv';
 
@@ -236,6 +236,24 @@ export class PayrollSheetSpec implements Spec<string> {
       maxLength: MAX_SHEET_CHARS,
       description: this.description,
     };
+  }
+  /** Issue 471: by line and column, as the cell itself is never repeated. */
+  amounts(value: unknown, path: string, out: TypedAmount[]) {
+    if (typeof value !== 'string' || value.length > MAX_SHEET_CHARS) return;
+    const text = value.replace(/^\uFEFF/, '');
+    const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
+    const [header = [], ...rows] = parseCsv(text, delimiterOf(firstLine));
+    for (const [i, cells] of rows.entries())
+      for (const [k, cell] of cells.entries()) {
+        const name = (header[k] ?? '').trim();
+        if (name === CODE_COLUMN || name === EXPENSE_COLUMN) continue;
+        out.push({
+          path,
+          text: cell,
+          of: 'money',
+          isPrivate: `line ${i + 2}, ${name}`,
+        });
+      }
   }
 }
 

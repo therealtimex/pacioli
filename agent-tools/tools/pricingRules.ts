@@ -95,6 +95,7 @@ const ruleFields = {
     ),
     value: s.string({
       max: 30,
+      isAmount: (discount) => discount.kind !== 'percentage',
       description:
         'A decimal string: the rate or amount in company currency, or the percentage (0–100).',
     }),

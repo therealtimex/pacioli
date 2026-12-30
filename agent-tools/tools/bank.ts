@@ -1242,6 +1242,7 @@ const draftInput = s.object({
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       description:
         'type JournalEntry on a foreign-currency line only, and required there: company currency per unit of the line\'s currency, as printed on the bank advice (e.g. "25432"). Pacioli never picks a rate. The bank side posts the foreign amount at this rate (at the book rate when it takes from the balance, with the exchange difference); `account` gets foreign amount x rate, rounded. A line in VND on books kept in another currency takes vndRate instead.',
     })

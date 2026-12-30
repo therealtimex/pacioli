@@ -1036,7 +1036,7 @@ export const CONVENTIONS = {
   response:
     'Success: {"success":true,"tool","result","idempotency"?}. Failure: {"success":false,"tool","error","code","details"}; details.field / details.issues[] name the bad input path.',
   money:
-    'Money is a decimal string ("1250.00"), never a JSON number. Results carry the full stored precision with at least two decimals.',
+    'Money is a decimal string ("1250.00"), never a JSON number. Results carry the full stored precision with at least two decimals. A text with digits in groups of three after a dot, a comma or a space ("500.000") is refused, a quantity too: send plain digits ("500000"). A quantity as a JSON number can\'t be checked: 1.500 kg on a Vietnamese paper is 1500.',
   dates: 'Dates are YYYY-MM-DD calendar dates in the company books.',
   writes:
     'Every write tool requires idempotencyKey, agentId and reason. Same key + same input → original result, nothing new created (idempotency.replayed = true). Same key + different input → 409 IDEMPOTENCY_KEY_REUSED.',

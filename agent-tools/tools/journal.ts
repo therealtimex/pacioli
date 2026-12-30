@@ -177,6 +177,7 @@ export const journalDraftInput = s.object({
       ),
       exchangeRate: s.optional(
         s.money({
+          bookRate: true,
           description:
             'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate. Required when a line takes more than the account holds in posted entries. On a VND account of books kept in another currency this is still the rate to give (at most 6 decimals; vndRate isn\'t taken on a line yet); a line that adds to the balance can give the company amount as its debit or credit instead, which is exact.',
         })
@@ -756,6 +757,7 @@ const revaluationInput = s.object({
       }),
       rate: s.optional(
         s.money({
+          bookRate: true,
           positive: true,
           description:
             'Closing rate for both sides, company currency per unit, as given by the caller. Pacioli never picks a rate. Give rate, or receivable and payable. For VND on books kept in another currency, vndRate instead.',
@@ -764,6 +766,7 @@ const revaluationInput = s.object({
       ...vndRateInput('a balance'),
       receivable: s.optional(
         s.money({
+          bookRate: true,
           positive: true,
           description:
             "Closing rate for assets (receivables, foreign bank and cash accounts), only where the company's accounting rules use a different rate for each side. With payable, instead of rate. A Vietnamese company on TT133 or TT99 gives rate instead.",
@@ -771,6 +774,7 @@ const revaluationInput = s.object({
       ),
       payable: s.optional(
         s.money({
+          bookRate: true,
           positive: true,
           description:
             "Closing rate for liabilities (payables, foreign loans), only where the company's accounting rules use a different rate for each side. With receivable, instead of rate. A Vietnamese company on TT133 or TT99 gives rate instead.",

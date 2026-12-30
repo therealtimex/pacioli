@@ -11,6 +11,7 @@ import {
 import { AGENT_TOOLS, OWNER_ONLY_ACTIONS, RETIRED_TOOLS } from './registry';
 import { ensureRedactionKey, hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
+import { typedAmountIssues } from './typedAmounts';
 import { AgentTool, ToolContext } from './types';
 import { serialized } from './writeQueue';
 import { withWhatIfFyo } from './whatif/session';
@@ -59,10 +60,15 @@ export function runRead<T>(
   });
 }
 
+/**
+ * `isRead`: a page sends numbers that it has read, and asked about, itself
+ * (issue 471). What comes from an agent is checked here.
+ */
 export async function invokeAgentTool(
   fyo: Fyo,
   toolName: string,
-  rawInput: unknown
+  rawInput: unknown,
+  { isRead = false }: { isRead?: boolean } = {}
 ): Promise<InvokeResult> {
   const tool = AGENT_TOOLS[toolName];
   if (!tool && RETIRED_TOOLS[toolName]) {
@@ -85,7 +91,25 @@ export async function invokeAgentTool(
     });
   }
 
+  if (!isRead) await refuseGroups(fyo, tool, rawInput);
   return invokeKnownTool(fyo, tool, rawInput);
+}
+
+/**
+ * Issue 471: "500.000" as a text isn't guessed. Before the call is recorded, so
+ * the same key can be used with the right amount. A call that is done already
+ * (before this version) is answered again, never made a second time.
+ */
+async function refuseGroups(fyo: Fyo, tool: AgentTool, rawInput: unknown) {
+  const issues = typedAmountIssues(fyo, tool.input, rawInput);
+  if (!issues.length) return;
+  const key = (rawInput as { idempotencyKey?: unknown }).idempotencyKey;
+  if (tool.kind === 'write' && typeof key === 'string') {
+    // In the queue, so not in the middle of another call.
+    const done = await serialized(() => contextFor(fyo).store.get(key));
+    if (done?.status === 'completed') return;
+  }
+  throw validationError(issues);
 }
 
 /** Test seam: the R2 and R3 what-if tools are implemented but absent from the agent manifest. */

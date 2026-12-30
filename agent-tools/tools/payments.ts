@@ -143,6 +143,7 @@ const input = s.object({
   referenceId: s.optional(s.string({ max: 200, description: 'Bank/transfer reference.' })),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for an invoice in a foreign currency, and then required: the payment's rate, the company-currency amount of one unit of the invoice's currency (from the bank advice). amount is then in the invoice's currency. For an invoice in VND on books kept in another currency, vndRate instead. Pacioli never picks a rate.",

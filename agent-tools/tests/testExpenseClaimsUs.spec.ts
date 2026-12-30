@@ -185,7 +185,7 @@ test('US: no default accounts, the company names them', async (t) => {
   const cents = await refusal('create_draft_expense_claim', {
     ...claim,
     payableAccount: a.owed,
-    receipts: [{ ...claim.receipts[0], amount: '318.405' }],
+    receipts: [{ ...claim.receipts[0], amount: '318.4050' }],
   });
   t.deepEqual(fieldsOf(cents), ['receipts[0].amount'], 'below the cent');
   const vat = await refusal('create_draft_expense_claim', {

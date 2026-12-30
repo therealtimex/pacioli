@@ -84,6 +84,7 @@ const goodsLine = s.object({
     s.string({
       max: 20,
       pattern: /^\d{1,15}(\.\d{1,4})?$/,
+      isAmount: true,
       patternHint: 'must be an amount such as "1200.50"',
       description:
         "How much of that line's amount, in the bill's currency, before tax and before a discount, came with this declaration. Left out: the whole line.",

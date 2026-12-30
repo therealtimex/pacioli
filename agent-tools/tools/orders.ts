@@ -504,6 +504,7 @@ const orderFields = (side: 'sales' | 'purchase' | 'any') => ({
   items: s.array(lineSpec(side, true), { min: 1, max: 200 }),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's, and then required, as for an invoice: the company-currency amount of one unit of the order's currency. For information on the order; each invoice made from it takes its own. For an order in VND on books kept in another currency, vndRate instead.",
@@ -1229,6 +1230,7 @@ const asks = (a: Record<string, unknown>) =>
 const rateSpec = {
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. A rate other than 1 is refused on an order in the company's currency. For an order in VND on books kept in another currency, vndRate instead.",

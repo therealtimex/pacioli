@@ -45,6 +45,7 @@ import {
   invoiceAsDrafted,
 } from '../tools/invoices';
 import { createDraftJournalEntryTool } from '../tools/journal';
+import type { TypedAmount } from '../spec';
 import { ToolContext, WriteTool } from '../types';
 import { VAT_CUT_ENDED, recurringCutRefusal, vatCutNote } from '../vatCut';
 import { vatInCostNote } from '../vatInCost';
@@ -229,6 +230,20 @@ const stubCall = (key: string): CallHandle =>
     checkpoint: () => Promise.resolve(),
     clearCheckpoint: () => Promise.resolve(),
   } as unknown as CallHandle);
+
+/**
+ * Issue 471: the amounts of a template's body, whichever tool it is for (each
+ * leaves out what isn't its own), and of all bodies each once.
+ */
+export function bodyAmounts(value: unknown, path: string, out: TypedAmount[]) {
+  const seen = new Set<string>();
+  for (const tool of Object.values(TOOLS)) {
+    const its: TypedAmount[] = [];
+    tool.input.amounts?.(value, path, its);
+    for (const x of its) if (!seen.has(x.path)) out.push(x);
+    for (const x of its) seen.add(x.path);
+  }
+}
 
 /** Drafts the body on `date` through the type's draft tool (no transaction). */
 async function draftThroughTool(

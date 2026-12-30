@@ -303,6 +303,7 @@ const salesFields = {
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
@@ -447,6 +448,7 @@ const purchaseFields = {
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
@@ -2117,6 +2119,7 @@ const updateInput = s.object({
   ),
   exchangeRate: s.optional(
     s.money({
+      bookRate: true,
       positive: true,
       description:
         "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required (for one in VND on books kept in another currency: vndRate instead): the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",

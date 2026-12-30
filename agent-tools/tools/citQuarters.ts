@@ -128,6 +128,7 @@ const cit = s.object({
   annualEstimate: s.optional(
     s.string({
       max: 40,
+      isAmount: true,
       description:
         'The year’s estimated CIT, in đồng (0 or more): the 80% check is measured against it. Optional (agent r186): without it, or annualFinalised, the quarters are read and the 80% isn’t measured.',
     })
@@ -135,6 +136,7 @@ const cit = s.object({
   annualFinalised: s.optional(
     s.string({
       max: 40,
+      isAmount: true,
       description:
         'The year’s CIT as finalised (03/TNDN), once known: the 80% check uses it instead of the estimate.',
     })
@@ -142,6 +144,7 @@ const cit = s.object({
   priorYearInQ1: s.optional(
     s.string({
       max: 40,
+      isAmount: true,
       description:
         'r183: the part of Q1’s set-aside that is an earlier year’s tax (a finalisation shortfall booked in Q1), in đồng: left out of Q1 and the 80%, and settled before Q1.',
     })

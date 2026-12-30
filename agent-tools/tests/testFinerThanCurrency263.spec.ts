@@ -22,7 +22,7 @@ const opened: Fyo[] = [];
 for (const [country, currency, decimals, half, whole] of [
   ['Vietnam', 'VND', 0, '1000000.5', '1000000'],
   ['Japan', 'JPY', 0, '1000000.5', '1000000'],
-  ['United States', 'USD', 2, '100.125', '100.12'],
+  ['United States', 'USD', 2, '100.1250', '100.12'],
 ] as [string, string, number, string, string][]) {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   opened.push(fyo);
@@ -247,7 +247,7 @@ for (const [country, currency, decimals, half, whole] of [
           {
             schemaName: 'SalesInvoice',
             name: inv.name,
-            amount: decimals ? '10.125' : '1000.5',
+            amount: decimals ? '10.1250' : '1000.5',
           },
         ],
       }),
@@ -321,14 +321,14 @@ for (const [country, currency, decimals, half, whole] of [
     t.match(
       await refusal(
         'create_draft_settlement',
-        settle(decimals ? '10.125' : '1000.5')
+        settle(decimals ? '10.1250' : '1000.5')
       ),
       /AMOUNT_TOO_PRECISE/,
       'another finer amount against it is still refused'
     );
     const last = await tool(
       'create_draft_settlement',
-      settle(left.replace(/0+$/, ''))
+      settle(left.replace(/0+$/, '0'))
     );
     await post([{ schemaName: 'JournalEntry', name: last.name }]);
     t.equal(Number(await owed()), 0, 'exactly what it owes: settled to zero');

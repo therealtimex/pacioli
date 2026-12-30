@@ -304,6 +304,7 @@ const fromTransferInput = (what: 'receipt' | 'shipment') =>
     ),
     exchangeRate: s.optional(
       s.money({
+        bookRate: true,
         positive: true,
         description: `Only for a party whose currency is not the company's, and then required: the company-currency amount of one unit of the party's currency, as the Human has it (${
           what === 'receipt'

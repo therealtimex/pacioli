@@ -30,7 +30,7 @@ const opened: Fyo[] = [];
 for (const [country, currency, half, whole, writeoff, unit] of [
   ['Vietnam', 'VND', '1000000.5', '1000000', '1', '1.00'],
   ['Japan', 'JPY', '1000000.5', '1000000', '1', '1.00'],
-  ['United States', 'USD', '100.125', '100.12', '0.77', '0.01'],
+  ['United States', 'USD', '100.1250', '100.12', '0.77', '0.01'],
 ] as [string, string, string, string, string, string][]) {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   opened.push(fyo);
@@ -136,14 +136,15 @@ for (const [country, currency, half, whole, writeoff, unit] of [
     } as Any);
     await je.sync();
     await post([{ schemaName: 'JournalEntry', name: je.name! }]);
-    const amount = String(
+    // Four decimals: "200.235" as text is asked about (#471).
+    const amount = Number(
       (
         (await fyo.db.getAllRaw('SalesInvoice', {
           fields: ['outstandingAmount'],
           filters: { name: inv.name },
         })) as Any[]
       )[0].outstandingAmount
-    ).replace(/0+$/, '');
+    ).toFixed(4);
     const pay = await tool('create_draft_payment', {
       invoiceType: 'SalesInvoice',
       invoice: inv.name,

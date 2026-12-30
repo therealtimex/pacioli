@@ -80,6 +80,7 @@ const taxFactFields = {
   annualEstimate: s.optional(
     s.string({
       max: 30,
+      isAmount: true,
       description:
         "Vietnam: the year's CIT as estimated (đồng), for the CIT year in choices.citYear: the 80% line's target while the year runs, and the final remainder when get_cit_return can't give one.",
     })
@@ -87,6 +88,7 @@ const taxFactFields = {
   annualFinalised: s.optional(
     s.string({
       max: 30,
+      isAmount: true,
       description:
         "Vietnam: the year's CIT as finalised (đồng), for choices.citYear; wins over get_cit_return's E1 and annualEstimate for the 80% line.",
     })
@@ -114,6 +116,7 @@ const taxFactFields = {
         label: s.string({ min: 1, max: 140, description: 'What it is.' }),
         amount: s.string({
           max: 30,
+          isAmount: true,
           description: 'The amount owed, company currency.',
         }),
         dueDate: s.optional(s.date('The day it is due; none: undated.')),
@@ -174,13 +177,18 @@ const taxFactFields = {
       annualEstimate: s.optional(
         s.string({
           max: 30,
+          isAmount: true,
           description:
             "United States, a C corporation: the tax year's estimated income tax; a quarter is due on the 15th of the 4th, 6th, 9th and 12th months (Publication 542).",
         })
       ),
       balanceDue: s.optional(
         s.object({
-          amount: s.string({ max: 30, description: 'The amount.' }),
+          amount: s.string({
+            max: 30,
+            isAmount: true,
+            description: 'The amount.',
+          }),
           dueDate: s.date('The day it is due.'),
         })
       ),
@@ -205,7 +213,11 @@ const taxFactFields = {
         s.array(
           s.object({
             date: s.date('The instalment’s deduction date.'),
-            amount: s.string({ max: 30, description: 'The instalment.' }),
+            amount: s.string({
+              max: 30,
+              isAmount: true,
+              description: 'The instalment.',
+            }),
           }),
           { max: 12, description: 'Singapore: the GIRO instalment plan.' }
         )

@@ -313,6 +313,7 @@ const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 const amount = (what: string) =>
   s.optional(
     s.string({
+      isAmount: true,
       max: 40,
       description: `${what} As a decimal string in đồng, 0 or more.`,
     })

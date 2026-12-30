@@ -967,7 +967,7 @@ async function company(
     const invoice = await gift('2026-04-01');
     const before = [await count('Payment'), await contributions()];
     const w = issueOf(
-      await refused(() => receipt(invoice, { writeoff: '29.005' }))
+      await refused(() => receipt(invoice, { writeoff: '29.0050' }))
     );
     t.deepEqual([w.field, w.code], ['writeoff', 'WRITE_OFF_TOO_PRECISE']);
     t.equal(
@@ -979,7 +979,7 @@ async function company(
       ['29.00', '29.01']
     );
     const a = issueOf(
-      await refused(() => receipt(invoice, { amount: '999.995' }))
+      await refused(() => receipt(invoice, { amount: '999.9950' }))
     );
     t.deepEqual([a.field, a.code], ['amount', 'AMOUNT_TOO_PRECISE']);
     t.equal(

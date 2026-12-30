@@ -130,7 +130,7 @@ test('177.87 pays 177.87275 in full, and a cancel takes it back', async (t) => {
     const says = await refused(
       fyo,
       'create_draft_payment',
-      pays(invoice, '177.873')
+      pays(invoice, '177.8730')
     );
     t.ok(/Give it as 177\.87, which pays .* in full/.test(says), says);
 

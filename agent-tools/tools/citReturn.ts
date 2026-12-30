@@ -304,6 +304,7 @@ const citReturn = s.object({
   priorYearInQ1: s.optional(
     s.string({
       max: 40,
+      isAmount: true,
       description:
         'As get_cit_quarters: an earlier year’s tax booked in Q1, left out of G2.',
     })

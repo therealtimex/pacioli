@@ -73,7 +73,11 @@ export const discountInput = {
     s.money({ positive: true, description: DISCOUNT_HELP.amount })
   ),
   discountPercent: s.optional(
-    s.money({ positive: true, description: DISCOUNT_HELP.percent })
+    s.money({
+      positive: true,
+      percent: true,
+      description: DISCOUNT_HELP.percent,
+    })
   ),
   discountAfterTax: s.optional(s.boolean(DISCOUNT_HELP.afterTax)),
 };
