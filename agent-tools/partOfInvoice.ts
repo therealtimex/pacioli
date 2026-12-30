@@ -176,12 +176,33 @@ export async function partOfInvoiceField(
 export async function againstPaper(
   doc: Doc,
   paper: string | undefined,
-  kept: string
+  kept: string,
+  /** The draft's total before a change. */
+  was?: string
 ): Promise<{ invoiceStillMisses?: { amount: string; message: string } }> {
-  if (!paper) return {};
   const field = 'partOfInvoiceTotal';
   const parts = await withItsNumber(doc);
   if (parts.length < 2) return {};
+  if (!paper) {
+    const now = parts.find((p) => p.name === doc.name);
+    if (
+      was !== undefined &&
+      now &&
+      restOf(parts) &&
+      totalOf(now) > (parseUnits(was) ?? ZERO)
+    )
+      throw fieldError(
+        field,
+        `is required, as ${String(
+          doc.name
+        )} would become more and is one part of the invoice ${String(
+          doc.invoiceSeries
+        )} ${String(
+          doc.invoiceNumber
+        )}: the total to pay printed on it, VAT included. ${kept}`
+      );
+    return {};
+  }
   const currency = String(doc.currency);
   const other = parts.find((p) => p.currency !== currency);
   if (other)

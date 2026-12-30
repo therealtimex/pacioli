@@ -657,7 +657,7 @@ function onceWayOut(
       return `${loose.name} is this invoice's bill for what has no goods receipt already, and an invoice has one such bill. ${
         Number(loose.submitted)
           ? 'If something is missing on it, tell the Human, whose accountant decides how to put it right.'
-          : 'If something is missing on it, add it there with update_draft_invoice.'
+          : "If something is missing on it, add it there with update_draft_invoice and partOfInvoiceTotal, the invoice's own total with VAT."
       }`;
     return made
       ? `${name} was made from ${made}, so the invoice is entered: don't enter it again.`
@@ -2577,6 +2577,7 @@ export const updateDraftInvoice: WriteTool = {
       content.takesMark = {
         its: await customerExemption(fyo, content.party),
       };
+    const was = moneyToString(doc.grandTotal as Money);
     await applyContent(fyo, doc, content);
     if (fromOrder)
       for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
@@ -2618,7 +2619,8 @@ export const updateDraftInvoice: WriteTool = {
       misses = await againstPaper(
         stored,
         input.partOfInvoiceTotal,
-        'The draft is unchanged'
+        'The draft is unchanged',
+        was
       );
       return stored;
     });

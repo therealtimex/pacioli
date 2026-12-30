@@ -134,7 +134,7 @@ export default defineEntry({
       id: 'parts-vi',
       kind: 'other',
       label: 'The same in Vietnamese',
-      render: () => as({ ...SIGNED_IN, lang: 'vi' }, parts),
+      render: () => as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, parts),
     },
     {
       id: 'focus',

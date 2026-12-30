@@ -220,15 +220,18 @@ test('units that never came, and one rest an invoice', async (t) => {
     typed(c, 'Hàng', 2, 100000, paper(1100000))
   );
   t.match(third.message, /add it there with update_draft_invoice/);
-  const change = (quantity: number, total: number) =>
+  const change = (quantity: number, total?: number) =>
     c.write('update_draft_invoice', {
       schemaName: PI,
       name: b.name,
       party: 'NCC',
       date: DATE,
       items: [{ item: 'Hàng', quantity, rate: '100000', tax: 'VAT-10-IN' }],
-      partOfInvoiceTotal: String(total),
+      ...(total ? { partOfInvoiceTotal: String(total) } : {}),
     });
+  const silent = await refused(() => change(6));
+  t.equal(silent?.details?.field, 'partOfInvoiceTotal', 'more: with the total');
+  t.equal((await change(3)).invoiceStillMisses, undefined, 'less: without');
   const over = await refused(() => change(7, 1100000));
   t.match(over.message, /more than the 1100000.*draft is unchanged/);
   const six = await change(6, 1100000);
