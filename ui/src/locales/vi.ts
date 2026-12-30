@@ -1430,7 +1430,25 @@ export default language({
     'vatInCost.billed':
       '{item}: phiếu nhập kho {receipts} đã có hóa đơn, và còn số hàng hiện chưa thuộc hóa đơn nào. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Thuế GTGT của hóa đơn này không được cộng vào giá gốc của hàng: khi hóa đơn đã ghi sổ, hãy hỏi kế toán về số tiền nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
     'vatInCost.cameIn':
-      '{item}: {units} đã nhập theo {receipts}, và Pacioli chưa có hóa đơn cho số hàng đó. Hóa đơn này là cho số hàng đó phải không? Vậy đừng duyệt hóa đơn này và đừng nhập kho lần nữa: hãy bảo trợ lý bỏ hóa đơn này và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng. Hãy cho trợ lý biết nếu hóa đơn có giá khác phiếu nhập kho, hoặc có nhiều hàng hơn. Hàng về trong một lần giao khác chưa được ghi? Vậy hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
+      '{item}: {units} đã nhập theo {receipts}, và Pacioli chưa có hóa đơn cho số hàng đó.',
+    'vatInCost.sameAsked':
+      'Hóa đơn này là cho số hàng đó phải không? Vậy đừng duyệt hóa đơn này và đừng nhập kho lần nữa. Hãy từ chối yêu cầu trước, rồi bảo trợ lý bỏ hóa đơn này và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng.',
+    'vatInCost.sameBatch':
+      '{bill} là cho số hàng đó phải không? Vậy hãy từ chối cả lô và đừng nhập kho lần nữa. Sau đó hãy bảo trợ lý bỏ {bill} và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng, rồi xin duyệt lại các hóa đơn, chứng từ còn lại.',
+    'vatInCost.sameDraft':
+      'Hóa đơn này là cho số hàng đó phải không? Vậy đừng nhập kho lần nữa. Hãy bảo trợ lý bỏ bản nháp này và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng.',
+    'vatInCost.sameApproved':
+      'Hóa đơn này là cho số hàng đó phải không? Vậy hãy bảo trợ lý đừng ghi sổ hóa đơn này, và đừng nhập kho lần nữa. Hãy bảo trợ lý xin duyệt lại riêng hóa đơn này, rồi từ chối yêu cầu đó. Sau đó trợ lý có thể bỏ hóa đơn này và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng.',
+    'vatInCost.sameTell':
+      'Hãy cho trợ lý biết nếu hóa đơn có giá khác phiếu nhập kho, hoặc có nhiều hàng hơn.',
+    'vatInCost.otherDelivery':
+      'Hàng về trong một lần giao khác chưa được ghi? Vậy hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
+    'vatInCost.cameInAbove':
+      'Hàng đã nhập theo {receipts}, và Pacioli chưa có hóa đơn cho số hàng đó. Nếu {bill} là hóa đơn của lần giao đó, đừng duyệt.',
+    'vatInCost.cameInAboveBatch':
+      'Hàng đã nhập theo {receipts}, và Pacioli chưa có hóa đơn cho số hàng đó. Nếu {bill} là hóa đơn của lần giao đó, hãy từ chối cả lô.',
+    'vatInCost.cameInAboveMany':
+      'Có hàng đã nhập kho mà Pacioli chưa có hóa đơn. Các hóa đơn này có thể là cho số hàng đó (kèm phiếu nhập kho): {bills}. Nếu có hóa đơn nào đúng như vậy, hãy từ chối cả lô.',
     'vatInCost.noted':
       '{item}: hàng đã nhập kho theo {receipts}, và chứng từ trả lại hàng mua đã trừ {units} đơn vị khỏi hóa đơn của phiếu đó. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Nếu cùng giá với hóa đơn đầu tiên thì không cần làm gì thêm. Nếu khác giá, khoản chênh lệch nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý. Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
     'vatInCost.priceAgain':
@@ -12538,7 +12556,7 @@ export default language({
     'maybeTwice.titleBought':
       'Hàng này đã nhập kho rồi phải không?',
     'maybeTwice.againBought':
-      'Đây là cùng một lần giao, hoặc hàng đã nhập ở một lần trước? Vậy đừng duyệt: hàng sẽ bị nhập kho hai lần. Hãy yêu cầu agent bỏ bản nháp này và kiểm tra lại hóa đơn. Đây là lần giao khác, và còn một hóa đơn chưa về? Vậy hãy duyệt. Nếu chưa chắc, hãy đếm hàng trước.',
+      'Đây là cùng một lần giao, hoặc hàng đã nhập ở một lần trước? Vậy đừng duyệt: hàng sẽ bị nhập kho hai lần. Hãy từ chối yêu cầu trước, rồi yêu cầu agent bỏ bản nháp và kiểm tra lại hóa đơn. Đây là lần giao khác, và còn một hóa đơn chưa về? Vậy hãy duyệt. Nếu chưa chắc, hãy đếm hàng trước.',
     'maybeTwice.batchBought':
       'Với từng phiếu nhập kho dưới đây được lập từ hóa đơn: đây có phải là cùng một lần giao với phiếu nêu bên dưới, hoặc hàng đã nhập ở một lần trước không? Nếu phải, hãy từ chối cả lô và cho agent biết đó là bản nháp nào: hàng sẽ bị nhập kho hai lần. Agent có thể xin duyệt lại các bản nháp còn lại. Nếu tất cả đều là lần giao khác, và còn hóa đơn chưa về, thì lưu ý này không phải là lý do để từ chối lô. Nếu chưa chắc, hãy đếm hàng trước.',
     'maybeTwice.draftPurchaseReceipt':

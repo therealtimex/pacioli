@@ -13,6 +13,7 @@
  */
 import { computed, ref } from 'vue';
 import { focusAfter } from '../lib/focusHeading';
+import { cameInWays } from '../lib/cameIn';
 import { amt } from '../lib/format';
 import { sumUnits, unitsToString } from '../lib/money';
 import { t } from '../lib/session';
@@ -114,12 +115,13 @@ function leftText(l: Left): string {
     words
   );
 }
-const said = (n: Named) => [
+/** Issue 460: goods that came in already are said last, with the two ways. */
+const rest = (n: Named) => [
   // Issue 351: said first, as nothing else tells the owner to declare it.
   ...(n.selfOwed
     ? [t('vatInCost.selfOwed', { vat: amt(n.selfOwed, props.currency) })]
     : []),
-  ...n.left.map(leftText),
+  ...n.left.filter((l) => l.kind !== 'cameIn').map(leftText),
   ...(n.earlierYear
     ? [
         t('vatInCost.earlierYear', {
@@ -128,6 +130,19 @@ const said = (n: Named) => [
       ]
     : []),
 ];
+const cameIn = (n: Named) => [
+  ...n.left.filter((l) => l.kind === 'cameIn').map(leftText),
+  ...cameInWays(n, props.context, props.status, t),
+];
+const said = (n: Named) => [...rest(n), ...cameIn(n)];
+/** In a batch's list: what there was in a sentence, those a paragraph each. */
+const inList = (n: Named) => {
+  const [first = '', ...more] = [
+    ...(rest(n).length ? [rest(n).join(' ')] : []),
+    ...cameIn(n),
+  ];
+  return [`${n.name ?? ''}. ${first}`, ...more];
+};
 /** The bills with something to do; the rest are right as they are. */
 const open = computed(() => props.notes.filter((n) => said(n).length));
 /** Only what is put right before it posts. */
@@ -172,9 +187,13 @@ async function showAll() {
 <template>
   <Notice
     :level="open.length && context !== 'posted' ? 'attention' : 'note'"
-    :title="t('vatInCost.title')"
     data-test="vat-in-cost"
   >
+    <template #title
+      ><span tabindex="-1" data-test="vat-in-cost-heading">{{
+        t('vatInCost.title')
+      }}</span></template
+    >
     <p
       v-for="r in reasons"
       :key="r.key"
@@ -195,13 +214,19 @@ async function showAll() {
         tabindex="-1"
         class="break-words"
       >
-        <LinkedText
-          :text="`${n.name}. ${said(n).join(' ')}`"
-          :documents="[
-            { schemaName: n.schemaName ?? '', name: n.name ?? '' },
-            ...documents(n),
-          ]"
-        />
+        <span
+          v-for="(line, i) in inList(n)"
+          :key="i"
+          :class="['block', { 'mt-2': i > 0 }]"
+        >
+          <LinkedText
+            :text="line"
+            :documents="[
+              { schemaName: n.schemaName ?? '', name: n.name ?? '' },
+              ...documents(n),
+            ]"
+          />
+        </span>
       </li>
     </ul>
     <template v-else>

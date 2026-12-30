@@ -10,11 +10,12 @@ import type { Doc } from 'fyo/model/doc';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
-import { closeAll } from './vatCompany287';
+import { closeAll, TOKEN as THEIRS } from './vatCompany287';
 import { goods as companyWithGoods } from './vatGoods287';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -389,6 +390,89 @@ test('a household: the bill no longer says to receive what came in', async (t) =
   t.deepEqual(note, [['cameIn', [r.name], 4]], 'another quantity');
   const b = await g.item(90000);
   t.deepEqual((await billNote(g, b, 6)).note, [['notReceived', [], undefined]]);
+  t.end();
+});
+test('a household: the bill is approved already: the owner’s way out', async (t) => {
+  for (const inBatch of [false, true]) {
+    // The gate, but not for the goods that came in before.
+    let isOn = false;
+    const g: Any = await companyWithGoods('FIFO', 'household', {
+      ...approvalsPostingGate,
+      check: (r: Any, f: Any) =>
+        isOn
+          ? approvalsPostingGate.check(r, f)
+          : Promise.resolve({ allow: true, ref: 'setup' }),
+    } as Any);
+    const decide = async (id: string, decision: string) =>
+      (id.startsWith('APB') ? decideBatch : decideApproval)(
+        g.fyo,
+        id,
+        {
+          decision,
+          approverId: 'Chủ',
+          approverKind: 'human',
+          reason: 'ok',
+        } as Any,
+        THEIRS
+      );
+    const item = await g.item(90000);
+    const number = { invoiceSeries: '1C26TAA', invoiceNumber: '460' };
+    const came = await g.receive(
+      [{ item, quantity: 4, rate: 90000 }],
+      '2026-11-02'
+    );
+    isOn = true;
+    const bill = async (more: Any) =>
+      (
+        await g.write('create_draft_purchase_invoice', {
+          party: 'NCC',
+          date: '2026-11-04',
+          items: [{ item, quantity: 4, rate: '90000', tax: 'VAT-10-IN' }],
+          ...more,
+        })
+      ).name as string;
+    const one = { schemaName: PI, name: await bill(number) };
+    const asked = inBatch
+      ? await g.write('request_batch_approval', {
+          documents: [one, { schemaName: PI, name: await bill({}) }],
+        })
+      : await g.write('request_approval', one);
+    await decide((asked.batch ?? asked.approval).id, 'approve');
+    const refused = async (tool: string, input: Any) => {
+      try {
+        await g.write(tool, input);
+        return null;
+      } catch (e) {
+        return `${(e as Any).code as string} ${(e as Error).message}`;
+      }
+    };
+    const right = {
+      receipt: came.name,
+      lineTaxes: [{ line: 1, tax: 'VAT-10-IN' }],
+      date: '2026-11-04',
+      ...number,
+    };
+    t.match(
+      (await refused('discard_draft', one)) ?? '',
+      inBatch
+        ? /ask for this draft alone \(request_approval/
+        : /ask for this draft alone in a batch \(request_batch_approval/,
+      `${inBatch ? 'in a batch' : 'alone'}: approved, it can't go`
+    );
+    t.match(
+      (await refused('draft_invoice_from_receipt', right)) ?? '',
+      new RegExp(`already hold ${one.name}`),
+      'and its number is taken'
+    );
+    // As the refusal says: asked for the same way, the approved one comes back.
+    const again = inBatch
+      ? await g.write('request_approval', one)
+      : await g.write('request_batch_approval', { documents: [one] });
+    await decide((again.batch ?? again.approval).id, 'reject');
+    t.equal(await refused('discard_draft', one), null, 'then it can go');
+    const made = await g.write('draft_invoice_from_receipt', right);
+    t.deepEqual(made.vatInCost.left, [], 'and the VAT is in the goods');
+  }
   t.end();
 });
 test('a household: 4 came, the bill is for 10: to the end by the advice', async (t) => {

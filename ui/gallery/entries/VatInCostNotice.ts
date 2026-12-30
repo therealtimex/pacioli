@@ -43,6 +43,9 @@ const show =
         status,
       })
     );
+const CAME_IN: Partial<VatInCost> = {
+  left: [left({ item: 'Oolong', kind: 'cameIn', amount: null, units: 4 })],
+};
 /** Every kind of thing that needs someone. */
 const EVERY: Partial<VatInCost> = {
   left: [
@@ -152,6 +155,33 @@ export default defineEntry({
       kind: 'long',
       label: 'Everything it can say, Polish',
       render: show([EVERY], 'approval', 'pl'),
+    },
+    {
+      id: 'came-in',
+      kind: 'other',
+      label: 'Its goods may have come in already (issue 460)',
+      render: show([CAME_IN]),
+    },
+    {
+      id: 'came-in-draft',
+      kind: 'other',
+      label: 'The same on the draft’s own page',
+      render: show([CAME_IN], 'draft', undefined, 'none'),
+    },
+    {
+      id: 'came-in-vi',
+      kind: 'long',
+      label: 'The same, Vietnamese',
+      render: show([CAME_IN], 'approval', 'vi'),
+    },
+    {
+      id: 'came-in-batch',
+      kind: 'other',
+      label: 'The same in a batch, one with another price too',
+      render: show(
+        [{}, CAME_IN, { left: [left(), ...CAME_IN.left!] }],
+        'batch'
+      ),
     },
     {
       id: 'approved',

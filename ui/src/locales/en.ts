@@ -1501,7 +1501,25 @@ export default language({
     'vatInCost.billed':
       '{item}: receipt {receipts} has a bill already, and units that no bill is for now. If this bill is for those, don’t receive the goods again. Its VAT isn’t added to them: once it is posted, ask your accountant about what stays on goods received not yet invoiced (3389). If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
     'vatInCost.cameIn':
-      '{item}: {units} came in with {receipts}, and Pacioli has no bill for them. Is this bill for those? Then don’t approve it, and don’t receive the goods again: ask your agent to discard it and to make the bill from that receipt, which adds the VAT to the goods. Tell your agent if the bill has another price than the receipt, or more goods. Did the goods come in another delivery that isn’t recorded yet? Then ask your agent to make the receipt from this bill once it is posted.',
+      '{item}: {units} came in with {receipts}, and Pacioli has no bill for them.',
+    'vatInCost.sameAsked':
+      'Is this bill for those? Then don’t approve it, and don’t receive the goods again. Reject the request first, then ask your agent to discard this bill and make it from that receipt: that adds the VAT to the goods.',
+    'vatInCost.sameBatch':
+      'Is {bill} for those? Then reject the batch, and don’t receive the goods again. Then ask your agent to discard {bill} and make it from that receipt, which adds the VAT to the goods, and to ask again for the others.',
+    'vatInCost.sameDraft':
+      'Is this bill for those? Then don’t receive the goods again. Ask your agent to discard this draft and make the bill from that receipt: that adds the VAT to the goods.',
+    'vatInCost.sameApproved':
+      'Is this bill for those? Then ask your agent not to post it, and don’t receive the goods again. Have your agent ask for this bill once more, on its own, and reject that request. Then your agent can discard the bill and make it from that receipt: that adds the VAT to the goods.',
+    'vatInCost.sameTell':
+      'Tell your agent if the bill has another price than the receipt, or more goods.',
+    'vatInCost.otherDelivery':
+      'Did the goods come in another delivery that isn’t recorded yet? Then ask your agent to make the receipt from this bill once it is posted.',
+    'vatInCost.cameInAbove':
+      'Goods came in with {receipts}, and Pacioli has no bill for them. If {bill} is the bill for that delivery, don’t approve it.',
+    'vatInCost.cameInAboveBatch':
+      'Goods came in with {receipts}, and Pacioli has no bill for them. If {bill} is the bill for that delivery, reject the batch.',
+    'vatInCost.cameInAboveMany':
+      'Goods came in that Pacioli has no bill for. These bills may be for them (each with its receipt): {bills}. If one of them is, reject the batch.',
     'vatInCost.noted':
       '{item}: the goods came in with {receipts}, and a debit note took {units} of them off their bill. If this bill is for those, don’t receive the goods again. At the first bill’s price nothing else is needed. At another price, the difference stays on goods received not yet invoiced (3389): ask your accountant where it goes. If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
     'vatInCost.priceAgain':
@@ -12791,7 +12809,7 @@ export default language({
     'maybeTwice.titleBought':
       'Did these goods come in already?',
     'maybeTwice.againBought':
-      'Is it the same delivery, or did these goods come in with an earlier one? Then don’t approve: they would be in stock twice. Have your agent discard this draft and check the bill. Is it another delivery, and a bill is still to come? Then approve. If you aren’t sure, count the goods first.',
+      'Is it the same delivery, or did these goods come in with an earlier one? Then don’t approve: they would be in stock twice. Reject the request first, then have your agent discard the draft and check the bill. Is it another delivery, and a bill is still to come? Then approve. If you aren’t sure, count the goods first.',
     'maybeTwice.batchBought':
       'For each goods receipt below that is made from a bill: is it the same delivery as one named under it, or did its goods come in with an earlier one? Then reject the batch and tell your agent which draft it is: the goods would be in stock twice. It can ask again for the others. If each is another delivery, and a bill is still to come, this note is no reason to reject the batch. If you aren’t sure, count the goods first.',
     'maybeTwice.draftPurchaseReceipt':

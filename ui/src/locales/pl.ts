@@ -1673,7 +1673,25 @@ export default language({
     'vatInCost.billed':
       '{item}: przyjęcie {receipts} ma już fakturę oraz jednostki, których teraz nie obejmuje żadna faktura. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Jej VAT nie jest dodawany do kosztu towaru: po zaksięgowaniu zapytaj księgowego o kwotę, która zostaje na towarach otrzymanych, a niezafakturowanych (3389). Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
     'vatInCost.cameIn':
-      '{item}: {units} przyjęto z {receipts}, a Pacioli nie ma na nie faktury zakupu. Czy ta faktura dotyczy tego towaru? Wtedy jej nie zatwierdzaj i nie przyjmuj towaru ponownie: poproś agenta, żeby ją odrzucił i utworzył fakturę z tego przyjęcia, co doliczy VAT do towaru. Powiedz agentowi, jeśli na fakturze jest inna cena niż na przyjęciu albo więcej towaru. Czy towar przyszedł w innej dostawie, której jeszcze nie zapisano? Wtedy poproś agenta o utworzenie przyjęcia z tej faktury po jej zaksięgowaniu.',
+      '{item}: {units} przyjęto z {receipts}, a Pacioli nie ma na nie faktury zakupu.',
+    'vatInCost.sameAsked':
+      'Czy ta faktura dotyczy tego towaru? Wtedy jej nie zatwierdzaj i nie przyjmuj towaru ponownie. Najpierw odrzuć wniosek, a potem poproś agenta, żeby usunął ten szkic i utworzył fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameBatch':
+      'Czy {bill} dotyczy tego towaru? Wtedy odrzuć pakiet i nie przyjmuj towaru ponownie. Potem poproś agenta, żeby usunął szkic {bill}, utworzył fakturę z tego przyjęcia, co doliczy VAT do towaru, i ponownie poprosił o zatwierdzenie pozostałych.',
+    'vatInCost.sameDraft':
+      'Czy ta faktura dotyczy tego towaru? Wtedy nie przyjmuj towaru ponownie. Poproś agenta, żeby usunął ten szkic i utworzył fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameApproved':
+      'Czy ta faktura dotyczy tego towaru? Wtedy poproś agenta, żeby jej nie księgował, i nie przyjmuj towaru ponownie. Niech agent jeszcze raz poprosi o zatwierdzenie samej tej faktury, a ty odrzuć ten wniosek. Potem agent może usunąć ten szkic i utworzyć fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameTell':
+      'Powiedz agentowi, jeśli na fakturze jest inna cena niż na przyjęciu albo więcej towaru.',
+    'vatInCost.otherDelivery':
+      'Czy towar przyszedł w innej dostawie, której jeszcze nie zapisano? Wtedy poproś agenta o utworzenie przyjęcia z tej faktury po jej zaksięgowaniu.',
+    'vatInCost.cameInAbove':
+      'Towar przyjęto z {receipts}, a Pacioli nie ma na niego faktury zakupu. Jeśli {bill} to faktura za tę dostawę, nie zatwierdzaj jej.',
+    'vatInCost.cameInAboveBatch':
+      'Towar przyjęto z {receipts}, a Pacioli nie ma na niego faktury zakupu. Jeśli {bill} to faktura za tę dostawę, odrzuć pakiet.',
+    'vatInCost.cameInAboveMany':
+      'Przyjęto towar, na który Pacioli nie ma faktury zakupu. Te faktury mogą go dotyczyć (każda ze swoim przyjęciem): {bills}. Jeśli któraś go dotyczy, odrzuć pakiet.',
     'vatInCost.noted':
       '{item}: towar przyjęto dokumentem {receipts}, a faktura korygująca zakupu odjęła od jego faktury tyle jednostek: {units}. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Przy cenie z pierwszej faktury nic więcej nie trzeba robić. Przy innej cenie różnica zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ją ująć. Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
     'vatInCost.priceAgain':
@@ -13411,7 +13429,7 @@ export default language({
     'maybeTwice.titleBought':
       'Czy ten towar został już przyjęty?',
     'maybeTwice.againBought':
-      'Czy to ta sama dostawa albo towar przyjęto już wcześniej? Wtedy nie zatwierdzaj: byłby w magazynie dwa razy. Poproś agenta, żeby odrzucił ten szkic i sprawdził fakturę. Czy to inna dostawa, a jedna faktura jeszcze nie przyszła? Wtedy zatwierdź. Jeśli nie masz pewności, najpierw policz towar.',
+      'Czy to ta sama dostawa albo towar przyjęto już wcześniej? Wtedy nie zatwierdzaj: byłby w magazynie dwa razy. Najpierw odrzuć wniosek, a potem poproś agenta, żeby usunął ten szkic i sprawdził fakturę. Czy to inna dostawa, a jedna faktura jeszcze nie przyszła? Wtedy zatwierdź. Jeśli nie masz pewności, najpierw policz towar.',
     'maybeTwice.batchBought':
       'Dla każdego przyjęcia poniżej utworzonego z faktury: czy to ta sama dostawa co wymieniona pod nim albo towar przyjęto już wcześniej? Wtedy odrzuć pakiet i powiedz agentowi, o który szkic chodzi: towar byłby w magazynie dwa razy. O pozostałe może poprosić ponownie. Jeśli każde to inna dostawa, a faktura jeszcze nie przyszła, ta uwaga nie jest powodem do odrzucenia pakietu. Jeśli nie masz pewności, najpierw policz towar.',
     'maybeTwice.draftPurchaseReceipt':
