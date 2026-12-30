@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import KeepsCostNote from '../../src/components/KeepsCostNote.vue';
 import type { KeepsCostRow } from '../../src/lib/view';
+import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
@@ -23,6 +24,21 @@ const note = (
     currency: 'USD',
     ...props,
   });
+const MISTAKE = { schemaName: 'Shipment', name: 'SHPM-1001' };
+const wentOut = (
+  name: string,
+  went: KeepsCostRow['went'],
+  cost: string,
+  costWithout?: string,
+  off?: string
+): Partial<KeepsCostRow> => ({
+  schemaName: name.startsWith('SMOV') ? 'StockMovement' : 'Shipment',
+  name,
+  why: 'GOODS_WENT_OUT',
+  went,
+  cost,
+  ...(off ? { costWithout, off } : {}),
+});
 const till = (i: number): Partial<KeepsCostRow> => ({
   name: `SHPM-${1010 + i}`,
   cost: '40.00',
@@ -75,11 +91,78 @@ export default defineEntry({
       kind: 'other',
       label: 'The cancelled document took goods out',
       render: () =>
-        note([{ cost: '700.00', why: 'GOODS_WENT_OUT' }], {
-          schemaName: 'Shipment',
-          name: 'SHPM-1001',
+        note([wentOut('SHPM-1002', 'SOLD', '700.00', '820.00', '-120.00')], {
+          ...MISTAKE,
+          off: { sold: '-120.00' },
         }),
     },
+    {
+      id: 'went-out-each',
+      kind: 'other',
+      label: 'The same: each kind of document, an amount that isn’t known',
+      render: () =>
+        note(
+          [
+            wentOut('SHPM-1002', 'SOLD', '700.00', '640.00', '60.00'),
+            wentOut('SHPM-1003', 'SOLD', '700.00', '700.00', '0.00'),
+            wentOut('SMOV-1001', 'USED', '70.00', '64.00', '6.00'),
+            wentOut('SMOV-1002', 'MOVED', '70.00', '64.00', '6.00'),
+            wentOut('SMOV-1003', 'MADE', '70.00', '64.00', '6.00'),
+          ],
+          MISTAKE
+        ),
+    },
+    {
+      id: 'went-out-unknown',
+      kind: 'other',
+      label: 'The same: Pacioli can’t say the amount, a year that is over',
+      render: () =>
+        note([wentOut('SHPM-1002', 'SOLD', '700.00')], {
+          ...MISTAKE,
+          off: { earlier: [{ year: '2025' }] },
+        }),
+    },
+    {
+      id: 'went-out-earlier',
+      kind: 'other',
+      label: 'The same: sales and goods used, some of a year that is over',
+      render: () =>
+        note(
+          [
+            wentOut('SHPM-1002', 'SOLD', '700.00', '820.00', '-120.00'),
+            wentOut('SMOV-1001', 'USED', '70.00', '82.00', '-12.00'),
+          ],
+          {
+            ...MISTAKE,
+            off: {
+              sold: '-120.00',
+              used: '-12.00',
+              earlier: [{ year: '2025', sold: '-120.00', used: '-12.00' }],
+            },
+          }
+        ),
+    },
+    ...(['vi', 'pl'] as const).map((lang) => ({
+      id: `went-out-${lang}`,
+      kind: 'other' as const,
+      label: `The same, some of a year that is over, ${lang}`,
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang }, () =>
+          note(
+            [
+              wentOut('SHPM-1002', 'SOLD', '700.00', '820.00', '-120.00'),
+              wentOut('SHPM-1003', 'SOLD', '700.00', '640.00', '60.00'),
+            ],
+            {
+              ...MISTAKE,
+              off: {
+                sold: '-60.00',
+                earlier: [{ year: '2025', sold: '-120.00' }],
+              },
+            }
+          )
+        ),
+    })),
     {
       id: 'many',
       kind: 'other',

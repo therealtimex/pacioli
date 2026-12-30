@@ -1369,6 +1369,8 @@ export interface ApprovalView extends RulesView {
   keepsCost?: KeepsCostRow[];
   /** How many there are, when `keepsCost` is only the first 100. */
   keepsCostCount?: number;
+  /** What the costs of all of them are off by. */
+  keepsCostOff?: CostsOff;
   keepsCostNote?: string;
   /** Issue 335: a cancelled bill's discount before tax. Display only. */
   discountGoes?: DiscountGoesView;
@@ -2885,6 +2887,8 @@ export interface BatchItemView extends DocumentFacts {
   keepsCost?: KeepsCostRow[];
   /** How many there are, when `keepsCost` is only the first 100. */
   keepsCostCount?: number;
+  /** What the costs of all of them are off by. */
+  keepsCostOff?: CostsOff;
   keepsCostNote?: string;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
@@ -3284,6 +3288,25 @@ export interface KeepsCostRow extends LaterDocumentRow {
   lockDate?: string;
   invoices?: string[];
   by?: string;
+  /**
+   * `GOODS_WENT_OUT`: where the goods went, what it would have cost without
+   * the cancelled document, and `cost` less that (below 0: it cost too
+   * little). Without the amounts Pacioli can't say them.
+   */
+  went?: 'SOLD' | 'USED' | 'MOVED' | 'MADE' | 'SENT_BACK';
+  costWithout?: string;
+  off?: string;
+}
+
+/**
+ * What a cancel leaves the cost of goods sold and of goods used off by (below
+ * 0: too low), when every one is known; and what of it is in years that are
+ * over, without amounts when they aren't known.
+ */
+export interface CostsOff {
+  sold?: string;
+  used?: string;
+  earlier?: { year: string; sold?: string; used?: string }[];
 }
 
 /** Issue 326: one bill of `beforeItsBill` (beforeItsBill.ts). */

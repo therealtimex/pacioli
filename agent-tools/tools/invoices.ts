@@ -2853,7 +2853,7 @@ export const cancelDocument: WriteTool = {
 
     const result = {
       ...(await submitResult(fyo, cancelled, approvalId, outstandingBefore)),
-      ...saidKeepsCost(cancelled, keeps, true),
+      ...(await saidKeepsCost(cancelled, keeps, true)),
     };
     return {
       result: program ? { ...result, loyaltyProgram: await cancelledProgramWords(fyo, program) } : result,

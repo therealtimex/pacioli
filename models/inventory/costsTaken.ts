@@ -59,7 +59,7 @@ import {
   hasDiscountBeforeTax,
   withDiscountBeforeTax,
 } from './billDiscount';
-import { isNothing, isShort, SHORT } from './quantities';
+import { isNothing, isShort, quantityText, SHORT } from './quantities';
 import type { DocumentRef } from './standsFirst';
 import { StandsFirstError } from './standsFirst';
 import {
@@ -87,7 +87,7 @@ import { enteredAt, postedBefore } from './stockOrder';
 import { returnsWithPartOf } from './returnedGoods';
 import type { StockTransfer } from './StockTransfer';
 import type { Transfer } from './Transfer';
-import { ValuationMethod } from './types';
+import { MovementTypeEnum, ValuationMethod } from './types';
 import {
   cancelWorthBelow,
   keyOf,
@@ -126,7 +126,26 @@ export type KeepsWhy =
       because: string;
     }
   /** The cancelled document took goods out: nothing has to be done again. */
-  | { why: 'GOODS_WENT_OUT' };
+  | ({ why: 'GOODS_WENT_OUT' } & CostWithout);
+
+/** What a later cost would have been without the cancelled document. */
+export interface CostWithout {
+  /**
+   * `cost` without it: `cost` itself where the difference is less than the
+   * smallest amount for each unit, as rounding does as much. Null: that can't
+   * be told from the stock ledger.
+   */
+  right: Money | null;
+  /** Where its goods went; moved or made into others, they are in stock. */
+  went: 'SOLD' | 'USED' | 'MOVED' | 'MADE' | 'SENT_BACK';
+  /**
+   * What all of them are off by is what the books are off by: every one is
+   * known, and no goods came back or went on with such a cost. One that isn't
+   * named is then right to the smallest amount: only new goods and other
+   * outflows followed, which the replay costs as they were costed.
+   */
+  isWhole: boolean;
+}
 
 export type KeepsCost = LaterDocument & KeepsWhy;
 
@@ -141,6 +160,7 @@ export interface CancelCosts {
 const isBill = (doc: Doc) => doc.schemaName === ModelNameEnum.PurchaseInvoice;
 
 type Used = LaterDocument & { id: string };
+type UsedWithout = Used & CostWithout;
 
 interface Walked {
   /** In the order of the stock ledger; `through`: ids, `doc`'s among them. */
@@ -263,12 +283,12 @@ export async function costsOfCancel(
     if (!why.has(u.id) && behind(u).every((p) => why.has(p)))
       why.set(u.id, { why: 'CAME_THROUGH', ...by(behind(u)) });
 
-  const said = ({ id, ...u }: Used): LaterDocument => ({
+  const said = <T extends Used>({ id, ...u }: T) => ({
     ...u,
     through: u.through.filter((p) => p !== asked && p !== id).map(label),
   });
   const known = new Set(used.map((u) => u.id));
-  const without = of.counted
+  const without: UsedWithout[] = of.counted
     ? []
     : await outflowsWithout(fyo, asked, itemsWith(-1), of.without, of.known);
   const out = without.filter((u) => !known.has(u.id));
@@ -1503,10 +1523,80 @@ function costOf(
 }
 
 /**
+ * Whether `own`, a row of a goods return to a supplier, was posted before a
+ * bill or a debit note for the goods receipt it returns.
+ */
+async function billedSince(
+  fyo: Fyo,
+  own?: Record<string, unknown>
+): Promise<boolean> {
+  if (own?.referenceType !== ModelNameEnum.PurchaseReceipt) return false;
+  const receipt = await fyo.getValue(
+    ModelNameEnum.PurchaseReceipt,
+    String(own.referenceName),
+    'returnAgainst'
+  );
+  if (!receipt) return false;
+  const bills = (await fyo.db.getAllRaw(ModelNameEnum.PurchaseInvoice, {
+    fields: ['name'],
+    filters: {
+      backReference: receipt as string,
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string }[];
+  if (!bills.length) return false;
+  const posted = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['created'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseInvoice,
+      referenceName: ['in', bills.map((b) => b.name)],
+    },
+  });
+  return posted.some((p) => !postedBefore(p, own));
+}
+
+/** The kind of each stock movement among `rows`, by `sourceOf`. */
+async function movementTypes(
+  fyo: Fyo,
+  rows: Record<string, unknown>[]
+): Promise<Map<string, string>> {
+  const schemaName = ModelNameEnum.StockMovement;
+  const names = new Set(
+    rows
+      .filter((r) => r.referenceType === schemaName)
+      .map((r) => String(r.referenceName))
+  );
+  if (!names.size) return new Map();
+  const found = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'movementType'],
+    filters: { name: ['in', [...names]] },
+  })) as { name: string; movementType: string }[];
+  return new Map(
+    found.map((m) => [sourceOf(schemaName, m.name), m.movementType])
+  );
+}
+
+const wentTo = (schemaName: string, movement?: string): CostWithout['went'] => {
+  if (schemaName === ModelNameEnum.Shipment) return 'SOLD';
+  if (schemaName === ModelNameEnum.PurchaseReceipt) return 'SENT_BACK';
+  if (movement === MovementTypeEnum.MaterialIssue) return 'USED';
+  return movement === MovementTypeEnum.Manufacture ? 'MADE' : 'MOVED';
+};
+
+/**
  * The later outflows of `items` that would have cost something else if
  * `asked` hadn't taken goods out there, or changed their value as a bill
  * does: the ledger replayed with it and without it, each outflow costed
  * again in both. Not one posted before it.
+ *
+ * What came in or back is replayed at the value it has. Without `asked` that
+ * can be another one: a customer's return comes back at its sale's cost, a
+ * transfer brings its own, a goods return or a bill puts right what was sold.
+ * So from there on no amount is told at that place (`unsure`), nor where the
+ * replay doesn't give the cost the ledger has. Nor after a goods return whose
+ * goods were billed since: the VAT or the discount of what went back isn't in
+ * the ledger of the stock at all, and would be.
  */
 async function outflowsWithout(
   fyo: Fyo,
@@ -1514,7 +1604,7 @@ async function outflowsWithout(
   items: Set<string>,
   cancelled?: Set<string>,
   known?: Known
-): Promise<Used[]> {
+): Promise<UsedWithout[]> {
   if (!items.size) return [];
   const rows = await entriesOf(fyo, items, cancelled, known);
   const stored = new Valuer(fyo);
@@ -1526,9 +1616,27 @@ async function outflowsWithout(
   const bill = partsOf(asked)[0] === ModelNameEnum.PurchaseInvoice;
   const places = new Set<string>();
   let own: Record<string, unknown> = {};
-  const used = new Map<string, Used>();
+  const used = new Map<string, UsedWithout>();
+  const idOfRow = (r: Record<string, unknown>) =>
+    sourceOf(String(r.referenceType), String(r.referenceName));
+  const types = await movementTypes(fyo, rows);
+  /** New goods, at a price of their own. */
+  const isNew = (r: Record<string, unknown>, id: string) =>
+    Number(r.quantity) > 0 &&
+    !r.lot &&
+    (r.referenceType === ModelNameEnum.PurchaseReceipt ||
+      types.get(id) === MovementTypeEnum.MaterialReceipt);
+  const isBilledSince = await billedSince(
+    fyo,
+    rows.find((r) => idOfRow(r) === asked)
+  );
+  const unsure = new Set<string>();
+  /** The documents with a row there. */
+  const guessed = new Set<string>();
+  /** The last one posted at each place, of those so far. */
+  const last = new Map<string, Record<string, unknown>>();
   for (const r of rows) {
-    const id = sourceOf(String(r.referenceType), String(r.referenceName));
+    const id = idOfRow(r);
     const { item, location, batch, quantity, key, value, lot, lots } =
       replayRow(stored, r);
     const opts: {
@@ -1547,8 +1655,16 @@ async function outflowsWithout(
     if (id === asked && quantity <= 0) {
       places.add(key);
       own = r;
+      // Dated before it and posted after: its cost didn't count `asked`, but
+      // what is left did.
+      if (isBilledSince || (last.has(key) && !postedBefore(last.get(key)!, r)))
+        unsure.add(key);
+    } else if (id !== asked) {
+      if (!last.has(key) || postedBefore(last.get(key)!, r)) last.set(key, r);
     }
+    const isLater = id !== asked && places.has(key) && !postedBefore(r, own);
     if (quantity >= 0 || lot) {
+      if (isLater && !isNew(r, id)) unsure.add(key);
       // What came in keeps its value; so does what goes back to a supplier.
       withIt.apply(key, quantity, value, { ...opts, lots });
       if (id !== asked) without.apply(key, quantity, value, { ...opts, lots });
@@ -1565,7 +1681,11 @@ async function outflowsWithout(
         });
       return cost;
     });
-    if (id === asked || !places.has(key) || postedBefore(r, own)) continue;
+    if (!isLater) continue;
+    // The replay carries whole values where the ledger rounded each one: a
+    // few of those are no other cost.
+    if (was.add(value).abs().gt(minor.mul(5))) unsure.add(key);
+    if (unsure.has(key)) guessed.add(id);
     if (was.sub(is).abs().lt(minor)) continue;
     const one = used.get(id) ?? {
       referenceType: String(r.referenceType),
@@ -1575,9 +1695,24 @@ async function outflowsWithout(
       cost: fyo.pesa(0),
       through: [],
       id,
+      right: fyo.pesa(0),
+      went: wentTo(String(r.referenceType), types.get(id)),
+      isWhole: true,
     };
     addLine(one, { item, location, batch, quantity }, value.neg());
+    one.right = one.right!.add(stored.round(is));
     used.set(id, one);
   }
-  return [...used.values()];
+  const all = [...used.values()];
+  const isWhole =
+    !unsure.size && all.every((u) => u.went === 'SOLD' || u.went === 'USED');
+  return all.map((u) => {
+    const units = u.lines.reduce((n, l) => n + l.quantity, 0);
+    const isSame = u.cost
+      .sub(u.right!)
+      .abs()
+      .lt(minor.mul(quantityText(units)));
+    const right = isSame ? u.cost : u.right;
+    return { ...u, right: guessed.has(u.id) ? null : right, isWhole };
+  });
 }

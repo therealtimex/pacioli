@@ -12665,7 +12665,7 @@ export default language({
     'keepsCost.cameIn':
       'Po anulowaniu dokumentu {doc} te dokumenty zachowają koszt, który go uwzględniał:',
     'keepsCost.wentOut':
-      'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają:',
+      'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają, i nie trzeba ich wprowadzać ponownie:',
     'keepsCost.row':
       '{doc}: {cost}.',
     'keepsCost.why.INVOICED':
@@ -12684,6 +12684,42 @@ export default language({
       'Pozostaje, bo dokument {by}, który pozostaje, zaksięgował swój VAT, rabat lub korektę VAT anulowanej faktury według tego, dokąd ten dokument skierował towar.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Nie trzeba go wprowadzać ponownie.',
+    'keepsCost.without.low':
+      'Bez {doc}: około {right}, czyli koszt jest za niski o {diff}.',
+    'keepsCost.without.high':
+      'Bez {doc}: około {right}, czyli koszt jest za wysoki o {diff}.',
+    'keepsCost.without.same':
+      'Bez {doc}: prawie tyle samo.',
+    'keepsCost.without.unknown':
+      'Bez {doc} koszt byłby inny, ale Pacioli nie może podać, jaki.',
+    'keepsCost.went.MOVED':
+      'Sprzedaż z drugiego miejsca też liczy się z tą wartością.',
+    'keepsCost.went.MADE':
+      'Wytworzone z niego towary mają teraz ten koszt.',
+    'keepsCost.sold.low':
+      'Po anulowaniu koszt własny sprzedaży jest na razie za niski o około {sum}, a zysk o tyle samo za wysoki.',
+    'keepsCost.sold.high':
+      'Po anulowaniu koszt własny sprzedaży jest na razie za wysoki o około {sum}, a zysk o tyle samo za niski.',
+    'keepsCost.used.low':
+      'Koszt zużytych towarów jest na razie za niski o około {sum}.',
+    'keepsCost.used.high':
+      'Koszt zużytych towarów jest na razie za wysoki o około {sum}.',
+    'keepsCost.stock.low':
+      'Wartość pozostałych zapasów jest o tę samą kwotę za wysoka.',
+    'keepsCost.stock.high':
+      'Wartość pozostałych zapasów jest o tę samą kwotę za niska.',
+    'keepsCost.later.sold':
+      'Późniejsza sprzedaż to wyrówna.',
+    'keepsCost.later.used':
+      'Późniejsza sprzedaż lub późniejsze zużycie to wyrówna.',
+    'keepsCost.earlier.sold':
+      'Z kosztu własnego sprzedaży około {sum} przypada na zakończony rok {year}: późniejsza sprzedaż go nie poprawi.',
+    'keepsCost.earlier.used':
+      'Z kosztu zużytych towarów około {sum} przypada na zakończony rok {year}: późniejsza sprzedaż go nie poprawi.',
+    'keepsCost.earlier.some':
+      'Część tych dokumentów przypada na zakończony rok {year}: późniejsza sprzedaż go nie poprawi.',
+    'keepsCost.earlier.ask':
+      'Zapytaj księgowego przed złożeniem sprawozdania finansowego lub zeznania podatkowego za {year}.',
     'keepsCost.showAll':
       'Pokaż wszystkie ({count})',
     'keepsCost.more':

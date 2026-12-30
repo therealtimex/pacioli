@@ -296,6 +296,15 @@ export interface KeepsCostRow {
   lockDate?: string;
   invoices?: string[];
   by?: string;
+  went?: 'SOLD' | 'USED' | 'MOVED' | 'MADE' | 'SENT_BACK';
+  costWithout?: string;
+  off?: string;
+}
+/** agent-tools/viewTypes.ts CostsOff: below 0 is too low. */
+export interface CostsOff {
+  sold?: string;
+  used?: string;
+  earlier?: { year: string; sold?: string; used?: string }[];
 }
 /** Issue 298: agent-tools/viewTypes.ts ContractorVatView. */
 export interface ContractorVat {
@@ -2012,6 +2021,7 @@ export interface Approval extends RulesView {
   /** Issue 281: what a cancel leaves at a cost that counted it, read live. */
   keepsCost?: KeepsCostRow[];
   keepsCostCount?: number;
+  keepsCostOff?: CostsOff;
   /** Issue 335: its discount before tax can't be entered again. */
   discountGoes?: { bill: string; note: string };
   /** Issue 345: once cancelled, it can't be entered again on its date. */

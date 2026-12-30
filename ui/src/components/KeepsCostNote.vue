@@ -9,7 +9,7 @@ import { computed, ref } from 'vue';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day } from '../lib/format';
 import { t } from '../lib/session';
-import type { KeepsCostRow } from '../lib/view';
+import type { CostsOff, KeepsCostRow } from '../lib/view';
 import Button from './ui/Button.vue';
 import Notice from './ui/Notice.vue';
 import WholeText from './WholeText.vue';
@@ -19,6 +19,8 @@ const props = defineProps<{
   rows: KeepsCostRow[];
   /** How many there are, when the rows are only the first of them. */
   count?: number;
+  /** What the costs of all of them are off by, when it is known. */
+  off?: CostsOff;
   schemaName: string;
   name: string;
   currency: string | null;
@@ -40,6 +42,51 @@ const why = (r: KeepsCostRow) =>
         date: day(r.lockDate),
         by: r.by ? byName(r.by) : '',
       });
+const isLow = (off: string) => off.startsWith('-');
+const money = (m: string) => amt(m.replace(/^-/, ''), props.currency);
+/** What it would have cost without the cancelled document, where it says. */
+const without = (r: KeepsCostRow) => {
+  if (r.why !== 'GOODS_WENT_OUT' || !r.went) return '';
+  const { costWithout, off } = r;
+  const known = costWithout !== undefined && off !== undefined;
+  const same = known && !Number(off);
+  const key = !known ? 'unknown' : same ? 'same' : isLow(off) ? 'low' : 'high';
+  const amount = t(`keepsCost.without.${key}`, {
+    doc: props.name,
+    right: known ? money(costWithout) : '',
+    diff: known ? money(off) : '',
+  });
+  return r.went === 'MOVED' || r.went === 'MADE'
+    ? `${amount} ${t(`keepsCost.went.${r.went}`)}`
+    : amount;
+};
+/** The sums, and what the stock left is off by; of a year that is over too. */
+const sums = computed(() => {
+  const { sold, used, earlier = [] } = props.off ?? {};
+  const one = sold && used ? undefined : sold ?? used;
+  const way = (m: string) => (isLow(m) ? 'low' : 'high');
+  return [
+    ...(sold ? [t(`keepsCost.sold.${way(sold)}`, { sum: money(sold) })] : []),
+    ...(used ? [t(`keepsCost.used.${way(used)}`, { sum: money(used) })] : []),
+    ...(one
+      ? [
+          t(`keepsCost.stock.${way(one)}`),
+          t(`keepsCost.later.${sold ? 'sold' : 'used'}`),
+        ]
+      : [t('keepsCost.evensOut')]),
+    ...earlier.flatMap((y) => [
+      ...(['sold', 'used'] as const).flatMap((k) =>
+        y[k] === undefined
+          ? []
+          : [t(`keepsCost.earlier.${k}`, { sum: money(y[k]!), year: y.year })]
+      ),
+      ...(y.sold ?? y.used
+        ? []
+        : [t('keepsCost.earlier.some', { year: y.year })]),
+      t('keepsCost.earlier.ask', { year: y.year }),
+    ]),
+  ];
+});
 /** The cancelled document only took goods out: nothing to do again. */
 const quiet = computed(() =>
   props.rows.every((r) => r.why === 'GOODS_WENT_OUT')
@@ -55,7 +102,9 @@ const shown = computed(() =>
     text: `${t('keepsCost.row', {
       doc: named(r.schemaName, r.name),
       cost: amt(r.cost, props.currency),
-    })} ${why(r)}`.trim(),
+    })} ${[without(r), quiet.value ? '' : why(r)]
+      .filter(Boolean)
+      .join(' ')}`.trim(),
   }))
 );
 const total = computed(() => props.count ?? props.rows.length);
@@ -98,8 +147,12 @@ const unsent = computed(() => total.value - props.rows.length);
         <p v-if="unsent > 0" data-test="keeps-cost-more">
           {{ t('keepsCost.more', { count: unsent, total }) }}
         </p>
+        <p class="break-words" data-test="keeps-cost-sums">
+          <WholeText :text="sums.join(' ')" />
+        </p>
         <p class="break-words">
-          {{ t('keepsCost.evensOut') }} {{ t('keepsCost.noneLeft') }}
+          <!-- What went out comes back with the cancel: some are left. -->
+          {{ quiet ? '' : t('keepsCost.noneLeft') }}
           {{ t('keepsCost.noJournal') }}
         </p>
         <p class="break-words">{{ t('keepsCost.yearEnd') }}</p>

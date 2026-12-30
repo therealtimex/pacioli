@@ -11837,7 +11837,7 @@ export default language({
     'keepsCost.cameIn':
       'Nếu hủy {doc}, các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
     'keepsCost.wentOut':
-      'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có:',
+      'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có, và không phải làm lại gì:',
     'keepsCost.row':
       '{doc}: {cost}.',
     'keepsCost.why.INVOICED':
@@ -11856,6 +11856,42 @@ export default language({
       'Giữ nguyên vì {by}, là chứng từ được giữ nguyên, đã ghi thuế GTGT, chiết khấu hoặc phần sửa thuế GTGT của hóa đơn đã hủy theo nơi chứng từ này đưa hàng đến.',
     'keepsCost.why.GOODS_WENT_OUT':
       'Không phải làm lại gì cho chứng từ này.',
+    'keepsCost.without.low':
+      'Nếu không có {doc}: khoảng {right}, tức là đang thiếu {diff}.',
+    'keepsCost.without.high':
+      'Nếu không có {doc}: khoảng {right}, tức là đang thừa {diff}.',
+    'keepsCost.without.same':
+      'Nếu không có {doc}: gần như không đổi.',
+    'keepsCost.without.unknown':
+      'Nếu không có {doc} thì giá vốn đã khác, nhưng Pacioli không xác định được là bao nhiêu.',
+    'keepsCost.went.MOVED':
+      'Hàng bán từ kho kia cũng tính theo giá trị này.',
+    'keepsCost.went.MADE':
+      'Hàng làm ra từ đó đang mang giá vốn này.',
+    'keepsCost.sold.low':
+      'Sau khi hủy, giá vốn hàng bán tạm thời thiếu khoảng {sum}, và lợi nhuận thừa đúng số đó.',
+    'keepsCost.sold.high':
+      'Sau khi hủy, giá vốn hàng bán tạm thời thừa khoảng {sum}, và lợi nhuận thiếu đúng số đó.',
+    'keepsCost.used.low':
+      'Giá trị hàng xuất dùng tạm thời thiếu khoảng {sum}.',
+    'keepsCost.used.high':
+      'Giá trị hàng xuất dùng tạm thời thừa khoảng {sum}.',
+    'keepsCost.stock.low':
+      'Giá trị hàng còn tồn cũng đang thừa đúng số đó.',
+    'keepsCost.stock.high':
+      'Giá trị hàng còn tồn cũng đang thiếu đúng số đó.',
+    'keepsCost.later.sold':
+      'Các lần bán sau sẽ tự bù lại.',
+    'keepsCost.later.used':
+      'Các lần bán hoặc xuất dùng sau sẽ tự bù lại.',
+    'keepsCost.earlier.sold':
+      'Trong giá vốn hàng bán, khoảng {sum} thuộc năm {year} đã qua: các lần bán sau không bù lại cho năm đó.',
+    'keepsCost.earlier.used':
+      'Trong giá trị hàng xuất dùng, khoảng {sum} thuộc năm {year} đã qua: các lần bán sau không bù lại cho năm đó.',
+    'keepsCost.earlier.some':
+      'Một số chứng từ thuộc năm {year} đã qua: các lần bán sau không bù lại cho năm đó.',
+    'keepsCost.earlier.ask':
+      'Hãy hỏi kế toán của bạn trước khi nộp báo cáo tài chính hoặc quyết toán thuế năm {year}.',
     'keepsCost.showAll':
       'Hiện tất cả ({count})',
     'keepsCost.more':

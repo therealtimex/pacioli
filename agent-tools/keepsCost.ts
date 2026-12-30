@@ -17,9 +17,12 @@ import {
   labelOf,
   LaterDocument,
 } from 'models/inventory/stockWorth';
+import { companyToday } from 'models/companyTimeZone';
+import { FiscalYear, fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { moneyToString } from './money';
-import type { KeepsCostRow, LaterDocumentRow } from './viewTypes';
+import type { CostsOff, KeepsCostRow, LaterDocumentRow } from './viewTypes';
 
 /** A bill too: its discount or its VAT may be in its goods' cost. */
 const STOCK: string[] = [
@@ -37,6 +40,8 @@ export type KeepsCostSaid = {
   keepsCost?: KeepsCostRow[];
   /** How many there are, when `keepsCost` is only the first of them. */
   keepsCostCount?: number;
+  /** What the costs of all of them are off by. */
+  keepsCostOff?: CostsOff;
   /** What to tell the Human about them. */
   keepsCostNote?: string;
 };
@@ -70,8 +75,116 @@ export async function laterDocumentRows(
   return documents.map((d) => laterDocumentRow(d, invoices.get(labelOf(d))));
 }
 
+type WentOut = Extract<KeepsCost, { why: 'GOODS_WENT_OUT' }>;
+
+const PLACES = 'sales from the other place count with this value too';
+const MADE = 'the goods made from it have this cost now';
+
+/** What it would have cost without the cancelled document, in words. */
+function withoutIt(fyo: Fyo, { cost, right, went }: WentOut): string {
+  const money = (m: Money) => fyo.format(m.abs(), 'Currency');
+  const off = right && cost.sub(right);
+  const amount = !off
+    ? "which would have cost something else without it, by an amount Pacioli can't say"
+    : off.isZero()
+    ? 'which would have cost about the same without it'
+    : `which would have cost about ${money(right)} without it: ${money(
+        off
+      )} too ${off.isNegative() ? 'low' : 'high'}`;
+  const on = went === 'MOVED' ? PLACES : went === 'MADE' ? MADE : '';
+  return `${amount}${on && ` (${on})`}, and needs nothing done again`;
+}
+
+/** `2026`, or `2026-2027` for a fiscal year over two. */
+const yearName = ({ start, end }: FiscalYear) =>
+  [...new Set([start.slice(0, 4), end.slice(0, 4)])].join('-');
+
+/**
+ * What the costs of all of `keeps` are off by, for sales and for goods used,
+ * each only when every one of `keeps` is known and nothing carried it on; and
+ * those of a year that is over, whose profit no later sale puts right.
+ */
+async function costsOff(
+  fyo: Fyo,
+  keeps: KeepsCost[]
+): Promise<CostsOff | undefined> {
+  const out = keeps.filter((k): k is WentOut => k.why === 'GOODS_WENT_OUT');
+  if (!out.length) return undefined;
+  const isKnown =
+    out.length === keeps.length && out.every((k) => k.isWhole && k.right);
+  const sum = (went: WentOut['went'], of: WentOut[]) => {
+    const all = of
+      .filter((k) => k.went === went)
+      .reduce((a, k) => a.add(k.cost.sub(k.right!)), fyo.pesa(0));
+    return all.isZero() ? undefined : moneyToString(all);
+  };
+  const sums = (of: WentOut[]) => {
+    const [sold, used] = [sum('SOLD', of), sum('USED', of)];
+    return { ...(sold ? { sold } : {}), ...(used ? { used } : {}) };
+  };
+  const { start } = await fiscalYearOf(fyo, await companyToday(fyo));
+  const byYear = new Map<string, WentOut[]>();
+  for (const k of out)
+    if (k.date < start && (k.went === 'SOLD' || k.went === 'USED')) {
+      const year = yearName(await fiscalYearOf(fyo, k.date));
+      byYear.set(year, [...(byYear.get(year) ?? []), k]);
+    }
+  const earlier = [...byYear]
+    .map(([year, of]) => ({ year, ...(isKnown ? sums(of) : {}) }))
+    .filter((y) => !isKnown || Object.keys(y).length > 1);
+  return {
+    ...(isKnown ? sums(out) : {}),
+    ...(earlier.length ? { earlier } : {}),
+  };
+}
+
+const EVENS_OUT =
+  'If that cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.';
+
+/** `off` in words, in place of `EVENS_OUT` where it says as much. */
+function offWords(fyo: Fyo, off: CostsOff | undefined): string[] {
+  const about = (m: string) =>
+    `about ${fyo.format(fyo.pesa(m).abs(), 'Currency')}`;
+  const isLow = (m: string) => fyo.pesa(m).isNegative();
+  const way = (m: string, other = false) =>
+    isLow(m) !== other ? 'low' : 'high';
+  const { sold, used, earlier = [] } = off ?? {};
+  const one = sold && used ? undefined : sold ?? used;
+  return [
+    ...(sold
+      ? [
+          `After the cancel, the cost of goods sold is ${about(sold)} too ${way(
+            sold
+          )} for now, and the profit as much too ${way(sold, true)}.`,
+        ]
+      : []),
+    ...(used
+      ? [
+          `${
+            sold ? 'The' : 'After the cancel, the'
+          } cost of the goods used is ${about(used)} too ${way(used)} for now.`,
+        ]
+      : []),
+    one
+      ? `The stock left is too ${way(one, true)} by the same amount. ${
+          sold ? 'Later sales even' : 'What is sold or used later evens'
+        } it out.`
+      : EVENS_OUT,
+    ...earlier.flatMap(({ year, sold, used }) =>
+      [
+        ...(sold ? [`Of the cost of goods sold, ${about(sold)} is`] : []),
+        ...(used ? [`Of the cost of the goods used, ${about(used)} is`] : []),
+        ...(sold ?? used ? [] : ['Some of these documents are']),
+      ].map(
+        (of) =>
+          `${of} in ${year}, which is over: later sales don't put that year right. Ask the accountant before the accounts or the tax return for ${year} are filed.`
+      )
+    ),
+  ];
+}
+
 /** Why `k` keeps its cost, after its name; nothing without a known reason. */
-function because(k: KeepsCost): string {
+function because(fyo: Fyo, k: KeepsCost): string {
   switch (k.why) {
     case 'INVOICED':
       return `which stays because it was invoiced (${k.invoices.join(', ')})`;
@@ -94,7 +207,7 @@ function because(k: KeepsCost): string {
         k.puts
       } where this document sent the goods (${k.because.replace(/\.$/, '')})`;
     case 'GOODS_WENT_OUT':
-      return 'which would have cost something else without it, and needs nothing done again';
+      return withoutIt(fyo, k);
   }
 }
 
@@ -105,6 +218,17 @@ export function keepsCostRow(k: KeepsCost): KeepsCostRow {
     ...(k.why === 'INVOICED' ? { invoices: k.invoices } : {}),
     ...(k.why === 'CLOSED' ? { lockDate: k.lockDate } : {}),
     ...('by' in k && k.by ? { by: k.by } : {}),
+    ...(k.why === 'GOODS_WENT_OUT'
+      ? {
+          went: k.went,
+          ...(k.right
+            ? {
+                costWithout: moneyToString(k.right),
+                off: moneyToString(k.cost.sub(k.right)),
+              }
+            : {}),
+        }
+      : {}),
   };
 }
 
@@ -112,11 +236,11 @@ export function keepsCostRow(k: KeepsCost): KeepsCostRow {
  * `{ keepsCost, keepsCostNote }`; nothing when no document keeps its cost.
  * `done`: the cancel's own answer, which names every one of them.
  */
-export function saidKeepsCost(
+export async function saidKeepsCost(
   doc: Doc,
   keeps: KeepsCost[],
   done = false
-): KeepsCostSaid {
+): Promise<KeepsCostSaid> {
   if (!keeps.length) return {};
   const { fyo } = doc;
   const label = `${doc.schemaName} ${String(doc.name)}`;
@@ -124,17 +248,23 @@ export function saidKeepsCost(
   const named = keeps
     .slice(0, NAMED)
     .map((k) =>
-      [labelOf(k), fyo.format(k.cost, 'Currency'), because(k)]
+      [labelOf(k), fyo.format(k.cost, 'Currency'), because(fyo, k)]
         .filter(Boolean)
         .join(', ')
     );
+  const off = await costsOff(fyo, keeps);
   const more = n > NAMED ? `; and ${n - NAMED} more` : '';
   const note = [
     `${n} later ${
       n > 1 ? 'documents keep costs' : 'document keeps a cost'
     } that counted ${label}: ${named.join('; ')}${more}.`,
-    'If that cost is wrong, the stock left is wrong by the same amount the other way, and later sales even it out.',
-    'If no goods are left, that amount stays on the stock account until more come in: ask the accountant about it before the year end.',
+    ...offWords(fyo, off),
+    // What went out comes back with the cancel: then some are left.
+    ...(keeps.every((k) => k.why === 'GOODS_WENT_OUT')
+      ? []
+      : [
+          'If no goods are left, that amount stays on the stock account until more come in: ask the accountant about it before the year end.',
+        ]),
     "Don't correct it with a journal entry: the stock account would no longer match the stock.",
     'If goods will be left at the year end, ask the accountant whether to take the stock out and bring it back at its right prices.',
     done ? 'Tell the Human.' : 'Tell the Human before they decide.',
@@ -143,6 +273,7 @@ export function saidKeepsCost(
   return {
     keepsCost: listed.map(keepsCostRow),
     ...(listed.length < n ? { keepsCostCount: n } : {}),
+    ...(off && Object.keys(off).length ? { keepsCostOff: off } : {}),
     keepsCostNote: note,
   };
 }

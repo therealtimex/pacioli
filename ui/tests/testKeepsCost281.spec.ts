@@ -134,3 +134,88 @@ test('issue 281: many: five first, and how many aren’t listed', async (t) => {
   t.ok(text.includes('There are 240 in all; 140 aren’t listed here.'), text);
   t.notOk((await said(rows.slice(0, 5))).includes('Show all'), 'five: all');
 });
+
+/** A row of a document that would have cost something else. */
+const wentOut = (
+  went: KeepsCostRow['went'],
+  costWithout?: string,
+  off?: string
+): Partial<KeepsCostRow> => ({
+  why: 'GOODS_WENT_OUT',
+  went,
+  ...(off ? { costWithout, off } : {}),
+});
+
+test('goods that went out: how much each is off, and the sums', async (t) => {
+  const low = wentOut('SOLD', '520.00', '-120.00');
+  const text = await said([low], 'en', { off: { sold: '-120.00' } });
+  for (const words of [
+    'Shipment SHPM-1002: 400.00. Without PREC-1003: about 520.00, so 120.00 too low.',
+    'the cost of goods sold is about 120.00 too low for now, and your profit as much too high. The stock left is too high by the same amount.',
+  ])
+    t.ok(text.includes(words), text);
+  t.notOk(text.includes('If a cost is wrong'), 'the sum says it');
+
+  const high = await said([wentOut('USED', '390.00', '10.00')], 'en', {
+    off: { used: '10.00' },
+  });
+  t.ok(/10\.00 too high\./.test(high), high);
+  t.ok(high.includes('What is sold or used later evens it out.'), high);
+  t.notOk(high.includes('If no goods are left'), 'the cancel brings some back');
+  const mixed = await said([low, {}]);
+  t.ok(mixed.includes('If no goods are left'), 'a receipt’s cancel: as before');
+  const vi = await said([low], 'vi', { off: { sold: '-120.00' } });
+  t.ok(vi.includes('520,00, tức là đang thiếu 120,00.'), vi);
+  t.ok(vi.includes('thiếu khoảng 120,00, và lợi nhuận thừa'), vi);
+  t.ok(
+    /goods used is about .*10\.00 too high for now\. The stock left is too low/.test(
+      high
+    ),
+    high
+  );
+
+  const both = await said([low], 'en', {
+    off: { sold: '-120.00', used: '10.00' },
+  });
+  t.ok(both.includes('If a cost is wrong, the stock left'), both);
+  t.notOk(both.includes('The stock left is too'), 'no amount of the stock');
+
+  for (const [row, words] of [
+    [wentOut('SOLD'), 'another amount, but Pacioli can’t say which.'],
+    [wentOut('SOLD', '400.00', '0.00'), 'Without PREC-1003: about the same.'],
+    [wentOut('MOVED', '390.00', '10.00'), 'Sales from the other place'],
+    [wentOut('MADE', '390.00', '10.00'), 'The goods made from it'],
+  ] as const) {
+    const one = await said([row]);
+    t.ok(one.includes(words), one);
+    t.ok(one.includes('If a cost is wrong'), 'no sum: as before');
+  }
+});
+
+test('goods that went out: a year that is over', async (t) => {
+  for (const [y, words] of [
+    [
+      { sold: '-120.00' },
+      /Of the cost of goods sold, about 120\.00 is in 2025, which is over/,
+    ],
+    [
+      { sold: '-120.00', used: '-10.00' },
+      /Of the cost of the goods used, about 10\.00 is in 2025/,
+    ],
+    [{}, /Some of these are in 2025, which is over/],
+  ] as const) {
+    const off = { sold: '-120.00', earlier: [{ year: '2025', ...y }] };
+    const text = await said([wentOut('SOLD', '520.00', '-120.00')], 'en', {
+      off,
+    });
+    t.ok(words.test(text), text);
+    t.ok(text.includes('or the tax return for 2025 are filed.'), text);
+    for (const lang of ['vi', 'pl'] as const) {
+      const other = await said([wentOut('MADE', '520.00', '-120.00')], lang, {
+        off,
+      });
+      t.notOk(/keepsCost\.|[{}]/.test(other), other);
+      t.ok(other.includes('2025'), lang);
+    }
+  }
+});
