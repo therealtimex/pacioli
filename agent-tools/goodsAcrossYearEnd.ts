@@ -64,8 +64,16 @@ import type {
 import { paragraphs, partlyWords, smallRests } from './shipmentRestWords';
 import { YEAR_END_WORDS as W } from './goodsAcrossYearEndWords';
 
-const { Shipment, ShipmentItem, SalesInvoice, SalesInvoiceItem } =
-  ModelNameEnum;
+const {
+  Shipment,
+  ShipmentItem,
+  SalesInvoice,
+  SalesInvoiceItem,
+  PurchaseReceipt,
+  PurchaseReceiptItem,
+  PurchaseInvoice,
+  PurchaseInvoiceItem,
+} = ModelNameEnum;
 /** What this needs of a shipment or an invoice. */
 export const OF_GOODS = [
   'name',
@@ -78,7 +86,7 @@ export const OF_GOODS = [
 ];
 /** And of an invoice. */
 const INVOICE = ['account', 'discountAccount'];
-const LINE = ['parent', 'item', 'orderItem', 'quantity', 'unit'];
+const LINE = ['parent', 'item', 'orderItem', 'quantity', 'unit', 'rate'];
 const EPS = 1e-6;
 const LAST_DAY = '9999-12-31';
 /** How many documents of the other list one document names. */
@@ -143,9 +151,17 @@ function take(side: Side, rows: Row[]): string[] {
 }
 
 /** These posted documents, and every one linked to them, of any day. */
-async function linked(fyo: Fyo, of: Partial<Record<string, Row[]>>) {
-  const moves = sideOf(Shipment, ShipmentItem);
-  const bills = sideOf(SalesInvoice, SalesInvoiceItem, INVOICE);
+async function linked(
+  fyo: Fyo,
+  of: Partial<Record<string, Row[]>>,
+  bought = false
+) {
+  const moves = bought
+    ? sideOf(PurchaseReceipt, PurchaseReceiptItem)
+    : sideOf(Shipment, ShipmentItem);
+  const bills = bought
+    ? sideOf(PurchaseInvoice, PurchaseInvoiceItem, INVOICE)
+    : sideOf(SalesInvoice, SalesInvoiceItem, INVOICE);
   const both = [
     [moves, bills],
     [bills, moves],
@@ -370,7 +386,9 @@ function matchesOf(
   to: string,
   isGoods: (item: string) => boolean,
   counts: (note: string) => boolean,
-  apart = false
+  apart = false,
+  /** Units of no order find each other by item. */
+  byItem = false
 ): { matches: Match[]; credited: Map<string, number> } {
   const returned = backOf(moves, (n) => dayOf(moves.back.get(n)!) <= to);
   const credited = backOf(bills, counts);
@@ -434,8 +452,9 @@ function matchesOf(
     free.m.push(...r.moves.filter((u) => apart || !isBilled(u)));
     free.b.push(...r.bills);
   }
-  const m = groupBy(free.m, (u) => u.order);
-  const b = groupBy(free.b, (u) => u.order);
+  const line = (u: Unit) => u.order || (byItem ? `\n${u.item}` : '');
+  const m = groupBy(free.m, line);
+  const b = groupBy(free.b, line);
   for (const order of new Set([...m.keys(), ...b.keys()])) {
     const [its, others] = [m.get(order) ?? [], b.get(order) ?? []];
     // Without an order nothing links them.
@@ -549,6 +568,143 @@ export async function leftOver(
       ? 'some'
       : 'none',
   }));
+}
+
+/**
+ * Of these invoices without an order: the units that no delivery covers, by
+ * document and item. `deliveries` are those of no order in the same time; what
+ * is linked to an invoice is read whatever its day. Notes take nothing off (one
+ * can be for the price), and lines at a price of 0 don't count.
+ */
+export async function undelivered(
+  fyo: Fyo,
+  bought: boolean,
+  deliveries: Row[],
+  invoices: Row[],
+  items: Set<string>
+): Promise<{ name: string; item: string; units: number }[]> {
+  const { moves, bills } = await linked(
+    fyo,
+    bought
+      ? { [PurchaseReceipt]: deliveries, [PurchaseInvoice]: invoices }
+      : { [Shipment]: deliveries, [SalesInvoice]: invoices },
+    bought
+  );
+  bills.lines = bills.lines.filter((l) => Number(l.rate ?? 0) !== 0);
+  bills.back.clear();
+  bills.backLines = [];
+  const { matches } = matchesOf(
+    moves,
+    bills,
+    LAST_DAY,
+    (item) => items.has(item),
+    () => true,
+    false,
+    true
+  );
+  const wanted = new Set(invoices.map((r) => text(r.name)));
+  const out = new Map<string, { name: string; item: string; units: number }>();
+  for (const { move, bill } of matches) {
+    if (move || !bill || bill.order || !wanted.has(bill.doc)) continue;
+    const key = `${bill.doc}\n${bill.item}`;
+    const its = out.get(key);
+    if (its) its.units += bill.quantity;
+    else
+      out.set(key, { name: bill.doc, item: bill.item, units: bill.quantity });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Issue 460: units of these goods that came in from this supplier and that no
+ * bill covers, for a goods receipt drafted from the bill `source`, or for a
+ * bill that is a draft itself (no `source`). Counted over the same order line;
+ * goods of no order, and all for a typed bill, by supplier and item. Units on
+ * a debit note come off the bills only as far as goods went back. What came in
+ * from a bill counts as billed, and lines at a price of 0 don't count.
+ */
+export async function unbilledReceived(
+  fyo: Fyo,
+  receipts: Row[],
+  invoices: Row[],
+  lines: Row[],
+  source = ''
+): Promise<{ name: string; item: string; units: number }[]> {
+  const { moves, bills } = await linked(
+    fyo,
+    { [PurchaseReceipt]: receipts, [PurchaseInvoice]: invoices },
+    true
+  );
+  const priced = (l: Row) => Number(l.rate ?? 0) !== 0;
+  bills.lines = [
+    ...bills.lines.filter((l) => text(l.parent) !== source),
+    // The bill counts only for what the draft leaves of it.
+    ...(bills.docs.has(source)
+      ? lessDraft(
+          bills.lines.filter((l) => text(l.parent) === source),
+          lines
+        )
+      : []),
+  ];
+  for (const side of [moves, bills]) {
+    side.lines = side.lines.filter(priced);
+    side.backLines = side.backLines.filter(priced);
+  }
+  const items = new Set(lines.map((l) => text(l.item)));
+  const { matches } = matchesOf(
+    moves,
+    bills,
+    LAST_DAY,
+    (item) => items.has(item),
+    () => true,
+    false,
+    true
+  );
+  const out: { name: string; item: string; units: number }[] = [];
+  for (const item of items) {
+    const orders = lines
+      .filter((l) => text(l.item) === item)
+      .map((l) => text(l.orderItem));
+    const counts = (u: Unit | null): u is Unit =>
+      !!u &&
+      u.item === item &&
+      (!u.order || orders.includes('') || orders.includes(u.order));
+    // Billed and not here yet: the first that came may be those.
+    let waiting = sum(
+      matches.flatMap((m) => (!m.move && counts(m.bill) ? [m.bill] : []))
+    );
+    const came = matches
+      .flatMap((m) => (!m.bill && counts(m.move) ? [m.move] : []))
+      .sort(inOrder);
+    // Never more than is in beyond what was billed: goods that went back
+    // without a debit note leave their bill for the next that come.
+    const ours = (rows: Row[]) =>
+      rows
+        .filter(
+          (l) =>
+            text(l.item) === item &&
+            (!l.orderItem ||
+              orders.includes('') ||
+              orders.includes(text(l.orderItem)))
+        )
+        .reduce((n, l) => n + Math.abs(Number(l.quantity ?? 0)), 0);
+    const back = ours(moves.backLines);
+    let beyond =
+      ours(moves.lines) -
+      back -
+      (ours(bills.lines) - Math.min(ours(bills.backLines), back));
+    for (const u of came) {
+      const covered = Math.min(waiting, u.quantity);
+      waiting -= covered;
+      const units = Math.min(u.quantity - covered, beyond);
+      if (units <= EPS) continue;
+      beyond -= units;
+      const its = out.find((x) => x.name === u.doc && x.item === item);
+      if (its) its.units += units;
+      else out.push({ name: u.doc, item, units });
+    }
+  }
+  return out;
 }
 
 /** What one unit of an item cost on a shipment, by its own stock entries. */

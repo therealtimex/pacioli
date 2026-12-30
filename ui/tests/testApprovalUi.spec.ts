@@ -22818,6 +22818,7 @@ test('ui r111 (#75): a closed or cancelled order’s state in the status’s wor
   // its own); the order page: the suite's order, as each case in turn.
   const names = as111.map((_, i) => `${all[0].name}-R111-${i + 1}`);
   let detail: [string, string] | null = null;
+  let left: unknown = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (api as any).view = async (token: string, route: string, params?: any) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22833,6 +22834,7 @@ test('ui r111 (#75): a closed or cancelled order’s state in the status’s wor
       );
     if (route.startsWith('order/') && detail)
       [r.order.status, r.order.progress.state] = detail;
+    if (route.startsWith('order/') && left) r.order.deliveredNotInvoiced = left;
     return r;
   };
   try {
@@ -22898,6 +22900,64 @@ test('ui r111 (#75): a closed or cancelled order’s state in the status’s wor
       ],
       'the order: Closed, Cancelled (no state badge); a confirmed order’s unknown state shows no state badge; an unknown status no status badge; no raw word on the page'
     );
+
+    // Issue 458: goods that an invoice without an order may have already:
+    // three paragraphs, the invoice a link, and the column says the fact.
+    const { orderItem, item } = (
+      await realView<{ order: import('../src/lib/orders').OrderView }>(
+        APPROVER_TOKEN,
+        `order/${all[0].name}`,
+        {}
+      )
+    ).order.lines[0];
+    detail = ['closed', 'closed'];
+    const goods = [{ orderItem, item, units: 4 }];
+    const said = 'Shipped. Also SINV-9001.\nWere they?\nWhat wasn’t.';
+    const words = { en: said, vi: said, pl: said };
+    const noticeOf = async (maybe: object) => {
+      left = { goods, services: [], words, ...maybe };
+      const od = await mountApp('OrderDetail.vue', `/orders/${all[0].name}`, {
+        name: all[0].name,
+      });
+      await until(() => od.byTest('order-to-invoice').length > 0);
+      const [box] = od.byTest('order-to-invoice');
+      const plain = (n: Parameters<typeof textOf>[0]) =>
+        textOf(n)
+          .replace(/\u2060/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const out = {
+        level: box?.props['data-level'],
+        parts: box
+          ? allNodes(box)
+              .filter((n) => n.props['data-test'] === 'order-to-invoice-part')
+              .map(plain)
+          : [],
+        links: box
+          ? allNodes(box)
+              .filter((n) => n.tag === 'a')
+              .map(plain)
+          : [],
+        page: plain(od.root),
+      };
+      od.unmount();
+      return out;
+    };
+    const asked = await noticeOf({
+      maybeInvoiced: [
+        { name: 'SINV-9001', date: '2026-05-08', goods: [{ item, units: 4 }] },
+      ],
+    });
+    const columnSays = (key: string) =>
+      translate('en', `orders.closedLeft.${key}`, { quantity: '4' });
+    t.deepEqual(asked.parts, said.split('\n'), 'three paragraphs');
+    t.deepEqual(asked.links, ['SINV-9001'], 'the invoice is a link');
+    t.equal(asked.level, 'attention', 'it asks: not a mere note');
+    t.ok(asked.page.includes(columnSays('maybeInvoiced')), 'only the fact');
+    t.notOk(asked.page.includes(columnSays('invoice')), 'no invitation');
+    const plainOne = await noticeOf({});
+    t.ok(plainOne.page.includes(columnSays('invoice')), 'nothing to ask');
+    t.deepEqual(plainOne.links, [], 'no link');
   } finally {
     api.view = realView;
   }

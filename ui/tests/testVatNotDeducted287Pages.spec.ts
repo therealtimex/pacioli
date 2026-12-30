@@ -224,6 +224,8 @@ async function open(
     more: text('vat-in-cost-all'),
     notices: m.byTest('vat-in-cost').length,
     level: String(m.one('vat-in-cost')?.props['data-level']),
+    heading: text('vat-in-cost-heading'),
+    above: each('notice-above'),
   };
   m.unmount();
   return { ...said, cost };
@@ -454,6 +456,53 @@ test('bills in a batch: the total once, then those that need something', async (
   t.end();
 });
 
+test('goods that came in already: the two ways, and said above the decision', async (t) => {
+  const l = left({ kind: 'cameIn', units: 4, amount: null });
+  const fact = c('cameIn', { item: 'Tea', receipts: 'PREC-1001', units: '4' });
+  const tell = c('sameTell');
+  const other = c('otherDelivery');
+  const one = (await note({ left: [l] })).cost;
+  t.deepEqual(one?.left, [fact, `${c('sameAsked')} ${tell}`, other]);
+  t.ok(one?.heading, 'the jump has where to go');
+  t.equal(one?.above.length, 1);
+  t.ok(
+    one?.above[0].includes(
+      c('cameInAbove', { bill: DOC.name, receipts: 'PREC-1001' })
+    ),
+    one?.above[0]
+  );
+  const approved = (await note({ left: [l] }, APPROVED)).cost;
+  t.equal(approved?.left[1], `${c('sameApproved')} ${tell}`);
+  // Two items: each said, the ways once, after what else there is.
+  const two = (await note({ left: [l, { ...l, item: 'Cups' }, left()] })).cost;
+  t.deepEqual(
+    [two?.left.length, two?.left[1], two?.left[4], two?.first],
+    [5, fact, other, c('reject')]
+  );
+  t.deepEqual((await note({ left: [left()] })).cost?.above, [], 'only these');
+
+  const batchSaid = async (notes: Any[]) =>
+    (await batchOf(bills(notes))).cost as Any;
+  const b = await batchSaid([{}, { left: [l] }]);
+  t.equal(
+    b.documents,
+    `PINV-1002. ${fact}${c('sameBatch', {
+      bill: 'PINV-1002',
+    })} ${tell}${other}`
+  );
+  t.ok(
+    b.above[0].includes(
+      c('cameInAboveBatch', { bill: 'PINV-1002', receipts: 'PREC-1001' })
+    )
+  );
+  const many = await batchSaid(
+    Array.from({ length: 7 }, () => ({ left: [l] }))
+  );
+  t.match(many.above[0], /PINV-1001 \(PREC-1001\), .*and 2 more/);
+  t.match(many.above[0], /reject the batch/);
+  t.end();
+});
+
 test('a draft’s own page has nothing to reject, and none once posted', async (t) => {
   const page = (status: string, notes: Any, approvals: Any[] = []) =>
     open(
@@ -481,6 +530,23 @@ test('a draft’s own page has nothing to reject, and none once posted', async (
     (await page('Draft', entry, asked({ effectiveStatus: 'stale' }))).todo,
     k('draft.entry'),
     'out of date: it can be discarded'
+  );
+  const came = {
+    vatInCost: {
+      ...BILL,
+      left: [left({ kind: 'cameIn', units: 4, amount: null })],
+    },
+  };
+  t.deepEqual(
+    [
+      (await page('Draft', came)).cost?.left[1],
+      (await page('Draft', came, [approval()])).cost?.left[1],
+    ],
+    [
+      `${c('sameDraft')} ${c('sameTell')}`,
+      `${c('sameAsked')} ${c('sameTell')}`,
+    ],
+    'issue 460: nothing to reject before it is asked for'
   );
   const own = (await page('Draft', bill)).cost;
   t.deepEqual([own?.left.length, own?.first], [1, null]);

@@ -301,8 +301,8 @@ test('lead r28: return 3 → billed 7, returned 3, 3 more billable (a replacemen
   await closeOrder(fyo, { schemaName: SO, name: so, ...who });
   t.match(
     await code(() => draftInvoiceFromOrder(fyo, { schemaName: SO, name: so })),
-    /ORDER_NOT_OPEN .* is closed/,
-    'a closed order makes nothing'
+    /NOTHING_LEFT .* is closed, and nothing that was delivered/,
+    'a closed order, delivered and billed: nothing left to invoice'
   );
 });
 

@@ -11,10 +11,13 @@
  */
 import { computed, onMounted, watch } from 'vue';
 import {
+  closedLeft,
+  closedLeftKey,
   orderStateKey,
   orderStatusKey,
   deliveryTracked,
   returnedOf,
+  saidOf,
   sideOf,
   type OrderLineProgress,
   type OrderView,
@@ -23,6 +26,7 @@ import { canPrint } from '../lib/print';
 import { usePageSide } from '../lib/nav';
 import { documentTypeName } from '../lib/docTypes';
 import { taxRowsByRate } from '../lib/view';
+import { wordsIn } from '../lib/household';
 import { session, t } from '../lib/session';
 import { shownRate } from '../lib/bankRate';
 import { amt, day, num } from '../lib/format';
@@ -34,6 +38,7 @@ import { documentTone, orderStateTone } from '../lib/statusTone';
 import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
+import LinkedText from '../components/LinkedText.vue';
 import Notice from '../components/ui/Notice.vue';
 import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -219,6 +224,33 @@ const printing = printState();
           })
         }}</Notice
       >
+      <Notice
+        v-if="o.status === 'closed' && o.deliveredNotInvoiced"
+        :level="o.deliveredNotInvoiced.maybeInvoiced ? 'attention' : 'note'"
+        data-test="order-to-invoice"
+      >
+        <!-- With an invoice that may have these goods: what there is, the
+             question, and what is left if not, each a paragraph. -->
+        <span
+          v-for="(part, i) in saidOf(
+            wordsIn(o.deliveredNotInvoiced.words, session.lang)
+          )"
+          :key="i"
+          class="block"
+          :class="{ 'mt-2': i > 0 }"
+          data-test="order-to-invoice-part"
+        >
+          <LinkedText
+            :text="part"
+            :documents="
+              (o.deliveredNotInvoiced.maybeInvoiced ?? []).map((x) => ({
+                schemaName: purchase ? 'PurchaseInvoice' : 'SalesInvoice',
+                name: x.name,
+              }))
+            "
+          />
+        </span>
+      </Notice>
     </template>
 
     <StateBlock
@@ -454,7 +486,17 @@ const printing = printState();
                     :data-label="t('orders.col.lineLeft')"
                     data-test="line-left"
                   >
-                    <template v-if="progress.get(l.orderItem)">
+                    <!-- Closed: only what can still be invoiced from it. -->
+                    <span
+                      v-if="o.status === 'closed'"
+                      :class="{ 'text-text-muted': !closedLeft(o, l.orderItem) }"
+                      >{{
+                        t(closedLeftKey(o, l.orderItem), {
+                          quantity: num(closedLeft(o, l.orderItem)),
+                        })
+                      }}</span
+                    >
+                    <template v-else-if="progress.get(l.orderItem)">
                       <span
                         v-if="progress.get(l.orderItem)!.toDeliver"
                         class="block"

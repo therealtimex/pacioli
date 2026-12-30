@@ -98,6 +98,31 @@ export interface RestStaysView {
 }
 
 /**
+ * agent-tools/closedOrder.ts, in the stock unit. `back`: units on a draft
+ * invoice that went back, with no note for them; `cancel`: units that can't be
+ * invoiced from the order again.
+ */
+export interface ClosedOrderView extends RestStaysView {
+  kind: 'back' | 'cancel';
+  order: string;
+  goods: { item: string; units: number }[];
+}
+
+/** On an order: delivered (`goods`), or with no delivery side (`services`),
+ * and not invoiced. In the stock unit. */
+export interface DeliveredNotInvoicedView {
+  goods: { orderItem: string; item: string; units: number }[];
+  services: { orderItem: string; item: string; units: number }[];
+  /** Posted without an order; may have some of `goods` (looseInvoices.ts). */
+  maybeInvoiced?: {
+    name: string;
+    date: string;
+    goods: { item: string; units: number }[];
+  }[];
+  words: Record<'en' | 'vi' | 'pl', string>;
+}
+
+/**
  * Issue 221: a Vietnamese purchase invoice's discount before tax on goods of
  * the receipt it was made from: it clears 3389 at the receipt's price and
  * takes the discount off those goods, off stock for units still in stock
@@ -1400,6 +1425,8 @@ export interface ApprovalView extends RulesView {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** On an invoice of a closed order, or its cancel; display only. */
+  closedOrder?: ClosedOrderView;
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in
@@ -1816,6 +1843,7 @@ export interface VatInCostView {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'cameIn'
       | 'toCome'
       | 'notReceived';
     /**
@@ -2493,7 +2521,9 @@ export interface BilledAgainView {
 /** Issue 405: agent-tools/maybeTwice.ts, on a draft made from a shipment or
  * an invoice: `documents` are of the draft's own type, posted. */
 export interface MaybeTwiceView {
-  of: 'SalesInvoice' | 'Shipment';
+  /** Also on an order's own invoice or bill: looseInvoices.ts.
+   * `PurchaseReceipt`: issue 460, maybeReceived.ts. */
+  of: 'SalesInvoice' | 'Shipment' | 'PurchaseInvoice' | 'PurchaseReceipt';
   count: number;
   /** At most five, the nearest to the source's day first. */
   documents: {
@@ -2896,6 +2926,8 @@ export interface BatchItemView extends DocumentFacts {
   averageRest?: AverageRestView[];
   /** Issue 440: what can stay on the cost of goods sold; display only. */
   restStays?: RestStaysView;
+  /** On an invoice of a closed order, or its cancel; display only. */
+  closedOrder?: ClosedOrderView;
   /**
    * Issue 237: the open control findings naming the document (a possible
    * duplicate bill or payment), read live. Information only: not in

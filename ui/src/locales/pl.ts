@@ -1672,6 +1672,26 @@ export default language({
       '{item}: nie ma jeszcze przyjęcia. Gdy ta faktura będzie zaksięgowana, poproś agenta o utworzenie z niej przyjęcia, aby towar wszedł do magazynu w cenie z VAT.',
     'vatInCost.billed':
       '{item}: przyjęcie {receipts} ma już fakturę oraz jednostki, których teraz nie obejmuje żadna faktura. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Jej VAT nie jest dodawany do kosztu towaru: po zaksięgowaniu zapytaj księgowego o kwotę, która zostaje na towarach otrzymanych, a niezafakturowanych (3389). Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
+    'vatInCost.cameIn':
+      '{item}: {units} przyjęto z {receipts}, a Pacioli nie ma na nie faktury zakupu.',
+    'vatInCost.sameAsked':
+      'Czy ta faktura dotyczy tego towaru? Wtedy jej nie zatwierdzaj i nie przyjmuj towaru ponownie. Najpierw odrzuć wniosek, a potem poproś agenta, żeby usunął ten szkic i utworzył fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameBatch':
+      'Czy {bill} dotyczy tego towaru? Wtedy odrzuć pakiet i nie przyjmuj towaru ponownie. Potem poproś agenta, żeby usunął szkic {bill}, utworzył fakturę z tego przyjęcia, co doliczy VAT do towaru, i ponownie poprosił o zatwierdzenie pozostałych.',
+    'vatInCost.sameDraft':
+      'Czy ta faktura dotyczy tego towaru? Wtedy nie przyjmuj towaru ponownie. Poproś agenta, żeby usunął ten szkic i utworzył fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameApproved':
+      'Czy ta faktura dotyczy tego towaru? Wtedy poproś agenta, żeby jej nie księgował, i nie przyjmuj towaru ponownie. Niech agent jeszcze raz poprosi o zatwierdzenie samej tej faktury, a ty odrzuć ten wniosek. Potem agent może usunąć ten szkic i utworzyć fakturę z tego przyjęcia: to doliczy VAT do towaru.',
+    'vatInCost.sameTell':
+      'Powiedz agentowi, jeśli na fakturze jest inna cena niż na przyjęciu albo więcej towaru.',
+    'vatInCost.otherDelivery':
+      'Czy towar przyszedł w innej dostawie, której jeszcze nie zapisano? Wtedy poproś agenta o utworzenie przyjęcia z tej faktury po jej zaksięgowaniu.',
+    'vatInCost.cameInAbove':
+      'Towar przyjęto z {receipts}, a Pacioli nie ma na niego faktury zakupu. Jeśli {bill} to faktura za tę dostawę, nie zatwierdzaj jej.',
+    'vatInCost.cameInAboveBatch':
+      'Towar przyjęto z {receipts}, a Pacioli nie ma na niego faktury zakupu. Jeśli {bill} to faktura za tę dostawę, odrzuć pakiet.',
+    'vatInCost.cameInAboveMany':
+      'Przyjęto towar, na który Pacioli nie ma faktury zakupu. Te faktury mogą go dotyczyć (każda ze swoim przyjęciem): {bills}. Jeśli któraś go dotyczy, odrzuć pakiet.',
     'vatInCost.noted':
       '{item}: towar przyjęto dokumentem {receipts}, a faktura korygująca zakupu odjęła od jego faktury tyle jednostek: {units}. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Przy cenie z pierwszej faktury nic więcej nie trzeba robić. Przy innej cenie różnica zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ją ująć. Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
     'vatInCost.priceAgain':
@@ -2012,6 +2032,26 @@ export default language({
       'Otwarte oferty ({n}):',
     'vatCutRow.list.drafts':
       'Szkice z datą po jej końcu ({n}):',
+    'fuelVatRow.title':
+      'Bez deklarowanego VAT: czy coś z tego to paliwo?',
+    'fuelVatRow.ends':
+      'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklaruje się VAT ({basis}). Po tym dniu znów mają 10%, chyba że nowa uchwała to przedłuży: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
+    'fuelVatRow.ended':
+      'Do {date} od benzyny, oleju napędowego, nafty, oleju opałowego i paliwa lotniczego nie deklarowało się VAT ({basis}). Od tego czasu znów mają 10%, chyba że nowa uchwała to przedłużyła: najpierw to sprawdź. Pacioli nie wie, które towary to paliwo.',
+    'fuelVatRow.next':
+      'Powiedz agentowi, które z nich to paliwo, i poproś o zmianę po {date}, nie wcześniej. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone po tym dniu. Pozostałe zostaw bez zmian.',
+    'fuelVatRow.nextEnded':
+      'Powiedz agentowi, które z nich to paliwo, żeby teraz je zmienił. Ceny w Pacioli są bez VAT: podaj mu też nowe, także dla kasy. Zamówienia i oferty zostają bez zmian, ale ich faktury mają 10% na paliwo dostarczone od tego czasu. Pozostałe zostaw bez zmian. Paliwo było od tego czasu sprzedawane bez VAT? Zapytaj księgowego, zanim zmienisz cokolwiek zaksięgowanego.',
+    'fuelVatRow.onRevenue':
+      'Płacisz VAT jako procent przychodu i nie doliczasz go do sprzedaży, więc nie ustawiaj 10% na to, co sprzedajesz. Kupujesz paliwo? Powiedz agentowi, które z nich to paliwo, i sprawdź, czy każda faktura dostawcy po {date} jest wprowadzona z podanym na niej VAT.',
+    'fuelVatRow.unknown':
+      'Najpierw podaj tu w ustawieniach, w „{row}”, jak firma płaci VAT: Pacioli jeszcze tego nie wie. Płaci VAT jako procent przychodu? Wtedy nie ustawiaj 10% na to, co sprzedajesz: dalsze wskazówki nie są dla Ciebie.',
+    'fuelVatRow.lowerRate':
+      'Zapisano niższą stawkę VAT, która obowiązuje po tym dniu. Zapytaj księgowego, czy obejmuje paliwo, zanim użyjesz 10%.',
+    'fuelVatRow.these':
+      'Bez deklarowanego VAT są:',
+    'fuelVatRow.drafts':
+      'Szkice z datą po {date} ({n}):',
     'vatCutRow.more':
       ' i jeszcze {n}',
     'vatCutRow.next':
@@ -12185,6 +12225,9 @@ export default language({
       'Różnica ceny towarów, które wróciły do dostawcy',
     'stock.entry.averageInStock':
       'Różnica wobec średniego kosztu towarów, które wróciły do dostawcy',
+    'closedOrder.back': 'Zwrócony towar może nadal być w szkicu faktury',
+    'closedOrder.cancel':
+      'Nie da się tego ponownie zafakturować z zamkniętego zamówienia',
     'restStays.title': 'Koszt sprzedanych towarów może być niedokładny',
     'worthOutside.title': 'Wartość pozostałych towarów nie pasuje do ich cen',
     'returnsWrongWay.title': 'Konto zapasów jest niedokładne po zwrocie od klienta',
@@ -13374,11 +13417,23 @@ export default language({
       'Klient może kupić to samo ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
     'maybeTwice.batch':
       'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Klient może kupić to samo ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
+    'maybeTwice.againBill':
+      'Ten sam towar można kupić ponownie. Jeśli żaden z wymienionych tu dokumentów nie dotyczy towaru z tego dokumentu, ta uwaga nie jest powodem do odrzucenia.',
+    'maybeTwice.batchBill':
+      'Porównaj każdy szkic poniżej z dokumentami wymienionymi pod nim. Jeśli któryś z nich dotyczy towaru z tego szkicu, odrzuć pakiet i powiedz agentowi, o który szkic chodzi; o pozostałe może poprosić ponownie. Ten sam towar można sprzedać lub kupić ponownie: jeśli żaden nie dotyczy towaru z tych szkiców, ta uwaga nie jest powodem do odrzucenia pakietu.',
     'datedAsInvoice.single':
       'Data {date}, dzień faktury {name}, bo agent nie podał innego dnia. Tego dnia towar schodzi ze stanu i księgowany jest jego koszt. Jeśli towar wychodzi lub wyszedł innego dnia, odrzuć to i podaj agentowi ten dzień.',
     'datedAsInvoice.batch':
       'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Towar z każdego z nich schodzi ze stanu w dniu tego wydania i wtedy księgowany jest jego koszt. Jeśli towar z któregoś wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi, o które wydanie chodzi i jaki to dzień.',
     'maybeTwice.draftSalesInvoice': 'W tym pakiecie, faktura {name}:',
+    'maybeTwice.titleBought':
+      'Czy ten towar został już przyjęty?',
+    'maybeTwice.againBought':
+      'Czy to ta sama dostawa albo towar przyjęto już wcześniej? Wtedy nie zatwierdzaj: byłby w magazynie dwa razy. Najpierw odrzuć wniosek, a potem poproś agenta, żeby usunął ten szkic i sprawdził fakturę. Czy to inna dostawa, a jedna faktura jeszcze nie przyszła? Wtedy zatwierdź. Jeśli nie masz pewności, najpierw policz towar.',
+    'maybeTwice.batchBought':
+      'Dla każdego przyjęcia poniżej utworzonego z faktury: czy to ta sama dostawa co wymieniona pod nim albo towar przyjęto już wcześniej? Wtedy odrzuć pakiet i powiedz agentowi, o który szkic chodzi: towar byłby w magazynie dwa razy. O pozostałe może poprosić ponownie. Jeśli każde to inna dostawa, a faktura jeszcze nie przyszła, ta uwaga nie jest powodem do odrzucenia pakietu. Jeśli nie masz pewności, najpierw policz towar.',
+    'maybeTwice.draftPurchaseReceipt':
+      'W tym pakiecie, przyjęcie {name}:',
     'maybeTwice.draftShipment': 'W tym pakiecie, wydanie {name}:',
     'maybeTwice.document': '{name} z {date}',
     'billedTwice.title': 'Klient może zostać obciążony dwa razy',
@@ -16253,6 +16308,18 @@ export default language({
     'orders.lineLeft.toDeliver': '{quantity} do wydania',
     'orders.lineLeft.toReceive': '{quantity} do przyjęcia',
     'orders.lineLeft.toBill': '{quantity} do zafakturowania',
+    'orders.closedLeft.invoice':
+      '{quantity} można jeszcze zafakturować z tego zamówienia',
+    'orders.closedLeft.bill':
+      '{quantity} można jeszcze ująć na fakturze dostawcy z tego zamówienia',
+    'orders.closedLeft.maybeInvoiced':
+      '{quantity} wydano, bez faktury z tego zamówienia',
+    'orders.closedLeft.maybeBilled':
+      '{quantity} przyjęto, bez faktury z tego zamówienia',
+    'orders.closedLeft.noInvoice':
+      'Nic więcej do zafakturowania z tego zamówienia',
+    'orders.closedLeft.noBill':
+      'Nic więcej do ujęcia na fakturze dostawcy z tego zamówienia',
     'orders.notStock': 'To nie jest towar magazynowy: nic do wydania',
     'orders.inDrafts': '{quantity} w wersjach roboczych',
     'orders.returned.split.sales':

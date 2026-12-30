@@ -685,7 +685,13 @@ const printing = printState();
       <VatInCostNotice
         v-if="vatInCost && (state === 'draft' || vatInCost.selfOwed)"
         :notes="[vatInCost]"
-        :status="approvedAlready ? 'approved' : undefined"
+        :status="
+          approvedAlready
+            ? 'approved'
+            : requests === 'waiting'
+            ? 'pending'
+            : undefined
+        "
         :currency="session.company?.currency ?? null"
         :context="state === 'draft' ? 'draft' : 'posted'"
       />

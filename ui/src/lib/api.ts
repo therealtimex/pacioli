@@ -3060,6 +3060,23 @@ export interface VatCutSettings {
     items: { name: string }[];
     recurring: { name: string }[];
   } | null;
+  /** Issue 462: on "no VAT declared", as fuel was up to `through`. */
+  notDeclared?: {
+    through: string;
+    basis: string;
+    ended: boolean;
+    /** VAT as a share of the revenue: none is added to a sale. */
+    onRevenue: boolean;
+    /** What nobody has said yet, so that how it pays VAT isn't known. */
+    vatUnknown: 'vatMethod' | 'microTaxGroup' | null;
+    /** The 8% rate, extended by the owner, applies after `through`. */
+    lowerRate: boolean;
+    items: { name: string }[];
+    recurring: { name: string }[];
+    orders: { name: string }[];
+    quotes: { name: string }[];
+    drafts: { name: string }[];
+  } | null;
   counts: {
     items: number;
     recurring: number;

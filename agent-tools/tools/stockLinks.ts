@@ -73,6 +73,8 @@ import {
 import { withControlFindings } from '../controls/findings';
 import { leavesOutField } from '../leavesOut';
 import { moreThanLeftField } from '../moreThanLeft';
+import { alsoInvoiced } from '../looseInvoices';
+import { maybeReceived } from '../maybeReceived';
 import { maybeInvoiced, maybeShipped } from '../maybeTwice';
 import { WriteTool } from '../types';
 import { undoesNote } from '../undoesRejected';
@@ -194,7 +196,7 @@ function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
       receipt ? '' : ', and the approval page shows it too (`datedAsInvoice`)'
     }. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).${
       receipt
-        ? ''
+        ? ' Issue 460: `maybeReceived` ({ count, receipts, ifSame }) names posted goods receipts from the same supplier with units that no bill covers: these goods may have come in already. Give the Human the `words` of each, wait for the answer before request_approval, and do as `ifSame` says. The approval shows them too (`maybeTwice`).'
         : ' Issue 405: `maybeShipped` ({ count, shipments }) names posted shipments to the same customer with the same item, from 31 days before the invoice on, or of its order, with units that no other invoice has: one may have been these goods already. Give the Human the `words` of each and wait for the answer before request_approval; if it was, discard_draft. If only some of them were, lower the quantity on the draft instead (update_draft_stock_document). The approval shows them too (`maybeTwice`).'
     }`,
     input,
@@ -263,6 +265,8 @@ async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
   // Issue 405: goods that were shipped on their own already.
   const maybe =
     doc.schemaName === PURCHASE_RECEIPT ? null : await maybeShipped(doc);
+  // Issue 460: goods that came in already, with a receipt that has no bill.
+  const came = await maybeReceived(doc);
   const made = await serializeStockDocument(fyo, doc);
   // Task small75: nobody said that it is this day.
   const dateNote =
@@ -273,7 +277,8 @@ async function fromInvoiceResult(fyo: Fyo, doc: Doc, noDate: boolean) {
     ...made,
     ...(dateNote ? { dateNote } : {}),
     ...(maybe ? { maybeShipped: maybe } : {}),
-    next: `${
+    ...(came ? { maybeReceived: came } : {}),
+    next: `${came ? 'do as maybeReceived.ifSame says, then ' : ''}${
       dateNote ? 'ask the Human the day (dateNote), then ' : ''
     }request_approval { schemaName, name }, then submit_document once approved`,
   };
@@ -509,7 +514,8 @@ async function fromTransferResult(
 ) {
   // Issue 405: an invoice of its own may be for the same goods already.
   const maybe =
-    doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc);
+    (doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc)) ??
+    (await alsoInvoiced(doc));
   return {
     ...(await serializeInvoice(fyo, doc)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),

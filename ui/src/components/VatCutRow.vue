@@ -14,6 +14,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { day } from '../lib/format';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import NamedLists from './NamedLists.vue';
 import Button from './ui/Button.vue';
 import DateField from './ui/DateField.vue';
 import FieldError from './ui/FieldError.vue';
@@ -28,9 +29,6 @@ const props = defineProps<{
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
 }>();
-
-/** Names shown per list, then "and n more". */
-const SHOWN = 10;
 
 const line = computed(() =>
   t(props.value.inForce ? 'vatCutRow.applies' : 'vatCutRow.ended', {
@@ -75,21 +73,12 @@ const lists = computed(() => {
     { key: 'drafts', n: counts.drafts, names: v.drafts.map((x) => x.name) },
   ]
     .filter((l) => l.n > 0)
-    .map((l) => ({
-      ...l,
-      names: l.names.slice(0, SHOWN).join(', '),
-      all: l.names,
-      more: Math.max(0, l.n - SHOWN),
+    .map(({ key, n, names }) => ({
+      key,
+      label: t(`vatCutRow.list.${key}`, { n: String(n) }),
+      names,
     }));
 });
-/** The lists shown whole (Product/UX: every name can be reached here). */
-const whole = ref<string[]>([]);
-function toggle(key: string) {
-  whole.value = whole.value.includes(key)
-    ? whole.value.filter((k) => k !== key)
-    : [...whole.value, key];
-}
-
 type Row = { from: string; through: string; basis: string };
 const rows = ref<Row[]>([]);
 const saving = ref(false);
@@ -219,50 +208,7 @@ async function save(reason: string) {
       </p>
       <template v-if="lists.length">
         <p class="text-sm font-medium">{{ t('vatCutRow.still') }}</p>
-        <ul class="list-disc pl-5 text-sm" data-test="vat-cut-still">
-          <li
-            v-for="l in lists"
-            :key="l.key"
-            class="break-words"
-            :data-test="`vat-cut-still-${l.key}`"
-          >
-            <span :id="`vat-cut-list-${l.key}`">{{
-              t(`vatCutRow.list.${l.key}`, { n: String(l.n) })
-            }}</span>
-            <div :id="`vat-cut-names-${l.key}`">
-              <ol
-                v-if="whole.includes(l.key)"
-                class="list-decimal pl-6"
-                :data-test="`vat-cut-all-${l.key}`"
-              >
-                <li v-for="name in l.all" :key="name" class="wrap-anywhere">
-                  {{ name }}
-                </li>
-              </ol>
-              <template v-else>
-                <span class="wrap-anywhere">{{ l.names }}</span
-                ><template v-if="l.more">{{
-                  t('vatCutRow.more', { n: String(l.more) })
-                }}</template>
-              </template>
-            </div>
-            <Button
-              v-if="l.more"
-              variant="outline"
-              size="sm"
-              :aria-expanded="whole.includes(l.key)"
-              :aria-controls="`vat-cut-names-${l.key}`"
-              :aria-describedby="`vat-cut-list-${l.key}`"
-              :data-test="`vat-cut-toggle-${l.key}`"
-              @click="toggle(l.key)"
-              >{{
-                whole.includes(l.key)
-                  ? t('vatCutRow.fewer')
-                  : t('vatCutRow.showAll', { n: String(l.n) })
-              }}</Button
-            >
-          </li>
-        </ul>
+        <NamedLists :lists="lists" id-base="vat-cut" />
         <p class="text-sm text-text-muted" data-test="vat-cut-next">
           {{ t(value.inForce ? 'vatCutRow.next' : 'vatCutRow.nextEnded') }}
         </p>

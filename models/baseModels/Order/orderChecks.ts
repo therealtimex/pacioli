@@ -9,10 +9,12 @@
  * that order (other items, e.g. a delivery charge, may be added). A
  * return's quantity (negative) only ever lowers a line, so it is never
  * refused for quantity or for the order's status, even on a closed order.
+ * An invoice may take from a closed order what was delivered and isn't
+ * invoiced (closedBilling.ts), counted anew here each time.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { madeRows } from './orderProgress';
+import { madeRows, trackedItems } from './orderProgress';
 
 const BILLING = new Set<string>([
   ModelNameEnum.SalesInvoice,
@@ -86,6 +88,8 @@ export async function orderQuantityProblems(
   // Per side and order line: the net posted outside this walk, then what
   // the walk adds.
   const used = new Map<string, number>();
+  // On a closed order: invoiced per order line, no note taken off.
+  const invoiced = new Map<string, number>();
   for (const doc of docs) {
     const lines = (doc.items ?? []).filter((l) => l.orderItem);
     if (!doc.order && !lines.length) {
@@ -116,7 +120,8 @@ export async function orderQuantityProblems(
       continue;
     }
     const isReturn = !!doc.returnAgainst;
-    if (!isReturn && order.status !== 'confirmed') {
+    const closed = order.status === 'closed' && side === 'billing';
+    if (!isReturn && order.status !== 'confirmed' && !closed) {
       problems.push(
         `${label}: order ${order.name} is ${
           order.status ?? 'draft'
@@ -185,6 +190,17 @@ export async function orderQuantityProblems(
       const after = (used.get(k) ?? 0) + quantity;
       used.set(k, after);
       const ordered = Number(ol.quantity ?? 0);
+      if (closed && quantity > 0) {
+        const its = await closedProblem(fyo, doc, ol, quantity, {
+          order: order.name,
+          walked,
+          invoiced,
+        });
+        if (its) {
+          problems.push(`${label}: ${its}`);
+          continue;
+        }
+      }
       if (quantity > 0 && after > ordered + 1e-9) {
         const verb = side === 'billing' ? 'billed' : 'delivered';
         problems.push(
@@ -200,6 +216,53 @@ export async function orderQuantityProblems(
     }
   }
   return problems;
+}
+
+/** Why a closed order doesn't take this line of an invoice; null when it does. */
+async function closedProblem(
+  fyo: Fyo,
+  doc: MadeDoc,
+  line: { name: string; item: string },
+  quantity: number,
+  on: { order: string; walked: Set<string>; invoiced: Map<string, number> }
+): Promise<string | null> {
+  const bought = doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  const goods = await madeRows(
+    fyo,
+    bought ? ModelNameEnum.PurchaseReceipt : ModelNameEnum.Shipment,
+    [line.name]
+  );
+  const its = `order ${on.order} is closed`;
+  const live = goods.filter((r) => !r.cancelled);
+  if (!live.length && !(await trackedItems(fyo, [line.item])).size)
+    return `${its}, and Pacioli can't see whether ${line.item} was done. Make an invoice of its own for it, not from the order. Goods that were delivered can still be invoiced: sold ones from the order, bought ones from the goods receipt`;
+  const delivered = live
+    .filter((r) => r.submitted && !r.isReturn)
+    .reduce((a, r) => a + r.quantity, 0);
+  if (!on.invoiced.has(line.name))
+    on.invoiced.set(
+      line.name,
+      (await madeRows(fyo, doc.schemaName, [line.name]))
+        .filter(
+          (r) =>
+            r.submitted &&
+            !r.cancelled &&
+            !r.isReturn &&
+            !on.walked.has(`${doc.schemaName}|${r.parent}`)
+        )
+        .reduce((a, r) => a + r.quantity, 0)
+    );
+  const before = on.invoiced.get(line.name) ?? 0;
+  on.invoiced.set(line.name, before + quantity);
+  if (before + quantity <= delivered + 1e-9) return null;
+  const n = (x: number) => Math.round(x * 1e9) / 1e9;
+  return `${its}, so only what was ${
+    bought ? 'received' : 'shipped'
+  } can be invoiced from it: line ${line.name} (${line.item}) has ${n(
+    delivered
+  )} ${bought ? 'received' : 'shipped'} and ${n(
+    before
+  )} invoiced before this, and ${quantity} more is too much. Units on a credit or debit note still count as invoiced, since a note can be for a lower price. If more is due, make that invoice by itself, not from the order`;
 }
 
 /**

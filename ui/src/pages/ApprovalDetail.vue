@@ -127,6 +127,7 @@ import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { cameInAbove } from '../lib/cameIn';
 import { goodsBackAbove } from '../lib/goodsBack';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -861,6 +862,13 @@ const documentName = (a: Approval) =>
 usePageTitle(() => (approval.value ? documentName(approval.value) : null));
 
 /** Issue 378: the documents whose exchange rate to check first. */
+/** Issue 460: above the decision, that the bill's goods may be in already. */
+const billCameIn = computed(() => {
+  const a = approval.value;
+  return a?.vatInCost
+    ? cameInAbove([{ ...a.vatInCost, name: a.name }], false, t)
+    : '';
+});
 /** Issue 319: what to do before a return is approved, above the decision. */
 const stillSpread = computed(() =>
   stillSpreadAbove(
@@ -1346,6 +1354,13 @@ const ratesAbove = computed(
               v-if="approval.restStays"
               :rests="approval.restStays"
             />
+            <!-- An invoice of a closed order, or its cancel. -->
+            <RestStaysNotice
+              v-if="approval.closedOrder"
+              :rests="approval.closedOrder"
+              :title="t(`closedOrder.${approval.closedOrder.kind}`)"
+              data-test="closed-order"
+            />
             <!-- Issue 404: goods sent back at average cost. -->
             <AverageRestNote
               v-if="approval.averageRest"
@@ -1816,9 +1831,22 @@ const ratesAbove = computed(
             <!-- Issue 405: as issue 258's. -->
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.maybeTwice"
-              :title="t('maybeTwice.title')"
+              :title="
+                t(
+                  approval.maybeTwice.of === 'PurchaseReceipt'
+                    ? 'maybeTwice.titleBought'
+                    : 'maybeTwice.title'
+                )
+              "
               :text="t('maybeTwice.above')"
               target="maybe-twice-heading"
+            />
+            <!-- Issue 460: a bill for goods that may have come in already. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && billCameIn"
+              :title="t('maybeTwice.titleBought')"
+              :text="billCameIn"
+              target="vat-in-cost-heading"
             />
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.leavesOut"

@@ -240,6 +240,7 @@ import {
 import type { BatchBill, BatchOutflow } from './beforeItsBill';
 import { saidCostsNothing, withCostsNothing } from './costsNothing';
 import { withReceiptDiscount } from './approvalReceiptDiscount';
+import { withClosedOrder } from './closedOrder';
 import { withRestStays } from './restStays';
 import { withForeignLines } from './foreignLines';
 import { rateChecker } from './rateCheck';
@@ -334,6 +335,8 @@ import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
+import { alsoInvoicedNote } from './looseInvoices';
+import { maybeReceivedNote } from './maybeReceived';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2561,7 +2564,19 @@ export async function describeBatch(
       if (again) billedAgains.push({ schemaName, name, ...again });
       const twice = await billedTwiceNote(doc, 'batch');
       if (twice) billedTwices.push({ schemaName, name, ...twice });
-      const maybe = await maybeTwiceNote(doc);
+      const maybe =
+        (await maybeTwiceNote(doc)) ??
+        (await alsoInvoicedNote(
+          doc,
+          items.filter((x) => x.schemaName === schemaName).map((x) => x.name)
+        )) ??
+        (await maybeReceivedNote(
+          doc,
+          items
+            .slice(0, items.indexOf(i))
+            .filter((x) => x.schemaName === ModelNameEnum.PurchaseReceipt)
+            .map((x) => x.name)
+        ));
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
       const without = await leavesOut(doc);
       if (without) leavesOuts.push({ schemaName, name, ...without });
@@ -3055,6 +3070,10 @@ export async function describeBatch(
             // Issue 221 (Product/UX S2-1): a purchase discount's split,
             // costed after the batch's earlier drafts as its rows are.
             ...(discounts.get(i.id) ?? {}),
+            // An invoice of a closed order: units that went back.
+            ...(options.costsNothing && !i.consumedAt
+              ? await withClosedOrder(fyo, i)
+              : {}),
             // Issue 237: its open control findings, when it has any.
             ...(findings.get(i.id) ?? {}),
             // Issue 318: its lines in another currency, from the snapshot.

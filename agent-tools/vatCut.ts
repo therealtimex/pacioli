@@ -133,6 +133,8 @@ export async function assertSaleInCut(
     mayState?: boolean;
     /** What the refusal left as it was. */
     kept?: string;
+    /** The stated days of the draft that this change leaves out. */
+    daysLeftOut?: string[];
   }
 ): Promise<void> {
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
@@ -168,12 +170,15 @@ export async function assertSaleInCut(
   if (!reading) return;
   const ended = reading.lines.filter((l) => l.ended);
   if (!ended.length) return assertUnitsLeft(doc, reading, options.field, kept);
+  const leftOut = deliveredOn
+    ? ''
+    : await dayLeftOut(doc, ended, options.daysLeftOut ?? []);
   const issues: FieldIssue[] = ended.map((l, i) => ({
     field: options.field(l.line),
     message: `${refusalOf(reading, l, {
       mayState,
       ofOrder: !doc.backReference,
-    })}${i === ended.length - 1 ? ` ${kept}` : ''}`,
+    })}${i === ended.length - 1 ? `${leftOut} ${kept}` : ''}`,
     code: VAT_CUT_ENDED,
     params: {
       line: l.line,
@@ -187,6 +192,24 @@ export async function assertSaleInCut(
     },
   }));
   throw cutEnded(issues);
+}
+
+/**
+ * #458: the draft had a stated day and the change doesn't give it again. Only
+ * where it could still be for units on no posted shipment. The agent asks the
+ * Human: goods may have been shipped since the draft was made.
+ */
+async function dayLeftOut(
+  doc: Doc,
+  ended: VatCutLine[],
+  days: string[]
+): Promise<string> {
+  const rows = (doc.items ?? []) as Doc[];
+  for (const l of ended)
+    for (const day of l.of === 'shipment' ? days : [])
+      if ((await shipmentDays(doc.fyo, doc, rows[l.line - 1], day)).byWord)
+        return ` The draft has a stated delivery day, ${day}, and this change leaves it out. It can only be for units that are on no posted shipment. Ask the Human whether those were delivered, and on which day, and give it as deliveredOn only when the Human or a document says so. Don't take it from the draft: goods may have been shipped since.`;
+  return '';
 }
 
 /**

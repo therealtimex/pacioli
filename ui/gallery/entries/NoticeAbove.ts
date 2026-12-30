@@ -1,9 +1,10 @@
 import { h } from 'vue';
 import NoticeAbove from '../../src/components/NoticeAbove.vue';
 import { billsAbove } from '../../src/lib/beforeItsBill';
+import { cameInAbove } from '../../src/lib/cameIn';
 import { dateGoesAbove } from '../../src/lib/dateGoes';
 import { t } from '../../src/lib/session';
-import type { BeforeItsBill } from '../../src/lib/view';
+import type { BeforeItsBill, VatInCost } from '../../src/lib/view';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
@@ -67,6 +68,27 @@ export default defineEntry({
             },
             t
           ),
+        }),
+    },
+    {
+      id: 'came-in',
+      kind: 'other',
+      label: 'A batch with bills whose goods may be in already (issue 460)',
+      render: () =>
+        h(NoticeAbove, {
+          title: t('maybeTwice.titleBought'),
+          text: cameInAbove(
+            [1, 2].map(
+              (n) =>
+                ({
+                  name: `PINV-104${n}`,
+                  left: [{ kind: 'cameIn', receipts: [`PREC-100${n}`] }],
+                } as unknown as VatInCost & { name: string })
+            ),
+            true,
+            t
+          ),
+          target: 'vat-in-cost-heading',
         }),
     },
     {

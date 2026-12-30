@@ -623,8 +623,8 @@ test('VN close and cancel stop drafting', async (t) => {
   });
   t.deepEqual(
     [closed.code, closed.details?.reason],
-    ['CONFLICT', 'ORDER_NOT_OPEN'],
-    'closed: nothing drafted'
+    ['BUSINESS_RULE_VIOLATION', 'NOTHING_LEFT'],
+    'closed with nothing delivered: nothing drafted'
   );
   const c2 = await mk();
   const cancelled = await V.write('cancel_order', {

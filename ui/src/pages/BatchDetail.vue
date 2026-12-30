@@ -171,6 +171,7 @@ import ForeignPaidBeforeNotice from '../components/ForeignPaidBeforeNotice.vue';
 import HeldTaxNotesNotice from '../components/HeldTaxNotesNotice.vue';
 import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
+import { cameInAbove } from '../lib/cameIn';
 import { goodsBackAbove, goodsBackAboveText } from '../lib/goodsBack';
 import { partsAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
@@ -945,6 +946,10 @@ const typeName = (
 ) => documentTypeName(t, s, c);
 
 /** Issue 378: the documents whose exchange rate to check first. */
+/** Issue 460: above the decision, the bills whose goods may be in already. */
+const billsCameIn = computed(() =>
+  cameInAbove(batch.value?.vatsInCost, true, t)
+);
 /** Issue 319: what to do before a return is approved, above the decision. */
 const stillSpread = computed(() =>
   stillSpreadAbove(batch.value?.returnedMonths, '', t)
@@ -1929,6 +1934,14 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                   :rests="item.restStays"
                   class="mt-2 ml-0 sm:ml-11"
                 />
+                <!-- An invoice of a closed order, or its cancel. -->
+                <RestStaysNotice
+                  v-if="item.closedOrder"
+                  :rests="item.closedOrder"
+                  :title="t(`closedOrder.${item.closedOrder.kind}`)"
+                  data-test="closed-order"
+                  class="mt-2 ml-0 sm:ml-11"
+                />
                 <!-- Issue 404: goods sent back at average cost. -->
                 <AverageRestNote
                   v-if="item.averageRest"
@@ -2338,9 +2351,22 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 !superseded &&
                 batch.maybeTwices?.length
               "
-              :title="t('maybeTwice.title')"
+              :title="
+                t(
+                  batch.maybeTwices.every((n) => n.of === 'PurchaseReceipt')
+                    ? 'maybeTwice.titleBought'
+                    : 'maybeTwice.title'
+                )
+              "
               :text="t('maybeTwice.above')"
               target="maybe-twice-heading"
+            />
+            <!-- Issue 460: bills for goods that may have come in already. -->
+            <NoticeAbove
+              v-if="!batch.decision && !reader && !superseded && billsCameIn"
+              :title="t('maybeTwice.titleBought')"
+              :text="billsCameIn"
+              target="vat-in-cost-heading"
             />
             <NoticeAbove
               v-if="

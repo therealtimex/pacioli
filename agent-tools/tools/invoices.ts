@@ -2505,6 +2505,7 @@ export const updateDraftInvoice: WriteTool = {
         field: (line) => `items[${line - 1}].tax`,
         deliveredOn: content.deliveredOn,
         kept: 'The draft is unchanged.',
+        daysLeftOut: daysBefore.flatMap((day) => day ?? []),
       });
       return stored;
     });
