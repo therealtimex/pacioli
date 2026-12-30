@@ -88,10 +88,9 @@ export const SERVICES: Record<Side, Record<'confirmed' | 'closed', Words>> = {
   },
 };
 
-/** Vietnam, bought: one VAT invoice can't be on two bills made this way,
- * until issue 465. */
-export const NUMBER_ONCE: Words = {
-  en: 'Pacioli takes the VAT invoice’s series and number only once: give them to the bill for the goods. The VAT list then has no number for the other one. Tell your accountant that the two are one invoice.',
-  vi: 'Pacioli chỉ nhận ký hiệu và số của một hóa đơn GTGT một lần: hãy ghi cho hóa đơn của phần hàng hóa. Bảng kê thuế GTGT khi đó không có số cho hóa đơn còn lại. Hãy báo kế toán rằng cả hai là một hóa đơn.',
-  pl: 'Pacioli przyjmuje serię i numer faktury VAT tylko raz: podaj je przy fakturze za towar. Na liście VAT druga nie ma wtedy numeru. Powiedz księgowemu, że obie to jedna faktura.',
+/** Vietnam, bought: one VAT invoice on two bills made this way (issue 465). */
+export const NUMBER_ON_BOTH: Words = {
+  en: 'The VAT invoice’s series and number go on both bills, first on the one for the goods that came in. Compare what they come to together, VAT included, with the supplier’s invoice.',
+  vi: 'Ký hiệu và số của hóa đơn GTGT ghi trên cả hai hóa đơn, trước hết cho hóa đơn của phần hàng đã nhập kho. Hãy so sánh tổng cộng của cả hai, đã gồm thuế GTGT, với hóa đơn của nhà cung cấp.',
+  pl: 'Serię i numer faktury VAT mają obie faktury, najpierw ta za towar, który przyszedł. Porównaj ich sumę z VAT z fakturą dostawcy.',
 };

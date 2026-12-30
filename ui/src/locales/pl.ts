@@ -12390,6 +12390,14 @@ export default language({
     'controlFindings.title': 'Możliwy duplikat',
     'controlFindings.billExact': 'Wygląda na tę samą fakturę co {others}: {what}.',
     'controlFindings.billLikely': 'Może to być ta sama faktura co {others}: ten sam dostawca i ta sama kwota, daty najwyżej tydzień od siebie.',
+    'controlFindings.partsWith':
+      'Tę samą fakturę VAT mają też: {others}.',
+    'controlFindings.partsAll':
+      '{documents} mają tę samą fakturę VAT.',
+    'controlFindings.partsOther':
+      'To prawidłowe, jeśli są jej częściami: razem dają {sum} z VAT. Porównaj to z fakturą dostawcy.',
+    'controlFindings.partsSame':
+      'Wspólne pozycje: {items}, więc część sztuk może być wpisana dwa razy. Czy dostawca zafakturował wszystkie te sztuki na tej fakturze? Zanim zmienisz którąkolwiek fakturę, porównaj ich pozycje i sumę {sum} z VAT z fakturą dostawcy. Jeśli jest więcej, {rest} ma za dużo: poproś agenta o poprawkę.',
     'controlFindings.payment': 'Może to być ta sama płatność co {others}: ten sam dostawca i ta sama kwota, zapłacone najwyżej 3 dni od siebie, a część pieniędzy nie jest przypisana do faktury.',
     'controlFindings.by.einvoice': 'ta sama e-faktura (NIP sprzedawcy, seria i numer)',
     'controlFindings.by.peppol': 'ten sam dokument Peppol',
@@ -12944,6 +12952,17 @@ export default language({
       'Uzasadnienie z tamtej chwili ({person}):',
     'paidInAdvance.compare':
       'Przed zatwierdzeniem porównaj miesiące i konto z umową.',
+    'partOfInvoice.titleRest':
+      'Jedna faktura VAT na kilku fakturach zakupu',
+    'partOfInvoice.isRest':
+      'Faktura VAT {series} {number} jest na: {parts}. {rest} nie ma przyjęcia towaru, więc powinna mieć tylko to, czego nie mają pozostałe.',
+    'partOfInvoice.compareRest':
+      'Porównaj to z fakturą dostawcy przed zatwierdzeniem. Jeśli jest więcej, nie zatwierdzaj: coś byłoby w księgach dwa razy albo jakaś kwota jest błędna. Jeśli jest mniej, czegoś jeszcze brakuje. {rounding}',
+    'partOfInvoice.roundingDong': 'Różnica kilku đồng to zaokrąglenia.',
+    'partOfInvoice.roundingCents': 'Różnica kilku centów to zaokrąglenia.',
+    'partOfInvoice.toComeTitle': 'Towar z tej faktury, który jeszcze nie przyszedł',
+    'partOfInvoice.toCome':
+      '{goods}: jest na fakturze, ale nie ma go na żadnym przyjęciu. Dopóki nie przyjdzie, jego kwota czeka na koncie „{account}”. Gdy przyjdzie, poproś agenta o utworzenie przyjęcia z tej faktury. Jeśli nie przyjdzie wcale, dostawca musi skorygować fakturę: zapytaj księgowego o VAT.',
     'partOfInvoice.title': 'Jedna faktura na kilka dostaw',
     'partOfInvoice.is':
       'Faktura VAT {series} {number} jest wprowadzona w częściach, po jednej na każdą dostawę: {parts}.',

@@ -183,6 +183,25 @@ export function areParts(
   );
 }
 
+/**
+ * Issue 465: the one bill without a goods receipt beside parts that each have
+ * their own: the rest of the invoice, a service or units that never came. The
+ * books can't tell it from the same invoice typed again, so what may refuse or
+ * warn asks (agent-tools/controls/duplicates.ts). A debit note is no part.
+ */
+export function restOf<
+  T extends { backReference?: string | null; returnAgainst?: string | null }
+>(bills: readonly T[]): T | null {
+  const loose = bills.filter((b) => !b.backReference);
+  const received = bills.filter((b) => b.backReference);
+  return loose.length === 1 &&
+    received.length > 0 &&
+    (received.length === 1 || areParts(received)) &&
+    !bills.some((b) => b.returnAgainst)
+    ? loose[0]
+    : null;
+}
+
 /** Issue 339: a tax code without its spaces, dots and hyphens. */
 export const plainTaxCode = (code: string) => code.replace(/[\s.-]/g, '');
 

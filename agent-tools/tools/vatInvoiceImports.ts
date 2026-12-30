@@ -66,6 +66,7 @@ import {
   normalizeSeries,
   seriesKey,
   areParts,
+  restOf,
   isOwnTaxCode,
   plainTaxCode,
   vatInvoiceKey,
@@ -776,7 +777,9 @@ async function importVatInvoices(
       known.at(-1)?.name ??
       null;
     // Issue 340: an invoice for several deliveries, compared together.
-    const parts = areParts(known) ? known.map((k) => k.name).sort() : null;
+    // Issue 465: with one of them that has no goods receipt too.
+    const parts =
+      areParts(known) || restOf(known) ? known.map((k) => k.name).sort() : null;
     const replacesCancelled =
       found || !reenter
         ? null

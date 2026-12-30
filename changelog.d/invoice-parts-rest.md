@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: one VAT invoice for goods you received and something else.** A supplier's invoice can have goods from a goods receipt together with a service, or with units that haven't come. Pacioli took its series and number on one bill only, so the other bill stayed without them. Now both bills can have them. Your agent gives the invoice's own total, and Pacioli refuses bills that come to more. The approval page says which bills are on the invoice, what they come to together, and which goods haven't come yet. Month end still names the two bills, because the books can't tell parts from a bill entered twice, and asks you to compare them with the supplier's invoice. (Refs #465)

@@ -174,7 +174,7 @@ import WriteOffOntoNotice from '../components/WriteOffOntoNotice.vue';
 import { billsAbove, titleKey } from '../lib/beforeItsBill';
 import { cameInAbove } from '../lib/cameIn';
 import { goodsBackAbove, goodsBackAboveText } from '../lib/goodsBack';
-import { partsAbove } from '../lib/partOfInvoice';
+import { partsAbove, partsTitle, toComeAbove } from '../lib/partOfInvoice';
 import { rateAbove } from '../lib/rateCheck';
 import RefundCheckAbove from '../components/RefundCheckAbove.vue';
 import RefundCheckNote from '../components/RefundCheckNote.vue';
@@ -2314,8 +2314,16 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               <NoticeAbove
                 v-for="p in batch.partsOfInvoices ?? []"
                 :key="p.parts[0]"
-                :title="t('partOfInvoice.title')"
+                :title="t(partsTitle(p))"
                 :text="partsAbove(p, t)"
+              />
+              <NoticeAbove
+                v-for="p in (batch.partsOfInvoices ?? []).filter(
+                  (p) => p.toCome?.length
+                )"
+                :key="`to-come-${p.parts[0]}`"
+                :title="t('partOfInvoice.toComeTitle')"
+                :text="toComeAbove(p, t)"
               />
             </template>
             <!-- Issue 407: as issue 258's. -->

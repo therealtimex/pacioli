@@ -60,6 +60,7 @@ import { staysNote } from '../goodsBackNote';
 import { otherGoodsBack } from '../otherGoodsBack';
 import { InferShape, s, writeFields } from '../spec';
 import { outflowRefusal, quantityRefusal } from '../outflowsPostable';
+import { againstPaper } from '../partOfInvoice';
 import { dateNoteOf } from '../datedAsInvoice';
 import { chosenIn, withNotes } from '../taxChosen';
 import { countsAsExempt } from '../taxExemption';
@@ -438,12 +439,19 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
       });
       if (dayIssues.length) throw validationError(dayIssues);
       const vatInvoice = receipt
-        ? await vatInvoiceOf(fyo, source, raw, args.partOfInvoice === true)
+        ? await vatInvoiceOf(
+            fyo,
+            source,
+            raw,
+            args.partOfInvoice === true,
+            args.partOfInvoiceTotal as string | undefined
+          )
         : undefined;
       let chosen: ChosenTax[] = [];
       let notBilled: string[] | undefined;
       let returned: ReturnedGoods[] | undefined;
       let counted: string[] | undefined;
+      let misses = {};
       const saved = await withDbTransaction(fyo, async () => {
         const drafted = await viaLineTaxes(
           () =>
@@ -477,11 +485,17 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           'idempotencyKey'
         );
         await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
+        misses = await againstPaper(
+          doc,
+          args.partOfInvoiceTotal as string | undefined,
+          'Nothing was saved'
+        );
         return doc;
       });
       const name = saved.name as string;
       return {
         result: {
+          ...misses,
           ...(await fromTransferResult(
             fyo,
             saved,
@@ -615,7 +629,8 @@ async function vatInvoiceOf(
   fyo: Fyo,
   receipt: string,
   raw: Record<string, string | undefined>,
-  part: boolean
+  part: boolean,
+  total: string | undefined
 ) {
   const given = {
     invoiceSeries: raw.invoiceSeries,
@@ -640,7 +655,7 @@ async function vatInvoiceOf(
           String(row.party),
           series,
           number,
-          { receipt, part, date: raw.invoiceDate }
+          { receipt, part, total, date: raw.invoiceDate }
         )
       : {};
   return { series, number, date: raw.invoiceDate ?? others.date };

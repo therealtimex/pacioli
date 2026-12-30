@@ -123,6 +123,14 @@ export interface ControlFinding {
   fingerprint: string;
   others: string[];
   matchedBy?: string[];
+  /** Issue 465: maybe parts of one VAT invoice, `rest` without a receipt. */
+  maybeParts?: {
+    rest: string;
+    together: string | null;
+    currency: string;
+    /** Items on it and on the others. */
+    both: string[];
+  };
   /** The supplier records it spans, when more than one (one tax id). */
   suppliers?: string[];
   reason: { en: string; vi: string };
@@ -1683,6 +1691,11 @@ export interface PartOfInvoice {
   parts: string[];
   together: string | null;
   currency: string;
+  /** Issue 465: the one of them without a goods receipt. */
+  rest?: string;
+  toCome?: { item: string; units: number }[];
+  /** The account that has their amount until they come in. */
+  waitsOn?: string;
 }
 /** Issue 287: a bill's VAT in its cost (agent-tools/vatInCost.ts). */
 export interface VatInCost {

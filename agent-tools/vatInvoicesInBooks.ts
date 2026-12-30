@@ -50,6 +50,8 @@ export interface KeyedInvoice {
   submitted: unknown;
   /** The goods receipt it was made from. */
   backReference: string | null;
+  /** The bill that it is a debit note of. */
+  returnAgainst: string | null;
   currency: string | null;
   /** As stored: a decimal string. */
   grandTotal: string | null;
@@ -63,6 +65,7 @@ const KEYED_FIELDS = [
   'cancelled',
   'submitted',
   'backReference',
+  'returnAgainst',
   'currency',
   'grandTotal',
 ];
