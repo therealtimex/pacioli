@@ -277,7 +277,7 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                     >
                       <td role="cell">
                         <template v-for="(name, i) in r.receipts" :key="name"
-                          >{{ i ? ', ' : ''
+                          >{{ i ? ',' : '' }}{{ ' '
                           }}<router-link
                             :to="doc('PurchaseReceipt', name)"
                             class="link id whitespace-nowrap"
