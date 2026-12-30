@@ -14980,7 +14980,19 @@ export default language({
     'cantPost.entryWhy.moreThanBalance':
       '{account}: dòng này là {amount}, nhiều hơn số dư {available} của tài khoản theo các bút toán đã ghi sổ. Nếu còn thiếu một bút toán trước đó hoặc bút toán đó vẫn là bản nháp, phải ghi sổ bút toán đó trước. Nếu không, hãy đề nghị agent nhập tỷ giá cho cả dòng.',
     'cantPost.entryWhy.laterEntries':
-      '{account} đã có bút toán đến ngày {latest}. Một dòng bằng {currency} ngày {date} sẽ làm thay đổi tỷ giá đã dùng cho các bút toán đó: với tài khoản này, bút toán phải được ghi sổ theo thứ tự ngày.',
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Agent của bạn có thể hủy {entries} trước, từ mới nhất đến cũ nhất, rồi nhập lại sau bút toán này. Mỗi bút toán khi đó cần bạn phê duyệt lại.',
+    'cantPost.entryWhy.laterEntriesMore':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Agent của bạn có thể hủy {entries} và {more} bút toán khác trước, từ mới nhất đến cũ nhất, rồi nhập lại sau bút toán này. Mỗi bút toán khi đó cần bạn phê duyệt lại.',
+    'cantPost.entryWhy.laterClosed':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Không thể sửa bằng cách hủy: {entry} thuộc kỳ hoặc năm đã khóa sổ. Đừng hủy chứng từ nào, hãy hỏi kế toán.',
+    'cantPost.entryWhy.laterBank':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. {entry} đã được đối chiếu với một dòng của sao kê ngân hàng. Khoan hủy chứng từ nào, hãy hỏi kế toán xem có đáng làm không: phải bỏ đối chiếu trước, rồi đối chiếu lại sau cùng.',
+    'cantPost.entryWhy.laterOther':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Không thể sửa bằng cách hủy: không thể hủy {entry} rồi nhập lại đúng ngày cũ. Đừng hủy chứng từ nào, hãy hỏi kế toán.',
+    'cantPost.entryWhy.laterNote':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Sẽ phải hủy bút toán đánh giá lại tỷ giá cuối kỳ, và không thể nhập lại bút toán đó khi {entry}, hóa đơn trả lại hoặc giảm giá có ngày sau bút toán đó, vẫn còn hiệu lực. Đừng hủy chứng từ nào, hãy hỏi kế toán.',
+    'cantPost.entryWhy.laterCount':
+      '{account} đã có các bút toán sau ngày này, và tỷ giá ghi sổ của chúng được tính khi chưa có bút toán này. Sẽ phải hủy và nhập lại hơn {count} bút toán. Đừng hủy chứng từ nào, hãy hỏi kế toán xem có đáng làm không.',
     'cantPost.laterYear.why':
       '{invoice} đã có bút toán đánh giá lại tỷ giá của năm tài chính sau. Khoản thanh toán này có ngày {date}, nên một phần của bút toán đó sẽ rơi vào sai năm.',
     'cantPost.laterYear.cancel':

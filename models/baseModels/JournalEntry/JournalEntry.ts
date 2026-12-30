@@ -309,6 +309,11 @@ export class JournalEntry extends Transactional {
   // Pacioli (#38): not while a schedule spreading it has posted allocations.
   async beforeCancel() {
     await super.beforeCancel();
+    await this.assertNothingStands();
+  }
+
+  /** Refuses while something stands on it; not the bank's line. Reads only. */
+  async assertNothingStands() {
     // Issue 317: not a refund that a tie names as a note's.
     await assertRefundNotTied(this);
     await assertNoPostedAllocations(this);

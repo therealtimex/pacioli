@@ -234,7 +234,7 @@ test('354: an entry dated before one posted since', async (t) => {
   await post(into(usd, '100', '25000'));
   const name = await draft(outOf(usd, '10', '260000'), '2026-07-12');
   const id = await ask(name);
-  await post(outOf(usd, '10', '260000'), '2026-07-20');
+  const later = await post(outOf(usd, '10', '260000'), '2026-07-20');
   const page = await approvalPage(id);
   const [row] = says(page);
   t.equal(row?.[1], 'FOREIGN_LINE_BACKDATED', 'its own reason');
@@ -244,6 +244,7 @@ test('354: an entry dated before one posted since', async (t) => {
     currency: 'USD',
     date: '2026-07-12',
     latest: '2026-07-20',
+    entries: [{ name: later, date: '2026-07-20' }],
   });
   t.ok(
     (await refusal(() => approve(id))).includes(row?.[2]),

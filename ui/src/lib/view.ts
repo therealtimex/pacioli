@@ -855,6 +855,14 @@ export interface CantPost {
     /** Issue 453: rates to cancel first, in this order. */
     invoice?: string;
     rates?: { name: string; date: string }[];
+    /** Later entries to cancel first, the newest first; or why not. */
+    entries?: { name: string; date: string }[];
+    stop?: {
+      name: string;
+      date: string;
+      by: 'closed' | 'bank' | 'other' | 'note';
+    };
+    moreThan?: number;
   };
 }
 export interface PostsToDisabled {
@@ -2560,6 +2568,7 @@ export function cantPostWhy(
   lang: Lang
 ): string | null {
   if (!facts || !ENTRY_WHY.includes(facts.why)) return null;
+  if (facts.why === 'laterEntries') return laterEntriesWhy(facts, lang);
   const { why, account = '', currency = '' } = facts;
   const money = (v?: string) =>
     `${formatAmount(v, currencyDecimals(currency), lang)} ${currency}`;
@@ -2568,8 +2577,40 @@ export function cantPostWhy(
     currency,
     amount: money(facts.amount),
     available: money(facts.available),
-    date: formatDay(lang, facts.date ?? ''),
-    latest: formatDay(lang, facts.latest ?? ''),
+  });
+}
+
+/** What to cancel first, three by name; or why that isn't the way. */
+function laterEntriesWhy(
+  {
+    account = '',
+    entries = [],
+    stop,
+    moreThan,
+  }: NonNullable<CantPost['facts']>,
+  lang: Lang
+): string {
+  const named = (e: { name: string; date: string }) =>
+    `${e.name} (${formatDay(lang, e.date)})`;
+  const more = entries.length - 3;
+  const key = stop
+    ? {
+        closed: 'laterClosed',
+        bank: 'laterBank',
+        other: 'laterOther',
+        note: 'laterNote',
+      }[stop.by]
+    : moreThan
+    ? 'laterCount'
+    : more > 0
+    ? 'laterEntriesMore'
+    : 'laterEntries';
+  return translate(lang, `cantPost.entryWhy.${key}`, {
+    account,
+    entries: entries.slice(0, 3).map(named).join(', '),
+    more: String(more),
+    entry: stop ? named(stop) : '',
+    count: String(moreThan ?? 0),
   });
 }
 

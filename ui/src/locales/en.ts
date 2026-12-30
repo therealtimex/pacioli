@@ -15261,7 +15261,19 @@ export default language({
     'cantPost.entryWhy.moreThanBalance':
       '{account}: the line is for {amount}, more than the account’s balance of {available} in the posted entries. If an earlier entry is missing or still a draft, that one has to be posted first. Otherwise, ask your agent to give the exchange rate for the whole line.',
     'cantPost.entryWhy.laterEntries':
-      '{account} has entries up to {latest}. A line in {currency} dated {date} would change the rate those were posted at: entries on such an account have to be posted in the order of their dates.',
+      '{account} has later entries, and their rates were worked out without this one. Your agent can first cancel {entries}, the newest first, and enter them again after this one. Each of them then needs your approval again.',
+    'cantPost.entryWhy.laterEntriesMore':
+      '{account} has later entries, and their rates were worked out without this one. Your agent can first cancel {entries} and {more} more, the newest first, and enter them again after this one. Each of them then needs your approval again.',
+    'cantPost.entryWhy.laterClosed':
+      '{account} has later entries, and their rates were worked out without this one. This can’t be put right by cancelling: {entry} is in a closed period or year. Cancel nothing, and ask your accountant.',
+    'cantPost.entryWhy.laterBank':
+      '{account} has later entries, and their rates were worked out without this one. {entry} is matched with a line of a bank statement. Cancel nothing yet, and ask your accountant whether it is worth it: the match would have to be taken back first, and made again at the end.',
+    'cantPost.entryWhy.laterOther':
+      '{account} has later entries, and their rates were worked out without this one. This can’t be put right by cancelling: {entry} can’t be cancelled and entered again on its date. Cancel nothing, and ask your accountant.',
+    'cantPost.entryWhy.laterNote':
+      '{account} has later entries, and their rates were worked out without this one. Exchange rates of a period’s end would have to be cancelled, and couldn’t be entered again while {entry}, a credit or debit note dated after them, stands. Cancel nothing, and ask your accountant.',
+    'cantPost.entryWhy.laterCount':
+      '{account} has later entries, and their rates were worked out without this one. More than {count} would have to be cancelled and entered again. Cancel nothing, and ask your accountant whether that is worth it.',
     'cantPost.laterYear.why':
       'Exchange rates of a later financial year stand on {invoice}. This payment is dated {date}, so a part of them would come into the wrong year.',
     'cantPost.laterYear.cancel':

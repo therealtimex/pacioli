@@ -60,7 +60,7 @@ A foreign-currency account whose foreign amount you don't know (foreign cash, fo
 
 ## 2. Monthly cycle
 
-Work through the month in date order. Foreign-currency lines dated before the account's latest line are refused (`FOREIGN_LINE_BACKDATED`), so book each foreign account's entries in date order.
+Work through the month in date order. Foreign-currency lines dated before the account's latest line are refused (`FOREIGN_LINE_BACKDATED`), so book each foreign account's entries in date order. The refusal says which later entries to cancel first, or that the accountant has to be asked.
 
 1. **Collect** the month's documents into `$BOOKS/source/<year>/`:
    - issued e-invoices as XML, exported from the e-invoice software (read and export only: never issue, edit or cancel there);

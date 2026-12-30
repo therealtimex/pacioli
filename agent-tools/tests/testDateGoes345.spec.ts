@@ -364,8 +364,8 @@ test('two accounts in another currency', async (t) => {
     (e: Error) => e.message
   );
   t.ok(
-    no.includes(`${usd} has entries up to 2026-07-12`) && !no.includes(eur),
-    `the refusal names the entry’s first account: ${no}`
+    no.includes(`${usd} and ${eur} have later entries, up to 2026-07-15`),
+    `the refusal names both accounts: ${no}`
   );
   t.end();
 });
