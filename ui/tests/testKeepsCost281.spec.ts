@@ -219,3 +219,19 @@ test('goods that went out: a year that is over', async (t) => {
     }
   }
 });
+
+test('issue 467: after the cancel, as it was said then', async (t) => {
+  const cancelledAt = '2026-12-30T08:00:00.000Z';
+  for (const [lang, done, then] of [
+    ['en', 'PREC-1003 was cancelled. These kept', 'when Purchase receipt'],
+    ['vi', 'PREC-1003 đã bị hủy.', 'tại thời điểm hủy'],
+    ['pl', 'PREC-1003 został anulowany.', 'z chwili anulowania'],
+  ] as const) {
+    const after = await said([{}], lang, { cancelledAt });
+    t.ok(after.includes(done), `${lang}: ${after}`);
+    t.ok(after.includes(then), `${lang}: from which day it is`);
+    t.ok(/30/.test(after.slice(after.indexOf(then))), `${lang}: the day`);
+    t.notOk((await said([{}], lang)).includes(then), `${lang}: not before`);
+  }
+  t.end();
+});

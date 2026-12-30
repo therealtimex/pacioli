@@ -424,8 +424,11 @@ interface WaitingDocument {
   date: string;
   party: string;
   receipt: string;
-  /** `left`: in stock on the last day, when that is fewer. */
-  goods: { item: string; units: number; left?: number }[];
+  /**
+   * `left`: in stock on the last day, when that is fewer. `never`: as many
+   * were billed and haven't come, so the note can be for those.
+   */
+  goods: { item: string; units: number; left?: number; never?: number }[];
   amount: string;
   /** After the period: what settles some or all of it. */
   later: { name: string; date: string }[];

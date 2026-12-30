@@ -5,9 +5,9 @@
  * have to be. Worked out by the core (models/inventory/costsTaken.ts), read
  * live, for display only: not in contentHash, the snapshot or the signature.
  *
- * On the request's answer, get_approval and the approver's page while the
- * cancel can still happen, and on the cancel's own answer: a sale made since
- * the approval is in that one too.
+ * On the request's answer, get_approval and the approver's page, and on the
+ * cancel's own answer: a sale made since the approval is in that one too. Once
+ * it is cancelled the first three say what that answer said (issue 467).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -26,6 +26,7 @@ import { FiscalYear, fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { moneyToString } from './money';
+import { AgentCallStore } from './store';
 import type { CostsOff, KeepsCostRow, LaterDocumentRow } from './viewTypes';
 
 /** A bill too: its discount or its VAT may be in its goods' cost. */
@@ -48,6 +49,8 @@ export type KeepsCostSaid = {
   keepsCostOff?: CostsOff;
   /** What to tell the Human about them. */
   keepsCostNote?: string;
+  /** Once it is cancelled: when, and the rest is what was said then. */
+  keepsCostAt?: string;
 };
 
 /** A later document, as `details.cancelFirst` lists it. */
@@ -281,7 +284,25 @@ export async function saidKeepsCost(
   };
 }
 
-/** The same for an approval's answer, while its cancel can still happen. */
+/**
+ * Once it is cancelled its stock entries are gone, and nothing can be worked
+ * out again: what the cancel's own answer said then, as it is stored.
+ */
+async function saidAtCancel(fyo: Fyo, key: string): Promise<KeepsCostSaid> {
+  const call = await new AgentCallStore(fyo).get(key);
+  const said = (call?.response ?? {}) as KeepsCostSaid;
+  if (call?.tool !== 'cancel_document' || !said.keepsCost?.length) return {};
+  const { keepsCost, keepsCostOff, keepsCostNote } = said;
+  return {
+    keepsCost: keepsCost.slice(0, LISTED),
+    ...(keepsCost.length > LISTED ? { keepsCostCount: keepsCost.length } : {}),
+    ...(keepsCostOff ? { keepsCostOff } : {}),
+    keepsCostNote,
+    ...(call.completedAt ? { keepsCostAt: call.completedAt } : {}),
+  };
+}
+
+/** The same for an approval's answer, before its cancel and after it. */
 export async function withKeepsCost(
   fyo: Fyo,
   approval: {
@@ -289,9 +310,10 @@ export async function withKeepsCost(
     name: string;
     action?: string;
     status?: string;
+    consumedByKey?: string | null;
   }
 ): Promise<KeepsCostSaid> {
-  const { schemaName, name, action, status } = approval;
+  const { schemaName, name, action, status, consumedByKey } = approval;
   if (
     action !== 'cancel' ||
     !STOCK.includes(schemaName) ||
@@ -300,9 +322,9 @@ export async function withKeepsCost(
     !(await fyo.db.exists(schemaName, name))
   )
     return {};
+  if (consumedByKey) return saidAtCancel(fyo, consumedByKey);
   const doc = await fyo.doc.getDoc(schemaName, name, {
     skipDocumentCache: true,
   });
-  // Once it is cancelled its stock entries are gone: there is nothing to say.
   return saidKeepsCost(doc, await keepsOfCancel(doc));
 }

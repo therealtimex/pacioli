@@ -8,7 +8,7 @@ import type {
 const account = '3389 - Phải trả, phải nộp khác';
 
 export const WAITING_NOTES: WaitingNotes = {
-  count: 4,
+  count: 6,
   account,
   documents: [
     {
@@ -77,6 +77,26 @@ export const WAITING_NOTES: WaitingNotes = {
           isSame: true,
         },
       ],
+    },
+    {
+      name: 'PINV-1017',
+      date: '2026-08-30',
+      party: 'Công ty Bình Minh',
+      receipt: 'PREC-1014',
+      goods: [{ item: 'Bột trét tường 40 kg', units: 1, never: 1 }],
+      amount: '0',
+      later: [],
+      others: [],
+    },
+    {
+      name: 'PINV-1018',
+      date: '2026-08-31',
+      party: 'Công ty Hoa Sen',
+      receipt: 'PREC-1016',
+      goods: [{ item: 'Đinh thép hộp 1 kg', units: 5, never: 2 }],
+      amount: '135000',
+      later: [],
+      others: [],
     },
   ],
 };

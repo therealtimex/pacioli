@@ -43,11 +43,87 @@ export async function linkedTo(
     orderBy: 'name',
     order: 'asc',
   })) as Record<string, unknown>[];
-  return rows.map((r) => ({
-    schemaName,
-    name: r.name as string,
-    status: r.cancelled ? 'Cancelled' : r.submitted ? 'Posted' : 'Draft',
-  }));
+  return rows.map((r) => asLinked(schemaName, r));
+}
+
+const asLinked = (
+  schemaName: string,
+  r: Record<string, unknown>
+): LinkedDocument => ({
+  schemaName,
+  name: r.name as string,
+  status: r.cancelled ? 'Cancelled' : r.submitted ? 'Posted' : 'Draft',
+});
+
+/** What get_stock_ledger says of a shipment's or goods receipt's papers. */
+export interface LedgerLinks {
+  /** Its invoice, or those drafted from it; empty for none. */
+  invoices?: LinkedDocument[];
+  /** Of a goods return: what it sends back, and the note it is for. */
+  returnAgainst?: { schemaName: string; name: string };
+  note?: { schemaName: string; name: string };
+}
+
+/**
+ * The same links as stockLinksOf shows on a document's page, for many at once:
+ * by name, for the shipments or goods receipts of a list.
+ */
+export async function ledgerLinks(
+  fyo: Fyo,
+  schemaName: string,
+  names: string[]
+): Promise<Map<string, LedgerLinks>> {
+  const out = new Map<string, LedgerLinks>();
+  const invoiceType = INVOICE_OF[schemaName];
+  const all = [...new Set(names)];
+  const inParts = async (of: string, field: string, values: string[]) => {
+    const rows: Record<string, unknown>[] = [];
+    // SQLite takes a limited number of values in one question.
+    for (let i = 0; i < values.length; i += 5000)
+      rows.push(
+        ...((await fyo.db.getAllRaw(of, {
+          fields: [
+            ...['name', 'submitted', 'cancelled'],
+            ...['backReference', 'returnAgainst'],
+          ],
+          filters: { [field]: ['in', values.slice(i, i + 5000)] },
+          orderBy: 'name',
+          order: 'asc',
+        })) as Record<string, unknown>[])
+      );
+    return rows;
+  };
+  const docs = await inParts(schemaName, 'name', all);
+  const from = docs.flatMap((d) =>
+    d.backReference && !d.returnAgainst ? [String(d.backReference)] : []
+  );
+  const byName = new Map(
+    (await inParts(invoiceType, 'name', [...new Set(from)])).map((r) => [
+      String(r.name),
+      asLinked(invoiceType, r),
+    ])
+  );
+  const madeFrom = new Map<string, LinkedDocument[]>();
+  for (const r of await inParts(invoiceType, 'backReference', all)) {
+    const its = madeFrom.get(String(r.backReference)) ?? [];
+    madeFrom.set(String(r.backReference), [...its, asLinked(invoiceType, r)]);
+  }
+  for (const d of docs) {
+    const name = String(d.name);
+    const back = d.backReference ? String(d.backReference) : '';
+    if (d.returnAgainst) {
+      out.set(name, {
+        returnAgainst: { schemaName, name: String(d.returnAgainst) },
+        ...(back ? { note: { schemaName: invoiceType, name: back } } : {}),
+      });
+      continue;
+    }
+    const its = byName.get(back);
+    out.set(name, {
+      invoices: back ? (its ? [its] : []) : madeFrom.get(name) ?? [],
+    });
+  }
+  return out;
 }
 
 export interface NotTransferred {

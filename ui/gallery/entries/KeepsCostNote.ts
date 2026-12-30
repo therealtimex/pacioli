@@ -163,6 +163,19 @@ export default defineEntry({
           )
         ),
     })),
+    ...(['en', 'vi', 'pl'] as const).map((lang) => ({
+      id: `done-${lang}`,
+      kind: 'other' as const,
+      label: `After the cancel, ${lang}`,
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang }, () =>
+          note([wentOut('SHPM-1002', 'SOLD', '700.00', '820.00', '-120.00')], {
+            ...MISTAKE,
+            off: { sold: '-120.00' },
+            cancelledAt: '2026-12-30T08:00:00.000Z',
+          })
+        ),
+    })),
     {
       id: 'many',
       kind: 'other',

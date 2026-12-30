@@ -22,6 +22,7 @@ import {
   wentBackBefore,
 } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
+import { papersByOrder } from './billedByOrder';
 import {
   billsOf,
   delivered,
@@ -37,6 +38,11 @@ export interface WaitingGoods {
   units: number;
   /** In stock on the last day, when that is less than `units`. */
   left?: number;
+  /**
+   * As many of `units` were billed and haven't come. The note can be for those:
+   * then nothing goes back. Nobody can tell from the documents.
+   */
+  never?: number;
 }
 
 export interface WaitingNote {
@@ -45,7 +51,7 @@ export interface WaitingNote {
   party: string;
   receipt: string;
   goods: WaitingGoods[];
-  /** What it left on the account that is still open. */
+  /** What it left on the account that is still open; none for `never`. */
   amount: Money;
   /** Goods returns after the period that take some or all of it. */
   later: { name: string; date: string }[];
@@ -125,6 +131,11 @@ export interface MatchedPair {
 
 export interface Waiting {
   notes: WaitingNote[];
+  /**
+   * Issue 472: with goods that came in from the order, Month end doesn't name
+   * one that is for more than is here: those may never have come.
+   */
+  hidden?: WaitingNote[];
   backs: BackWithoutNote[];
   /**
    * Issue 425: `bill\u0000item` of goods that had gone back before the bill,
@@ -158,6 +169,8 @@ interface Open {
   bill?: string;
   /** It can't be told whether that bill has them. */
   isAsked?: true;
+  /** Of a note's units: as many can be for goods that never came. */
+  never?: number;
 }
 type Free = Back & { key: string };
 /** Units of a goods return that a debit note at another price settled. */
@@ -175,6 +188,8 @@ interface Pair {
 interface State {
   /** Came in, with no bill for them. */
   open: Map<string, number>;
+  /** Billed, and they haven't come. */
+  short: Map<string, number>;
   notes: Open[];
   backs: Open[];
   done: Open[];
@@ -329,6 +344,7 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
   const notesOn = rowsBy(notes, 'returnAgainst');
   const backsOn = rowsBy(backs, 'returnAgainst');
   const partOf = await partsOf();
+  const apartOf = await postedApart();
 
   const at = (p: Paper) => `${posted.get(p.name) ?? dayOf(p)} ${p.name}`;
   const of = (group: Paper[]) => {
@@ -353,7 +369,9 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
         moved,
         movedBack,
         partOf,
-        least
+        apartOf,
+        least,
+        new Set(group.flatMap((r) => (dayOf(r) > last ? [r.name] : [])))
       );
     return { its: own, events, read };
   };
@@ -399,6 +417,27 @@ async function reader(fyo: Fyo, account: string, its: Papers) {
       const note = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
       for (const { row, part } of await notedLines(note, account))
         if (part) out.set(row, part);
+    }
+    return out;
+  }
+
+  /**
+   * Issue 473: of a debit note with goods that no receipt of its bill has,
+   * what each line posted.
+   */
+  async function postedApart(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const group of delivered(all, bills)) {
+      const goods = new Set(
+        group.flatMap((r) => (came.get(r.name) ?? []).map(goodsOf))
+      );
+      for (const { name } of notesOn(named(billsOn(group), 'name'))) {
+        const lines = invoiced.get(name) ?? [];
+        if (lines.every((l) => goods.has(goodsOf(l)))) continue;
+        const note = (await fyo.doc.getDoc(PurchaseInvoice, name)) as Invoice;
+        for (const { row, posted } of await receiptLineAmounts(note))
+          out.set(row, Math.abs(posted.float));
+      }
     }
     return out;
   }
@@ -456,12 +495,60 @@ function pairsIn(fyo: Fyo, then: Then, least: number): MatchedPair[] {
   });
 }
 
+const byDay = (
+  a: { name: string; date: string },
+  b: { name: string; date: string }
+) => (a.date + a.name < b.date + b.name ? -1 : 1);
+
 export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
+  const account = receivedNotBilledAccount(fyo);
+  if (!account) return { notes: [], backs: [], before: new Map() };
+  const out = await waitingOn(
+    fyo,
+    account,
+    toDate,
+    await allPapers(fyo, toDate)
+  );
+  // Issue 472: a bill and a receipt of one order, neither made from the other.
+  // Only the notes: what goods went back before, that reading doesn't tell.
+  const byOrder = await papersByOrder(fyo, liveIn(fyo), toDate);
+  if (!byOrder) return out;
+  const { notes } = await waitingOn(fyo, account, toDate, byOrder);
+  const billOf = new Map(
+    byOrder.notes.map((n) => [n.name, String(n.returnAgainst)])
+  );
+  const waits = new Map<string, number>();
+  const keyOf = (n: WaitingNote, item: string) =>
+    `${billOf.get(n.name)!}\u0000${item}`;
+  for (const n of notes)
+    for (const g of n.goods)
+      waits.set(
+        keyOf(n, g.item),
+        near((waits.get(keyOf(n, g.item)) ?? 0) + g.units)
+      );
+  // No more than came and isn't billed: a note for goods that never came has
+  // none to send back.
+  const isHere = (n: WaitingNote) =>
+    n.goods.every(
+      (g) =>
+        waits.get(keyOf(n, g.item))! <=
+        byOrder.over(billOf.get(n.name)!, g.item)
+    );
+  out.notes = [...out.notes, ...notes.filter(isHere)].sort(byDay);
+  const hidden = notes.filter((n) => !isHere(n));
+  if (hidden.length) out.hidden = hidden;
+  return out;
+}
+
+async function waitingOn(
+  fyo: Fyo,
+  account: string,
+  toDate: string,
+  papers: Papers | null
+): Promise<Waiting> {
   const pairs: MatchedPair[] = [];
   const out: Waiting = { notes: [], backs: [], before: new Map() };
   const asked: { other: Back; of: Open[] }[] = [];
-  const account = receivedNotBilledAccount(fyo);
-  const papers = account && (await allPapers(fyo, toDate));
   if (!papers) return out;
   const { of: on, least, receiptOf } = await reader(fyo, account, papers);
   for (const group of delivered(papers.receipts, papers.bills)) {
@@ -487,7 +574,7 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
           receiptOf(group, of[0]).name,
         goods: goodsIn(of),
         amount: fyo.pesa(
-          of.reduce((a, o) => a + o.value, 0).toFixed(decimalsOf(fyo))
+          of.reduce((a, o) => a + hereOf(o), 0).toFixed(decimalsOf(fyo))
         ),
       };
     };
@@ -501,6 +588,7 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
           .map((x) => [x.name, { name: x.name, date: dayOf(x) }])
       ).values(),
     ];
+    neverCame(then.notes, then.short);
     for (const of of byPaper(then.notes, least)) {
       const free = then.free.flatMap(({ key: _, ...x }) =>
         of.some((o) => o.key.startsWith(`${x.item}\u0000`)) ? [x] : []
@@ -546,9 +634,6 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   }
   await countLeft(fyo, toDate, out.notes);
   await nameSince(fyo, asked);
-  type Dated = { name: string; date: string };
-  const byDay = (a: Dated, b: Dated) =>
-    a.date + a.name < b.date + b.name ? -1 : 1;
   const byNote = (x: MatchedPair, y: MatchedPair) =>
     x.date + x.note < y.date + y.note ? -1 : 1;
   const { notes, backs, before } = out;
@@ -787,12 +872,20 @@ function walk(
   movedBack: Map<string, number>,
   /** Of a note's line: the VAT less the discount of each unit. */
   partOf: Map<string, number>,
-  least: number
+  /** What a note's line posted, where nothing came of some of its goods. */
+  apartOf: Map<string, number>,
+  least: number,
+  /** The receipts of a later day: by then their goods hadn't come. */
+  late: Set<string>
 ) {
   const isSame = (a: number, b: number, units: number) =>
     isPrice(a, b, units, least);
   const prices = new Map<string, Map<number, number>>();
+  const lateAt = new Map<string, number>();
   for (const l of came) {
+    if (late.has(String(l.parent)))
+      for (const k of [goodsOf(l), `${goodsOf(l)}\u0000${Number(l.rate ?? 0)}`])
+        lateAt.set(k, near((lateAt.get(k) ?? 0) + unitsOf(l)));
     const at = prices.get(goodsOf(l)) ?? new Map<number, number>();
     const price = Number(l.rate ?? 0);
     prices.set(goodsOf(l), at.set(price, (at.get(price) ?? 0) + unitsOf(l)));
@@ -814,6 +907,7 @@ function walk(
   /** What waits so far. */
   let now: State = {
     open: new Map(),
+    short: new Map(),
     notes: [],
     backs: [],
     done: [],
@@ -935,7 +1029,7 @@ function walk(
    * another price that no bill was for; a bill: it closes the receipt.
    */
   const add = ({ kind, paper }: typeof events[number], isOld: boolean) => {
-    const { open, notes, backs, free } = now;
+    const { open, short, notes, backs, free } = now;
     const lines = linesOf({ kind, paper });
     settled = 0;
     differs = 0;
@@ -944,11 +1038,16 @@ function walk(
     const made: Pair[] = [];
     /** Of a bill: goods that had gone back, and their value. */
     let gone = 0;
+    /** Of a note: the value of goods of which nothing ever came. */
+    let apart = 0;
     const closing = kind === 'bill' && isOld ? closedBy(lines) : [];
     if (kind === 'bill' && isOld && !closing.length) return Infinity;
     for (const l of lines) {
       const key = keyFor(paper, l);
-      if (!open.has(key)) continue;
+      if (!open.has(key)) {
+        apart += apartOf.get(String(l.name)) ?? unitsOf(l) * rateOf(paper, l);
+        continue;
+      }
       const goods = goodsOf(l);
       const isIts = (k: string) => k === key;
       const isOther = (k: string) =>
@@ -990,6 +1089,8 @@ function walk(
             backs.push(waits);
             rest.push(waits);
           }
+        if (left > 0 && !closing.includes(goods))
+          short.set(key, near((short.get(key) ?? 0) + left));
         continue;
       }
       // As the postings match them: at its own price first, then at another.
@@ -1121,7 +1222,7 @@ function walk(
     }
     // What it posted, less what that settled, is what it leaves; or, where
     // more waited than it is for, what those still have.
-    const its = (values.get(paper.name) ?? 0) - settled;
+    const its = (values.get(paper.name) ?? 0) - apart - settled;
     const all = rest.reduce((a, o) => a + o.value, 0);
     for (const o of rest) o.value = all ? (its * o.value) / all : 0;
     const more = out.find((x) => x.with.units > 0);
@@ -1151,6 +1252,12 @@ function walk(
   }
   const { notes, backs, done, free, pairs } = now;
   const waits = (list: Open[]) => list.filter((o) => o.units > 0);
+  // Of those that come later, what is billed already.
+  const short = new Map(now.short);
+  for (const [key, units] of now.open) {
+    const more = near((lateAt.get(key) ?? 0) - units);
+    if (more > 0) short.set(key, near((short.get(key) ?? 0) + more));
+  }
   const keyOf = (item: string, batch: string, rate: number, units: number) => {
     const goods = goodsOf({ item, batch });
     if (!byPrice.get(goods)) return null;
@@ -1161,6 +1268,7 @@ function walk(
   return {
     keyOf,
     open: now.open,
+    short,
     notes: waits(notes),
     backs: waits(backs),
     done,
@@ -1183,6 +1291,7 @@ function copyOf(now: State): State {
     }));
   return {
     open: new Map(now.open),
+    short: new Map(now.short),
     notes: its(now.notes),
     backs: its(now.backs),
     done: its(now.done),
@@ -1208,13 +1317,38 @@ function byPaper(all: Open[], least: number): Open[][] {
   );
 }
 
-function goodsIn(of: Open[]): WaitingGoods[] {
-  const by = new Map<string, number>();
-  for (const { key, units } of of) {
-    const [item] = key.split('\u0000');
-    by.set(item, near((by.get(item) ?? 0) + units));
+/**
+ * A debit note's units that can be for goods that were billed and never came,
+ * the earliest note first.
+ */
+function neverCame(notes: Open[], short: Map<string, number>) {
+  const left = new Map(short);
+  for (const o of notes) {
+    const never = Math.min(o.units, left.get(o.key) ?? 0);
+    if (!(never > 0)) continue;
+    o.never = never;
+    left.set(o.key, near(left.get(o.key)! - never));
   }
-  return [...by].map(([item, units]) => ({ item, units }));
+}
+
+/** What it has on the account: the bill's amount for `never` is there too. */
+const hereOf = (o: Open) => (o.value * (o.units - (o.never ?? 0))) / o.units;
+
+function goodsIn(of: Open[]): WaitingGoods[] {
+  const by = new Map<string, { units: number; never: number }>();
+  for (const { key, units, never } of of) {
+    const [item] = key.split('\u0000');
+    const had = by.get(item) ?? { units: 0, never: 0 };
+    by.set(item, {
+      units: near(had.units + units),
+      never: near(had.never + (never ?? 0)),
+    });
+  }
+  return [...by].map(([item, { units, never }]) => ({
+    item,
+    units,
+    ...(never ? { never } : {}),
+  }));
 }
 
 /**

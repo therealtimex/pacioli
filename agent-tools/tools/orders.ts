@@ -96,6 +96,7 @@ import {
 import { contractorVatField } from '../contractorVatNote';
 import { vatCutOffer } from '../vatCutOffer';
 import { deliveredNotInvoiced } from '../closedOrder';
+import { creditedField } from '../creditedBeforeSent';
 import { alsoInvoiced } from '../looseInvoices';
 import { dayOf } from '../salesAcrossPeriods';
 import type { Row } from '../salesAcrossPeriods';
@@ -1051,9 +1052,15 @@ async function madeResult(
     // #63 (lead r94): a shipment or receipt valuation would refuse at
     // posting says so (request_approval refuses it).
     ...(isStockSchema(made.schemaName)
-      ? await outflowWarnings(
-          await loadDoc(fyo, made.schemaName, made.name, 'order')
-        )
+      ? {
+          ...(await outflowWarnings(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+          // Issue 472: units that a credit or debit note took off.
+          ...(await creditedField(
+            await loadDoc(fyo, made.schemaName, made.name, 'order')
+          )),
+        }
       : {
           ...(await deliveredOnSaid(
             await loadDoc(fyo, made.schemaName, made.name, 'order'),

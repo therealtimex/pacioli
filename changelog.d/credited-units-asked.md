@@ -1,0 +1,3 @@
+### Added
+
+- **A shipment with goods that were credited already asks you first** (Refs #472). When some of the goods on an invoice were credited before they were sent, the shipment that your agent drafted still had all of them, and nothing said so. Now your agent asks you, and the approval page does too: was the credit for goods that the customer no longer gets, or did it only lower the price? It says how many belong on the shipment in each case. The same goes for a goods receipt when the supplier's debit note came before the goods, and for drafts made from an order. Nothing is left out by itself: when your agent drafts the shipment from the invoice, it first has to tell Pacioli your answer, a number for each item.

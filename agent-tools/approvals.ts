@@ -32,6 +32,7 @@ import type {
   ExemptTaxedView,
   ItemTaxNowView,
   LeavesOutView,
+  CreditedBeforeSentView,
   MoreThanLeftView,
   MaybeTwiceView,
   FctGoodsNoteView,
@@ -183,6 +184,7 @@ import { billedAgainNote } from './billedAgainNote';
 import { otherPriceNote } from './otherPriceNote';
 import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
+import { creditedBeforeSentNote } from './creditedBeforeSent';
 import { moreThanLeft } from './moreThanLeft';
 import { alsoInvoicedNote } from './looseInvoices';
 import { maybeReceivedNote } from './maybeReceived';
@@ -2065,6 +2067,8 @@ export async function describeApproval(
   // Issue 405: its goods invoiced, or shipped, on their own already.
   let maybeTwice: MaybeTwiceView | null = null;
   let isWithout: LeavesOutView | null = null;
+  // Issue 472: units on it that a credit or debit note took off.
+  let credited: CreditedBeforeSentView | null = null;
   let isOver: MoreThanLeftView | null = null;
   let exemptionMoved: ExemptionMovedView | null = null;
   // Issue 407: also once it is decided, as the request kept it.
@@ -2245,6 +2249,8 @@ export async function describeApproval(
         (await alsoInvoicedNote(doc)) ??
         (await maybeReceivedNote(doc));
     if (open && a.action === 'submit') isWithout = await leavesOut(doc);
+    if (open && a.action === 'submit')
+      credited = await creditedBeforeSentNote(doc);
     if (open && a.action === 'submit') isOver = await moreThanLeft(doc);
     // It says how to decide, so not once that is done.
     if (open && a.status === 'pending')
@@ -2485,6 +2491,7 @@ export async function describeApproval(
     ...(twice ? { billedTwice: twice } : {}),
     ...(maybeTwice ? { maybeTwice } : {}),
     ...(isWithout ? { leavesOut: isWithout } : {}),
+    ...(credited ? { creditedBeforeSent: credited } : {}),
     ...(isOver ? { moreThanLeft: isOver } : {}),
     ...(exemptionMoved ? { exemptionMoved } : {}),
     ...(taxLeftOut ? { taxLeftOut } : {}),

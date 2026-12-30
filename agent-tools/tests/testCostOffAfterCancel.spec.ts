@@ -58,6 +58,15 @@ async function shop(
     const data = (a: Any) => [a.keepsCost, a.keepsCostOff];
     t.deepEqual(data(page), data(approval), 'the page as the request');
     t.deepEqual(data(done), data(approval), 'the cancel as the request');
+    const used1 = (await getApproval(g.fyo, approval.id)) as Any;
+    const after = await withKeepsCost(g.fyo, used1);
+    t.deepEqual(data(after), data(approval), 'and the page after it');
+    t.equal(
+      Boolean(after.keepsCostAt),
+      Boolean(approval.keepsCost),
+      'with when that was'
+    );
+    t.notOk('keepsCostAt' in page, 'which nothing says before');
     const { sold, used, earlier } = done.keepsCostOff ?? {};
     return {
       rows: (done.keepsCost ?? []).map((k: Any) => [

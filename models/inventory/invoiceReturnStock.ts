@@ -18,6 +18,9 @@
  *   (r12). Each source is capped at what it delivered (per item, batch and
  *   location) less its returns not cancelled, drafts included, so drafting
  *   twice can't take the same goods back twice.
+ * - **What moved by the note's day first** (issue 472), or by the day given,
+ *   then what moved later. A return is of the note's day, or of its source's
+ *   when that is later: goods can't come back before they left.
  * - **One draft return per source**, `returnAgainst` it, so valuation is
  *   #18's, unchanged: a customer return comes back at its shipment's cost
  *   (into the lots it took), a purchase return goes out at its receipt's
@@ -38,10 +41,13 @@
  * return drafted from its source). Nothing to draft at all is refused.
  */
 import type { Fyo } from 'fyo';
+import { DateTime } from 'luxon';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
+import { fiscalYearOf } from 'models/fiscalYear';
 import { ModelNameEnum } from 'models/types';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { openAfterNote } from './billedAgain';
 import { onReceipt } from './waitingNotes';
 import {
@@ -76,6 +82,8 @@ import { draftReturnOf } from './stockReturn';
 export interface DraftedReturn extends DraftedLink {
   /** The shipment or receipt it returns. */
   returnAgainst: string;
+  /** Issue 472: it is of this day, its goods', as that is after the note's. */
+  movedOn?: string;
 }
 
 export interface NotReturned {
@@ -352,6 +360,13 @@ export async function draftStockReturnForInvoiceReturn(
       }`
     );
   }
+  const noteDay = toCalendarDate(note.date as Date | string) ?? '';
+  const day = input.date ?? noteDay;
+  const movedOn = (s: Source) => storedCalendarDate(s.date) ?? '';
+  const inOrder = [
+    ...sources.filter((s) => movedOn(s) <= day),
+    ...sources.filter((s) => movedOn(s) > day),
+  ];
   const picked = new Map<string, { source: Source; lines: SourceLine[] }>();
   for (const w of wanted.values()) {
     if (w.serial) {
@@ -403,7 +418,7 @@ export async function draftStockReturnForInvoiceReturn(
       for (const by of [0, 1] as const)
         for (const noted of w.prices)
           for (const pass of [true, false])
-            for (const s of sources) {
+            for (const s of inOrder) {
               const its = linesOf(s);
               const rates = ratesIn(fyo, s, [...its].reverse(), noted, by);
               for (const l of its)
@@ -413,7 +428,7 @@ export async function draftStockReturnForInvoiceReturn(
                 }
             }
     for (const pass of [true, false]) {
-      for (const s of sources) {
+      for (const s of inOrder) {
         const its = linesOf(s).filter((l) => sameDims(l) === pass);
         ever += its.length;
         for (const l of its) {
@@ -453,7 +468,54 @@ export async function draftStockReturnForInvoiceReturn(
     );
   }
 
-  const date = input.date ?? toCalendarDate(note.date as Date | string) ?? '';
+  const dayFor = (s: Source) => (movedOn(s) > day ? movedOn(s) : day);
+  const its = sources.filter((s) => picked.has(s.name));
+  const later = its.filter((s) => movedOn(s) > day);
+  const { lockDate } = await getPeriodLock(fyo);
+  const open = lockDate
+    ? DateTime.fromISO(lockDate).plus({ days: 1 }).toISODate()
+    : '';
+  /** By then all of these goods had moved, and the books are open. */
+  const fits = [open, ...its.map(movedOn)].sort().pop()!;
+  const first = its.map(dayFor).sort()[0];
+  const isOtherYear =
+    Boolean(lockDate) && (await fiscalYearOf(fyo, first)).end < fits;
+  const isOpen = fits === open;
+  const askFirst = `The first ${
+    isOpen ? 'open day' : `open day by which all were ${delivered}`
+  }, ${fits}, is in another financial year: ask your accountant before the goods go back on it`;
+  if (input.date && later.length) {
+    // Without a day it would be refused for the closed period.
+    const isClosed = lockDate && noteDay <= lockDate;
+    const way = isOtherYear
+      ? askFirst
+      : isClosed
+      ? `Give ${fits} or a later day`
+      : `Give ${fits} or a later day, or leave the date out: each return is then of the ${noteWord}'s day, or of the day its goods were ${delivered} when that is later`;
+    throw new StockLinkError(
+      'DATE',
+      `The goods can't go back on ${day}, before they were ${delivered}: ${later
+        .map((s) => `${s.name} is of ${movedOn(s)}`)
+        .join(', ')}. ${
+        isClosed ? `The books are closed up to ${lockDate}. ` : ''
+      }${way}. Nothing was saved`,
+      { field: 'date' }
+    );
+  }
+  // No other day is taken silently: it can be in another month or year.
+  if (lockDate && first <= lockDate) {
+    throw new StockLinkError(
+      'DATE',
+      `The goods would go back on ${first}, and the books are closed up to ${lockDate}. ${
+        isOtherYear
+          ? askFirst
+          : `Ask the Human whether they go back on ${fits}, the first open day${
+              isOpen ? '' : ` by which all of them were ${delivered}`
+            }, and then send date: "${fits}"`
+      }. An approver can also reopen the period, with a reason. Nothing was saved`,
+      { field: 'date', lockDate }
+    );
+  }
   const drafts = await withDbTransaction(fyo, async () => {
     const out: DraftedReturn[] = [];
     // One per source, the latest first.
@@ -465,14 +527,15 @@ export async function draftStockReturnForInvoiceReturn(
       const { source, lines } = p;
       const doc = await draftReturnOf(fyo, transferType, source, lines, {
         party: note.party,
-        date,
+        date: dayFor(s),
         backReference: input.creditNote,
       });
       out.push({
         schemaName: transferType,
         name: doc.name!,
-        date,
+        date: dayFor(s),
         returnAgainst: source.name,
+        ...(movedOn(s) > day ? { movedOn: movedOn(s) } : {}),
         lines: lineSummary(doc),
       });
     }

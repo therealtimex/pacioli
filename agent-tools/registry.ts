@@ -404,6 +404,7 @@ import {
   listPriceListsTool,
   updatePriceListTool,
 } from './tools/priceLists';
+import { listItemsTool } from './tools/listItems';
 import {
   createUnitTool,
   getItemUnitsTool,
@@ -676,6 +677,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listUnitsTool,
     setItemUnitsTool,
     getItemUnitsTool,
+    listItemsTool,
     createDraftCreditNote,
     createDraftPayment,
     discardDraft,

@@ -10535,6 +10535,14 @@ export default language({
       'Faktury korygujące, których towar w księgach jeszcze nie wrócił do dostawcy: {count}. Niczego tu nie blokuje.',
     'close.waiting.note':
       '{note} ({party}): {goods}; {amount} na koncie {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}; brak kwoty na koncie {account}.',
+    'close.waiting.never':
+      '{item}, najwyżej {units}: ten towar mógł nigdy nie dotrzeć, bo dostawca zafakturował więcej, niż przyjęto. Jeśli reszta jeszcze dotrze, kwota pojawi się tutaj.',
+    'close.waiting.neverCame':
+      'Cały towar z faktury korygującej nigdy nie dotarł, a obok nie ma kwoty? Wtedy wszystko jest w porządku i nic nie wraca: nie wprowadzaj zwrotu towaru. To powiadomienie możesz zostawić.',
+    'close.waiting.someCame':
+      'Tylko część towaru nigdy nie dotarła, a reszta już wróciła? Nie wprowadzaj zwrotu dla całości. Poproś agenta o zastąpienie faktury korygującej dwiema: jedną na towar, który nie dotarł, i drugą na towar, który wrócił. Zwrot towaru wprowadza się tylko do tej drugiej. Jeśli faktura korygująca jest w zamkniętym miesiącu lub w złożonej deklaracji podatkowej, najpierw zapytaj księgowego.',
     'close.waiting.goods':
       '{item}, {units}',
     'close.waiting.toGo':
@@ -12897,6 +12905,10 @@ export default language({
       'Późniejsze dokumenty, które zachowują swój koszt',
     'keepsCost.cameIn':
       'Po anulowaniu dokumentu {doc} te dokumenty zachowają koszt, który go uwzględniał:',
+    'keepsCost.cameInDone':
+      'Dokument {doc} został anulowany. Te dokumenty zachowały koszt, który go uwzględniał:',
+    'keepsCost.asThen':
+      'To stan z chwili anulowania dokumentu {doc}, {date}. Późniejsza sprzedaż mogła to już wyrównać.',
     'keepsCost.wentOut':
       'Bez dokumentu {doc} koszt tych dokumentów byłby inny. Zachowują koszt, który mają, i nie trzeba ich wprowadzać ponownie:',
     'keepsCost.row':
@@ -13640,6 +13652,12 @@ export default language({
     'leavesOut.above':
       'Części towaru z wydania nie ma na tej fakturze. Sprawdź, czy tak ma być, zanim podejmiesz decyzję.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Część tego towaru odjęto fakturą korygującą',
+    'creditedUnits.above':
+      'Może już nie należeć do tego dokumentu. Zanim podejmiesz decyzję, przeczytaj, co oznacza każda odpowiedź.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Czy faktura korygująca dotyczyła towaru, który już nie ma być wydany ani przyjęty? Odrzuć wtedy pakiet i powiedz agentowi, na którym szkicu jest go za dużo; o pozostałe może poprosić ponownie. Jeśli tylko obniżyła cenę albo dotyczyła towaru wydanego lub przyjętego już wcześniej, który wraca, nie jest to powód do odrzucenia pakietu.',
     'moreThanLeft.title': 'Więcej, niż zamówienie ma do zafakturowania',
     'moreThanLeft.above':
       'Na tej fakturze jest więcej towaru, niż całe zamówienie ma jeszcze do zafakturowania. Porównaj to, zanim podejmiesz decyzję.',

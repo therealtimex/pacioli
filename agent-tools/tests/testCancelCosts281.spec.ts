@@ -230,10 +230,27 @@ for (const method of ['FIFO', 'MovingAverage']) {
       'the cancel names the late one too'
     );
     t.ok(done.keepsCostNote.includes(NO_ENTRY), done.keepsCostNote);
+    // Issue 467: nothing is left to work it out from, so what was said then.
+    const after = await read('get_approval', { id: request.id });
+    t.deepEqual(said(after), said(done), 'once cancelled, with the late one');
+    t.equal(after.keepsCostNote, done.keepsCostNote);
+    const { consumedByKey } = (await getApproval(fyo, request.id)) as Any;
+    const call = (await fyo.db.get('AgentToolCall', consumedByKey)) as Any;
+    t.equal(after.keepsCostAt, new Date(call.completedAt).toISOString());
+    const answer = (more: Any) =>
+      fyo.db.update('AgentToolCall', { name: consumedByKey, ...more });
+    const response = JSON.parse(call.response);
+    const [row] = response.keepsCost;
+    const many = { ...response, keepsCost: Array(101).fill(row) };
+    await answer({ response: JSON.stringify(many) });
+    const some = await read('get_approval', { id: request.id });
+    t.deepEqual([some.keepsCost.length, some.keepsCostCount], [100, 101]);
+    await answer({ response: call.response, tool: 'submit_document' });
     t.notOk(
       'keepsCost' in (await read('get_approval', { id: request.id })),
-      'once cancelled, nothing is left to work it out from'
+      'only from the cancel itself'
     );
+    await answer({ tool: 'cancel_document' });
 
     const check = await read('get_stock_value_tie', { asOf: '2026-12-31' });
     t.ok(check.ties, 'the stock and the ledger agree all the same');

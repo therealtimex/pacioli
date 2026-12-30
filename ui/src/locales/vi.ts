@@ -9807,6 +9807,14 @@ export default language({
       'Số chứng từ trả lại hàng mua mà hàng chưa được xuất trả trên sổ: {count}. Bạn vẫn làm tiếp được.',
     'close.waiting.note':
       '{note} ({party}): {goods}, {amount} trên {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}, hiện không có số tiền nào trên {account}.',
+    'close.waiting.never':
+      'Có thể có đến {units} {item} chưa bao giờ về kho: nhà cung cấp đã ghi hóa đơn nhiều hơn số đã nhập kho. Nếu số còn lại vẫn về sau đó, số tiền sẽ được nêu ở đây.',
+    'close.waiting.neverCame':
+      'Toàn bộ hàng trên chứng từ chưa bao giờ về kho, và không có số tiền nào nêu bên cạnh? Vậy không có gì sai và không có gì để trả lại: đừng nhập phiếu trả lại hàng. Bạn có thể để nguyên thông báo này.',
+    'close.waiting.someCame':
+      'Chỉ một phần hàng chưa bao giờ về kho, và phần kia đã trả lại? Đừng nhập phiếu trả lại cho tất cả. Hãy yêu cầu agent thay chứng từ trả lại này bằng hai chứng từ: một cho hàng chưa bao giờ về, một cho hàng đã trả lại. Chỉ chứng từ thứ hai mới có phiếu trả lại hàng. Nếu chứng từ thuộc tháng đã khóa sổ hoặc đã nằm trong tờ khai thuế đã nộp, hãy hỏi kế toán trước.',
     'close.waiting.goods':
       '{units} {item}',
     'close.waiting.toGo':
@@ -12070,6 +12078,10 @@ export default language({
       'Các chứng từ sau đó giữ nguyên giá vốn',
     'keepsCost.cameIn':
       'Nếu hủy {doc}, các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.cameInDone':
+      '{doc} đã bị hủy. Các chứng từ sau vẫn giữ giá vốn đã tính cả chứng từ này:',
+    'keepsCost.asThen':
+      'Đây là số liệu tại thời điểm hủy {doc}, ngày {date}. Từ đó đến nay, các lần bán sau có thể đã bù trừ phần chênh lệch này.',
     'keepsCost.wentOut':
       'Nếu không có {doc}, giá vốn của các chứng từ sau đã khác. Chúng giữ nguyên giá vốn hiện có, và không phải làm lại gì:',
     'keepsCost.row':
@@ -12768,6 +12780,12 @@ export default language({
     'leavesOut.above':
       'Một phần hàng của phiếu xuất kho không có trên hóa đơn này. Hãy xem đó có phải là chủ ý không trước khi quyết định.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Một phần số hàng này đã được điều chỉnh giảm trên hóa đơn',
+    'creditedUnits.above':
+      'Số hàng đó có thể không còn thuộc chứng từ này. Hãy xem chi tiết từng trường hợp trước khi quyết định.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Có hóa đơn điều chỉnh giảm nào là cho số hàng không còn xuất hoặc nhập nữa không? Nếu có, hãy từ chối cả lô và cho agent biết bản nháp nào ghi thừa; agent có thể xin duyệt lại các bản nháp còn lại. Nếu hóa đơn đó chỉ giảm giá, hoặc là cho số hàng đã xuất hay nhập trước đó và sẽ được trả lại, thì đây không phải là lý do để từ chối lô.',
     'moreThanLeft.title': 'Nhiều hơn phần chưa lập hóa đơn của đơn hàng',
     'moreThanLeft.above':
       'Hóa đơn này ghi nhiều hàng hơn phần chưa lập hóa đơn của cả đơn hàng. Hãy đối chiếu trước khi quyết định.',

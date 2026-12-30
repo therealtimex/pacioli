@@ -1402,6 +1402,8 @@ export interface ApprovalView extends RulesView {
   /** What the costs of all of them are off by. */
   keepsCostOff?: CostsOff;
   keepsCostNote?: string;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /** Issue 335: a cancelled bill's discount before tax. Display only. */
   discountGoes?: DiscountGoesView;
   /** Issue 345: a cancelled entry's date is taken. Display only. */
@@ -1511,6 +1513,8 @@ export interface ApprovalView extends RulesView {
   leavesOut?: LeavesOutView;
   /** More than its order has left to invoice. Display only. */
   moreThanLeft?: MoreThanLeftView;
+  /** Issue 472: units that a credit or debit note took off. */
+  creditedBeforeSent?: CreditedBeforeSentView;
   /** Issue 407: its customer's sales tax exemption now. Display only. */
   exemptionMoved?: ExemptionMovedView;
   /** Issue 407: its lines without their item's usual tax. */
@@ -2557,6 +2561,24 @@ export interface MaybeTwiceView {
   others?: { name: string; date: string }[];
 }
 
+/** Issue 472: agent-tools/creditedBeforeSent.ts, on a draft shipment or goods
+ * receipt: units that a credit or debit note took off. A question. */
+export interface CreditedBeforeSentView {
+  of: 'Shipment' | 'PurchaseReceipt';
+  goods: {
+    item: string;
+    /** On the draft, in the stock unit. */
+    units: number;
+    credited: number;
+    /** What belongs on the draft if the notes were for goods. */
+    rest: number;
+    notes: string[];
+    words: { en: string; vi: string; pl: string };
+    /** The words without what to do, for a batch, which is decided whole. */
+    fact: { en: string; vi: string; pl: string };
+  }[];
+}
+
 /** agent-tools/leavesOut.ts, on a draft invoice made from a shipment: what is
  * left to invoice of it and isn't on the draft. */
 export interface LeavesOutView {
@@ -3014,6 +3036,8 @@ export interface BatchItemView extends DocumentFacts {
   /** What the costs of all of them are off by. */
   keepsCostOff?: CostsOff;
   keepsCostNote?: string;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /**
    * Issue 221: why the purchase invoice posts to stock and the cost of goods
    * sold (approvalReceiptDiscount.ts). Display only beside the signed
@@ -3742,6 +3766,11 @@ export interface BatchView extends RulesView {
   leavesOuts?: ({ schemaName: string; name: string } & LeavesOutView)[];
   /** As moreThanLeft, by document. Display only. */
   moreThanLefts?: ({ schemaName: string; name: string } & MoreThanLeftView)[];
+  /** Issue 472: as creditedBeforeSent, each with its document. */
+  creditedBeforeSents?: ({
+    schemaName: string;
+    name: string;
+  } & CreditedBeforeSentView)[];
   /** Issue 407: as exemptionMoved, by document. Display only. */
   exemptionsMoved?: ({
     schemaName: string;

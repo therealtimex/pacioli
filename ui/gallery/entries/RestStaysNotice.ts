@@ -220,7 +220,7 @@ export default defineEntry({
       id: 'after-cancel-unknown',
       kind: 'other',
       label: 'Issue 467, without any amount',
-      render: () => showCancelled(['late', 'changed', 'made', 'from']),
+      render: () => showCancelled(['late', 'changed', 'made', 'from', 'same']),
     },
     {
       id: 'long',

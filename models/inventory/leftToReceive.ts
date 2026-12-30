@@ -1,10 +1,12 @@
 /**
- * Issue 415: what is still to come of each line of a purchase bill, by price.
+ * Issue 415: what is still to come of each line of a purchase bill, by price
+ * and batch; and what is still to be sent of a sales invoice, by batch.
  *
- * `stockNotTransferred` counts what came by item, line after line. With one item at two prices it says that the first line came,
- * whichever did, and the next receipt was drafted at the other line's price
- * again. Here the units of the bill's receipts come off the line at their price
- * first. The stored field stays as it is, and so does its sum: where it isn't
+ * `stockNotTransferred` counts what came by item, line after line. With one
+ * item at two prices, or in two batches, it says that the first line came,
+ * whichever did, and the next receipt was drafted for the other line again.
+ * Here the units of the bill's receipts come off the line at their price and
+ * of their batch first. The stored field stays as it is, and so does its sum: where it isn't
  * the same as here, the field counts. So it does for an item with a cost centre
  * or project (a line on goods received, not yet invoiced has none).
  */
@@ -27,15 +29,19 @@ interface Row {
 
 /**
  * By the line's row name, in its unit: only lines of an item that the bill
- * has at several prices. `costs`: what a unit of a line comes in at.
+ * has at several prices or in several batches, a sales invoice in several
+ * batches. `costs`: what a unit of a line comes in at.
  */
 export async function leftToReceive(
   bill: Invoice,
   costs: Map<string, Money>
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  if (bill.schemaName !== ModelNameEnum.PurchaseInvoice || bill.isReturn)
-    return out;
+  const isBill = bill.schemaName === ModelNameEnum.PurchaseInvoice;
+  if (bill.isReturn) return out;
+  const transfer = isBill
+    ? ModelNameEnum.PurchaseReceipt
+    : ModelNameEnum.Shipment;
   const { fyo } = bill;
   const all = (bill.items ?? []).map((row) => ({
     row,
@@ -50,7 +56,9 @@ export async function leftToReceive(
   const items = [...new Set(all.map((l) => l.item))].filter((item) => {
     const its = all.filter((l) => l.item === item);
     return (
-      its.every((l) => l.isPlain) && new Set(its.map((l) => l.cost)).size > 1
+      its.every((l) => l.isPlain) &&
+      ((isBill && new Set(its.map((l) => l.cost)).size > 1) ||
+        new Set(its.map((l) => l.batch)).size > 1)
     );
   });
   if (!items.length) return out;
@@ -61,13 +69,13 @@ export async function leftToReceive(
     { backReference: bill.name!, ...posted },
     ...(bill.backReference ? [{ name: bill.backReference, ...posted }] : []),
   ])
-    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+    for (const r of (await fyo.db.getAllRaw(transfer, {
       fields: ['name'],
       filters,
     })) as { name: string }[])
       names.push(r.name);
   if (!names.length) return out;
-  const moved = (await fyo.db.getAllRaw('PurchaseReceiptItem', {
+  const moved = (await fyo.db.getAllRaw(`${transfer}Item`, {
     fields: ['parent', 'item', 'batch', 'quantity', 'rate'],
     filters: { parent: ['in', names], item: ['in', items as string[]] },
     orderBy: 'idx',
@@ -109,16 +117,33 @@ export async function leftToReceive(
       }
       return false;
     };
+    const isSameGoods = (a: Row, b: Row) =>
+      (a.batch || '') === (b.batch || '') &&
+      rateOf(a) === rateOf(b) &&
+      isIts(a) === isIts(b);
     for (const list of [less, moved]) {
       for (const l of its) l.came = 0;
+      const all = list
+        .filter((r) => r.item === item)
+        .map((r) => ({ r, open: Math.abs(Number(r.quantity ?? 0)) }));
+      const isReturn = (x: { r: Row }) => Number(x.r.quantity) < 0;
+      // Sent back and come again: once. Else the second time is one too many
+      // for its line, and comes off another.
+      for (const back of all.filter(isReturn))
+        for (const x of all) {
+          if (isReturn(x) || !isSameGoods(x.r, back.r)) continue;
+          const take = Math.min(x.open, back.open);
+          x.open = q(x.open - take);
+          back.open = q(back.open - take);
+        }
       for (const isBack of [false, true]) {
-        const rows = list
-          .filter((r) => r.item === item && Number(r.quantity) < 0 === isBack)
-          .map((r) => ({ r, open: Math.abs(Number(r.quantity ?? 0)) }));
+        const rows = all.filter((x) => isReturn(x) === isBack);
         for (const [byPrice, byBatch] of [
           [true, true],
-          [true, false],
-          [false, true],
+          // What a bill's goods came in at has to go off again. The price of
+          // a shipment does nothing: there the batch says which goods.
+          [isBill, !isBill],
+          [!isBill, isBill],
           [false, false],
         ])
           for (const x of rows)

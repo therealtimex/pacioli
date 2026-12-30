@@ -10017,6 +10017,14 @@ export default language({
       'Debit notes whose goods haven’t gone back to the supplier in the books: {count}. It stops nothing here.',
     'close.waiting.note':
       '{note} ({party}): {goods}, {amount} on {account}.',
+    'close.waiting.noteNone':
+      '{note} ({party}): {goods}, with no amount on {account}.',
+    'close.waiting.never':
+      'Up to {units} of {item} may never have come: the supplier billed more than came in. If the rest still comes in, the amount is named here then.',
+    'close.waiting.neverCame':
+      'Did none of a note’s goods ever come, and is no amount named beside it? Then nothing is wrong, and nothing goes back: don’t enter a goods return. You can leave this notice as it is.',
+    'close.waiting.someCame':
+      'Did only some of them never come, and have the others gone back? Don’t enter the return for all of them. Ask your agent to replace the debit note with two: one for the goods that never came, and one for those that went back. Only the second one gets a goods return. If the debit note is in a closed month or on a tax return you have filed, ask your accountant first.',
     'close.waiting.goods':
       '{units} of {item}',
     'close.waiting.toGo':
@@ -12308,6 +12316,10 @@ export default language({
       'Later documents that keep their cost',
     'keepsCost.cameIn':
       'If {doc} is cancelled, these keep a cost that counted it:',
+    'keepsCost.cameInDone':
+      '{doc} was cancelled. These kept a cost that counted it:',
+    'keepsCost.asThen':
+      'This is as it was when {doc} was cancelled, on {date}. Later sales can have evened it out since.',
     'keepsCost.wentOut':
       'Without {doc}, these would have cost something else. They keep the cost they have, and nothing has to be done again for them:',
     'keepsCost.row':
@@ -13021,6 +13033,12 @@ export default language({
     'leavesOut.above':
       'Some goods of its shipment aren’t on this invoice. Look whether that is meant before you decide.',
     'leavesOut.inBatch': '{name}: {fact}',
+    'creditedUnits.title': 'Some of these goods were credited or debited',
+    'creditedUnits.above':
+      'They may not belong on this document any more. Read what each answer means before you decide.',
+    'creditedUnits.inBatch': '{name}: {fact}',
+    'creditedUnits.batch':
+      'Was a credit or debit note for goods that don’t move any more? Then reject the batch and tell your agent which draft has too many; it can ask again for the others. If the note only lowered the price, or was for goods that moved earlier and go back, it is no reason to reject the batch.',
     'moreThanLeft.title': 'More than the order has left to invoice',
     'moreThanLeft.above':
       'This invoice has more goods than its whole order has left to invoice. Compare them before you decide.',

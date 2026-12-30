@@ -379,6 +379,12 @@ export type LeavesOut =
     schemaName?: string;
     name?: string;
   };
+/** Issue 472; in a batch, with the document it is about. */
+export type CreditedBeforeSent =
+  import('../../../agent-tools/viewTypes').CreditedBeforeSentView & {
+    schemaName?: string;
+    name?: string;
+  };
 /** More than its order has left; in a batch, with the invoice. */
 export type MoreThanLeft =
   import('../../../agent-tools/viewTypes').MoreThanLeftView & {
@@ -1174,6 +1180,8 @@ export interface Batch extends RulesView {
   maybeTwices?: MaybeTwice[];
   /** As leavesOut, each with its document. */
   leavesOuts?: LeavesOut[];
+  /** Issue 472: as creditedBeforeSent, each with its document. */
+  creditedBeforeSents?: CreditedBeforeSent[];
   /** As moreThanLeft, each with its document. */
   moreThanLefts?: MoreThanLeft[];
   /** Issue 407: as exemptionMoved, each with its document. */
@@ -1965,6 +1973,7 @@ export interface Approval extends RulesView {
   maybeTwice?: MaybeTwice;
   /** Goods of its shipment that aren't on this invoice. */
   leavesOut?: LeavesOut;
+  creditedBeforeSent?: CreditedBeforeSent;
   /** More units than its order has left to invoice. */
   moreThanLeft?: MoreThanLeft;
   /** Issue 407: its customer's sales tax exemption is another one now. */
@@ -2085,6 +2094,8 @@ export interface Approval extends RulesView {
   keepsCost?: KeepsCostRow[];
   keepsCostCount?: number;
   keepsCostOff?: CostsOff;
+  /** Once it is cancelled: when, and the rows are what was said then. */
+  keepsCostAt?: string;
   /** Issue 335: its discount before tax can't be entered again. */
   discountGoes?: { bill: string; note: string };
   /** Issue 345: once cancelled, it can't be entered again on its date. */

@@ -78,6 +78,8 @@ test('379: a debit note that waits, with what may have happened', async (t) => {
     'PREC-1015',
     'PINV-1014',
     'PREC-1013',
+    'PINV-1017',
+    'PINV-1018',
   ]);
   t.ok(/PINV-1006 .*3 of Gạch men 60x60, \D*300,000/.test(text), 'the amount');
   t.ok(/3 of Gạch men 60x60 went back at \D*80,000/.test(text), 'other price');
@@ -112,6 +114,34 @@ test('379: a debit note that waits, with what may have happened', async (t) => {
     isYearEnd: true,
   });
   t.ok(/before the year is closed/.test(year.text), 'at the year’s end');
+  t.end();
+});
+
+test('473: a debit note for goods that may never have come', async (t) => {
+  const one = async (names: string[]) => {
+    const documents = WAITING_NOTES.documents.filter((x) =>
+      names.includes(x.name)
+    );
+    return (
+      await said('WaitingNotesNotice', {
+        list: { ...WAITING_NOTES, documents },
+      })
+    ).text;
+  };
+  const none = await one(['PINV-1017']);
+  t.match(none, /1 of Bột trét tường 40 kg, with no amount on 3389/, 'none');
+  t.match(none, /Up to 1 of Bột trét tường 40 kg may never have come/, 'units');
+  t.match(
+    none,
+    /Did none of a note’s goods ever come, and is no amount named beside it\?.*only some of them never come,.*still go back\?/,
+    'asked first'
+  );
+  t.notOk(/ 0/.test(none.replace(/40 kg/g, '')), 'never as zero');
+  const some = await one(['PINV-1018']);
+  t.match(some, /5 of Đinh thép hộp 1 kg, \D*135,000/, 'what is there');
+  t.match(some, /Up to 2 of Đinh thép hộp 1 kg may never have come/, 'and two');
+  const all = await one(['PINV-1011', 'PINV-1013']);
+  t.notOk(/never/.test(all), 'not asked where all came');
   t.end();
 });
 

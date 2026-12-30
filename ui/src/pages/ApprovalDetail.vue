@@ -154,6 +154,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import CreditedUnitsNotice from '../components/CreditedUnitsNotice.vue';
 import ItemTaxNowNotice from '../components/ItemTaxNowNotice.vue';
 import LeavesOutNotice from '../components/LeavesOutNotice.vue';
 import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
@@ -1359,6 +1360,7 @@ const ratesAbove = computed(
               :schema-name="approval.schemaName"
               :name="approval.name"
               :currency="companyCurrency"
+              :cancelled-at="approval.keepsCostAt"
             />
             <!-- Issue 221: why a purchase invoice posts to stock and 632. -->
             <ReceiptDiscountNote
@@ -1489,6 +1491,11 @@ const ratesAbove = computed(
             <MaybeTwiceNotice
               v-if="approval.maybeTwice"
               :notes="[approval.maybeTwice]"
+            />
+            <!-- Issue 472: units that a credit or debit note took off. -->
+            <CreditedUnitsNotice
+              v-if="approval.creditedBeforeSent"
+              :notes="[approval.creditedBeforeSent]"
             />
             <!-- Goods of its shipment that aren't on the invoice. -->
             <LeavesOutNotice
@@ -1895,6 +1902,13 @@ const ratesAbove = computed(
               :title="t('maybeTwice.titleBought')"
               :text="billCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 472: as issue 258's. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.creditedBeforeSent"
+              :title="t('creditedUnits.title')"
+              :text="t('creditedUnits.above')"
+              target="credited-units-heading"
             />
             <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
             <NoticeAbove

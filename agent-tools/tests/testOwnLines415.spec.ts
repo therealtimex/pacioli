@@ -15,7 +15,7 @@ import { day, goods, METHODS, VAT } from './vatGoods287';
 
 const RECEIPT = 'PurchaseReceipt';
 const BILL = 'PurchaseInvoice';
-type Prices = [number, number];
+type Prices = number[];
 type Kind = 'tt133' | 'household';
 const KINDS = ['tt133', 'household'] as const;
 
@@ -209,6 +209,7 @@ for (const method of METHODS)
  */
 const AS_BEFORE: {
   what: string;
+  came?: Prices;
   billed?: Prices;
   off?: number;
   bill?: 'dollars' | 'by line' | 'other units';
@@ -221,6 +222,12 @@ const AS_BEFORE: {
   { what: 'a bill for each line', bill: 'by line' },
   { what: 'other units on the bill', bill: 'other units' },
   { what: 'both lines at one price on the bill', billed: [110000, 110000] },
+  {
+    what: 'two of three lines at one price',
+    came: [100000, 100000, 120000],
+    billed: [110000, 110000, 130000],
+    steps: 'n1 d n2 d n3 d',
+  },
   { what: 'by hand before the first note', steps: 'h2 n1 d n1 d' },
   { what: 'by hand after a cancelled note', steps: 'n1 z h2 n1 d' },
   { what: 'by hand alone', steps: 'h2 h1' },
@@ -240,15 +247,17 @@ const AS_BEFORE: {
 for (const method of METHODS)
   for (const kind of KINDS)
     test(`415 ${method}, ${kind}: all else posts as before`, async (t) => {
-      for (const { what, billed = BILLED[0], off, bill, steps } of AS_BEFORE) {
+      for (const x of AS_BEFORE) {
+        const { what, came = CAME, billed = BILLED[0], off, bill, steps } = x;
         const play = async (isBefore: boolean) => {
-          const b = await books(method, kind, CAME, billed, off);
+          const b = await books(method, kind, came, billed, off);
           const receipt = (await b.receive()).name;
           asBefore(isBefore || !!steps?.includes('|'));
           const lines: [number, number][] = [
             [bill === 'other units' ? 4 : 5, billed[0]],
             [bill === 'other units' ? 6 : 5, billed[1]],
           ];
+          if (billed[2]) lines.push([5, billed[2]]);
           if (bill === 'by line') await b.bill(receipt, [lines[1]]);
           const its = await b.bill(
             receipt,

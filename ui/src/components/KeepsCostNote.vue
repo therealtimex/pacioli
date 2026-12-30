@@ -7,7 +7,7 @@
  */
 import { computed, ref } from 'vue';
 import { documentTypeName } from '../lib/docTypes';
-import { amt, day } from '../lib/format';
+import { amt, day, zonedDay } from '../lib/format';
 import { t } from '../lib/session';
 import type { CostsOff, KeepsCostRow } from '../lib/view';
 import Button from './ui/Button.vue';
@@ -24,6 +24,8 @@ const props = defineProps<{
   schemaName: string;
   name: string;
   currency: string | null;
+  /** When it was cancelled: the rows are what was said then. */
+  cancelledAt?: string | null;
 }>();
 const all = ref(false);
 const named = (schemaName: string, name: string) =>
@@ -92,9 +94,14 @@ const quiet = computed(() =>
   props.rows.every((r) => r.why === 'GOODS_WENT_OUT')
 );
 const lead = computed(() =>
-  t(quiet.value ? 'keepsCost.wentOut' : 'keepsCost.cameIn', {
-    doc: named(props.schemaName, props.name),
-  })
+  t(
+    quiet.value
+      ? 'keepsCost.wentOut'
+      : props.cancelledAt
+      ? 'keepsCost.cameInDone'
+      : 'keepsCost.cameIn',
+    { doc: named(props.schemaName, props.name) }
+  )
 );
 const shown = computed(() =>
   (all.value ? props.rows : props.rows.slice(0, SHOWN)).map((r) => ({
@@ -146,6 +153,16 @@ const unsent = computed(() => total.value - props.rows.length);
         >
         <p v-if="unsent > 0" data-test="keeps-cost-more">
           {{ t('keepsCost.more', { count: unsent, total }) }}
+        </p>
+        <p v-if="cancelledAt" class="break-words" data-test="keeps-cost-then">
+          <WholeText
+            :text="
+              t('keepsCost.asThen', {
+                doc: named(schemaName, name),
+                date: zonedDay(cancelledAt),
+              })
+            "
+          />
         </p>
         <p class="break-words" data-test="keeps-cost-sums">
           <WholeText :text="sums.join(' ')" />
