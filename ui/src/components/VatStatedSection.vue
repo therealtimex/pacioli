@@ -39,6 +39,8 @@ const props = defineProps<{
   owner: boolean;
   /** Reads the return again, keeping what's shown. */
   reload: () => Promise<unknown>;
+  /** A link leads to these lines: the heading takes focus, once. */
+  toLines?: boolean;
   /** Figures from a link: filled in, and not saved. */
   filled?: Partial<Record<StatedLine, string>>;
 }>();
@@ -71,6 +73,7 @@ const error = ref('');
 const detail = ref('');
 const saved = ref('');
 const statusEl = shallowRef<HTMLElement | null>(null);
+const titleEl = shallowRef<HTMLElement | null>(null);
 const root = shallowRef<HTMLElement | null>(null);
 
 const figures = computed(() => both((l) => figureOf(text[l])));
@@ -183,6 +186,16 @@ watch(
   },
   { immediate: true }
 );
+watch(
+  () => [props.ret.period, props.toLines] as const,
+  async ([, isAsked]) => {
+    if (!isAsked) return;
+    await nextTick();
+    focusTarget(titleEl.value);
+    emit('filled');
+  },
+  { immediate: true }
+);
 
 async function send(lines: Record<StatedLine, string | null>, why: string) {
   if (saving.value) return;
@@ -241,7 +254,12 @@ const takeBack = () =>
     <div ref="root" class="space-y-3">
       <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div class="min-w-0 space-y-1">
-          <h2 id="vat-stated-title" class="font-semibold">
+          <h2
+            id="vat-stated-title"
+            ref="titleEl"
+            class="font-semibold"
+            tabindex="-1"
+          >
             {{ t('vatStated.title') }}
           </h2>
           <template v-if="!open">

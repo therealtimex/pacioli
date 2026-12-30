@@ -156,6 +156,8 @@ export interface StatedChoice {
   from: 'saved' | 'argument' | 'none' | 'beforeFiled';
   savedOn?: string | null;
   namedNow?: NamedFor[];
+  /** What is named otherwise than when it was stated; null: nothing. */
+  since?: SinceStated | null;
   /** With `argument`: what the owner stated. */
   saved?: { unchecked?: boolean } | null;
 }
@@ -193,6 +195,34 @@ export function statedAsks(line: NamedLine, its?: StatedChoice): string[] {
         .map((x) => ({ ...x, amounts: [] }))
     ),
   ];
+}
+
+/**
+ * What the owner stated for a line leaves something to answer: it can't be
+ * checked, a question has no amount, what is named changed since, or it is only
+ * a part of what is named. 0 is an answer: they leave it out.
+ */
+export function isStatedOpen(line: NamedLine, its?: StatedChoice): boolean {
+  if (its?.from === 'none' || its?.saved?.unchecked) return true;
+  if (its?.from !== 'saved' || its.value === null) return false;
+  const named = (its.namedNow ?? []).filter((x) => x.line === line);
+  const value = parseUnits(its.value) ?? ZERO;
+  return (
+    !!its.since ||
+    named.some((x) => x.undecided) ||
+    (value > ZERO && value < sumFor(line, named))
+  );
+}
+
+/**
+ * How much more the owner stated than is named, once that has changed; null
+ * while something named is left out of it.
+ */
+export function statedAbove(line: NamedLine, its?: StatedChoice): Units | null {
+  if (its?.from !== 'saved' || its.value === null || !its.since) return null;
+  const more =
+    (parseUnits(its.value) ?? ZERO) - sumFor(line, its.namedNow ?? []);
+  return more < ZERO ? null : more;
 }
 
 /** What is named otherwise than when the owner stated the line, by period. */

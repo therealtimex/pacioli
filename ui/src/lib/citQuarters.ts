@@ -108,6 +108,8 @@ export interface CitQuarters {
     stillShort?: string | null;
     otherPaid?: string;
     against?: string;
+    /** CIT_FIRST_THREE_YEARS: the earliest first registration it asks for. */
+    registeredFrom?: number;
     /** FCT_SAVED_PAYMENT_GONE (issue 128): the saved names gone. */
     payments?: string[];
     /** FCT_SAVED_PAYMENT_GONE (task w1215b): the CIT account's code. */

@@ -18,6 +18,7 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
+import * as terms from '../src/lib/fctChoices';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
@@ -30,7 +31,7 @@ import {
   VAT_RETURN_Q3,
   VAT_RETURN_REFUSAL,
 } from '../gallery/sample/vatReturn';
-import { FILED_UNSAID } from '../gallery/sample/vatFiled';
+import { FILED_NONE, FILED_UNSAID } from '../gallery/sample/vatFiled';
 import { NUMBERS_GIVEN, NUMBERS_PREVIEW } from '../gallery/sample/vatNumbers';
 import { UNCLEAR } from '../gallery/sample/vatUnclear427';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -165,6 +166,33 @@ async function choose(root: TestNode, id: string, value: string) {
   (sel.props.onChange as (e: unknown) => void)({ target: { value } });
   await settle(4);
 }
+
+test('issue 455: a link to [37] and [38] is followed once, and leaves the address', async (t) => {
+  const focused: Any[] = [];
+  const open = async (more: string) => {
+    asOwner();
+    focused.length = 0;
+    const m = await mountPage(PAGE, {
+      route: `/vat-return?period=2026-10${more}`,
+      mocks: {
+        ...mocks((q) => ({ ...(answer(q) as Any), vatFiledPage: FILED_NONE })),
+        'lib/fctChoices': {
+          ...terms,
+          focusTarget: (n: Any) => focused.push(n?.props?.id),
+        },
+      },
+    });
+    await settle(8);
+    const { query } = m.router.currentRoute.value;
+    m.unmount();
+    return query;
+  };
+  t.deepEqual(await open('&to=lines'), { period: '2026-10' }, 'the address');
+  t.deepEqual(focused, ['vat-stated-title'], 'the heading, once');
+  await open('');
+  t.deepEqual(focused, [], 'not without the link');
+  t.end();
+});
 
 test('ui r141 1: the period: a month or a quarter, the one just ended by default', async (t) => {
   const v = await import('../src/lib/vatReturn');

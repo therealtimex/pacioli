@@ -76,6 +76,8 @@ const said = async (year: number) => {
   };
 };
 const BANK = '1121-02';
+const IF_EXEMPT =
+  'If this year is exempt from the tax, this may not hold: ask your accountant before you use it.';
 
 test('setup: the approver token', (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -97,11 +99,35 @@ test('a loss in the five years before, and not one from longer ago', async (t) =
     [[{ year: 2021, loss: '50000000.00' }], undefined]
   );
   t.equal(
-    found.message,
+    found.words.en,
     'Your books show a loss in earlier years: 2021 (50,000,000 đồng). This return takes none of it off. Before you pay, ask your accountant whether some of it can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not what the books show.'
   );
   t.ok(found.words.vi.includes('2021 (50.000.000 đồng)'), found.words.vi);
   t.notOk(/\{\w+\}/.test(JSON.stringify(found.words)), 'every place filled');
+  t.equal(
+    found.message,
+    [found.words, ...found.rules].map((w: Any) => w.en).join(' '),
+    'the agent reads all of it'
+  );
+  t.deepEqual(
+    found.rules.map((w: Any) => w.en),
+    [
+      'The amount isn’t yours to choose. Each year with a profit has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
+      'Did you file a loss for 2021? This is the last return that can use it. What is left of it after that is gone.',
+      'Did the return of a year after the loss show a profit, and take off less than it could? That part belongs to that year, not to this return. Ask your accountant about correcting that year’s return before you file this one.',
+      IF_EXEMPT,
+    ],
+    'the last: a company can be exempt in its first three years'
+  );
+  for (const lang of ['en', 'vi', 'pl']) {
+    const lines = found.rules.map((w: Any) => w[lang]);
+    t.deepEqual(
+      lines.map((w: string) => w.includes('2021')),
+      [false, true, false, false],
+      `${lang}: the oldest year of the five, once`
+    );
+    t.notOk(/\{\w+\}/.test(lines.join('')), `${lang}: every place filled`);
+  }
   t.deepEqual(figures, before.figures, 'no figure changes');
   t.equal((await said(2027)).found, null, 'six years ago: too long');
 });
@@ -124,7 +150,7 @@ test('a debit balance on 421 on 1 January, and the years beside it', async (t) =
     'the one of 2021 was never closed, so it isn’t on 421'
   );
   t.equal(
-    found.message,
+    found.words.en,
     'Your books show a loss from earlier years: 120,000,000 đồng on 4212 on 1 January. Losses before tax by year in the books: 2021 (50,000,000 đồng), 2024 (120,000,000 đồng). The amount on 4212 can already hold these losses, so don’t add it to them. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not these amounts.'
   );
   t.ok(found.words.pl.includes('na 4212 na 1 stycznia. '), found.words.pl);
@@ -155,6 +181,13 @@ test('a larger profit since: no balance, and the years are named', async (t) => 
     ],
     'closed or not; before tax, so 2025 is no loss'
   );
+});
+
+test('an exempt year is spoken of also when the year before is above the limit', async (t) => {
+  await post([await pair('2025-06-10', BANK, '5113-05', '2000000000')]);
+  const { found } = await said(2026);
+  t.equal(found.rules.length, 4);
+  t.ok(found.message.endsWith(IF_EXEMPT), found.message);
 });
 
 test('a loss this year: nothing to take off', async (t) => {

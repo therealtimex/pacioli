@@ -107,7 +107,7 @@ test('books that begin on 1 July: 4211 of that day', async (t) => {
     ]
   );
   t.equal(
-    found?.message,
+    found?.words.en,
     'Your books show a loss from earlier years: 70,000,000 đồng on 4211 on 1 July. This return takes none of it off. Before you pay, ask your accountant how much can still be taken off ([C3a], appendix 03-2). What counts is the returns you filed for those years, not this amount.'
   );
   await post([await pair('2026-06-20', BANK, '5113-05', '10000000')]);

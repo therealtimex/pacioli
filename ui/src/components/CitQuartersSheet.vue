@@ -10,6 +10,7 @@
  * preview sentence heads it.
  */
 import { computed } from 'vue';
+import CitFirstYearsNotice from './CitFirstYearsNotice.vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
 import CitRowNotes from './CitRowNotes.vue';
 import LinkedText from './LinkedText.vue';
@@ -100,8 +101,12 @@ const shownIssues = computed(() =>
         'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR',
         'VND_RATE_CHANGED',
         'CIT_EXCHANGE_LEFT_OUT',
+        'CIT_FIRST_THREE_YEARS',
       ].includes(i.code)
   )
+);
+const firstYears = computed(() =>
+  props.cit.issues.find((i) => i.code === 'CIT_FIRST_THREE_YEARS')
 );
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: CitQuarters['issues'][number]) {
@@ -208,6 +213,11 @@ const lists = computed(() =>
       </p>
       <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
     </header>
+    <CitFirstYearsNotice
+      v-if="firstYears?.registeredFrom"
+      :year="cit.year"
+      :registered-from="firstYears.registeredFrom"
+    />
 
     <Card
       as="div"

@@ -32,7 +32,15 @@
  */
 import { taxDeadline } from 'regional/vnTaxDeadlines';
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
-import { earlierLosses } from '../earlierLosses';
+import { firstYearsIssue } from '../firstYears';
+import { earlierLosses, LOSSES_IF_EXEMPT } from '../earlierLosses';
+import {
+  earlierEntryOf,
+  earlierLossesTaken,
+  resultOf,
+} from '../earlierReturns';
+import { savedEarlierReturns } from '../earlierReturnsEntry';
+import { earlierStopWords } from '../earlierReturnsWords';
 import { costNotByBank } from '../notByBank';
 import { AgentToolError } from '../errors';
 import { joinWords, lateBills } from '../lateBills';
@@ -347,11 +355,17 @@ export async function fiscalYearStartsJanuary(
 /** The first year finalised on Circular 89/2026's 03/TNDN. */
 export const CIT_RETURN_FROM_YEAR = 2026;
 
+/** Issue 277: [C3a] is from what the owner entered, not from the books. */
+const EARLIER_BASIS = {
+  basis: 'stated',
+  from: 'the earlier returns as the owner entered them (appendix 03-2)',
+};
+
 export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none), with `notChecked`: purchases of 5 million đồng or more paid in cash, which Pacioli doesn’t check and which may not be deductible (tell the Human to ask an accountant); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (Decree 320/2025 Art. 11); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell (for a cooperative C2 has a `note`, #270: income put into the indivisible fund is exempt, Decree 320/2025 Art. 4(12); tell the Human to ask an accountant for the amount), `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK, by the year before’s total revenue (B02 10 + 21 or 22 + 31; Decree 320/2025 Art. 11: 15% up to 3 billion đồng, 17% up to 50): `why` lower (a lower rate may apply), differs (a stated 15 or 17 isn’t the one it points to), nothingBooked, someMonths or leftOut (it can’t be told); CIT_RATE_RELATED_COMPANY with a related party in the year: neither rate applies unless that company is within the limits too, so ask the owner (Art. 11(4)(c)); CIT_RATE_COOPERATIVE for a cooperative: the same two rates, but farming, forestry, fishery or salt may be exempt or at 10% (Art. 4, 19(2)(d)); `rateCheck` has the figures, and the tax stays at 20% until a rate is stated; CIT_EARLIER_LOSSES in a year with a profit when the books show a loss of earlier years (`balance` on 421 when the year or the books begin, `years` with a loss, or both, which can be the same loss): the return takes none of it off, so tell the Human its message before they pay (`words` has it in en, vi and pl), and never work out the amount yourself: no input takes it, so C4, E and I1 stay as before any loss, and the accountant says what to pay; CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese companies: form figures, saved choices and payment allocations remain VND. Foreign books use per-document VND figures, with source histories in vndFrom and a separate books-currency ledger check. Missing source rates refuse together; exchange differences are listed separately and omitted pending accountant confirmation; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; #116 (task vn12): a micro-enterprise at the year’s end (Circular 58): A1 is its B02-DNSN line 03, the prior year’s revenue for the rate and exemption checks its line 01 (511, 515 and 711 together; for a prior year that wasn’t micro, that year’s own form), a prior year on Circular 132 is not read (CIT_EXEMPTION_PRIOR_TT132 from get_cit_quarters, CIT_RATE_CHECK why tt132), and the interest cap’s profit B02-DNN line 30’s accounts (511, 515 less 632, 635, 642) from the trial balance; it is given only for a year that is micro all year, on Circular 58 and in tax groups paying CIT on taxable income (2 or 4, or moving between them), else BUSINESS_RULE_VIOLATION with details.reason CIT_RETURN_TYPE_CHANGED (became micro during the year), CIT_RETURN_TT132_YEAR (a fiscal year begun before 2026-07-01), CIT_RETURN_NO_TAX_GROUP (none for part of the year), CIT_RETURN_TAX_GROUP_CHANGED (CIT as a % of revenue for part of the year; `groups`) or CIT_RETURN_CIT_ON_REVENUE (groups 1 and 3: which return they file isn’t known; their CIT is on get_micro_revenue_tax) or CIT_RETURN_FOREIGN_BOOKS (books kept in another currency: no B02-DNSN in VND); a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY. #128 (task fc1): `fctPayments` not passed is the owner’s list saved for the year on the CIT quarters page, in `choices.fctPayments`; CIT_FCT_PAYMENTS_UNSTATED and FCT_SAVED_PAYMENT_GONE come from get_cit_quarters. vatMethodNotSaved: the owner hasn\'t saved the VAT method, so VAT that belongs in the cost may be missing from it: ask them once, as its message says.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none), with `notChecked`: purchases of 5 million đồng or more paid in cash, which Pacioli doesn’t check and which may not be deductible (tell the Human to ask an accountant); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (Decree 320/2025 Art. 11); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell (for a cooperative C2 has a `note`, #270: income put into the indivisible fund is exempt, Decree 320/2025 Art. 4(12); tell the Human to ask an accountant for the amount), `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK, by the year before’s total revenue (B02 10 + 21 or 22 + 31; Decree 320/2025 Art. 11: 15% up to 3 billion đồng, 17% up to 50): `why` lower (a lower rate may apply), differs (a stated 15 or 17 isn’t the one it points to), nothingBooked, someMonths or leftOut (it can’t be told); CIT_RATE_RELATED_COMPANY with a related party in the year: neither rate applies unless that company is within the limits too, so ask the owner (Art. 11(4)(c)); CIT_RATE_COOPERATIVE for a cooperative: the same two rates, but farming, forestry, fishery or salt may be exempt or at 10% (Art. 4, 19(2)(d)); `rateCheck` has the figures, and the tax stays at 20% until a rate is stated; CIT_EARLIER_LOSSES in a year with a profit when the books show a loss of earlier years (`balance` on 421 when the year or the books begin, `years` with a loss, or both, which can be the same loss): the return takes none of it off, so tell the Human its message before they pay (`words` has the first part in en, vi and pl, `rules` the rest: the law leaves no choice of amount, the last return for the oldest year, a year that took off less than it could), and never work out the amount yourself: only the owner, signed in, can enter on the return’s page what the returns of the five years before showed; then `earlierReturns` has the entry, `taken` ([C3a]) and the `lines` of 03-2, or `stops`, and CIT_EARLIER_LOSSES_NOT_TAKEN says why nothing is taken off: tell the Human. Until then C4, E and I1 stay as before any loss, and the accountant says what to pay; CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese companies: form figures, saved choices and payment allocations remain VND. Foreign books use per-document VND figures, with source histories in vndFrom and a separate books-currency ledger check. Missing source rates refuse together; exchange differences are listed separately and omitted pending accountant confirmation; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; #116 (task vn12): a micro-enterprise at the year’s end (Circular 58): A1 is its B02-DNSN line 03, the prior year’s revenue for the rate and exemption checks its line 01 (511, 515 and 711 together; for a prior year that wasn’t micro, that year’s own form), a prior year on Circular 132 is not read (CIT_EXEMPTION_PRIOR_TT132 from get_cit_quarters, CIT_RATE_CHECK why tt132), and the interest cap’s profit B02-DNN line 30’s accounts (511, 515 less 632, 635, 642) from the trial balance; it is given only for a year that is micro all year, on Circular 58 and in tax groups paying CIT on taxable income (2 or 4, or moving between them), else BUSINESS_RULE_VIOLATION with details.reason CIT_RETURN_TYPE_CHANGED (became micro during the year), CIT_RETURN_TT132_YEAR (a fiscal year begun before 2026-07-01), CIT_RETURN_NO_TAX_GROUP (none for part of the year), CIT_RETURN_TAX_GROUP_CHANGED (CIT as a % of revenue for part of the year; `groups`) or CIT_RETURN_CIT_ON_REVENUE (groups 1 and 3: which return they file isn’t known; their CIT is on get_micro_revenue_tax) or CIT_RETURN_FOREIGN_BOOKS (books kept in another currency: no B02-DNSN in VND); a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY. #128 (task fc1): `fctPayments` not passed is the owner’s list saved for the year on the CIT quarters page, in `choices.fctPayments`; CIT_FCT_PAYMENTS_UNSTATED and FCT_SAVED_PAYMENT_GONE come from get_cit_quarters. vatMethodNotSaved: the owner hasn\'t saved the VAT method, so VAT that belongs in the cost may be missing from it: ask them once, as its message says.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
@@ -551,7 +565,18 @@ export const getCitReturnTool: ReadTool = {
     const b13 = a1 + b1 - b8;
     const b14 = b13;
     const c1 = b14;
-    const c4 = pos(c1);
+    // Issue 277: the losses of the five years before, from what the owner
+    // says those returns showed. Without an entry nothing is taken off.
+    const earlier = await savedEarlierReturns(fyo, y);
+    const earlierEntry = earlier && earlierEntryOf(earlier.entry);
+    const taking =
+      earlierEntry && c1 > ZERO
+        ? earlierLossesTaken(y, c1, earlierEntry)
+        : null;
+    const c3a = taking?.taken ?? ZERO;
+    /** [C3a] and appendix 03-2 are filled, also with 0. */
+    const isC3Filled = !!taking && !taking.stops.length;
+    const c4 = pos(c1 - c3a);
     const c6 = c4;
     const general = ratePct === null || ratePct === CIT_GENERAL_RATE.percent;
     const pct = ratePct ?? CIT_GENERAL_RATE.percent;
@@ -652,21 +677,54 @@ export const getCitReturnTool: ReadTool = {
             '; '
           )}. The next year's figures have it. If the tax never reached the tax office, ask your accountant whether this return needs a correction.`,
       });
+    // Issue 277: beside the losses wherever the return asks whether the year is
+    // exempt: a company always (its first three years), a cooperative with the
+    // warning on last year's revenue. Not once the owner has said that it isn't.
+    const ifExempt =
+      earlierEntry?.answers.exemptIncome !== 'no' &&
+      (!cooperative ||
+        (quarters as { issues: Record<string, unknown>[] }).issues.some((x) =>
+          /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(x.code))
+        ))
+        ? [LOSSES_IF_EXEMPT]
+        : [];
+    // Always: an exempt year also matters for the losses.
+    if (!cooperative) issues.push(firstYearsIssue(y));
     if (b13 < ZERO)
       issues.push({
         code: 'CIT_LOSS_YEAR',
         loss: money(-b13),
+        rules: ifExempt,
         message: `The year’s taxable result is a loss of ${money(
           -b13
-        )} đồng: no tax (C4 = 0); the loss goes to 03-2 in the following years.`,
+        )} đồng: no tax (C4 = 0); the loss goes to 03-2 in the following years, five at most. Exempt income of the year ([C2]) is counted as taxable, as the books don’t tell it: with some, the loss to carry is larger. ${ifExempt
+          .map((w) => w.en)
+          .join('')}`.trim(),
       });
     // Issue 277: the books show losses of earlier years; none is taken off.
-    const losses = b13 > ZERO ? await earlierLosses(fyo, y) : null;
+    // Once the owner has entered the earlier returns, those count, unless they
+    // show no loss at all while the books do.
+    const enteredLoss = earlierEntry?.returns.some((x) => resultOf(x) < ZERO);
+    const losses =
+      b13 > ZERO && !taking?.stops.length && !enteredLoss
+        ? await earlierLosses(fyo, y)
+        : null;
+    if (taking?.stops.length)
+      issues.push({
+        code: 'CIT_EARLIER_LOSSES_NOT_TAKEN',
+        reasons: taking.stops.map((x) => x.why),
+        message: `Nothing is taken off yet for losses of earlier years ([C3a]). ${taking.stops
+          .map((x) => earlierStopWords(x, (v) => `${money(v)} đồng`).en)
+          .join(' ')}`,
+      });
     if (losses)
       issues.push({
         code: 'CIT_EARLIER_LOSSES',
         ...losses,
-        message: losses.words.en,
+        rules: [...losses.rules, ...ifExempt],
+        message: [losses.words, ...losses.rules, ...ifExempt]
+          .map((w) => w.en)
+          .join(' '),
       });
     // From get_cit_quarters: the ledger's, Q1's and (lead r185 item 3)
     // Decree 141/2026's, a note only.
@@ -680,6 +738,8 @@ export const getCitReturnTool: ReadTool = {
       'CIT_EXEMPTION_CHECK',
       // #116 piece 5: a micro-enterprise's prior year on Circular 132.
       'CIT_EXEMPTION_PRIOR_TT132',
+      // Dollar books: the prior year leaves out generated differences.
+      'CIT_EXEMPTION_SOURCE_INCOMPLETE',
       // #128 (task fc1): G2 may hold a contractor's CIT payment.
       'CIT_FCT_PAYMENTS_UNSTATED',
       'FCT_SAVED_PAYMENT_GONE',
@@ -792,6 +852,22 @@ export const getCitReturnTool: ReadTool = {
           books
         ),
         ind('C1', 'Thu nhập chịu thuế (C1 = B14)', c1, books),
+        ...(isC3Filled
+          ? [
+              ind(
+                'C3',
+                'Chuyển lỗ và bù trừ lãi, lỗ (C3 = C3a + C3b)',
+                c3a,
+                EARLIER_BASIS
+              ),
+              ind(
+                'C3a',
+                'Lỗ từ hoạt động SXKD được chuyển trong kỳ',
+                c3a,
+                EARLIER_BASIS
+              ),
+            ]
+          : []),
         ind('C4', 'Thu nhập tính thuế (TNTT) (C4 = C1 − C2 − C3)', c4, books),
         ind(
           'C6',
@@ -888,12 +964,42 @@ export const getCitReturnTool: ReadTool = {
           ? { kind: 'overpaid', amount: money(-i1) }
           : { kind: 'settled', amount: money(ZERO) },
       loss: b13 < ZERO ? money(-b13) : null,
-      notFilled: NOT_FILLED.map((n) => ({
-        ...n,
-        value: null,
-        ...(cooperative && n.id === 'C2' ? { note: C2_COOPERATIVE_NOTE } : {}),
-      })),
-      appendices: CIT_RETURN_APPENDICES,
+      ...(earlier
+        ? {
+            earlierReturns: {
+              entry: earlier.entry,
+              savedOn: earlier.savedOn,
+              savedBy: earlier.savedBy,
+              actionId: earlier.actionId,
+              taken: isC3Filled ? money(c3a) : null,
+              lines: (taking?.lines ?? []).map((l) => ({
+                year: l.year,
+                loss: money(l.loss),
+                before: money(l.before),
+                now: money(l.now),
+                left: money(l.left),
+                lastYear: l.lastYear,
+                ends: money(l.ends),
+              })),
+              stops: (taking?.stops ?? []).map((x) => ({
+                ...x,
+                ...('amount' in x ? { amount: money(x.amount) } : {}),
+              })),
+            },
+          }
+        : {}),
+      notFilled: NOT_FILLED.filter((n) => !(isC3Filled && n.id === 'C3')).map(
+        (n) => ({
+          ...n,
+          value: null,
+          ...(cooperative && n.id === 'C2'
+            ? { note: C2_COOPERATIVE_NOTE }
+            : {}),
+        })
+      ),
+      appendices: CIT_RETURN_APPENDICES.filter(
+        (a) => !(isC3Filled && a.form.startsWith('03-2/'))
+      ),
       provisional: {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,

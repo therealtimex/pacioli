@@ -86,6 +86,7 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
+import EarlierReturns from '../components/EarlierReturns.vue';
 import CitReturnSheet from '../components/CitReturnSheet.vue';
 
 const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
@@ -1233,7 +1234,15 @@ onBeforeUnmount(donePrinting);
         v-if="ret && !notAsked && comparisonStatus !== null"
         :ret="ret"
         :comparison="comparisonStatus === true"
-      />
+      >
+        <template #earlier>
+          <EarlierReturns
+            :ret="ret"
+            :owner="owner"
+            @saved="view.load({ keep: true })"
+          />
+        </template>
+      </CitReturnSheet>
     </StateBlock>
   </main>
 </template>

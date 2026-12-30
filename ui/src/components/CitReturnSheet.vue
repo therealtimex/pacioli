@@ -8,6 +8,7 @@
  * why; the 80% paid during the year; what to look at. Read-only.
  */
 import { computed } from 'vue';
+import CitFirstYearsNotice from './CitFirstYearsNotice.vue';
 import CitLedgerCheck from './CitLedgerCheck.vue';
 import LinkedText from './LinkedText.vue';
 import CitRateSources from './CitRateSources.vue';
@@ -136,17 +137,34 @@ function provisionalWords(i: CitReturnIssue) {
  * What to look at, in the session's words. The loss is said above, with
  * the result (not again here).
  */
+/** A question, so above the figures and not in the list of issues. */
+const firstYears = computed(
+  () =>
+    props.ret.issues.find((i) => i.code === 'CIT_FIRST_THREE_YEARS') as
+      | { registeredFrom?: number }
+      | undefined
+);
 const issues = computed(() =>
   props.ret.issues.filter((i) =>
-    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES'].includes(i.code) &&
+    !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED', 'LATE_BILL_OTHER_YEAR', 'WRONG_AMOUNTS_ON_GOODS', 'CIT_EARLIER_LOSSES', 'CIT_FIRST_THREE_YEARS', 'CIT_EARLIER_LOSSES_NOT_TAKEN'].includes(i.code) &&
     (!props.comparison || !['CIT_PROVISIONAL_SHORT', 'CIT_PAID_AFTER_FILING_DEADLINE'].includes(i.code))
   )
 );
 /** Issue 277: losses of earlier years in the books, said with the result. */
 const earlierLosses = computed(() => {
-  const words = props.ret.issues.find((i) => i.code === 'CIT_EARLIER_LOSSES')
-    ?.words as Words3 | undefined;
-  return words ? wordsIn(words, session.lang) : '';
+  const i = props.ret.issues.find((x) => x.code === 'CIT_EARLIER_LOSSES') as
+    | { words?: Words3; rules?: Words3[] }
+    | undefined;
+  return i?.words
+    ? [i.words, ...(i.rules ?? [])].map((w) => wordsIn(w, session.lang))
+    : [];
+});
+/** Issue 277: beside this year's loss, when the year may be exempt. */
+const lossRules = computed(() => {
+  const i = props.ret.issues.find((x) => x.code === 'CIT_LOSS_YEAR') as
+    | { rules?: Words3[] }
+    | undefined;
+  return (i?.rules ?? []).map((w) => wordsIn(w, session.lang)).join(' ');
 });
 /** Issue 301: bills with a part in another year's costs, said above. */
 const lateBills = computed(
@@ -299,14 +317,25 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     </p>
     <p v-if="ret.loss" class="text-sm" data-test="cit-return-loss">
       {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
+      <template v-if="lossRules">{{ lossRules }}</template>
     </p>
 
+    <CitFirstYearsNotice
+      v-if="firstYears?.registeredFrom && !comparison"
+      :year="ret.year"
+      :registered-from="firstYears.registeredFrom"
+    />
     <Notice
-      v-if="earlierLosses && !comparison"
+      v-if="earlierLosses.length && !comparison"
       level="attention"
       data-test="cit-return-earlier-losses"
-      >{{ earlierLosses }}</Notice
     >
+      <p v-for="(line, k) in earlierLosses" :key="k" :class="k ? 'mt-2' : ''">
+        {{ line }}
+      </p>
+    </Notice>
+    <!-- Issue 277: the page's own block on losses of earlier years. -->
+    <slot v-if="!comparison" name="earlier" />
     <LateBillsNotice v-if="lateBills.length" :bills="lateBills" />
     <WrongAmountsNotice v-if="wrongAmounts" :list="wrongAmounts" />
     <CitExchangeOmission

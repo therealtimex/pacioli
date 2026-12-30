@@ -1701,6 +1701,42 @@ const settingsSpec = s.object({
       priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
       // #235 round 4: the year's 31 December true-up (get_tax_calendar).
       yearEndTrueUp: s.optional(s.nullable(s.string({ max: 40 }))),
+      // Issue 277: what the returns of the five years before showed; the
+      // owner's only, never a Delegate's (agent-tools/earlierReturnsEntry.ts).
+      earlierReturns: s.optional(
+        s.nullable(
+          s.object({
+            returns: s.array(
+              s.object({
+                year: s.string({ max: 4 }),
+                filed: s.enum(['filed', 'none', 'suspended', 'unknown'] as const),
+                c1: s.optional(s.nullable(s.string({ max: 40 }))),
+                c2: s.optional(s.nullable(s.string({ max: 40 }))),
+                isExempt: s.optional(s.nullable(s.boolean())),
+                took: s.optional(
+                  s.nullable(
+                    s.array(
+                      s.object({
+                        of: s.string({ max: 5 }),
+                        amount: s.string({ max: 40 }),
+                      }),
+                      { max: 5 }
+                    )
+                  )
+                ),
+              }),
+              { max: 5 }
+            ),
+            answers: s.array(
+              s.object({
+                question: s.string({ max: 20 }),
+                answer: s.enum(['yes', 'no', 'unknown'] as const),
+              }),
+              { max: 6 }
+            ),
+          })
+        )
+      ),
     })
   ),
   // #128 (task fc1): Vietnam's foreign contractor choices, saved by the

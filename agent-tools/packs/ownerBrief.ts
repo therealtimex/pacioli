@@ -986,7 +986,9 @@ export async function taxLines(
       const obligations =
         (atPath(tax.answer, 'obligations') as Record<string, unknown>[]) ?? [];
       obligations.forEach((o, k) => {
-        if (o.status === 'paid') return;
+        // Issue 455: nothing to pay of the amount, but an open question on the
+        // return. No tax of 0 to pay, then, and not silent either (below).
+        if (o.status === 'paid' || o.status === 'toCheck') return;
         const due = (o.date as { used?: string | null } | undefined)?.used;
         const soon = !!due && due <= in30;
         const id = soon
@@ -1031,6 +1033,23 @@ export async function taxLines(
           )
       );
       quote(getTaxCalendarTool.name, taxIn, tax, 'cannotKnow');
+      for (const list of ['obligations', 'credits'])
+        ((atPath(tax.answer, list) as Record<string, unknown>[]) ?? []).forEach(
+          (o, k) => {
+            const words = (o.toCheck as { words?: Words } | undefined)?.words;
+            if (!words) return;
+            const name = obligationName(o);
+            quoted.push({
+              from: 'source',
+              source: {
+                tool: getTaxCalendarTool.name,
+                input: taxIn,
+                path: `${list}[${k}].toCheck.words`,
+              },
+              sentence: w(`${name.en}: ${words.en}`, `${name.vi}: ${words.vi}`),
+            });
+          }
+        );
       const unknownItems =
         (atPath(tax.answer, 'unknown') as Record<string, unknown>[]) ?? [];
       unknownItems.forEach((u, i) =>

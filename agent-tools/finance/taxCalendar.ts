@@ -204,6 +204,8 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
       a.id.localeCompare(b.id)
   );
   const sized = all.filter((o) => o.basis !== 'unknown');
+  // By the amount: a credit can also be one to check.
+  const isCredit = (o: Obligation) => o.amount !== null && o.amount < ZERO;
   const cashNow = u(moneyToString(cash.closingCash[0]));
   // Issue 393: in Vietnam, on books in another currency, what the returns give
   // is in đồng. The two are never added.
@@ -312,14 +314,12 @@ export async function taxCalendar(ctx: ToolContext, args: TaxCalendarArgs) {
     country: country || null,
     listedFrom: windowStart(asOf),
     obligations: sized
-      .filter((o) => statusOf(o, asOf) !== 'credit')
+      .filter((o) => !isCredit(o))
       .map((o) => ({
         ...obligationOut(o, asOf),
         inHorizon: !!o.date.used && o.date.used <= horizonEnd,
       })),
-    credits: sized
-      .filter((o) => statusOf(o, asOf) === 'credit')
-      .map((o) => obligationOut(o, asOf)),
+    credits: sized.filter(isCredit).map((o) => obligationOut(o, asOf)),
     unknown: all
       .filter((o) => o.basis === 'unknown')
       .map((o) => obligationOut(o, asOf)),

@@ -80,6 +80,7 @@ import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { citExemptionCheck } from './citExemption';
 import { assertMicroCitReturnYear } from '../cit/incomeStatement';
 import { organizationTypeOn } from 'models/organizationType';
+import { FIRST_YEARS_CODE, firstYearsIssue } from '../firstYears';
 import {
   accountKinds,
   docRow,
@@ -911,6 +912,14 @@ export async function readCitQuarters(
   // Art. 4.2: an exempt company owes no provisional CIT, so the shortfall
   // names the exemption note when there is one.
   const exemptionCode = exemptionCheck?.issue?.code;
+  // Asked only where there is tax to pay or set aside; a cooperative isn't a
+  // company under the law on small and medium companies.
+  const asksFirstYears =
+    !opts.books &&
+    (setAside.some((v) => v > ZERO) ||
+      (required !== null && required > ZERO)) &&
+    (await organizationTypeOn(ctx.fyo, `${y}-12-31`)) !== 'cooperative';
+  if (asksFirstYears) issues.push(firstYearsIssue(y));
   if (required !== null && short > ZERO)
     issues.push({
       code: 'CIT_PROVISIONAL_SHORT',
@@ -965,6 +974,14 @@ export async function readCitQuarters(
       }${
         exemptionCode
           ? ` If the company is exempt under Decree 141/2026 Art. 2 (see ${exemptionCode}), no provisional payment is due for the year, so this shortfall isn't owed (Art. 4.2: a provisional payment already made is offset or refunded).`
+          : ''
+      }${
+        asksFirstYears
+          ? ` ${
+              exemptionCode
+                ? 'The same goes'
+                : 'The shortfall isn’t owed either'
+            } if the company is exempt for its first three years (see ${FIRST_YEARS_CODE}).`
           : ''
       }`
         .replace(/\s+/g, ' ')

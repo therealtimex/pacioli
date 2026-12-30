@@ -73,7 +73,7 @@ export const runFields = {
   }),
   payrollDate: s.optional(
     s.date(
-      "The day the pay is paid, also if that is in a later month than `period`: its income tax rules apply, and the tax returns count the pay in that month (issue 446). Ask the Human for it; default the period's last day. Insurance goes by `period`."
+      "The day the pay is paid, also if that is in a later month than `period`: its income tax rules apply, and the tax returns count the pay in that month (issue 446). Ask the Human for it; default the period's last day. Insurance goes by `period`. A salary paid in parts on different days is one run for each part, with that part's grossPay and its own payrollDate, each in the return of the quarter it was paid in. The month's whole insuranceSalary goes in one part's run only (ask the Human from which payment the insurance was withheld); the others have insuranceSalary \"0\": left out, it is that part's grossPay, and the insurance would count twice. The second part's payroll entry is told that the month has one already: that isn't the same pay booked twice."
     )
   ),
   region: s.enum(

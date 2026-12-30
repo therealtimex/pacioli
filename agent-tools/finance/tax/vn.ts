@@ -33,6 +33,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ownSalesCategories } from 'models/regionalModels/vn/ownSalesTax';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { whoCannotDeductOn } from 'models/vatMethod';
+import { firstYearsAsk } from '../../firstYears';
 import { organizationTypeOn } from 'models/organizationType';
 import {
   declaredByMonth,
@@ -103,10 +104,13 @@ import {
   namedAsks,
   namedBefore,
   NamedFor,
+  isStatedOpen,
   namedLines,
   notNamedIn,
+  statedAbove,
   statedAsks,
   StatedChoice,
+  sumFor,
 } from '../../vat/namedLines';
 import { statedFor } from '../../vat/statedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
@@ -2138,11 +2142,38 @@ export async function vietnam(
         byStated += taxStated;
         creditStated = extra - taxStated;
         const isLater = namedFirst;
+        const asksNow = isLater ? notNamedIn(toAsk, namedSoFar) : toAsk;
         const named = [
           ...(byReturns ? [] : await statedBeforeOn(ctx, p.key)),
           ...saidOwn,
-          ...namedAsks(isLater ? notNamedIn(toAsk, namedSoFar) : toAsk),
+          ...namedAsks(asksNow),
         ];
+        // Not in the amount, so "paid" or "credit" would be too early.
+        const openLines = (['37', '38'] as const).filter(
+          (line) =>
+            asksNow.some((x) => x.line === line) ||
+            isStatedOpen(line, byOwner[line])
+        );
+        const overStated = openLines.filter(
+          (line) => statedAbove(line, byOwner[line]) !== null
+        );
+        // Interest: more [37], or less than the [38] stated, and no credit
+        // that covers it.
+        const for37 = (stated37 === null ? asksNow : namedHere).filter(
+          (x) => x.line === '37'
+        );
+        const mayOwe = {
+          left:
+            openLines.includes('37') &&
+            !overStated.includes('37') &&
+            (!!byOwner[37]?.saved?.unchecked ||
+              for37.some((x) => x.undecided) ||
+              amount + above(sumFor('37', for37) - (stated37 ?? ZERO)) > ZERO),
+          stated:
+            !!(byOwner[38]?.since?.less ?? byOwner[38]?.since?.gone) &&
+            above(amount + (statedAbove('38', byOwner[38]) ?? ZERO)) >
+              above(amount),
+        };
         const besides = isLater
           ? namedBefore(isLater.named, isLater.period)
           : [];
@@ -2183,6 +2214,17 @@ export async function vietnam(
             label: `VAT ${p.key}`,
             amount,
             ...(unfiled > ZERO ? { unfiled } : {}),
+            ...(openLines.length
+              ? {
+                  toCheck: {
+                    lines: openLines,
+                    overStated,
+                    mayOwe,
+                    period: p.key,
+                    page: `/#/vat-return?period=${p.key}&to=lines`,
+                  },
+                }
+              : {}),
             basis: 'owed',
             method: 'returnTool',
             source: `get_vat_return ${p.key} [${amount > ZERO ? '40' : '43'}]${
@@ -2701,6 +2743,8 @@ export async function vietnam(
       // first. Quarters' amounts are get_cit_quarters' set-asides (as at
       // asOf); payments are its own (issue 400: what an entry pays on 3334,
       // whatever else is in it, never the contractor's).
+      /** By year: the return's tax, and how much less than was set aside. */
+      const belowSetAside = new Map<number, [Units, Units]>();
       interface CitItem {
         o: Obligation;
         year: number;
@@ -3192,6 +3236,10 @@ export async function vietnam(
               g1: u(op.overpaid ?? '0') - sumRows(op.takenBack),
               g2: setAsideYear - moved,
             });
+            // Without [G1]: that is an overpayment of the year before.
+            const tax = e1 + u(ind.E5);
+            const less = setAsideYear - moved - tax;
+            if (less > ZERO) belowSetAside.set(y, [tax, less]);
             const it = remainder(
               due,
               'returnTool',
@@ -3356,6 +3404,35 @@ export async function vietnam(
             ...citAsks,
           ],
         };
+      // Issue 277: a return with less tax than the books set aside, as after
+      // earlier losses: what is still unpaid of it may not be owed.
+      for (const [year, [tax, less]] of belowSetAside) {
+        const open = items.find(
+          (it) =>
+            it.year === year &&
+            it.o.kind === 'CIT provisional' &&
+            unpaidOf(it.o) > ZERO
+        );
+        // No interest runs on one quarter: only on what the four are short of
+        // 80% after the fourth's last day (Decree 252/2026 Art. 24(3)(b)).
+        const by = taxDeadline('citProvisional', `${year}-12-31`)?.dueOn;
+        const when =
+          by && asOf <= by
+            ? `Ask your accountant now how much, and pay what is owed by ${by} at the latest: by then the four quarters together have to reach 80% of the year's tax, or interest runs on what is missing.`
+            : `${
+                by
+                  ? `The last day to pay for the four quarters was ${by}, and interest`
+                  : 'Interest'
+              } may be running on what is owed: ask your accountant now how much that is.`;
+        if (open)
+          open.o.extra = withAsks((open.o.extra ?? {}) as { ask?: string[] }, [
+            `The income tax return for ${year}, as Pacioli has it now, gives ${money(
+              tax
+            )} of tax, ${money(
+              less
+            )} less than the books set aside for it. So some or all of what is unpaid may not be owed. ${when} What was set aside too much has to be taken off the books by an entry.`,
+          ]);
+      }
       for (const l of lines) {
         const qs = items.filter(
           (it) => it.year === l.y && it.o.kind === 'CIT provisional'
@@ -3386,6 +3463,26 @@ export async function vietnam(
             .map((x) => x.o.amount ?? ZERO)
         );
       }
+      // The first amount still to pay for a year asks it, once.
+      if (orgType !== 'cooperative')
+        for (const year of [...new Set(items.map((it) => it.year))]) {
+          const first = items.find(
+            (it) =>
+              it.year === year &&
+              // Not what is owed from before.
+              it.o.kind !== 'CIT' &&
+              unpaidOf(it.o) > ZERO
+          );
+          // The rule is on the returns from 2026 on, as they are.
+          if (first && year >= 2026)
+            first.o.extra = {
+              ...(first.o.extra ?? {}),
+              ask: [
+                ...((first.o.extra?.ask as string[] | undefined) ?? []),
+                firstYearsAsk(year),
+              ],
+            };
+        }
       const notBooked = sum(
         items
           .filter((it) => it.o.kind === 'CIT final')

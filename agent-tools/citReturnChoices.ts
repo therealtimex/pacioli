@@ -16,12 +16,16 @@ import {
   CIT_ACCOUNT_CHOICES,
   CIT_CHOICES,
   CIT_RETURN_CHOICE,
+  CIT_YEAR_CHOICES,
   CitChoice,
+  EARLIER_RETURNS_CHOICE,
   isAccountChoice,
   savedCitReturnChoices,
   SavedCitReturnChoices,
 } from 'models/regionalModels/vn/citReturnChoices';
 import { AgentToolError, fieldError } from './errors';
+import type { EarlierReturnsInput } from './earlierReturns';
+import { earlierReturnsText, savedEarlierReturns } from './earlierReturnsEntry';
 import { recordApproverAction } from './selfApproval';
 import { amountArg } from './tools/citQuarters';
 import { checkCodeUnder, INTEREST_WHAT } from './tools/interestCap';
@@ -196,6 +200,8 @@ export interface CitReturnChoicesInput {
   rate?: string | null;
   priorYearInQ1?: string | null;
   yearEndTrueUp?: string | null;
+  /** Issue 277: the owner's only; null clears it. */
+  earlierReturns?: EarlierReturnsInput | null;
 }
 
 /** A list as saved: trimmed, each code once, in the order given. */
@@ -294,14 +300,40 @@ export async function setCitReturnChoices(
     }
   }
 
+  let earlier: string | undefined;
+  if (input.earlierReturns !== undefined) {
+    if (input.approverKind === 'delegate')
+      throw new AgentToolError(
+        'OWNER_ONLY',
+        `${prefix}earlierReturns: only the owner says what the earlier returns showed, signed in; a Delegate can't. ${NOTHING}`,
+        { field: 'approverKind', route: 'settings' }
+      );
+    earlier = input.earlierReturns
+      ? earlierReturnsText(
+          Number(year),
+          input.earlierReturns,
+          `${prefix}earlierReturns.`
+        )
+      : '';
+  }
+
   const before = await savedCitReturnChoices(fyo, year);
-  const changes: Partial<Record<CitChoice, { before: string; after: string }>> =
-    {};
+  const changes: Partial<
+    Record<
+      CitChoice | typeof EARLIER_RETURNS_CHOICE,
+      { before: string; after: string }
+    >
+  > = {};
+  if (earlier !== undefined) {
+    const was = (await savedEarlierReturns(fyo, Number(year)))?.text ?? '';
+    if (was !== earlier)
+      changes[EARLIER_RETURNS_CHOICE] = { before: was, after: earlier };
+  }
   for (const [c, after] of next) {
     const was = savedText(before, c);
     if (was !== after) changes[c] = { before: was, after };
   }
-  const changed = Object.keys(changes) as CitChoice[];
+  const changed = Object.keys(changes) as (keyof typeof changes)[];
   const savedNow = () => {
     const out = {} as Record<CitChoice, string[] | string | null>;
     for (const c of CIT_CHOICES) {
@@ -335,7 +367,8 @@ export async function setCitReturnChoices(
       await fyo.doc
         .getNewDoc(CIT_RETURN_CHOICE, {
           choice: c,
-          year: isAccountChoice(c) ? null : year,
+          year:
+            c !== EARLIER_RETURNS_CHOICE && isAccountChoice(c) ? null : year,
           value: changes[c]?.after ?? '',
           approverId: input.approverId,
           reason: input.reason,
@@ -351,7 +384,16 @@ export async function setCitReturnChoices(
     saved: savedNow(),
     words: `Saved for the CIT return: ${changed
       .map((c) =>
-        changeWords(c, year, changes[c]?.before ?? '', changes[c]?.after ?? '')
+        c === EARLIER_RETURNS_CHOICE
+          ? `what the returns of the five years before ${year} showed ${
+              changes[c]?.after ? 'is entered' : 'is no longer entered'
+            }`
+          : changeWords(
+              c,
+              year,
+              changes[c]?.before ?? '',
+              changes[c]?.after ?? ''
+            )
       )
       .join('; ')}. Recorded as ${actionId}.`,
   };
@@ -375,6 +417,7 @@ export async function citReturnChoiceSettings(
   if (!fyo.schemaMap[CIT_RETURN_CHOICE]) return {};
   const rows = (await fyo.db.getAllRaw(CIT_RETURN_CHOICE, {
     fields: ['year'],
+    filters: { choice: ['in', [...CIT_YEAR_CHOICES]] },
   })) as { year: string | null }[];
   const years = [
     ...new Set(rows.map((r) => r.year).filter((y): y is string => !!y)),

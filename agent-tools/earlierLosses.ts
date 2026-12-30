@@ -63,6 +63,34 @@ const IN_YEARS: HouseholdWords = {
   vi: 'Sổ sách có lỗ ở các năm trước: {years}. Tờ khai này chưa trừ khoản lỗ nào. Trước khi nộp thuế, hãy hỏi kế toán còn được chuyển lỗ không ([C3a], phụ lục 03-2). Số lỗ được chuyển tính theo tờ khai đã nộp của các năm đó, không theo số trên sổ sách.',
   pl: 'W księgach jest strata z lat ubiegłych: {years}. Ta deklaracja nie odlicza żadnej straty z lat ubiegłych. Zanim zapłacisz, zapytaj księgowego, czy można jeszcze coś odliczyć ([C3a], załącznik 03-2). Liczą się deklaracje złożone za tamte lata, a nie to, co pokazują księgi.',
 };
+/** What the law asks, beside the losses: finance-architect's reading. */
+const RULES: HouseholdWords[] = [
+  {
+    en: 'The amount isn’t yours to choose. Each year with a profit has to take off all that its profit allows, for up to five years after the loss. The oldest loss usually goes first.',
+    vi: 'Doanh nghiệp không tự chọn số lỗ được chuyển. Mỗi năm có lãi phải chuyển hết số lỗ mà thu nhập năm đó cho phép, tối đa 5 năm kể từ năm sau năm phát sinh lỗ. Thông thường, lỗ của năm cũ nhất được chuyển trước.',
+    pl: 'Kwoty nie wybiera się dowolnie. W każdym roku z zyskiem trzeba odliczyć tyle, na ile pozwala dochód, najdłużej przez pięć lat po roku straty. Zwykle najpierw odlicza się najstarszą stratę.',
+  },
+  {
+    en: 'Did you file a loss for {last}? This is the last return that can use it. What is left of it after that is gone.',
+    vi: 'Tờ khai quyết toán năm {last} có lỗ không? Đây là tờ khai cuối cùng được chuyển khoản lỗ đó. Phần còn lại sau tờ khai này không được chuyển nữa.',
+    pl: 'Czy zeznanie za {last} rok wykazało stratę? To ostatnia deklaracja, w której można ją odliczyć. To, co z niej potem zostanie, przepada.',
+  },
+  {
+    en: 'Did the return of a year after the loss show a profit, and take off less than it could? That part belongs to that year, not to this return. Ask your accountant about correcting that year’s return before you file this one.',
+    vi: 'Sau năm lỗ, có tờ khai quyết toán năm nào có lãi mà chuyển lỗ ít hơn mức được chuyển không? Phần đó thuộc về năm ấy, không thuộc tờ khai này. Trước khi nộp tờ khai này, hãy hỏi kế toán về việc khai bổ sung cho năm ấy.',
+    pl: 'Czy deklaracja za któryś rok po stracie wykazała zysk, a odliczono w niej mniej, niż było można? Ta część należy do tamtego roku, a nie do tej deklaracji. Zanim złożysz tę deklarację, zapytaj księgowego o korektę tamtej.',
+  },
+];
+
+/**
+ * Said last while the return warns that the year may be exempt: whether an
+ * exempt year uses up losses, or its own loss can be carried, isn't settled.
+ */
+export const LOSSES_IF_EXEMPT: HouseholdWords = {
+  en: 'If this year is exempt from the tax, this may not hold: ask your accountant before you use it.',
+  vi: 'Nếu năm nay được miễn thuế, những điều trên có thể không áp dụng: hãy hỏi kế toán trước khi dùng.',
+  pl: 'Jeśli ten rok jest zwolniony z podatku, może to nie obowiązywać: najpierw zapytaj księgowego.',
+};
 
 export interface EarlierLosses {
   /**
@@ -78,6 +106,8 @@ export interface EarlierLosses {
   /** Years with a loss before tax in the books; may be the same loss. */
   years?: { year: number; loss: string }[];
   words: HouseholdWords;
+  /** What the law asks: all of it, five years, a skipped year. */
+  rules: HouseholdWords[];
 }
 
 type Row = Record<string, unknown>;
@@ -332,6 +362,7 @@ export async function earlierLosses(
           fillReturnWords(ASK, { not: losses.length ? NOT_THESE : NOT_THIS }),
         ])
       : fillReturnWords(IN_YEARS, { years }),
+    rules: RULES.map((w) => fillReturnWords(w, { last: String(year - YEARS) })),
   };
 }
 
