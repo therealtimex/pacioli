@@ -82,6 +82,7 @@ const LISTED: [why: string, names: string[]][] = [
       'server/booksChecks.ts timer tried looking',
       'server/companies.ts mainRefused opening',
       'server/companySetup.ts pending',
+      'server/keyRelease.ts readInRun',
       'server/core.ts fyoInstance coreInfo initPromise mainProcessErrorListener',
       'server/einvoice.ts router timer inFlight',
       'server/oneQueue.ts said',
@@ -103,6 +104,7 @@ const LISTED: [why: string, names: string[]][] = [
   [
     'only a spec sets it',
     [
+      'server/keyRelease.ts wallClock monotonic',
       'agent-tools/controls/findings.ts fault',
       'agent-tools/fixedAssetDraftWarnings.ts fault',
       'agent-tools/sgInvoiceNow/prepare.ts seam',

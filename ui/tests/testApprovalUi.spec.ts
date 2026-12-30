@@ -5840,6 +5840,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
       'approver_token_required',
       'company_exists',
       'invalid_setup',
+      'key_release_used',
       'setup_browser_only',
       'setup_claim_pending',
       'setup_not_for_agents',

@@ -11169,7 +11169,7 @@ export default language({
     'setup.claim.browserOnly':
       'The key is shown only to this page, opened in a browser on this computer.',
     'setup.claim.throughWebServer':
-      'This page came through a web server. The key is shown only to a browser on the computer that runs Pacioli. In RealTimeX, open Pacioli on that computer. On a server, open a tunnel from your own computer ({tunnel}), then open {page} in your own browser.',
+      'The key cannot be shown at this web address without one-time permission. If this address is your only way in, follow ‘Show keys once’ in the README, then try again here. Otherwise, open Pacioli in a browser on the computer where it runs.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
     'sources.pdf.prev': 'Previous page',
     'sources.pdf.next': 'Next page',
@@ -15991,6 +15991,16 @@ export default language({
     'companies.new.currencyHelp':
       'Optional: the country’s currency by default.',
     'companies.new.send': 'Make the company',
+    'companies.release.open':
+      "You can show a company's keys once at this web address until {until}. Use it now; someone else who can use the key page may get there first. Clear the permission setting when you finish.",
+    'companies.release.shown':
+      "Keys for {company} were shown at this web address at {at}. If that wasn't you, ask the person who set up Pacioli to replace that company's keys before you approve anything. The README has the steps.",
+    'companies.refused.tunnelHelp':
+      'Technical help if you can sign in to the server running Pacioli: from your own computer, open a tunnel ({tunnel}), then open {page} in your browser.',
+    'companies.refused.keysThroughWebServer':
+      "Pacioli cannot show a company's keys at this web address without one-time permission. Nothing was changed. If this address is your only way in, follow ‘Show keys once’ in the README, then try again here. Otherwise, open Pacioli in a browser on the computer where it runs.",
+    'companies.refused.releaseUsed':
+      'The one-time permission was already used or has expired. This attempt showed no keys and changed nothing. Follow ‘Show keys once’ with a new permission, then try again.',
     'companies.refused.ownerOnly':
       'Only the installation owner (the first company’s approver key) makes companies.',
     'companies.refused.id':

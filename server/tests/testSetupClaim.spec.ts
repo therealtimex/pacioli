@@ -13,6 +13,7 @@ import path from 'path';
 import { Router } from 'server/http';
 import * as setup from 'server/routes/setup';
 import * as ui from 'server/routes/ui';
+import { forgetReleaseRun } from 'server/keyRelease';
 import test from 'tape';
 
 /**
@@ -394,6 +395,46 @@ test('issue 414: the page says how to see the same token again, and what a new o
   const js = (await request('GET', '/setup/setup.js')).body;
   t.match(js, /querySelectorAll\('\.dataDir'\)/, 'the folder at both places');
   t.equal(page.split('class="dataDir"').length - 1, 2, 'there are two');
+});
+
+test("setup: the first key through a web server, with the owner's release", async (t) => {
+  const folder = tempDir('pacioli-release-');
+  process.env.PACIOLI_KEY_RELEASE_DIR = folder;
+  process.env.PACIOLI_KEY_RELEASE = 'first key release value';
+  forgetReleaseRun();
+  const ok = { confirm: 'show-once' };
+  const front = { ...browser(), 'x-forwarded-for': '192.0.2.7' };
+  const used = () =>
+    fs.readdirSync(folder).filter((f) => f.startsWith('key-release.used-'));
+  // Shown already: 410 before the release is used up (D2).
+  const shown = await request('POST', '/api/setup/claim', front, ok);
+  t.deepEqual(
+    [shown.status, shown.json().error?.code, used()],
+    [410, 'already_shown', []],
+    'shown already: 410, the release not used up'
+  );
+  fs.renameSync(claimFile, `${claimFile}.before-release`); // the reset
+  const r = await request('POST', '/api/setup/claim', front, ok);
+  t.deepEqual([r.status, r.json().token], [200, TOKEN], 'shown once');
+  const marker = JSON.parse(fs.readFileSync(claimFile, 'utf8')) as {
+    shownAt?: string;
+    throughWebServerAt?: string;
+  };
+  t.ok(
+    typeof marker.throughWebServerAt === 'string',
+    'approver.claimed says "through a web server", with the time'
+  );
+  t.equal(used().length, 1, 'the release is used up');
+  fs.renameSync(claimFile, `${claimFile}.after-release`); // reset again
+  const again = await request('POST', '/api/setup/claim', front, ok);
+  t.deepEqual(
+    [again.status, again.json().error?.code, fs.existsSync(claimFile)],
+    [403, 'setup_through_web_server', false],
+    'used up: refused, nothing claimed'
+  );
+  fs.renameSync(`${claimFile}.after-release`, claimFile);
+  delete process.env.PACIOLI_KEY_RELEASE;
+  delete process.env.PACIOLI_KEY_RELEASE_DIR;
 });
 
 test('setup: concurrent claims give the token once', async (t) => {

@@ -10939,7 +10939,7 @@ export default language({
     'setup.claim.browserOnly':
       'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
     'setup.claim.throughWebServer':
-      'Trang này đi qua một máy chủ web. Mã chỉ hiển thị cho trình duyệt trên chính máy chạy Pacioli. Trong RealTimeX, hãy mở Pacioli trên máy đó. Trên máy chủ, hãy mở một đường hầm từ máy của bạn ({tunnel}), rồi mở {page} trong trình duyệt của bạn.',
+      'Không thể hiển thị khóa tại địa chỉ web này nếu chưa cho phép hiển thị một lần. Nếu bạn chỉ vào Pacioli được qua địa chỉ này, hãy làm theo mục ‘Hiển thị khóa một lần’ trong README, rồi thử lại tại đây. Nếu không, hãy mở Pacioli bằng trình duyệt trên máy đang chạy Pacioli.',
     'setup.dateFormatExample': '{pattern} (ví dụ {example})',
     'sources.pdf.prev': 'Trang trước',
     'sources.pdf.next': 'Trang sau',
@@ -15703,6 +15703,16 @@ export default language({
     'companies.new.currencyHelp':
       'Không bắt buộc: mặc định là tiền tệ của quốc gia.',
     'companies.new.send': 'Tạo công ty',
+    'companies.release.open':
+      'Bạn có thể hiển thị khóa của công ty một lần tại địa chỉ web này đến {until}. Hãy làm ngay; người khác có quyền dùng trang khóa có thể dùng lượt đó trước. Hãy xóa mục cho phép khi bạn xong.',
+    'companies.release.shown':
+      'Khóa của {company} đã được hiển thị tại địa chỉ web này lúc {at}. Nếu không phải bạn, hãy yêu cầu người thiết lập Pacioli thay khóa của công ty đó trước khi bạn phê duyệt bất cứ điều gì. Các bước có trong README.',
+    'companies.refused.tunnelHelp':
+      'Hỗ trợ kỹ thuật nếu bạn đăng nhập được vào máy chủ chạy Pacioli: từ máy của bạn, mở đường hầm ({tunnel}), rồi mở {page} trong trình duyệt.',
+    'companies.refused.keysThroughWebServer':
+      'Pacioli không thể hiển thị khóa của công ty tại địa chỉ web này nếu chưa cho phép hiển thị một lần. Chưa có gì thay đổi. Nếu bạn chỉ vào Pacioli được qua địa chỉ này, hãy làm theo mục ‘Hiển thị khóa một lần’ trong README, rồi thử lại tại đây. Nếu không, hãy mở Pacioli bằng trình duyệt trên máy đang chạy Pacioli.',
+    'companies.refused.releaseUsed':
+      'Lần cho phép hiển thị khóa đã được dùng hoặc đã hết hạn. Lần thử này không hiển thị khóa và không thay đổi gì. Hãy làm lại mục ‘Hiển thị khóa một lần’ với lần cho phép mới, rồi thử lại.',
     'companies.refused.ownerOnly':
       'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới tạo được công ty.',
     'companies.refused.id':

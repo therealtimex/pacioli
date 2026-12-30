@@ -1,0 +1,4 @@
+### Changed
+
+- **If you open Pacioli through a web address: a company's keys are shown only to a browser on the computer that runs Pacioli, or once with a one-time permission.** The first start (where Pacioli shows the owner's key), making a new company, showing a company's key again and making new keys for a copy need a browser on that computer or an SSH tunnel to it; the page shows the command. Where you can reach Pacioli only at its address, follow “Show keys once” in [Pacioli's README](https://github.com/therealtimex/pacioli/blob/master/plugin/README.md#show-keys-once) first. Companies says whose keys were shown at a web address, and when. Signing in, making people and keys under Users, and everything else work as before.
+  - **Updating from an earlier version, and you run Pacioli only at a web address and haven't taken over the owner key yet?** Take it over before the update, or give a one-time permission after it.

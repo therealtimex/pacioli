@@ -163,6 +163,14 @@ function hasPacioliCode(json: Record<string, unknown> | null): boolean {
 }
 
 /**
+ * Pacioli's refusals to show a key through a web server: their details (the
+ * tunnel and the page, for the technical help) come inside `error`. Only
+ * these: the pages read `err.details` in many places, and get what they
+ * always got.
+ */
+const DETAILS_INSIDE = ['setup_through_web_server', 'keys_through_web_server'];
+
+/**
  * Whether the web address in front of Pacioli answered, not Pacioli: its
  * gate's mark; an answer that came by a redirect (Pacioli's API never
  * redirects: that is a sign-in page); a 401 or 407 that isn't Pacioli's own
@@ -264,7 +272,7 @@ export function createApi(
 
     if (!res.ok || json.success === false) {
       const nested = json.error as
-        | { code?: string; message?: string }
+        | { code?: string; message?: string; details?: unknown }
         | string
         | undefined;
       const code =
@@ -275,7 +283,11 @@ export function createApi(
         (typeof nested === 'string' ? nested : nested?.message) ??
         res.statusText ??
         'error';
-      throw new ApiError(res.status, code, message, json.details);
+      const inside =
+        typeof nested === 'object' && DETAILS_INSIDE.includes(code)
+          ? nested?.details
+          : undefined;
+      throw new ApiError(res.status, code, message, json.details ?? inside);
     }
 
     // Issue 360: stored, not saved. A page that goes on would say it's done.

@@ -516,7 +516,9 @@ export async function renameCompany(
 /** #64 item 3: the owner sees a further company's approver token, to pass on. */
 export async function revealApproverToken(
   id: string,
-  who: OwnerAct
+  who: OwnerAct,
+  /** Just before it is shown: a release used up, for the record. */
+  beforeShow: () => object = () => ({})
 ): Promise<{ id: string; approverToken: string }> {
   if (id === MAIN_COMPANY)
     throw new CompanyError(
@@ -532,7 +534,7 @@ export async function revealApproverToken(
       'incomplete',
       `Company ${id} has no approver token`
     );
-  await auditOwner('company_token_shown', who, { id });
+  await auditOwner('company_token_shown', who, { id, ...beforeShow() });
   return { id, approverToken: token };
 }
 

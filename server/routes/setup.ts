@@ -44,7 +44,12 @@ import { approverToken } from 'agent-tools/approvals';
 import { runInCompany } from 'agent-tools/companyContext';
 import { mainCompany } from '../companies';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
-import { assertNotThroughWebServer, assertOwnPage } from '../ownPage';
+import {
+  assertNotThroughWebServer,
+  assertOwnPage,
+  spendRelease,
+} from '../ownPage';
+import type { KeyGate } from '../ownPage';
 
 const PAGE_DIR = path.resolve(__dirname, '..', 'setup');
 const FILES: Record<string, string> = {
@@ -179,7 +184,7 @@ function state() {
 }
 
 /** Only a script on this server's own page, in a browser, may claim. */
-function assertSameOriginBrowser(ctx: RouteContext) {
+function assertSameOriginBrowser(ctx: RouteContext): KeyGate {
   const { headers } = ctx.req;
   if (headers.authorization !== undefined) {
     throw new HttpError(
@@ -189,8 +194,9 @@ function assertSameOriginBrowser(ctx: RouteContext) {
     );
   }
 
-  // The key goes to a browser on this computer, never through a web server.
-  assertNotThroughWebServer(ctx.req, {
+  // The key goes to a browser on this computer, or through a web server
+  // while the owner's release is open (server/keyRelease.ts).
+  const gate = assertNotThroughWebServer(ctx.req, {
     code: 'setup_through_web_server',
     shows: 'the approver token',
     page: '/setup',
@@ -204,11 +210,23 @@ function assertSameOriginBrowser(ctx: RouteContext) {
       'Open Pacioli in RealTimeX (or at /setup in a browser) on the computer that runs Pacioli to see the approver token.'
     ),
   });
+  return gate;
+}
+
+function alreadyShown(): HttpError {
+  const shown = setupState();
+  return new HttpError(
+    410,
+    'already_shown',
+    `The approver token was already shown${
+      shown?.shownAt ? ` at ${shown.shownAt}` : ''
+    }. Pacioli shows it once.`
+  );
 }
 
 function claim(ctx: RouteContext) {
   const file = requireSetup();
-  assertSameOriginBrowser(ctx);
+  const gate = assertSameOriginBrowser(ctx);
   const body = ctx.body as { confirm?: unknown } | undefined;
   if (body?.confirm !== 'show-once') {
     throw new HttpError(
@@ -231,24 +249,18 @@ function claim(ctx: RouteContext) {
     );
   }
 
+  // Shown already: refused before a release is used up (D2).
+  if (setupState()?.firstRun === 'shown') throw alreadyShown();
+  const through = spendRelease(gate, 'main');
   const shownAt = new Date().toISOString();
   try {
-    fs.writeFileSync(file, JSON.stringify({ shownAt }) + '\n', {
+    fs.writeFileSync(file, JSON.stringify({ shownAt, ...through }) + '\n', {
       flag: 'wx',
       mode: 0o600,
     });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      const shown = setupState();
-      throw new HttpError(
-        410,
-        'already_shown',
-        `The approver token was already shown${
-          shown?.shownAt ? ` at ${shown.shownAt}` : ''
-        }. Pacioli shows it once.`
-      );
-    }
-
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+      throw alreadyShown();
     throw error;
   }
 

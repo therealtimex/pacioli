@@ -41,7 +41,13 @@ import { noteCompanyApproverKey } from '../approverKeys';
 import { CompanyError, mainCompany } from '../companies';
 import { replaceBothTokens } from '../companyFolders';
 import { RouteContext, Router, sendJson } from '../http';
-import { assertNotThroughWebServer, KEYS_THROUGH_WEB_SERVER } from '../ownPage';
+import {
+  assertNotThroughWebServer,
+  KEYS_THROUGH_WEB_SERVER,
+  spendRelease,
+} from '../ownPage';
+import type { KeyGate } from '../ownPage';
+import { releaseNotShown } from '../keyRelease';
 import { refusalOf } from '../passkeyGuard';
 import { approverAct } from './cashiers';
 import type { Fyo } from 'fyo';
@@ -108,6 +114,9 @@ const owners =
  */
 async function newKeys(ctx: RouteContext) {
   const { fyo } = ctx;
+  // After the owner's sign-in (`owners`): only the owner learns whether a
+  // release is open (D3).
+  const gate = assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
   const by = approverAct(bodyOf(ctx));
   const passkeys = await anyPasskeyIn(fyo);
   const now = await companyCopy(fyo);
@@ -124,11 +133,18 @@ async function newKeys(ctx: RouteContext) {
       { reason: 'PASSKEYS' }
     );
   const company = currentCompany() ?? mainCompany();
-  const keys = replaceBothTokens(company.id);
-  const { id } = now.mark;
-  await serialized(() => keysOfCopy(fyo, id, keys, by));
-  await noteCompanyApproverKey(company);
-  return { ...(await shown(fyo, await companyCopy(fyo))), ...keys };
+  // Every check is done: a release is used up only now.
+  const through = spendRelease(gate, company.id);
+  try {
+    const keys = replaceBothTokens(company.id);
+    const { id } = now.mark;
+    await serialized(() => keysOfCopy(fyo, id, keys, by, through));
+    await noteCompanyApproverKey(company);
+    return { ...(await shown(fyo, await companyCopy(fyo))), ...keys };
+  } catch (e) {
+    releaseNotShown(gate);
+    throw e;
+  }
 }
 
 /** The books. Where a copy knows the keys: both anew, read here this once. */
@@ -137,21 +153,31 @@ async function books(ctx: RouteContext) {
   const by = approverAct(bodyOf(ctx));
   const company = currentCompany() ?? mainCompany();
   const made: ReturnType<typeof replaceBothTokens>[] = [];
-  const now = await serialized(async () =>
-    shown(
-      fyo,
-      await makeTheBooks(
+  let gate: KeyGate = null;
+  try {
+    const now = await serialized(async () =>
+      shown(
         fyo,
-        by,
-        (m) => releaseCopy(fyo, m),
-        () => {
-          made.push(replaceBothTokens(company.id));
-        }
+        await makeTheBooks(
+          fyo,
+          by,
+          (m) => releaseCopy(fyo, m),
+          () => {
+            // New keys are shown: only to this computer, or with a release.
+            gate = assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
+            const through = spendRelease(gate, company.id);
+            made.push(replaceBothTokens(company.id));
+            return through;
+          }
+        )
       )
-    )
-  );
-  if (made.length) await noteCompanyApproverKey(company);
-  return { ...now, ...made[0] };
+    );
+    if (made.length) await noteCompanyApproverKey(company);
+    return { ...now, ...made[0] };
+  } catch (e) {
+    releaseNotShown(gate);
+    throw e;
+  }
 }
 
 export function register(router: Router) {
@@ -176,8 +202,8 @@ export function register(router: Router) {
     '/api/company-copy/books',
     owners((ctx) => books(ctx))
   );
-  router.post('/api/company-copy/new-keys', (ctx) => {
-    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
-    return owners((c) => newKeys(c))(ctx);
-  });
+  router.post(
+    '/api/company-copy/new-keys',
+    owners((ctx) => newKeys(ctx))
+  );
 }

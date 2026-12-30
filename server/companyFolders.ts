@@ -496,21 +496,10 @@ export function brokenCompanies(): ({
 const freshToken = () => randomBytes(32).toString('hex');
 
 /**
- * Makes a further company: its folder (0700), its two tokens (0600, made
- * once), its company file, then opens it. The tokens are returned once for
- * the Human (the approver token to approve with; the agent token to give
- * that company's agent). Anything half made is left as a broken folder,
- * never registered.
+ * Whether a company with this id can be made now; its folder. Asked by the
+ * route too, before the owner's release is used up (server/keyRelease.ts).
  */
-export async function createCompanyFolder(
-  id: string,
-  newCompany: NewCompanyOptions
-): Promise<{
-  id: string;
-  fyo: Fyo;
-  approverToken: string;
-  agentToken: string;
-}> {
+export function assertCanMakeCompany(id: string): string {
   if (!COMPANY_ID.test(id) || id === MAIN_COMPANY)
     throw new CompanyError(
       400,
@@ -530,6 +519,26 @@ export async function createCompanyFolder(
       'company_limit',
       `At most ${maxOpenCompanies()} companies are open at once (PACIOLI_MAX_OPEN_COMPANIES)`
     );
+  return dir;
+}
+
+/**
+ * Makes a further company: its folder (0700), its two tokens (0600, made
+ * once), its company file, then opens it. The tokens are returned once for
+ * the Human (the approver token to approve with; the agent token to give
+ * that company's agent). Anything half made is left as a broken folder,
+ * never registered.
+ */
+export async function createCompanyFolder(
+  id: string,
+  newCompany: NewCompanyOptions
+): Promise<{
+  id: string;
+  fyo: Fyo;
+  approverToken: string;
+  agentToken: string;
+}> {
+  const dir = assertCanMakeCompany(id);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
   const approverToken = freshToken();

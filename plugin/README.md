@@ -186,6 +186,17 @@ The skill tells agents never to open `/setup` or call `/api/setup/*`. It names t
 
 The token is not in the server's start environment: the launcher reads it from the file after the process starts. So `ps eww` does not show it, unlike a token passed in by the host.
 
+## Show keys once
+
+A company's keys are shown only to a browser on the computer that runs Pacioli: the first key, a new company, a company's key again, and new keys for a copy. Where this web address is your only way in, give Pacioli a one-time permission for each such showing:
+
+1. Choose a new word or code of at least 12 characters, a new one each time.
+2. Restarting Pacioli interrupts everybody who is signed in and any work that is running, so pick a quiet moment. On Pacioli's Local App page in RealTimeX, press Stop and wait until Start is offered. Enter the word or code as the setting `PACIOLI_KEY_RELEASE`, then press Start. Without RealTimeX, put it in the file `key-release` in the data folder instead.
+3. Within 10 minutes, open the page and do the one thing. The permission is for one showing; the next needs a new word or code.
+4. When you finish, clear the setting (or move the file away), and look at Companies: it says whose keys were shown at a web address, and when.
+
+If keys were shown and that wasn't you, make new keys on this computer (Reset, above).
+
 ## Cashier sign-ins (#65)
 
 A shop with staff gives each cashier their own sign-in for the till. The company's approver makes each one (`POST /api/till/cashiers`), and can list and revoke them. Each sign-in is made for a person, never for an agent: the agent tools refuse it.

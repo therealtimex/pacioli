@@ -321,6 +321,22 @@ export function setupBody(form: SetupForm) {
 }
 
 /** The server's refusal in words (an i18n key), by its code. */
+/**
+ * A refusal's words. Through a web server, the tunnel and the page come last,
+ * as technical help (Product/UX, 29 Dec): the usable action first.
+ */
+export function refusalWords(
+  tr: (key: string, params?: Record<string, string>) => string,
+  key: string,
+  details: unknown
+): string {
+  const d = (details ?? {}) as Record<string, string>;
+  const words = tr(key, d);
+  return typeof d.tunnel === 'string' && typeof d.page === 'string'
+    ? `${words} ${tr('companies.refused.tunnelHelp', d)}`
+    : words;
+}
+
 export const SETUP_REFUSALS: Record<string, string> = {
   approver_token_required: 'setup.refused.token',
   setup_not_for_agents: 'setup.refused.agent',
@@ -328,6 +344,7 @@ export const SETUP_REFUSALS: Record<string, string> = {
   already_shown: 'setup.claim.shown',
   setup_browser_only: 'setup.claim.browserOnly',
   setup_through_web_server: 'setup.claim.throughWebServer',
+  key_release_used: 'companies.refused.releaseUsed',
   company_exists: 'setup.refused.exists',
   approver_not_configured: 'setup.refused.notConfigured',
   invalid_setup: 'setup.refused.invalid',

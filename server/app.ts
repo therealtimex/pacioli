@@ -71,6 +71,7 @@ import {
   VIEWER_TOKEN_PREFIX,
   personShapeOf,
 } from '../agent-tools/personCredential';
+import { openRelease } from './keyRelease';
 
 /** Issue 303: the host gives a stop 5 seconds before it kills the process. */
 const STOP_WAIT_MS = 3000;
@@ -119,6 +120,9 @@ export async function startServer(
       throw new Error(
         `${name} starts with ${OWNER_BROWSER_PREFIX}, the prefix of the owner's signed-in browser: make a new token`
       );
+  // A release given before this start: its 10 minutes count from now, or
+  // from when an earlier start first saw it (server/keyRelease.ts).
+  openRelease();
   const router = new Router();
   registerRoutes(router);
   watchWrites();

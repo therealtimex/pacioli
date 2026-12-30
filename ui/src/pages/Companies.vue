@@ -73,6 +73,7 @@ import {
   fiscalYearEnd,
   fiscalYearStartFrom,
   offersNonprofitChart,
+  refusalWords,
   typesOf,
   withOrganizationType,
 } from '../lib/setup';
@@ -154,6 +155,9 @@ async function fillFromWithdrawn(): Promise<boolean> {
   return true;
 }
 const view = computed<CompaniesView | null>(() => list.data.value);
+/** A company's name by its id, for a notice; the id where none is known. */
+const companyName = (id: string) =>
+  view.value?.companies.find((c) => c.id === id)?.name || id;
 /** Task a5l: the list's StateBlock (a read again keeps the page). */
 const listState = computed(() =>
   view.value ? 'ready' : list.error.value ? 'error' : 'loading'
@@ -279,7 +283,8 @@ const copied = ref('');
 function refusal(err: unknown): string {
   if (err instanceof ApiError) {
     const k = COMPANY_REFUSALS[err.code];
-    if (k) return t(k);
+    // Through a web server: the tunnel and the page, with the server's port.
+    if (k) return refusalWords(t, k, err.details);
   }
   return handleError(err);
 }
@@ -784,6 +789,31 @@ function switchCompany() {
             role="status"
             data-test="companies-notice"
             >{{ notice }}</Alert
+          >
+          <!-- The owner's release for one showing through a web server: only
+               behind the owner's sign-in (core-dev's D3). -->
+          <Notice
+            v-if="view.keyRelease?.openUntil"
+            level="note"
+            data-test="companies-release-open"
+            >{{
+              t('companies.release.open', {
+                until: when(view.keyRelease.openUntil),
+              })
+            }}</Notice
+          >
+          <!-- One notice for each showing, with whose keys (Product/UX). -->
+          <Notice
+            v-for="s in view.keyRelease?.shownThroughWebServer ?? []"
+            :key="s.at"
+            level="attention"
+            data-test="companies-release-shown"
+            >{{
+              t('companies.release.shown', {
+                company: companyName(s.company),
+                at: when(s.at),
+              })
+            }}</Notice
           >
           <SettingsGroup id-base="companies-all" :title="t('companies.list')">
             <div class="p-4 space-y-3">

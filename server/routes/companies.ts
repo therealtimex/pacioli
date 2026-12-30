@@ -60,26 +60,31 @@ import {
 } from '../companyArchive';
 import {
   archivedCompanies,
+  assertCanMakeCompany,
   brokenCompanies,
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
-import {
-  timeZoneName,
-  timeZoneRefusal,
-} from 'models/companyTimeZone';
+import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
 import {
   NewCompanyOptions,
   assertSetupCurrency,
   SetupInputError,
   setupChartName,
+  statedFiscalYear,
   typedChart,
 } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { companyCard, ownerName } from '../lastRead';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf, contestOf } from '../workspaceBinding';
-import { assertNotThroughWebServer, KEYS_THROUGH_WEB_SERVER } from '../ownPage';
+import {
+  assertNotThroughWebServer,
+  KEYS_THROUGH_WEB_SERVER,
+  spendRelease,
+} from '../ownPage';
+import type { KeyGate } from '../ownPage';
+import { releaseForOwner, releaseNotShown } from '../keyRelease';
 
 /** #83 P3: the refusals that say a company's agent key is out of place. */
 const WORKSPACE_REASONS: readonly RefusalReason[] = [
@@ -252,6 +257,9 @@ async function list(ctx: RouteContext) {
       };
     return {
       owner: true,
+      // The owner's release for one showing through a web server (D3: only
+      // behind the owner's sign-in), and when keys were shown that way.
+      keyRelease: releaseForOwner(),
       // #83: which workspace keeps each company (the owner's list only).
       // Issue 234: main refused (a what-if copy) is listed in `broken` only.
       companies: await Promise.all(
@@ -307,9 +315,8 @@ const FIELDS = [
 ] as const;
 
 async function create(ctx: RouteContext) {
+  let gate: KeyGate = null;
   try {
-    // Its answer shows the new company's keys.
-    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     authorizeOwner(ctx.req.headers, 'companies');
     if (company().id !== MAIN_COMPANY)
       throw new HttpError(
@@ -317,6 +324,9 @@ async function create(ctx: RouteContext) {
         'owner_only',
         "Only the installation owner (main's approver token) makes companies"
       );
+    // Its answer shows the new company's keys. After the sign-in: only the
+    // owner learns whether a release is open (D3).
+    gate = assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     const body = (ctx.body ?? {}) as Record<string, unknown>;
     const id = typeof body.id === 'string' ? body.id.trim() : '';
     const newCompany: Record<string, string> = {};
@@ -343,9 +353,21 @@ async function create(ctx: RouteContext) {
         );
       newCompany.timeZone = zone;
     }
+    const country = offeredCountries().find(
+      (c) => c.name === newCompany.country
+    );
+    if (!country)
+      throw new HttpError(
+        400,
+        'company_fields',
+        `country: "${newCompany.country}" is not one of the countries offered`
+      );
     // #107/#98 (core r95): the type (and the chart it decides) checked
     // before the company's folder is made, so a refused one leaves none.
     try {
+      // The dates and the chart too: refused later, they would have used a
+      // release up and left a folder.
+      statedFiscalYear(newCompany.fiscalYearStart, newCompany.fiscalYearEnd);
       // #168 (task cur2): the currency too, by the same check setup runs
       // (resolveSetupWizardOptions), so a refused one leaves no folder.
       assertSetupCurrency(newCompany.country, newCompany.currency);
@@ -357,6 +379,14 @@ async function create(ctx: RouteContext) {
           : undefined
       );
       if (typed) newCompany.chartOfAccounts = typed.chartOfAccounts;
+      const chart = newCompany.chartOfAccounts;
+      if (
+        chart &&
+        !country.charts.includes(setupChartName(country.name, chart))
+      )
+        throw new SetupInputError(
+          `chartOfAccounts: "${chart}" is not offered for ${country.name}`
+        );
     } catch (e) {
       if (e instanceof SetupInputError)
         throw new HttpError(400, 'company_fields', e.message);
@@ -364,12 +394,16 @@ async function create(ctx: RouteContext) {
     }
     const who = ownerAct(body, true);
     const before = companies().length;
+    // Every check is done, the id's too: a release is used up only now.
+    assertCanMakeCompany(id);
+    const through = spendRelease(gate, id);
     const made = await createCompanyFolder(id, newCompany as NewCompanyOptions);
     const described = await describe(made.id, made.fyo);
     // #64 (plan finding A): creation is recorded in main's log too.
     await auditOwner('company_create', who, {
       id: made.id,
       name: described.name,
+      ...through,
     });
     return {
       company: described,
@@ -380,6 +414,7 @@ async function create(ctx: RouteContext) {
       ...agentKeysNowRequired(before),
     };
   } catch (e) {
+    releaseNotShown(gate);
     throw asHttp(e);
   }
 }
@@ -475,9 +510,10 @@ async function rename(ctx: RouteContext) {
 }
 
 async function approverToken(ctx: RouteContext) {
+  let gate: KeyGate = null;
   try {
-    assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     assertOwner(ctx);
+    gate = assertNotThroughWebServer(ctx.req, KEYS_THROUGH_WEB_SERVER);
     const body = bodyOf(ctx);
     if (body.confirm !== 'show')
       throw new HttpError(
@@ -485,8 +521,11 @@ async function approverToken(ctx: RouteContext) {
         'confirm_required',
         'Send { "confirm": "show" }'
       );
-    return await revealApproverToken(ctx.params.id, ownerAct(body));
+    return await revealApproverToken(ctx.params.id, ownerAct(body), () =>
+      spendRelease(gate, ctx.params.id)
+    );
   } catch (e) {
+    releaseNotShown(gate);
     throw asHttp(e);
   }
 }

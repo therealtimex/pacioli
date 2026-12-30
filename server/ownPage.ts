@@ -14,6 +14,8 @@
  */
 import type http from 'http';
 import { HttpError } from './http';
+import { openRelease, useRelease } from './keyRelease';
+import type { OpenRelease } from './keyRelease';
 
 /**
  * The names Pacioli may be asked under here: only the loopback address, with
@@ -130,24 +132,48 @@ export function throughWebServer(headers: http.IncomingHttpHeaders): boolean {
 }
 
 /**
+ * Where a key may go: `null`, a browser on this computer; else a request that
+ * came through a web server while the owner's release is open
+ * (server/keyRelease.ts). It is used up only at the showing (`spendRelease`).
+ */
+export type KeyGate = OpenRelease | null;
+
+/**
  * An answer that shows the owner's key goes only to this computer: a request
  * that came through a web server is refused, with what to do on a server (a
- * tunnel from one's own computer, and the page on that side).
+ * tunnel from one's own computer, and the page on that side), unless the
+ * owner's release is open. The refusal never says whether one is open.
  */
 export function assertNotThroughWebServer(
   req: http.IncomingMessage,
   { code, shows, page }: { code: string; shows: string; page: string }
-): void {
-  if (!throughWebServer(req.headers)) return;
+): KeyGate {
+  if (!throughWebServer(req.headers)) return null;
+  const open = openRelease();
+  if (open) return open;
   const port = req.socket.localPort ?? 7430;
   const tunnel = `ssh -L ${port}:127.0.0.1:${port} you@the-server`;
   const at = `http://127.0.0.1:${port}${page}`;
   throw new HttpError(
     403,
     code,
-    `This came through a web server, and Pacioli shows ${shows} only to a browser on the computer that runs it. In RealTimeX, open Pacioli on that computer. On a server, open a tunnel from your own computer (${tunnel}), then open ${at} in your own browser.`,
+    `Pacioli cannot show ${shows} at this web address without one-time permission. Nothing was changed. If this address is your only way in, follow ‘Show keys once’ in the README, then try again here. Otherwise, open Pacioli in a browser on the computer where it runs. Technical help if you can sign in to the server running Pacioli: from your own computer, open a tunnel (${tunnel}), then open ${at} in your browser.`,
     { tunnel, page: at }
   );
+}
+
+/**
+ * Just before the key is shown, after every other check (D2): a release is
+ * used up here, and the time goes into the act's record. Nothing for a
+ * browser on this computer.
+ */
+export function spendRelease(
+  gate: KeyGate,
+  /** Whose keys: a company's id. */
+  company: string
+): { throughWebServerAt: string } | Record<string, never> {
+  if (!gate) return {};
+  return { throughWebServerAt: useRelease(gate, company).shownAt };
 }
 
 /** A company's keys (making a company, showing its key, a copy's new keys). */

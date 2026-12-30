@@ -21,6 +21,7 @@ import type {
 } from '../lib/companyCopy';
 import { copyActRefusal, toDecide } from '../lib/companyCopy';
 import { ownerAct } from '../lib/companies';
+import { refusalWords } from '../lib/setup';
 import { focusAfter } from '../lib/focusHeading';
 import { num, when } from '../lib/format';
 import { replaceToken, session, t } from '../lib/session';
@@ -171,7 +172,9 @@ async function send() {
     void focusAfter('#set-file-title');
   } catch (err) {
     const why = copyActRefusal(err);
-    error.value = why ? t(why) : handleError(err);
+    // Through a web server: the tunnel and the page, with the server's port.
+    const named = (err as { details?: unknown } | null)?.details;
+    error.value = why ? refusalWords(t, why, named) : handleError(err);
   } finally {
     sending.value = false;
   }

@@ -194,6 +194,14 @@ export interface CompaniesView {
   archived?: ArchivedCompany[];
   /** #64, the owner's list only: New company's countries, with defaults. */
   countries?: SetupCountry[];
+  /**
+   * The owner's list only: until when a release for one showing through a
+   * web server is open, and when keys were shown that way (newest first).
+   */
+  keyRelease?: {
+    openUntil: string | null;
+    shownThroughWebServer: { at: string; company: string }[];
+  };
 }
 
 export interface MadeCompany {
@@ -513,6 +521,9 @@ export function companyFromQuery(q: unknown): string | null {
  */
 export const COMPANY_REFUSALS: Record<string, string> = {
   owner_only: 'companies.refused.ownerOnly',
+  // A company's keys, asked through a web server (with the tunnel and page).
+  keys_through_web_server: 'companies.refused.keysThroughWebServer',
+  key_release_used: 'companies.refused.releaseUsed',
   company_id: 'companies.refused.id',
   company_exists: 'companies.refused.exists',
   company_fields: 'companies.refused.fields',

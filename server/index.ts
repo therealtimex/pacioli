@@ -5,15 +5,21 @@
  * Starts the accounting core (fyo + models + backend) in this Node process
  * against PACIOLI_DB and serves HTTP on 127.0.0.1:PACIOLI_PORT.
  */
+import path from 'path';
 import { startServer } from './app';
 import { mainRefusal } from './companies';
 import { readConfig } from './config';
 import { agentKeyWords } from './agentKeyMemory';
+import { RELEASE_DIR } from './keyRelease';
 import { goOnAfterRefusals } from './oneQueue';
 
 async function main() {
   goOnAfterRefusals();
   const config = readConfig();
+  // `Show keys once` without the Local App: its file and records are beside
+  // the company file (local-app/start.js names its data folder itself).
+  if (!process.env[RELEASE_DIR]?.trim() && config.dbPath !== ':memory:')
+    process.env[RELEASE_DIR] = path.dirname(config.dbPath);
   const running = await startServer(config);
   if (running.setupPending) {
     console.log(

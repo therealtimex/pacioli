@@ -30,6 +30,7 @@ import {
   setupBody,
   setupField,
   setupFieldRefusal,
+  refusalWords,
   setupIssues,
   typesOf,
   withOrganizationType,
@@ -224,7 +225,7 @@ async function showToken() {
     // Through a web server: the tunnel and the page, with the server's port.
     const named = err instanceof ApiError ? err.details : undefined;
     claimError.value = key
-      ? t(key, (named ?? {}) as Record<string, string>)
+      ? refusalWords(t, key, named)
       : t('setup.failed', {
           message:
             err instanceof ApiError
