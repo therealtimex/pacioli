@@ -787,6 +787,10 @@ export default language({
     'rnb.priceDifferences': 'Billed at another rate:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
+    'rnb.evensOut':
+      'The sum is 0, but the value of each of these goods is wrong. Has your accountant corrected it already? Pacioli can’t see that here: don’t correct it again.',
+    'rnb.corrected':
+      'Corrected by {documents}: {amount} in all. It is at 0 now.',
     'rnb.discountsNotCleared':
       "Discount still here, from invoices posted before Pacioli took it off what the goods cost (a preview: VN-Q12 is open):",
     'rnb.discountNotCleared':

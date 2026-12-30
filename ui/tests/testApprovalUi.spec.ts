@@ -13277,6 +13277,9 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
     account: '3389',
     receipts: open.map((o, i) => ({
       receipt: `PREC-${i}`,
+      receipts: [`PREC-${i}`],
+      corrected: '0.00',
+      correctedBy: [],
       date: '2026-06-01',
       party: 'P',
       invoices: [],

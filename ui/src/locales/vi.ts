@@ -754,6 +754,10 @@ export default language({
     'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.evensOut':
+      'Tổng bằng 0, nhưng giá trị của từng mặt hàng này đều sai. Kế toán đã điều chỉnh rồi? Pacioli không nhận biết được ở đây: đừng điều chỉnh lần nữa.',
+    'rnb.corrected':
+      'Đã điều chỉnh bằng {documents}: tổng cộng {amount}. Hiện còn 0.',
     'rnb.discountsNotCleared':
       "Chiết khấu còn nằm ở đây, từ các hóa đơn ghi sổ trước khi Pacioli trừ chiết khấu vào giá trị hàng (bản xem trước: VN-Q12 chưa được xác nhận):",
     'rnb.discountNotCleared':

@@ -878,6 +878,10 @@ export default language({
     'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
     'rnb.priceDifference':
       '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.evensOut':
+      'Suma wynosi 0, ale wartość każdego z tych towarów jest błędna. Księgowy już to skorygował? Pacioli tego tu nie widzi: nie koryguj ponownie.',
+    'rnb.corrected':
+      'Skorygowane przez {documents}: łącznie {amount}. Teraz jest 0.',
     'rnb.discountsNotCleared':
       "Rabat nadal tutaj, z faktur zaksięgowanych, zanim Pacioli zaczął odejmować go od kosztu towaru (wersja wstępna: VN-Q12 jest otwarte):",
     'rnb.discountNotCleared':

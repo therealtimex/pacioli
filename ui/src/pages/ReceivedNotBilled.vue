@@ -16,6 +16,9 @@
  * StateBlock for loading and failed. Ties: an ok Alert. Doesn't tie: an
  * attention right above the figures. Receipts: Pager 25 with a count; the
  * unattributed entries' help is a note.
+ *
+ * Issues 459 and 460: goods receipts whose bills belong together are one row;
+ * one that an entry has corrected says by which, and stays.
  */
 import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -35,6 +38,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
 import { useListPage } from '../lib/listPage';
 import { reportState } from '../lib/reportPage';
+import LinkedText from '../components/LinkedText.vue';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -96,6 +100,11 @@ const block = computed(() =>
 const { page, shown, total } = useListPage(
   () => rnb.data.value?.receipts ?? [],
   '#rnb-receipts-box'
+);
+const isZero = (v: string) => Number(v) === 0;
+/** A row can have several goods receipts. */
+const receiptCount = computed(() =>
+  (rnb.data.value?.receipts ?? []).reduce((a, r) => a + r.receipts.length, 0)
 );
 const doc = (schemaName: string, name: string) => ({
   name: 'document',
@@ -267,10 +276,13 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                       data-test="rnb-receipt"
                     >
                       <td role="cell">
-                        <router-link
-                          :to="doc('PurchaseReceipt', r.receipt)"
-                          class="link id whitespace-nowrap"
-                          >{{ r.receipt }}</router-link
+                        <template v-for="(name, i) in r.receipts" :key="name"
+                          >{{ i ? ', ' : ''
+                          }}<router-link
+                            :to="doc('PurchaseReceipt', name)"
+                            class="link id whitespace-nowrap"
+                            >{{ name }}</router-link
+                          ></template
                         >
                       </td>
                       <td
@@ -354,6 +366,34 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                             }}
                           </li>
                         </ul>
+                        <p v-if="isZero(r.open)" data-test="rnb-evens-out">
+                          {{ t('rnb.evensOut') }}
+                        </p>
+                      </td>
+                    </tr>
+                    <tr
+                      v-if="r.correctedBy.length"
+                      role="row"
+                      class="bg-surface-subtle"
+                      data-test="rnb-corrected"
+                    >
+                      <td role="cell" colspan="7" class="text-sm">
+                        <LinkedText
+                          :text="
+                            t('rnb.corrected', {
+                              documents: r.correctedBy
+                                .map((x) => x.referenceName)
+                                .join(', '),
+                              amount: amt(r.corrected),
+                            })
+                          "
+                          :documents="
+                            r.correctedBy.map((x) => ({
+                              schemaName: x.referenceType,
+                              name: x.referenceName,
+                            }))
+                          "
+                        />
                       </td>
                     </tr>
                     <tr
@@ -396,7 +436,9 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
               </table>
             </Card>
             <Pager :total="total" :page="page">
-              <template #count>{{ tn('rnb.receiptCount', total) }}</template>
+              <template #count>{{
+                tn('rnb.receiptCount', receiptCount)
+              }}</template>
             </Pager>
           </div>
         </section>

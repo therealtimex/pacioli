@@ -382,12 +382,19 @@ export interface RnbPriceDifference {
   difference: string;
 }
 export interface RnbReceipt {
+  /** The oldest of `receipts`. */
   receipt: string;
+  /** All goods receipts whose bills belong together (issue 459). */
+  receipts: string[];
   date: string;
   party: string;
   invoices: string[];
   received: string;
   billed: string;
+  /** What `correctedBy` brings; they name the goods receipt (issue 460). */
+  corrected: string;
+  correctedBy: { referenceType: string; referenceName: string }[];
+  /** received − billed + corrected. */
   open: string;
   priceDifferences: RnbPriceDifference[];
   /**
