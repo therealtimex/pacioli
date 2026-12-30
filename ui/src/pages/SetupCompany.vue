@@ -80,6 +80,10 @@ const sendError = ref('');
 const shown = ref<ClaimedToken | null>(null);
 const claiming = ref(false);
 const claimError = ref('');
+// Through a web server, the owner's one-time permission, asked only after the
+// address refused (server/keyRelease.ts phraseOpens). Memory only.
+const askPermission = ref(false);
+const permission = ref('');
 const saved = ref(false);
 const copied = ref('');
 
@@ -218,12 +222,17 @@ async function showToken() {
   claiming.value = true;
   claimError.value = '';
   try {
-    shown.value = await api.claimToken();
+    shown.value = askPermission.value
+      ? await api.claimToken(permission.value)
+      : await api.claimToken();
     approverToken.value = shown.value.token;
+    permission.value = '';
   } catch (err) {
     const key = err instanceof ApiError ? SETUP_REFUSALS[err.code] : undefined;
     // Through a web server: the tunnel and the page, with the server's port.
     const named = err instanceof ApiError ? err.details : undefined;
+    if (err instanceof ApiError && err.code === 'setup_through_web_server')
+      askPermission.value = true;
     claimError.value = key
       ? refusalWords(t, key, named)
       : t('setup.failed', {
@@ -414,6 +423,19 @@ const zoneShown = computed(() => {
               data-test="setup-claim-error"
               >{{ claimError }}</Alert
             >
+            <div v-if="askPermission" class="space-y-1">
+              <Label for="setup-permission">{{
+                t('setup.claim.permission')
+              }}</Label>
+              <Input
+                id="setup-permission"
+                v-model="permission"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                data-test="setup-permission"
+              />
+            </div>
             <Button
               :loading="claiming"
               data-test="setup-show-token"

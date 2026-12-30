@@ -47,10 +47,18 @@
 
   $('show').addEventListener('click', function () {
     $('show').disabled = true;
+    // An earlier refusal goes: it mustn't stand beside the key.
+    $('error').hidden = true;
     fetch('/api/setup/claim', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ confirm: 'show-once' }),
+      // Through a web server, the owner's one-time permission ('Show keys
+      // once' in the README); asked only after the address refused.
+      body: JSON.stringify(
+        $('permission-ask').hidden
+          ? { confirm: 'show-once' }
+          : { confirm: 'show-once', release: $('permission').value }
+      ),
       cache: 'no-store',
     })
       .then(function (r) {
@@ -71,6 +79,11 @@
             (res.body.error && res.body.error.message) ||
               'Pacioli refused (' + res.status + ').'
           );
+          if (
+            res.body.error &&
+            res.body.error.code === 'setup_through_web_server'
+          )
+            $('permission-ask').hidden = false;
           $('show').disabled = false;
         }
       })

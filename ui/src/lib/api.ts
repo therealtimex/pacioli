@@ -656,9 +656,10 @@ export function createApi(
      * takes it only from this page in a browser (same origin). A second call
      * answers 410 already_shown. The caller keeps the token in memory only.
      */
-    claimToken: () =>
+    claimToken: (release?: string) =>
       call<ClaimedToken>(null, 'POST', 'api/setup/claim', {
         confirm: 'show-once',
+        ...(release === undefined ? {} : { release }),
       }),
     /**
      * #25: whether the company still has to be created, and the countries

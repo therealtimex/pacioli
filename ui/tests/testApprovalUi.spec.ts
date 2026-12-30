@@ -6229,7 +6229,63 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       '410 already_shown: the claim card gives way, the token field asks for the saved one'
     );
 
+    w.unmount();
+
+    // Through a web server (the guard's first key): no field before the
+    // address refused; then the field, and what is typed goes with the claim.
+    const sent: unknown[][] = [];
+    api.claimToken = async (...args: unknown[]) => {
+      sent.push(args);
+      if (args.length === 0)
+        throw new ApiError(403, 'setup_through_web_server', 'refused', {
+          tunnel: 'ssh -L 1:127.0.0.1:1 you@the-server',
+          page: 'http://127.0.0.1:1/setup',
+        });
+      return { token: TOKEN, shownAt: '2026-12-30T00:00:00.000Z' };
+    };
+    status.claim = { required: true, done: false };
+    const pw = mountSfc(file, {}, mocks);
+    await flush();
+    const before = !!pw.byTest('setup-permission');
+    pw.click('setup-show-token');
+    await flush();
+    const field = pw.byTest('setup-permission');
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = field?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? { target: { value: 'a phrase of the owner' } }
+              : 'a phrase of the owner'
+          );
+    }
+    await flush();
+    pw.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [before, !!field, field?.props.type, sent, pw.byTest('setup-shown-token')?.props.value],
+      [false, true, 'password', [[], ['a phrase of the owner']], TOKEN],
+      'through a web server: no field first; after the refusal the field (a password), and the claim sends what was typed'
+    );
+    // The field is gone by then, so only the source shows it (339177b3).
+    t.ok(
+      /approverToken\.value = shown\.value\.token;\s+permission\.value = '';/.test(
+        fs.readFileSync(file, 'utf8')
+      ),
+      'the page keeps no copy of the word once the key is shown'
+    );
+    pw.unmount();
+    api.claimToken = async (...args: unknown[]) => {
+      calls.push(`claim ${args.length}`);
+      return claimAnswer();
+    };
+
     // Created elsewhere (another tab): the next poll leaves the page.
+    ticks.length = 0;
+    routes.length = 0;
+    const w2 = mountSfc(file, {}, mocks);
+    await flush();
     status.setupNeeded = false;
     await ticks[0]();
     await flush();
@@ -6238,7 +6294,7 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       [{ name: 'signin' }],
       'the poll sees the company created: setup is over, to sign in'
     );
-    w.unmount();
+    w2.unmount();
   } finally {
     Object.assign(g, before);
     for (const [k, val] of Object.entries(before))

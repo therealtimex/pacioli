@@ -320,7 +320,6 @@ export function setupBody(form: SetupForm) {
   };
 }
 
-/** The server's refusal in words (an i18n key), by its code. */
 /**
  * A refusal's words. Through a web server, the tunnel and the page come last,
  * as technical help (Product/UX, 29 Dec): the usable action first.
@@ -337,6 +336,7 @@ export function refusalWords(
     : words;
 }
 
+/** The server's refusal in words (an i18n key), by its code. */
 export const SETUP_REFUSALS: Record<string, string> = {
   approver_token_required: 'setup.refused.token',
   setup_not_for_agents: 'setup.refused.agent',

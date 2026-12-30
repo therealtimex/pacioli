@@ -16,6 +16,7 @@ import type http from 'http';
 import { HttpError } from './http';
 import { openRelease, useRelease } from './keyRelease';
 import type { OpenRelease } from './keyRelease';
+import { throughWebServer } from 'utils/throughWebServer';
 
 /**
  * The names Pacioli may be asked under here: only the loopback address, with
@@ -119,19 +120,6 @@ export function assertSignInNotFromAnotherSite(
 }
 
 /**
- * Headers a web server adds when it passes a request on. A browser sends none
- * of them itself. `Via` is not among them: a proxy on the way out can add it.
- */
-export function throughWebServer(headers: http.IncomingHttpHeaders): boolean {
-  return Object.keys(headers).some(
-    (name) =>
-      name.startsWith('x-forwarded-') ||
-      name === 'forwarded' ||
-      name === 'x-real-ip'
-  );
-}
-
-/**
  * Where a key may go: `null`, a browser on this computer; else a request that
  * came through a web server while the owner's release is open
  * (server/keyRelease.ts). It is used up only at the showing (`spendRelease`).
@@ -151,10 +139,21 @@ export function assertNotThroughWebServer(
   if (!throughWebServer(req.headers)) return null;
   const open = openRelease();
   if (open) return open;
+  throw webServerRefusal(req, { code, shows, page });
+}
+
+/**
+ * The refusal through a web server, word for word the same whether a release
+ * is open, missing, or (at the first key) its phrase was wrong (D3).
+ */
+export function webServerRefusal(
+  req: http.IncomingMessage,
+  { code, shows, page }: { code: string; shows: string; page: string }
+): HttpError {
   const port = req.socket.localPort ?? 7430;
   const tunnel = `ssh -L ${port}:127.0.0.1:${port} you@the-server`;
   const at = `http://127.0.0.1:${port}${page}`;
-  throw new HttpError(
+  return new HttpError(
     403,
     code,
     `Pacioli cannot show ${shows} at this web address without one-time permission. Nothing was changed. If this address is your only way in, follow ‘Show keys once’ in the README, then try again here. Otherwise, open Pacioli in a browser on the computer where it runs. Technical help if you can sign in to the server running Pacioli: from your own computer, open a tunnel (${tunnel}), then open ${at} in your browser.`,
@@ -179,6 +178,6 @@ export function spendRelease(
 /** A company's keys (making a company, showing its key, a copy's new keys). */
 export const KEYS_THROUGH_WEB_SERVER = {
   code: 'keys_through_web_server',
-  shows: "a company's keys",
+  shows: "a company's approver key",
   page: '/',
 };

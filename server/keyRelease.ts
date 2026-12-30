@@ -175,6 +175,35 @@ export function openRelease(
   };
 }
 
+/** Wrong phrases at the first key before the showing closes in this run. */
+export const WRONG_PHRASES = 5;
+const wrongInRun = new Map<string, number>();
+
+/**
+ * The first key has no sign-in behind it (core-dev's FIRST-KEY 2-4; the Lead,
+ * 30 December): the page sends the release itself, and it is compared by its
+ * digest, so the first visitor inside the window gets nothing. After
+ * WRONG_PHRASES wrong ones the showing is closed until the next start. A
+ * wrong phrase uses nothing up and is answered like no release at all.
+ */
+export function phraseOpens(open: OpenRelease, phrase: unknown): boolean {
+  const wrong = wrongInRun.get(open.digest) ?? 0;
+  if (wrong >= WRONG_PHRASES) return false;
+  const value = typeof phrase === 'string' ? phrase.trim() : '';
+  // No phrase is no guess: the page's first try sends none, and it would
+  // cost the owner one of the five.
+  if (!value) return false;
+  const right =
+    value.length >= RELEASE_MIN_LENGTH &&
+    value.length <= 1024 &&
+    crypto.timingSafeEqual(
+      Buffer.from(digestOf(value), 'hex'),
+      Buffer.from(open.digest, 'hex')
+    );
+  if (!right) wrongInRun.set(open.digest, wrong + 1);
+  return right;
+}
+
 export const RELEASE_USED = 'key_release_used';
 
 /**
@@ -271,4 +300,5 @@ export function releaseForOwner(env: NodeJS.ProcessEnv = process.env): {
 /** Specs only: forget what this run read. */
 export function forgetReleaseRun(): void {
   readInRun.clear();
+  wrongInRun.clear();
 }

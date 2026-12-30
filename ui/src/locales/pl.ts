@@ -11726,9 +11726,11 @@ export default language({
     'setup.claim.shown':
       'Klucz zatwierdzającego został już pokazany. Podaj poniżej zapisany klucz.',
     'setup.claim.browserOnly':
-      'Klucz pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+      'Klucz jest widoczny tylko na tej stronie, gdy otwarto ją w przeglądarce na komputerze, na którym działa Pacioli.',
+    'setup.claim.permission':
+      'Jednorazowe zezwolenie ustawione w ustawieniach Pacioli w RealTimeX',
     'setup.claim.throughWebServer':
-      'Nie można pokazać klucza pod tym adresem internetowym bez jednorazowego zezwolenia. Jeśli to jedyna droga dostępu, wykonaj kroki ‘Pokaż klucze raz’ w README, a potem spróbuj ponownie tutaj. W przeciwnym razie otwórz Pacioli w przeglądarce na komputerze, na którym działa.',
+      'Nie można pokazać klucza pod tym adresem internetowym bez jednorazowego zezwolenia. Jeśli to jedyna droga dostępu, wykonaj kroki ‘Show keys once’ (Pokaż klucze raz) w README, a potem spróbuj ponownie tutaj. W przeciwnym razie otwórz Pacioli w przeglądarce na komputerze, na którym działa.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
     'sources.pdf.prev': 'Poprzednia strona',
     'sources.pdf.next': 'Następna strona',
@@ -16696,9 +16698,9 @@ export default language({
     'companies.refused.tunnelHelp':
       'Pomoc techniczna, jeśli możesz zalogować się na serwer z Pacioli: ze swojego komputera otwórz tunel ({tunnel}), a potem otwórz {page} w przeglądarce.',
     'companies.refused.keysThroughWebServer':
-      'Pacioli nie może pokazać kluczy firmy pod tym adresem internetowym bez jednorazowego zezwolenia. Nic nie zmieniono. Jeśli to jedyna droga dostępu, wykonaj kroki ‘Pokaż klucze raz’ w README, a potem spróbuj ponownie tutaj. W przeciwnym razie otwórz Pacioli w przeglądarce na komputerze, na którym działa.',
+      'Pacioli nie może pokazać klucza zatwierdzającego firmy pod tym adresem internetowym bez jednorazowego zezwolenia. Nic nie zmieniono. Jeśli to jedyna droga dostępu, wykonaj kroki ‘Show keys once’ (Pokaż klucze raz) w README, a potem spróbuj ponownie tutaj. W przeciwnym razie otwórz Pacioli w przeglądarce na komputerze, na którym działa.',
     'companies.refused.releaseUsed':
-      'Jednorazowe zezwolenie zostało już użyte albo wygasło. Przy tej próbie nie pokazano kluczy ani niczego nie zmieniono. Wykonaj ponownie kroki ‘Pokaż klucze raz’ z nowym zezwoleniem i spróbuj ponownie.',
+      'Jednorazowe zezwolenie zostało już użyte albo wygasło. Przy tej próbie nie pokazano kluczy ani niczego nie zmieniono. Wykonaj ponownie kroki ‘Show keys once’ (Pokaż klucze raz) z nowym zezwoleniem i spróbuj ponownie.',
     'companies.refused.ownerOnly':
       'Tylko właściciel instalacji (klucz zatwierdzającego pierwszej firmy) zakłada firmy.',
     'companies.refused.id':

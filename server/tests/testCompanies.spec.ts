@@ -1619,10 +1619,23 @@ test("companies (#64): rename changes the name only; the owner sees a company's 
     owner({ confirm: 'show' }),
     { via: '1.1 proxy.example' }
   );
+  // Via counts by its presence too (the Lead, 30 Dec): a browser sends
+  // localhost past a proxy on the way out.
   t.deepEqual(
-    [viaOnly.status, viaOnly.json.approverToken],
+    [viaOnly.status, viaOnly.json.approverToken, code(viaOnly)],
+    [403, undefined, 'keys_through_web_server'],
+    'Via alone: through a web server, nothing shown'
+  );
+  const here = await call(
+    'POST',
+    '/api/companies/acme-vn/approver-token',
+    MAIN_TOKEN,
+    owner({ confirm: 'show' })
+  );
+  t.deepEqual(
+    [here.status, here.json.approverToken],
     [200, acme.approverToken],
-    'a proxy on the way out (Via) is not a web server in front'
+    'the same at the computer: shown'
   );
   const log = await ownerActions();
   const shownRow = log.find((a) => a.action === 'company_token_shown');
