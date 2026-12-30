@@ -40,6 +40,25 @@ async function said(file: string, props: Record<string, unknown>) {
   return { text, links };
 }
 
+test('379: an amount that can’t be worked out is said, never as zero', async (t) => {
+  const documents = WAITING_NOTES.documents.map((n) => ({
+    ...n,
+    others: n.others.map(({ since, ...o }) => ({
+      ...o,
+      ...(since ? { since: { ...since, most: undefined } } : {}),
+    })),
+  }));
+  const { text } = await said('WaitingNotesNotice', {
+    list: { ...WAITING_NOTES, documents },
+  });
+  t.match(
+    text,
+    /whether the difference matters\. Pacioli can’t work out how much it is, in the stock and the cost of goods sold\. Otherwise,/
+  );
+  t.notOk(/ at most, in the stock/.test(text), 'and no amount');
+  t.end();
+});
+
 test('379: a debit note that waits, with what may have happened', async (t) => {
   const { text, links } = await said('WaitingNotesNotice', {
     list: WAITING_NOTES,

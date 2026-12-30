@@ -9798,10 +9798,14 @@ export default language({
       '{note} was approved by {person}, {when}, after {back} had been entered. If it was checked then that these are other goods, leave {back} as it is. The questions below still need an answer.',
     'close.waiting.sameGoods':
       'If they are the same goods, have your agent cancel {back}. If Pacioli asks for {note} to be cancelled first, have that done too, and have {note} entered again with the same date and number when both are cancelled. Then have the goods return entered again, on the day the goods went back, on the line of the goods that were billed.',
+    'close.waiting.differenceMost':
+      'It is {most} at most, in the stock and the cost of goods sold.',
+    'close.waiting.differenceUnknown':
+      'Pacioli can’t work out how much it is, in the stock and the cost of goods sold.',
     'close.waiting.since':
-      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names}). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names}). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. {difference} Otherwise, follow the repair steps.',
     'close.waiting.sinceMany':
-      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names} and {more} more). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. It is {most} at most, in the stock and the cost of goods sold. Otherwise, follow the repair steps.',
+      'If they are the same goods, {back} has to be cancelled and entered again, and goods of {item} left the stock after it ({names} and {more} more). Look at those before anything is cancelled. If there are many, or one has an invoice, or a month is closed, cancel nothing yet: ask your accountant whether the difference matters. {difference} Otherwise, follow the repair steps.',
     'close.waiting.step.cancel':
       'Have your agent cancel {names}, the last one entered first.',
     'close.waiting.step.cancelMany':

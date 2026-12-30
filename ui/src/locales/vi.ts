@@ -9588,10 +9588,14 @@ export default language({
       '{note} đã được {person} duyệt, {when}, sau khi {back} đã được ghi sổ. Nếu khi đó đã kiểm tra và đây là hàng khác, hãy giữ nguyên {back}. Các câu hỏi bên dưới vẫn cần trả lời.',
     'close.waiting.sameGoods':
       'Nếu đó chính là hàng này, hãy yêu cầu agent hủy {back}. Nếu Pacioli báo phải hủy {note} trước, hãy cho hủy cả chứng từ đó, và nhập lại {note} với đúng ngày và số cũ khi cả hai đã hủy xong. Sau đó yêu cầu nhập lại phiếu trả hàng, đúng ngày hàng được trả lại, vào đúng dòng hàng đã có hóa đơn.',
+    'close.waiting.differenceMost':
+      'Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn.',
+    'close.waiting.differenceUnknown':
+      'Pacioli không tính được khoản đó là bao nhiêu, ở giá trị tồn kho và giá vốn.',
     'close.waiting.since':
-      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names}). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names}). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. {difference} Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
     'close.waiting.sinceMany':
-      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names} và {more} chứng từ khác). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. Khoản đó nhiều nhất là {most}, ở giá trị tồn kho và giá vốn. Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
+      'Nếu đó chính là hàng này, cần hủy {back} và nhập lại, nhưng sau phiếu đó {item} còn được xuất kho ({names} và {more} chứng từ khác). Hãy xem các chứng từ này trước khi hủy bất kỳ chứng từ nào. Nếu có nhiều, hoặc có chứng từ đã lập hóa đơn, hoặc có tháng đã khóa sổ, thì chưa hủy gì cả: hãy hỏi kế toán xem khoản chênh lệch có đáng kể không. {difference} Nếu không thuộc các trường hợp này, hãy làm theo các bước sửa.',
     'close.waiting.step.cancel':
       'Yêu cầu agent hủy {names}, chứng từ nhập sau cùng thì hủy trước.',
     'close.waiting.step.cancelMany':

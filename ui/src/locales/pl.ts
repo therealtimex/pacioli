@@ -10317,10 +10317,14 @@ export default language({
       '{note}: zatwierdzone przez {person}, {when}, gdy {back} było już zaksięgowane. Jeśli już wtedy sprawdzono, że to inny towar, zostaw {back} bez zmian. Na pytania poniżej nadal trzeba odpowiedzieć.',
     'close.waiting.sameGoods':
       'Jeśli to ten sam towar, poproś agenta o anulowanie {back}. Jeśli Pacioli poprosi o wcześniejsze anulowanie {note}, poproś też o to, a gdy oba są anulowane, o ponowne wprowadzenie {note} z tą samą datą i numerem. Potem poproś o ponowne wprowadzenie zwrotu towaru, z dniem, w którym towar wrócił, w wierszu towaru, który był na fakturze.',
+    'close.waiting.differenceMost':
+      'To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży.',
+    'close.waiting.differenceUnknown':
+      'Pacioli nie potrafi obliczyć, ile ona wynosi w wartości zapasu i w koszcie własnym sprzedaży.',
     'close.waiting.since':
-      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. {difference} W pozostałych przypadkach wykonaj kroki naprawy.',
     'close.waiting.sinceMany':
-      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names} i jeszcze {more}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. To najwyżej {most} w wartości zapasu i w koszcie własnym sprzedaży. W pozostałych przypadkach wykonaj kroki naprawy.',
+      'Jeśli to ten sam towar, trzeba anulować {back} i wprowadzić go ponownie, a towar {item} wychodził potem jeszcze z magazynu ({names} i jeszcze {more}). Sprawdź te dokumenty, zanim cokolwiek anulujesz. Jeśli jest ich dużo, do któregoś wystawiono fakturę albo któryś miesiąc jest zamknięty, nie anuluj jeszcze niczego: zapytaj księgowego, czy różnica ma znaczenie. {difference} W pozostałych przypadkach wykonaj kroki naprawy.',
     'close.waiting.step.cancel':
       'Poproś agenta o anulowanie: {names}, zaczynając od wprowadzonego jako ostatni.',
     'close.waiting.step.cancelMany':

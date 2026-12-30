@@ -62,9 +62,10 @@ export interface Back {
   isSame?: true;
   /**
    * At another price: what took the item's goods after it, if anything did.
-   * `most`: what its cancel and new entry can put in the wrong place then.
+   * `most`: what its cancel and new entry can put in the wrong place then; not
+   * there if that can't be worked out.
    */
-  since?: Took & { most: Money };
+  since?: Took & { most?: Money };
 }
 
 export interface BackWithoutNote {
@@ -1351,13 +1352,20 @@ async function nameSince(fyo: Fyo, asked: { other: Back; of: Open[] }[]) {
       const [item, , price] = o.key.split('\u0000');
       if (item !== other.item) continue;
       const bill = String(o.paper.returnAgainst);
-      const cost = await billedCost(fyo, bill, item, Number(price));
+      // Goods in a batch with one price have none in their key: what the note
+      // took off for each is what the bill put on it.
+      const cost =
+        price === undefined
+          ? o.value / o.units
+          : await billedCost(fyo, bill, item, Number(price));
       const units = Math.min(o.units, other.units);
       most = Math.max(most, units * Math.abs(cost - other.rate));
     }
     other.since = {
       ...since,
-      most: fyo.pesa(most.toFixed(decimalsOf(fyo))),
+      ...(Number.isFinite(most)
+        ? { most: fyo.pesa(most.toFixed(decimalsOf(fyo))) }
+        : {}),
     };
   }
 }
