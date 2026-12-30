@@ -9770,7 +9770,7 @@ export default language({
     'close.eachLine.nextOpen':
       'Ca bán hàng còn mở: hãy hủy phiếu trả hàng trong ca đó rồi ghi nhận lại. Đã đếm tiền nhưng ca chưa được duyệt: hãy nhờ người duyệt từ chối yêu cầu duyệt của ca, hủy phiếu trả hàng, đóng ca lại với đúng số tiền đã đếm, rồi duyệt và ghi sổ. Sau đó ghi nhận hàng trả lại ở ca sau, và không trả tiền cho khách lần nữa. Khi đó ca đầu thiếu tiền và ca sau thừa tiền: cộng lại chỉ còn đúng số tiền đã trả thừa. Ca đã được duyệt: hãy ghi sổ ca đó, rồi làm như với ca đã ghi sổ.',
     'close.eachLine.nextPosted':
-      'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã bán lại phần hàng thừa để sửa sổ, như issue 464 hướng dẫn? Hãy báo kế toán để không bị sửa hai lần.',
+      'Ca đã ghi sổ: đừng tự nhập gì thêm. Hãy đưa phiếu trả hàng cho kế toán xem trước khi nộp tờ khai thuế, hoặc ngay bây giờ nếu đã nộp. Hóa đơn điện tử của phiếu này cũng có thể phải điều chỉnh. Bạn đã tự sửa sổ, chẳng hạn bán lại phần hàng thừa? Hãy báo kế toán bạn đã nhập gì, để không bị sửa hai lần.',
     'close.paidTwice.title':
       'Số hóa đơn có thể đã được thanh toán hai lần: {count}',
     'close.paidTwice.all':
@@ -14307,8 +14307,10 @@ export default language({
     'till.return.figuresMoney': 'Hoàn cho khách {amount} ({method}).',
     'till.return.figuresNoMoney': 'Không trả tiền.',
     'till.return.comesBack': 'Hàng trả lại: {goods}.',
-    'till.return.goodsOnLine': '{goods} (dòng {line})',
-    'till.return.quantityOfLine': 'Số lượng {item} ở dòng {line} trả lại',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'dòng {line}',
+    'till.return.whereBatch': 'lô {batch}',
+    'till.return.batch': 'Lô {batch}',
     'till.return.line': 'Dòng {line}',
     'till.return.offPercent': 'giảm {percent}%',
     'till.return.offAmount': 'giảm {amount} mỗi đơn vị',

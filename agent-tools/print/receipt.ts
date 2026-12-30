@@ -57,6 +57,8 @@ export type ReceiptLanguage = PrintLanguage;
 
 export interface ReceiptLine {
   itemName: string;
+  /** Issue 464, on a return: the batch the goods came back into. */
+  batch?: string;
   quantity: string;
   unit: string;
   rate: string;
@@ -127,6 +129,7 @@ type Labels = {
   title: string;
   returnTitle: string;
   number: string;
+  batch: string;
   session: string;
   sessionOnly: string;
   customer: string;
@@ -180,6 +183,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     title: 'Receipt',
     returnTitle: 'Refund receipt',
     number: 'No. {number}',
+    batch: 'Batch {batch}',
     session: 'session {session}, {till}',
     sessionOnly: 'session {session}',
     customer: 'Customer: {customer}',
@@ -216,6 +220,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     title: 'Biên nhận bán hàng',
     returnTitle: 'Biên nhận hoàn tiền',
     number: 'Số {number}',
+    batch: 'Lô {batch}',
     session: 'ca {session}, {till}',
     sessionOnly: 'ca {session}',
     customer: 'Khách hàng: {customer}',
@@ -252,6 +257,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     title: 'Potwierdzenie sprzedaży',
     returnTitle: 'Potwierdzenie zwrotu',
     number: 'Nr {number}',
+    batch: 'Partia {batch}',
     session: 'zmiana {session}, {till}',
     sessionOnly: 'zmiana {session}',
     customer: 'Klient: {customer}',
@@ -665,6 +671,8 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
 
   m.lines.forEach((line, i) => {
     l.para(line.itemName, { bold: true });
+    if (line.batch)
+      l.para(fill(t.batch, { batch: line.batch }), { grey: true });
     const own = sg?.mixed ? sg.lines[i] : undefined;
     l.row(
       `${formatQuantity(Number(line.quantity), m.numberStyle)} ${unit(

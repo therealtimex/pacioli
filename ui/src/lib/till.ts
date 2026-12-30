@@ -607,6 +607,8 @@ export interface Receipt {
   currency: string;
   lines: {
     itemName: string;
+    /** On a return: the batch the goods came back into. */
+    batch?: string;
     quantity: string;
     unit: string;
     rate: string;
@@ -714,6 +716,8 @@ export interface ReturnSource {
     item: string;
     itemName: string;
     unit: string | null;
+    /** The batch its goods come back into, where that is known. */
+    batch?: string;
     /** What came off each unit, where the line had a discount. */
     discountPercent?: string;
     discountAmount?: string;

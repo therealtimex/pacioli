@@ -10499,7 +10499,7 @@ export default language({
     'close.eachLine.nextOpen':
       'Zmiana jest jeszcze otwarta: odrzuć w niej zwrot i zapisz go ponownie. Kasa jest policzona, ale zmiana nie jest zatwierdzona: poproś osobę zatwierdzającą o jej odrzucenie, odrzuć zwrot, zamknij zmianę ponownie z tą samą policzoną kwotą i zaksięguj ją po zatwierdzeniu. Potem zapisz zwrot w następnej zmianie i nie wypłacaj klientowi pieniędzy drugi raz. Pierwsza zmiana wykaże wtedy za mało gotówki, a następna za dużo: razem to tylko to, co wypłacono za dużo. Zmiana jest już zatwierdzona: zaksięguj ją i postąp jak z zaksięgowaną.',
     'close.eachLine.nextPosted':
-      'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Nadmiarowy towar został już sprzedany ponownie, aby to poprawić, jak podaje issue 464? Powiedz o tym księgowemu, żeby nie poprawić tego dwa razy.',
+      'Zmiana jest zaksięgowana: nic nie wpisuj samodzielnie. Pokaż zwrot księgowemu przed złożeniem deklaracji podatkowej albo od razu, jeśli jest już złożona. E-faktura tego zwrotu też może wymagać korekty. Poprawiono to już samodzielnie, na przykład sprzedając ponownie nadmiarowy towar? Powiedz księgowemu, co wpisano, żeby nie poprawić tego dwa razy.',
     'close.paidTwice.title':
       'Faktury, które mogły zostać zapłacone dwa razy: {count}',
     'close.paidTwice.all':
@@ -15255,8 +15255,10 @@ export default language({
     'till.return.figuresMoney': 'Zwróć {amount} ({method}).',
     'till.return.figuresNoMoney': 'Nie zwracaj pieniędzy.',
     'till.return.comesBack': 'Wraca: {goods}.',
-    'till.return.goodsOnLine': '{goods} (wiersz {line})',
-    'till.return.quantityOfLine': 'Ilość do zwrotu: {item}, wiersz {line}',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'wiersz {line}',
+    'till.return.whereBatch': 'partia {batch}',
+    'till.return.batch': 'Partia {batch}',
     'till.return.line': 'Wiersz {line}',
     'till.return.offPercent': 'rabat {percent}%',
     'till.return.offAmount': 'rabat {amount} na sztuce',

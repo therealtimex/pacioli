@@ -9980,7 +9980,7 @@ export default language({
     'close.eachLine.nextOpen':
       'The till session is still open: discard the return there and record it again. The drawer is counted, but the session isn’t approved: have the approver reject it, discard the return, close the session again with the same count, and have it posted. Then record the return in the next session, and don’t pay the customer again. The first session then shows too little cash and the next one too much: together that is only what was paid too much. The session is approved already: post it, and do as for a posted one.',
     'close.eachLine.nextPosted':
-      'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already sell the extra goods again to correct it, as issue 464 says? Tell your accountant, so that it isn’t corrected twice.',
+      'The session is posted: enter nothing yourself. Show the return to your accountant before you file the tax return, or now if it is filed. An e-invoice for it may have to be corrected too. Did you already correct it yourself, for example by selling the extra goods again? Tell your accountant what you entered, so that it isn’t corrected twice.',
     'close.paidTwice.title':
       'Invoices that may have been paid twice: {count}',
     'close.paidTwice.all':
@@ -14581,8 +14581,10 @@ export default language({
     'till.return.figuresMoney': 'Pay back {amount} ({method}).',
     'till.return.figuresNoMoney': 'Pay back nothing.',
     'till.return.comesBack': 'Comes back: {goods}.',
-    'till.return.goodsOnLine': '{goods} (line {line})',
-    'till.return.quantityOfLine': 'Quantity of {item} on line {line} to return',
+    'till.return.goodsWhere': '{goods} ({where})',
+    'till.return.whereLine': 'line {line}',
+    'till.return.whereBatch': 'batch {batch}',
+    'till.return.batch': 'Batch {batch}',
     'till.return.line': 'Line {line}',
     'till.return.offPercent': '{percent}% off',
     'till.return.offAmount': '{amount} off each',

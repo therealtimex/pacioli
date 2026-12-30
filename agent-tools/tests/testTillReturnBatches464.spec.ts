@@ -8,6 +8,7 @@
  * sent, a part is refused. A made-up shop.
  */
 import test from 'tape';
+import { tillReturnSourceView } from '../till/tillViews';
 import { accountName } from './vnFixture';
 import { CUSTOMER, shop } from './tillPrices325';
 import type { Any } from './tillPrices325';
@@ -405,6 +406,52 @@ test('serial numbers: all that are left come back, or none here', async (t) => {
   );
   await posts(last);
   t.deepEqual(await stock(PHONE, 'serialNumber'), before);
+  t.end();
+});
+
+test('the batch that the form names is the one that gets the goods, or none', async (t) => {
+  for (const [what, lines, sent, want] of [
+    ['as named', both, both, ['L1', 'L2']],
+    [
+      'another for one',
+      both,
+      [
+        ['L1', 4],
+        ['L3', 5],
+      ],
+      ['L1', 'L3'],
+    ],
+    [
+      'a part from another',
+      both,
+      [
+        ['L1', 4],
+        ['L2', 2],
+        ['L3', 3],
+      ],
+      ['L1', null],
+    ],
+    ['the second never sent', both, [['L1', 4]], ['L1', 'L2']],
+  ] as [string, Line[], Line[], (string | null)[]][]) {
+    const name = await sale(lines, sent);
+    const session = await c.open();
+    const { source } = await tillReturnSourceView(fyo, {
+      session,
+      invoice: name,
+    });
+    t.deepEqual(
+      source.lines.map((l: Any) => l.batch ?? null),
+      want,
+      what
+    );
+    for (const [i, batch] of want.entries()) {
+      const r = await back(session, name, [[i + 1, 1]]);
+      const got = r.payload.sale?.shipment ? await goods(r) : null;
+      if (batch && got) t.deepEqual(got, [[batch, -1]], `line ${i + 1}`);
+      if (!batch) t.equal(r.payload.code, 'RETURN_BATCH_UNKNOWN', 'not a part');
+    }
+    await posts(session);
+  }
   t.end();
 });
 

@@ -203,6 +203,22 @@ const lineOff = (l: ReturnSource['lines'][number]) =>
         amount: amt(l.discountAmount, props.currency),
       })
     : '';
+/** Which line and which batch, where the item's name doesn't say it. */
+const lineMark = (l: ReturnSource['lines'][number]) =>
+  [
+    onTwoLines(l) ? t('till.return.line', { line: l.line }) : '',
+    l.batch ? t('till.return.batch', { batch: l.batch }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+/** The same inside a sentence. */
+const lineWhere = (l: ReturnSource['lines'][number]) =>
+  [
+    onTwoLines(l) ? t('till.return.whereLine', { line: l.line }) : '',
+    l.batch ? t('till.return.whereBatch', { batch: l.batch }) : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 /** The goods that come back, by line, as they will be recorded. */
 const goodsText = computed(() => {
   const goods = lines.value.map((l) => {
@@ -210,9 +226,8 @@ const goodsText = computed(() => {
     const what = [l.quantity, unitLabel(its?.unit ?? null), its?.itemName]
       .filter(Boolean)
       .join(' ');
-    return onTwoLines(l)
-      ? t('till.return.goodsOnLine', { goods: what, line: l.line })
-      : what;
+    const where = its ? lineWhere(its) : '';
+    return where ? t('till.return.goodsWhere', { goods: what, where }) : what;
   });
   return t('till.return.comesBack', { goods: goods.join('; ') });
 });
@@ -369,10 +384,10 @@ defineExpose({
                 <td role="cell">
                   {{ l.itemName }}
                   <span
-                    v-if="onTwoLines(l)"
-                    class="block text-text-muted"
+                    v-if="lineMark(l)"
+                    class="block break-words text-text-muted"
                     data-test="till-return-line"
-                    >{{ t('till.return.line', { line: l.line }) }}</span
+                    >{{ lineMark(l) }}</span
                   >
                 </td>
                 <td class="num" role="cell" :data-label="t('till.return.sold')">
@@ -407,12 +422,11 @@ defineExpose({
                     inputmode="decimal"
                     autocomplete="off"
                     :aria-label="
-                      onTwoLines(l)
-                        ? t('till.return.quantityOfLine', {
-                            item: l.itemName,
-                            line: l.line,
-                          })
-                        : t('till.return.quantityOf', { item: l.itemName })
+                      t('till.return.quantityOf', {
+                        item: [l.itemName, lineWhere(l)]
+                          .filter(Boolean)
+                          .join(', '),
+                      })
                     "
                     :aria-invalid="tooMany.includes(l)"
                     data-test="till-return-qty"

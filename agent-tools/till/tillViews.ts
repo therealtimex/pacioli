@@ -58,6 +58,7 @@ import {
   inOrder,
   waitingSales,
 } from './heldPointsReturn';
+import { batchOfLines } from './returnBatches';
 import { salesWithoutRecord } from './salesWithoutRecord';
 import { lapseNow } from '../signInEnd';
 import { AgentToolError } from '../errors';
@@ -902,6 +903,11 @@ export async function tillReturnSourceView(
   const left = await (inv as Invoice).getReturnableByLine({
     includeDrafts: true,
   });
+  const batches = await batchOfLines(
+    fyo,
+    query.invoice,
+    (inv.items as unknown as Record<string, unknown>[]) ?? []
+  );
   return {
     source: {
       invoice: query.invoice,
@@ -933,6 +939,7 @@ export async function tillReturnSourceView(
           item: l.item as string,
           itemName: l.item as string,
           unit: (l.unit as string) || null,
+          ...(batches[i] ? { batch: batches[i] } : {}),
           sold,
           // 0.3 less 0.1 is 0.19999999999999998 in floating point, which no
           // form can read back.

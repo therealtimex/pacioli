@@ -32,6 +32,7 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { moneyToString } from '../money';
+import { batchOfLines } from '../till/returnBatches';
 import { printModel, printedPoints } from './printModel';
 import { ReceiptLanguage, ReceiptModel, receiptLanguage } from './receipt';
 import { taxIdLabel } from './language';
@@ -352,6 +353,15 @@ export async function tillReceiptModel(
       ? createdAt.toISOString()
       : pm.date ?? '';
   const { timeZone } = await companyTimeZone(fyo);
+  // Issue 464: which batch each line's goods came back into.
+  const batches = isReturn
+    ? await batchOfLines(
+        fyo,
+        pm.name,
+        items as unknown as Record<string, unknown>[],
+        true
+      )
+    : [];
   // #120 SG6b-1: a GST-registered Singapore company's part (sgReceipt.ts).
   const sg = await sgReceiptOf(fyo, doc, norm, isReturn);
 
@@ -373,6 +383,7 @@ export async function tillReceiptModel(
     currency: pm.currency,
     lines: pm.lines.map((l, i) => ({
       itemName: l.item,
+      ...(batches[i] ? { batch: batches[i] as string } : {}),
       quantity: String(l.entered?.quantity ?? l.quantity),
       unit: l.entered?.unit ?? l.unit ?? '',
       rate: norm(l.entered?.rate ?? l.rate),

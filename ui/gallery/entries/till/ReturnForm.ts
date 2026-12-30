@@ -47,6 +47,13 @@ const TWO_LINES: Partial<ReturnSource> = {
     { ...SOURCE.lines[1], line: 2, sold: 3, returnable: 3 },
   ],
 };
+/** Goods in batches: the lines differ only by it. */
+const TWO_BATCHES: Partial<ReturnSource> = {
+  lines: [
+    { ...SOURCE.lines[1], line: 1, batch: 'L-2026-08' },
+    { ...SOURCE.lines[1], line: 2, batch: 'L-2026-11' },
+  ],
+};
 const ONE_MUG: ReturnPreview = {
   returnAgainst: 'SINV-0884',
   total: '14.00',
@@ -141,6 +148,16 @@ export default defineEntry({
         then: [SECOND],
         figures: ONE_MUG,
         lang: 'vi',
+      }),
+    },
+    {
+      id: 'two-batches',
+      kind: 'other',
+      label: 'Goods in batches: which one each line gives back into',
+      alone: true,
+      render: form(found(TWO_BATCHES), true, {
+        then: [SECOND],
+        figures: ONE_MUG,
       }),
     },
     {

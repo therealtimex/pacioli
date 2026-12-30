@@ -10,7 +10,8 @@
 import path from 'path';
 import test from 'tape';
 import { accountName } from '../../agent-tools/tests/vnFixture';
-import { shop, TOKEN } from '../../agent-tools/tests/tillPrices325';
+import { CUSTOMER, shop, TOKEN } from '../../agent-tools/tests/tillPrices325';
+import { tillReceiptModel } from '../../agent-tools/print/tillReceiptModel';
 import { handleViewRequest } from '../../agent-tools/viewHttp';
 import { ApiError } from '../src/lib/api';
 import { session } from '../src/lib/session';
@@ -266,7 +267,7 @@ test('issue 464: 1 of the second line: only that comes back, at its own price, s
   t.equal(s.words('till-return-line'), 'Line 1 | Line 2', 'and which it is');
   t.deepEqual(
     s.labels(),
-    [1, 2].map((n) => `Quantity of ${item} on line ${n} to return`),
+    [1, 2].map((n) => `Quantity of ${item}, line ${n} to return`),
     'each box names its line'
   );
   await s.type(0, '2');
@@ -491,6 +492,112 @@ test('issue 464: the last one is taken after the check: the recording is refused
   );
   s.close();
   t.ok(await finish(at), 'the session posts');
+  t.end();
+});
+
+/** A desk invoice with two batches of one item, sent as `sent`. */
+async function twoBatches(item: string, sent: [string, number][]) {
+  const inv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    account: accountName('131'),
+    date: new Date(),
+  }) as Any;
+  for (const [batch, quantity] of [
+    ['B-1', 4],
+    ['B-2', 5],
+  ] as [string, number][]) {
+    await inv.append('items', {});
+    const row = inv.items.at(-1);
+    await row.set('item', item);
+    await row.set('batch', batch);
+    await row.set('quantity', quantity);
+  }
+  await inv.sync();
+  await c.approved('SalesInvoice', inv.name);
+  const ship = fyo.doc.getNewDoc('Shipment', {
+    party: CUSTOMER,
+    date: new Date(),
+    backReference: inv.name,
+  }) as Any;
+  for (const [batch, quantity] of sent)
+    await ship.append('items', {
+      ...{ item, batch, quantity, location: 'Kho Giá' },
+      rate: fyo.pesa(60000),
+    });
+  await ship.sync();
+  await c.approved('Shipment', ship.name);
+  return inv.name as string;
+}
+
+test('issue 464: goods in batches: each line, the check and the refund receipt name the batch that gets the goods', async (t) => {
+  const item = 'Thuốc hai lô';
+  await fyo.singles.InventorySettings!.setAndSync('enableBatches', true);
+  await fyo.doc
+    .getNewDoc('Item', {
+      ...{ name: item, for: 'Both', trackItem: true, hasBatch: true },
+      rate: fyo.pesa(100000),
+      incomeAccount: accountName('5111'),
+    })
+    .sync();
+  const come = fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialReceipt',
+    date: new Date(),
+  }) as Any;
+  for (const batch of ['B-1', 'B-2', 'B-3']) {
+    await fyo.doc.getNewDoc('Batch', { name: batch, item } as Any).sync();
+    await come.append('items', {
+      ...{ item, batch, quantity: 50, toLocation: 'Kho Giá' },
+      rate: fyo.pesa(60000),
+    });
+  }
+  await come.sync();
+  await c.approved('StockMovement', come.name);
+  for (const [what, sent, shown] of [
+    ['as the invoice says', ['B-1', 'B-2'], ['B-1', 'B-2']],
+    ['B-3 was sent for B-2', ['B-1', 'B-3'], ['B-1', 'B-3']],
+  ] as [string, string[], string[]][]) {
+    const invoice = await twoBatches(item, [
+      [sent[0], 4],
+      [sent[1], 5],
+    ]);
+    const at = await c.open();
+    const s = await screen(at, invoice);
+    t.equal(
+      s.words('till-return-line'),
+      `Line 1 · Batch ${shown[0]} | Line 2 · Batch ${shown[1]}`,
+      `${what}: each line`
+    );
+    t.equal(
+      s.labels()[1],
+      `Quantity of ${item}, line 2, batch ${shown[1]} to return`
+    );
+    await s.type(1, '2');
+    await s.check();
+    t.match(
+      s.words('till-return-goods'),
+      new RegExp(`^Comes back: 2 .*\\(line 2, batch ${shown[1]}\\)\\.$`),
+      'the check'
+    );
+    await s.record();
+    s.close();
+    const [ship] = await rows('Shipment', ['name'], {
+      backReference: s.made(),
+    });
+    t.deepEqual(
+      (
+        await rows('ShipmentItem', ['batch', 'quantity'], { parent: ship.name })
+      ).map((r) => [r.batch, Number(r.quantity)]),
+      [[shown[1], -2]],
+      'and into that one the goods go'
+    );
+    const receipt = await tillReceiptModel(fyo, s.made());
+    t.deepEqual(
+      receipt.lines.map((l: Any) => l.batch),
+      [shown[1]],
+      'the refund receipt'
+    );
+    t.ok(await finish(at), 'it posts');
+  }
   t.end();
 });
 
