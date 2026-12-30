@@ -386,7 +386,9 @@ export interface RnbReceipt {
   receipt: string;
   /** All goods receipts whose bills belong together (issue 459). */
   receipts: string[];
+  /** Of the oldest, and of the last one. */
   date: string;
+  lastDate: string;
   party: string;
   invoices: string[];
   received: string;

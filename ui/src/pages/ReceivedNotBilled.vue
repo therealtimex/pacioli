@@ -31,7 +31,7 @@ import {
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { amt, day, isIsoDate, num, today } from '../lib/format';
+import { amt, dateRangeDays, day, isIsoDate, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -287,10 +287,17 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
                       </td>
                       <td
                         role="cell"
-                        class="tnum whitespace-nowrap"
+                        class="tnum"
                         :data-label="t('stock.col.date')"
                       >
-                        {{ day(r.date) }}
+                        <template
+                          v-for="(d, i) in dateRangeDays(r.date, r.lastDate)"
+                          :key="d"
+                          >{{ i ? ' –' : '' }}{{ ' '
+                          }}<span class="whitespace-nowrap">{{
+                            d
+                          }}</span></template
+                        >
                       </td>
                       <td
                         role="cell"

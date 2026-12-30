@@ -452,3 +452,23 @@ for (const kind of ['tt133', 'household'])
       t.ok(now.ties, 'adds up to the balance');
       await closeAll();
     });
+
+test('several goods receipts: from the first day to the last', async (t) => {
+  const { g, items, bill } = await company('household');
+  const b = await bill(null, ONE);
+  for (const [quantity, date] of [
+    [5, '2026-08-09'],
+    [3, '2026-08-06'],
+  ] as const)
+    await g.post(PR, { party: 'NCC', date: day(date), backReference: b.name }, [
+      { item: items[0], quantity, rate: 80000, location: g.location },
+    ]);
+  const { receipts } = await g.read('get_received_not_billed', {
+    asOf: '2026-12-31',
+  });
+  t.deepEqual(
+    receipts.map((x: Any) => [x.receipts.length, x.date, x.lastDate]),
+    [[2, '2026-08-06', '2026-08-09']]
+  );
+  await closeAll();
+});

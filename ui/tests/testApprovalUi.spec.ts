@@ -13281,6 +13281,7 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
       corrected: '0.00',
       correctedBy: [],
       date: '2026-06-01',
+      lastDate: '2026-06-01',
       party: 'P',
       invoices: [],
       received: o,

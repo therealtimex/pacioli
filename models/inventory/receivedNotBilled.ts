@@ -63,7 +63,9 @@ export interface ReceiptNotBilled {
   receipt: string;
   /** All goods receipts whose bills belong together. */
   receipts: string[];
+  /** Of the oldest, and of the last one. */
   date: string;
+  lastDate: string;
   party: string;
   /** Linked purchase invoices posted on or before the date. */
   invoices: string[];
@@ -245,6 +247,7 @@ export async function receivedNotBilled(
       receipt: first,
       receipts: names,
       date: String(r.day),
+      lastDate: its.map((x) => String(x.day)).reduce((a, b) => (b > a ? b : a)),
       party: String(r.party ?? ''),
       invoices: own,
       received: acc.received,

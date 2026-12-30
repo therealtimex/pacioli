@@ -274,6 +274,7 @@ const receipt = (i: number) => ({
   corrected: '0.00',
   correctedBy: [],
   date: '2026-06-01',
+  lastDate: '2026-06-01',
   party: 'Synthetic Supplier',
   invoices: [],
   received: '10.00',
@@ -572,7 +573,10 @@ test('issues 459 and 460: Received not billed: goods receipts of one bill are on
   const v = {
     ...rnbView(0, '10.00', true),
     receipts: [
-      { ...a, receipts: [a.receipt, 'PR-SYN-0099'] },
+      {
+        ...{ ...a, receipts: [a.receipt, 'PR-SYN-0099'] },
+        ...{ date: '2026-05-04', lastDate: '2026-06-20' },
+      },
       {
         ...{ ...b, received: '10.00', billed: '12.00', open: '0.00' },
         corrected: '2.00',
@@ -598,6 +602,8 @@ test('issues 459 and 460: Received not billed: goods receipts of one bill are on
     const rows = m.byTest('rnb-receipt').map(flat);
     t.equal(rows.length, 3);
     t.ok(rows[0].includes(`${a.receipt}, PR-SYN-0099`), rows[0]);
+    t.ok(rows[0].includes('2026-05-04 – 2026-06-20'), 'from the first day on');
+    t.notOk(rows[1].includes('–'), 'one goods receipt, one day');
     t.ok(
       flat(m.one('pager-count')).includes(
         en('rnb.receiptCount.other', { count: 4 })
