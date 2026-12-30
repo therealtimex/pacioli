@@ -45,7 +45,9 @@ import {
   startDecision,
 } from '../../agent-tools/passkeyDecisions';
 import {
+  finishMoneyLater,
   finishWithdrawal,
+  startMoneyLater,
   startWithdrawal,
 } from '../../agent-tools/passkeyWithdrawals';
 import type { PasskeyRegistration } from '../../agent-tools/passkeyRegistration';
@@ -54,9 +56,9 @@ import type { ChangeStatement } from '../../agent-tools/passkeyStatements';
 import { passkeyState } from '../../agent-tools/passkeyState';
 import type { DeviceState } from '../../agent-tools/passkeyViewTypes';
 import { ownerApproverName } from '../../agent-tools/selfApproval';
-import { withdrawnView } from '../../agent-tools/withdrawnViews';
-import type { Said } from '../../agent-tools/withdrawSaid';
-import { readSaid } from '../../agent-tools/withdrawSaid';
+import { laterView, withdrawnView } from '../../agent-tools/withdrawnViews';
+import type { Said, SaidLater } from '../../agent-tools/withdrawSaid';
+import { readSaid, readSaidLater } from '../../agent-tools/withdrawSaid';
 import { RouteContext, Router, sendJson } from '../http';
 import { personShown } from '../people';
 import { performer, refusalOf } from '../passkeyGuard';
@@ -140,6 +142,10 @@ const notesOf = ({ notesShown }: Body) => ({
 /** Issue 268: what they say of it, checked as the other route does. */
 const saidOf = ({ reason, money, then, documents }: Body): Said =>
   readSaid({ reason, money, then, documents });
+const saidLaterOf = (b: Body): SaidLater => {
+  const { withdrawal, document, money, on, payments } = b;
+  return readSaidLater({ withdrawal, document, money, on, payments });
+};
 
 function startOf(body: Body): Start {
   const kind = text(body, 'kind');
@@ -317,6 +323,23 @@ function steps(
         );
         return plain({ withdrawn: withdrawnView(withdrawal) });
       },
+    ],
+    [
+      'POST',
+      '/api/device/withdrawn-money/:id/start',
+      async ({ here, params, body }) => {
+        const by = text(body, 'by');
+        const said = saidLaterOf(body);
+        return plain(await startMoneyLater(here, { id: params.id, by, said }));
+      },
+    ],
+    [
+      'POST',
+      '/api/device/withdrawn-money/signed/:ceremony',
+      async ({ here, params, body }) =>
+        plain({
+          later: laterView(await finishMoneyLater(here, params.ceremony, body)),
+        }),
     ],
     [
       'POST',

@@ -42,6 +42,88 @@ export default defineEntry({
       }),
     },
     {
+      id: 'sent',
+      kind: 'other',
+      label: 'Somebody said since that it was sent already',
+      render: shown({
+        after: [
+          one({
+            money: [
+              { name: 'PAY-1412', said: 'sent', on: '2026-06-03' },
+              {
+                ...{ name: 'PAY-1412', said: 'sent', on: '2026-06-02' },
+                ...{ dated: '2026-06-01', earlier: 'APR-1061' },
+              },
+            ],
+          }),
+        ],
+      }),
+    },
+    {
+      id: 'in-books',
+      kind: 'other',
+      label: 'The books have it already',
+      render: shown({
+        after: [
+          one({
+            as: 'PAY-1412',
+            money: [
+              {
+                ...{ name: 'PAY-1412', said: 'sent', on: '2026-06-03' },
+                inBooks: ['PAY-1415'],
+              },
+            ],
+          }),
+        ],
+      }),
+    },
+    {
+      id: 'maybe-in-books',
+      kind: 'other',
+      label: 'The books may have it already',
+      render: shown({
+        after: [
+          one({
+            money: [
+              {
+                ...{ name: 'PAY-1412', said: 'sent', on: '2026-06-03' },
+                otherDay: [
+                  {
+                    ...{ schemaName: 'Payment', name: 'PAY-1415' },
+                    date: '2026-06-03',
+                  },
+                ],
+              },
+              {
+                ...{ name: 'PAY-1412', said: 'sent', on: '2026-06-02' },
+                ...{ dated: '2026-06-03', earlier: 'APR-1061' },
+                otherDay: [
+                  {
+                    ...{ schemaName: 'Payment', name: 'PAY-1415' },
+                    date: '2026-06-03',
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+      }),
+    },
+    {
+      id: 'not-sent',
+      kind: 'other',
+      label: 'Somebody said since that it was not sent',
+      render: shown({
+        after: [
+          one({
+            notSent: [
+              { name: 'PAY-1412', by: 'Lan', at: '2026-03-04T03:10:00.000Z' },
+            ],
+          }),
+        ],
+      }),
+    },
+    {
       id: 'alike',
       kind: 'other',
       label: 'Another draft like it',

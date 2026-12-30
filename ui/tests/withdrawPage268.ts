@@ -84,6 +84,13 @@ export async function open(
                 throw new ApiError(status, json.code, json.error, json.details);
               return json;
             },
+            sayMoneyLater: async (_t: string, of: string, body: Any) => {
+              sent.push(body);
+              const { status, json } = await who.money(of, body);
+              if (status !== 200)
+                throw new ApiError(status, json.code, json.error, json.details);
+              return json;
+            },
             ...(device ? device.api(sent) : {}),
           },
           token: () => 'synthetic-token',
@@ -156,6 +163,32 @@ export async function open(
         await call(within('withdraw-payment', 'select')[i], 'onChange', {
           target: { value },
         });
+    },
+    /** Head 3: what is said of the money later. */
+    later: {
+      say: (value: string) =>
+        call(
+          within('money-later-form', 'input').find(
+            (n) => n.props['data-later'] === value
+          ),
+          'onChange',
+          {}
+        ),
+      pick: (i: number, checked = true) =>
+        call(within('money-later-payments', 'input')[i], 'onChange', {
+          target: { checked },
+        }),
+      on: async (value: string) => {
+        const [box] = m.byTest('money-later-on');
+        await call(box, 'onInput', { target: { value } });
+        await call(box, 'onUpdate:modelValue', value);
+        await call(box, 'onChange', { target: { value } });
+      },
+      save: () =>
+        call(m.byTest('money-later-form')[0], 'onSubmit', {
+          preventDefault: () => undefined,
+          stopPropagation: () => undefined,
+        }),
     },
     tick: (i: number, checked: boolean) =>
       call(within('withdraw-documents', 'input')[i], 'onChange', {

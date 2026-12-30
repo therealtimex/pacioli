@@ -13,7 +13,7 @@
  */
 import type { PurchaseAnswerBody } from './purchaseAnswers';
 import type { NotesShown } from './notesShown';
-import type { WithdrawnView, WithdrawSaid } from './withdraw';
+import type { LaterSaid, WithdrawnView, WithdrawSaid } from './withdraw';
 import type { Approval, ApproverKind, Batch } from './view';
 import { ADDRESS_GATE, ApiError } from './apiError';
 import type {
@@ -1559,6 +1559,44 @@ export function createApi(
           token,
           'POST',
           `api/device/withdrawals/signed/${encodeURIComponent(ceremony)}`,
+          signature
+        )
+      ),
+    /** Issue 268: whether the money of a withdrawn payment was sent. */
+    sayMoneyLater: (
+      token: string,
+      id: string,
+      input: LaterSaid & { approverId: string }
+    ) =>
+      changing(
+        call<{ replayed: boolean }>(
+          token,
+          'POST',
+          `api/approvals/${encodeURIComponent(id)}/money`,
+          { approverKind: 'human', ...input }
+        )
+      ),
+    startMoneyLaterOnDevice: (
+      token: string,
+      id: string,
+      input: LaterSaid & { by: string }
+    ) =>
+      call<{ ceremony: string; options: SignOptions }>(
+        token,
+        'POST',
+        `api/device/withdrawn-money/${encodeURIComponent(id)}/start`,
+        input
+      ),
+    sayMoneyLaterOnDevice: (
+      token: string,
+      ceremony: string,
+      signature: DeviceSignature
+    ) =>
+      changing(
+        call<{ later: unknown }>(
+          token,
+          'POST',
+          `api/device/withdrawn-money/signed/${encodeURIComponent(ceremony)}`,
           signature
         )
       ),

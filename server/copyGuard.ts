@@ -54,6 +54,7 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   /* Decisions, and what is signed. */
   'POST /api/approvals/:id/decide': refused(FIGURES),
   'POST /api/approvals/:id/withdraw': refused(FIGURES),
+  'POST /api/approvals/:id/money': refused(FIGURES),
   'POST /api/approvals/:id/post': refused(FIGURES),
   'POST /api/approvals/request': refused(FIGURES),
   'POST /api/approvals/changes/discard': works(TAKES_AWAY),
@@ -183,6 +184,8 @@ export const IN_READ_ONLY_COPY: Record<string, InCopy> = {
   'POST /api/device/approvals/signed/:ceremony': refused(FIGURES),
   'POST /api/device/withdrawals/:id/start': refused(FIGURES),
   'POST /api/device/withdrawals/signed/:ceremony': refused(FIGURES),
+  'POST /api/device/withdrawn-money/:id/start': refused(FIGURES),
+  'POST /api/device/withdrawn-money/signed/:ceremony': refused(FIGURES),
 };
 
 /** The answer in the route's place, or null: it works in this file now. */

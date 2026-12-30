@@ -1047,6 +1047,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     // (testRestrictionForm169, testCredentials95).
     [
       '/api/approvals/:id/decide',
+      // Issue 268: whether a withdrawn payment's money was sent, said later: it
+      // approves nothing (testWithdrawLater268).
+      '/api/approvals/:id/money',
       '/api/approvals/:id/post',
       // Issue 268: a person withdraws an approval until it has posted: it only
       // stops (testWithdrawRoute268).

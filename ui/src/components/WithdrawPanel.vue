@@ -31,6 +31,7 @@ import {
   openOf,
   outcomeOf,
   standOf,
+  withDays,
   withdrawBody,
 } from '../lib/withdraw';
 import Alert from './ui/Alert.vue';
@@ -110,6 +111,13 @@ const hasToChange = computed(
   () =>
     !!outcome.value?.stops.length &&
     outcome.value.stops.every((d) => d.money === 'sentOther')
+);
+/** "Yes", but as much is posted already: what was sent can be that one. */
+const asMuch = computed(() =>
+  (outcome.value?.stays ?? []).flatMap((d) => {
+    const its = chosen.value.find((x) => docKey(x) === docKey(d))?.asMuch;
+    return its ? [{ name: d.name, payments: withDays(its) }] : [];
+  })
 );
 /** For one payment, the rest of the form waits for the answer. */
 const isAnswered = computed(() => !isOne.value || !outcome.value?.open.length);
@@ -628,6 +636,21 @@ async function failed(err: unknown, sent: Doc[]) {
             </p>
           </template>
         </template>
+        <!-- After what becomes of them: it stands beside that, not instead. -->
+        <p
+          v-for="x in asMuch"
+          :key="x.name"
+          class="font-semibold wrap-anywhere"
+          data-test="withdraw-as-much"
+        >
+          <template v-if="!isOne">{{ x.name }}: </template
+          >{{
+            t('withdraw.sentAsMuch', {
+              payments: x.payments,
+              no: t('withdraw.money.notSent'),
+            })
+          }}
+        </p>
       </div>
 
       <template v-if="isAnswered && !outcome?.refused">

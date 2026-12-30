@@ -5,14 +5,33 @@
  */
 import type { Fyo } from 'fyo';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { documentContentOf, requireApproverToken } from './approvals';
+import {
+  approvalContent,
+  contentMatches,
+  documentContentOf,
+  requireApproverToken,
+} from './approvals';
 import { formatUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { foreignLinesIn } from './ruleForeign';
 import { bankAccounts, moneyMoved } from './ruleMoney';
-import type { WithdrawOfferView, WithdrawStateView } from './viewTypes';
+import type {
+  MoneyLaterOfferView,
+  WithdrawOfferView,
+  WithdrawStateView,
+} from './viewTypes';
 import type { Covered, ReadCovered } from './withdraw';
-import { isWhole, paysOut, readCovered, scopeNow } from './withdraw';
+import { isSame, isWhole, paysOut, readCovered, scopeNow } from './withdraw';
+import { moneyNow, paymentsLike } from './withdrawalAnswers';
+import { numberOf, OWNER, withdrawalsIn } from './withdrawals';
+import { requestSince } from './withdrawnAtClose';
+import {
+  dayOf,
+  oneOf,
+  postedAsMuch,
+  rowOf,
+  withdrawnMoney,
+} from './withdrawnMoney';
 
 type Pays = NonNullable<WithdrawOfferView['documents'][number]['pays']>;
 
@@ -78,18 +97,99 @@ export async function withdrawView(
 ): Promise<{
   withdraw?: WithdrawOfferView;
   withdrawStates?: WithdrawStateView[];
+  moneyLater?: MoneyLaterOfferView[];
 }> {
   const read = await readCovered(fyo, id);
   if (read.of.status === 'pending') return {};
   const withdraw = await offerOf(fyo, read, credential);
+  const later = await laterOf(fyo, read, credential);
   return {
     ...(withdraw ? { withdraw } : {}),
+    ...(later.length ? { moneyLater: later } : {}),
     withdrawStates: read.covered.map((d) => ({
       schemaName: d.schemaName,
       name: d.name,
       state: shownState(d),
     })),
   };
+}
+
+/**
+ * Of which withdrawn payments this person can say now whether the money was
+ * sent (withdrawalAnswers.ts). It shows what was withdrawn, never the draft of
+ * today, and says beside it how that one stands.
+ */
+async function laterOf(
+  fyo: Fyo,
+  { of, batch, single, items, covered }: ReadCovered,
+  credential: string
+): Promise<MoneyLaterOfferView[]> {
+  const out: MoneyLaterOfferView[] = [];
+  let banks: Set<string> | null = null;
+  for (const w of await withdrawalsIn(fyo)) {
+    const withdrawal = numberOf(w);
+    if (w.approval !== of.id || !withdrawal) continue;
+    if (credential !== OWNER && !(w.isSigned && w.by === credential)) continue;
+    for (const d of w.documents) {
+      const its = covered.find((x) => isSame(x, d));
+      if (!d.money || !its) continue;
+      banks ??= await bankAccounts(fyo);
+      const now = await moneyNow(fyo, w, d);
+      const since =
+        its.state === 'open'
+          ? await requestSince(fyo, its.stopped ?? w, d)
+          : null;
+      const stored = batch ? items.find((i) => isSame(i, d)) : single;
+      const books = await withdrawnMoney(fyo);
+      const x = oneOf(books, w, d);
+      const inBooks = x && books.inBooks.get(x);
+      const otherDay = x && books.otherDay.get(x);
+      const wrongDay = x && books.wrongDay.get(x);
+      const row = await rowOf(fyo, d);
+      const on = now!.answer?.on;
+      const date = its.state === 'open' && row && dayOf(row.date);
+      out.push({
+        withdrawal,
+        ...{ schemaName: d.schemaName, name: d.name },
+        said: now!.money,
+        passkey: !!of.passkey,
+        ...(on ? { on } : {}),
+        ...(on && date && date !== on ? { dated: date } : {}),
+        ...(inBooks ? { inBooks } : {}),
+        ...(otherDay ? { otherDay } : {}),
+        ...(wrongDay ? { wrongDay } : {}),
+        ...(since?.is === 'pending' ? { request: since.id } : {}),
+        ...moneyOf(fyo, its, banks),
+        draft:
+          its.state === 'done'
+            ? Number(row?.cancelled ?? 0)
+              ? 'cancelled'
+              : 'posted'
+            : its.state === 'gone'
+            ? 'gone'
+            : contentMatches(stored!, {
+                ...approvalContent(
+                  await fyo.doc.getDoc(d.schemaName, d.name, {
+                    skipDocumentCache: true,
+                  }),
+                  'submit'
+                ),
+                // Its day may have to change: that is no other payment.
+                date: documentContentOf(stored!.snapshot)?.date,
+              })
+            ? 'same'
+            : 'changed',
+        payments: await paymentsLike(fyo, w, {
+          ...its,
+          date: String(documentContentOf(its.snapshot)?.date ?? '').slice(
+            0,
+            10
+          ),
+        }),
+      });
+    }
+  }
+  return out;
 }
 
 async function offerOf(
@@ -112,16 +212,18 @@ async function offerOf(
   }
   const asksMoney = action === 'submit' && !batch?.till;
   const banks = asksMoney ? await bankAccounts(fyo) : new Set<string>();
+  const documents: WithdrawOfferView['documents'] = [];
+  for (const d of covered) {
+    const money = asksMoney && isOpen(d) ? moneyOf(fyo, d, banks) : {};
+    const asMuch = 'pays' in money ? await postedAsMuch(fyo, d) : [];
+    documents.push({
+      ...{ schemaName: d.schemaName, name: d.name, state: shownState(d) },
+      ...money,
+      ...(asMuch.length ? { asMuch } : {}),
+    });
+  }
   return {
-    scope,
-    approvedBy: of.approverId,
-    passkey: !!of.passkey,
-    together,
-    documents: covered.map((d) => ({
-      schemaName: d.schemaName,
-      name: d.name,
-      state: shownState(d),
-      ...(asksMoney && isOpen(d) ? moneyOf(fyo, d, banks) : {}),
-    })),
+    ...{ scope, approvedBy: of.approverId, passkey: !!of.passkey, together },
+    documents,
   };
 }

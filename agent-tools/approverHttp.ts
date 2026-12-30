@@ -13,6 +13,11 @@ import { correctPartyGstRegistrationNumber } from './partyGstCorrection';
  *                                       long as it didn't post: { approverId,
  *                                         approverKind: human, reason, money?,
  *                                         then?: wait|change, documents? }
+ *   POST /api/approvals/:id/money       and says later whether the money of a
+ *                                       withdrawn payment was sent:
+ *                                       { approverId, approverKind: human,
+ *                                         withdrawal, document, money, on?,
+ *                                         payments? }
  *
  * Batches (Spike 04) use the same routes with a batch id (APB-…):
  *   GET  /api/approvals?kind=batch      list batches (filters: status, limit)
@@ -392,8 +397,9 @@ import type {
   PointsSpent,
 } from './viewTypes';
 import { withdrawApproval } from './withdraw';
-import { withdrawSpec } from './withdrawSaid';
-import { withdrawnView } from './withdrawnViews';
+import { answerWithdrawal } from './withdrawalAnswers';
+import { laterSpec, withdrawSpec } from './withdrawSaid';
+import { laterView, withdrawnView } from './withdrawnViews';
 import { withdrawView } from './withdrawOffer';
 import { InferShape, s } from './spec';
 import {
@@ -436,7 +442,14 @@ import { ACKNOWLEDGEABLE } from 'models/fixedAssets/matches';
 export interface ApprovalsRequest {
   method: string;
   id?: string;
-  action?: 'decide' | 'withdraw' | 'request' | 'post' | 'settings' | 'actions';
+  action?:
+    | 'decide'
+    | 'withdraw'
+    | 'money'
+    | 'request'
+    | 'post'
+    | 'settings'
+    | 'actions';
   query?: Record<string, string | undefined>;
   body: unknown;
   headers: IncomingMessage['headers'];
@@ -3449,6 +3462,7 @@ function approvalsRouteOf(request: ApprovalsRequest): string {
   if (
     request.action === 'decide' ||
     request.action === 'withdraw' ||
+    request.action === 'money' ||
     request.action === 'post'
   )
     return `approvals/:id/${request.action}`;
@@ -3504,6 +3518,7 @@ function withOwnName(
   if (
     request.action === 'decide' ||
     request.action === 'withdraw' ||
+    request.action === 'money' ||
     ownerAnswer
   ) {
     if (body.approverKind !== undefined && body.approverKind !== 'human') {
@@ -3618,6 +3633,9 @@ export async function handleApprovalsRequest(
 
     if (request.id && request.action === 'withdraw') {
       return await handleWithdraw(fyo, request, who);
+    }
+    if (request.id && request.action === 'money') {
+      return await handleMoneyLater(fyo, request, who);
     }
 
     if (request.id && BATCH_ID.test(request.id)) {
@@ -4943,6 +4961,37 @@ async function handleWithdraw(
   return {
     status: 200,
     payload: { success: true, replayed, withdrawn: withdrawnView(withdrawal) },
+  };
+}
+
+/** Issue 268: what a person says later of a withdrawn payment's money. */
+async function handleMoneyLater(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  who: ReaderWho
+): Promise<{ status: number; payload: unknown }> {
+  if (request.method !== 'POST')
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use POST to say whether the money was sent'
+    );
+  const { withdrawal, ...input } = parse<InferShape<typeof laterSpec.shape>>(
+    laterSpec,
+    request.body
+  );
+  const { answer, replayed } = await serialized(() =>
+    answerWithdrawal(
+      fyo,
+      withdrawal,
+      { ...input, approval: request.id! },
+      credentialOf(who),
+      undefined,
+      deviceOf(who)
+    )
+  );
+  return {
+    status: 200,
+    payload: { success: true, replayed, later: laterView(answer) },
   };
 }
 

@@ -2442,6 +2442,8 @@ export default language({
       'Vậy thì không rút lại được: tiền đã đi và sổ sách phải thể hiện khoản đó. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
     'withdraw.sentAll':
       'Vậy thì không rút lại được chứng từ nào: các chứng từ này được ghi sổ cùng nhau và tiền của một chứng từ đã đi. Hãy để ghi sổ. Nếu có gì khác sai, sau đó hãy nhờ hủy và nhập lại đúng như đã chuyển.',
+    'withdraw.sentAsMuch':
+      'Nhưng sổ sách đã có cùng số tiền như vậy: {payments}. Nếu đó là khoản tiền đã chuyển thì khoản này chưa được chuyển: hãy trả lời “{no}”.',
     'withdraw.sentStays':
       'Đã chuyển tiền, nên vẫn giữ phê duyệt và vẫn được ghi sổ: {names}.',
     'withdraw.then.sentOther':
@@ -2520,6 +2522,90 @@ export default language({
       'Chưa dừng: {names}. Vẫn có thể được ghi sổ. Đã được rút lại trên màn hình khác: {others}. Hãy xem phần còn lại rồi thử lại.',
     'withdrawn.limitsBatch':
       'Các chứng từ này sẽ không được ghi sổ theo phê duyệt này nữa. Việc này không dừng bất cứ điều gì bên ngoài Pacioli: lệnh chuyển khoản, hóa đơn điện tử hay việc giao hàng.',
+    'moneyLater.title':
+      'Tiền đã được chuyển chưa?',
+    'moneyLater.limits':
+      'Pacioli không xem được ngân hàng của bạn. Hãy đối chiếu với sao kê ngân hàng trước khi trả lời và trước khi chuyển lại bất kỳ khoản nào.',
+    'moneyLater.answer':
+      'Cho biết tiền đã được chuyển chưa',
+    'moneyLater.change':
+      'Sửa câu trả lời',
+    'moneyLater.itIs':
+      '{name} chính là khoản tiền này',
+    'moneyLater.notSent':
+      'Chưa. Đến hôm nay, sao kê ngân hàng không có khoản này, và cũng không có lệnh nào đang chờ ở ngân hàng.',
+    'moneyLater.sent':
+      'Rồi, đúng người nhận và đúng số tiền này',
+    'moneyLater.sentAccount':
+      'Rồi, đúng từ tài khoản và đúng số tiền này',
+    'moneyLater.on':
+      'Theo sao kê ngân hàng, tiền được chuyển đi vào ngày nào?',
+    'moneyLater.which':
+      'Khoản nào dưới đây là số tiền đó? Hãy chọn tất cả các khoản liên quan.',
+    'moneyLater.noneThere':
+      'Sổ sách chưa có khoản chi nào có thể là khoản đó.',
+    'moneyLater.payment':
+      '{name}, {day}: {amount} cho {to}',
+    'moneyLater.paymentNoParty':
+      '{name}, {day}: {amount}',
+    'moneyLater.notInBooks':
+      'Nếu sổ sách chưa có, đừng chọn khoản nào và lưu lại. Sau đó hãy cho agent của bạn biết sao kê ngân hàng ghi gì: số tiền, người nhận và ngày.',
+    'moneyLater.sentBack':
+      'Ngân hàng đã trả tiền lại? Khi đó sổ sách cần có cả hai: tiền đi và tiền về.',
+    'moneyLater.needMoney':
+      'Hãy chọn một câu trả lời.',
+    'moneyLater.needDay':
+      'Hãy nhập ngày ghi trên sao kê ngân hàng.',
+    'moneyLater.needDayRange':
+      'Ngày này không thể đúng: ngày đó sau hôm nay, hoặc sớm hơn ngày của khoản thanh toán quá một năm.',
+    'moneyLater.save':
+      'Lưu câu trả lời',
+    'moneyLater.toMonthEnd':
+      'Quay lại Khóa sổ cuối kỳ',
+    'moneyLater.failed':
+      'Chưa lưu được. Hãy thử lại.',
+    'moneyLater.unknown':
+      'Pacioli không trả lời, nên chưa biết đã lưu được hay chưa. Hãy tải lại trang để xem.',
+    'moneyLater.needsPasskey':
+      'Yêu cầu này được duyệt bằng passkey, nên phải dùng passkey để trả lời. Hãy mở trang này trên thiết bị có passkey của bạn.',
+    'moneyLater.next.waits':
+      '{request} đang chờ duyệt khoản này, với đúng ngày tiền được chuyển đi: hãy duyệt, sổ sách cần có khoản này. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.waitsDated':
+      '{request} đang chờ duyệt khoản này nhưng ghi ngày {dated}, còn tiền được chuyển đi ngày {on}. Hãy từ chối, rồi bảo agent của bạn hủy bỏ bản nháp và nhập lại với ngày {on}. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.waitsChanged':
+      '{request} yêu cầu duyệt nội dung khác với khoản đã chuyển. Hãy từ chối, rồi bảo agent của bạn hủy bỏ bản nháp và nhập lại đúng như đã chuyển, với ngày {on}. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.reject':
+      '{request} vẫn yêu cầu duyệt khoản thanh toán như lúc rút lại. Hãy từ chối, trừ khi khoản đó cũng cần được chuyển.',
+    'moneyLater.next.same':
+      'Hãy bảo agent của bạn gửi yêu cầu phê duyệt lại: sổ sách cần có khoản này. Đừng chuyển lại lần nữa.',
+    'moneyLater.next.sameDated':
+      'Bản nháp ghi ngày {dated}, nhưng tiền được chuyển đi ngày {on}. Hãy bảo agent của bạn hủy bỏ bản nháp, nhập lại với ngày {on} và yêu cầu phê duyệt: sổ sách cần có khoản này. Đừng chuyển lại lần nữa.',
+    'moneyLater.next.changed':
+      'Bản nháp đã thay đổi kể từ đó. Hãy bảo agent của bạn hủy bỏ bản nháp và nhập lại đúng như khoản đã chuyển, với ngày {on}. Đừng chuyển lại lần nữa.',
+    'moneyLater.next.gone':
+      'Bản nháp đã bị hủy bỏ. Hãy bảo agent của bạn nhập lại khoản thanh toán đúng như đã chuyển, với ngày {on}. Đừng chuyển lại lần nữa.',
+    'moneyLater.next.enter':
+      'Hãy bảo agent của bạn nhập khoản này đúng như đã chuyển, với ngày {on}. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.inBooks':
+      'Sổ sách đã có khoản này: {payments}.',
+    'moneyLater.next.wrongDay':
+      'Tiền được chuyển đi ngày {on}, nhưng sổ sách ghi vào ngày khác: {payments}. Hãy bảo agent của bạn hủy khoản đó và nhập lại với ngày {on}. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.already':
+      'Sổ sách đã có khoản này: {payments}. {request} sẽ ghi khoản này thêm một lần nữa: hãy từ chối.',
+    'moneyLater.next.spare':
+      'Bản nháp {name} sẽ ghi khoản này thêm một lần nữa: hãy bảo agent của bạn hủy bỏ bản nháp đó.',
+    'moneyLater.next.otherDay':
+      'Tiền được chuyển đi ngày {on}, và sổ sách đã có cùng số tiền như vậy: {payments}. Hãy đối chiếu với sao kê ngân hàng.',
+    'moneyLater.next.otherDayYes':
+      'Nếu đó chính là khoản tiền này, hãy xác nhận bằng nút bên dưới. Nếu ngày trong sổ sách sai, hãy bảo agent của bạn hủy khoản đó và nhập lại với ngày {on}.',
+    'moneyLater.next.otherDayYesSame':
+      'Nếu đó chính là khoản tiền này, hãy xác nhận bằng nút bên dưới.',
+    'moneyLater.next.otherDayNo':
+      'Nếu đó là một khoản khác, đừng bấm nút đó. Khi đó sổ sách cũng cần có khoản này:',
+    'moneyLater.next.posted':
+      '{name} đã được ghi sổ nhưng không giống khoản đã chuyển. Hãy bảo agent của bạn đối chiếu với sao kê ngân hàng và sửa lại. Đừng chuyển tiền lại lần nữa.',
+    'moneyLater.next.twice':
+      'Khoản này đã được ghi sổ. Chưa biết tiền được chuyển một lần hay hai lần: hãy đối chiếu với sao kê ngân hàng.',
     'withdrawn.title':
       'Đã rút lại phê duyệt',
     'withdrawn.titleOwner':
@@ -2548,8 +2634,36 @@ export default language({
       'Khi rút lại phê duyệt, chưa ai biết khoản tiền này đã được chuyển hay chưa. Hãy tìm hiểu trước khi phê duyệt hoặc chuyển tiền.',
     'withdrawn.moneySentOther':
       'Tiền đã được chuyển, nhưng khác số tiền hoặc khác người nhận. Hãy đối chiếu với sao kê ngân hàng trước khi phê duyệt, và đừng chuyển lại lần nữa.',
+    'withdrawn.moneySent':
+      'Tiền đã được chuyển ngày {on}, đúng người nhận và đúng số tiền này. Hãy phê duyệt để ghi vào sổ, và đừng chuyển lại lần nữa.',
+    'withdrawn.moneySentDated':
+      'Tiền đã được chuyển ngày {on}, đúng người nhận và đúng số tiền này, nhưng yêu cầu này ghi ngày {dated}. Hãy từ chối và bảo agent của bạn nhập lại với ngày tiền được chuyển đi. Đừng chuyển lại lần nữa.',
+    'withdrawn.moneySentAs':
+      'Tiền của khoản đã rút lại phê duyệt đã được chuyển ngày {on}. Hãy tìm hiểu xem đây có phải là cùng một khoản không trước khi phê duyệt, và đừng chuyển lại lần nữa.',
+    'withdrawn.moneySentInBooks':
+      'Tiền của khoản đã rút lại phê duyệt đã được chuyển ngày {on}, và sổ sách đã có khoản đó: {payments}. Chỉ phê duyệt nếu đây là một khoản khác.',
+    'withdrawn.moneySentMaybe':
+      'Tiền của khoản đã rút lại phê duyệt đã được chuyển ngày {on}, và sổ sách đã có cùng số tiền như vậy: {payments}. Hãy tìm hiểu xem đó có phải là khoản tiền này không trước khi phê duyệt, nếu không có thể bị ghi hai lần. Đừng chuyển lại lần nữa.',
+    'withdrawn.moneySentMaybeDated':
+      'Tiền đã được chuyển ngày {on}, nhưng yêu cầu này ghi ngày {dated}, và sổ sách đã có cùng số tiền như vậy: {payments}. Hãy từ chối yêu cầu này. Nếu đó không phải là khoản tiền này, hãy bảo agent của bạn nhập lại khoản này với ngày tiền được chuyển đi. Đừng chuyển lại lần nữa.',
+    'withdrawn.moneyNotSent':
+      '{who} cho biết vào {at} rằng tiền chưa được chuyển.',
+    'withdrawn.above.title':
+      'Tiền đã được chuyển: hãy đọc trước khi quyết định',
+    'withdrawn.above.inBooks':
+      'Sổ sách đã có khoản tiền đó: {payments}. Chỉ phê duyệt nếu đây là một khoản khác.',
+    'withdrawn.above.maybe':
+      'Tiền được chuyển đi ngày {on}, và sổ sách đã có cùng số tiền như vậy: {payments}. Hãy tìm hiểu xem đó có phải là khoản tiền này không trước khi phê duyệt.',
+    'withdrawn.above.dated':
+      'Tiền được chuyển đi ngày {on}, nhưng yêu cầu này ghi ngày {dated}. Hãy từ chối và bảo agent của bạn gửi yêu cầu khác với ngày ghi trên sao kê ngân hàng.',
     'withdrawn.otherMoney':
       'Đã chuyển số tiền khác hoặc cho người nhận khác: {names}. Hãy cho agent của bạn biết sao kê ngân hàng ghi gì: số tiền, người nhận và ngày. Sổ sách cần có khoản đó. Chuyển nhầm người? Hãy liên hệ ngân hàng ngay.',
+    'withdrawn.laterNotSent':
+      '{who}, {at}: tiền của {name} chưa được chuyển.',
+    'withdrawn.laterSent':
+      '{who}, {at}: tiền của {name} đã được chuyển ngày {on}, đúng người nhận và đúng số tiền này.',
+    'withdrawn.laterSentOther':
+      '{who}, {at}: thay cho {name}, đã chuyển số tiền khác hoặc cho người nhận khác. Trong sổ sách: {payments}.',
     'withdrawn.askedAgain':
       'Đã yêu cầu duyệt lại trong',
     'withdrawn.onlyThey':
@@ -10049,6 +10163,74 @@ export default language({
     'close.equityOut': 'Vốn bị tính ngoài vốn chủ sở hữu vào cuối kỳ: {count}',
     'close.equityOutLink': 'Xem trên Bảng cân đối kế toán',
     'lateBills.title': 'Số hóa đơn có một phần nằm sai năm trong chi phí: {count}. Bạn vẫn làm tiếp được, nhưng hãy sửa trước khi nộp tờ khai của một trong hai năm.',
+    'close.withdrawn.titleOpen':
+      'Khoản thanh toán đã rút lại phê duyệt mà chưa rõ tiền đã chuyển hay chưa: {count}. Bạn vẫn làm tiếp được.',
+    'close.withdrawn.title':
+      'Phê duyệt đã rút lại trong kỳ này: {count}. Bạn vẫn làm tiếp được.',
+    'close.withdrawn.others':
+      'Xem các lần rút lại khác ({count})',
+    'close.withdrawn.show':
+      'Xem ({count})',
+    'close.withdrawn.cut':
+      'Và {count} mục nữa.',
+    'close.withdrawn.row':
+      '{name}, {date}: {who} đã rút lại phê duyệt lúc {at}.',
+    'close.withdrawn.rowCancel':
+      '{name}, {date}: {who} đã rút lại phê duyệt hủy chứng từ này lúc {at}.',
+    'close.withdrawn.answer':
+      '{who} hoặc chủ sở hữu có thể trả lời tại {approval}.',
+    'close.withdrawn.answerOwner':
+      'Chủ sở hữu có thể trả lời tại {approval}.',
+    'close.withdrawn.noAnswer':
+      'Một bản sao lưu đã được khôi phục sau đó, nên không thể trả lời trong Pacioli.',
+    'close.withdrawn.moved':
+      'Nếu khoản này thuộc kỳ {period}, chi phí, doanh thu hoặc thuế của kỳ đó chưa đủ khi thiếu nó.',
+    'close.withdrawn.instead':
+      'Được nhập sau đó và có thể thay cho chứng từ này: {names}.',
+    'close.withdrawn.money.unknown':
+      'Chưa ai biết tiền đã được chuyển hay chưa. Hãy đối chiếu với sao kê ngân hàng trước và đừng chuyển lại trước khi làm việc đó.',
+    'close.withdrawn.money.unknownPosted':
+      'Chưa biết tiền được chuyển một lần hay hai lần: hãy đối chiếu với sao kê ngân hàng.',
+    'close.withdrawn.money.sentOther':
+      'Đã chuyển số tiền khác, cho người nhận khác hoặc từ tài khoản khác. Hãy cho agent của bạn biết sao kê ngân hàng ghi gì để ghi vào sổ sách, rồi chọn khoản đó.',
+    'close.withdrawn.money.sent':
+      'Tiền đã được chuyển ngày {on}, nhưng sổ sách chưa có khoản này. Đừng chuyển lại lần nữa.',
+    'close.withdrawn.money.sentOtherDay':
+      'Tiền đã được chuyển ngày {on}, và sổ sách đã có cùng số tiền như vậy: {payments}. Hãy cho biết đó có phải là khoản tiền này không. Nếu không, sổ sách vẫn cần có khoản này. Đừng chuyển lại lần nữa.',
+    'close.withdrawn.money.wrongDay':
+      'Tiền đã được chuyển ngày {on}, nhưng sổ sách ghi vào ngày khác: {payments}. Hãy bảo agent của bạn hủy khoản đó và nhập lại với ngày {on}. Đừng chuyển lại lần nữa.',
+    'close.withdrawn.state.waits':
+      'Đã yêu cầu lại là {request}: đang chờ quyết định.',
+    'close.withdrawn.state.blocked':
+      'Đã yêu cầu lại là {request}, nhưng yêu cầu đó không thể được duyệt hoặc ghi sổ như hiện tại.',
+    'close.withdrawn.state.approvedAgain':
+      '{by} đã duyệt lại ({request}), chưa ghi sổ.',
+    'close.withdrawn.state.posted':
+      'Đã được ghi sổ sau đó.',
+    'close.withdrawn.state.confirmed':
+      'Đã được xác nhận sau đó.',
+    'close.withdrawn.state.cancelled':
+      'Đã bị hủy sau đó.',
+    'close.withdrawn.state.rejected':
+      '{by} đã từ chối ({request}).',
+    'close.withdrawn.state.draft':
+      'Vẫn là bản nháp: chưa ai yêu cầu lại.',
+    'close.withdrawn.state.gone':
+      'Bản nháp không còn nữa.',
+    'close.withdrawn.state.otherDocument':
+      'Một bản sao lưu đã được khôi phục sau đó, và số này nay thuộc về chứng từ khác.',
+    'close.withdrawn.state.stands':
+      'Chứng từ này vẫn còn trong sổ sách.',
+    'close.withdrawn.changed.date':
+      'Ngày trước đây là {was}, nay là {is}.',
+    'close.withdrawn.changed.amount':
+      'Số tiền trước đây là {was}, nay là {is}.',
+    'close.withdrawn.changed.party':
+      'Khách hàng hoặc nhà cung cấp: trước đây {was}, nay {is}.',
+    'close.withdrawn.changed.account':
+      'Tài khoản: trước đây {was}, nay {is}.',
+    'close.withdrawn.changed.more':
+      'Chứng từ còn thay đổi ở những điểm khác: hãy so với yêu cầu đã rút lại.',
     'close.waiting.title':
       'Số chứng từ trả lại hàng mua mà hàng chưa được xuất trả trên sổ: {count}. Bạn vẫn làm tiếp được.',
     'close.waiting.note':

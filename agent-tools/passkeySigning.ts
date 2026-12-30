@@ -1,7 +1,7 @@
 /**
  * Issue 360: a statement that one of the person's passkeys signs, and what is
  * done with it: an approval (passkeyDecisions.ts), its withdrawal
- * (passkeyWithdrawals.ts), a change of a setting or of the rules
+ * and what is said of its money later (passkeyWithdrawals.ts), a change of a setting or of the rules
  * (passkeyChanges.ts).
  *
  * What the device signs is built here on the server and kept until the answer
@@ -34,6 +34,7 @@ import {
 import type {
   ChangeStatement,
   DecisionStatement,
+  MoneyLaterStatement,
   WithdrawalStatement,
 } from './passkeyStatements';
 import { canonical } from './store';
@@ -45,7 +46,11 @@ interface Asked<S> {
 }
 
 export function signing<
-  S extends DecisionStatement | ChangeStatement | WithdrawalStatement
+  S extends
+    | DecisionStatement
+    | ChangeStatement
+    | WithdrawalStatement
+    | MoneyLaterStatement
 >(subjectOf: (statement: S) => string) {
   const open = new WeakMap<Fyo, Map<string, Asked<S>>>();
   const askedOn = (fyo: Fyo) => {

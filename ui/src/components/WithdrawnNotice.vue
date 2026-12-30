@@ -10,7 +10,7 @@ import type {
   WithdrawStateView,
 } from '../../../agent-tools/viewTypes';
 import { computed } from 'vue';
-import { when } from '../lib/format';
+import { day, when } from '../lib/format';
 import { t } from '../lib/session';
 import { decidersWords, forAction } from '../lib/withdraw';
 import Notice from './ui/Notice.vue';
@@ -39,7 +39,31 @@ const names = (all: { name: string }[]) => {
     : said.join(', ');
 };
 const of = (w: WithdrawnView, money: Doc['money']) =>
-  w.documents.filter((d) => d.money === money);
+  // A later answer stands instead, and is said by itself.
+  w.documents.filter((d) => d.money === money && !d.later);
+const isOpen = (d: Doc) =>
+  d.later?.said === 'sentOther' && !d.later.payments?.length;
+const laterOf = (w: WithdrawnView) =>
+  w.documents.flatMap((d) =>
+    d.later && !isOpen(d)
+      ? [
+          t(
+            d.later.said === 'sent'
+              ? 'withdrawn.laterSent'
+              : d.later.said === 'notSent'
+              ? 'withdrawn.laterNotSent'
+              : 'withdrawn.laterSentOther',
+            {
+              name: d.name,
+              who: d.later.by,
+              at: d.later.at ? when(d.later.at) : '',
+              on: d.later.on ? day(d.later.on) : '',
+              payments: (d.later.payments ?? []).map((p) => p.name).join(', '),
+            }
+          ),
+        ]
+      : []
+  );
 const next = (w: WithdrawnView) =>
   w.documents.some((d) => d.then === 'wait')
     ? props.till
@@ -100,11 +124,26 @@ const next = (w: WithdrawnView) =>
         {{ t('withdrawn.checkMoney', { names: names(of(w, 'unknown')) }) }}
       </p>
       <p
-        v-if="of(w, 'sentOther').length"
+        v-if="[...of(w, 'sentOther'), ...w.documents.filter(isOpen)].length"
         class="font-semibold wrap-anywhere"
         data-test="withdrawn-other-money"
       >
-        {{ t('withdrawn.otherMoney', { names: names(of(w, 'sentOther')) }) }}
+        {{
+          t('withdrawn.otherMoney', {
+            names: names([
+              ...of(w, 'sentOther'),
+              ...w.documents.filter(isOpen),
+            ]),
+          })
+        }}
+      </p>
+      <p
+        v-for="said in laterOf(w)"
+        :key="said"
+        class="wrap-anywhere"
+        data-test="withdrawn-later"
+      >
+        {{ said }}
       </p>
       <p v-if="w.newRequest" data-test="withdrawn-new">
         {{ t('withdrawn.askedAgain') }}

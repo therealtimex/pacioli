@@ -39,6 +39,7 @@ import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import BacksWithoutNoteNotice from '../components/BacksWithoutNoteNotice.vue';
 import MatchedGoodsNotice from '../components/MatchedGoodsNotice.vue';
 import WaitingNotesNotice from '../components/WaitingNotesNotice.vue';
+import WithdrawnAtCloseNotice from '../components/WithdrawnAtCloseNotice.vue';
 import RaisedByReturnNotice from '../components/RaisedByReturnNotice.vue';
 import ChangedInvoicesNotice from '../components/ChangedInvoicesNotice.vue';
 import WrongAmountsNotice from '../components/WrongAmountsNotice.vue';
@@ -652,6 +653,12 @@ const owner = computed(hasOwnerMenu);
                     })
                   "
               /></Notice>
+              <!-- Issue 268: beside "ready", as open money doesn't change it. -->
+              <WithdrawnAtCloseNotice
+                v-if="check.data.value.withdrawnApprovals"
+                :list="check.data.value.withdrawnApprovals"
+                :currency="check.data.value.currency"
+              />
               <!-- Issue 349: last year's result, first: it can be the reason. -->
               <YearStartNotice
                 :check="check.data.value"

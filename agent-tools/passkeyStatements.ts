@@ -99,6 +99,19 @@ export type WithdrawalStatement = Common & {
   approverDevice?: string;
 };
 
+/** Issue 268: what is said later of the money of a withdrawn payment. */
+export type MoneyLaterStatement = Common & {
+  v: 'passkey-withdrawal-money-1';
+  approval: string;
+  decision: 'money';
+  withdrawal: string;
+  document: { schemaName: string; name: string };
+  money: 'notSent' | 'sent' | 'sentOther';
+  on?: string;
+  payments?: { schemaName: string; name: string }[];
+  approverDevice?: string;
+};
+
 /**
  * What changes who can sign is a link of one chain: `follows` is the SHA-256
  * (hex) of the statement of the link before it. So the order is signed too,

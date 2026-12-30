@@ -808,12 +808,18 @@ async function alike(
   return out;
 }
 
-/** Issue 268: what was withdrawn and didn't post since, with its content. */
-const withdrawnDrafts = (
-  fyo: Fyo
-): Promise<{ r: Decision; of: Document; gone: boolean }[]> =>
+interface WithdrawnDraft {
+  r: Decision;
+  of: Document;
+  gone: boolean;
+  /** It posted since, and is cancelled now. */
+  isCancelled: boolean;
+}
+
+/** Issue 268: what was withdrawn and isn't posted now, with its content. */
+const withdrawnDrafts = (fyo: Fyo): Promise<WithdrawnDraft[]> =>
   keptInRequest(fyo, 'withdrawnDrafts', async () => {
-    const out: { r: Decision; of: Document; gone: boolean }[] = [];
+    const out: WithdrawnDraft[] = [];
     for (const w of await withdrawalsIn(fyo)) {
       if (w.action === 'cancel') continue;
       const batch = w.isBatch ? await getBatch(fyo, w.approval) : null;
@@ -825,7 +831,8 @@ const withdrawnDrafts = (
         if (!w.documents.some((d) => keyOf(d) === keyOf(c))) continue;
         const { schemaName, name, contentHash, snapshot } = c;
         const posting = c.posting ?? null;
-        if (await isDone(fyo, { schemaName, name })) continue;
+        const now = await stateOf(fyo, { schemaName, name });
+        if (now === 'done') continue;
         out.push({
           r: withdrawnDecision(w, {
             ...{ contentHash, snapshot, posting },
@@ -833,26 +840,30 @@ const withdrawnDrafts = (
           }),
           of: { schemaName, name },
           gone: (await goneOf(fyo, schemaName, [name])).has(name),
+          isCancelled: now === 'cancelled',
         });
       }
     }
     return out;
   });
 
-/** Whether a draft was posted, or an order confirmed. */
-async function isDone(
+/** Whether a draft was posted, or an order confirmed; and cancelled after. */
+async function stateOf(
   fyo: Fyo,
   { schemaName, name }: Document
-): Promise<boolean> {
+): Promise<'open' | 'done' | 'cancelled'> {
   const isOrder = schemaName === 'PurchaseOrder';
   const [row] = (await fyo.db.getAllRaw(schemaName, {
-    fields: [isOrder ? 'status' : 'submitted'],
+    fields: isOrder ? ['status'] : ['submitted', 'cancelled'],
     filters: { name },
-  })) as { status?: string; submitted?: unknown }[];
-  if (!row) return false;
-  return isOrder
-    ? row.status !== 'draft' && row.status !== 'cancelled'
-    : Number(row.submitted ?? 0) === 1;
+  })) as { status?: string; submitted?: unknown; cancelled?: unknown }[];
+  if (!row) return 'open';
+  if (isOrder)
+    return row.status !== 'draft' && row.status !== 'cancelled'
+      ? 'done'
+      : 'open';
+  if (Number(row.cancelled ?? 0)) return 'cancelled';
+  return Number(row.submitted ?? 0) ? 'done' : 'open';
 }
 
 /**
@@ -866,7 +877,8 @@ async function withdrawnAlike(
   drafts: (Decision & Document)[]
 ): Promise<Map<string, Decision[]>> {
   const out = new Map<string, Decision[]>();
-  const all = await withdrawnDrafts(fyo);
+  // Once it has posted, its withdrawal binds nobody any more.
+  const all = (await withdrawnDrafts(fyo)).filter((x) => !x.isCancelled);
   if (!all.length) return out;
   for (const d of drafts) {
     if (d.action === 'cancel') continue;
@@ -883,6 +895,14 @@ async function withdrawnAlike(
 }
 
 const NEARBY_DAYS = 30;
+interface Nearby {
+  w: Withdrawal;
+  of: Document;
+  party: string;
+  isAlike: boolean;
+  /** Posted and cancelled since: only what is open of its money matters. */
+  isCancelled: boolean;
+}
 /**
  * Issue 268: for the approver of `drafts`, what was withdrawn for the same
  * customer or supplier in the last days and hasn't posted since. Those like one
@@ -892,7 +912,7 @@ const NEARBY_DAYS = 30;
 export async function withdrawnNearby(
   fyo: Fyo,
   drafts: (Decision & Document)[]
-): Promise<{ w: Withdrawal; of: Document; party: string; isAlike: boolean }[]> {
+): Promise<Nearby[]> {
   const like = new Set(
     [...(await withdrawnAlike(fyo, drafts)).values()].flatMap((all) =>
       all.map((r) => `${r.id} ${r.as ?? ''}`)
@@ -903,13 +923,14 @@ export async function withdrawnNearby(
     partiesOf(documentContentOf(d.snapshot) ?? {});
   const parties = new Set(drafts.flatMap(partiesIn));
   const from = Date.now() - NEARBY_DAYS * DAY;
-  return (await withdrawnDrafts(fyo)).flatMap(({ r, of }) => {
+  return (await withdrawnDrafts(fyo)).flatMap(({ r, of, isCancelled }) => {
     const w = r.withdrawal!;
     const isAlike = like.has(`${r.id} ${r.as ?? ''}`);
     const party = partiesIn(r).find((p) => parties.has(p)) ?? '';
     if (names.has(keyOf(of)) || (!isAlike && !party)) return [];
-    if (!isAlike && timeOf(r) < from) return [];
-    return [{ w, of, party, isAlike }];
+    // Its money may be missing still, however long ago that was.
+    if (!isAlike && !isCancelled && timeOf(r) < from) return [];
+    return [{ w, of, party, isAlike, isCancelled }];
   });
 }
 

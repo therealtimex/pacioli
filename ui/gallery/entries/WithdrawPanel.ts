@@ -140,6 +140,25 @@ export default defineEntry({
       render: panel(ONE, [OPEN, answer('sent')]),
     },
     {
+      id: 'sent-as-much',
+      kind: 'other',
+      label: 'Its money was sent, but the books may have it already',
+      render: panel(
+        {
+          ...ONE,
+          documents: [
+            {
+              ...ONE.documents[0],
+              asMuch: [
+                { schemaName: 'Payment', name: 'PAY-1409', date: '2026-06-04' },
+              ],
+            },
+          ],
+        },
+        [OPEN, answer('sent')]
+      ),
+    },
+    {
       id: 'sent-other',
       kind: 'other',
       label: 'Another amount was sent: it has to change',

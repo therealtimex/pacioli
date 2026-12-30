@@ -168,9 +168,10 @@ import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import AfterWithdrawal from '../components/AfterWithdrawal.vue';
+import MoneyLater from '../components/MoneyLater.vue';
 import WithdrawPanel from '../components/WithdrawPanel.vue';
 import WithdrawnNotice from '../components/WithdrawnNotice.vue';
-import { withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
+import { moneyAbove, withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import { quickApproveFor } from '../lib/review';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
@@ -344,6 +345,10 @@ const blockers = computed(() =>
         ...withdrawnBlockers(batch.value, isOwnerSignIn(), deciderName()),
       ]
     : []
+);
+/** Issue 268: above the decision, that its money was sent already. */
+const sentAbove = computed(() =>
+  moneyAbove(batch.value?.afterWithdrawal, t, true)
 );
 /** r29: replaced by a newer request; it can no longer be decided. */
 const superseded = computed(
@@ -1049,6 +1054,13 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
           :till="!!tillSectionOf(batch.summary)"
           :states="batch.withdrawStates"
           batch
+        />
+        <MoneyLater
+          v-if="batch.moneyLater"
+          :id="props.id"
+          :asked="batch.moneyLater"
+          :currency="companyCurrency"
+          :reread="rereadNow"
         />
         <AfterWithdrawal
           v-if="batch.afterWithdrawal || batch.withdrawnNearby"
@@ -2741,6 +2753,13 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
                 :documents="batch.heldTaxNotesIn"
               />
             </template>
+            <!-- Issue 268: it was sent already, and what that asks for here. -->
+            <NoticeAbove
+              v-if="!batch.decision && !reader && !superseded && sentAbove"
+              :title="t('withdrawn.above.title')"
+              :text="sentAbove"
+              target="after-withdrawal-heading"
+            />
             <!-- Issue 293: bills the batch pays in cash. -->
             <CashCostNotice
               v-if="

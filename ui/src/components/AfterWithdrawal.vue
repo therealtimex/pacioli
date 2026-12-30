@@ -10,9 +10,9 @@ import type {
   WithdrawnNearbyView,
 } from '../../../agent-tools/viewTypes';
 import { documentTypeName } from '../lib/docTypes';
-import { when } from '../lib/format';
+import { day, when } from '../lib/format';
 import { t } from '../lib/session';
-import { decidersWords } from '../lib/withdraw';
+import { decidersWords, withDays } from '../lib/withdraw';
 import Notice from './ui/Notice.vue';
 
 defineProps<{
@@ -23,15 +23,41 @@ defineProps<{
   /** Of a batch: then it says of which document. */
   batch?: boolean;
 }>();
-const MONEY = {
-  unknown: 'withdrawn.moneyUnknown',
-  sentOther: 'withdrawn.moneySentOther',
-};
-const moneyOf = (w: AfterWithdrawalView) =>
-  (['sentOther', 'unknown'] as const).flatMap((said) => {
-    const names = w.money?.filter((m) => m.said === said).map((m) => m.name);
-    return names?.length ? [{ said, names: names.join(', ') }] : [];
-  });
+type Said = Omit<NonNullable<AfterWithdrawalView['money']>[number], 'name'>;
+/** `isOther`: of another draft; whether this is the same payment isn't known. */
+function wordsOf(m: Said, isOther: boolean): string {
+  if (m.said === 'unknown') return t('withdrawn.moneyUnknown');
+  if (m.said === 'sentOther') return t('withdrawn.moneySentOther');
+  const on = m.on ? day(m.on) : '';
+  if (m.inBooks)
+    return t('withdrawn.moneySentInBooks', {
+      on,
+      payments: m.inBooks.join(', '),
+    });
+  if (m.otherDay) {
+    const payments = withDays(m.otherDay);
+    return m.dated && !isOther && !m.changed
+      ? t('withdrawn.moneySentMaybeDated', {
+          ...{ on, payments, dated: day(m.dated) },
+        })
+      : t('withdrawn.moneySentMaybe', { on, payments });
+  }
+  if (isOther || m.changed) return t('withdrawn.moneySentAs', { on });
+  return m.dated
+    ? t('withdrawn.moneySentDated', { on, dated: day(m.dated) })
+    : t('withdrawn.moneySent', { on });
+}
+/** Each sentence once, with the documents that it is about. */
+function moneyOf(w: AfterWithdrawalView) {
+  const out: { words: string; earlier?: string; names: string[] }[] = [];
+  for (const { name, earlier, ...m } of w.money ?? []) {
+    const words = wordsOf(m, !!w.as);
+    const its = out.find((x) => x.words === words && x.earlier === earlier);
+    if (its) its.names.push(name);
+    else out.push({ words, earlier, names: [name] });
+  }
+  return out;
+}
 </script>
 
 <template>
@@ -39,13 +65,16 @@ const moneyOf = (w: AfterWithdrawalView) =>
     v-for="w in after"
     :key="`${w.approval} ${w.as ?? ''}`"
     level="attention"
-    :title="
-      w.as
-        ? t('withdrawn.afterTitleAs', { name: w.as })
-        : t('withdrawn.afterTitle')
-    "
     data-test="after-withdrawal"
   >
+    <!-- It takes the focus from the reminder above the decision. -->
+    <template #title
+      ><span tabindex="-1" data-test="after-withdrawal-heading">{{
+        w.as
+          ? t('withdrawn.afterTitleAs', { name: w.as })
+          : t('withdrawn.afterTitle')
+      }}</span></template
+    >
     <div class="space-y-1">
       <p class="whitespace-pre-wrap break-words">
         {{
@@ -63,11 +92,29 @@ const moneyOf = (w: AfterWithdrawalView) =>
       </p>
       <p
         v-for="m in moneyOf(w)"
-        :key="m.said"
+        :key="`${m.earlier ?? ''} ${m.words}`"
         class="font-semibold wrap-anywhere"
         data-test="after-withdrawal-money"
       >
-        <template v-if="batch">{{ m.names }}: </template>{{ t(MONEY[m.said]) }}
+        <template v-if="m.earlier"
+          ><router-link
+            :to="{ name: 'detail', params: { id: m.earlier } }"
+            class="link"
+            >{{ m.earlier }}</router-link
+          >: </template
+        ><template v-if="batch">{{ m.names.join(', ') }}: </template
+        >{{ m.words }}
+      </p>
+      <p
+        v-for="n in w.notSent"
+        :key="n.name"
+        class="wrap-anywhere"
+        data-test="after-withdrawal-not-sent"
+      >
+        <template v-if="batch">{{ n.name }}: </template
+        >{{
+          t('withdrawn.moneyNotSent', { who: n.by, at: n.at ? when(n.at) : '' })
+        }}
       </p>
       <p class="font-semibold" data-test="after-withdrawal-who">
         {{ t('withdrawn.onlyThey', { who: decidersWords(w.mayDecide, t) }) }}
@@ -111,7 +158,7 @@ const moneyOf = (w: AfterWithdrawalView) =>
           v-if="d.money"
           class="block font-semibold"
           data-test="withdrawn-nearby-money"
-          >{{ t(MONEY[d.money]) }}</span
+          >{{ wordsOf({ ...d, said: d.money }, true) }}</span
         >
       </li>
     </ul>

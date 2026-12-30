@@ -16,7 +16,14 @@ const options = {
 async function respond(
   ctx: RouteContext,
   id?: string,
-  action?: 'decide' | 'withdraw' | 'request' | 'post' | 'settings' | 'actions'
+  action?:
+    | 'decide'
+    | 'withdraw'
+    | 'money'
+    | 'request'
+    | 'post'
+    | 'settings'
+    | 'actions'
 ) {
   const out = await handleApprovalsRequest(
     {
@@ -119,6 +126,10 @@ export function register(router: Router) {
   // Issue 268: a person takes an approval back, as long as nothing posted.
   router.post('/api/approvals/:id/withdraw', (ctx) =>
     respond(ctx, ctx.params.id, 'withdraw')
+  );
+  // And says later whether the money of a withdrawn payment was sent.
+  router.post('/api/approvals/:id/money', (ctx) =>
+    respond(ctx, ctx.params.id, 'money')
   );
   router.post('/api/approvals/:id/post', (ctx) =>
     respond(ctx, ctx.params.id, 'post')

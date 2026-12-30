@@ -68,6 +68,7 @@ import {
   withdrawalsIn,
 } from './withdrawals';
 import { decidedAfter } from './withdrawnLock';
+import { postedAsMuch } from './withdrawnMoney';
 import { noteWithdrawal } from './withdrawnNote';
 
 interface Named {
@@ -586,14 +587,26 @@ async function chosen(
     );
   // What was sent stays approved, so that the books get it. Of a batch that
   // posts together, nothing can be left behind then.
-  if (sent.length && (together || !out.length))
+  if (sent.length && (together || !out.length)) {
+    // Entered twice: what was sent can be the other one.
+    const asMuch = [];
+    for (const d of sent) asMuch.push(...(await postedAsMuch(fyo, d)));
+    const others = asMuch.map((p) => `${p.name} (${p.date})`).join(', ');
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
       `The money of ${names(
         sent
-      )} was sent as approved, so it belongs in the books: let it post, and cancel it there if it was wrong. Nothing was withdrawn.`,
-      { field: 'money', reason: 'MONEY_SENT', approvalId: id }
+      )} was sent as approved, so it belongs in the books: let it post, and cancel it there if it was wrong.${
+        others
+          ? ` But the books already have as much: ${others}. If that is the money that was sent, this one wasn't: say "not sent".`
+          : ''
+      } Nothing was withdrawn.`,
+      {
+        ...{ field: 'money', reason: 'MONEY_SENT', approvalId: id },
+        ...(asMuch.length ? { asMuch } : {}),
+      }
     );
+  }
   return out;
 }
 

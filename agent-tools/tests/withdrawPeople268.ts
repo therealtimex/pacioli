@@ -50,6 +50,11 @@ function page(c: Company, token: string, approverId?: string) {
         approverId: approverId ?? 'human-1',
         ...more,
       }),
+    money: (id: string, more: Any) =>
+      call('POST', id, 'money', {
+        ...{ approverKind: 'human', approverId: approverId ?? 'human-1' },
+        ...more,
+      }),
   };
 }
 export async function people(c: Company) {

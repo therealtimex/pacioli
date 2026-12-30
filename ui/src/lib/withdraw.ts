@@ -3,11 +3,15 @@
  * it, apart from the page (WithdrawPanel.vue). The server judges it again.
  */
 import type {
+  AfterWithdrawalView,
   ApprovalView,
+  LaterMoneyView,
+  MoneyLaterOfferView,
   WithdrawnView,
   WithdrawOfferView,
   WithdrawStateView,
 } from '../../../agent-tools/viewTypes';
+import { day } from './format';
 export type { WithdrawnView };
 
 type Doc = WithdrawOfferView['documents'][number];
@@ -163,3 +167,94 @@ export const withdrawnAs = (r: {
   lapsed?: { code: string | null } | null;
 }): 'own' | 'owner' | undefined =>
   r.lapsed?.code === 'WITHDRAWN' ? r.withdrawn?.[0]?.scope : undefined;
+
+/** What is said of the money later (withdrawalAnswers.ts); No first. */
+export type LaterMoney = LaterMoneyView['said'];
+export const LATER: readonly LaterMoney[] = ['notSent', 'sent', 'sentOther'];
+export interface LaterSaid {
+  withdrawal: string;
+  document: { schemaName: string; name: string };
+  money: LaterMoney;
+  on?: string;
+  payments?: { schemaName: string; name: string }[];
+}
+
+type Dated = NonNullable<MoneyLaterOfferView['otherDay']>;
+/** Posted payments, each with its day in the books. */
+export const withDays = (its: Dated = []): string =>
+  its.map((p) => `${p.name} (${day(p.date)})`).join(', ');
+
+/** What is to do now, by what was said, the books, and how the draft stands. */
+export function laterNext(
+  d: Pick<
+    MoneyLaterOfferView,
+    | ('said' | 'on' | 'draft' | 'request' | 'dated')
+    | ('inBooks' | 'otherDay' | 'wrongDay')
+  >
+): string[] {
+  const next = (...keys: string[]) => keys.map((k) => `moneyLater.next.${k}`);
+  if (d.said === 'sentOther') return d.request ? next('reject') : [];
+  if (d.said === 'unknown') return d.draft === 'posted' ? next('twice') : [];
+  if (d.said !== 'sent') return [];
+  const isDraft = d.draft === 'same' || d.draft === 'changed';
+  if (d.inBooks) {
+    const books = d.wrongDay ? ['wrongDay'] : d.request ? [] : ['inBooks'];
+    return next(
+      ...books,
+      ...(d.request ? ['already'] : isDraft ? ['spare'] : [])
+    );
+  }
+  // No tool changes a payment: with another day it is entered again.
+  const enter = d.request
+    ? d.draft === 'changed'
+      ? 'waitsChanged'
+      : d.dated
+      ? 'waitsDated'
+      : 'waits'
+    : d.draft === 'same' && d.dated
+    ? 'sameDated'
+    : d.draft === 'cancelled'
+    ? 'enter'
+    : d.draft;
+  // The books have as much already: only the person knows if it's it.
+  return d.otherDay
+    ? next(
+        'otherDay',
+        d.otherDay.some((p) => p.date !== d.on)
+          ? 'otherDayYes'
+          : 'otherDayYesSame',
+        'otherDayNo',
+        d.draft === 'posted' ? 'enter' : enter
+      )
+    : next(enter);
+}
+
+/** What stands directly above the decision, of money that was sent already. */
+export function moneyAbove(
+  after: AfterWithdrawalView[] | undefined,
+  t: (key: string, values?: Record<string, string>) => string,
+  isBatch = false
+): string {
+  const out = new Set<string>();
+  const all = (after ?? []).flatMap((w) =>
+    (w.money ?? []).map((m) => ({ ...m, isOther: !!w.as }))
+  );
+  for (const { name, isOther, ...m } of all) {
+    // With the wrong day it is rejected, whatever the books have.
+    const kind = m.inBooks
+      ? 'inBooks'
+      : m.dated && !m.changed && !isOther
+      ? 'dated'
+      : m.otherDay
+      ? 'maybe'
+      : '';
+    if (!kind) continue;
+    const words = t(`withdrawn.above.${kind}`, {
+      on: m.on ? day(m.on) : '',
+      dated: m.dated ? day(m.dated) : '',
+      payments: m.inBooks?.join(', ') ?? withDays(m.otherDay),
+    });
+    out.add(isBatch ? `${name}: ${words}` : words);
+  }
+  return [...out].join(' ');
+}

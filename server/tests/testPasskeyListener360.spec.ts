@@ -589,6 +589,7 @@ test('360: only the listed routes exist there', async (t) => {
     'GET /api/view/sources/:schemaName/:name',
     'GET /assets/:file',
     'POST /api/approvals/:id/decide',
+    'POST /api/approvals/:id/money',
     'POST /api/approvals/:id/withdraw',
     'POST /api/approvals/changes/discard',
     'POST /api/my-sign-in/sign-out',

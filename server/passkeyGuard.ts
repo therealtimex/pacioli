@@ -76,6 +76,9 @@ export const OWNER_KEY_ALONE: Record<string, Alone> = {
   'POST /api/approvals/:id/withdraw': {
     why: 'It only stops what was approved; what a passkey approved needs one here too (withdraw.ts).',
   },
+  'POST /api/approvals/:id/money': {
+    why: 'It approves nothing; of what a passkey approved it needs one too (withdrawalAnswers.ts).',
+  },
   'POST /api/approvals/:id/post': { why: 'Posting meets the gate.' },
   'POST /api/approvals/request': { why: 'It only asks for an approval.' },
   'POST /api/approvals/changes/discard': {

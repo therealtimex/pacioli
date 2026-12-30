@@ -971,6 +971,7 @@ export interface Batch extends RulesView {
   withdrawnNearby?: BatchView['withdrawnNearby'];
   withdraw?: BatchView['withdraw'];
   withdrawStates?: BatchView['withdrawStates'];
+  moneyLater?: BatchView['moneyLater'];
   /** Task small75: with its invoice's date, as nobody gave one. */
   datedAsInvoices?: DatedAsInvoice[];
   /** Task small75: the mark of its notes, while it waits. */
@@ -1872,6 +1873,7 @@ export interface Approval extends RulesView {
   withdrawnNearby?: ApprovalView['withdrawnNearby'];
   withdraw?: ApprovalView['withdraw'];
   withdrawStates?: ApprovalView['withdrawStates'];
+  moneyLater?: ApprovalView['moneyLater'];
   /** Task small75: with its invoice's date, as nobody gave one. */
   datedAsInvoice?: DatedAsInvoice;
   /** Task small75: the mark of its notes, while it waits. */

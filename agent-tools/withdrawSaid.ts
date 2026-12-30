@@ -56,12 +56,61 @@ export const withdrawSpec = s.object({
   ...said,
 });
 
+const named = {
+  schemaName: s.string({ max: 200 }),
+  name: s.string({ max: 200 }),
+};
+const later = {
+  withdrawal: s.string({ max: 40, description: 'Its number, `APA-…`.' }),
+  document: s.object(named),
+  money: s.enum(
+    ['notSent', 'sent', 'sentOther'] as const,
+    'sent: to this payee and in this amount; sentOther: in another amount or to another payee.'
+  ),
+  on: s.optional(
+    s.string({
+      max: 10,
+      description: 'Of sent: the day on the bank’s document, YYYY-MM-DD.',
+    })
+  ),
+  payments: s.optional(
+    s.array(s.object(named), {
+      max: 50,
+      description:
+        'Of sentOther: what was posted for it; left out or empty, the books don’t have it yet.',
+    })
+  ),
+};
+/** What is said of a payment's money later, on the withdrawn request's page. */
+export const laterSpec = s.object({
+  approverId: s.string({
+    max: 200,
+    description: 'Who says it: the person who withdrew it, or the owner.',
+  }),
+  approverKind: s.enum(
+    ['human', 'delegate'] as const,
+    'Only a person can say it; a Delegate is refused.'
+  ),
+  ...later,
+});
+
 const saidSpec = s.object(said);
 export type Said = InferShape<typeof saidSpec.shape>;
 /** Of a body whose person comes from the sign-in. */
-export function readSaid(body: Record<string, unknown>): Said {
+export const readSaid = (body: Record<string, unknown>): Said =>
+  read<Said>(saidSpec, body);
+
+const saidLaterSpec = s.object(later);
+export type SaidLater = InferShape<typeof saidLaterSpec.shape>;
+export const readSaidLater = (body: Record<string, unknown>): SaidLater =>
+  read<SaidLater>(saidLaterSpec, body);
+
+function read<T>(
+  spec: typeof saidSpec | typeof saidLaterSpec,
+  body: Record<string, unknown>
+): T {
   const issues: FieldIssue[] = [];
-  const out = saidSpec.parse(body, '', issues);
+  const out = spec.parse(body, '', issues);
   if (!out || issues.length) throw validationError(issues);
-  return out as Said;
+  return out as T;
 }

@@ -116,9 +116,10 @@ import ReviewLayout from '../components/ReviewLayout.vue';
 import VerificationDetails from '../components/VerificationDetails.vue';
 import AfterDecision from '../components/AfterDecision.vue';
 import AfterWithdrawal from '../components/AfterWithdrawal.vue';
+import MoneyLater from '../components/MoneyLater.vue';
 import WithdrawPanel from '../components/WithdrawPanel.vue';
 import WithdrawnNotice from '../components/WithdrawnNotice.vue';
-import { withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
+import { moneyAbove, withdrawnAs, withdrawnBlockers } from '../lib/withdraw';
 import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
 import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 import FundTransferCard from '../components/FundTransferCard.vue';
@@ -441,6 +442,10 @@ const blockers = computed(() =>
         ...withdrawnBlockers(approval.value, isOwnerSignIn(), deciderName()),
       ]
     : []
+);
+/** Issue 268: above the decision, that its money was sent already. */
+const sentAbove = computed(() =>
+  moneyAbove(approval.value?.afterWithdrawal, t)
 );
 /**
  * Issue 233 round 2 (Product/UX S3-3): a budget's approve confirmation, one
@@ -1003,6 +1008,13 @@ const ratesAbove = computed(
           v-if="approval.withdrawn"
           :withdrawn="approval.withdrawn"
           :action="approval.action"
+        />
+        <MoneyLater
+          v-if="approval.moneyLater"
+          :id="props.id"
+          :asked="approval.moneyLater"
+          :currency="companyCurrency"
+          :reread="rereadNow"
         />
         <AfterWithdrawal
           v-if="approval.afterWithdrawal || approval.withdrawnNearby"
@@ -2155,6 +2167,17 @@ const ratesAbove = computed(
             <PayrollMonthNotice
               v-if="!approval.decision && !reader && approval.payrollMonth"
               :entries="[{ payrollMonth: approval.payrollMonth }]"
+            />
+            <!-- Issue 268: it was sent already, and what that asks for here. -->
+            <NoticeAbove
+              v-if="
+                !approval.decision &&
+                !reader &&
+                sentAbove
+              "
+              :title="t('withdrawn.above.title')"
+              :text="sentAbove"
+              target="after-withdrawal-heading"
             />
             <!-- Issue 293: what paying these bills in cash may cost. -->
             <CashCostNotice

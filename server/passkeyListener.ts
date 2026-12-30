@@ -81,6 +81,8 @@ export const HANDED_ON: readonly [method: string, pattern: string][] = [
   ['POST', '/api/approvals/:id/decide'],
   // Issue 268: it only stops. What a passkey approved is refused here too.
   ['POST', '/api/approvals/:id/withdraw'],
+  // And what became of its money; it approves and posts nothing.
+  ['POST', '/api/approvals/:id/money'],
   ['POST', '/api/approvals/changes/discard'],
   // Issue 414 U3.2a: an approver's name and password, over https only, and
   // whether their browser still waits for the owner (server/phoneDoor.ts).
