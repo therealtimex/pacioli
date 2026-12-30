@@ -80,6 +80,7 @@ function leftText(l: Left): string {
   // again at another price.
   if (l.kind === 'billed') return t('vatInCost.billed', words);
   if (l.kind === 'noted') return t('vatInCost.noted', words);
+  if (l.kind === 'cameIn') return t('vatInCost.cameIn', words);
   // Issue 421: `receipts` are others they may have come in with.
   if (l.kind === 'toCome')
     return t(

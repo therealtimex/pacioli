@@ -1843,6 +1843,7 @@ export interface VatInCostView {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'cameIn'
       | 'toCome'
       | 'notReceived';
     /**
@@ -2520,8 +2521,9 @@ export interface BilledAgainView {
 /** Issue 405: agent-tools/maybeTwice.ts, on a draft made from a shipment or
  * an invoice: `documents` are of the draft's own type, posted. */
 export interface MaybeTwiceView {
-  /** Also on an order's own invoice or bill: looseInvoices.ts. */
-  of: 'SalesInvoice' | 'Shipment' | 'PurchaseInvoice';
+  /** Also on an order's own invoice or bill: looseInvoices.ts.
+   * `PurchaseReceipt`: issue 460, maybeReceived.ts. */
+  of: 'SalesInvoice' | 'Shipment' | 'PurchaseInvoice' | 'PurchaseReceipt';
   count: number;
   /** At most five, the nearest to the source's day first. */
   documents: {

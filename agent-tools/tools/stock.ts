@@ -63,6 +63,7 @@ import { typeRootProblem } from '../accountTypeRoots';
 import { freeGoodsField } from '../freeGoodsNote';
 import { goodsBackField, returnedField } from '../goodsBackNote';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
+import { orderLinesFor } from '../stockOrderLines';
 import { beforeItsBillIn } from '../beforeItsBill';
 import { costsNothingIn } from '../costsNothing';
 import { outflowWarnings } from '../outflowsPostable';
@@ -758,6 +759,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
             account: (row.account as string) || null,
           }
         : { location: (row.location as string) || null }),
+      // Issue 460: a line of an order names its line there.
+      ...(row.orderItem ? { orderItem: row.orderItem as string } : {}),
       quantity: Number(row.quantity),
       unit: (row.unit as string) || null,
       // As many decimals as the tools take back: a case's price can have more.
@@ -955,6 +958,13 @@ const updateInput = s.object({
           description: 'StockMovement receipt or issue lines.',
         })
       ),
+      orderItem: s.optional(
+        s.string({
+          max: 200,
+          description:
+            'Only for a draft made from an order, where the order has the item on several lines: which of them.',
+        })
+      ),
     }),
     { min: 1, max: 200 }
   ),
@@ -965,7 +975,7 @@ export const updateDraftStockDocument: WriteTool = {
   name: 'update_draft_stock_document',
   kind: 'write',
   description:
-    '#18: replace the content of a DRAFT purchase receipt, shipment or stock movement (party or movement type, date, all lines), validated as on create. Posts nothing. An approval for the previous content becomes stale (approvalsInvalidated).',
+    "#18: replace the content of a DRAFT purchase receipt, shipment or stock movement (party or movement type, date, all lines), validated as on create. Posts nothing. An approval for the previous content becomes stale (approvalsInvalidated). One made from an order stays linked to it: its party and items stay the order's.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -1038,10 +1048,14 @@ export const updateDraftStockDocument: WriteTool = {
       }
     }
     if (issues.length) throw validationError(issues);
+    // Issue 460: one made from an order keeps its order lines.
+    const orderLines = await orderLinesFor(fyo, doc, input.items, input.party);
     const content = contentOf(schemaName, input as Record<string, unknown>);
     await validateStock(fyo, content);
     const hashBefore = documentHash(doc);
     await applyStock(fyo, doc, content);
+    for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
+      if (orderLines[i]) await row.set('orderItem', orderLines[i]);
     // #19: a receipt or shipment made from an invoice stays within it.
     const past = await transferPastInvoice(fyo, doc);
     if (past.length) throw validationError(past);
@@ -1221,7 +1235,7 @@ export const getStockValueTieTool: ReadTool = {
   name: 'get_stock_value_tie',
   kind: 'read',
   description:
-    '#18: the stock\'s value (get_stock_balance\'s total) against the ledger balance of the stock in hand accounts as at asOf: `ties` true when they agree, else the difference. `oneWayMovements`, when there are any: posted material issues with a toLocation and receipts with a fromLocation, which moved goods while the ledger changed stock in hand: ask the Human whether the goods really went there (or came from there), even if they were sold since. If so, the stock is right and the accountant corrects the stock account with a journal entry. If not, cancel it (documents that used those goods since come first) and enter it again without that location. In a closed or filed period the accountant comes first. `ties` can be true with a wrong value in the stock: get_period_close_check has `stockOffValue` at a year\'s end. `costsOfCancelled` (issue 281), when there are any: posted documents that keep the cost of goods whose document was cancelled since (`cancelled`), while goods of the item, or a value, are left. It doesn\'t change `ties`. Say "check", never "wrong": it can have been kept on purpose, and later sales even it out. With no goods left, the amount stays on the stock account until more come in: the Human asks the accountant about it before the year end. Never offer a journal entry for it: the stock account would no longer match the stock. The list can miss some: with average cost, and after a customer\'s return was cancelled.',
+    "#18: the stock's value (get_stock_balance's total) against the ledger balance of the stock in hand accounts as at asOf: `ties` true when they agree, else the difference. `oneWayMovements`, when there are any: posted material issues with a toLocation and receipts with a fromLocation, which moved goods while the ledger changed stock in hand: ask the Human whether the goods really went there (or came from there), even if they were sold since. If so, the stock is right and the accountant corrects the stock account with a journal entry. If not, cancel it (documents that used those goods since come first) and enter it again without that location. In a closed or filed period the accountant comes first. `ties` can be true with a wrong value in the stock: get_period_close_check has `stockOffValue` at a year's end. `costsOfCancelled` (issue 281), when there are any: posted documents that keep the cost of goods whose document was cancelled since (`cancelled`), while goods of the item, or a value, are left. It doesn't change `ties`. Say \"check\", never \"wrong\": it can have been kept on purpose, and later sales even it out. With no goods left, the amount stays on the stock account until more come in: the Human asks the accountant about it before the year end. Never offer a journal entry for it: the stock account would no longer match the stock. The list can miss some: with average cost, and after a customer's return was cancelled.",
   input: tieInput,
   async run(ctx, input: InferShape<typeof tieInput.shape>) {
     const tie = await stockValueTie(ctx.fyo, input.asOf);

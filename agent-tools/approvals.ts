@@ -180,6 +180,7 @@ import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
 import { alsoInvoicedNote } from './looseInvoices';
+import { maybeReceivedNote } from './maybeReceived';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2224,7 +2225,9 @@ export async function describeApproval(
     if (open && a.action === 'submit') twice = await billedTwiceNote(doc, 'approval');
     if (open && a.action === 'submit') 
       maybeTwice =
-        (await maybeTwiceNote(doc)) ?? (await alsoInvoicedNote(doc));
+        (await maybeTwiceNote(doc)) ??
+        (await alsoInvoicedNote(doc)) ??
+        (await maybeReceivedNote(doc));
     if (open && a.action === 'submit') isWithout = await leavesOut(doc);
     if (open && a.action === 'submit') isOver = await moreThanLeft(doc);
     // It says how to decide, so not once that is done.

@@ -64,6 +64,7 @@ import { decimalsOf, receiptRatesOf } from 'models/inventory/valuation';
 import { ModelNameEnum } from 'models/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { dateToISO, moneyToString } from './money';
+import { cameWithoutBill } from './maybeReceived';
 import { NoDeduction, noDeductionOn, whyNoDeduction } from './vatNotDeducted';
 
 export interface VatLeft {
@@ -76,6 +77,7 @@ export interface VatLeft {
     | 'notTied'
     | 'billed'
     | 'noted'
+    | 'cameIn'
     | 'toCome'
     | 'notReceived';
   /** `pricesOther`: the bills posted before. */
@@ -563,11 +565,26 @@ async function leftOf(doc: Invoice): Promise<VatLeft[]> {
       check: false,
       amount: moneyToString(x.vat),
     });
+  let came: Awaited<ReturnType<typeof cameWithoutBill>> | null = null;
   for (const line of byKey.values()) {
     const found = await otherReceipts(doc, line);
     if (!found) {
       const receipts = await openReceipts(doc, line);
       const noted = receipts.length ? null : await notedReceipts(doc, line);
+      // Issue 460: they may have come in with a receipt that has no bill.
+      came ??= await cameWithoutBill(doc);
+      const here = came.filter((x) => x.item === line.item);
+      if (!receipts.length && !noted && here.length) {
+        out.push({
+          item: line.item,
+          kind: 'cameIn',
+          check: here.length > 1,
+          amount: null,
+          units: here.reduce((n, x) => n + x.units, 0),
+          receipts: here.map((x) => x.name),
+        });
+        continue;
+      }
       out.push({
         item: line.item,
         kind: receipts.length ? 'billed' : noted ? 'noted' : 'notReceived',
@@ -683,6 +700,10 @@ function leftWords(l: VatLeft): string {
       ? `${those} aren't on the receipt it was made from. Ask the owner whether they came in with ${names}. If so, don't post this bill, as ${vat}: with the owner's go-ahead make one bill for each receipt with draft_invoice_from_receipt, both with the supplier's invoice number (partOfInvoice: true on the second one). If not, receive them from this bill with draft_receipt_from_invoice when they come.`
       : `${those} haven't come in yet. When they do, receive them from this bill with draft_receipt_from_invoice. On a receipt of their own, ${vat} and be missing from their cost.`;
   }
+  if (l.kind === 'cameIn')
+    return `${l.item}: ${
+      l.units ?? 0
+    } came in with ${names}, and Pacioli has no bill for them. Ask the owner whether this bill is for those. If it is, don't receive the goods again: discard_draft this bill and make it from the receipt with draft_invoice_from_receipt (the same VAT in lineTaxes, invoiceSeries, invoiceNumber and invoiceDate). If the price on the bill is another one, tell the owner and the accountant first. If it has fewer goods than came with ${names}, lower the new draft to them with update_draft_invoice. If it has more, tell the owner: the rest is still to come, or came with another receipt, and gets a bill made from that receipt, with the same invoice number (partOfInvoice: true). Only if these goods came in another delivery that isn't recorded yet, receive them from this bill with draft_receipt_from_invoice once it is posted.`;
   if (l.kind === 'notReceived')
     return `${l.item}: no receipt is known. Once this bill is posted, receive the goods from it with draft_receipt_from_invoice: that takes the price with VAT. A receipt at the price without VAT would leave the VAT on 3389.`;
   if (l.receipts.length === 1)

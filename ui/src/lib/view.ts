@@ -1680,6 +1680,7 @@ export interface VatInCost {
       | 'notTied'
       | 'billed'
       | 'noted'
+      | 'cameIn'
       | 'toCome'
       | 'notReceived';
     /**

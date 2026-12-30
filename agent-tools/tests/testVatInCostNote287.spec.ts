@@ -243,8 +243,8 @@ test('#287: a typed bill whose goods are in stock: made from the receipt', async
   });
   t.deepEqual(
     left(other),
-    [['notReceived', [], null, false]],
-    'another quantity: that receipt isn’t named'
+    [['cameIn', [r], null, false]],
+    'another quantity: they may be of those (issue 460)'
   );
   await c.discard(other.name);
   const twin = await receive(c, '1200000', '2026-08-06');
@@ -471,7 +471,9 @@ test('#287: a request from before: refused with the reason, then asked again', a
     const stop = await refused(submit(name));
     t.equal(stop?.code, 'APPROVAL_STALE', name);
     t.ok(
-      stop?.message.includes("VAT this company can't deduct goes into the cost"),
+      stop?.message.includes(
+        "VAT this company can't deduct goes into the cost"
+      ),
       stop?.message
     );
   }

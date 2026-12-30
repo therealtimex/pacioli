@@ -1672,6 +1672,8 @@ export default language({
       '{item}: nie ma jeszcze przyjęcia. Gdy ta faktura będzie zaksięgowana, poproś agenta o utworzenie z niej przyjęcia, aby towar wszedł do magazynu w cenie z VAT.',
     'vatInCost.billed':
       '{item}: przyjęcie {receipts} ma już fakturę oraz jednostki, których teraz nie obejmuje żadna faktura. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Jej VAT nie jest dodawany do kosztu towaru: po zaksięgowaniu zapytaj księgowego o kwotę, która zostaje na towarach otrzymanych, a niezafakturowanych (3389). Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
+    'vatInCost.cameIn':
+      '{item}: {units} przyjęto z {receipts}, a Pacioli nie ma na nie faktury zakupu. Czy ta faktura dotyczy tego towaru? Wtedy jej nie zatwierdzaj i nie przyjmuj towaru ponownie: poproś agenta, żeby ją odrzucił i utworzył fakturę z tego przyjęcia, co doliczy VAT do towaru. Powiedz agentowi, jeśli na fakturze jest inna cena niż na przyjęciu albo więcej towaru. Czy towar przyszedł w innej dostawie, której jeszcze nie zapisano? Wtedy poproś agenta o utworzenie przyjęcia z tej faktury po jej zaksięgowaniu.',
     'vatInCost.noted':
       '{item}: towar przyjęto dokumentem {receipts}, a faktura korygująca zakupu odjęła od jego faktury tyle jednostek: {units}. Jeśli ta faktura dotyczy właśnie ich, nie przyjmuj towaru ponownie. Przy cenie z pierwszej faktury nic więcej nie trzeba robić. Przy innej cenie różnica zostaje na towarach otrzymanych, a niezafakturowanych (3389): zapytaj księgowego, gdzie ją ująć. Jeśli towar przyszedł w innej dostawie, której jeszcze nie ujęto, po zaksięgowaniu poproś agenta o utworzenie przyjęcia z tej faktury.',
     'vatInCost.priceAgain':
@@ -13406,6 +13408,14 @@ export default language({
     'datedAsInvoice.batch':
       'Wydania w tym pakiecie z datą swojej faktury, bo agent nie podał innego dnia: {names}. Towar z każdego z nich schodzi ze stanu w dniu tego wydania i wtedy księgowany jest jego koszt. Jeśli towar z któregoś wychodzi lub wyszedł innego dnia, odrzuć pakiet i podaj agentowi, o które wydanie chodzi i jaki to dzień.',
     'maybeTwice.draftSalesInvoice': 'W tym pakiecie, faktura {name}:',
+    'maybeTwice.titleBought':
+      'Czy ten towar został już przyjęty?',
+    'maybeTwice.againBought':
+      'Czy to ta sama dostawa albo towar przyjęto już wcześniej? Wtedy nie zatwierdzaj: byłby w magazynie dwa razy. Poproś agenta, żeby odrzucił ten szkic i sprawdził fakturę. Czy to inna dostawa, a jedna faktura jeszcze nie przyszła? Wtedy zatwierdź. Jeśli nie masz pewności, najpierw policz towar.',
+    'maybeTwice.batchBought':
+      'Dla każdego przyjęcia poniżej utworzonego z faktury: czy to ta sama dostawa co wymieniona pod nim albo towar przyjęto już wcześniej? Wtedy odrzuć pakiet i powiedz agentowi, o który szkic chodzi: towar byłby w magazynie dwa razy. O pozostałe może poprosić ponownie. Jeśli każde to inna dostawa, a faktura jeszcze nie przyszła, ta uwaga nie jest powodem do odrzucenia pakietu. Jeśli nie masz pewności, najpierw policz towar.',
+    'maybeTwice.draftPurchaseReceipt':
+      'W tym pakiecie, przyjęcie {name}:',
     'maybeTwice.draftShipment': 'W tym pakiecie, wydanie {name}:',
     'maybeTwice.document': '{name} z {date}',
     'billedTwice.title': 'Klient może zostać obciążony dwa razy',

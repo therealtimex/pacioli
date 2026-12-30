@@ -336,6 +336,7 @@ import { billedTwiceNote } from './billedTwice';
 import { leavesOut } from './leavesOut';
 import { moreThanLeft } from './moreThanLeft';
 import { alsoInvoicedNote } from './looseInvoices';
+import { maybeReceivedNote } from './maybeReceived';
 import { maybeTwiceNote } from './maybeTwice';
 import {
   assertExemptionSeen,
@@ -2566,6 +2567,13 @@ export async function describeBatch(
         (await alsoInvoicedNote(
           doc,
           items.filter((x) => x.schemaName === schemaName).map((x) => x.name)
+        )) ??
+        (await maybeReceivedNote(
+          doc,
+          items
+            .slice(0, items.indexOf(i))
+            .filter((x) => x.schemaName === ModelNameEnum.PurchaseReceipt)
+            .map((x) => x.name)
         ));
       if (maybe) maybeTwices.push({ schemaName, name, ...maybe });
       const without = await leavesOut(doc);

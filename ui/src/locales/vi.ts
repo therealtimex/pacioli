@@ -1429,6 +1429,8 @@ export default language({
       '{item}: chưa có phiếu nhập kho. Khi hóa đơn này đã ghi sổ, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn, để hàng nhập kho theo giá đã gồm thuế GTGT.',
     'vatInCost.billed':
       '{item}: phiếu nhập kho {receipts} đã có hóa đơn, và còn số hàng hiện chưa thuộc hóa đơn nào. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Thuế GTGT của hóa đơn này không được cộng vào giá gốc của hàng: khi hóa đơn đã ghi sổ, hãy hỏi kế toán về số tiền nằm lại ở hàng đã nhận chưa có hóa đơn (3389). Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
+    'vatInCost.cameIn':
+      '{item}: {units} đã nhập theo {receipts}, và Pacioli chưa có hóa đơn cho số hàng đó. Hóa đơn này là cho số hàng đó phải không? Vậy đừng duyệt hóa đơn này và đừng nhập kho lần nữa: hãy bảo trợ lý bỏ hóa đơn này và lập hóa đơn từ phiếu nhập kho đó, để thuế GTGT được cộng vào giá gốc của hàng. Hãy cho trợ lý biết nếu hóa đơn có giá khác phiếu nhập kho, hoặc có nhiều hàng hơn. Hàng về trong một lần giao khác chưa được ghi? Vậy hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
     'vatInCost.noted':
       '{item}: hàng đã nhập kho theo {receipts}, và chứng từ trả lại hàng mua đã trừ {units} đơn vị khỏi hóa đơn của phiếu đó. Nếu hóa đơn này là cho số hàng đó, đừng nhập kho lần nữa. Nếu cùng giá với hóa đơn đầu tiên thì không cần làm gì thêm. Nếu khác giá, khoản chênh lệch nằm lại ở hàng đã nhận chưa có hóa đơn (3389): hãy hỏi kế toán cách xử lý. Nếu hàng về trong một lần giao khác chưa được ghi, hãy bảo trợ lý lập phiếu nhập kho từ hóa đơn này sau khi ghi sổ.',
     'vatInCost.priceAgain':
@@ -12533,6 +12535,14 @@ export default language({
     'datedAsInvoice.batch':
       'Các phiếu xuất kho trong lô này ghi theo ngày của hóa đơn, vì agent không cho biết ngày khác: {names}. Hàng của mỗi phiếu được ghi xuất kho và giá vốn được ghi nhận vào ngày của phiếu đó. Nếu hàng của phiếu nào rời kho vào ngày khác, hãy từ chối cả lô và cho agent biết đó là phiếu nào và ngày nào.',
     'maybeTwice.draftSalesInvoice': 'Trong lô này, hóa đơn {name}:',
+    'maybeTwice.titleBought':
+      'Hàng này đã nhập kho rồi phải không?',
+    'maybeTwice.againBought':
+      'Đây là cùng một lần giao, hoặc hàng đã nhập ở một lần trước? Vậy đừng duyệt: hàng sẽ bị nhập kho hai lần. Hãy yêu cầu agent bỏ bản nháp này và kiểm tra lại hóa đơn. Đây là lần giao khác, và còn một hóa đơn chưa về? Vậy hãy duyệt. Nếu chưa chắc, hãy đếm hàng trước.',
+    'maybeTwice.batchBought':
+      'Với từng phiếu nhập kho dưới đây được lập từ hóa đơn: đây có phải là cùng một lần giao với phiếu nêu bên dưới, hoặc hàng đã nhập ở một lần trước không? Nếu phải, hãy từ chối cả lô và cho agent biết đó là bản nháp nào: hàng sẽ bị nhập kho hai lần. Agent có thể xin duyệt lại các bản nháp còn lại. Nếu tất cả đều là lần giao khác, và còn hóa đơn chưa về, thì lưu ý này không phải là lý do để từ chối lô. Nếu chưa chắc, hãy đếm hàng trước.',
+    'maybeTwice.draftPurchaseReceipt':
+      'Trong lô này, phiếu nhập kho {name}:',
     'maybeTwice.draftShipment': 'Trong lô này, phiếu xuất kho {name}:',
     'maybeTwice.document': '{name} ngày {date}',
     'billedTwice.title': 'Khách hàng có thể bị tính tiền hai lần',

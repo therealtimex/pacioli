@@ -1500,6 +1500,8 @@ export default language({
       '{item}: no receipt is recorded yet. Once this bill is posted, ask your agent to make the receipt from it, so the goods come in at the price including VAT.',
     'vatInCost.billed':
       '{item}: receipt {receipts} has a bill already, and units that no bill is for now. If this bill is for those, don’t receive the goods again. Its VAT isn’t added to them: once it is posted, ask your accountant about what stays on goods received not yet invoiced (3389). If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
+    'vatInCost.cameIn':
+      '{item}: {units} came in with {receipts}, and Pacioli has no bill for them. Is this bill for those? Then don’t approve it, and don’t receive the goods again: ask your agent to discard it and to make the bill from that receipt, which adds the VAT to the goods. Tell your agent if the bill has another price than the receipt, or more goods. Did the goods come in another delivery that isn’t recorded yet? Then ask your agent to make the receipt from this bill once it is posted.',
     'vatInCost.noted':
       '{item}: the goods came in with {receipts}, and a debit note took {units} of them off their bill. If this bill is for those, don’t receive the goods again. At the first bill’s price nothing else is needed. At another price, the difference stays on goods received not yet invoiced (3389): ask your accountant where it goes. If these goods came in another delivery that isn’t recorded yet, ask your agent to make the receipt from this bill once it is posted.',
     'vatInCost.priceAgain':
@@ -12786,6 +12788,14 @@ export default language({
     'datedAsInvoice.batch':
       'Shipments in this batch dated the day of their invoice, because your agent gave no other day: {names}. The goods of each leave your stock on its day, and their cost is booked on it. If the goods of one leave or left on another day, reject the batch and tell your agent which shipment it is, and the day.',
     'maybeTwice.draftSalesInvoice': 'In this batch, invoice {name}:',
+    'maybeTwice.titleBought':
+      'Did these goods come in already?',
+    'maybeTwice.againBought':
+      'Is it the same delivery, or did these goods come in with an earlier one? Then don’t approve: they would be in stock twice. Have your agent discard this draft and check the bill. Is it another delivery, and a bill is still to come? Then approve. If you aren’t sure, count the goods first.',
+    'maybeTwice.batchBought':
+      'For each goods receipt below that is made from a bill: is it the same delivery as one named under it, or did its goods come in with an earlier one? Then reject the batch and tell your agent which draft it is: the goods would be in stock twice. It can ask again for the others. If each is another delivery, and a bill is still to come, this note is no reason to reject the batch. If you aren’t sure, count the goods first.',
+    'maybeTwice.draftPurchaseReceipt':
+      'In this batch, goods receipt {name}:',
     'maybeTwice.draftShipment': 'In this batch, shipment {name}:',
     'maybeTwice.document': '{name} of {date}',
     'billedTwice.title': 'A customer may be billed twice',

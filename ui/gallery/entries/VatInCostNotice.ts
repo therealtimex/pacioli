@@ -58,6 +58,7 @@ const EVERY: Partial<VatInCost> = {
     left({ item: 'Cups', kind: 'notReceived', receipts: [], amount: null }),
     left({ item: 'Sencha', kind: 'billed', amount: null }),
     left({ item: 'Assam', kind: 'noted', amount: null, units: 5 }),
+    left({ item: 'Oolong', kind: 'cameIn', amount: null, units: 4 }),
     left({ item: 'Matcha', kind: 'priceAgain', amount: '55000.00' }),
     left({ item: 'Matcha', kind: 'pricesAssumed' }),
     left({
