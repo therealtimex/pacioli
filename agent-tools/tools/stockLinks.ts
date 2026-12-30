@@ -45,6 +45,7 @@ import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency'
 import type { ChosenTax } from 'models/baseModels/Tax/counterpartTax';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, AgentToolErrorCode, validationError } from '../errors';
+import { assertNotDeclaredStated } from '../fuelVat';
 import {
   PURCHASE_INVOICE,
   conflict,
@@ -477,6 +478,7 @@ function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
           'idempotencyKey'
         );
         await assertSaleInCut(doc, { field: () => 'lineTaxes', deliveredOn });
+        await assertNotDeclaredStated(doc, lineTaxes, deliveredOn);
         return doc;
       });
       const name = saved.name as string;
@@ -517,7 +519,7 @@ async function fromTransferResult(
     (doc.schemaName === PURCHASE_INVOICE ? null : await maybeInvoiced(doc)) ??
     (await alsoInvoiced(doc));
   return {
-    ...(await serializeInvoice(fyo, doc)),
+    ...(await serializeInvoice(fyo, doc, deliveredOn)),
     ...(maybe ? { maybeInvoiced: maybe } : {}),
     ...(await leavesOutField(doc)),
     ...(await moreThanLeftField(doc)),

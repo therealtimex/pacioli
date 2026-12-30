@@ -131,6 +131,8 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import FuelNotice from '../components/FuelNotice.vue';
+import { fuelAbove } from '../lib/fuelVat';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1488,6 +1490,11 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :cut="c"
             :name="c.name"
           />
+          <!-- Issue 462: as the single approval's. -->
+          <FuelNotice
+            v-if="batch.vatsNotDeclared?.length"
+            :notes="batch.vatsNotDeclared"
+          />
           <!-- Issue 264: as the single approval's. -->
           <VatCutNotice
             v-for="c in batch.vatCutsLeft"
@@ -2376,6 +2383,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('maybeTwice.titleBought')"
               :text="billsCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.vatsNotDeclared?.length
+              "
+              :title="t('vatNotDeclared.title')"
+              :text="
+                fuelAbove(
+                  batch.vatsNotDeclared.map((x) => x.name),
+                  t
+                )
+              "
+              target="vat-not-declared-heading"
             />
             <NoticeAbove
               v-if="

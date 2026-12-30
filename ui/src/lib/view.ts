@@ -1063,6 +1063,7 @@ export interface Batch extends RulesView {
   cantPost?: CantPost[];
   /** Issue 258: its documents with 8 % VAT after that rate ended. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNote)[];
+  vatsNotDeclared?: ({ schemaName: string; name: string } & VatNotDeclared)[];
   /** Issue 326: its documents dated before a bill, one row per bill. */
   beforeItsBill?: BeforeItsBill[];
   /** Issue 264: its documents with goods that left at 8 %, now at 10 %. */
@@ -1717,6 +1718,17 @@ export interface VatInCost {
   earlierYear: string | null;
 }
 
+/** Issue 462: the server's VatNotDeclaredNote (agent-tools/fuelVat.ts). */
+export interface VatNotDeclared {
+  /** The question and the rule, once above the lines. */
+  about: { en: string; vi: string; pl: string };
+  lines: {
+    line: number;
+    of: 'shipment' | 'stated' | 'invoice';
+    words: { en: string; vi: string; pl: string };
+  }[];
+}
+
 /** Issue 258: the server's VatCutNote (agent-tools/vatCut.ts). */
 export interface VatCutNote {
   side: 'sales' | 'purchase';
@@ -1881,6 +1893,8 @@ export interface Approval extends RulesView {
   vatWrongSide?: VatWrongSideMark;
   /** Issue 258: 8 % VAT after that rate ended; display only (VatCutNotice). */
   vatCut?: VatCutNote;
+  /** Issue 462: maybe fuel, with no VAT; display only (FuelNotice). */
+  vatNotDeclared?: VatNotDeclared;
   /** Issue 264: goods that left at 8 %, now at 10 % (VatCutNotice). */
   vatCutLeft?: VatCutLeft;
   /** Issue 287: VAT on 133 this company can't deduct; display only. */
@@ -3051,6 +3065,7 @@ export function approvalRow(a: Approval): ListRow {
   // core2 r183 (Product/UX's S4): marked in the list, as a stale close is.
   if (a.vatWrongSide) flags.push('flag.vatWrongSide');
   if (a.vatCut?.ended) flags.push('flag.vatCut');
+  if (a.vatNotDeclared) flags.push('flag.vatNotDeclared');
   if (a.vatCutLeft) flags.push('flag.vatCutLeft');
   if (a.vatNotDeducted) flags.push('flag.vatNotDeducted');
   if (a.vatOnDirectSale) flags.push('flag.vatOnDirectSale');

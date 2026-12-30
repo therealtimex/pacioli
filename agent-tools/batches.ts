@@ -331,6 +331,7 @@ import {
   vatWrongSideOf,
 } from './vatSide';
 import { wrongSideCode } from 'models/baseModels/Tax/wrongSide';
+import { VatNotDeclaredNote, vatNotDeclaredNote } from './fuelVat';
 import { VatCutNote, vatCutNote } from './vatCut';
 import { billedAgainNote } from './billedAgainNote';
 import { billedTwiceNote } from './billedTwice';
@@ -2385,6 +2386,11 @@ export async function describeBatch(
   const openingsBeside: ({ name: string } & OpeningBesideView)[] = [];
   // Issue 258: as the single approval's vatCut, display only.
   const vatCuts: ({ schemaName: string; name: string } & VatCutNote)[] = [];
+  // Issue 462: as the single approval's vatNotDeclared, display only.
+  const vatsNotDeclared: ({
+    schemaName: string;
+    name: string;
+  } & VatNotDeclaredNote)[] = [];
   // Issue 264: as the single approval's vatCutLeft.
   const vatCutsLeft: ({ schemaName: string; name: string } & VatCutLeft)[] = [];
   // Issue 384: as the single approval's returnNote.
@@ -2536,6 +2542,8 @@ export async function describeBatch(
       const doc = await fyo.doc.getDoc(schemaName, name);
       const cut = await vatCutNote(doc);
       if (cut) vatCuts.push({ schemaName, name, ...cut });
+      const undeclared = await vatNotDeclaredNote(doc);
+      if (undeclared) vatsNotDeclared.push({ schemaName, name, ...undeclared });
       const left = await vatCutLeft(doc, batch.requestedAt);
       if (left) vatCutsLeft.push({ schemaName, name, ...left });
       const ofReturn = await returnNote(doc);
@@ -2976,6 +2984,7 @@ export async function describeBatch(
       : {}),
     ...(openingsBeside.length ? { openingsBeside } : {}),
     ...(vatCuts.length ? { vatCuts } : {}),
+    ...(vatsNotDeclared.length ? { vatsNotDeclared } : {}),
     ...(vatCutsLeft.length ? { vatCutsLeft } : {}),
     ...(returnNotes.length ? { returnNotes } : {}),
     ...(beforeBills.length ? { beforeItsBill: beforeBills } : {}),

@@ -1464,6 +1464,8 @@ export interface ApprovalView extends RulesView {
   customerAccountingNotOverThreshold?: { value: string };
   /** Issue 258: 8 % lines dated after that rate ended. Display only. */
   vatCut?: VatCutNoteView;
+  /** Issue 462: maybe fuel, with no VAT after 31/12/2026. Display only. */
+  vatNotDeclared?: VatNotDeclaredView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
   vatCutLeft?: VatCutLeftView;
   /** Issue 384: a return's amount beside what was charged. Display only. */
@@ -2693,6 +2695,29 @@ export interface VatCutNoteView {
   message: string;
 }
 
+/** Issue 462: agent-tools/fuelVat.ts VatNotDeclaredNote. */
+export interface VatNotDeclaredView {
+  through: string;
+  basis: string;
+  vatUnknown: boolean;
+  about: { en: string; vi: string; pl: string };
+  lines: {
+    line: number;
+    item: string;
+    tax: string | null;
+    itemTax: string | null;
+    from: {
+      kind: 'order' | 'quote' | 'recurring';
+      name: string;
+    } | null;
+    delivered: 'all' | 'part' | 'none';
+    day: string;
+    of: 'shipment' | 'stated' | 'invoice';
+    words: { en: string; vi: string; pl: string };
+  }[];
+  message: string;
+}
+
 /** An approval's note on an Opening Entry: display only, never signed. */
 export interface OpeningBesideView {
   /** The other live Opening Entries. */
@@ -3572,6 +3597,11 @@ export interface BatchView extends RulesView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** Issue 462: as vatNotDeclared, by document. Display only. */
+  vatsNotDeclared?: ({
+    schemaName: string;
+    name: string;
+  } & VatNotDeclaredView)[];
   /** Issue 326: as an approval's, one per bill. Display only. */
   beforeItsBill?: BeforeItsBillInBatch[];
   /** Issue 264: as vatCutLeft, by document. Display only. */

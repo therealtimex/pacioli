@@ -163,6 +163,8 @@ import FctGoodsNotice from '../components/FctGoodsNotice.vue';
 import ReturnNotice from '../components/ReturnNotice.vue';
 import ContractorVatNotice from '../components/ContractorVatNotice.vue';
 import FreeGoodsNotice from '../components/FreeGoodsNotice.vue';
+import FuelNotice from '../components/FuelNotice.vue';
+import { fuelAbove } from '../lib/fuelVat';
 import KeptVatNotice from '../components/KeptVatNotice.vue';
 import PaidInAdvanceNotice from '../components/PaidInAdvanceNotice.vue';
 import { stillSpreadAbove } from '../lib/stillSpread';
@@ -1418,6 +1420,11 @@ const ratesAbove = computed(
             />
             <!-- Issue 258: 8 % VAT after that rate ended. Approve stays. -->
             <VatCutNotice v-if="approval.vatCut" :cut="approval.vatCut" />
+            <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
+            <FuelNotice
+              v-if="approval.vatNotDeclared"
+              :notes="[approval.vatNotDeclared]"
+            />
             <!-- Issue 264: goods that left at 8 %, on lines at 10 %. -->
             <VatCutNotice
               v-if="approval.vatCutLeft"
@@ -1859,6 +1866,13 @@ const ratesAbove = computed(
               :title="t('maybeTwice.titleBought')"
               :text="billCameIn"
               target="vat-in-cost-heading"
+            />
+            <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
+            <NoticeAbove
+              v-if="!approval.decision && !reader && approval.vatNotDeclared"
+              :title="t('vatNotDeclared.title')"
+              :text="fuelAbove([approval.name], t)"
+              target="vat-not-declared-heading"
             />
             <NoticeAbove
               v-if="!approval.decision && !reader && approval.leavesOut"

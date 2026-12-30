@@ -1405,6 +1405,10 @@ export default language({
       'VAT added to a sale',
     'flag.vatInCostLeft':
       'Leaves an amount on 3389',
+    'vatNotDeclared.title': 'Is it fuel? Check the VAT',
+    'vatNotDeclared.above':
+      'Before you approve: is this fuel? Compare the day of delivery with the VAT on the sale: {sales}.',
+    'flag.vatNotDeclared': 'Is it fuel? Check the VAT',
     'vatCut.titleEnded': '8% VAT after the rate ended',
     'vatCut.titleKept': '8% VAT kept on a later invoice',
     'vatNotDeducted.title':
@@ -1857,9 +1861,9 @@ export default language({
     'fuelVatRow.ended':
       'No VAT was declared on petrol, diesel, kerosene, fuel oil and aviation fuel up to {date} ({basis}). Since then they carry 10% again, unless a new resolution has extended this: check that first. Pacioli can’t tell which goods are fuel.',
     'fuelVatRow.next':
-      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered after that day. Leave everything else as it is.',
+      'Tell your agent which of these are fuel, and to change them after {date}, not before. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered after that day needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is.',
     'fuelVatRow.nextEnded':
-      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are, but their invoices have 10% on fuel delivered since then. Leave everything else as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
+      'Tell your agent which of these are fuel, so that it changes them now. Prices in Pacioli are without VAT: tell it the new ones too, also for the till. Orders and quotes stay as they are. The day of delivery counts: fuel delivered since then needs 10%, also from an older order, and fuel delivered up to that day needs none, also on a later invoice. Pacioli asks you before you approve a sale of goods marked “not declared”, now or before, when the tax may not fit that day, but not at the till. Fuel with no tax, or marked as not subject to VAT (KCT), isn’t listed here: tell your agent about it too. Leave what isn’t fuel as it is. Did you sell fuel without VAT since then? Ask your accountant before you change anything that is posted.',
     'fuelVatRow.onRevenue':
       'You pay VAT as a share of your revenue and add none to your sales, so don’t set what you sell to 10%. Do you buy fuel? Tell your agent which of these are fuel, and check that every supplier’s invoice after {date} is entered with the VAT printed on it.',
     'fuelVatRow.unknown':

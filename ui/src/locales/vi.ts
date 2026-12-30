@@ -1333,6 +1333,10 @@ export default language({
       'Hóa đơn bán ra có thuế GTGT',
     'flag.vatInCostLeft':
       'Để lại số dư trên 3389',
+    'vatNotDeclared.title': 'Có phải là xăng dầu? Hãy kiểm tra thuế',
+    'vatNotDeclared.above':
+      'Trước khi duyệt: đây có phải là xăng dầu không? Hãy so sánh ngày giao hàng với thuế GTGT trên hóa đơn: {sales}.',
+    'flag.vatNotDeclared': 'Có phải xăng dầu? Kiểm tra thuế',
     'vatCut.titleEnded': 'Thuế GTGT 8% sau khi đã hết hiệu lực',
     'vatCut.titleKept': 'Giữ thuế GTGT 8% trên hóa đơn ghi ngày sau',
     'vatNotDeducted.title':
@@ -1779,9 +1783,9 @@ export default language({
     'fuelVatRow.ended':
       'Đến hết ngày {date}, xăng, dầu diesel, dầu hỏa, dầu mazut và nhiên liệu bay không phải kê khai, tính nộp thuế GTGT ({basis}). Từ sau ngày đó, các mặt hàng này lại chịu thuế suất 10%, trừ khi đã có nghị quyết mới gia hạn: hãy kiểm tra điều này trước. Pacioli không biết mặt hàng nào là xăng dầu.',
     'fuelVatRow.next':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao sau ngày này. Giữ nguyên các mục khác.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu và yêu cầu đổi sau ngày {date}, không đổi trước. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu.',
     'fuelVatRow.nextEnded':
-      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên, nhưng hóa đơn lập từ đó có thuế 10% cho xăng dầu giao từ sau ngày này. Giữ nguyên các mục khác. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
+      'Hãy cho agent của bạn biết những mục nào là xăng dầu để đổi ngay. Giá trong Pacioli là giá chưa có thuế GTGT: hãy cho agent biết cả giá mới, kể cả giá bán tại quầy. Đơn hàng và báo giá giữ nguyên. Ngày giao hàng quyết định: xăng dầu giao sau ngày này phải tính 10%, kể cả theo đơn hàng cũ; xăng dầu giao đến hết ngày này thì không tính, kể cả khi lập hóa đơn sau đó. Pacioli hỏi bạn trước khi duyệt hóa đơn bán mặt hàng đang hoặc đã từng đặt là “không phải kê khai, tính nộp”, khi thuế có thể không khớp với ngày giao, nhưng không hỏi tại quầy. Xăng dầu không có thuế, hoặc đang đặt là không chịu thuế GTGT (KCT), không có trong danh sách này: hãy cho agent biết cả những mục đó. Giữ nguyên những gì không phải xăng dầu. Từ sau ngày đó bạn đã bán xăng dầu mà không có thuế GTGT? Hãy hỏi kế toán trước khi sửa bất cứ chứng từ nào đã ghi sổ.',
     'fuelVatRow.onRevenue':
       'Bạn nộp thuế GTGT theo tỷ lệ trên doanh thu và không cộng thuế vào giá bán, vì vậy đừng đặt mức 10% cho hàng bạn bán. Bạn có mua xăng dầu không? Hãy cho agent của bạn biết những mục nào là xăng dầu, và kiểm tra để mọi hóa đơn của nhà cung cấp sau ngày {date} được nhập đúng số thuế GTGT ghi trên hóa đơn.',
     'fuelVatRow.unknown':
