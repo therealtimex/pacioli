@@ -108,6 +108,7 @@ import {
 } from '../vatCut';
 import type { CallHandle } from '../store';
 import { WriteTool } from '../types';
+import { vatCutInvoicedBeforeField } from '../vatCutInvoicedBefore';
 import { noDeductionOn } from '../vatNotDeducted';
 import {
   ASK_ITEM,
@@ -2844,6 +2845,7 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
     return {
       ...(await serializeStockDocument(fyo, doc)),
       ...(await invoicedBeforeField(doc)),
+      ...(await vatCutInvoicedBeforeField(doc)),
       approval: approvalOut,
     };
   }

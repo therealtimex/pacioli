@@ -82,6 +82,7 @@ import { batchCountAsPaid } from '../countsAsPaid';
 import { batchOpensOnlyIn } from '../opensOnlyIn';
 import { batchForeignPaidBefore } from '../foreignPaidBefore';
 import { batchHeldTaxNotes } from '../heldTaxNotes';
+import { vatCutInvoicedBeforeField } from '../vatCutInvoicedBefore';
 import { batchPointsSpent } from '../pointsSpent';
 import { withNotesShown } from '../notesShown';
 import { batchPayrollMonths } from '../payroll/olderRules';
@@ -680,14 +681,18 @@ export async function postApprovedBatch(
   const noTaxes: { name: string; message: string }[] = [];
   const leftLater: { name: string; message: string }[] = [];
   const before: { name: string; message: string }[] = [];
+  const cutBefore: { name: string; message: string }[] = [];
   for (const d of posted) {
     if (d.schemaName === ModelNameEnum.Shipment) {
-      const { fuelInvoicedBefore: its } = await invoicedBeforeField(
-        await loadDoc(fyo, d.schemaName, d.name, 'name')
-      );
+      const shipment = await loadDoc(fyo, d.schemaName, d.name, 'name');
+      const { fuelInvoicedBefore: its } = await invoicedBeforeField(shipment);
       // A sale of this same batch is told by its own name.
       if (its?.invoices.some((i) => !posted.some((p) => p.name === i.name)))
         before.push({ name: d.name, ...its });
+      const { vatCutInvoicedBefore: at8 } = await vatCutInvoicedBeforeField(
+        shipment
+      );
+      if (at8) cutBefore.push({ name: d.name, ...at8 });
     }
     const isSale = d.schemaName === ModelNameEnum.SalesInvoice;
     if (!isSale && d.schemaName !== ModelNameEnum.PurchaseInvoice) continue;
@@ -738,6 +743,7 @@ export async function postApprovedBatch(
     ...(noTaxes.length ? { postedWithoutTax: noTaxes } : {}),
     ...(leftLater.length ? { fuelLeftLater: leftLater } : {}),
     ...(before.length ? { fuelInvoicedBefore: before } : {}),
+    ...(cutBefore.length ? { vatCutInvoicedBefore: cutBefore } : {}),
     ...(taxesSince.length ? { usualTaxesSince: taxesSince } : {}),
   };
 }
