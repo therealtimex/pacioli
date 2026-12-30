@@ -261,9 +261,87 @@ async function oldOnesAreAskedAgain(
     [{ ...a, cause: newOf(a) }],
     'a batch of approvals: its page names it'
   );
-  const e = await refusal(() => c.submit(a));
-  t.equal(e.code, 'APPROVAL_STALE', 'in it: refused');
+  const says = async () => {
+    const e = await refusal(() => c.submit(a));
+    t.equal(e.code, 'APPROVAL_STALE', 'in it: refused');
+    return e.message as string;
+  };
+  const words =
+    `wasn't edited, but approval batch ${batch} doesn't cover it any more. ` +
+    `${staleCauseWords(newOf(a) as Any)}.`;
+  t.ok((await says()).includes(words), 'and why');
+  // A version since then gave its documents another column: the hash of the
+  // rows that the batch has no longer comes out.
+  await (await knexOf(c.fyo))('AgentApprovalBatchItem')
+    .where({ referenceName: a.name })
+    .update({ sourceHash: 'of an older version' });
+  t.ok((await says()).includes(words), 'the same for an older batch');
+  t.deepEqual(
+    (await c.pageOfBatch(batch)).staleCauses,
+    [{ ...a, cause: newOf(a) }],
+    'and on its page'
+  );
+  const isEntry = a.schemaName === 'JournalEntry';
   t.equal((await refusal(() => c.submit(b))).code, 'done', 'the other posts');
+  // And when it posts other amounts now, too.
+  await (
+    await knexOf(c.fyo)
+  )('AgentApprovalBatchItem')
+    .where({ referenceName: a.name })
+    .update({ posting: await otherAmounts(c, a) });
+  t.match(await says(), /It also posts differently[.:] .* Request it again/);
+  await c.set(a, { [isEntry ? 'userRemark' : 'terms']: 'edited' });
+  t.ok((await says()).includes(' changed after it was put in '), 'edited');
+}
+
+/** What its batch has of `of`'s posting, at other amounts. */
+async function otherAmounts(c: Doing, of: Of) {
+  const row = await (await knexOf(c.fyo))('AgentApprovalBatchItem')
+    .where({ referenceName: of.name })
+    .first();
+  return JSON.stringify(
+    (JSON.parse(row.posting as string) as Any[]).map((l) => ({
+      ...l,
+      ...(Number(l.debit) ? { debit: '7' } : { credit: '7' }),
+    }))
+  );
+}
+
+/** An older request, for a document that posts other amounts now. */
+async function saysTheMoneyToo(
+  t: test.Test,
+  c: Doing,
+  draft: () => Promise<Of>
+) {
+  for (const approved of [false, true]) {
+    const of = await draft();
+    const id = await c.before(of, async () => {
+      const asked = await c.ask(of);
+      if (approved) await c.approve(asked);
+      return asked;
+    });
+    const tried = () =>
+      refusal(() => (approved ? c.submit(of) : c.approve(id)));
+    const same = (await tried()).message as string;
+    t.notOk(same.includes('posts differently'), 'the same amounts: no word');
+    const row = async () =>
+      (await knexOf(c.fyo))('AgentApproval').where({ name: id });
+    const [{ posting }] = await row();
+    await (
+      await knexOf(c.fyo)
+    )('AgentApproval')
+      .where({ name: id })
+      .update({ posting: String(posting).replace(/100000/g, '90000') });
+    const e = (await tried()).message as string;
+    t.ok(
+      new RegExp(
+        `It also posts differently[.:] .* ${
+          approved ? 'approved' : 'requested'
+        }`
+      ).test(e),
+      e
+    );
+  }
 }
 
 /** Rejected, `other` set, asked for again: what the page says changed. */
@@ -360,6 +438,7 @@ for (const kind of KINDS) {
     await oldOnesAreAskedAgain(t, c, [draft, draft], () =>
       c.draft(kind, false)
     );
+    await saysTheMoneyToo(t, c, draft);
     await closeAll();
   });
 

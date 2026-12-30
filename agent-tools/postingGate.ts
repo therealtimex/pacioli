@@ -81,7 +81,7 @@ import type {
 import { currentSubmittingBatch, findBatchItemFor, getBatch } from './batches';
 import { AgentToolError } from './errors';
 import { stopError } from './approvalStops';
-import { StaleWhy, whyFields, whyWords } from './staleCause';
+import { coversMoreNow, StaleWhy, whyFields, whyWords } from './staleCause';
 import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 import type { PostingLine } from './postingPreview';
@@ -619,6 +619,7 @@ function batchRefusal(
       einvoiceMoved?: string[];
       directionCorrected?: DirectionCorrected | null;
       why?: StaleWhy | null;
+      also?: string;
     }[];
     redated?: { batchId: string; why: StaleWhy }[];
     remarked?: Awaited<ReturnType<typeof findBatchItemFor>>['remarked'];
@@ -772,8 +773,10 @@ function batchRefusal(
       );
     return new AgentToolError(
       'APPROVAL_STALE',
-      `${label} wasn't edited, but it posts differently than approved in batch ${
-        unedited.batchId
+      `${label} wasn't edited, but ${
+        !d && coversMoreNow(unedited.why ?? null)
+          ? `approval batch ${unedited.batchId} doesn't cover it any more`
+          : `it posts differently than approved in batch ${unedited.batchId}`
       }${
         d
           ? `: ${d.account}${d.party ? ` (${d.party})` : ''} ${
@@ -788,7 +791,7 @@ function batchRefusal(
               moved
             )}. Request it again for what it prints now.`
           : unedited.why
-          ? `${whyWords(unedited.why)}. Request it again.`
+          ? `${whyWords(unedited.why)}.${unedited.also ?? ''} Request it again.`
           : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
       } Nothing was posted.`,
       {

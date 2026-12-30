@@ -223,6 +223,7 @@ import {
 import {
   PostingDifference,
   PostingLine,
+  alsoMovedWords,
   orRefusal,
   parsePosting,
   postingDifference,
@@ -236,6 +237,7 @@ import {
 import { canonical } from './store';
 import {
   StaleWhy,
+  coversMoreNow,
   staleCauseNow,
   whyFields,
   whyWords,
@@ -3752,6 +3754,10 @@ async function decideApprovalNow(
       moved.length || direction || returns
         ? null
         : await staleCauseNow(fyo, approval, currentContent);
+    const also =
+      coversMoreNow(cause) && approval.action === 'submit'
+        ? await alsoMoved(fyo, approval, () => postingOf(doc))
+        : '';
     throw new AgentToolError(
       'APPROVAL_STALE',
       `${approval.schemaName} ${approval.name} ${
@@ -3765,7 +3771,7 @@ async function decideApprovalNow(
         moved
       )}${directionCorrectedSentence(direction)}${returns}${
         cause ? ` ${whyWords(cause)}.` : ''
-      } Nothing was approved; the agent must request a new approval for the current content.`,
+      }${also} Nothing was approved; the agent must request a new approval for the current content.`,
       {
         field: 'id',
         approvalContentHash: approval.contentHash,
@@ -3987,6 +3993,28 @@ async function decideApprovalNow(
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };
+}
+
+/** That what `a` covers posts other amounts now, in words; '' if not. */
+export async function alsoMoved(
+  fyo: Fyo,
+  a: Pick<ApprovalRecord, 'schemaName' | 'posting'> & { status: string },
+  postingNow?: () => Promise<PostingLine[]>
+): Promise<string> {
+  if (!a.posting || !postingNow) return '';
+  try {
+    const moved = postingDifference(a.posting, await postingNow(), (amount) =>
+      fyo.format(fyo.pesa(amount), 'Currency')
+    );
+    return alsoMovedWords(
+      a.schemaName,
+      moved,
+      a.status === 'approved' ? 'approved' : 'requested'
+    );
+  } catch {
+    // It is refused in any case; this is only words.
+    return '';
+  }
 }
 
 /** #114 round 2 (D): the signed block against `now` (paths that moved). */
@@ -4591,6 +4619,10 @@ export async function findCurrentApproval(
     moved || einvoiceMoved.length
       ? null
       : await staleCauseNow(fyo, stale, currentContent);
+  const also =
+    coversMoreNow(cause) && action === 'submit'
+      ? await alsoMoved(fyo, stale, args.postingNow)
+      : '';
   throw new AgentToolError(
     'APPROVAL_STALE',
     `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${
@@ -4606,7 +4638,7 @@ export async function findCurrentApproval(
       einvoiceMoved
     )}${moved}${
       cause ? ` ${whyWords(cause)}.` : ''
-    } Call request_approval again for the current content. ${nothing}`,
+    }${also} Call request_approval again for the current content. ${nothing}`,
     {
       ...base,
       approvalId: stale.id,

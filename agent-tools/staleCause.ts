@@ -97,6 +97,14 @@ const WORDS: Record<StaleCause, string> = {
   SHIPPED_AFTER_CUT:
     'Nobody edited the document. After it was approved, its order moved: a shipment, another invoice or the order itself was posted, changed or cancelled. By what the books show now, the 8% VAT rate had ended when some of its goods left',
 };
+/** Issue 457: the version covers more; whether the money moved is not said. */
+export const coversMoreNow = (why: StaleWhy | null): boolean =>
+  !!why &&
+  [
+    'ASKED_BEFORE_GOODS_BATCH',
+    'ASKED_BEFORE_ORIGIN',
+    'ASKED_BEFORE_REMITTANCE',
+  ].includes(why.cause);
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
   ". It doesn't cover the date printed on the invoice ({now}) either";
