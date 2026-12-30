@@ -312,6 +312,7 @@ export async function receivedNotBilled(
       open: acc.received.sub(acc.billed),
       ...differences(lines, {
         receipts: names,
+        inBy: names.filter((_, i) => String(its[i].day) <= asOf),
         invoices: own,
         returns: [...acc.returns].sort(),
         notes: [...acc.notes].sort(),
@@ -851,31 +852,37 @@ export const billedLine = (
 /** Units billed at another price than they came at, by item. */
 function differences(
   { fyo, goodsOf }: Lines,
-  its: DocumentsOf & { open: Money; orders: OfOrders | null }
+  its: DocumentsOf & {
+    /** Those of `receipts` dated by the date: the rest is still to come. */
+    inBy: string[];
+    open: Money;
+    orders: OfOrders | null;
+  }
 ): Pick<ReceiptNotBilled, 'priceDifferences' | 'byPrice'> {
   if (!its.invoices.length) return { priceDifferences: [], byPrice: null };
   const { all, came: left, ...after } = goodsOf(its);
   // All went back: against what came, as a bill for it has a price too.
   const goods = all.filter((l) => !left.some((x) => x.item === l.item));
-  const off = (item: string) =>
-    after.forPrice
-      .filter((n) => n.item === item)
-      .reduce((a, n) => a.add(n.rate.mul(n.quantity)), fyo.pesa(0));
   /** Without the items that debit notes put right. */
-  const wrong = (all: ReceiptPriceDifference[]) =>
+  const wrong = (all: ReceiptPriceDifference[], notes: NoteLine[]) =>
     all.filter((x) => {
       const sum = all
         .filter((y) => y.item === x.item)
         .reduce((a, y) => a.add(y.difference), fyo.pesa(0));
-      const noted = off(x.item);
+      const noted = notes
+        .filter((n) => n.item === x.item)
+        .reduce((a, n) => a.add(n.rate.mul(n.quantity)), fyo.pesa(0));
       return noted.isZero() || !sum.eq(noted);
     });
   const priceDifferences = wrong(
-    priceDifferencesOf([...left, ...goods], after.billed)
+    priceDifferencesOf([...left, ...goods], after.billed),
+    after.forPrice
   );
+  // What is left is by the date: goods of a later day are still to come.
+  const inBy = goodsOf({ ...its, receipts: its.inBy });
   const { notBilled, notCome, ...now } = comparePrices(
-    left,
-    after.billed,
+    inBy.came,
+    inBy.billed,
     true
   );
   // All of it or nothing: what one item leaves can't be told from the rest.
@@ -883,12 +890,14 @@ function differences(
   if (
     orders &&
     now.differences.some((x) =>
-      isUnsure(x.item, left, notBilled, receipts, orders)
+      isUnsure(x.item, inBy.came, notBilled, receipts, orders)
     )
   )
     return { priceDifferences, byPrice: null };
   const decimals = decimalsOf(fyo);
-  const other = wrong(now.differences).filter((x) => !isRounding(x, decimals));
+  const other = wrong(now.differences, inBy.forPrice).filter(
+    (x) => !isRounding(x, decimals)
+  );
   if (!other.length) return { priceDifferences, byPrice: null };
   const worth = (
     lines: Pick<BilledLine, 'rate' | 'quantity' | 'withVat' | 'own'>[]
