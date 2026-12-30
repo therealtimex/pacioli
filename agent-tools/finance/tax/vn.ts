@@ -107,8 +107,10 @@ import {
   isStatedOpen,
   namedLines,
   notNamedIn,
+  statedAbove,
   statedAsks,
   StatedChoice,
+  sumFor,
 } from '../../vat/namedLines';
 import { statedFor } from '../../vat/statedLines';
 import { maybeLate, unclearBelow } from '../../vat/unclearBelow';
@@ -2152,6 +2154,26 @@ export async function vietnam(
             asksNow.some((x) => x.line === line) ||
             isStatedOpen(line, byOwner[line])
         );
+        const overStated = openLines.filter(
+          (line) => statedAbove(line, byOwner[line]) !== null
+        );
+        // Interest: more [37], or less than the [38] stated, and no credit
+        // that covers it.
+        const for37 = (stated37 === null ? asksNow : namedHere).filter(
+          (x) => x.line === '37'
+        );
+        const mayOwe = {
+          left:
+            openLines.includes('37') &&
+            !overStated.includes('37') &&
+            (!!byOwner[37]?.saved?.unchecked ||
+              for37.some((x) => x.undecided) ||
+              amount + above(sumFor('37', for37) - (stated37 ?? ZERO)) > ZERO),
+          stated:
+            !!(byOwner[38]?.since?.less ?? byOwner[38]?.since?.gone) &&
+            above(amount + (statedAbove('38', byOwner[38]) ?? ZERO)) >
+              above(amount),
+        };
         const besides = isLater
           ? namedBefore(isLater.named, isLater.period)
           : [];
@@ -2196,6 +2218,8 @@ export async function vietnam(
               ? {
                   toCheck: {
                     lines: openLines,
+                    overStated,
+                    mayOwe,
                     period: p.key,
                     page: `/#/vat-return?period=${p.key}&to=lines`,
                   },
@@ -3408,10 +3432,14 @@ export async function vietnam(
       if (orgType !== 'cooperative')
         for (const year of [...new Set(items.map((it) => it.year))]) {
           const first = items.find(
-            (it) => it.year === year && unpaidOf(it.o) > ZERO
+            (it) =>
+              it.year === year &&
+              // Not what is owed from before.
+              it.o.kind !== 'CIT' &&
+              unpaidOf(it.o) > ZERO
           );
           // The rule is on the returns from 2026 on, as they are.
-          if (first && year >= 2026 && first.o.kind !== 'CIT')
+          if (first && year >= 2026)
             first.o.extra = {
               ...(first.o.extra ?? {}),
               ask: [

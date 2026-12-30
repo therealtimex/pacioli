@@ -144,7 +144,18 @@ export interface Obligation {
    * `amount`: with nothing left to pay it reads "to check", never "paid" or
    * "credit".
    */
-  toCheck?: { lines: ('37' | '38')[]; period: string; page: string };
+  toCheck?: {
+    lines: ('37' | '38')[];
+    period: string;
+    page: string;
+    /** Lines for which the owner stated more than is named now. */
+    overStated: ('37' | '38')[];
+    /**
+     * More tax can be owed, so interest can run: with what is left out of
+     * [37], or as too much was stated for [38].
+     */
+    mayOwe: { left: boolean; stated: boolean };
+  };
 }
 
 export function obligation(
@@ -499,34 +510,54 @@ function toCheckWords(o: Obligation, asOf: string) {
       timeZone: 'UTC',
     });
   const [y, m, d] = (last ?? '').split('-');
-  const { lines = [], period = '' } = o.toCheck ?? {};
-  const its = (and: string) => lines.map((l) => `[${l}]`).join(` ${and} `);
+  const { lines = [], period = '', overStated = [], mayOwe } = o.toCheck ?? {};
+  const names = (its: string[], and: string) =>
+    its.map((l) => `[${l}]`).join(` ${and} `);
+  const left = lines.filter((l) => !overStated.includes(l));
+  const isLeft = isPast && !!mayOwe?.left;
+  const isStated = isPast && !!mayOwe?.stated;
+  const say = (...parts: (string | false)[]) =>
+    parts.filter((x) => x !== false).join(' ');
+  const [leftEn, overEn] = [names(left, 'and'), names(overStated, 'and')];
+  const [leftVi, overVi] = [names(left, 'và'), names(overStated, 'và')];
+  const [leftPl, overPl] = [names(left, 'i'), names(overStated, 'i')];
   return {
-    en: `VAT return needs review. Nothing is left to pay of the amount shown. But it leaves out an amount that the return asks about: see ${its(
-      'and'
-    )} on the VAT return for ${period}.${
-      isPast
-        ? ` The last day to pay was ${dayIn(
-            'en-GB'
-          )}. If the amount belongs in this period, interest may be running: answer it soon.`
-        : ''
-    }`,
-    vi: `Cần xem lại tờ khai GTGT. Theo số tiền hiển thị thì không còn phải nộp. Nhưng số này chưa gồm một khoản mà tờ khai đang hỏi: xem ${its(
-      'và'
-    )} trên tờ khai GTGT kỳ ${period}.${
-      isPast
-        ? ` Hạn nộp là ngày ${d}/${m}/${y}. Nếu khoản này thuộc kỳ đó, tiền chậm nộp có thể đang được tính: hãy trả lời sớm.`
-        : ''
-    }`,
-    pl: `Deklaracja VAT wymaga sprawdzenia. Z pokazanej kwoty nie zostało nic do zapłaty. Nie ma w niej jednak kwoty, o którą pyta deklaracja: zobacz ${its(
-      'i'
-    )} w deklaracji VAT za ${period}.${
-      isPast
-        ? ` Ostatni dzień zapłaty: ${dayIn(
-            'pl'
-          )}. Jeśli ta kwota należy do tego okresu, mogą narastać odsetki: odpowiedz jak najszybciej.`
-        : ''
-    }`,
+    en: say(
+      'VAT return needs review. Nothing is left to pay of the amount shown.',
+      !!leftEn &&
+        `But it leaves out an amount that the return asks about: see ${leftEn} on the VAT return for ${period}.`,
+      !!overEn &&
+        `But the owner stated an amount for ${overEn}, and Pacioli names less for it now, or nothing: see ${overEn} on the VAT return for ${period}.`,
+      (isLeft || isStated) && `The last day to pay was ${dayIn('en-GB')}.`,
+      isLeft &&
+        'If the amount belongs in this period, interest may be running: answer it soon.',
+      isStated &&
+        'If the stated amount is too high, interest may be running: answer it soon.'
+    ),
+    vi: say(
+      'Cần xem lại tờ khai GTGT. Theo số tiền hiển thị thì không còn phải nộp.',
+      !!leftVi &&
+        `Nhưng số này chưa gồm một khoản mà tờ khai đang hỏi: xem ${leftVi} trên tờ khai GTGT kỳ ${period}.`,
+      !!overVi &&
+        `Nhưng chủ doanh nghiệp đã khai một số tiền cho ${overVi}, và nay Pacioli nêu số thấp hơn hoặc không còn nêu số nào: xem ${overVi} trên tờ khai GTGT kỳ ${period}.`,
+      (isLeft || isStated) && `Hạn nộp là ngày ${d}/${m}/${y}.`,
+      isLeft &&
+        'Nếu khoản này thuộc kỳ đó, tiền chậm nộp có thể đang được tính: hãy trả lời sớm.',
+      isStated &&
+        'Nếu số đã khai quá cao, tiền chậm nộp có thể đang được tính: hãy trả lời sớm.'
+    ),
+    pl: say(
+      'Deklaracja VAT wymaga sprawdzenia. Z pokazanej kwoty nie zostało nic do zapłaty.',
+      !!leftPl &&
+        `Nie ma w niej jednak kwoty, o którą pyta deklaracja: zobacz ${leftPl} w deklaracji VAT za ${period}.`,
+      !!overPl &&
+        `Właściciel podał jednak kwotę dla ${overPl}, a Pacioli wskazuje teraz mniejszą albo żadnej: zobacz ${overPl} w deklaracji VAT za ${period}.`,
+      (isLeft || isStated) && `Ostatni dzień zapłaty: ${dayIn('pl')}.`,
+      isLeft &&
+        'Jeśli ta kwota należy do tego okresu, mogą narastać odsetki: odpowiedz jak najszybciej.',
+      isStated &&
+        'Jeśli podana kwota jest za wysoka, mogą narastać odsetki: odpowiedz jak najszybciej.'
+    ),
   };
 }
 
@@ -554,7 +585,14 @@ export function obligationOut(o: Obligation, asOf: string) {
     ...(o.elsewhere ? { countedElsewhere: money(o.elsewhere) } : {}),
     status,
     ...(status === 'toCheck' && o.toCheck
-      ? { toCheck: { ...o.toCheck, words: toCheckWords(o, asOf) } }
+      ? {
+          toCheck: {
+            lines: o.toCheck.lines,
+            period: o.toCheck.period,
+            page: o.toCheck.page,
+            words: toCheckWords(o, asOf),
+          },
+        }
       : {}),
     ...(status === 'overdue' && o.date.used
       ? { overdueSince: o.overdueAfter ?? o.date.used }

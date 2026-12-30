@@ -653,12 +653,16 @@ export const getCitReturnTool: ReadTool = {
             '; '
           )}. The next year's figures have it. If the tax never reached the tax office, ask your accountant whether this return needs a correction.`,
       });
-    // Issue 277: the return warns that the year may be exempt from the tax.
-    const ifExempt = (
-      quarters as { issues: Record<string, unknown>[] }
-    ).issues.some((i) => /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(i.code)))
-      ? [LOSSES_IF_EXEMPT]
-      : [];
+    // Issue 277: beside the losses wherever the return asks whether the year is
+    // exempt: a company always (its first three years), a cooperative with the
+    // warning on last year's revenue.
+    const ifExempt =
+      !cooperative ||
+      (quarters as { issues: Record<string, unknown>[] }).issues.some((x) =>
+        /^CIT_(MAY_BE_EXEMPT|EXEMPTION_)/.test(String(x.code))
+      )
+        ? [LOSSES_IF_EXEMPT]
+        : [];
     // Always: an exempt year also matters for the losses.
     if (!cooperative) issues.push(firstYearsIssue(y));
     if (b13 < ZERO)

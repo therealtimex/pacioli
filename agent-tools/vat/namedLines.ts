@@ -214,6 +214,17 @@ export function isStatedOpen(line: NamedLine, its?: StatedChoice): boolean {
   );
 }
 
+/**
+ * How much more the owner stated than is named, once that has changed; null
+ * while something named is left out of it.
+ */
+export function statedAbove(line: NamedLine, its?: StatedChoice): Units | null {
+  if (its?.from !== 'saved' || its.value === null || !its.since) return null;
+  const more =
+    (parseUnits(its.value) ?? ZERO) - sumFor(line, its.namedNow ?? []);
+  return more < ZERO ? null : more;
+}
+
 /** What is named otherwise than when the owner stated the line, by period. */
 export interface SinceStated {
   /** Named for the period then, and more now. */

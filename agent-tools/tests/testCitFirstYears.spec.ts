@@ -177,6 +177,23 @@ test('first three years: the return, the quarters and the calendar ask', async (
   t.end();
 });
 
+test('first three years: asked behind what is owed from before too', async (t) => {
+  const { fyo } = await year2026();
+  await je(fyo, '2025-12-31', [
+    ['821', 50_000_000, 0],
+    ['3334', 0, 50_000_000],
+  ]);
+  const calendar = await cal(fyo, '2027-02-10');
+  const older = calendar.obligations.filter(
+    (o: Any) => o.kind === 'CIT' && Number(o.unpaid) > 0
+  );
+  t.equal(older.length, 1, 'the case: tax from before, still to pay');
+  const asked = asksOf(calendar);
+  t.equal(asked.length, 1, 'asked once');
+  t.notEqual(asked[0], older[0]?.id, 'on this year’s tax');
+  t.end();
+});
+
 test('first three years: a year without tax, and what is all paid', async (t) => {
   const fyo = await newCompany({ chartOfAccounts: VN_CHART, currency: 'VND' });
   const bank = await bankOf(fyo);
