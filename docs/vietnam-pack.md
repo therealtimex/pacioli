@@ -88,7 +88,7 @@ The app's tax template has one account per line, used by sales and purchases ali
 
 ### Discounts on an invoice
 
-- **An invoice-level discount before tax is refused** for a Vietnam company (`VN_INVOICE_DISCOUNT_BEFORE_TAX`). Upstream computes VAT on the line amounts before such a discount, so the VAT would be wrong. Discount each line instead, or set `discountAfterTax`.
+- **An invoice-level discount before tax lowers the VAT too** for a Vietnam company: each line's VAT is worked out on its amount after its share of the discount. Upstream computes it on the amounts before such a discount. Who can enter one, and where not yet: “Discounts and write-offs” in the [known limits](known-limits.md).
 - **A line discount** reduces the line's amount. For a Vietnam company it is netted into the line's income (or expense) account, with no separate discount row, as Vietnamese invoices show net revenue. `discountAccount` is needed only for a discount after tax. Other countries post the discount to `discountAccount`, as upstream.
 
 ### Issuing e-invoices (#114): what the approval signs, and cancelling
