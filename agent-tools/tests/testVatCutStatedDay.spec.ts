@@ -213,6 +213,11 @@ test('some of its goods left in January: told so, and lowered to the rest', asyn
   t.match(words.pl, /31\/12\/2026, ale zaksięgowane wydanie/);
 
   t.match(await again(b, 6), /only 3 of its 6 units are on no posted shipment/);
+  // Without the day: refused as before, and told that the draft had one.
+  const without = String(((await raise(b, 3)) as Any).message);
+  t.match(without, /stated delivery day, 2026-12-31, and this change leaves/);
+  t.match(without, /Ask the Human .* The draft is unchanged\.$/);
+  t.equal(without.match(/The draft is unchanged/g)?.length, 1);
   t.match(await again(b, 4), /only 3 of its 4 units/, 'one too many');
   t.equal(await again(b, 3), '3240000.00', 'the number it names is taken');
   t.deepEqual(await at8(b), [WORD, false]);
@@ -220,6 +225,17 @@ test('some of its goods left in January: told so, and lowered to the rest', asyn
   t.equal(await again(b, 3), '3240000.00', 'whatever is drafted after it');
   for (const name of [a, b, c]) await post('SalesInvoice', name);
   t.deepEqual(await at8(b), [WORD, false], 'posted: the same');
+  t.end();
+});
+
+test('all of it left in January: the old day is not offered again', async (t) => {
+  const o = await order([[DEC, 4]], 10);
+  await bill(o, 4);
+  const b = await byWord(o, 6);
+  await ship(o, JAN, 6);
+  const { message } = (await raise(b, 3)) as Any;
+  t.match(String(message), /were shipped on 2027-01-03/);
+  t.notOk(String(message).includes('stated delivery day'));
   t.end();
 });
 
