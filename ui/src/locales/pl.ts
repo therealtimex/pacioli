@@ -1576,6 +1576,12 @@ export default language({
       'VAT doliczony do sprzedaży',
     'flag.vatInCostLeft':
       'Zostawia kwotę na 3389',
+    'itemTaxNow.title': 'Bez podatku, ale pozycja ma go teraz',
+    'itemTaxNow.aboveOne':
+      'Jeden wiersz nie ma podatku, choć jego pozycja ma go teraz. Przeczytaj, co sprawdzić, zanim zdecydujesz.',
+    'itemTaxNow.above':
+      'Są wiersze bez podatku, choć ich pozycja ma go teraz. Przeczytaj, co sprawdzić, zanim zdecydujesz.',
+    'flag.itemTaxNow': 'Bez podatku, ale pozycja ma go teraz',
     'vatNotDeclared.title': 'Czy to paliwo? Sprawdź VAT',
     'vatNotDeclared.above':
       'Zanim zatwierdzisz: czy to paliwo? Porównaj dzień dostawy z VAT w tej sprzedaży: {sales}.',

@@ -1405,6 +1405,12 @@ export default language({
       'VAT added to a sale',
     'flag.vatInCostLeft':
       'Leaves an amount on 3389',
+    'itemTaxNow.title': 'No tax, but the item has one now',
+    'itemTaxNow.aboveOne':
+      'A line has no tax, though its item has one now. Read what to check before you decide.',
+    'itemTaxNow.above':
+      'Lines have no tax, though their item has one now. Read what to check before you decide.',
+    'flag.itemTaxNow': 'No tax, but the item has one now',
     'vatNotDeclared.title': 'Is it fuel? Check the VAT',
     'vatNotDeclared.above':
       'Before you approve: is this fuel? Compare the day of delivery with the VAT on the sale: {sales}.',

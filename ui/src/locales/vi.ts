@@ -1333,6 +1333,12 @@ export default language({
       'Hóa đơn bán ra có thuế GTGT',
     'flag.vatInCostLeft':
       'Để lại số dư trên 3389',
+    'itemTaxNow.title': 'Không có thuế, nhưng mặt hàng hiện đã có thuế',
+    'itemTaxNow.aboveOne':
+      'Một dòng không có thuế, dù mặt hàng của dòng đó hiện đã đặt thuế. Hãy đọc phần cần kiểm tra trước khi quyết định.',
+    'itemTaxNow.above':
+      'Có dòng không có thuế, dù mặt hàng hiện đã đặt thuế. Hãy đọc phần cần kiểm tra trước khi quyết định.',
+    'flag.itemTaxNow': 'Không có thuế, nhưng mặt hàng hiện đã có thuế',
     'vatNotDeclared.title': 'Có phải là xăng dầu? Hãy kiểm tra thuế',
     'vatNotDeclared.above':
       'Trước khi duyệt: đây có phải là xăng dầu không? Hãy so sánh ngày giao hàng với thuế GTGT trên hóa đơn: {sales}.',

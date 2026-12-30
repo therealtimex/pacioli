@@ -207,12 +207,10 @@ test('an order of December, its item not changed: asked, never refused', async (
   const b = await c.write('request_batch_approval', {
     documents: [{ schemaName: SI, name: d.draft.name }],
   });
-  // Line 3, without a tax, takes its item's when it is asked for.
+  // Line 3 was saved without a tax, and keeps none when it is asked for.
   t.deepEqual(
-    asked({ vatNotDeclared: b.batch.vatsNotDeclared?.[0] })
-      .map((l) => l[0])
-      .slice(0, 2),
-    [1, 2],
+    asked({ vatNotDeclared: b.batch.vatsNotDeclared?.[0] }).map((l) => l[0]),
+    [1, 2, 3],
     'in a batch'
   );
   // Changed in the draft, and nothing is left to ask.

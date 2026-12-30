@@ -1469,6 +1469,8 @@ export interface ApprovalView extends RulesView {
   customerAccountingNotOverThreshold?: { value: string };
   /** Issue 258: 8 % lines dated after that rate ended. Display only. */
   vatCut?: VatCutNoteView;
+  /** Lines without tax whose item has one now. Display only. */
+  itemTaxNow?: ItemTaxNowView;
   /** Issue 462: maybe fuel, with no VAT after 31/12/2026. Display only. */
   vatNotDeclared?: VatNotDeclaredView;
   /** Issue 264: 10 % lines whose goods left at 8 %. Display only. */
@@ -2706,6 +2708,17 @@ export interface VatCutNoteView {
   message: string;
 }
 
+/** A draft's lines without tax, though their item has one now (itemTaxNow.ts). */
+export interface ItemTaxNowView {
+  /** 1-based, with the item's tax now. */
+  lines: { line: number; item: string; tax: string }[];
+  fact: { en: string; vi: string; pl: string };
+  /** What to look at, and what to do then. */
+  question: { en: string; vi: string; pl: string };
+  /** For the agent: both, in English. */
+  message: string;
+}
+
 /** Issue 462: agent-tools/fuelVat.ts VatNotDeclaredNote. */
 export interface VatNotDeclaredView {
   through: string;
@@ -3619,6 +3632,8 @@ export interface BatchView extends RulesView {
   cantPost?: CantPostView[];
   /** Issue 258: its documents at 8 % after that rate ended. Display only. */
   vatCuts?: ({ schemaName: string; name: string } & VatCutNoteView)[];
+  /** As itemTaxNow, by document. Display only. */
+  itemTaxesNow?: ({ schemaName: string; name: string } & ItemTaxNowView)[];
   /** Issue 462: as vatNotDeclared, by document. Display only. */
   vatsNotDeclared?: ({
     schemaName: string;

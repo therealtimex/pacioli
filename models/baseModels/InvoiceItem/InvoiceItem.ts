@@ -448,15 +448,15 @@ export abstract class InvoiceItem extends Doc {
         const { isReturn, returnAgainst } = this.parentdoc ?? {};
         if (isReturn && returnAgainst && changed !== 'item')
           return (this.tax as string) || '';
-        // Issue 407: nor does a line that an exempt sale has without tax. It
-        // stays unset, not '': fyo asks again only for a field that is unset,
-        // and the sale may get another customer in the same save.
+        // Issue 407: nor does a line that was saved without tax. On an exempt
+        // sale it stays unset, not '': fyo asks again only for a field that is
+        // unset, and the sale may get another customer in the same save.
         if (
           !this.tax &&
           changed !== 'item' &&
           this.parentdoc?.isUntaxed?.(this)
         )
-          return undefined;
+          return this.parentdoc.customerTaxExempt ? undefined : '';
 
         const itemTax = (await this.fyo.getValue(
           'Item',
@@ -619,7 +619,7 @@ export abstract class InvoiceItem extends Doc {
         // quantity off every line of the item, and its sum
         // (`i.quantity ?? 0 + acc`) was the last line's quantity only: an
         // item on two lines read as not all shipped, so more could ship.
-        const lines = (this.parentdoc?.items ?? []) as InvoiceItem[];
+        const lines = this.parentdoc?.items ?? [];
         const index = lines.indexOf(this);
         const own = index === -1 ? [this] : lines;
         const { taken } = allocateToLines(

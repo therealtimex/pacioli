@@ -32,6 +32,7 @@ import { stockLinksOf } from './stockLinkView';
 import { readTaxRows } from './taxRowRates';
 import { taxExemptionField } from './taxExemption';
 import { vatNotDeclaredField } from './fuelVat';
+import { itemTaxNowField } from './itemTaxNow';
 import { vatCutField } from './vatCut';
 import { billedAgainField } from './billedAgainNote';
 import { billedTwiceField } from './billedTwice';
@@ -418,6 +419,8 @@ export async function serializeInvoice(
     grandTotal: moneyToString(doc.grandTotal),
     // Issue 258: 8 % on an invoice dated after that rate ended (Vietnam).
     ...(await vatCutField(doc)),
+    // A line without tax whose item has one now.
+    ...(await itemTaxNowField(doc)),
     // Issue 462: maybe fuel, on a sale from 1 January 2027 (Vietnam).
     ...(await vatNotDeclaredField(doc, deliveredOn)),
     // Issue 407: a US sale to a customer exempt from sales tax.

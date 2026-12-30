@@ -121,6 +121,7 @@ import VatCutNotice from '../components/VatCutNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
 import BilledTwiceNotice from '../components/BilledTwiceNotice.vue';
 import DatedAsInvoiceNote from '../components/DatedAsInvoiceNote.vue';
+import ItemTaxNowNotice from '../components/ItemTaxNowNotice.vue';
 import LeavesOutNotice from '../components/LeavesOutNotice.vue';
 import MoreThanLeftNotice from '../components/MoreThanLeftNotice.vue';
 import MaybeTwiceNotice from '../components/MaybeTwiceNotice.vue';
@@ -1490,6 +1491,14 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
             :cut="c"
             :name="c.name"
           />
+          <!-- As the single approval's. -->
+          <ItemTaxNowNotice
+            v-if="
+              batch.itemTaxesNow?.length &&
+              batch.decision?.decision !== 'reject'
+            "
+            :notes="batch.itemTaxesNow"
+          />
           <!-- Issue 462: as the single approval's. -->
           <FuelNotice
             v-if="batch.vatsNotDeclared?.length"
@@ -2344,6 +2353,23 @@ const ratesAbove = computed(() => rateAbove(batch.value?.items ?? [], t));
               :title="t('exemptionMoved.title')"
               :text="t('exemptionMoved.above')"
               target="exemption-moved-heading"
+            />
+            <NoticeAbove
+              v-if="
+                !batch.decision &&
+                !reader &&
+                !superseded &&
+                batch.itemTaxesNow?.length
+              "
+              :title="t('itemTaxNow.title')"
+              :text="
+                t(
+                  batch.itemTaxesNow.flatMap((n) => n.lines).length === 1
+                    ? 'itemTaxNow.aboveOne'
+                    : 'itemTaxNow.above'
+                )
+              "
+              target="item-tax-now-heading"
             />
             <NoticeAbove
               v-if="

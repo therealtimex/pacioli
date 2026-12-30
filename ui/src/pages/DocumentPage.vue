@@ -38,6 +38,7 @@ import {
   type WriteOffOnto,
   type VatOnDirectSale,
   type VatCutNote,
+  type ItemTaxNow,
   type VatNotDeclared,
 } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
@@ -100,6 +101,7 @@ import PointsSpentCard from '../components/PointsSpentCard.vue';
 import FixedAssetWarningsNote from '../components/FixedAssetWarningsNote.vue';
 import TaxChosenNote from '../components/TaxChosenNote.vue';
 import BeforeItsBillNotice from '../components/BeforeItsBillNotice.vue';
+import ItemTaxNowNotice from '../components/ItemTaxNowNotice.vue';
 import VatCutNotice from '../components/VatCutNotice.vue';
 import LateBillsNotice from '../components/LateBillsNotice.vue';
 import BilledAgainNotice from '../components/BilledAgainNotice.vue';
@@ -150,6 +152,9 @@ const taxChosen = computed(
   () => doc.data.value?.document?.taxChosen as TaxChosen[] | undefined
 );
 /** Issues 258, 264: its lines at 8 %, and at 10 % though they left at 8 %. */
+const itemTaxNow = computed(
+  () => doc.data.value?.document?.itemTaxNow as ItemTaxNow | undefined
+);
 const vatNotDeclared = computed(
   () => doc.data.value?.document?.vatNotDeclared as VatNotDeclared | undefined
 );
@@ -624,6 +629,11 @@ const printing = printState();
       <!-- Issues 258, 264: 8 % after that rate ended; goods that left at 8 %,
            on lines at 10 %. As on the approval. -->
       <VatCutNotice v-if="state === 'draft' && vatCut" :cut="vatCut" />
+      <!-- Lines without tax whose item has one now. -->
+      <ItemTaxNowNotice
+        v-if="state === 'draft' && itemTaxNow"
+        :notes="[itemTaxNow]"
+      />
       <!-- Issue 462: maybe fuel, on a sale from 1 January 2027. -->
       <FuelNotice
         v-if="state === 'draft' && vatNotDeclared"

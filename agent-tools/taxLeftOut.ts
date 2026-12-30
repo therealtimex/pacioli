@@ -70,7 +70,7 @@ async function defaultTaxes(fyo: Fyo, items: string[]) {
 }
 
 /** Of these tax templates, those that charge something. */
-async function chargingOf(fyo: Fyo, taxes: Iterable<string>) {
+export async function chargingOf(fyo: Fyo, taxes: Iterable<string>) {
   const details = await inParts(
     fyo,
     'TaxDetail',
