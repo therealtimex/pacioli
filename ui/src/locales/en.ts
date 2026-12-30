@@ -15159,6 +15159,8 @@ export default language({
     'staleCause.restCountedMoved':
       'nobody edited it. Other documents for its goods were posted or cancelled since you approved it. Goods went back to the supplier before this bill, and by its prices they aren’t on it, so still to come: {goods}. Once it is posted, your company file opens only in Pacioli {needs} or later. The page didn’t say so when you approved it{same}.',
     'staleCause.restSame': '; nothing else is different',
+    'staleCause.shippedAfterCut':
+      'nobody edited it. After it was approved, a shipment or another invoice of its order, or the order itself, was posted, changed or cancelled. By what the books show now, the 8% VAT rate had ended when some of its goods left.',
     'staleCause.askAgain':
       'This request can no longer be used. Your agent can ask you again.',
     'staleCause.askAgainDate':

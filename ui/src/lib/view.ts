@@ -700,7 +700,9 @@ export type StaleCause =
   /** Issue 432: other entries paid some of the invoice since. */
   | 'LESS_LEFT_POSTED'
   /** As either, but the entry pays no more than is left. */
-  | 'LEFT_COUNTED_ANEW';
+  | 'LEFT_COUNTED_ANEW'
+  /** Issue 458: its order moved since, and 8 % VAT had ended for its goods. */
+  | 'SHIPPED_AFTER_CUT';
 
 /** Issue 258: the date printed on the invoice, in the request and now. */
 export interface StaleDates {
@@ -778,6 +780,7 @@ const STALE_CAUSE_KEYS: Record<StaleCause, string> = {
   REST_COUNTED_SINCE: 'staleCause.restCountedSince',
   REST_COUNTED_UPDATED: 'staleCause.restCountedUpdated',
   REST_COUNTED_MOVED: 'staleCause.restCountedMoved',
+  SHIPPED_AFTER_CUT: 'staleCause.shippedAfterCut',
 };
 export const staleCauseKey = (cause: StaleCause) => STALE_CAUSE_KEYS[cause];
 /** The causes that say nobody edited the document. */
@@ -796,6 +799,7 @@ const UNEDITED: (StaleCause | undefined)[] = [
   'REST_COUNTED_SINCE',
   'REST_COUNTED_UPDATED',
   'REST_COUNTED_MOVED',
+  'SHIPPED_AFTER_CUT',
 ];
 const isUnedited = (cause: StaleCause | undefined) => UNEDITED.includes(cause);
 

@@ -51,6 +51,7 @@ import {
   requestApproval,
 } from '../approvals';
 import { lapseOf } from '../approvalEvents';
+import { APPROVAL_RULE_SET } from '../approvalRules';
 import { AgentToolError } from '../errors';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
@@ -69,6 +70,7 @@ import {
 } from 'models/organizationType';
 import { companyToday } from 'models/companyTimeZone';
 import { regimeChangeDay } from '../organizationType';
+import { knexOf } from './dbFailures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1063,5 +1065,65 @@ test('no gate registered: a required sign-off refuses the confirm (fail closed);
     'ok',
     'below: confirmed as before #53'
   );
+
+  // A company with approval rules, and nothing here that can read them. On
+  // purpose a version without a rule, and not signed: any version means that
+  // the company had rules, and only a gate can tell what they say.
+  const ruled = await make(4);
+  const knex = (await knexOf(plain)) as Any;
+  const row: Any = {
+    name: 'RULES-1',
+    version: 1,
+    rules: '[]',
+    created: '2026-06-10',
+    modified: '2026-06-10',
+    createdBy: 'x',
+    modifiedBy: 'x',
+  };
+  const columns = await knex(APPROVAL_RULE_SET).columnInfo();
+  for (const [column, info] of Object.entries<Any>(columns))
+    if (!(column in row) && !info.nullable && info.defaultValue === null)
+      row[column] = '';
+  await knex(APPROVAL_RULE_SET).insert(row);
+  const confirmRuled = () =>
+    confirmOrder(plain, { schemaName: PO, name: ruled, ...who });
+  const refusedByRules = async (what: string) => {
+    let byRules: Any = null;
+    try {
+      await confirmRuled();
+    } catch (e) {
+      byRules = e;
+    }
+    t.deepEqual(
+      [byRules instanceof PostingRefusedError, byRules?.code],
+      [true, 'POSTING_GATE_MISSING'],
+      `below the threshold, but ${what}: refused`
+    );
+    t.match(byRules?.message ?? '', /this company has approval rules/);
+    const [stored] = (await plain.db.getAllRaw(PO, {
+      fields: ['status'],
+      filters: { name: ruled },
+    })) as Any[];
+    t.equal(stored.status, 'draft', 'and it is still a draft');
+  };
+  await refusedByRules('the company has approval rules');
+  // Somebody deleted them from the file: a recorded change still names them.
+  await knex(APPROVAL_RULE_SET).del();
+  await knex('ApproverAction').insert({
+    name: 'APA-1',
+    approverId: 'x',
+    approverKind: 'human',
+    reason: 'x',
+    action: 'set_approval_rules',
+    rulesVersion: 1,
+    rulesHash: 'a'.repeat(64),
+    created: '2026-06-10',
+    modified: '2026-06-10',
+    createdBy: 'x',
+    modifiedBy: 'x',
+  });
+  await refusedByRules('something names a version of rules that are gone');
+  await knex('ApproverAction').where({ name: 'APA-1' }).del();
+  t.equal(await code(confirmRuled), 'ok', 'the same order without rules');
   await plain.close();
 });

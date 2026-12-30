@@ -2691,6 +2691,7 @@ const UNEDITED = [
   'REST_COUNTED_SINCE',
   'REST_COUNTED_UPDATED',
   'REST_COUNTED_MOVED',
+  'SHIPPED_AFTER_CUT',
 ];
 const isUnedited = (cause: string | undefined) =>
   UNEDITED.includes(String(cause));

@@ -80,6 +80,8 @@ const WORDS: Record<StaleCause, string> = {
     "Nobody edited the document. It was approved in an earlier version of Pacioli. Goods went back to the supplier before this bill. By its prices they aren't on it, so still to come: {goods}. Once it is posted, the company file opens only in Pacioli {needs} or later. The page didn't say so when it was approved{same}",
   REST_COUNTED_MOVED:
     "Nobody edited the document. Other documents for its goods were posted or cancelled since the approval. Goods went back to the supplier before this bill, and by its prices they aren't on it, so still to come: {goods}. Once it is posted, the company file opens only in Pacioli {needs} or later. The page didn't say so when it was approved{same}",
+  SHIPPED_AFTER_CUT:
+    'Nobody edited the document. After it was approved, its order moved: a shipment, another invoice or the order itself was posted, changed or cancelled. By what the books show now, the 8% VAT rate had ended when some of its goods left',
 };
 /** Issue 258: with the number, the date is new or another one. */
 const AND_DATE =
@@ -147,6 +149,8 @@ export interface StaleWhy {
   customer?: StaleCustomer;
   left?: StaleLeft;
   rest?: StaleRest;
+  /** For the posting's refusal only: what the draft's own note says now. */
+  note?: string;
 }
 /** As `staleCauseWords`. */
 export const whyWords = (why: StaleWhy) =>

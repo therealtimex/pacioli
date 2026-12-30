@@ -246,6 +246,34 @@ test('354: a batch in the list: what changed, and what nobody edited', (t) => {
   t.end();
 });
 
+test('458: shipments since show that 8% VAT had ended: nobody edited it', async (t) => {
+  const was = session.lang;
+  const cause: StaleCause = 'SHIPPED_AFTER_CUT';
+  const items = [{ schemaName: 'SalesInvoice', name: 'SINV-1', cause }];
+  for (const lang of LANGS) {
+    session.lang = lang;
+    for (const [props, next] of [
+      [{ cause }, 'staleCause.askAgain'],
+      [{ items }, 'staleCause.askAgainBatch'],
+    ] as const) {
+      const words = await said('StaleCauseNote.vue', props);
+      t.notOk(/[{}]|staleCause\.|undefined/.test(words), words);
+      t.ok(/8( |\u00a0)?%/.test(words), 'the rate');
+      t.ok(words.endsWith(translate(lang, next)), 'what next');
+    }
+    t.ok(
+      approvalOutOfDate({
+        effectiveStatus: 'stale',
+        current: false,
+        staleCause: cause,
+      } as never),
+      'out of date: nobody edited it'
+    );
+  }
+  session.lang = was;
+  t.end();
+});
+
 test('432: less is left than was approved: both figures, and why', async (t) => {
   const was = session.lang;
   const of = {

@@ -14878,6 +14878,8 @@ export default language({
     'staleCause.restCountedMoved':
       'không ai sửa chứng từ này. Từ khi bạn duyệt, đã có chứng từ khác của số hàng này được ghi sổ hoặc bị hủy. Có hàng đã được trả lại cho nhà cung cấp trước hóa đơn này, và theo đơn giá thì hóa đơn không có số hàng đó, nên còn chưa về: {goods}. Sau khi ghi sổ, tệp công ty của bạn chỉ mở được bằng Pacioli {needs} trở lên. Trang duyệt chưa cho biết điều này khi bạn duyệt{same}.',
     'staleCause.restSame': '; ngoài ra không có gì khác',
+    'staleCause.shippedAfterCut':
+      'không ai sửa chứng từ. Sau khi được duyệt, có phiếu giao hàng hoặc hóa đơn khác của cùng đơn hàng, hoặc chính đơn hàng, được ghi sổ, thay đổi hoặc bị hủy. Theo sổ sách hiện có, một phần hàng đã xuất khi thuế suất GTGT 8% đã hết hiệu lực.',
     'staleCause.askAgain':
       'Yêu cầu này không dùng được nữa. Agent có thể yêu cầu bạn duyệt lại.',
     'staleCause.askAgainDate':

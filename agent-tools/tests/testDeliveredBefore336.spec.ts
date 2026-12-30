@@ -555,6 +555,67 @@ test('336: the last goods leave on the day of the change itself', async (t) => {
   t.end();
 });
 
+/**
+ * Issue 458: three left in September and one in October; A and B have two
+ * each, C what is billed again. The VAT of each by the month of delivery.
+ */
+test('458: another invoice is credited after this one was posted', async (t) => {
+  const days = ['2026-09-20', '2026-10-10'] as [string, string];
+  const made = async () => {
+    const parts = { out: [3, 1], rate: 2 };
+    const { c, names } = await twoParts(
+      EARLY,
+      days,
+      '2026-11-05',
+      [2, 2],
+      parts
+    );
+    const months = async () => {
+      const out: unknown[] = [];
+      for (const period of ['2026-09', '2026-10']) {
+        const { salesAcross } = await back(c, period);
+        const later = salesAcross?.invoicedLater;
+        out.push(
+          (later ? rows(later) : []).map(
+            ([name, , vat]: Any) => `${'ABC'[names.indexOf(name)]} ${vat}`
+          )
+        );
+      }
+      return out;
+    };
+    return { c, names, months };
+  };
+  const posted = [['A 0.4', 'B 0.2'], ['B 0.2']];
+  for (const [units, noted, again] of [
+    [1, [['A 0.2', 'B 0.4'], []], [['A 0.2', 'B 0.4'], ['C 0.2']]],
+    [2, [['B 0.4'], []], [['B 0.4', 'C 0.2'], ['C 0.2']]],
+  ] as [number, unknown, unknown][]) {
+    const { c, names, months } = await made();
+    t.deepEqual(await months(), posted, 'both posted');
+    await credit(c, names[0], units, false);
+    t.deepEqual(await months(), noted, `A credited for ${units}, goods kept`);
+    const [{ name: orderItem, parent: order }] = (await c.fyo.db.getAllRaw(
+      'SalesOrderItem',
+      { fields: ['name', 'parent'] }
+    )) as Any[];
+    const { draft } = await c.write('draft_invoice_from_order', {
+      ...{ order, date: '2026-11-25' },
+      lines: [{ orderItem, quantity: units }],
+      lineTaxes: [{ line: 1, tax: 'VAT-10-OUT' }],
+    });
+    await c.post(SI, draft.name);
+    names.push(draft.name);
+    t.deepEqual(await months(), again, 'billed again');
+    await closeAll();
+  }
+  // The goods come back too: October's unit, and B keeps its days.
+  const { c, names, months } = await made();
+  await credit(c, names[0], 1);
+  t.deepEqual(await months(), [['A 0.2', 'B 0.2'], ['B 0.2']], 'goods back');
+  await closeAll();
+  t.end();
+});
+
 test('336: a sale is once in a list', async (t) => {
   const { c } = await twoParts(
     ['direct', '2026-11-01'],

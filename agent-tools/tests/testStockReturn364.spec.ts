@@ -536,6 +536,37 @@ test('in the United States', async (t) => {
   await fyo.close();
 });
 
+test('a line that went back in full is no choice any more', async (t) => {
+  for (const method of METHODS) {
+    const { g, post, came, back } = await company(method);
+    const a = await g.item();
+    const receipt = await came(
+      [
+        [a, 5, 100],
+        [a, 5, 120],
+      ],
+      '2026-12-01'
+    );
+    const some = [{ item: a, quantity: 2 }];
+    const { lines } = (await refused(() => back(receipt, some))).details;
+    const part = await back(receipt, [{ line: lines[0].line, quantity: 4 }]);
+    await post(P, part.name);
+    t.equal(
+      (await refused(() => back(receipt, some))).code,
+      'WHICH_LINE',
+      `${method}: one is left at the first price, so it asks`
+    );
+    const rest = await back(receipt, [{ line: lines[0].line, quantity: 1 }]);
+    await post(P, rest.name);
+    const d = await back(receipt, some);
+    t.deepEqual(
+      d.items.map((l: Any) => [l.quantity, Number(l.rate)]),
+      [[-2, 120 * K]],
+      `${method}: only the second price is left, so it doesn’t`
+    );
+  }
+});
+
 test('a call that was cut off drafts one return', async (t) => {
   const { g, came, back } = await company('FIFO');
   const a = await g.item();

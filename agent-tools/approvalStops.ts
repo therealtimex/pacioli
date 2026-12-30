@@ -2,8 +2,10 @@
  * What makes an approval not stand though its document's content does: a
  * customer's tax exemption that changed (issue 407, exemptionMoved.ts), a
  * foreign invoice with less left than the approver was shown (issue 432,
- * lessLeft.ts), or goods that went back since and make the file need a newer
- * Pacioli (issue 425, goodsBackSince.ts). Each is about documents of its own type.
+ * lessLeft.ts), a sale whose order moved, so that 8 % VAT had ended for goods
+ * on it (issue 458, shippedSince.ts), or goods that went back since and make the
+ * file need a newer Pacioli (issue 425, goodsBackSince.ts). Each is about
+ * documents of its own type.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -13,6 +15,7 @@ import {
   exemptionStops,
 } from './exemptionMoved';
 import { AskedToPay, lessLeftError, lessLeftStop } from './lessLeft';
+import { shippedSinceError, shippedSinceStop } from './shippedSince';
 import { AskedToBill, goodsBackSinceStop } from './goodsBackSince';
 import { StaleWhy, whyFields, whyWords } from './staleCause';
 import { AgentToolError } from './errors';
@@ -38,7 +41,8 @@ export const stopAtPosting = async (
   isForNew = false
 ): Promise<StaleWhy | null> =>
   (await exemptionStop(fyo, asked, isForNew)) ??
-  (await lessLeftStop(fyo, asked));
+  (await lessLeftStop(fyo, asked)) ??
+  (await shippedSinceStop(fyo, asked));
 
 /** `schemaName name` of a document. */
 export const stopKey = (of: { schemaName: string; name: string }) =>
@@ -56,8 +60,10 @@ export async function stopsOf(
     out.set(stopKey({ schemaName: 'SalesInvoice', name }), why);
   for (const one of asked) {
     const why =
-      (await lessLeftStop(fyo, one)) ?? (await goodsBackSinceStop(fyo, one));
-    if (why) out.set(stopKey(one), why);
+      (await lessLeftStop(fyo, one)) ??
+      (await shippedSinceStop(fyo, one)) ??
+      (await goodsBackSinceStop(fyo, one));
+    if (why && !out.has(stopKey(one))) out.set(stopKey(one), why);
   }
   return out;
 }
@@ -79,6 +85,8 @@ export const stopError = (
       }: the page says it now, and once it is approved it posts.`,
       { ...posting.details, ...whyFields(why) }
     );
+  if (why.cause === 'SHIPPED_AFTER_CUT' && posting)
+    return shippedSinceError(why, document, what, posting);
   return why.left && posting
     ? lessLeftError(why, document, what, posting)
     : exemptionStopError(...of);

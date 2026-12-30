@@ -33,6 +33,7 @@ import {
   deliveredOnOf,
   saleLineDay,
   shipmentDay,
+  shipmentDays,
   unitsLeftAtCut,
   usualTemplate,
   vatCutDay,
@@ -137,20 +138,30 @@ export async function assertSaleInCut(
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
   const { deliveredOn, mayState = true, kept = 'Nothing was saved.' } = options;
   const reading = await vatCutReading(doc);
-  const shippedOn = (line: number, item: string, day: string) =>
-    validationError([
+  const shippedOn = (line: number, item: string, day: string, byWord = 0) => {
+    const row = ((doc.items ?? []) as Doc[])[line - 1];
+    const said = String(deliveredOn);
+    return validationError([
       {
         field: 'deliveredOn',
-        message: `line ${line}, ${item}: its goods left on a posted shipment dated ${day}, so that day is used, not ${String(
-          deliveredOn
-        )}. Leave deliveredOn out; lines that need that day go on an invoice of their own. ${kept}`,
+        message: byWord
+          ? `line ${line}, ${item}: only ${byWord} of its ${String(
+              row.quantity
+            )} units are on no posted shipment, so deliveredOn ${said} can be for no more than ${byWord}. The others left on a posted shipment, the last dated ${day}. Give this draft ${byWord} units with deliveredOn; the others go on an invoice of their own, without it; units that came back aren't billed. ${kept}`
+          : `line ${line}, ${item}: its goods left on a posted shipment dated ${day}, so that day is used, not ${said}. Leave deliveredOn out; lines that need that day go on an invoice of their own. ${kept}`,
       },
     ]);
+  };
   const other = reading?.lines.find(
     (l) => deliveredOn && l.of === 'shipment' && l.day !== deliveredOn
   );
-  if (other) throw shippedOn(other.line, other.item, other.day);
-  // Issue 321: the same around a change of how VAT is paid.
+  if (other) {
+    const row = ((doc.items ?? []) as Doc[])[other.line - 1];
+    const { byWord } = await shipmentDays(doc.fyo, doc, row, deliveredOn);
+    throw shippedOn(other.line, other.item, other.day, byWord);
+  }
+  // Issue 321: the same around a change of how VAT is paid. There the units on
+  // no shipment aren't counted, so no number of them is offered.
   if (deliveredOn)
     for (const { line, row, day } of await otherShipments(doc, deliveredOn))
       throw shippedOn(line, String(row.item ?? ''), day);
@@ -357,7 +368,7 @@ async function assertUnitsLeft(
   const issues: FieldIssue[] = [];
   for (const [orderItem, { line: l, quantity }] of asked) {
     const { through } = reading.cut;
-    const left = await unitsLeftAtCut(doc, orderItem, through, spans);
+    const left = await unitsLeftAtCut(doc, orderItem, through, spans, quantity);
     if (quantity <= left.units + 1e-6) continue;
     const rest = l.usual ?? 'another template';
     const { uncredited } = left;
@@ -370,6 +381,21 @@ async function assertUnitsLeft(
           enough
             ? ', then save this draft again at 8%.'
             : `: this draft can then have ${uncredited.after} at 8%.`
+        }`
+      : '';
+    // The day that the shipments disprove is another draft's: that one first.
+    const { overWord: over } = left;
+    const theirs = over
+      ? ` ${over.on.join(', ')} ${over.on.length > 1 ? 'have' : 'has'} ${
+          over.units
+        } at 8% by a stated delivery day, but only ${
+          over.left
+        } of this order line are on no shipment. Goods that left after ${through} can't be among them. ${
+          over.posted
+            ? 'It is posted, or one of them is: tell the Human that their accountant should look at it.'
+            : `Lower ${over.on.length > 1 ? 'them' : 'that one'} to ${
+                over.left
+              } at 8% in all first. Then this draft can have ${over.after}.`
         }`
       : '';
     const later = enough
@@ -387,7 +413,7 @@ async function assertUnitsLeft(
           : ''
       } So this draft can have ${
         left.units
-      } at 8%, not ${quantity}.${credit}${later} ${kept}`,
+      } at 8%, not ${quantity}.${theirs}${credit}${later} ${kept}`,
       code: VAT_CUT_ENDED,
       params: {
         line: l.line,
@@ -506,10 +532,19 @@ function wordsOf(r: VatCutReading, l: VatCutLine, printed: boolean): Words {
       pl: `${pl}: faktura VAT wystawiona już klientowi ma datę ${at} i stawkę 8%, która skończyła się ${last} (${basis}). Pacioli zostawiło ją tak, jak ją wystawiono. 8% może nadal być poprawne, jeśli towar lub usługę dostarczono najpóźniej ${last}. Jeśli później, trzeba skorygować samą fakturę, a firma dopłaca różnicę. Zapytaj księgowego.`,
     };
   const usual = l.usual ? ` (${l.usual})` : '';
+  // Said to be delivered in time, and a shipment shows another day.
+  const day = l.of === 'shipment' && l.stated ? dmy(l.stated) : null;
+  const said = day
+    ? {
+        en: ` Whoever drafted this says that it was delivered on ${day}, but a posted shipment shows goods of this line leaving on ${at}.`,
+        vi: ` Người lập hóa đơn khai rằng đã giao hàng ngày ${day}, nhưng phiếu giao hàng đã ghi sổ cho thấy có hàng của dòng này xuất ngày ${at}.`,
+        pl: ` Osoba, która to przygotowała, podaje, że dostarczono to ${day}, ale zaksięgowane wydanie pokazuje, że towar z tej pozycji wydano ${at}.`,
+      }
+    : { en: '', vi: '', pl: '' };
   return {
-    en: `${en}: this sale charges 8% VAT, but that rate ended on ${last} (${basis}) and the day that counts is ${at}. The usual rate is 10%${usual}. If 8% is wrong, the company owes the difference: don’t approve it, and ask your agent to correct it.`,
-    vi: `${vi}: hóa đơn bán này tính thuế GTGT 8%, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${at}. Thuế suất thông thường là 10%${usual}. Nếu 8% là sai, công ty phải nộp phần chênh lệch: đừng duyệt, và hãy bảo trợ lý sửa lại.`,
-    pl: `${pl}: ta sprzedaż ma VAT 8%, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${at}. Zwykła stawka to 10%${usual}. Jeśli 8% jest błędne, firma dopłaca różnicę: nie zatwierdzaj i poproś agenta o poprawkę.`,
+    en: `${en}: this sale charges 8% VAT, but that rate ended on ${last} (${basis}) and the day that counts is ${at}.${said.en} The usual rate is 10%${usual}. If 8% is wrong, the company owes the difference: don’t approve it, and ask your agent to correct it.`,
+    vi: `${vi}: hóa đơn bán này tính thuế GTGT 8%, nhưng thuế suất đó đã hết hiệu lực sau ngày ${last} (${basis}), còn ngày tính thuế là ${at}.${said.vi} Thuế suất thông thường là 10%${usual}. Nếu 8% là sai, công ty phải nộp phần chênh lệch: đừng duyệt, và hãy bảo trợ lý sửa lại.`,
+    pl: `${pl}: ta sprzedaż ma VAT 8%, ale ta stawka skończyła się ${last} (${basis}), a liczy się dzień ${at}.${said.pl} Zwykła stawka to 10%${usual}. Jeśli 8% jest błędne, firma dopłaca różnicę: nie zatwierdzaj i poproś agenta o poprawkę.`,
   };
 }
 

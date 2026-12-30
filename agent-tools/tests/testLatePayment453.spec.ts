@@ -423,6 +423,152 @@ test('posted by an older version, and other rates since: the known limit’s way
   t.end();
 });
 
+test('rates of two invoices, gain and loss: back off the one account they used', async (t) => {
+  // 400,000 up on the sale, 800,000 on the bills: a net loss, all on 635.
+  const sale = await invoice(SALE);
+  const bills = [await invoice(BILL), await invoice(BILL)];
+  const made = (await postRates('25400'))!;
+  const late = await pay(SALE, sale, 400, '2026-11-20');
+  t.deepEqual(await linesOf(late), [
+    ['515', 40000, 'own'],
+    ['635', -160000, 'rates'],
+  ]);
+  for (const n of [late, made]) await undo(ENTRY, n);
+  for (const n of bills) await undo(BILL, n);
+  await undo(SALE, sale);
+  t.end();
+});
+
+test('rates that Pacioli can’t read, or that don’t explain the invoice', async (t) => {
+  for (const [what, basis] of [
+    ['without their rates', null],
+    ['with a rate that isn’t the one on the invoice', '25200'],
+  ] as const) {
+    const name = await invoice(SALE);
+    const made = (await postRates('25400'))!;
+    const stored = (await fyo.getValue(
+      ENTRY,
+      made,
+      'revaluationBasis'
+    )) as string;
+    const set = (revaluationBasis: string | null) =>
+      fyo.db.update(ENTRY, { name: made, revaluationBasis });
+    const basisNow = basis && stored.replace(/25400/g, basis);
+    t.notEqual(basisNow, stored, 'the basis is another one now');
+    await set(basisNow);
+    const late = await pay(SALE, name, 400, '2026-11-20');
+    t.deepEqual(
+      await linesOf(late),
+      [['635', -120000, 'own']],
+      `${what}: one line, against the amount on the invoice`
+    );
+    t.deepEqual(await left(SALE, name), [600, 15240000]);
+    await undo(ENTRY, late);
+    await set(stored);
+    await undo(ENTRY, made);
+    await undo(SALE, name);
+  }
+  t.end();
+});
+
+test('one of two rates that Pacioli can’t read: it takes none back', async (t) => {
+  const name = await invoice(SALE);
+  const first = (await postRates('25400', '2026-11-30'))!;
+  const last = (await postRates('25200'))!;
+  const stored = await fyo.getValue(ENTRY, first, 'revaluationBasis');
+  await fyo.db.update(ENTRY, { name: first, revaluationBasis: null });
+  const late = await pay(SALE, name, 400, '2026-11-20');
+  t.deepEqual(
+    await linesOf(late),
+    [['635', -40000, 'own']],
+    'not the last one as if it were the only one'
+  );
+  await undo(ENTRY, late);
+  await fyo.db.update(ENTRY, {
+    name: first,
+    revaluationBasis: stored as string,
+  });
+  for (const n of [last, first]) await undo(ENTRY, n);
+  await undo(SALE, name);
+  t.end();
+});
+
+test('a contractor’s payment: rates taken back aren’t its exchange loss', async (t) => {
+  await write('create_party', {
+    name: 'Contractor USD',
+    role: 'Supplier',
+    currency: 'USD',
+  });
+  await write('set_party_foreign_contractor', {
+    party: 'Contractor USD',
+    foreignContractor: true,
+    vatGroup: 'services',
+    citLine: 'services',
+    priceIncludesTax: true,
+    treatyCitReliefPercent: 0,
+  });
+  const { name } = await write('create_draft_purchase_invoice', {
+    party: 'Contractor USD',
+    date: '2026-11-10',
+    payableAccount: acc('331'),
+    exchangeRate: '25000',
+    items: [{ item: 'Service', quantity: 10, rate: '100', tax: null }],
+  });
+  await post(BILL, name as string);
+  const made = (await postRates('25400'))!;
+  // At the invoice's own rate: no gain or loss of its own.
+  const paid = await write('create_draft_payment', {
+    invoiceType: BILL,
+    invoice: name,
+    amount: '1000',
+    exchangeRate: '25000',
+    date: '2026-11-20',
+    cashAccount: acc('1111'),
+    paymentMethod: 'Cash',
+  });
+  t.equal(paid.fct?.drafted, true, JSON.stringify(paid.fct ?? null));
+  const entry = paid.journalEntry.name as string;
+  t.deepEqual(await linesOf(entry), [['635', 400000, 'rates']]);
+  t.notOk(paid.fct.exchange, 'the answer has no exchange loss');
+  const remark = String(await fyo.getValue(ENTRY, entry, 'userRemark'));
+  t.doesNotMatch(remark, /400[.,]000/, remark);
+  await write('discard_draft', { schemaName: ENTRY, name: entry });
+  await undo(ENTRY, made);
+  await undo(BILL, name as string);
+  t.end();
+});
+
+test('a part that came back, paid by two lines of one entry', async (t) => {
+  const name = await invoice(SALE);
+  const inTime = await pay(SALE, name, 400, '2026-11-20');
+  const made = (await postRates('25400'))!;
+  await undo(ENTRY, inTime);
+  const drafted = await draftPay(SALE, name, 500, '2026-11-20');
+  const entry = (await fyo.doc.getDoc(ENTRY, drafted)) as Any;
+  const line = entry.accounts.find((l: Any) => l.referenceName === name);
+  const { party, account, currency, exchangeRate } = line;
+  await line.set('foreignCredit', 300);
+  await entry.append('accounts', {
+    ...{ party, account, currency, exchangeRate },
+    ...{ referenceType: SALE, referenceName: name },
+    foreignCredit: 200,
+  });
+  await entry.sync();
+  await post(ENTRY, drafted);
+  t.deepEqual(
+    await linesOf(drafted),
+    [
+      ['515', 50000, 'own'],
+      ['515', -40000, 'rates'],
+    ],
+    'as by one line: 400 came back without rates, 100 goes back'
+  );
+  t.deepEqual(await left(SALE, name), [500, 12700000]);
+  for (const n of [drafted, made]) await undo(ENTRY, n);
+  await undo(SALE, name);
+  t.end();
+});
+
 test('only the rates cancelled after a payment in full, then made again', async (t) => {
   const from = await results();
   const name = await invoice(SALE);

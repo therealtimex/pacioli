@@ -556,6 +556,23 @@ test('a numeric due day; a stated holding account is no sales tax', async (t) =>
   t.end();
 });
 
+test('one sales tax account stated twice is refused', async (t) => {
+  const once = { account: X, frequency: 'quarterly', dueDay: 'last' };
+  for (const second of [once, { ...once, frequency: 'monthly', dueDay: '20' }])
+    try {
+      await cal('2027-01-12', { salesTax: [once, second] });
+      t.fail('answered');
+    } catch (e) {
+      const { code, message, details } = e as Any;
+      t.deepEqual(
+        [code, details?.field],
+        ['VALIDATION_ERROR', 'salesTax[1].account']
+      );
+      t.ok(message.includes(`${X} is stated twice`), message);
+    }
+  t.end();
+});
+
 test('facts missing: 941 and corporate tax unknown, X undated', async (t) => {
   const r = await cal('2027-01-12', {
     depositSchedule: undefined,

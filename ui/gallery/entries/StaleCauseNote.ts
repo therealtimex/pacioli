@@ -114,6 +114,12 @@ export default defineEntry({
       }),
     },
     {
+      id: 'shipped-after-cut',
+      kind: 'other',
+      label: 'Shipments since: 8% VAT had ended for some goods',
+      render: vn({ cause: 'SHIPPED_AFTER_CUT' }),
+    },
+    {
       id: 'date-changed',
       kind: 'other',
       label: 'The date on the invoice was changed',

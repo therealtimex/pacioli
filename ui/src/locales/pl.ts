@@ -15852,6 +15852,8 @@ export default language({
     'staleCause.restCountedMoved':
       'nikt go nie edytował. Od zatwierdzenia zaksięgowano lub anulowano inne dokumenty dla tego towaru. Towar wrócił do dostawcy przed tą fakturą i według cen nie ma go na niej, więc ma jeszcze przyjść: {goods}. Po zaksięgowaniu plik firmy otworzy się tylko w Pacioli {needs} lub nowszym. Przy zatwierdzaniu strona o tym nie mówiła{same}.',
     'staleCause.restSame': '; nic innego się nie zmieniło',
+    'staleCause.shippedAfterCut':
+      'nikt go nie edytował. Po zatwierdzeniu zaksięgowano, zmieniono lub anulowano wydanie albo inną fakturę z tego zamówienia, albo samo zamówienie. Według obecnego stanu ksiąg część towaru wydano, gdy stawka VAT 8% już nie obowiązywała.',
     'staleCause.askAgain':
       'Tego wniosku nie można już użyć. Agent może poprosić Cię ponownie.',
     'staleCause.askAgainDate':
