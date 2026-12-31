@@ -134,11 +134,19 @@ const ORDER: HouseholdWords = {
   vi: 'Đơn hàng vẫn còn số hàng đó: hãy cho sửa cả đơn hàng, hoặc đóng đơn hàng nếu không còn gì để giao nhận. Nếu không, lần sau chúng lại được đưa vào bản nháp.',
   pl: 'Zamówienie nadal je zawiera: zleć też jego zmianę albo zamknięcie, jeśli nic więcej nie ma być dostarczone. Inaczej następnym razem znów trafią do szkicu.',
 };
-/** Lowered before the note, so it can have been for the same units. */
+/**
+ * Lowered before the note, so it can have been for the same units, or for some:
+ * no number can be named, and the order may need no change.
+ */
 const LOWERED: HouseholdWords = {
-  en: 'The order was already reduced by {lowered} before that. If that was for the same units, {units} is right.',
-  vi: 'Trước đó đơn hàng đã được giảm {lowered}. Nếu là cho chính số hàng này thì {units} là đúng.',
-  pl: 'Zamówienie zmniejszono już wcześniej o {lowered}. Jeśli chodziło o ten sam towar, {units} jest poprawne.',
+  en: 'Before the note was issued, the order quantity had already been reduced by {lowered}. Check which units that reduction covered. Don’t subtract those units again from the order or the draft.',
+  vi: 'Trước khi lập chứng từ điều chỉnh, số lượng trên đơn hàng đã giảm {lowered}. Hãy kiểm tra xem lần giảm đó áp dụng cho những đơn vị hàng nào. Đừng trừ những đơn vị đó lần nữa trên đơn hàng hoặc bản nháp.',
+  pl: 'Przed wystawieniem korekty zmniejszono już ilość na zamówieniu o {lowered}. Sprawdź, których sztuk dotyczyło to zmniejszenie. Nie odejmuj ich ponownie ani w zamówieniu, ani w wersji roboczej.',
+};
+const COUNT: HouseholdWords = {
+  en: 'Count how many units are still due before you approve or change this draft.',
+  vi: 'Trước khi duyệt hoặc sửa bản nháp này, hãy đếm xem còn bao nhiêu hàng phải giao hoặc nhận.',
+  pl: 'Zanim zatwierdzisz lub zmienisz ten szkic, policz, ile towaru pozostało do dostarczenia lub odbioru.',
 };
 /** Where not as many came back as are asked about: no number can be named. */
 const CHECK: HouseholdWords = {
@@ -180,6 +188,16 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
       lowered: numberIn(u.loweredBefore),
     });
   const fact = fill(words.fact);
+  if (u.loweredBefore > 0)
+    return {
+      ...{ rest, fact },
+      words: joined(
+        fact,
+        ...(isBack ? [fill(words.isBack.fact)] : []),
+        fill(LOWERED),
+        COUNT
+      ),
+    };
   return {
     rest,
     fact,
@@ -193,7 +211,6 @@ function wordsOf(doc: Doc, u: CreditedUnits) {
         : []),
       fill(rest > 0 ? words.fewer : words.none),
       ...(isOfOrder(doc, u.item) ? [ORDER] : []),
-      ...(u.loweredBefore > 0 ? [fill(LOWERED)] : []),
       fill(isBack ? words.sameThen : words.same),
       ...(u.isMoved && !isBack ? [fill(words.back)] : [])
     ),
@@ -298,13 +315,21 @@ export async function creditedField(doc: Doc) {
           : 'take them off the draft, or discard it when nothing is left'
       }${amended(u.item)}`;
     });
+  // Asked first: a yes to it stands against what the other answers say.
+  const due = isSale ? 'to be sent' : 'to come';
   const lowered = open
     .filter((u) => u.loweredBefore > 0)
-    .map(
-      (u) =>
-        ` The order was reduced by ${u.loweredBefore} ${u.item} before the note already: was that for the same units? Then the draft is right.`
-    )
-    .join('');
+    .map((u) => {
+      const is = `The order was already reduced by ${u.loweredBefore} ${
+        u.item
+      } before the ${u.notes.length > 1 ? 'last note' : 'note'}`;
+      const count = `ask how many are still ${due}, set the draft to that, and have the order amended to match`;
+      return u.loweredBefore >= u.credited
+        ? `${is}. Ask this first: was that for the same units? If for all of them, leave the draft's ${u.item} and the order as they are, whatever the other answers are. If for some, ${count}.`
+        : `${is}, which is fewer than were ${
+            isSale ? 'credited' : 'debited'
+          }. Ask this first: was that for some of the same units? Then neither the draft nor unitsIfForGoods has to be right: ${count}.`;
+    });
   return {
     creditedUnits: {
       goods: its.goods.map(({ item, units, credited, rest, notes }) => ({
@@ -315,11 +340,13 @@ export async function creditedField(doc: Doc) {
       })),
       ask: `Ask the Human before this is approved, unless they answered it for this draft already: ${its.goods
         .map((g) => g.fact.en)
-        .join(' ')}${
+        .join(' ')}${lowered.map((x) => ` ${x}`).join('')}${
         backs.length
-          ? ` ${backs.join('. ')}. If the notes are for other units: was`
-          : ' Was'
-      } that for goods that ${
+          ? ` ${backs.join('. ')}. If the notes are for other units: was that`
+          : lowered.length
+          ? ' If it was for other units: was the note'
+          : ' Was that'
+      } for goods that ${
         isSale ? 'the customer no longer gets' : 'never came'
       }? Then set this draft to unitsIfForGoods with update_draft_stock_document, or discard it when that is 0${
         isApart
@@ -345,7 +372,7 @@ export async function creditedField(doc: Doc) {
                   : ', or did the debited ones come earlier and go back'
                 : ''
             }? Then the draft is right.`
-      }${lowered} The books don't say which`,
+      } The books don't say which`,
     },
   };
 }

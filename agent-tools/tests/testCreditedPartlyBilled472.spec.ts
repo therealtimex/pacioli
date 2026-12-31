@@ -8,7 +8,7 @@
 import test from 'tape';
 import { creditedLines } from 'models/inventory/creditedLines';
 import { creditedUnits } from 'models/inventory/creditedUnits';
-import { creditedField } from '../creditedBeforeSent';
+import { creditedBeforeSentNote, creditedField } from '../creditedBeforeSent';
 import { company, nameOf, SIDES } from './credited472';
 import { closeAll } from './vatCompany287';
 
@@ -58,6 +58,15 @@ const LIVES: Record<string, Life> = {
   'changed before the note': {
     ...{ billed: 7, then: [{ order: 8 }, { note: 2 }] },
     ...{ draft: 8, rest: 6, lowered: 2 },
+  },
+  // One of the two, or of the four: none of the numbers has to be right.
+  'changed before the note, by less': {
+    ...{ billed: 7, then: [{ order: 9 }, { note: 2 }] },
+    ...{ draft: 9, rest: 7, lowered: 1 },
+  },
+  'changed before the note, by much less': {
+    ...{ billed: 7, then: [{ order: 9 }, { note: 4 }] },
+    ...{ draft: 9, rest: 5, lowered: 1 },
   },
   'more ordered after the note': {
     ...{ billed: 7, then: [{ note: 2 }, { order: 12 }], draft: 12, rest: 10 },
@@ -114,6 +123,25 @@ for (const side of ['sale', 'bill'] as const)
       t.equal(g?.unitsIfForGoods ?? null, life.rest);
       const note = /reduced by (\d+)/.exec(said.creditedUnits?.ask ?? '');
       t.equal(Number(note?.[1] ?? 0), life.lowered ?? 0);
+      const { ask = '' } = said.creditedUnits ?? {};
+      const page = (await creditedBeforeSentNote(draft))?.goods[0].words.en;
+      if (life.lowered) {
+        const isAll = life.lowered >= Number(g.credited);
+        t.equal(ask.includes("leave the draft's Hàng and the order"), isAll);
+        t.equal(ask.includes('fewer than were'), !isAll);
+        t.ok(
+          ask.indexOf('Ask this first') < ask.indexOf('was the note for goods'),
+          'before the others, as its answer stands against theirs'
+        );
+        t.ok(page!.includes(`already been reduced by ${life.lowered}.`));
+        t.notOk(/reject|The order still has them/.test(page!), 'no advice');
+        t.notOk(page!.includes(String(life.rest)), 'nor a number');
+      } else {
+        t.notOk(ask.includes('Ask this first'));
+        t.notOk(/already been reduced/.test(page ?? ''));
+        if (life.rest)
+          t.ok(page!.includes(`${life.rest} belong on this`), 'its number');
+      }
       if (life.rest !== null) {
         await draft.items[0].set('quantity', life.rest);
         await draft.sync();
