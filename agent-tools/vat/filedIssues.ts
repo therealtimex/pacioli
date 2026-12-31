@@ -737,6 +737,12 @@ const W: Record<string, Words> = {
     vi: 'Từ lần cập nhật, tờ khai kỳ {period} tính cả {vat} thuế GTGT đầu ra trên các tài khoản cấp dưới của 33311, khoản mà các phiên bản Pacioli cũ bỏ ra ngoài, và chỉ tiêu [22] ở đây tính theo đó. Bạn đã nộp tờ khai đó trước khi cập nhật? Vậy hãy ghi nhận đúng như đã nộp: chỉ tiêu [43] của tờ khai đó là chỉ tiêu [22] ở đây.',
     pl: 'Od aktualizacji deklaracja za {period} liczy {vat} VAT od sprzedaży na kontach poniżej 33311, który starsze wersje Pacioli pomijały, i od niej zależy tutaj pole [22]. Złożono ją przed aktualizacją? Zapisz ją tak, jak została złożona: jej pole [43] to tutaj pole [22].',
   },
+  // Issue 465.
+  billsCompare: {
+    en: 'Compare these bills with the supplier’s invoice and what you’ve already declared. Ask your accountant what, if anything, still needs reporting.',
+    vi: 'Hãy đối chiếu các hóa đơn này với hóa đơn của nhà cung cấp và phần bạn đã kê khai. Hãy hỏi kế toán xem còn gì phải khai báo không.',
+    pl: 'Porównaj te faktury z fakturą dostawcy i z tym, co już zadeklarowano. Zapytaj księgowego, czy trzeba jeszcze coś wykazać.',
+  },
   lessFiled: {
     en: 'So {rest} less VAT was filed than Pacioli shows, and nothing recorded here says why. If a figure was mistyped, the record needs correcting.',
     vi: 'Như vậy số thuế đã khai ít hơn {rest} so với Pacioli, và không có ghi nhận nào ở đây giải thích. Nếu nhập nhầm số thì cần sửa lại bản ghi.',
@@ -1470,6 +1476,70 @@ function partSaid(of: FiledLater, isAlone: boolean): Said[] {
   ];
 }
 
+/**
+ * Issue 465: what the bills of one VAT invoice come to is one amount, for or
+ * against. The bills are named beside it, and nothing about which is for which
+ * part: the books don't say that. No amount is to be declared by itself.
+ */
+function billsSaid({ period, bills = [] }: FiledLater): Said[] {
+  if (!bills.length) return [];
+  const say = bills.map(({ invoice, cancelled, entered, all }) => {
+    const names: Record<string, string> = { invoice, period };
+    const amounts: Record<string, Units> = {};
+    const list = (its: typeof entered, key: string) => {
+      its.forEach((x, k) => {
+        names[`${key}${k}`] = x.name;
+        amounts[`${key}Vat${k}`] = x.vat;
+      });
+      return (vat: string, and: string) => {
+        const each = its.map(
+          (_, k) => `{${key}${k}} (${vat.replace('#', `{${key}Vat${k}}`)})`
+        );
+        const last = each.pop()!;
+        return each.length ? `${each.join(', ')} ${and} ${last}` : last;
+      };
+    };
+    const gone = list(cancelled, 'gone');
+    const now = list(entered, 'now');
+    const vatOf = (its: typeof entered) =>
+      its.reduce((n, x) => n + x.vat, ZERO);
+    const net = vatOf(entered) - vatOf(cancelled);
+    if (all) amounts.net = net < ZERO ? -net : net;
+    const some = (its: typeof entered, one: string, more: string) =>
+      its.length > 1 ? more : one;
+    const bill = (its: typeof entered) => some(its, 'bill', 'bills');
+    const faktura = (its: typeof entered) => some(its, 'fakturę', 'faktury');
+    const en = `you cancelled ${bill(cancelled)} ${gone(
+      '# of VAT',
+      'and'
+    )} and entered ${bill(entered)} ${now('# of VAT', 'and')}`;
+    const vi = `bạn đã hủy hóa đơn mua ${gone(
+      '# thuế GTGT',
+      'và'
+    )} và ghi hóa đơn mua ${now('# thuế GTGT', 'và')}`;
+    const pl = `anulowano ${faktura(cancelled)} ${gone(
+      '# VAT',
+      'i'
+    )} i wprowadzono ${faktura(entered)} ${now('# VAT', 'i')}`;
+    return said(
+      all
+        ? {
+            en: `For VAT invoice {invoice}, the {net} above is the net change in VAT recorded in Pacioli since the return for {period} was filed: ${en}.`,
+            vi: `Với hóa đơn GTGT {invoice}, số {net} nêu trên là chênh lệch ròng của thuế GTGT đã ghi sổ trong Pacioli từ khi nộp tờ khai kỳ {period}: ${vi}.`,
+            pl: `W przypadku faktury VAT {invoice} podana wyżej kwota {net} to zmiana netto VAT zapisanego w Pacioli od złożenia deklaracji za {period}: ${pl}.`,
+          }
+        : {
+            en: `Since the return for {period} was filed, for VAT invoice {invoice} ${en}.`,
+            vi: `Từ khi nộp tờ khai kỳ {period}, với hóa đơn GTGT {invoice}, ${vi}.`,
+            pl: `Od złożenia deklaracji za {period} w przypadku faktury VAT {invoice} ${pl}.`,
+          },
+      names,
+      amounts
+    );
+  });
+  return [...say, said(W.billsCompare, {})];
+}
+
 /** What no filed return has, each period in its own sentences. */
 export function laterIssues(later: FiledLater[]): FiledIssue[] {
   if (!later.length) return [];
@@ -1519,6 +1589,7 @@ export function laterIssues(later: FiledLater[]): FiledIssue[] {
       // Beside one reason they are its own, else those of all of them.
       out.push(x.causes.length > 1 ? { ...names, apart: true } : names);
     }
+    if (out.length) out.push(...billsSaid(x));
     if (below) {
       const isMixed = below.hasNote && below.hasSale;
       const its = [
