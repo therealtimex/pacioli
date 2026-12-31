@@ -81,11 +81,15 @@ function run(cmd, argv, env = {}, onLine) {
   });
 }
 
-async function waitHealthy(ms = 60000) {
+// Whatever has the port may take the call and never answer.
+const soon = () => ({ signal: AbortSignal.timeout(10_000) });
+
+// As long as a spec gives this start (server/tests/serverStart.ts), and why.
+async function waitHealthy(server, ms = 300_000) {
   const end = Date.now() + ms;
-  while (Date.now() < end) {
+  while (Date.now() < end && server.exitCode === null && server.signalCode === null) {
     try {
-      const r = await fetch(`${base}/health`);
+      const r = await fetch(`${base}/health`, soon());
       if (r.ok) return true;
     } catch {
       /* not up yet */
@@ -96,7 +100,7 @@ async function waitHealthy(ms = 60000) {
 }
 
 try {
-  await fetch(`${base}/health`);
+  await fetch(`${base}/health`, soon());
   console.error(`error: something already listens on ${base}; pick another --port`);
   process.exit(2);
 } catch {
@@ -122,7 +126,11 @@ const server = spawn(process.execPath, ['server/start.js'], {
 
 let code = 1;
 try {
-  if (!(await waitHealthy())) throw new Error(`server did not become healthy; see ${dir}/server.log`);
+  if (!(await waitHealthy(server))) {
+    const ended = server.exitCode ?? server.signalCode;
+    const said = fs.readFileSync(path.join(dir, 'server.log'), 'utf8').slice(-2000);
+    throw new Error(`server did not become healthy (${ended === null ? 'still running' : `it ended: ${ended}`}); see ${dir}/server.log: ${said || 'nothing'}`);
+  }
   const scenario = ['agent-tools/scenario.mjs', '--base-url', base, '--month', month, '--quiet'];
   const check = [path.join(here, 'check-invariants.mjs'), '--db', db, '--base-url', base, '--month', month, '--expect-credit-notes', expectCn, '--expect-bank-lines', expectBank];
 
@@ -146,8 +154,11 @@ try {
   console.error(`error: ${err.message}`);
   code = 2;
 } finally {
-  server.kill('SIGINT');
-  await new Promise((r) => server.on('exit', r));
+  if (server.exitCode === null && server.signalCode === null) {
+    const gone = new Promise((r) => server.on('exit', r));
+    server.kill('SIGINT');
+    await gone;
+  }
 }
 
 // 13, in-process half: on a copy of the company, with the server stopped.

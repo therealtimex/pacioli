@@ -11,6 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { end, listens } from './serverStart';
 
 type Any = any;
 const KEY = 'sign-in-server-414-approver-key-0123456789abcdef';
@@ -23,7 +24,6 @@ let url = '';
 
 /** The server's own start, on any free port; its address is what it prints. */
 async function start() {
-  const out: string[] = [];
   child = spawn(process.execPath, ['server/start.js'], {
     cwd: root,
     env: {
@@ -36,20 +36,12 @@ async function start() {
       PACIOLI_AGENT_TOOL_TOKEN: 'sign-in-server-414-agent-key-0123456789abcd',
     },
   });
-  const said = (d: Buffer) => void out.push(d.toString());
-  child.stdout?.on('data', said);
-  child.stderr?.on('data', said);
-  for (let i = 0; i < 480 && child.exitCode === null; i++) {
-    url = /listening on (http:\S+)/.exec(out.join(''))?.[1] ?? '';
-    if (url && (await call('GET', '/api/session', KEY)).status === 200) return;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(`the server didn't start: ${out.join('').slice(-800)}`);
+  url = await listens(child);
+  const { status } = await call('GET', '/api/session', KEY);
+  if (status !== 200) throw new Error(`it listens, but answers ${status}`);
 }
 async function kill() {
-  const gone = new Promise((r) => child!.once('exit', r));
-  child!.kill('SIGKILL');
-  await gone;
+  await end(child!, 'SIGKILL');
 }
 async function call(method: string, p: string, key = '', body?: unknown) {
   const res = await fetch(`${url}${p}`, {

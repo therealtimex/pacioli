@@ -8,7 +8,9 @@
   },
   "files": [
     "index.ts",
+    "tests/serverStart.ts",
     "tests/testServerSmoke.spec.ts",
+    "tests/waitForActs.ts",
     "tools/importTrace.ts"
   ],
   "include": []
