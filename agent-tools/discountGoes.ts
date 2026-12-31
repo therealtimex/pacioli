@@ -64,7 +64,19 @@ async function refusedAgain(
   if (receipt && !isStanding) return 'refused';
   const past = await discountPastReceiptFacts(fyo, bill);
   if (past) return past.isMore ? 'more' : 'refused';
-  return (await goodsWithoutReceipt(fyo, bill)) ? 'refused' : null;
+  if (await goodsWithoutReceipt(fyo, bill)) return 'refused';
+  return (await hasBatches(fyo, bill)) ? 'refused' : null;
+}
+
+/** The tools change no draft with such a line, so it takes no discount. */
+async function hasBatches(fyo: Fyo, bill: Invoice): Promise<boolean> {
+  for (const l of bill.items ?? [])
+    if (
+      l.batch ||
+      (l.item && (await fyo.getValue(ModelNameEnum.Item, l.item, 'hasBatch')))
+    )
+      return true;
+  return false;
 }
 
 const againWords = (bill: string, why: 'more' | 'refused') =>

@@ -175,6 +175,94 @@ test('no receipt, a cancelled one, or goods that went back: said in other words'
   t.match(JSON.stringify(all), /DISCOUNT_PAST_RECEIPT/, 'all ten of them');
 });
 
+test('goods with batches: said, as no tool enters that discount', async (t) => {
+  const c = await company();
+  const settings = await c.fyo.doc.getDoc('InventorySettings');
+  await settings.setAndSync({ enableBatches: true });
+  const item = await c.item();
+  await ((await c.doc('Item', item)) as Any).setAndSync({ hasBatch: true });
+  await c.fyo.doc.getNewDoc('Batch', { name: 'L1', item }).sync();
+  const receipt = await c.receive(
+    [{ item, quantity: 10, rate: 100000, batch: 'L1' } as Any],
+    '2026-12-01'
+  );
+  // As many as came in, from its receipt, with the discount of an older file.
+  const draftOf = async () =>
+    (
+      await c.write('draft_invoice_from_receipt', {
+        ...{ receipt: receipt.name, date: '2026-12-08' },
+      })
+    ).name as string;
+  const name = await draftOf();
+  const bill = (await c.doc(PI, name)) as Any;
+  await bill.set('discountPercent', 10);
+  await bill.sync();
+  await bill.submit();
+  const { asked, read } = await goesOf(c, name);
+  t.equal(asked?.why, 'refused');
+  t.deepEqual(read, asked, 'get_approval');
+  await ((await c.doc(PI, name)) as Any).cancel();
+  const again = await draftOf();
+  const line = { item, quantity: 10, rate: '100000', tax: 'VAT-10-IN' };
+  for (const by of [{}, { batch: 'L1' }]) {
+    const no = await refusal(() =>
+      c.write('update_draft_invoice', {
+        ...{ schemaName: PI, name: again, party: 'NCC', date: '2026-12-08' },
+        ...{ items: [{ ...line, ...by }], ...TEN },
+      })
+    );
+    t.ok(no, `refused ${'batch' in by ? 'with' : 'without'} the batch`);
+  }
+});
+
+test('in dollars, an item at two prices on its receipt: said, and refused again', async (t) => {
+  const c = await company();
+  const FX = 25500;
+  const item = await c.item();
+  await c.fyo.doc
+    .getNewDoc('Party', {
+      ...{ name: 'Ngoài', role: 'Supplier', currency: 'USD' },
+      defaultAccount: c.acc('331'),
+    })
+    .sync();
+  const receipt = await c.made(
+    RECEIPT,
+    { party: 'Ngoài', date: new Date('2026-12-01T00:00:00') },
+    [
+      [2, 4.5],
+      [1, 4],
+    ].map(([quantity, rate]) => ({
+      ...{ item, quantity, rate: rate * FX, location: c.location },
+    }))
+  );
+  const draftOf = async () =>
+    (
+      await c.write('draft_invoice_from_receipt', {
+        ...{ receipt: receipt.name, date: '2026-12-08' },
+        exchangeRate: String(FX),
+      })
+    ).name as string;
+  const name = await draftOf();
+  const bill = (await c.doc(PI, name)) as Any;
+  await bill.set('discountPercent', 10);
+  await bill.sync();
+  await bill.submit();
+  t.equal((await goesOf(c, name)).asked?.why, 'refused');
+  await ((await c.doc(PI, name)) as Any).cancel();
+  const again = await draftOf();
+  const no = await refusal(() =>
+    c.write('update_draft_invoice', {
+      ...{ schemaName: PI, name: again, party: 'Ngoài', date: '2026-12-08' },
+      items: [
+        { item, quantity: 2, rate: '4.5', tax: 'VAT-10-IN' },
+        { item, quantity: 1, rate: '4', tax: 'VAT-10-IN' },
+      ],
+      ...{ exchangeRate: String(FX), ...TEN },
+    })
+  );
+  t.equal(no?.code, 'DISCOUNT_PAST_RECEIPT', no?.message);
+});
+
 test('a service, or a bill without a discount: nothing', async (t) => {
   const c = await company();
   const item = await c.item();
