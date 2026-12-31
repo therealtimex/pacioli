@@ -1532,9 +1532,9 @@ export default language({
     'vatReturn.boughtHere':
       'Hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT, nhưng hóa đơn ghi ngày sau đó: {list}. Tờ khai này có {vat} thuế GTGT của các hóa đơn đó. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Hãy hỏi kế toán trước khi nộp tờ khai.',
     'vatReturn.boughtHereWhy':
-      'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
+      'Luật cho khấu trừ với hàng mua vào phát sinh sau khi chuyển phương pháp. Chúng tôi hiểu đó là ngày nhận hàng; luật không nói rõ. Nếu kế toán đồng ý, cần sửa hai chỗ: tờ khai này và tài khoản 1331. Bút toán trên 1331 không làm thay đổi [25] ở đây: kế toán sửa [25] trên tờ khai được nộp, và các chỉ tiêu tính từ đó. Nếu số thuế vẫn nằm trên 1331, một tờ khai sau sẽ vẫn khấu trừ. Đừng đổi ngày hóa đơn và đừng bỏ thuế GTGT trên hóa đơn. Đừng ghi vào [37]: chỉ tiêu đó dành cho thuế của các kỳ trước. Đừng dùng bút toán nhật ký để ghi số thuế này vào tài khoản hàng tồn kho.',
     'vatReturn.boughtStill':
-      'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Kế toán đã xử lý rồi? Vậy không cần làm gì. Nếu chưa, hãy hỏi kế toán trước khi nộp tờ khai.',
+      'Trong [22] có thể có {vat} thuế GTGT của hàng nhận trước ngày {since}, là ngày bạn bắt đầu khấu trừ thuế GTGT: {list}. Theo cách chúng tôi hiểu luật, số thuế này không được khấu trừ. Dù kế toán đã ghi bút toán, trước khi nộp tờ khai, hãy cùng kế toán kiểm tra cả tài khoản 1331 và chỉ tiêu [25] trên tờ khai của kỳ có hóa đơn đó. Bút toán trên tài khoản 1331 không làm thay đổi chỉ tiêu [25] trong Pacioli.',
     'vatReturn.boughtStillOff':
       '{off} đã được ghi giảm trên 1331 cho một số hóa đơn này, và sổ sách không cho biết là hóa đơn nào.',
     'vatReturn.boughtShow':

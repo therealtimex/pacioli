@@ -269,7 +269,7 @@ function messageOf(x: Omit<BoughtBeforeDeduction, 'message'>): string {
             x.here
           )}. ${x.here.vat} ${
             x.here.currency
-          } of their VAT is on this return. As we read the law, it can't be deducted. The Human asks the accountant before this return is filed. If the accountant agrees, two things are corrected: this return, and account 1331, or a later return deducts the VAT after all. ${how}`,
+          } of their VAT is on this return. As we read the law, it can't be deducted. The Human asks the accountant before this return is filed. If the accountant agrees, two things are corrected: this return, and account 1331, or a later return deducts the VAT after all. An entry on 1331 doesn’t change [25] here: the accountant corrects [25] on the return that is filed, and the lines worked out from it. ${how}`,
         ]
       : []),
     ...(x.still
@@ -282,7 +282,7 @@ function messageOf(x: Omit<BoughtBeforeDeduction, 'message'>): string {
             x.still.offForSome
               ? ` ${x.still.offForSome} ${x.still.currency} was taken off 1331 for some of these bills already, and the books don't say for which.`
               : ''
-          } As we read the law, it can't be deducted. If the accountant has dealt with it already, there is nothing to do. If not, the Human asks them before this return is filed.`,
+          } As we read the law, it can't be deducted. Even if your accountant has already made an entry, check both account 1331 and [25] on the return for the bill’s period with them before you file. An entry on 1331 doesn’t change [25] in Pacioli.`,
         ]
       : []),
     ...(x.maybe

@@ -95,6 +95,7 @@ interface CalendarView {
   currency: string;
   coveredAccounts: string[];
   obligations: Record<string, unknown>[];
+  credits: Record<string, unknown>[];
   unknown: Record<string, unknown>[];
   spendable: { notInLayers: { id: string }[] } & Record<string, unknown>;
   choices: unknown;
@@ -601,6 +602,15 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
     unpaid: string;
     ask?: string[];
   }[] = [];
+  // Issue 482: a VAT return to check with nothing to pay on it, in no row.
+  const taxToReview = [...(cal?.obligations ?? []), ...(cal?.credits ?? [])]
+    .filter((o) => o.toReview && !fyo.pesa(String(o.unpaid)).isPositive())
+    .map((o) => ({
+      obligation: String(o.id),
+      label: String(o.label),
+      amount: String(o.amount),
+      ...askOf(o),
+    }));
   // Issue 410: what stands in two items counts in the one due first.
   const countedIn = (o: Record<string, unknown>) =>
     fyo.pesa(String(o.unpaid)).sub(fyo.pesa(String(o.countedElsewhere ?? '0')));
@@ -793,6 +803,7 @@ export async function cashForecast(ctx: ToolContext, args: ForecastArgs) {
         ties: total.eq(dated),
       },
       undated: undatedTax,
+      ...(taxToReview.length ? { toReview: taxToReview } : {}),
       ...(taxInVnd.length
         ? {
             inVnd: {

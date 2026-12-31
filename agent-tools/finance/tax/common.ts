@@ -156,6 +156,20 @@ export interface Obligation {
      */
     mayOwe: { left: boolean; stated: boolean };
   };
+  /**
+   * Issue 482: what the VAT return's page names beside the figures that
+   * `amount` comes from. None of it is in `amount`. Without `flags` it says only
+   * what the return can't see.
+   */
+  toReview?: {
+    flags: boolean;
+    /** Only the return of this earlier period names something. */
+    onlyBefore?: string;
+    period: string;
+    page: string;
+    documents: string[];
+    words: { en: string; vi: string; pl: string };
+  };
 }
 
 export function obligation(
@@ -168,7 +182,9 @@ export function obligation(
 export function statusOf(o: Obligation, asOf: string): ObligationStatus {
   if (o.basis === 'unknown' || o.amount === null) return 'notSized';
   const settled = o.paid + o.corrected;
-  if (o.toCheck && settled >= o.amount) return 'toCheck';
+  const asks =
+    o.toCheck || (o.toReview && (o.toReview.flags || o.amount === ZERO));
+  if (asks && settled >= o.amount) return 'toCheck';
   if (o.amount < ZERO) return 'credit';
   if (settled >= o.amount) return 'paid';
   const last = o.overdueAfter ?? o.date.used;
@@ -594,6 +610,7 @@ export function obligationOut(o: Obligation, asOf: string) {
           },
         }
       : {}),
+    ...(o.toReview ? { toReview: o.toReview } : {}),
     ...(status === 'overdue' && o.date.used
       ? { overdueSince: o.overdueAfter ?? o.date.used }
       : {}),

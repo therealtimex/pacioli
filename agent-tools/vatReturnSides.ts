@@ -618,7 +618,8 @@ const UNKNOWN: VatSideCode[] = [
   'BILLS_OWE_UNKNOWN_VAT',
 ];
 
-const LEFT_OUT: VatSideCode[] = [
+/** On no line of the return. */
+export const SALES_LEFT_OUT: VatSideCode[] = [
   'SALES_ON_PURCHASE_VAT',
   'SALES_ON_OWN_TEMPLATE',
   'SALES_ON_OWN_CUT_TEMPLATE',
@@ -693,7 +694,7 @@ async function rowsOf(
     const figure = vnd.get(
       refKey({ referenceType: schemaName, referenceName: document })
     );
-    const parts = own.some((e) => LEFT_OUT.includes(e.code))
+    const parts = own.some((e) => SALES_LEFT_OUT.includes(e.code))
       ? await vatPartsOf(fyo, invoice, figure?.rate)
       : [];
     const posted = new Map<string, Units>();
@@ -730,7 +731,7 @@ async function rowsOf(
         cut?.ended &&
         at8?.has(tax);
       const code = late && !isOpen ? 'SALES_ON_OWN_CUT_TEMPLATE' : found;
-      if (LEFT_OUT.includes(code)) {
+      if (SALES_LEFT_OUT.includes(code)) {
         // The return adds up the lists' rows by rate: it leaves out this one.
         // With tax on an account that the list doesn't read, that is VAT too:
         // a charge isn't, also where the list reads all that can be VAT.
@@ -871,7 +872,7 @@ export async function vatSideIssues(
       code,
       ...(account ? { account } : {}),
       documents: [...new Set(named.map((r) => r.document))],
-      ...(LEFT_OUT.includes(code) ? { net: total('net') } : {}),
+      ...(SALES_LEFT_OUT.includes(code) ? { net: total('net') } : {}),
       [CHARGES.includes(code) ? 'charge' : 'vat']: total('vat'),
       ...(named[0].vatAccount
         ? { known: total('known'), vatAccount: named[0].vatAccount }
