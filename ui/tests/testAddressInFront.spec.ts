@@ -863,8 +863,19 @@ const focusIn = (page: Any, ids: string[]) =>
     ids
   );
 
+/**
+ * The sign-in page. Signed out, Pacioli's page goes there by itself: with the
+ * page open already, that is waited for. Opening the address it stands on
+ * loads the page anew, and WebKit reports the reads that cuts off as errors
+ * of the page.
+ */
+async function atSignIn(page: Any, base: string) {
+  if (!page.url().startsWith(`${base}/`)) await page.goto(`${base}/#/signin`);
+  await page.waitForFunction(() => /^#\/signin\b/.test(location.hash));
+}
+
 async function byKey(page: Any, base: string) {
-  await page.goto(`${base}/#/signin`);
+  await atSignIn(page, base);
   await page.waitForSelector(
     `${T('token')}, ${T('signin-use-password')}, #signin-user`
   );
@@ -899,7 +910,7 @@ async function signOut(page: Any) {
 }
 
 async function byPassword(page: Any, base: string) {
-  await page.goto(`${base}/#/signin`);
+  await atSignIn(page, base);
   await page.waitForSelector('#signin-user', { timeout: 15000 });
   await page.fill('#signin-user', OWNER_NAME);
   await page.fill('#signin-password', PASSWORD);
