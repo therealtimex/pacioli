@@ -347,35 +347,90 @@ test('the list: each purchase, one step per kind, and the balance of 133', async
   t.end();
 });
 
-test('were goods sold since: asked before the cancel, in each language (issue 330)', (t) => {
-  const said: Record<string, [RegExp, RegExp, RegExp]> = {
-    en: [
-      /^First four questions: .*sold or used since/,
-      /^Four times no: /,
-      /sold or used since.* cancelled and recorded/,
-    ],
-    vi: [
-      /^Trước hết, bốn câu hỏi: .*đã bán hoặc sử dụng/,
-      /^Nếu cả bốn đều chưa: /,
-      /đã bán hoặc sử dụng.* hãy hủy từng/,
-    ],
-    pl: [
-      /^Najpierw cztery pytania: .*sprzedano lub zużyto/,
-      /^Cztery razy „nie”: /,
-      /sprzedano lub zużyto.* zleć anulowanie/,
-    ],
+test('were goods sold since: asked before the cancel, in each language (issue 483)', (t) => {
+  // By key: what stands in the text, in this order.
+  const ASKED: Record<string, Record<string, string[]>> = {
+    en: {
+      'purchaseVat.askFirst': [
+        'First four questions: ',
+        'sold or used since it was posted? With one yes',
+      ],
+      'purchaseVat.again': ['Four times no: cancel'],
+      'purchaseVat.deductAgain': ['Four times no: cancel'],
+      'purchaseVat.debitBack': ['the first three answers are no'],
+      'purchaseVat.creditBack': ['the first three answers are no'],
+      'vatReturn.issue.BILLS_ON_SALES_VAT': [
+        'sold or used since it was posted? If so, ask your accountant before cancelling it. If not',
+        'cancelled',
+      ],
+      'vatInCost.pricesOther': [
+        'sold or used since it was posted? If so, ask your accountant before cancelling it. If not, cancel {bills}',
+      ],
+      'close.openAfterBills.why': [
+        'sold or used since it was posted? If so, ask your accountant before cancelling it. Otherwise',
+        'cancel them all',
+      ],
+    },
+    vi: {
+      'purchaseVat.askFirst': [
+        'bốn câu hỏi: ',
+        'đã bán hoặc sử dụng',
+        'Nếu có một câu trả lời là “rồi”',
+      ],
+      'purchaseVat.again': ['Nếu cả bốn đều chưa: hủy'],
+      'purchaseVat.deductAgain': ['Nếu cả bốn đều chưa: hủy'],
+      'purchaseVat.debitBack': ['cả ba câu trả lời đầu tiên'],
+      'purchaseVat.creditBack': ['cả ba câu trả lời đầu tiên'],
+      'vatReturn.issue.BILLS_ON_SALES_VAT': [
+        'đã bán hoặc sử dụng',
+        'Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn đó. Nếu chưa',
+        'hãy hủy từng hóa đơn',
+      ],
+      'vatInCost.pricesOther': [
+        'đã bán hoặc sử dụng',
+        'Nếu có, hãy hỏi kế toán trước khi hủy. Nếu chưa, hãy hủy {bills}',
+      ],
+      'close.openAfterBills.why': [
+        'đã bán hoặc sử dụng',
+        'Nếu có, hãy hỏi kế toán trước khi hủy hóa đơn đó. Nếu chưa',
+        'hủy tất cả',
+      ],
+    },
+    pl: {
+      'purchaseVat.askFirst': [
+        'cztery pytania: ',
+        'sprzedano lub zużyto',
+        'Jeśli choć raz odpowiedź brzmi „tak”',
+      ],
+      'purchaseVat.again': ['Cztery razy „nie”: anuluj'],
+      'purchaseVat.deductAgain': ['Cztery razy „nie”: anuluj'],
+      'purchaseVat.debitBack': ['trzy pierwsze odpowiedzi'],
+      'purchaseVat.creditBack': ['trzy pierwsze odpowiedzi'],
+      'vatReturn.issue.BILLS_ON_SALES_VAT': [
+        'sprzedano lub zużyto',
+        'Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie',
+        'zleć anulowanie',
+      ],
+      'vatInCost.pricesOther': [
+        'sprzedano lub zużyto',
+        'Jeśli tak, przed jej anulowaniem zapytaj księgowego. Jeśli nie, anuluj {bills}',
+      ],
+      'close.openAfterBills.why': [
+        'sprzedano lub zużyto',
+        'Jeśli tak, przed jej anulowaniem zapytaj księgowego. W przeciwnym razie',
+        'anulował je wszystkie',
+      ],
+    },
   };
-  for (const { code, messages } of LANGUAGES) {
-    const all = messages as Record<string, string>;
-    const [ask, again, wrongTax] = said[code];
-    t.match(all['purchaseVat.askFirst'], ask, `${code}: four questions`);
-    t.match(all['purchaseVat.again'], again, `${code}: four answers`);
-    t.match(
-      all['vatReturn.issue.BILLS_ON_SALES_VAT'],
-      wrongTax,
-      `${code}: return`
-    );
-  }
+  for (const { code, messages } of LANGUAGES)
+    for (const [key, parts] of Object.entries(ASKED[code])) {
+      const text = (messages as Record<string, string>)[key];
+      const at = parts.map((p) => text.indexOf(p));
+      t.ok(
+        at.every((x, i) => x >= 0 && (!i || x > at[i - 1])),
+        `${code} ${key}: ${at.join(', ')}`
+      );
+    }
   t.end();
 });
 

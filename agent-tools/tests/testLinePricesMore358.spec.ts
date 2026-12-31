@@ -615,6 +615,12 @@ for (const method of METHODS) {
     await c.send([[1, 120000]]);
     const said = await refusal(c, all);
     t.ok(said.includes('this invoice said which goods of'), said);
+    t.ok(
+      /sold or used since it was posted\? If so, ask your accountant before cancelling it\. Cancel the return first/.test(
+        said
+      ),
+      'the question comes before the steps (issue 483)'
+    );
     t.notOk(said.includes('discount'), 'it has none');
     await c.close();
   });

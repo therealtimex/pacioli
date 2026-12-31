@@ -1547,7 +1547,7 @@ export default language({
     'vatInCost.pricesAssumed':
       '{item}: Pacioli takes the prices on receipt {receipts} as prices without VAT. If they include it, the VAT is counted twice. Check the receipt before you approve; if its prices include VAT, tell your agent.',
     'vatInCost.pricesOther':
-      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
+      '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so {amount} of VAT is counted twice. Have any goods on {bills} been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, cancel {bills}, post this bill, then have your agent enter {bills} again. If it can’t be cancelled, ask your accountant: debit 3389 and credit 632 by {amount}, with the number {receipts} in the remark.',
     'vatInCost.pricesBack':
       '{item}: this bill shows that the prices on receipt {receipts} include VAT. {bills} took them as prices without it, so VAT is counted twice. Goods went back to the supplier since, so {bills} can’t simply be cancelled. Ask your accountant how much VAT is counted twice, and for the entry: debit 3389 and credit 632, with the number {receipts} in the remark.',
     'vatInCost.toCome':
@@ -10131,7 +10131,7 @@ export default language({
     'close.openAfterBills.title':
       'Receipts whose bills left VAT on goods received, not yet invoiced: {count}. It stops nothing here.',
     'close.openAfterBills.why':
-      'These receipts have the same goods at several prices, or some of them for free. A bill was for only some of them. Either an earlier version of Pacioli didn’t put the VAT in the cost of the goods, or the receipt’s prices include VAT and it was counted twice. Has your accountant made an entry for this already? Then don’t cancel the bills; have the entry checked. If not, can the receipt’s bills still be cancelled? Then ask your agent to cancel them all, with their debit notes, and enter again what still holds, first any whose price isn’t on the receipt: that puts the VAT right. If they can’t be cancelled, the amount below won’t clear by itself.',
+      'These receipts have the same goods at several prices, or some of them for free. A bill was for only some of them. Either an earlier version of Pacioli didn’t put the VAT in the cost of the goods, or the receipt’s prices include VAT and it was counted twice. Has your accountant made an entry for this already? Then don’t cancel the bills; have the entry checked. If not: have any goods on one of these bills been sold or used since it was posted? If so, ask your accountant before cancelling it. Otherwise, can the receipt’s bills still be cancelled? Then ask your agent to cancel them all, with their debit notes, and enter again what still holds, first any whose price isn’t on the receipt: that puts the VAT right. If they can’t be cancelled, the amount below won’t clear by itself.',
     'close.raisedByReturn.title':
       'Receipts with goods returns that are the wrong way round in the ledger: {count}. It stops nothing here.',
     'close.raisedByReturn.why':

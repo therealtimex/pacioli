@@ -416,7 +416,7 @@ test('a bill: its VAT is in the cost, and only what needs someone', async (t) =>
     bills: ['PINV-0998'],
   });
   t.ok(
-    /PINV-0998 took them.*55[.,]000.*Cancel PINV-0998.*enter PINV-0998 again.*credit 632 by.*55[.,]000/.test(
+    /PINV-0998 took them.*55[.,]000.*goods on PINV-0998 been sold or used since it was posted\? If so, ask your accountant.*If not, cancel PINV-0998.*enter PINV-0998 again.*credit 632 by.*55[.,]000/.test(
       plain(other?.left[0])
     ),
     other?.left[0] ?? ''

@@ -67,7 +67,7 @@ for (const m of METHODS) {
         `Account ${
           late.beforeItsBill[0].accounts[0].account as string
         } is too low by 40,000 đồng. ` +
-        "You can post this document. Then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli." +
+        "You can post this document. Apart from this document, have any goods on this bill been sold or used since it was posted? If so, ask your accountant before cancelling it. If not, then have your agent cancel the bill and enter it again with the same date and VAT, the supplier's bill number and the file. If Pacioli names a later document to cancel first, follow its steps. Do this before you sell more of these goods. The bill gets a new number in Pacioli." +
         // Said from the year after the bill's.
         (companyTodaySync(g.fyo) > '2026-12-31'
           ? ' If a return for 2026 is filed already, ask your accountant first.'
