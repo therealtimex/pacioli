@@ -3014,7 +3014,8 @@ export function ratesHad(all: FiledReturn[], one: FiledReturn) {
  * was recorded, what that one was filed without, as it should be: `net` is more
  * to pay, `of` the documents, where only these come to it. A document's amount
  * was left out as a whole or not at all: so all of them, one or some, or all
- * and something else. Any other difference has another reason, and is named.
+ * and something else. Any other difference is named, and so is one that more
+ * than one group comes to, as nobody knows which of them it was.
  */
 export function ratesLeftOut(
   all: FiledReturn[],
@@ -3032,10 +3033,10 @@ export function ratesLeftOut(
     (some.length !== 1 &&
       (had > ZERO ? off <= WHOLE - had : had < ZERO && off >= -had - WHOLE));
   const without = isAll ? its : some.length === 1 ? some[0].some : [];
-  // Of two that are the same, one was left out: which one isn't known.
-  const net = some.length ? abs(off) : isAll ? abs(had) : ZERO;
+  // Only what isn't said to be on both returns: else the total is wrong.
+  const vat = sum(without.map((x) => x.vat));
   return {
-    net: off < ZERO ? net : -net,
+    net: without.length && isIt(vat) ? -off : vat,
     of: new Set(without.map((x) => x.of)),
   };
 }
