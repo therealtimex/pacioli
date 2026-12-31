@@ -175,7 +175,7 @@ export const setVndRates: WriteTool = {
       if (!resumed) await call.attach(VND_RATE, args.rates[0].referenceName);
     });
     // Issue 470: the VAT of a return that is recorded as filed changes.
-    const onReturn = await ratesFiled(fyo, '', '9999-12-31');
+    const onReturn = await ratesFiled(fyo, '', '9999-12-31', args.rates);
     const filed = args.rates.flatMap((r) => {
       const its = onReturn.get(refKey(r));
       return its && Number(its.rate) !== Number(r.rate) ? [its.period] : [];

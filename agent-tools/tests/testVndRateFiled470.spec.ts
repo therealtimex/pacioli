@@ -6,9 +6,12 @@
  */
 import test from 'tape';
 import { handleApprovalsRequest } from '../approverHttp';
+import { vndRateMoments } from 'models/regionalModels/vn/vndFigures';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { toStore } from '../vat/filedAnswers';
+import { ratesChanged } from '../vat/filedRates';
+import { filedReturns } from '../vat/filedReturns';
 import { vatFiledPage } from '../vat/setVatFiled';
 import { vndRatesView } from '../vndRateOwner';
 import {
@@ -444,6 +447,102 @@ test('issue 470: the document is cancelled after the answer: all of its VAT goes
     (await c.fyo.doc.getDoc('SalesInvoice', sale)).cancel()
   );
   t.deepEqual((await says()).late, [-2600000, 0], '2,500,000 and 100,000');
+  t.end();
+});
+
+/** September has the 100,000 in [37]; then August is filed again. */
+async function onBoth(t: test.Test, figures: Record<string, number>) {
+  const its = await answered(t);
+  await at(LATER, async () => {
+    const page = (await vatFiledPage(its.c.fyo, '2026-08')) as Any;
+    its.ok(
+      await fileSaid(its.c, '2026-08', figures, {
+        ...{ kind: 'supplementary', record: page.record.record },
+        filedOn: '2026-11-02',
+      })
+    );
+  });
+  return its;
+}
+
+test('issue 470: in [37] of a later return, and then in a supplementary one as well', async (t) => {
+  const { c, sale, ok, says } = await onBoth(t, { '40': 1.6, '43': 0 });
+  t.deepEqual((await says()).periods, ['2026-08'], 'a later page says it');
+  const own = await says('2026-08');
+  t.deepEqual(own.changed, [[sale, 26000, 26000, 0, 0]], 'the document');
+  t.ok(
+    own.message.includes(
+      `${sale}: the return for 2026-09 has 100000.00 đồng in [37] for its changed rate. But the return for 2026-08 that was recorded after that has all of its VAT already`
+    ),
+    own.message
+  );
+  t.equal(own.late, undefined, 'and no other notice has the amount');
+  // October takes it back in [38]: then it is declared once.
+  await at('2026-11-21T03:00:00.000Z', async () => {
+    const { now } = (await vatFiledPage(c.fyo, '2026-10')) as Any;
+    const of = `rate/SalesInvoice/${sale}`;
+    const item = now.canBe.find((x: Any) => x.of === of);
+    t.deepEqual(
+      [item?.way, Number(item?.left)],
+      ['favour', 100000],
+      'for [38]'
+    );
+    const part = { of, period: '2026-08', way: 'favour', vat: '100000' };
+    ok(
+      await file(
+        c,
+        '2026-10',
+        { '38': 0.1, '40': 0, '43': 0.1 },
+        { answers: { '38': [part] } }
+      )
+    );
+  });
+  for (const [page, name] of [
+    ['2026-08', 'its own page'],
+    ['2026-11', 'later pages'],
+  ]) {
+    const { changed, periods } = await says(page);
+    t.deepEqual([changed, periods], [[], []], `settled: ${name}`);
+  }
+  t.end();
+});
+
+test('issue 470: a supplementary return filed without what [37] has: nothing to say', async (t) => {
+  const { says } = await onBoth(t, { '40': 1.5, '43': 0 });
+  t.deepEqual((await says('2026-08')).changed, [], 'on its own page');
+  t.deepEqual((await says()).periods, [], 'and on later ones');
+  t.end();
+});
+
+test('issue 470: without a changed rate, no ledger is read for one', async (t) => {
+  const { c, sale, dollars, rate } = await filed(t);
+  const { fyo } = c;
+  await at(CHANGED, async () => {
+    // A document of the next month gets its first rate, as each one does.
+    await rate(true, await dollars(true, '2026-09-10', 10), '26000');
+  });
+  const books = { output: [], inputs: [], foreign: true };
+  const filedAll = (await filedReturns(fyo)).all;
+  const readsOf = async () => {
+    const real = fyo.db.getAllRaw;
+    let reads = 0;
+    fyo.db.getAllRaw = function (this: Any, table: string, ...rest: Any[]) {
+      if (table === 'AccountingLedgerEntry') reads++;
+      return real.call(this, table, ...rest);
+    };
+    try {
+      const moments = await vndRateMoments(fyo);
+      for (const one of filedAll)
+        await ratesChanged(fyo, one, books, new Map(), moments);
+    } finally {
+      fyo.db.getAllRaw = real;
+    }
+    return reads;
+  };
+  t.equal(filedAll.length, 1, 'one return is recorded');
+  t.equal(await readsOf(), 0, 'nothing to look for');
+  await at(THEN, () => rate(true, sale, '26000'));
+  t.ok((await readsOf()) > 0, 'once one changed, it looks');
   t.end();
 });
 

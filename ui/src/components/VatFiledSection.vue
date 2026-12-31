@@ -79,6 +79,10 @@ const short = computed(() => {
   );
   return main.length ? main : figures(f).filter(({ line }) => line === '43');
 });
+/** All figures are open below, so the short line would say one twice. */
+const isListed = computed(
+  () => shown.value && (!open.value || open.value === 'undone')
+);
 const difference = computed(() => {
   const d = props.page.difference;
   if (!d) return [];
@@ -160,7 +164,7 @@ async function undo() {
             }}
           </p>
           <p
-            v-for="f in short"
+            v-for="f in isListed ? [] : short"
             :key="f.line"
             class="text-sm tabular-nums"
             data-test="vat-filed-short"

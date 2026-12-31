@@ -122,6 +122,35 @@ export function toVnd(fyo: Fyo, amount: Money | number | string, rate: string) {
   return roundHalfAwayFromZero(m.mul(rate), 0);
 }
 
+/**
+ * Issue 470: by document, the moments at which its rates were recorded; of
+ * all documents, or of these. Reads no document, so it is quick to ask first.
+ */
+export async function vndRateMoments(
+  fyo: Fyo,
+  refs?: DocRef[]
+): Promise<Map<string, number[]>> {
+  const out = new Map<string, number[]>();
+  if (!fyo.schemaMap[VND_RATE] || refs?.length === 0) return out;
+  const names = refs && [...new Set(refs.map((r) => r.referenceName))];
+  const rows = (await fyo.db.getAllRaw(VND_RATE, {
+    fields: ['referenceType', 'referenceName', 'recordedAt'],
+    ...(names ? { filters: { referenceName: ['in', names] } } : {}),
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    const key = refKey({
+      referenceType: text(r.referenceType),
+      referenceName: text(r.referenceName),
+    });
+    const at =
+      r.recordedAt instanceof Date
+        ? r.recordedAt.getTime()
+        : Date.parse(text(r.recordedAt));
+    out.set(key, [...(out.get(key) ?? []), at]);
+  }
+  return out;
+}
+
 /** Every VND rate recorded for these documents, oldest first. */
 export async function vndRateHistory(
   fyo: Fyo,

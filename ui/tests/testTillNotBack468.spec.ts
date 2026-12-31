@@ -214,6 +214,10 @@ test('issue 468: the check says which goods won’t come into stock, and so does
     s.words('till-done-not-back').includes(`5 × ${some.item}`),
     s.words('till-done-not-back')
   );
+  t.notOk(
+    s.words('till-done-line').includes(some.item),
+    'a notice of its own, not in the green one'
+  );
   s.close();
   const all = await sale(9);
   s = await screen(at, all.invoice);

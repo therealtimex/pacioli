@@ -345,6 +345,13 @@ test('issue 455 ui: what was stated for [37] and [38] stands beside', async (t) 
 test('issue 403 ui: a further return, a mistake, and taking it back', async (t) => {
   let { root } = await show(FILED);
   t.match(flat(root), /To pay \[40\]: 17[.,]000[.,]000/);
+  const toPay = () => flat(root).match(/To pay \[40\]/g)?.length;
+  t.equal(toPay(), 1, 'closed: in the short line');
+  await click(root, 'vat-filed-view');
+  t.equal(toPay(), 1, 'open: in the list only');
+  t.equal(all(root, 'vat-filed-short').length, 0);
+  await click(root, 'vat-filed-view');
+  t.equal(all(root, 'vat-filed-short').length, 1, 'closed again: back');
   t.match(flat(all(root, 'vat-filed-differs')[0]), /less VAT was filed/);
   await click(root, 'vat-filed-view');
   await click(root, 'vat-filed-further');

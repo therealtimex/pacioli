@@ -1629,12 +1629,6 @@ const payWords = computed(() => {
                     })
                   }}</span>
                 </template>
-                <template v-if="lastSale.notBack?.length">
-                  {{ ' ' }}
-                  <span data-test="till-done-not-back">{{
-                    t('till.doneNotBack', { goods: goodsOf(lastSale.notBack) })
-                  }}</span>
-                </template>
               </template>
               <template v-else>{{
                 t('till.done', {
@@ -1643,6 +1637,14 @@ const payWords = computed(() => {
                 })
               }}</template>
             </Alert>
+            <Alert
+              v-if="lastSale.isReturn && lastSale.notBack?.length"
+              tone="warn"
+              data-test="till-done-not-back"
+              >{{
+                t('till.doneNotBack', { goods: goodsOf(lastSale.notBack) })
+              }}</Alert
+            >
             <TillReceipt :receipt="lastSale.receipt" />
             <ReceiptPrint ref="receipt" :receipt="lastSale.receipt" />
             <Button variant="ghost" @click="(lastSale = null), focusScan()">{{

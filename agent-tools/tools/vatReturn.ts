@@ -266,9 +266,11 @@ import {
   withoutBills,
 } from '../vatContractorBills';
 import {
+  DocRef,
   DocumentVnd,
   MissingVnd,
   refKey,
+  vndRateMoments,
 } from 'models/regionalModels/vn/vndFigures';
 import {
   contractorSpec,
@@ -1673,7 +1675,13 @@ export async function returnNow(
  * Issue 470: by document of these days, the recorded VAT return that it is on
  * and the VND rate it had then: a new rate changes what Pacioli has for it.
  */
-export async function ratesFiled(fyo: Fyo, from: string, to: string) {
+export async function ratesFiled(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  /** Only of these documents; else of all. */
+  refs?: DocRef[]
+) {
   const out = await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT);
   const inp = await getAccountByCode(fyo, INPUT_VAT_ACCOUNT);
   const { all } = await filedReturns(fyo);
@@ -1684,11 +1692,12 @@ export async function ratesFiled(fyo: Fyo, from: string, to: string) {
   const inputs = await inputVatAccounts(fyo, inp.name);
   const held = heldBesides(await heldTaxRows(fyo), [...output, ...inputs]);
   const isOut = (r: HeldTaxRow) => output.includes(r.releasedTo);
-  return ratesOnRecord(fyo, its, {
+  const books = {
     output: [...output, ...held.filter(isOut).map((r) => r.holding)],
     inputs: [...inputs, ...held.filter((r) => !isOut(r)).map((r) => r.holding)],
     foreign: true,
-  });
+  };
+  return ratesOnRecord(fyo, its, books, await vndRateMoments(fyo, refs));
 }
 
 /** The return was filed with what an earlier version showed: that is why. */
@@ -3670,6 +3679,7 @@ export const getVatReturnTool: ReadTool & {
     const higher = higherOf(filed);
     // Issue 403: what the owner recorded as filed, beside the books.
     const rates = new Map<string, Promise<RateChange[]>>();
+    let moments: ReturnType<typeof vndRateMoments> | null = null;
     const vatBooks = {
       output: [...outputs, ...heldOut.map((r) => r.holding)],
       inputs: [...inputs, ...held.map((r) => r.holding)],
@@ -3683,7 +3693,9 @@ export const getVatReturnTool: ReadTool & {
       ratesChanged: (one: FiledReturn) => {
         const known = rates.get(one.period);
         if (known) return known;
-        const its = ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one));
+        const its = (moments ??= vndRateMoments(fyo)).then((x) =>
+          ratesChanged(fyo, one, vatBooks, ratesHad(filed.all, one), x)
+        );
         rates.set(one.period, its);
         return its;
       },

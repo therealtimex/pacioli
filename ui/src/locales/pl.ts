@@ -20281,7 +20281,7 @@ export default language({
     'rates.filed.title':
       'Zanim zapiszesz, sprawdź kurs na e-fakturach, których to dotyczy.',
     'rates.filed.body.one':
-      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
+      'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturze jest nowy kurs? Ten kurs dotyczy {count} dokumentu: sprawdź go. Jeśli jest na nim stary kurs, nie zmieniaj go.',
     'rates.filed.body.few':
       'Kwota VAT za {period} w Pacioli się zmieni, a deklaracja zapisana jako złożona nie. Czy na e-fakturach jest nowy kurs? Ten kurs dotyczy dokumentów: {count}. Sprawdź każdy z nich. Jeśli jest na nich stary kurs, nie zmieniaj go. Tylko niektóre mają nowy kurs? Poproś agenta, żeby zapisał kurs każdego dokumentu osobno.',
     'rates.filed.body.many':
