@@ -17,6 +17,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test, { Test } from 'tape';
+import { nameCode } from '../../agent-tools/signInUsers';
 import { Person } from '../../agent-tools/tests/passkeyPerson360';
 import { newTlsPair, readTlsPair, TLS_NAME } from '../approvalTls';
 import { setBackupAppRoot } from '../companyArchive';
@@ -60,8 +61,12 @@ async function call(method: string, p: string, body?: unknown, token = OWNER) {
   });
   return { status: res.status, json: (await res.json()) as Any };
 }
-const computer = (name: string, password: string) =>
-  call('POST', '/api/sign-in', { name, password }, '');
+/** Every name this spec has tried so far, at either door (`apart`). */
+const tried = new Set<string>();
+const computer = (name: string, password: string) => {
+  tried.add(name);
+  return call('POST', '/api/sign-in', { name, password }, '');
+};
 
 interface Answer {
   status: number;
@@ -128,7 +133,10 @@ const atPhone = (
   name: string,
   password: string,
   headers: Record<string, string | string[] | null> = {}
-) => phone('/api/sign-in', { name, password }, headers);
+) => {
+  tried.add(name);
+  return phone('/api/sign-in', { name, password }, headers);
+};
 
 /** The mark this answer gives, as `name=value`. */
 const markOf = (a: Answer): string => {
@@ -1110,15 +1118,36 @@ test('414 U3.2a phone door: a name in one, both or neither company answers alike
   }
 });
 
+/**
+ * This name, or one like it, that shares a slot with no name tried so far.
+ * Names of one slot share its wait by design, and the second company's key is
+ * a new one in every run: about once in 1,600 runs a name of case 13 waited
+ * for the tries of an earlier one (dm1's red run of 30 Dec). A slot is the
+ * first four signs of the name's code (agent-tools/signInsBeside.ts).
+ */
+const apart = (name: string): string => {
+  const slots = (n: string) =>
+    [OWNER, second].map((key, i) => `${i}:${nameCode(key, n).slice(0, 4)}`);
+  const taken = new Set(Array.from(tried).flatMap(slots));
+  for (const more of ['', ' An', ' Binh', ' Chi', ' Dung', ' Em']) {
+    const like = name.replace(' ', `${more} `);
+    if (slots(like).some((slot) => taken.has(slot))) continue;
+    tried.add(like);
+    return like;
+  }
+  throw new Error(`${name}: every name like it shares a slot`);
+};
+
 test('414 U3.2a phone door: case 13', async (t) => {
   // A name somebody has and one nobody has: five wrong tries each, then 205
   // other names once each, then each of the two four times more. The same
   // answers, try by try, at the phone and at the computer.
-  await approver(t, 'Quy Sample');
-  await approver(t, 'Sang Sample');
+  const [quy, sang] = [apart('Quy Sample'), apart('Sang Sample')];
+  await approver(t, quy);
+  await approver(t, sang);
   const doors = [
-    ['phone', atPhone, ['Quy Sample', 'Rin Nobody Sample']],
-    ['computer', computer, ['Sang Sample', 'Tue Nobody Sample']],
+    ['phone', atPhone, [quy, apart('Rin Nobody Sample')]],
+    ['computer', computer, [sang, apart('Tue Nobody Sample')]],
   ] as const;
   for (const [where, tryIt, names] of doors) {
     const said = names.map(() => [] as string[]);
