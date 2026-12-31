@@ -94,7 +94,8 @@ async function company(kind: Any, method: Any) {
     cancel: async (name: string) => (await c.fyo.doc.getDoc(PR, name)).cancel(),
     back: (receipt: string, units: number, on?: string) =>
       sent(PR, receipt, units, on),
-    note: (bill: string, units: number) => sent(PI, bill, units),
+    note: (bill: string, units: number, on?: string) =>
+      sent(PI, bill, units, on),
   };
 }
 
@@ -494,6 +495,58 @@ for (const isBilledFirst of [true, false])
     await closeAll();
     t.end();
   });
+
+test('one went back and is credited, and more of the order is to come', async (t) => {
+  const now = async (h: Any, month?: string, last?: string) => {
+    const { words: _, open: _open, ...its } = await h.seen(month, last);
+    return its;
+  };
+  for (const month of ['08', '09']) {
+    const h = await company('household', 'MovingAverage');
+    // Six are billed, three of them came with the bill.
+    const x = await h.start(10, 3);
+    await h.back(x.first, 1, '2026-08-20');
+    await h.note(x.bill, 1, `2026-${month}-21`);
+    await x.receive(2, '2026-08-22');
+    // 660,000 less 330,000, 110,000 back and credited, 200,000: 20,000 of VAT,
+    // and 110,000 for the one that has yet to come.
+    t.equal((await h.balances('3389'))['3389'], 130000);
+    const { vat } = await now(h);
+    t.deepEqual(vat, [-20000], `credited in ${month}: August`);
+    const later = await now(h, '09', '30');
+    t.deepEqual(later, { vat: [-20000], owed: [], price: [] }, 'September');
+  }
+  await closeAll();
+  t.end();
+});
+
+test('as much VAT as the goods that no bill has yet: 3389 is at 0', async (t) => {
+  const h = await company('household', 'MovingAverage');
+  const x = await h.ordered(20);
+  const { draft } = await h.write('draft_invoice_from_order', x.its(10));
+  await (await h.fyo.doc.getDoc(PI, draft.name)).submit();
+  const receipt = await x.receive(11);
+  const { words, ...seen } = await h.seen();
+  t.deepEqual(seen, { vat: [-100000], owed: [], price: [], open: 0 });
+  t.match(words[0], new RegExp(`^${receipt} .*100,000 đồng is left`));
+  // The accountant's entry, which names the bill, puts it right.
+  const doc = h.fyo.doc.getNewDoc('JournalEntry', {
+    ...{ date: day('2026-08-28'), entryType: 'Journal Entry' },
+    userRemark: `Thuế GTGT của ${draft.name}`,
+  });
+  const [sum, none] = [100000, 0].map((n) => h.fyo.pesa(n));
+  await doc.append('accounts', {
+    ...{ account: h.acc('632'), debit: sum, credit: none },
+  });
+  await doc.append('accounts', {
+    ...{ account: h.acc('3389'), debit: none, credit: sum },
+  });
+  await doc.sync();
+  await (await h.fyo.doc.getDoc('JournalEntry', doc.name)).submit();
+  t.deepEqual((await h.seen()).vat, [], 'and it is off the list');
+  await closeAll();
+  t.end();
+});
 
 test('goods of two bills on one draft, each its own way', async (t) => {
   const h = await company('household', 'MovingAverage');

@@ -344,6 +344,8 @@ export async function receivedNotBilled(
     (x) =>
       !x.open.isZero() ||
       x.priceDifferences.length ||
+      // As much as the goods that no bill is for: together they come to 0.
+      x.vatLeft ||
       x.correctedBy.length ||
       x.discountsNotCleared.length
   );
@@ -516,11 +518,16 @@ async function lacks(
   /** By group and order line: what the bills have more, and new goods. */
   const left = new Map<
     string,
-    { units: number; replaced: number; missing: number }
+    { units: number; replaced: number; missing: number; credited: number }
   >();
   const at = (group: number, line: string) => {
     const key = `${group}\u0000${line}`;
-    const its = left.get(key) ?? { units: 0, replaced: 0, missing: 0 };
+    const its = left.get(key) ?? {
+      units: 0,
+      replaced: 0,
+      missing: 0,
+      credited: 0,
+    };
     left.set(key, its);
     return its;
   };
@@ -551,14 +558,16 @@ async function lacks(
     ofReceipts.get(String(r.name))
   ))
     at(l.group, l.line).units -= l.units;
-  for (const l of await read('PurchaseInvoiceItem', notes, (n) =>
-    ofBills.get(String(n.returnAgainst))
-  ))
-    at(l.group, l.line).units -= l.units;
   const day = (d: Row) => storedCalendarDate(d.date as string) ?? '';
-  const sent = backs
-    .filter((d) => day(d) <= asOf)
-    .sort((a, b) => day(a).localeCompare(day(b)));
+  const isBy = (d: Row) => day(d) <= asOf;
+  for (const l of await read('PurchaseInvoiceItem', notes.filter(isBy), (n) =>
+    ofBills.get(String(n.returnAgainst))
+  )) {
+    const its = at(l.group, l.line);
+    its.units -= l.units;
+    its.credited += l.units;
+  }
+  const sent = backs.filter(isBy).sort((a, b) => day(a).localeCompare(day(b)));
   const order = new Map(sent.map((d, i) => [String(d.name), i]));
   const gone = (
     await read('PurchaseReceiptItem', sent, (d) =>
@@ -578,8 +587,10 @@ async function lacks(
   const joined = new Set(lacking.map((l) => l.group));
   for (const { its, group, ...l } of lines) {
     if (!joined.has(group)) continue;
+    const gone = its.replaced + its.missing;
     // Goods that no bill was for can have gone back as well: they wait for none.
-    const most = Math.min(its.missing, its.units + its.replaced + its.missing);
+    // Nor do those that the supplier credited, while more of the order comes.
+    const most = Math.min(its.missing, its.units + gone, gone - its.credited);
     if (most > 1e-6)
       waiting.push({ invoice: l.name, item: l.item, units: most });
     // Once, also where two lines or bills have it.
