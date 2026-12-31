@@ -292,6 +292,13 @@ test('467: no amount where it can’t be known', async (t) => {
   await billed.cancel(issued);
   const later = / A bill, a credit note or a goods return has changed/;
   t.match((await billed.said()) ?? '', later, 'a bill after it');
+  const { otherPrices, wrongAmounts } = await billed.check();
+  t.deepEqual(wrongAmounts?.lines[0].receipts, [second.name]);
+  t.deepEqual(
+    otherPrices?.receipts.map((x: Any) => [x.receipt, Number(x.amount)]),
+    [[second.name, 500000]],
+    'its other price is listed too: the line about the discount hasn’t got it'
+  );
 
   // All of a receipt went back before its bill; and a bill for it after the
   // cancel. With a discount, the first cancel is refused (testAllBackBill467).

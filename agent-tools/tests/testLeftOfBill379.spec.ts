@@ -98,6 +98,7 @@ async function story(
       ].map((x: Any) => [x.receipt, Math.round(Number(x.amount))]),
       states: all.map((l: Any) => l.state),
       words: all.map((l: Any) => l.words.en).join(' '),
+      atOtherPrice: its.otherPrices,
     };
   };
   const left = async () => Math.round((await g.balances('3389'))['3389']);
@@ -144,6 +145,7 @@ test('it gives what is left, once', async (t) => {
     const its = await s.said();
     t.deepEqual(its.amounts, [[s.first.name, amount]], `${label}: named`);
     t.deepEqual(its.states, ['open'], `${label}: one line`);
+    t.notOk(its.atOtherPrice, `${label}: and in no other list`);
   }
   const s = await story(HOUSE, [0, 1]);
   t.deepEqual([await s.left(), (await s.said()).amounts], [0, []], 'none left');

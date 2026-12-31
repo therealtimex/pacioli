@@ -534,7 +534,10 @@ export async function periodCloseCheck(
     readings.set(asOf, its);
     return its;
   };
-  const wrong = await wrongAmountList(fyo, args.toDate, { named, notBilled });
+  const byDocuments = new Set<string>();
+  const wrong = await wrongAmountList(fyo, args.toDate, {
+    ...{ named, notBilled, byDocuments },
+  });
   // A receipt that a list above has is said there.
   const isNew = (x: OpenAfterReturn) =>
     !named.includes(x.receipt) &&
@@ -547,9 +550,11 @@ export async function periodCloseCheck(
   // Issue 379: not a receipt that a list above gives an amount for.
   // Issue 428: one at another price can't be checked, so for a debit note that
   // waits its amount says nothing.
-  const isSaid = (receipt: string, isNote = false) =>
+  const isAbove = (receipt: string) =>
     named.includes(receipt) ||
-    [...openAfter, ...afterBills].some((x) => x.receipt === receipt) ||
+    [...openAfter, ...afterBills].some((x) => x.receipt === receipt);
+  const isSaid = (receipt: string, isNote = false) =>
+    isAbove(receipt) ||
     !!wrong?.lines.some(
       (l) =>
         l.state !== 'cantTell' &&
@@ -634,8 +639,19 @@ export async function periodCloseCheck(
   const listOptions = {
     limit: LIST_LIMIT,
     isYearEnd: atYearEnd,
+    // What another price left is in an amount of `wrong` only where that is
+    // about the price, or all that the documents left: then it's said there.
+    // It can't tell that stock movements put a price right, so it hides no
+    // other bill that is still open.
     isSaid: (receipt: string) =>
-      isSaid(receipt) || !!freeGoods?.bills.some((x) => x.receipt === receipt),
+      isAbove(receipt) ||
+      !!wrong?.lines.some(
+        (l) =>
+          (l.state === 'price' ||
+            (l.state !== 'cantTell' && byDocuments.has(receipt))) &&
+          l.receipts.includes(receipt)
+      ) ||
+      !!freeGoods?.bills.some((x) => x.receipt === receipt),
     read: notBilled,
   };
   const otherPrices = await otherPricesLeft(fyo, args.toDate, listOptions);
