@@ -133,7 +133,7 @@ test('473: a debit note for goods that may never have come', async (t) => {
   t.match(none, /Up to 1 of Bột trét tường 40 kg may never have come/, 'units');
   t.match(
     none,
-    /Did none of a note’s goods ever come, and is no amount named beside it\?.*only some of them never come,.*still go back\?/,
+    /Did none of a note’s goods ever come, were they never entered into your stock, and is no amount named beside it\?.*Check the bill and the debit note separately\..*only some of them never come,.*still go back\?/,
     'asked first'
   );
   t.notOk(/ 0/.test(none.replace(/40 kg/g, '')), 'never as zero');
