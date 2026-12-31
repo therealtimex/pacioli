@@ -18,11 +18,11 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import {
+  billsMoreThanLeft,
   CHECK_FIRST,
   InvoicedBefore,
   saleLineLeft,
   salesShipped,
-  stillBilled,
 } from './invoicedBefore';
 import { taxOnRevenueOn } from './taxOnRevenue';
 
@@ -68,7 +68,7 @@ export async function vatCutInvoicedBeforeField(
         // The invoice's own units had left by then: these are others.
         if (leftBy('9999-12-31') <= inTime) continue;
         // Corrected by a credit note since: what it still bills left in time.
-        if ((await stillBilled(sale, row)) <= inTime + 1e-6) continue;
+        if (!(await billsMoreThanLeft(sale, row, inTime, through))) continue;
         lines.push(i + 1);
         named.push(
           `line ${i + 1}, ${String(row.item ?? '')}${

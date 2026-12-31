@@ -46,11 +46,11 @@ import type { HouseholdWords as Words } from 'regional/vnHouseholdTax';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError, FieldIssue, validationError } from './errors';
 import {
+  billsMoreThanLeft,
   CHECK_FIRST,
   InvoicedBefore,
   saleLineLeft,
   salesShipped,
-  stillBilled,
   WHEN_PASSED,
 } from './invoicedBefore';
 import { taxOnRevenueOn } from './taxOnRevenue';
@@ -191,7 +191,11 @@ async function readingOf(
     if (isEarly && !(isNone[i] && shipped.leftBy('9999-12-31') > inTime))
       continue;
     // Corrected by a credit note since: what it still bills left in time.
-    if (isEarly && isPosted && (await stillBilled(doc, row)) <= inTime + 1e-6)
+    if (
+      isEarly &&
+      isPosted &&
+      !(await billsMoreThanLeft(doc, row, inTime, through))
+    )
       continue;
     const first = shipped.first ?? word ?? date;
     const last = shipped.last ?? word ?? date;

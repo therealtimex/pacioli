@@ -8,10 +8,12 @@
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
+import { storedCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { billsMoreThanLeft } from '../invoicedBefore';
 import { ON_REVENUE } from '../invoicedBefore';
 import { approvalsPostingGate } from '../postingGate';
 import { vatCutStatus } from '../vatCutStatus';
@@ -113,7 +115,7 @@ test('setup', async (t) => {
     party: 'Nhà Cung Cấp Mẫu',
     date: '2026-12-01',
     items: ['Kệ', 'Tủ'].map((item) => ({
-      ...{ item, quantity: 100, rate: '600000', location: PLACE },
+      ...{ item, quantity: 200, rate: '600000', location: PLACE },
     })),
   });
   await post('PurchaseReceipt', receipt.name);
@@ -252,6 +254,108 @@ test('corrected by a credit note before the goods leave', async (t) => {
     (await post('Shipment', made.name)).vatCutInvoicedBefore?.invoices,
     [{ name: typed.name, lines: [1] }],
     'the same without an order'
+  );
+  t.end();
+});
+
+test('December goods that came back hide no January goods', async (t) => {
+  const ten = [line('Kệ', EIGHT, 10)];
+  /** Of 10 on the sale, 6 leave in December: by its order, or by itself. */
+  const sold = async (isTyped: boolean) => {
+    pinClock('2026-12-30T10:00:00+07:00');
+    if (!isTyped) {
+      const o = await order(ten);
+      const sale = await billed(o, DEC);
+      await ships(o, DEC, part(o, 1, 6));
+      return { sale, later: (_: boolean) => ships(o, JAN, part(o, 1, 4)) };
+    }
+    const { name: sale } = await write('create_draft_sales_invoice', {
+      ...{ party: C, date: DEC, items: ten },
+    });
+    await post('SalesInvoice', sale);
+    const leaves = async (date: string, quantity: number, more: Any = {}) => {
+      const { name } = await write('draft_shipment_from_invoice', {
+        ...{ invoice: sale, date, location: PLACE },
+        ...more,
+      });
+      const s = await fyo.doc.getDoc('Shipment', name);
+      await (s.items as Any[])[0].set('quantity', quantity);
+      await s.sync();
+      return (await post('Shipment', name)).vatCutInvoicedBefore as Any;
+    };
+    await leaves(DEC, 6);
+    // Issue 472: asked until the goods return is posted; they had been sent.
+    const creditedNotSent = [{ item: 'Kệ', units: 0 }];
+    const later = (isBack: boolean) =>
+      leaves(JAN, 4, isBack ? {} : { creditedNotSent });
+    return { sale, later };
+  };
+  const credits = async (invoice: string, date: string, quantity = 4) => {
+    const { name } = await write('create_draft_credit_note', {
+      ...{ invoiceType: 'SalesInvoice', invoice, date },
+      ...{ lines: [{ item: 'Kệ', quantity }], returnReason: 'trả hàng' },
+    });
+    await post('SalesInvoice', name);
+    const back = await write('draft_stock_return_for_note', {
+      ...{ invoiceType: 'SalesInvoice', note: name },
+    });
+    return back.drafts.map((d: Any) => d.name as string) as string[];
+  };
+  for (const isTyped of [false, true])
+    for (const [date, isPosted] of [
+      ['2026-12-31', true],
+      [JAN, true],
+      [JAN, false],
+    ] as const) {
+      const { sale, later } = await sold(isTyped);
+      pinClock('2027-01-05T10:00:00+07:00');
+      const back = await credits(sale, date);
+      t.equal(back.length, 1, 'one goods return');
+      if (isPosted) await post('Shipment', back[0]);
+      t.deepEqual(
+        (await later(isPosted))?.invoices,
+        [{ name: sale, lines: [1] }],
+        `${isTyped ? 'typed' : 'by an order'}, back on ${date}, ${
+          isPosted ? 'posted' : 'still a draft'
+        }: 2 stayed, 4 leave in January`
+      );
+    }
+
+  // January's four are credited and come back: the six of December are left.
+  for (const isTyped of [false, true]) {
+    const { sale, later } = await sold(isTyped);
+    pinClock('2027-01-05T10:00:00+07:00');
+    const bills = async () => {
+      const doc = await fyo.doc.getDoc('SalesInvoice', sale);
+      const [row] = doc.items as Any[];
+      return billsMoreThanLeft(doc, row, 6, '2026-12-31');
+    };
+    t.ok((await later(true)) && (await bills()), 'January’s four are told of');
+    const back = await credits(sale, JAN);
+    for (const name of back) await post('Shipment', name);
+    const { returnAgainst } = await fyo.doc.getDoc('Shipment', back[0]);
+    const from = await fyo.doc.getDoc('Shipment', String(returnAgainst));
+    t.equal(storedCalendarDate(from.date as Date), JAN, 'back from January’s');
+    t.notOk(await bills(), 'what it still bills left in time');
+  }
+
+  // Goods of the same order, back for another sale, are no business of this one.
+  pinClock('2026-12-30T10:00:00+07:00');
+  const o = await order(ten);
+  const first = await billed(o, DEC, part(o, 1, 4));
+  await ships(o, DEC, part(o, 1, 4));
+  const second = await billed(o, DEC, part(o, 1, 6));
+  await ships(o, DEC, part(o, 1, 4));
+  pinClock('2027-01-05T10:00:00+07:00');
+  for (const name of await credits(first, JAN, 4)) await post('Shipment', name);
+  const note = await write('create_draft_credit_note', {
+    ...{ invoiceType: 'SalesInvoice', invoice: second, date: JAN },
+    ...{ lines: [{ item: 'Kệ', quantity: 2 }], returnReason: 'sai thuế' },
+  });
+  await post('SalesInvoice', note.name);
+  t.notOk(
+    await ships(o, JAN, part(o, 1, 2)),
+    'the second one’s January part credited: what it still bills left in time'
   );
   t.end();
 });

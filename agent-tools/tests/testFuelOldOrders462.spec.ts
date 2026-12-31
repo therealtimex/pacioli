@@ -650,17 +650,20 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
   const late = await c.order([c.line('Dầu diesel', NONE, 4)]);
   const [ofBoth, ofLate] = [await billed(both), await billed(late)];
   const three = [c.line('Dầu diesel', NONE, 3)];
-  const [credited, partly, less] = [
+  const [credited, partly, less, back] = [
+    await c.order(three),
     await c.order(three),
     await c.order(three),
     await c.order(three),
   ];
-  const [ofCredited, ofPartly, ofLess] = [
+  const [ofCredited, ofPartly, ofLess, ofBack] = [
     await billed(credited),
     await billed(partly),
     await billed(less),
+    await billed(back),
   ];
   await c.ship(partly, DEC, 2);
+  await c.ship(back, DEC, 2);
   const five = c.line('Dầu diesel', NONE, 5);
   const own = await typed([c.line('Dầu nhờn', TEN, 2), five]);
   const parts = await typed([five]);
@@ -725,6 +728,7 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
       returnReason: 'sai thuế',
     });
     await c.post(SI, note.name);
+    return note.name as string;
   };
   await credits(ofCredited, 3);
   await credits(ofPartly, 1);
@@ -742,6 +746,17 @@ test('posted in December, shipped in January: the shipment says so', async (t) =
       ?.invoices,
     [{ name: ofLess, lines: [1] }],
     'one unit credited, the others leave in January'
+  );
+  // One that left in December comes back: 2 are billed, 1 of them left in time.
+  const { drafts } = await c.write('draft_stock_return_for_note', {
+    ...{ invoiceType: SI, note: await credits(ofBack, 1) },
+  });
+  for (const d of drafts) await c.post('Shipment', d.name);
+  t.deepEqual(
+    (await posts([await ofOrder(back, '2027-01-05', 1)])).fuelInvoicedBefore
+      ?.invoices,
+    [{ name: ofBack, lines: [1] }],
+    'December goods that came back hide no January goods'
   );
   const out = await posts([await ofOrder(batch, '2027-01-05')], true);
   t.deepEqual(

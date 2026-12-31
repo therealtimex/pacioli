@@ -137,11 +137,18 @@ export const saleLineLeft = async (
 type Row = Record<string, unknown>;
 
 /**
- * How many units a posted sale still bills of a line's order line, or of its
- * item when it has no order: less what its posted credit notes took off. A
- * credit note doesn't say which of the sale's lines it is for.
+ * Whether a posted sale still bills more of a line's order line, or of its item
+ * when it has no order, than the buyer kept of what left by `through`: less what
+ * its posted credit notes took off. A credit note doesn't say which of the
+ * sale's lines it is for, nor whether for goods that left or that never did:
+ * its goods return does.
  */
-export async function stillBilled(sale: Doc, row: Doc): Promise<number> {
+export async function billsMoreThanLeft(
+  sale: Doc,
+  row: Doc,
+  inTime: number,
+  through: string
+): Promise<boolean> {
   const { fyo } = sale;
   const isSame = (r: Row) =>
     row.orderItem ? r.orderItem === row.orderItem : r.item === row.item;
@@ -160,11 +167,78 @@ export async function stillBilled(sale: Doc, row: Doc): Promise<number> {
       cancelled: false,
     },
   })) as { name: string }[];
-  if (!notes.length) return billed;
+  if (!notes.length) return billed > inTime + 1e-6;
   const credited = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
     fields: ['item', 'orderItem', 'quantity'],
     filters: { parent: ['in', notes.map((n) => n.name)] },
   })) as Row[];
   // A credit note's quantities are negative.
-  return Math.max(0, billed + units(credited));
+  const off = -units(credited);
+  const own = notes.map((n) => n.name);
+  const back = Math.min(off, await cameBack(sale, row, own, through));
+  return billed - off > Math.max(0, inTime - back) + 1e-6;
+}
+
+/** Units of what left by `through` that came back, not for another sale. */
+async function cameBack(
+  sale: Doc,
+  row: Doc,
+  notes: string[],
+  through: string
+): Promise<number> {
+  const { fyo } = sale;
+  const { Shipment, ShipmentItem, SalesInvoice } = ModelNameEnum;
+  const read = async (schemaName: string, fields: string[], filters: Row) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields,
+      filters: filters as never,
+    })) as Row[];
+  const from = new Set<unknown>(
+    (await read(Shipment, ['name'], { backReference: String(sale.name) })).map(
+      (s) => s.name
+    )
+  );
+  if (sale.backReference) from.add(sale.backReference);
+  if (row.orderItem)
+    for (const r of await read(ShipmentItem, ['parent'], {
+      orderItem: String(row.orderItem),
+    }))
+      from.add(r.parent);
+  const left = (
+    await read(Shipment, ['name', 'date', 'returnAgainst'], {
+      ...{ name: ['in', [...from]], submitted: true, cancelled: false },
+    })
+  ).filter((s) => {
+    const day = storedCalendarDate(s.date as string);
+    return !s.returnAgainst && day && day <= through;
+  });
+  // A credit note's own return counts from its draft on.
+  const returns = (
+    await read(Shipment, ['name', 'backReference', 'submitted'], {
+      ...{ returnAgainst: ['in', left.map((s) => s.name)], cancelled: false },
+    })
+  ).filter(
+    (r) => Number(r.submitted) || notes.includes(String(r.backReference))
+  );
+  if (!returns.length) return 0;
+  const ofOthers = (
+    await read(SalesInvoice, ['name', 'returnAgainst'], {
+      name: ['in', returns.map((r) => String(r.backReference ?? ''))],
+    })
+  )
+    .filter((n) => n.returnAgainst && n.returnAgainst !== sale.name)
+    .map((n) => n.name);
+  const names = returns
+    .filter((r) => !ofOthers.includes(r.backReference))
+    .map((r) => r.name);
+  const rows = await read(ShipmentItem, ['item', 'orderItem', 'quantity'], {
+    parent: ['in', names],
+  });
+  return rows
+    .filter((r) =>
+      row.orderItem && r.orderItem
+        ? r.orderItem === row.orderItem
+        : r.item === row.item
+    )
+    .reduce((sum, r) => sum + Math.abs(Number(r.quantity ?? 0)), 0);
 }
