@@ -37,6 +37,7 @@ test('issue 335: directly above the decision, for who decides', (t) => {
   );
   const at = page.indexOf("t('discountGoes.above')");
   t.ok(at > 0 && at < page.indexOf('<DecidePanel'));
+  t.ok(page.includes("approval.discountGoes.why === 'more'"), 'by its kind');
   const box = page.slice(page.lastIndexOf('<NoticeAbove', at), at);
   t.ok(
     box.includes('!approval.decision && !reader && approval.discountGoes'),
@@ -48,6 +49,13 @@ test('issue 335: directly above the decision, for who decides', (t) => {
 test('issue 335: finance-architect’s words in the three languages', (t) => {
   const of = (l: unknown) =>
     JSON.stringify(l).match(/"discountGoes\.above":"([^"]*)"/)?.[1];
+  const more = (l: unknown) =>
+    JSON.stringify(l).match(/"discountGoes\.more":"([^"]*)"/)?.[1];
+  t.deepEqual([en, vi, pl].map(more), [
+    'This bill covers more goods than its receipt. If you cancel it, you cannot enter the same discount again against that receipt. Ask your accountant first.',
+    'Hóa đơn này có số lượng hàng lớn hơn phiếu nhập kho. Nếu hủy hóa đơn, bạn không thể nhập lại cùng khoản chiết khấu theo phiếu nhập kho đó. Hãy hỏi kế toán trước.',
+    'Faktura obejmuje więcej towaru niż przyjęcie. Po jej anulowaniu nie można ponownie wprowadzić tego samego rabatu na podstawie tego przyjęcia. Najpierw zapytaj księgowego.',
+  ]);
   t.deepEqual([en, vi, pl].map(of), [
     "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
     'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',

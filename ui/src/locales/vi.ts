@@ -12719,6 +12719,10 @@ export default language({
     'discountGoes.title': 'Chiết khấu trước thuế',
     'discountGoes.above':
       'Hóa đơn này có chiết khấu trước thuế. Hiện Pacioli chưa nhập lại được khoản chiết khấu đó. Hãy hỏi kế toán trước khi duyệt.',
+    'discountGoes.more':
+      'Hóa đơn này có số lượng hàng lớn hơn phiếu nhập kho. Nếu hủy hóa đơn, bạn không thể nhập lại cùng khoản chiết khấu theo phiếu nhập kho đó. Hãy hỏi kế toán trước.',
+    'discountGoes.refused':
+      'Hóa đơn này có chiết khấu trước thuế. Nếu hủy hóa đơn, Pacioli sẽ không nhận khoản chiết khấu đó khi nhập lại hóa đơn như hiện nay. Hãy hỏi kế toán trước.',
     'contractorVat.title': 'Thuế GTGT trên hóa đơn của nhà thầu nước ngoài',
     'contractorVat.above':
       'Thuế GTGT ở đây có thể không được tính vào tờ khai thuế GTGT. Hãy xem lại trước khi quyết định.',

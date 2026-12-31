@@ -13591,6 +13591,10 @@ export default language({
     'discountGoes.title': 'Rabat przed podatkiem',
     'discountGoes.above':
       'Ta faktura ma rabat przed podatkiem. Pacioli nie pozwala jeszcze wprowadzić go ponownie. Zanim zatwierdzisz, zapytaj księgowego.',
+    'discountGoes.more':
+      'Faktura obejmuje więcej towaru niż przyjęcie. Po jej anulowaniu nie można ponownie wprowadzić tego samego rabatu na podstawie tego przyjęcia. Najpierw zapytaj księgowego.',
+    'discountGoes.refused':
+      'Ta faktura ma rabat przed podatkiem. Po jej anulowaniu Pacioli odrzuci ten rabat, gdy faktura zostanie wprowadzona ponownie w tej samej postaci. Najpierw zapytaj księgowego.',
     'contractorVat.title': 'VAT na fakturze zagranicznego wykonawcy',
     'contractorVat.above':
       'Ten VAT może nie należeć do deklaracji VAT. Sprawdź to przed podjęciem decyzji.',

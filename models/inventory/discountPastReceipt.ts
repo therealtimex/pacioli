@@ -76,6 +76,8 @@ export interface SeveralPrices {
 }
 interface Refused {
   words: string;
+  /** The bill has more of an item than ever came in with its receipt. */
+  isMore?: boolean;
   severalPrices?: SeveralPrices;
 }
 
@@ -155,7 +157,11 @@ async function whyPast(fyo: Fyo, bill: Invoice): Promise<Refused | null> {
     }
     return n > sum.left ? [sum] : [];
   });
-  if (over.length) return { words: moreThanLeft(receipt, over, its.bills) };
+  if (over.length)
+    return {
+      words: moreThanLeft(receipt, over, its.bills),
+      isMore: over.some((x) => x.has > x.came),
+    };
   const several: string[] = [];
   for (const item of has.keys()) {
     // A batch at one price can't meet another's. That holds only where the

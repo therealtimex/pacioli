@@ -1974,6 +1974,11 @@ export interface PartOfInvoiceView {
 /** Issue 335: agent-tools/discountGoes.ts, on the cancel of a bill. */
 export interface DiscountGoesView {
   bill: string;
+  /**
+   * Absent: no tool enters such a discount. `more`: the bill has more goods
+   * than its receipt; `refused`: another rule on discounts and receipts.
+   */
+  why?: 'more' | 'refused';
   /** What the agent is told; the page has the owner's words. */
   note: string;
 }

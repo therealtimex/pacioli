@@ -12972,6 +12972,10 @@ export default language({
     'discountGoes.title': 'Discount before tax',
     'discountGoes.above':
       "This bill has a discount before tax. Pacioli can't enter that discount again yet. Ask your accountant before you approve.",
+    'discountGoes.more':
+      'This bill covers more goods than its receipt. If you cancel it, you cannot enter the same discount again against that receipt. Ask your accountant first.',
+    'discountGoes.refused':
+      'This bill has a discount before tax. If you cancel it, Pacioli refuses that discount when the bill is entered again as it is now. Ask your accountant first.',
     'contractorVat.title': 'VAT on a foreign contractor’s bill',
     'contractorVat.above':
       'The VAT here may not belong in your VAT return. Check it before you decide.',
