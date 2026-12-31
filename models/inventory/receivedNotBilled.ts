@@ -571,21 +571,26 @@ async function lacks(
     its.replaced += l.units - missing[i];
     its.missing += missing[i];
   });
-  const out: Lack[] = [];
+  const lines = billed.map((l) => ({ ...l, its: at(l.group, l.line) }));
+  const lacking = lines.filter(({ its }) => its.units + its.replaced > 1e-6);
   const waiting: Waiting[] = [];
-  for (const l of billed) {
-    const its = at(l.group, l.line);
-    const { units, replaced } = its;
-    if (units + replaced <= 1e-6) continue;
-    out.push({ bill: l.name, line: l.line, isReplaced: units <= 1e-6 });
+  // Also of lines that lack nothing: their goods receipts are joined as well.
+  const joined = new Set(lacking.map((l) => l.group));
+  for (const { its, group, ...l } of lines) {
+    if (!joined.has(group)) continue;
     // Goods that no bill was for can have gone back as well: they wait for none.
-    const most = Math.min(its.missing, units + replaced + its.missing);
+    const most = Math.min(its.missing, its.units + its.replaced + its.missing);
     if (most > 1e-6)
       waiting.push({ invoice: l.name, item: l.item, units: most });
     // Once, also where two lines or bills have it.
     its.missing = 0;
   }
-  return { lacks: out, waiting };
+  return {
+    lacks: lacking.map(({ its, ...l }) => ({
+      ...{ bill: l.name, line: l.line, isReplaced: its.units <= 1e-6 },
+    })),
+    waiting,
+  };
 }
 
 /**

@@ -375,6 +375,88 @@ test('goods of a receipt from the order went back: no bill made again from it', 
   t.end();
 });
 
+test('two items on the bill, and only one lacks something', async (t) => {
+  // 3 of each came and are billed, 1 of each went back. Then the other 3 of the
+  // first came, and the 1 of the second: one of the first still waits.
+  const seen = async (kind: Any, prices: number[], billedAt?: number) => {
+    const h = await company(kind, 'MovingAverage');
+    const items = [await h.item(), await h.item()];
+    const { name } = await h.write('create_draft_purchase_order', {
+      ...{ party: 'NCC', date: '2026-08-01' },
+      items: items.map((item, i) => ({
+        ...{ item, quantity: [6, 3][i], rate: String(prices[i]), tax: VAT },
+      })),
+    });
+    await h.write('confirm_order', { order: name });
+    const { lines } = (await h.read('get_order', { order: name })).order;
+    const receive = async (units: number[], date: string) => {
+      const { draft } = await h.write('draft_receipt_from_order', {
+        ...{ order: name, date, location: h.location },
+        lines: units.map((quantity, i) => ({
+          ...{ orderItem: lines[i].orderItem, quantity },
+        })),
+      });
+      await (await h.fyo.doc.getDoc(PR, draft.name)).submit();
+      return draft.name;
+    };
+    const first = await receive([3, 3], '2026-08-02');
+    const { name: bill } = await h.write('draft_invoice_from_receipt', {
+      ...{ receipt: first, date: '2026-08-03' },
+    });
+    const doc = await h.fyo.doc.getDoc(PI, bill);
+    if (billedAt)
+      for (const l of doc.items) await l.set('rate', h.fyo.pesa(billedAt));
+    await doc.sync();
+    await doc.submit();
+    await h.back(first, 1, '2026-08-05');
+    await receive([3, 1], '2026-08-06');
+    const { words: _, ...its } = await h.seen();
+    return its;
+  };
+  t.deepEqual(
+    await seen('household', [100000, 50000]),
+    { vat: [-5000], owed: [110000], price: [], open: -185000 },
+    '110,000 + 5,000 - 300,000'
+  );
+  // The bill put the goods that are here at its price: what went back left at
+  // it, and the new one came at the order's.
+  for (const [kind, waits, price] of [
+    ['household', 132000, 160000],
+    ['tt133', 120000, 100000],
+  ] as [string, number, number][]) {
+    const its = await seen(kind, [100000, 100000], 120000);
+    t.deepEqual(its.owed, [132000], `${kind}: owed, with the VAT`);
+    t.deepEqual(its.price.map(Math.abs), [price], `${kind}: other price`);
+    t.equal(its.open, waits + price - 300000, `${kind}: together it is 3389`);
+  }
+  await closeAll();
+  t.end();
+});
+
+test('all goods went back from the receipt that the bill was made from', async (t) => {
+  const h = await company('household', 'MovingAverage');
+  const x = await h.ordered();
+  const first = await x.receive(6, '2026-08-02');
+  const { name: bill } = await h.write('draft_invoice_from_receipt', {
+    ...{ receipt: first, date: '2026-08-10' },
+  });
+  await (await h.fyo.doc.getDoc(PI, bill)).submit();
+  await h.back(first, 6, '2026-08-12');
+  const { orderVat } = await x.drafted(6, '2026-08-14');
+  t.deepEqual(
+    orderVat.goods.map((g: Any) => [g.units, Number(g.amount), g.way]),
+    [[6, 60000, 'ask']]
+  );
+  const no = await h
+    .write('draft_receipt_from_invoice', {
+      ...{ invoice: bill, date: '2026-08-14', location: h.location },
+    })
+    .catch((e: Any) => e);
+  t.match(String(no.message), /nothing left to receive/, 'as it can’t');
+  await closeAll();
+  t.end();
+});
+
 test('goods of two bills on one draft, each its own way', async (t) => {
   const h = await company('household', 'MovingAverage');
   const x = await h.ordered(10);

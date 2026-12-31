@@ -169,7 +169,11 @@ export async function vatOfOrderBills(
       for (const r of receipts) {
         if (r.backReference === b.name) stands.add(b.name);
         else if (b.backReference !== r.name) continue;
-        else if (r.hasReturns) stands.add(b.name);
+        else if (r.hasReturns) {
+          // Nothing can be received from it again, also with all of them gone.
+          byOthers.add(b.name);
+          stands.add(b.name);
+        }
         // The bill put the VAT of all of these on the goods that stayed, if some
         // had gone back before it: the new ones for them need none.
         let gone = 0;
