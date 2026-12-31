@@ -23,6 +23,7 @@ import {
 } from './receiptDiscount';
 import { billedCost, tookSince } from './tookSince';
 import { papersByOrder } from './billedByOrder';
+import { stillMissing } from './replacedByOrder';
 import {
   billsOf,
   delivered,
@@ -540,6 +541,8 @@ export async function waitingNotes(fyo: Fyo, toDate: string): Promise<Waiting> {
   return out;
 }
 
+const asDay = ({ paper }: Open) => ({ name: paper.name, date: dayOf(paper) });
+
 async function waitingOn(
   fyo: Fyo,
   account: string,
@@ -620,7 +623,23 @@ async function waitingOn(
       if (on?.isAsked || (on?.isOnIt && o.value <= least))
         out.before.set(on.of, (out.before.get(on.of) ?? 0) + o.value);
     }
-    for (const of of byPaper(backs, least)) {
+    // Not those whose replacement came from the order.
+    const sent = backs.sort((a, b) => byDay(asDay(a), asDay(b)));
+    const left = await stillMissing(
+      fyo,
+      sent.map((o) => ({
+        name: o.paper.name,
+        item: o.key.split('\u0000')[0],
+        units: o.units,
+      })),
+      toDate
+    );
+    const missing = sent.flatMap((o, i) =>
+      left[i] > 0
+        ? [{ ...o, units: left[i], value: (o.value * left[i]) / o.units }]
+        : []
+    );
+    for (const of of byPaper(missing, least)) {
       const ifOn = of.flatMap((o) =>
         o.isAsked ? [{ item: o.key.split('\u0000')[0], bill: o.bill! }] : []
       );

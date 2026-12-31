@@ -1,0 +1,112 @@
+/**
+ * Issue 379: goods that went back after their bill, and whose replacement came
+ * with a goods receipt made from the order. That receipt doesn't name the bill,
+ * so by the bill's own papers they still seem to be missing.
+ *
+ * An order's line misses what was ordered of it, or billed if that is more,
+ * less what is here. No more of a goods return can still want its debit note.
+ * What came can also be the rest of the order: then as many are still missing.
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
+
+type Row = Record<string, string | number | null>;
+/** Of a goods return, by its name and the item. */
+export interface SentBack {
+  name: string;
+  item: string;
+  units: number;
+}
+
+const near = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/**
+ * How many units of each of these are still missing on `toDate`. The first that
+ * went back are the first replaced: `backs` come in that order. As they are
+ * where no order says it.
+ */
+export async function stillMissing(
+  fyo: Fyo,
+  backs: SentBack[],
+  toDate: string
+): Promise<number[]> {
+  const all = backs.map((b) => b.units);
+  const rows = async (
+    schemaName: string,
+    fields: string[],
+    filters: Record<string, [string, string[]]>
+  ) => (await fyo.db.getAllRaw(schemaName, { fields, filters })) as Row[];
+
+  const lineOf = new Map<string, Set<string>>();
+  const keyOf = (name: unknown, item: unknown) =>
+    `${String(name)}\u0000${String(item)}`;
+  for (const l of await rows(
+    ModelNameEnum.PurchaseReceiptItem,
+    ['parent', 'item', 'orderItem'],
+    { parent: ['in', [...new Set(backs.map((b) => b.name))]] }
+  )) {
+    const key = keyOf(l.parent, l.item);
+    lineOf.set(
+      key,
+      (lineOf.get(key) ?? new Set()).add(String(l.orderItem ?? ''))
+    );
+  }
+  // One line of an order, or it can't be told which one it is.
+  const lines = backs.map((b) => {
+    const its = [...(lineOf.get(keyOf(b.name, b.item)) ?? [])];
+    return its.length === 1 ? its[0] : '';
+  });
+  const asked = [...new Set(lines.filter(Boolean))];
+  if (!asked.length) return all;
+
+  /** By line of the order: what these posted, less what went back. */
+  const posted = async (schemaName: string) => {
+    const its = await rows(
+      `${schemaName}Item`,
+      ['parent', 'orderItem', 'quantity'],
+      { orderItem: ['in', asked] }
+    );
+    const docs = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date'],
+      filters: {
+        name: ['in', [...new Set(its.map((l) => String(l.parent)))]],
+        submitted: true,
+        cancelled: false,
+      },
+    })) as Row[];
+    const live = new Set(
+      docs
+        .filter((d) => (storedCalendarDate(d.date as string) ?? '') <= toDate)
+        .map((d) => d.name)
+    );
+    const by = new Map<string, number>();
+    for (const l of its)
+      if (live.has(l.parent)) {
+        const line = String(l.orderItem);
+        by.set(line, near((by.get(line) ?? 0) + Number(l.quantity ?? 0)));
+      }
+    return by;
+  };
+  const [here, billed, ordered] = [
+    await posted(ModelNameEnum.PurchaseReceipt),
+    await posted(ModelNameEnum.PurchaseInvoice),
+    await rows(ModelNameEnum.PurchaseOrderItem, ['name', 'quantity'], {
+      name: ['in', asked],
+    }),
+  ];
+  const missing = new Map(
+    ordered.map((l) => {
+      const line = String(l.name);
+      const most = Math.max(Number(l.quantity ?? 0), billed.get(line) ?? 0);
+      return [line, Math.max(0, near(most - (here.get(line) ?? 0)))];
+    })
+  );
+  for (let i = backs.length - 1; i >= 0; i--) {
+    const had = missing.get(lines[i]);
+    if (had === undefined) continue;
+    all[i] = Math.min(all[i], had);
+    missing.set(lines[i], near(had - all[i]));
+  }
+  return all;
+}
