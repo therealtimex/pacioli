@@ -11599,7 +11599,7 @@ export default language({
     'closedOrder.cancel':
       'Không thể lập lại hóa đơn này từ đơn hàng đã đóng',
     'restStays.title': 'Giá vốn hàng bán có thể bị lệch',
-    'usedStays.title': 'Kiểm tra chi phí sau khi trả hàng cho nhà cung cấp',
+    'usedStays.title': 'Kiểm tra chi phí hàng đã xuất dùng',
     'worthOutside.title': 'Giá trị hàng còn lại không khớp với giá mua',
     'returnsWrongWay.title': 'Tài khoản hàng tồn kho bị lệch sau khi khách trả hàng',
     'offAfterCancel.title': 'Giá trị hàng tồn có thể bị lệch sau khi hủy chứng từ',

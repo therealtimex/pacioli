@@ -2,6 +2,7 @@ import { h } from 'vue';
 import {
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
+  OTHERS_TITLE,
   REST_STAYS,
   USED_STAYS,
   USED_STAYS_LINE,
@@ -73,18 +74,30 @@ const showWrongWay = (way: keyof typeof WRONG_WAY_LINE) => {
     'data-test': 'returns-wrong-way',
   });
 };
-const showUsed = (when: keyof typeof USED_STAYS) => {
+const showUsed = (
+  when: 'asked' | 'cancelled',
+  ways: (keyof typeof USED_STAYS_LINE)[] = [
+    when === 'asked' ? 'high' : 'several',
+  ]
+) => {
   const of = (s: string) =>
     s
       .replace('{item}', 'Trà mẫu')
       .replace('{account}', '6422 - Chi phí quản lý doanh nghiệp')
       .replace('{amount}', '50.000 đồng')
-      .replace('{documents}', 'PREC-1003');
-  const { en, vi, pl } = USED_STAYS_LINE[when === 'asked' ? 'high' : 'several'];
+      .replace('{documents}', 'PREC-1003, PINV-1002');
+  const shown = ways.every((w) => w === 'others')
+    ? 'others'
+    : ways.includes('unknown')
+    ? 'unknown'
+    : 'amounts';
   return h(RestStaysNotice, {
     rests: {
-      lines: [{ en: of(en), vi: of(vi), pl: of(pl) }],
-      words: USED_STAYS[when],
+      lines: ways.map((w) => {
+        const { en, vi, pl } = USED_STAYS_LINE[w];
+        return { en: of(en), vi: of(vi), pl: of(pl) };
+      }),
+      words: USED_STAYS[shown][when],
     },
     title: t('usedStays.title'),
     folds: true,
@@ -177,7 +190,7 @@ const show = (items: string[]) =>
   h(RestStaysNotice, {
     rests: {
       lines: items.map((x, i) => line(x, WAYS[i % 3])),
-      words: REST_STAYS,
+      words: REST_STAYS.amounts,
     },
   });
 const WAYS = ['low', 'high', 'either'] as const;
@@ -189,7 +202,7 @@ export default defineEntry({
   group: 'Document',
   source: 'RestStaysNotice.vue',
   about:
-    'Issue 440, at average cost. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 258 and 462 use it at Month end, each with a title of its own. It gives the most that it can be, and stops nothing.',
+    'Issue 440. Goods went back to the supplier, and goods sold before that come back too. Beside the customer’s return, beside the cancel of a sale, and at Month end until the goods are sold again. Issues 443, 451, 467, 258 and 462 use it at Month end, each with a title of its own. It gives an amount where one is known, and stops nothing.',
   states: [
     {
       id: 'default',
@@ -251,6 +264,48 @@ export default defineEntry({
       label: 'The same, in Polish',
       render: () =>
         as({ ...SIGNED_IN.owner, lang: 'pl' }, () => showUsed('cancelled')),
+    },
+    {
+      id: 'used-unknown',
+      kind: 'other',
+      label: 'First in, first out, another use stands: no amount',
+      render: () => showUsed('asked', ['unknown', 'others']),
+    },
+    {
+      id: 'used-others-vi',
+      kind: 'other',
+      label: 'Only other sales or uses can be off, in Vietnamese',
+      render: () =>
+        as({ ...SIGNED_IN.vnOwner, lang: 'vi' }, () =>
+          showUsed('cancelled', ['others'])
+        ),
+    },
+    {
+      id: 'sale-others',
+      kind: 'other',
+      label: 'The cancel of a sale: only other sales or uses can be off',
+      render: () =>
+        h(RestStaysNotice, {
+          rests: {
+            lines: [line('Trà mẫu', 'others')],
+            words: REST_STAYS.others.asked,
+            title: OTHERS_TITLE,
+          },
+        }),
+    },
+    {
+      id: 'sale-unknown-pl',
+      kind: 'other',
+      label: 'A sale without an amount, in Polish',
+      render: () =>
+        as({ ...SIGNED_IN.owner, lang: 'pl' }, () =>
+          h(RestStaysNotice, {
+            rests: {
+              lines: [line('Trà mẫu', 'unknown'), line('Trà mẫu', 'others')],
+              words: REST_STAYS.unknown,
+            },
+          })
+        ),
     },
     {
       id: 'used-outside',

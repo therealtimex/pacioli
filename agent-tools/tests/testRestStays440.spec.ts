@@ -2,7 +2,7 @@
 /**
  * Issue 440: goods went back to a supplier at average cost, and goods sold
  * before that come back too. What that goods return put on the cost of goods
- * sold can stay there: the approval and Month end say how much at most.
+ * sold can stay there: the approval and Month end give an estimate.
  * Bought 10 at 100 and 10 at 120, sold 15, 5 at 120 sent back: 50.
  */
 import test from 'tape';
@@ -40,7 +40,8 @@ async function trade(method = 'MovingAverage') {
   return { ...c, item, sale, sell, send, back, post, cancel, monthEnd, said };
 }
 /** Its name differs by the company; the amount is 50 thousand. */
-const FIFTY = /: too low by at most .*50[.,]000.* \(PREC-/;
+const FIFTY =
+  /: the cost of goods sold may be too low\. Estimated difference: .*50[.,]000.* \(PREC-/;
 
 test('Month end names it until the goods are sold again', async (t) => {
   const c = await trade();

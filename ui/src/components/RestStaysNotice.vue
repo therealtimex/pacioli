@@ -22,6 +22,13 @@ const props = defineProps<{
   title?: string;
   folds?: boolean;
 }>();
+const heading = computed(
+  () =>
+    props.title ??
+    (props.rests.title
+      ? wordsIn(props.rests.title, session.lang)
+      : t('restStays.title'))
+);
 /** Its paragraphs; lines "1. …", "2. …" after each other are one list. */
 const parts = computed(() => {
   const out: (string | string[])[] = [];
@@ -61,11 +68,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Notice
-    level="attention"
-    :title="title ?? t('restStays.title')"
-    data-test="rest-stays"
-  >
+  <Notice level="attention" :title="heading" data-test="rest-stays">
     <FirstFive v-slot="{ item }" :items="rests.lines">
       {{ wordsIn(item, session.lang) }}
     </FirstFive>

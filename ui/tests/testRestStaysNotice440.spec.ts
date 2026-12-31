@@ -9,6 +9,7 @@ import type { DefineComponent } from 'vue';
 import { renderToString } from '@vue/server-renderer';
 import {
   OFF_AFTER_CANCEL,
+  OTHERS_TITLE,
   REST_STAYS,
   USED_STAYS,
   WORTH_OUTSIDE,
@@ -32,7 +33,7 @@ test('issue 440: the lines, how many more, and what to do', async (t) => {
           h(Rests, {
             rests: {
               lines: LINES.slice(0, count).map(line),
-              words: REST_STAYS,
+              words: REST_STAYS.amounts,
             },
           }),
       })
@@ -40,7 +41,7 @@ test('issue 440: the lines, how many more, and what to do', async (t) => {
   const two = await show(2);
   t.equal((two.match(/<li/g) ?? []).length, 2);
   t.ok(two.includes('Tea') && two.includes('Rice'));
-  t.equal((two.match(/by at most|once the goods/g) ?? []).length, 2);
+  t.equal((two.match(/<p class="mt-2"/g) ?? []).length, 2);
   const seven = await show(7);
   t.equal((seven.match(/<li/g) ?? []).length, 5);
   t.ok(seven.includes('data-test="show-all"'), 'the others: one press away');
@@ -91,7 +92,7 @@ test('issue 451: the two ways are one list, in each language', async (t) => {
 });
 
 test('issue 440: Month end asks to read it first', (t) => {
-  const check = { restStays: { lines: [], words: REST_STAYS } };
+  const check = { restStays: { lines: [], words: REST_STAYS.amounts } };
   t.ok(readFirst(check as unknown as PeriodCloseCheck));
   const other = { worthOutside: { lines: [], words: WORTH_OUTSIDE } };
   t.ok(readFirst(other as unknown as PeriodCloseCheck));
@@ -113,12 +114,14 @@ test('issue 440: Month end asks to read it first', (t) => {
 });
 
 test('issue 440: what to do stays in sight, the rest is one press away', async (t) => {
-  const show = (when: keyof typeof USED_STAYS, folds?: boolean) =>
+  const show = (when: 'asked' | 'cancelled', folds?: boolean) =>
     renderToString(
       createSSRApp({
         render: () =>
           h(Rests, {
-            ...{ rests: { lines: [line('6422')], words: USED_STAYS[when] } },
+            ...{
+              rests: { lines: [line('6422')], words: USED_STAYS.amounts[when] },
+            },
             folds,
           }),
       })
@@ -139,16 +142,42 @@ test('issue 440: what to do stays in sight, the rest is one press away', async (
       2,
       'and two folded'
     );
-    t.match(folded, /You used some of this item/, 'why');
+    t.match(folded, /Pacioli recorded a cost difference/, 'why');
     t.match(folded, /several prices/);
     t.notOk(/^[^>]* open/.test(folded), 'shut at first');
     const all = await show(when);
     t.notOk(all.includes('<details'), 'others don’t fold');
     t.equal((all.match(/<p class="mt-2"/g) ?? []).length, 3);
   }
-  for (const words of Object.values(USED_STAYS))
+  for (const words of [...Object.values(USED_STAYS), REST_STAYS.others].flatMap(
+    (w) => Object.values(w)
+  ))
     for (const lang of ['en', 'vi', 'pl'] as const)
       t.equal(words[lang].split('\n').length, 3, lang);
+  t.end();
+});
+
+test('issue 440: a title of its own from the server', async (t) => {
+  const show = (title?: string, own = true) =>
+    renderToString(
+      createSSRApp({
+        render: () =>
+          h(Rests, {
+            rests: {
+              lines: [line('Tea')],
+              words: REST_STAYS.others.asked,
+              ...(own ? { title: OTHERS_TITLE } : {}),
+            },
+            title,
+          }),
+      })
+    );
+  t.ok((await show()).includes(OTHERS_TITLE.en), 'only other sales');
+  const page = await show('The page’s');
+  t.ok(page.includes('The page’s'), 'the page’s goes first');
+  t.notOk(page.includes(OTHERS_TITLE.en));
+  const usual = await show(undefined, false);
+  t.ok(usual.includes('The cost of goods sold can be off'), 'else the usual');
   t.end();
 });
 
@@ -166,7 +195,7 @@ test('issue 440: on paper it stands open, and shuts again after', async (t) => {
       path.resolve(__dirname, '../src/components/RestStaysNotice.vue'),
       {
         props: {
-          rests: { lines: [line('6422')], words: USED_STAYS.asked },
+          rests: { lines: [line('6422')], words: USED_STAYS.amounts.asked },
           folds: true,
         },
       }

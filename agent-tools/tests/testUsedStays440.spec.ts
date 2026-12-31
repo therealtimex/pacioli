@@ -11,7 +11,12 @@ import { restsThatStay } from 'models/inventory/restStays';
 import { usesThatStay } from 'models/inventory/usedStays';
 import { invokeAgentTool } from '../invoke';
 import { withRestStays } from '../restStays';
-import { USED_STAYS } from '../restStaysWords';
+import {
+  REST_STAYS,
+  REST_STAYS_LINE,
+  USED_STAYS,
+  USED_STAYS_LINE,
+} from '../restStaysWords';
 import { closeAll } from './vatCompany287';
 import { day, goods, METHODS } from './vatGoods287';
 
@@ -358,6 +363,105 @@ test('440: sold out, and that sale is cancelled too', async (t) => {
   t.end();
 });
 
+test('440: goods left in another place', async (t) => {
+  const c = await shop();
+  const issue = await c.issue('6422');
+  await c.back();
+  await c.cancel(issue);
+  const said = await c.left();
+  t.ok(said, 'named');
+  await c.g.move(c.item, '2026-11-20', 12);
+  await apart();
+  t.equal(await c.left(), said, 'all of them were moved');
+  await c.g.ship(c.item, '2026-11-21', 12, 'Kho 2');
+  await apart();
+  t.equal(await c.left(), '', 'and sold there');
+  await closeAll();
+
+  // One sale from both places is no transfer: here all are gone.
+  const e = await shop();
+  const used = await e.issue('6422');
+  await e.back();
+  const there = { item: e.item, location: 'Kho 2' };
+  await e.g.receive([{ ...there, quantity: 5, rate: 120000 }], '2026-11-04');
+  await apart();
+  await e.cancel(used);
+  t.ok(await e.left(), 'before the sale');
+  const its = { item: e.item, location: e.g.location, quantity: 12 };
+  await e.g.post('Shipment', { party: 'KH', date: day('2026-11-20') }, [
+    { ...its, rate: 150000 },
+    { ...there, quantity: 5, rate: 150000 },
+  ]);
+  await apart();
+  t.equal(await e.left(), '', 'not after it');
+  await closeAll();
+
+  // The notice for sales, too.
+  const d = await shop();
+  const sale = await d.sell(1);
+  await d.back();
+  await d.cancel(sale);
+  const { restStays } = await d.monthEnd();
+  t.equal(restStays?.lines.length, 1, 'a sale');
+  await d.g.move(d.item, '2026-11-20', 12);
+  await apart();
+  t.deepEqual((await d.monthEnd()).restStays, restStays, 'and moved');
+  await closeAll();
+  t.end();
+});
+
+test('440: one return, a sale and a stock issue', async (t) => {
+  // Two batches: the return puts one part on the cost of goods sold, which the
+  // notice for sales says, and the other on 6422.
+  const g = (await goods(AVERAGE, 'tt133')) as Any;
+  const { fyo, location } = g;
+  const item = (await g.item()) as string;
+  await (await fyo.doc.getDoc('Item', item)).setAndSync({ hasBatch: true });
+  const batches = ['Lô 1', 'Lô 2'];
+  for (const name of batches)
+    await fyo.doc.getNewDoc('Batch', { name, item }).sync();
+  const of = (quantity: number, rate: number) =>
+    batches.map((batch) => ({ item, location, quantity, rate, batch }));
+  const lot = await g.receive(of(3, 100000), '2026-11-01');
+  await apart();
+  await g.receive(of(12, 120000), '2026-11-01');
+  await apart();
+  const sale = await g.post(
+    'Shipment',
+    { party: 'KH', date: day('2026-11-02') },
+    [{ item, location, quantity: 1, rate: 150000, batch: 'Lô 1' }]
+  );
+  await apart();
+  const its = { item, fromLocation: location, quantity: 1, rate: 1 };
+  const issue = await g.post(
+    'StockMovement',
+    { movementType: 'MaterialIssue', date: day('2026-11-02') },
+    [{ ...its, batch: 'Lô 2', account: g.acc('6422') }]
+  );
+  await apart();
+  await g.post(
+    'PurchaseReceipt',
+    { party: 'NCC', date: day('2026-11-04'), returnAgainst: lot.name },
+    of(-3, 100000)
+  );
+  await apart();
+  for (const doc of [sale, issue]) {
+    await (await fyo.doc.getDoc(doc.schemaName, doc.name)).cancel();
+    await apart();
+  }
+  const end = (
+    await invokeAgentTool(fyo, 'get_period_close_check', {
+      fromDate: '2026-11-01',
+      toDate: NOV,
+    })
+  ).result as Any;
+  t.equal(end.restStays?.lines.length, 1, 'the sale');
+  t.equal(end.usedStays?.lines.length, 1, 'and the stock issue');
+  t.match(end.usedStays?.lines[0].en ?? '', /on 6422 /, 'on its own account');
+  await closeAll();
+  t.end();
+});
+
 test('440: what the pages and the agent get', async (t) => {
   const c = await shop(AVERAGE, true, 2);
   // Fewer, and what is left is worth no more than its dearest price.
@@ -372,9 +476,9 @@ test('440: what the pages and the agent get', async (t) => {
   t.match(
     usedStays!.lines[0].en,
     /^Hàng 1: check 6422 .* \(PREC-\d+\)\. The difference may be larger than .* or go either way\.$/,
-    'one receipt at two prices: no maximum'
+    'one receipt at two prices: either way'
   );
-  t.equal(usedStays!.words, USED_STAYS.asked);
+  t.equal(usedStays!.words, USED_STAYS.amounts.asked);
   const asked = (await c.g.write('request_approval', {
     ...{ schemaName, name, action: 'cancel' },
   })) as Any;
@@ -385,7 +489,11 @@ test('440: what the pages and the agent get', async (t) => {
   await c.cancel(issue);
   const end = await c.monthEnd();
   t.deepEqual(end.usedStays.lines, usedStays!.lines, 'the same at Month end');
-  t.equal(end.usedStays.words, USED_STAYS.cancelled, 'with its own words');
+  t.equal(
+    end.usedStays.words,
+    USED_STAYS.amounts.cancelled,
+    'with its own words'
+  );
   t.notOk(end.restStays, 'no sale came back');
   t.ok(end.worthOutside, 'which names no account');
   await closeAll();
@@ -398,7 +506,131 @@ test('440: what the pages and the agent get', async (t) => {
   t.match(await d.left(), /^632 high/, 'on the cost of goods sold');
   const once = await d.monthEnd();
   t.ok(once.worthOutside, 'that notice says it');
-  t.notOk(once.usedStays, 'once');
+  // The return put a part on the account of the issue: only this one says so.
+  t.equal(await d.on('6422'), 15000, 'what the cancelled issue leaves');
+  t.equal(once.usedStays.lines.length, 2, 'once, and the sale that stands');
+  t.match(
+    once.usedStays.lines[0].en,
+    /6422 .* too high\. Estimated difference: 15,000/
+  );
   await closeAll();
+  t.end();
+});
+
+/** `isUsed`: 2 went out by a stock issue, else they were sold. */
+async function atZero(isUsed: boolean, how: string) {
+  // 5 were bought and all are gone. Then 3 at 100,000 and 12 at 120,000 come,
+  // 1 goes out and the 3 go back.
+  const books = async (isTwin: boolean) => {
+    const g = (await goods(AVERAGE, 'tt133')) as Any;
+    const { fyo, location } = g;
+    const item = (await g.item()) as string;
+    const out = async (account: string, quantity: number, date: string) => {
+      const doc = isUsed
+        ? await g.post(
+            'StockMovement',
+            { movementType: 'MaterialIssue', date: day(date) },
+            [
+              {
+                ...{ item, fromLocation: location, quantity, rate: 1 },
+                account: g.acc(account),
+              },
+            ]
+          )
+        : await g.ship(item, date, quantity);
+      await apart();
+      return doc as Doc;
+    };
+    // Older goods had sold out: that doesn't end the notice.
+    await g.receive([{ item, quantity: 1, rate: 100000 }], '2026-09-28');
+    await apart();
+    await g.ship(item, '2026-09-29', 1);
+    await apart();
+    await g.receive([{ item, quantity: 5, rate: 100000 }], '2026-10-01');
+    await apart();
+    const first = isTwin ? null : await out('6422', 2, '2026-10-02');
+    await g.ship(item, '2026-10-03', 3);
+    await apart();
+    const lot = await g.receive(
+      [{ item, quantity: 3, rate: 100000 }],
+      '2026-11-01'
+    );
+    await apart();
+    await g.receive([{ item, quantity: 12, rate: 120000 }], '2026-11-01');
+    await apart();
+    await out('6421', 1, '2026-11-02');
+    await g.sendBack(lot, item, '2026-11-04', 3, 100000);
+    await apart();
+    const said: string[] = [];
+    if (first) {
+      let { schemaName, name } = first;
+      let action = 'cancel';
+      const back = fyo.doc.getNewDoc('Shipment', {
+        ...{ party: 'KH', date: day('2026-11-06'), returnAgainst: name },
+      });
+      if (how === 'return') {
+        const its = { item, location, quantity: -2, rate: 150000 };
+        await back.append('items', its);
+        await back.sync();
+        [schemaName, name, action] = ['Shipment', back.name, 'submit'];
+      }
+      const beside = (await withRestStays(fyo, {
+        ...{ schemaName, name: name!, action },
+      })) as Any;
+      if (how === 'return') await back.submit();
+      else await first.cancel();
+      await apart();
+      const end = (
+        await invokeAgentTool(fyo, 'get_period_close_check', {
+          fromDate: '2026-11-01',
+          toDate: '2026-11-30',
+        })
+      ).result as Any;
+      for (const r of [beside, end])
+        for (const v of [r.restStays, r.usedStays])
+          said.push(...(v?.lines ?? []).map((l: Any) => l.en));
+    }
+    const entries = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { reverted: false },
+    })) as Any[];
+    const cost = entries
+      .filter((e) => String(e.account).startsWith(isUsed ? '6421' : '632'))
+      .reduce((n, e) => n + Number(e.debit) - Number(e.credit), 0);
+    await closeAll();
+    return { cost, said };
+  };
+  const [its, twin] = [await books(false), await books(true)];
+  return { off: Math.round(its.cost - twin.cost), said: its.said };
+}
+
+test('440: the difference can exceed the estimate', async (t) => {
+  // The changed average is in it too, so no line may name a ceiling.
+  for (const [isUsed, how] of [
+    [true, 'cancel'],
+    [false, 'cancel'],
+    [false, 'return'],
+  ] as const) {
+    const { off, said } = await atZero(isUsed, how);
+    const what = `${isUsed ? 'a stock issue' : 'a sale'}, ${how}`;
+    t.equal(off, 5882, `${what}: so much is wrong`);
+    t.equal(said.length, 2, 'beside the request and at Month end');
+    const subject = isUsed ? 'amount on 6421 .*' : 'cost of goods sold';
+    for (const s of said)
+      t.match(
+        s,
+        new RegExp(
+          `: the ${subject} may be too high\\. Estimated difference: 4,000 .*\\(PREC-`
+        )
+      );
+  }
+  const texts = [REST_STAYS_LINE, USED_STAYS_LINE, REST_STAYS, USED_STAYS].map(
+    (x) => JSON.stringify(x)
+  );
+  for (const x of texts)
+    t.notOk(
+      /at most|up to|maximum|nhiều nhất|tối đa|najwyżej|maksymaln/i.test(x),
+      'no ceiling in any language'
+    );
   t.end();
 });
