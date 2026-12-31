@@ -58,6 +58,8 @@ import {
   receiptLotsLeft,
   receiptRatesOf,
   valuationMethodOf,
+  sourceOf,
+  valuedEntries,
 } from './valuation';
 import { quantityText } from './quantities';
 
@@ -159,7 +161,7 @@ interface Event {
 export const EVERY_DAY = '9999-12-31';
 
 /** What the replay worked out for a posted note: units per line, in order. */
-interface NoteRead {
+export interface NoteRead {
   rated: number[];
   noted: number[];
 }
@@ -197,7 +199,9 @@ export async function receiptBilling(
    */
   splits: Map<string, NoteRead> = new Map(),
   /** What its notes posted, as far as the caller read it. */
-  known = new PostedNotes(fyo)
+  known = new PostedNotes(fyo),
+  /** Issue 488: `sourceOf` of more documents that don't count. */
+  without?: Set<string>
 ): Promise<Map<string, ReceiptBilling>> {
   replayRuns.count++;
   const out = new Map<string, ReceiptBilling>();
@@ -226,7 +230,8 @@ export async function receiptBilling(
       onCost: 0,
     });
   const skip = (schemaName: string, name: unknown) =>
-    exclude?.schemaName === schemaName && exclude.name === String(name);
+    (exclude?.schemaName === schemaName && exclude.name === String(name)) ||
+    !!without?.has(sourceOf(schemaName, String(name)));
 
   const events: Event[] = [];
   const live = { submitted: true, cancelled: false };
@@ -1006,9 +1011,22 @@ export class PostedNotes {
   }
 }
 
+/** Issue 488: a posted note, read again by the rule its draft was read by. */
+export interface AsEntered {
+  /** When it posted: only what was entered before counts. */
+  before: string;
+  /** `sourceOf` of documents before it that don't count either. */
+  without?: Set<string>;
+  /** Per item and batch, what notes before it would have had more of. */
+  more?: Map<string, { atNet: number; noted: number }>;
+  /** How each posted note's units were read, with all documents there. */
+  splits?: Map<string, NoteRead>;
+}
+
 export async function noteBackParts(
   note: Invoice,
-  read = new PostedNotes(note.fyo)
+  read = new PostedNotes(note.fyo),
+  asEntered?: AsEntered
 ): Promise<NoteBackPart[]> {
   const fyo = note.fyo;
   if (note.schemaName !== ModelNameEnum.PurchaseInvoice) return [];
@@ -1023,7 +1041,7 @@ export async function noteBackParts(
   if (!receipt) return [];
   const billParts = await read.bill(invoice);
   if (!billParts.length) return [];
-  if (note.submitted || note.cancelled)
+  if (!asEntered && (note.submitted || note.cancelled))
     return storedNoteBack(note, receipt, read);
 
   const billing = await receiptBilling(
@@ -1032,10 +1050,17 @@ export async function noteBackParts(
     EVERY_DAY,
     { schemaName: note.schemaName, name: note.name },
     undefined,
-    undefined,
-    undefined,
-    read
+    asEntered?.before,
+    asEntered?.splits,
+    read,
+    asEntered?.without
   );
+  for (const [key, more] of asEntered?.more ?? []) {
+    const s = billing.get(key);
+    if (!s) continue;
+    s.atNet = Math.max(0, units(s.atNet - more.atNet));
+    s.noted = units(s.noted + more.noted);
+  }
   const discounts = await receiptLineDiscounts(note);
   const byLine = await linesApart(note, invoice, receipt, account, read);
   // Issues 287, 302: it goes back to where the goods are now, if the bill
@@ -1044,9 +1069,19 @@ export async function noteBackParts(
   const onGoods = discountOnGoods(invoice);
   const items = [...new Set(discounts.map((d) => d.item))];
   const follow = discounts.some((d) => d.raised || onGoods)
-    ? await unitsGone(fyo, receipt, items)
+    ? await unitsGone(
+        fyo,
+        receipt,
+        items,
+        EVERY_DAY,
+        asEntered &&
+          ((its) =>
+            valuedEntries(fyo, EVERY_DAY, its, undefined, asEntered.before))
+      )
     : null;
-  const from = follow && new NoteFrom(note, receipt, follow, items, read);
+  // Which account its units went to isn't asked for then.
+  const from =
+    !asEntered && follow && new NoteFrom(note, receipt, follow, items, read);
   const decimals = decimalsOf(fyo);
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
   const zero = fyo.pesa(0);
@@ -1074,9 +1109,9 @@ export async function noteBackParts(
     const even = d.isZero() ? { even: true } : {};
     let given = zero;
     const places: { location: string; left: number; lot?: string }[] = [
-      ...(await receiptLotsLeft(fyo, [item], lot)).filter(
-        (p) => p.batch === batch && p.left > 0
-      ),
+      ...(
+        await receiptLotsLeft(fyo, [item], lot, EVERY_DAY, asEntered?.before)
+      ).filter((p) => p.batch === batch && p.left > 0),
       ...(raised?.moved ?? []).filter((p) => p.key === keyOf(item, batch)),
     ];
     // Issue 323: those still here, but for what earlier notes left here.

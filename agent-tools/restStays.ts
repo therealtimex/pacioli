@@ -11,7 +11,10 @@ import { cancelOrder } from 'models/inventory/cancelOrder';
 import { creditFirst } from 'models/inventory/creditFirst';
 import { madeThatStays, takenSince } from 'models/inventory/madeStays';
 import type { MadeStays } from 'models/inventory/madeStays';
+import { notesLeftOff } from 'models/inventory/notesSince';
 import { offAfterCancel } from 'models/inventory/offAfterCancel';
+import { receivedNotBilledAccount } from 'models/inventory/receiptDiscount';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { restsThatStay } from 'models/inventory/restStays';
 import type { RestStays } from 'models/inventory/restStays';
 import { swapsThatStay } from 'models/inventory/swapStays';
@@ -29,6 +32,9 @@ import {
   AND_MORE,
   MADE_STAYS,
   MADE_STAYS_TITLE,
+  NOTES_LEFT_OFF,
+  NOTES_LEFT_OFF_LINE,
+  NOTES_LEFT_OFF_TITLE,
   OFF_AFTER_CANCEL,
   OFF_AFTER_CANCEL_LINE,
   OTHERS_TITLE,
@@ -277,15 +283,43 @@ export async function restsOn(
   };
 }
 
+/** Issue 488: later debit notes that the cancel of `name` leaves off. */
+async function notesView(
+  fyo: Fyo,
+  name: string
+): Promise<RestStaysView | null> {
+  const note = (await fyo.doc.getDoc(ModelNameEnum.PurchaseInvoice, name, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  if (!note.isReturn || !note.submitted || note.cancelled) return null;
+  const all = await notesLeftOff(note);
+  if (!all.length) return null;
+  const account = receivedNotBilledAccount(fyo) ?? '';
+  return {
+    lines: all.map(({ name: later, off }) =>
+      fillReturnWords(NOTES_LEFT_OFF_LINE[off ? 'exact' : 'unsure'], {
+        ...{ later, note: name, account },
+        amount: off ? amountIn(fyo, off.abs()) : '',
+      })
+    ),
+    words: NOTES_LEFT_OFF,
+    title: NOTES_LEFT_OFF_TITLE,
+  };
+}
+
 /**
  * Beside a customer's return that waits, or the cancel of a sale, of a stock
- * issue or of a movement that made other goods.
+ * issue, of a movement that made other goods, or of a debit note.
  */
 export async function withRestStays(
   fyo: Fyo,
   approval: { schemaName: string; name: string; action?: string }
 ): Promise<{ restStays?: RestStaysView; usedStays?: RestStaysView }> {
-  const { Shipment, StockMovement } = ModelNameEnum;
+  const { Shipment, StockMovement, PurchaseInvoice } = ModelNameEnum;
+  if (approval.schemaName === PurchaseInvoice && approval.action === 'cancel') {
+    const restStays = await notesView(fyo, approval.name);
+    return restStays ? { restStays } : {};
+  }
   if (approval.schemaName === StockMovement && approval.action === 'cancel') {
     const movement = approval.name;
     const swaps = await swapsThatStay(fyo, {

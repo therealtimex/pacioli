@@ -466,3 +466,27 @@ export const MADE_STAYS = {
   stop: paragraphs([MADE_STOP], ...MADE_CARE),
   route: paragraphs(...MADE_CARE, [MADE_CREDIT, MADE_BILLED], [MADE_ROUTE]),
 };
+
+/** Issue 488: a debit note is cancelled, and a later one that depends on it stays. */
+export const NOTES_LEFT_OFF_TITLE: Words = {
+  en: 'A later debit note may depend on this one',
+  vi: 'Chứng từ trả lại hàng mua lập sau có thể phụ thuộc vào chứng từ này',
+  pl: 'Późniejsza korekta zakupu może zależeć od tej korekty',
+};
+export const NOTES_LEFT_OFF_LINE: Record<'exact' | 'unsure', Words> = {
+  exact: {
+    en: 'If you cancel {note}, the difference for {later} on account {account} will be {amount}. Check the costs affected by {later} too.',
+    vi: 'Nếu hủy {note}, số tiền chênh lệch trên tài khoản {account} đối với {later} sẽ là {amount}. Hãy kiểm tra cả các khoản chi phí chịu ảnh hưởng của {later}.',
+    pl: 'Jeśli anulujesz {note}, różnica na koncie {account} z tytułu {later} wyniesie {amount}. Sprawdź też koszty, na które wpływa {later}.',
+  },
+  unsure: {
+    en: 'If you cancel {note}, the amount recorded for {later} on account {account} and the related costs may be wrong. Pacioli can’t tell by how much.',
+    vi: 'Nếu hủy {note}, số tiền đã ghi cho {later} trên tài khoản {account} và các chi phí liên quan có thể bị sai. Pacioli không xác định được mức chênh lệch.',
+    pl: 'Jeśli anulujesz {note}, kwota zaksięgowana dla {later} na koncie {account} i powiązane koszty mogą być błędne. Pacioli nie może określić wielkości różnicy.',
+  },
+};
+export const NOTES_LEFT_OFF: Words = {
+  en: 'Pacioli found no safe sequence of steps. Before approving the cancellation, show your accountant the bill and all its debit notes. Ask them to check the costs and the value of any finished goods.',
+  vi: 'Pacioli không tìm được cách hủy an toàn. Trước khi duyệt yêu cầu hủy, hãy đưa hóa đơn mua hàng và tất cả chứng từ trả lại hàng mua liên quan cho kế toán kiểm tra chi phí và giá trị thành phẩm (nếu có).',
+  pl: 'Pacioli nie znalazło bezpiecznego sposobu anulowania. Przed zatwierdzeniem anulowania pokaż księgowej lub księgowemu fakturę zakupu i wszystkie jej korekty. Poproś o sprawdzenie kosztów i wartości ewentualnych wyrobów gotowych.',
+};

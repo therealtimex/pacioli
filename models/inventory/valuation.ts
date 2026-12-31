@@ -631,8 +631,13 @@ export async function pendingStockEntriesOf(
  * (issue 218) those of `items` only. Costs are kept by item, location and
  * batch, so another item's entries change nothing of theirs.
  */
-export async function rawEntries(fyo: Fyo, items?: string[]) {
-  const rows: Record<string, unknown>[] = await stockEntriesInOrder(
+export async function rawEntries(
+  fyo: Fyo,
+  items?: string[],
+  /** Issue 488: only what was entered before this time, drafts not. */
+  before?: string
+) {
+  const all: Record<string, unknown>[] = await stockEntriesInOrder(
     fyo,
     [
       'item',
@@ -650,9 +655,11 @@ export async function rawEntries(fyo: Fyo, items?: string[]) {
     // No goods: no entries (an empty "in" is left to no database).
     items ? { item: ['in', items.length ? items : ['']] } : {}
   );
+  const rows = before ? all.filter((r) => String(r.created) < before) : all;
   // A batch's earlier drafts (withPendingStockEntries), after the posted
   // entries of their date.
-  for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
+  const drafts = before ? [] : pendingStock.get(fyo) ?? [];
+  for (const [n, e] of drafts.entries()) {
     if (items && !items.includes(e.item)) continue;
     rows.push({
       name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
@@ -1670,14 +1677,16 @@ export async function receiptLotsLeft(
   items: string[],
   source: string,
   /** Issue 221: at the end of this day (YYYY-MM-DD); default every row. */
-  toDate = '9999-12-31'
+  toDate = '9999-12-31',
+  /** Issue 488: as it was before this time (`rawEntries`). */
+  before?: string
 ): Promise<LotLeft[]> {
   const v = new Valuer(fyo);
   const seen = new Map<
     string,
     { item: string; location: string; batch: string }
   >();
-  for (const r of await rawEntries(fyo, items)) {
+  for (const r of await rawEntries(fyo, items, before)) {
     if (r.calendarDate > toDate) break;
     const { item, location, batch, key } = replayRow(v, r);
     if (!seen.has(key)) seen.set(key, { item, location, batch });
@@ -1803,10 +1812,12 @@ export async function valuedEntries(
   /** Issue 218: those of these items only. */
   items?: string[],
   /** A new one of the caller's, for the stock after them. */
-  v = new Valuer(fyo)
+  v = new Valuer(fyo),
+  /** Issue 488: as it was before this time (`rawEntries`). */
+  before?: string
 ): Promise<ValuedEntry[]> {
   const out: ValuedEntry[] = [];
-  for (const r of await rawEntries(fyo, items)) {
+  for (const r of await rawEntries(fyo, items, before)) {
     if (r.calendarDate > toDate) break;
     const took: Took[] = [];
     const { item, location, batch, quantity, key, value, lot, lots } =
