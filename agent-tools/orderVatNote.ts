@@ -224,14 +224,22 @@ export async function orderVatLeft(
   options: {
     limit: number;
     isYearEnd: boolean;
-    isSaid: (receipt: string) => boolean;
+    /**
+     * Whether another list has it. `hasAmount`: this one gives an amount, and
+     * not of what stock movements have left, which the other can't tell.
+     */
+    isSaid: (receipt: string, hasAmount: boolean) => boolean;
     read?: typeof receivedNotBilled;
   }
 ): Promise<OtherPricesLeft | null> {
   const found = await vatLeftByOrders(fyo, toDate, options.read);
   const its =
-    found?.receipts.filter((x) => !x.receipt.receipts.some(options.isSaid)) ??
-    [];
+    found?.receipts.filter(
+      (x) =>
+        !x.receipt.receipts.some((r) =>
+          options.isSaid(r, !x.isUnsure && !x.moves.length)
+        )
+    ) ?? [];
   if (!found || !its.length) return null;
   const { account, unnamed } = found;
   const listed = its.slice(0, options.limit);

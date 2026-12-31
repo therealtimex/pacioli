@@ -510,6 +510,15 @@ for (const kind of ['household', 2] as const)
         { [three.receipt]: null, [four.receipt]: null },
         'both open at first: which one is right can’t be told'
       );
+
+      const z = await c.item();
+      const five = await b.buy([[z, 8, 80000, 90000]]);
+      await b.exact(z, 57000);
+      t.equal(
+        (await amounts())[five.receipt],
+        -95000,
+        'a part put right: the rest is named'
+      );
       t.end();
     });
 

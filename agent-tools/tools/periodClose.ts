@@ -642,8 +642,9 @@ export async function periodCloseCheck(
     // What another price left is in an amount of `wrong` only where that is
     // about the price, or all that the documents left: then it's said there.
     // It can't tell that stock movements put a price right, so it hides no
-    // other bill that is still open.
-    isSaid: (receipt: string) =>
+    // other bill that is still open. Nor are two amounts given for one goods
+    // receipt: once the discount in it is put right, this has the rest.
+    isSaid: (receipt: string, hasAmount: boolean) =>
       isAbove(receipt) ||
       !!wrong?.lines.some(
         (l) =>
@@ -651,6 +652,8 @@ export async function periodCloseCheck(
             (l.state !== 'cantTell' && byDocuments.has(receipt))) &&
           l.receipts.includes(receipt)
       ) ||
+      (hasAmount &&
+        !!wrong?.lines.some((l) => l.open.some((x) => x.receipt === receipt))) ||
       !!freeGoods?.bills.some((x) => x.receipt === receipt),
     read: notBilled,
   };
