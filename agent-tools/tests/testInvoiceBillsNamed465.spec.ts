@@ -262,20 +262,20 @@ test('a part is filed, and another paper makes up the same amount', async (t) =>
   t.end();
 });
 
-test('a later return took its [22] from the books: counted from there, so no bills', async (t) => {
+test('a later [22] from the books settles credit only: August had tax to pay', async (t) => {
   const again: Step[] = [['+b', 'R2', 6], ['-a'], ['+a', 'R1', 8]];
   const before: [string, Step[], Pair][] = [
-    ['the goods again for less', [['-a'], ['+a', 'R1', 9]], [5, 0]],
-    ['one more bill', [['+d', 'R3', 5]], [0, 1]],
+    // By hand: 10 on the return filed for August, and now 6 and 8.
+    ['the goods again for less', [['-a'], ['+a', 'R1', 9]], [4, 0]],
+    ['one more bill', [['+d', 'R3', 5]], [4, 0]],
   ];
   for (const [name, steps, amounts] of before) {
     const { play, read } = await start();
     const gone: Step[] = name === 'one more bill' ? [['-d']] : [];
     await play([A, FILE, ...steps, ['oct'], ...gone, ...again]);
     const its = await read('2026-08');
-    t.deepEqual(its.amounts, amounts, `${name}: since October was recorded`);
-    t.equal(its.say.length, 0, 'not said to be since August was filed');
-    t.notOk(its.message.includes('you cancelled'), 'in no other words');
+    t.deepEqual(its.amounts, amounts, `${name}: since August was filed`);
+    t.equal(its.say.length, 1, 'with the bills that make it');
     await closeAll();
   }
   t.end();
